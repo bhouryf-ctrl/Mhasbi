@@ -43,6 +43,9 @@ Ouvrir http://127.0.0.1:8000/prototype/ et se connecter avec `demo@mhasbi.test` 
 Le service de lecture n'étant pas encore choisi, les lignes se saisissent à l'écran de vérification ;
 tout le reste (contrôles, correspondances apprises, stock, valorisation) est réel.
 
+Version autonome pour téléphone, sans serveur : `prototype-mobile/index.html`. Elle reprend les mêmes écrans
+avec un backend simulé en JavaScript (`prototype-mobile/fake-backend.js`), qui applique les mêmes règles que le backend Symfony.
+
 ![Écrans du prototype](docs/prototype-ecrans-1.png)
 ![Écrans du prototype](docs/prototype-ecrans-2.png)
 
