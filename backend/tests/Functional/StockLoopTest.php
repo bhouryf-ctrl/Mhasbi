@@ -1,0 +1,260 @@
+<?php
+
+namespace App\Tests\Functional;
+
+/**
+ * Boucle complète de la première version : facture → stock → clôture → statistiques.
+ */
+final class StockLoopTest extends ApiTestCase
+{
+    private array $products;
+    private array $articles;
+    private int $supplierId;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->loginAs($this->createCafe());
+        $this->products = array_column($this->api('GET', '/api/products'), 'id', 'name');
+        $this->articles = array_column($this->api('GET', '/api/articles'), 'id', 'name');
+        $this->supplierId = $this->api('POST', '/api/suppliers', ['name' => 'Torréfaction du Sud', 'taxId' => '1234567/A/M/000'])['id'];
+    }
+
+    public function testNewAccountHasDefaultRecipes(): void
+    {
+        $cappuccino = self::byName($this->api('GET', '/api/articles'), 'Cappuccino');
+        self::assertSame(['Café en grain' => 14, 'Lait' => 120], array_column($cappuccino['recipe'], 'quantity', 'product'));
+        self::assertSame('Boissons chaudes', $cappuccino['category']);
+    }
+
+    public function testInvoiceThenClosureUpdatesStockAndDashboard(): void
+    {
+        // Facture : 2 kg de café et 12 L de lait
+        $this->validateInvoice('F-118', [
+            ['designation' => 'Café grain Lavazza 1 kg', 'quantity' => 2, 'unit' => 'u', 'unitPrice' => 32_000, 'total' => 64_000, 'productId' => $this->products['Café en grain'], 'conversion' => 1000],
+            ['designation' => 'Lait demi-écrémé 1 L', 'quantity' => 12, 'unit' => 'u', 'unitPrice' => 1_500, 'total' => 18_000, 'productId' => $this->products['Lait'], 'conversion' => 1000],
+        ]);
+        self::assertSame(2000, $this->stock('Café en grain')['quantity']);
+        self::assertSame(64_000, $this->stock('Café en grain')['value']);
+        self::assertSame(12_000, $this->stock('Lait')['quantity']);
+
+        // Caisse 1 : 40 expressos et 10 cappuccinos, libellés reconnus par le nom de l'article
+        $closure = $this->upload('/api/closures', 2, ['register' => '1', 'businessDate' => '2026-12-02']);
+        self::assertResponseStatusCodeSame(202);
+        self::assertSame(2, $closure['pageCount']);
+        $closure = $this->api('PUT', '/api/closures/'.$closure['id'], [
+            'totalCollected' => 95_000, 'cashAmount' => 70_000, 'cardAmount' => 25_000,
+            'lines' => [
+                ['label' => 'EXPRESSO', 'quantity' => 40, 'amount' => 60_000],
+                ['label' => 'cappuccino', 'quantity' => 10, 'amount' => 35_000],
+            ],
+        ]);
+        self::assertSame(['Expresso', 'Cappuccino'], array_column($closure['lines'], 'article'));
+        self::assertSame([], $closure['issues']);
+        $this->api('POST', '/api/closures/'.$closure['id'].'/validate');
+        self::assertResponseIsSuccessful();
+
+        self::assertSame(2000 - 50 * 14, $this->stock('Café en grain')['quantity']);
+        self::assertSame(12_000 - 10 * 120, $this->stock('Lait')['quantity']);
+
+        // Caisse 2, même jour : les deux bordereaux s'additionnent
+        $this->validateClosure('2', '2026-12-02', 20_000, [['label' => 'EXPRESSO', 'quantity' => 10, 'amount' => 15_000], ['label' => 'Thé', 'quantity' => 5, 'amount' => 5_000]], expectedIssues: false);
+        self::assertSame(2000 - 60 * 14, $this->stock('Café en grain')['quantity']);
+
+        // Tableau de bord du jour
+        $dashboard = $this->api('GET', '/api/dashboard?from=2026-12-02&to=2026-12-02');
+        self::assertSame(115_000, $dashboard['revenue']);
+        self::assertSame(['date' => '2026-12-02', 'revenue' => 115_000], $dashboard['revenueByDay'][0]);
+        self::assertSame(['article' => 'Expresso', 'quantity' => 50, 'amount' => 75_000], $dashboard['salesByArticle'][0]);
+        $coffee = self::byName($dashboard['consumption'], 'Café en grain', 'product');
+        self::assertSame(60 * 14, $coffee['quantity']);
+        self::assertSame(60 * 14 * 32, $coffee['cost']);
+    }
+
+    public function testSupplierDesignationIsLearned(): void
+    {
+        $this->validateInvoice('F-1', [
+            ['designation' => 'Café grain Lavazza 1 kg', 'quantity' => 1, 'unitPrice' => 32_000, 'total' => 32_000, 'productId' => $this->products['Café en grain'], 'conversion' => 1000],
+        ]);
+
+        // Facture suivante du même fournisseur : la correspondance est proposée automatiquement
+        $invoice = $this->upload('/api/invoices');
+        $invoice = $this->api('PUT', '/api/invoices/'.$invoice['id'], [
+            'supplierId' => $this->supplierId, 'number' => 'F-2', 'issuedOn' => '2026-12-03',
+            'lines' => [['designation' => 'CAFE GRAIN  lavazza 1 kg', 'quantity' => 3, 'unitPrice' => 33_000, 'total' => 99_000]],
+        ]);
+        self::assertSame($this->products['Café en grain'], $invoice['lines'][0]['productId']);
+        self::assertEquals(1000, $invoice['lines'][0]['conversion']);
+        self::assertSame(3000, $invoice['lines'][0]['baseQuantity']);
+    }
+
+    public function testDuplicateInvoiceIsRejected(): void
+    {
+        $line = [['designation' => 'Sucre 1 kg', 'quantity' => 1, 'unitPrice' => 2_000, 'total' => 2_000, 'productId' => $this->products['Chocolat en poudre'], 'conversion' => 1000]];
+        $this->validateInvoice('F-77', $line);
+
+        $invoice = $this->upload('/api/invoices');
+        $this->api('PUT', '/api/invoices/'.$invoice['id'], ['supplierId' => $this->supplierId, 'number' => 'f-77', 'issuedOn' => '2026-12-04', 'lines' => $line]);
+        $response = $this->api('POST', '/api/invoices/'.$invoice['id'].'/validate');
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('Doublon', $response['errors'][0]);
+        self::assertSame(1000, $this->stock('Chocolat en poudre')['quantity'], 'Le doublon ne doit pas entrer en stock.');
+    }
+
+    public function testInvoiceCannotBeValidatedWithUnmappedLine(): void
+    {
+        $invoice = $this->upload('/api/invoices');
+        $this->api('PUT', '/api/invoices/'.$invoice['id'], [
+            'supplierId' => $this->supplierId, 'number' => 'F-9', 'issuedOn' => '2026-12-01',
+            'lines' => [['designation' => 'Gobelets 25 cl', 'quantity' => 1, 'unitPrice' => 9_000, 'total' => 9_000]],
+        ]);
+        $response = $this->api('POST', '/api/invoices/'.$invoice['id'].'/validate');
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('Gobelets 25 cl', $response['errors'][0]);
+    }
+
+    public function testSecondClosureForSameRegisterAndDayIsRejected(): void
+    {
+        $this->validateClosure('1', '2026-12-02', 1_500, [['label' => 'Expresso', 'quantity' => 1, 'amount' => 1_500]]);
+
+        $closure = $this->upload('/api/closures', 1, ['register' => '1', 'businessDate' => '2026-12-02']);
+        $this->api('PUT', '/api/closures/'.$closure['id'], ['lines' => [['label' => 'Expresso', 'quantity' => 2]]]);
+        $response = $this->api('POST', '/api/closures/'.$closure['id'].'/validate');
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('Doublon', $response['errors'][0]);
+    }
+
+    public function testCashRegisterLabelIsLearned(): void
+    {
+        $closure = $this->upload('/api/closures', 1, ['businessDate' => '2026-12-01']);
+        $closure = $this->api('PUT', '/api/closures/'.$closure['id'], ['lines' => [['label' => 'CAF.CREME GM', 'quantity' => 4]]]);
+        self::assertNull($closure['lines'][0]['articleId']);
+        self::assertSame('lines.0.article', $closure['issues'][0]['field']);
+
+        $this->api('PUT', '/api/closures/'.$closure['id'], ['lines' => [['label' => 'CAF.CREME GM', 'quantity' => 4, 'articleId' => $this->articles['Café latte']]]]);
+        $this->api('POST', '/api/closures/'.$closure['id'].'/validate');
+        self::assertResponseIsSuccessful();
+
+        $next = $this->upload('/api/closures', 1, ['businessDate' => '2026-12-02']);
+        $next = $this->api('PUT', '/api/closures/'.$next['id'], ['lines' => [['label' => 'caf.creme gm', 'quantity' => 2]]]);
+        self::assertSame('Café latte', $next['lines'][0]['article']);
+    }
+
+    public function testArticleWithoutRecipeBlocksValidation(): void
+    {
+        $croissant = $this->api('POST', '/api/articles', ['name' => 'Croissant', 'salePrice' => 1_200, 'category' => 'Viennoiseries']);
+        self::assertResponseStatusCodeSame(201);
+
+        $closure = $this->upload('/api/closures', 1, ['businessDate' => '2026-12-01']);
+        $this->api('PUT', '/api/closures/'.$closure['id'], ['lines' => [['label' => 'Croissant', 'quantity' => 3]]]);
+        $response = $this->api('POST', '/api/closures/'.$closure['id'].'/validate');
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('fiche recette', $response['errors'][0]);
+
+        // Une fois la recette créée, la clôture passe
+        $flour = $this->api('POST', '/api/products', ['name' => 'Croissant surgelé', 'unit' => 'u']);
+        $this->api('PATCH', '/api/articles/'.$croissant['id'], ['recipe' => [['productId' => $flour['id'], 'quantity' => 1]]]);
+        $this->api('POST', '/api/closures/'.$closure['id'].'/validate');
+        self::assertResponseIsSuccessful();
+        self::assertSame(-3, $this->stock('Croissant surgelé')['quantity']);
+    }
+
+    public function testSyrupIsSoldByTheDose(): void
+    {
+        $this->validateInvoice('S-1', [
+            ['designation' => 'Sirop fraise 70 cl', 'quantity' => 3, 'unitPrice' => 8_400, 'total' => 25_200, 'productId' => $this->products['Sirop'], 'conversion' => 700],
+        ]);
+        $this->validateClosure('1', '2026-12-02', 50_000, [['label' => 'Sirop', 'quantity' => 50, 'amount' => 50_000]]);
+
+        $syrup = $this->stock('Sirop');
+        self::assertSame(2100 - 1000, $syrup['quantity']);
+        self::assertSame('1 plein + entamé : 400 ml', $syrup['display']);
+    }
+
+    public function testLossInventoryAndAlerts(): void
+    {
+        $this->api('PATCH', '/api/products/'.$this->products['Lait'], ['minThreshold' => 5000]);
+        $this->validateInvoice('L-1', [
+            ['designation' => 'Lait 1 L', 'quantity' => 6, 'unitPrice' => 1_500, 'total' => 9_000, 'productId' => $this->products['Lait'], 'conversion' => 1000],
+        ]);
+        self::assertSame([], $this->api('GET', '/api/alerts')['lowStock']);
+
+        $loss = $this->api('POST', '/api/stock/'.$this->products['Lait'].'/losses', ['quantity' => 1500, 'reason' => 'Briques percées']);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(-2_250, $loss['value']);
+        self::assertSame('Lait', $this->api('GET', '/api/alerts')['lowStock'][0]['name']);
+
+        // Inventaire : 4 L comptés pour 4,5 L théoriques
+        $inventory = $this->api('POST', '/api/inventory', ['date' => '2026-12-04', 'counts' => [['productId' => $this->products['Lait'], 'counted' => 4000]]]);
+        self::assertSame(-500, $inventory['gaps'][0]['gap']);
+        self::assertSame(-750, $inventory['totalGapValue']);
+
+        $movements = $this->api('GET', '/api/stock/'.$this->products['Lait'].'/movements')['movements'];
+        self::assertSame(['inventory', 'loss', 'purchase'], array_column($movements, 'type'));
+    }
+
+    public function testValuationMethodSettingWarnsForLifo(): void
+    {
+        $settings = $this->api('PATCH', '/api/settings', ['valuationMethod' => 'lifo']);
+        self::assertSame('lifo', $settings['valuationMethod']);
+        self::assertNotNull($settings['valuationWarning']);
+
+        $this->api('PATCH', '/api/settings', ['valuationMethod' => 'peps']);
+        self::assertResponseStatusCodeSame(422);
+    }
+
+    public function testUploadRejectsNonImageFiles(): void
+    {
+        $response = $this->upload('/api/invoices', 1, [], base64_encode('ceci n\'est pas une image'));
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('format non accepté', $response['errors'][0]);
+    }
+
+    public function testPageImageIsServedOnlyToItsOwner(): void
+    {
+        $invoice = $this->upload('/api/invoices');
+        $this->client->request('GET', '/api/invoices/'.$invoice['id'].'/pages/1');
+        self::assertResponseStatusCodeSame(401);
+    }
+
+    private function validateInvoice(string $number, array $lines): array
+    {
+        $invoice = $this->upload('/api/invoices');
+        self::assertResponseStatusCodeSame(202);
+        self::assertSame('to_verify', $invoice['status']);
+        $total = array_sum(array_column($lines, 'total'));
+        $this->api('PUT', '/api/invoices/'.$invoice['id'], [
+            'supplierId' => $this->supplierId, 'number' => $number, 'issuedOn' => '2026-12-01',
+            'totalExclTax' => $total, 'totalTax' => (int) round($total * 0.19), 'stampDuty' => 1_000,
+            'totalInclTax' => $total + (int) round($total * 0.19) + 1_000,
+            'lines' => $lines,
+        ]);
+        $invoice = $this->api('POST', '/api/invoices/'.$invoice['id'].'/validate');
+        self::assertResponseIsSuccessful();
+        self::assertSame('validated', $invoice['status']);
+
+        return $invoice;
+    }
+
+    private function validateClosure(string $register, string $date, int $total, array $lines, bool $expectedIssues = false): array
+    {
+        $closure = $this->upload('/api/closures', 1, ['register' => $register, 'businessDate' => $date]);
+        $closure = $this->api('PUT', '/api/closures/'.$closure['id'], ['totalCollected' => $total, 'lines' => $lines]);
+        if (!$expectedIssues) {
+            self::assertSame([], $closure['issues']);
+        }
+        $closure = $this->api('POST', '/api/closures/'.$closure['id'].'/validate');
+        self::assertResponseIsSuccessful();
+
+        return $closure;
+    }
+
+    private function stock(string $name): array
+    {
+        return self::byName($this->api('GET', '/api/stock')['products'], $name);
+    }
+}

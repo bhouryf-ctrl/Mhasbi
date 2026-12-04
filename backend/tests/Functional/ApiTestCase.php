@@ -1,0 +1,97 @@
+<?php
+
+namespace App\Tests\Functional;
+
+use App\Entity\User;
+use App\Service\Onboarding\CafeOnboarding;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
+
+abstract class ApiTestCase extends WebTestCase
+{
+    protected const PASSWORD = 'mot-de-passe-solide';
+
+    protected KernelBrowser $client;
+    private ?string $token = null;
+
+    protected function setUp(): void
+    {
+        $this->client = static::createClient();
+    }
+
+    protected function createCafe(string $name = 'Café du Port', ?string $email = null): User
+    {
+        $email ??= sprintf('gerant-%s@example.test', bin2hex(random_bytes(4)));
+
+        return static::getContainer()->get(CafeOnboarding::class)->create($name, $email, self::PASSWORD);
+    }
+
+    /** Se connecte et utilise ce jeton pour les requêtes suivantes. */
+    protected function loginAs(User $user): void
+    {
+        $this->token = null;
+        $data = $this->api('POST', '/api/login', ['email' => $user->getEmail(), 'password' => self::PASSWORD]);
+        self::assertResponseIsSuccessful();
+        $this->token = $data['token'];
+    }
+
+    protected function logout(): void
+    {
+        $this->token = null;
+    }
+
+    /** @return array<mixed> réponse JSON décodée */
+    protected function api(string $method, string $uri, ?array $body = null): array
+    {
+        $this->client->request($method, $uri, server: $this->headers(['CONTENT_TYPE' => 'application/json']), content: null === $body ? null : json_encode($body));
+
+        return $this->decode();
+    }
+
+    /** Requête brute authentifiée (images, PDF...). */
+    protected function rawGet(string $uri): void
+    {
+        $this->client->request('GET', $uri, server: $this->headers());
+    }
+
+    /** Envoie des pages de document (PNG minimal) en multipart. */
+    protected function upload(string $uri, int $pages = 1, array $fields = [], string $content = self::PNG): array
+    {
+        $files = [];
+        for ($i = 0; $i < $pages; ++$i) {
+            $path = tempnam(sys_get_temp_dir(), 'page');
+            file_put_contents($path, base64_decode($content, true) ?: $content);
+            $files[] = new UploadedFile($path, "page$i.png", null, null, true);
+        }
+        $this->client->request('POST', $uri, $fields, ['pages' => $files], $this->headers());
+
+        return $this->decode();
+    }
+
+    /** Recherche un élément par son nom dans une liste JSON. */
+    protected static function byName(array $items, string $name, string $key = 'name'): array
+    {
+        foreach ($items as $item) {
+            if ($item[$key] === $name) {
+                return $item;
+            }
+        }
+        self::fail("« $name » introuvable.");
+    }
+
+    private function headers(array $extra = []): array
+    {
+        return null === $this->token ? $extra : [...$extra, 'HTTP_AUTHORIZATION' => 'Bearer '.$this->token];
+    }
+
+    private function decode(): array
+    {
+        $content = (string) $this->client->getResponse()->getContent();
+
+        return '' === $content ? [] : (json_decode($content, true) ?? []);
+    }
+
+    /** Image PNG 1×1 pixel. */
+    protected const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+}

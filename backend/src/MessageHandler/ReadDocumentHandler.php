@@ -1,0 +1,158 @@
+<?php
+
+namespace App\MessageHandler;
+
+use App\Entity\CashClosure;
+use App\Entity\Invoice;
+use App\Entity\InvoiceLine;
+use App\Entity\SaleLine;
+use App\Enum\DocumentStatus;
+use App\Message\ReadDocument;
+use App\Repository\SupplierRepository;
+use App\Service\Document\MappingSuggester;
+use App\Service\Reading\ClosureReading;
+use App\Service\Reading\DocumentReader;
+use App\Service\Reading\InvoiceReading;
+use App\Service\Reading\ReadField;
+use App\Service\Storage\DocumentStorage;
+use App\Service\Text;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\Messenger\Attribute\AsMessageHandler;
+
+/**
+ * Envoie les images au service de lecture, range le résultat dans le document,
+ * applique les correspondances apprises et passe le document « à vérifier ».
+ */
+#[AsMessageHandler]
+final class ReadDocumentHandler
+{
+    public function __construct(
+        private readonly EntityManagerInterface $em,
+        private readonly DocumentStorage $storage,
+        private readonly DocumentReader $reader,
+        private readonly SupplierRepository $suppliers,
+        private readonly MappingSuggester $suggester,
+    ) {
+    }
+
+    public function __invoke(ReadDocument $message): void
+    {
+        match ($message->type) {
+            ReadDocument::INVOICE => $this->readInvoice($message->id),
+            ReadDocument::CLOSURE => $this->readClosure($message->id),
+            default => throw new \InvalidArgumentException('Type de document inconnu.'),
+        };
+    }
+
+    private function readInvoice(int $id): void
+    {
+        $invoice = $this->em->find(Invoice::class, $id);
+        if (null === $invoice || DocumentStatus::Reading !== $invoice->getStatus()) {
+            return;
+        }
+        $reading = $this->reader->readInvoice($this->images($invoice->getPages()));
+        $this->applyInvoiceReading($invoice, $reading);
+        $this->suggester->suggestForInvoice($invoice);
+        $invoice->setStatus(DocumentStatus::ToVerify);
+        $this->em->flush();
+    }
+
+    private function readClosure(int $id): void
+    {
+        $closure = $this->em->find(CashClosure::class, $id);
+        if (null === $closure || DocumentStatus::Reading !== $closure->getStatus()) {
+            return;
+        }
+        $reading = $this->reader->readClosure($this->images($closure->getPages()));
+        $this->applyClosureReading($closure, $reading);
+        $this->suggester->suggestForClosure($closure);
+        $closure->setStatus(DocumentStatus::ToVerify);
+        $this->em->flush();
+    }
+
+    private function applyInvoiceReading(Invoice $invoice, InvoiceReading $r): void
+    {
+        $confidence = [];
+        foreach (['supplierName' => 'supplier', 'number' => 'number', 'issuedOn' => 'issuedOn', 'totalExclTax' => 'totalExclTax', 'totalTax' => 'totalTax', 'totalInclTax' => 'totalInclTax'] as $prop => $field) {
+            if (null !== $r->$prop) {
+                $confidence[$field] = $r->$prop->confidence;
+            }
+        }
+        $invoice->setConfidence($confidence);
+
+        $invoice->setReadSupplierName($r->supplierName?->value);
+        $invoice->setSupplier($this->recognizeSupplier($invoice, $r));
+        $invoice->setNumber($r->number?->value);
+        $invoice->setIssuedOn(self::date($r->issuedOn));
+        $invoice->setTotals($r->totalExclTax?->value, $r->totalTax?->value, (int) ($r->stampDuty?->value ?? 0), $r->totalInclTax?->value);
+
+        foreach ($r->lines as $line) {
+            $invoice->addLine(new InvoiceLine(
+                (string) $line['designation']->value,
+                (float) $line['quantity']->value,
+                $line['unit']->value,
+                (int) $line['unitPrice']->value,
+                (int) $line['total']->value,
+                array_map(static fn (ReadField $f) => $f->confidence, $line),
+            ));
+        }
+    }
+
+    private function applyClosureReading(CashClosure $closure, ClosureReading $r): void
+    {
+        if (null === $closure->getBusinessDate()) {
+            $closure->setBusinessDate(self::date($r->businessDate));
+        }
+        $closure->setAmounts($r->totalCollected?->value, $r->cashAmount?->value, $r->cardAmount?->value);
+        foreach ($r->lines as $line) {
+            $closure->addLine(new SaleLine(
+                (string) $line['label']->value,
+                (int) $line['quantity']->value,
+                $line['amount']?->value,
+                array_map(static fn (?ReadField $f) => $f?->confidence ?? 1.0, $line),
+            ));
+        }
+    }
+
+    /** Reconnaissance du fournisseur : matricule fiscal d'abord, puis nom. */
+    private function recognizeSupplier(Invoice $invoice, InvoiceReading $r): ?\App\Entity\Supplier
+    {
+        if (null !== $invoice->getSupplier()) {
+            return $invoice->getSupplier();
+        }
+        $candidates = $this->suppliers->findBy(['cafe' => $invoice->getCafe()]);
+        $taxId = $r->supplierTaxId?->value;
+        if (null !== $taxId) {
+            foreach ($candidates as $supplier) {
+                if (null !== $supplier->getTaxId() && Text::key($supplier->getTaxId()) === Text::key($taxId)) {
+                    return $supplier;
+                }
+            }
+        }
+        $name = $r->supplierName?->value;
+        if (null !== $name) {
+            foreach ($candidates as $supplier) {
+                if (Text::key($supplier->getName()) === Text::key($name)) {
+                    return $supplier;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** @param list<string> $keys */
+    private function images(array $keys): array
+    {
+        return array_map($this->storage->read(...), $keys);
+    }
+
+    private static function date(?ReadField $field): ?\DateTimeImmutable
+    {
+        if (null === $field || null === $field->value) {
+            return null;
+        }
+
+        return \DateTimeImmutable::createFromFormat('!Y-m-d', (string) $field->value) ?: null;
+    }
+}

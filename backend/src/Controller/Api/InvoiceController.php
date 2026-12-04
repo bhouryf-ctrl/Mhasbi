@@ -1,0 +1,145 @@
+<?php
+
+namespace App\Controller\Api;
+
+use App\Api\Payload;
+use App\Entity\Invoice;
+use App\Entity\InvoiceLine;
+use App\Entity\Product;
+use App\Entity\Supplier;
+use App\Enum\DocumentStatus;
+use App\Exception\BusinessRuleException;
+use App\Message\ReadDocument;
+use App\Repository\InvoiceRepository;
+use App\Service\Document\InvoiceValidator;
+use App\Service\Document\MappingSuggester;
+use App\Service\Storage\DocumentStorage;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Routing\Attribute\Route;
+
+/**
+ * Factures fournisseurs : envoi des photos, vérification, validation.
+ */
+#[Route('/api/invoices')]
+final class InvoiceController extends ApiController
+{
+    use DocumentUploads;
+
+    #[Route('', methods: ['GET'])]
+    public function list(Request $request, InvoiceRepository $invoices): JsonResponse
+    {
+        $status = DocumentStatus::tryFrom((string) $request->query->get('status'));
+
+        return $this->json(array_map($this->presenter->invoice(...), $invoices->forCafe($this->cafe(), $status)));
+    }
+
+    /** Reçoit les photos et lance la lecture en tâche de fond. */
+    #[Route('', methods: ['POST'])]
+    public function upload(Request $request, DocumentStorage $storage, MessageBusInterface $bus): JsonResponse
+    {
+        $cafe = $this->cafe();
+        $invoice = new Invoice($cafe, $this->storePages($request, $storage, $cafe->getId()));
+        $this->em->persist($invoice);
+        $this->em->flush();
+
+        $bus->dispatch(new ReadDocument(ReadDocument::INVOICE, $invoice->getId()));
+        $this->em->refresh($invoice);
+
+        return $this->json($this->presenter->invoice($invoice), Response::HTTP_ACCEPTED);
+    }
+
+    #[Route('/{id}', methods: ['GET'], requirements: ['id' => '\d+'])]
+    public function show(int $id): JsonResponse
+    {
+        return $this->json($this->presenter->invoice($this->own(Invoice::class, $id)));
+    }
+
+    /**
+     * Enregistre les corrections du gérant. Les lignes envoyées remplacent les lignes existantes.
+     */
+    #[Route('/{id}', methods: ['PUT'], requirements: ['id' => '\d+'])]
+    public function update(int $id, Request $request, MappingSuggester $suggester): JsonResponse
+    {
+        $invoice = $this->own(Invoice::class, $id);
+        if (DocumentStatus::ToVerify !== $invoice->getStatus()) {
+            throw new BusinessRuleException(['Cette facture ne peut plus être modifiée.']);
+        }
+        $in = Payload::fromRequest($request);
+
+        if ($in->has('supplierId')) {
+            $supplierId = $in->int('supplierId');
+            $invoice->setSupplier(null === $supplierId ? null : $this->own(Supplier::class, $supplierId));
+        }
+        if ($in->has('number')) {
+            $invoice->setNumber($in->string('number', null, 60));
+        }
+        if ($in->has('issuedOn')) {
+            $invoice->setIssuedOn($in->date('issuedOn'));
+        }
+        if ($in->has('totalExclTax') || $in->has('totalTax') || $in->has('totalInclTax') || $in->has('stampDuty')) {
+            $invoice->setTotals(
+                $in->has('totalExclTax') ? $in->int('totalExclTax') : $invoice->getTotalExclTax(),
+                $in->has('totalTax') ? $in->int('totalTax') : $invoice->getTotalTax(),
+                $in->has('stampDuty') ? (int) $in->int('stampDuty') : $invoice->getStampDuty(),
+                $in->has('totalInclTax') ? $in->int('totalInclTax') : $invoice->getTotalInclTax(),
+            );
+        }
+        if ($in->has('lines')) {
+            $invoice->clearLines();
+            $this->em->flush();
+            foreach ($in->list('lines') as $l) {
+                $line = new InvoiceLine(
+                    $l->requiredString('designation'),
+                    (float) $l->float('quantity', 0),
+                    $l->string('unit', null, 20),
+                    (int) $l->int('unitPrice', 0),
+                    (int) $l->int('total', 0),
+                );
+                $productId = $l->int('productId');
+                if (null !== $productId) {
+                    $line->mapTo($this->own(Product::class, $productId), $l->float('conversion'));
+                }
+                $invoice->addLine($line);
+            }
+        }
+        $suggester->suggestForInvoice($invoice);
+        $this->em->flush();
+
+        return $this->json($this->presenter->invoice($invoice));
+    }
+
+    #[Route('/{id}/validate', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function validate(int $id, InvoiceValidator $validator): JsonResponse
+    {
+        $invoice = $this->own(Invoice::class, $id);
+        $validator->validate($invoice);
+        $this->em->flush();
+
+        return $this->json($this->presenter->invoice($invoice));
+    }
+
+    /** Image d'une page : jamais publique, servie uniquement au gérant connecté. */
+    #[Route('/{id}/pages/{page}', methods: ['GET'], requirements: ['id' => '\d+', 'page' => '\d+'])]
+    public function page(int $id, int $page, DocumentStorage $storage): Response
+    {
+        $pages = $this->own(Invoice::class, $id)->getPages();
+        $key = $pages[$page - 1] ?? throw $this->createNotFoundException();
+
+        return self::image($storage->read($key), $key);
+    }
+
+    private static function image(string $content, string $key): Response
+    {
+        $type = match (pathinfo($key, \PATHINFO_EXTENSION)) {
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            'pdf' => 'application/pdf',
+            default => 'image/jpeg',
+        };
+
+        return new Response($content, 200, ['Content-Type' => $type, 'Cache-Control' => 'private, no-store']);
+    }
+}

@@ -1,0 +1,191 @@
+<?php
+
+namespace App\Entity;
+
+use App\Repository\ArticleRepository;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
+use Doctrine\ORM\Mapping as ORM;
+
+/**
+ * Article vendu en caisse et affiché sur le menu QR, avec sa fiche recette.
+ */
+#[ORM\Entity(repositoryClass: ArticleRepository::class)]
+#[ORM\UniqueConstraint(columns: ['cafe_id', 'name'])]
+class Article
+{
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column]
+    private ?int $id = null;
+
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
+    private Cafe $cafe;
+
+    #[ORM\Column(length: 120)]
+    private string $name;
+
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $description = null;
+
+    #[ORM\Column(length: 60, nullable: true)]
+    private ?string $category = null;
+
+    /** Prix de vente TTC en millimes. */
+    #[ORM\Column]
+    private int $salePrice = 0;
+
+    /** Taux de TVA en pour cent, pour calculer la TVA collectée. */
+    #[ORM\Column]
+    private int $vatRate = 0;
+
+    #[ORM\Column]
+    private bool $visibleOnMenu = true;
+
+    #[ORM\Column]
+    private int $position = 0;
+
+    /** @var Collection<int, RecipeLine> */
+    #[ORM\OneToMany(targetEntity: RecipeLine::class, mappedBy: 'article', cascade: ['persist', 'remove'], orphanRemoval: true)]
+    private Collection $recipe;
+
+    public function __construct(Cafe $cafe, string $name, int $salePrice = 0)
+    {
+        $this->cafe = $cafe;
+        $this->name = $name;
+        $this->salePrice = $salePrice;
+        $this->recipe = new ArrayCollection();
+    }
+
+    public function getId(): ?int
+    {
+        return $this->id;
+    }
+
+    public function getCafe(): Cafe
+    {
+        return $this->cafe;
+    }
+
+    public function getName(): string
+    {
+        return $this->name;
+    }
+
+    public function setName(string $name): static
+    {
+        $this->name = $name;
+
+        return $this;
+    }
+
+    public function getDescription(): ?string
+    {
+        return $this->description;
+    }
+
+    public function setDescription(?string $description): static
+    {
+        $this->description = $description;
+
+        return $this;
+    }
+
+    public function getCategory(): ?string
+    {
+        return $this->category;
+    }
+
+    public function setCategory(?string $category): static
+    {
+        $this->category = $category;
+
+        return $this;
+    }
+
+    public function getSalePrice(): int
+    {
+        return $this->salePrice;
+    }
+
+    public function setSalePrice(int $salePrice): static
+    {
+        $this->salePrice = max(0, $salePrice);
+
+        return $this;
+    }
+
+    public function getVatRate(): int
+    {
+        return $this->vatRate;
+    }
+
+    public function setVatRate(int $vatRate): static
+    {
+        $this->vatRate = $vatRate;
+
+        return $this;
+    }
+
+    public function isVisibleOnMenu(): bool
+    {
+        return $this->visibleOnMenu;
+    }
+
+    public function setVisibleOnMenu(bool $visibleOnMenu): static
+    {
+        $this->visibleOnMenu = $visibleOnMenu;
+
+        return $this;
+    }
+
+    public function getPosition(): int
+    {
+        return $this->position;
+    }
+
+    public function setPosition(int $position): static
+    {
+        $this->position = $position;
+
+        return $this;
+    }
+
+    /** @return Collection<int, RecipeLine> */
+    public function getRecipe(): Collection
+    {
+        return $this->recipe;
+    }
+
+    public function hasRecipe(): bool
+    {
+        return !$this->recipe->isEmpty();
+    }
+
+    /** Ajoute ou remplace la quantité d'un ingrédient dans la recette. */
+    public function setIngredient(Product $product, int $quantity): static
+    {
+        foreach ($this->recipe as $line) {
+            if ($line->getProduct() === $product) {
+                if ($quantity <= 0) {
+                    $this->recipe->removeElement($line);
+                } else {
+                    $line->setQuantity($quantity);
+                }
+
+                return $this;
+            }
+        }
+        if ($quantity > 0) {
+            $this->recipe->add(new RecipeLine($this, $product, $quantity));
+        }
+
+        return $this;
+    }
+
+    public function clearRecipe(): void
+    {
+        $this->recipe->clear();
+    }
+}

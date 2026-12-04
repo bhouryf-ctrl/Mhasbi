@@ -1,0 +1,24 @@
+framework:
+    messenger:
+        failure_transport: failed
+
+        transports:
+            # Lecture des scans en tâche de fond (Redis en production).
+            async:
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                retry_strategy:
+                    max_retries: 3
+                    delay: 5000
+                    multiplier: 3
+            failed: 'doctrine://default?queue_name=failed'
+            sync: 'sync://'
+
+        routing:
+            App\Message\ReadDocument: async
+
+when@test:
+    framework:
+        messenger:
+            transports:
+                # En test, la lecture s'exécute immédiatement.
+                async: 'sync://'

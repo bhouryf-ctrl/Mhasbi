@@ -1,0 +1,117 @@
+<?php
+
+namespace App\Service\Stats;
+
+use App\Entity\Cafe;
+use App\Enum\DocumentStatus;
+use App\Enum\MovementType;
+use Doctrine\DBAL\Connection;
+
+/**
+ * Indicateurs du tableau de bord, calculés à partir des clôtures validées.
+ * Les périodes sont inclusives ; montants en millimes.
+ */
+final class DashboardStats
+{
+    public function __construct(private readonly Connection $db)
+    {
+    }
+
+    /** @return list<array{date: string, revenue: int}> chiffre d'affaires par jour (toutes caisses cumulées) */
+    public function revenueByDay(Cafe $cafe, \DateTimeImmutable $from, \DateTimeImmutable $to): array
+    {
+        $rows = $this->db->fetchAllAssociative(
+            'SELECT business_date AS date, SUM(COALESCE(total_collected, 0)) AS revenue
+               FROM cash_closure
+              WHERE cafe_id = :cafe AND status = :status AND business_date BETWEEN :from AND :to
+              GROUP BY business_date ORDER BY business_date',
+            $this->params($cafe, $from, $to),
+        );
+
+        return array_map(static fn (array $r) => ['date' => $r['date'], 'revenue' => (int) $r['revenue']], $rows);
+    }
+
+    public function revenue(Cafe $cafe, \DateTimeImmutable $from, \DateTimeImmutable $to): int
+    {
+        return (int) $this->db->fetchOne(
+            'SELECT COALESCE(SUM(total_collected), 0) FROM cash_closure
+              WHERE cafe_id = :cafe AND status = :status AND business_date BETWEEN :from AND :to',
+            $this->params($cafe, $from, $to),
+        );
+    }
+
+    /** @return list<array{article: string, quantity: int, amount: int}> classement des meilleures ventes */
+    public function salesByArticle(Cafe $cafe, \DateTimeImmutable $from, \DateTimeImmutable $to): array
+    {
+        $rows = $this->db->fetchAllAssociative(
+            'SELECT a.name AS article, SUM(l.quantity) AS quantity, SUM(COALESCE(l.amount, 0)) AS amount
+               FROM sale_line l
+               JOIN cash_closure c ON c.id = l.closure_id
+               JOIN article a ON a.id = l.article_id
+              WHERE c.cafe_id = :cafe AND c.status = :status AND c.business_date BETWEEN :from AND :to
+              GROUP BY a.name ORDER BY quantity DESC, a.name',
+            $this->params($cafe, $from, $to),
+        );
+
+        return array_map(static fn (array $r) => [
+            'article' => $r['article'],
+            'quantity' => (int) $r['quantity'],
+            'amount' => (int) $r['amount'],
+        ], $rows);
+    }
+
+    /** @return list<array{product: string, unit: string, quantity: int, cost: int}> consommation par ingrédient */
+    public function consumptionByProduct(Cafe $cafe, \DateTimeImmutable $from, \DateTimeImmutable $to): array
+    {
+        $rows = $this->db->fetchAllAssociative(
+            'SELECT p.name AS product, p.unit, -SUM(m.quantity) AS quantity, -SUM(m.value) AS cost
+               FROM stock_movement m
+               JOIN product p ON p.id = m.product_id
+              WHERE m.cafe_id = :cafe AND m.type = :sale AND m.occurred_on BETWEEN :from AND :to
+              GROUP BY p.name, p.unit ORDER BY p.name',
+            ['cafe' => $cafe->getId(), 'sale' => MovementType::Sale->value, 'from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')],
+        );
+
+        return array_map(static fn (array $r) => [
+            'product' => $r['product'],
+            'unit' => $r['unit'],
+            'quantity' => (int) $r['quantity'],
+            'cost' => (int) $r['cost'],
+        ], $rows);
+    }
+
+    /**
+     * Tableau de bord d'une période, comparé à la période précédente de même durée.
+     *
+     * @return array<string, mixed>
+     */
+    public function summary(Cafe $cafe, \DateTimeImmutable $from, \DateTimeImmutable $to): array
+    {
+        $days = (int) $from->diff($to)->days + 1;
+        $previousTo = $from->modify('-1 day');
+        $previousFrom = $previousTo->modify(sprintf('-%d days', $days - 1));
+        $revenue = $this->revenue($cafe, $from, $to);
+        $previous = $this->revenue($cafe, $previousFrom, $previousTo);
+
+        return [
+            'period' => ['from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')],
+            'revenue' => $revenue,
+            'previousRevenue' => $previous,
+            'revenueChange' => $previous > 0 ? round(($revenue - $previous) / $previous * 100, 1) : null,
+            'revenueByDay' => $this->revenueByDay($cafe, $from, $to),
+            'salesByArticle' => $this->salesByArticle($cafe, $from, $to),
+            'consumption' => $this->consumptionByProduct($cafe, $from, $to),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function params(Cafe $cafe, \DateTimeImmutable $from, \DateTimeImmutable $to): array
+    {
+        return [
+            'cafe' => $cafe->getId(),
+            'status' => DocumentStatus::Validated->value,
+            'from' => $from->format('Y-m-d'),
+            'to' => $to->format('Y-m-d'),
+        ];
+    }
+}

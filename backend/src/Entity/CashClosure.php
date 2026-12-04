@@ -1,0 +1,182 @@
+<?php
+
+namespace App\Entity;
+
+use App\Enum\DocumentStatus;
+use App\Repository\CashClosureRepository;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
+use Doctrine\ORM\Mapping as ORM;
+
+/**
+ * Clôture de caisse : un bordereau scanné pour une caisse et une journée.
+ */
+#[ORM\Entity(repositoryClass: CashClosureRepository::class)]
+#[ORM\Index(columns: ['cafe_id', 'business_date'])]
+class CashClosure
+{
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column]
+    private ?int $id = null;
+
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
+    private Cafe $cafe;
+
+    /** Identifiant de la caisse, choisi par le gérant au scan (un café peut en avoir plusieurs). */
+    #[ORM\Column(length: 30)]
+    private string $register;
+
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $businessDate = null;
+
+    #[ORM\Column(length: 20, enumType: DocumentStatus::class)]
+    private DocumentStatus $status = DocumentStatus::Reading;
+
+    /** Total encaissé lu sur le bordereau, en millimes. */
+    #[ORM\Column(nullable: true)]
+    private ?int $totalCollected = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?int $cashAmount = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?int $cardAmount = null;
+
+    /** @var list<string> */
+    #[ORM\Column(type: 'json')]
+    private array $pages = [];
+
+    /** @var Collection<int, SaleLine> */
+    #[ORM\OneToMany(targetEntity: SaleLine::class, mappedBy: 'closure', cascade: ['persist', 'remove'], orphanRemoval: true)]
+    #[ORM\OrderBy(['position' => 'ASC'])]
+    private Collection $lines;
+
+    #[ORM\Column]
+    private \DateTimeImmutable $createdAt;
+
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $validatedAt = null;
+
+    /** @param list<string> $pages */
+    public function __construct(Cafe $cafe, string $register = '1', array $pages = [])
+    {
+        $this->cafe = $cafe;
+        $this->register = $register;
+        $this->pages = $pages;
+        $this->lines = new ArrayCollection();
+        $this->createdAt = new \DateTimeImmutable();
+    }
+
+    public function getId(): ?int
+    {
+        return $this->id;
+    }
+
+    public function getCafe(): Cafe
+    {
+        return $this->cafe;
+    }
+
+    public function getRegister(): string
+    {
+        return $this->register;
+    }
+
+    public function setRegister(string $register): static
+    {
+        $this->register = $register;
+
+        return $this;
+    }
+
+    public function getBusinessDate(): ?\DateTimeImmutable
+    {
+        return $this->businessDate;
+    }
+
+    public function setBusinessDate(?\DateTimeImmutable $businessDate): static
+    {
+        $this->businessDate = $businessDate;
+
+        return $this;
+    }
+
+    public function getStatus(): DocumentStatus
+    {
+        return $this->status;
+    }
+
+    public function setStatus(DocumentStatus $status): void
+    {
+        $this->status = $status;
+        if (DocumentStatus::Validated === $status) {
+            $this->validatedAt = new \DateTimeImmutable();
+        }
+    }
+
+    public function isValidated(): bool
+    {
+        return DocumentStatus::Validated === $this->status;
+    }
+
+    public function getTotalCollected(): ?int
+    {
+        return $this->totalCollected;
+    }
+
+    public function getCashAmount(): ?int
+    {
+        return $this->cashAmount;
+    }
+
+    public function getCardAmount(): ?int
+    {
+        return $this->cardAmount;
+    }
+
+    public function setAmounts(?int $totalCollected, ?int $cashAmount = null, ?int $cardAmount = null): static
+    {
+        $this->totalCollected = $totalCollected;
+        $this->cashAmount = $cashAmount;
+        $this->cardAmount = $cardAmount;
+
+        return $this;
+    }
+
+    /** @return list<string> */
+    public function getPages(): array
+    {
+        return $this->pages;
+    }
+
+    /** @return Collection<int, SaleLine> */
+    public function getLines(): Collection
+    {
+        return $this->lines;
+    }
+
+    public function addLine(SaleLine $line): static
+    {
+        $line->attachTo($this, $this->lines->count());
+        $this->lines->add($line);
+
+        return $this;
+    }
+
+    public function clearLines(): void
+    {
+        $this->lines->clear();
+    }
+
+    public function getCreatedAt(): \DateTimeImmutable
+    {
+        return $this->createdAt;
+    }
+
+    public function getValidatedAt(): ?\DateTimeImmutable
+    {
+        return $this->validatedAt;
+    }
+}

@@ -1,0 +1,239 @@
+<?php
+
+namespace App\Entity;
+
+use App\Enum\DocumentStatus;
+use App\Repository\InvoiceRepository;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
+use Doctrine\ORM\Mapping as ORM;
+
+/**
+ * Facture fournisseur scannée. Les montants sont en millimes (1 DT = 1 000 millimes).
+ */
+#[ORM\Entity(repositoryClass: InvoiceRepository::class)]
+#[ORM\Index(columns: ['cafe_id', 'status'])]
+class Invoice
+{
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column]
+    private ?int $id = null;
+
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
+    private Cafe $cafe;
+
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?Supplier $supplier = null;
+
+    /** Nom du fournisseur tel que lu, quand il n'a pas été reconnu. */
+    #[ORM\Column(length: 160, nullable: true)]
+    private ?string $readSupplierName = null;
+
+    #[ORM\Column(length: 60, nullable: true)]
+    private ?string $number = null;
+
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $issuedOn = null;
+
+    #[ORM\Column(length: 20, enumType: DocumentStatus::class)]
+    private DocumentStatus $status = DocumentStatus::Reading;
+
+    #[ORM\Column(nullable: true)]
+    private ?int $totalExclTax = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?int $totalTax = null;
+
+    /** Timbre fiscal et autres droits fixes figurant sur la facture. */
+    #[ORM\Column]
+    private int $stampDuty = 0;
+
+    #[ORM\Column(nullable: true)]
+    private ?int $totalInclTax = null;
+
+    /** @var list<string> clés de stockage des pages, dans l'ordre */
+    #[ORM\Column(type: 'json')]
+    private array $pages = [];
+
+    /** @var array<string, float> confiance de lecture des champs d'en-tête (0 à 1) */
+    #[ORM\Column(type: 'json')]
+    private array $confidence = [];
+
+    /** @var Collection<int, InvoiceLine> */
+    #[ORM\OneToMany(targetEntity: InvoiceLine::class, mappedBy: 'invoice', cascade: ['persist', 'remove'], orphanRemoval: true)]
+    #[ORM\OrderBy(['position' => 'ASC'])]
+    private Collection $lines;
+
+    #[ORM\Column]
+    private \DateTimeImmutable $createdAt;
+
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $validatedAt = null;
+
+    /** @param list<string> $pages */
+    public function __construct(Cafe $cafe, array $pages = [])
+    {
+        $this->cafe = $cafe;
+        $this->pages = $pages;
+        $this->lines = new ArrayCollection();
+        $this->createdAt = new \DateTimeImmutable();
+    }
+
+    public function getId(): ?int
+    {
+        return $this->id;
+    }
+
+    public function getCafe(): Cafe
+    {
+        return $this->cafe;
+    }
+
+    public function getSupplier(): ?Supplier
+    {
+        return $this->supplier;
+    }
+
+    public function setSupplier(?Supplier $supplier): static
+    {
+        $this->supplier = $supplier;
+
+        return $this;
+    }
+
+    public function getReadSupplierName(): ?string
+    {
+        return $this->readSupplierName;
+    }
+
+    public function setReadSupplierName(?string $readSupplierName): static
+    {
+        $this->readSupplierName = $readSupplierName;
+
+        return $this;
+    }
+
+    public function getNumber(): ?string
+    {
+        return $this->number;
+    }
+
+    public function setNumber(?string $number): static
+    {
+        $this->number = null === $number ? null : trim($number);
+
+        return $this;
+    }
+
+    public function getIssuedOn(): ?\DateTimeImmutable
+    {
+        return $this->issuedOn;
+    }
+
+    public function setIssuedOn(?\DateTimeImmutable $issuedOn): static
+    {
+        $this->issuedOn = $issuedOn;
+
+        return $this;
+    }
+
+    public function getStatus(): DocumentStatus
+    {
+        return $this->status;
+    }
+
+    public function setStatus(DocumentStatus $status): void
+    {
+        $this->status = $status;
+        if (DocumentStatus::Validated === $status) {
+            $this->validatedAt = new \DateTimeImmutable();
+        }
+    }
+
+    public function isValidated(): bool
+    {
+        return DocumentStatus::Validated === $this->status;
+    }
+
+    public function getTotalExclTax(): ?int
+    {
+        return $this->totalExclTax;
+    }
+
+    public function getTotalTax(): ?int
+    {
+        return $this->totalTax;
+    }
+
+    public function getStampDuty(): int
+    {
+        return $this->stampDuty;
+    }
+
+    public function getTotalInclTax(): ?int
+    {
+        return $this->totalInclTax;
+    }
+
+    public function setTotals(?int $exclTax, ?int $tax, int $stampDuty, ?int $inclTax): static
+    {
+        $this->totalExclTax = $exclTax;
+        $this->totalTax = $tax;
+        $this->stampDuty = $stampDuty;
+        $this->totalInclTax = $inclTax;
+
+        return $this;
+    }
+
+    /** @return list<string> */
+    public function getPages(): array
+    {
+        return $this->pages;
+    }
+
+    /** @return array<string, float> */
+    public function getConfidence(): array
+    {
+        return $this->confidence;
+    }
+
+    /** @param array<string, float> $confidence */
+    public function setConfidence(array $confidence): static
+    {
+        $this->confidence = $confidence;
+
+        return $this;
+    }
+
+    /** @return Collection<int, InvoiceLine> */
+    public function getLines(): Collection
+    {
+        return $this->lines;
+    }
+
+    public function addLine(InvoiceLine $line): static
+    {
+        $line->attachTo($this, $this->lines->count());
+        $this->lines->add($line);
+
+        return $this;
+    }
+
+    public function clearLines(): void
+    {
+        $this->lines->clear();
+    }
+
+    public function getCreatedAt(): \DateTimeImmutable
+    {
+        return $this->createdAt;
+    }
+
+    public function getValidatedAt(): ?\DateTimeImmutable
+    {
+        return $this->validatedAt;
+    }
+}

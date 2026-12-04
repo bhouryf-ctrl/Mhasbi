@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Service\Stock;
+
+use App\Entity\CashClosure;
+use App\Entity\Invoice;
+use App\Entity\Product;
+use App\Entity\StockMovement;
+use App\Enum\MovementType;
+use Doctrine\ORM\EntityManagerInterface;
+
+/**
+ * Point d'entrée unique pour modifier le stock : chaque changement passe par la
+ * valorisation et laisse un mouvement dans l'historique.
+ */
+final class StockLedger
+{
+    public function __construct(
+        private readonly StockValuator $valuator,
+        private readonly EntityManagerInterface $em,
+    ) {
+    }
+
+    /** Entrée par facture : $totalCost est le montant HT de la ligne, en millimes. */
+    public function purchase(Product $product, int $quantity, int $totalCost, \DateTimeImmutable $date, ?Invoice $invoice = null): StockMovement
+    {
+        $lot = $this->valuator->receive($product, $quantity, $totalCost / $quantity, $date);
+        if (null !== $lot) {
+            $this->em->persist($lot);
+        }
+
+        return $this->record(new StockMovement($product, MovementType::Purchase, $quantity, $totalCost, $date))->setInvoice($invoice);
+    }
+
+    public function sale(Product $product, int $quantity, \DateTimeImmutable $date, ?CashClosure $closure = null): StockMovement
+    {
+        $value = $this->valuator->consume($product, $quantity, $product->getCafe()->getValuationMethod());
+
+        return $this->record(new StockMovement($product, MovementType::Sale, -$quantity, -$value, $date))->setClosure($closure);
+    }
+
+    public function loss(Product $product, int $quantity, \DateTimeImmutable $date, string $reason): StockMovement
+    {
+        $value = $this->valuator->consume($product, $quantity, $product->getCafe()->getValuationMethod());
+
+        return $this->record(new StockMovement($product, MovementType::Loss, -$quantity, -$value, $date, $reason));
+    }
+
+    /**
+     * Ajuste le stock théorique à la quantité comptée lors d'un inventaire.
+     * Renvoie null si aucun écart.
+     */
+    public function adjustTo(Product $product, int $counted, \DateTimeImmutable $date): ?StockMovement
+    {
+        $gap = $counted - $product->getQuantity();
+        if (0 === $gap) {
+            return null;
+        }
+
+        if ($gap < 0) {
+            $value = -$this->valuator->consume($product, -$gap, $product->getCafe()->getValuationMethod());
+        } else {
+            $unitCost = $product->getLastCost() > 0 ? $product->getLastCost() : $product->getAverageCost();
+            $lot = $this->valuator->receive($product, $gap, $unitCost, $date);
+            if (null !== $lot) {
+                $this->em->persist($lot);
+            }
+            $value = (int) round($gap * $unitCost);
+        }
+
+        return $this->record(new StockMovement($product, MovementType::Inventory, $gap, $value, $date, 'Inventaire'));
+    }
+
+    private function record(StockMovement $movement): StockMovement
+    {
+        $this->em->persist($movement);
+
+        return $movement;
+    }
+}

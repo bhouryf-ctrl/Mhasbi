@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Menu – {{ cafe.name }}</title>
+    <style>
+        :root { --text: #1f2933; --muted: #616e7c; --line: #e4e7eb; --bg: #f5f7fa; --accent: #1f5fbf; }
+        * { box-sizing: border-box; }
+        body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); }
+        header { background: #fff; border-bottom: 1px solid var(--line); padding: 24px 20px 16px; }
+        h1 { margin: 0; font-size: 1.5rem; }
+        main { max-width: 640px; margin: 0 auto; padding: 8px 16px 40px; }
+        nav { display: flex; gap: 8px; overflow-x: auto; padding: 12px 0; }
+        nav a { flex: none; padding: 6px 14px; border-radius: 999px; background: #fff; border: 1px solid var(--line); color: var(--accent); text-decoration: none; font-size: .9rem; }
+        section { background: #fff; border: 1px solid var(--line); border-radius: 12px; margin-top: 16px; padding: 4px 16px; }
+        h2 { font-size: 1.05rem; margin: 12px 0 4px; }
+        ul { list-style: none; margin: 0; padding: 0; }
+        li { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+        li:first-child { border-top: 0; }
+        .desc { color: var(--muted); font-size: .9rem; }
+        .price { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+        .empty { color: var(--muted); text-align: center; padding: 40px 0; }
+        footer { color: var(--muted); font-size: .8rem; text-align: center; margin-top: 24px; }
+    </style>
+</head>
+<body>
+<header><h1>{{ cafe.name }}</h1></header>
+<main>
+    {% if categories is empty %}
+        <p class="empty">Le menu est en cours de préparation.</p>
+    {% else %}
+        {% if categories|length > 1 %}
+            <nav aria-label="Catégories">
+                {% for name in categories|keys %}<a href="#cat-{{ loop.index }}">{{ name }}</a>{% endfor %}
+            </nav>
+        {% endif %}
+        {% for name, items in categories %}
+            <section id="cat-{{ loop.index }}">
+                <h2>{{ name }}</h2>
+                <ul>
+                    {% for article in items %}
+                        <li>
+                            <div>
+                                <div>{{ article.name }}</div>
+                                {% if article.description %}<div class="desc">{{ article.description }}</div>{% endif %}
+                            </div>
+                            <div class="price">{{ (article.salePrice / 1000)|number_format(3, ',', ' ') }} DT</div>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </section>
+        {% endfor %}
+    {% endif %}
+    <footer>Prix TTC en dinars tunisiens.</footer>
+</main>
+</body>
+</html>

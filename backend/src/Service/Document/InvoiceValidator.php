@@ -1,0 +1,91 @@
+<?php
+
+namespace App\Service\Document;
+
+use App\Entity\Invoice;
+use App\Entity\SupplierMapping;
+use App\Enum\DocumentStatus;
+use App\Exception\BusinessRuleException;
+use App\Repository\InvoiceRepository;
+use App\Repository\SupplierMappingRepository;
+use App\Service\Stock\StockLedger;
+use Doctrine\ORM\EntityManagerInterface;
+
+/**
+ * Validation d'une facture par le gérant : contrôle, entrée en stock, apprentissage.
+ * Aucune facture n'entre dans le stock sans passer par ici.
+ */
+final class InvoiceValidator
+{
+    public function __construct(
+        private readonly InvoiceRepository $invoices,
+        private readonly SupplierMappingRepository $mappings,
+        private readonly StockLedger $ledger,
+        private readonly EntityManagerInterface $em,
+    ) {
+    }
+
+    public function validate(Invoice $invoice): void
+    {
+        $this->assertValidatable($invoice);
+
+        $this->em->wrapInTransaction(function () use ($invoice): void {
+            $supplier = $invoice->getSupplier();
+            foreach ($invoice->getLines() as $line) {
+                $product = $line->getProduct();
+                $conversion = $line->getConversion();
+                \assert(null !== $product && null !== $conversion && null !== $supplier);
+
+                $this->ledger->purchase($product, $line->getBaseQuantity(), $line->getTotal(), $invoice->getIssuedOn(), $invoice);
+
+                $mapping = $this->mappings->findFor($supplier, $line->getDesignation());
+                if (null === $mapping) {
+                    $this->em->persist(new SupplierMapping($supplier, $line->getDesignation(), $product, $conversion));
+                } else {
+                    $mapping->update($product, $conversion);
+                }
+            }
+            $invoice->setStatus(DocumentStatus::Validated);
+        });
+    }
+
+    private function assertValidatable(Invoice $invoice): void
+    {
+        $errors = [];
+        if (DocumentStatus::ToVerify !== $invoice->getStatus()) {
+            $errors[] = $invoice->isValidated()
+                ? 'Cette facture est déjà validée.'
+                : 'La lecture de cette facture n\'est pas terminée.';
+        }
+        if (null === $invoice->getSupplier()) {
+            $errors[] = 'Choisissez le fournisseur.';
+        }
+        if (null === $invoice->getNumber() || '' === $invoice->getNumber()) {
+            $errors[] = 'Indiquez le numéro de facture.';
+        }
+        if (null === $invoice->getIssuedOn()) {
+            $errors[] = 'Indiquez la date de la facture.';
+        }
+        if ($invoice->getLines()->isEmpty()) {
+            $errors[] = 'La facture n\'a aucune ligne.';
+        }
+        foreach ($invoice->getLines() as $i => $line) {
+            if (null === $line->getProduct() || null === $line->getConversion() || $line->getConversion() <= 0) {
+                $errors[] = sprintf('Ligne %d (« %s ») : associez un produit et sa conversion.', $i + 1, $line->getDesignation());
+            } elseif ($line->getBaseQuantity() <= 0) {
+                $errors[] = sprintf('Ligne %d (« %s ») : la quantité doit être positive.', $i + 1, $line->getDesignation());
+            }
+        }
+        if ([] === $errors && null !== $duplicate = $this->invoices->findDuplicate($invoice)) {
+            $errors[] = sprintf(
+                'Doublon : la facture n° %s de %s est déjà enregistrée (validée le %s).',
+                $invoice->getNumber(),
+                $invoice->getSupplier()->getName(),
+                $duplicate->getValidatedAt()?->format('d/m/Y') ?? '?',
+            );
+        }
+        if ([] !== $errors) {
+            throw new BusinessRuleException($errors);
+        }
+    }
+}

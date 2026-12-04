@@ -1,0 +1,25 @@
+# Configuration des services. Voir https://symfony.com/doc/current/service_container.html
+
+parameters:
+    app.storage_dir: '%env(resolve:DOCUMENT_STORAGE_DIR)%'
+
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+
+    App\:
+        resource: '../src/'
+        exclude:
+            - '../src/Entity/'
+            - '../src/Kernel.php'
+
+    App\Service\Storage\LocalDocumentStorage:
+        arguments:
+            $directory: '%app.storage_dir%'
+
+    # Stockage des images : disque local en développement, stockage objet S3 (Europe) en production.
+    App\Service\Storage\DocumentStorage: '@App\Service\Storage\LocalDocumentStorage'
+
+    # Service de lecture : à remplacer par le candidat retenu après le test comparatif.
+    App\Service\Reading\DocumentReader: '@App\Service\Reading\ManualEntryReader'

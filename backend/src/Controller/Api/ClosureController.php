@@ -1,0 +1,127 @@
+<?php
+
+namespace App\Controller\Api;
+
+use App\Api\Payload;
+use App\Entity\Article;
+use App\Entity\CashClosure;
+use App\Entity\SaleLine;
+use App\Enum\DocumentStatus;
+use App\Exception\BusinessRuleException;
+use App\Message\ReadDocument;
+use App\Repository\CashClosureRepository;
+use App\Service\Document\ClosureValidator;
+use App\Service\Document\MappingSuggester;
+use App\Service\Storage\DocumentStorage;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Routing\Attribute\Route;
+
+/**
+ * Clôtures de caisse : envoi des photos du bordereau, vérification, validation.
+ */
+#[Route('/api/closures')]
+final class ClosureController extends ApiController
+{
+    use DocumentUploads;
+
+    #[Route('', methods: ['GET'])]
+    public function list(Request $request, CashClosureRepository $closures): JsonResponse
+    {
+        $status = DocumentStatus::tryFrom((string) $request->query->get('status'));
+
+        return $this->json(array_map($this->presenter->closure(...), $closures->forCafe($this->cafe(), $status)));
+    }
+
+    /**
+     * Photos du bordereau (pages[]), caisse (register, « 1 » par défaut)
+     * et date de la journée (businessDate, AAAA-MM-JJ, facultative : lue sinon).
+     */
+    #[Route('', methods: ['POST'])]
+    public function upload(Request $request, DocumentStorage $storage, MessageBusInterface $bus): JsonResponse
+    {
+        $cafe = $this->cafe();
+        $form = Payload::fromArray($request->request->all());
+        $closure = new CashClosure($cafe, $form->string('register', '1', 30) ?: '1', $this->storePages($request, $storage, $cafe->getId()));
+        $closure->setBusinessDate($form->date('businessDate'));
+        $this->em->persist($closure);
+        $this->em->flush();
+
+        $bus->dispatch(new ReadDocument(ReadDocument::CLOSURE, $closure->getId()));
+        $this->em->refresh($closure);
+
+        return $this->json($this->presenter->closure($closure), Response::HTTP_ACCEPTED);
+    }
+
+    #[Route('/{id}', methods: ['GET'], requirements: ['id' => '\d+'])]
+    public function show(int $id): JsonResponse
+    {
+        return $this->json($this->presenter->closure($this->own(CashClosure::class, $id)));
+    }
+
+    #[Route('/{id}', methods: ['PUT'], requirements: ['id' => '\d+'])]
+    public function update(int $id, Request $request, MappingSuggester $suggester): JsonResponse
+    {
+        $closure = $this->own(CashClosure::class, $id);
+        if (DocumentStatus::ToVerify !== $closure->getStatus()) {
+            throw new BusinessRuleException(['Cette clôture ne peut plus être modifiée.']);
+        }
+        $in = Payload::fromRequest($request);
+
+        if ($in->has('register')) {
+            $closure->setRegister($in->requiredString('register', 30));
+        }
+        if ($in->has('businessDate')) {
+            $closure->setBusinessDate($in->date('businessDate'));
+        }
+        if ($in->has('totalCollected') || $in->has('cashAmount') || $in->has('cardAmount')) {
+            $closure->setAmounts(
+                $in->has('totalCollected') ? $in->int('totalCollected') : $closure->getTotalCollected(),
+                $in->has('cashAmount') ? $in->int('cashAmount') : $closure->getCashAmount(),
+                $in->has('cardAmount') ? $in->int('cardAmount') : $closure->getCardAmount(),
+            );
+        }
+        if ($in->has('lines')) {
+            $closure->clearLines();
+            $this->em->flush();
+            foreach ($in->list('lines') as $l) {
+                $line = new SaleLine($l->requiredString('label'), (int) $l->int('quantity', 0), $l->int('amount'));
+                $articleId = $l->int('articleId');
+                if (null !== $articleId) {
+                    $line->setArticle($this->own(Article::class, $articleId));
+                }
+                $closure->addLine($line);
+            }
+        }
+        $suggester->suggestForClosure($closure);
+        $this->em->flush();
+
+        return $this->json($this->presenter->closure($closure));
+    }
+
+    #[Route('/{id}/validate', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function validate(int $id, ClosureValidator $validator): JsonResponse
+    {
+        $closure = $this->own(CashClosure::class, $id);
+        $validator->validate($closure);
+        $this->em->flush();
+
+        return $this->json($this->presenter->closure($closure));
+    }
+
+    #[Route('/{id}/pages/{page}', methods: ['GET'], requirements: ['id' => '\d+', 'page' => '\d+'])]
+    public function page(int $id, int $page, DocumentStorage $storage): Response
+    {
+        $pages = $this->own(CashClosure::class, $id)->getPages();
+        $key = $pages[$page - 1] ?? throw $this->createNotFoundException();
+
+        return new Response($storage->read($key), 200, [
+            'Content-Type' => match (pathinfo($key, \PATHINFO_EXTENSION)) {
+                'png' => 'image/png', 'webp' => 'image/webp', 'pdf' => 'application/pdf', default => 'image/jpeg',
+            },
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+}
