@@ -1,0 +1,140 @@
+<?php
+
+namespace App\Command;
+
+use App\Entity\CashClosure;
+use App\Entity\Invoice;
+use App\Entity\InvoiceLine;
+use App\Entity\Product;
+use App\Entity\SaleLine;
+use App\Entity\Supplier;
+use App\Enum\DocumentStatus;
+use App\Repository\UserRepository;
+use App\Service\Document\ClosureValidator;
+use App\Service\Document\InvoiceValidator;
+use App\Service\Document\MappingSuggester;
+use App\Service\Onboarding\CafeOnboarding;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Console\Style\SymfonyStyle;
+
+/**
+ * Café de démonstration pour le prototype : prix, fournisseurs, deux semaines de factures et de clôtures.
+ */
+#[AsCommand(name: 'app:demo:seed', description: 'Crée le café de démonstration du prototype')]
+final class SeedDemoCommand extends Command
+{
+    public const EMAIL = 'demo@mhasbi.test';
+    public const PASSWORD = 'demo-mhasbi-2026';
+
+    private const PRICES = ['Expresso' => 1_500, 'Noisette' => 1_800, 'Cappuccino' => 3_500, 'Café latte' => 4_000, 'Chocolat chaud' => 4_000, 'Thé' => 1_200, 'Sirop' => 1_000, 'Canette de soda' => 2_500];
+    private const THRESHOLDS = ['Café en grain' => 1_500, 'Lait' => 6_000, 'Chocolat en poudre' => 500, 'Sachet de thé' => 30, 'Sirop' => 700, 'Canette de soda' => 24];
+
+    public function __construct(
+        private readonly CafeOnboarding $onboarding,
+        private readonly UserRepository $users,
+        private readonly EntityManagerInterface $em,
+        private readonly InvoiceValidator $invoiceValidator,
+        private readonly ClosureValidator $closureValidator,
+        private readonly MappingSuggester $suggester,
+    ) {
+        parent::__construct();
+    }
+
+    protected function execute(InputInterface $input, OutputInterface $output): int
+    {
+        $io = new SymfonyStyle($input, $output);
+        if (null !== $existing = $this->users->findOneBy(['email' => self::EMAIL])) {
+            $this->em->remove($existing->getCafe());
+            $this->em->flush();
+        }
+
+        $cafe = $this->onboarding->create('Café Démo', self::EMAIL, self::PASSWORD)->getCafe();
+        $products = [];
+        foreach ($this->em->getRepository(Product::class)->findBy(['cafe' => $cafe]) as $p) {
+            $products[$p->getName()] = $p->setMinThreshold(self::THRESHOLDS[$p->getName()] ?? 0);
+        }
+        $articles = [];
+        foreach ($this->em->getRepository(\App\Entity\Article::class)->findBy(['cafe' => $cafe]) as $a) {
+            $articles[$a->getName()] = $a->setSalePrice(self::PRICES[$a->getName()] ?? 0)->setVatRate(19);
+        }
+        $articles['Expresso']->setDescription('Pur arabica, torréfié à Tunis');
+
+        $roaster = (new Supplier($cafe, 'Torréfaction du Sud'))->setTaxId('1234567/A/M/000');
+        $dairy = new Supplier($cafe, 'Laiterie Centrale');
+        $drinks = new Supplier($cafe, 'Boissons & Co');
+        array_map($this->em->persist(...), [$roaster, $dairy, $drinks]);
+        $this->em->flush();
+
+        $start = new \DateTimeImmutable('today -14 days');
+        $this->invoice($roaster, 'TS-2611', $start, [['Café grain Lavazza 1 kg', 6, 32_000, 'Café en grain', 1000], ['Chocolat poudre 1 kg', 2, 18_000, 'Chocolat en poudre', 1000]]);
+        $this->invoice($dairy, 'LC-0412', $start, [['Lait demi-écrémé 1 L', 24, 1_450, 'Lait', 1000]]);
+        $this->invoice($drinks, 'BC-889', $start, [['Sirop fraise 70 cl', 3, 8_400, 'Sirop', 700], ['Canette soda 33 cl x24', 3, 19_200, 'Canette de soda', 24], ['Thé vert boîte 100 sachets', 1, 9_500, 'Sachet de thé', 100]]);
+        $this->invoice($dairy, 'LC-0419', $start->modify('+3 days'), [['Lait demi-écrémé 1 L', 24, 1_500, 'Lait', 1000]]);
+        $this->invoice($roaster, 'TS-2615', $start->modify('+4 days'), [['Café grain Lavazza 1 kg', 4, 32_500, 'Café en grain', 1000]]);
+        $this->invoice($roaster, 'TS-2617', $start->modify('+8 days'), [['Café grain Lavazza 1 kg', 6, 33_000, 'Café en grain', 1000]]);
+        $this->invoice($dairy, 'LC-0426', $start->modify('+9 days'), [['Lait demi-écrémé 1 L', 24, 1_500, 'Lait', 1000]]);
+        $this->invoice($drinks, 'BC-902', $start->modify('+9 days'), [['Canette soda 33 cl x24', 2, 19_200, 'Canette de soda', 24], ['Thé vert boîte 100 sachets', 1, 9_500, 'Sachet de thé', 100]]);
+
+        $labels = ['EXPRESSO' => 'Expresso', 'NOISETTE' => 'Noisette', 'CAPPUCCINO' => 'Cappuccino', 'CAFE LATTE' => 'Café latte', 'CHOCOLAT' => 'Chocolat chaud', 'THE' => 'Thé', 'SIROP' => 'Sirop', 'SODA 33CL' => 'Canette de soda'];
+        for ($day = 0; $day < 14; ++$day) {
+            $closure = (new CashClosure($cafe, '1'))->setBusinessDate($start->modify("+$day days"));
+            $total = 0;
+            foreach ($labels as $label => $article) {
+                $quantity = match ($article) {
+                    'Expresso' => 38 + 3 * $day % 11, 'Noisette' => 12 + $day % 4, 'Cappuccino' => 9 + $day % 3,
+                    'Café latte' => 4 + $day % 2, 'Chocolat chaud' => 3 + $day % 3, 'Thé' => 6 + $day % 4,
+                    'Sirop' => 5 + $day % 3, default => 6 + $day % 5,
+                };
+                $amount = $quantity * self::PRICES[$article];
+                $total += $amount;
+                $closure->addLine((new SaleLine($label, $quantity, $amount))->setArticle($articles[$article]));
+            }
+            $closure->setAmounts($total, (int) round($total * 0.8), $total - (int) round($total * 0.8));
+            $closure->setStatus(DocumentStatus::ToVerify);
+            $this->suggester->suggestForClosure($closure);
+            $this->em->persist($closure);
+            $this->closureValidator->validate($closure);
+        }
+
+        // Une facture lue et en attente de vérification, pour essayer l'écran de vérification
+        $pending = (new Invoice($cafe))->setSupplier($roaster)->setNumber('TS-2618')->setIssuedOn(new \DateTimeImmutable('today'))
+            ->setConfidence(['number' => 0.97, 'issuedOn' => 0.62]);
+        $pending->addLine(new InvoiceLine('Café grain Lavazza 1 kg', 3, 'u', 33_000, 99_000));
+        $pending->addLine(new InvoiceLine('Gobelets carton 25 cl x50', 2, 'u', 6_500, 12_000, ['total' => 0.55]));
+        $pending->setTotals(111_000, 21_090, 1_000, 133_090);
+        $pending->setStatus(DocumentStatus::ToVerify);
+        $this->suggester->suggestForInvoice($pending);
+        $this->em->persist($pending);
+        $this->em->flush();
+
+        $io->success(sprintf("Café de démonstration prêt.\nConnexion : %s / %s\nMenu public : /menu/%s", self::EMAIL, self::PASSWORD, $cafe->getMenuToken()));
+
+        return Command::SUCCESS;
+    }
+
+    /** @param list<array{0: string, 1: float, 2: int, 3: string, 4: float}> $lines */
+    private function invoice(Supplier $supplier, string $number, \DateTimeImmutable $date, array $lines): void
+    {
+        $products = [];
+        foreach ($this->em->getRepository(Product::class)->findBy(['cafe' => $supplier->getCafe()]) as $p) {
+            $products[$p->getName()] = $p;
+        }
+        $invoice = (new Invoice($supplier->getCafe()))->setSupplier($supplier)->setNumber($number)->setIssuedOn($date);
+        $total = 0;
+        foreach ($lines as [$designation, $quantity, $unitPrice, $product, $conversion]) {
+            $lineTotal = (int) round($quantity * $unitPrice);
+            $total += $lineTotal;
+            $invoice->addLine((new InvoiceLine($designation, $quantity, 'u', $unitPrice, $lineTotal))->mapTo($products[$product], $conversion));
+        }
+        $tax = (int) round($total * 0.19);
+        $invoice->setTotals($total, $tax, 1_000, $total + $tax + 1_000);
+        $invoice->setStatus(DocumentStatus::ToVerify);
+        $this->em->persist($invoice);
+        $this->invoiceValidator->validate($invoice);
+        $this->em->flush();
+    }
+}

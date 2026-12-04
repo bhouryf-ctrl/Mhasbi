@@ -15,13 +15,20 @@ final class DocumentChecker
     /** En dessous de cette confiance, un champ lu est signalé. */
     public const CONFIDENCE_THRESHOLD = 0.85;
 
+    private const LABELS = [
+        'supplier' => 'Fournisseur', 'number' => 'Numéro de facture', 'issuedOn' => 'Date',
+        'totalExclTax' => 'Total HT', 'totalTax' => 'TVA', 'totalInclTax' => 'Total TTC',
+        'designation' => 'désignation', 'quantity' => 'quantité', 'unit' => 'unité',
+        'unitPrice' => 'prix unitaire', 'total' => 'total', 'label' => 'libellé', 'amount' => 'montant',
+    ];
+
     /** @return list<Issue> */
     public function checkInvoice(Invoice $invoice): array
     {
         $issues = [];
         foreach ($invoice->getConfidence() as $field => $confidence) {
             if ($confidence < self::CONFIDENCE_THRESHOLD) {
-                $issues[] = new Issue($field, 'Lecture incertaine, à vérifier.');
+                $issues[] = new Issue($field, sprintf('%s : lecture incertaine, à vérifier.', self::LABELS[$field] ?? $field));
             }
         }
         if (null === $invoice->getSupplier()) {
@@ -39,19 +46,20 @@ final class DocumentChecker
             $sum += $line->getTotal();
             foreach ($line->getConfidence() as $field => $confidence) {
                 if ($confidence < self::CONFIDENCE_THRESHOLD) {
-                    $issues[] = new Issue("lines.$i.$field", 'Lecture incertaine, à vérifier.');
+                    $issues[] = new Issue("lines.$i.$field", sprintf('Ligne %d, %s : lecture incertaine, à vérifier.', $i + 1, self::LABELS[$field] ?? $field));
                 }
             }
             $expected = (int) round($line->getQuantity() * $line->getUnitPrice());
             if (!self::close($expected, $line->getTotal())) {
                 $issues[] = new Issue("lines.$i.total", sprintf(
-                    'Quantité × prix = %s, mais le total lu est %s.',
+                    'Ligne %d : quantité × prix = %s, mais le total lu est %s.',
+                    $i + 1,
                     Money::format($expected),
                     Money::format($line->getTotal()),
                 ));
             }
             if (null === $line->getProduct() || null === $line->getConversion()) {
-                $issues[] = new Issue("lines.$i.product", 'Produit à associer à cette désignation.');
+                $issues[] = new Issue("lines.$i.product", sprintf('Ligne %d (« %s ») : produit à associer.', $i + 1, $line->getDesignation()));
             }
         }
 
@@ -89,7 +97,7 @@ final class DocumentChecker
         foreach ($closure->getLines() as $i => $line) {
             foreach ($line->getConfidence() as $field => $confidence) {
                 if ($confidence < self::CONFIDENCE_THRESHOLD) {
-                    $issues[] = new Issue("lines.$i.$field", 'Lecture incertaine, à vérifier.');
+                    $issues[] = new Issue("lines.$i.$field", sprintf('« %s », %s : lecture incertaine, à vérifier.', $line->getLabel(), self::LABELS[$field] ?? $field));
                 }
             }
             if (null === $line->getArticle()) {

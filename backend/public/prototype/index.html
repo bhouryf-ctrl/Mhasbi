@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Mhasbi – prototype</title>
+<style>
+  :root {
+    --bg: #f5f7fa; --card: #fff; --line: #e4e7eb; --text: #1f2933; --muted: #616e7c;
+    --accent: #1f5fbf; --accent-soft: #e8f0fc; --warn: #b54708; --warn-soft: #fff4e5;
+    --danger: #b42318; --danger-soft: #fdecea; --ok: #067647; --ok-soft: #e7f6ee;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: #dfe3e8; }
+  .phone { max-width: 420px; min-height: 100%; margin: 0 auto; background: var(--bg); display: flex; flex-direction: column; position: relative; }
+  header.top { background: var(--card); border-bottom: 1px solid var(--line); padding: 14px 16px; display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 2; }
+  header.top h1 { font-size: 1.1rem; margin: 0; flex: 1; }
+  header.top button.back { border: 0; background: none; color: var(--accent); font-size: 1rem; padding: 4px 8px 4px 0; cursor: pointer; }
+  main { flex: 1; padding: 16px; padding-bottom: 96px; }
+  nav.tabs { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 420px; background: var(--card); border-top: 1px solid var(--line); display: flex; }
+  nav.tabs button { flex: 1; border: 0; background: none; padding: 8px 0 10px; font-size: .72rem; color: var(--muted); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  nav.tabs button svg { width: 22px; height: 22px; }
+  nav.tabs button.active { color: var(--accent); font-weight: 600; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px; }
+  h2 { font-size: .95rem; margin: 20px 0 8px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+  h2:first-child { margin-top: 0; }
+  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; border: 0; border-radius: var(--radius); padding: 14px; font-size: 1rem; font-weight: 600; cursor: pointer; background: var(--accent); color: #fff; min-height: 52px; }
+  .btn.secondary { background: var(--card); color: var(--accent); border: 1px solid var(--line); }
+  .btn.small { padding: 8px 12px; min-height: 0; font-size: .9rem; width: auto; display: inline-flex; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .big-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px; }
+  .big-actions .btn { flex-direction: column; min-height: 104px; font-size: .95rem; }
+  .big-actions .btn svg { width: 30px; height: 30px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .row:first-child { border-top: 0; }
+  .row.click { cursor: pointer; }
+  .muted { color: var(--muted); font-size: .88rem; }
+  .num { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .75rem; font-weight: 600; }
+  .badge.warn { background: var(--warn-soft); color: var(--warn); }
+  .badge.danger { background: var(--danger-soft); color: var(--danger); }
+  .badge.ok { background: var(--ok-soft); color: var(--ok); }
+  .badge.info { background: var(--accent-soft); color: var(--accent); }
+  label { display: block; font-size: .85rem; color: var(--muted); margin: 10px 0 4px; }
+  input, select { width: 100%; font: inherit; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--text); }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+  .flag { background: var(--warn-soft) !important; border-color: #f5b041 !important; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .notice { border-radius: var(--radius); padding: 12px 14px; margin-bottom: 12px; font-size: .92rem; }
+  .notice.warn { background: var(--warn-soft); color: var(--warn); }
+  .notice.danger { background: var(--danger-soft); color: var(--danger); }
+  .notice.ok { background: var(--ok-soft); color: var(--ok); }
+  .notice.info { background: var(--accent-soft); color: var(--accent); }
+  .notice ul { margin: 6px 0 0; padding-left: 18px; }
+  .kpi { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .kpi .card { margin: 0; }
+  .kpi .value { font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .bars { display: flex; align-items: flex-end; gap: 6px; height: 120px; padding-top: 8px; }
+  .bars div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; }
+  .bars span.bar { width: 100%; background: var(--accent); border-radius: 4px 4px 0 0; min-height: 2px; }
+  .bars span.lbl { font-size: .7rem; color: var(--muted); }
+  details.safe summary { cursor: pointer; color: var(--muted); font-size: .9rem; padding: 6px 0; }
+  .line-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 8px; background: #fff; }
+  .line-card.attention { border-color: #f5b041; }
+  .line-card .title { font-weight: 600; margin-bottom: 4px; }
+  .file-drop { border: 2px dashed var(--line); border-radius: var(--radius); padding: 28px 16px; text-align: center; background: #fff; cursor: pointer; display: block; color: var(--muted); }
+  .file-drop strong { color: var(--accent); display: block; font-size: 1.05rem; margin-bottom: 4px; }
+  .file-drop input { display: none; }
+  .qr { display: block; width: 220px; height: 220px; margin: 8px auto; image-rendering: pixelated; }
+  .toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: var(--text); color: #fff; padding: 10px 16px; border-radius: 10px; font-size: .9rem; z-index: 5; max-width: 380px; }
+  .center { text-align: center; }
+  .login { padding: 48px 24px; }
+  .login .logo { font-size: 1.8rem; font-weight: 800; color: var(--accent); margin-bottom: 4px; }
+  .switch { display: flex; align-items: center; gap: 8px; }
+  .switch input { width: auto; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="phone" id="app"></div>
+
+<script>
+'use strict';
+
+// ---------------------------------------------------------------------------
+// Utilitaires
+// ---------------------------------------------------------------------------
+const $app = document.getElementById('app');
+const state = { token: sessionStorage.getItem('mhasbi-token'), view: 'home', params: {}, cache: {} };
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const dt = (m) => m == null ? '—' : (m < 0 ? '−' : '') + (Math.abs(m) / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + ' DT';
+const toMillimes = (v) => v === '' || v == null ? null : Math.round(parseFloat(String(v).replace(',', '.')) * 1000);
+const fromMillimes = (m) => m == null ? '' : (m / 1000).toFixed(3);
+const today = () => new Date().toISOString().slice(0, 10);
+const frDate = (d) => d ? new Date(d + 'T00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }) : '—';
+const unitLabel = { g: 'g', ml: 'ml', u: 'u.' };
+
+function toast(msg) {
+  document.querySelector('.toast')?.remove();
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3000);
+}
+
+async function api(method, path, body, raw = false) {
+  const opts = { method, headers: {} };
+  if (state.token) opts.headers.Authorization = 'Bearer ' + state.token;
+  if (body instanceof FormData) opts.body = body;
+  else if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+  const res = await fetch(path, opts);
+  if (res.status === 401 && path !== '/api/login') { logout(); throw new Error('Session expirée.'); }
+  if (raw) return res;
+  const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error((data.errors || ['Erreur ' + res.status]).join(' ')); e.errors = data.errors || []; throw e; }
+  return data;
+}
+
+function logout() { state.token = null; sessionStorage.removeItem('mhasbi-token'); render(); }
+
+function go(view, params = {}) { state.view = view; state.params = params; window.scrollTo(0, 0); render(); }
+
+const icons = {
+  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+  scan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="3"/></svg>',
+  invoice: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M9 8h3"/></svg>',
+  register: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="10" width="18" height="10" rx="1"/><path d="M7 10V4h10v6M7 14h2M11 14h2M15 14h2"/></svg>',
+  stock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/></svg>',
+  chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+  menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 20h1M17 20h1M20 17h1"/></svg>',
+};
+
+// ---------------------------------------------------------------------------
+// Rendu
+// ---------------------------------------------------------------------------
+const tabs = [['home', 'Accueil', 'home'], ['scan', 'Scanner', 'scan'], ['stock', 'Stock', 'stock'], ['dashboard', 'Chiffres', 'chart'], ['menu', 'Menu', 'menu']];
+const tabOf = { home: 'home', scan: 'scan', invoice: 'scan', closure: 'scan', stock: 'stock', product: 'stock', dashboard: 'dashboard', menu: 'menu' };
+
+async function render() {
+  if (!state.token) return renderLogin();
+  const screen = screens[state.view];
+  $app.innerHTML = `
+    <header class="top">${screen.back ? `<button class="back" data-go="${screen.back}">‹ Retour</button>` : ''}<h1>${esc(screen.title)}</h1>${state.view === 'home' ? '<button class="btn small secondary" id="logout">Quitter</button>' : ''}</header>
+    <main id="main"><p class="muted center">Chargement…</p></main>
+    <nav class="tabs">${tabs.map(([v, l, i]) => `<button data-go="${v}" class="${tabOf[state.view] === v ? 'active' : ''}">${icons[i]}${l}</button>`).join('')}</nav>`;
+  $app.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => go(b.dataset.go));
+  document.getElementById('logout')?.addEventListener('click', logout);
+  const main = document.getElementById('main');
+  try { await screen.render(main); }
+  catch (e) { main.innerHTML = `<div class="notice danger">${esc(e.message)}</div>`; }
+}
+
+function renderLogin() {
+  $app.innerHTML = `
+    <div class="login">
+      <div class="logo">Mhasbi</div>
+      <p class="muted">Prototype — le stock de votre café, sans saisie.</p>
+      <form id="login" class="card">
+        <label for="email">E-mail</label><input id="email" type="email" value="demo@mhasbi.test" autocomplete="username" required>
+        <label for="password">Mot de passe</label><input id="password" type="password" value="demo-mhasbi-2026" autocomplete="current-password" required>
+        <div id="err"></div>
+        <p><button class="btn">Se connecter</button></p>
+      </form>
+    </div>`;
+  document.getElementById('login').onsubmit = async (ev) => {
+    ev.preventDefault();
+    try {
+      const r = await api('POST', '/api/login', { email: email.value, password: password.value });
+      state.token = r.token; sessionStorage.setItem('mhasbi-token', r.token); go('home');
+    } catch (e) { document.getElementById('err').innerHTML = `<div class="notice danger">${esc(e.message)}</div>`; }
+  };
+}
+
+const screens = {};
+
+// --- Accueil ---------------------------------------------------------------
+screens.home = { title: 'Accueil', async render(main) {
+  const [me, alerts, invoices, closures] = await Promise.all([api('GET', '/api/me'), api('GET', '/api/alerts'), api('GET', '/api/invoices?status=to_verify'), api('GET', '/api/closures?status=to_verify')]);
+  const todo = [...invoices.map((i) => ({ kind: 'invoice', d: i, title: `Facture ${i.supplier?.name ?? i.readSupplierName ?? 'fournisseur ?'} ${i.number ? 'n° ' + esc(i.number) : ''}`, issues: i.issues.length })),
+                ...closures.map((c) => ({ kind: 'closure', d: c, title: `Clôture caisse ${esc(c.register)} – ${frDate(c.businessDate)}`, issues: c.issues.length }))];
+  main.innerHTML = `
+    <p style="margin-top:0"><strong>${esc(me.cafe)}</strong></p>
+    <div class="big-actions">
+      <button class="btn" data-scan="invoice">${icons.invoice}Scanner une facture</button>
+      <button class="btn" data-scan="closure">${icons.register}Clôturer la caisse</button>
+    </div>
+    <h2>À vérifier</h2>
+    <div class="card">${todo.length ? todo.map((t, n) => `
+      <div class="row click" data-todo="${n}"><div>${t.title}<div class="muted">${t.issues ? t.issues + ' point(s) à vérifier' : 'Tout est cohérent'}</div></div>
+      <span class="badge ${t.issues ? 'warn' : 'ok'}">${t.issues ? 'À vérifier' : 'Prêt'}</span></div>`).join('') : '<p class="muted" style="margin:0">Rien en attente.</p>'}</div>
+    <h2>Stock bas</h2>
+    <div class="card">${alerts.lowStock.length ? alerts.lowStock.map((p) => `
+      <div class="row click" data-product="${p.id}"><div>${esc(p.name)}<div class="muted">Seuil : ${p.minThreshold} ${unitLabel[p.unit]}</div></div><span class="badge danger">${esc(p.display)}</span></div>`).join('') : '<p class="muted" style="margin:0">Aucun produit sous son seuil.</p>'}</div>`;
+  main.querySelectorAll('[data-scan]').forEach((b) => b.onclick = () => go('scan', { kind: b.dataset.scan }));
+  main.querySelectorAll('[data-todo]').forEach((r) => r.onclick = () => { const t = todo[r.dataset.todo]; go(t.kind, { id: t.d.id }); });
+  main.querySelectorAll('[data-product]').forEach((r) => r.onclick = () => go('product', { id: r.dataset.product }));
+}};
+
+// --- Scanner ---------------------------------------------------------------
+screens.scan = { title: 'Scanner', async render(main) {
+  const kind = state.params.kind || 'invoice';
+  main.innerHTML = `
+    <div class="grid2" style="margin-bottom:12px">
+      <button class="btn ${kind === 'invoice' ? '' : 'secondary'}" data-kind="invoice">Facture</button>
+      <button class="btn ${kind === 'closure' ? '' : 'secondary'}" data-kind="closure">Bordereau</button>
+    </div>
+    ${kind === 'closure' ? `<div class="grid2"><div><label>Caisse</label><input id="register" value="1"></div><div><label>Journée</label><input id="bdate" type="date" value="${today()}"></div></div><p></p>` : ''}
+    <label class="file-drop">
+      <strong>Photographier ${kind === 'invoice' ? 'la facture' : 'le bordereau'}</strong>
+      Une ou plusieurs pages, dans l'ordre
+      <input id="files" type="file" accept="image/*,application/pdf" capture="environment" multiple>
+    </label>
+    <div class="notice info" style="margin-top:12px">Prototype : le service de lecture n'est pas encore choisi. Les photos sont bien envoyées et archivées, puis vous saisissez les lignes à l'écran de vérification. Le reste (contrôles, correspondances apprises, stock) fonctionne réellement.</div>`;
+  main.querySelectorAll('[data-kind]').forEach((b) => b.onclick = () => go('scan', { kind: b.dataset.kind }));
+  document.getElementById('files').onchange = async (ev) => {
+    const form = new FormData();
+    [...ev.target.files].forEach((f) => form.append('pages[]', f));
+    if (kind === 'closure') { form.append('register', register.value || '1'); form.append('businessDate', bdate.value); }
+    toast('Envoi en cours…');
+    try {
+      const doc = await api('POST', kind === 'invoice' ? '/api/invoices' : '/api/closures', form);
+      toast('Lecture terminée');
+      go(kind, { id: doc.id });
+    } catch (e) { toast(e.message); }
+  };
+}};
+
+// --- Vérification d'une facture ------------------------------------------
+screens.invoice = { title: 'Vérifier la facture', back: 'home', async render(main) {
+  const [inv, suppliers, products] = await Promise.all([api('GET', '/api/invoices/' + state.params.id), api('GET', '/api/suppliers'), api('GET', '/api/products')]);
+  const flagged = new Set(inv.issues.map((i) => i.field));
+  const flag = (f) => flagged.has(f) ? 'flag' : '';
+  const locked = inv.status === 'validated';
+  const lines = inv.lines.length ? inv.lines : [{ designation: '', quantity: 1, unitPrice: 0, total: 0 }];
+  const lineAttention = (n) => [...flagged].some((f) => f.startsWith(`lines.${n}.`));
+  const lineHtml = (l, n) => `
+    <div class="line-card ${lineAttention(n) ? 'attention' : ''}" data-line="${n}">
+      <input class="title ${flag(`lines.${n}.designation`)}" data-f="designation" value="${esc(l.designation)}" placeholder="Désignation">
+      <div class="grid3"><div><label>Qté</label><input data-f="quantity" inputmode="decimal" class="${flag(`lines.${n}.quantity`)}" value="${l.quantity}"></div>
+      <div><label>Prix u. HT</label><input data-f="unitPrice" inputmode="decimal" class="${flag(`lines.${n}.unitPrice`)}" value="${fromMillimes(l.unitPrice)}"></div>
+      <div><label>Total HT</label><input data-f="total" inputmode="decimal" class="${flag(`lines.${n}.total`)}" value="${fromMillimes(l.total)}"></div></div>
+      <div class="grid2"><div><label>Produit du café</label><select data-f="productId" class="${flag(`lines.${n}.product`)}"><option value="">— choisir —</option>${products.map((p) => `<option value="${p.id}" ${p.id === l.productId ? 'selected' : ''}>${esc(p.name)} (${unitLabel[p.unit]})</option>`).join('')}</select></div>
+      <div><label>${'1 unité ='}</label><input data-f="conversion" inputmode="decimal" placeholder="ex. 1000" value="${l.conversion ?? ''}"></div></div>
+    </div>`;
+  const attention = lines.map((l, n) => [l, n]).filter(([, n]) => lineAttention(n) || !inv.lines.length);
+  const safe = lines.map((l, n) => [l, n]).filter(([, n]) => !(lineAttention(n) || !inv.lines.length));
+  main.innerHTML = `
+    ${locked ? '<div class="notice ok">Facture validée : le stock a été mis à jour.</div>' : inv.issues.length ? `<div class="notice warn"><strong>${inv.issues.length} point(s) à vérifier</strong><ul>${inv.issues.map((i) => `<li>${esc(i.message)}</li>`).join('')}</ul></div>` : '<div class="notice ok">Tout est cohérent : vous pouvez valider.</div>'}
+    <div class="card">
+      <label>Fournisseur</label><select id="supplier" class="${flag('supplier')}"><option value="">— choisir —</option>${suppliers.map((s) => `<option value="${s.id}" ${s.id === inv.supplier?.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
+      <div class="grid2"><div><label>N° de facture</label><input id="number" class="${flag('number')}" value="${esc(inv.number ?? '')}"></div><div><label>Date</label><input id="issuedOn" type="date" class="${flag('issuedOn')}" value="${inv.issuedOn ?? ''}"></div></div>
+      <div class="grid2"><div><label>Total HT</label><input id="ht" inputmode="decimal" class="${flag('totalExclTax')}" value="${fromMillimes(inv.totalExclTax)}"></div><div><label>TVA</label><input id="tva" inputmode="decimal" class="${flag('totalTax')}" value="${fromMillimes(inv.totalTax)}"></div></div>
+      <div class="grid2"><div><label>Timbre fiscal</label><input id="stamp" inputmode="decimal" value="${fromMillimes(inv.stampDuty)}"></div><div><label>Total TTC</label><input id="ttc" inputmode="decimal" class="${flag('totalInclTax')}" value="${fromMillimes(inv.totalInclTax)}"></div></div>
+      ${inv.pageCount ? `<p class="muted" style="margin-bottom:0">${inv.pageCount} page(s) photographiée(s) · <a href="#" id="page1">voir la photo</a></p>` : ''}
+    </div>
+    <h2>Lignes</h2>
+    <div id="lines">${attention.map(([l, n]) => lineHtml(l, n)).join('')}
+    ${safe.length ? `<details class="safe"><summary>${safe.length} ligne(s) sûre(s)</summary>${safe.map(([l, n]) => lineHtml(l, n)).join('')}</details>` : ''}</div>
+    ${locked ? '' : `<p><button class="btn secondary" id="addline">+ Ajouter une ligne</button></p>
+    <div id="err"></div>
+    <div class="grid2"><button class="btn secondary" id="save">Enregistrer</button><button class="btn" id="validate">Valider</button></div>`}`;
+  if (locked) { main.querySelectorAll('input,select').forEach((e) => e.disabled = true); }
+  document.getElementById('page1')?.addEventListener('click', (e) => { e.preventDefault(); showPage('/api/invoices/' + inv.id + '/pages/1'); });
+  const collect = () => ({
+    supplierId: supplier.value ? +supplier.value : null, number: number.value, issuedOn: issuedOn.value || null,
+    totalExclTax: toMillimes(ht.value), totalTax: toMillimes(tva.value), stampDuty: toMillimes(stamp.value) ?? 0, totalInclTax: toMillimes(ttc.value),
+    lines: [...main.querySelectorAll('[data-line]')].sort((a, b) => a.dataset.line - b.dataset.line).map((c) => {
+      const v = (f) => c.querySelector(`[data-f="${f}"]`).value;
+      return { designation: v('designation') || '?', quantity: parseFloat(v('quantity').replace(',', '.')) || 0, unitPrice: toMillimes(v('unitPrice')) ?? 0, total: toMillimes(v('total')) ?? 0,
+               productId: v('productId') ? +v('productId') : null, conversion: v('conversion') ? parseFloat(v('conversion').replace(',', '.')) : null };
+    }).filter((l) => l.designation !== '?' || l.total),
+  });
+  const save = async () => { await api('PUT', '/api/invoices/' + inv.id, collect()); };
+  if (locked) return;
+  document.getElementById('addline').onclick = () => { document.getElementById('lines').insertAdjacentHTML('beforeend', lineHtml({ designation: '', quantity: 1, unitPrice: 0, total: 0 }, main.querySelectorAll('[data-line]').length)); };
+  document.getElementById('save').onclick = async () => { try { await save(); toast('Enregistré'); render(); } catch (e) { err.innerHTML = `<div class="notice danger">${esc(e.message)}</div>`; } };
+  document.getElementById('validate').onclick = async () => {
+    try { await save(); await api('POST', `/api/invoices/${inv.id}/validate`); toast('Stock mis à jour'); render(); }
+    catch (e) { err.innerHTML = `<div class="notice danger"><ul>${(e.errors.length ? e.errors : [e.message]).map((m) => `<li>${esc(m)}</li>`).join('')}</ul></div>`; }
+  };
+}};
+
+// --- Vérification d'une clôture ------------------------------------------
+screens.closure = { title: 'Vérifier la clôture', back: 'home', async render(main) {
+  const [c, articles] = await Promise.all([api('GET', '/api/closures/' + state.params.id), api('GET', '/api/articles')]);
+  const flagged = new Set(c.issues.map((i) => i.field));
+  const flag = (f) => flagged.has(f) ? 'flag' : '';
+  const locked = c.status === 'validated';
+  const lines = c.lines.length ? c.lines : [{ label: '', quantity: 1, amount: null }];
+  const lineHtml = (l, n) => `
+    <div class="line-card ${[...flagged].some((f) => f.startsWith(`lines.${n}.`)) ? 'attention' : ''}" data-line="${n}">
+      <div class="grid3"><div style="grid-column: span 2"><label>Libellé du bordereau</label><input data-f="label" value="${esc(l.label)}"></div><div><label>Qté</label><input data-f="quantity" inputmode="numeric" value="${l.quantity}"></div></div>
+      <div class="grid2"><div><label>Article</label><select data-f="articleId" class="${flag(`lines.${n}.article`)}"><option value="">— associer —</option>${articles.map((a) => `<option value="${a.id}" ${a.id === l.articleId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>
+      <div><label>Montant TTC</label><input data-f="amount" inputmode="decimal" value="${fromMillimes(l.amount)}"></div></div>
+    </div>`;
+  main.innerHTML = `
+    ${locked ? '<div class="notice ok">Clôture validée : les ingrédients ont été retirés du stock.</div>' : c.issues.length ? `<div class="notice warn"><strong>${c.issues.length} point(s) à vérifier</strong><ul>${c.issues.map((i) => `<li>${esc(i.message)}</li>`).join('')}</ul></div>` : '<div class="notice ok">Tout est cohérent : vous pouvez valider.</div>'}
+    <div class="card">
+      <div class="grid2"><div><label>Caisse</label><input id="register" value="${esc(c.register)}"></div><div><label>Journée</label><input id="bdate" type="date" class="${flag('businessDate')}" value="${c.businessDate ?? ''}"></div></div>
+      <div class="grid3"><div><label>Total encaissé</label><input id="total" inputmode="decimal" class="${flag('totalCollected')}" value="${fromMillimes(c.totalCollected)}"></div><div><label>Espèces</label><input id="cash" inputmode="decimal" class="${flag('cashAmount')}" value="${fromMillimes(c.cashAmount)}"></div><div><label>Carte</label><input id="card" inputmode="decimal" value="${fromMillimes(c.cardAmount)}"></div></div>
+    </div>
+    <h2>Ventes</h2>
+    <div id="lines">${lines.map(lineHtml).join('')}</div>
+    ${locked ? '' : `<p><button class="btn secondary" id="addline">+ Ajouter une vente</button></p><div id="err"></div>
+    <div class="grid2"><button class="btn secondary" id="save">Enregistrer</button><button class="btn" id="validate">Valider</button></div>`}`;
+  if (locked) { main.querySelectorAll('input,select').forEach((e) => e.disabled = true); return; }
+  const collect = () => ({
+    register: register.value || '1', businessDate: bdate.value || null,
+    totalCollected: toMillimes(total.value), cashAmount: toMillimes(cash.value), cardAmount: toMillimes(card.value),
+    lines: [...main.querySelectorAll('[data-line]')].map((el) => {
+      const v = (f) => el.querySelector(`[data-f="${f}"]`).value;
+      return { label: v('label'), quantity: parseInt(v('quantity'), 10) || 0, amount: toMillimes(v('amount')), articleId: v('articleId') ? +v('articleId') : null };
+    }).filter((l) => l.label),
+  });
+  const save = () => api('PUT', '/api/closures/' + c.id, collect());
+  document.getElementById('addline').onclick = () => document.getElementById('lines').insertAdjacentHTML('beforeend', lineHtml({ label: '', quantity: 1, amount: null }, main.querySelectorAll('[data-line]').length));
+  document.getElementById('save').onclick = async () => { try { await save(); toast('Enregistré'); render(); } catch (e) { err.innerHTML = `<div class="notice danger">${esc(e.message)}</div>`; } };
+  document.getElementById('validate').onclick = async () => {
+    try { await save(); await api('POST', `/api/closures/${c.id}/validate`); toast('Stock mis à jour'); render(); }
+    catch (e) { err.innerHTML = `<div class="notice danger"><ul>${(e.errors.length ? e.errors : [e.message]).map((m) => `<li>${esc(m)}</li>`).join('')}</ul></div>`; }
+  };
+}};
+
+// --- Stock -----------------------------------------------------------------
+screens.stock = { title: 'Stock', async render(main) {
+  const s = await api('GET', '/api/stock');
+  const method = { fifo: 'PEPS', wavg: 'CMUP', lifo: 'DEPS' }[s.valuationMethod];
+  main.innerHTML = `
+    <div class="kpi"><div class="card"><div class="muted">Valeur du stock</div><div class="value">${dt(s.totalValue)}</div></div>
+    <div class="card"><div class="muted">Valorisation</div><div class="value">${method}</div></div></div>
+    <div class="card">${s.products.map((p) => `
+      <div class="row click" data-product="${p.id}"><div>${esc(p.name)}<div class="muted">${dt(p.value)}</div></div>
+      <div class="num">${p.belowThreshold ? `<span class="badge danger">${esc(p.display)}</span>` : p.quantity < 0 ? `<span class="badge warn">${esc(p.display)}</span>` : esc(p.display)}</div></div>`).join('')}</div>
+    <button class="btn secondary" id="inventory">Faire l'inventaire</button>`;
+  main.querySelectorAll('[data-product]').forEach((r) => r.onclick = () => go('product', { id: r.dataset.product }));
+  document.getElementById('inventory').onclick = () => go('inventory');
+}};
+
+screens.product = { title: 'Produit', back: 'stock', async render(main) {
+  const { product: p, movements } = await api('GET', `/api/stock/${state.params.id}/movements`);
+  const types = { purchase: ['Facture', 'ok'], sale: ['Ventes', 'info'], loss: ['Perte', 'danger'], inventory: ['Inventaire', 'warn'] };
+  main.innerHTML = `
+    <div class="card"><div style="font-size:1.2rem;font-weight:700">${esc(p.name)}</div>
+      <div class="row"><span>En stock</span><strong class="num">${esc(p.display)}</strong></div>
+      <div class="row"><span>Valeur</span><span class="num">${dt(p.value)}</span></div>
+      <div class="row"><span>Seuil d'alerte</span><span class="num">${p.minThreshold} ${unitLabel[p.unit]}</span></div></div>
+    <h2>Déclarer une perte ou une casse</h2>
+    <div class="card"><div class="grid2"><div><label>Quantité (${unitLabel[p.unit]})</label><input id="lq" inputmode="numeric"></div><div><label>Motif</label><input id="lr" placeholder="Casse, périmé…"></div></div><p><button class="btn secondary" id="loss">Enregistrer la perte</button></p></div>
+    <h2>Mouvements</h2>
+    <div class="card">${movements.length ? movements.map((m) => `
+      <div class="row"><div><span class="badge ${types[m.type][1]}">${types[m.type][0]}</span> <span class="muted">${frDate(m.date)}</span>${m.reason ? `<div class="muted">${esc(m.reason)}</div>` : ''}</div>
+      <div class="num">${m.quantity > 0 ? '+' : ''}${m.quantity} ${unitLabel[p.unit]}<div class="muted">${dt(m.value)}</div></div></div>`).join('') : '<p class="muted">Aucun mouvement.</p>'}</div>`;
+  document.getElementById('loss').onclick = async () => {
+    try { await api('POST', `/api/stock/${p.id}/losses`, { quantity: parseInt(lq.value, 10), reason: lr.value }); toast('Perte enregistrée'); render(); } catch (e) { toast(e.message); }
+  };
+}};
+
+screens.inventory = { title: 'Inventaire', back: 'stock', async render(main) {
+  const s = await api('GET', '/api/stock');
+  main.innerHTML = `<p class="muted" style="margin-top:0">Saisissez les quantités comptées. Laissez vide pour ne pas compter un produit.</p>
+    <div class="card">${s.products.map((p) => `<div class="row"><div>${esc(p.name)}<div class="muted">Théorique : ${p.quantity} ${unitLabel[p.unit]}</div></div><input style="max-width:120px" data-count="${p.id}" inputmode="numeric" placeholder="${unitLabel[p.unit]}"></div>`).join('')}</div>
+    <div id="result"></div><button class="btn" id="go">Enregistrer l'inventaire</button>`;
+  document.getElementById('go').onclick = async () => {
+    const counts = [...main.querySelectorAll('[data-count]')].filter((i) => i.value !== '').map((i) => ({ productId: +i.dataset.count, counted: parseInt(i.value, 10) }));
+    if (!counts.length) return toast('Aucune quantité saisie.');
+    try {
+      const r = await api('POST', '/api/inventory', { counts });
+      result.innerHTML = `<div class="card"><strong>Écart total : ${dt(r.totalGapValue)}</strong>${r.gaps.map((g) => `<div class="row"><span>${esc(g.product)}</span><span class="num ${g.gap < 0 ? 'badge danger' : g.gap > 0 ? 'badge ok' : ''}">${g.gap > 0 ? '+' : ''}${g.gap} ${unitLabel[g.unit]} · ${dt(g.value)}</span></div>`).join('')}</div>`;
+    } catch (e) { toast(e.message); }
+  };
+}};
+
+// --- Tableau de bord -------------------------------------------------------
+screens.dashboard = { title: 'Chiffres de la semaine', async render(main) {
+  const d = await api('GET', '/api/dashboard');
+  const max = Math.max(1, ...d.revenueByDay.map((r) => r.revenue));
+  const change = d.revenueChange == null ? '' : `<div class="muted">${d.revenueChange >= 0 ? '+' : ''}${d.revenueChange.toLocaleString('fr-FR')} % vs semaine précédente</div>`;
+  const totalQty = d.salesByArticle.reduce((s, a) => s + a.quantity, 0);
+  const cost = d.consumption.reduce((s, c) => s + c.cost, 0);
+  main.innerHTML = `
+    <div class="kpi">
+      <div class="card"><div class="muted">Chiffre d'affaires</div><div class="value">${dt(d.revenue)}</div>${change}</div>
+      <div class="card"><div class="muted">Coût matière</div><div class="value">${d.revenue ? Math.round(cost / d.revenue * 1000) / 10 : 0} %</div><div class="muted">${dt(cost)}</div></div>
+    </div>
+    <div class="card"><div class="muted">Chiffre d'affaires par jour</div>
+      <div class="bars">${d.revenueByDay.map((r) => `<div title="${dt(r.revenue)}"><span class="bar" style="height:${Math.round(r.revenue / max * 100)}%"></span><span class="lbl">${new Date(r.date + 'T00:00').toLocaleDateString('fr-FR', { weekday: 'narrow' })}</span></div>`).join('')}</div></div>
+    <h2>Meilleures ventes · ${totalQty} articles</h2>
+    <div class="card">${d.salesByArticle.map((a, i) => `<div class="row"><span>${i + 1}. ${esc(a.article)}</span><span class="num">${a.quantity} · ${dt(a.amount)}</span></div>`).join('') || '<p class="muted">Aucune vente.</p>'}</div>
+    <h2>Consommation</h2>
+    <div class="card">${d.consumption.map((c) => `<div class="row"><span>${esc(c.product)}</span><span class="num">${c.unit === 'g' && c.quantity >= 1000 ? (c.quantity / 1000).toLocaleString('fr-FR') + ' kg' : c.unit === 'ml' && c.quantity >= 1000 ? (c.quantity / 1000).toLocaleString('fr-FR') + ' l' : c.quantity + ' ' + unitLabel[c.unit]}<div class="muted">${dt(c.cost)}</div></span></div>`).join('') || '<p class="muted">Aucune consommation.</p>'}</div>`;
+}};
+
+// --- Menu QR ----------------------------------------------------------------
+screens.menu = { title: 'Menu QR code', async render(main) {
+  const [me, articles] = await Promise.all([api('GET', '/api/me'), api('GET', '/api/articles')]);
+  const qr = URL.createObjectURL(await (await api('GET', '/api/menu/qr', undefined, true)).blob());
+  const path = new URL(me.menuUrl).pathname;
+  main.innerHTML = `
+    <div class="card center"><img class="qr" src="${qr}" alt="QR code du menu"><p class="muted">Le QR code ne change jamais : seul le contenu du menu change.</p>
+      <div class="grid2"><a class="btn secondary" href="${qr}" download="menu-qr.png">Télécharger</a><a class="btn" href="${path}" target="_blank">Voir le menu</a></div></div>
+    <h2>Articles et prix</h2>
+    <div class="card">${articles.map((a) => `
+      <div class="row"><div style="flex:1">${esc(a.name)}<div class="muted">${esc(a.category ?? 'Sans catégorie')}</div></div>
+      <input style="max-width:96px" data-price="${a.id}" inputmode="decimal" value="${fromMillimes(a.salePrice)}">
+      <label class="switch" style="margin:0"><input type="checkbox" data-visible="${a.id}" ${a.visibleOnMenu ? 'checked' : ''}>Visible</label></div>`).join('')}</div>`;
+  main.querySelectorAll('[data-price]').forEach((i) => i.onchange = async () => { await api('PATCH', '/api/articles/' + i.dataset.price, { salePrice: toMillimes(i.value) ?? 0 }); toast('Prix mis à jour sur le menu'); });
+  main.querySelectorAll('[data-visible]').forEach((i) => i.onchange = async () => { await api('PATCH', '/api/articles/' + i.dataset.visible, { visibleOnMenu: i.checked }); toast(i.checked ? 'Article affiché' : 'Article masqué'); });
+}};
+
+async function showPage(url) {
+  const res = await api('GET', url, undefined, true);
+  window.open(URL.createObjectURL(await res.blob()), '_blank');
+}
+
+render();
+</script>
+</body>
+</html>

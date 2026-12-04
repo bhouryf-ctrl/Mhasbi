@@ -48,7 +48,7 @@ final class AccountController extends ApiController
     }
 
     /** QR code du menu, à imprimer : il ne change jamais, seul le contenu du menu change. */
-    #[Route('/menu/qr.png', methods: ['GET'])]
+    #[Route('/menu/qr', methods: ['GET'])]
     public function qr(#[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): Response
     {
         $png = (new Builder(writer: new PngWriter(), data: $this->menuUrl($baseUrl), size: 600, margin: 20))->build();

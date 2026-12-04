@@ -49,7 +49,7 @@ final class MenuTest extends ApiTestCase
     public function testQrCodeIsAPngImage(): void
     {
         $this->loginAs($this->createCafe());
-        $this->rawGet('/api/menu/qr.png');
+        $this->rawGet('/api/menu/qr');
 
         self::assertResponseIsSuccessful();
         self::assertResponseHeaderSame('Content-Type', 'image/png');
