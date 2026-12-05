@@ -14,9 +14,11 @@ use App\Service\Reading\ClosureReading;
 use App\Service\Reading\DocumentReader;
 use App\Service\Reading\InvoiceReading;
 use App\Service\Reading\ReadField;
+use App\Service\Reading\ReadingFailed;
 use App\Service\Storage\DocumentStorage;
 use App\Service\Text;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -32,6 +34,7 @@ final class ReadDocumentHandler
         private readonly DocumentReader $reader,
         private readonly SupplierRepository $suppliers,
         private readonly MappingSuggester $suggester,
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -50,7 +53,13 @@ final class ReadDocumentHandler
         if (null === $invoice || DocumentStatus::Reading !== $invoice->getStatus()) {
             return;
         }
-        $reading = $this->reader->readInvoice($this->images($invoice->getPages()));
+        try {
+            $reading = $this->reader->readInvoice($this->images($invoice->getPages()));
+        } catch (ReadingFailed $e) {
+            // Le document n'est jamais bloqué : il passe en vérification, à remplir à la main
+            $this->logger->warning('Lecture de la facture {id} impossible : {reason}', ['id' => $id, 'reason' => $e->getMessage()]);
+            $reading = new InvoiceReading();
+        }
         $this->applyInvoiceReading($invoice, $reading);
         $this->suggester->suggestForInvoice($invoice);
         $invoice->setStatus(DocumentStatus::ToVerify);
@@ -63,7 +72,12 @@ final class ReadDocumentHandler
         if (null === $closure || DocumentStatus::Reading !== $closure->getStatus()) {
             return;
         }
-        $reading = $this->reader->readClosure($this->images($closure->getPages()));
+        try {
+            $reading = $this->reader->readClosure($this->images($closure->getPages()));
+        } catch (ReadingFailed $e) {
+            $this->logger->warning('Lecture de la clôture {id} impossible : {reason}', ['id' => $id, 'reason' => $e->getMessage()]);
+            $reading = new ClosureReading();
+        }
         $this->applyClosureReading($closure, $reading);
         $this->suggester->suggestForClosure($closure);
         $closure->setStatus(DocumentStatus::ToVerify);

@@ -86,3 +86,18 @@ recettes pour la restauration, revente à l'unité pour l'épicerie, catalogue v
 En ligne de commande : `php bin/console app:cafe:create "Nom" email@exemple.tn --type=restaurant`.
 
 Nom de marque : police Audiowide (SIL Open Font License), comparée aux autres pistes dans `docs/police-pistes.png`.
+
+## Lecture automatique des factures et tickets
+
+Photos and PDFs are read by Claude through the official Anthropic PHP SDK (`anthropic-ai/sdk`), in `backend/src/Service/Reading/ClaudeDocumentReader.php`:
+
+- The pages (JPEG, PNG, WebP, PDF, several pages per document) are sent with a structured JSON schema. Claude returns the values and a confidence score from 0 to 1 for each one.
+- Amounts come back in dinars and are converted to millimes. Any value with a confidence below 0.85 is flagged to the manager for checking.
+- The SDK retries automatically (2 attempts) with a 3-minute timeout. If the model refuses a document, the server retries on a fallback model.
+- When the service is down, the answer is incomplete or the photo cannot be read, the document still moves to "à vérifier" with its fields empty, so the manager types them in. A document is never blocked.
+
+Activation: set `ANTHROPIC_API_KEY` in `backend/.env.local` or in the server secrets. Without a key, the app stays in manual entry. `DOCUMENT_READER_MODEL` changes the model (default `claude-opus-5-5`).
+
+Privacy: the photos are sent to Anthropic for reading. Mention this in the privacy policy.
+
+The tests use a fake service and make no real calls.

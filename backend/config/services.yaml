@@ -21,5 +21,9 @@ services:
     # Stockage des images : disque local en développement, stockage objet S3 (Europe) en production.
     App\Service\Storage\DocumentStorage: '@App\Service\Storage\LocalDocumentStorage'
 
-    # Service de lecture : à remplacer par le candidat retenu après le test comparatif.
-    App\Service\Reading\DocumentReader: '@App\Service\Reading\ManualEntryReader'
+    # Service de lecture : Claude (vision) si ANTHROPIC_API_KEY est renseignée, sinon saisie manuelle.
+    App\Service\Reading\DocumentReader:
+        factory: ['App\Service\Reading\DocumentReaderFactory', 'create']
+        arguments:
+            $apiKey: '%env(ANTHROPIC_API_KEY)%'
+            $model: '%env(DOCUMENT_READER_MODEL)%'
