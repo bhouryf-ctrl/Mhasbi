@@ -3,12 +3,19 @@
 namespace App\Command;
 
 use App\Entity\CashClosure;
+use App\Entity\Expense;
+use App\Entity\ExpenseCategory;
 use App\Entity\Invoice;
 use App\Entity\InvoiceLine;
 use App\Entity\Product;
+use App\Entity\RecurringExpense;
 use App\Entity\SaleLine;
 use App\Entity\Supplier;
+use App\Entity\TreasuryTransfer;
 use App\Enum\DocumentStatus;
+use App\Enum\PaymentMethod;
+use App\Enum\TreasuryAccount;
+use App\Service\Accounting\RecurringExpenseGenerator;
 use App\Repository\UserRepository;
 use App\Service\Document\ClosureValidator;
 use App\Service\Document\InvoiceValidator;
@@ -22,7 +29,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Café de démonstration pour le prototype : prix, fournisseurs, deux semaines de factures et de clôtures.
+ * Café de démonstration pour le prototype : prix, fournisseurs, deux semaines de factures et de clôtures,
+ * paiements, charges et trésorerie.
  */
 #[AsCommand(name: 'app:demo:seed', description: 'Crée le café de démonstration du prototype')]
 final class SeedDemoCommand extends Command
@@ -39,6 +47,7 @@ final class SeedDemoCommand extends Command
         private readonly EntityManagerInterface $em,
         private readonly InvoiceValidator $invoiceValidator,
         private readonly ClosureValidator $closureValidator,
+        private readonly RecurringExpenseGenerator $recurringGenerator,
         private readonly MappingSuggester $suggester,
     ) {
         parent::__construct();
@@ -70,6 +79,7 @@ final class SeedDemoCommand extends Command
         $this->em->flush();
 
         $start = new \DateTimeImmutable('today -14 days');
+        $cafe->setTreasuryOpening(400_000, 6_000_000, $start);
         $this->invoice($roaster, 'TS-2611', $start, [['Café grain Lavazza 1 kg', 6, 32_000, 'Café en grain', 1000], ['Chocolat poudre 1 kg', 2, 18_000, 'Chocolat en poudre', 1000]]);
         $this->invoice($dairy, 'LC-0412', $start, [['Lait demi-écrémé 1 L', 24, 1_450, 'Lait', 1000]]);
         $this->invoice($drinks, 'BC-889', $start, [['Sirop fraise 70 cl', 3, 8_400, 'Sirop', 700], ['Canette soda 33 cl x24', 3, 19_200, 'Canette de soda', 24], ['Thé vert boîte 100 sachets', 1, 9_500, 'Sachet de thé', 100]]);
@@ -94,11 +104,17 @@ final class SeedDemoCommand extends Command
                 $closure->addLine((new SaleLine($label, $quantity, $amount))->setArticle($articles[$article]));
             }
             $closure->setAmounts($total, (int) round($total * 0.8), $total - (int) round($total * 0.8));
+            if ($day >= 10) {
+                // Les derniers jours, le gérant a compté la caisse ; un écart de 1,5 DT l'avant-veille
+                $closure->setCountedCash($closure->getExpectedCash() - (12 === $day ? 1_500 : 0));
+            }
             $closure->setStatus(DocumentStatus::ToVerify);
             $this->suggester->suggestForClosure($closure);
             $this->em->persist($closure);
             $this->closureValidator->validate($closure);
         }
+
+        $this->accounting($cafe, $start);
 
         // Une facture lue et en attente de vérification, pour essayer l'écran de vérification
         $pending = (new Invoice($cafe))->setSupplier($roaster)->setNumber('TS-2618')->setIssuedOn(new \DateTimeImmutable('today'))
@@ -135,6 +151,36 @@ final class SeedDemoCommand extends Command
         $invoice->setStatus(DocumentStatus::ToVerify);
         $this->em->persist($invoice);
         $this->invoiceValidator->validate($invoice);
+        // Paiement à 7 jours ; les factures échues sont réglées (laiterie en espèces, les autres par virement)
+        $invoice->setDueDate($date->modify('+7 days'));
+        if ($invoice->getDueDate() < new \DateTimeImmutable('today')) {
+            $invoice->markPaid($date->modify('+5 days'), 'Laiterie Centrale' === $supplier->getName() ? PaymentMethod::Cash : PaymentMethod::BankTransfer);
+        }
         $this->em->flush();
+    }
+
+    private function accounting(\App\Entity\Cafe $cafe, \DateTimeImmutable $start): void
+    {
+        $categories = [];
+        foreach ($this->em->getRepository(ExpenseCategory::class)->findBy(['cafe' => $cafe]) as $category) {
+            $categories[$category->getName()] = $category;
+        }
+        $rent = (new RecurringExpense($categories['Loyer'], 'Loyer du local', 800_000, 1, $start))->setPayment(PaymentMethod::BankTransfer, true);
+        $internet = (new RecurringExpense($categories['Internet et téléphone'], 'Abonnement fibre', 59_000, 3, $start))->setPayment(PaymentMethod::Card, true);
+        $internet->setAmounts(59_000, 11_210);
+        $salaries = (new RecurringExpense($categories['Salaires'], 'Salaires serveurs', 1_500_000, 28, $start))->setPayment(PaymentMethod::BankTransfer, true);
+        array_map($this->em->persist(...), [$rent, $internet, $salaries]);
+
+        $power = (new Expense($categories['Électricité, eau, gaz'], 'Facture STEG novembre', $start->modify('+6 days'), 180_000, 34_200))
+            ->setDueDate(new \DateTimeImmutable('today +5 days'));
+        $repair = (new Expense($categories['Entretien et réparations'], 'Joint machine à café', $start->modify('+2 days'), 45_000))
+            ->markPaid($start->modify('+2 days'), PaymentMethod::Cash);
+        array_map($this->em->persist(...), [$power, $repair]);
+
+        foreach ([3, 10] as $day) {
+            $this->em->persist(new TreasuryTransfer($cafe, $start->modify("+$day days"), TreasuryAccount::Cash, TreasuryAccount::Bank, 800_000, 'Dépôt des espèces à la banque'));
+        }
+        $this->em->flush();
+        $this->recurringGenerator->generate($cafe, new \DateTimeImmutable('today'));
     }
 }
