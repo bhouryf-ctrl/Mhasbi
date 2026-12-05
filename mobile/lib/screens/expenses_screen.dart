@@ -69,6 +69,24 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               final total = expenses.fold<int>(0, (s, e) => s + e.amountInclTax);
               return ScreenList(bottom: 96, children: [
                 StatCard(label: 'Charges du mois TTC', value: dt(total), note: '${expenses.length} charge${expenses.length > 1 ? 's' : ''}'),
+                if (isWide(context))
+                  SortableTable<Expense>(
+                    rows: expenses,
+                    empty: 'Aucune charge ce mois-ci.',
+                    onTap: (e) async {
+                      if (await _actions(context, e)) reload();
+                    },
+                    columns: [
+                      TableCol('Date', cell: (e) => Text(date(e.date)), sortKey: (e) => e.date),
+                      TableCol('Libellé', cell: (e) => Text(e.label), sortKey: (e) => e.label.toLowerCase()),
+                      TableCol('Catégorie', cell: (e) => Text(e.category.name), sortKey: (e) => e.category.name),
+                      TableCol('Montant TTC', numeric: true, cell: (e) => Text(dt(e.amountInclTax)), sortKey: (e) => e.amountInclTax),
+                      TableCol('Paiement',
+                          cell: (e) => Text(e.paidOn != null ? 'Payée' : (e.dueDate == null ? 'À payer' : 'Échéance ${date(e.dueDate)}')),
+                          sortKey: (e) => e.paidOn != null ? 1 : 0),
+                    ],
+                  )
+                else
                 RowsCard(empty: 'Aucune charge ce mois-ci.', children: [
                   for (final e in expenses)
                     InfoRow(

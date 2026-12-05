@@ -135,17 +135,32 @@ class LoaderState<T> extends State<Loader<T>> {
 }
 
 /// Liste défilante standard des écrans (marges, place pour la barre du bas).
+/// Écran large (ordinateur, tablette en paysage) : menu latéral, colonnes et tableaux.
+bool isWide(BuildContext context) => MediaQuery.sizeOf(context).width >= 900;
+
+/// Largeur de lecture maximale sur grand écran.
+const double maxContentWidth = 1100;
+
+/// Marge latérale qui centre le contenu dans [maxContentWidth].
+double sideMargin(double width, {double max = maxContentWidth}) => width > max + 32 ? (width - max) / 2 : 16;
+
 class ScreenList extends StatelessWidget {
-  const ScreenList({super.key, required this.children, this.bottom = 24});
+  const ScreenList({super.key, required this.children, this.bottom = 24, this.maxWidth = maxContentWidth});
 
   final List<Widget> children;
   final double bottom;
+  final double maxWidth;
 
   @override
-  Widget build(BuildContext context) => ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(16, 16, 16, bottom),
-        children: children,
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, box) {
+          final side = sideMargin(box.maxWidth, max: maxWidth);
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(side, 16, side, bottom),
+            children: children,
+          );
+        },
       );
 }
 
@@ -417,5 +432,70 @@ class _ActionButtonState extends State<ActionButton> {
     return widget.secondary
         ? OutlinedButton(onPressed: onPressed, child: child)
         : FilledButton(onPressed: onPressed, child: child);
+  }
+}
+
+/// Colonne d'un [SortableTable] : libellé, contenu de la case et clé de tri.
+class TableCol<T> {
+  const TableCol(this.label, {required this.cell, required this.sortKey, this.numeric = false});
+
+  final String label;
+  final Widget Function(T row) cell;
+  final Comparable<Object?> Function(T row) sortKey;
+  final bool numeric;
+}
+
+/// Tableau triable pour grand écran : un clic sur un en-tête trie, un clic sur une ligne l'ouvre.
+class SortableTable<T> extends StatefulWidget {
+  const SortableTable({super.key, required this.columns, required this.rows, required this.empty, this.onTap});
+
+  final List<TableCol<T>> columns;
+  final List<T> rows;
+  final String empty;
+  final ValueChanged<T>? onTap;
+
+  @override
+  State<SortableTable<T>> createState() => _SortableTableState<T>();
+}
+
+class _SortableTableState<T> extends State<SortableTable<T>> {
+  int? _column;
+  bool _ascending = true;
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.rows.isEmpty) return RowsCard(empty: widget.empty, children: const []);
+    final rows = [...widget.rows];
+    if (_column != null) {
+      final key = widget.columns[_column!].sortKey;
+      rows.sort((a, b) => _ascending ? key(a).compareTo(key(b)) : key(b).compareTo(key(a)));
+    }
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        width: double.infinity,
+        child: DataTable(
+          sortColumnIndex: _column,
+          sortAscending: _ascending,
+          showCheckboxColumn: false,
+          headingTextStyle: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.muted),
+          columns: [
+            for (final (i, c) in widget.columns.indexed)
+              DataColumn(
+                label: Text(c.label),
+                numeric: c.numeric,
+                onSort: (_, _) => setState(() => (_ascending = _column == i ? !_ascending : true, _column = i)),
+              ),
+          ],
+          rows: [
+            for (final r in rows)
+              DataRow(
+                onSelectChanged: widget.onTap == null ? null : (_) => widget.onTap!(r),
+                cells: [for (final c in widget.columns) DataCell(c.cell(r))],
+              ),
+          ],
+        ),
+      ),
+    );
   }
 }

@@ -1,3 +1,7 @@
+import 'dart:typed_data';
+
+import 'package:desktop_drop/desktop_drop.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -49,6 +53,36 @@ class _ScanScreenState extends State<ScanScreen> {
     }
   }
 
+  static const _accepted = {'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png', 'webp': 'image/webp', 'pdf': 'application/pdf'};
+
+  /// Ajoute des fichiers choisis ou déposés ; les formats non pris en charge sont signalés.
+  void _addFiles(Iterable<(String, Uint8List)> files) {
+    final refused = <String>[];
+    for (final (name, bytes) in files) {
+      final type = _accepted[name.split('.').last.toLowerCase()];
+      if (type == null) {
+        refused.add(name);
+      } else {
+        setState(() => _pages.add(UploadPage(name, bytes, type)));
+      }
+    }
+    if (refused.isNotEmpty) {
+      showError(context, ApiException(0, ['Format non pris en charge : ${refused.join(', ')}. Envoyez des photos (JPEG, PNG, WebP) ou des PDF.']));
+    }
+  }
+
+  Future<void> _pickFiles() async {
+    final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: _accepted.keys.toList());
+    _addFiles([for (final f in files) (f.name, await f.readAsBytes())]);
+  }
+
+  Future<void> _drop(DropDoneDetails details) async {
+    _addFiles([for (final f in details.files) (f.name, await f.readAsBytes())]);
+    setState(() => _dragging = false);
+  }
+
+  bool _dragging = false;
+
   Future<void> _send() async {
     final api = SessionScope.api(context);
     final Widget next;
@@ -67,9 +101,36 @@ class _ScanScreenState extends State<ScanScreen> {
     Navigator.push(context, MaterialPageRoute(builder: (_) => next));
   }
 
+  Widget _dropZone() => DropTarget(
+        onDragEntered: (_) => setState(() => _dragging = true),
+        onDragExited: (_) => setState(() => _dragging = false),
+        onDragDone: _drop,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: _pickFiles,
+          child: Container(
+            height: 200,
+            decoration: BoxDecoration(
+              color: _dragging ? AppColors.accent.withValues(alpha: .08) : AppColors.card,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: _dragging ? AppColors.accent : const Color(0x33000000), width: _dragging ? 2 : 1),
+            ),
+            child: const Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.cloud_upload_outlined, size: 44, color: AppColors.accent),
+                SizedBox(height: 10),
+                Text('Glissez ici les photos ou PDF du document', style: TextStyle(fontWeight: FontWeight.w600)),
+                SizedBox(height: 4),
+                Text('ou cliquez pour choisir des fichiers · JPEG, PNG, WebP, PDF · plusieurs pages possibles', style: TextStyle(color: AppColors.muted)),
+              ]),
+            ),
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Scanner')),
+        appBar: AppBar(title: Text(isWide(context) ? 'Ajouter un document' : 'Scanner')),
         body: ScreenList(children: [
           SegmentedButton<DocKind>(
             segments: const [
@@ -82,7 +143,7 @@ class _ScanScreenState extends State<ScanScreen> {
           const SizedBox(height: 12),
           Text(
             _kind == DocKind.invoice
-                ? 'Photographiez chaque page de la facture, à plat et bien éclairée. Les achats entreront en stock après votre vérification.'
+                ? 'Photographiez chaque page de la facture à plat et bien éclairée, ou ajoutez le PDF reçu par e-mail. Les achats entreront en stock après votre vérification.'
                 : 'Photographiez le ticket Z de la caisse. Les ventes sortiront du stock selon vos recettes, après votre vérification.',
             style: const TextStyle(color: AppColors.muted),
           ),
@@ -98,7 +159,9 @@ class _ScanScreenState extends State<ScanScreen> {
             ]),
           ],
           const SectionTitle('Pages'),
-          if (_pages.isEmpty)
+          if (isWide(context) && _pages.isEmpty)
+            _dropZone()
+          else if (_pages.isEmpty)
             Card(
               child: SizedBox(
                 height: 140,
@@ -143,6 +206,21 @@ class _ScanScreenState extends State<ScanScreen> {
               ),
             ),
           const SizedBox(height: 12),
+          if (isWide(context))
+            Row(children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.upload_file_outlined),
+                  label: Text(_pages.isEmpty ? 'Choisir des fichiers' : 'Ajouter des fichiers'),
+                  onPressed: _pickFiles,
+                ),
+              ),
+              if (_pages.isNotEmpty) ...[
+                const SizedBox(width: 10),
+                Expanded(child: SizedBox(height: 48, child: DropTarget(onDragDone: _drop, child: const Center(child: Text('… ou déposez-les ici', style: TextStyle(color: AppColors.muted)))))),
+              ],
+            ])
+          else
           Row(children: [
             Expanded(
               child: OutlinedButton.icon(
@@ -157,6 +235,14 @@ class _ScanScreenState extends State<ScanScreen> {
                 icon: const Icon(Icons.photo_library_outlined),
                 label: const Text('Galerie'),
                 onPressed: () => _add(ImageSource.gallery),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+                label: const Text('Fichier'),
+                onPressed: _pickFiles,
               ),
             ),
           ]),

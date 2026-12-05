@@ -77,17 +77,20 @@ class _PlanningScreenState extends State<PlanningScreen> {
     await SharePlus.instance.share(ShareParams(text: buffer.toString(), subject: 'Planning de la semaine'));
   }
 
-  Future<void> _edit(Json week, {Json? shift, String? day}) async {
+  Future<void> _edit(Json week, {Json? shift, String? day, int? employeeId}) async {
     final employees = (week['employees'] as List).cast<Json>().where((e) => e['active'] == true || e['id'] == shift?['employeeId']).toList();
     if (employees.isEmpty) {
       await _openTeam();
       return;
     }
-    final saved = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => ShiftEditor(employees: employees, shift: shift, day: day ?? _week, api: SessionScope.api(context)),
-    );
+    final editor = ShiftEditor(employees: employees, shift: shift, day: day ?? _week, employeeId: employeeId, api: SessionScope.api(context));
+    // Sur ordinateur, une fenêtre au centre plutôt qu'un panneau en bas d'écran
+    final saved = isWide(context)
+        ? await showDialog<bool>(
+            context: context,
+            builder: (_) => Dialog(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: editor)),
+          )
+        : await showModalBottomSheet<bool>(context: context, isScrollControlled: true, builder: (_) => editor);
     if (saved == true) await _reload();
   }
 
@@ -127,7 +130,7 @@ class _PlanningScreenState extends State<PlanningScreen> {
             builder: (context, week, reload) => _Week(
                     week: week,
                     monday: _monday,
-                    onAdd: (day) => _edit(week, day: day),
+                    onAdd: (day, [employeeId]) => _edit(week, day: day, employeeId: employeeId),
                     onEdit: (shift) => _edit(week, shift: shift),
                     onCopy: () => _copyPrevious(week),
                     onShare: () => _share(week),
@@ -145,7 +148,7 @@ class _Week extends StatelessWidget {
 
   final Json week;
   final DateTime monday;
-  final ValueChanged<String> onAdd;
+  final void Function(String day, [int? employeeId]) onAdd;
   final ValueChanged<Json> onEdit;
   final Future<void> Function() onCopy;
   final Future<void> Function() onShare;
@@ -165,6 +168,8 @@ class _Week extends StatelessWidget {
         ActionButton(label: 'Ajouter mon équipe', icon: Icons.person_add_alt, onPressed: () async => onTeam()),
       ]);
     }
+
+    if (isWide(context)) return _WeekGrid(week: week, monday: monday, onAdd: onAdd, onEdit: onEdit, onCopy: onCopy, onShare: onShare);
 
     return ScreenList(children: [
       for (final w in (week['warnings'] as List).cast<String>()) ...[
@@ -215,9 +220,156 @@ class _Week extends StatelessWidget {
   }
 }
 
+/// Vue ordinateur : une ligne par personne, une colonne par jour ; un clic sur une case ajoute un service.
+class _WeekGrid extends StatelessWidget {
+  const _WeekGrid({required this.week, required this.monday, required this.onAdd, required this.onEdit, required this.onCopy, required this.onShare});
+
+  final Json week;
+  final DateTime monday;
+  final void Function(String day, [int? employeeId]) onAdd;
+  final ValueChanged<Json> onEdit;
+  final Future<void> Function() onCopy;
+  final Future<void> Function() onShare;
+
+  @override
+  Widget build(BuildContext context) {
+    final shifts = (week['shifts'] as List).cast<Json>();
+    final employees = (week['employees'] as List).cast<Json>().where((e) => e['active'] == true || shifts.any((s) => s['employeeId'] == e['id'])).toList();
+    final today = isoDate(DateTime.now());
+    final days = [for (var i = 0; i < 7; i++) isoDate(DateTime(monday.year, monday.month, monday.day + i))];
+    const border = BorderSide(color: Color(0x1F000000));
+
+    Widget cell(Widget child, {Color? color, bool first = false}) => Container(
+          constraints: const BoxConstraints(minHeight: 64),
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(color: color, border: Border(top: border, left: first ? BorderSide.none : border)),
+          child: child,
+        );
+
+    return ScreenList(maxWidth: 1400, children: [
+      Row(children: [
+        SizedBox(width: 200, child: StatCard(label: 'Heures prévues', value: hours(week['totalMinutes'] as int), compact: true)),
+        const SizedBox(width: 10),
+        SizedBox(width: 200, child: StatCard(label: 'Services', value: '${shifts.length}', compact: true)),
+        const Spacer(),
+        OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)), onPressed: onCopy, icon: const Icon(Icons.content_copy), label: const Text('Recopier la semaine précédente')),
+        const SizedBox(width: 10),
+        FilledButton.icon(style: FilledButton.styleFrom(minimumSize: const Size(0, 44)), onPressed: shifts.isEmpty ? null : onShare, icon: const Icon(Icons.share_outlined), label: const Text('Partager à l\'équipe')),
+      ]),
+      const SizedBox(height: 12),
+      for (final w in (week['warnings'] as List).cast<String>()) ...[
+        Notice(w, icon: Icons.schedule),
+        const SizedBox(height: 8),
+      ],
+      Card(
+        clipBehavior: Clip.antiAlias,
+        child: Table(
+          columnWidths: const {0: FixedColumnWidth(170)},
+          defaultVerticalAlignment: TableCellVerticalAlignment.intrinsicHeight,
+          children: [
+            TableRow(children: [
+              cell(const Align(alignment: Alignment.centerLeft, child: Text('Équipe', style: TextStyle(fontWeight: FontWeight.w600))), first: true),
+              for (final d in days)
+                cell(
+                  Center(
+                    child: Text(
+                      date(d, weekday: true),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontWeight: FontWeight.w600, color: d == today ? AppColors.accent : null),
+                    ),
+                  ),
+                  color: d == today ? AppColors.accent.withValues(alpha: .06) : null,
+                ),
+            ]),
+            for (final e in employees)
+              TableRow(children: [
+                cell(
+                  Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Text(e['name'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Text(
+                      '${hours(e['plannedMinutes'] as int)}${e['weeklyHours'] == null ? '' : ' / ${e['weeklyHours']} h'}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: e['weeklyHours'] != null && (e['plannedMinutes'] as int) > (e['weeklyHours'] as int) * 60 ? AppColors.warn : AppColors.muted,
+                      ),
+                    ),
+                  ]),
+                  first: true,
+                ),
+                for (final d in days)
+                  cell(
+                    color: d == today ? AppColors.accent.withValues(alpha: .06) : null,
+                    _GridCell(
+                      shifts: shifts.where((s) => s['date'] == d && s['employeeId'] == e['id']).toList(),
+                      label: '${e['name']}, ${date(d, weekday: true)}',
+                      onAdd: e['active'] == true ? () => onAdd(d, e['id'] as int) : null,
+                      onEdit: onEdit,
+                    ),
+                  ),
+              ]),
+          ],
+        ),
+      ),
+      const SizedBox(height: 8),
+      const Text('Cliquez sur une case vide pour ajouter un service, sur un service pour le modifier.', style: TextStyle(color: AppColors.muted, fontSize: 12)),
+    ]);
+  }
+}
+
+class _GridCell extends StatelessWidget {
+  const _GridCell({required this.shifts, required this.label, required this.onAdd, required this.onEdit});
+
+  final List<Json> shifts;
+  final String label;
+  final VoidCallback? onAdd;
+  final ValueChanged<Json> onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    if (shifts.isEmpty) {
+      return Semantics(
+        button: onAdd != null,
+        label: 'Ajouter un service : $label',
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: onAdd,
+          child: onAdd == null ? const SizedBox.expand() : const Center(child: Icon(Icons.add, size: 18, color: Color(0x33000000))),
+        ),
+      );
+    }
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      for (final s in shifts)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Material(
+            color: AppColors.accent.withValues(alpha: .12),
+            borderRadius: BorderRadius.circular(6),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(6),
+              onTap: () => onEdit(s),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${s['start']}–${s['end']}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                    if (s['note'] != null) Text(s['note'] as String, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+    ]);
+  }
+}
+
 /// Ajout ou modification d'un service.
 class ShiftEditor extends StatefulWidget {
-  const ShiftEditor({super.key, required this.employees, required this.day, required this.api, this.shift});
+  const ShiftEditor({super.key, required this.employees, required this.day, required this.api, this.shift, this.employeeId});
+
+  /// Personne présélectionnée (clic sur une case du tableau).
+  final int? employeeId;
 
   final List<Json> employees;
   final Json? shift;
@@ -229,7 +381,7 @@ class ShiftEditor extends StatefulWidget {
 }
 
 class _ShiftEditorState extends State<ShiftEditor> {
-  late int? _employee = widget.shift?['employeeId'] as int? ?? (widget.employees.length == 1 ? widget.employees.first['id'] as int : null);
+  late int? _employee = widget.shift?['employeeId'] as int? ?? widget.employeeId ?? (widget.employees.length == 1 ? widget.employees.first['id'] as int : null);
   late String _date = widget.shift?['date'] as String? ?? widget.day;
   late String _start = widget.shift?['start'] as String? ?? '08:00';
   late String _end = widget.shift?['end'] as String? ?? '16:00';

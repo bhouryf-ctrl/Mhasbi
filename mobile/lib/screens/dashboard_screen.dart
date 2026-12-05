@@ -22,6 +22,7 @@ class DashboardScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(session.me?.cafe ?? 'Mhasbi'),
         actions: [
+          if (!isWide(context))
           IconButton(
             tooltip: 'Réglages',
             icon: const Icon(Icons.settings_outlined),
@@ -56,7 +57,7 @@ class _Body extends StatelessWidget {
     final byDay = (dashboard['revenueByDay'] as List).cast<Json>();
     final top = (dashboard['salesByArticle'] as List).cast<Json>();
 
-    return ScreenList(children: [
+    final main = <Widget>[
       // Actions principales : les deux documents du quotidien
       Row(children: [
         Expanded(child: _BigAction(icon: Icons.receipt_outlined, label: 'Facture\nfournisseur', onTap: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.invoice))),
@@ -88,6 +89,8 @@ class _Body extends StatelessWidget {
         noteColor: change == null ? null : (change >= 0 ? AppColors.ok : AppColors.danger),
       ),
       _RevenueBars(days: byDay),
+    ];
+    final side = <Widget>[
       if (dues.where((d) => !d.overdue).isNotEmpty) ...[
         const SectionTitle('À payer sous 3 jours'),
         RowsCard(children: [
@@ -112,7 +115,19 @@ class _Body extends StatelessWidget {
             ),
         ]),
       ],
-    ]);
+    ];
+
+    if (isWide(context)) {
+      // Ordinateur : l'activité à gauche, les échéances et le stock à droite
+      return ScreenList(children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(flex: 3, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: main)),
+          const SizedBox(width: 20),
+          Expanded(flex: 2, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: side)),
+        ]),
+      ]);
+    }
+    return ScreenList(children: [...main, ...side]);
   }
 }
 

@@ -220,8 +220,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         (null, null) => const Center(child: CircularProgressIndicator()),
         (null, final error?) => Center(child: Text(error is ApiException ? '$error' : 'Facture introuvable.')),
         (final invoice?, _) when invoice.reading => const _Reading(),
-        (final invoice?, _) when invoice.validated => _validatedView(invoice),
-        (final invoice?, _) => _editView(invoice),
+        (final invoice?, _) when invoice.validated => WithPages(basePath: _path, count: invoice.pageCount, child: _validatedView(invoice)),
+        (final invoice?, _) => WithPages(basePath: _path, count: invoice.pageCount, child: _editView(invoice)),
       },
     );
   }

@@ -21,6 +21,7 @@ use App\Service\Document\ClosureValidator;
 use App\Service\Document\InvoiceValidator;
 use App\Service\Document\MappingSuggester;
 use App\Service\Onboarding\CafeOnboarding;
+use App\Service\Storage\DocumentStorage;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -49,6 +50,7 @@ final class SeedDemoCommand extends Command
         private readonly ClosureValidator $closureValidator,
         private readonly RecurringExpenseGenerator $recurringGenerator,
         private readonly MappingSuggester $suggester,
+        private readonly DocumentStorage $storage,
     ) {
         parent::__construct();
     }
@@ -118,7 +120,9 @@ final class SeedDemoCommand extends Command
         $this->planning($cafe);
 
         // Une facture lue et en attente de vérification, pour essayer l'écran de vérification
-        $pending = (new Invoice($cafe))->setSupplier($roaster)->setNumber('TS-2618')->setIssuedOn(new \DateTimeImmutable('today'))
+        // avec sa photo, pour l'affichage côte à côte sur ordinateur
+        $photo = $this->storage->store($cafe->getId(), \dirname(__DIR__, 2).'/resources/demo/facture-TS-2618.jpg', 'jpg');
+        $pending = (new Invoice($cafe, [$photo]))->setSupplier($roaster)->setNumber('TS-2618')->setIssuedOn(new \DateTimeImmutable('today'))
             ->setConfidence(['number' => 0.97, 'issuedOn' => 0.62]);
         $pending->addLine(new InvoiceLine('Café grain Lavazza 1 kg', 3, 'u', 33_000, 99_000));
         $pending->addLine(new InvoiceLine('Gobelets carton 25 cl x50', 2, 'u', 6_500, 12_000, ['total' => 0.55]));

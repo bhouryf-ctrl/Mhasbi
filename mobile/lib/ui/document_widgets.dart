@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/format.dart';
@@ -15,14 +17,9 @@ class PagesStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (count == 0) return const SizedBox.shrink();
-    final api = SessionScope.api(context);
-    Widget image(int n, {BoxFit fit = BoxFit.cover}) => Image.network(
-          api.uri('$basePath/pages/$n').toString(),
-          headers: api.authHeaders,
-          fit: fit,
-          errorBuilder: (_, _, _) => const Center(child: Icon(Icons.description_outlined, size: 36, color: AppColors.muted)),
-        );
+    // Sur ordinateur, les pages sont déjà affichées en grand à gauche (WithPages)
+    if (count == 0 || isWide(context)) return const SizedBox.shrink();
+    Widget image(int n, {BoxFit fit = BoxFit.cover}) => PageImage(path: '$basePath/pages/$n', fit: fit);
     return SizedBox(
       height: 120,
       child: ListView.separated(
@@ -47,6 +44,107 @@ class PagesStrip extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Une page de document chargée par le client de l'API (jeton compris).
+/// Les PDF n'ont pas d'aperçu : une icône les représente.
+class PageImage extends StatefulWidget {
+  const PageImage({super.key, required this.path, this.fit = BoxFit.cover, this.dark = false, this.label});
+
+  final String path;
+  final BoxFit fit;
+  final bool dark;
+  final String? label;
+
+  @override
+  State<PageImage> createState() => _PageImageState();
+}
+
+class _PageImageState extends State<PageImage> {
+  late Future<Uint8List> _bytes = SessionScope.api(context).bytes(widget.path);
+
+  @override
+  void didUpdateWidget(PageImage old) {
+    super.didUpdateWidget(old);
+    if (old.path != widget.path) _bytes = SessionScope.api(context).bytes(widget.path);
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Uint8List>(
+        future: _bytes,
+        builder: (context, snap) {
+          final color = widget.dark ? Colors.white70 : AppColors.muted;
+          final bytes = snap.data;
+          if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+          final isPdf = bytes != null && bytes.length > 4 && String.fromCharCodes(bytes.sublist(0, 4)) == '%PDF';
+          if (bytes == null || isPdf) {
+            return Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(isPdf ? Icons.picture_as_pdf_outlined : Icons.description_outlined, size: 40, color: color),
+                if (widget.dark) ...[
+                  const SizedBox(height: 8),
+                  Text(isPdf ? 'Document PDF : pas d\'aperçu à l\'écran' : 'Page indisponible', style: TextStyle(color: color)),
+                ],
+              ]),
+            );
+          }
+          return Image.memory(bytes, fit: widget.fit, semanticLabel: widget.label, errorBuilder: (_, _, _) => Center(child: Icon(Icons.broken_image_outlined, color: color)));
+        },
+      );
+}
+
+/// Sur ordinateur : le document à gauche, en grand et zoomable, la saisie à droite.
+/// Sur téléphone : la saisie seule (les vignettes sont dans PagesStrip).
+class WithPages extends StatefulWidget {
+  const WithPages({super.key, required this.basePath, required this.count, required this.child});
+
+  final String basePath;
+  final int count;
+  final Widget child;
+
+  @override
+  State<WithPages> createState() => _WithPagesState();
+}
+
+class _WithPagesState extends State<WithPages> {
+  int _page = 1;
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.count == 0 || !isWide(context)) return widget.child;
+    return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Expanded(
+        flex: 5,
+        child: ColoredBox(
+          color: const Color(0xFF2B2F36),
+          child: Column(children: [
+            if (widget.count > 1)
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Wrap(spacing: 6, children: [
+                  for (var n = 1; n <= widget.count; n++)
+                    ChoiceChip(label: Text('Page $n'), selected: _page == n, onSelected: (_) => setState(() => _page = n)),
+                ]),
+              ),
+            Expanded(
+              child: InteractiveViewer(
+                key: ValueKey(_page),
+                maxScale: 6,
+                child: Center(
+                  child: PageImage(path: '${widget.basePath}/pages/$_page', fit: BoxFit.contain, dark: true, label: 'Page $_page du document'),
+                ),
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.all(6),
+              child: Text('Molette ou pincement pour zoomer', style: TextStyle(color: Colors.white54, fontSize: 12)),
+            ),
+          ]),
+        ),
+      ),
+      Expanded(flex: 4, child: widget.child),
+    ]);
   }
 }
 

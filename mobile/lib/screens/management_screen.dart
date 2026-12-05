@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../core/download.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
@@ -24,6 +25,10 @@ class _ManagementScreenState extends State<ManagementScreen> {
     final api = SessionScope.api(context);
     final bytes = await api.bytes('/api/exports/accounting', {'month': _month});
     final name = 'mhasbi-comptabilite-$_month.zip';
+    if (downloadFile(bytes, name, 'application/zip')) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$name enregistré dans vos téléchargements.')));
+      return;
+    }
     await SharePlus.instance.share(ShareParams(
       files: [XFile.fromData(bytes, mimeType: 'application/zip', name: name)],
       fileNameOverrides: [name],

@@ -53,6 +53,30 @@ class _InvoiceList extends StatelessWidget {
           .toList(),
       builder: (context, invoices, reload) {
         invoices.sort((a, b) => _rank(a.status) != _rank(b.status) ? _rank(a.status).compareTo(_rank(b.status)) : (b.issuedOn ?? '').compareTo(a.issuedOn ?? ''));
+        Future<void> open(Invoice i) async {
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => InvoiceScreen(invoiceId: i.id)));
+          reload();
+        }
+
+        if (isWide(context)) {
+          return ScreenList(children: [
+            SortableTable<Invoice>(
+              rows: invoices,
+              empty: onlyToVerify ? 'Aucune facture à vérifier.' : 'Aucune facture. Ajoutez votre première facture fournisseur.',
+              onTap: open,
+              columns: [
+                TableCol('État', cell: (i) => statusBadge(i.status), sortKey: (i) => _rank(i.status)),
+                TableCol('Date', cell: (i) => Text(date(i.issuedOn)), sortKey: (i) => i.issuedOn ?? ''),
+                TableCol('Fournisseur', cell: (i) => Text(i.supplierName), sortKey: (i) => i.supplierName.toLowerCase()),
+                TableCol('Numéro', cell: (i) => Text(i.number ?? '—'), sortKey: (i) => i.number ?? ''),
+                TableCol('Montant TTC', numeric: true, cell: (i) => Text(dt(i.totalInclTax)), sortKey: (i) => i.totalInclTax ?? 0),
+                TableCol('Paiement',
+                    cell: (i) => Text(!i.validated ? '—' : (i.paid ? 'Payée' : (i.dueDate == null ? 'À payer' : 'Échéance ${date(i.dueDate)}'))),
+                    sortKey: (i) => !i.validated ? 2 : (i.paid ? 1 : 0)),
+              ],
+            ),
+          ]);
+        }
         return ScreenList(children: [
           RowsCard(empty: onlyToVerify ? 'Aucune facture à vérifier.' : 'Aucune facture. Scannez votre première facture fournisseur.', children: [
             for (final i in invoices)
@@ -89,6 +113,29 @@ class _ClosureList extends StatelessWidget {
           .toList(),
       builder: (context, closures, reload) {
         closures.sort((a, b) => _rank(a.status) != _rank(b.status) ? _rank(a.status).compareTo(_rank(b.status)) : (b.businessDate ?? '').compareTo(a.businessDate ?? ''));
+        Future<void> open(Closure c) async {
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => ClosureScreen(closureId: c.id)));
+          reload();
+        }
+
+        if (isWide(context)) {
+          return ScreenList(children: [
+            SortableTable<Closure>(
+              rows: closures,
+              empty: onlyToVerify ? 'Aucune clôture à vérifier.' : 'Aucune clôture. Ajoutez le ticket Z de ce soir.',
+              onTap: open,
+              columns: [
+                TableCol('État', cell: (c) => statusBadge(c.status), sortKey: (c) => _rank(c.status)),
+                TableCol('Journée', cell: (c) => Text(date(c.businessDate, weekday: true)), sortKey: (c) => c.businessDate ?? ''),
+                TableCol('Caisse', cell: (c) => Text(c.register), sortKey: (c) => c.register),
+                TableCol('Encaissé', numeric: true, cell: (c) => Text(dt(c.totalCollected)), sortKey: (c) => c.totalCollected ?? 0),
+                TableCol('Écart de caisse', numeric: true,
+                    cell: (c) => Text(c.cashGap == null ? '—' : dt(c.cashGap, sign: true), style: TextStyle(color: (c.cashGap ?? 0) < 0 ? AppColors.danger : null)),
+                    sortKey: (c) => c.cashGap ?? 0),
+              ],
+            ),
+          ]);
+        }
         return ScreenList(children: [
           RowsCard(empty: onlyToVerify ? 'Aucune clôture à vérifier.' : 'Aucune clôture. Scannez le ticket Z de ce soir.', children: [
             for (final c in closures)

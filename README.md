@@ -113,6 +113,10 @@ Gestion → Planning, ou l'API `/api/employees`, `/api/planning?week=AAAA-MM-JJ`
 - la recopie de la semaine précédente ;
 - le partage sur WhatsApp.
 
+## Version ordinateur
+
+The same Flutter app adapts to screens 900 px wide and up (`isWide` in `lib/ui/widgets.dart`): a side menu, a two-column dashboard, a planning grid, sortable tables, the document photo next to the verification fields (`WithPages`), drag-and-drop upload of photos and PDFs, and a direct ZIP download of the accounting export.
+
 ## Démo en ligne
 
 `demo-web/` builds the online demo: the real Flutter app, with a demo server that runs in the browser. Run `demo-web/build.sh` with the backend running and the demo café loaded (`bin/console app:demo:seed`). It produces `demo-web/build/`, ready to publish.

@@ -121,8 +121,8 @@ class _ClosureScreenState extends State<ClosureScreen> {
               SizedBox(height: 16),
               Text('Lecture du ticket en cours…'),
             ])),
-        (final c?, _) when c.validated => _validatedView(c),
-        (final c?, _) => _editView(c),
+        (final c?, _) when c.validated => WithPages(basePath: _path, count: c.pageCount, child: _validatedView(c)),
+        (final c?, _) => WithPages(basePath: _path, count: c.pageCount, child: _editView(c)),
       },
     );
   }

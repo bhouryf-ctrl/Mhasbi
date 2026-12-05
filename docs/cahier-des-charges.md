@@ -327,6 +327,22 @@ Fonctionnalités identifiées en se mettant à la place d'un gérant. Elles s'aj
 - Envoi du dossier mensuel au comptable par e-mail, directement depuis l'application.
 - Veille sur l'extension de la facture électronique (El Fatoora / TTN) aux petits commerces.
 
+### Version ordinateur (réalisé)
+
+La même application Flutter s'ouvre dans le navigateur. Au-delà de 900 points de large, la mise en page s'adapte au travail de bureau :
+
+- Menu latéral (Accueil, Ajouter un document, Documents, Stock, Planning, Gestion, Réglages) à la place des onglets du bas ; le contenu garde une largeur de lecture confortable.
+- Tableau de bord en deux colonnes : l'activité à gauche, les échéances, les meilleures ventes et le stock bas à droite.
+- Planning en tableau : une ligne par personne, une colonne par jour ; un clic sur une case vide ajoute un service pour cette personne, un clic sur un service le modifie.
+- Factures, clôtures et charges en tableaux triables (date, fournisseur, montant, état, paiement).
+- Vérification d'un document : la photo en grand à gauche, zoomable, les champs à droite, pour comparer sans changer d'écran.
+- Envoi de documents par glisser-déposer ou sélection de plusieurs fichiers, photos ou PDF (factures reçues par e-mail). Sur téléphone, un bouton « Fichier » permet aussi d'envoyer un PDF.
+- Export comptable téléchargé directement en ZIP, sans passer par le partage.
+
+![Tableau de bord sur ordinateur](ordinateur-accueil.png)
+![Vérification d'une facture sur ordinateur](ordinateur-verification.png)
+![Planning sur ordinateur](ordinateur-planning.png)
+
 ### Confort d'utilisation
 
 - Interface en arabe en plus du français.
@@ -338,6 +354,7 @@ Fonctionnalités identifiées en se mettant à la place d'un gérant. Elles s'aj
 | Ordre | Fonctionnalité | Pourquoi maintenant |
 | --- | --- | --- |
 | 1 | Équipe et planning | Réalisé |
+| – | Version ordinateur | Réalisé |
 | 2 | Comptes multiples et résumé du soir | Argument principal pour le propriétaire qui paie l'abonnement |
 | 3 | Crédit clients | Indispensable pour les épiceries et commerces de quartier |
 | 4 | Chèques et traites, caisse au quotidien | Complètent la trésorerie existante |
@@ -443,7 +460,7 @@ L'application doit fonctionner sur le téléphone du gérant, derrière le compt
 
 | Exigence | Attendu |
 | --- | --- |
-| Support | Application mobile (iOS et Android) pour scanner ; interface web pour le tableau de bord |
+| Support | Application mobile (iOS et Android) pour scanner ; la même application dans le navigateur, adaptée à l'ordinateur |
 | Prise de vue | Recadrage automatique, détection du flou, plusieurs pages par document |
 | Lecture | Factures imprimées et manuscrites ; chaque champ incertain est signalé, jamais validé seul |
 | Temps de traitement | Résultat de lecture affiché en moins de 30 secondes par page |

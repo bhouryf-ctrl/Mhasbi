@@ -7,6 +7,8 @@ environment:
   sdk: ^3.14.2
 
 dependencies:
+  desktop_drop: ^0.8.4
+  file_picker: ^13.4.1
   flutter:
     sdk: flutter
   flutter_secure_storage: ^11.2.0
@@ -15,6 +17,7 @@ dependencies:
   image_picker: ^1.2.4
   material_ui: ^1.1.0
   share_plus: ^13.3.1
+  web: ^1.1.2
 
 dev_dependencies:
   flutter_test:
