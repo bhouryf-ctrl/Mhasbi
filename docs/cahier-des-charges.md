@@ -284,7 +284,7 @@ Fonctionnalités identifiées en se mettant à la place d'un gérant. Elles s'aj
 - Le même résumé part chaque soir par e-mail au propriétaire et aux gérants qui l'ont demandé (« Mon compte »), par une tâche planifiée sur le serveur (`app:summary:send`, par exemple à 23 h 30). L'envoi automatique sur WhatsApp demandera l'API WhatsApp Business : plus tard.
 - Plus tard : écarts de caisse cumulés par personne et par service (matin, soir), avec les écarts répétés mis en évidence ; plusieurs établissements dans un même compte, avec passage de l'un à l'autre et un tableau de bord global.
 
-### Crédit clients (carnet)
+### Crédit clients (carnet) — plus tard
 
 - Fiche par client : nom, téléphone, plafond de crédit facultatif.
 - Achats à crédit et remboursements, avec la date et le montant.
@@ -399,13 +399,13 @@ La même application Flutter s'ouvre dans le navigateur. Au-delà de 900 points 
 | 2 | Comptes multiples et résumé du soir | Réalisé |
 | 3 | Personnel et paie : salaires et avances | Réalisé |
 | 4 | Planning généré par règles de gestion | Réalisé |
-| 5 | Crédit clients | Indispensable pour les épiceries et commerces de quartier |
-| 6 | Chèques et traites, caisse au quotidien | Complètent la trésorerie existante |
-| 7 | Marges et alerte de hausse de prix | Rapides : recettes et factures existent déjà |
-| 8 | Achats et fournisseurs | Bon de commande, consignes, avoirs |
-| 9 | Péremption et invendus | Épiceries et boulangeries |
-| 10 | Obligations fiscales tunisiennes | À valider avec un comptable |
-| 11 | Arabe, mode hors ligne, saisie vocale | Avant l'ouverture large |
+| 5 | Chèques et traites, caisse au quotidien | Complètent la trésorerie existante |
+| 6 | Marges et alerte de hausse de prix | Rapides : recettes et factures existent déjà |
+| 7 | Achats et fournisseurs | Bon de commande, consignes, avoirs |
+| 8 | Péremption et invendus | Épiceries et boulangeries |
+| 9 | Obligations fiscales tunisiennes | À valider avec un comptable |
+| 10 | Arabe, mode hors ligne, saisie vocale | Avant l'ouverture large |
+| Plus tard | Crédit clients | Moins prioritaire pour le moment |
 
 ## Modèle commercial
 
