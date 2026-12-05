@@ -40,6 +40,30 @@
   const account = (id) => accounts.find((a) => a.id === +id) ?? fail(['Introuvable.'], 404);
   const roleLabels = { owner: 'Propriétaire', manager: 'Gérant', employee: 'Employé' };
 
+  // --- Paie -----------------------------------------------------------------
+  const money = (m) => (m / 1000).toFixed(3).replace('.', ',') + ' DT';
+  function payroll(month) {
+    const key = '/api/payroll?month=' + month;
+    if (!get[key]) {
+      get[key] = { month, employees: get['/api/employees'].filter((e) => e.active).map((e) => ({ employeeId: e.id, name: e.name, role: e.role, active: true, monthlySalary: e.monthlySalary ?? null, salary: e.monthlySalary ?? null, confirmed: false, note: null, advances: 0, paid: 0, remaining: e.monthlySalary ?? null, plannedMinutes: 0, payments: [] })) };
+      refresh(get[key]);
+    }
+    return get[key];
+  }
+  function refresh(p, r) {
+    for (const x of r ? [r] : p.employees) {
+      x.payments.sort((a, b) => a.date.localeCompare(b.date));
+      x.advances = x.payments.filter((y) => y.kind === 'advance').reduce((t, y) => t + y.amount, 0);
+      x.paid = x.payments.reduce((t, y) => t + y.amount, 0);
+      x.remaining = x.salary == null ? null : x.salary - x.paid;
+    }
+    p.totalSalary = p.employees.reduce((t, x) => t + (x.salary ?? 0), 0);
+    p.totalPaid = p.employees.reduce((t, x) => t + x.paid, 0);
+    p.totalRemaining = p.employees.reduce((t, x) => t + Math.max(0, x.remaining ?? 0), 0);
+    p.toConfirm = p.employees.filter((x) => !x.confirmed && x.salary != null).length;
+    return r;
+  }
+
   // --- Planning -----------------------------------------------------------
   const employees = get['/api/employees'];
   const shifts = clone(S.shifts);
@@ -262,6 +286,37 @@
       return [200, { gaps, totalGapValue: gaps.reduce((t, g) => t + g.value, 0) }];
     }],
 
+    // --- Paie ---
+    ['PUT', /^\/api\/payroll\/(\d+)$/, (b, _, id) => {
+      const p = payroll(b.month), r = p.employees.find((x) => x.employeeId === +id) ?? fail(['Introuvable.'], 404);
+      if (b.salary == null || b.salary < 0) fail(['Indiquez le salaire du mois.']);
+      if (b.salary < r.paid) fail([`${r.name} a déjà reçu ${money(r.paid)} ce mois-ci : le salaire ne peut pas être inférieur.`]);
+      Object.assign(r, { salary: b.salary, confirmed: true, note: b.note || null });
+      return [200, refresh(p, r)];
+    }],
+    ['POST', /^\/api\/salary-payments$/, (b) => {
+      const month = b.month || (b.date ?? today()).slice(0, 7);
+      const p = payroll(month), r = p.employees.find((x) => x.employeeId === +b.employeeId) ?? fail(['Introuvable.'], 404);
+      const amount = b.amount ?? (b.kind === 'balance' ? r.remaining : null);
+      if (amount == null || amount <= 0) fail([b.kind === 'balance' && r.salary == null ? 'Renseignez d\'abord le salaire du mois.' : 'Indiquez un montant supérieur à zéro.']);
+      if (r.remaining != null && amount > r.remaining) fail([`Le versement dépasse le reste à payer de ${r.name} (${money(Math.max(0, r.remaining))}).`]);
+      const labels = { cash: 'Espèces', transfer: 'Virement', card: 'Carte', cheque: 'Chèque' };
+      const pay = { id: ++seq, employeeId: r.employeeId, month, kind: b.kind, kindLabel: b.kind === 'advance' ? 'Avance' : 'Solde', amount, date: b.date ?? today(), paymentMethod: b.paymentMethod ?? 'cash', paymentMethodLabel: labels[b.paymentMethod ?? 'cash'] };
+      r.payments.push(pay);
+      refresh(p, r);
+      const category = get['/api/expense-categories'].find((c) => c.name === 'Salaires');
+      (get[`/api/expenses?month=${pay.date.slice(0, 7)}`] ??= []).push({ id: pay.id, label: (b.kind === 'advance' ? 'Avance sur salaire – ' : 'Salaire – ') + r.name, category, date: pay.date, amountExclTax: amount, vat: 0, amountInclTax: amount, dueDate: null, paidOn: pay.date, paymentMethod: pay.paymentMethod, recurringId: null });
+      return [201, pay];
+    }],
+    ['DELETE', /^\/api\/salary-payments\/(\d+)$/, (_, __, id) => {
+      for (const [k, p] of Object.entries(get)) {
+        if (!k.startsWith('/api/payroll?')) continue;
+        for (const r of p.employees) { const i = r.payments.findIndex((x) => x.id === +id); if (i >= 0) { r.payments.splice(i, 1); refresh(p, r); } }
+      }
+      for (const [k, list] of Object.entries(get)) if (k.startsWith('/api/expenses?')) { const i = list.findIndex((x) => x.id === +id); if (i >= 0) list.splice(i, 1); }
+      return [204, null];
+    }],
+
     ['POST', /^\/api\/expenses$/, (b) => {
       const month = (b.date ?? today()).slice(0, 7);
       const category = get['/api/expense-categories'].find((c) => c.id === +b.categoryId) ?? fail(['Catégorie obligatoire.']);
@@ -291,6 +346,8 @@
   // Mois sans données enregistrées : rapport et charges vides plutôt qu'une erreur.
   function fallback(path, q) {
     if (path === '/api/expenses') return [];
+    if (path === '/api/payroll') return payroll(q.get('month') || today().slice(0, 7));
+    if (/^\/api\/employees\/\d+\/payroll$/.test(path)) return { employee: '', monthlySalary: null, months: [] };
     if (path === '/api/summary') {
       const d = q.get('date') || today();
       return { date: d, cafe: me().cafe, revenue: 0, closures: [], cashGap: null, losses: [], lossesValue: 0, invoices: [], invoicesTotal: 0, toVerify: 0, tomorrow: [],

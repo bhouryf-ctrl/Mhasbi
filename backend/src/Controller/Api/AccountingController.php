@@ -129,6 +129,9 @@ final class AccountingController extends ApiController
         if (null !== $expense->getRecurring()) {
             throw new BusinessRuleException(['Charge récurrente : modifiez son montant ou arrêtez le modèle plutôt que de la supprimer.']);
         }
+        if (null !== $this->em->getRepository(\App\Entity\SalaryPayment::class)->findOneBy(['expense' => $expense])) {
+            throw new BusinessRuleException(['Versement de salaire : annulez-le depuis la paie.']);
+        }
         $this->em->remove($expense);
         $this->em->flush();
 

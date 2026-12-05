@@ -4,7 +4,7 @@ namespace App\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
 
-/** Membre de l'équipe, pour le planning. */
+/** Membre de l'équipe : planning et paie. */
 #[ORM\Entity]
 class Employee
 {
@@ -34,6 +34,13 @@ class Employee
     #[ORM\Column]
     private bool $active = true;
 
+    /** Salaire mensuel convenu, en millimes : proposé chaque mois, à confirmer ou ajuster. */
+    #[ORM\Column(nullable: true)]
+    private ?int $monthlySalary = null;
+
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $hiredOn = null;
+
     public function __construct(Cafe $cafe, string $name)
     {
         $this->cafe = $cafe;
@@ -47,6 +54,15 @@ class Employee
     public function getPhone(): ?string { return $this->phone; }
     public function getWeeklyHours(): ?int { return $this->weeklyHours; }
     public function isActive(): bool { return $this->active; }
+
+    public function getMonthlySalary(): ?int { return $this->monthlySalary; }
+    public function getHiredOn(): ?\DateTimeImmutable { return $this->hiredOn; }
+
+    public function setContract(?int $monthlySalary, ?\DateTimeImmutable $hiredOn): void
+    {
+        $this->monthlySalary = $monthlySalary;
+        $this->hiredOn = $hiredOn;
+    }
 
     public function update(string $name, ?string $role, ?string $phone, ?int $weeklyHours, bool $active): void
     {

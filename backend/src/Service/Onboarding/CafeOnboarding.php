@@ -53,7 +53,8 @@ final class CafeOnboarding
 
         $this->em->persist((new ExpenseCategory($cafe, 'Achats de marchandises', '607'))->setSystemKey(ExpenseCategory::GOODS));
         foreach (self::EXPENSE_CATEGORIES as $name => [$account, $operating]) {
-            $this->em->persist(new ExpenseCategory($cafe, $name, $account, $operating));
+            $category = new ExpenseCategory($cafe, $name, $account, $operating);
+            $this->em->persist('Salaires' === $name ? $category->setSystemKey(ExpenseCategory::SALARIES) : $category);
         }
 
         $catalog = StarterCatalog::for($type);

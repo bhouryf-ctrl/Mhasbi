@@ -205,6 +205,11 @@ final class TeamController extends ApiController
             $hours,
             $in->bool('active', true),
         );
+        $salary = $in->int('monthlySalary');
+        if (null !== $salary && $salary < 0) {
+            throw new BusinessRuleException(['Le salaire ne peut pas être négatif.']);
+        }
+        $employee->setContract($salary ?: null, $in->date('hiredOn'));
     }
 
     /** Un employé ne peut pas avoir deux services qui se chevauchent. */
@@ -264,7 +269,8 @@ final class TeamController extends ApiController
 
     private static function employee(Employee $e): array
     {
-        return ['id' => $e->getId(), 'name' => $e->getName(), 'role' => $e->getRole(), 'phone' => $e->getPhone(), 'weeklyHours' => $e->getWeeklyHours(), 'active' => $e->isActive()];
+        return ['id' => $e->getId(), 'name' => $e->getName(), 'role' => $e->getRole(), 'phone' => $e->getPhone(), 'weeklyHours' => $e->getWeeklyHours(), 'active' => $e->isActive(),
+            'monthlySalary' => $e->getMonthlySalary(), 'hiredOn' => $e->getHiredOn()?->format('Y-m-d')];
     }
 
     private static function shift(Shift $s): array

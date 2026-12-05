@@ -131,6 +131,7 @@ final class SeedDemoCommand extends Command
 
         $this->accounting($cafe, $start);
         $this->planning($cafe);
+        $this->payroll($cafe);
         $this->em->flush();
         $cashier->setEmployee($this->em->getRepository(\App\Entity\Employee::class)->findOneBy(['cafe' => $cafe, 'name' => 'Amira Trabelsi']));
 
@@ -207,8 +208,7 @@ final class SeedDemoCommand extends Command
         $rent = (new RecurringExpense($categories['Loyer'], 'Loyer du local', 800_000, 1, $start))->setPayment(PaymentMethod::BankTransfer, true);
         $internet = (new RecurringExpense($categories['Internet et téléphone'], 'Abonnement fibre', 59_000, 3, $start))->setPayment(PaymentMethod::Card, true);
         $internet->setAmounts(59_000, 11_210);
-        $salaries = (new RecurringExpense($categories['Salaires'], 'Salaires serveurs', 1_500_000, 28, $start))->setPayment(PaymentMethod::BankTransfer, true);
-        array_map($this->em->persist(...), [$rent, $internet, $salaries]);
+        array_map($this->em->persist(...), [$rent, $internet]);
 
         $power = (new Expense($categories['Électricité, eau, gaz'], 'Facture STEG novembre', $start->modify('+6 days'), 180_000, 34_200))
             ->setDueDate(new \DateTimeImmutable('today +5 days'));
@@ -224,6 +224,43 @@ final class SeedDemoCommand extends Command
     }
 
     /** Une équipe de quatre et le planning des deux dernières semaines et de celle-ci. */
+    /** Salaires convenus ; mois dernier payé (avance + solde) ; avances du mois en cours. */
+    private function payroll(\App\Entity\Cafe $cafe): void
+    {
+        $this->em->flush();
+        $salaries = $this->em->getRepository(\App\Entity\ExpenseCategory::class)->findOneBy(['cafe' => $cafe, 'systemKey' => \App\Entity\ExpenseCategory::SALARIES]);
+        $team = [];
+        foreach ($this->em->getRepository(\App\Entity\Employee::class)->findBy(['cafe' => $cafe]) as $e) {
+            $team[$e->getName()] = $e;
+        }
+        $contracts = ['Sami Ben Ali' => 900_000, 'Amira Trabelsi' => 950_000, 'Youssef Gharbi' => 1_000_000, 'Karim Jaziri' => 650_000];
+        $pay = function (\App\Entity\Employee $e, string $month, string $kind, int $amount, \DateTimeImmutable $date, PaymentMethod $method) use ($salaries): void {
+            $label = 'advance' === $kind ? sprintf('Avance sur salaire – %s', $e->getName()) : sprintf('Salaire %s – %s', $month, $e->getName());
+            $expense = (new Expense($salaries, $label, $date, $amount))->markPaid($date, $method);
+            $this->em->persist(new \App\Entity\SalaryPayment($e, $month, $kind, $expense));
+        };
+        $last = new \DateTimeImmutable('first day of last month');
+        $lastMonth = $last->format('Y-m');
+        $thisMonth = (new \DateTimeImmutable('today'))->format('Y-m');
+        foreach ($contracts as $name => $salary) {
+            $e = $team[$name];
+            $e->setContract($salary, new \DateTimeImmutable('2025-03-01'));
+            // Mois dernier : Youssef a fait des heures en plus
+            $paid = 'Youssef Gharbi' === $name ? $salary + 80_000 : $salary;
+            $payroll = new \App\Entity\Payroll($e, $lastMonth, $paid);
+            $payroll->update($paid, 'Youssef Gharbi' === $name ? 'Heures en plus (matchs)' : null);
+            $this->em->persist($payroll);
+            $advance = 'Karim Jaziri' === $name ? 0 : 150_000;
+            if ($advance > 0) {
+                $pay($e, $lastMonth, 'advance', $advance, $last->modify('+14 days'), PaymentMethod::Cash);
+            }
+            $pay($e, $lastMonth, 'balance', $paid - $advance, new \DateTimeImmutable('last day of last month'), PaymentMethod::BankTransfer);
+        }
+        // Ce mois-ci : deux avances en espèces
+        $pay($team['Sami Ben Ali'], $thisMonth, 'advance', 100_000, new \DateTimeImmutable('today -3 days'), PaymentMethod::Cash);
+        $pay($team['Karim Jaziri'], $thisMonth, 'advance', 50_000, new \DateTimeImmutable('today -1 day'), PaymentMethod::Cash);
+    }
+
     private function planning(\App\Entity\Cafe $cafe): void
     {
         $team = [];

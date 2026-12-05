@@ -530,7 +530,7 @@ class TeamScreen extends StatelessWidget {
                 label: e['name'] as String,
                 sub: [e['role'], e['phone'], if (e['active'] != true) 'ne fait plus partie de l\'équipe'].whereType<String>().join(' · '),
                 value: e['weeklyHours'] == null ? null : '${e['weeklyHours']} h',
-                valueSub: e['weeklyHours'] == null ? null : 'par semaine',
+                valueSub: [if (e['weeklyHours'] != null) 'par semaine', if (e['monthlySalary'] != null) dt(e['monthlySalary'] as int)].join(' · '),
                 onTap: () => _edit(context, reload, e),
               ),
           ]),
@@ -555,13 +555,14 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
   late final _role = TextEditingController(text: widget.employee?['role'] as String?);
   late final _phone = TextEditingController(text: widget.employee?['phone'] as String?);
   late final _hours = TextEditingController(text: widget.employee?['weeklyHours']?.toString());
+  late final _salary = TextEditingController(text: widget.employee?['monthlySalary'] == null ? null : decimal((widget.employee!['monthlySalary'] as int) / 1000, digits: 3));
   late bool _active = widget.employee?['active'] as bool? ?? true;
 
   static const roles = ['Serveur', 'Barman', 'Caissier', 'Cuisinier', 'Plongeur', 'Vendeur', 'Livreur'];
 
   @override
   void dispose() {
-    for (final c in [_name, _role, _phone, _hours]) {
+    for (final c in [_name, _role, _phone, _hours, _salary]) {
       c.dispose();
     }
     super.dispose();
@@ -574,6 +575,8 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
       'phone': _phone.text.trim(),
       'weeklyHours': _hours.text.trim().isEmpty ? null : int.tryParse(_hours.text.trim()) ?? (throw ApiException(0, ['Heures par semaine : nombre entier attendu.'])),
       'active': _active,
+      'monthlySalary': _salary.text.trim().isEmpty ? null : parseDt(_salary.text) ?? (throw ApiException(0, ['Salaire mensuel : montant illisible.'])),
+      'hiredOn': widget.employee?['hiredOn'],
     };
     final e = widget.employee;
     e == null ? await widget.api.post('/api/employees', body) : await widget.api.put('/api/employees/${e['id']}', body);
@@ -598,6 +601,12 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
             TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Téléphone (facultatif)', prefixIcon: Icon(Icons.phone_outlined))),
             const SizedBox(height: 12),
             TextField(controller: _hours, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Heures par semaine au contrat (facultatif)', helperText: 'Pour être prévenu des dépassements')),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _salary,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Salaire mensuel convenu (facultatif)', suffixText: 'DT', helperText: 'Proposé chaque mois dans la paie, à confirmer ou ajuster'),
+            ),
             if (widget.employee != null)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

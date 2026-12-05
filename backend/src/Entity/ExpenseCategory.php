@@ -40,6 +40,9 @@ class ExpenseCategory
 
     public const GOODS = 'goods';
 
+    /** Salaires : les avances et les soldes de paie y sont enregistrés. */
+    public const SALARIES = 'salaries';
+
     public function __construct(Cafe $cafe, string $name, string $accountCode, bool $operatingExpense = true)
     {
         $this->cafe = $cafe;

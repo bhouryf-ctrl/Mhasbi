@@ -119,6 +119,10 @@ Gestion → Planning, ou l'API `/api/employees`, `/api/planning?week=AAAA-MM-JJ`
 - **Daily summary:** `GET /api/summary?date=` (sales, cash gaps and who counted, losses, invoices received, documents to check, tomorrow's team) with text ready to share. `bin/console app:summary:send` e-mails it to owners and managers who opted in; run it every evening from cron (`30 23 * * *`). Set `MAILER_DSN` and `MAILER_FROM` in `.env.local`.
 - **Demo accounts:** `gerante@mhasbi.test` (manager) and `caisse@mhasbi.test` (employee), with the demo password.
 
+## Paie
+
+`/api/payroll?month=` lists each employee's salary for the month (the agreed salary until the manager confirms it), advances, payments and what is left to pay. Advances and final payments (`/api/salary-payments`) are stored as paid expenses in the Salaires category, so they show up in the month's expenses, results and treasury.
+
 ## Version ordinateur
 
 The same Flutter app adapts to screens 900 px wide and up (`isWide` in `lib/ui/widgets.dart`): a side menu, a two-column dashboard, a planning grid, sortable tables, the document photo next to the verification fields (`WithPages`), drag-and-drop upload of photos and PDFs, and a direct ZIP download of the accounting export.

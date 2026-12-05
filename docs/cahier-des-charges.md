@@ -324,14 +324,17 @@ Fonctionnalités identifiées en se mettant à la place d'un gérant. Elles s'aj
 - Date de péremption saisie à la réception (épicerie, boulangerie), alerte quelques jours avant.
 - Suivi des invendus et du gaspillage, par jour et par produit.
 
-### Personnel et paie
+### Personnel et paie (réalisé)
 
-- Fiche de chaque salarié : salaire mensuel convenu (ou taux horaire), date d'embauche.
-- Avances sur salaire : date, montant, mode de paiement (espèces, virement). Une avance sort de la caisse ou de la banque le jour où elle est donnée.
-- Paie de chaque mois, à renseigner par le gérant : salaire du mois (il peut changer d'un mois à l'autre : heures en plus, absences, prime), avances du mois déduites, reste à payer.
-- Le salaire versé entre dans les charges et la trésorerie du mois.
-- Historique mois par mois pour chaque salarié : salaire, avances, versé, reste dû.
-- Lien avec le planning : heures prévues du mois et, plus tard, heures pointées.
+- Salaire mensuel convenu sur la fiche de chaque salarié (écran « Mon équipe »).
+- Paie du mois (Gestion › Paie) : le salaire convenu est proposé et doit être confirmé chaque mois par le gérant. Il peut l'ajuster (heures en plus, absence, prime) avec un motif.
+- Avances sur salaire : montant, date, mode de paiement (espèces, virement, carte, chèque). Une avance ne peut pas dépasser le reste à payer du mois.
+- Solde de fin de mois : le reste à payer est proposé ; il est versé en une fois.
+- Reste à payer par personne et pour l'équipe ; salaires à confirmer signalés.
+- Chaque avance et chaque solde deviennent une charge payée (catégorie Salaires) : ils entrent dans les charges et le compte de résultat du mois et sortent de la caisse ou de la banque à leur date. Un versement saisi par erreur s'annule depuis la paie, ce qui supprime aussi la charge.
+- Historique des 12 derniers mois pour chaque salarié : salaire, avances, versé, reste dû.
+- Heures prévues au planning du mois affichées à côté du salaire.
+- Plus tard : charges sociales (CNSS), bulletin de paie imprimable, heures pointées.
 
 ### Planning généré par règles de gestion
 
@@ -386,7 +389,7 @@ La même application Flutter s'ouvre dans le navigateur. Au-delà de 900 points 
 | 1 | Équipe et planning | Réalisé |
 | – | Version ordinateur | Réalisé |
 | 2 | Comptes multiples et résumé du soir | Réalisé |
-| 3 | Personnel et paie : salaires et avances | Demandé : suivi mensuel des salaires et des avances |
+| 3 | Personnel et paie : salaires et avances | Réalisé |
 | 4 | Planning généré par règles de gestion | Demandé : planning du mois selon la situation et les préférences de chacun |
 | 5 | Crédit clients | Indispensable pour les épiceries et commerces de quartier |
 | 6 | Chèques et traites, caisse au quotidien | Complètent la trésorerie existante |
