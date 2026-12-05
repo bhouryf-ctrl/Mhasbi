@@ -180,7 +180,7 @@ class TreasuryScreen extends StatelessWidget {
               label: tr('Enregistrer'),
               onPressed: () async {
                 final value = parseDt(amount.text);
-                if (value == null || value <= 0) throw ApiException(0, ['Indiquez un montant positif.']);
+                if (value == null || value <= 0) throw ApiException(0, [tr('Indiquez un montant positif.')]);
                 final (from, to) = presets[label]!;
                 await SessionScope.api(context).post('/api/treasury/transfers', {'from': from, 'to': to, 'amount': value, 'label': label});
                 if (context.mounted) Navigator.pop(context, true);

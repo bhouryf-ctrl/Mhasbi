@@ -146,7 +146,7 @@ class _EmployeePayState extends State<_EmployeePay> {
   }
 
   Future<void> _saveSalary() async {
-    final salary = parseDt(_salary.text) ?? (throw ApiException(0, ['Salaire du mois : montant illisible.']));
+    final salary = parseDt(_salary.text) ?? (throw ApiException(0, [tr('Salaire du mois : montant illisible.')]));
     final row = await widget.api.put('/api/payroll/${_row['employeeId']}', {'month': widget.month, 'salary': salary, 'note': _note.text.trim()}) as Json;
     setState(() => (_row = row, _changed = true));
     if (mounted) showDone(context, tr('Salaire du mois enregistré.'));
@@ -275,7 +275,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
   Future<void> _save() async {
     setState(() => _busy = true);
     try {
-      final amount = parseDt(_amount.text) ?? (throw ApiException(0, ['Montant illisible.']));
+      final amount = parseDt(_amount.text) ?? (throw ApiException(0, [tr('Montant illisible.')]));
       await widget.api.post('/api/salary-payments', {
         'employeeId': widget.row['employeeId'],
         'kind': widget.kind,

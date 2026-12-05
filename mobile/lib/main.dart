@@ -32,6 +32,8 @@ class MhasbiApp extends StatelessWidget {
         locale: lang.locale,
         supportedLocales: const [Locale('fr'), Locale('ar'), Locale('en')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        // Bandeau hors ligne au-dessus de tous les écrans
+        builder: (context, child) => OfflineBanner(api: session.api, child: child ?? const SizedBox()),
         home: const _Gate(),
       ),
     ),

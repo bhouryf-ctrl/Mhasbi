@@ -171,11 +171,13 @@ class _LossSheetState extends State<_LossSheet> {
             label: tr('Enregistrer la perte'),
             onPressed: () async {
               if (!_form.currentState!.validate()) return;
-              await SessionScope.api(context).post('/api/stock/${widget.product.id}/losses', {
+              final sent = await SessionScope.api(context).postOrQueue('/api/stock/${widget.product.id}/losses', {
                 'quantity': int.parse(_quantity.text),
                 'reason': _reason.text.trim(),
-              });
-              if (context.mounted) Navigator.pop(context, true);
+              }, label: tr('Perte : {0}', [widget.product.name]));
+              if (!context.mounted) return;
+              if (sent == null) showSavedOffline(context);
+              Navigator.pop(context, true);
             },
           ),
         ]),
@@ -216,7 +218,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
       final text = _counts[p.id]!.text.trim().replaceAll(',', '.');
       if (text.isEmpty) continue;
       final value = double.tryParse(text);
-      if (value == null || value < 0) throw ApiException(0, ['« ${p.name} » : quantité illisible.']);
+      if (value == null || value < 0) throw ApiException(0, [tr('« {0} » : quantité illisible.', [p.name])]);
       counts.add({'productId': p.id, 'counted': (value * _factor(p.unit)).round()});
     }
     if (counts.isEmpty) {

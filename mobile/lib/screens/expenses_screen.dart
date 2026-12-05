@@ -216,7 +216,7 @@ class _ExpenseFormState extends State<_ExpenseForm> {
   bool _automatic = true;
 
   Future<void> _submit() async {
-    if (!_form.currentState!.validate()) throw ApiException(0, ['Complétez les champs signalés.']);
+    if (!_form.currentState!.validate()) throw ApiException(0, [tr('Complétez les champs signalés.')]);
     final api = SessionScope.api(context);
     final common = {
       'categoryId': _categoryId,
@@ -232,12 +232,13 @@ class _ExpenseFormState extends State<_ExpenseForm> {
         'paidAutomatically': _method != null && _automatic,
       });
     } else {
-      await api.post('/api/expenses', {
+      final sent = await api.postOrQueue('/api/expenses', {
         ...common,
         'date': _date,
         'dueDate': _method == null ? _dueDate : null,
         if (_method != null) ...{'paymentMethod': _method, 'paidOn': _paidOn},
-      });
+      }, label: tr('Charge : {0}', [_label.text.trim()]));
+      if (sent == null && mounted) showSavedOffline(context);
     }
     if (mounted) Navigator.pop(context, true);
   }

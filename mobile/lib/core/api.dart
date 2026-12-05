@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -5,12 +6,16 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
 import 'i18n.dart';
+import 'offline.dart';
 
 /// Erreur renvoyée par l'API : messages prêts à afficher au gérant.
 class ApiException implements Exception {
-  ApiException(this.status, this.raw) : messages = raw.map(trServer).toList();
+  ApiException(this.status, this.raw, {this.offline = false}) : messages = raw.map(trServer).toList();
 
   final int status;
+
+  /// Le serveur n'a pas pu être joint (pas de réseau) : l'envoi peut attendre.
+  final bool offline;
 
   /// Messages tels qu'envoyés par le serveur (en français).
   final List<String> raw;
@@ -35,7 +40,9 @@ class UploadPage {
 
 /// Client de l'API Mhasbi : JSON, jeton Bearer, erreurs { errors: [...] }.
 class Api {
-  Api({required this.baseUrl, http.Client? client}) : _client = client ?? http.Client();
+  Api({required this.baseUrl, http.Client? client, OfflineStorage? storage})
+      : _client = client ?? http.Client(),
+        storage = storage ?? PrefsStorage();
 
   /// Adresse du serveur : --dart-define=API_URL=..., sinon le serveur qui sert l'appli web,
   /// sinon l'hôte de l'émulateur Android.
@@ -50,6 +57,17 @@ class Api {
   final http.Client _client;
   String? token;
 
+  /// Dernières réponses et envois en attente, gardés sur l'appareil.
+  final OfflineStorage storage;
+
+  /// Réseau et envois en attente, pour le bandeau.
+  final status = OfflineStatus();
+
+  static const _cachePrefix = 'mhasbi_cache:';
+  static const _pendingKey = 'mhasbi_pending';
+  Timer? _retry;
+  bool _flushing = false;
+
   /// Appelé quand le serveur refuse le jeton (expiré ou révoqué).
   VoidCallback? onUnauthorized;
 
@@ -60,8 +78,25 @@ class Api {
 
   Map<String, String> get authHeaders => {if (token != null) 'Authorization': 'Bearer $token'};
 
-  Future<dynamic> get(String path, [Map<String, String>? query]) =>
-      _send(() => _client.get(uri(path, query), headers: _headers));
+  /// Lecture : la réponse est gardée sur l'appareil ; sans réseau, la dernière gardée est renvoyée.
+  Future<dynamic> get(String path, [Map<String, String>? query]) async {
+    final key = '$_cachePrefix${uri(path, query)}';
+    try {
+      final response = await _request(() => _client.get(uri(path, query), headers: _headers));
+      final body = utf8.decode(response.bodyBytes);
+      if (token != null) unawaited(storage.write(key, jsonEncode({'at': DateTime.now().toIso8601String(), 'body': body})));
+      return body.isEmpty ? null : jsonDecode(body);
+    } on ApiException catch (e) {
+      if (!e.offline) rethrow;
+      final saved = await storage.read(key);
+      if (saved == null) rethrow;
+      final cached = jsonDecode(saved) as Map<String, dynamic>;
+      status.servedFromCacheAt = DateTime.tryParse(cached['at'] as String? ?? '');
+      status.changed();
+      final body = cached['body'] as String;
+      return body.isEmpty ? null : jsonDecode(body);
+    }
+  }
 
   Future<dynamic> post(String path, [Object? body]) =>
       _send(() => _client.post(uri(path), headers: _headers, body: jsonEncode(body ?? {})));
@@ -75,8 +110,7 @@ class Api {
   Future<dynamic> delete(String path) => _send(() => _client.delete(uri(path), headers: _headers));
 
   Future<Uint8List> bytes(String path, [Map<String, String>? query]) async {
-    final response = await _guard(() => _client.get(uri(path, query), headers: authHeaders));
-    _check(response);
+    final response = await _request(() => _client.get(uri(path, query), headers: authHeaders));
     return response.bodyBytes;
   }
 
@@ -93,6 +127,120 @@ class Api {
     return _send(() async => http.Response.fromStream(await _client.send(request)));
   }
 
+  /// Envoi JSON qui attend le réseau s'il le faut : renvoie null quand il est gardé sur l'appareil.
+  Future<dynamic> postOrQueue(String path, Object body, {required String label}) async {
+    try {
+      return await post(path, body);
+    } on ApiException catch (e) {
+      if (!e.offline) rethrow;
+      await _enqueue(PendingSend(id: _newId(), method: 'POST', path: path, body: body, label: label, token: token));
+      return null;
+    }
+  }
+
+  /// Envoi de photos qui attend le réseau s'il le faut : renvoie null quand il est gardé sur l'appareil.
+  Future<dynamic> uploadOrQueue(String path, List<UploadPage> pages, {Map<String, String> fields = const {}, required String label}) async {
+    try {
+      return await upload(path, pages, fields);
+    } on ApiException catch (e) {
+      if (!e.offline) rethrow;
+      await _enqueue(PendingSend(
+          id: _newId(), method: 'UPLOAD', path: path, fields: fields, label: label, token: token, pages: [for (final p in pages) (p.name, p.bytes, p.mimeType)]));
+      return null;
+    }
+  }
+
+  /// Au lancement : reprend les envois restés sur l'appareil.
+  Future<void> restorePending() async {
+    final saved = await storage.read(_pendingKey);
+    if (saved == null) return;
+    try {
+      status.pending = [for (final j in jsonDecode(saved) as List) PendingSend.fromJson(j as Map<String, dynamic>)];
+    } catch (_) {
+      status.pending = [];
+    }
+    status.changed();
+    if (status.pending.isNotEmpty) {
+      _scheduleRetry();
+      await flush();
+    }
+  }
+
+  /// Envoie dans l'ordre ce qui attendait ; s'arrête dès que le réseau manque encore.
+  Future<void> flush() async {
+    if (_flushing || status.pending.isEmpty) return;
+    _flushing = true;
+    try {
+      while (status.pending.isNotEmpty) {
+        final item = status.pending.first;
+        try {
+          await _replay(item);
+        } on ApiException catch (e) {
+          if (e.status == 0) break; // toujours pas de réponse : on réessaiera
+          status.rejected = [...status.rejected, '${item.label} : ${e.messages.join(' ')}'];
+        }
+        status.pending = status.pending.sublist(1);
+        await storage.write(_pendingKey, jsonEncode([for (final p in status.pending) p.toJson()]));
+        status.changed();
+      }
+    } finally {
+      _flushing = false;
+    }
+  }
+
+  /// Bandeau touché : réessaie tout de suite.
+  Future<void> retryNow() async {
+    if (status.pending.isNotEmpty) return flush();
+    try {
+      await _request(() => _client.get(uri('/api/me'), headers: _headers));
+    } catch (_) {}
+  }
+
+  /// Déconnexion : les données de ce compte quittent l'appareil (les envois en attente restent).
+  Future<void> clearCache() => storage.removeWhere((key) => key.startsWith(_cachePrefix));
+
+  Future<void> _enqueue(PendingSend item) async {
+    final pending = [...status.pending, item];
+    if (!await storage.write(_pendingKey, jsonEncode([for (final p in pending) p.toJson()]))) {
+      throw ApiException(0, ["Pas de réseau, et plus assez de place sur l'appareil pour garder cet envoi."]);
+    }
+    status.pending = pending;
+    status.changed();
+    _scheduleRetry();
+  }
+
+  Future<void> _replay(PendingSend item) async {
+    final headers = {if (item.token != null) 'Authorization': 'Bearer ${item.token}', 'Accept': 'application/json'};
+    if (item.method == 'UPLOAD') {
+      final request = http.MultipartRequest('POST', uri(item.path))
+        ..headers.addAll(headers)
+        ..fields.addAll(item.fields);
+      for (final (name, bytes, mimeType) in item.pages) {
+        final type = mimeType.split('/');
+        request.files.add(http.MultipartFile.fromBytes('pages[]', bytes,
+            filename: name, contentType: MediaType(type[0], type.length > 1 ? type[1] : 'octet-stream')));
+      }
+      await _request(() async => http.Response.fromStream(await _client.send(request)), replay: true);
+    } else {
+      await _request(() => _client.post(uri(item.path), headers: {...headers, 'Content-Type': 'application/json'}, body: jsonEncode(item.body)), replay: true);
+    }
+  }
+
+  /// Tant que le réseau manque ou que des envois attendent, réessaie toutes les 30 secondes.
+  void _scheduleRetry() {
+    _retry ??= Timer.periodic(const Duration(seconds: 30), (_) {
+      if (status.online && status.pending.isEmpty) {
+        _retry?.cancel();
+        _retry = null;
+        return;
+      }
+      unawaited(retryNow());
+    });
+  }
+
+  static int _seq = 0;
+  String _newId() => '${DateTime.now().microsecondsSinceEpoch}-${_seq++}';
+
   Map<String, String> get _headers =>
       {...authHeaders, 'Content-Type': 'application/json', 'Accept': 'application/json'};
 
@@ -101,19 +249,32 @@ class Api {
       return await call().timeout(const Duration(seconds: 45));
     } on ApiException {
       rethrow;
+    } on TimeoutException {
+      // Le serveur a peut-être reçu la demande : on ne la rejoue pas automatiquement.
+      throw ApiException(0, ['Le serveur ne répond pas. Réessayez dans un instant.']);
     } catch (_) {
-      throw ApiException(0, ['Serveur injoignable. Vérifiez la connexion internet puis réessayez.']);
+      status.setOnline(false);
+      _scheduleRetry();
+      throw ApiException(0, ['Serveur injoignable. Vérifiez la connexion internet puis réessayez.'], offline: true);
     }
   }
 
-  Future<dynamic> _send(Future<http.Response> Function() call) async {
+  /// Envoie, vérifie la réponse, et note que le serveur répond (les envois en attente partent alors).
+  Future<http.Response> _request(Future<http.Response> Function() call, {bool replay = false}) async {
     final response = await _guard(call);
-    _check(response);
+    status.setOnline(true);
+    if (!replay && status.pending.isNotEmpty) unawaited(flush());
+    _check(response, replay: replay);
+    return response;
+  }
+
+  Future<dynamic> _send(Future<http.Response> Function() call) async {
+    final response = await _request(call);
     if (response.bodyBytes.isEmpty) return null;
     return jsonDecode(utf8.decode(response.bodyBytes));
   }
 
-  void _check(http.Response response) {
+  void _check(http.Response response, {bool replay = false}) {
     if (response.statusCode < 400) return;
     var messages = <String>[];
     try {
@@ -135,7 +296,7 @@ class Api {
         }
       ];
     }
-    if (response.statusCode == 401 && token != null) onUnauthorized?.call();
+    if (response.statusCode == 401 && token != null && !replay) onUnauthorized?.call();
     throw ApiException(response.statusCode, messages);
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -30,6 +32,7 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> restore() async {
+    unawaited(api.restorePending());
     try {
       final token = await _storage.read(key: _tokenKey);
       if (token != null) {
@@ -77,6 +80,7 @@ class Session extends ChangeNotifier {
   }
 
   void _clear() {
+    unawaited(api.clearCache());
     api.token = null;
     me = null;
     notifyListeners();

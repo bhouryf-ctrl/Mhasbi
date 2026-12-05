@@ -50,7 +50,7 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Future<void> _submit() async {
-    if (_type == null) throw ApiException(0, ['Choisissez votre activité.']);
+    if (_type == null) throw ApiException(0, [tr('Choisissez votre activité.')]);
     if (!_form.currentState!.validate()) return;
     final session = SessionScope.of(context);
     final navigator = Navigator.of(context);

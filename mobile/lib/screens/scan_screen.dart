@@ -50,7 +50,7 @@ class _ScanScreenState extends State<ScanScreen> {
         setState(() => _pages.add(page));
       }
     } catch (_) {
-      if (mounted) showError(context, ApiException(0, ['Impossible d\'ouvrir l\'appareil photo. Vérifiez l\'autorisation dans les réglages du téléphone.']));
+      if (mounted) showError(context, ApiException(0, [tr('Impossible d\'ouvrir l\'appareil photo. Vérifiez l\'autorisation dans les réglages du téléphone.')]));
     }
   }
 
@@ -68,7 +68,7 @@ class _ScanScreenState extends State<ScanScreen> {
       }
     }
     if (refused.isNotEmpty) {
-      showError(context, ApiException(0, ['Format non pris en charge : ${refused.join(', ')}. Envoyez des photos (JPEG, PNG, WebP) ou des PDF.']));
+      showError(context, ApiException(0, [tr('Format non pris en charge : {0}. Envoyez des photos (JPEG, PNG, WebP) ou des PDF.', [refused.join(', ')])]));
     }
   }
 
@@ -89,14 +89,17 @@ class _ScanScreenState extends State<ScanScreen> {
     final api = session.api;
     final employee = !(session.me?.canManage ?? true);
     final Widget next;
+    final pages = _pages.length;
     if (_kind == DocKind.invoice) {
-      final result = await api.upload('/api/invoices', _pages) as Map<String, dynamic>;
+      final result = await api.uploadOrQueue('/api/invoices', _pages, label: tr('Facture ({0} page(s))', [pages])) as Map<String, dynamic>?;
+      if (result == null) return _savedOffline();
       next = InvoiceScreen(invoiceId: result['id'] as int);
     } else {
-      final result = await api.upload('/api/closures', _pages, {
+      final result = await api.uploadOrQueue('/api/closures', _pages, fields: {
         'register': _register.text.trim().isEmpty ? '1' : _register.text.trim(),
         'businessDate': _businessDate,
-      }) as Map<String, dynamic>;
+      }, label: tr('Ticket Z ({0} page(s))', [pages])) as Map<String, dynamic>?;
+      if (result == null) return _savedOffline();
       next = ClosureScreen(closureId: result['id'] as int);
       if (employee && mounted) {
         setState(_pages.clear);
@@ -111,6 +114,13 @@ class _ScanScreenState extends State<ScanScreen> {
       return;
     }
     Navigator.push(context, MaterialPageRoute(builder: (_) => next));
+  }
+
+  /// Pas de réseau : les photos attendent sur le téléphone ; la vérification se fera après l'envoi.
+  void _savedOffline() {
+    if (!mounted) return;
+    setState(_pages.clear);
+    showSavedOffline(context);
   }
 
   /// Employé : après le ticket Z, compter les espèces du tiroir (le gérant voit l'écart).

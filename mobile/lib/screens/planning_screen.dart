@@ -441,7 +441,7 @@ class _ShiftEditorState extends State<ShiftEditor> {
   }
 
   Future<void> _save() async {
-    if (_employee == null) throw ApiException(0, ['Choisissez la personne.']);
+    if (_employee == null) throw ApiException(0, [tr('Choisissez la personne.')]);
     final body = {'employeeId': _employee, 'date': _date, 'start': _start, 'end': _end, 'note': _note.text.trim()};
     final shift = widget.shift;
     shift == null ? await widget.api.post('/api/shifts', body) : await widget.api.put('/api/shifts/${shift['id']}', body);
@@ -614,9 +614,9 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
       'name': _name.text.trim(),
       'role': _role.text.trim(),
       'phone': _phone.text.trim(),
-      'weeklyHours': _hours.text.trim().isEmpty ? null : int.tryParse(_hours.text.trim()) ?? (throw ApiException(0, ['Heures par semaine : nombre entier attendu.'])),
+      'weeklyHours': _hours.text.trim().isEmpty ? null : int.tryParse(_hours.text.trim()) ?? (throw ApiException(0, [tr('Heures par semaine : nombre entier attendu.')])),
       'active': _active,
-      'monthlySalary': _salary.text.trim().isEmpty ? null : parseDt(_salary.text) ?? (throw ApiException(0, ['Salaire mensuel : montant illisible.'])),
+      'monthlySalary': _salary.text.trim().isEmpty ? null : parseDt(_salary.text) ?? (throw ApiException(0, [tr('Salaire mensuel : montant illisible.')])),
       'hiredOn': widget.employee?['hiredOn'],
       'children': _children,
       'livesFar': _livesFar,

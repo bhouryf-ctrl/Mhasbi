@@ -78,6 +78,10 @@ void showError(BuildContext context, Object error) {
     ..showSnackBar(SnackBar(content: Text(message), backgroundColor: AppColors.danger, behavior: SnackBarBehavior.floating));
 }
 
+/// Saisie gardée sur l'appareil faute de réseau.
+void showSavedOffline(BuildContext context) =>
+    showDone(context, tr('Pas de réseau : enregistré sur le téléphone, envoyé automatiquement au retour du réseau.'));
+
 void showDone(BuildContext context, String message) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
@@ -515,6 +519,68 @@ class LanguageSwitch extends StatelessWidget {
           segments: [for (final e in Lang.supported.entries) ButtonSegment(value: e.key, label: Text(e.value))],
           selected: {lang.code},
           onSelectionChanged: (s) => lang.set(s.first),
+        ),
+      );
+}
+
+/// Bandeau en haut de l'application : hors ligne, envois en attente, envois refusés.
+/// Le toucher réessaie tout de suite.
+class OfflineBanner extends StatelessWidget {
+  const OfflineBanner({super.key, required this.api, required this.child});
+
+  final Api api;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: api.status,
+        builder: (context, _) {
+          final s = api.status;
+          final n = s.pending.length;
+          final String? text;
+          if (!s.online) {
+            final at = s.servedFromCacheAt;
+            text = n > 0
+                ? tr('Hors ligne · {0} envoi(s) en attente, envoyés au retour du réseau', [n])
+                : at == null
+                    ? tr('Hors ligne : les données affichées peuvent dater')
+                    : tr('Hors ligne : données du {0} à {1}', [date(at.toIso8601String().substring(0, 10)), ltr('${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}')]);
+          } else if (n > 0) {
+            text = tr('Envoi de {0} élément(s) en attente…', [n]);
+          } else {
+            text = null;
+          }
+          final rejected = s.rejected;
+          if (text == null && rejected.isEmpty) return child;
+          final bars = [
+            if (text != null)
+              _bar(context, text, s.online ? Icons.cloud_upload_outlined : Icons.cloud_off_outlined, s.online ? Tone.info : Tone.warn, api.retryNow),
+            if (rejected.isNotEmpty)
+              _bar(context, '${tr('Refusé par le serveur :')}\n${rejected.join('\n')}', Icons.error_outline, Tone.danger, s.dismissRejected, close: true),
+          ];
+          return Column(children: [
+            Material(
+              color: Theme.of(context).colorScheme.surface,
+              child: SafeArea(bottom: false, child: Column(mainAxisSize: MainAxisSize.min, children: bars)),
+            ),
+            Expanded(child: MediaQuery.removePadding(context: context, removeTop: true, child: child)),
+          ]);
+        },
+      );
+
+  Widget _bar(BuildContext context, String text, IconData icon, Tone tone, VoidCallback onTap, {bool close = false}) => Material(
+        color: _bg(tone),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Row(children: [
+              Icon(icon, size: 18, color: _fg(tone)),
+              const SizedBox(width: 10),
+              Expanded(child: Text(text, style: TextStyle(color: _fg(tone), fontSize: 13, fontWeight: FontWeight.w500))),
+              Icon(close ? Icons.close : Icons.refresh, size: 18, color: _fg(tone)),
+            ]),
+          ),
         ),
       );
 }

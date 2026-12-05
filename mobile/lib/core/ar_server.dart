@@ -74,6 +74,9 @@ const serverArabic = <String, String>{
   'Seul le propriétaire peut modifier ce compte.': 'المالك وحده يمكنه تعديل هذا الحساب.',
   'Versement de salaire : annulez-le depuis la paie.': 'دفعة أجر: ألغها من شاشة الأجور.',
   'Vous ne pouvez pas retirer vos propres droits de propriétaire.': 'لا يمكنك سحب صلاحيات المالك من نفسك.',
+  'Serveur injoignable. Vérifiez la connexion internet puis réessayez.': 'تعذّر الاتصال بالخادم. تحقّق من الإنترنت ثم أعد المحاولة.',
+  'Le serveur ne répond pas. Réessayez dans un instant.': 'الخادم لا يستجيب. أعد المحاولة بعد لحظة.',
+  "Pas de réseau, et plus assez de place sur l'appareil pour garder cet envoi.": 'لا توجد شبكة، ولا مساحة كافية في الجهاز لحفظ هذا الإرسال.',
   'Identifiants invalides.': 'بيانات الدخول غير صحيحة.',
   'Invalid credentials.': 'بيانات الدخول غير صحيحة.',
 };

@@ -97,7 +97,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
       };
 
   Future<void> _save() async {
-    if (!_form.currentState!.validate()) throw ApiException(0, ['Corrigez les champs signalés en rouge.']);
+    if (!_form.currentState!.validate()) throw ApiException(0, [tr('Corrigez les champs signalés en rouge.')]);
     _apply(Closure.fromJson(await _api.put(_path, _draft()) as Json));
   }
 
