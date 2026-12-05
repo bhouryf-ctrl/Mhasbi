@@ -74,5 +74,5 @@ flutter run --dart-define=API_URL=http://10.0.2.2:8000   # émulateur Android, A
 flutter build web --base-href /app/ --no-web-resources-cdn && cp -r build/web ../backend/public/app
 ```
 
-Logo : `mobile/assets/logo.svg` (piste A, la caisse-agent). Les autres pistes sont dans `mobile/assets/logo-pistes/`,
+Logo : `mobile/assets/logo.svg` (fusion A + B : la caisse-agent dont le ticket dessine le M qui monte). Les autres pistes sont dans `mobile/assets/logo-pistes/`,
 comparées dans `docs/logo-pistes.png`.
