@@ -7,6 +7,7 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
+import 'voice_screen.dart';
 
 class StockScreen extends StatelessWidget {
   const StockScreen({super.key});
@@ -28,6 +29,15 @@ class StockScreen extends StatelessWidget {
               onPressed: () async {
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => InventoryScreen(products: products)));
                 reload();
+              },
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.mic_none),
+              label: Text(tr('Dire une perte (« 2 litres de lait renversés »)')),
+              onPressed: () async {
+                final done = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const VoiceEntryScreen()));
+                if (done == true) reload();
               },
             ),
             SectionTitle(tr('Produits')),

@@ -6,6 +6,10 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Mhasbi écoute la phrase que vous dites pour saisir une perte ou une dépense.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Mhasbi transforme la phrase dite en saisie de perte ou de dépense.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Mhasbi photographie vos factures fournisseurs et vos tickets de caisse.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

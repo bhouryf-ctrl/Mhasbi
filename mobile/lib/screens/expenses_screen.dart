@@ -8,6 +8,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/document_widgets.dart';
 import '../ui/widgets.dart';
+import 'voice_screen.dart';
 
 /// Charges hors factures fournisseurs : loyer, salaires, STEG, réparations…
 class ExpensesScreen extends StatefulWidget {
@@ -25,7 +26,16 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Charges'))),
+      appBar: AppBar(title: Text(tr('Charges')), actions: [
+        IconButton(
+          tooltip: tr('Dire une dépense'),
+          icon: const Icon(Icons.mic_none),
+          onPressed: () async {
+            final done = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const VoiceEntryScreen()));
+            if (done == true) _loader.currentState?.reload();
+          },
+        ),
+      ]),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.add),
         label: Text(tr('Ajouter')),

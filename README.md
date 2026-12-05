@@ -137,6 +137,12 @@ The same Flutter app adapts to screens 900 px wide and up (`isWide` in `lib/ui/w
 
 The app is in French and Arabic (right to left), chosen on the login screen or in Settings and saved on the device (`lib/core/i18n.dart`). Interface text is written in French and goes through `tr('Texte {0}', [args])`; the Arabic table is `lib/core/ar.dart` (`python3 tool/check_ar.py` in `mobile/` lists texts missing a translation). Server responses stay in French and are translated by `trServer()` from `lib/core/ar_server.dart` (fixed texts, then patterns for messages with values). Numbers that must read left to right (signed amounts, time ranges) go through `ltr()`. The Noto Sans Arabic font is bundled in `assets/fonts/`.
 
+## Hors ligne et saisie vocale
+
+`lib/core/offline.dart` and `Api`: every GET response is kept on the device (`shared_preferences`) and served when the server can't be reached; `postOrQueue` / `uploadOrQueue` keep expenses, losses and document photos on the device and send them, with the token of the account that entered them, as soon as the server answers again. A banner (`OfflineBanner`) shows the state.
+
+`lib/core/voice_parser.dart` turns a sentence into a stock loss or a small expense, with rules (numbers, units, product names from the stock, keywords for reasons and expense categories), on the device. `VoiceEntryScreen` uses `speech_to_text` for dictation and lets the user check the proposal before saving.
+
 ## Hébergement (Render)
 
 `render.yaml` describes the hosting on Render: a PostgreSQL database and one Docker service (`Dockerfile`). The image builds the Flutter web app (served under `/app/`) and runs the Symfony API with FrankenPHP (`deploy/Caddyfile`). `deploy/start.sh` applies the migrations, starts the document-reading worker (Doctrine queue, no Redis needed) and sends the evening summary at 23:30 (Tunis time).

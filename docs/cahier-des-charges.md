@@ -396,10 +396,26 @@ L'application se lit en français ou en arabe, au choix de chaque utilisateur : 
 
 ![Application en arabe](arabe.png)
 
-### Confort d'utilisation
+### Mode hors ligne (réalisé)
 
-- Mode hors ligne : photos et saisies conservées sur le téléphone, envoyées au retour du réseau.
-- Saisie vocale des pertes et des petites dépenses (« 2 litres de lait renversés »).
+Le réseau tombe souvent dans un café ; l'application continue de servir :
+
+- Chaque écran consulté est gardé sur l'appareil. Sans réseau, il s'affiche avec les dernières données reçues, et un bandeau l'indique (« Hors ligne : données du 5 déc. à 15:15 »).
+- Les photos de factures et de tickets Z, les charges et les pertes saisies sans réseau attendent sur le téléphone. Elles partent automatiquement dès que le serveur répond, même après avoir fermé l'application, et toujours sur le compte de la personne qui les a saisies.
+- Le bandeau compte les envois en attente ; le toucher réessaie tout de suite. Un envoi refusé par le serveur au retour du réseau est signalé avec la raison.
+- Une demande restée sans réponse (serveur lent) n'est pas renvoyée automatiquement, pour ne pas créer de doublon.
+- À la déconnexion, les données gardées sur l'appareil sont effacées.
+
+### Saisie vocale (réalisé)
+
+Depuis le Stock (« Dire une perte ») ou les Charges (micro en haut), on dit la phrase ; l'application propose la saisie, qu'on vérifie avant d'enregistrer.
+
+- Pertes : « 2 litres de lait renversés », « une bouteille de sirop cassée », « 500 g de café périmé ». Le produit est retrouvé dans le stock, la quantité convertie (litres, kilos, bouteilles selon la contenance du produit), le motif proposé (renversé, casse, périmé, offert).
+- Petites dépenses : « payé la bouteille de gaz 25 dinars », « recharge Ooredoo 15 dinars 500 ». Montant, libellé et catégorie sont proposés ; la dépense est notée payée en espèces le jour même, modifiable.
+- La phrase reste modifiable au clavier, et sert de saisie quand la dictée n'est pas disponible sur l'appareil.
+- La compréhension se fait sur le téléphone : elle marche aussi hors ligne, l'enregistrement attend alors le retour du réseau.
+- Dictée en français ou en arabe selon la langue de l'application ; les mots tunisiens courants sont reconnus (تكب، تكسر، خلصت، دينار…), les noms de produits restent ceux du stock.
+
 
 ### Feuille de route
 
@@ -414,7 +430,7 @@ L'application se lit en français ou en arabe, au choix de chaque utilisateur : 
 | 6 | Achats et fournisseurs | Bon de commande, consignes, avoirs |
 | 7 | Péremption et invendus | Épiceries et boulangeries |
 | 8 | Obligations fiscales tunisiennes | À valider avec un comptable |
-| 9 | Arabe, mode hors ligne, saisie vocale | Arabe réalisé ; hors ligne et voix en cours |
+| 9 | Arabe, mode hors ligne, saisie vocale | Réalisé |
 | Plus tard | Crédit clients | Moins prioritaire pour le moment |
 | Plus tard | Chèques et traites, caisse au quotidien | Moins prioritaire pour le moment |
 

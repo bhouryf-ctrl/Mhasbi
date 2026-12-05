@@ -140,6 +140,9 @@ class Category {
 
   /// Nom affiché (les catégories créées à l'inscription sont traduites).
   String get name => trServer(_name);
+
+  /// Nom tel qu'enregistré (en français pour les catégories créées à l'inscription).
+  String get rawName => _name;
   final String? accountCode;
   final bool operatingExpense;
   final bool goods;
