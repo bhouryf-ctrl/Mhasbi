@@ -7,7 +7,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends git curl unzip 
     && rm -rf /var/lib/apt/lists/*
 ARG FLUTTER_VERSION=3.50.2
 RUN git clone --depth 1 --branch ${FLUTTER_VERSION} https://github.com/flutter/flutter.git /opt/flutter
-ENV PATH="/opt/flutter/bin:${PATH}"
+# En root, tar refuse de garder les propriétaires des archives du SDK Dart
+ENV PATH="/opt/flutter/bin:${PATH}" TAR_OPTIONS=--no-same-owner
 RUN flutter config --no-analytics && flutter precache --web
 WORKDIR /src
 COPY mobile/pubspec.yaml mobile/pubspec.lock ./
