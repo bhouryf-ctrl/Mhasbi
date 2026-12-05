@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Piste B retravaillée : un M net, dont la dernière branche monte comme une courbe de chiffre d'affaires, posé sur un tiroir-caisse -->
+  <defs>
+    <linearGradient id="bgB2" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#0B3B8F"/><stop offset="1" stop-color="#1FA77A"/></linearGradient>
+    <radialGradient id="coinB2" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#FFE08A"/><stop offset="1" stop-color="#E9A21A"/></radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bgB2)"/>
+  <!-- billets empilés dans le tiroir -->
+  <rect x="120" y="318" width="272" height="40" rx="8" fill="#5EE6B4" opacity=".55" transform="rotate(-4 256 338)"/>
+  <!-- le M -->
+  <path d="M124 342 V156 L256 282 L366 172" fill="none" stroke="#FFFFFF" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M366 172 V342" fill="none" stroke="#FFFFFF" stroke-width="46" stroke-linecap="round" opacity=".9"/>
+  <!-- flèche de hausse au bout de la branche droite -->
+  <path d="M366 172 L418 120" stroke="#F5B82E" stroke-width="22" stroke-linecap="round"/>
+  <path d="M380 112 L428 110 L426 158" fill="none" stroke="#F5B82E" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- tiroir-caisse -->
+  <path d="M68 350 H444 V398 a26 26 0 0 1 -26 26 H94 a26 26 0 0 1 -26 -26 Z" fill="#0E2E6B"/>
+  <rect x="214" y="380" width="84" height="16" rx="8" fill="#5EE6B4"/>
+  <circle cx="420" cy="420" r="40" fill="url(#coinB2)" stroke="#0E2E6B" stroke-width="8"/>
+  <circle cx="420" cy="420" r="21" fill="none" stroke="#FFF3D0" stroke-width="7"/>
+</svg>

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Piste A retravaillée : la caisse-agent, plus ronde et plus vivante, un billet glissé dans le tiroir -->
+  <defs>
+    <linearGradient id="bgA2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3478EE"/><stop offset="1" stop-color="#123C8C"/></linearGradient>
+    <radialGradient id="coinA2" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#FFE08A"/><stop offset="1" stop-color="#E9A21A"/></radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bgA2)"/>
+  <!-- ticket -->
+  <path d="M300 54 h72 v100 l-12 -9 l-12 9 l-12 -9 l-12 9 l-12 -9 l-12 9 z" fill="#FFFFFF"/>
+  <polyline points="312,126 330,106 344,116 362,84" fill="none" stroke="#1FA77A" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- tête -->
+  <rect x="104" y="112" width="240" height="128" rx="40" fill="#FFFFFF"/>
+  <rect x="128" y="136" width="192" height="80" rx="26" fill="#0E2E6B"/>
+  <ellipse cx="188" cy="172" rx="14" ry="16" fill="#5EE6B4"/><ellipse cx="260" cy="172" rx="14" ry="16" fill="#5EE6B4"/>
+  <circle cx="193" cy="166" r="4" fill="#FFFFFF"/><circle cx="265" cy="166" r="4" fill="#FFFFFF"/>
+  <path d="M202 196 q22 16 44 0" fill="none" stroke="#5EE6B4" stroke-width="8" stroke-linecap="round"/>
+  <!-- antenne -->
+  <path d="M224 112 V88" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round"/><circle cx="224" cy="80" r="12" fill="#F5B82E"/>
+  <!-- corps -->
+  <path d="M92 252 H372 a10 10 0 0 1 10 8 L410 372 H54 L82 260 a10 10 0 0 1 10 -8 Z" fill="#FFFFFF"/>
+  <g fill="#3478EE"><rect x="128" y="276" width="42" height="26" rx="10"/><rect x="182" y="276" width="42" height="26" rx="10"/><rect x="236" y="276" width="42" height="26" rx="10"/><rect x="118" y="316" width="46" height="28" rx="10"/><rect x="176" y="316" width="46" height="28" rx="10"/><rect x="234" y="316" width="46" height="28" rx="10"/><rect x="298" y="276" width="46" height="68" rx="12" fill="#1FA77A"/></g>
+  <!-- billet et tiroir -->
+  <rect x="150" y="364" width="170" height="46" rx="8" fill="#34C38F" transform="rotate(-6 235 387)"/>
+  <circle cx="236" cy="384" r="12" fill="none" stroke="#FFFFFF" stroke-width="6" transform="rotate(-6 235 387)"/>
+  <rect x="46" y="386" width="372" height="64" rx="20" fill="#FFFFFF"/>
+  <rect x="194" y="410" width="80" height="16" rx="8" fill="#3478EE"/>
+  <!-- pièce -->
+  <circle cx="428" cy="262" r="44" fill="url(#coinA2)"/><circle cx="428" cy="262" r="25" fill="none" stroke="#FFF3D0" stroke-width="8"/>
+</svg>
