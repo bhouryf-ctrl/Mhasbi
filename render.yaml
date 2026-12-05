@@ -1,0 +1,41 @@
+# Hébergement Render (Blueprint) : base PostgreSQL + service Docker (API + application web).
+# Formule gratuite d'essai : le service s'endort après 15 min sans visite, les photos des
+# documents sont perdues à chaque redéploiement, la base gratuite expire après 30 jours.
+# Pour la production : plan starter, un disque monté sur /var/data et DOCUMENT_STORAGE_DIR=/var/data/storage.
+databases:
+  - name: mhasbi-db
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "16"
+    databaseName: mhasbi
+    user: mhasbi
+
+services:
+  - type: web
+    name: mhasbi
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: claude/new-session-k05y5h
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /app/
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: mhasbi-db
+          property: connectionString
+      - key: APP_SECRET
+        generateValue: true
+      - key: MESSENGER_TRANSPORT_DSN
+        value: doctrine://default?auto_setup=1
+      - key: DOCUMENT_READER_MODEL
+        value: claude-opus-5-5
+      # Lecture des factures : clé à saisir dans le tableau de bord Render
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      # Résumé du soir par e-mail (facultatif), ex. smtp://utilisateur:motdepasse@serveur:587
+      - key: MAILER_DSN
+        sync: false
+      - key: MAILER_FROM
+        value: resume@mhasbi.tn

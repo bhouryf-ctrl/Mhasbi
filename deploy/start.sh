@@ -1,0 +1,29 @@
+#!/bin/sh
+# Démarrage : base à jour, lecture des documents en tâche de fond, résumé du soir à 23 h 30, serveur web.
+set -e
+cd /app
+# Adresse publique donnée par Render (liens du menu, QR code)
+export PUBLIC_BASE_URL="${PUBLIC_BASE_URL:-${RENDER_EXTERNAL_URL:-http://localhost:8080}}"
+export DEFAULT_URI="${DEFAULT_URI:-$PUBLIC_BASE_URL}"
+# Sans valeur (ex. MAILER_DSN laissé vide), garder celle par défaut
+[ -n "$MAILER_DSN" ] || export MAILER_DSN='null://null'
+mkdir -p "${DOCUMENT_STORAGE_DIR:-/app/var/storage}"
+php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
+php bin/console messenger:setup-transports --no-interaction || true
+
+# Lecture des factures et tickets (redémarre toutes les heures pour libérer la mémoire)
+(
+  while true; do
+    php bin/console messenger:consume async --time-limit=3600 --memory-limit=200M --quiet || sleep 5
+  done
+) &
+
+# Résumé du soir, envoyé par e-mail aux propriétaires et gérants qui l'ont demandé
+(
+  while true; do
+    if [ "$(date +%H:%M)" = "23:30" ]; then php bin/console app:summary:send || true; sleep 60; fi
+    sleep 30
+  done
+) &
+
+exec frankenphp run --config /etc/frankenphp/Caddyfile

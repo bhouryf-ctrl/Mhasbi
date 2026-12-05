@@ -137,6 +137,14 @@ The same Flutter app adapts to screens 900 px wide and up (`isWide` in `lib/ui/w
 
 The app is in French and Arabic (right to left), chosen on the login screen or in Settings and saved on the device (`lib/core/i18n.dart`). Interface text is written in French and goes through `tr('Texte {0}', [args])`; the Arabic table is `lib/core/ar.dart` (`python3 tool/check_ar.py` in `mobile/` lists texts missing a translation). Server responses stay in French and are translated by `trServer()` from `lib/core/ar_server.dart` (fixed texts, then patterns for messages with values). Numbers that must read left to right (signed amounts, time ranges) go through `ltr()`. The Noto Sans Arabic font is bundled in `assets/fonts/`.
 
+## Hébergement (Render)
+
+`render.yaml` describes the hosting on Render: a PostgreSQL database and one Docker service (`Dockerfile`). The image builds the Flutter web app (served under `/app/`) and runs the Symfony API with FrankenPHP (`deploy/Caddyfile`). `deploy/start.sh` applies the migrations, starts the document-reading worker (Doctrine queue, no Redis needed) and sends the evening summary at 23:30 (Tunis time).
+
+To set the service up, create a Blueprint from the repository in Render, then fill in `ANTHROPIC_API_KEY` (document reading; without it, documents are entered by hand) and, if needed, `MAILER_DSN` in the service's environment. The current file uses the free plan, which is fine for a trial but not for production. On that plan the service sleeps after 15 minutes idle, document photos are lost on every redeploy, and the free database expires after 30 days. For production, switch to the `starter` plan, mount a disk on `/var/data` and set `DOCUMENT_STORAGE_DIR=/var/data/storage`.
+
+The first account is created by signing up from the app (`/app/`).
+
 ## Démo en ligne
 
 `demo-web/` builds the online demo: the real Flutter app, with a demo server that runs in the browser. Run `demo-web/build.sh` with the backend running and the demo café loaded (`bin/console app:demo:seed`). It produces `demo-web/build/`, ready to publish.

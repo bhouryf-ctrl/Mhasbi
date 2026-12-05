@@ -1,0 +1,11 @@
+.git
+**/.dart_tool
+mobile/build
+backend/vendor
+backend/var
+backend/public/app
+backend/.env.local
+backend/.env.*.local
+demo-web
+docs
+prototype-mobile

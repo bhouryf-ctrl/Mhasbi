@@ -1,0 +1,20 @@
+{
+	frankenphp
+	admin off
+}
+
+:{$PORT:8080} {
+	root * /app/public
+	encode zstd br gzip
+
+	# L'application web vit sous /app/
+	redir / /app/ 302
+	redir /app /app/ 301
+	handle /app/* {
+		try_files {path} /app/index.html
+		header /app/index.html Cache-Control "no-cache"
+		file_server
+	}
+
+	php_server
+}
