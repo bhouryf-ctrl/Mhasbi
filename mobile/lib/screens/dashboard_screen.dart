@@ -9,6 +9,7 @@ import 'home_shell.dart';
 import 'scan_screen.dart';
 import 'settings_screen.dart';
 import 'stock_screen.dart';
+import 'summary_screen.dart';
 import 'treasury_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -65,6 +66,8 @@ class _Body extends StatelessWidget {
         Expanded(child: _BigAction(icon: Icons.point_of_sale_outlined, label: 'Clôture\nde caisse', onTap: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure))),
       ]),
       const SizedBox(height: 12),
+      Notice('Résumé de la journée, à partager', tone: Tone.info, icon: Icons.summarize_outlined,
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SummaryScreen()))),
       if (invoicesToVerify + closuresToVerify > 0)
         Notice(
           '${[

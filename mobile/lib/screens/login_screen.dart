@@ -83,6 +83,15 @@ class _LoginScreenState extends State<LoginScreen> {
                         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SignupScreen())),
                         child: const Text('Nouveau sur Mhasbi ? Créer un compte'),
                       ),
+                      if (_demo) ...[
+                        const SizedBox(height: 8),
+                        const Text('Essayer avec un autre rôle :', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: 13)),
+                        const SizedBox(height: 6),
+                        Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
+                          for (final (label, email) in const [('Propriétaire', 'demo@mhasbi.test'), ('Gérante', 'gerante@mhasbi.test'), ('Employée', 'caisse@mhasbi.test')])
+                            ChoiceChip(label: Text(label), selected: _email.text == email, onSelected: (_) => setState(() => _email.text = email)),
+                        ]),
+                      ],
                     ]),
                   ),
                 ),

@@ -19,7 +19,7 @@ final class ApiTokenHandler implements AccessTokenHandlerInterface
     public function getUserBadgeFrom(#[\SensitiveParameter] string $accessToken): UserBadge
     {
         $token = $this->tokens->findOneBy(['tokenHash' => hash('sha256', $accessToken)]);
-        if (null === $token || !$token->isValid()) {
+        if (null === $token || !$token->isValid() || !$token->getUser()->isActive()) {
             throw new BadCredentialsException('Jeton invalide ou expiré.');
         }
 

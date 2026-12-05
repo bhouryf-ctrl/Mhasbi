@@ -21,7 +21,11 @@ use App\Service\Document\ClosureValidator;
 use App\Service\Document\InvoiceValidator;
 use App\Service\Document\MappingSuggester;
 use App\Service\Onboarding\CafeOnboarding;
+use App\Entity\User;
+use App\Enum\AccountRole;
+use App\Service\Stock\StockLedger;
 use App\Service\Storage\DocumentStorage;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -38,6 +42,8 @@ final class SeedDemoCommand extends Command
 {
     public const EMAIL = 'demo@mhasbi.test';
     public const PASSWORD = 'demo-mhasbi-2026';
+    public const MANAGER_EMAIL = 'gerante@mhasbi.test';
+    public const EMPLOYEE_EMAIL = 'caisse@mhasbi.test';
 
     private const PRICES = ['Expresso' => 1_500, 'Noisette' => 1_800, 'Cappuccino' => 3_500, 'Café latte' => 4_000, 'Chocolat chaud' => 4_000, 'Thé' => 1_200, 'Sirop' => 1_000, 'Canette de soda' => 2_500];
     private const THRESHOLDS = ['Café en grain' => 1_500, 'Lait' => 6_000, 'Chocolat en poudre' => 500, 'Sachet de thé' => 30, 'Sirop' => 700, 'Canette de soda' => 24];
@@ -51,6 +57,8 @@ final class SeedDemoCommand extends Command
         private readonly RecurringExpenseGenerator $recurringGenerator,
         private readonly MappingSuggester $suggester,
         private readonly DocumentStorage $storage,
+        private readonly StockLedger $ledger,
+        private readonly UserPasswordHasherInterface $hasher,
     ) {
         parent::__construct();
     }
@@ -63,7 +71,12 @@ final class SeedDemoCommand extends Command
             $this->em->flush();
         }
 
-        $cafe = $this->onboarding->create('Café Démo', self::EMAIL, self::PASSWORD)->getCafe();
+        $owner = $this->onboarding->create('Café Démo', self::EMAIL, self::PASSWORD);
+        $owner->setName('Fares');
+        $cafe = $owner->getCafe();
+        // Une gérante et une employée (caissière), même mot de passe que le propriétaire
+        $manager = $this->account($cafe, self::MANAGER_EMAIL, 'Nadia', AccountRole::Manager);
+        $cashier = $this->account($cafe, self::EMPLOYEE_EMAIL, 'Amira', AccountRole::Employee);
         $products = [];
         foreach ($this->em->getRepository(Product::class)->findBy(['cafe' => $cafe]) as $p) {
             $products[$p->getName()] = $p->setMinThreshold(self::THRESHOLDS[$p->getName()] ?? 0);
@@ -108,7 +121,7 @@ final class SeedDemoCommand extends Command
             $closure->setAmounts($total, (int) round($total * 0.8), $total - (int) round($total * 0.8));
             if ($day >= 10) {
                 // Les derniers jours, le gérant a compté la caisse ; un écart de 1,5 DT l'avant-veille
-                $closure->setCountedCash($closure->getExpectedCash() - (12 === $day ? 1_500 : 0));
+                $closure->setCountedCash($closure->getExpectedCash() - (12 === $day ? 1_500 : 0), 11 === $day ? $manager : $cashier);
             }
             $closure->setStatus(DocumentStatus::ToVerify);
             $this->suggester->suggestForClosure($closure);
@@ -118,6 +131,17 @@ final class SeedDemoCommand extends Command
 
         $this->accounting($cafe, $start);
         $this->planning($cafe);
+        $this->em->flush();
+        $cashier->setEmployee($this->em->getRepository(\App\Entity\Employee::class)->findOneBy(['cafe' => $cafe, 'name' => 'Amira Trabelsi']));
+
+        // Pertes déclarées hier et aujourd'hui, pour le résumé du soir
+        $this->ledger->loss($products['Lait'], 2_000, new \DateTimeImmutable('yesterday'), 'Bouteilles renversées');
+        $this->ledger->loss($products['Canette de soda'], 2, new \DateTimeImmutable('yesterday'), 'Canettes cabossées');
+        $this->ledger->loss($products['Lait'], 1_000, new \DateTimeImmutable('today'), 'Lait tourné');
+
+        // Les factures ont été reçues le jour de leur date
+        $this->em->flush();
+        $this->em->createQuery('UPDATE App\Entity\Invoice i SET i.createdAt = i.issuedOn WHERE i.cafe = :cafe AND i.issuedOn IS NOT NULL')->setParameter('cafe', $cafe)->execute();
 
         // Une facture lue et en attente de vérification, pour essayer l'écran de vérification
         // avec sa photo, pour l'affichage côte à côte sur ordinateur
@@ -132,12 +156,22 @@ final class SeedDemoCommand extends Command
         $this->em->persist($pending);
         $this->em->flush();
 
-        $io->success(sprintf("Café de démonstration prêt.\nConnexion : %s / %s\nMenu public : /menu/%s", self::EMAIL, self::PASSWORD, $cafe->getMenuToken()));
+        $io->success(sprintf("Café de démonstration prêt.\nPropriétaire : %s / %s\nGérante : %s · Employée : %s (même mot de passe)\nMenu public : /menu/%s",
+            self::EMAIL, self::PASSWORD, self::MANAGER_EMAIL, self::EMPLOYEE_EMAIL, $cafe->getMenuToken()));
 
         return Command::SUCCESS;
     }
 
     /** @param list<array{0: string, 1: float, 2: int, 3: string, 4: float}> $lines */
+    private function account(\App\Entity\Cafe $cafe, string $email, string $name, AccountRole $role): User
+    {
+        $user = (new User($email, $cafe, $role))->setName($name);
+        $user->setPassword($this->hasher->hashPassword($user, self::PASSWORD));
+        $this->em->persist($user);
+
+        return $user;
+    }
+
     private function invoice(Supplier $supplier, string $number, \DateTimeImmutable $date, array $lines): void
     {
         $products = [];

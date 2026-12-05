@@ -143,6 +143,7 @@ final class Presenter
             'cashAmount' => $c->getCashAmount(),
             'cardAmount' => $c->getCardAmount(),
             'countedCash' => $c->getCountedCash(),
+            'countedBy' => $c->getCountedBy()?->getDisplayName(),
             'expectedCash' => $c->getExpectedCash(),
             'cashGap' => $c->getCashGap(),
             'pageCount' => \count($c->getPages()),

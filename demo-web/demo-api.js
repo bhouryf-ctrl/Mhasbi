@@ -31,8 +31,14 @@
   class Fail extends Error { constructor(status, errors) { super(errors.join(' ')); this.status = status; this.errors = errors; } }
   const fail = (errors, status = 422) => { throw new Fail(status, errors); };
 
+  // Comptes : on se connecte comme propriétaire, gérante ou employée ; tous partagent le même café
+  for (const m of Object.values(S.meByEmail ?? {})) m.menuUrl = 'https://mhasbi.tn/menu/cafe-demo';
   get['/api/me'].menuUrl = 'https://mhasbi.tn/menu/cafe-demo';
   const me = () => get['/api/me'];
+  const accounts = get['/api/accounts'] ?? [];
+  const tempPassword = () => Array.from({ length: 3 }, () => Array.from({ length: 4 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join('')).join('-');
+  const account = (id) => accounts.find((a) => a.id === +id) ?? fail(['Introuvable.'], 404);
+  const roleLabels = { owner: 'Propriétaire', manager: 'Gérant', employee: 'Employé' };
 
   // --- Planning -----------------------------------------------------------
   const employees = get['/api/employees'];
@@ -140,7 +146,48 @@
   // --- Routeur ------------------------------------------------------------
   const notInDemo = () => fail(['Non disponible dans la démo en ligne.'], 503);
   const routes = [
-    ['POST', /^\/api\/login$/, () => [200, { token: 'demo', cafe: me().cafe }]],
+    ['POST', /^\/api\/login$/, (b) => {
+      const email = String(b.email ?? '').trim().toLowerCase();
+      const known = S.meByEmail?.[email];
+      if (known) get['/api/me'] = { ...me(), ...clone(known), cafe: me().cafe };
+      return [200, { token: 'demo', cafe: me().cafe }];
+    }],
+    ['PATCH', /^\/api\/me$/, (b) => {
+      if ('newPassword' in b && String(b.newPassword).length < 12) fail(['Le nouveau mot de passe doit faire au moins 12 caractères.']);
+      if ('name' in b) Object.assign(me(), { name: String(b.name).trim() || null, displayName: String(b.name).trim() || me().email.split('@')[0] });
+      if ('eveningSummary' in b) me().eveningSummary = !!b.eveningSummary;
+      const a = accounts.find((x) => x.email === me().email);
+      if (a) Object.assign(a, { name: me().name, displayName: me().displayName, eveningSummary: me().eveningSummary });
+      return [200, me()];
+    }],
+    ['GET', /^\/api\/my-planning$/, (_, q) => {
+      const w = week(q.get('week')), id = me().employeeId;
+      const mine = w.shifts.filter((s) => s.employeeId === id);
+      return [200, { weekStart: w.weekStart, weekEnd: w.weekEnd, linked: id != null, employee: id == null ? null : employee(id).name, shifts: mine, totalMinutes: mine.reduce((t, s) => t + s.minutes, 0) }];
+    }],
+    ['GET', /^\/api\/accounts$/, () => [200, accounts.map((a) => ({ ...a, me: a.email === me().email }))]],
+    ['POST', /^\/api\/accounts$/, (b) => {
+      if (me().role !== 'owner') fail(['Réservé au propriétaire.'], 403);
+      const email = String(b.email ?? '').trim().toLowerCase();
+      if (!email.includes('@')) fail(['Adresse e-mail invalide.']);
+      if (accounts.some((a) => a.email === email)) fail(['Cette adresse e-mail a déjà un compte Mhasbi.']);
+      const role = b.role === 'manager' ? 'manager' : 'employee';
+      const e = b.employeeId == null ? null : employee(b.employeeId);
+      const a = { id: ++seq, email, name: b.name || null, displayName: b.name || email.split('@')[0], role, roleLabel: roleLabels[role], employeeId: e?.id ?? null, employee: e?.name ?? null, active: true, eveningSummary: false, me: false };
+      accounts.push(a);
+      return [201, { account: a, temporaryPassword: tempPassword() }];
+    }],
+    ['PUT', /^\/api\/accounts\/(\d+)$/, (b, _, id) => {
+      const a = account(id);
+      if (me().role === 'manager' && (a.role !== 'employee' || Object.keys(b).some((k) => k !== 'active'))) fail(['Le gérant peut seulement activer ou désactiver le compte d\'un employé.']);
+      if (a.role === 'owner') fail(['Le compte du propriétaire ne se modifie pas d\'ici.']);
+      if ('role' in b) Object.assign(a, { role: b.role === 'manager' ? 'manager' : 'employee', roleLabel: roleLabels[b.role === 'manager' ? 'manager' : 'employee'] });
+      if ('name' in b) Object.assign(a, { name: b.name || null, displayName: b.name || a.email.split('@')[0] });
+      if ('active' in b) a.active = !!b.active;
+      if ('employeeId' in b) { const e = b.employeeId == null ? null : employee(b.employeeId); Object.assign(a, { employeeId: e?.id ?? null, employee: e?.name ?? null }); }
+      return [200, a];
+    }],
+    ['POST', /^\/api\/accounts\/(\d+)\/reset-password$/, (_, __, id) => [200, { account: account(id), temporaryPassword: tempPassword() }]],
     ['POST', /^\/api\/register$/, (b) => {
       const errors = [];
       if (!String(b.name ?? '').trim()) errors.push('Le nom de l\'établissement est obligatoire.');
@@ -191,7 +238,8 @@
     ['POST', /^\/api\/invoices\/(\d+)\/payment$/, (b, _, id) => { const d = get[`/api/invoices/${id}`]; Object.assign(d, { paidOn: b.paidOn ?? null, paymentMethod: b.paidOn ? b.paymentMethod : null, dueDate: b.dueDate ?? d.dueDate }); summary('invoices', d); return [200, d]; }],
     ['PUT', /^\/api\/closures\/(\d+)$/, (b, _, id) => { const d = updateClosure(get[`/api/closures/${id}`], b); summary('closures', d); return [200, d]; }],
     ['POST', /^\/api\/closures\/(\d+)\/validate$/, (_, __, id) => { const d = get[`/api/closures/${id}`]; Object.assign(d, { status: 'validated', validatedAt: nowIso() }); summary('closures', d); get['/api/alerts'].closuresToVerify = get['/api/closures?status=to_verify'].length; return [200, d]; }],
-    ['POST', /^\/api\/closures\/(\d+)\/cash-count$/, (b, _, id) => { const d = get[`/api/closures/${id}`]; d.countedCash = b.countedCash; updateClosure(d, {}); summary('closures', d); return [200, d]; }],
+    ['POST', /^\/api\/closures\/(\d+)\/cash-count$/, (b, _, id) => { const d = get[`/api/closures/${id}`]; if (me().role === 'employee' && d.countedCash != null) fail(['La caisse a déjà été comptée. Demandez au gérant de corriger le montant.']);
+      d.countedCash = b.countedCash; d.countedBy = b.countedCash == null ? null : me().displayName; updateClosure(d, {}); summary('closures', d); return [200, d]; }],
     ['POST', /^\/api\/suppliers$/, (b) => { const s = { id: ++seq, name: String(b.name ?? '').trim() || fail(['Nom obligatoire.']), taxId: b.taxId ?? null }; suppliers.push(s); return [201, s]; }],
     ['POST', /^\/api\/products$/, (b) => {
       const p = { id: ++seq, name: String(b.name ?? '').trim() || fail(['Nom obligatoire.']), unit: b.unit ?? 'u', quantity: 0, display: '0', value: 0, minThreshold: 0, belowThreshold: false, containerSize: null };
@@ -243,6 +291,11 @@
   // Mois sans données enregistrées : rapport et charges vides plutôt qu'une erreur.
   function fallback(path, q) {
     if (path === '/api/expenses') return [];
+    if (path === '/api/summary') {
+      const d = q.get('date') || today();
+      return { date: d, cafe: me().cafe, revenue: 0, closures: [], cashGap: null, losses: [], lossesValue: 0, invoices: [], invoicesTotal: 0, toVerify: 0, tomorrow: [],
+        text: `📊 ${me().cafe} – ${d}\n\n💰 Ventes : aucune clôture de caisse envoyée.\n🗑️ Pertes : aucune\n🧾 Factures reçues : aucune` };
+    }
     if (path === '/api/reports/month') {
       const any = get[Object.keys(get).find((k) => k.startsWith('/api/reports/month?'))];
       return JSON.parse(JSON.stringify(any), (k, v) => (typeof v === 'number' && !['rate'].includes(k) ? 0 : Array.isArray(v) ? [] : v));

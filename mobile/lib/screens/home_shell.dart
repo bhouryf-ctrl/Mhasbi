@@ -4,6 +4,7 @@ import '../core/session.dart';
 import '../ui/widgets.dart';
 import 'dashboard_screen.dart';
 import 'documents_screen.dart';
+import 'employee_home.dart';
 import 'management_screen.dart';
 import 'planning_screen.dart';
 import 'scan_screen.dart';
@@ -39,6 +40,7 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
+    if (!(SessionScope.of(context).me?.canManage ?? true)) return const EmployeeHome();
     final wide = isWide(context);
     // Le planning n'a pas d'onglet sur téléphone : il reste dans Gestion
     final tab = !wide && _tab == HomeShell.planning ? HomeShell.management : _tab;

@@ -84,7 +84,9 @@ class _ScanScreenState extends State<ScanScreen> {
   bool _dragging = false;
 
   Future<void> _send() async {
-    final api = SessionScope.api(context);
+    final session = SessionScope.of(context);
+    final api = session.api;
+    final employee = !(session.me?.canManage ?? true);
     final Widget next;
     if (_kind == DocKind.invoice) {
       final result = await api.upload('/api/invoices', _pages) as Map<String, dynamic>;
@@ -95,10 +97,62 @@ class _ScanScreenState extends State<ScanScreen> {
         'businessDate': _businessDate,
       }) as Map<String, dynamic>;
       next = ClosureScreen(closureId: result['id'] as int);
+      if (employee && mounted) {
+        setState(_pages.clear);
+        await _countCash(result['id'] as int);
+        return;
+      }
     }
     if (!mounted) return;
     setState(_pages.clear);
+    if (employee) {
+      showDone(context, 'Facture envoyée. Le gérant la vérifiera.');
+      return;
+    }
     Navigator.push(context, MaterialPageRoute(builder: (_) => next));
+  }
+
+  /// Employé : après le ticket Z, compter les espèces du tiroir (le gérant voit l'écart).
+  Future<void> _countCash(int closureId) async {
+    final amount = TextEditingController();
+    final counted = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Ticket envoyé. Comptez la caisse'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('Combien d\'espèces y a-t-il dans le tiroir, fond de caisse retiré ?'),
+          const SizedBox(height: 12),
+          TextField(
+            controller: amount,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'Espèces comptées', suffixText: 'DT'),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Plus tard')),
+          FilledButton(
+            onPressed: () {
+              final value = double.tryParse(amount.text.trim().replaceAll(' ', '').replaceAll(',', '.'));
+              if (value != null && value >= 0) Navigator.pop(context, (value * 1000).round());
+            },
+            child: const Text('Enregistrer'),
+          ),
+        ],
+      ),
+    );
+    amount.dispose();
+    if (!mounted) return;
+    if (counted == null) {
+      showDone(context, 'Ticket envoyé. Le gérant comptera la caisse.');
+      return;
+    }
+    try {
+      await SessionScope.api(context).post('/api/closures/$closureId/cash-count', {'countedCash': counted});
+      if (mounted) showDone(context, 'Merci ! Ticket et caisse enregistrés.');
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
   }
 
   Widget _dropZone() => DropTarget(
@@ -225,7 +279,7 @@ class _ScanScreenState extends State<ScanScreen> {
             Expanded(
               child: OutlinedButton.icon(
                 icon: const Icon(Icons.photo_camera_outlined),
-                label: Text(_pages.isEmpty ? 'Photographier' : 'Page suivante'),
+                label: Text(_pages.isEmpty ? 'Photo' : 'Page +'),
                 onPressed: () => _add(ImageSource.camera),
               ),
             ),

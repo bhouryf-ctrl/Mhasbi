@@ -86,6 +86,28 @@ final class TeamController extends ApiController
     }
 
     /** { employeeId, date, start: "08:00", end: "15:00", note? } */
+    /**
+     * Planning de la personne connectée (compte lié à une personne de l'équipe), semaine par semaine.
+     * Ouvert aux employés : ils ne voient que leurs propres services.
+     */
+    #[Route('/my-planning', methods: ['GET'])]
+    public function mine(Request $request): JsonResponse
+    {
+        $monday = self::monday(Payload::fromArray($request->query->all())->date('week') ?? new \DateTimeImmutable('today'));
+        $user = $this->getUser();
+        $employee = $user instanceof \App\Entity\User ? $user->getEmployee() : null;
+        $shifts = null === $employee ? [] : array_values(array_filter($this->shifts($monday), static fn (Shift $s) => $s->getEmployee() === $employee));
+
+        return $this->json([
+            'weekStart' => $monday->format('Y-m-d'),
+            'weekEnd' => $monday->modify('+6 days')->format('Y-m-d'),
+            'linked' => null !== $employee,
+            'employee' => $employee?->getName(),
+            'shifts' => array_map(self::shift(...), $shifts),
+            'totalMinutes' => array_sum(array_map(static fn (Shift $s) => $s->durationMinutes(), $shifts)),
+        ]);
+    }
+
     #[Route('/shifts', methods: ['POST'])]
     public function createShift(Request $request): JsonResponse
     {

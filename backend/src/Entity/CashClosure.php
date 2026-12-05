@@ -48,6 +48,11 @@ class CashClosure
     #[ORM\Column(nullable: true)]
     private ?int $countedCash = null;
 
+    /** Qui a compté la caisse : base des écarts par personne. */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?User $countedBy = null;
+
     /** @var list<string> */
     #[ORM\Column(type: 'json')]
     private array $pages = [];
@@ -154,11 +159,17 @@ class CashClosure
         return $this->countedCash;
     }
 
-    public function setCountedCash(?int $countedCash): static
+    public function setCountedCash(?int $countedCash, ?User $by = null): static
     {
         $this->countedCash = $countedCash;
+        $this->countedBy = null === $countedCash ? null : $by;
 
         return $this;
+    }
+
+    public function getCountedBy(): ?User
+    {
+        return $this->countedBy;
     }
 
     /**

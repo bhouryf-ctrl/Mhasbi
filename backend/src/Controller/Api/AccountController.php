@@ -3,6 +3,8 @@
 namespace App\Controller\Api;
 
 use App\Api\Payload;
+use App\Entity\User;
+use App\Enum\AccountRole;
 use App\Enum\ValuationMethod;
 use App\Exception\BusinessRuleException;
 use Endroid\QrCode\Builder\Builder;
@@ -11,6 +13,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -23,9 +26,17 @@ final class AccountController extends ApiController
     public function me(#[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
     {
         $cafe = $this->cafe();
+        $user = $this->user();
+        $role = $user->getRole();
 
         return $this->json([
-            'email' => $this->getUser()->getUserIdentifier(),
+            'email' => $user->getUserIdentifier(),
+            'name' => $user->getName(),
+            'displayName' => $user->getDisplayName(),
+            'role' => $role?->value,
+            'roleLabel' => $role?->label(),
+            'employeeId' => $user->getEmployee()?->getId(),
+            'eveningSummary' => $user->wantsEveningSummary(),
             'cafe' => $cafe->getName(),
             'businessType' => $cafe->getBusinessType()->value,
             'businessTypeLabel' => $cafe->getBusinessType()->label(),
@@ -33,6 +44,39 @@ final class AccountController extends ApiController
             'menuUrl' => $this->menuUrl($baseUrl),
             ...$this->settings(),
         ]);
+    }
+
+    /**
+     * Mon compte : { name?, eveningSummary?, currentPassword + newPassword? }.
+     * Le résumé du soir est réservé au propriétaire et au gérant.
+     */
+    #[Route('/me', methods: ['PATCH'])]
+    public function updateMe(Request $request, UserPasswordHasherInterface $hasher): JsonResponse
+    {
+        $user = $this->user();
+        $in = Payload::fromRequest($request);
+        if ($in->has('name')) {
+            $user->setName($in->string('name', null, 80));
+        }
+        if ($in->has('eveningSummary')) {
+            if (AccountRole::Employee === $user->getRole()) {
+                throw new BusinessRuleException(['Le résumé du soir est réservé au propriétaire et au gérant.']);
+            }
+            $user->setEveningSummary((bool) $in->bool('eveningSummary'));
+        }
+        if ($in->has('newPassword')) {
+            if (!$hasher->isPasswordValid($user, (string) $in->string('currentPassword', '', 4096))) {
+                throw new BusinessRuleException(['Mot de passe actuel incorrect.']);
+            }
+            $password = (string) $in->string('newPassword', '', 4096);
+            if (mb_strlen($password) < RegistrationController::MIN_PASSWORD_LENGTH) {
+                throw new BusinessRuleException([sprintf('Le nouveau mot de passe doit faire au moins %d caractères.', RegistrationController::MIN_PASSWORD_LENGTH)]);
+            }
+            $user->setPassword($hasher->hashPassword($user, $password));
+        }
+        $this->em->flush();
+
+        return $this->forward(self::class.'::me');
     }
 
     /** Méthode de valorisation : { valuationMethod: fifo | wavg | lifo } */
@@ -74,6 +118,14 @@ final class AccountController extends ApiController
                 ? null
                 : 'DEPS sert à l\'analyse de gestion : ces chiffres ne doivent pas servir à la comptabilité officielle.',
         ];
+    }
+
+    private function user(): User
+    {
+        $user = $this->getUser();
+        \assert($user instanceof User);
+
+        return $user;
     }
 
     private function menuUrl(string $baseUrl): string

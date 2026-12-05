@@ -10,6 +10,12 @@ List<Json> _list(dynamic v) => (v as List? ?? const []).cast<Json>();
 class Me {
   Me.fromJson(Json j)
       : email = j['email'] as String,
+        name = j['name'] as String?,
+        displayName = j['displayName'] as String? ?? (j['email'] as String).split('@').first,
+        role = j['role'] as String? ?? 'owner',
+        roleLabel = j['roleLabel'] as String? ?? 'Propriétaire',
+        employeeId = j['employeeId'] as int?,
+        eveningSummary = j['eveningSummary'] as bool? ?? false,
         cafe = j['cafe'] as String,
         businessType = j['businessType'] as String? ?? 'cafe',
         businessTypeLabel = j['businessTypeLabel'] as String? ?? '',
@@ -20,7 +26,22 @@ class Me {
         valuationWarning = j['valuationWarning'] as String?;
 
   final String email;
+  final String? name;
+  final String displayName;
+
+  /// owner (propriétaire), manager (gérant) ou employee (employé).
+  final String role;
+  final String roleLabel;
+
+  /// Personne du planning liée à ce compte.
+  final int? employeeId;
+  final bool eveningSummary;
   final String cafe;
+
+  bool get isOwner => role == 'owner';
+
+  /// Propriétaire ou gérant : tout le travail quotidien.
+  bool get canManage => role != 'employee';
   final String businessType;
   final String businessTypeLabel;
 

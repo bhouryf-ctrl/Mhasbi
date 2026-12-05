@@ -2,13 +2,15 @@
 
 namespace App\Entity;
 
+use App\Enum\AccountRole;
 use App\Repository\UserRepository;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 
 /**
- * Gérant d'un café (ROLE_MANAGER) ou administrateur de la plateforme (ROLE_ADMIN, sans café).
+ * Compte d'un établissement (propriétaire, gérant ou employé, voir AccountRole)
+ * ou administrateur de la plateforme (ROLE_ADMIN, sans établissement).
  */
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ORM\Table(name: '`user`')]
@@ -33,11 +35,96 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
     private ?Cafe $cafe;
 
-    public function __construct(string $email, ?Cafe $cafe)
+    /** Nom affiché (« Amira », « Sami – caisse soir »). */
+    #[ORM\Column(length: 80, nullable: true)]
+    private ?string $name = null;
+
+    /** Personne du planning qui utilise ce compte : elle y voit ses services. */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?Employee $employee = null;
+
+    /** Un compte désactivé ne peut plus se connecter ; son historique reste. */
+    #[ORM\Column(options: ['default' => true])]
+    private bool $active = true;
+
+    /** Reçoit le résumé de la journée par e-mail, chaque soir. */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $eveningSummary = false;
+
+    /** Le créateur de l'établissement en est le propriétaire. */
+    public function __construct(string $email, ?Cafe $cafe, AccountRole $role = AccountRole::Owner)
     {
         $this->email = mb_strtolower($email);
         $this->cafe = $cafe;
-        $this->roles = $cafe ? ['ROLE_MANAGER'] : ['ROLE_ADMIN'];
+        $this->roles = $cafe ? [$role->securityRole()] : ['ROLE_ADMIN'];
+        $this->eveningSummary = null !== $cafe && AccountRole::Owner === $role;
+    }
+
+    public function getRole(): ?AccountRole
+    {
+        return AccountRole::fromSecurityRoles($this->roles);
+    }
+
+    public function setRole(AccountRole $role): static
+    {
+        $this->roles = [$role->securityRole()];
+
+        return $this;
+    }
+
+    public function getName(): ?string
+    {
+        return $this->name;
+    }
+
+    /** Nom affiché, à défaut le début de l'adresse e-mail. */
+    public function getDisplayName(): string
+    {
+        return $this->name ?? strstr($this->email, '@', true) ?: $this->email;
+    }
+
+    public function setName(?string $name): static
+    {
+        $this->name = null === $name || '' === trim($name) ? null : trim($name);
+
+        return $this;
+    }
+
+    public function getEmployee(): ?Employee
+    {
+        return $this->employee;
+    }
+
+    public function setEmployee(?Employee $employee): static
+    {
+        $this->employee = $employee;
+
+        return $this;
+    }
+
+    public function isActive(): bool
+    {
+        return $this->active;
+    }
+
+    public function setActive(bool $active): static
+    {
+        $this->active = $active;
+
+        return $this;
+    }
+
+    public function wantsEveningSummary(): bool
+    {
+        return $this->eveningSummary;
+    }
+
+    public function setEveningSummary(bool $eveningSummary): static
+    {
+        $this->eveningSummary = $eveningSummary;
+
+        return $this;
     }
 
     public function getId(): ?int

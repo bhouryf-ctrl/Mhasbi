@@ -123,7 +123,12 @@ final class ClosureController extends ApiController
         if (null !== $counted && $counted < 0) {
             throw new BusinessRuleException(['Le montant compté ne peut pas être négatif.']);
         }
-        $closure->setCountedCash($counted);
+        // Un employé fait le premier comptage ; seul un gérant peut le corriger ensuite
+        if (!$this->isGranted('ROLE_MANAGER') && null !== $closure->getCountedCash()) {
+            throw new BusinessRuleException(['La caisse a déjà été comptée. Demandez au gérant de corriger le montant.']);
+        }
+        $user = $this->getUser();
+        $closure->setCountedCash($counted, $user instanceof \App\Entity\User ? $user : null);
         $this->em->flush();
 
         return $this->json($this->presenter->closure($closure));

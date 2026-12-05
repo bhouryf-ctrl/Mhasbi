@@ -9,7 +9,7 @@ const login = await (await fetch(base + '/api/login', {
   body: JSON.stringify({ email: 'demo@mhasbi.test', password: 'demo-mhasbi-2026' }),
 })).json();
 const h = { Authorization: 'Bearer ' + login.token };
-const snap = { now: new Date().toISOString(), get: {}, bin: {}, shifts: [] };
+const snap = { now: new Date().toISOString(), get: {}, bin: {}, shifts: [], meByEmail: {} };
 
 const get = async (path) => {
   const r = await fetch(base + path, { headers: h });
@@ -43,6 +43,14 @@ for (let k = -3; k <= 1; k++) {
   const d = new Date(now); d.setDate(d.getDate() + 7 * k);
   const w = await (await fetch(base + '/api/planning?week=' + ymd(d), { headers: h })).json();
   snap.shifts.push(...w.shifts);
+}
+
+// Comptes multiples : la fiche /api/me de chaque rôle, et les résumés des 7 derniers jours
+await get('/api/accounts');
+for (let k = 0; k <= 7; k++) await get('/api/summary?date=' + ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - k)));
+for (const email of ['demo@mhasbi.test', 'gerante@mhasbi.test', 'caisse@mhasbi.test']) {
+  const t = (await (await fetch(base + '/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: 'demo-mhasbi-2026' }) })).json()).token;
+  snap.meByEmail[email] = await (await fetch(base + '/api/me', { headers: { Authorization: 'Bearer ' + t } })).json();
 }
 
 writeFileSync(process.argv[2], 'window.MHASBI_SNAPSHOT = ' + JSON.stringify(snap) + ';\n');

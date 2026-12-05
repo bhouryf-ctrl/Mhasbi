@@ -2,6 +2,10 @@ security:
     password_hashers:
         Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface: 'auto'
 
+    role_hierarchy:
+        ROLE_OWNER: ROLE_MANAGER
+        ROLE_MANAGER: ROLE_EMPLOYEE
+
     providers:
         app_user_provider:
             entity:
@@ -40,6 +44,15 @@ security:
         - { path: ^/api/login$, roles: PUBLIC_ACCESS }
         - { path: ^/api/(register|business-types)$, roles: PUBLIC_ACCESS }
         - { path: ^/api/admin, roles: ROLE_ADMIN }
+        # Employé : envoyer les photos, compter la caisse, voir son planning, gérer son compte
+        - { path: ^/api/(me|my-planning)$, roles: ROLE_EMPLOYEE }
+        - { path: ^/api/(invoices|closures)$, methods: [POST], roles: ROLE_EMPLOYEE }
+        - { path: ^/api/closures/\d+/cash-count$, methods: [POST], roles: ROLE_EMPLOYEE }
+        # Comptes : le gérant active ou désactive les employés, le propriétaire gère tout (contrôles dans AccountsController)
+        - { path: ^/api/accounts, roles: ROLE_MANAGER }
+        # Propriétaire : les réglages de l'établissement
+        - { path: ^/api/settings$, roles: ROLE_OWNER }
+        # Gérant : tout le travail quotidien
         - { path: ^/api, roles: ROLE_MANAGER }
         - { path: ^/menu, roles: PUBLIC_ACCESS }
 

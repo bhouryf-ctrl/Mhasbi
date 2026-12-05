@@ -23,7 +23,7 @@ Objectifs du produit :
 
 ## Utilisateurs et rôles
 
-Dans la première version, chaque établissement a un seul compte, tenu par son gérant ; l'administrateur gère la plateforme. Les comptes multiples (propriétaire, gérant, employé) sont prévus dans les fonctionnalités complémentaires.
+Chaque établissement a un propriétaire, qui peut ouvrir des accès à un gérant et à des employés, avec des droits différents (voir « Comptes multiples et contrôle à distance ») ; l'administrateur gère la plateforme.
 
 | Rôle | Qui | Ce qu'il fait |
 | --- | --- | --- |
@@ -260,19 +260,29 @@ Fonctionnalités identifiées en se mettant à la place d'un gérant. Elles s'aj
 - Partage du planning en texte, prêt à envoyer sur le groupe WhatsApp de l'équipe.
 - Plus tard : pointage des heures réellement faites, demandes de congé et d'échange de service par les employés, rappel la veille du service.
 
-### Comptes multiples et contrôle à distance
+### Comptes multiples et contrôle à distance (réalisé)
 
 - Plusieurs accès par établissement, avec des droits différents :
 
 | Rôle | Ce qu'il peut faire |
 | --- | --- |
-| Propriétaire | Tout, y compris l'abonnement, les comptes des autres et la suppression des données |
-| Gérant | Tout le travail quotidien : documents, stock, charges, planning ; pas l'abonnement |
-| Employé | Prendre les photos des factures et des tickets, compter la caisse, voir son planning |
+| Propriétaire | Tout : comptes des autres, rôles, réglages de l'établissement (méthode de valorisation), abonnement |
+| Gérant | Tout le travail quotidien : documents, stock, charges, trésorerie, planning, résumé du jour. Active ou désactive les comptes des employés |
+| Employé | Envoie les photos des factures et des tickets Z, compte la caisse, voit son propre planning |
 
-- Résumé de la journée envoyé chaque soir au propriétaire (notification ou WhatsApp) : chiffre du jour, écart de caisse, pertes déclarées, factures reçues.
-- Écarts de caisse par personne et par service (matin, soir), avec les écarts répétés mis en évidence.
-- Plusieurs établissements dans un même compte, avec passage de l'un à l'autre et un tableau de bord global.
+- Le créateur de l'établissement en est le propriétaire. Il ajoute un compte par son adresse e-mail et reçoit un mot de passe provisoire, affiché une seule fois, à transmettre à la personne. Celle-ci le change dans « Mon compte ».
+- Un compte employé peut être relié à une personne du planning : l'employé voit alors ses services de la semaine.
+- Retirer l'accès déconnecte la personne aussitôt ; son historique est conservé. Le propriétaire peut aussi générer un nouveau mot de passe provisoire en cas d'oubli.
+- Sur l'application, l'employé n'a que trois écrans : envoyer un document, son planning, son compte. Après l'envoi d'un ticket Z, l'application lui demande les espèces comptées dans le tiroir. Il ne peut pas recompter une caisse déjà comptée : seul un gérant corrige.
+- Chaque comptage de caisse garde le nom de la personne qui l'a fait.
+- Résumé de la journée, consultable jour par jour dans l'application et partageable sur WhatsApp, SMS ou par copier-coller :
+  - ventes de la journée et, par caisse, l'écart de caisse et qui a compté ;
+  - pertes déclarées, avec la quantité, le produit et le motif ;
+  - factures reçues dans la journée, avec leurs fournisseurs ;
+  - documents en attente de vérification ;
+  - équipe prévue le lendemain.
+- Le même résumé part chaque soir par e-mail au propriétaire et aux gérants qui l'ont demandé (« Mon compte »), par une tâche planifiée sur le serveur (`app:summary:send`, par exemple à 23 h 30). L'envoi automatique sur WhatsApp demandera l'API WhatsApp Business : plus tard.
+- Plus tard : écarts de caisse cumulés par personne et par service (matin, soir), avec les écarts répétés mis en évidence ; plusieurs établissements dans un même compte, avec passage de l'un à l'autre et un tableau de bord global.
 
 ### Crédit clients (carnet)
 
@@ -316,9 +326,29 @@ Fonctionnalités identifiées en se mettant à la place d'un gérant. Elles s'aj
 
 ### Personnel et paie
 
-- Salaire de chaque employé, avances sur salaire, absences.
-- Reste à payer en fin de mois ; le salaire versé entre dans les charges et la trésorerie.
-- Lien avec le planning : heures prévues et, plus tard, heures pointées.
+- Fiche de chaque salarié : salaire mensuel convenu (ou taux horaire), date d'embauche.
+- Avances sur salaire : date, montant, mode de paiement (espèces, virement). Une avance sort de la caisse ou de la banque le jour où elle est donnée.
+- Paie de chaque mois, à renseigner par le gérant : salaire du mois (il peut changer d'un mois à l'autre : heures en plus, absences, prime), avances du mois déduites, reste à payer.
+- Le salaire versé entre dans les charges et la trésorerie du mois.
+- Historique mois par mois pour chaque salarié : salaire, avances, versé, reste dû.
+- Lien avec le planning : heures prévues du mois et, plus tard, heures pointées.
+
+### Planning généré par règles de gestion
+
+Le gérant renseigne une fois les règles et la situation de chaque salarié ; l'application propose le planning du mois, qu'il ajuste ensuite à la main.
+
+- Situation de chaque salarié, prise en compte par les règles :
+  - nombre d'enfants (priorité aux horaires compatibles avec l'école, au repos le dimanche) ;
+  - éloignement du domicile (pas de fermeture tard ni d'ouverture tôt pour ceux qui habitent loin) ;
+  - préférences : matin, après-midi, soir, indifférent ; jours de repos souhaités ;
+  - heures par semaine au contrat.
+- Règles de l'établissement :
+  - horaires d'ouverture et services types (matin, après-midi, soirée) ;
+  - nombre de personnes nécessaires par service et par jour, avec renforts possibles (week-end, matchs, Ramadan) ;
+  - repos minimum entre deux services, jours de repos par semaine, heures maximales par semaine.
+- Génération du planning d'un mois entier : chaque service est pourvu en respectant d'abord les règles obligatoires (repos, heures maximales, contrat), puis en suivant au mieux les préférences et la situation de chacun, avec une répartition équitable des soirées et des week-ends.
+- Ce qui n'a pas pu être respecté est signalé (« Sami : 2 soirées alors qu'il préfère le matin, faute de remplaçant »).
+- Le planning généré reste modifiable service par service, puis se partage comme aujourd'hui.
 
 ### Obligations fiscales tunisiennes
 
@@ -355,21 +385,22 @@ La même application Flutter s'ouvre dans le navigateur. Au-delà de 900 points 
 | --- | --- | --- |
 | 1 | Équipe et planning | Réalisé |
 | – | Version ordinateur | Réalisé |
-| 2 | Comptes multiples et résumé du soir | Argument principal pour le propriétaire qui paie l'abonnement |
-| 3 | Crédit clients | Indispensable pour les épiceries et commerces de quartier |
-| 4 | Chèques et traites, caisse au quotidien | Complètent la trésorerie existante |
-| 5 | Marges et alerte de hausse de prix | Rapides : recettes et factures existent déjà |
-| 6 | Achats et fournisseurs | Bon de commande, consignes, avoirs |
-| 7 | Personnel et paie | S'appuie sur le planning |
-| 8 | Péremption et invendus | Épiceries et boulangeries |
-| 9 | Obligations fiscales tunisiennes | À valider avec un comptable |
-| 10 | Arabe, mode hors ligne, saisie vocale | Avant l'ouverture large |
+| 2 | Comptes multiples et résumé du soir | Réalisé |
+| 3 | Personnel et paie : salaires et avances | Demandé : suivi mensuel des salaires et des avances |
+| 4 | Planning généré par règles de gestion | Demandé : planning du mois selon la situation et les préférences de chacun |
+| 5 | Crédit clients | Indispensable pour les épiceries et commerces de quartier |
+| 6 | Chèques et traites, caisse au quotidien | Complètent la trésorerie existante |
+| 7 | Marges et alerte de hausse de prix | Rapides : recettes et factures existent déjà |
+| 8 | Achats et fournisseurs | Bon de commande, consignes, avoirs |
+| 9 | Péremption et invendus | Épiceries et boulangeries |
+| 10 | Obligations fiscales tunisiennes | À valider avec un comptable |
+| 11 | Arabe, mode hors ligne, saisie vocale | Avant l'ouverture large |
 
 ## Modèle commercial
 
 L'application est vendue par abonnement mensuel à plusieurs cafés, avec un prix qui augmente avec l'espace de stockage qu'occupent les données de chaque café et le nombre de documents qu'il scanne.
 
-- Chaque café a un seul compte, tenu par son gérant ; ses données ne sont visibles que par lui.
+- Chaque établissement est un compte, avec ses accès (propriétaire, gérant, employés) ; ses données ne sont visibles que par eux.
 - L'espace se mesure automatiquement pour chaque compte : photos des factures et des bordereaux, et données de la base.
 - Des paliers fixes plutôt qu'un prix à l'unité, pour que le gérant connaisse son coût à l'avance.
 

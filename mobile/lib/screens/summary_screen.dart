@@ -1,0 +1,146 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../core/format.dart';
+import '../core/models.dart';
+import '../core/session.dart';
+import '../ui/widgets.dart';
+
+/// Résumé d'une journée : ce que le propriétaire reçoit chaque soir, à partager sur WhatsApp.
+class SummaryScreen extends StatefulWidget {
+  const SummaryScreen({super.key});
+
+  @override
+  State<SummaryScreen> createState() => _SummaryScreenState();
+}
+
+class _SummaryScreenState extends State<SummaryScreen> {
+  DateTime _day = DateTime.now();
+  var _loader = GlobalKey<LoaderState<Json>>();
+
+  void _shift(int days) => setState(() {
+        _day = DateTime(_day.year, _day.month, _day.day + days);
+        _loader = GlobalKey();
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    final api = SessionScope.api(context);
+    final today = isoDate(DateTime.now());
+    final day = isoDate(_day);
+    final label = date(day, weekday: true);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Résumé de la journée')),
+      body: Column(children: [
+        Material(
+          color: AppColors.card,
+          child: Row(children: [
+            IconButton(tooltip: 'Jour précédent', icon: const Icon(Icons.chevron_left), onPressed: () => _shift(-1)),
+            Expanded(
+              child: Column(children: [
+                Text(label[0].toUpperCase() + label.substring(1), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                if (day == today) const Text('Aujourd\'hui', style: TextStyle(color: AppColors.muted, fontSize: 12)),
+              ]),
+            ),
+            IconButton(tooltip: 'Jour suivant', icon: const Icon(Icons.chevron_right), onPressed: day == today ? null : () => _shift(1)),
+          ]),
+        ),
+        const Divider(),
+        Expanded(
+          child: Loader<Json>(
+            key: _loader,
+            load: () async => await api.get('/api/summary', {'date': day}) as Json,
+            builder: (context, s, _) => _Body(summary: s),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _Body extends StatelessWidget {
+  const _Body({required this.summary});
+
+  final Json summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final closures = (summary['closures'] as List).cast<Json>();
+    final losses = (summary['losses'] as List).cast<Json>();
+    final invoices = (summary['invoices'] as List).cast<Json>();
+    final tomorrow = (summary['tomorrow'] as List).cast<Json>();
+    final gap = summary['cashGap'] as int?;
+    final text = summary['text'] as String;
+
+    return ScreenList(children: [
+      Row(children: [
+        Expanded(
+          child: StatCard(
+            label: 'Ventes',
+            value: dt(summary['revenue'] as int),
+            note: '${closures.length} clôture${closures.length > 1 ? 's' : ''}',
+            compact: true,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: StatCard(
+            label: 'Écart de caisse',
+            value: gap == null ? '—' : dt(gap, sign: true),
+            note: gap == null ? 'caisse non comptée' : (gap == 0 ? 'caisse juste' : null),
+            noteColor: gap == 0 ? AppColors.ok : null,
+            compact: true,
+          ),
+        ),
+      ]),
+      if ((summary['toVerify'] as int) > 0) ...[
+        const SizedBox(height: 10),
+        Notice('${summary['toVerify']} document(s) à vérifier', tone: Tone.info, icon: Icons.fact_check_outlined),
+      ],
+      const SectionTitle('Caisse'),
+      RowsCard(empty: 'Aucune clôture de caisse envoyée.', children: [
+        for (final c in closures)
+          InfoRow(
+            label: 'Caisse ${c['register']}',
+            sub: c['countedBy'] == null ? 'non comptée' : 'comptée par ${c['countedBy']}',
+            value: dt(c['totalCollected'] as int?),
+            valueSub: c['cashGap'] == null ? null : (c['cashGap'] == 0 ? 'juste' : 'écart ${dt(c['cashGap'] as int, sign: true)}'),
+            valueColor: (c['cashGap'] as int? ?? 0) < 0 ? AppColors.danger : null,
+          ),
+      ]),
+      const SectionTitle('Pertes déclarées'),
+      RowsCard(empty: 'Aucune perte.', children: [
+        for (final l in losses) InfoRow(label: '${l['quantity']} ${l['product']}', sub: l['reason'] as String?, value: dt(l['value'] as int)),
+      ]),
+      const SectionTitle('Factures reçues'),
+      RowsCard(empty: 'Aucune facture.', children: [
+        for (final i in invoices) InfoRow(label: i['supplier'] as String? ?? 'Fournisseur à vérifier', value: dt(i['totalInclTax'] as int?), leading: i['status'] == 'validated' ? null : const Badge2('À vérifier', tone: Tone.warn)),
+      ]),
+      if (tomorrow.isNotEmpty) ...[
+        const SectionTitle('Équipe du lendemain'),
+        RowsCard(children: [
+          for (final t in tomorrow) InfoRow(label: t['employee'] as String, value: '${t['start']} – ${t['end']}'),
+        ]),
+      ],
+      const SectionTitle('Message à envoyer'),
+      Card(child: Padding(padding: const EdgeInsets.all(14), child: SelectableText(text))),
+      const SizedBox(height: 12),
+      ActionButton(
+        label: 'Partager (WhatsApp, SMS…)',
+        icon: Icons.share_outlined,
+        onPressed: () async => SharePlus.instance.share(ShareParams(text: text, subject: 'Résumé de la journée')),
+      ),
+      const SizedBox(height: 10),
+      ActionButton(
+        label: 'Copier le message',
+        icon: Icons.copy,
+        secondary: true,
+        onPressed: () async {
+          await Clipboard.setData(ClipboardData(text: text));
+          if (context.mounted) showDone(context, 'Message copié');
+        },
+      ),
+    ]);
+  }
+}
