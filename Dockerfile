@@ -18,7 +18,10 @@ RUN flutter build web --release --base-href /app/ --no-web-resources-cdn
 
 # 2. Serveur
 FROM dunglas/frankenphp:1-php8.3-bookworm
-RUN install-php-extensions pdo_pgsql gd zip intl opcache
+RUN install-php-extensions pdo_pgsql gd zip intl opcache \
+    # Render interdit les capabilities de fichier : une copie du binaire les retire (on écoute sur 8080)
+    && cp /usr/local/bin/frankenphp /tmp/frankenphp && mv /tmp/frankenphp /usr/local/bin/frankenphp \
+    && chmod 755 /usr/local/bin/frankenphp
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 ENV APP_ENV=prod APP_DEBUG=0 COMPOSER_ALLOW_SUPERUSER=1 TZ=Africa/Tunis
 WORKDIR /app
