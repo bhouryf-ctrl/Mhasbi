@@ -1,6 +1,8 @@
-# Cahier des charges – Appli de gestion de stock pour cafés
+# Cahier des charges – Mhasbi, gestion de stock, comptabilité et trésorerie pour commerces
 
-Version du 4 décembre 2026
+Version du 5 décembre 2026
+
+Première cible : les cafés. Depuis cette version, l'application s'adresse aussi aux restaurants, boulangeries, épiceries et boutiques : le type d'activité est choisi à l'inscription et adapte le catalogue de départ.
 
 ## Contexte et objectifs
 
@@ -21,7 +23,7 @@ Objectifs du produit :
 
 ## Utilisateurs et rôles
 
-Chaque café a un seul compte, tenu par son gérant ; l'administrateur gère la plateforme.
+Dans la première version, chaque établissement a un seul compte, tenu par son gérant ; l'administrateur gère la plateforme. Les comptes multiples (propriétaire, gérant, employé) sont prévus dans les fonctionnalités complémentaires.
 
 | Rôle | Qui | Ce qu'il fait |
 | --- | --- | --- |
@@ -241,6 +243,110 @@ L'application prépare les chiffres ; elle ne remplace ni le comptable ni un log
 - Chaque état s'exporte en PDF et en Excel.
 - Un résumé de la semaine est envoyé par e-mail au gérant chaque lundi.
 - Ces états complètent le tableau de bord décrit plus haut.
+
+## Fonctionnalités complémentaires
+
+Fonctionnalités identifiées en se mettant à la place d'un gérant. Elles s'ajoutent à la première version, dans l'ordre de la feuille de route à la fin de cette section.
+
+### Équipe et planning (réalisé)
+
+- Liste de l'équipe : nom, poste (serveur, barman, caissier, cuisinier…), téléphone, heures prévues au contrat par semaine.
+- Une personne qui part est retirée de l'équipe sans effacer ses anciens plannings.
+- Planning de la semaine, du lundi au dimanche : services par jour avec heure de début et de fin. Un service peut finir après minuit (18:00 → 02:00).
+- Horaires types en un geste : matin, après-midi, journée, soirée.
+- Une personne ne peut pas avoir deux services qui se chevauchent, même d'un jour sur l'autre.
+- Heures prévues par personne et pour l'équipe ; alerte quand une personne dépasse les heures de son contrat.
+- Recopie de la semaine précédente, avec confirmation si la semaine contient déjà des services.
+- Partage du planning en texte, prêt à envoyer sur le groupe WhatsApp de l'équipe.
+- Plus tard : pointage des heures réellement faites, demandes de congé et d'échange de service par les employés, rappel la veille du service.
+
+### Comptes multiples et contrôle à distance
+
+- Plusieurs accès par établissement, avec des droits différents :
+
+| Rôle | Ce qu'il peut faire |
+| --- | --- |
+| Propriétaire | Tout, y compris l'abonnement, les comptes des autres et la suppression des données |
+| Gérant | Tout le travail quotidien : documents, stock, charges, planning ; pas l'abonnement |
+| Employé | Prendre les photos des factures et des tickets, compter la caisse, voir son planning |
+
+- Résumé de la journée envoyé chaque soir au propriétaire (notification ou WhatsApp) : chiffre du jour, écart de caisse, pertes déclarées, factures reçues.
+- Écarts de caisse par personne et par service (matin, soir), avec les écarts répétés mis en évidence.
+- Plusieurs établissements dans un même compte, avec passage de l'un à l'autre et un tableau de bord global.
+
+### Crédit clients (carnet)
+
+- Fiche par client : nom, téléphone, plafond de crédit facultatif.
+- Achats à crédit et remboursements, avec la date et le montant.
+- Total dû par client et pour tout le commerce, clients qui n'ont rien remboursé depuis longtemps.
+- Rappel de paiement envoyé par WhatsApp ou SMS, avec le relevé.
+- Le crédit accordé et les remboursements entrent dans la trésorerie.
+
+### Chèques et traites
+
+- Chèques émis aux fournisseurs : numéro, banque, montant, date d'encaissement prévue, facture réglée.
+- Chèques et traites reçus des clients, avec leur date de remise à la banque.
+- Alerte avant l'encaissement d'un chèque émis si le solde bancaire prévu est insuffisant.
+- Les dates d'encaissement alimentent la prévision de trésorerie.
+
+### Caisse au quotidien
+
+- Fond de caisse saisi à l'ouverture.
+- Sorties d'espèces pendant la journée (pain, glace, petite réparation, livreur) saisies en quelques secondes, avec photo du ticket facultative.
+- Ces sorties sont déduites des espèces attendues : l'écart de caisse devient juste.
+
+### Achats et fournisseurs
+
+- Bon de commande proposé à partir du stock bas et de la consommation moyenne, modifiable, envoyé au fournisseur par WhatsApp.
+- À la réception de la facture : comparaison commande / livraison / facture, écarts signalés.
+- Alerte quand un fournisseur augmente un prix, comparaison des prix entre fournisseurs pour un même produit.
+- Consignes (bouteilles, caisses, gaz, fûts) : ce qui est à rendre et ce qui est dû.
+- Avoirs et retours de marchandise abîmée.
+
+### Marges et prix de vente
+
+- Coût de revient de chaque article à partir de sa recette et des derniers prix d'achat.
+- Marge par article ; alerte quand une marge baisse sous un seuil après une hausse de prix.
+- Prix de vente conseillé pour retrouver la marge visée.
+
+### Péremption et invendus
+
+- Date de péremption saisie à la réception (épicerie, boulangerie), alerte quelques jours avant.
+- Suivi des invendus et du gaspillage, par jour et par produit.
+
+### Personnel et paie
+
+- Salaire de chaque employé, avances sur salaire, absences.
+- Reste à payer en fin de mois ; le salaire versé entre dans les charges et la trésorerie.
+- Lien avec le planning : heures prévues et, plus tard, heures pointées.
+
+### Obligations fiscales tunisiennes
+
+- Préparation de la déclaration de TVA mensuelle à partir des factures et des ventes.
+- Retenue à la source sur les factures fournisseurs concernées, avec l'attestation.
+- Envoi du dossier mensuel au comptable par e-mail, directement depuis l'application.
+- Veille sur l'extension de la facture électronique (El Fatoora / TTN) aux petits commerces.
+
+### Confort d'utilisation
+
+- Interface en arabe en plus du français.
+- Mode hors ligne : photos et saisies conservées sur le téléphone, envoyées au retour du réseau.
+- Saisie vocale des pertes et des petites dépenses (« 2 litres de lait renversés »).
+
+### Feuille de route
+
+| Ordre | Fonctionnalité | Pourquoi maintenant |
+| --- | --- | --- |
+| 1 | Équipe et planning | Réalisé |
+| 2 | Comptes multiples et résumé du soir | Argument principal pour le propriétaire qui paie l'abonnement |
+| 3 | Crédit clients | Indispensable pour les épiceries et commerces de quartier |
+| 4 | Chèques et traites, caisse au quotidien | Complètent la trésorerie existante |
+| 5 | Marges et alerte de hausse de prix | Rapides : recettes et factures existent déjà |
+| 6 | Achats et fournisseurs | Bon de commande, consignes, avoirs |
+| 7 | Personnel et paie | S'appuie sur le planning |
+| 8 | Péremption et invendus | Épiceries et boulangeries |
+| 9 | Obligations fiscales tunisiennes | À valider avec un comptable |
+| 10 | Arabe, mode hors ligne, saisie vocale | Avant l'ouverture large |
 
 ## Modèle commercial
 
@@ -524,10 +630,15 @@ La première version couvre la boucle complète facture → stock → clôture �
 | Menu en ligne par QR code | Oui : menu, catégories, prix | Masquage automatique des articles en rupture |
 | Comptabilité | Journaux d'achats et de ventes, frais généraux, TVA, export pour le comptable | Export direct vers les logiciels des comptables |
 | Trésorerie et états de gestion | Soldes, contrôle de caisse, échéancier, compte de résultat simplifié, coût matière | Prévision de trésorerie, rentabilité du menu, résumé hebdomadaire par e-mail |
+| Plusieurs activités (café, restaurant, boulangerie, épicerie, boutique) | Oui, catalogue de départ par activité | |
+| Lecture automatique des documents | Oui (Claude), saisie manuelle si le service est indisponible | Validation sur les documents du café pilote |
+| Équipe et planning | Oui | Pointage, congés, échanges de service |
+| Fonctionnalités complémentaires | | Dans l'ordre de la feuille de route (section « Fonctionnalités complémentaires ») |
 
 ## Points ouverts
 
-- [ ] Choix du service de lecture, à partir des résultats de l'agent de test sur les documents du café pilote.
+- [ ] Service de lecture : Claude est branché ; confirmer la qualité sur les documents du café pilote avec l'agent de test.
+- [ ] Droit du travail tunisien : durée maximale du travail et repos entre deux services, pour ajouter les alertes correspondantes au planning.
 - [ ] Cafés clients en Tunisie : vérifier les règles tunisiennes sur la valorisation des stocks, la conservation des factures et la protection des données, ce document s'appuyant sur les règles françaises.
 - [ ] Démarches auprès de l'INPDP (déclaration du traitement, transfert des données vers l'Europe) à confirmer avec un juriste tunisien.
 - [ ] Régime fiscal des cafés clients (forfaitaire ou réel) : il détermine si la partie TVA s'applique.

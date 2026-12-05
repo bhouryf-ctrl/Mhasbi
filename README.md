@@ -101,3 +101,14 @@ Activation: set `ANTHROPIC_API_KEY` in `backend/.env.local` or in the server sec
 Privacy: the photos are sent to Anthropic for reading. Mention this in the privacy policy.
 
 The tests use a fake service and make no real calls.
+
+## Équipe et planning
+
+Gestion → Planning, ou l'API `/api/employees`, `/api/planning?week=AAAA-MM-JJ`, `/api/shifts` et `/api/planning/copy` :
+
+- l'équipe, avec le poste et les heures prévues au contrat ;
+- les services de la semaine, y compris ceux qui finissent après minuit ;
+- le refus des chevauchements pour une même personne ;
+- une alerte quand le contrat est dépassé ;
+- la recopie de la semaine précédente ;
+- le partage sur WhatsApp.

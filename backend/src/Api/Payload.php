@@ -125,6 +125,17 @@ final class Payload
         return $date;
     }
 
+    /** Heure « HH:MM » → minutes depuis minuit. */
+    public function time(string $key): int
+    {
+        $value = $this->data[$key] ?? null;
+        if (!\is_string($value) || !preg_match('/^([01]?\d|2[0-3])[:hH]([0-5]\d)$/', trim($value), $m)) {
+            $this->fail($key, 'heure au format HH:MM attendue');
+        }
+
+        return (int) $m[1] * 60 + (int) $m[2];
+    }
+
     /** @return list<self> */
     public function list(string $key): array
     {

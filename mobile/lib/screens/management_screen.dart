@@ -6,6 +6,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
 import 'expenses_screen.dart';
+import 'planning_screen.dart';
 import 'treasury_screen.dart';
 
 /// Gestion du mois : compte de résultat, TVA, coût matière, accès aux charges et à la trésorerie.
@@ -89,6 +90,8 @@ class _Report extends StatelessWidget {
         Expanded(child: _Shortcut(icon: Icons.account_balance_wallet_outlined, label: 'Trésorerie', screen: const TreasuryScreen())),
         const SizedBox(width: 10),
         Expanded(child: _Shortcut(icon: Icons.request_quote_outlined, label: 'Charges', screen: const ExpensesScreen())),
+        const SizedBox(width: 10),
+        Expanded(child: _Shortcut(icon: Icons.calendar_month_outlined, label: 'Planning', screen: const PlanningScreen())),
       ]),
       const SizedBox(height: 4),
       StatCard(

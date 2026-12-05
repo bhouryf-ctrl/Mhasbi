@@ -115,6 +115,7 @@ final class SeedDemoCommand extends Command
         }
 
         $this->accounting($cafe, $start);
+        $this->planning($cafe);
 
         // Une facture lue et en attente de vérification, pour essayer l'écran de vérification
         $pending = (new Invoice($cafe))->setSupplier($roaster)->setNumber('TS-2618')->setIssuedOn(new \DateTimeImmutable('today'))
@@ -183,4 +184,36 @@ final class SeedDemoCommand extends Command
         $this->em->flush();
         $this->recurringGenerator->generate($cafe, new \DateTimeImmutable('today'));
     }
+
+    /** Une équipe de quatre et le planning des deux dernières semaines et de celle-ci. */
+    private function planning(\App\Entity\Cafe $cafe): void
+    {
+        $team = [];
+        foreach ([['Sami Ben Ali', 'Serveur', 48], ['Amira Trabelsi', 'Caissière', 48], ['Youssef Gharbi', 'Barman', 48], ['Karim Jaziri', 'Serveur', 32]] as [$name, $role, $hours]) {
+            $employee = new \App\Entity\Employee($cafe, $name);
+            $employee->update($name, $role, null, $hours, true);
+            $this->em->persist($team[] = $employee);
+        }
+        [$sami, $amira, $youssef, $karim] = $team;
+        $monday = new \DateTimeImmutable('monday this week');
+        $week = [
+            // jour => [employé, début, fin]
+            0 => [[$sami, 7, 15], [$amira, 8, 16], [$youssef, 15, 23]],
+            1 => [[$sami, 7, 15], [$amira, 8, 16], [$youssef, 15, 23]],
+            2 => [[$karim, 7, 15], [$amira, 8, 16], [$youssef, 15, 23]],
+            3 => [[$sami, 7, 15], [$amira, 8, 16], [$karim, 15, 23]],
+            4 => [[$sami, 7, 15], [$amira, 8, 16], [$youssef, 15, 23], [$karim, 18, 2]],
+            5 => [[$sami, 8, 16], [$youssef, 16, 1], [$karim, 18, 2]],
+            6 => [[$sami, 8, 16], [$amira, 9, 15], [$youssef, 16, 0]],
+        ];
+        foreach ([-14, -7, 0] as $offset) {
+            foreach ($week as $day => $shifts) {
+                foreach ($shifts as [$employee, $from, $to]) {
+                    $shift = new \App\Entity\Shift($employee, $monday->modify(sprintf('%+d days', $offset + $day)), $from * 60, $to * 60, 4 === $day && $employee === $karim ? 'Renfort match' : null);
+                    $this->em->persist($shift);
+                }
+            }
+        }
+    }
+
 }
