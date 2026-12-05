@@ -30,6 +30,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
@@ -63,15 +64,30 @@ final class SeedDemoCommand extends Command
         parent::__construct();
     }
 
+    private string $password = self::PASSWORD;
+
+    protected function configure(): void
+    {
+        $this
+            ->addOption('password', null, InputOption::VALUE_REQUIRED, 'Mot de passe des trois comptes (serveur en ligne : ne pas garder celui du dépôt)')
+            ->addOption('if-missing', null, InputOption::VALUE_NONE, 'Ne rien faire si le café de démonstration existe déjà');
+    }
+
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
+        $this->password = (string) ($input->getOption('password') ?? self::PASSWORD);
+        if ($input->getOption('if-missing') && null !== $this->users->findOneBy(['email' => self::EMAIL])) {
+            $io->note('Café de démonstration déjà présent.');
+
+            return Command::SUCCESS;
+        }
         if (null !== $existing = $this->users->findOneBy(['email' => self::EMAIL])) {
             $this->em->remove($existing->getCafe());
             $this->em->flush();
         }
 
-        $owner = $this->onboarding->create('Café Démo', self::EMAIL, self::PASSWORD);
+        $owner = $this->onboarding->create('Café Démo', self::EMAIL, $this->password);
         $owner->setName('Fares');
         $cafe = $owner->getCafe();
         // Une gérante et une employée (caissière), même mot de passe que le propriétaire
@@ -158,7 +174,7 @@ final class SeedDemoCommand extends Command
         $this->em->flush();
 
         $io->success(sprintf("Café de démonstration prêt.\nPropriétaire : %s / %s\nGérante : %s · Employée : %s (même mot de passe)\nMenu public : /menu/%s",
-            self::EMAIL, self::PASSWORD, self::MANAGER_EMAIL, self::EMPLOYEE_EMAIL, $cafe->getMenuToken()));
+            self::EMAIL, self::PASSWORD === $this->password ? $this->password : '(mot de passe choisi)', self::MANAGER_EMAIL, self::EMPLOYEE_EMAIL, $cafe->getMenuToken()));
 
         return Command::SUCCESS;
     }
@@ -167,7 +183,7 @@ final class SeedDemoCommand extends Command
     private function account(\App\Entity\Cafe $cafe, string $email, string $name, AccountRole $role): User
     {
         $user = (new User($email, $cafe, $role))->setName($name);
-        $user->setPassword($this->hasher->hashPassword($user, self::PASSWORD));
+        $user->setPassword($this->hasher->hashPassword($user, $this->password));
         $this->em->persist($user);
 
         return $user;

@@ -11,6 +11,11 @@ mkdir -p "${DOCUMENT_STORAGE_DIR:-/app/var/storage}"
 php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
 php bin/console messenger:setup-transports --no-interaction || true
 
+# Café de démonstration (une seule fois) quand DEMO_PASSWORD est renseigné
+if [ -n "$DEMO_PASSWORD" ]; then
+  php bin/console app:demo:seed --if-missing --password="$DEMO_PASSWORD" --no-interaction || true
+fi
+
 # Lecture des factures et tickets (redémarre toutes les heures pour libérer la mémoire)
 (
   while true; do
