@@ -113,6 +113,12 @@ Gestion → Planning, ou l'API `/api/employees`, `/api/planning?week=AAAA-MM-JJ`
 - la recopie de la semaine précédente ;
 - le partage sur WhatsApp.
 
+### Planning généré
+
+- **Rules:** `GET/PUT /api/planning/rules` holds the shift templates (start, end, morning/afternoon/evening, staff needed for each weekday), the minimum rest between shifts, the weekly maximum and the rest days per week.
+- **Situation:** each employee also has `children`, `livesFar`, `preferredShift` and `restDays`.
+- **Generation:** `POST /api/planning/generate {month, dryRun?, replace?}` fills the month (from today for the current month). `PlanningGenerator` applies the hard rules first, then scores preferences and fairness, then repairs empty slots and swaps shifts to improve preferences. The response lists unfilled slots, unmet preferences and hours per person. Without `replace`, a month that already has shifts is refused (422).
+
 ## Comptes et résumé du soir
 
 - **Roles:** owner, manager and employee (`AccountRole`, hierarchy in `security.yaml`). The owner manages accounts at `/api/accounts` and hands out a temporary password shown once. The manager can only turn employee accounts on or off. Employees can upload documents, count the cash once and read `/api/my-planning`.

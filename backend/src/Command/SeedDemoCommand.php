@@ -270,6 +270,12 @@ final class SeedDemoCommand extends Command
             $this->em->persist($team[] = $employee);
         }
         [$sami, $amira, $youssef, $karim] = $team;
+        // Situation de chacun, pour la génération du planning
+        $sami->setSituation(1, false, 'morning', []);
+        $amira->setSituation(2, false, 'morning', [7]);
+        $youssef->setSituation(0, false, 'evening', [1]);
+        $karim->setSituation(0, true, 'any', []);
+        $this->em->persist(new \App\Entity\PlanningRules($cafe));
         $monday = new \DateTimeImmutable('monday this week');
         $week = [
             // jour => [employé, début, fin]

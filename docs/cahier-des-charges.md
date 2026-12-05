@@ -336,22 +336,30 @@ Fonctionnalités identifiées en se mettant à la place d'un gérant. Elles s'aj
 - Heures prévues au planning du mois affichées à côté du salaire.
 - Plus tard : charges sociales (CNSS), bulletin de paie imprimable, heures pointées.
 
-### Planning généré par règles de gestion
+### Planning généré par règles de gestion (réalisé)
 
-Le gérant renseigne une fois les règles et la situation de chaque salarié ; l'application propose le planning du mois, qu'il ajuste ensuite à la main.
+Le gérant renseigne une fois les règles et la situation de chaque salarié ; l'application prépare le planning du mois, qu'il ajuste ensuite à la main.
 
-- Situation de chaque salarié, prise en compte par les règles :
-  - nombre d'enfants (priorité aux horaires compatibles avec l'école, au repos le dimanche) ;
-  - éloignement du domicile (pas de fermeture tard ni d'ouverture tôt pour ceux qui habitent loin) ;
-  - préférences : matin, après-midi, soir, indifférent ; jours de repos souhaités ;
+- Situation de chaque salarié (fiche « Mon équipe ») :
+  - nombre d'enfants à charge : moins de soirées et de dimanches ;
+  - habite loin : pas d'ouverture avant 7 h ni de fermeture après 22 h ;
+  - préférence : matin, après-midi, soir ou indifférent ; jours de repos souhaités ;
   - heures par semaine au contrat.
-- Règles de l'établissement :
-  - horaires d'ouverture et services types (matin, après-midi, soirée) ;
-  - nombre de personnes nécessaires par service et par jour, avec renforts possibles (week-end, matchs, Ramadan) ;
-  - repos minimum entre deux services, jours de repos par semaine, heures maximales par semaine.
-- Génération du planning d'un mois entier : chaque service est pourvu en respectant d'abord les règles obligatoires (repos, heures maximales, contrat), puis en suivant au mieux les préférences et la situation de chacun, avec une répartition équitable des soirées et des week-ends.
-- Ce qui n'a pas pu être respecté est signalé (« Sami : 2 soirées alors qu'il préfère le matin, faute de remplaçant »).
-- Le planning généré reste modifiable service par service, puis se partage comme aujourd'hui.
+- Règles de l'établissement (Planning › Règles du planning) :
+  - services types avec horaires et moment de la journée (par défaut : matin 7 h–15 h, soir 15 h–23 h) ;
+  - nombre de personnes nécessaires par service et par jour (renfort le week-end, soir de match…) ;
+  - repos minimum entre deux services (11 h par défaut), heures maximales par semaine (48 h), jours de repos par semaine (1).
+- Génération d'un mois entier (Planning › Générer le mois) :
+  - règles obligatoires d'abord : un service par jour et par personne, repos minimum, heures maximales, jours de repos ; seules les personnes de l'équipe active sont planifiées ;
+  - puis, au mieux : préférences, jours de repos souhaités, éloignement, enfants, heures du contrat, répartition équitable des soirées et des week-ends ;
+  - les jours les plus chargés de chaque semaine sont pourvus d'abord, puis un échange entre deux personnes est tenté quand une place reste vide ou qu'une préférence peut être mieux respectée ;
+  - les services de la semaine précédente et de la suivante sont pris en compte pour le repos et les heures.
+- Aperçu avant enregistrement : services prévus, places non pourvues, répartition par personne (heures, soirs, week-ends) et ce qui n'a pas pu être respecté (« Sami Ben Ali : travaille 6 fois en dehors de sa préférence (le matin), faute de remplaçant »).
+- Mois en cours : le planning est préparé à partir d'aujourd'hui, les jours passés ne changent pas ; un mois passé ne peut pas être généré. Si des services existent déjà, l'application demande confirmation avant de les remplacer.
+- Le planning généré reste modifiable service par service, puis se partage comme avant.
+- Plus tard : congés et absences déclarés à l'avance, compétences par poste (barman, caisse), horaires de Ramadan.
+
+![Aperçu du planning généré pour le mois](planning-genere.png)
 
 ### Obligations fiscales tunisiennes
 
@@ -390,7 +398,7 @@ La même application Flutter s'ouvre dans le navigateur. Au-delà de 900 points 
 | – | Version ordinateur | Réalisé |
 | 2 | Comptes multiples et résumé du soir | Réalisé |
 | 3 | Personnel et paie : salaires et avances | Réalisé |
-| 4 | Planning généré par règles de gestion | Demandé : planning du mois selon la situation et les préférences de chacun |
+| 4 | Planning généré par règles de gestion | Réalisé |
 | 5 | Crédit clients | Indispensable pour les épiceries et commerces de quartier |
 | 6 | Chèques et traites, caisse au quotidien | Complètent la trésorerie existante |
 | 7 | Marges et alerte de hausse de prix | Rapides : recettes et factures existent déjà |

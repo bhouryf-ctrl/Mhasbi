@@ -107,6 +107,7 @@
     const h = b.weeklyHours == null || b.weeklyHours === '' ? null : +b.weeklyHours;
     if (h != null && (h < 1 || h > 84)) fail(['Heures par semaine : entre 1 et 84.']);
     Object.assign(e, { name, role: b.role || null, phone: b.phone || null, weeklyHours: h, active: b.active ?? true });
+    for (const k of ['monthlySalary', 'hiredOn', 'children', 'livesFar', 'preferredShift', 'restDays']) if (k in b) e[k] = b[k];
     for (const s of shifts) if (s.employeeId === e.id) s.employee = name;
     return e;
   }
@@ -246,6 +247,22 @@
         .map((s) => ({ ...s, id: ++seq, date: addDays(s.date, days) }));
       shifts.push(...copied);
       return [200, { copied: copied.length }];
+    }],
+    ['PUT', /^\/api\/planning\/rules$/, (b) => {
+      if (!Array.isArray(b.shifts) || !b.shifts.length) fail(['Ajoutez au moins un service.']);
+      for (const x of b.shifts) if (!Array.isArray(x.staff) || x.staff.length !== 7) fail([`${x.label} : indiquez l'effectif (0 à 20) pour chacun des 7 jours.`]);
+      return [200, Object.assign(get['/api/planning/rules'], b)];
+    }],
+    ['POST', /^\/api\/planning\/generate$/, (b) => {
+      const g = (S.generated ?? {})[b.month];
+      if (!g) fail([`Dans la démo, la génération est disponible pour ${Object.keys(S.generated ?? {}).join(', ')}.`]);
+      if (b.dryRun) return [200, g.preview];
+      const inMonth = (s) => s.date.startsWith(b.month) && s.date >= (g.preview.from ?? '');
+      const existing = shifts.filter(inMonth).length;
+      if (existing && !b.replace) fail([(g.preview.from ?? '').endsWith('-01') ? `Ce mois a déjà ${existing} service(s) au planning. Confirmez pour les remplacer.` : `Il y a déjà ${existing} service(s) prévus à partir d'aujourd'hui. Confirmez pour les remplacer.`]);
+      for (let i = shifts.length - 1; i >= 0; i--) if (inMonth(shifts[i])) shifts.splice(i, 1);
+      shifts.push(...g.shifts.filter(inMonth).map((s) => ({ ...s, id: ++seq, employee: employee(s.employeeId).name })));
+      return [201, { ...g.preview, saved: true, replaced: existing }];
     }],
     ['POST', /^\/api\/employees$/, (b) => { const e = saveEmployee(b, { id: ++seq }); employees.push(e); return [201, e]; }],
     ['PUT', /^\/api\/employees\/(\d+)$/, (b, _, id) => [200, saveEmployee(b, employee(id))]],

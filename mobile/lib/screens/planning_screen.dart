@@ -6,6 +6,7 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
+import 'planning_rules_screen.dart';
 
 /// « 450 » minutes → « 7 h 30 ».
 String hours(int minutes) {
@@ -94,6 +95,20 @@ class _PlanningScreenState extends State<PlanningScreen> {
     if (saved == true) await _reload();
   }
 
+  Future<void> _openRules() async => Navigator.push(context, MaterialPageRoute(builder: (_) => const PlanningRulesScreen()));
+
+  /// Propose le mois suivant à partir du 15, sinon le mois en cours.
+  Future<void> _generate() async {
+    final now = DateTime.now();
+    final month = now.day >= 15 ? shiftMonth(currentMonth(), 1) : currentMonth();
+    final saved = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => GenerateMonthScreen(month: month)));
+    if (saved == null || !mounted) return;
+    setState(() {
+      _monday = mondayOf(DateTime.parse(saved));
+      _loader = GlobalKey();
+    });
+  }
+
   Future<void> _openTeam() async {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => const TeamScreen()));
     await _reload();
@@ -106,6 +121,8 @@ class _PlanningScreenState extends State<PlanningScreen> {
     final isCurrent = _monday == mondayOf(DateTime.now());
     return Scaffold(
       appBar: AppBar(title: const Text('Planning'), actions: [
+        IconButton(tooltip: 'Générer le mois', icon: const Icon(Icons.auto_awesome_outlined), onPressed: _generate),
+        IconButton(tooltip: 'Règles du planning', icon: const Icon(Icons.tune), onPressed: _openRules),
         IconButton(tooltip: 'Mon équipe', icon: const Icon(Icons.groups_outlined), onPressed: _openTeam),
       ]),
       body: Column(children: [
@@ -135,6 +152,7 @@ class _PlanningScreenState extends State<PlanningScreen> {
                     onCopy: () => _copyPrevious(week),
                     onShare: () => _share(week),
                     onTeam: _openTeam,
+                    onGenerate: _generate,
                   ),
           ),
         ),
@@ -144,7 +162,7 @@ class _PlanningScreenState extends State<PlanningScreen> {
 }
 
 class _Week extends StatelessWidget {
-  const _Week({required this.week, required this.monday, required this.onAdd, required this.onEdit, required this.onCopy, required this.onShare, required this.onTeam});
+  const _Week({required this.week, required this.monday, required this.onAdd, required this.onEdit, required this.onCopy, required this.onShare, required this.onTeam, required this.onGenerate});
 
   final Json week;
   final DateTime monday;
@@ -153,6 +171,7 @@ class _Week extends StatelessWidget {
   final Future<void> Function() onCopy;
   final Future<void> Function() onShare;
   final VoidCallback onTeam;
+  final Future<void> Function() onGenerate;
 
   @override
   Widget build(BuildContext context) {
@@ -169,7 +188,7 @@ class _Week extends StatelessWidget {
       ]);
     }
 
-    if (isWide(context)) return _WeekGrid(week: week, monday: monday, onAdd: onAdd, onEdit: onEdit, onCopy: onCopy, onShare: onShare);
+    if (isWide(context)) return _WeekGrid(week: week, monday: monday, onAdd: onAdd, onEdit: onEdit, onCopy: onCopy, onShare: onShare, onGenerate: onGenerate);
 
     return ScreenList(children: [
       for (final w in (week['warnings'] as List).cast<String>()) ...[
@@ -216,18 +235,21 @@ class _Week extends StatelessWidget {
       ActionButton(label: 'Partager à l\'équipe', icon: Icons.share_outlined, onPressed: shifts.isEmpty ? null : onShare),
       const SizedBox(height: 10),
       ActionButton(label: 'Recopier la semaine précédente', icon: Icons.content_copy, secondary: true, onPressed: onCopy),
+      const SizedBox(height: 10),
+      ActionButton(label: 'Générer le mois selon les règles', icon: Icons.auto_awesome_outlined, secondary: true, onPressed: onGenerate),
     ]);
   }
 }
 
 /// Vue ordinateur : une ligne par personne, une colonne par jour ; un clic sur une case ajoute un service.
 class _WeekGrid extends StatelessWidget {
-  const _WeekGrid({required this.week, required this.monday, required this.onAdd, required this.onEdit, required this.onCopy, required this.onShare});
+  const _WeekGrid({required this.week, required this.monday, required this.onAdd, required this.onEdit, required this.onCopy, required this.onShare, required this.onGenerate});
 
   final Json week;
   final DateTime monday;
   final void Function(String day, [int? employeeId]) onAdd;
   final ValueChanged<Json> onEdit;
+  final Future<void> Function() onGenerate;
   final Future<void> Function() onCopy;
   final Future<void> Function() onShare;
 
@@ -252,6 +274,8 @@ class _WeekGrid extends StatelessWidget {
         const SizedBox(width: 10),
         SizedBox(width: 200, child: StatCard(label: 'Services', value: '${shifts.length}', compact: true)),
         const Spacer(),
+        OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)), onPressed: onGenerate, icon: const Icon(Icons.auto_awesome_outlined), label: const Text('Générer le mois')),
+        const SizedBox(width: 10),
         OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)), onPressed: onCopy, icon: const Icon(Icons.content_copy), label: const Text('Recopier la semaine précédente')),
         const SizedBox(width: 10),
         FilledButton.icon(style: FilledButton.styleFrom(minimumSize: const Size(0, 44)), onPressed: shifts.isEmpty ? null : onShare, icon: const Icon(Icons.share_outlined), label: const Text('Partager à l\'équipe')),
@@ -492,6 +516,17 @@ class _ShiftEditorState extends State<ShiftEditor> {
   }
 }
 
+const _shiftKinds = {'morning': 'matin', 'afternoon': 'après-midi', 'evening': 'soir'};
+const _dayNames = ['', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
+
+/// « 2 enfants · habite loin · préfère le matin · repos dim. »
+List<String> situation(Json e) => [
+      if ((e['children'] as int? ?? 0) > 0) '${e['children']} enfant${(e['children'] as int) > 1 ? 's' : ''}',
+      if (e['livesFar'] == true) 'habite loin',
+      if (_shiftKinds[e['preferredShift']] != null) 'préfère ${_shiftKinds[e['preferredShift']]}',
+      if ((e['restDays'] as List? ?? const []).isNotEmpty) 'repos ${(e['restDays'] as List).map((d) => _dayNames[d as int]).join(' ')}',
+    ];
+
 /// Membres de l'équipe.
 class TeamScreen extends StatelessWidget {
   const TeamScreen({super.key});
@@ -528,7 +563,7 @@ class TeamScreen extends StatelessWidget {
                   child: Text((e['name'] as String).substring(0, 1).toUpperCase(), style: TextStyle(color: e['active'] == true ? AppColors.accent : AppColors.muted)),
                 ),
                 label: e['name'] as String,
-                sub: [e['role'], e['phone'], if (e['active'] != true) 'ne fait plus partie de l\'équipe'].whereType<String>().join(' · '),
+                sub: [e['role'], e['phone'], ...situation(e), if (e['active'] != true) 'ne fait plus partie de l\'équipe'].whereType<String>().join(' · '),
                 value: e['weeklyHours'] == null ? null : '${e['weeklyHours']} h',
                 valueSub: [if (e['weeklyHours'] != null) 'par semaine', if (e['monthlySalary'] != null) dt(e['monthlySalary'] as int)].join(' · '),
                 onTap: () => _edit(context, reload, e),
@@ -557,6 +592,10 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
   late final _hours = TextEditingController(text: widget.employee?['weeklyHours']?.toString());
   late final _salary = TextEditingController(text: widget.employee?['monthlySalary'] == null ? null : decimal((widget.employee!['monthlySalary'] as int) / 1000, digits: 3));
   late bool _active = widget.employee?['active'] as bool? ?? true;
+  late int _children = widget.employee?['children'] as int? ?? 0;
+  late bool _livesFar = widget.employee?['livesFar'] as bool? ?? false;
+  late String _preferred = widget.employee?['preferredShift'] as String? ?? 'any';
+  late final Set<int> _restDays = {...(widget.employee?['restDays'] as List? ?? const []).cast<int>()};
 
   static const roles = ['Serveur', 'Barman', 'Caissier', 'Cuisinier', 'Plongeur', 'Vendeur', 'Livreur'];
 
@@ -577,6 +616,10 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
       'active': _active,
       'monthlySalary': _salary.text.trim().isEmpty ? null : parseDt(_salary.text) ?? (throw ApiException(0, ['Salaire mensuel : montant illisible.'])),
       'hiredOn': widget.employee?['hiredOn'],
+      'children': _children,
+      'livesFar': _livesFar,
+      'preferredShift': _preferred,
+      'restDays': (_restDays.toList()..sort()),
     };
     final e = widget.employee;
     e == null ? await widget.api.post('/api/employees', body) : await widget.api.put('/api/employees/${e['id']}', body);
@@ -607,6 +650,43 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: const InputDecoration(labelText: 'Salaire mensuel convenu (facultatif)', suffixText: 'DT', helperText: 'Proposé chaque mois dans la paie, à confirmer ou ajuster'),
             ),
+            const SectionTitle('Situation et préférences'),
+            const Text('Prises en compte pour générer le planning du mois.', style: TextStyle(color: AppColors.muted, fontSize: 13)),
+            const SizedBox(height: 8),
+            Row(children: [
+              const Expanded(child: Text('Enfants à charge')),
+              IconButton(tooltip: 'Moins', onPressed: _children == 0 ? null : () => setState(() => _children--), icon: const Icon(Icons.remove_circle_outline)),
+              SizedBox(width: 28, child: Text('$_children', textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+              IconButton(tooltip: 'Plus', onPressed: _children >= 20 ? null : () => setState(() => _children++), icon: const Icon(Icons.add_circle_outline)),
+            ]),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Habite loin'),
+              subtitle: const Text('Évite les ouvertures avant 7 h et les fermetures après 22 h.'),
+              value: _livesFar,
+              onChanged: (v) => setState(() => _livesFar = v),
+            ),
+            const SizedBox(height: 4),
+            const Text('Préfère travailler', style: TextStyle(fontSize: 13, color: AppColors.muted)),
+            const SizedBox(height: 4),
+            Wrap(spacing: 6, children: [
+              for (final (value, label) in const [('any', 'Indifférent'), ('morning', 'Le matin'), ('afternoon', 'L\'après-midi'), ('evening', 'Le soir')])
+                ChoiceChip(label: Text(label), selected: _preferred == value, onSelected: (_) => setState(() => _preferred = value)),
+            ]),
+            const SizedBox(height: 10),
+            const Text('Jours de repos souhaités', style: TextStyle(fontSize: 13, color: AppColors.muted)),
+            const SizedBox(height: 4),
+            Wrap(spacing: 6, children: [
+              for (final (i, label) in const ['L', 'M', 'M', 'J', 'V', 'S', 'D'].indexed)
+                FilterChip(
+                  label: Text(label),
+                  tooltip: const ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'][i],
+                  showCheckmark: false,
+                  selected: _restDays.contains(i + 1),
+                  onSelected: (on) => setState(() => on ? _restDays.add(i + 1) : _restDays.remove(i + 1)),
+                ),
+            ]),
+            const SizedBox(height: 8),
             if (widget.employee != null)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

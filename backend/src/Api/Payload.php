@@ -136,6 +136,17 @@ final class Payload
         return (int) $m[1] * 60 + (int) $m[2];
     }
 
+    /** @return list<int> */
+    public function ints(string $key): array
+    {
+        $value = $this->data[$key] ?? [];
+        if (!\is_array($value) || !array_is_list($value) || [] !== array_filter($value, static fn ($v) => !\is_int($v))) {
+            $this->fail($key, 'liste de nombres attendue');
+        }
+
+        return $value;
+    }
+
     /** @return list<self> */
     public function list(string $key): array
     {

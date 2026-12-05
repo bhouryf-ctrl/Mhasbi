@@ -41,6 +41,23 @@ class Employee
     #[ORM\Column(type: 'date_immutable', nullable: true)]
     private ?\DateTimeImmutable $hiredOn = null;
 
+    // --- Situation, prise en compte par la génération du planning ---
+
+    #[ORM\Column(options: ['default' => 0])]
+    private int $children = 0;
+
+    /** Habite loin : pas d'ouverture très tôt ni de fermeture tard. */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $livesFar = false;
+
+    /** Service préféré : morning, afternoon, evening ou any. */
+    #[ORM\Column(length: 10, options: ['default' => 'any'])]
+    private string $preferredShift = 'any';
+
+    /** Jours de repos souhaités (1 = lundi … 7 = dimanche). @var list<int> */
+    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
+    private array $restDays = [];
+
     public function __construct(Cafe $cafe, string $name)
     {
         $this->cafe = $cafe;
@@ -57,6 +74,24 @@ class Employee
 
     public function getMonthlySalary(): ?int { return $this->monthlySalary; }
     public function getHiredOn(): ?\DateTimeImmutable { return $this->hiredOn; }
+
+    public const SHIFT_KINDS = ['morning', 'afternoon', 'evening', 'any'];
+
+    public function getChildren(): int { return $this->children; }
+    public function livesFar(): bool { return $this->livesFar; }
+    public function getPreferredShift(): string { return $this->preferredShift; }
+    /** @return list<int> */
+    public function getRestDays(): array { return $this->restDays; }
+
+    /** @param list<int> $restDays */
+    public function setSituation(int $children, bool $livesFar, string $preferredShift, array $restDays): void
+    {
+        $this->children = max(0, min(20, $children));
+        $this->livesFar = $livesFar;
+        $this->preferredShift = \in_array($preferredShift, self::SHIFT_KINDS, true) ? $preferredShift : 'any';
+        $this->restDays = array_values(array_unique(array_filter(array_map('intval', $restDays), static fn (int $d) => $d >= 1 && $d <= 7)));
+        sort($this->restDays);
+    }
 
     public function setContract(?int $monthlySalary, ?\DateTimeImmutable $hiredOn): void
     {

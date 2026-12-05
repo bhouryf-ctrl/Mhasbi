@@ -1,0 +1,175 @@
+<?php
+
+namespace App\Controller\Api;
+
+use App\Api\Payload;
+use App\Entity\Employee;
+use App\Entity\PlanningRules;
+use App\Entity\Shift;
+use App\Exception\BusinessRuleException;
+use App\Service\Planning\PlanningGenerator;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Routing\Attribute\Route;
+
+/**
+ * Règles de gestion du planning et génération du planning d'un mois.
+ */
+#[Route('/api/planning')]
+final class PlanningController extends ApiController
+{
+    private const KINDS = ['morning', 'afternoon', 'evening'];
+
+    #[Route('/rules', methods: ['GET'])]
+    public function rules(): JsonResponse
+    {
+        return $this->json(self::rulesJson($this->rulesEntity()));
+    }
+
+    /** { shifts: [{label, start, end, kind, staff[7]}], minRestHours, maxWeeklyHours, restDaysPerWeek } */
+    #[Route('/rules', methods: ['PUT'])]
+    public function saveRules(Request $request): JsonResponse
+    {
+        $in = Payload::fromRequest($request);
+        $shifts = [];
+        foreach ($in->list('shifts') as $i => $s) {
+            $n = $i + 1;
+            $label = $s->string('label', null, 30) ?: "Service $n";
+            $start = $s->time('start');
+            $end = $s->time('end');
+            if ($start === $end) {
+                throw new BusinessRuleException(["$label : l'heure de fin doit différer de l'heure de début."]);
+            }
+            $kind = (string) $s->string('kind', 'morning');
+            if (!\in_array($kind, self::KINDS, true)) {
+                throw new BusinessRuleException(["$label : moment de la journée inconnu."]);
+            }
+            $staff = $s->ints('staff');
+            if (7 !== \count($staff) || [] !== array_filter($staff, static fn (int $v) => $v < 0 || $v > 20)) {
+                throw new BusinessRuleException(["$label : indiquez l'effectif (0 à 20) pour chacun des 7 jours."]);
+            }
+            $shifts[] = ['label' => $label, 'start' => self::clock($start), 'end' => self::clock($end), 'kind' => $kind, 'staff' => $staff];
+        }
+        if ([] === $shifts) {
+            throw new BusinessRuleException(['Ajoutez au moins un service.']);
+        }
+        $rest = $in->int('minRestHours', 11);
+        $max = $in->int('maxWeeklyHours', 48);
+        $restDays = $in->int('restDaysPerWeek', 1);
+        $errors = [];
+        if ($rest < 0 || $rest > 24) {
+            $errors[] = 'Repos entre deux services : entre 0 et 24 heures.';
+        }
+        if ($max < 1 || $max > 84) {
+            $errors[] = 'Heures maximales par semaine : entre 1 et 84.';
+        }
+        if ($restDays < 0 || $restDays > 6) {
+            $errors[] = 'Jours de repos par semaine : entre 0 et 6.';
+        }
+        if ([] !== $errors) {
+            throw new BusinessRuleException($errors);
+        }
+        $rules = $this->rulesEntity();
+        $rules->update($shifts, $rest, $max, $restDays);
+        $this->em->flush();
+
+        return $this->json(self::rulesJson($rules));
+    }
+
+    /**
+     * Génère le planning d'un mois : { month: AAAA-MM, replace?, dryRun? }.
+     * Pour le mois en cours, seuls les jours à partir d'aujourd'hui sont générés.
+     * Sans replace, refuse si le mois contient déjà des services ; avec, ils sont remplacés.
+     * dryRun calcule le résultat sans rien enregistrer.
+     */
+    #[Route('/generate', methods: ['POST'])]
+    public function generate(Request $request, PlanningGenerator $generator): JsonResponse
+    {
+        $in = Payload::fromRequest($request);
+        $month = (string) $in->string('month');
+        if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
+            throw new BusinessRuleException(['Mois attendu au format AAAA-MM.']);
+        }
+        $next = (new \DateTimeImmutable($month.'-01'))->modify('+1 month');
+        // Mois en cours : à partir d'aujourd'hui, les jours passés sont conservés
+        $today = new \DateTimeImmutable('today');
+        if ($next <= $today) {
+            throw new BusinessRuleException(['Ce mois est passé : choisissez le mois en cours ou un mois à venir.']);
+        }
+        $first = max(new \DateTimeImmutable($month.'-01'), $today);
+        $dryRun = $in->bool('dryRun', false);
+
+        $employees = $this->em->getRepository(Employee::class)->findBy(['cafe' => $this->cafe(), 'active' => true], ['name' => 'ASC']);
+        if ([] === $employees) {
+            throw new BusinessRuleException(['Ajoutez d\'abord les salariés de l\'équipe.']);
+        }
+
+        $existing = $this->between($first, $next);
+        if ([] !== $existing && !$in->bool('replace', false) && !$dryRun) {
+            throw new BusinessRuleException([sprintf($first->format('d') === '01' ? 'Ce mois a déjà %d service(s) au planning. Confirmez pour les remplacer.' : 'Il y a déjà %d service(s) prévus à partir d\'aujourd\'hui. Confirmez pour les remplacer.', \count($existing))]);
+        }
+        // Services voisins conservés : semaine qui chevauche le début et la fin du mois
+        $kept = $this->between($first->modify("-7 days"), $first);
+        $kept = array_merge($kept, $this->between($next, $next->modify('+7 days')));
+
+        $result = $generator->generate($this->rulesEntity(), $employees, $month, $kept, $first);
+
+        if (!$dryRun) {
+            foreach ($existing as $shift) {
+                $this->em->remove($shift);
+            }
+            foreach ($result['shifts'] as $s) {
+                $this->em->persist(new Shift($s['employee'], $s['date'], $s['start'], $s['end']));
+            }
+            $this->em->flush();
+        }
+
+        return $this->json([
+            'month' => $month,
+            'from' => $first->format('Y-m-d'),
+            'saved' => !$dryRun,
+            'created' => \count($result['shifts']),
+            'replaced' => $dryRun ? 0 : \count($existing),
+            'unfilled' => $result['unfilled'],
+            'warnings' => $result['warnings'],
+            'employees' => $result['stats'],
+        ], $dryRun ? 200 : 201);
+    }
+
+    // ---
+
+    private function rulesEntity(): PlanningRules
+    {
+        $rules = $this->em->getRepository(PlanningRules::class)->findOneBy(['cafe' => $this->cafe()]);
+        if (null === $rules) {
+            $this->em->persist($rules = new PlanningRules($this->cafe()));
+            $this->em->flush();
+        }
+
+        return $rules;
+    }
+
+    /** @return list<Shift> */
+    private function between(\DateTimeImmutable $from, \DateTimeImmutable $to): array
+    {
+        return $this->em->createQueryBuilder()->select('s')->from(Shift::class, 's')
+            ->where('s.cafe = :c AND s.date >= :a AND s.date < :b')
+            ->setParameter('c', $this->cafe())->setParameter('a', $from)->setParameter('b', $to)
+            ->getQuery()->getResult();
+    }
+
+    private static function rulesJson(PlanningRules $r): array
+    {
+        return [
+            'shifts' => $r->getShifts(),
+            'minRestHours' => $r->getMinRestHours(),
+            'maxWeeklyHours' => $r->getMaxWeeklyHours(),
+            'restDaysPerWeek' => $r->getRestDaysPerWeek(),
+        ];
+    }
+
+    private static function clock(int $minute): string
+    {
+        return sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60);
+    }
+}

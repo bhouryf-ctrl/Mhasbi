@@ -1,0 +1,367 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../core/api.dart';
+import '../core/format.dart';
+import '../core/models.dart';
+import '../core/session.dart';
+import '../ui/widgets.dart';
+import 'planning_screen.dart' show hours;
+
+const _days = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+const _kinds = [('morning', 'Matin'), ('afternoon', 'Après-midi'), ('evening', 'Soir')];
+
+/// Règles de gestion du planning : services types, effectif par jour, repos, heures maximales.
+class PlanningRulesScreen extends StatelessWidget {
+  const PlanningRulesScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final api = SessionScope.api(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Règles du planning')),
+      body: Loader<Json>(
+        load: () async => await api.get('/api/planning/rules') as Json,
+        builder: (context, rules, _) => _RulesForm(rules: rules, api: api),
+      ),
+    );
+  }
+}
+
+class _RulesForm extends StatefulWidget {
+  const _RulesForm({required this.rules, required this.api});
+
+  final Json rules;
+  final Api api;
+
+  @override
+  State<_RulesForm> createState() => _RulesFormState();
+}
+
+class _RulesFormState extends State<_RulesForm> {
+  late final List<Json> _shifts = [
+    for (final s in (widget.rules['shifts'] as List).cast<Json>()) {...s, 'staff': [...(s['staff'] as List).cast<int>()]},
+  ];
+  late int _rest = widget.rules['minRestHours'] as int;
+  late int _max = widget.rules['maxWeeklyHours'] as int;
+  late int _restDays = widget.rules['restDaysPerWeek'] as int;
+
+  Future<void> _pickTime(Json shift, String key) async {
+    final parts = (shift[key] as String).split(':');
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
+      builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true), child: child!),
+    );
+    if (picked != null) setState(() => shift[key] = '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}');
+  }
+
+  Future<void> _save() async {
+    await widget.api.put('/api/planning/rules', {'shifts': _shifts, 'minRestHours': _rest, 'maxWeeklyHours': _max, 'restDaysPerWeek': _restDays});
+    if (mounted) {
+      showDone(context, 'Règles enregistrées');
+      Navigator.pop(context, true);
+    }
+  }
+
+  int _minutes(Json s) {
+    int m(String t) => int.parse(t.substring(0, 2)) * 60 + int.parse(t.substring(3));
+    final d = (m(s['end'] as String) - m(s['start'] as String)) % 1440;
+    return d == 0 ? 1440 : d;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final perWeek = _shifts.fold<int>(0, (sum, s) => sum + (s['staff'] as List<int>).fold(0, (a, b) => a + b));
+    final hoursPerWeek = _shifts.fold<int>(0, (sum, s) => sum + _minutes(s) * (s['staff'] as List<int>).fold(0, (a, b) => a + b));
+    return ScreenList(children: [
+      const Text(
+        'Décrivez les services de la journée et le nombre de personnes nécessaires chaque jour. '
+        'Le planning du mois est ensuite généré en respectant ces règles et la situation de chacun.',
+        style: TextStyle(color: AppColors.muted),
+      ),
+      SectionTitle('Services', trailing: Text('$perWeek services · ${hours(hoursPerWeek)} / semaine', style: const TextStyle(color: AppColors.muted, fontSize: 13))),
+      for (final (i, s) in _shifts.indexed)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 6, 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Expanded(
+                  child: TextFormField(
+                    initialValue: s['label'] as String,
+                    decoration: const InputDecoration(labelText: 'Nom du service', isDense: true),
+                    onChanged: (v) => s['label'] = v,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Supprimer ce service',
+                  icon: const Icon(Icons.delete_outline, color: AppColors.danger),
+                  onPressed: _shifts.length == 1 ? null : () => setState(() => _shifts.removeAt(i)),
+                ),
+              ]),
+              const SizedBox(height: 10),
+              Row(children: [
+                for (final (key, label) in const [('start', 'Début'), ('end', 'Fin')]) ...[
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => _pickTime(s, key),
+                      child: InputDecorator(
+                        decoration: InputDecoration(labelText: label, isDense: true, suffixIcon: const Icon(Icons.schedule, size: 18)),
+                        child: Text(s[key] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Text(hours(_minutes(s)), style: const TextStyle(color: AppColors.muted)),
+                const SizedBox(width: 8),
+              ]),
+              const SizedBox(height: 8),
+              Wrap(spacing: 6, children: [
+                for (final (kind, label) in _kinds)
+                  ChoiceChip(label: Text(label), selected: s['kind'] == kind, onSelected: (_) => setState(() => s['kind'] = kind)),
+              ]),
+              const SizedBox(height: 8),
+              const Text('Personnes nécessaires (touchez un chiffre pour ajouter)', style: TextStyle(fontSize: 13, color: AppColors.muted)),
+              const SizedBox(height: 4),
+              Row(children: [
+                for (var d = 0; d < 7; d++) Expanded(child: _StaffCounter(day: _days[d], value: (s['staff'] as List<int>)[d], onChanged: (v) => setState(() => (s['staff'] as List<int>)[d] = v))),
+              ]),
+            ]),
+          ),
+        ),
+      const SizedBox(height: 4),
+      OutlinedButton.icon(
+        onPressed: () => setState(() => _shifts.add({'label': 'Service ${_shifts.length + 1}', 'start': '11:00', 'end': '19:00', 'kind': 'afternoon', 'staff': List<int>.filled(7, 1)})),
+        icon: const Icon(Icons.add),
+        label: const Text('Ajouter un service'),
+      ),
+      const SectionTitle('Règles pour chacun'),
+      RowsCard(children: [
+        _Stepper(label: 'Repos entre deux services', unit: 'h minimum', value: _rest, min: 0, max: 24, onChanged: (v) => setState(() => _rest = v)),
+        _Stepper(label: 'Heures maximales', unit: 'h par semaine', value: _max, min: 1, max: 84, onChanged: (v) => setState(() => _max = v)),
+        _Stepper(label: 'Jours de repos', unit: 'par semaine', value: _restDays, min: 0, max: 6, onChanged: (v) => setState(() => _restDays = v)),
+      ]),
+      const SizedBox(height: 8),
+      const Text(
+        'Sont aussi pris en compte : les heures du contrat, les préférences (matin, soir), les jours de repos souhaités, '
+        'les enfants à charge (moins de soirs et de dimanches) et l\'éloignement (pas d\'ouverture avant 7 h ni de fermeture après 22 h). '
+        'Soirées et week-ends sont répartis équitablement.',
+        style: TextStyle(color: AppColors.muted, fontSize: 13),
+      ),
+      const SizedBox(height: 16),
+      ActionButton(label: 'Enregistrer les règles', onPressed: _save),
+    ]);
+  }
+}
+
+class _StaffCounter extends StatelessWidget {
+  const _StaffCounter({required this.day, required this.value, required this.onChanged});
+
+  final String day;
+  final int value;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        Text(day, style: const TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w600)),
+        InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: value >= 20 ? null : () => onChanged(value + 1),
+          child: Container(
+            margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+            height: 36,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: value == 0 ? AppColors.line.withValues(alpha: .4) : AppColors.accentSoft,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text('$value', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: value == 0 ? AppColors.muted : AppColors.accent)),
+          ),
+        ),
+        SizedBox(
+          height: 28,
+          child: IconButton(
+            tooltip: 'Une personne de moins',
+            padding: EdgeInsets.zero,
+            iconSize: 18,
+            onPressed: value == 0 ? null : () => onChanged(value - 1),
+            icon: const Icon(Icons.remove),
+          ),
+        ),
+      ]);
+}
+
+class _Stepper extends StatelessWidget {
+  const _Stepper({required this.label, required this.unit, required this.value, required this.min, required this.max, required this.onChanged});
+
+  final String label, unit;
+  final int value, min, max;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        child: Row(children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label), Text(unit, style: const TextStyle(color: AppColors.muted, fontSize: 12))])),
+          IconButton(tooltip: 'Moins', onPressed: value <= min ? null : () => onChanged(value - 1), icon: const Icon(Icons.remove_circle_outline)),
+          SizedBox(width: 30, child: Text('$value', textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+          IconButton(tooltip: 'Plus', onPressed: value >= max ? null : () => onChanged(value + 1), icon: const Icon(Icons.add_circle_outline)),
+        ]),
+      );
+}
+
+/// Génération du planning d'un mois : aperçu, alertes, puis enregistrement.
+class GenerateMonthScreen extends StatefulWidget {
+  const GenerateMonthScreen({super.key, required this.month});
+
+  final String month;
+
+  @override
+  State<GenerateMonthScreen> createState() => _GenerateMonthScreenState();
+}
+
+class _GenerateMonthScreenState extends State<GenerateMonthScreen> {
+  late String _month = widget.month;
+  Json? _preview;
+
+  void _setMonth(int delta) => setState(() {
+        _month = shiftMonth(_month, delta);
+        _preview = null;
+      });
+
+  Future<void> _run() async {
+    final api = SessionScope.api(context);
+    final result = await api.post('/api/planning/generate', {'month': _month, 'dryRun': true}) as Json;
+    setState(() => _preview = result);
+  }
+
+  Future<void> _save() async {
+    final api = SessionScope.api(context);
+    Json result;
+    try {
+      result = await api.post('/api/planning/generate', {'month': _month}) as Json;
+    } on ApiException catch (e) {
+      if (e.status != 422 || !e.messages.first.contains('Confirmez') || !mounted) rethrow;
+      final replace = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Remplacer le planning ?'),
+          content: Text('${e.messages.first.replaceAll(' Confirmez pour les remplacer.', '')}\nIls seront remplacés par le planning généré.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annuler')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remplacer')),
+          ],
+        ),
+      );
+      if (replace != true) return;
+      result = await api.post('/api/planning/generate', {'month': _month, 'replace': true}) as Json;
+    }
+    if (!mounted) return;
+    showDone(context, '${result['created']} services ajoutés au planning de ${monthLabel(_month)}');
+    Navigator.pop(context, result['from'] as String? ?? '$_month-01');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final preview = _preview;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Générer le planning')),
+      body: Column(children: [
+        Material(
+          color: AppColors.card,
+          child: Row(children: [
+            IconButton(tooltip: 'Mois précédent', icon: const Icon(Icons.chevron_left), onPressed: () => _setMonth(-1)),
+            Expanded(child: Text(monthLabel(_month)[0].toUpperCase() + monthLabel(_month).substring(1), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16))),
+            IconButton(tooltip: 'Mois suivant', icon: const Icon(Icons.chevron_right), onPressed: () => _setMonth(1)),
+          ]),
+        ),
+        const Divider(),
+        Expanded(
+          child: ScreenList(children: [
+            if (preview == null) ...[
+              const Text(
+                'Le planning de tout le mois est préparé à partir des règles de gestion et de la situation de chaque salarié '
+                '(préférences, jours de repos, enfants, éloignement, heures du contrat). Vous voyez le résultat avant de l\'enregistrer.',
+                style: TextStyle(color: AppColors.muted),
+              ),
+              const SizedBox(height: 16),
+              ActionButton(label: 'Préparer le planning', icon: Icons.auto_awesome_outlined, onPressed: _run),
+              const SizedBox(height: 10),
+              ActionButton(
+                label: 'Voir les règles',
+                icon: Icons.tune,
+                secondary: true,
+                onPressed: () async => Navigator.push(context, MaterialPageRoute(builder: (_) => const PlanningRulesScreen())),
+              ),
+            ] else
+              ..._result(preview),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  List<Widget> _result(Json r) {
+    final employees = (r['employees'] as List).cast<Json>();
+    final warnings = (r['warnings'] as List).cast<String>();
+    final unfilled = r['unfilled'] as int;
+    final missing = warnings.where((w) => w.contains('il manque')).toList();
+    final exceptions = warnings.where((w) => !w.contains('il manque')).toList();
+    final from = r['from'] as String?;
+    return [
+      if (from != null && !from.endsWith('-01')) ...[
+        Notice('Mois en cours : planning préparé à partir du ${date(from, weekday: true)}, les jours passés ne changent pas.', tone: Tone.info, icon: Icons.info_outline),
+        const SizedBox(height: 10),
+      ],
+      Row(children: [
+        Expanded(child: StatCard(label: 'Services prévus', value: '${r['created']}', note: unfilled == 0 ? 'tout est couvert' : 'sur ${(r['created'] as int) + unfilled} places', noteColor: unfilled == 0 ? AppColors.ok : null, compact: true)),
+        const SizedBox(width: 10),
+        Expanded(
+          child: StatCard(
+            label: 'Places non pourvues',
+            value: '$unfilled',
+            note: unfilled == 0 ? 'aucune' : 'à compléter',
+            noteColor: unfilled == 0 ? AppColors.ok : AppColors.danger,
+            compact: true,
+          ),
+        ),
+      ]),
+      const SectionTitle('Répartition'),
+      RowsCard(children: [
+        for (final e in employees)
+          InfoRow(
+            label: e['name'] as String,
+            sub: '${e['shifts']} services · ${e['evenings']} soir${(e['evenings'] as int) > 1 ? 's' : ''} · ${e['weekends']} en week-end',
+            value: hours(e['minutes'] as int),
+            valueSub: (e['exceptions'] as int) == 0 ? 'préférences respectées' : '${e['exceptions']} exception(s)',
+            valueColor: null,
+          ),
+      ]),
+      if (missing.isNotEmpty) ...[
+        const SectionTitle('Il manque du monde'),
+        Notice(
+          'Pas assez de personnes disponibles en respectant les règles. Ajoutez quelqu\'un à l\'équipe, '
+          'réduisez l\'effectif demandé ou complétez à la main après l\'enregistrement.',
+          tone: Tone.danger,
+        ),
+        const SizedBox(height: 8),
+        RowsCard(children: [for (final w in missing) InfoRow(label: w)]),
+      ],
+      if (exceptions.isNotEmpty) ...[
+        const SectionTitle('Préférences non respectées'),
+        RowsCard(children: [
+          for (final name in {for (final w in exceptions) w.split(' : ').first})
+            InfoRow(
+              label: name,
+              sub: exceptions.where((w) => w.startsWith('$name : ')).map((w) => w.substring(name.length + 3)).join('\n'),
+            ),
+        ]),
+      ],
+      const SizedBox(height: 16),
+      ActionButton(label: 'Enregistrer dans le planning', icon: Icons.check, onPressed: _save),
+      const SizedBox(height: 10),
+      ActionButton(label: 'Recommencer', icon: Icons.refresh, secondary: true, onPressed: _run),
+    ];
+  }
+}

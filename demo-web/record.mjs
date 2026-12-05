@@ -54,5 +54,23 @@ for (const email of ['demo@mhasbi.test', 'gerante@mhasbi.test', 'caisse@mhasbi.t
   snap.meByEmail[email] = await (await fetch(base + '/api/me', { headers: { Authorization: 'Bearer ' + t } })).json();
 }
 
+// Planning généré : règles, puis pour ce mois et les deux suivants l'aperçu et les services enregistrés
+// (en dernier : l'enregistrement remplace les services du mois dans la base de démonstration)
+await get('/api/planning/rules');
+snap.generated = {};
+const post = async (path, body) => (await fetch(base + path, { method: 'POST', headers: { ...h, 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+for (const k of [0, 1, 2]) {
+  const first = new Date(now.getFullYear(), now.getMonth() + k, 1);
+  const month = ymd(first).slice(0, 7);
+  const preview = await post('/api/planning/generate', { month, dryRun: true });
+  const saved = await post('/api/planning/generate', { month, replace: true });
+  const list = [];
+  for (let d = new Date(first); d.getMonth() === first.getMonth() || d < first; d.setDate(d.getDate() + 7)) {
+    const w = await (await fetch(base + '/api/planning?week=' + ymd(d), { headers: h })).json();
+    list.push(...w.shifts.filter((s) => s.date.startsWith(month) && s.date >= saved.from && !list.some((x) => x.id === s.id)));
+  }
+  snap.generated[month] = { preview, created: saved.created, shifts: list };
+}
+
 writeFileSync(process.argv[2], 'window.MHASBI_SNAPSHOT = ' + JSON.stringify(snap) + ';\n');
 console.log(Object.keys(snap.get).length, 'réponses,', Object.keys(snap.bin).length, 'binaires,', snap.shifts.length, 'services');
