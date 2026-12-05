@@ -292,7 +292,7 @@ Fonctionnalités identifiées en se mettant à la place d'un gérant. Elles s'aj
 - Rappel de paiement envoyé par WhatsApp ou SMS, avec le relevé.
 - Le crédit accordé et les remboursements entrent dans la trésorerie.
 
-### Chèques et traites
+### Chèques et traites — plus tard
 
 - Chèques émis aux fournisseurs : numéro, banque, montant, date d'encaissement prévue, facture réglée.
 - Chèques et traites reçus des clients, avec leur date de remise à la banque.
@@ -399,13 +399,13 @@ La même application Flutter s'ouvre dans le navigateur. Au-delà de 900 points 
 | 2 | Comptes multiples et résumé du soir | Réalisé |
 | 3 | Personnel et paie : salaires et avances | Réalisé |
 | 4 | Planning généré par règles de gestion | Réalisé |
-| 5 | Chèques et traites, caisse au quotidien | Complètent la trésorerie existante |
-| 6 | Marges et alerte de hausse de prix | Rapides : recettes et factures existent déjà |
-| 7 | Achats et fournisseurs | Bon de commande, consignes, avoirs |
-| 8 | Péremption et invendus | Épiceries et boulangeries |
-| 9 | Obligations fiscales tunisiennes | À valider avec un comptable |
-| 10 | Arabe, mode hors ligne, saisie vocale | Avant l'ouverture large |
+| 5 | Marges et alerte de hausse de prix | Rapides : recettes et factures existent déjà |
+| 6 | Achats et fournisseurs | Bon de commande, consignes, avoirs |
+| 7 | Péremption et invendus | Épiceries et boulangeries |
+| 8 | Obligations fiscales tunisiennes | À valider avec un comptable |
+| 9 | Arabe, mode hors ligne, saisie vocale | Avant l'ouverture large |
 | Plus tard | Crédit clients | Moins prioritaire pour le moment |
+| Plus tard | Chèques et traites, caisse au quotidien | Moins prioritaire pour le moment |
 
 ## Modèle commercial
 
