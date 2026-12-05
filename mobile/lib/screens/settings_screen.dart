@@ -22,9 +22,9 @@ class SettingsScreen extends StatelessWidget {
       body: ScreenList(children: [
         const SectionTitle('Établissement'),
         RowsCard(children: [
-          InfoRow(label: me.cafe, sub: me.email),
+          InfoRow(label: me.cafe, sub: '${me.businessTypeLabel} · ${me.email}'),
         ]),
-        const SectionTitle('Carte et prix · QR code'),
+        SectionTitle(me.transformsProducts ? 'Carte et prix · QR code' : 'Articles et prix · QR code'),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),

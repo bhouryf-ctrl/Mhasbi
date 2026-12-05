@@ -38,6 +38,12 @@ abstract class ApiTestCase extends WebTestCase
         $this->token = $data['token'];
     }
 
+    /** Utilise un jeton reçu autrement que par /api/login (inscription). */
+    protected function useToken(?string $token): void
+    {
+        $this->token = $token;
+    }
+
     protected function logout(): void
     {
         $this->token = null;

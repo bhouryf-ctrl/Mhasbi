@@ -1,0 +1,7 @@
+framework:
+    rate_limiter:
+        # Inscriptions publiques : freine la création de comptes en masse depuis une même adresse
+        registration:
+            policy: sliding_window
+            limit: 5
+            interval: '1 hour'

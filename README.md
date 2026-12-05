@@ -76,3 +76,13 @@ flutter build web --base-href /app/ --no-web-resources-cdn && cp -r build/web ..
 
 Logo : `mobile/assets/logo.svg` (fusion A + B : la caisse-agent dont le ticket dessine le M qui monte). Les autres pistes sont dans `mobile/assets/logo-pistes/`,
 comparées dans `docs/logo-pistes.png`.
+
+## Activités et inscription
+
+Chaque établissement a une activité : café, restaurant, boulangerie-pâtisserie, épicerie, boutique ou autre.
+À l'inscription (`POST /api/register`, ouverte depuis l'application, limitée à 5 par heure et par adresse IP),
+l'application prépare le catalogue de départ du métier (`src/Service/Onboarding/StarterCatalog.php`) :
+recettes pour la restauration, revente à l'unité pour l'épicerie, catalogue vide pour les boutiques.
+En ligne de commande : `php bin/console app:cafe:create "Nom" email@exemple.tn --type=restaurant`.
+
+Nom de marque : police Audiowide (SIL Open Font License), comparée aux autres pistes dans `docs/police-pistes.png`.

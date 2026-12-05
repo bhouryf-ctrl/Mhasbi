@@ -11,6 +11,9 @@ class Me {
   Me.fromJson(Json j)
       : email = j['email'] as String,
         cafe = j['cafe'] as String,
+        businessType = j['businessType'] as String? ?? 'cafe',
+        businessTypeLabel = j['businessTypeLabel'] as String? ?? '',
+        transformsProducts = j['transformsProducts'] as bool? ?? true,
         menuUrl = j['menuUrl'] as String?,
         valuationMethod = j['valuationMethod'] as String,
         valuationMethodLabel = j['valuationMethodLabel'] as String,
@@ -18,6 +21,11 @@ class Me {
 
   final String email;
   final String cafe;
+  final String businessType;
+  final String businessTypeLabel;
+
+  /// Café, restaurant, boulangerie : les ventes sortent du stock par recettes.
+  final bool transformsProducts;
   final String? menuUrl;
   final String valuationMethod;
   final String valuationMethodLabel;

@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Enum\BusinessType;
 use App\Enum\ValuationMethod;
 use App\Repository\CafeRepository;
 use Doctrine\ORM\Mapping as ORM;
@@ -28,6 +29,9 @@ class Cafe
     #[ORM\Column(length: 10, enumType: ValuationMethod::class)]
     private ValuationMethod $valuationMethod = ValuationMethod::Fifo;
 
+    #[ORM\Column(length: 20, enumType: BusinessType::class)]
+    private BusinessType $businessType = BusinessType::Cafe;
+
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
 
@@ -41,9 +45,10 @@ class Cafe
     #[ORM\Column(type: 'date_immutable', nullable: true)]
     private ?\DateTimeImmutable $treasuryStartsOn = null;
 
-    public function __construct(string $name)
+    public function __construct(string $name, BusinessType $businessType = BusinessType::Cafe)
     {
         $this->name = $name;
+        $this->businessType = $businessType;
         $this->menuToken = bin2hex(random_bytes(16));
         $this->createdAt = new \DateTimeImmutable();
     }
@@ -78,6 +83,18 @@ class Cafe
     public function setValuationMethod(ValuationMethod $valuationMethod): static
     {
         $this->valuationMethod = $valuationMethod;
+
+        return $this;
+    }
+
+    public function getBusinessType(): BusinessType
+    {
+        return $this->businessType;
+    }
+
+    public function setBusinessType(BusinessType $businessType): static
+    {
+        $this->businessType = $businessType;
 
         return $this;
     }

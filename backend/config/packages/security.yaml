@@ -38,6 +38,7 @@ security:
 
     access_control:
         - { path: ^/api/login$, roles: PUBLIC_ACCESS }
+        - { path: ^/api/(register|business-types)$, roles: PUBLIC_ACCESS }
         - { path: ^/api/admin, roles: ROLE_ADMIN }
         - { path: ^/api, roles: ROLE_MANAGER }
         - { path: ^/menu, roles: PUBLIC_ACCESS }

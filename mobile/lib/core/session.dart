@@ -44,6 +44,20 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Inscription : crée l'établissement et ouvre directement la session.
+  Future<void> register({required String name, required String businessType, required String email, required String password}) async {
+    final result = await api.post('/api/register', {
+      'name': name.trim(),
+      'businessType': businessType,
+      'email': email.trim(),
+      'password': password,
+    });
+    api.token = result['token'] as String;
+    await _storage.write(key: _tokenKey, value: api.token);
+    me = Me.fromJson(await api.get('/api/me'));
+    notifyListeners();
+  }
+
   Future<void> refreshMe() async {
     me = Me.fromJson(await api.get('/api/me'));
     notifyListeners();

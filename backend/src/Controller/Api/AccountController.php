@@ -27,6 +27,9 @@ final class AccountController extends ApiController
         return $this->json([
             'email' => $this->getUser()->getUserIdentifier(),
             'cafe' => $cafe->getName(),
+            'businessType' => $cafe->getBusinessType()->value,
+            'businessTypeLabel' => $cafe->getBusinessType()->label(),
+            'transformsProducts' => $cafe->getBusinessType()->transformsProducts(),
             'menuUrl' => $this->menuUrl($baseUrl),
             ...$this->settings(),
         ]);

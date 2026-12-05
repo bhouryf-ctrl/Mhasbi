@@ -20,6 +20,16 @@ MockClient fakeServer({bool acceptLogin = true}) => MockClient((request) async {
           return acceptLogin && body['password'] == 'secret'
               ? json({'token': 'jeton', 'cafe': 'Café Test'})
               : json({'errors': ['Identifiants incorrects.']}, 401);
+        case '/api/business-types':
+          return json([
+            {'value': 'cafe', 'label': 'Café, salon de thé', 'transformsProducts': true},
+            {'value': 'grocery', 'label': 'Épicerie, supérette', 'transformsProducts': false},
+          ]);
+        case '/api/register':
+          final body = jsonDecode(request.body) as Map;
+          return body['businessType'] == 'grocery' && (body['password'] as String).length >= 12
+              ? json({'token': 'jeton', 'cafe': body['name']}, 201)
+              : json({'errors': ['Inscription refusée.']}, 422);
         case '/api/me':
           return authorized
               ? json({'email': 'gerant@cafe.tn', 'cafe': 'Café Test', 'menuUrl': null, 'valuationMethod': 'fifo', 'valuationMethodLabel': 'PEPS', 'valuationWarning': null})
@@ -94,6 +104,32 @@ void main() {
     await startApp(tester, fakeServer());
     expect(find.text('Café Test'), findsOneWidget);
     expect(find.text('Se connecter'), findsNothing);
+  });
+
+  testWidgets('inscription : choix de l\'activité puis accès direct à l\'application', (tester) async {
+    tester.view.physicalSize = const Size(1260, 4800);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await startApp(tester, fakeServer());
+    await tester.tap(find.text('Nouveau sur Mhasbi ? Créer un compte'));
+    await tester.pumpAndSettle();
+
+    // Sans activité choisie, l'inscription est refusée avec un message clair
+    await tester.tap(find.text('Créer mon compte'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choisissez votre activité.'), findsOneWidget);
+
+    await tester.tap(find.text('Épicerie, supérette'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('revendus à l\'unité'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextFormField, 'Nom de l\'établissement'), 'Épicerie du Centre');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Adresse e-mail'), 'gerant@cafe.tn');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Mot de passe'), 'un-mot-de-passe-solide');
+    await tester.tap(find.text('Créer mon compte'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Café Test'), findsOneWidget); // tableau de bord du compte connecté
+    expect(find.text('Créer mon compte'), findsNothing);
   });
 
   testWidgets('jeton périmé : retour à la connexion', (tester) async {

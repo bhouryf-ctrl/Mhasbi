@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/session.dart';
 import '../ui/widgets.dart';
+import 'signup_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -45,7 +46,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: Image.asset('assets/logo.png', width: 84, height: 84, semanticLabel: 'Logo Mhasbi'),
                       ),
                       const SizedBox(height: 12),
-                      const Text('Mhasbi', textAlign: TextAlign.center, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700)),
+                      const Text('Mhasbi', textAlign: TextAlign.center, style: TextStyle(fontFamily: 'Audiowide', fontSize: 34, color: Color(0xFF123C8C), letterSpacing: .5)),
                       const Text('Le stock, la caisse et les comptes de votre commerce', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
                       const SizedBox(height: 32),
                       TextFormField(
@@ -75,6 +76,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       const SizedBox(height: 24),
                       ActionButton(label: 'Se connecter', onPressed: _submit),
+                      const SizedBox(height: 12),
+                      TextButton(
+                        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SignupScreen())),
+                        child: const Text('Nouveau sur Mhasbi ? Créer un compte'),
+                      ),
                     ]),
                   ),
                 ),
