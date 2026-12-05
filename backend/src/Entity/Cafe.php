@@ -31,6 +31,16 @@ class Cafe
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
 
+    /** Soldes de départ saisis par le gérant, en millimes, à la date d'ouverture de la trésorerie. */
+    #[ORM\Column]
+    private int $openingCash = 0;
+
+    #[ORM\Column]
+    private int $openingBank = 0;
+
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $treasuryStartsOn = null;
+
     public function __construct(string $name)
     {
         $this->name = $name;
@@ -75,5 +85,30 @@ class Cafe
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
+    }
+
+    public function getOpeningCash(): int
+    {
+        return $this->openingCash;
+    }
+
+    public function getOpeningBank(): int
+    {
+        return $this->openingBank;
+    }
+
+    /** Date à partir de laquelle la trésorerie est suivie (la veille de la première journée comptée). */
+    public function getTreasuryStartsOn(): \DateTimeImmutable
+    {
+        return $this->treasuryStartsOn ?? \DateTimeImmutable::createFromInterface($this->createdAt)->setTime(0, 0);
+    }
+
+    public function setTreasuryOpening(int $cash, int $bank, \DateTimeImmutable $startsOn): static
+    {
+        $this->openingCash = $cash;
+        $this->openingBank = $bank;
+        $this->treasuryStartsOn = $startsOn;
+
+        return $this;
     }
 }

@@ -102,16 +102,19 @@ final class StockController extends ApiController
         ]);
     }
 
-    /** Alertes : produits sous le seuil et documents en attente de validation. */
+    /** Alertes : produits sous le seuil, documents en attente de validation, paiements à faire. */
     #[Route('/alerts', methods: ['GET'])]
-    public function alerts(ProductRepository $products, InvoiceRepository $invoices, CashClosureRepository $closures): JsonResponse
+    public function alerts(ProductRepository $products, InvoiceRepository $invoices, CashClosureRepository $closures, \App\Service\Treasury\TreasuryService $treasury): JsonResponse
     {
         $cafe = $this->cafe();
+        // Échéances dans les 3 jours ou en retard
+        $due = $treasury->schedule($cafe, new \DateTimeImmutable('today'), 3);
 
         return $this->json([
             'lowStock' => array_map($this->presenter->product(...), $products->belowThreshold($cafe)),
             'invoicesToVerify' => \count($invoices->forCafe($cafe, DocumentStatus::ToVerify, 500)),
             'closuresToVerify' => \count($closures->forCafe($cafe, DocumentStatus::ToVerify, 500)),
+            'paymentsDue' => $due,
         ]);
     }
 }

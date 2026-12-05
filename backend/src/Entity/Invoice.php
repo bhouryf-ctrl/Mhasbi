@@ -3,6 +3,7 @@
 namespace App\Entity;
 
 use App\Enum\DocumentStatus;
+use App\Enum\InvoiceKind;
 use App\Repository\InvoiceRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -15,6 +16,8 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(columns: ['cafe_id', 'status'])]
 class Invoice
 {
+    use Payable;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -27,6 +30,14 @@ class Invoice
     #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?Supplier $supplier = null;
+
+    #[ORM\Column(length: 10, enumType: InvoiceKind::class)]
+    private InvoiceKind $kind = InvoiceKind::Goods;
+
+    /** Catégorie de charge d'une facture de frais généraux (les marchandises n'en ont pas). */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?ExpenseCategory $category = null;
 
     /** Nom du fournisseur tel que lu, quand il n'a pas été reconnu. */
     #[ORM\Column(length: 160, nullable: true)]
@@ -100,6 +111,35 @@ class Invoice
     public function setSupplier(?Supplier $supplier): static
     {
         $this->supplier = $supplier;
+
+        return $this;
+    }
+
+    public function getKind(): InvoiceKind
+    {
+        return $this->kind;
+    }
+
+    public function setKind(InvoiceKind $kind): static
+    {
+        $this->kind = $kind;
+
+        return $this;
+    }
+
+    public function isOverhead(): bool
+    {
+        return InvoiceKind::Overhead === $this->kind;
+    }
+
+    public function getCategory(): ?ExpenseCategory
+    {
+        return $this->category;
+    }
+
+    public function setCategory(?ExpenseCategory $category): static
+    {
+        $this->category = $category;
 
         return $this;
     }

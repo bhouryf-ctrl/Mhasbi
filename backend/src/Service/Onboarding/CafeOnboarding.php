@@ -4,6 +4,7 @@ namespace App\Service\Onboarding;
 
 use App\Entity\Article;
 use App\Entity\Cafe;
+use App\Entity\ExpenseCategory;
 use App\Entity\Product;
 use App\Entity\User;
 use App\Enum\Unit;
@@ -38,6 +39,25 @@ final class CafeOnboarding
         'Canette de soda' => ['Boissons fraîches', ['Canette de soda' => 1]],
     ];
 
+    /**
+     * Catégories de charges : nom => [compte proposé, charge d'exploitation].
+     * Comptes du système comptable tunisien, à faire valider par le comptable du café.
+     */
+    private const EXPENSE_CATEGORIES = [
+        'Électricité, eau, gaz' => ['6061', true],
+        'Loyer' => ['6132', true],
+        'Salaires' => ['640', true],
+        'Charges sociales' => ['647', true],
+        'Internet et téléphone' => ['626', true],
+        'Entretien et réparations' => ['615', true],
+        'Fournitures et emballages' => ['6068', true],
+        'Frais bancaires' => ['627', true],
+        'Impôts et taxes' => ['66', true],
+        'Intérêts d\'emprunt' => ['651', true],
+        'Remboursement de crédit (capital)' => ['16', false],
+        'Autres charges' => ['658', true],
+    ];
+
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly UserPasswordHasherInterface $hasher,
@@ -52,6 +72,11 @@ final class CafeOnboarding
         $manager = new User($managerEmail, $cafe);
         $manager->setPassword($this->hasher->hashPassword($manager, $password));
         $this->em->persist($manager);
+
+        $this->em->persist((new ExpenseCategory($cafe, 'Achats de marchandises', '607'))->setSystemKey(ExpenseCategory::GOODS));
+        foreach (self::EXPENSE_CATEGORIES as $name => [$account, $operating]) {
+            $this->em->persist(new ExpenseCategory($cafe, $name, $account, $operating));
+        }
 
         $products = [];
         foreach (self::PRODUCTS as $name => [$unit, $containerSize]) {

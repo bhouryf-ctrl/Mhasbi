@@ -3,6 +3,9 @@
 namespace App\Controller\Api;
 
 use App\Api\Payload;
+use App\Api\PaymentInput;
+use App\Entity\ExpenseCategory;
+use App\Enum\InvoiceKind;
 use App\Entity\Invoice;
 use App\Entity\InvoiceLine;
 use App\Entity\Product;
@@ -73,6 +76,18 @@ final class InvoiceController extends ApiController
             $supplierId = $in->int('supplierId');
             $invoice->setSupplier(null === $supplierId ? null : $this->own(Supplier::class, $supplierId));
         }
+        if ($in->has('kind')) {
+            $invoice->setKind(InvoiceKind::tryFrom((string) $in->string('kind'))
+                ?? throw new BusinessRuleException(['Nature attendue : goods (marchandises) ou overhead (frais généraux).']));
+        }
+        if ($in->has('categoryId')) {
+            $categoryId = $in->int('categoryId');
+            $invoice->setCategory(null === $categoryId ? null : $this->own(ExpenseCategory::class, $categoryId));
+        }
+        if ($in->has('dueDate')) {
+            $invoice->setDueDate($in->date('dueDate'));
+        }
+        PaymentInput::apply($invoice, $in);
         if ($in->has('number')) {
             $invoice->setNumber($in->string('number', null, 60));
         }
@@ -116,6 +131,19 @@ final class InvoiceController extends ApiController
     {
         $invoice = $this->own(Invoice::class, $id);
         $validator->validate($invoice);
+        $this->em->flush();
+
+        return $this->json($this->presenter->invoice($invoice));
+    }
+
+    /**
+     * Règlement d'une facture validée : { paymentMethod, paidOn? } ou { paid: false }.
+     */
+    #[Route('/{id}/payment', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function payment(int $id, Request $request): JsonResponse
+    {
+        $invoice = $this->own(Invoice::class, $id);
+        PaymentInput::apply($invoice, Payload::fromRequest($request));
         $this->em->flush();
 
         return $this->json($this->presenter->invoice($invoice));

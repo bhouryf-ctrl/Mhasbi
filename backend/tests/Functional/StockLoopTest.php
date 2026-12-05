@@ -189,7 +189,7 @@ final class StockLoopTest extends ApiTestCase
         self::assertSame('Lait', $this->api('GET', '/api/alerts')['lowStock'][0]['name']);
 
         // Inventaire : 4 L comptés pour 4,5 L théoriques
-        $inventory = $this->api('POST', '/api/inventory', ['date' => '2026-12-04', 'counts' => [['productId' => $this->products['Lait'], 'counted' => 4000]]]);
+        $inventory = $this->api('POST', '/api/inventory', ['counts' => [['productId' => $this->products['Lait'], 'counted' => 4000]]]);
         self::assertSame(-500, $inventory['gaps'][0]['gap']);
         self::assertSame(-750, $inventory['totalGapValue']);
 

@@ -40,6 +40,9 @@ final class DocumentChecker
         if (null === $invoice->getIssuedOn()) {
             $issues[] = new Issue('issuedOn', 'Date de facture manquante.');
         }
+        if ($invoice->isOverhead() && null === $invoice->getCategory()) {
+            $issues[] = new Issue('category', 'Catégorie de charge à choisir.');
+        }
 
         $sum = 0;
         foreach ($invoice->getLines() as $i => $line) {
@@ -58,7 +61,7 @@ final class DocumentChecker
                     Money::format($line->getTotal()),
                 ));
             }
-            if (null === $line->getProduct() || null === $line->getConversion()) {
+            if (!$invoice->isOverhead() && (null === $line->getProduct() || null === $line->getConversion())) {
                 $issues[] = new Issue("lines.$i.product", sprintf('Ligne %d (« %s ») : produit à associer.', $i + 1, $line->getDesignation()));
             }
         }

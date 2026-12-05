@@ -1,0 +1,224 @@
+<?php
+
+namespace App\Tests\Functional;
+
+/**
+ * Comptabilité simplifiée et trésorerie, à partir des factures et clôtures validées.
+ */
+final class AccountingTest extends ApiTestCase
+{
+    private array $products;
+    private array $articles;
+    private array $categories;
+    private int $supplierId;
+    private string $today;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->loginAs($this->createCafe());
+        $this->today = (new \DateTimeImmutable('today'))->format('Y-m-d');
+        $this->products = array_column($this->api('GET', '/api/products'), 'id', 'name');
+        $this->articles = array_column($this->api('GET', '/api/articles'), 'id', 'name');
+        $this->categories = array_column($this->api('GET', '/api/expense-categories'), 'id', 'name');
+        $this->supplierId = $this->api('POST', '/api/suppliers', ['name' => 'Torréfaction du Sud'])['id'];
+        $this->api('PATCH', '/api/articles/'.$this->articles['Expresso'], ['salePrice' => 1_500, 'vatRate' => 19]);
+    }
+
+    public function testNewAccountHasExpenseCategoriesWithAccounts(): void
+    {
+        $categories = $this->api('GET', '/api/expense-categories');
+        self::assertSame('6132', self::byName($categories, 'Loyer')['accountCode']);
+        self::assertTrue(self::byName($categories, 'Achats de marchandises')['goods']);
+        self::assertFalse(self::byName($categories, 'Remboursement de crédit (capital)')['operatingExpense']);
+
+        // Le comptable ajuste un compte
+        $this->api('PATCH', '/api/expense-categories/'.$this->categories['Loyer'], ['accountCode' => '6130']);
+        self::assertSame('6130', self::byName($this->api('GET', '/api/expense-categories'), 'Loyer')['accountCode']);
+    }
+
+    public function testMonthlyStatementVatAndMaterialCost(): void
+    {
+        // Achat : 2 kg de café à 32 DT HT, TVA 19 %, timbre 1 DT
+        $this->goodsInvoice('F-1', 2, 32_000);
+        // Ventes : 40 expressos à 1,500 DT TTC = 60 DT TTC dont TVA 60 × 19/119 = 9,580 DT
+        $this->closure('1', 60_000, 50_000, 10_000, [['label' => 'Expresso', 'quantity' => 40, 'amount' => 60_000]]);
+        // Frais généraux scannés : électricité 50 DT HT + 9,500 DT de TVA
+        $invoice = $this->upload('/api/invoices');
+        $this->api('PUT', '/api/invoices/'.$invoice['id'], [
+            'kind' => 'overhead', 'categoryId' => $this->categories['Électricité, eau, gaz'],
+            'supplierId' => $this->api('POST', '/api/suppliers', ['name' => 'STEG'])['id'],
+            'number' => 'E-77', 'issuedOn' => $this->today, 'totalExclTax' => 50_000, 'totalTax' => 9_500, 'totalInclTax' => 59_500,
+        ]);
+        $validated = $this->api('POST', '/api/invoices/'.$invoice['id'].'/validate');
+        self::assertResponseIsSuccessful();
+        self::assertSame('overhead', $validated['kind']);
+        self::assertSame(0, $this->stock('Café en grain') - 2000 + 40 * 14, 'Une facture de frais généraux n\'entre pas en stock.');
+        // Charges saisies : loyer 800 DT, remboursement du capital d'un crédit 300 DT (hors résultat)
+        $this->api('POST', '/api/expenses', ['categoryId' => $this->categories['Loyer'], 'label' => 'Loyer', 'date' => $this->today, 'amountExclTax' => 800_000]);
+        $this->api('POST', '/api/expenses', ['categoryId' => $this->categories['Remboursement de crédit (capital)'], 'label' => 'Échéance prêt', 'date' => $this->today, 'amountExclTax' => 300_000]);
+
+        $report = $this->api('GET', '/api/reports/month?month='.substr($this->today, 0, 7));
+
+        self::assertSame(['collected' => 9_580, 'deductible' => 12_160 + 9_500, 'due' => 9_580 - 21_660], $report['vat']);
+        $s = $report['incomeStatement'];
+        self::assertSame(60_000 - 9_580, $s['revenueExclTax']);
+        self::assertSame(40 * 14 * 32, $s['costOfGoodsSold']['total']);
+        self::assertSame(50_420 - 17_920, $s['grossMargin']);
+        self::assertSame(['Électricité, eau, gaz' => 50_000, 'Loyer' => 800_000, 'Timbres fiscaux' => 1_000], array_column($s['overhead'], 'amount', 'category'));
+        self::assertSame(32_500 - 851_000, $s['result']);
+
+        $espresso = self::byName($report['materialCost']['articles'], 'Expresso', 'article');
+        self::assertSame(14 * 32, $espresso['recipeCost']);
+        self::assertSame(1_261, $espresso['salePriceExclTax']);
+        self::assertSame(40, $espresso['quantitySold']);
+        self::assertSame(35.5, $report['materialCost']['rate']);
+        self::assertSame(['Torréfaction du Sud', 'STEG'], array_column($report['purchasesBySupplier'], 'supplier'));
+    }
+
+    public function testOverheadInvoiceNeedsCategoryAndTotal(): void
+    {
+        $invoice = $this->upload('/api/invoices');
+        $this->api('PUT', '/api/invoices/'.$invoice['id'], ['kind' => 'overhead', 'supplierId' => $this->supplierId, 'number' => 'X', 'issuedOn' => $this->today]);
+        $response = $this->api('POST', '/api/invoices/'.$invoice['id'].'/validate');
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame(['Choisissez la catégorie de charge (électricité, eau…).', 'Indiquez le total TTC de la facture.'], $response['errors']);
+    }
+
+    public function testRecurringExpensesAreGeneratedOncePerMonth(): void
+    {
+        $start = (new \DateTimeImmutable('first day of -2 months'))->format('Y-m-d');
+        $this->api('POST', '/api/recurring-expenses', [
+            'categoryId' => $this->categories['Loyer'], 'label' => 'Loyer du local', 'amountExclTax' => 800_000,
+            'dayOfMonth' => 1, 'startsOn' => $start, 'paymentMethod' => 'transfer', 'paidAutomatically' => true,
+        ]);
+        self::assertResponseStatusCodeSame(201);
+
+        $months = [];
+        for ($i = 2; $i >= 0; --$i) {
+            $month = (new \DateTimeImmutable("first day of -$i months"))->format('Y-m');
+            $expenses = $this->api('GET', '/api/expenses?month='.$month);
+            self::assertCount(1, $expenses, "Une seule charge en $month");
+            $months[] = $expenses[0]['date'];
+            self::assertSame('transfer', $expenses[0]['paymentMethod']);
+        }
+        self::assertSame((new \DateTimeImmutable('first day of this month'))->format('Y-m-d'), $months[2]);
+
+        // Un mois généré garde son montant si le modèle change
+        $id = $this->api('GET', '/api/recurring-expenses')[0]['id'];
+        $this->api('PATCH', '/api/recurring-expenses/'.$id, ['amountExclTax' => 900_000]);
+        self::assertSame(800_000, $this->api('GET', '/api/expenses')[0]['amountExclTax']);
+    }
+
+    public function testTreasuryBalancesScheduleAndCashControl(): void
+    {
+        $this->api('PUT', '/api/treasury/opening', ['cash' => 500_000, 'bank' => 2_000_000, 'startsOn' => (new \DateTimeImmutable('yesterday'))->format('Y-m-d')]);
+
+        // Clôture : 60 DT dont 50 en espèces et 10 par carte ; 49 DT comptés dans le tiroir
+        $closure = $this->closure('1', 60_000, 50_000, 10_000, [['label' => 'Expresso', 'quantity' => 40, 'amount' => 60_000]]);
+        $closure = $this->api('POST', '/api/closures/'.$closure['id'].'/cash-count', ['countedCash' => 49_000]);
+        self::assertSame(-1_000, $closure['cashGap']);
+
+        // Facture payée en espèces à la livraison (TTC 77,160 DT), une autre à payer demain
+        $paid = $this->goodsInvoice('F-1', 2, 32_000);
+        $this->api('POST', '/api/invoices/'.$paid['id'].'/payment', ['paymentMethod' => 'cash']);
+        $unpaid = $this->goodsInvoice('F-2', 1, 32_000, (new \DateTimeImmutable('tomorrow'))->format('Y-m-d'));
+
+        // Dépôt de 30 DT d'espèces à la banque
+        $this->api('POST', '/api/treasury/transfers', ['from' => 'cash', 'to' => 'bank', 'amount' => 30_000, 'label' => 'Dépôt espèces']);
+        self::assertResponseStatusCodeSame(201);
+
+        $t = $this->api('GET', '/api/treasury');
+        self::assertSame(500_000 + 49_000 - 77_160 - 30_000, $t['balances']['cash']);
+        self::assertSame(2_000_000 + 10_000 + 30_000, $t['balances']['bank']);
+        self::assertSame([$unpaid['id']], array_column($t['schedule'], 'id'));
+        self::assertFalse($t['schedule'][0]['overdue']);
+        self::assertSame(-1_000, $t['cashGaps'][0]['gap']);
+
+        self::assertCount(1, $this->api('GET', '/api/alerts')['paymentsDue']);
+    }
+
+    public function testTransferMustTouchAnAccount(): void
+    {
+        $response = $this->api('POST', '/api/treasury/transfers', ['amount' => 1_000, 'label' => 'x']);
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('caisse ou la banque', $response['errors'][0]);
+    }
+
+    public function testExportForTheAccountant(): void
+    {
+        $this->api('PATCH', '/api/suppliers/'.$this->supplierId, ['name' => '=HYPERLINK("http://x")']);
+        $this->goodsInvoice('F-1', 2, 32_000);
+        $this->closure('1', 60_000, 50_000, 10_000, [['label' => 'Expresso', 'quantity' => 40, 'amount' => 60_000]]);
+
+        $this->rawGet('/api/exports/accounting?month='.substr($this->today, 0, 7));
+        self::assertResponseIsSuccessful();
+        self::assertResponseHeaderSame('Content-Type', 'application/zip');
+
+        $path = tempnam(sys_get_temp_dir(), 'zip');
+        file_put_contents($path, $this->client->getInternalResponse()->getContent());
+        $zip = new \ZipArchive();
+        self::assertTrue($zip->open($path));
+        $names = [];
+        for ($i = 0; $i < $zip->numFiles; ++$i) {
+            $names[] = $zip->getNameIndex($i);
+        }
+        self::assertContains('journal-achats.csv', $names);
+        self::assertContains('journal-ventes.csv', $names);
+        self::assertContains('tva.csv', $names);
+        self::assertCount(1, preg_grep('#^factures/.*_f-1_p1\.png$#', $names));
+
+        $purchases = $zip->getFromName('journal-achats.csv');
+        self::assertStringStartsWith("\u{FEFF}Date;Fournisseur", $purchases);
+        self::assertStringContainsString(";64,000;12,160;1,000;77,160;", $purchases);
+        self::assertStringContainsString("'=HYPERLINK", $purchases, 'Une formule lue sur un document doit être neutralisée.');
+        self::assertStringContainsString(';60,000;9,580;50,420;50,000;10,000', $zip->getFromName('journal-ventes.csv'));
+    }
+
+    public function testAccountingDataIsIsolatedBetweenCafes(): void
+    {
+        $expense = $this->api('POST', '/api/expenses', ['categoryId' => $this->categories['Loyer'], 'label' => 'Loyer', 'amountExclTax' => 800_000]);
+        $categoryId = $this->categories['Loyer'];
+
+        $this->loginAs($this->createCafe('Autre café'));
+        foreach ([['PATCH', '/api/expenses/'.$expense['id'], ['label' => 'x']], ['DELETE', '/api/expenses/'.$expense['id'], null],
+            ['PATCH', '/api/expense-categories/'.$categoryId, ['accountCode' => '1']],
+            ['POST', '/api/expenses', ['categoryId' => $categoryId, 'label' => 'x', 'amountExclTax' => 1]]] as [$method, $uri, $body]) {
+            $this->api($method, $uri, $body);
+            self::assertResponseStatusCodeSame(404, "$method $uri");
+        }
+        self::assertSame([], $this->api('GET', '/api/expenses'));
+        self::assertSame(0, $this->api('GET', '/api/treasury')['balances']['total']);
+    }
+
+    private function goodsInvoice(string $number, int $kilos, int $price, ?string $dueDate = null): array
+    {
+        $invoice = $this->upload('/api/invoices');
+        $ht = $kilos * $price;
+        $this->api('PUT', '/api/invoices/'.$invoice['id'], [
+            'supplierId' => $this->supplierId, 'number' => $number, 'issuedOn' => $this->today, 'dueDate' => $dueDate,
+            'totalExclTax' => $ht, 'totalTax' => (int) round($ht * 0.19), 'stampDuty' => 1_000, 'totalInclTax' => $ht + (int) round($ht * 0.19) + 1_000,
+            'lines' => [['designation' => 'Café grain 1 kg', 'quantity' => $kilos, 'unitPrice' => $price, 'total' => $ht, 'productId' => $this->products['Café en grain'], 'conversion' => 1000]],
+        ]);
+        $invoice = $this->api('POST', '/api/invoices/'.$invoice['id'].'/validate');
+        self::assertResponseIsSuccessful();
+
+        return $invoice;
+    }
+
+    private function closure(string $register, int $total, ?int $cash, ?int $card, array $lines): array
+    {
+        $closure = $this->upload('/api/closures', 1, ['register' => $register, 'businessDate' => $this->today]);
+        $this->api('PUT', '/api/closures/'.$closure['id'], ['totalCollected' => $total, 'cashAmount' => $cash, 'cardAmount' => $card, 'lines' => $lines]);
+        $closure = $this->api('POST', '/api/closures/'.$closure['id'].'/validate');
+        self::assertResponseIsSuccessful();
+
+        return $closure;
+    }
+
+    private function stock(string $name): int
+    {
+        return self::byName($this->api('GET', '/api/stock')['products'], $name)['quantity'];
+    }
+}

@@ -4,6 +4,9 @@ namespace App\Api;
 
 use App\Entity\Article;
 use App\Entity\CashClosure;
+use App\Entity\Expense;
+use App\Entity\ExpenseCategory;
+use App\Entity\RecurringExpense;
 use App\Entity\Invoice;
 use App\Entity\Product;
 use App\Entity\StockMovement;
@@ -95,6 +98,11 @@ final class Presenter
         return [
             'id' => $i->getId(),
             'status' => $i->getStatus()->value,
+            'kind' => $i->getKind()->value,
+            'category' => $i->getCategory() ? $this->category($i->getCategory()) : null,
+            'dueDate' => $i->getDueDate()?->format('Y-m-d'),
+            'paidOn' => $i->getPaidOn()?->format('Y-m-d'),
+            'paymentMethod' => $i->getPaymentMethod()?->value,
             'supplier' => $i->getSupplier() ? $this->supplier($i->getSupplier()) : null,
             'readSupplierName' => $i->getReadSupplierName(),
             'number' => $i->getNumber(),
@@ -134,6 +142,9 @@ final class Presenter
             'totalCollected' => $c->getTotalCollected(),
             'cashAmount' => $c->getCashAmount(),
             'cardAmount' => $c->getCardAmount(),
+            'countedCash' => $c->getCountedCash(),
+            'expectedCash' => $c->getExpectedCash(),
+            'cashGap' => $c->getCashGap(),
             'pageCount' => \count($c->getPages()),
             'lines' => $lines,
             'issues' => $c->isValidated() ? [] : $this->checker->checkClosure($c),
@@ -154,6 +165,53 @@ final class Presenter
             'reason' => $m->getReason(),
             'invoiceId' => $m->getInvoice()?->getId(),
             'closureId' => $m->getClosure()?->getId(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function category(ExpenseCategory $c): array
+    {
+        return [
+            'id' => $c->getId(),
+            'name' => $c->getName(),
+            'accountCode' => $c->getAccountCode(),
+            'operatingExpense' => $c->isOperatingExpense(),
+            'goods' => ExpenseCategory::GOODS === $c->getSystemKey(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function expense(Expense $e): array
+    {
+        return [
+            'id' => $e->getId(),
+            'label' => $e->getLabel(),
+            'category' => $this->category($e->getCategory()),
+            'date' => $e->getIncurredOn()->format('Y-m-d'),
+            'amountExclTax' => $e->getAmountExclTax(),
+            'vat' => $e->getVat(),
+            'amountInclTax' => $e->getAmountInclTax(),
+            'dueDate' => $e->getDueDate()?->format('Y-m-d'),
+            'paidOn' => $e->getPaidOn()?->format('Y-m-d'),
+            'paymentMethod' => $e->getPaymentMethod()?->value,
+            'recurringId' => $e->getRecurring()?->getId(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function recurring(RecurringExpense $r): array
+    {
+        return [
+            'id' => $r->getId(),
+            'label' => $r->getLabel(),
+            'category' => $this->category($r->getCategory()),
+            'amountExclTax' => $r->getAmountExclTax(),
+            'vat' => $r->getVat(),
+            'dayOfMonth' => $r->getDayOfMonth(),
+            'paymentMethod' => $r->getPaymentMethod()?->value,
+            'paidAutomatically' => $r->isPaidAutomatically(),
+            'startsOn' => $r->getStartsOn()->format('Y-m-d'),
+            'active' => $r->isActive(),
         ];
     }
 }

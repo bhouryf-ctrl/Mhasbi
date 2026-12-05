@@ -1,0 +1,287 @@
+<?php
+
+namespace App\Controller\Api;
+
+use App\Api\Payload;
+use App\Api\PaymentInput;
+use App\Entity\Expense;
+use App\Entity\ExpenseCategory;
+use App\Entity\RecurringExpense;
+use App\Enum\PaymentMethod;
+use App\Exception\BusinessRuleException;
+use App\Repository\ExpenseCategoryRepository;
+use App\Repository\RecurringExpenseRepository;
+use App\Service\Accounting\AccountingReport;
+use App\Service\Accounting\Period;
+use App\Service\Accounting\RecurringExpenseGenerator;
+use App\Service\Export\AccountingExport;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\ResponseHeaderBag;
+use Symfony\Component\Routing\Attribute\Route;
+
+/**
+ * Comptabilité simplifiée : catégories, frais généraux, charges récurrentes, états du mois, export.
+ */
+#[Route('/api')]
+final class AccountingController extends ApiController
+{
+    #[Route('/expense-categories', methods: ['GET'])]
+    public function categories(ExpenseCategoryRepository $categories): JsonResponse
+    {
+        return $this->json(array_map($this->presenter->category(...), $categories->findBy(['cafe' => $this->cafe()], ['name' => 'ASC'])));
+    }
+
+    #[Route('/expense-categories', methods: ['POST'])]
+    public function createCategory(Request $request): JsonResponse
+    {
+        $in = Payload::fromRequest($request);
+        $category = new ExpenseCategory($this->cafe(), $in->requiredString('name', 80), $in->requiredString('accountCode', 20), $in->bool('operatingExpense', true));
+        $this->em->persist($category);
+        $this->flushUnique('Cette catégorie existe déjà.');
+
+        return $this->json($this->presenter->category($category), 201);
+    }
+
+    /** Le comptable peut ajuster le compte de chaque catégorie. */
+    #[Route('/expense-categories/{id}', methods: ['PATCH'])]
+    public function updateCategory(int $id, Request $request): JsonResponse
+    {
+        $category = $this->own(ExpenseCategory::class, $id);
+        $in = Payload::fromRequest($request);
+        if ($in->has('name') && null === $category->getSystemKey()) {
+            $category->setName($in->requiredString('name', 80));
+        }
+        if ($in->has('accountCode')) {
+            $category->setAccountCode($in->requiredString('accountCode', 20));
+        }
+        if ($in->has('operatingExpense') && null === $category->getSystemKey()) {
+            $category->setOperatingExpense((bool) $in->bool('operatingExpense'));
+        }
+        $this->flushUnique('Cette catégorie existe déjà.');
+
+        return $this->json($this->presenter->category($category));
+    }
+
+    /** Charges du mois (?month=AAAA-MM), après génération des charges récurrentes échues. */
+    #[Route('/expenses', methods: ['GET'])]
+    public function expenses(Request $request, AccountingReport $report, RecurringExpenseGenerator $generator): JsonResponse
+    {
+        $generator->generate($this->cafe(), new \DateTimeImmutable('today'));
+        $period = Period::month($request->query->get('month'));
+
+        return $this->json(array_map($this->presenter->expense(...), $report->expenses($this->cafe(), $period)));
+    }
+
+    /** Charge ponctuelle : { categoryId, label, date, amountExclTax, vat?, dueDate?, paymentMethod?, paidOn? } */
+    #[Route('/expenses', methods: ['POST'])]
+    public function createExpense(Request $request): JsonResponse
+    {
+        $in = Payload::fromRequest($request);
+        $expense = new Expense(
+            $this->category($in),
+            $in->requiredString('label', 160),
+            $in->date('date') ?? new \DateTimeImmutable('today'),
+            ...$this->amounts($in),
+        );
+        $expense->setDueDate($in->date('dueDate'));
+        PaymentInput::apply($expense, $in);
+        $this->em->persist($expense);
+        $this->em->flush();
+
+        return $this->json($this->presenter->expense($expense), 201);
+    }
+
+    #[Route('/expenses/{id}', methods: ['PATCH'])]
+    public function updateExpense(int $id, Request $request): JsonResponse
+    {
+        $expense = $this->own(Expense::class, $id);
+        $in = Payload::fromRequest($request);
+        if ($in->has('categoryId')) {
+            $expense->setCategory($this->category($in));
+        }
+        if ($in->has('label')) {
+            $expense->setLabel($in->requiredString('label', 160));
+        }
+        if ($in->has('date')) {
+            $expense->setIncurredOn($in->date('date') ?? throw new BusinessRuleException(['Indiquez la date.']));
+        }
+        if ($in->has('amountExclTax') || $in->has('vat')) {
+            $expense->setAmounts(
+                $in->has('amountExclTax') ? $this->positive($in, 'amountExclTax') : $expense->getAmountExclTax(),
+                $in->has('vat') ? max(0, (int) $in->int('vat')) : $expense->getVat(),
+            );
+        }
+        if ($in->has('dueDate')) {
+            $expense->setDueDate($in->date('dueDate'));
+        }
+        PaymentInput::apply($expense, $in);
+        $this->em->flush();
+
+        return $this->json($this->presenter->expense($expense));
+    }
+
+    #[Route('/expenses/{id}', methods: ['DELETE'])]
+    public function deleteExpense(int $id): JsonResponse
+    {
+        $expense = $this->own(Expense::class, $id);
+        if (null !== $expense->getRecurring()) {
+            throw new BusinessRuleException(['Charge récurrente : modifiez son montant ou arrêtez le modèle plutôt que de la supprimer.']);
+        }
+        $this->em->remove($expense);
+        $this->em->flush();
+
+        return $this->json(null, 204);
+    }
+
+    #[Route('/recurring-expenses', methods: ['GET'])]
+    public function recurring(RecurringExpenseRepository $repository): JsonResponse
+    {
+        return $this->json(array_map($this->presenter->recurring(...), $repository->findBy(['cafe' => $this->cafe()], ['label' => 'ASC'])));
+    }
+
+    /**
+     * Charge récurrente : { categoryId, label, amountExclTax, vat?, dayOfMonth, startsOn?, paymentMethod?, paidAutomatically? }
+     */
+    #[Route('/recurring-expenses', methods: ['POST'])]
+    public function createRecurring(Request $request, RecurringExpenseGenerator $generator): JsonResponse
+    {
+        $in = Payload::fromRequest($request);
+        [$exclTax, $vat] = $this->amounts($in);
+        $model = new RecurringExpense(
+            $this->category($in),
+            $in->requiredString('label', 160),
+            $exclTax,
+            (int) $in->int('dayOfMonth', 1),
+            $in->date('startsOn') ?? new \DateTimeImmutable('first day of this month'),
+        );
+        $model->setAmounts($exclTax, $vat);
+        $this->applyRecurringPayment($model, $in);
+        $this->em->persist($model);
+        $this->em->flush();
+        $generator->generate($this->cafe(), new \DateTimeImmutable('today'));
+
+        return $this->json($this->presenter->recurring($model), 201);
+    }
+
+    /** Modifie le modèle ; les mois déjà générés ne changent pas. */
+    #[Route('/recurring-expenses/{id}', methods: ['PATCH'])]
+    public function updateRecurring(int $id, Request $request): JsonResponse
+    {
+        $model = $this->own(RecurringExpense::class, $id);
+        $in = Payload::fromRequest($request);
+        if ($in->has('label')) {
+            $model->setLabel($in->requiredString('label', 160));
+        }
+        if ($in->has('categoryId')) {
+            $model->setCategory($this->category($in));
+        }
+        if ($in->has('amountExclTax') || $in->has('vat')) {
+            $model->setAmounts(
+                $in->has('amountExclTax') ? $this->positive($in, 'amountExclTax') : $model->getAmountExclTax(),
+                $in->has('vat') ? max(0, (int) $in->int('vat')) : $model->getVat(),
+            );
+        }
+        if ($in->has('dayOfMonth')) {
+            $model->setDayOfMonth((int) $in->int('dayOfMonth'));
+        }
+        if ($in->has('active')) {
+            $model->setActive((bool) $in->bool('active'));
+        }
+        $this->applyRecurringPayment($model, $in);
+        $this->em->flush();
+
+        return $this->json($this->presenter->recurring($model));
+    }
+
+    /**
+     * États du mois (?month=AAAA-MM) : compte de résultat simplifié, TVA, coût matière,
+     * achats par fournisseur, comparaison avec le mois précédent et le même mois de l'an dernier.
+     */
+    #[Route('/reports/month', methods: ['GET'])]
+    public function month(Request $request, AccountingReport $report, RecurringExpenseGenerator $generator): JsonResponse
+    {
+        $cafe = $this->cafe();
+        $generator->generate($cafe, new \DateTimeImmutable('today'));
+        $period = Period::month($request->query->get('month'));
+        $statement = $report->incomeStatement($cafe, $period);
+        $previous = $report->incomeStatement($cafe, $period->previous());
+        $lastYear = $report->incomeStatement($cafe, $period->sameMonthLastYear());
+
+        return $this->json([
+            'period' => $period->label(),
+            'incomeStatement' => $statement,
+            'vat' => $report->vat($cafe, $period),
+            'materialCost' => $report->materialCost($cafe, $period),
+            'purchasesBySupplier' => $report->purchasesBySupplier($cafe, $period),
+            'comparison' => [
+                'previousMonth' => ['revenueExclTax' => $previous['revenueExclTax'], 'result' => $previous['result']],
+                'sameMonthLastYear' => ['revenueExclTax' => $lastYear['revenueExclTax'], 'result' => $lastYear['result']],
+            ],
+            'notice' => 'Chiffres préparés par l\'application à partir des documents validés : ils ne remplacent pas la comptabilité officielle.',
+        ]);
+    }
+
+    /** Archive ZIP pour le comptable (?month=AAAA-MM). */
+    #[Route('/exports/accounting', methods: ['GET'])]
+    public function export(Request $request, AccountingExport $export, RecurringExpenseGenerator $generator): BinaryFileResponse
+    {
+        $cafe = $this->cafe();
+        $generator->generate($cafe, new \DateTimeImmutable('today'));
+        $period = Period::month($request->query->get('month'));
+        $response = new BinaryFileResponse($export->build($cafe, $period));
+        $response->headers->set('Content-Type', 'application/zip');
+        $response->setContentDisposition(ResponseHeaderBag::DISPOSITION_ATTACHMENT, sprintf('mhasbi-comptabilite-%s.zip', $period->label()));
+        $response->deleteFileAfterSend();
+
+        return $response;
+    }
+
+    private function category(Payload $in): ExpenseCategory
+    {
+        $category = $this->own(ExpenseCategory::class, $in->int('categoryId'));
+        if (ExpenseCategory::GOODS === $category->getSystemKey()) {
+            throw new BusinessRuleException(['Les achats de marchandises passent par le scan des factures.']);
+        }
+
+        return $category;
+    }
+
+    /** @return array{0: int, 1: int} montant HT et TVA */
+    private function amounts(Payload $in): array
+    {
+        return [$this->positive($in, 'amountExclTax'), max(0, (int) $in->int('vat', 0))];
+    }
+
+    private function positive(Payload $in, string $key): int
+    {
+        $value = (int) $in->int($key);
+        if ($value <= 0) {
+            throw new BusinessRuleException(['Le montant doit être positif.']);
+        }
+
+        return $value;
+    }
+
+    private function applyRecurringPayment(RecurringExpense $model, Payload $in): void
+    {
+        if (!$in->has('paymentMethod') && !$in->has('paidAutomatically')) {
+            return;
+        }
+        $method = $in->has('paymentMethod') ? $in->string('paymentMethod') : $model->getPaymentMethod()?->value;
+        $model->setPayment(
+            null === $method || '' === $method ? null : (PaymentMethod::tryFrom($method) ?? throw new BusinessRuleException(['Mode de paiement inconnu.'])),
+            (bool) $in->bool('paidAutomatically', $model->isPaidAutomatically()),
+        );
+    }
+
+    private function flushUnique(string $message): void
+    {
+        try {
+            $this->em->flush();
+        } catch (\Doctrine\DBAL\Exception\UniqueConstraintViolationException) {
+            throw new BusinessRuleException([$message]);
+        }
+    }
+}

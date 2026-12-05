@@ -30,6 +30,12 @@ final class InvoiceValidator
         $this->assertValidatable($invoice);
 
         $this->em->wrapInTransaction(function () use ($invoice): void {
+            if ($invoice->isOverhead()) {
+                // Frais généraux : aucun mouvement de stock, la facture va au journal des achats.
+                $invoice->setStatus(DocumentStatus::Validated);
+
+                return;
+            }
             $supplier = $invoice->getSupplier();
             foreach ($invoice->getLines() as $line) {
                 $product = $line->getProduct();
@@ -66,10 +72,17 @@ final class InvoiceValidator
         if (null === $invoice->getIssuedOn()) {
             $errors[] = 'Indiquez la date de la facture.';
         }
-        if ($invoice->getLines()->isEmpty()) {
+        if ($invoice->isOverhead()) {
+            if (null === $invoice->getCategory()) {
+                $errors[] = 'Choisissez la catégorie de charge (électricité, eau…).';
+            }
+            if (null === $invoice->getTotalInclTax() || $invoice->getTotalInclTax() <= 0) {
+                $errors[] = 'Indiquez le total TTC de la facture.';
+            }
+        } elseif ($invoice->getLines()->isEmpty()) {
             $errors[] = 'La facture n\'a aucune ligne.';
         }
-        foreach ($invoice->getLines() as $i => $line) {
+        foreach ($invoice->isOverhead() ? [] : $invoice->getLines() as $i => $line) {
             if (null === $line->getProduct() || null === $line->getConversion() || $line->getConversion() <= 0) {
                 $errors[] = sprintf('Ligne %d (« %s ») : associez un produit et sa conversion.', $i + 1, $line->getDesignation());
             } elseif ($line->getBaseQuantity() <= 0) {

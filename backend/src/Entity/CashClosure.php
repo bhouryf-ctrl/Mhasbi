@@ -44,6 +44,10 @@ class CashClosure
     #[ORM\Column(nullable: true)]
     private ?int $cardAmount = null;
 
+    /** Espèces comptées dans le tiroir par le gérant à la clôture (contrôle de caisse). */
+    #[ORM\Column(nullable: true)]
+    private ?int $countedCash = null;
+
     /** @var list<string> */
     #[ORM\Column(type: 'json')]
     private array $pages = [];
@@ -143,6 +147,35 @@ class CashClosure
         $this->cardAmount = $cardAmount;
 
         return $this;
+    }
+
+    public function getCountedCash(): ?int
+    {
+        return $this->countedCash;
+    }
+
+    public function setCountedCash(?int $countedCash): static
+    {
+        $this->countedCash = $countedCash;
+
+        return $this;
+    }
+
+    /**
+     * Espèces attendues dans le tiroir : la part espèces du bordereau, ou tout le total encaissé
+     * quand le bordereau ne détaille pas les modes de paiement.
+     */
+    public function getExpectedCash(): ?int
+    {
+        return $this->cashAmount ?? (null === $this->cardAmount ? $this->totalCollected : null);
+    }
+
+    /** Écart de caisse : positif si le tiroir contient plus que prévu. */
+    public function getCashGap(): ?int
+    {
+        $expected = $this->getExpectedCash();
+
+        return null === $this->countedCash || null === $expected ? null : $this->countedCash - $expected;
     }
 
     /** @return list<string> */

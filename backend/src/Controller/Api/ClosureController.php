@@ -83,6 +83,9 @@ final class ClosureController extends ApiController
                 $in->has('cardAmount') ? $in->int('cardAmount') : $closure->getCardAmount(),
             );
         }
+        if ($in->has('countedCash')) {
+            $closure->setCountedCash($in->int('countedCash'));
+        }
         if ($in->has('lines')) {
             $closure->clearLines();
             $this->em->flush();
@@ -106,6 +109,21 @@ final class ClosureController extends ApiController
     {
         $closure = $this->own(CashClosure::class, $id);
         $validator->validate($closure);
+        $this->em->flush();
+
+        return $this->json($this->presenter->closure($closure));
+    }
+
+    /** Contrôle de caisse, possible aussi après validation : { countedCash } en millimes. */
+    #[Route('/{id}/cash-count', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function cashCount(int $id, Request $request): JsonResponse
+    {
+        $closure = $this->own(CashClosure::class, $id);
+        $counted = Payload::fromRequest($request)->int('countedCash');
+        if (null !== $counted && $counted < 0) {
+            throw new BusinessRuleException(['Le montant compté ne peut pas être négatif.']);
+        }
+        $closure->setCountedCash($counted);
         $this->em->flush();
 
         return $this->json($this->presenter->closure($closure));

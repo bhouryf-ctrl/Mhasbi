@@ -18,6 +18,8 @@ abstract class ApiTestCase extends WebTestCase
     protected function setUp(): void
     {
         $this->client = static::createClient();
+        // Les compteurs de tentatives de connexion repartent de zéro à chaque test
+        static::getContainer()->get('cache.rate_limiter')->clear();
     }
 
     protected function createCafe(string $name = 'Café du Port', ?string $email = null): User
