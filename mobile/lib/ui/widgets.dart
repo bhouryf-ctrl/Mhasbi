@@ -1,0 +1,421 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+
+import '../core/api.dart';
+import '../core/format.dart';
+
+/// Palette reprise du prototype : bleu sobre, couleurs d'état lisibles au soleil.
+abstract final class AppColors {
+  static const bg = Color(0xFFF5F7FA);
+  static const card = Colors.white;
+  static const line = Color(0xFFE4E7EB);
+  static const text = Color(0xFF1F2933);
+  static const muted = Color(0xFF616E7C);
+  static const accent = Color(0xFF1F5FBF);
+  static const accentSoft = Color(0xFFE8F0FC);
+  static const warn = Color(0xFFB54708);
+  static const warnSoft = Color(0xFFFFF4E5);
+  static const danger = Color(0xFFB42318);
+  static const dangerSoft = Color(0xFFFDECEA);
+  static const ok = Color(0xFF067647);
+  static const okSoft = Color(0xFFE7F6EE);
+}
+
+ThemeData buildTheme() {
+  final scheme = ColorScheme.fromSeed(seedColor: AppColors.accent, primary: AppColors.accent, surface: AppColors.bg);
+  final border = OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: AppColors.line));
+  return ThemeData(
+    colorScheme: scheme,
+    scaffoldBackgroundColor: AppColors.bg,
+    appBarTheme: const AppBarTheme(
+      backgroundColor: AppColors.card,
+      foregroundColor: AppColors.text,
+      elevation: 0,
+      scrolledUnderElevation: 1,
+      centerTitle: false,
+      titleTextStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: AppColors.text),
+    ),
+    cardTheme: CardThemeData(
+      color: AppColors.card,
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: AppColors.line)),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: AppColors.card,
+      border: border,
+      enabledBorder: border,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(52),
+        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(48),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        side: const BorderSide(color: AppColors.line),
+      ),
+    ),
+    navigationBarTheme: const NavigationBarThemeData(backgroundColor: AppColors.card, indicatorColor: AppColors.accentSoft),
+    dividerTheme: const DividerThemeData(color: AppColors.line, space: 1),
+  );
+}
+
+void showError(BuildContext context, Object error) {
+  final message = error is ApiException ? error.toString() : 'Une erreur est survenue. Réessayez.';
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message), backgroundColor: AppColors.danger, behavior: SnackBarBehavior.floating));
+}
+
+void showDone(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message), behavior: SnackBarBehavior.floating));
+}
+
+/// Charge des données et gère attente, erreur et actualisation par glissement.
+class Loader<T> extends StatefulWidget {
+  const Loader({super.key, required this.load, required this.builder});
+
+  final Future<T> Function() load;
+  final Widget Function(BuildContext context, T data, Future<void> Function() reload) builder;
+
+  @override
+  State<Loader<T>> createState() => LoaderState<T>();
+}
+
+class LoaderState<T> extends State<Loader<T>> {
+  T? _data;
+  Object? _error;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    reload();
+  }
+
+  Future<void> reload() async {
+    setState(() => _loading = _data == null);
+    try {
+      final data = await widget.load();
+      if (mounted) setState(() => (_data = data, _error = null, _loading = false));
+    } catch (e) {
+      if (mounted) setState(() => (_error = e, _loading = false));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_data == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.cloud_off, size: 40, color: AppColors.muted),
+            const SizedBox(height: 12),
+            Text(_error is ApiException ? '$_error' : 'Impossible de charger les données.', textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            OutlinedButton(onPressed: reload, child: const Text('Réessayer')),
+          ]),
+        ),
+      );
+    }
+    return RefreshIndicator(onRefresh: reload, child: widget.builder(context, _data as T, reload));
+  }
+}
+
+/// Liste défilante standard des écrans (marges, place pour la barre du bas).
+class ScreenList extends StatelessWidget {
+  const ScreenList({super.key, required this.children, this.bottom = 24});
+
+  final List<Widget> children;
+  final double bottom;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, bottom),
+        children: children,
+      );
+}
+
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.text, {super.key, this.trailing});
+
+  final String text;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(2, 12, 2, 8),
+        child: Row(children: [
+          Expanded(
+            child: Text(text.toUpperCase(),
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.muted, letterSpacing: .4)),
+          ),
+          ?trailing,
+        ]),
+      );
+}
+
+/// Carte à lignes séparées par un filet.
+class RowsCard extends StatelessWidget {
+  const RowsCard({super.key, required this.children, this.empty});
+
+  final List<Widget> children;
+  final String? empty;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: children.isEmpty
+              ? Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(empty ?? 'Rien à afficher.', style: const TextStyle(color: AppColors.muted)))
+              : Column(children: [
+                  for (var i = 0; i < children.length; i++) ...[
+                    if (i > 0) const Divider(),
+                    children[i],
+                  ]
+                ]),
+        ),
+      );
+}
+
+/// Ligne libellé / valeur, éventuellement cliquable.
+class InfoRow extends StatelessWidget {
+  const InfoRow({super.key, required this.label, this.value, this.sub, this.valueSub, this.onTap, this.valueColor, this.leading, this.bold = false});
+
+  final String label;
+  final String? value;
+  final String? sub;
+  final String? valueSub;
+  final VoidCallback? onTap;
+  final Color? valueColor;
+  final Widget? leading;
+  final bool bold;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 11),
+      child: Row(children: [
+        if (leading != null) ...[leading!, const SizedBox(width: 12)],
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: TextStyle(fontWeight: bold ? FontWeight.w700 : FontWeight.w500)),
+            if (sub != null) Text(sub!, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+          ]),
+        ),
+        if (value != null)
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text(value!, style: TextStyle(fontWeight: bold ? FontWeight.w700 : FontWeight.w600, color: valueColor, fontFeatures: const [FontFeature.tabularFigures()])),
+            if (valueSub != null) Text(valueSub!, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+          ]),
+        if (onTap != null) const Padding(padding: EdgeInsets.only(left: 4), child: Icon(Icons.chevron_right, color: AppColors.muted)),
+      ]),
+    );
+    return onTap == null ? row : InkWell(onTap: onTap, child: row);
+  }
+}
+
+/// Grand chiffre de synthèse.
+class StatCard extends StatelessWidget {
+  const StatCard({super.key, required this.label, required this.value, this.note, this.noteColor, this.compact = false});
+
+  final String label;
+  final String value;
+  final String? note;
+  final Color? noteColor;
+
+  /// Chiffre plus petit, pour deux cartes côte à côte.
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: const TextStyle(color: AppColors.muted)),
+            const SizedBox(height: 4),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(value, maxLines: 1, style: TextStyle(fontSize: compact ? 21 : 28, fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()])),
+            ),
+            if (note != null) Text(note!, style: TextStyle(color: noteColor ?? AppColors.muted)),
+          ]),
+        ),
+      );
+}
+
+enum Tone { info, ok, warn, danger }
+
+Color _fg(Tone t) => switch (t) { Tone.info => AppColors.accent, Tone.ok => AppColors.ok, Tone.warn => AppColors.warn, Tone.danger => AppColors.danger };
+Color _bg(Tone t) => switch (t) { Tone.info => AppColors.accentSoft, Tone.ok => AppColors.okSoft, Tone.warn => AppColors.warnSoft, Tone.danger => AppColors.dangerSoft };
+
+class Badge2 extends StatelessWidget {
+  const Badge2(this.text, {super.key, this.tone = Tone.info});
+
+  final String text;
+  final Tone tone;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(color: _bg(tone), borderRadius: BorderRadius.circular(20)),
+        child: Text(text, style: TextStyle(color: _fg(tone), fontSize: 12, fontWeight: FontWeight.w600)),
+      );
+}
+
+/// Encadré d'alerte ou d'information.
+class Notice extends StatelessWidget {
+  const Notice(this.text, {super.key, this.tone = Tone.warn, this.icon, this.onTap});
+
+  final String text;
+  final Tone tone;
+  final IconData? icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Material(
+          color: _bg(tone),
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(children: [
+                Icon(icon ?? (tone == Tone.ok ? Icons.check_circle_outline : Icons.warning_amber_rounded), color: _fg(tone), size: 22),
+                const SizedBox(width: 10),
+                Expanded(child: Text(text, style: TextStyle(color: _fg(tone), fontWeight: FontWeight.w500))),
+                if (onTap != null) Icon(Icons.chevron_right, color: _fg(tone)),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Champ de montant en dinars (saisie « 12,500 »), renvoie des millimes.
+class MoneyField extends StatelessWidget {
+  const MoneyField({super.key, required this.controller, required this.label, this.required = true, this.onChanged, this.highlight = false});
+
+  final TextEditingController controller;
+  final String label;
+  final bool required;
+  final bool highlight;
+  final ValueChanged<String>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+        controller: controller,
+        onChanged: onChanged,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: false),
+        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.\s]'))],
+        decoration: InputDecoration(
+          labelText: label,
+          suffixText: 'DT',
+          fillColor: highlight ? AppColors.warnSoft : null,
+        ),
+        validator: (v) {
+          if ((v ?? '').trim().isEmpty) return required ? 'Obligatoire' : null;
+          return parseDt(v!) == null ? 'Montant illisible' : null;
+        },
+      );
+}
+
+/// Sélecteur de date au format AAAA-MM-JJ.
+Future<String?> pickDate(BuildContext context, String? current) async {
+  final now = DateTime.now();
+  final picked = await showDatePicker(
+    context: context,
+    initialDate: parseDate(current) ?? now,
+    firstDate: DateTime(now.year - 3),
+    lastDate: DateTime(now.year + 2),
+    locale: const Locale('fr'),
+  );
+  return picked == null ? null : isoDate(picked);
+}
+
+class DateField extends StatelessWidget {
+  const DateField({super.key, required this.label, required this.value, required this.onChanged, this.highlight = false, this.clearable = false});
+
+  final String label;
+  final String? value;
+  final ValueChanged<String?> onChanged;
+  final bool highlight;
+  final bool clearable;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: () async {
+          final picked = await pickDate(context, value);
+          if (picked != null) onChanged(picked);
+        },
+        child: InputDecorator(
+          decoration: InputDecoration(
+            labelText: label,
+            fillColor: highlight ? AppColors.warnSoft : null,
+            suffixIcon: clearable && value != null
+                ? IconButton(icon: const Icon(Icons.close), onPressed: () => onChanged(null))
+                : const Icon(Icons.calendar_today_outlined, size: 20),
+          ),
+          child: Text(value == null ? 'Choisir' : date(value, long: true)),
+        ),
+      );
+}
+
+/// Bouton principal qui affiche une attente pendant l'action et les erreurs de l'API.
+class ActionButton extends StatefulWidget {
+  const ActionButton({super.key, required this.label, required this.onPressed, this.icon, this.secondary = false});
+
+  final String label;
+  final Future<void> Function()? onPressed;
+  final IconData? icon;
+  final bool secondary;
+
+  @override
+  State<ActionButton> createState() => _ActionButtonState();
+}
+
+class _ActionButtonState extends State<ActionButton> {
+  bool _busy = false;
+
+  Future<void> _run() async {
+    setState(() => _busy = true);
+    try {
+      await widget.onPressed!();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final onPressed = widget.onPressed == null || _busy ? null : _run;
+    final child = _busy
+        ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
+        : Row(mainAxisSize: MainAxisSize.min, children: [
+            if (widget.icon != null) ...[Icon(widget.icon), const SizedBox(width: 8)],
+            Flexible(child: Text(widget.label)),
+          ]);
+    return widget.secondary
+        ? OutlinedButton(onPressed: onPressed, child: child)
+        : FilledButton(onPressed: onPressed, child: child);
+  }
+}

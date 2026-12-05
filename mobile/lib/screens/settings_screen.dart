@@ -1,0 +1,84 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../core/session.dart';
+import '../ui/widgets.dart';
+
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
+
+  static const _methods = {
+    'fifo': 'PEPS : premier entré, premier sorti',
+    'wavg': 'CMUP : coût moyen pondéré',
+    'lifo': 'DEPS : dernier entré, premier sorti',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final session = SessionScope.of(context);
+    final me = session.me!;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Réglages')),
+      body: ScreenList(children: [
+        const SectionTitle('Établissement'),
+        RowsCard(children: [
+          InfoRow(label: me.cafe, sub: me.email),
+        ]),
+        const SectionTitle('Carte et prix · QR code'),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(children: [
+              const Text('À afficher en salle, en vitrine ou au comptoir : vos clients voient vos articles et vos prix à jour.',
+                  style: TextStyle(color: AppColors.muted)),
+              const SizedBox(height: 12),
+              Image.network(
+                session.api.uri('/api/menu/qr').toString(),
+                headers: session.api.authHeaders,
+                width: 200,
+                height: 200,
+                errorBuilder: (_, _, _) => const SizedBox(height: 60, child: Center(child: Text('QR code indisponible'))),
+              ),
+              if (me.menuUrl != null) ...[
+                const SizedBox(height: 8),
+                SelectableText(me.menuUrl!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13)),
+                TextButton.icon(
+                  icon: const Icon(Icons.copy, size: 18),
+                  label: const Text('Copier le lien'),
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: me.menuUrl!));
+                    showDone(context, 'Lien du menu copié');
+                  },
+                ),
+              ],
+            ]),
+          ),
+        ),
+        const SectionTitle('Valorisation du stock'),
+        Card(
+          child: RadioGroup<String>(
+            groupValue: me.valuationMethod,
+            onChanged: (method) async {
+              if (method == null) return;
+              try {
+                await session.api.patch('/api/settings', {'valuationMethod': method});
+                await session.refreshMe();
+              } catch (e) {
+                if (context.mounted) showError(context, e);
+              }
+            },
+            child: Column(children: [
+              for (final entry in _methods.entries) RadioListTile<String>(value: entry.key, title: Text(entry.value)),
+            ]),
+          ),
+        ),
+        if (me.valuationWarning != null) Notice(me.valuationWarning!),
+        const SizedBox(height: 12),
+        ActionButton(label: 'Se déconnecter', icon: Icons.logout, secondary: true, onPressed: () async {
+          Navigator.of(context).popUntil((r) => r.isFirst);
+          await session.logout();
+        }),
+      ]),
+    );
+  }
+}

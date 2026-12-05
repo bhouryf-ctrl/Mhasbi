@@ -57,3 +57,22 @@ php bin/console doctrine:database:create --env=test
 php bin/console doctrine:migrations:migrate -n --env=test
 php vendor/bin/phpunit
 ```
+
+## Application mobile (Flutter)
+
+Dossier `mobile/` : application Android, iOS et web du gérant, branchée sur l'API.
+Elle couvre la connexion, l'accueil (ventes de la semaine et alertes), le stock (fiche produit, pertes, inventaire),
+le scanner de factures et de clôtures (multipage), la vérification puis validation des documents, et la partie
+gestion (compte de résultat, TVA, coût matière, charges, trésorerie, export comptable). Les réglages regroupent
+le QR code de la carte et la méthode de valorisation du stock.
+
+```bash
+cd mobile
+flutter test                                   # tests (mise en forme, connexion, session)
+flutter run --dart-define=API_URL=http://10.0.2.2:8000   # émulateur Android, API locale
+# Version web servie par le backend sur /app/ (même origine que l'API) :
+flutter build web --base-href /app/ --no-web-resources-cdn && cp -r build/web ../backend/public/app
+```
+
+Logo : `mobile/assets/logo.svg` (piste A, la caisse-agent). Les autres pistes sont dans `mobile/assets/logo-pistes/`,
+comparées dans `docs/logo-pistes.png`.

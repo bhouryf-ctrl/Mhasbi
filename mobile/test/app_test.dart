@@ -1,0 +1,104 @@
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mhasbi/core/api.dart';
+import 'package:mhasbi/core/session.dart';
+import 'package:mhasbi/main.dart';
+
+/// Serveur simulé : réponses minimales de l'API Mhasbi.
+MockClient fakeServer({bool acceptLogin = true}) => MockClient((request) async {
+      http.Response json(Object body, [int status = 200]) =>
+          http.Response.bytes(utf8.encode(jsonEncode(body)), status, headers: {'content-type': 'application/json'});
+      final authorized = request.headers['Authorization'] == 'Bearer jeton';
+      switch (request.url.path) {
+        case '/api/login':
+          final body = jsonDecode(request.body) as Map;
+          return acceptLogin && body['password'] == 'secret'
+              ? json({'token': 'jeton', 'cafe': 'Café Test'})
+              : json({'errors': ['Identifiants incorrects.']}, 401);
+        case '/api/me':
+          return authorized
+              ? json({'email': 'gerant@cafe.tn', 'cafe': 'Café Test', 'menuUrl': null, 'valuationMethod': 'fifo', 'valuationMethodLabel': 'PEPS', 'valuationWarning': null})
+              : json({'errors': ['Session expirée.']}, 401);
+        case '/api/dashboard':
+          return json({
+            'revenue': 1144300,
+            'previousRevenue': 1000000,
+            'revenueChange': 14.4,
+            'revenueByDay': [
+              {'date': '2026-12-04', 'revenue': 192800},
+              {'date': '2026-12-05', 'revenue': 150000},
+            ],
+            'salesByArticle': [
+              {'article': 'Expresso', 'quantity': 252, 'amount': 378000},
+            ],
+            'consumption': [],
+          });
+        case '/api/alerts':
+          return json({
+            'lowStock': [
+              {'id': 1, 'name': 'Lait', 'unit': 'ml', 'quantity': 4000, 'display': '4 l', 'value': 6000, 'minThreshold': 6000, 'belowThreshold': true, 'containerSize': null},
+            ],
+            'invoicesToVerify': 1,
+            'closuresToVerify': 0,
+            'paymentsDue': [],
+          });
+      }
+      return json({'errors': ['Introuvable.']}, 404);
+    });
+
+Future<Session> startApp(WidgetTester tester, MockClient client) async {
+  final session = Session(Api(baseUrl: 'http://api.test', client: client));
+  await session.restore();
+  await tester.pumpWidget(MhasbiApp(session: session));
+  await tester.pumpAndSettle();
+  return session;
+}
+
+void main() {
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  testWidgets('connexion puis tableau de bord avec alertes', (tester) async {
+    await startApp(tester, fakeServer());
+    expect(find.text('Se connecter'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextFormField, 'Adresse e-mail'), 'gerant@cafe.tn');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Mot de passe'), 'secret');
+    await tester.tap(find.text('Se connecter'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Café Test'), findsOneWidget);
+    expect(find.text('1 144,300 DT'), findsOneWidget);
+    expect(find.text('1 facture à vérifier'), findsOneWidget);
+    expect(find.text('Stock bas : Lait'), findsOneWidget);
+    expect(find.textContaining('+14,4 %'), findsOneWidget);
+  });
+
+  testWidgets('mauvais mot de passe : message de l\'API affiché', (tester) async {
+    await startApp(tester, fakeServer());
+    await tester.enterText(find.widgetWithText(TextFormField, 'Adresse e-mail'), 'gerant@cafe.tn');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Mot de passe'), 'faux');
+    await tester.tap(find.text('Se connecter'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Identifiants incorrects.'), findsOneWidget);
+    expect(find.text('Se connecter'), findsOneWidget);
+  });
+
+  testWidgets('session reprise au lancement avec le jeton enregistré', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({'mhasbi_token': 'jeton'});
+    await startApp(tester, fakeServer());
+    expect(find.text('Café Test'), findsOneWidget);
+    expect(find.text('Se connecter'), findsNothing);
+  });
+
+  testWidgets('jeton périmé : retour à la connexion', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({'mhasbi_token': 'ancien'});
+    await startApp(tester, fakeServer());
+    expect(find.text('Se connecter'), findsOneWidget);
+  });
+}

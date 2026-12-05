@@ -1,0 +1,301 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../core/api.dart';
+import '../core/format.dart';
+import '../core/models.dart';
+import '../core/session.dart';
+import '../ui/widgets.dart';
+
+class StockScreen extends StatelessWidget {
+  const StockScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final api = SessionScope.api(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Stock')),
+      body: Loader<Json>(
+        load: () async => await api.get('/api/stock') as Json,
+        builder: (context, data, reload) {
+          final products = (data['products'] as List).cast<Json>().map(Product.fromJson).toList();
+          return ScreenList(children: [
+            StatCard(label: 'Valeur du stock', value: dt(data['totalValue'] as int), note: _methodNote(data['valuationMethod'] as String)),
+            FilledButton.icon(
+              icon: const Icon(Icons.checklist),
+              label: const Text('Faire un inventaire'),
+              onPressed: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => InventoryScreen(products: products)));
+                reload();
+              },
+            ),
+            const SectionTitle('Produits'),
+            RowsCard(empty: 'Aucun produit.', children: [
+              for (final p in products)
+                InfoRow(
+                  label: p.name,
+                  sub: p.minThreshold > 0 ? 'Seuil : ${quantity(p.minThreshold, p.unit)}' : null,
+                  value: p.display,
+                  valueSub: dt(p.value),
+                  valueColor: p.quantity < 0 ? AppColors.danger : (p.belowThreshold ? AppColors.warn : null),
+                  leading: Icon(
+                    p.belowThreshold || p.quantity < 0 ? Icons.warning_amber_rounded : Icons.inventory_2_outlined,
+                    color: p.belowThreshold || p.quantity < 0 ? AppColors.warn : AppColors.muted,
+                  ),
+                  onTap: () async {
+                    await Navigator.push(context, MaterialPageRoute(builder: (_) => ProductScreen(productId: p.id)));
+                    reload();
+                  },
+                ),
+            ]),
+          ]);
+        },
+      ),
+    );
+  }
+
+  static String _methodNote(String method) =>
+      'Valorisé en ${switch (method) { 'fifo' => 'PEPS', 'wavg' => 'CMUP', 'lifo' => 'DEPS', _ => method }}';
+}
+
+/// Fiche produit : historique des mouvements et déclaration de perte.
+class ProductScreen extends StatefulWidget {
+  const ProductScreen({super.key, required this.productId});
+
+  final int productId;
+
+  @override
+  State<ProductScreen> createState() => _ProductScreenState();
+}
+
+class _ProductScreenState extends State<ProductScreen> {
+  final _loader = GlobalKey<LoaderState<Json>>();
+
+  @override
+  Widget build(BuildContext context) {
+    final api = SessionScope.api(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Produit')),
+      body: Loader<Json>(
+        key: _loader,
+        load: () async => await api.get('/api/stock/${widget.productId}/movements') as Json,
+        builder: (context, data, reload) {
+          final product = Product.fromJson(data['product'] as Json);
+          final movements = (data['movements'] as List).cast<Json>().map(Movement.fromJson).toList();
+          return ScreenList(children: [
+            Text(product.name, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(child: StatCard(compact: true, label: 'En stock', value: product.display)),
+              const SizedBox(width: 10),
+              Expanded(child: StatCard(compact: true, label: 'Valeur', value: dt(product.value))),
+            ]),
+            if (product.quantity < 0)
+              const Notice('Stock négatif : une facture d\'achat manque probablement. Scannez-la pour corriger.', tone: Tone.danger),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.delete_outline),
+              label: const Text('Déclarer une perte ou une casse'),
+              onPressed: () async {
+                final done = await showModalBottomSheet<bool>(
+                  context: context,
+                  isScrollControlled: true,
+                  builder: (_) => _LossSheet(product: product),
+                );
+                if (done == true) reload();
+              },
+            ),
+            const SectionTitle('Mouvements'),
+            RowsCard(empty: 'Aucun mouvement.', children: [
+              for (final m in movements)
+                InfoRow(
+                  label: Movement.typeLabels[m.type] ?? m.type,
+                  sub: [date(m.date, weekday: true), if (m.reason != null) m.reason!].join(' · '),
+                  value: '${m.quantity > 0 ? '+' : ''}${quantity(m.quantity, product.unit)}',
+                  valueSub: dt(m.value),
+                  valueColor: m.quantity >= 0 ? AppColors.ok : null,
+                ),
+            ]),
+          ]);
+        },
+      ),
+    );
+  }
+}
+
+class _LossSheet extends StatefulWidget {
+  const _LossSheet({required this.product});
+
+  final Product product;
+
+  @override
+  State<_LossSheet> createState() => _LossSheetState();
+}
+
+class _LossSheetState extends State<_LossSheet> {
+  final _form = GlobalKey<FormState>();
+  final _quantity = TextEditingController();
+  final _reason = TextEditingController(text: 'Casse');
+
+  @override
+  Widget build(BuildContext context) {
+    final unit = widget.product.unit;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
+      child: Form(
+        key: _form,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('Perte : ${widget.product.name}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 16),
+          TextFormField(
+            controller: _quantity,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: InputDecoration(labelText: 'Quantité perdue', suffixText: unitLabels[unit]),
+            validator: (v) => (int.tryParse(v ?? '') ?? 0) > 0 ? null : 'Quantité positive attendue',
+          ),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, children: [
+            for (final r in ['Casse', 'Périmé', 'Renversé', 'Offert'])
+              ChoiceChip(label: Text(r), selected: _reason.text == r, onSelected: (_) => setState(() => _reason.text = r)),
+          ]),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: _reason,
+            decoration: const InputDecoration(labelText: 'Motif'),
+            validator: (v) => (v ?? '').trim().isEmpty ? 'Motif obligatoire' : null,
+          ),
+          const SizedBox(height: 16),
+          ActionButton(
+            label: 'Enregistrer la perte',
+            onPressed: () async {
+              if (!_form.currentState!.validate()) return;
+              await SessionScope.api(context).post('/api/stock/${widget.product.id}/losses', {
+                'quantity': int.parse(_quantity.text),
+                'reason': _reason.text.trim(),
+              });
+              if (context.mounted) Navigator.pop(context, true);
+            },
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Inventaire : le gérant saisit ce qu'il compte, l'application calcule les écarts.
+class InventoryScreen extends StatefulWidget {
+  const InventoryScreen({super.key, required this.products});
+
+  final List<Product> products;
+
+  @override
+  State<InventoryScreen> createState() => _InventoryScreenState();
+}
+
+class _InventoryScreenState extends State<InventoryScreen> {
+  late final Map<int, TextEditingController> _counts = {for (final p in widget.products) p.id: TextEditingController()};
+  Json? _result;
+
+  /// Saisie en kg / l pour les grammes et millilitres, plus naturelle au comptage.
+  static double _factor(String unit) => unit == 'u' ? 1 : 1000;
+  static String _inputUnit(String unit) => switch (unit) { 'g' => 'kg', 'ml' => 'l', _ => 'unités' };
+
+  @override
+  void dispose() {
+    for (final c in _counts.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final counts = <Json>[];
+    for (final p in widget.products) {
+      final text = _counts[p.id]!.text.trim().replaceAll(',', '.');
+      if (text.isEmpty) continue;
+      final value = double.tryParse(text);
+      if (value == null || value < 0) throw ApiException(0, ['« ${p.name} » : quantité illisible.']);
+      counts.add({'productId': p.id, 'counted': (value * _factor(p.unit)).round()});
+    }
+    if (counts.isEmpty) {
+      showDone(context, 'Saisissez au moins une quantité comptée.');
+      return;
+    }
+    final result = await SessionScope.api(context).post('/api/inventory', {'counts': counts}) as Json;
+    setState(() => _result = result);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_result != null) return _ResultView(result: _result!);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Inventaire')),
+      body: ScreenList(bottom: 100, children: [
+        const Notice('Comptez ce qui est réellement en réserve. Laissez vide un produit non compté.', tone: Tone.info, icon: Icons.info_outline),
+        for (final p in widget.products)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Text('Théorique : ${p.display}', style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+                  ]),
+                ),
+                SizedBox(
+                  width: 130,
+                  child: TextField(
+                    controller: _counts[p.id],
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))],
+                    decoration: InputDecoration(labelText: 'Compté', suffixText: _inputUnit(p.unit)),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+      ]),
+      bottomSheet: Container(
+        color: AppColors.bg,
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: ActionButton(label: 'Valider l\'inventaire', icon: Icons.check, onPressed: _submit),
+      ),
+    );
+  }
+}
+
+class _ResultView extends StatelessWidget {
+  const _ResultView({required this.result});
+
+  final Json result;
+
+  @override
+  Widget build(BuildContext context) {
+    final gaps = (result['gaps'] as List).cast<Json>();
+    final total = result['totalGapValue'] as int;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Écarts d\'inventaire')),
+      body: ScreenList(children: [
+        StatCard(
+          label: 'Écart total valorisé',
+          value: dt(total, sign: true),
+          note: total < 0 ? 'Manque par rapport au stock théorique' : (total > 0 ? 'Surplus par rapport au stock théorique' : 'Aucun écart'),
+          noteColor: total < 0 ? AppColors.danger : AppColors.ok,
+        ),
+        RowsCard(children: [
+          for (final g in gaps)
+            InfoRow(
+              label: g['product'] as String,
+              sub: 'Compté ${quantity(g['counted'] as int, g['unit'] as String)} · théorique ${quantity(g['theoretical'] as int, g['unit'] as String)}',
+              value: '${(g['gap'] as int) > 0 ? '+' : ''}${quantity(g['gap'] as int, g['unit'] as String)}',
+              valueSub: dt(g['value'] as int, sign: true),
+              valueColor: (g['gap'] as int) < 0 ? AppColors.danger : ((g['gap'] as int) > 0 ? AppColors.ok : null),
+            ),
+        ]),
+        FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Terminer')),
+      ]),
+    );
+  }
+}

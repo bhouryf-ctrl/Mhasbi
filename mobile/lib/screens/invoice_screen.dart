@@ -1,0 +1,588 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../core/api.dart';
+import '../core/format.dart';
+import '../core/models.dart';
+import '../core/session.dart';
+import '../ui/document_widgets.dart';
+import '../ui/widgets.dart';
+
+/// Vérification d'une facture fournisseur lue par l'application, puis validation (entrée en stock).
+class InvoiceScreen extends StatefulWidget {
+  const InvoiceScreen({super.key, required this.invoiceId});
+
+  final int invoiceId;
+
+  @override
+  State<InvoiceScreen> createState() => _InvoiceScreenState();
+}
+
+class _InvoiceScreenState extends State<InvoiceScreen> {
+  Invoice? _invoice;
+  List<Product> _products = [];
+  List<Supplier> _suppliers = [];
+  List<Category> _categories = [];
+  Object? _error;
+  Timer? _poll;
+
+  // Brouillon modifiable
+  int? _supplierId;
+  String _kind = 'goods';
+  int? _categoryId;
+  String? _issuedOn;
+  String? _dueDate;
+  String? _payMethod;
+  String? _paidOn;
+  final _number = TextEditingController();
+  final _exclTax = TextEditingController();
+  final _tax = TextEditingController();
+  final _stamp = TextEditingController();
+  final _inclTax = TextEditingController();
+  List<InvoiceLine> _lines = [];
+  final _form = GlobalKey<FormState>();
+
+  Api get _api => SessionScope.api(context);
+  String get _path => '/api/invoices/${widget.invoiceId}';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    for (final c in [_number, _exclTax, _tax, _stamp, _inclTax]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final results = await Future.wait([
+        _api.get(_path),
+        _api.get('/api/products'),
+        _api.get('/api/suppliers'),
+        _api.get('/api/expense-categories'),
+      ]);
+      _products = (results[1] as List).cast<Json>().map(Product.fromJson).toList();
+      _suppliers = (results[2] as List).cast<Json>().map(Supplier.fromJson).toList();
+      _categories = (results[3] as List).cast<Json>().map(Category.fromJson).where((c) => !c.goods).toList();
+      _apply(Invoice.fromJson(results[0] as Json));
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  void _apply(Invoice invoice) {
+    if (!mounted) return;
+    setState(() {
+      _invoice = invoice;
+      _error = null;
+      _supplierId = invoice.supplier?.id;
+      _kind = invoice.kind;
+      _categoryId = invoice.category?.id;
+      _issuedOn = invoice.issuedOn;
+      _dueDate = invoice.dueDate;
+      _payMethod = invoice.paymentMethod;
+      _paidOn = invoice.paidOn;
+      _number.text = invoice.number ?? '';
+      _exclTax.text = dtInput(invoice.totalExclTax);
+      _tax.text = dtInput(invoice.totalTax);
+      _stamp.text = dtInput(invoice.stampDuty);
+      _inclTax.text = dtInput(invoice.totalInclTax);
+      _lines = invoice.lines;
+    });
+    // Lecture en cours par le service : on interroge le serveur jusqu'au résultat
+    _poll?.cancel();
+    if (invoice.reading) {
+      _poll = Timer(const Duration(seconds: 3), () async {
+        try {
+          _apply(Invoice.fromJson(await _api.get(_path) as Json));
+        } catch (_) {}
+      });
+    }
+  }
+
+  Json _draft() => {
+        'supplierId': _supplierId,
+        'kind': _kind,
+        'categoryId': _kind == 'overhead' ? _categoryId : null,
+        'number': _number.text.trim().isEmpty ? null : _number.text.trim(),
+        'issuedOn': _issuedOn,
+        'dueDate': _dueDate,
+        'totalExclTax': parseDt(_exclTax.text),
+        'totalTax': parseDt(_tax.text),
+        'stampDuty': parseDt(_stamp.text) ?? 0,
+        'totalInclTax': parseDt(_inclTax.text),
+        'lines': _lines.map((l) => l.toJson()).toList(),
+        if (_payMethod != null) ...{'paymentMethod': _payMethod, 'paidOn': _paidOn} else 'paid': false,
+      };
+
+  Future<void> _save() async {
+    if (!_form.currentState!.validate()) throw ApiException(0, ['Corrigez les champs signalés en rouge.']);
+    _apply(Invoice.fromJson(await _api.put(_path, _draft()) as Json));
+  }
+
+  Future<void> _validate() async {
+    await _save();
+    final validated = Invoice.fromJson(await _api.post('$_path/validate') as Json);
+    _apply(validated);
+    if (mounted) {
+      showDone(context, validated.kind == 'goods' ? 'Facture validée : le stock est à jour.' : 'Facture validée : charge enregistrée.');
+    }
+  }
+
+  Future<void> _newSupplier() async {
+    final name = TextEditingController(text: _invoice?.readSupplierName ?? '');
+    final taxId = TextEditingController();
+    final created = await showDialog<Supplier>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Nouveau fournisseur'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, decoration: const InputDecoration(labelText: 'Nom'), autofocus: true),
+          const SizedBox(height: 10),
+          TextField(controller: taxId, decoration: const InputDecoration(labelText: 'Matricule fiscal (facultatif)')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
+          FilledButton(
+            onPressed: () async {
+              try {
+                final json = await _api.post('/api/suppliers', {'name': name.text.trim(), 'taxId': taxId.text.trim().isEmpty ? null : taxId.text.trim()});
+                if (context.mounted) Navigator.pop(context, Supplier.fromJson(json as Json));
+              } catch (e) {
+                if (context.mounted) showError(context, e);
+              }
+            },
+            child: const Text('Créer'),
+          ),
+        ],
+      ),
+    );
+    if (created != null) setState(() => (_suppliers = [..._suppliers, created], _supplierId = created.id));
+  }
+
+  /// Crée un produit du stock depuis une ligne de facture (ex. : gobelets absents du catalogue).
+  Future<Product?> _newProduct(String suggestion) async {
+    final name = TextEditingController(text: suggestion);
+    var unit = 'u';
+    final created = await showDialog<Product>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('Nouveau produit'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            TextField(controller: name, autofocus: true, decoration: const InputDecoration(labelText: 'Nom du produit')),
+            const SizedBox(height: 12),
+            const Text('Suivi en', style: TextStyle(color: AppColors.muted)),
+            Wrap(spacing: 8, children: [
+              for (final entry in const {'u': 'unités', 'g': 'grammes', 'ml': 'millilitres'}.entries)
+                ChoiceChip(label: Text(entry.value), selected: unit == entry.key, onSelected: (_) => setState(() => unit = entry.key)),
+            ]),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+              onPressed: () async {
+                try {
+                  final json = await _api.post('/api/products', {'name': name.text.trim(), 'unit': unit});
+                  if (context.mounted) Navigator.pop(context, Product.fromJson(json as Json));
+                } catch (e) {
+                  if (context.mounted) showError(context, e);
+                }
+              },
+              child: const Text('Créer'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (created != null) setState(() => _products = [..._products, created]);
+    return created;
+  }
+
+  bool _flag(String field) => _invoice?.issues.any((i) => i.field == field || i.field.startsWith('$field.')) ?? false;
+
+  @override
+  Widget build(BuildContext context) {
+    final invoice = _invoice;
+    return Scaffold(
+      appBar: AppBar(title: Text(invoice?.validated ?? false ? 'Facture' : 'Vérifier la facture')),
+      body: switch ((invoice, _error)) {
+        (null, null) => const Center(child: CircularProgressIndicator()),
+        (null, final error?) => Center(child: Text(error is ApiException ? '$error' : 'Facture introuvable.')),
+        (final invoice?, _) when invoice.reading => const _Reading(),
+        (final invoice?, _) when invoice.validated => _validatedView(invoice),
+        (final invoice?, _) => _editView(invoice),
+      },
+    );
+  }
+
+  Widget _validatedView(Invoice invoice) => ScreenList(children: [
+        PagesStrip(basePath: _path, count: invoice.pageCount),
+        const SizedBox(height: 12),
+        RowsCard(children: [
+          InfoRow(label: invoice.supplierName, sub: invoice.number == null ? null : 'n° ${invoice.number}', leading: const Badge2('Validée', tone: Tone.ok)),
+          InfoRow(label: 'Date', value: date(invoice.issuedOn, long: true)),
+          InfoRow(label: 'Nature', value: invoice.kind == 'goods' ? 'Marchandises' : 'Frais généraux · ${invoice.category?.name ?? ''}'),
+          InfoRow(label: 'Total HT', value: dt(invoice.totalExclTax)),
+          InfoRow(label: 'TVA', value: dt(invoice.totalTax)),
+          if (invoice.stampDuty > 0) InfoRow(label: 'Timbre fiscal', value: dt(invoice.stampDuty)),
+          InfoRow(label: 'Total TTC', value: dt(invoice.totalInclTax), bold: true),
+        ]),
+        const SectionTitle('Paiement'),
+        RowsCard(children: [
+          invoice.paid
+              ? InfoRow(label: 'Payée le ${date(invoice.paidOn, long: true)}', sub: paymentMethods[invoice.paymentMethod], leading: const Icon(Icons.check_circle, color: AppColors.ok))
+              : InfoRow(
+                  label: 'À payer',
+                  sub: invoice.dueDate == null ? 'Sans échéance' : 'Échéance : ${date(invoice.dueDate, long: true)}',
+                  leading: const Icon(Icons.schedule, color: AppColors.warn),
+                ),
+        ]),
+        ActionButton(
+          label: invoice.paid ? 'Modifier le paiement' : 'Enregistrer le paiement',
+          secondary: invoice.paid,
+          icon: Icons.payments_outlined,
+          onPressed: () async {
+            await showPaymentSheet(context,
+                title: invoice.title,
+                amount: invoice.totalInclTax,
+                paid: invoice.paid,
+                send: (body) async => _apply(Invoice.fromJson(await _api.post('$_path/payment', body) as Json)));
+          },
+        ),
+        if (invoice.lines.isNotEmpty) ...[
+          const SectionTitle('Lignes'),
+          RowsCard(children: [
+            for (final l in invoice.lines)
+              InfoRow(
+                label: l.designation,
+                sub: '${decimal(l.quantity, digits: 3)} × ${dt(l.unitPrice)}${l.productId == null ? '' : ' → ${_productName(l.productId)}'}',
+                value: dt(l.total),
+              ),
+          ]),
+        ],
+      ]);
+
+  String _productName(int? id) => _products.where((p) => p.id == id).firstOrNull?.name ?? '';
+
+  Widget _editView(Invoice invoice) => Form(
+        key: _form,
+        child: ScreenList(bottom: 120, children: [
+          PagesStrip(basePath: _path, count: invoice.pageCount),
+          if (invoice.pageCount > 0) const SizedBox(height: 12),
+          IssuesBox(issues: invoice.issues),
+          const SectionTitle('Fournisseur'),
+          Row(children: [
+            Expanded(
+              child: DropdownButtonFormField<int>(
+                initialValue: _supplierId,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'Fournisseur',
+                  helperText: _supplierId == null && invoice.readSupplierName != null ? 'Lu sur la facture : ${invoice.readSupplierName}' : null,
+                  fillColor: _flag('supplier') ? AppColors.warnSoft : null,
+                ),
+                items: [for (final s in _suppliers) DropdownMenuItem(value: s.id, child: Text(s.name, overflow: TextOverflow.ellipsis))],
+                onChanged: (v) => setState(() => _supplierId = v),
+              ),
+            ),
+            IconButton(tooltip: 'Nouveau fournisseur', icon: const Icon(Icons.add_business_outlined), onPressed: _newSupplier),
+          ]),
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(
+              child: TextFormField(
+                controller: _number,
+                decoration: InputDecoration(labelText: 'N° de facture', fillColor: _flag('number') ? AppColors.warnSoft : null),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: DateField(label: 'Date', value: _issuedOn, highlight: _flag('issuedOn'), onChanged: (v) => setState(() => _issuedOn = v))),
+          ]),
+          const SectionTitle('Nature'),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'goods', label: Text('Marchandises')),
+              ButtonSegment(value: 'overhead', label: Text('Frais généraux')),
+            ],
+            selected: {_kind},
+            onSelectionChanged: (s) => setState(() => _kind = s.first),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _kind == 'goods'
+                ? 'Produits revendus ou transformés : ils entrent en stock.'
+                : 'Électricité, loyer, entretien… : enregistré en charge, sans effet sur le stock.',
+            style: const TextStyle(color: AppColors.muted, fontSize: 13),
+          ),
+          if (_kind == 'overhead') ...[
+            const SizedBox(height: 10),
+            DropdownButtonFormField<int>(
+              initialValue: _categoryId,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Catégorie de charge'),
+              items: [for (final c in _categories) DropdownMenuItem(value: c.id, child: Text(c.name))],
+              onChanged: (v) => setState(() => _categoryId = v),
+              validator: (v) => v == null ? 'Choisissez une catégorie' : null,
+            ),
+          ],
+          SectionTitle('Lignes (${_lines.length})',
+              trailing: TextButton.icon(
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Ajouter'),
+                onPressed: () => setState(() => _lines = [..._lines, InvoiceLine(designation: '')]),
+              )),
+          for (var i = 0; i < _lines.length; i++)
+            _LineEditor(
+              key: ObjectKey(_lines[i]),
+              line: _lines[i],
+              index: i,
+              products: _kind == 'goods' ? _products : const [],
+              issues: invoice.issues.where((issue) => issue.line == i).toList(),
+              onChanged: () => setState(() {}),
+              onCreateProduct: _newProduct,
+              onRemove: () => setState(() => _lines = [..._lines]..removeAt(i)),
+            ),
+          const SectionTitle('Totaux'),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(children: [
+                Row(children: [
+                  Expanded(child: MoneyField(controller: _exclTax, label: 'Total HT', highlight: _flag('totalExclTax'))),
+                  const SizedBox(width: 10),
+                  Expanded(child: MoneyField(controller: _tax, label: 'TVA', highlight: _flag('totalTax'))),
+                ]),
+                const SizedBox(height: 10),
+                Row(children: [
+                  Expanded(child: MoneyField(controller: _stamp, label: 'Timbre', required: false, highlight: _flag('stampDuty'))),
+                  const SizedBox(width: 10),
+                  Expanded(child: MoneyField(controller: _inclTax, label: 'Total TTC', highlight: _flag('totalInclTax') || _flag('total'))),
+                ]),
+                _LinesTotalHint(lines: _lines, exclTax: parseDt(_exclTax.text)),
+              ]),
+            ),
+          ),
+          const SectionTitle('Paiement'),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                PaymentEditor(method: _payMethod, paidOn: _paidOn, onChanged: (m, d) => setState(() => (_payMethod = m, _paidOn = d))),
+                if (_payMethod == null)
+                  DateField(label: 'Échéance', value: _dueDate, clearable: true, onChanged: (v) => setState(() => _dueDate = v)),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 12),
+          ActionButton(label: 'Enregistrer le brouillon', secondary: true, onPressed: () async {
+            await _save();
+            if (mounted) showDone(context, 'Brouillon enregistré.');
+          }),
+          const SizedBox(height: 10),
+          ActionButton(label: _kind == 'goods' ? 'Valider et entrer en stock' : 'Valider la facture', icon: Icons.check, onPressed: _validate),
+        ]),
+      );
+}
+
+class _Reading extends StatelessWidget {
+  const _Reading();
+
+  @override
+  Widget build(BuildContext context) => const Center(
+        child: Padding(
+          padding: EdgeInsets.all(32),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            CircularProgressIndicator(),
+            SizedBox(height: 16),
+            Text('Lecture du document en cours…', style: TextStyle(fontWeight: FontWeight.w600)),
+            SizedBox(height: 4),
+            Text('Vous pouvez quitter cet écran : le document vous attendra dans « À vérifier ».',
+                textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
+          ]),
+        ),
+      );
+}
+
+/// Somme des lignes comparée au total HT, pour repérer une ligne oubliée.
+class _LinesTotalHint extends StatelessWidget {
+  const _LinesTotalHint({required this.lines, required this.exclTax});
+
+  final List<InvoiceLine> lines;
+  final int? exclTax;
+
+  @override
+  Widget build(BuildContext context) {
+    if (lines.isEmpty || exclTax == null) return const SizedBox.shrink();
+    final sum = lines.fold<int>(0, (s, l) => s + l.total);
+    final gap = exclTax! - sum;
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Text(
+        gap.abs() <= 10 ? 'Somme des lignes : ${dt(sum)} ✓' : 'Somme des lignes : ${dt(sum)}, soit ${dt(gap.abs())} d\'écart avec le total HT',
+        style: TextStyle(color: gap.abs() <= 10 ? AppColors.ok : AppColors.warn, fontSize: 13),
+      ),
+    );
+  }
+}
+
+/// Une ligne de facture : désignation, quantités, prix et rattachement à un produit du stock.
+class _LineEditor extends StatefulWidget {
+  const _LineEditor({super.key, required this.line, required this.index, required this.products, required this.issues, required this.onChanged, required this.onCreateProduct, required this.onRemove});
+
+  final InvoiceLine line;
+  final int index;
+  final List<Product> products;
+  final List<Issue> issues;
+  final VoidCallback onChanged;
+  final Future<Product?> Function(String suggestion) onCreateProduct;
+  final VoidCallback onRemove;
+
+  @override
+  State<_LineEditor> createState() => _LineEditorState();
+}
+
+const _newProductId = -1;
+
+class _LineEditorState extends State<_LineEditor> {
+  int _resets = 0;
+  late final _designation = TextEditingController(text: widget.line.designation);
+  late final _quantity = TextEditingController(text: decimal(widget.line.quantity, digits: 3));
+  late final _unitPrice = TextEditingController(text: dtInput(widget.line.unitPrice));
+  late final _total = TextEditingController(text: dtInput(widget.line.total));
+  late final _conversion = TextEditingController(text: widget.line.conversion == null ? '' : decimal(widget.line.conversion!, digits: 3).replaceAll(' ', ''));
+
+  @override
+  void dispose() {
+    for (final c in [_designation, _quantity, _unitPrice, _total, _conversion]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  bool _flag(String field) => widget.issues.any((i) => i.field.endsWith('.$field'));
+
+  static double? _num(String text) => double.tryParse(text.replaceAll(RegExp(r'[\s ]'), '').replaceAll(',', '.'));
+
+  @override
+  Widget build(BuildContext context) {
+    final line = widget.line;
+    final product = widget.products.where((p) => p.id == line.productId).firstOrNull;
+    final base = product == null || line.conversion == null ? null : line.quantity * line.conversion!;
+    return Card(
+      color: widget.issues.isEmpty ? null : AppColors.warnSoft,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 4, 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Expanded(
+              child: TextFormField(
+                controller: _designation,
+                decoration: InputDecoration(labelText: 'Ligne ${widget.index + 1}', filled: false, border: InputBorder.none),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+                onChanged: (v) => line.designation = v,
+                validator: (v) => (v ?? '').trim().isEmpty ? 'Désignation obligatoire' : null,
+              ),
+            ),
+            IconButton(tooltip: 'Supprimer la ligne', icon: const Icon(Icons.delete_outline), onPressed: widget.onRemove),
+          ]),
+          for (final issue in widget.issues)
+            Padding(padding: const EdgeInsets.only(bottom: 6, right: 8), child: Text(issue.message, style: const TextStyle(color: AppColors.warn, fontSize: 13))),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _quantity,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))],
+                    decoration: InputDecoration(labelText: 'Qté', fillColor: _flag('quantity') ? AppColors.warnSoft : null),
+                    onChanged: (v) {
+                      line.quantity = _num(v) ?? 0;
+                      widget.onChanged();
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: MoneyField(controller: _unitPrice, label: 'Prix unit. HT', highlight: _flag('unitPrice'), onChanged: (v) => line.unitPrice = parseDt(v) ?? 0),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: MoneyField(
+                    controller: _total,
+                    label: 'Total HT',
+                    highlight: _flag('total'),
+                    onChanged: (v) {
+                      line.total = parseDt(v) ?? 0;
+                      widget.onChanged();
+                    },
+                  ),
+                ),
+              ]),
+              if (widget.products.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                DropdownButtonFormField<int?>(
+                  key: ValueKey('product-${line.productId}-${widget.products.length}-$_resets'),
+                  initialValue: line.productId,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: 'Produit du stock', fillColor: _flag('product') ? AppColors.warnSoft : null),
+                  items: [
+                    const DropdownMenuItem(value: null, child: Text('Choisir…')),
+                    for (final p in widget.products) DropdownMenuItem(value: p.id, child: Text(p.name)),
+                    const DropdownMenuItem(value: _newProductId, child: Text('+ Nouveau produit…', style: TextStyle(color: AppColors.accent))),
+                  ],
+                  validator: (v) => v == null ? 'Associez un produit du stock' : null,
+                  onChanged: (v) async {
+                    if (v == _newProductId) {
+                      final created = await widget.onCreateProduct(line.designation);
+                      // Création annulée : la liste revient sur le choix précédent
+                      setState(() => (line.productId = created?.id ?? line.productId, _resets++));
+                    } else {
+                      setState(() => line.productId = v);
+                    }
+                    widget.onChanged();
+                  },
+                ),
+                if (product != null) ...[
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _conversion,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))],
+                    decoration: InputDecoration(
+                      labelText: 'Contenu d\'une unité facturée',
+                      suffixText: unitLabels[product.unit],
+                      helperText: base == null
+                          ? switch (product.unit) { 'g' => 'Ex. : 1000 pour un paquet de 1 kg', 'ml' => 'Ex. : 700 pour une bouteille de 70 cl', _ => 'Ex. : 50 pour un lot de 50' }
+                          : 'Entrée en stock : ${quantity(base, product.unit)}',
+                      fillColor: _flag('conversion') ? AppColors.warnSoft : null,
+                    ),
+                    onChanged: (v) => setState(() {
+                      line.conversion = _num(v);
+                      widget.onChanged();
+                    }),
+                    validator: (v) => (_num(v ?? '') ?? 0) > 0 ? null : 'Indiquez le contenu (g, ml ou unités)',
+                  ),
+                ],
+              ],
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}

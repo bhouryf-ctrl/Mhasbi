@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Piste D : pièce géante façon dinar, une caisse gravée au centre, et une coche : vos comptes sont justes -->
+  <defs><radialGradient id="coin" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#FFD978"/><stop offset="1" stop-color="#E09A12"/></radialGradient></defs>
+  <rect width="512" height="512" rx="112" fill="#123C8C"/>
+  <circle cx="256" cy="256" r="190" fill="url(#coin)"/>
+  <circle cx="256" cy="256" r="160" fill="none" stroke="#FFF3D0" stroke-width="8" stroke-dasharray="4 16" stroke-linecap="round"/>
+  <!-- caisse gravée -->
+  <rect x="200" y="150" width="96" height="40" rx="10" fill="#123C8C"/>
+  <rect x="238" y="190" width="20" height="22" fill="#123C8C"/>
+  <path d="M164 212 H332 L352 300 H144 Z" fill="#123C8C"/>
+  <g fill="#FFD978"><rect x="184" y="230" width="26" height="16" rx="4"/><rect x="220" y="230" width="26" height="16" rx="4"/><rect x="256" y="230" width="26" height="16" rx="4"/><rect x="178" y="260" width="28" height="18" rx="4"/><rect x="216" y="260" width="28" height="18" rx="4"/><rect x="254" y="260" width="28" height="18" rx="4"/><rect x="294" y="230" width="22" height="48" rx="5"/></g>
+  <rect x="136" y="308" width="224" height="40" rx="10" fill="#123C8C"/>
+  <!-- coche -->
+  <circle cx="372" cy="350" r="54" fill="#1FA77A" stroke="#123C8C" stroke-width="10"/>
+  <path d="M348 350 l18 18 l32 -34" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

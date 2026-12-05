@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Piste B : le M de Mhasbi dessiné par un tiroir-caisse ouvert d'où sortent des billets en barres croissantes -->
+  <defs><linearGradient id="bgB" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#0B3B8F"/><stop offset="1" stop-color="#1FA77A"/></linearGradient></defs>
+  <rect width="512" height="512" rx="112" fill="url(#bgB)"/>
+  <!-- billets formant un M et un graphique -->
+  <rect x="112" y="210" width="62" height="160" rx="12" fill="#FFFFFF"/>
+  <rect x="225" y="250" width="62" height="120" rx="12" fill="#FFFFFF" opacity=".85"/>
+  <rect x="338" y="150" width="62" height="220" rx="12" fill="#FFFFFF"/>
+  <path d="M143 214 L256 300 L369 150" fill="none" stroke="#F5B82E" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="369" cy="150" r="30" fill="#F5B82E"/><circle cx="369" cy="150" r="14" fill="none" stroke="#FFF3D0" stroke-width="6"/>
+  <!-- tiroir de caisse -->
+  <path d="M72 352 H440 V396 a24 24 0 0 1 -24 24 H96 a24 24 0 0 1 -24 -24 Z" fill="#0E2E6B"/>
+  <rect x="216" y="380" width="80" height="14" rx="7" fill="#5EE6B4"/>
+</svg>

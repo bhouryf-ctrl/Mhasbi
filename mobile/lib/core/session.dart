@@ -1,0 +1,73 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import 'api.dart';
+import 'models.dart';
+
+/// Connexion du gérant : jeton conservé dans le stockage sécurisé du téléphone.
+class Session extends ChangeNotifier {
+  Session(this.api, {FlutterSecureStorage? storage}) : _storage = storage ?? const FlutterSecureStorage() {
+    api.onUnauthorized = () => _clear();
+  }
+
+  static const _tokenKey = 'mhasbi_token';
+
+  final Api api;
+  final FlutterSecureStorage _storage;
+
+  Me? me;
+  bool restoring = true;
+
+  bool get signedIn => me != null;
+
+  /// Au lancement : reprend la session enregistrée si le jeton est encore valable.
+  Future<void> restore() async {
+    try {
+      final token = await _storage.read(key: _tokenKey);
+      if (token != null) {
+        api.token = token;
+        me = Me.fromJson(await api.get('/api/me'));
+      }
+    } catch (_) {
+      api.token = null;
+      me = null;
+    }
+    restoring = false;
+    notifyListeners();
+  }
+
+  Future<void> login(String email, String password) async {
+    final result = await api.post('/api/login', {'email': email.trim(), 'password': password});
+    api.token = result['token'] as String;
+    await _storage.write(key: _tokenKey, value: api.token);
+    me = Me.fromJson(await api.get('/api/me'));
+    notifyListeners();
+  }
+
+  Future<void> refreshMe() async {
+    me = Me.fromJson(await api.get('/api/me'));
+    notifyListeners();
+  }
+
+  Future<void> logout() async {
+    await _storage.delete(key: _tokenKey);
+    _clear();
+  }
+
+  void _clear() {
+    api.token = null;
+    me = null;
+    notifyListeners();
+  }
+}
+
+/// Donne accès à la session dans tout l'arbre de widgets.
+class SessionScope extends InheritedNotifier<Session> {
+  const SessionScope({super.key, required Session session, required super.child}) : super(notifier: session);
+
+  static Session of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SessionScope>()!.notifier!;
+
+  static Api api(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<SessionScope>()!.notifier!.api;
+}
