@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../core/i18n.dart';
 import '../core/api.dart';
 import '../core/format.dart';
 import '../core/models.dart';
@@ -11,7 +12,8 @@ import 'planning_rules_screen.dart';
 /// « 450 » minutes → « 7 h 30 ».
 String hours(int minutes) {
   final h = minutes ~/ 60, m = minutes % 60;
-  return m == 0 ? '$h h' : '$h h ${m.toString().padLeft(2, '0')}';
+  final unit = tr('h');
+  return m == 0 ? '$h $unit' : '$h $unit ${m.toString().padLeft(2, '0')}';
 }
 
 DateTime mondayOf(DateTime d) => DateTime(d.year, d.month, d.day - (d.weekday - 1));
@@ -45,11 +47,11 @@ class _PlanningScreenState extends State<PlanningScreen> {
       replace = await showDialog<bool>(
             context: context,
             builder: (context) => AlertDialog(
-              title: const Text('Remplacer le planning ?'),
-              content: const Text('Les services déjà prévus cette semaine seront remplacés par ceux de la semaine précédente.'),
+              title: Text(tr('Remplacer le planning ?')),
+              content: Text(tr('Les services déjà prévus cette semaine seront remplacés par ceux de la semaine précédente.')),
               actions: [
-                TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annuler')),
-                FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remplacer')),
+                TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Annuler'))),
+                FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Remplacer'))),
               ],
             ),
           ) ??
@@ -58,24 +60,24 @@ class _PlanningScreenState extends State<PlanningScreen> {
     }
     final result = await api.post('/api/planning/copy', {'from': from, 'to': _week, 'replace': replace}) as Json;
     await _reload();
-    if (mounted) showDone(context, result['copied'] == 0 ? 'La semaine précédente était vide.' : '${result['copied']} services recopiés.');
+    if (mounted) showDone(context, result['copied'] == 0 ? tr('La semaine précédente était vide.') : tr('{0} services recopiés.', [result['copied']]));
   }
 
   /// Texte prêt à envoyer sur le groupe WhatsApp de l'équipe.
   Future<void> _share(Json week) async {
     final me = SessionScope.of(context).me;
     final shifts = (week['shifts'] as List).cast<Json>();
-    final buffer = StringBuffer('📅 Planning ${me?.cafe ?? ''} – semaine du ${date(week['weekStart'] as String)} au ${date(week['weekEnd'] as String)}\n');
+    final buffer = StringBuffer(tr('📅 Planning {0} – semaine du {1} au {2}\n', [me?.cafe ?? '', date(week['weekStart'] as String), date(week['weekEnd'] as String)]));
     for (var i = 0; i < 7; i++) {
       final day = isoDate(DateTime(_monday.year, _monday.month, _monday.day + i));
       final today = shifts.where((s) => s['date'] == day).toList();
       buffer.write('\n${date(day, weekday: true)[0].toUpperCase()}${date(day, weekday: true).substring(1)}\n');
-      if (today.isEmpty) buffer.write('  Fermé / personne\n');
+      if (today.isEmpty) buffer.write(tr('  Fermé / personne\n'));
       for (final s in today) {
-        buffer.write('  ${s['start']}–${s['end']} : ${s['employee']}${s['note'] == null ? '' : ' (${s['note']})'}\n');
+        buffer.write(tr('  {0}–{1} : {2}{3}\n', [s['start'], s['end'], s['employee'], s['note'] == null ? '' : ' (${s['note']})']));
       }
     }
-    await SharePlus.instance.share(ShareParams(text: buffer.toString(), subject: 'Planning de la semaine'));
+    await SharePlus.instance.share(ShareParams(text: buffer.toString(), subject: tr('Planning de la semaine')));
   }
 
   Future<void> _edit(Json week, {Json? shift, String? day, int? employeeId}) async {
@@ -120,23 +122,23 @@ class _PlanningScreenState extends State<PlanningScreen> {
     final sunday = DateTime(_monday.year, _monday.month, _monday.day + 6);
     final isCurrent = _monday == mondayOf(DateTime.now());
     return Scaffold(
-      appBar: AppBar(title: const Text('Planning'), actions: [
-        IconButton(tooltip: 'Générer le mois', icon: const Icon(Icons.auto_awesome_outlined), onPressed: _generate),
-        IconButton(tooltip: 'Règles du planning', icon: const Icon(Icons.tune), onPressed: _openRules),
-        IconButton(tooltip: 'Mon équipe', icon: const Icon(Icons.groups_outlined), onPressed: _openTeam),
+      appBar: AppBar(title: Text(tr('Planning')), actions: [
+        IconButton(tooltip: tr('Générer le mois'), icon: const Icon(Icons.auto_awesome_outlined), onPressed: _generate),
+        IconButton(tooltip: tr('Règles du planning'), icon: const Icon(Icons.tune), onPressed: _openRules),
+        IconButton(tooltip: tr('Mon équipe'), icon: const Icon(Icons.groups_outlined), onPressed: _openTeam),
       ]),
       body: Column(children: [
         Material(
           color: AppColors.card,
           child: Row(children: [
-            IconButton(tooltip: 'Semaine précédente', icon: const Icon(Icons.chevron_left), onPressed: () => _shiftWeek(-1)),
+            IconButton(tooltip: tr('Semaine précédente'), icon: const Icon(Icons.chevron_left), onPressed: () => _shiftWeek(-1)),
             Expanded(
               child: Column(children: [
-                Text('Du ${date(_week)} au ${date(isoDate(sunday))}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
-                if (isCurrent) const Text('Cette semaine', style: TextStyle(color: AppColors.muted, fontSize: 12)),
+                Text(tr('Du {0} au {1}', [date(_week), date(isoDate(sunday))]), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                if (isCurrent) Text(tr('Cette semaine'), style: TextStyle(color: AppColors.muted, fontSize: 12)),
               ]),
             ),
-            IconButton(tooltip: 'Semaine suivante', icon: const Icon(Icons.chevron_right), onPressed: () => _shiftWeek(1)),
+            IconButton(tooltip: tr('Semaine suivante'), icon: const Icon(Icons.chevron_right), onPressed: () => _shiftWeek(1)),
           ]),
         ),
         const Divider(),
@@ -182,23 +184,23 @@ class _Week extends StatelessWidget {
     if (employees.isEmpty) {
       return ScreenList(children: [
         const SizedBox(height: 8),
-        const Notice('Ajoutez d\'abord les membres de votre équipe, puis placez leurs services dans la semaine.', tone: Tone.info, icon: Icons.groups_outlined),
+        Notice(tr('Ajoutez d\'abord les membres de votre équipe, puis placez leurs services dans la semaine.'), tone: Tone.info, icon: Icons.groups_outlined),
         const SizedBox(height: 16),
-        ActionButton(label: 'Ajouter mon équipe', icon: Icons.person_add_alt, onPressed: () async => onTeam()),
+        ActionButton(label: tr('Ajouter mon équipe'), icon: Icons.person_add_alt, onPressed: () async => onTeam()),
       ]);
     }
 
     if (isWide(context)) return _WeekGrid(week: week, monday: monday, onAdd: onAdd, onEdit: onEdit, onCopy: onCopy, onShare: onShare, onGenerate: onGenerate);
 
     return ScreenList(children: [
-      for (final w in (week['warnings'] as List).cast<String>()) ...[
+      for (final w in (week['warnings'] as List).cast<String>().map(trServer)) ...[
         Notice(w, icon: Icons.schedule),
         const SizedBox(height: 8),
       ],
       Row(children: [
-        Expanded(child: StatCard(label: 'Heures prévues', value: hours(week['totalMinutes'] as int), compact: true)),
+        Expanded(child: StatCard(label: tr('Heures prévues'), value: hours(week['totalMinutes'] as int), compact: true)),
         const SizedBox(width: 10),
-        Expanded(child: StatCard(label: 'Services', value: '${shifts.length}', compact: true)),
+        Expanded(child: StatCard(label: tr('Services'), value: '${shifts.length}', compact: true)),
       ]),
       for (var i = 0; i < 7; i++) ...() {
         final day = isoDate(DateTime(monday.year, monday.month, monday.day + i));
@@ -206,37 +208,37 @@ class _Week extends StatelessWidget {
         return [
           SectionTitle(
             '${date(day, weekday: true)}${day == today ? ' · aujourd\'hui' : ''}',
-            trailing: IconButton(tooltip: 'Ajouter un service', visualDensity: VisualDensity.compact, icon: const Icon(Icons.add_circle_outline, color: AppColors.accent), onPressed: () => onAdd(day)),
+            trailing: IconButton(tooltip: tr('Ajouter un service'), visualDensity: VisualDensity.compact, icon: const Icon(Icons.add_circle_outline, color: AppColors.accent), onPressed: () => onAdd(day)),
           ),
-          RowsCard(empty: 'Personne de prévu.', children: [
+          RowsCard(empty: tr('Personne de prévu.'), children: [
             for (final s in ofDay)
               InfoRow(
                 label: s['employee'] as String,
                 sub: s['note'] as String?,
-                value: '${s['start']} – ${s['end']}',
+                value: ltr('${s['start']} – ${s['end']}'),
                 valueSub: '${hours(s['minutes'] as int)}${s['overnight'] == true ? ' · fin le lendemain' : ''}',
                 onTap: () => onEdit(s),
               ),
           ]),
         ];
       }(),
-      const SectionTitle('Heures par personne'),
+      SectionTitle(tr('Heures par personne')),
       RowsCard(children: [
         for (final e in employees)
           InfoRow(
             label: e['name'] as String,
             sub: e['role'] as String?,
             value: hours(e['plannedMinutes'] as int),
-            valueSub: e['weeklyHours'] == null ? null : 'contrat ${e['weeklyHours']} h',
+            valueSub: e['weeklyHours'] == null ? null : tr('contrat {0} h', [e['weeklyHours']]),
             valueColor: e['weeklyHours'] != null && (e['plannedMinutes'] as int) > (e['weeklyHours'] as int) * 60 ? AppColors.warn : null,
           ),
       ]),
       const SizedBox(height: 16),
-      ActionButton(label: 'Partager à l\'équipe', icon: Icons.share_outlined, onPressed: shifts.isEmpty ? null : onShare),
+      ActionButton(label: tr('Partager à l\'équipe'), icon: Icons.share_outlined, onPressed: shifts.isEmpty ? null : onShare),
       const SizedBox(height: 10),
-      ActionButton(label: 'Recopier la semaine précédente', icon: Icons.content_copy, secondary: true, onPressed: onCopy),
+      ActionButton(label: tr('Recopier la semaine précédente'), icon: Icons.content_copy, secondary: true, onPressed: onCopy),
       const SizedBox(height: 10),
-      ActionButton(label: 'Générer le mois selon les règles', icon: Icons.auto_awesome_outlined, secondary: true, onPressed: onGenerate),
+      ActionButton(label: tr('Générer le mois selon les règles'), icon: Icons.auto_awesome_outlined, secondary: true, onPressed: onGenerate),
     ]);
   }
 }
@@ -270,18 +272,18 @@ class _WeekGrid extends StatelessWidget {
 
     return ScreenList(maxWidth: 1400, children: [
       Row(children: [
-        SizedBox(width: 200, child: StatCard(label: 'Heures prévues', value: hours(week['totalMinutes'] as int), compact: true)),
+        SizedBox(width: 200, child: StatCard(label: tr('Heures prévues'), value: hours(week['totalMinutes'] as int), compact: true)),
         const SizedBox(width: 10),
-        SizedBox(width: 200, child: StatCard(label: 'Services', value: '${shifts.length}', compact: true)),
+        SizedBox(width: 200, child: StatCard(label: tr('Services'), value: '${shifts.length}', compact: true)),
         const Spacer(),
-        OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)), onPressed: onGenerate, icon: const Icon(Icons.auto_awesome_outlined), label: const Text('Générer le mois')),
+        OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)), onPressed: onGenerate, icon: const Icon(Icons.auto_awesome_outlined), label: Text(tr('Générer le mois'))),
         const SizedBox(width: 10),
-        OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)), onPressed: onCopy, icon: const Icon(Icons.content_copy), label: const Text('Recopier la semaine précédente')),
+        OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)), onPressed: onCopy, icon: const Icon(Icons.content_copy), label: Text(tr('Recopier la semaine précédente'))),
         const SizedBox(width: 10),
-        FilledButton.icon(style: FilledButton.styleFrom(minimumSize: const Size(0, 44)), onPressed: shifts.isEmpty ? null : onShare, icon: const Icon(Icons.share_outlined), label: const Text('Partager à l\'équipe')),
+        FilledButton.icon(style: FilledButton.styleFrom(minimumSize: const Size(0, 44)), onPressed: shifts.isEmpty ? null : onShare, icon: const Icon(Icons.share_outlined), label: Text(tr('Partager à l\'équipe'))),
       ]),
       const SizedBox(height: 12),
-      for (final w in (week['warnings'] as List).cast<String>()) ...[
+      for (final w in (week['warnings'] as List).cast<String>().map(trServer)) ...[
         Notice(w, icon: Icons.schedule),
         const SizedBox(height: 8),
       ],
@@ -292,7 +294,7 @@ class _WeekGrid extends StatelessWidget {
           defaultVerticalAlignment: TableCellVerticalAlignment.intrinsicHeight,
           children: [
             TableRow(children: [
-              cell(const Align(alignment: Alignment.centerLeft, child: Text('Équipe', style: TextStyle(fontWeight: FontWeight.w600))), first: true),
+              cell(Align(alignment: Alignment.centerLeft, child: Text(tr('Équipe'), style: TextStyle(fontWeight: FontWeight.w600))), first: true),
               for (final d in days)
                 cell(
                   Center(
@@ -335,7 +337,7 @@ class _WeekGrid extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 8),
-      const Text('Cliquez sur une case vide pour ajouter un service, sur un service pour le modifier.', style: TextStyle(color: AppColors.muted, fontSize: 12)),
+      Text(tr('Cliquez sur une case vide pour ajouter un service, sur un service pour le modifier.'), style: TextStyle(color: AppColors.muted, fontSize: 12)),
     ]);
   }
 }
@@ -353,7 +355,7 @@ class _GridCell extends StatelessWidget {
     if (shifts.isEmpty) {
       return Semantics(
         button: onAdd != null,
-        label: 'Ajouter un service : $label',
+        label: tr('Ajouter un service : {0}', [label]),
         child: InkWell(
           borderRadius: BorderRadius.circular(6),
           onTap: onAdd,
@@ -376,7 +378,7 @@ class _GridCell extends StatelessWidget {
                 child: SizedBox(
                   width: double.infinity,
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${s['start']}–${s['end']}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                    Text(ltr('${s['start']}–${s['end']}'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                     if (s['note'] != null) Text(s['note'] as String, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
                   ]),
                 ),
@@ -412,7 +414,7 @@ class _ShiftEditorState extends State<ShiftEditor> {
   late final _note = TextEditingController(text: widget.shift?['note'] as String?);
 
   /// Horaires habituels, en un geste.
-  static const presets = [('Matin', '07:00', '15:00'), ('Après-midi', '15:00', '23:00'), ('Journée', '09:00', '18:00'), ('Soirée', '18:00', '02:00')];
+  static List<(String, String, String)> get presets => [(tr('Matin'), '07:00', '15:00'), (tr('Après-midi'), '15:00', '23:00'), (tr('Journée'), '09:00', '18:00'), (tr('Soirée'), '18:00', '02:00')];
 
   @override
   void dispose() {
@@ -470,11 +472,11 @@ class _ShiftEditorState extends State<ShiftEditor> {
       padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(widget.shift == null ? 'Nouveau service' : 'Modifier le service', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+          Text(widget.shift == null ? tr('Nouveau service') : tr('Modifier le service'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
           const SizedBox(height: 12),
           DropdownButtonFormField<int>(
             initialValue: _employee,
-            decoration: const InputDecoration(labelText: 'Qui ?', prefixIcon: Icon(Icons.person_outline)),
+            decoration: InputDecoration(labelText: tr('Qui ?'), prefixIcon: Icon(Icons.person_outline)),
             items: [
               for (final e in widget.employees)
                 DropdownMenuItem(value: e['id'] as int, child: Text(e['role'] == null ? e['name'] as String : '${e['name']} · ${e['role']}')),
@@ -482,7 +484,7 @@ class _ShiftEditorState extends State<ShiftEditor> {
             onChanged: (v) => setState(() => _employee = v),
           ),
           const SizedBox(height: 12),
-          DateField(label: 'Jour', value: _date, onChanged: (v) => setState(() => _date = v ?? _date)),
+          DateField(label: tr('Jour'), value: _date, onChanged: (v) => setState(() => _date = v ?? _date)),
           const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 4, children: [
             for (final (label, start, end) in presets)
@@ -493,21 +495,21 @@ class _ShiftEditorState extends State<ShiftEditor> {
               ),
           ]),
           const SizedBox(height: 12),
-          Row(children: [timeBox('Début', _start, true), const SizedBox(width: 12), timeBox('Fin', _end, false)]),
+          Row(children: [timeBox(tr('Début'), _start, true), const SizedBox(width: 12), timeBox(tr('Fin'), _end, false)]),
           Padding(
             padding: const EdgeInsets.only(top: 6, left: 4),
-            child: Text('Durée : ${hours(_minutes)}${_end.compareTo(_start) <= 0 ? ' · se termine le lendemain' : ''}', style: const TextStyle(color: AppColors.muted)),
+            child: Text(tr('Durée : {0}{1}', [hours(_minutes), _end.compareTo(_start) <= 0 ? tr(' · se termine le lendemain') : '']), style: const TextStyle(color: AppColors.muted)),
           ),
           const SizedBox(height: 12),
-          TextField(controller: _note, decoration: const InputDecoration(labelText: 'Remarque (facultatif)', hintText: 'Ex. : caisse, terrasse, livraison')),
+          TextField(controller: _note, decoration: InputDecoration(labelText: tr('Remarque (facultatif)'), hintText: tr('Ex. : caisse, terrasse, livraison'))),
           const SizedBox(height: 20),
-          ActionButton(label: 'Enregistrer', onPressed: _save),
+          ActionButton(label: tr('Enregistrer'), onPressed: _save),
           if (widget.shift != null) ...[
             const SizedBox(height: 8),
             TextButton.icon(
               onPressed: _delete,
               icon: const Icon(Icons.delete_outline, color: AppColors.danger),
-              label: const Text('Supprimer ce service', style: TextStyle(color: AppColors.danger)),
+              label: Text(tr('Supprimer ce service'), style: TextStyle(color: AppColors.danger)),
             ),
           ],
         ]),
@@ -516,15 +518,15 @@ class _ShiftEditorState extends State<ShiftEditor> {
   }
 }
 
-const _shiftKinds = {'morning': 'matin', 'afternoon': 'après-midi', 'evening': 'soir'};
-const _dayNames = ['', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
+Map<String, String> get _shiftKinds => {'morning': tr('matin'), 'afternoon': tr('après-midi'), 'evening': tr('soir')};
+List<String> get _dayNames => ['', ...shortDays()];
 
 /// « 2 enfants · habite loin · préfère le matin · repos dim. »
 List<String> situation(Json e) => [
-      if ((e['children'] as int? ?? 0) > 0) '${e['children']} enfant${(e['children'] as int) > 1 ? 's' : ''}',
-      if (e['livesFar'] == true) 'habite loin',
-      if (_shiftKinds[e['preferredShift']] != null) 'préfère ${_shiftKinds[e['preferredShift']]}',
-      if ((e['restDays'] as List? ?? const []).isNotEmpty) 'repos ${(e['restDays'] as List).map((d) => _dayNames[d as int]).join(' ')}',
+      if ((e['children'] as int? ?? 0) > 0) tr('{0} enfant{1}', [e['children'], (e['children'] as int) > 1 ? 's' : '']),
+      if (e['livesFar'] == true) tr('habite loin'),
+      if (_shiftKinds[e['preferredShift']] != null) tr('préfère {0}', [_shiftKinds[e['preferredShift']]]),
+      if ((e['restDays'] as List? ?? const []).isNotEmpty) tr('repos {0}', [(e['restDays'] as List).map((d) => _dayNames[d as int]).join(' ')]),
     ];
 
 /// Membres de l'équipe.
@@ -545,17 +547,17 @@ class TeamScreen extends StatelessWidget {
     final api = SessionScope.api(context);
     final loader = GlobalKey<LoaderState<List<Json>>>();
     return Scaffold(
-      appBar: AppBar(title: const Text('Mon équipe')),
+      appBar: AppBar(title: Text(tr('Mon équipe'))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _edit(context, () async => loader.currentState?.reload()),
         icon: const Icon(Icons.person_add_alt),
-        label: const Text('Ajouter'),
+        label: Text(tr('Ajouter')),
       ),
       body: Loader<List<Json>>(
         key: loader,
         load: () async => (await api.get('/api/employees') as List).cast<Json>(),
         builder: (context, team, reload) => ScreenList(bottom: 96, children: [
-          RowsCard(empty: 'Personne pour l\'instant. Ajoutez vos serveurs, caissiers, cuisiniers…', children: [
+          RowsCard(empty: tr('Personne pour l\'instant. Ajoutez vos serveurs, caissiers, cuisiniers…'), children: [
             for (final e in team)
               InfoRow(
                 leading: CircleAvatar(
@@ -563,9 +565,9 @@ class TeamScreen extends StatelessWidget {
                   child: Text((e['name'] as String).substring(0, 1).toUpperCase(), style: TextStyle(color: e['active'] == true ? AppColors.accent : AppColors.muted)),
                 ),
                 label: e['name'] as String,
-                sub: [e['role'], e['phone'], ...situation(e), if (e['active'] != true) 'ne fait plus partie de l\'équipe'].whereType<String>().join(' · '),
+                sub: [e['role'], e['phone'], ...situation(e), if (e['active'] != true) tr('ne fait plus partie de l\'équipe')].whereType<String>().join(' · '),
                 value: e['weeklyHours'] == null ? null : '${e['weeklyHours']} h',
-                valueSub: [if (e['weeklyHours'] != null) 'par semaine', if (e['monthlySalary'] != null) dt(e['monthlySalary'] as int)].join(' · '),
+                valueSub: [if (e['weeklyHours'] != null) tr('par semaine'), if (e['monthlySalary'] != null) dt(e['monthlySalary'] as int)].join(' · '),
                 onTap: () => _edit(context, reload, e),
               ),
           ]),
@@ -597,7 +599,7 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
   late String _preferred = widget.employee?['preferredShift'] as String? ?? 'any';
   late final Set<int> _restDays = {...(widget.employee?['restDays'] as List? ?? const []).cast<int>()};
 
-  static const roles = ['Serveur', 'Barman', 'Caissier', 'Cuisinier', 'Plongeur', 'Vendeur', 'Livreur'];
+  static List<String> get roles => [tr('Serveur'), tr('Barman'), tr('Caissier'), tr('Cuisinier'), tr('Plongeur'), tr('Vendeur'), tr('Livreur')];
 
   @override
   void dispose() {
@@ -631,56 +633,56 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
         padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(widget.employee == null ? 'Nouveau membre' : 'Modifier', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            Text(widget.employee == null ? tr('Nouveau membre') : tr('Modifier'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
             const SizedBox(height: 12),
-            TextField(controller: _name, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Prénom et nom')),
+            TextField(controller: _name, textCapitalization: TextCapitalization.words, decoration: InputDecoration(labelText: tr('Prénom et nom'))),
             const SizedBox(height: 12),
-            TextField(controller: _role, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Poste')),
+            TextField(controller: _role, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(labelText: tr('Poste'))),
             const SizedBox(height: 6),
             Wrap(spacing: 6, children: [
               for (final r in roles) ActionChip(label: Text(r), onPressed: () => setState(() => _role.text = r)),
             ]),
             const SizedBox(height: 12),
-            TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Téléphone (facultatif)', prefixIcon: Icon(Icons.phone_outlined))),
+            TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: tr('Téléphone (facultatif)'), prefixIcon: Icon(Icons.phone_outlined))),
             const SizedBox(height: 12),
-            TextField(controller: _hours, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Heures par semaine au contrat (facultatif)', helperText: 'Pour être prévenu des dépassements')),
+            TextField(controller: _hours, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Heures par semaine au contrat (facultatif)'), helperText: tr('Pour être prévenu des dépassements'))),
             const SizedBox(height: 12),
             TextField(
               controller: _salary,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Salaire mensuel convenu (facultatif)', suffixText: 'DT', helperText: 'Proposé chaque mois dans la paie, à confirmer ou ajuster'),
+              decoration: InputDecoration(labelText: tr('Salaire mensuel convenu (facultatif)'), suffixText: currency, helperText: tr('Proposé chaque mois dans la paie, à confirmer ou ajuster')),
             ),
-            const SectionTitle('Situation et préférences'),
-            const Text('Prises en compte pour générer le planning du mois.', style: TextStyle(color: AppColors.muted, fontSize: 13)),
+            SectionTitle(tr('Situation et préférences')),
+            Text(tr('Prises en compte pour générer le planning du mois.'), style: TextStyle(color: AppColors.muted, fontSize: 13)),
             const SizedBox(height: 8),
             Row(children: [
-              const Expanded(child: Text('Enfants à charge')),
-              IconButton(tooltip: 'Moins', onPressed: _children == 0 ? null : () => setState(() => _children--), icon: const Icon(Icons.remove_circle_outline)),
+              Expanded(child: Text(tr('Enfants à charge'))),
+              IconButton(tooltip: tr('Moins'), onPressed: _children == 0 ? null : () => setState(() => _children--), icon: const Icon(Icons.remove_circle_outline)),
               SizedBox(width: 28, child: Text('$_children', textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
-              IconButton(tooltip: 'Plus', onPressed: _children >= 20 ? null : () => setState(() => _children++), icon: const Icon(Icons.add_circle_outline)),
+              IconButton(tooltip: tr('Plus'), onPressed: _children >= 20 ? null : () => setState(() => _children++), icon: const Icon(Icons.add_circle_outline)),
             ]),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Habite loin'),
-              subtitle: const Text('Évite les ouvertures avant 7 h et les fermetures après 22 h.'),
+              title: Text(tr('Habite loin')),
+              subtitle: Text(tr('Évite les ouvertures avant 7 h et les fermetures après 22 h.')),
               value: _livesFar,
               onChanged: (v) => setState(() => _livesFar = v),
             ),
             const SizedBox(height: 4),
-            const Text('Préfère travailler', style: TextStyle(fontSize: 13, color: AppColors.muted)),
+            Text(tr('Préfère travailler'), style: TextStyle(fontSize: 13, color: AppColors.muted)),
             const SizedBox(height: 4),
             Wrap(spacing: 6, children: [
-              for (final (value, label) in const [('any', 'Indifférent'), ('morning', 'Le matin'), ('afternoon', 'L\'après-midi'), ('evening', 'Le soir')])
+              for (final (value, label) in [('any', tr('Indifférent')), ('morning', tr('Le matin')), ('afternoon', tr('L\'après-midi')), ('evening', tr('Le soir'))])
                 ChoiceChip(label: Text(label), selected: _preferred == value, onSelected: (_) => setState(() => _preferred = value)),
             ]),
             const SizedBox(height: 10),
-            const Text('Jours de repos souhaités', style: TextStyle(fontSize: 13, color: AppColors.muted)),
+            Text(tr('Jours de repos souhaités'), style: TextStyle(fontSize: 13, color: AppColors.muted)),
             const SizedBox(height: 4),
             Wrap(spacing: 6, children: [
-              for (final (i, label) in const ['L', 'M', 'M', 'J', 'V', 'S', 'D'].indexed)
+              for (final (i, label) in dayInitials().indexed)
                 FilterChip(
                   label: Text(label),
-                  tooltip: const ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'][i],
+                  tooltip: longDays()[i],
                   showCheckmark: false,
                   selected: _restDays.contains(i + 1),
                   onSelected: (on) => setState(() => on ? _restDays.add(i + 1) : _restDays.remove(i + 1)),
@@ -690,13 +692,13 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
             if (widget.employee != null)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Fait partie de l\'équipe'),
-                subtitle: const Text('Désactivez quand la personne part : ses anciens plannings sont conservés.'),
+                title: Text(tr('Fait partie de l\'équipe')),
+                subtitle: Text(tr('Désactivez quand la personne part : ses anciens plannings sont conservés.')),
                 value: _active,
                 onChanged: (v) => setState(() => _active = v),
               ),
             const SizedBox(height: 16),
-            ActionButton(label: 'Enregistrer', onPressed: _save),
+            ActionButton(label: tr('Enregistrer'), onPressed: _save),
           ]),
         ),
       );

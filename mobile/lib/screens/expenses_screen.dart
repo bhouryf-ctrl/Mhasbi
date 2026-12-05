@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/i18n.dart';
 import '../core/api.dart';
 import '../core/format.dart';
 import '../core/models.dart';
@@ -24,10 +25,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Charges')),
+      appBar: AppBar(title: Text(tr('Charges'))),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.add),
-        label: const Text('Ajouter'),
+        label: Text(tr('Ajouter')),
         onPressed: () async {
           final categories = (await api.get('/api/expense-categories') as List).cast<Json>().map(Category.fromJson).where((c) => !c.goods).toList();
           if (!context.mounted) return;
@@ -39,10 +40,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         Material(
           color: AppColors.card,
           child: Row(children: [
-            IconButton(tooltip: 'Mois précédent', icon: const Icon(Icons.chevron_left), onPressed: () => setState(() => _month = shiftMonth(_month, -1))),
+            IconButton(tooltip: tr('Mois précédent'), icon: const Icon(Icons.chevron_left), onPressed: () => setState(() => _month = shiftMonth(_month, -1))),
             Expanded(child: Text(monthLabel(_month), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600))),
             IconButton(
-              tooltip: 'Mois suivant',
+              tooltip: tr('Mois suivant'),
               icon: const Icon(Icons.chevron_right),
               onPressed: _month == currentMonth() ? null : () => setState(() => _month = shiftMonth(_month, 1)),
             ),
@@ -68,53 +69,53 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               final (expenses, recurring, categories) = data;
               final total = expenses.fold<int>(0, (s, e) => s + e.amountInclTax);
               return ScreenList(bottom: 96, children: [
-                StatCard(label: 'Charges du mois TTC', value: dt(total), note: '${expenses.length} charge${expenses.length > 1 ? 's' : ''}'),
+                StatCard(label: tr('Charges du mois TTC'), value: dt(total), note: tr('{0} charge{1}', [expenses.length, expenses.length > 1 ? 's' : ''])),
                 if (isWide(context))
                   SortableTable<Expense>(
                     rows: expenses,
-                    empty: 'Aucune charge ce mois-ci.',
+                    empty: tr('Aucune charge ce mois-ci.'),
                     onTap: (e) async {
                       if (await _actions(context, e)) reload();
                     },
                     columns: [
-                      TableCol('Date', cell: (e) => Text(date(e.date)), sortKey: (e) => e.date),
-                      TableCol('Libellé', cell: (e) => Text(e.label), sortKey: (e) => e.label.toLowerCase()),
-                      TableCol('Catégorie', cell: (e) => Text(e.category.name), sortKey: (e) => e.category.name),
-                      TableCol('Montant TTC', numeric: true, cell: (e) => Text(dt(e.amountInclTax)), sortKey: (e) => e.amountInclTax),
-                      TableCol('Paiement',
-                          cell: (e) => Text(e.paidOn != null ? 'Payée' : (e.dueDate == null ? 'À payer' : 'Échéance ${date(e.dueDate)}')),
+                      TableCol(tr('Date'), cell: (e) => Text(date(e.date)), sortKey: (e) => e.date),
+                      TableCol(tr('Libellé'), cell: (e) => Text(e.label), sortKey: (e) => e.label.toLowerCase()),
+                      TableCol(tr('Catégorie'), cell: (e) => Text(e.category.name), sortKey: (e) => e.category.name),
+                      TableCol(tr('Montant TTC'), numeric: true, cell: (e) => Text(dt(e.amountInclTax)), sortKey: (e) => e.amountInclTax),
+                      TableCol(tr('Paiement'),
+                          cell: (e) => Text(e.paidOn != null ? tr('Payée') : (e.dueDate == null ? tr('À payer') : tr('Échéance {0}', [date(e.dueDate)]))),
                           sortKey: (e) => e.paidOn != null ? 1 : 0),
                     ],
                   )
                 else
-                RowsCard(empty: 'Aucune charge ce mois-ci.', children: [
+                RowsCard(empty: tr('Aucune charge ce mois-ci.'), children: [
                   for (final e in expenses)
                     InfoRow(
                       label: e.label,
-                      sub: '${e.category.name} · ${date(e.date)}${e.recurringId != null ? ' · récurrente' : ''}',
+                      sub: '${e.category.name} · ${date(e.date)}${e.recurringId != null ? tr(' · récurrente') : ''}',
                       value: dt(e.amountInclTax),
-                      valueSub: e.paidOn != null ? 'Payée' : (e.dueDate == null ? 'À payer' : 'Échéance ${date(e.dueDate)}'),
+                      valueSub: e.paidOn != null ? tr('Payée') : (e.dueDate == null ? tr('À payer') : tr('Échéance {0}', [date(e.dueDate)])),
                       onTap: () async {
                         if (await _actions(context, e)) reload();
                       },
                     ),
                 ]),
-                SectionTitle('Charges récurrentes',
+                SectionTitle(tr('Charges récurrentes'),
                     trailing: TextButton.icon(
                       icon: const Icon(Icons.add, size: 18),
-                      label: const Text('Nouvelle'),
+                      label: Text(tr('Nouvelle')),
                       onPressed: () async {
                         final done = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, builder: (_) => _ExpenseForm(categories: categories, recurring: true));
                         if (done == true) reload();
                       },
                     )),
-                RowsCard(empty: 'Loyer, salaires, abonnements : créez-les une fois, ils s\'ajoutent chaque mois.', children: [
+                RowsCard(empty: tr('Loyer, salaires, abonnements : créez-les une fois, ils s\'ajoutent chaque mois.'), children: [
                   for (final r in recurring)
                     Row(children: [
                       Expanded(
                         child: InfoRow(
                           label: r.label,
-                          sub: 'Le ${r.dayOfMonth} du mois · ${r.paidAutomatically ? 'payée automatiquement (${paymentMethods[r.paymentMethod] ?? ''})' : 'à régler'}',
+                          sub: tr('Le {0} du mois · {1}', [r.dayOfMonth, r.paidAutomatically ? tr('payée automatiquement ({0})', [paymentMethods[r.paymentMethod] ?? '']) : tr('à régler')]),
                           value: dt(r.amountExclTax + r.vat),
                         ),
                       ),
@@ -150,12 +151,12 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           const Divider(),
           ListTile(
             leading: const Icon(Icons.payments_outlined),
-            title: Text(e.paidOn == null ? 'Enregistrer le paiement' : 'Payée le ${date(e.paidOn)} · modifier'),
+            title: Text(e.paidOn == null ? tr('Enregistrer le paiement') : tr('Payée le {0} · modifier', [date(e.paidOn)])),
             onTap: () => Navigator.pop(context, 'pay'),
           ),
           ListTile(
             leading: const Icon(Icons.delete_outline, color: AppColors.danger),
-            title: const Text('Supprimer', style: TextStyle(color: AppColors.danger)),
+            title: Text(tr('Supprimer'), style: TextStyle(color: AppColors.danger)),
             onTap: () => Navigator.pop(context, 'delete'),
           ),
         ]),
@@ -170,11 +171,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         final confirmed = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('Supprimer la charge ?'),
-            content: Text('« ${e.label} » sera retirée des comptes.'),
+            title: Text(tr('Supprimer la charge ?')),
+            content: Text(tr('« {0} » sera retirée des comptes.', [e.label])),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annuler')),
-              FilledButton(style: FilledButton.styleFrom(backgroundColor: AppColors.danger, minimumSize: const Size(0, 44)), onPressed: () => Navigator.pop(context, true), child: const Text('Supprimer')),
+              TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Annuler'))),
+              FilledButton(style: FilledButton.styleFrom(backgroundColor: AppColors.danger, minimumSize: const Size(0, 44)), onPressed: () => Navigator.pop(context, true), child: Text(tr('Supprimer'))),
             ],
           ),
         );
@@ -249,25 +250,25 @@ class _ExpenseFormState extends State<_ExpenseForm> {
           child: Form(
             key: _form,
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(widget.recurring ? 'Nouvelle charge récurrente' : 'Nouvelle charge', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+              Text(widget.recurring ? tr('Nouvelle charge récurrente') : tr('Nouvelle charge'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
               const SizedBox(height: 16),
               DropdownButtonFormField<int>(
                 initialValue: _categoryId,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Catégorie'),
+                decoration: InputDecoration(labelText: tr('Catégorie')),
                 items: [for (final c in widget.categories) DropdownMenuItem(value: c.id, child: Text(c.name))],
                 onChanged: (v) => setState(() => _categoryId = v),
-                validator: (v) => v == null ? 'Choisissez une catégorie' : null,
+                validator: (v) => v == null ? tr('Choisissez une catégorie') : null,
               ),
               const SizedBox(height: 10),
               TextFormField(
                 controller: _label,
-                decoration: const InputDecoration(labelText: 'Libellé', hintText: 'Ex. : Facture STEG novembre'),
-                validator: (v) => (v ?? '').trim().isEmpty ? 'Libellé obligatoire' : null,
+                decoration: InputDecoration(labelText: tr('Libellé'), hintText: tr('Ex. : Facture STEG novembre')),
+                validator: (v) => (v ?? '').trim().isEmpty ? tr('Libellé obligatoire') : null,
               ),
               const SizedBox(height: 10),
               Row(children: [
-                Expanded(child: MoneyField(controller: _exclTax, label: 'Montant HT')),
+                Expanded(child: MoneyField(controller: _exclTax, label: tr('Montant HT'))),
                 const SizedBox(width: 10),
                 Expanded(child: MoneyField(controller: _vat, label: 'TVA', required: false)),
               ]),
@@ -277,37 +278,37 @@ class _ExpenseFormState extends State<_ExpenseForm> {
                   controller: _day,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: const InputDecoration(labelText: 'Jour du mois (1 à 28)'),
+                  decoration: InputDecoration(labelText: tr('Jour du mois (1 à 28)')),
                   validator: (v) {
                     final d = int.tryParse(v ?? '');
-                    return d != null && d >= 1 && d <= 28 ? null : 'Entre 1 et 28';
+                    return d != null && d >= 1 && d <= 28 ? null : tr('Entre 1 et 28');
                   },
                 )
               else
-                DateField(label: 'Date', value: _date, onChanged: (v) => setState(() => _date = v!)),
+                DateField(label: tr('Date'), value: _date, onChanged: (v) => setState(() => _date = v!)),
               const SizedBox(height: 4),
               if (widget.recurring) ...[
                 const SizedBox(height: 8),
-                const Text('Mode de paiement', style: TextStyle(color: AppColors.muted)),
+                Text(tr('Mode de paiement'), style: TextStyle(color: AppColors.muted)),
                 Wrap(spacing: 8, children: [
-                  ChoiceChip(label: const Text('À régler'), selected: _method == null, onSelected: (_) => setState(() => _method = null)),
+                  ChoiceChip(label: Text(tr('À régler')), selected: _method == null, onSelected: (_) => setState(() => _method = null)),
                   for (final entry in paymentMethods.entries)
                     ChoiceChip(label: Text(entry.value), selected: _method == entry.key, onSelected: (_) => setState(() => _method = entry.key)),
                 ]),
                 if (_method != null)
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Prélevée automatiquement'),
-                    subtitle: const Text('Marquée payée à sa date chaque mois'),
+                    title: Text(tr('Prélevée automatiquement')),
+                    subtitle: Text(tr('Marquée payée à sa date chaque mois')),
                     value: _automatic,
                     onChanged: (v) => setState(() => _automatic = v),
                   ),
               ] else ...[
                 PaymentEditor(method: _method, paidOn: _paidOn, onChanged: (m, d) => setState(() => (_method = m, _paidOn = d))),
-                if (_method == null) DateField(label: 'Échéance', value: _dueDate, clearable: true, onChanged: (v) => setState(() => _dueDate = v)),
+                if (_method == null) DateField(label: tr('Échéance'), value: _dueDate, clearable: true, onChanged: (v) => setState(() => _dueDate = v)),
               ],
               const SizedBox(height: 16),
-              ActionButton(label: 'Enregistrer', onPressed: _submit),
+              ActionButton(label: tr('Enregistrer'), onPressed: _submit),
             ]),
           ),
         ),

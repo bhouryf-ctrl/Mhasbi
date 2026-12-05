@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/i18n.dart';
 import '../core/api.dart';
 import '../core/format.dart';
 import '../core/models.dart';
@@ -16,7 +17,7 @@ class TreasuryScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Trésorerie')),
+      appBar: AppBar(title: Text(tr('Trésorerie'))),
       body: Loader<Json>(
         load: () async => await api.get('/api/treasury') as Json,
         builder: (context, data, reload) {
@@ -31,21 +32,21 @@ class TreasuryScreen extends StatelessWidget {
 
           return ScreenList(children: [
             if (!configured)
-              Notice('Saisissez vos soldes de départ (caisse et banque) pour des soldes justes.',
+              Notice(tr('Saisissez vos soldes de départ (caisse et banque) pour des soldes justes.'),
                   tone: Tone.info, icon: Icons.tune, onTap: () async {
                 if (await _openingSheet(context, opening)) reload();
               }),
-            StatCard(label: 'Disponible', value: dt(balances['total'] as int), note: 'au ${date(balances['asOf'] as String, long: true)}'),
+            StatCard(label: tr('Disponible'), value: dt(balances['total'] as int), note: tr('au {0}', [date(balances['asOf'] as String, long: true)])),
             Row(children: [
-              Expanded(child: StatCard(compact: true, label: 'Caisse', value: dt(cash), noteColor: AppColors.danger, note: cash < 0 ? 'Solde négatif : vérifiez' : null)),
+              Expanded(child: StatCard(compact: true, label: tr('Caisse'), value: dt(cash), noteColor: AppColors.danger, note: cash < 0 ? tr('Solde négatif : vérifiez') : null)),
               const SizedBox(width: 10),
-              Expanded(child: StatCard(compact: true, label: 'Banque', value: dt(balances['bank'] as int))),
+              Expanded(child: StatCard(compact: true, label: tr('Banque'), value: dt(balances['bank'] as int))),
             ]),
             Row(children: [
               Expanded(
                 child: OutlinedButton.icon(
                   icon: const Icon(Icons.swap_horiz),
-                  label: const Text('Mouvement'),
+                  label: Text(tr('Mouvement')),
                   onPressed: () async {
                     if (await _transferSheet(context)) reload();
                   },
@@ -55,22 +56,22 @@ class TreasuryScreen extends StatelessWidget {
               Expanded(
                 child: OutlinedButton.icon(
                   icon: const Icon(Icons.tune),
-                  label: const Text('Soldes de départ'),
+                  label: Text(tr('Soldes de départ')),
                   onPressed: () async {
                     if (await _openingSheet(context, opening)) reload();
                   },
                 ),
               ),
             ]),
-            SectionTitle('À payer · 30 jours · ${dt(data['dueWithin30Days'] as int)}'),
-            if (overdue > 0) Notice('Dont ${dt(overdue)} en retard', tone: Tone.danger, icon: Icons.schedule),
-            RowsCard(empty: 'Rien à payer dans les 30 jours.', children: [
+            SectionTitle(tr('À payer · 30 jours · {0}', [dt(data['dueWithin30Days'] as int)])),
+            if (overdue > 0) Notice(tr('Dont {0} en retard', [dt(overdue)]), tone: Tone.danger, icon: Icons.schedule),
+            RowsCard(empty: tr('Rien à payer dans les 30 jours.'), children: [
               for (final d in schedule)
                 InfoRow(
                   label: d.label,
                   sub: '${d.overdue ? 'En retard depuis' : 'Échéance'} ${date(d.dueDate, long: true)}',
                   value: dt(d.amount),
-                  valueSub: 'Payer',
+                  valueSub: tr('Payer'),
                   valueColor: d.overdue ? AppColors.danger : null,
                   onTap: () async {
                     final paid = await showPaymentSheet(context,
@@ -81,19 +82,19 @@ class TreasuryScreen extends StatelessWidget {
                   },
                 ),
             ]),
-            const SectionTitle('Contrôle de caisse · 30 jours'),
-            RowsCard(empty: 'Aucun comptage. Comptez la caisse au moment de la clôture pour suivre les écarts.', children: [
+            SectionTitle(tr('Contrôle de caisse · 30 jours')),
+            RowsCard(empty: tr('Aucun comptage. Comptez la caisse au moment de la clôture pour suivre les écarts.'), children: [
               for (final g in gaps)
                 InfoRow(
                   label: date(g['date'] as String, weekday: true),
-                  sub: 'Caisse ${g['register']} · compté ${dt(g['counted'] as int)}',
-                  value: (g['gap'] as int) == 0 ? 'Juste' : dt(g['gap'] as int, sign: true),
+                  sub: tr('Caisse {0} · compté {1}', [g['register'], dt(g['counted'] as int)]),
+                  value: (g['gap'] as int) == 0 ? tr('Juste') : dt(g['gap'] as int, sign: true),
                   valueColor: (g['gap'] as int) == 0 ? AppColors.ok : AppColors.danger,
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ClosureScreen(closureId: g['closureId'] as int))),
                 ),
             ]),
-            const SectionTitle('Derniers mouvements'),
-            RowsCard(empty: 'Aucun mouvement.', children: [
+            SectionTitle(tr('Derniers mouvements')),
+            RowsCard(empty: tr('Aucun mouvement.'), children: [
               for (final m in movements)
                 InfoRow(
                   label: m['label'] as String,
@@ -119,17 +120,17 @@ class TreasuryScreen extends StatelessWidget {
         builder: (context, setState) => Padding(
           padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('Soldes de départ', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-            const Text('Ce que contenaient la caisse et le compte bancaire le soir de cette date.', style: TextStyle(color: AppColors.muted)),
+            Text(tr('Soldes de départ'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            Text(tr('Ce que contenaient la caisse et le compte bancaire le soir de cette date.'), style: TextStyle(color: AppColors.muted)),
             const SizedBox(height: 16),
-            DateField(label: 'Au soir du', value: startsOn, onChanged: (v) => setState(() => startsOn = v)),
+            DateField(label: tr('Au soir du'), value: startsOn, onChanged: (v) => setState(() => startsOn = v)),
             const SizedBox(height: 10),
-            MoneyField(controller: cash, label: 'Espèces en caisse'),
+            MoneyField(controller: cash, label: tr('Espèces en caisse')),
             const SizedBox(height: 10),
-            MoneyField(controller: bank, label: 'Solde bancaire'),
+            MoneyField(controller: bank, label: tr('Solde bancaire')),
             const SizedBox(height: 16),
             ActionButton(
-              label: 'Enregistrer',
+              label: tr('Enregistrer'),
               onPressed: () async {
                 await SessionScope.api(context).put('/api/treasury/opening', {
                   'cash': parseDt(cash.text) ?? 0,
@@ -148,11 +149,11 @@ class TreasuryScreen extends StatelessWidget {
 
   /// Dépôt d'espèces en banque, retrait, apport du gérant, frais bancaires…
   static Future<bool> _transferSheet(BuildContext context) async {
-    const presets = {
-      'Dépôt des espèces à la banque': ('cash', 'bank'),
-      'Retrait au distributeur': ('bank', 'cash'),
-      'Apport du gérant': (null, 'bank'),
-      'Prélèvement du gérant': ('cash', null),
+    final presets = {
+      tr('Dépôt des espèces à la banque'): ('cash', 'bank'),
+      tr('Retrait au distributeur'): ('bank', 'cash'),
+      tr('Apport du gérant'): (null, 'bank'),
+      tr('Prélèvement du gérant'): ('cash', null),
     };
     var label = presets.keys.first;
     final amount = TextEditingController();
@@ -163,7 +164,7 @@ class TreasuryScreen extends StatelessWidget {
         builder: (context, setState) => Padding(
           padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('Mouvement de trésorerie', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            Text(tr('Mouvement de trésorerie'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
             const SizedBox(height: 12),
             RadioGroup<String>(
               groupValue: label,
@@ -173,10 +174,10 @@ class TreasuryScreen extends StatelessWidget {
               ]),
             ),
             const SizedBox(height: 8),
-            MoneyField(controller: amount, label: 'Montant'),
+            MoneyField(controller: amount, label: tr('Montant')),
             const SizedBox(height: 16),
             ActionButton(
-              label: 'Enregistrer',
+              label: tr('Enregistrer'),
               onPressed: () async {
                 final value = parseDt(amount.text);
                 if (value == null || value <= 0) throw ApiException(0, ['Indiquez un montant positif.']);

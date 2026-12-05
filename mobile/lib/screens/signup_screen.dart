@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/i18n.dart';
 import '../core/api.dart';
 import '../core/models.dart';
 import '../core/session.dart';
@@ -19,13 +20,13 @@ class SignupScreen extends StatefulWidget {
   };
 
   /// Ce que l'application prépare au départ, selon l'activité.
-  static const starters = {
-    'cafe': 'Boissons chaudes et fraîches avec leurs recettes (café, lait, thé…).',
-    'restaurant': 'Quelques plats types avec leurs ingrédients, à adapter à votre carte.',
-    'bakery': 'Pains, viennoiseries et pâtisseries avec farine, beurre, sucre…',
-    'grocery': 'Produits courants revendus à l\'unité (eau, lait, huile, pâtes…).',
-    'shop': 'Catalogue vide : ajoutez vos propres articles.',
-    'other': 'Catalogue vide : ajoutez vos propres articles.',
+  static Map<String, String> get starters => {
+    'cafe': tr('Boissons chaudes et fraîches avec leurs recettes (café, lait, thé…).'),
+    'restaurant': tr('Quelques plats types avec leurs ingrédients, à adapter à votre carte.'),
+    'bakery': tr('Pains, viennoiseries et pâtisseries avec farine, beurre, sucre…'),
+    'grocery': tr('Produits courants revendus à l\'unité (eau, lait, huile, pâtes…).'),
+    'shop': tr('Catalogue vide : ajoutez vos propres articles.'),
+    'other': tr('Catalogue vide : ajoutez vos propres articles.'),
   };
 
   @override
@@ -61,13 +62,13 @@ class _SignupScreenState extends State<SignupScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Créer un compte')),
+      appBar: AppBar(title: Text(tr('Créer un compte'))),
       body: Loader<List<Json>>(
         load: () async => (await api.get('/api/business-types') as List).cast<Json>(),
         builder: (context, types, reload) => Form(
           key: _form,
           child: ScreenList(children: [
-            const SectionTitle('Votre activité'),
+            SectionTitle(tr('Votre activité')),
             GridView(
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 10, crossAxisSpacing: 10, mainAxisExtent: 108),
               shrinkWrap: true,
@@ -86,20 +87,20 @@ class _SignupScreenState extends State<SignupScreen> {
               const SizedBox(height: 10),
               Notice(SignupScreen.starters[_type] ?? '', tone: Tone.info, icon: Icons.auto_awesome_outlined),
             ],
-            const SectionTitle('Votre établissement'),
+            SectionTitle(tr('Votre établissement')),
             TextFormField(
               controller: _name,
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Nom de l\'établissement', hintText: 'Ex. : Café des Amis'),
-              validator: (v) => (v ?? '').trim().isEmpty ? 'Nom obligatoire' : null,
+              decoration: InputDecoration(labelText: tr('Nom de l\'établissement'), hintText: tr('Ex. : Café des Amis')),
+              validator: (v) => (v ?? '').trim().isEmpty ? tr('Nom obligatoire') : null,
             ),
-            const SectionTitle('Votre accès'),
+            SectionTitle(tr('Votre accès')),
             TextFormField(
               controller: _email,
               keyboardType: TextInputType.emailAddress,
               autofillHints: const [AutofillHints.email],
-              decoration: const InputDecoration(labelText: 'Adresse e-mail', prefixIcon: Icon(Icons.mail_outline)),
-              validator: (v) => (v ?? '').contains('@') ? null : 'Adresse e-mail attendue',
+              decoration: InputDecoration(labelText: tr('Adresse e-mail'), prefixIcon: Icon(Icons.mail_outline)),
+              validator: (v) => (v ?? '').contains('@') ? null : tr('Adresse e-mail attendue'),
             ),
             const SizedBox(height: 12),
             TextFormField(
@@ -107,19 +108,19 @@ class _SignupScreenState extends State<SignupScreen> {
               obscureText: _hidden,
               autofillHints: const [AutofillHints.newPassword],
               decoration: InputDecoration(
-                labelText: 'Mot de passe',
-                helperText: '12 caractères minimum',
+                labelText: tr('Mot de passe'),
+                helperText: tr('12 caractères minimum'),
                 prefixIcon: const Icon(Icons.lock_outline),
                 suffixIcon: IconButton(
-                  tooltip: _hidden ? 'Afficher' : 'Masquer',
+                  tooltip: _hidden ? tr('Afficher') : tr('Masquer'),
                   icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
                   onPressed: () => setState(() => _hidden = !_hidden),
                 ),
               ),
-              validator: (v) => (v ?? '').length >= 12 ? null : '12 caractères minimum',
+              validator: (v) => (v ?? '').length >= 12 ? null : tr('12 caractères minimum'),
             ),
             const SizedBox(height: 24),
-            ActionButton(label: 'Créer mon compte', onPressed: _submit),
+            ActionButton(label: tr('Créer mon compte'), onPressed: _submit),
           ]),
         ),
       ),

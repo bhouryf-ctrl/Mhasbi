@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../core/i18n.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
@@ -31,7 +32,7 @@ class PagesStrip extends StatelessWidget {
             context,
             MaterialPageRoute(
               builder: (_) => Scaffold(
-                appBar: AppBar(title: Text('Page ${i + 1} / $count')),
+                appBar: AppBar(title: Text(tr('Page {0} / {1}', [i + 1, count]))),
                 backgroundColor: Colors.black,
                 body: InteractiveViewer(maxScale: 6, child: Center(child: image(i + 1, fit: BoxFit.contain))),
               ),
@@ -84,7 +85,7 @@ class _PageImageState extends State<PageImage> {
                 Icon(isPdf ? Icons.picture_as_pdf_outlined : Icons.description_outlined, size: 40, color: color),
                 if (widget.dark) ...[
                   const SizedBox(height: 8),
-                  Text(isPdf ? 'Document PDF : pas d\'aperçu à l\'écran' : 'Page indisponible', style: TextStyle(color: color)),
+                  Text(isPdf ? tr('Document PDF : pas d\'aperçu à l\'écran') : tr('Page indisponible'), style: TextStyle(color: color)),
                 ],
               ]),
             );
@@ -124,7 +125,7 @@ class _WithPagesState extends State<WithPages> {
                 padding: const EdgeInsets.all(8),
                 child: Wrap(spacing: 6, children: [
                   for (var n = 1; n <= widget.count; n++)
-                    ChoiceChip(label: Text('Page $n'), selected: _page == n, onSelected: (_) => setState(() => _page = n)),
+                    ChoiceChip(label: Text(tr('Page {0}', [n])), selected: _page == n, onSelected: (_) => setState(() => _page = n)),
                 ]),
               ),
             Expanded(
@@ -132,13 +133,13 @@ class _WithPagesState extends State<WithPages> {
                 key: ValueKey(_page),
                 maxScale: 6,
                 child: Center(
-                  child: PageImage(path: '${widget.basePath}/pages/$_page', fit: BoxFit.contain, dark: true, label: 'Page $_page du document'),
+                  child: PageImage(path: '${widget.basePath}/pages/$_page', fit: BoxFit.contain, dark: true, label: tr('Page {0} du document', [_page])),
                 ),
               ),
             ),
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(6),
-              child: Text('Molette ou pincement pour zoomer', style: TextStyle(color: Colors.white54, fontSize: 12)),
+              child: Text(tr('Molette ou pincement pour zoomer'), style: TextStyle(color: Colors.white54, fontSize: 12)),
             ),
           ]),
         ),
@@ -157,14 +158,14 @@ class IssuesBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (issues.isEmpty) {
-      return const Notice('Lecture cohérente : relisez rapidement puis validez.', tone: Tone.ok);
+      return Notice(tr('Lecture cohérente : relisez rapidement puis validez.'), tone: Tone.ok);
     }
     return Card(
       color: AppColors.warnSoft,
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('${issues.length} point${issues.length > 1 ? 's' : ''} à vérifier',
+          Text(tr('{0} point{1} à vérifier', [issues.length, issues.length > 1 ? 's' : '']),
               style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.warn)),
           const SizedBox(height: 6),
           for (final issue in issues)
@@ -193,7 +194,7 @@ class PaymentEditor extends StatelessWidget {
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Déjà payée'),
+          title: Text(tr('Déjà payée')),
           value: method != null,
           onChanged: (paid) => onChanged(paid ? 'cash' : null, paid ? isoDate(DateTime.now()) : null),
         ),
@@ -203,7 +204,7 @@ class PaymentEditor extends StatelessWidget {
               ChoiceChip(label: Text(entry.value), selected: method == entry.key, onSelected: (_) => onChanged(entry.key, paidOn)),
           ]),
           const SizedBox(height: 10),
-          DateField(label: 'Payée le', value: paidOn, onChanged: (v) => onChanged(method, v)),
+          DateField(label: tr('Payée le'), value: paidOn, onChanged: (v) => onChanged(method, v)),
         ],
       ]);
 }
@@ -224,7 +225,7 @@ Future<bool> showPaymentSheet(BuildContext context, {required String title, requ
           const SizedBox(height: 12),
           if (paid)
             ActionButton(
-              label: 'Marquer comme non payée',
+              label: tr('Marquer comme non payée'),
               secondary: true,
               onPressed: () async {
                 await send({'paid': false});
@@ -237,10 +238,10 @@ Future<bool> showPaymentSheet(BuildContext context, {required String title, requ
                 ChoiceChip(label: Text(entry.value), selected: method == entry.key, onSelected: (_) => setState(() => method = entry.key)),
             ]),
             const SizedBox(height: 10),
-            DateField(label: 'Payée le', value: paidOn, onChanged: (v) => setState(() => paidOn = v)),
+            DateField(label: tr('Payée le'), value: paidOn, onChanged: (v) => setState(() => paidOn = v)),
             const SizedBox(height: 16),
             ActionButton(
-              label: 'Enregistrer le paiement',
+              label: tr('Enregistrer le paiement'),
               onPressed: () async {
                 await send({'paymentMethod': method, 'paidOn': paidOn});
                 if (context.mounted) Navigator.pop(context, true);

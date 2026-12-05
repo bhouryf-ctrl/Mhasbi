@@ -1,12 +1,34 @@
-/// Mise en forme à la française des montants (millimes), quantités et dates.
+/// Mise en forme des montants (millimes), quantités et dates, en français ou en arabe.
+/// Les chiffres restent latins, comme en Tunisie.
 library;
 
-const _months = [
+import 'i18n.dart';
+
+const _frMonths = [
   'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
   'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre',
 ];
-const _shortMonths = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
-const _days = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+const _frShortMonths = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+const _frDays = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+// Noms des mois en usage en Tunisie
+const _arMonths = ['جانفي', 'فيفري', 'مارس', 'أفريل', 'ماي', 'جوان', 'جويلية', 'أوت', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const _arDays = ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
+
+List<String> get _months => lang.isArabic ? _arMonths : _frMonths;
+List<String> get _shortMonths => lang.isArabic ? _arMonths : _frShortMonths;
+List<String> get _days => lang.isArabic ? _arDays : _frDays;
+
+/// Lundi → dimanche, en toutes lettres (« Lundi »).
+List<String> longDays() => [for (final d in _days) lang.isArabic ? d : d[0].toUpperCase() + d.substring(1)];
+
+/// « lun. », « mar. »…
+List<String> shortDays() => lang.isArabic ? const ['إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت', 'أحد'] : [for (final d in _frDays) '${d.substring(0, 3)}.'];
+
+/// Initiales des jours pour les cases à cocher (L M M J V S D).
+List<String> dayInitials() => lang.isArabic ? const ['إث', 'ثل', 'أر', 'خم', 'جم', 'سب', 'أح'] : const ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+
+/// Symbole du dinar.
+String get currency => lang.isArabic ? 'د.ت' : 'DT';
 
 /// Groupe les milliers avec une espace insécable fine, comme en français.
 String _group(int n) {
@@ -24,12 +46,12 @@ String dt(int? millimes, {bool sign = false}) {
   if (millimes == null) return '—';
   final abs = millimes.abs();
   final prefix = millimes < 0 ? '−' : (sign && millimes > 0 ? '+' : '');
-  return '$prefix${_group(abs ~/ 1000)},${(abs % 1000).toString().padLeft(3, '0')} DT';
+  return '${ltr('$prefix${_group(abs ~/ 1000)},${(abs % 1000).toString().padLeft(3, '0')}')} $currency';
 }
 
 /// Montant saisi (« 12,5 » ou « 12.500 » ou « 1 200 ») → millimes ; null si illisible.
 int? parseDt(String input) {
-  final cleaned = input.replaceAll(RegExp(r'[\s  ]|DT', caseSensitive: false), '').replaceAll(',', '.');
+  final cleaned = input.replaceAll(RegExp(r'[\s  ]|DT|د\.ت', caseSensitive: false), '').replaceAll(',', '.');
   if (cleaned.isEmpty) return null;
   final value = double.tryParse(cleaned);
   return value == null ? null : (value * 1000).round();
@@ -46,17 +68,19 @@ String decimal(num value, {int digits = 1}) {
   final trimmed = fixed.contains('.') ? fixed.replaceFirst(RegExp(r'\.?0+$'), '') : fixed;
   final parts = trimmed.split('.');
   final whole = int.parse(parts[0]);
-  return '${whole < 0 || trimmed.startsWith('-') ? '−' : ''}${_group(whole)}${parts.length > 1 ? ',${parts[1]}' : ''}';
+  final text = '${_group(whole)}${parts.length > 1 ? ',${parts[1]}' : ''}';
+  // Négatif : le signe reste collé à gauche du nombre, même dans un texte arabe.
+  return whole < 0 || trimmed.startsWith('-') ? ltr('−$text') : text;
 }
 
 String percent(num? value) => value == null ? '—' : '${decimal(value)} %';
 
-const unitLabels = {'g': 'g', 'ml': 'ml', 'u': 'unités'};
+Map<String, String> get unitLabels => {'g': 'g', 'ml': 'ml', 'u': tr('unités')};
 
 /// Quantité en unité de base → « 2,21 kg », « 750 ml », « 12 unités ».
 String quantity(num q, String unit) {
-  if (unit == 'g' && q.abs() >= 1000) return '${decimal(q / 1000, digits: 2)} kg';
-  if (unit == 'ml' && q.abs() >= 1000) return '${decimal(q / 1000, digits: 2)} l';
+  if (unit == 'g' && q.abs() >= 1000) return '${decimal(q / 1000, digits: 2)} ${tr('kg')}';
+  if (unit == 'ml' && q.abs() >= 1000) return '${decimal(q / 1000, digits: 2)} ${tr('l')}';
   return '${decimal(q, digits: 2)} ${unitLabels[unit] ?? unit}';
 }
 

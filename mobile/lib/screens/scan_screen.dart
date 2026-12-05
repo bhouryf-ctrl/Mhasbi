@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/i18n.dart';
 import '../core/api.dart';
 import '../core/format.dart';
 import '../core/session.dart';
@@ -106,7 +107,7 @@ class _ScanScreenState extends State<ScanScreen> {
     if (!mounted) return;
     setState(_pages.clear);
     if (employee) {
-      showDone(context, 'Facture envoyée. Le gérant la vérifiera.');
+      showDone(context, tr('Facture envoyée. Le gérant la vérifiera.'));
       return;
     }
     Navigator.push(context, MaterialPageRoute(builder: (_) => next));
@@ -118,25 +119,25 @@ class _ScanScreenState extends State<ScanScreen> {
     final counted = await showDialog<int>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Ticket envoyé. Comptez la caisse'),
+        title: Text(tr('Ticket envoyé. Comptez la caisse')),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('Combien d\'espèces y a-t-il dans le tiroir, fond de caisse retiré ?'),
+          Text(tr('Combien d\'espèces y a-t-il dans le tiroir, fond de caisse retiré ?')),
           const SizedBox(height: 12),
           TextField(
             controller: amount,
             autofocus: true,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Espèces comptées', suffixText: 'DT'),
+            decoration: InputDecoration(labelText: tr('Espèces comptées'), suffixText: currency),
           ),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Plus tard')),
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Plus tard'))),
           FilledButton(
             onPressed: () {
               final value = double.tryParse(amount.text.trim().replaceAll(' ', '').replaceAll(',', '.'));
               if (value != null && value >= 0) Navigator.pop(context, (value * 1000).round());
             },
-            child: const Text('Enregistrer'),
+            child: Text(tr('Enregistrer')),
           ),
         ],
       ),
@@ -144,12 +145,12 @@ class _ScanScreenState extends State<ScanScreen> {
     amount.dispose();
     if (!mounted) return;
     if (counted == null) {
-      showDone(context, 'Ticket envoyé. Le gérant comptera la caisse.');
+      showDone(context, tr('Ticket envoyé. Le gérant comptera la caisse.'));
       return;
     }
     try {
       await SessionScope.api(context).post('/api/closures/$closureId/cash-count', {'countedCash': counted});
-      if (mounted) showDone(context, 'Merci ! Ticket et caisse enregistrés.');
+      if (mounted) showDone(context, tr('Merci ! Ticket et caisse enregistrés.'));
     } catch (e) {
       if (mounted) showError(context, e);
     }
@@ -169,13 +170,13 @@ class _ScanScreenState extends State<ScanScreen> {
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: _dragging ? AppColors.accent : const Color(0x33000000), width: _dragging ? 2 : 1),
             ),
-            child: const Center(
+            child: Center(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Icon(Icons.cloud_upload_outlined, size: 44, color: AppColors.accent),
                 SizedBox(height: 10),
-                Text('Glissez ici les photos ou PDF du document', style: TextStyle(fontWeight: FontWeight.w600)),
+                Text(tr('Glissez ici les photos ou PDF du document'), style: TextStyle(fontWeight: FontWeight.w600)),
                 SizedBox(height: 4),
-                Text('ou cliquez pour choisir des fichiers · JPEG, PNG, WebP, PDF · plusieurs pages possibles', style: TextStyle(color: AppColors.muted)),
+                Text(tr('ou cliquez pour choisir des fichiers · JPEG, PNG, WebP, PDF · plusieurs pages possibles'), style: TextStyle(color: AppColors.muted)),
               ]),
             ),
           ),
@@ -184,12 +185,12 @@ class _ScanScreenState extends State<ScanScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(isWide(context) ? 'Ajouter un document' : 'Scanner')),
+        appBar: AppBar(title: Text(isWide(context) ? tr('Ajouter un document') : tr('Scanner'))),
         body: ScreenList(children: [
           SegmentedButton<DocKind>(
-            segments: const [
-              ButtonSegment(value: DocKind.invoice, icon: Icon(Icons.receipt_outlined), label: Text('Facture')),
-              ButtonSegment(value: DocKind.closure, icon: Icon(Icons.point_of_sale_outlined), label: Text('Clôture de caisse')),
+            segments: [
+              ButtonSegment(value: DocKind.invoice, icon: Icon(Icons.receipt_outlined), label: Text(tr('Facture'))),
+              ButtonSegment(value: DocKind.closure, icon: Icon(Icons.point_of_sale_outlined), label: Text(tr('Clôture de caisse'))),
             ],
             selected: {_kind},
             onSelectionChanged: (s) => setState(() => _kind = s.first),
@@ -197,8 +198,8 @@ class _ScanScreenState extends State<ScanScreen> {
           const SizedBox(height: 12),
           Text(
             _kind == DocKind.invoice
-                ? 'Photographiez chaque page de la facture à plat et bien éclairée, ou ajoutez le PDF reçu par e-mail. Les achats entreront en stock après votre vérification.'
-                : 'Photographiez le ticket Z de la caisse. Les ventes sortiront du stock selon vos recettes, après votre vérification.',
+                ? tr('Photographiez chaque page de la facture à plat et bien éclairée, ou ajoutez le PDF reçu par e-mail. Les achats entreront en stock après votre vérification.')
+                : tr('Photographiez le ticket Z de la caisse. Les ventes sortiront du stock selon vos recettes, après votre vérification.'),
             style: const TextStyle(color: AppColors.muted),
           ),
           if (_kind == DocKind.closure) ...[
@@ -206,13 +207,13 @@ class _ScanScreenState extends State<ScanScreen> {
             Row(children: [
               SizedBox(
                 width: 110,
-                child: TextField(controller: _register, decoration: const InputDecoration(labelText: 'Caisse n°')),
+                child: TextField(controller: _register, decoration: InputDecoration(labelText: tr('Caisse n°'))),
               ),
               const SizedBox(width: 10),
-              Expanded(child: DateField(label: 'Journée', value: _businessDate, onChanged: (v) => setState(() => _businessDate = v!))),
+              Expanded(child: DateField(label: tr('Journée'), value: _businessDate, onChanged: (v) => setState(() => _businessDate = v!))),
             ]),
           ],
-          const SectionTitle('Pages'),
+          SectionTitle(tr('Pages')),
           if (isWide(context) && _pages.isEmpty)
             _dropZone()
           else if (_pages.isEmpty)
@@ -220,10 +221,10 @@ class _ScanScreenState extends State<ScanScreen> {
               child: SizedBox(
                 height: 140,
                 child: Center(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: const [
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
                     Icon(Icons.photo_camera_outlined, size: 40, color: AppColors.muted),
                     SizedBox(height: 8),
-                    Text('Aucune page pour l\'instant', style: TextStyle(color: AppColors.muted)),
+                    Text(tr('Aucune page pour l\'instant'), style: TextStyle(color: AppColors.muted)),
                   ]),
                 ),
               ),
@@ -245,13 +246,13 @@ class _ScanScreenState extends State<ScanScreen> {
                   Positioned(
                     left: 6,
                     bottom: 6,
-                    child: Badge2('Page ${i + 1}'),
+                    child: Badge2(tr('Page {0}', [i + 1])),
                   ),
                   Positioned(
                     right: 0,
                     top: 0,
                     child: IconButton.filledTonal(
-                      tooltip: 'Retirer la page ${i + 1}',
+                      tooltip: tr('Retirer la page {0}', [i + 1]),
                       icon: const Icon(Icons.close, size: 18),
                       onPressed: () => setState(() => _pages.removeAt(i)),
                     ),
@@ -265,13 +266,13 @@ class _ScanScreenState extends State<ScanScreen> {
               Expanded(
                 child: OutlinedButton.icon(
                   icon: const Icon(Icons.upload_file_outlined),
-                  label: Text(_pages.isEmpty ? 'Choisir des fichiers' : 'Ajouter des fichiers'),
+                  label: Text(_pages.isEmpty ? tr('Choisir des fichiers') : tr('Ajouter des fichiers')),
                   onPressed: _pickFiles,
                 ),
               ),
               if (_pages.isNotEmpty) ...[
                 const SizedBox(width: 10),
-                Expanded(child: SizedBox(height: 48, child: DropTarget(onDragDone: _drop, child: const Center(child: Text('… ou déposez-les ici', style: TextStyle(color: AppColors.muted)))))),
+                Expanded(child: SizedBox(height: 48, child: DropTarget(onDragDone: _drop, child: Center(child: Text(tr('… ou déposez-les ici'), style: TextStyle(color: AppColors.muted)))))),
               ],
             ])
           else
@@ -279,7 +280,7 @@ class _ScanScreenState extends State<ScanScreen> {
             Expanded(
               child: OutlinedButton.icon(
                 icon: const Icon(Icons.photo_camera_outlined),
-                label: Text(_pages.isEmpty ? 'Photo' : 'Page +'),
+                label: Text(_pages.isEmpty ? tr('Photo') : tr('Page +')),
                 onPressed: () => _add(ImageSource.camera),
               ),
             ),
@@ -287,7 +288,7 @@ class _ScanScreenState extends State<ScanScreen> {
             Expanded(
               child: OutlinedButton.icon(
                 icon: const Icon(Icons.photo_library_outlined),
-                label: const Text('Galerie'),
+                label: Text(tr('Galerie')),
                 onPressed: () => _add(ImageSource.gallery),
               ),
             ),
@@ -295,14 +296,14 @@ class _ScanScreenState extends State<ScanScreen> {
             Expanded(
               child: OutlinedButton.icon(
                 icon: const Icon(Icons.picture_as_pdf_outlined),
-                label: const Text('Fichier'),
+                label: Text(tr('Fichier')),
                 onPressed: _pickFiles,
               ),
             ),
           ]),
           const SizedBox(height: 20),
           ActionButton(
-            label: _pages.isEmpty ? 'Envoyer' : 'Envoyer ${_pages.length} page${_pages.length > 1 ? 's' : ''}',
+            label: _pages.isEmpty ? tr('Envoyer') : tr('Envoyer {0} page{1}', [_pages.length, _pages.length > 1 ? 's' : '']),
             icon: Icons.send,
             onPressed: _pages.isEmpty ? null : _send,
           ),

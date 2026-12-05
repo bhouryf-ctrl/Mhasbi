@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../core/i18n.dart';
 import '../core/download.dart';
 import '../core/format.dart';
 import '../core/models.dart';
@@ -27,14 +28,14 @@ class _ManagementScreenState extends State<ManagementScreen> {
     final bytes = await api.bytes('/api/exports/accounting', {'month': _month});
     final name = 'mhasbi-comptabilite-$_month.zip';
     if (downloadFile(bytes, name, 'application/zip')) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$name enregistré dans vos téléchargements.')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('{0} enregistré dans vos téléchargements.', [name]))));
       return;
     }
     await SharePlus.instance.share(ShareParams(
       files: [XFile.fromData(bytes, mimeType: 'application/zip', name: name)],
       fileNameOverrides: [name],
-      subject: 'Comptabilité ${monthLabel(_month)}',
-      text: 'Journaux d\'achats, de ventes et de charges, TVA et pièces justificatives de ${monthLabel(_month)}.',
+      subject: tr('Comptabilité {0}', [monthLabel(_month)]),
+      text: tr('Journaux d\'achats, de ventes et de charges, TVA et pièces justificatives de {0}.', [monthLabel(_month)]),
     ));
   }
 
@@ -43,18 +44,18 @@ class _ManagementScreenState extends State<ManagementScreen> {
     final api = SessionScope.api(context);
     final isCurrent = _month == currentMonth();
     return Scaffold(
-      appBar: AppBar(title: const Text('Gestion')),
+      appBar: AppBar(title: Text(tr('Gestion'))),
       body: Column(children: [
         Material(
           color: AppColors.card,
           child: Row(children: [
-            IconButton(tooltip: 'Mois précédent', icon: const Icon(Icons.chevron_left), onPressed: () => setState(() => _month = shiftMonth(_month, -1))),
+            IconButton(tooltip: tr('Mois précédent'), icon: const Icon(Icons.chevron_left), onPressed: () => setState(() => _month = shiftMonth(_month, -1))),
             Expanded(
               child: Text(monthLabel(_month)[0].toUpperCase() + monthLabel(_month).substring(1),
                   textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
             ),
             IconButton(
-              tooltip: 'Mois suivant',
+              tooltip: tr('Mois suivant'),
               icon: const Icon(Icons.chevron_right),
               onPressed: isCurrent ? null : () => setState(() => _month = shiftMonth(_month, 1)),
             ),
@@ -93,57 +94,57 @@ class _Report extends StatelessWidget {
 
     return ScreenList(children: [
       Row(children: [
-        Expanded(child: _Shortcut(icon: Icons.account_balance_wallet_outlined, label: 'Trésorerie', screen: const TreasuryScreen())),
+        Expanded(child: _Shortcut(icon: Icons.account_balance_wallet_outlined, label: tr('Trésorerie'), screen: const TreasuryScreen())),
         const SizedBox(width: 10),
-        Expanded(child: _Shortcut(icon: Icons.request_quote_outlined, label: 'Charges', screen: const ExpensesScreen())),
+        Expanded(child: _Shortcut(icon: Icons.request_quote_outlined, label: tr('Charges'), screen: const ExpensesScreen())),
       ]),
       const SizedBox(height: 6),
       Row(children: [
-        Expanded(child: _Shortcut(icon: Icons.calendar_month_outlined, label: 'Planning', screen: const PlanningScreen())),
+        Expanded(child: _Shortcut(icon: Icons.calendar_month_outlined, label: tr('Planning'), screen: const PlanningScreen())),
         const SizedBox(width: 10),
-        Expanded(child: _Shortcut(icon: Icons.badge_outlined, label: 'Paie', screen: const PayrollScreen())),
+        Expanded(child: _Shortcut(icon: Icons.badge_outlined, label: tr('Paie'), screen: const PayrollScreen())),
       ]),
       const SizedBox(height: 4),
       StatCard(
-        label: inProgress ? 'Résultat du mois (en cours)' : 'Résultat du mois',
+        label: inProgress ? tr('Résultat du mois (en cours)') : tr('Résultat du mois'),
         value: dt(result),
-        note: 'Mois précédent : ${dt(previous['result'] as int)}',
+        note: tr('Mois précédent : {0}', [dt(previous['result'] as int)]),
       ),
-      const SectionTitle('Compte de résultat'),
+      SectionTitle(tr('Compte de résultat')),
       RowsCard(children: [
-        InfoRow(label: 'Chiffre d\'affaires HT', value: dt(income['revenueExclTax'] as int), bold: true),
+        InfoRow(label: tr('Chiffre d\'affaires HT'), value: dt(income['revenueExclTax'] as int), bold: true),
         InfoRow(
-          label: 'Coût des marchandises vendues',
+          label: tr('Coût des marchandises vendues'),
           sub: [
-            'ventes ${dt(cogs['sales'] as int)}',
-            if ((cogs['losses'] as int) != 0) 'pertes ${dt(cogs['losses'] as int)}',
-            if ((cogs['inventory'] as int) != 0) 'inventaire ${dt(cogs['inventory'] as int)}',
+            tr('ventes {0}', [dt(cogs['sales'] as int)]),
+            if ((cogs['losses'] as int) != 0) tr('pertes {0}', [dt(cogs['losses'] as int)]),
+            if ((cogs['inventory'] as int) != 0) tr('inventaire {0}', [dt(cogs['inventory'] as int)]),
           ].join(' · '),
           value: dt(-(cogs['total'] as int)),
         ),
-        InfoRow(label: 'Marge brute', sub: income['grossMarginRate'] == null ? null : 'Taux ${percent(income['grossMarginRate'] as num)}', value: dt(income['grossMargin'] as int), bold: true),
-        for (final o in overhead) InfoRow(label: o['category'] as String, value: dt(-(o['amount'] as int))),
-        InfoRow(label: 'Résultat', value: dt(result), bold: true, valueColor: result < 0 ? AppColors.danger : AppColors.ok),
+        InfoRow(label: tr('Marge brute'), sub: income['grossMarginRate'] == null ? null : tr('Taux {0}', [percent(income['grossMarginRate'] as num)]), value: dt(income['grossMargin'] as int), bold: true),
+        for (final o in overhead) InfoRow(label: trServer(o['category'] as String?), value: dt(-(o['amount'] as int))),
+        InfoRow(label: tr('Résultat'), value: dt(result), bold: true, valueColor: result < 0 ? AppColors.danger : AppColors.ok),
       ]),
       const SectionTitle('TVA'),
       RowsCard(children: [
-        InfoRow(label: 'TVA collectée', value: dt(vat['collected'] as int)),
-        InfoRow(label: 'TVA déductible', value: dt(-(vat['deductible'] as int))),
-        InfoRow(label: (vat['due'] as int) >= 0 ? 'TVA à payer' : 'Crédit de TVA', value: dt((vat['due'] as int).abs()), bold: true),
+        InfoRow(label: tr('TVA collectée'), value: dt(vat['collected'] as int)),
+        InfoRow(label: tr('TVA déductible'), value: dt(-(vat['deductible'] as int))),
+        InfoRow(label: (vat['due'] as int) >= 0 ? tr('TVA à payer') : tr('Crédit de TVA'), value: dt((vat['due'] as int).abs()), bold: true),
       ]),
-      SectionTitle('Coût matière · ${percent(material['rate'] as num?)}'),
-      RowsCard(empty: 'Aucune vente ce mois-ci.', children: [
+      SectionTitle(tr('Coût matière · {0}', [percent(material['rate'] as num?)])),
+      RowsCard(empty: tr('Aucune vente ce mois-ci.'), children: [
         for (final a in articles)
           InfoRow(
             label: a['article'] as String,
-            sub: 'Recette ${dt(a['recipeCost'] as int)} · vendu ${dt(a['salePriceExclTax'] as int)} HT · ${a['quantitySold']} vendus',
+            sub: tr('Recette {0} · vendu {1} HT · {2} vendus', [dt(a['recipeCost'] as int), dt(a['salePriceExclTax'] as int), a['quantitySold']]),
             value: percent(a['costRate'] as num?),
-            valueSub: 'marge ${dt(a['margin'] as int)}',
+            valueSub: tr('marge {0}', [dt(a['margin'] as int)]),
             valueColor: ((a['costRate'] as num?) ?? 0) > 35 ? AppColors.warn : null,
           ),
       ]),
-      const SectionTitle('Pour le comptable'),
-      ActionButton(label: 'Exporter le mois (ZIP)', icon: Icons.ios_share, secondary: true, onPressed: onExport),
+      SectionTitle(tr('Pour le comptable')),
+      ActionButton(label: tr('Exporter le mois (ZIP)'), icon: Icons.ios_share, secondary: true, onPressed: onExport),
       const SizedBox(height: 12),
       Text(report['notice'] as String, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
     ]);

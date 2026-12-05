@@ -1,6 +1,8 @@
 /// Modèles des réponses de l'API. Montants en millimes, quantités en unité de base (g, ml, u).
 library;
 
+import 'i18n.dart';
+
 typedef Json = Map<String, dynamic>;
 
 int? _int(dynamic v) => v == null ? null : (v as num).round();
@@ -13,17 +15,17 @@ class Me {
         name = j['name'] as String?,
         displayName = j['displayName'] as String? ?? (j['email'] as String).split('@').first,
         role = j['role'] as String? ?? 'owner',
-        roleLabel = j['roleLabel'] as String? ?? 'Propriétaire',
+        _roleLabel = j['roleLabel'] as String? ?? tr('Propriétaire'),
         employeeId = j['employeeId'] as int?,
         eveningSummary = j['eveningSummary'] as bool? ?? false,
         cafe = j['cafe'] as String,
         businessType = j['businessType'] as String? ?? 'cafe',
-        businessTypeLabel = j['businessTypeLabel'] as String? ?? '',
+        _businessTypeLabel = j['businessTypeLabel'] as String? ?? '',
         transformsProducts = j['transformsProducts'] as bool? ?? true,
         menuUrl = j['menuUrl'] as String?,
         valuationMethod = j['valuationMethod'] as String,
-        valuationMethodLabel = j['valuationMethodLabel'] as String,
-        valuationWarning = j['valuationWarning'] as String?;
+        _valuationMethodLabel = j['valuationMethodLabel'] as String,
+        _valuationWarning = j['valuationWarning'] as String?;
 
   final String email;
   final String? name;
@@ -31,7 +33,8 @@ class Me {
 
   /// owner (propriétaire), manager (gérant) ou employee (employé).
   final String role;
-  final String roleLabel;
+  final String _roleLabel;
+  String get roleLabel => trServer(_roleLabel);
 
   /// Personne du planning liée à ce compte.
   final int? employeeId;
@@ -43,14 +46,17 @@ class Me {
   /// Propriétaire ou gérant : tout le travail quotidien.
   bool get canManage => role != 'employee';
   final String businessType;
-  final String businessTypeLabel;
+  final String _businessTypeLabel;
+  String get businessTypeLabel => trServer(_businessTypeLabel);
 
   /// Café, restaurant, boulangerie : les ventes sortent du stock par recettes.
   final bool transformsProducts;
   final String? menuUrl;
   final String valuationMethod;
-  final String valuationMethodLabel;
-  final String? valuationWarning;
+  final String _valuationMethodLabel;
+  String get valuationMethodLabel => trServer(_valuationMethodLabel);
+  final String? _valuationWarning;
+  String? get valuationWarning => _valuationWarning == null ? null : trServer(_valuationWarning);
 }
 
 class Issue {
@@ -107,7 +113,7 @@ class Movement {
   final String? reason;
   final String? label;
 
-  static const typeLabels = {'purchase': 'Achat', 'sale': 'Ventes', 'loss': 'Perte', 'inventory': 'Inventaire'};
+  static Map<String, String> get typeLabels => {'purchase': tr('Achat'), 'sale': tr('Ventes'), 'loss': tr('Perte'), 'inventory': tr('Inventaire')};
 }
 
 class Supplier {
@@ -124,13 +130,16 @@ class Supplier {
 class Category {
   Category.fromJson(Json j)
       : id = j['id'] as int,
-        name = j['name'] as String,
+        _name = j['name'] as String,
         accountCode = j['accountCode'] as String?,
         operatingExpense = j['operatingExpense'] as bool? ?? true,
         goods = j['goods'] as bool? ?? false;
 
   final int id;
-  final String name;
+  final String _name;
+
+  /// Nom affiché (les catégories créées à l'inscription sont traduites).
+  String get name => trServer(_name);
   final String? accountCode;
   final bool operatingExpense;
   final bool goods;
@@ -155,7 +164,7 @@ class Article {
   final List<Json> recipe;
 }
 
-const paymentMethods = {'cash': 'Espèces', 'transfer': 'Virement', 'card': 'Carte', 'cheque': 'Chèque'};
+Map<String, String> get paymentMethods => {'cash': tr('Espèces'), 'transfer': tr('Virement'), 'card': tr('Carte'), 'cheque': tr('Chèque')};
 
 /// Facture fournisseur lue puis vérifiée par le gérant.
 class Invoice {
@@ -202,8 +211,8 @@ class Invoice {
   bool get toVerify => status == 'to_verify';
   bool get validated => status == 'validated';
   bool get paid => paidOn != null;
-  String get supplierName => supplier?.name ?? readSupplierName ?? 'Fournisseur inconnu';
-  String get title => number == null ? supplierName : '$supplierName · n° $number';
+  String get supplierName => supplier?.name ?? readSupplierName ?? tr('Fournisseur inconnu');
+  String get title => number == null ? supplierName : tr('{0} · n° {1}', [supplierName, number]);
 }
 
 class InvoiceLine {

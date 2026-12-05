@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/i18n.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
@@ -25,7 +26,7 @@ class DashboardScreen extends StatelessWidget {
         actions: [
           if (!isWide(context))
           IconButton(
-            tooltip: 'Réglages',
+            tooltip: tr('Réglages'),
             icon: const Icon(Icons.settings_outlined),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
           ),
@@ -61,57 +62,57 @@ class _Body extends StatelessWidget {
     final main = <Widget>[
       // Actions principales : les deux documents du quotidien
       Row(children: [
-        Expanded(child: _BigAction(icon: Icons.receipt_outlined, label: 'Facture\nfournisseur', onTap: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.invoice))),
+        Expanded(child: _BigAction(icon: Icons.receipt_outlined, label: tr('Facture\nfournisseur'), onTap: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.invoice))),
         const SizedBox(width: 10),
-        Expanded(child: _BigAction(icon: Icons.point_of_sale_outlined, label: 'Clôture\nde caisse', onTap: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure))),
+        Expanded(child: _BigAction(icon: Icons.point_of_sale_outlined, label: tr('Clôture\nde caisse'), onTap: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure))),
       ]),
       const SizedBox(height: 12),
-      Notice('Résumé de la journée, à partager', tone: Tone.info, icon: Icons.summarize_outlined,
+      Notice(tr('Résumé de la journée, à partager'), tone: Tone.info, icon: Icons.summarize_outlined,
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SummaryScreen()))),
       if (invoicesToVerify + closuresToVerify > 0)
         Notice(
-          '${[
-            if (invoicesToVerify > 0) '$invoicesToVerify facture${invoicesToVerify > 1 ? 's' : ''}',
-            if (closuresToVerify > 0) '$closuresToVerify clôture${closuresToVerify > 1 ? 's' : ''}',
-          ].join(' et ')} à vérifier',
+          tr('{0} à vérifier', [[
+            if (invoicesToVerify > 0) tr('{0} facture{1}', [invoicesToVerify, invoicesToVerify > 1 ? 's' : '']),
+            if (closuresToVerify > 0) tr('{0} clôture{1}', [closuresToVerify, closuresToVerify > 1 ? 's' : '']),
+          ].join(' et ')]),
           tone: Tone.info,
           icon: Icons.fact_check_outlined,
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DocumentsScreen(onlyToVerify: true))),
         ),
       if (dues.any((d) => d.overdue))
-        Notice('${dues.where((d) => d.overdue).length} paiement(s) en retard',
+        Notice(tr('{0} paiement(s) en retard', [dues.where((d) => d.overdue).length]),
             tone: Tone.danger, icon: Icons.schedule, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TreasuryScreen()))),
       if (lowStock.isNotEmpty)
-        Notice('Stock bas : ${lowStock.map((p) => p.name).join(', ')}',
+        Notice(tr('Stock bas : {0}', [lowStock.map((p) => p.name).join(', ')]),
             icon: Icons.inventory_2_outlined, onTap: () => HomeShell.goTo(context, HomeShell.stock)),
-      SectionTitle('Ventes · 7 derniers jours'),
+      SectionTitle(tr('Ventes · 7 derniers jours')),
       StatCard(
-        label: 'Chiffre d\'affaires TTC',
+        label: tr('Chiffre d\'affaires TTC'),
         value: dt(dashboard['revenue'] as int),
-        note: change == null ? null : '${change >= 0 ? '+' : ''}${percent(change)} vs semaine précédente',
+        note: change == null ? null : tr('{0}{1} vs semaine précédente', [change >= 0 ? '+' : '', percent(change)]),
         noteColor: change == null ? null : (change >= 0 ? AppColors.ok : AppColors.danger),
       ),
       _RevenueBars(days: byDay),
     ];
     final side = <Widget>[
       if (dues.where((d) => !d.overdue).isNotEmpty) ...[
-        const SectionTitle('À payer sous 3 jours'),
+        SectionTitle(tr('À payer sous 3 jours')),
         RowsCard(children: [
-          for (final d in dues.where((d) => !d.overdue)) InfoRow(label: d.label, sub: 'Échéance ${date(d.dueDate)}', value: dt(d.amount)),
+          for (final d in dues.where((d) => !d.overdue)) InfoRow(label: d.label, sub: tr('Échéance {0}', [date(d.dueDate)]), value: dt(d.amount)),
         ]),
       ],
-      const SectionTitle('Meilleures ventes'),
-      RowsCard(empty: 'Aucune vente validée cette semaine.', children: [
+      SectionTitle(tr('Meilleures ventes')),
+      RowsCard(empty: tr('Aucune vente validée cette semaine.'), children: [
         for (final a in top.take(5))
-          InfoRow(label: a['article'] as String, sub: '${a['quantity']} vendus', value: dt(a['amount'] as int)),
+          InfoRow(label: a['article'] as String, sub: tr('{0} vendus', [a['quantity']]), value: dt(a['amount'] as int)),
       ]),
       if (lowStock.isNotEmpty) ...[
-        const SectionTitle('Stock bas'),
+        SectionTitle(tr('Stock bas')),
         RowsCard(children: [
           for (final p in lowStock)
             InfoRow(
               label: p.name,
-              sub: 'Seuil : ${quantity(p.minThreshold, p.unit)}',
+              sub: tr('Seuil : {0}', [quantity(p.minThreshold, p.unit)]),
               value: p.display,
               valueColor: AppColors.warn,
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProductScreen(productId: p.id))),
@@ -188,7 +189,7 @@ class _RevenueBars extends StatelessWidget {
                       decoration: const BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.vertical(top: Radius.circular(4))),
                     ),
                     const SizedBox(height: 4),
-                    Text(date(d['date'] as String, weekday: true).substring(0, 3), style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                    Text(shortDays()[DateTime.parse(d['date'] as String).weekday - 1].replaceAll('.', ''), style: const TextStyle(fontSize: 12, color: AppColors.muted)),
                   ]),
                 ),
               ),

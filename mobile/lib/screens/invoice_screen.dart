@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/i18n.dart';
 import '../core/api.dart';
 import '../core/format.dart';
 import '../core/models.dart';
@@ -134,7 +135,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     final validated = Invoice.fromJson(await _api.post('$_path/validate') as Json);
     _apply(validated);
     if (mounted) {
-      showDone(context, validated.kind == 'goods' ? 'Facture validée : le stock est à jour.' : 'Facture validée : charge enregistrée.');
+      showDone(context, validated.kind == 'goods' ? tr('Facture validée : le stock est à jour.') : tr('Facture validée : charge enregistrée.'));
     }
   }
 
@@ -144,14 +145,14 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     final created = await showDialog<Supplier>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Nouveau fournisseur'),
+        title: Text(tr('Nouveau fournisseur')),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: name, decoration: const InputDecoration(labelText: 'Nom'), autofocus: true),
+          TextField(controller: name, decoration: InputDecoration(labelText: tr('Nom')), autofocus: true),
           const SizedBox(height: 10),
-          TextField(controller: taxId, decoration: const InputDecoration(labelText: 'Matricule fiscal (facultatif)')),
+          TextField(controller: taxId, decoration: InputDecoration(labelText: tr('Matricule fiscal (facultatif)'))),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Annuler'))),
           FilledButton(
             onPressed: () async {
               try {
@@ -161,7 +162,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                 if (context.mounted) showError(context, e);
               }
             },
-            child: const Text('Créer'),
+            child: Text(tr('Créer')),
           ),
         ],
       ),
@@ -177,18 +178,18 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
-          title: const Text('Nouveau produit'),
+          title: Text(tr('Nouveau produit')),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            TextField(controller: name, autofocus: true, decoration: const InputDecoration(labelText: 'Nom du produit')),
+            TextField(controller: name, autofocus: true, decoration: InputDecoration(labelText: tr('Nom du produit'))),
             const SizedBox(height: 12),
-            const Text('Suivi en', style: TextStyle(color: AppColors.muted)),
+            Text(tr('Suivi en'), style: TextStyle(color: AppColors.muted)),
             Wrap(spacing: 8, children: [
-              for (final entry in const {'u': 'unités', 'g': 'grammes', 'ml': 'millilitres'}.entries)
+              for (final entry in {'u': tr('unités'), 'g': 'grammes', 'ml': 'millilitres'}.entries)
                 ChoiceChip(label: Text(entry.value), selected: unit == entry.key, onSelected: (_) => setState(() => unit = entry.key)),
             ]),
           ]),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
+            TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Annuler'))),
             FilledButton(
               style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
               onPressed: () async {
@@ -199,7 +200,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                   if (context.mounted) showError(context, e);
                 }
               },
-              child: const Text('Créer'),
+              child: Text(tr('Créer')),
             ),
           ],
         ),
@@ -215,10 +216,10 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   Widget build(BuildContext context) {
     final invoice = _invoice;
     return Scaffold(
-      appBar: AppBar(title: Text(invoice?.validated ?? false ? 'Facture' : 'Vérifier la facture')),
+      appBar: AppBar(title: Text(invoice?.validated ?? false ? tr('Facture') : tr('Vérifier la facture'))),
       body: switch ((invoice, _error)) {
         (null, null) => const Center(child: CircularProgressIndicator()),
-        (null, final error?) => Center(child: Text(error is ApiException ? '$error' : 'Facture introuvable.')),
+        (null, final error?) => Center(child: Text(error is ApiException ? '$error' : tr('Facture introuvable.'))),
         (final invoice?, _) when invoice.reading => const _Reading(),
         (final invoice?, _) when invoice.validated => WithPages(basePath: _path, count: invoice.pageCount, child: _validatedView(invoice)),
         (final invoice?, _) => WithPages(basePath: _path, count: invoice.pageCount, child: _editView(invoice)),
@@ -230,26 +231,26 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         PagesStrip(basePath: _path, count: invoice.pageCount),
         const SizedBox(height: 12),
         RowsCard(children: [
-          InfoRow(label: invoice.supplierName, sub: invoice.number == null ? null : 'n° ${invoice.number}', leading: const Badge2('Validée', tone: Tone.ok)),
-          InfoRow(label: 'Date', value: date(invoice.issuedOn, long: true)),
-          InfoRow(label: 'Nature', value: invoice.kind == 'goods' ? 'Marchandises' : 'Frais généraux · ${invoice.category?.name ?? ''}'),
-          InfoRow(label: 'Total HT', value: dt(invoice.totalExclTax)),
+          InfoRow(label: invoice.supplierName, sub: invoice.number == null ? null : 'n° ${invoice.number}', leading: Badge2(tr('Validée'), tone: Tone.ok)),
+          InfoRow(label: tr('Date'), value: date(invoice.issuedOn, long: true)),
+          InfoRow(label: tr('Nature'), value: invoice.kind == 'goods' ? tr('Marchandises') : tr('Frais généraux · {0}', [invoice.category?.name ?? ''])),
+          InfoRow(label: tr('Total HT'), value: dt(invoice.totalExclTax)),
           InfoRow(label: 'TVA', value: dt(invoice.totalTax)),
-          if (invoice.stampDuty > 0) InfoRow(label: 'Timbre fiscal', value: dt(invoice.stampDuty)),
-          InfoRow(label: 'Total TTC', value: dt(invoice.totalInclTax), bold: true),
+          if (invoice.stampDuty > 0) InfoRow(label: tr('Timbre fiscal'), value: dt(invoice.stampDuty)),
+          InfoRow(label: tr('Total TTC'), value: dt(invoice.totalInclTax), bold: true),
         ]),
-        const SectionTitle('Paiement'),
+        SectionTitle(tr('Paiement')),
         RowsCard(children: [
           invoice.paid
-              ? InfoRow(label: 'Payée le ${date(invoice.paidOn, long: true)}', sub: paymentMethods[invoice.paymentMethod], leading: const Icon(Icons.check_circle, color: AppColors.ok))
+              ? InfoRow(label: tr('Payée le {0}', [date(invoice.paidOn, long: true)]), sub: paymentMethods[invoice.paymentMethod], leading: const Icon(Icons.check_circle, color: AppColors.ok))
               : InfoRow(
-                  label: 'À payer',
-                  sub: invoice.dueDate == null ? 'Sans échéance' : 'Échéance : ${date(invoice.dueDate, long: true)}',
+                  label: tr('À payer'),
+                  sub: invoice.dueDate == null ? tr('Sans échéance') : tr('Échéance : {0}', [date(invoice.dueDate, long: true)]),
                   leading: const Icon(Icons.schedule, color: AppColors.warn),
                 ),
         ]),
         ActionButton(
-          label: invoice.paid ? 'Modifier le paiement' : 'Enregistrer le paiement',
+          label: invoice.paid ? tr('Modifier le paiement') : tr('Enregistrer le paiement'),
           secondary: invoice.paid,
           icon: Icons.payments_outlined,
           onPressed: () async {
@@ -261,12 +262,12 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           },
         ),
         if (invoice.lines.isNotEmpty) ...[
-          const SectionTitle('Lignes'),
+          SectionTitle(tr('Lignes')),
           RowsCard(children: [
             for (final l in invoice.lines)
               InfoRow(
                 label: l.designation,
-                sub: '${decimal(l.quantity, digits: 3)} × ${dt(l.unitPrice)}${l.productId == null ? '' : ' → ${_productName(l.productId)}'}',
+                sub: tr('{0} × {1}{2}', [decimal(l.quantity, digits: 3), dt(l.unitPrice), l.productId == null ? '' : ' → ${_productName(l.productId)}']),
                 value: dt(l.total),
               ),
           ]),
@@ -281,39 +282,39 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           PagesStrip(basePath: _path, count: invoice.pageCount),
           if (invoice.pageCount > 0) const SizedBox(height: 12),
           IssuesBox(issues: invoice.issues),
-          const SectionTitle('Fournisseur'),
+          SectionTitle(tr('Fournisseur')),
           Row(children: [
             Expanded(
               child: DropdownButtonFormField<int>(
                 initialValue: _supplierId,
                 isExpanded: true,
                 decoration: InputDecoration(
-                  labelText: 'Fournisseur',
-                  helperText: _supplierId == null && invoice.readSupplierName != null ? 'Lu sur la facture : ${invoice.readSupplierName}' : null,
+                  labelText: tr('Fournisseur'),
+                  helperText: _supplierId == null && invoice.readSupplierName != null ? tr('Lu sur la facture : {0}', [invoice.readSupplierName]) : null,
                   fillColor: _flag('supplier') ? AppColors.warnSoft : null,
                 ),
                 items: [for (final s in _suppliers) DropdownMenuItem(value: s.id, child: Text(s.name, overflow: TextOverflow.ellipsis))],
                 onChanged: (v) => setState(() => _supplierId = v),
               ),
             ),
-            IconButton(tooltip: 'Nouveau fournisseur', icon: const Icon(Icons.add_business_outlined), onPressed: _newSupplier),
+            IconButton(tooltip: tr('Nouveau fournisseur'), icon: const Icon(Icons.add_business_outlined), onPressed: _newSupplier),
           ]),
           const SizedBox(height: 12),
           Row(children: [
             Expanded(
               child: TextFormField(
                 controller: _number,
-                decoration: InputDecoration(labelText: 'N° de facture', fillColor: _flag('number') ? AppColors.warnSoft : null),
+                decoration: InputDecoration(labelText: tr('N° de facture'), fillColor: _flag('number') ? AppColors.warnSoft : null),
               ),
             ),
             const SizedBox(width: 10),
-            Expanded(child: DateField(label: 'Date', value: _issuedOn, highlight: _flag('issuedOn'), onChanged: (v) => setState(() => _issuedOn = v))),
+            Expanded(child: DateField(label: tr('Date'), value: _issuedOn, highlight: _flag('issuedOn'), onChanged: (v) => setState(() => _issuedOn = v))),
           ]),
-          const SectionTitle('Nature'),
+          SectionTitle(tr('Nature')),
           SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'goods', label: Text('Marchandises')),
-              ButtonSegment(value: 'overhead', label: Text('Frais généraux')),
+            segments: [
+              ButtonSegment(value: 'goods', label: Text(tr('Marchandises'))),
+              ButtonSegment(value: 'overhead', label: Text(tr('Frais généraux'))),
             ],
             selected: {_kind},
             onSelectionChanged: (s) => setState(() => _kind = s.first),
@@ -321,8 +322,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           const SizedBox(height: 6),
           Text(
             _kind == 'goods'
-                ? 'Produits revendus ou transformés : ils entrent en stock.'
-                : 'Électricité, loyer, entretien… : enregistré en charge, sans effet sur le stock.',
+                ? tr('Produits revendus ou transformés : ils entrent en stock.')
+                : tr('Électricité, loyer, entretien… : enregistré en charge, sans effet sur le stock.'),
             style: const TextStyle(color: AppColors.muted, fontSize: 13),
           ),
           if (_kind == 'overhead') ...[
@@ -330,16 +331,16 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
             DropdownButtonFormField<int>(
               initialValue: _categoryId,
               isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Catégorie de charge'),
+              decoration: InputDecoration(labelText: tr('Catégorie de charge')),
               items: [for (final c in _categories) DropdownMenuItem(value: c.id, child: Text(c.name))],
               onChanged: (v) => setState(() => _categoryId = v),
-              validator: (v) => v == null ? 'Choisissez une catégorie' : null,
+              validator: (v) => v == null ? tr('Choisissez une catégorie') : null,
             ),
           ],
-          SectionTitle('Lignes (${_lines.length})',
+          SectionTitle(tr('Lignes ({0})', [_lines.length]),
               trailing: TextButton.icon(
                 icon: const Icon(Icons.add, size: 18),
-                label: const Text('Ajouter'),
+                label: Text(tr('Ajouter')),
                 onPressed: () => setState(() => _lines = [..._lines, InvoiceLine(designation: '')]),
               )),
           for (var i = 0; i < _lines.length; i++)
@@ -353,44 +354,44 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
               onCreateProduct: _newProduct,
               onRemove: () => setState(() => _lines = [..._lines]..removeAt(i)),
             ),
-          const SectionTitle('Totaux'),
+          SectionTitle(tr('Totaux')),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(children: [
                 Row(children: [
-                  Expanded(child: MoneyField(controller: _exclTax, label: 'Total HT', highlight: _flag('totalExclTax'))),
+                  Expanded(child: MoneyField(controller: _exclTax, label: tr('Total HT'), highlight: _flag('totalExclTax'))),
                   const SizedBox(width: 10),
                   Expanded(child: MoneyField(controller: _tax, label: 'TVA', highlight: _flag('totalTax'))),
                 ]),
                 const SizedBox(height: 10),
                 Row(children: [
-                  Expanded(child: MoneyField(controller: _stamp, label: 'Timbre', required: false, highlight: _flag('stampDuty'))),
+                  Expanded(child: MoneyField(controller: _stamp, label: tr('Timbre'), required: false, highlight: _flag('stampDuty'))),
                   const SizedBox(width: 10),
-                  Expanded(child: MoneyField(controller: _inclTax, label: 'Total TTC', highlight: _flag('totalInclTax') || _flag('total'))),
+                  Expanded(child: MoneyField(controller: _inclTax, label: tr('Total TTC'), highlight: _flag('totalInclTax') || _flag('total'))),
                 ]),
                 _LinesTotalHint(lines: _lines, exclTax: parseDt(_exclTax.text)),
               ]),
             ),
           ),
-          const SectionTitle('Paiement'),
+          SectionTitle(tr('Paiement')),
           Card(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 PaymentEditor(method: _payMethod, paidOn: _paidOn, onChanged: (m, d) => setState(() => (_payMethod = m, _paidOn = d))),
                 if (_payMethod == null)
-                  DateField(label: 'Échéance', value: _dueDate, clearable: true, onChanged: (v) => setState(() => _dueDate = v)),
+                  DateField(label: tr('Échéance'), value: _dueDate, clearable: true, onChanged: (v) => setState(() => _dueDate = v)),
               ]),
             ),
           ),
           const SizedBox(height: 12),
-          ActionButton(label: 'Enregistrer le brouillon', secondary: true, onPressed: () async {
+          ActionButton(label: tr('Enregistrer le brouillon'), secondary: true, onPressed: () async {
             await _save();
-            if (mounted) showDone(context, 'Brouillon enregistré.');
+            if (mounted) showDone(context, tr('Brouillon enregistré.'));
           }),
           const SizedBox(height: 10),
-          ActionButton(label: _kind == 'goods' ? 'Valider et entrer en stock' : 'Valider la facture', icon: Icons.check, onPressed: _validate),
+          ActionButton(label: _kind == 'goods' ? tr('Valider et entrer en stock') : tr('Valider la facture'), icon: Icons.check, onPressed: _validate),
         ]),
       );
 }
@@ -399,15 +400,15 @@ class _Reading extends StatelessWidget {
   const _Reading();
 
   @override
-  Widget build(BuildContext context) => const Center(
+  Widget build(BuildContext context) => Center(
         child: Padding(
           padding: EdgeInsets.all(32),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             CircularProgressIndicator(),
             SizedBox(height: 16),
-            Text('Lecture du document en cours…', style: TextStyle(fontWeight: FontWeight.w600)),
+            Text(tr('Lecture du document en cours…'), style: TextStyle(fontWeight: FontWeight.w600)),
             SizedBox(height: 4),
-            Text('Vous pouvez quitter cet écran : le document vous attendra dans « À vérifier ».',
+            Text(tr('Vous pouvez quitter cet écran : le document vous attendra dans « À vérifier ».'),
                 textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
           ]),
         ),
@@ -429,7 +430,7 @@ class _LinesTotalHint extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 10),
       child: Text(
-        gap.abs() <= 10 ? 'Somme des lignes : ${dt(sum)} ✓' : 'Somme des lignes : ${dt(sum)}, soit ${dt(gap.abs())} d\'écart avec le total HT',
+        gap.abs() <= 10 ? tr('Somme des lignes : {0} ✓', [dt(sum)]) : tr('Somme des lignes : {0}, soit {1} d\'écart avec le total HT', [dt(sum), dt(gap.abs())]),
         style: TextStyle(color: gap.abs() <= 10 ? AppColors.ok : AppColors.warn, fontSize: 13),
       ),
     );
@@ -488,13 +489,13 @@ class _LineEditorState extends State<_LineEditor> {
             Expanded(
               child: TextFormField(
                 controller: _designation,
-                decoration: InputDecoration(labelText: 'Ligne ${widget.index + 1}', filled: false, border: InputBorder.none),
+                decoration: InputDecoration(labelText: tr('Ligne {0}', [widget.index + 1]), filled: false, border: InputBorder.none),
                 style: const TextStyle(fontWeight: FontWeight.w600),
                 onChanged: (v) => line.designation = v,
-                validator: (v) => (v ?? '').trim().isEmpty ? 'Désignation obligatoire' : null,
+                validator: (v) => (v ?? '').trim().isEmpty ? tr('Désignation obligatoire') : null,
               ),
             ),
-            IconButton(tooltip: 'Supprimer la ligne', icon: const Icon(Icons.delete_outline), onPressed: widget.onRemove),
+            IconButton(tooltip: tr('Supprimer la ligne'), icon: const Icon(Icons.delete_outline), onPressed: widget.onRemove),
           ]),
           for (final issue in widget.issues)
             Padding(padding: const EdgeInsets.only(bottom: 6, right: 8), child: Text(issue.message, style: const TextStyle(color: AppColors.warn, fontSize: 13))),
@@ -507,7 +508,7 @@ class _LineEditorState extends State<_LineEditor> {
                     controller: _quantity,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))],
-                    decoration: InputDecoration(labelText: 'Qté', fillColor: _flag('quantity') ? AppColors.warnSoft : null),
+                    decoration: InputDecoration(labelText: tr('Qté'), fillColor: _flag('quantity') ? AppColors.warnSoft : null),
                     onChanged: (v) {
                       line.quantity = _num(v) ?? 0;
                       widget.onChanged();
@@ -517,14 +518,14 @@ class _LineEditorState extends State<_LineEditor> {
                 const SizedBox(width: 8),
                 Expanded(
                   flex: 2,
-                  child: MoneyField(controller: _unitPrice, label: 'Prix unit. HT', highlight: _flag('unitPrice'), onChanged: (v) => line.unitPrice = parseDt(v) ?? 0),
+                  child: MoneyField(controller: _unitPrice, label: tr('Prix unit. HT'), highlight: _flag('unitPrice'), onChanged: (v) => line.unitPrice = parseDt(v) ?? 0),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   flex: 2,
                   child: MoneyField(
                     controller: _total,
-                    label: 'Total HT',
+                    label: tr('Total HT'),
                     highlight: _flag('total'),
                     onChanged: (v) {
                       line.total = parseDt(v) ?? 0;
@@ -539,13 +540,13 @@ class _LineEditorState extends State<_LineEditor> {
                   key: ValueKey('product-${line.productId}-${widget.products.length}-$_resets'),
                   initialValue: line.productId,
                   isExpanded: true,
-                  decoration: InputDecoration(labelText: 'Produit du stock', fillColor: _flag('product') ? AppColors.warnSoft : null),
+                  decoration: InputDecoration(labelText: tr('Produit du stock'), fillColor: _flag('product') ? AppColors.warnSoft : null),
                   items: [
-                    const DropdownMenuItem(value: null, child: Text('Choisir…')),
+                    DropdownMenuItem(value: null, child: Text(tr('Choisir…'))),
                     for (final p in widget.products) DropdownMenuItem(value: p.id, child: Text(p.name)),
-                    const DropdownMenuItem(value: _newProductId, child: Text('+ Nouveau produit…', style: TextStyle(color: AppColors.accent))),
+                    DropdownMenuItem(value: _newProductId, child: Text(tr('+ Nouveau produit…'), style: TextStyle(color: AppColors.accent))),
                   ],
-                  validator: (v) => v == null ? 'Associez un produit du stock' : null,
+                  validator: (v) => v == null ? tr('Associez un produit du stock') : null,
                   onChanged: (v) async {
                     if (v == _newProductId) {
                       final created = await widget.onCreateProduct(line.designation);
@@ -564,18 +565,18 @@ class _LineEditorState extends State<_LineEditor> {
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))],
                     decoration: InputDecoration(
-                      labelText: 'Contenu d\'une unité facturée',
+                      labelText: tr('Contenu d\'une unité facturée'),
                       suffixText: unitLabels[product.unit],
                       helperText: base == null
-                          ? switch (product.unit) { 'g' => 'Ex. : 1000 pour un paquet de 1 kg', 'ml' => 'Ex. : 700 pour une bouteille de 70 cl', _ => 'Ex. : 50 pour un lot de 50' }
-                          : 'Entrée en stock : ${quantity(base, product.unit)}',
+                          ? switch (product.unit) { 'g' => tr('Ex. : 1000 pour un paquet de 1 kg'), 'ml' => tr('Ex. : 700 pour une bouteille de 70 cl'), _ => tr('Ex. : 50 pour un lot de 50') }
+                          : tr('Entrée en stock : {0}', [quantity(base, product.unit)]),
                       fillColor: _flag('conversion') ? AppColors.warnSoft : null,
                     ),
                     onChanged: (v) => setState(() {
                       line.conversion = _num(v);
                       widget.onChanged();
                     }),
-                    validator: (v) => (_num(v ?? '') ?? 0) > 0 ? null : 'Indiquez le contenu (g, ml ou unités)',
+                    validator: (v) => (_num(v ?? '') ?? 0) > 0 ? null : tr('Indiquez le contenu (g, ml ou unités)'),
                   ),
                 ],
               ],

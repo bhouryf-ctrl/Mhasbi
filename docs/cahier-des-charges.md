@@ -384,9 +384,20 @@ La même application Flutter s'ouvre dans le navigateur. Au-delà de 900 points 
 ![Vérification d'une facture sur ordinateur](ordinateur-verification.png)
 ![Planning sur ordinateur](ordinateur-planning.png)
 
+### Interface en arabe (réalisé)
+
+L'application se lit en français ou en arabe, au choix de chaque utilisateur : sur l'écran de connexion et dans Réglages > Langue. Le choix est gardé sur l'appareil.
+
+- Tous les écrans sont traduits et passent de droite à gauche (menus, flèches, tableaux, graphiques).
+- Mois à la tunisienne (جانفي، فيفري…), montants en د.ت ; les chiffres restent latins, comme sur les factures et les tickets.
+- Les textes envoyés par le serveur sont traduits sur le téléphone : rôles, activités, catégories de charges créées à l'inscription, modes de paiement, messages d'erreur, alertes du planning et du planning généré.
+- Police arabe (Noto Sans Arabic) livrée avec l'application : l'affichage ne dépend pas du téléphone.
+- Restent en français : ce que saisit l'utilisateur (produits, fournisseurs, noms des services) et le texte du résumé du soir.
+
+![Application en arabe](arabe.png)
+
 ### Confort d'utilisation
 
-- Interface en arabe en plus du français.
 - Mode hors ligne : photos et saisies conservées sur le téléphone, envoyées au retour du réseau.
 - Saisie vocale des pertes et des petites dépenses (« 2 litres de lait renversés »).
 
@@ -403,7 +414,7 @@ La même application Flutter s'ouvre dans le navigateur. Au-delà de 900 points 
 | 6 | Achats et fournisseurs | Bon de commande, consignes, avoirs |
 | 7 | Péremption et invendus | Épiceries et boulangeries |
 | 8 | Obligations fiscales tunisiennes | À valider avec un comptable |
-| 9 | Arabe, mode hors ligne, saisie vocale | Avant l'ouverture large |
+| 9 | Arabe, mode hors ligne, saisie vocale | Arabe réalisé ; hors ligne et voix en cours |
 | Plus tard | Crédit clients | Moins prioritaire pour le moment |
 | Plus tard | Chèques et traites, caisse au quotidien | Moins prioritaire pour le moment |
 

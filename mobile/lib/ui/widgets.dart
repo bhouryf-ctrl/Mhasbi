@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../core/i18n.dart';
 import '../core/api.dart';
 import '../core/format.dart';
 
@@ -26,6 +27,8 @@ ThemeData buildTheme() {
   final border = OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: AppColors.line));
   return ThemeData(
     colorScheme: scheme,
+    // Les lettres arabes viennent de Noto Sans Arabic, embarquée dans l'application
+    fontFamilyFallback: const ['NotoSansArabic'],
     scaffoldBackgroundColor: AppColors.bg,
     appBarTheme: const AppBarTheme(
       backgroundColor: AppColors.card,
@@ -69,7 +72,7 @@ ThemeData buildTheme() {
 }
 
 void showError(BuildContext context, Object error) {
-  final message = error is ApiException ? error.toString() : 'Une erreur est survenue. Réessayez.';
+  final message = error is ApiException ? error.toString() : tr('Une erreur est survenue. Réessayez.');
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(message), backgroundColor: AppColors.danger, behavior: SnackBarBehavior.floating));
@@ -123,9 +126,9 @@ class LoaderState<T> extends State<Loader<T>> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             const Icon(Icons.cloud_off, size: 40, color: AppColors.muted),
             const SizedBox(height: 12),
-            Text(_error is ApiException ? '$_error' : 'Impossible de charger les données.', textAlign: TextAlign.center),
+            Text(_error is ApiException ? '$_error' : tr('Impossible de charger les données.'), textAlign: TextAlign.center),
             const SizedBox(height: 16),
-            OutlinedButton(onPressed: reload, child: const Text('Réessayer')),
+            OutlinedButton(onPressed: reload, child: Text(tr('Réessayer'))),
           ]),
         ),
       );
@@ -195,7 +198,7 @@ class RowsCard extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: children.isEmpty
-              ? Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(empty ?? 'Rien à afficher.', style: const TextStyle(color: AppColors.muted)))
+              ? Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(empty ?? tr('Rien à afficher.'), style: const TextStyle(color: AppColors.muted)))
               : Column(children: [
                   for (var i = 0; i < children.length; i++) ...[
                     if (i > 0) const Divider(),
@@ -342,12 +345,12 @@ class MoneyField extends StatelessWidget {
         inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.\s]'))],
         decoration: InputDecoration(
           labelText: label,
-          suffixText: 'DT',
+          suffixText: currency,
           fillColor: highlight ? AppColors.warnSoft : null,
         ),
         validator: (v) {
-          if ((v ?? '').trim().isEmpty) return required ? 'Obligatoire' : null;
-          return parseDt(v!) == null ? 'Montant illisible' : null;
+          if ((v ?? '').trim().isEmpty) return required ? tr('Obligatoire') : null;
+          return parseDt(v!) == null ? tr('Montant illisible') : null;
         },
       );
 }
@@ -388,7 +391,7 @@ class DateField extends StatelessWidget {
                 ? IconButton(icon: const Icon(Icons.close), onPressed: () => onChanged(null))
                 : const Icon(Icons.calendar_today_outlined, size: 20),
           ),
-          child: Text(value == null ? 'Choisir' : date(value, long: true)),
+          child: Text(value == null ? tr('Choisir') : date(value, long: true)),
         ),
       );
 }
@@ -498,4 +501,20 @@ class _SortableTableState<T> extends State<SortableTable<T>> {
       ),
     );
   }
+}
+
+
+/// Choix de la langue de l'interface : français ou arabe.
+class LanguageSwitch extends StatelessWidget {
+  const LanguageSwitch({super.key});
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: SegmentedButton<String>(
+          showSelectedIcon: false,
+          segments: [for (final e in Lang.supported.entries) ButtonSegment(value: e.key, label: Text(e.value))],
+          selected: {lang.code},
+          onSelectionChanged: (s) => lang.set(s.first),
+        ),
+      );
 }

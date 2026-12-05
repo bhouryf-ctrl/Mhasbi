@@ -133,6 +133,10 @@ Gestion → Planning, ou l'API `/api/employees`, `/api/planning?week=AAAA-MM-JJ`
 
 The same Flutter app adapts to screens 900 px wide and up (`isWide` in `lib/ui/widgets.dart`): a side menu, a two-column dashboard, a planning grid, sortable tables, the document photo next to the verification fields (`WithPages`), drag-and-drop upload of photos and PDFs, and a direct ZIP download of the accounting export.
 
+## Langues
+
+The app is in French and Arabic (right to left), chosen on the login screen or in Settings and saved on the device (`lib/core/i18n.dart`). Interface text is written in French and goes through `tr('Texte {0}', [args])`; the Arabic table is `lib/core/ar.dart` (`python3 tool/check_ar.py` in `mobile/` lists texts missing a translation). Server responses stay in French and are translated by `trServer()` from `lib/core/ar_server.dart` (fixed texts, then patterns for messages with values). Numbers that must read left to right (signed amounts, time ranges) go through `ltr()`. The Noto Sans Arabic font is bundled in `assets/fonts/`.
+
 ## Démo en ligne
 
 `demo-web/` builds the online demo: the real Flutter app, with a demo server that runs in the browser. Run `demo-web/build.sh` with the backend running and the demo café loaded (`bin/console app:demo:seed`). It produces `demo-web/build/`, ready to publish.

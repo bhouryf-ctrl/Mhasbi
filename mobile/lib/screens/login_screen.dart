@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/i18n.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
 import 'signup_screen.dart';
@@ -49,15 +50,17 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       const SizedBox(height: 12),
                       const Text('Mhasbi', textAlign: TextAlign.center, style: TextStyle(fontFamily: 'Audiowide', fontSize: 34, color: Color(0xFF123C8C), letterSpacing: .5)),
-                      const Text('Le stock, la caisse et les comptes de votre commerce', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
-                      const SizedBox(height: 32),
+                      Text(tr('Le stock, la caisse et les comptes de votre commerce'), textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted)),
+                      const SizedBox(height: 16),
+                      const LanguageSwitch(),
+                      const SizedBox(height: 24),
                       TextFormField(
                         controller: _email,
                         keyboardType: TextInputType.emailAddress,
                         autofillHints: const [AutofillHints.email],
                         textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(labelText: 'Adresse e-mail', prefixIcon: Icon(Icons.mail_outline)),
-                        validator: (v) => (v ?? '').contains('@') ? null : 'Adresse e-mail attendue',
+                        decoration: InputDecoration(labelText: tr('Adresse e-mail'), prefixIcon: Icon(Icons.mail_outline)),
+                        validator: (v) => (v ?? '').contains('@') ? null : tr('Adresse e-mail attendue'),
                       ),
                       const SizedBox(height: 12),
                       TextFormField(
@@ -66,29 +69,29 @@ class _LoginScreenState extends State<LoginScreen> {
                         autofillHints: const [AutofillHints.password],
                         onFieldSubmitted: (_) => _submit(),
                         decoration: InputDecoration(
-                          labelText: 'Mot de passe',
+                          labelText: tr('Mot de passe'),
                           prefixIcon: const Icon(Icons.lock_outline),
                           suffixIcon: IconButton(
-                            tooltip: _hidden ? 'Afficher' : 'Masquer',
+                            tooltip: _hidden ? tr('Afficher') : tr('Masquer'),
                             icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
                             onPressed: () => setState(() => _hidden = !_hidden),
                           ),
                         ),
-                        validator: (v) => (v ?? '').isEmpty ? 'Mot de passe obligatoire' : null,
+                        validator: (v) => (v ?? '').isEmpty ? tr('Mot de passe obligatoire') : null,
                       ),
                       const SizedBox(height: 24),
-                      ActionButton(label: 'Se connecter', onPressed: _submit),
+                      ActionButton(label: tr('Se connecter'), onPressed: _submit),
                       const SizedBox(height: 12),
                       TextButton(
                         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SignupScreen())),
-                        child: const Text('Nouveau sur Mhasbi ? Créer un compte'),
+                        child: Text(tr('Nouveau sur Mhasbi ? Créer un compte')),
                       ),
                       if (_demo) ...[
                         const SizedBox(height: 8),
-                        const Text('Essayer avec un autre rôle :', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: 13)),
+                        Text(tr('Essayer avec un autre rôle :'), textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: 13)),
                         const SizedBox(height: 6),
                         Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
-                          for (final (label, email) in const [('Propriétaire', 'demo@mhasbi.test'), ('Gérante', 'gerante@mhasbi.test'), ('Employée', 'caisse@mhasbi.test')])
+                          for (final (label, email) in [(tr('Propriétaire'), 'demo@mhasbi.test'), (tr('Gérante'), 'gerante@mhasbi.test'), (tr('Employée'), 'caisse@mhasbi.test')])
                             ChoiceChip(label: Text(label), selected: _email.text == email, onSelected: (_) => setState(() => _email.text = email)),
                         ]),
                       ],

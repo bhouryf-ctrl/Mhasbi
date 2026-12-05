@@ -4,11 +4,18 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
+import 'i18n.dart';
+
 /// Erreur renvoyée par l'API : messages prêts à afficher au gérant.
 class ApiException implements Exception {
-  ApiException(this.status, this.messages);
+  ApiException(this.status, this.raw) : messages = raw.map(trServer).toList();
 
   final int status;
+
+  /// Messages tels qu'envoyés par le serveur (en français).
+  final List<String> raw;
+
+  /// Messages dans la langue de l'interface.
   final List<String> messages;
 
   bool get unauthorized => status == 401;
@@ -120,11 +127,11 @@ class Api {
     if (messages.isEmpty) {
       messages = [
         switch (response.statusCode) {
-          401 => 'Session expirée : reconnectez-vous.',
-          403 => 'Accès refusé.',
-          404 => 'Élément introuvable.',
-          429 => 'Trop de tentatives : patientez quelques minutes.',
-          _ => 'Erreur du serveur (${response.statusCode}). Réessayez dans un instant.',
+          401 => tr('Session expirée : reconnectez-vous.'),
+          403 => tr('Accès refusé.'),
+          404 => tr('Élément introuvable.'),
+          429 => tr('Trop de tentatives : patientez quelques minutes.'),
+          _ => tr('Erreur du serveur ({0}). Réessayez dans un instant.', [response.statusCode]),
         }
       ];
     }
