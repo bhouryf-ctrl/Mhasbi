@@ -13,8 +13,10 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _form = GlobalKey<FormState>();
-  final _email = TextEditingController();
-  final _password = TextEditingController();
+  // Démo en ligne (--dart-define=DEMO=true) : accès pré-rempli
+  static const _demo = bool.fromEnvironment('DEMO');
+  final _email = TextEditingController(text: _demo ? 'demo@mhasbi.test' : null);
+  final _password = TextEditingController(text: _demo ? 'demo-mhasbi-2026' : null);
   bool _hidden = true;
 
   @override

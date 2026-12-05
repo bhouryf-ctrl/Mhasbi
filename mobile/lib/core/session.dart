@@ -21,6 +21,14 @@ class Session extends ChangeNotifier {
   bool get signedIn => me != null;
 
   /// Au lancement : reprend la session enregistrée si le jeton est encore valable.
+  /// Garde le jeton sur l'appareil. Sans stockage disponible (navigateur restreint),
+  /// la session dure le temps de la visite.
+  Future<void> _remember(String? token) async {
+    try {
+      token == null ? await _storage.delete(key: _tokenKey) : await _storage.write(key: _tokenKey, value: token);
+    } catch (_) {}
+  }
+
   Future<void> restore() async {
     try {
       final token = await _storage.read(key: _tokenKey);
@@ -39,7 +47,7 @@ class Session extends ChangeNotifier {
   Future<void> login(String email, String password) async {
     final result = await api.post('/api/login', {'email': email.trim(), 'password': password});
     api.token = result['token'] as String;
-    await _storage.write(key: _tokenKey, value: api.token);
+    await _remember(api.token);
     me = Me.fromJson(await api.get('/api/me'));
     notifyListeners();
   }
@@ -53,7 +61,7 @@ class Session extends ChangeNotifier {
       'password': password,
     });
     api.token = result['token'] as String;
-    await _storage.write(key: _tokenKey, value: api.token);
+    await _remember(api.token);
     me = Me.fromJson(await api.get('/api/me'));
     notifyListeners();
   }
@@ -64,7 +72,7 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> logout() async {
-    await _storage.delete(key: _tokenKey);
+    await _remember(null);
     _clear();
   }
 

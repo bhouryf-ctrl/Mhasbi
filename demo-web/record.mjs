@@ -1,0 +1,49 @@
+// Enregistre les réponses de l'API du café de démonstration pour la démo hors ligne.
+// Usage : node demo-web/record.mjs demo-web/build/snapshot.js (backend démarré, `app:demo:seed` exécuté)
+import { writeFileSync } from 'node:fs';
+
+const base = process.env.API ?? 'http://127.0.0.1:8000';
+const login = await (await fetch(base + '/api/login', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ email: 'demo@mhasbi.test', password: 'demo-mhasbi-2026' }),
+})).json();
+const h = { Authorization: 'Bearer ' + login.token };
+const snap = { now: new Date().toISOString(), get: {}, bin: {}, shifts: [] };
+
+const get = async (path) => {
+  const r = await fetch(base + path, { headers: h });
+  if (!r.ok) { console.error('HTTP', r.status, path); return null; }
+  const type = r.headers.get('content-type') || '';
+  if (type.includes('json')) return (snap.get[path] = await r.json());
+  snap.bin[path] = { type, data: Buffer.from(await r.arrayBuffer()).toString('base64') };
+  return null;
+};
+
+const now = new Date();
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const months = [0, 1, 2].map((k) => ymd(new Date(now.getFullYear(), now.getMonth() - k, 15)).slice(0, 7));
+
+for (const p of ['/api/me', '/api/dashboard', '/api/alerts', '/api/stock', '/api/products', '/api/articles', '/api/suppliers',
+  '/api/expense-categories', '/api/recurring-expenses', '/api/treasury', '/api/business-types', '/api/menu/qr', '/api/employees',
+  '/api/invoices', '/api/invoices?status=to_verify', '/api/closures', '/api/closures?status=to_verify']) await get(p);
+for (const m of months) { await get('/api/reports/month?month=' + m); await get('/api/expenses?month=' + m); }
+for (const i of snap.get['/api/invoices'] ?? []) {
+  const d = await get('/api/invoices/' + i.id);
+  for (let n = 1; n <= (d?.pageCount ?? 0); n++) await get(`/api/invoices/${i.id}/pages/${n}`);
+}
+for (const c of snap.get['/api/closures'] ?? []) {
+  const d = await get('/api/closures/' + c.id);
+  for (let n = 1; n <= (d?.pageCount ?? 0); n++) await get(`/api/closures/${c.id}/pages/${n}`);
+}
+for (const p of snap.get['/api/stock']?.products ?? []) await get(`/api/stock/${p.id}/movements`);
+
+// Planning : les services de 3 semaines avant à 1 semaine après ; la démo recalcule les semaines elle-même
+for (let k = -3; k <= 1; k++) {
+  const d = new Date(now); d.setDate(d.getDate() + 7 * k);
+  const w = await (await fetch(base + '/api/planning?week=' + ymd(d), { headers: h })).json();
+  snap.shifts.push(...w.shifts);
+}
+
+writeFileSync(process.argv[2], 'window.MHASBI_SNAPSHOT = ' + JSON.stringify(snap) + ';\n');
+console.log(Object.keys(snap.get).length, 'réponses,', Object.keys(snap.bin).length, 'binaires,', snap.shifts.length, 'services');

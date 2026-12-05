@@ -1,0 +1,301 @@
+// ---------------------------------------------------------------------------
+// Serveur de démonstration dans le navigateur : la vraie application Flutter
+// tourne sans backend. Les appels /api/* sont interceptés et servis à partir
+// d'un instantané du café de démonstration (snapshot.js), avec les modifications
+// gardées en mémoire le temps de la visite.
+// ---------------------------------------------------------------------------
+(() => {
+  const S = window.MHASBI_SNAPSHOT;
+
+  // L'horloge de l'application est calée sur la date de l'instantané, pour que
+  // « aujourd'hui », « ce mois » et « cette semaine » correspondent aux données.
+  const RealDate = Date;
+  const shift = new RealDate(S.now).getTime() - RealDate.now();
+  class DemoDate extends RealDate {
+    constructor(...a) { super(...(a.length ? a : [RealDate.now() + shift])); }
+    static now() { return RealDate.now() + shift; }
+  }
+  window.Date = DemoDate;
+
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const get = clone(S.get);
+  const bin = Object.fromEntries(Object.entries(S.bin).map(([k, v]) => [k, new Blob([Uint8Array.from(atob(v.data), (c) => c.charCodeAt(0))], { type: v.type })]));
+  let seq = 100000;
+  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const parse = (s) => { const [y, m, d] = s.split('-').map(Number); return new RealDate(y, m - 1, d, 12); };
+  const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return ymd(d); };
+  const monday = (s) => addDays(s, -((parse(s).getDay() + 6) % 7));
+  const today = () => ymd(new DemoDate());
+  const nowIso = () => new DemoDate().toISOString();
+
+  class Fail extends Error { constructor(status, errors) { super(errors.join(' ')); this.status = status; this.errors = errors; } }
+  const fail = (errors, status = 422) => { throw new Fail(status, errors); };
+
+  get['/api/me'].menuUrl = 'https://mhasbi.tn/menu/cafe-demo';
+  const me = () => get['/api/me'];
+
+  // --- Planning -----------------------------------------------------------
+  const employees = get['/api/employees'];
+  const shifts = clone(S.shifts);
+  const clock = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const mins = (t) => { const m = /^([01]?\d|2[0-3])[:hH]([0-5]\d)$/.exec(String(t ?? '').trim()); if (!m) fail(['Heure au format HH:MM attendue.']); return +m[1] * 60 + +m[2]; };
+  const hours = (m) => (m % 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m / 60} h`);
+  const employee = (id) => employees.find((e) => e.id === +id) ?? fail(['Introuvable.'], 404);
+  function makeShift(b, id) {
+    const e = employee(b.employeeId);
+    if (!b.date) fail(['Date du service obligatoire.']);
+    const s = mins(b.start), f = mins(b.end);
+    if (s === f) fail(['Le début et la fin du service sont identiques.']);
+    const minutes = ((f - s + 1440) % 1440) || 1440;
+    const shift = { id, employeeId: e.id, employee: e.name, date: b.date, start: clock(s), end: clock(f), overnight: f <= s, minutes, note: b.note || null };
+    const span = (x) => { const a = parse(x.date).getTime() / 60000 + mins(x.start); return [a, a + x.minutes]; };
+    const [a, z] = span(shift);
+    for (const o of shifts) {
+      if (o.id === id || o.employeeId !== e.id) continue;
+      const [oa, oz] = span(o);
+      if (a < oz && oa < z) fail([`${e.name} travaille déjà de ${o.start} à ${o.end} ce jour-là.`]);
+    }
+    return shift;
+  }
+  function week(day) {
+    const start = monday(day || today()), end = addDays(start, 6);
+    const list = shifts.filter((s) => s.date >= start && s.date <= end).sort((x, y) => x.date.localeCompare(y.date) || x.start.localeCompare(y.start) || x.employee.localeCompare(y.employee));
+    const planned = {};
+    for (const s of list) planned[s.employeeId] = (planned[s.employeeId] ?? 0) + s.minutes;
+    const team = [], warnings = [];
+    for (const e of [...employees].sort((x, y) => x.name.localeCompare(y.name))) {
+      const p = planned[e.id] ?? 0;
+      if (!e.active && !p) continue;
+      team.push({ ...e, plannedMinutes: p });
+      if (e.weeklyHours != null && p > e.weeklyHours * 60) warnings.push(`${e.name} : ${hours(p)} prévues pour ${e.weeklyHours} h au contrat.`);
+    }
+    return { weekStart: start, weekEnd: end, employees: team, shifts: list, totalMinutes: list.reduce((t, s) => t + s.minutes, 0), warnings };
+  }
+  function saveEmployee(b, e) {
+    const name = String(b.name ?? '').trim();
+    if (!name) fail(['name : obligatoire']);
+    const h = b.weeklyHours == null || b.weeklyHours === '' ? null : +b.weeklyHours;
+    if (h != null && (h < 1 || h > 84)) fail(['Heures par semaine : entre 1 et 84.']);
+    Object.assign(e, { name, role: b.role || null, phone: b.phone || null, weeklyHours: h, active: b.active ?? true });
+    for (const s of shifts) if (s.employeeId === e.id) s.employee = name;
+    return e;
+  }
+
+  // --- Documents ----------------------------------------------------------
+  const suppliers = get['/api/suppliers'];
+  const products = get['/api/products'];
+  const listOf = (kind) => get[`/api/${kind}`];
+  // Les listes renvoient les mêmes objets que le détail : on remplace la ligne.
+  const summary = (kind, d) => {
+    const list = listOf(kind), i = list.findIndex((r) => r.id === d.id);
+    if (i >= 0) list[i] = clone(d); else list.unshift(clone(d));
+    get[`/api/${kind}?status=to_verify`] = list.filter((r) => r.status === 'to_verify');
+  };
+  function updateInvoice(d, b) {
+    if ('supplierId' in b) d.supplier = b.supplierId == null ? null : clone(suppliers.find((s) => s.id === +b.supplierId) ?? null);
+    for (const k of ['number', 'issuedOn', 'kind', 'dueDate', 'totalExclTax', 'totalTax', 'stampDuty', 'totalInclTax']) if (k in b) d[k] = b[k];
+    if ('categoryId' in b) d.category = (get['/api/expense-categories'] ?? []).find((c) => c.id === +b.categoryId) ?? null;
+    if (Array.isArray(b.lines)) {
+      d.lines = b.lines.map((l) => {
+        const p = products.find((x) => x.id === +l.productId);
+        return { ...l, product: p?.name ?? null, baseQuantity: p && l.conversion ? Math.round(l.quantity * l.conversion) : null, confidence: [] };
+      });
+      if (b.totalExclTax == null) d.totalExclTax = d.lines.reduce((t, l) => t + (l.total || 0), 0);
+    }
+    d.issues = [];
+    if (!d.supplier) d.issues.push({ field: 'supplier', message: 'Fournisseur à choisir.' });
+    d.lines.forEach((l, i) => { if (d.kind === 'goods' && !l.productId) d.issues.push({ field: `lines.${i}.product`, message: `Ligne ${i + 1} (« ${l.designation} ») : produit à associer.` }); });
+    return d;
+  }
+  function updateClosure(d, b) {
+    for (const k of ['register', 'businessDate', 'totalCollected', 'cashAmount', 'cardAmount']) if (k in b) d[k] = b[k];
+    if (Array.isArray(b.lines)) d.lines = b.lines.map((l) => ({ ...l }));
+    d.expectedCash = d.cashAmount;
+    d.cashGap = d.countedCash == null || d.expectedCash == null ? null : d.countedCash - d.expectedCash;
+    d.issues = [];
+    return d;
+  }
+
+  // Lecture automatique simulée : une photo envoyée devient une facture ou un ticket à vérifier.
+  async function upload(kind, form) {
+    const files = form.getAll('pages[]');
+    if (!files.length) fail(['Ajoutez au moins une photo.']);
+    const id = ++seq;
+    files.forEach((f, i) => { bin[`/api/${kind}/${id}/pages/${i + 1}`] = f; });
+    let d;
+    if (kind === 'invoices') {
+      d = clone(get[`/api/invoices/${Math.max(...listOf('invoices').map((r) => r.id))}`]);
+      Object.assign(d, { id, status: 'to_verify', number: `F-${String(id).slice(-4)}`, issuedOn: today(), createdAt: nowIso(), validatedAt: null, paidOn: null, paymentMethod: null });
+    } else {
+      const last = Math.max(...listOf('closures').map((r) => r.id));
+      d = clone(get[`/api/closures/${last}`]);
+      Object.assign(d, { id, status: 'to_verify', register: form.get('register') || '1', businessDate: form.get('businessDate') || today(), countedCash: null, cashGap: null, createdAt: nowIso(), validatedAt: null });
+    }
+    d.pageCount = files.length;
+    get[`/api/${kind}/${id}`] = d;
+    summary(kind, d);
+    return [202, d];
+  }
+
+  // --- Routeur ------------------------------------------------------------
+  const notInDemo = () => fail(['Non disponible dans la démo en ligne.'], 503);
+  const routes = [
+    ['POST', /^\/api\/login$/, () => [200, { token: 'demo', cafe: me().cafe }]],
+    ['POST', /^\/api\/register$/, (b) => {
+      const errors = [];
+      if (!String(b.name ?? '').trim()) errors.push('Le nom de l\'établissement est obligatoire.');
+      if (!String(b.email ?? '').includes('@')) errors.push('Adresse e-mail invalide.');
+      if (String(b.password ?? '').length < 12) errors.push('Le mot de passe doit faire au moins 12 caractères.');
+      if (errors.length) fail(errors);
+      const type = get['/api/business-types'].find((t) => t.value === b.businessType) ?? fail(['Activité inconnue.']);
+      Object.assign(me(), { cafe: b.name.trim(), email: b.email.trim(), businessType: type.value, businessTypeLabel: type.label, transformsProducts: type.transformsProducts });
+      return [201, { token: 'demo', cafe: b.name.trim() }];
+    }],
+    ['PATCH', /^\/api\/settings$/, (b) => {
+      const labels = { fifo: 'PEPS (premier entré, premier sorti)', wavg: 'CMUP (coût moyen pondéré)', lifo: 'DEPS (dernier entré, premier sorti)' };
+      if (b.valuationMethod) Object.assign(me(), { valuationMethod: b.valuationMethod, valuationMethodLabel: labels[b.valuationMethod] ?? b.valuationMethod, valuationWarning: b.valuationMethod === 'lifo' ? 'Méthode non admise par les normes comptables : à utiliser pour le pilotage seulement.' : null });
+      return [200, { ok: true }];
+    }],
+
+    ['GET', /^\/api\/planning$/, (_, q) => [200, week(q.get('week'))]],
+    ['POST', /^\/api\/shifts$/, (b) => { const s = makeShift(b, ++seq); shifts.push(s); return [201, s]; }],
+    ['PUT', /^\/api\/shifts\/(\d+)$/, (b, _, id) => {
+      const i = shifts.findIndex((s) => s.id === +id); if (i < 0) fail(['Introuvable.'], 404);
+      const s = makeShift({ employeeId: shifts[i].employeeId, ...b }, +id); shifts[i] = s; return [200, s];
+    }],
+    ['DELETE', /^\/api\/shifts\/(\d+)$/, (_, __, id) => { const i = shifts.findIndex((s) => s.id === +id); if (i >= 0) shifts.splice(i, 1); return [204, null]; }],
+    ['POST', /^\/api\/planning\/copy$/, (b) => {
+      const from = monday(b.from), to = monday(b.to);
+      if (from === to) fail(['Choisissez une autre semaine.']);
+      const inTo = (s) => s.date >= to && s.date <= addDays(to, 6);
+      if (shifts.some(inTo) && !b.replace) fail(['Cette semaine a déjà un planning. Confirmez pour le remplacer.']);
+      for (let i = shifts.length - 1; i >= 0; i--) if (inTo(shifts[i])) shifts.splice(i, 1);
+      const days = Math.round((parse(to) - parse(from)) / 86400000);
+      const copied = shifts.filter((s) => s.date >= from && s.date <= addDays(from, 6) && employee(s.employeeId).active)
+        .map((s) => ({ ...s, id: ++seq, date: addDays(s.date, days) }));
+      shifts.push(...copied);
+      return [200, { copied: copied.length }];
+    }],
+    ['POST', /^\/api\/employees$/, (b) => { const e = saveEmployee(b, { id: ++seq }); employees.push(e); return [201, e]; }],
+    ['PUT', /^\/api\/employees\/(\d+)$/, (b, _, id) => [200, saveEmployee(b, employee(id))]],
+
+    ['POST', /^\/api\/(invoices|closures)$/, null], // envoi des photos : traité à part (multipart)
+    ['PUT', /^\/api\/invoices\/(\d+)$/, (b, _, id) => { const d = updateInvoice(get[`/api/invoices/${id}`], b); summary('invoices', d); return [200, d]; }],
+    ['POST', /^\/api\/invoices\/(\d+)\/validate$/, (_, __, id) => {
+      const d = get[`/api/invoices/${id}`];
+      if (d.issues.some((i) => i.field === 'supplier' || i.field.endsWith('.product'))) fail(d.issues.map((i) => i.message));
+      Object.assign(d, { status: 'validated', validatedAt: nowIso() }); summary('invoices', d);
+      get['/api/alerts'].invoicesToVerify = get['/api/invoices?status=to_verify'].length;
+      return [200, d];
+    }],
+    ['POST', /^\/api\/invoices\/(\d+)\/payment$/, (b, _, id) => { const d = get[`/api/invoices/${id}`]; Object.assign(d, { paidOn: b.paidOn ?? null, paymentMethod: b.paidOn ? b.paymentMethod : null, dueDate: b.dueDate ?? d.dueDate }); summary('invoices', d); return [200, d]; }],
+    ['PUT', /^\/api\/closures\/(\d+)$/, (b, _, id) => { const d = updateClosure(get[`/api/closures/${id}`], b); summary('closures', d); return [200, d]; }],
+    ['POST', /^\/api\/closures\/(\d+)\/validate$/, (_, __, id) => { const d = get[`/api/closures/${id}`]; Object.assign(d, { status: 'validated', validatedAt: nowIso() }); summary('closures', d); get['/api/alerts'].closuresToVerify = get['/api/closures?status=to_verify'].length; return [200, d]; }],
+    ['POST', /^\/api\/closures\/(\d+)\/cash-count$/, (b, _, id) => { const d = get[`/api/closures/${id}`]; d.countedCash = b.countedCash; updateClosure(d, {}); summary('closures', d); return [200, d]; }],
+    ['POST', /^\/api\/suppliers$/, (b) => { const s = { id: ++seq, name: String(b.name ?? '').trim() || fail(['Nom obligatoire.']), taxId: b.taxId ?? null }; suppliers.push(s); return [201, s]; }],
+    ['POST', /^\/api\/products$/, (b) => {
+      const p = { id: ++seq, name: String(b.name ?? '').trim() || fail(['Nom obligatoire.']), unit: b.unit ?? 'u', quantity: 0, display: '0', value: 0, minThreshold: 0, belowThreshold: false, containerSize: null };
+      products.push(p); get['/api/stock'].products.push(p); return [201, p];
+    }],
+
+    ['POST', /^\/api\/stock\/(\d+)\/losses$/, (b, _, id) => {
+      const p = get['/api/stock'].products.find((x) => x.id === +id);
+      const m = get[`/api/stock/${id}/movements`];
+      if (p && m) m.movements.unshift({ type: 'loss', quantity: -Math.abs(b.quantity), value: -Math.round(p.quantity ? p.value * Math.abs(b.quantity) / p.quantity : 0), date: today(), reason: b.reason ?? null, label: null });
+      return [201, { ok: true }];
+    }],
+    ['POST', /^\/api\/inventory$/, (b) => {
+      const gaps = (b.counts ?? []).map((c) => {
+        const p = get['/api/stock'].products.find((x) => x.id === +c.productId);
+        if (!p) return null;
+        const gap = c.quantity - p.quantity;
+        return { product: p.name, unit: p.unit, counted: c.quantity, theoretical: p.quantity, gap, value: p.quantity ? Math.round(p.value * gap / p.quantity) : 0 };
+      }).filter((g) => g && g.gap !== 0);
+      return [200, { gaps, totalGapValue: gaps.reduce((t, g) => t + g.value, 0) }];
+    }],
+
+    ['POST', /^\/api\/expenses$/, (b) => {
+      const month = (b.date ?? today()).slice(0, 7);
+      const category = get['/api/expense-categories'].find((c) => c.id === +b.categoryId) ?? fail(['Catégorie obligatoire.']);
+      const e = { id: ++seq, label: b.label, category, date: b.date ?? today(), amountExclTax: b.amountExclTax ?? 0, vat: b.vat ?? 0, amountInclTax: (b.amountExclTax ?? 0) + (b.vat ?? 0), dueDate: b.dueDate ?? null, paidOn: b.paidOn ?? null, paymentMethod: b.paymentMethod ?? null, recurringId: null };
+      (get[`/api/expenses?month=${month}`] ??= []).push(e);
+      return [201, e];
+    }],
+    ['PATCH', /^\/api\/expenses\/(\d+)$/, (b, _, id) => {
+      for (const [k, list] of Object.entries(get)) if (k.startsWith('/api/expenses?')) { const e = list.find((x) => x.id === +id); if (e) return [200, Object.assign(e, b)]; }
+      fail(['Introuvable.'], 404);
+    }],
+    ['DELETE', /^\/api\/expenses\/(\d+)$/, (_, __, id) => {
+      for (const [k, list] of Object.entries(get)) if (k.startsWith('/api/expenses?')) { const i = list.findIndex((x) => x.id === +id); if (i >= 0) list.splice(i, 1); }
+      return [204, null];
+    }],
+    ['POST', /^\/api\/recurring-expenses$/, (b) => {
+      const category = get['/api/expense-categories'].find((c) => c.id === +b.categoryId) ?? fail(['Catégorie obligatoire.']);
+      const r = { id: ++seq, label: b.label, category, amountExclTax: b.amountExclTax ?? 0, vat: b.vat ?? 0, dayOfMonth: b.dayOfMonth, paymentMethod: b.paymentMethod ?? null, paidAutomatically: !!b.paidAutomatically, startsOn: today(), active: true };
+      get['/api/recurring-expenses'].push(r); return [201, r];
+    }],
+    ['PATCH', /^\/api\/recurring-expenses\/(\d+)$/, (b, _, id) => { const r = get['/api/recurring-expenses'].find((x) => x.id === +id); return [200, Object.assign(r, b)]; }],
+    ['PUT', /^\/api\/treasury\/opening$/, () => [200, { ok: true }]],
+    ['POST', /^\/api\/treasury\/transfers$/, () => [201, { id: ++seq }]],
+    ['GET', /^\/api\/exports\/accounting$/, notInDemo],
+  ];
+
+  // Mois sans données enregistrées : rapport et charges vides plutôt qu'une erreur.
+  function fallback(path, q) {
+    if (path === '/api/expenses') return [];
+    if (path === '/api/reports/month') {
+      const any = get[Object.keys(get).find((k) => k.startsWith('/api/reports/month?'))];
+      return JSON.parse(JSON.stringify(any), (k, v) => (typeof v === 'number' && !['rate'].includes(k) ? 0 : Array.isArray(v) ? [] : v));
+    }
+    return undefined;
+  }
+
+  const json = (status, body) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  const realFetch = window.fetch.bind(window);
+
+  window.fetch = async (input, init = {}) => {
+    const req = input instanceof Request ? input : null;
+    const url = new URL(req ? req.url : String(input), location.href);
+    if (!url.pathname.startsWith('/api/')) {
+      // Fichiers de l'application que l'hébergeur ne sert pas, embarqués dans embedded-assets.js
+      const assets = window.MHASBI_ASSETS ?? {};
+      const name = Object.keys(assets).find((k) => decodeURIComponent(url.pathname).endsWith('/' + k));
+      if (name) return new Response(Uint8Array.from(atob(assets[name]), (c) => c.charCodeAt(0)), { status: 200 });
+      return realFetch(input, init);
+    }
+    const method = (init.method ?? req?.method ?? 'GET').toUpperCase();
+    const path = url.pathname;
+    await new Promise((r) => setTimeout(r, 120)); // un peu de réalisme réseau
+    try {
+      if (method === 'POST' && /^\/api\/(invoices|closures)$/.test(path)) {
+        const headers = new Headers(init.headers ?? req?.headers);
+        const form = init.body instanceof FormData ? init.body
+          : await new Response(init.body ?? (req && (await req.arrayBuffer())), { headers: { 'content-type': headers.get('content-type') ?? '' } }).formData();
+        const [status, body] = await upload(path.slice(5), form);
+        return json(status, body);
+      }
+      for (const [m, re, fn] of routes) {
+        const match = re.exec(path);
+        if (m !== method || !match || !fn) continue;
+        const raw = init.body ?? (req ? await req.text() : null);
+        let body = {};
+        if (raw) { try { body = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw)); } catch { body = {}; } }
+        const [status, out] = fn(body, url.searchParams, ...match.slice(1));
+        return json(status, out);
+      }
+      if (method === 'GET') {
+        const keys = [...url.searchParams.keys()].sort();
+        const key = path + (keys.length ? '?' + keys.map((k) => `${k}=${url.searchParams.get(k)}`).join('&') : '');
+        if (bin[key]) return new Response(bin[key], { status: 200, headers: { 'content-type': bin[key].type } });
+        if (key in get) return json(200, get[key]);
+        const f = fallback(path, url.searchParams);
+        if (f !== undefined) return json(200, f);
+      }
+      return json(404, { errors: ['Introuvable dans la démo.'] });
+    } catch (e) {
+      if (e instanceof Fail) return json(e.status, { errors: e.errors });
+      console.error(e);
+      return json(500, { errors: ['Erreur de la démo : ' + e.message] });
+    }
+  };
+})();

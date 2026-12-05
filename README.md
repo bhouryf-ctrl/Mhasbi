@@ -112,3 +112,11 @@ Gestion → Planning, ou l'API `/api/employees`, `/api/planning?week=AAAA-MM-JJ`
 - une alerte quand le contrat est dépassé ;
 - la recopie de la semaine précédente ;
 - le partage sur WhatsApp.
+
+## Démo en ligne
+
+`demo-web/` builds the online demo: the real Flutter app, with a demo server that runs in the browser. Run `demo-web/build.sh` with the backend running and the demo café loaded (`bin/console app:demo:seed`). It produces `demo-web/build/`, ready to publish.
+
+- **Data:** `record.mjs` records the demo café's API responses into `snapshot.js`.
+- **Demo server:** `demo-api.js` intercepts `/api/*` calls, serves that data and keeps changes in memory for the visit (planning, invoice checking, photo uploads, expenses…).
+- **Dates:** the app's clock is set to the recording date, so "today" matches the data.
