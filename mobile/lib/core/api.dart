@@ -115,13 +115,13 @@ class Api {
   }
 
   /// Envoi multipart des pages d'un document (champ pages[]).
-  Future<dynamic> upload(String path, List<UploadPage> pages, [Map<String, String> fields = const {}]) async {
+  Future<dynamic> upload(String path, List<UploadPage> pages, [Map<String, String> fields = const {}, String field = 'pages[]']) async {
     final request = http.MultipartRequest('POST', uri(path))
       ..headers.addAll({...authHeaders, 'Accept': 'application/json'})
       ..fields.addAll(fields);
     for (final page in pages) {
       final type = page.mimeType.split('/');
-      request.files.add(http.MultipartFile.fromBytes('pages[]', page.bytes,
+      request.files.add(http.MultipartFile.fromBytes(field, page.bytes,
           filename: page.name, contentType: MediaType(type[0], type.length > 1 ? type[1] : 'octet-stream')));
     }
     return _send(() async => http.Response.fromStream(await _client.send(request)));

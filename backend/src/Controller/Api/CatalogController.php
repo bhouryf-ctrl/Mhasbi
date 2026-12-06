@@ -11,6 +11,8 @@ use App\Exception\BusinessRuleException;
 use App\Repository\ArticleRepository;
 use App\Repository\ProductRepository;
 use App\Repository\SupplierRepository;
+use App\Service\Storage\DocumentStorage;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -118,6 +120,59 @@ final class CatalogController extends ApiController
         }
         $this->applyArticle($article, $in);
         $this->flushUnique('Un article porte déjà ce nom.');
+
+        return $this->json($this->presenter->article($article));
+    }
+
+    /** Photo d'un article (champ « photo » : JPEG, PNG ou WebP), affichée dans « Ma journée ». */
+    #[Route('/articles/{id}/photo', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function uploadArticlePhoto(int $id, Request $request, DocumentStorage $storage): JsonResponse
+    {
+        $article = $this->own(Article::class, $id);
+        $file = $request->files->get('photo');
+        if (!$file instanceof UploadedFile || !$file->isValid()) {
+            throw new BusinessRuleException(['Ajoutez une photo.']);
+        }
+        $extension = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'][$file->getMimeType()] ?? null;
+        if (null === $extension) {
+            throw new BusinessRuleException(['Photo JPEG, PNG ou WebP attendue.']);
+        }
+        if ($file->getSize() > 8 * 1024 * 1024) {
+            throw new BusinessRuleException(['Photo trop lourde (8 Mo au plus).']);
+        }
+        $old = $article->getPhoto();
+        $article->setPhoto($storage->store($this->cafe()->getId(), $file->getPathname(), $extension));
+        $this->em->flush();
+        if (null !== $old) {
+            $storage->delete($old);
+        }
+
+        return $this->json($this->presenter->article($article));
+    }
+
+    #[Route('/articles/{id}/photo', methods: ['GET'], requirements: ['id' => '\d+'])]
+    public function articlePhoto(int $id, DocumentStorage $storage): Response
+    {
+        $key = $this->own(Article::class, $id)->getPhoto() ?? throw $this->createNotFoundException();
+        try {
+            $content = $storage->read($key);
+        } catch (\Throwable) {
+            throw $this->createNotFoundException();
+        }
+        $type = ['png' => 'image/png', 'webp' => 'image/webp'][pathinfo($key, \PATHINFO_EXTENSION)] ?? 'image/jpeg';
+
+        return new Response($content, 200, ['Content-Type' => $type, 'Cache-Control' => 'private, max-age=86400']);
+    }
+
+    #[Route('/articles/{id}/photo', methods: ['DELETE'], requirements: ['id' => '\d+'])]
+    public function deleteArticlePhoto(int $id, DocumentStorage $storage): JsonResponse
+    {
+        $article = $this->own(Article::class, $id);
+        if (null !== $key = $article->getPhoto()) {
+            $article->setPhoto(null);
+            $this->em->flush();
+            $storage->delete($key);
+        }
 
         return $this->json($this->presenter->article($article));
     }

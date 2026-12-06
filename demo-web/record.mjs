@@ -48,6 +48,8 @@ for (let k = -3; k <= 1; k++) {
 
 // Comptes multiples : la fiche /api/me de chaque rôle, et les résumés des 7 derniers jours
 await get('/api/accounts');
+// « Ma journée » : trois semaines en arrière
+for (let k = 0; k <= 21; k++) await get('/api/day?date=' + ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - k)));
 for (let k = 0; k <= 7; k++) await get('/api/summary?date=' + ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - k)));
 for (const email of ['demo@mhasbi.test', 'gerante@mhasbi.test', 'caisse@mhasbi.test']) {
   const t = (await (await fetch(base + '/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: 'demo-mhasbi-2026' }) })).json()).token;

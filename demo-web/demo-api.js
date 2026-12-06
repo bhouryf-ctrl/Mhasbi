@@ -339,6 +339,7 @@
       const category = get['/api/expense-categories'].find((c) => c.id === +b.categoryId) ?? fail(['Catégorie obligatoire.']);
       const e = { id: ++seq, label: b.label, category, date: b.date ?? today(), amountExclTax: b.amountExclTax ?? 0, vat: b.vat ?? 0, amountInclTax: (b.amountExclTax ?? 0) + (b.vat ?? 0), dueDate: b.dueDate ?? null, paidOn: b.paidOn ?? null, paymentMethod: b.paymentMethod ?? null, recurringId: null };
       (get[`/api/expenses?month=${month}`] ??= []).push(e);
+      addToDay(e);
       return [201, e];
     }],
     ['PATCH', /^\/api\/expenses\/(\d+)$/, (b, _, id) => {
@@ -360,9 +361,37 @@
     ['GET', /^\/api\/exports\/accounting$/, notInDemo],
   ];
 
+  // « Ma journée » : la photo d'un article apparaît partout où il est listé.
+  function setHasPhoto(id, has) {
+    for (const [k, v] of Object.entries(get)) {
+      if (k.startsWith('/api/day?')) v.articles.filter((a) => a.articleId === id).forEach((a) => { a.hasPhoto = has; });
+    }
+    (get['/api/articles'] ?? []).filter((a) => a.id === id).forEach((a) => { a.hasPhoto = has; });
+  }
+  // Une charge saisie pendant la visite s'ajoute aux dépenses du jour.
+  function addToDay(e) {
+    const d = get[`/api/day?date=${e.date}`] ?? (get[`/api/day?date=${e.date}`] = emptyDay(e.date));
+    d.expenses.push({ type: 'expense', id: e.id, label: e.label, category: e.category.name, amount: e.amountInclTax });
+    d.expenses.sort((a, b) => b.amount - a.amount);
+    d.spent += e.amountInclTax; d.balance = d.revenue - d.spent;
+    const c = d.expensesByCategory.find((x) => x.category === e.category.name);
+    c ? (c.amount += e.amountInclTax) : d.expensesByCategory.push({ category: e.category.name, amount: e.amountInclTax });
+    d.expensesByCategory.sort((a, b) => b.amount - a.amount);
+    for (const [k, v] of Object.entries(get)) if (k.startsWith('/api/day?')) v.week.filter((w) => w.date === e.date).forEach((w) => { w.spent += e.amountInclTax; });
+  }
+  function emptyDay(day) {
+    const from = monday(day);
+    const week = Array.from({ length: 7 }, (_, i) => {
+      const date = addDays(from, i), r = get[`/api/day?date=${date}`];
+      return { date, revenue: r?.revenue ?? 0, spent: r?.spent ?? 0 };
+    });
+    return { date: day, revenue: 0, spent: 0, balance: 0, itemsSold: 0, closures: 0, closuresToVerify: 0, articles: [], unmatched: [], expenses: [], expensesByCategory: [], week };
+  }
+
   // Mois sans données enregistrées : rapport et charges vides plutôt qu'une erreur.
   function fallback(path, q) {
     if (path === '/api/expenses') return [];
+    if (path === '/api/day') return emptyDay(q.get('date') || today());
     if (path === '/api/payroll') return payroll(q.get('month') || today().slice(0, 7));
     if (/^\/api\/employees\/\d+\/payroll$/.test(path)) return { employee: '', monthlySalary: null, months: [] };
     if (path === '/api/summary') {
@@ -394,6 +423,19 @@
     const path = url.pathname;
     await new Promise((r) => setTimeout(r, 120)); // un peu de réalisme réseau
     try {
+      const photo = /^\/api\/articles\/(\d+)\/photo$/.exec(path);
+      if (photo && method !== 'GET') {
+        let file = null;
+        if (method === 'POST') {
+          const headers = new Headers(init.headers ?? req?.headers);
+          const form = init.body instanceof FormData ? init.body
+            : await new Response(init.body ?? (req && (await req.arrayBuffer())), { headers: { 'content-type': headers.get('content-type') ?? '' } }).formData();
+          file = form.get('photo') || fail(['Ajoutez une photo.']);
+          bin[path] = file;
+        } else delete bin[path];
+        setHasPhoto(+photo[1], !!file);
+        return json(200, { hasPhoto: !!file });
+      }
       if (method === 'POST' && /^\/api\/(invoices|closures)$/.test(path)) {
         const headers = new Headers(init.headers ?? req?.headers);
         const form = init.body instanceof FormData ? init.body

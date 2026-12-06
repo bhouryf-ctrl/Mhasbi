@@ -5,6 +5,7 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
+import 'day_screen.dart';
 import 'documents_screen.dart';
 import 'home_shell.dart';
 import 'scan_screen.dart';
@@ -67,6 +68,8 @@ class _Body extends StatelessWidget {
         Expanded(child: _BigAction(icon: Icons.point_of_sale_outlined, label: tr('Clôture\nde caisse'), onTap: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure))),
       ]),
       const SizedBox(height: 12),
+      _MyDay(dashboard: dashboard),
+      const SizedBox(height: 8),
       Notice(tr('Résumé de la journée, à partager'), tone: Tone.info, icon: Icons.summarize_outlined,
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SummaryScreen()))),
       if (invoicesToVerify + closuresToVerify > 0)
@@ -193,6 +196,55 @@ class _RevenueBars extends StatelessWidget {
                   ]),
                 ),
               ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Entrée « Ma journée » : les ventes d'hier et d'aujourd'hui, produit par produit.
+class _MyDay extends StatelessWidget {
+  const _MyDay({required this.dashboard});
+
+  final Json dashboard;
+
+  Future<void> _open(BuildContext context) async {
+    final next = await Navigator.push<DocKind>(context, MaterialPageRoute(builder: (_) => const DayScreen()));
+    if (next != null && context.mounted) HomeShell.goTo(context, HomeShell.scan, argument: next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final byDay = (dashboard['revenueByDay'] as List).cast<Json>();
+    final today = isoDate(DateTime.now());
+    final todayRevenue = byDay.where((d) => d['date'] == today).fold<int>(0, (s, d) => s + (d['revenue'] as int));
+    return Material(
+      color: AppColors.card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: AppColors.line)),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => _open(context),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(color: AppColors.accentSoft, borderRadius: BorderRadius.circular(12)),
+              child: const Icon(Icons.today_outlined, color: AppColors.accent, size: 26),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(tr('Ma journée'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                Text(
+                  todayRevenue > 0 ? tr('Aujourd\'hui : {0} de ventes', [dt(todayRevenue)]) : tr('Produits vendus et dépenses, jour par jour'),
+                  style: const TextStyle(color: AppColors.muted),
+                ),
+              ]),
+            ),
+            const Icon(Icons.chevron_right, color: AppColors.muted),
           ]),
         ),
       ),

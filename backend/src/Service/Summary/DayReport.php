@@ -1,0 +1,184 @@
+<?php
+
+namespace App\Service\Summary;
+
+use App\Entity\Article;
+use App\Entity\Cafe;
+use App\Entity\CashClosure;
+use App\Entity\Expense;
+use App\Entity\Invoice;
+use App\Entity\SaleLine;
+use App\Enum\DocumentStatus;
+use Doctrine\ORM\EntityManagerInterface;
+
+/**
+ * « Ma journée » : ce qui a été vendu (par article) et dépensé (charges et factures fournisseurs)
+ * un jour donné, avec les totaux de la semaine pour naviguer d'un jour à l'autre.
+ */
+final class DayReport
+{
+    public function __construct(private readonly EntityManagerInterface $em)
+    {
+    }
+
+    /** @return array<string, mixed> */
+    public function build(Cafe $cafe, \DateTimeImmutable $day): array
+    {
+        $day = $day->setTime(0, 0);
+
+        $closures = $this->closures($cafe, $day, $day);
+        $articles = [];
+        $unmatched = [];
+        foreach ($closures as $closure) {
+            /** @var SaleLine $line */
+            foreach ($closure->getLines() as $line) {
+                $article = $line->getArticle();
+                $amount = $line->getAmount() ?? ($article ? $article->getSalePrice() * $line->getQuantity() : 0);
+                if (null === $article) {
+                    $key = mb_strtolower($line->getLabel());
+                    $unmatched[$key] ??= ['label' => $line->getLabel(), 'quantity' => 0, 'amount' => 0];
+                    $unmatched[$key]['quantity'] += $line->getQuantity();
+                    $unmatched[$key]['amount'] += $amount;
+                    continue;
+                }
+                $articles[$article->getId()] ??= self::article($article);
+                $articles[$article->getId()]['quantity'] += $line->getQuantity();
+                $articles[$article->getId()]['amount'] += $amount;
+            }
+        }
+        $articles = array_values($articles);
+        usort($articles, static fn ($a, $b) => [$b['amount'], $b['quantity']] <=> [$a['amount'], $a['quantity']]);
+        $revenue = array_sum(array_map(static fn (CashClosure $c) => $c->getTotalCollected() ?? 0, $closures));
+        $soldTotal = array_sum(array_column($articles, 'amount')) + array_sum(array_column($unmatched, 'amount'));
+        foreach ($articles as &$a) {
+            $a['share'] = $soldTotal > 0 ? round($a['amount'] / $soldTotal, 3) : 0;
+        }
+        unset($a);
+
+        $expenses = [];
+        foreach ($this->expenses($cafe, $day, $day) as $e) {
+            $expenses[] = [
+                'type' => 'expense',
+                'id' => $e->getId(),
+                'label' => $e->getLabel(),
+                'category' => $e->getCategory()->getName(),
+                'amount' => $e->getAmountInclTax(),
+            ];
+        }
+        foreach ($this->invoices($cafe, $day, $day) as $i) {
+            $expenses[] = [
+                'type' => 'invoice',
+                'id' => $i->getId(),
+                'label' => $i->getSupplier()?->getName() ?? $i->getReadSupplierName() ?? 'Facture fournisseur',
+                'category' => $i->isOverhead() ? ($i->getCategory()?->getName() ?? 'Autres charges') : 'Achats de marchandises',
+                'amount' => $i->getTotalInclTax() ?? 0,
+                'number' => $i->getNumber(),
+                'toVerify' => DocumentStatus::Validated !== $i->getStatus(),
+            ];
+        }
+        usort($expenses, static fn ($a, $b) => $b['amount'] <=> $a['amount']);
+        $spent = array_sum(array_column($expenses, 'amount'));
+
+        // Dépenses par catégorie, pour le résumé
+        $byCategory = [];
+        foreach ($expenses as $e) {
+            $byCategory[$e['category']] = ($byCategory[$e['category']] ?? 0) + $e['amount'];
+        }
+        arsort($byCategory);
+
+        return [
+            'date' => $day->format('Y-m-d'),
+            'revenue' => $revenue,
+            'spent' => $spent,
+            'balance' => $revenue - $spent,
+            'itemsSold' => array_sum(array_column($articles, 'quantity')) + array_sum(array_column($unmatched, 'quantity')),
+            'closures' => \count($closures),
+            'closuresToVerify' => \count(array_filter($closures, static fn (CashClosure $c) => DocumentStatus::Validated !== $c->getStatus())),
+            'articles' => $articles,
+            'unmatched' => array_values($unmatched),
+            'expenses' => $expenses,
+            'expensesByCategory' => array_map(static fn ($k, $v) => ['category' => $k, 'amount' => $v], array_keys($byCategory), $byCategory),
+            'week' => $this->week($cafe, $day),
+        ];
+    }
+
+    /** Lundi → dimanche de la semaine du jour : ventes et dépenses de chaque jour. */
+    private function week(Cafe $cafe, \DateTimeImmutable $day): array
+    {
+        $monday = $day->modify('-'.((int) $day->format('N') - 1).' days');
+        $sunday = $monday->modify('+6 days');
+        $days = [];
+        for ($d = $monday; $d <= $sunday; $d = $d->modify('+1 day')) {
+            $days[$d->format('Y-m-d')] = ['date' => $d->format('Y-m-d'), 'revenue' => 0, 'spent' => 0];
+        }
+        foreach ($this->closures($cafe, $monday, $sunday) as $c) {
+            $days[$c->getBusinessDate()->format('Y-m-d')]['revenue'] += $c->getTotalCollected() ?? 0;
+        }
+        foreach ($this->expenses($cafe, $monday, $sunday) as $e) {
+            $days[$e->getIncurredOn()->format('Y-m-d')]['spent'] += $e->getAmountInclTax();
+        }
+        foreach ($this->invoices($cafe, $monday, $sunday) as $i) {
+            $key = self::invoiceDay($i)->format('Y-m-d');
+            if (isset($days[$key])) {
+                $days[$key]['spent'] += $i->getTotalInclTax() ?? 0;
+            }
+        }
+
+        return array_values($days);
+    }
+
+    /** @return list<CashClosure> clôtures lues (vérifiées ou non) */
+    private function closures(Cafe $cafe, \DateTimeImmutable $from, \DateTimeImmutable $to): array
+    {
+        return $this->em->createQueryBuilder()
+            ->select('c')->from(CashClosure::class, 'c')
+            ->where('c.cafe = :cafe AND c.businessDate BETWEEN :a AND :b AND c.status != :reading')
+            ->setParameter('cafe', $cafe)->setParameter('a', $from)->setParameter('b', $to)
+            ->setParameter('reading', DocumentStatus::Reading)
+            ->orderBy('c.register')->getQuery()->getResult();
+    }
+
+    /** @return list<Expense> */
+    private function expenses(Cafe $cafe, \DateTimeImmutable $from, \DateTimeImmutable $to): array
+    {
+        return $this->em->createQueryBuilder()
+            ->select('e', 'k')->from(Expense::class, 'e')->join('e.category', 'k')
+            ->where('e.cafe = :cafe AND e.incurredOn BETWEEN :a AND :b')
+            ->setParameter('cafe', $cafe)->setParameter('a', $from)->setParameter('b', $to)
+            ->getQuery()->getResult();
+    }
+
+    /** @return list<Invoice> factures fournisseurs datées de la période (date de facture, sinon de réception) */
+    private function invoices(Cafe $cafe, \DateTimeImmutable $from, \DateTimeImmutable $to): array
+    {
+        /** @var list<Invoice> $all */
+        $all = $this->em->createQueryBuilder()
+            ->select('i')->from(Invoice::class, 'i')
+            ->where('i.cafe = :cafe AND i.status != :reading AND ((i.issuedOn BETWEEN :a AND :b) OR (i.issuedOn IS NULL AND i.createdAt >= :a AND i.createdAt < :end))')
+            ->setParameter('cafe', $cafe)->setParameter('a', $from)->setParameter('b', $to)
+            ->setParameter('end', $to->modify('+1 day'))
+            ->setParameter('reading', DocumentStatus::Reading)
+            ->getQuery()->getResult();
+
+        return $all;
+    }
+
+    private static function invoiceDay(Invoice $i): \DateTimeImmutable
+    {
+        return ($i->getIssuedOn() ?? $i->getCreatedAt())->setTime(0, 0);
+    }
+
+    /** @return array<string, mixed> */
+    private static function article(Article $a): array
+    {
+        return [
+            'articleId' => $a->getId(),
+            'name' => $a->getName(),
+            'category' => $a->getCategory(),
+            'salePrice' => $a->getSalePrice(),
+            'hasPhoto' => null !== $a->getPhoto(),
+            'quantity' => 0,
+            'amount' => 0,
+        ];
+    }
+}

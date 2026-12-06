@@ -88,6 +88,12 @@ abstract class ApiTestCase extends WebTestCase
         self::fail("« $name » introuvable.");
     }
 
+    /** En-têtes d'authentification pour une requête construite à la main. */
+    protected function authServer(): array
+    {
+        return $this->headers();
+    }
+
     private function headers(array $extra = []): array
     {
         return null === $this->token ? $extra : [...$extra, 'HTTP_AUTHORIZATION' => 'Bearer '.$this->token];

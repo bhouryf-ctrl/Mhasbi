@@ -72,6 +72,7 @@ final class Presenter
             'vatRate' => $a->getVatRate(),
             'visibleOnMenu' => $a->isVisibleOnMenu(),
             'position' => $a->getPosition(),
+            'hasPhoto' => null !== $a->getPhoto(),
             'recipe' => $recipe,
         ];
     }

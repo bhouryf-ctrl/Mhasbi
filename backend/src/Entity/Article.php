@@ -46,6 +46,10 @@ class Article
     #[ORM\Column]
     private int $position = 0;
 
+    /** Photo de l'article (clé de stockage), affichée dans « Ma journée ». */
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $photo = null;
+
     /** @var Collection<int, RecipeLine> */
     #[ORM\OneToMany(targetEntity: RecipeLine::class, mappedBy: 'article', cascade: ['persist', 'remove'], orphanRemoval: true)]
     private Collection $recipe;
@@ -136,6 +140,18 @@ class Article
     public function setVisibleOnMenu(bool $visibleOnMenu): static
     {
         $this->visibleOnMenu = $visibleOnMenu;
+
+        return $this;
+    }
+
+    public function getPhoto(): ?string
+    {
+        return $this->photo;
+    }
+
+    public function setPhoto(?string $photo): static
+    {
+        $this->photo = $photo;
 
         return $this;
     }

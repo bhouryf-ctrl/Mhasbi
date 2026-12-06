@@ -221,6 +221,69 @@ final class StockLoopTest extends ApiTestCase
         self::assertResponseStatusCodeSame(401);
     }
 
+    public function testDayReportListsWhatWasSoldAndSpent(): void
+    {
+        $this->validateInvoice('F-200', [
+            ['designation' => 'Café grain Lavazza 1 kg', 'quantity' => 2, 'unit' => 'u', 'unitPrice' => 32_000, 'total' => 64_000, 'productId' => $this->products['Café en grain'], 'conversion' => 1000],
+        ]);
+        $this->validateClosure('1', '2026-12-02', 65_000, [
+            ['label' => 'EXPRESSO', 'quantity' => 40, 'amount' => 60_000],
+            ['label' => 'Thé', 'quantity' => 5, 'amount' => 5_000],
+        ]);
+        // Caisse 2 pas encore vérifiée, avec une ligne que l'application ne connaît pas
+        $second = $this->upload('/api/closures', 1, ['register' => '2', 'businessDate' => '2026-12-02']);
+        $this->api('PUT', '/api/closures/'.$second['id'], ['totalCollected' => 15_000, 'lines' => [['label' => 'Gaufre maison', 'quantity' => 3, 'amount' => 15_000]]]);
+        $categories = array_column($this->api('GET', '/api/expense-categories'), 'id', 'name');
+        $this->api('POST', '/api/expenses', ['categoryId' => $categories['Loyer'], 'label' => 'Loyer décembre', 'date' => '2026-12-02', 'amountExclTax' => 50_000]);
+        self::assertResponseIsSuccessful();
+
+        $day = $this->api('GET', '/api/day?date=2026-12-02');
+        self::assertResponseIsSuccessful();
+        self::assertSame(80_000, $day['revenue']);
+        self::assertSame(50_000, $day['spent']);
+        self::assertSame(30_000, $day['balance']);
+        self::assertSame(48, $day['itemsSold']);
+        self::assertSame([2, 1], [$day['closures'], $day['closuresToVerify']]);
+        self::assertSame(['Expresso', 'Thé'], array_column($day['articles'], 'name'));
+        self::assertSame(40, $day['articles'][0]['quantity']);
+        self::assertSame(0.75, $day['articles'][0]['share']);
+        self::assertFalse($day['articles'][0]['hasPhoto']);
+        self::assertSame([['label' => 'Gaufre maison', 'quantity' => 3, 'amount' => 15_000]], $day['unmatched']);
+        self::assertSame([['category' => 'Loyer', 'amount' => 50_000]], $day['expensesByCategory']);
+        self::assertCount(7, $day['week']);
+        self::assertSame(['date' => '2026-11-30', 'revenue' => 0, 'spent' => 0], $day['week'][0]);
+        // La facture du 1er décembre compte dans les dépenses de ce jour-là
+        self::assertSame(64_000 + 12_160 + 1_000, $day['week'][1]['spent']);
+        self::assertSame(80_000, $day['week'][2]['revenue']);
+
+        // Jour sans activité
+        $empty = $this->api('GET', '/api/day?date=2026-12-03');
+        self::assertSame([0, 0, []], [$empty['revenue'], $empty['spent'], $empty['articles']]);
+        $this->api('GET', '/api/day?date=demain');
+        self::assertResponseStatusCodeSame(422);
+    }
+
+    public function testArticlePhoto(): void
+    {
+        $id = $this->articles['Expresso'];
+        $this->rawGet("/api/articles/$id/photo");
+        self::assertResponseStatusCodeSame(404);
+
+        $path = tempnam(sys_get_temp_dir(), 'photo');
+        file_put_contents($path, base64_decode(self::PNG, true));
+        $this->client->request('POST', "/api/articles/$id/photo", [], ['photo' => new \Symfony\Component\HttpFoundation\File\UploadedFile($path, 'expresso.png', null, null, true)], $this->authServer());
+        self::assertResponseIsSuccessful();
+        self::assertTrue(self::byName($this->api('GET', '/api/articles'), 'Expresso')['hasPhoto']);
+
+        $this->rawGet("/api/articles/$id/photo");
+        self::assertResponseIsSuccessful();
+        self::assertSame('image/png', $this->client->getResponse()->headers->get('Content-Type'));
+
+        $this->api('DELETE', "/api/articles/$id/photo");
+        self::assertResponseIsSuccessful();
+        self::assertFalse(self::byName($this->api('GET', '/api/articles'), 'Expresso')['hasPhoto']);
+    }
+
     private function validateInvoice(string $number, array $lines): array
     {
         $invoice = $this->upload('/api/invoices');
