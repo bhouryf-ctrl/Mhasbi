@@ -19,6 +19,8 @@
 
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const get = clone(S.get);
+  // La démo simule la lecture des photos : pas d'avertissement « lecture indisponible »
+  for (const m of [get['/api/me'], ...Object.values(S.meByEmail ?? {})]) if (m) m.autoReading = true;
   const bin = Object.fromEntries(Object.entries(S.bin).map(([k, v]) => [k, new Blob([Uint8Array.from(atob(v.data), (c) => c.charCodeAt(0))], { type: v.type })]));
   let seq = 100000;
   const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -110,6 +112,16 @@
     for (const k of ['monthlySalary', 'hiredOn', 'children', 'livesFar', 'preferredShift', 'restDays']) if (k in b) e[k] = b[k];
     for (const s of shifts) if (s.employeeId === e.id) s.employee = name;
     return e;
+  }
+
+  function saveArticle(a, b) {
+    if ('name' in b) a.name = String(b.name ?? '').trim() || fail(['Nom obligatoire.']);
+    for (const k of ['description', 'salePrice', 'vatRate', 'visibleOnMenu']) if (k in b) a[k] = b[k];
+    if ('category' in b) a.category = b.category || null;
+    if (Array.isArray(b.recipe)) {
+      a.recipe = b.recipe.map((r) => { const p = get['/api/products'].find((x) => x.id === +r.productId); return { productId: +r.productId, product: p?.name ?? '', unit: p?.unit ?? 'u', quantity: +r.quantity }; });
+    }
+    return a;
   }
 
   // --- Documents ----------------------------------------------------------
@@ -281,6 +293,37 @@
     ['POST', /^\/api\/closures\/(\d+)\/validate$/, (_, __, id) => { const d = get[`/api/closures/${id}`]; Object.assign(d, { status: 'validated', validatedAt: nowIso() }); summary('closures', d); get['/api/alerts'].closuresToVerify = get['/api/closures?status=to_verify'].length; return [200, d]; }],
     ['POST', /^\/api\/closures\/(\d+)\/cash-count$/, (b, _, id) => { const d = get[`/api/closures/${id}`]; if (me().role === 'employee' && d.countedCash != null) fail(['La caisse a déjà été comptée. Demandez au gérant de corriger le montant.']);
       d.countedCash = b.countedCash; d.countedBy = b.countedCash == null ? null : me().displayName; updateClosure(d, {}); summary('closures', d); return [200, d]; }],
+    // Document envoyé par erreur : supprimé tant qu'il n'est pas validé
+    ['DELETE', /^\/api\/(invoices|closures)\/(\d+)$/, (_, __, kind, id) => {
+      const d = get[`/api/${kind}/${id}`] ?? fail(['Introuvable.'], 404);
+      if (d.status === 'validated') fail(['Un document validé ne peut pas être supprimé : il a déjà mis à jour le stock.']);
+      delete get[`/api/${kind}/${id}`];
+      const list = listOf(kind), i = list.findIndex((r) => r.id === +id);
+      if (i >= 0) list.splice(i, 1);
+      get[`/api/${kind}?status=to_verify`] = list.filter((r) => r.status === 'to_verify');
+      get['/api/alerts'][kind === 'invoices' ? 'invoicesToVerify' : 'closuresToVerify'] = get[`/api/${kind}?status=to_verify`].length;
+      return [204, null];
+    }],
+    ['PATCH', /^\/api\/suppliers\/(\d+)$/, (b, _, id) => {
+      const s = suppliers.find((x) => x.id === +id) ?? fail(['Introuvable.'], 404);
+      if ('name' in b) s.name = String(b.name ?? '').trim() || fail(['Nom obligatoire.']);
+      if ('taxId' in b) s.taxId = b.taxId || null;
+      return [200, s];
+    }],
+    ['PATCH', /^\/api\/products\/(\d+)$/, (b, _, id) => {
+      const p = products.find((x) => x.id === +id) ?? fail(['Introuvable.'], 404);
+      if ('minThreshold' in b) { p.minThreshold = +b.minThreshold || 0; p.belowThreshold = p.minThreshold > 0 && p.quantity < p.minThreshold; }
+      return [200, p];
+    }],
+    ['POST', /^\/api\/articles$/, (b) => {
+      const list = get['/api/articles'];
+      const name = String(b.name ?? '').trim() || fail(['Nom obligatoire.']);
+      if (list.some((a) => a.name.toLowerCase() === name.toLowerCase())) fail(['Un article porte déjà ce nom.']);
+      const a = saveArticle({ id: ++seq, hasPhoto: false, position: list.length }, b);
+      list.push(a);
+      return [201, a];
+    }],
+    ['PATCH', /^\/api\/articles\/(\d+)$/, (b, _, id) => [200, saveArticle(get['/api/articles'].find((x) => x.id === +id) ?? fail(['Introuvable.'], 404), b)]],
     ['POST', /^\/api\/suppliers$/, (b) => { const s = { id: ++seq, name: String(b.name ?? '').trim() || fail(['Nom obligatoire.']), taxId: b.taxId ?? null }; suppliers.push(s); return [201, s]; }],
     ['POST', /^\/api\/products$/, (b) => {
       const p = { id: ++seq, name: String(b.name ?? '').trim() || fail(['Nom obligatoire.']), unit: b.unit ?? 'u', quantity: 0, display: '0', value: 0, minThreshold: 0, belowThreshold: false, containerSize: null };

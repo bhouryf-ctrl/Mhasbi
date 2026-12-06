@@ -153,7 +153,8 @@ final class SeedDemoCommand extends Command
                     continue;
                 }
                 $numbered = 0 === $cycle ? $number : (string) preg_replace_callback('/\d+$/', static fn ($m) => str_pad((string) ((int) $m[0] + 40 * $cycle), \strlen($m[0]), '0', \STR_PAD_LEFT), $number);
-                $this->invoice($suppliers[$key], $numbered, $start->modify("+$day days"), $lines, $profile['cashSupplier']);
+                $scaled = array_map(static fn (array $l) => [$l[0], (int) ceil($l[1] * $profile['volume']), ...\array_slice($l, 2)], $lines);
+                $this->invoice($suppliers[$key], $numbered, $start->modify("+$day days"), $scaled, $profile['cashSupplier']);
             }
         }
 
@@ -163,7 +164,7 @@ final class SeedDemoCommand extends Command
             $total = 0;
             // Ventes selon le jour de la semaine, en légère progression d'une semaine à l'autre
             $weekday = (int) $start->modify("+$day days")->format('N') - 1;
-            $growth = 1 + 0.03 * intdiv($day, 7);
+            $growth = $profile['volume'] * (1 + 0.03 * intdiv($day, 7));
             foreach ($profile['sales'] as $label => [$article, $quantityOf]) {
                 $quantity = (int) round($quantityOf($weekday) * $growth);
                 $amount = $quantity * $profile['prices'][$article];
