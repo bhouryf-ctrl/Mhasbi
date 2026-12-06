@@ -215,6 +215,9 @@ class InventoryScreen extends StatefulWidget {
 
 class _InventoryScreenState extends State<InventoryScreen> {
   late final Map<int, TextEditingController> _counts = {for (final p in widget.products) p.id: TextEditingController()};
+  final _search = TextEditingController();
+  /// all, low (sous le seuil), todo (pas encore comptés), done (comptés)
+  var _filter = 'all';
   Json? _result;
 
   @override
@@ -222,7 +225,25 @@ class _InventoryScreenState extends State<InventoryScreen> {
     for (final c in _counts.values) {
       c.dispose();
     }
+    _search.dispose();
     super.dispose();
+  }
+
+  bool _counted(Product p) => _counts[p.id]!.text.trim().isNotEmpty;
+
+  List<Product> get _shown {
+    final q = _search.text.trim().toLowerCase();
+    return [
+      for (final p in widget.products)
+        if ((q.isEmpty || p.name.toLowerCase().contains(q)) &&
+            switch (_filter) {
+              'low' => p.belowThreshold,
+              'todo' => !_counted(p),
+              'done' => _counted(p),
+              _ => true,
+            })
+          p,
+    ];
   }
 
   Future<void> _submit() async {
@@ -249,8 +270,28 @@ class _InventoryScreenState extends State<InventoryScreen> {
       appBar: AppBar(title: Text(tr('Inventaire'))),
       body: ScreenList(bottom: 100, children: [
         Notice(tr('Comptez ce qui est réellement en réserve. Laissez vide un produit non compté.'), tone: Tone.info, icon: Icons.info_outline),
-        for (final p in widget.products)
+        TextField(
+          controller: _search,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search),
+            labelText: tr('Rechercher un produit'),
+            suffixIcon: _search.text.isEmpty ? null : IconButton(icon: const Icon(Icons.close), onPressed: () => setState(_search.clear)),
+          ),
+        ),
+        Wrap(spacing: 8, runSpacing: 4, children: [
+          for (final (key, label) in [
+            ('all', tr('Tous')),
+            ('low', tr('Sous le seuil')),
+            ('todo', tr('À compter')),
+            ('done', tr('Comptés ({0}/{1})', [widget.products.where(_counted).length, widget.products.length])),
+          ])
+            ChoiceChip(label: Text(label), selected: _filter == key, onSelected: (_) => setState(() => _filter = key)),
+        ]),
+        if (_shown.isEmpty) Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(tr('Aucun produit ne correspond.'), style: const TextStyle(color: AppColors.muted)))),
+        for (final p in _shown)
           Card(
+            key: ValueKey(p.id),
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Row(children: [
@@ -258,12 +299,17 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
                     Text(tr('Théorique : {0}', [p.display]), style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+                    if (p.belowThreshold) Text(tr('Sous le seuil'), style: const TextStyle(color: AppColors.danger, fontSize: 12, fontWeight: FontWeight.w600)),
                   ]),
                 ),
                 SizedBox(
                   width: 130,
                   child: TextField(
                     controller: _counts[p.id],
+                    onChanged: (text) {
+                      // Le compteur « Comptés » suit la saisie ; la ligne reste affichée tant qu'on écrit
+                      if (_filter == 'all' || _filter == 'low') setState(() {});
+                    },
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))],
                     decoration: InputDecoration(labelText: tr('Compté'), suffixText: countUnit(p.unit)),
