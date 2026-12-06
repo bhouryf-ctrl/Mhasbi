@@ -44,6 +44,8 @@ final class SeedDemoCommand extends Command
 {
     public const EMAIL = 'demo@mhasbi.test';
     public const PASSWORD = 'demo-mhasbi-2026';
+
+    private const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
     public const MANAGER_EMAIL = 'gerante@mhasbi.test';
     public const EMPLOYEE_EMAIL = 'caisse@mhasbi.test';
 
@@ -140,25 +142,45 @@ final class SeedDemoCommand extends Command
         }
         $this->em->flush();
 
-        $start = new \DateTimeImmutable('today -14 days');
+        // Depuis le 1er du mois dernier : le mois précédent est complet dans « Gestion »
+        $start = new \DateTimeImmutable('midnight first day of last month');
+        $days = (int) $start->diff(new \DateTimeImmutable('today'))->days;
         $cafe->setTreasuryOpening(400_000, 6_000_000, $start);
-        foreach ($profile['invoices'] as [$key, $number, $offset, $lines]) {
-            $this->invoice($suppliers[$key], $number, $start->modify("+$offset days"), $lines, $profile['cashSupplier']);
+        // Les achats suivent un cycle de deux semaines, répété sur toute la période
+        for ($cycle = 0; 14 * $cycle < $days; ++$cycle) {
+            foreach ($profile['invoices'] as [$key, $number, $offset, $lines]) {
+                if (($day = 14 * $cycle + $offset) >= $days) {
+                    continue;
+                }
+                $numbered = 0 === $cycle ? $number : (string) preg_replace_callback('/\d+$/', static fn ($m) => str_pad((string) ((int) $m[0] + 40 * $cycle), \strlen($m[0]), '0', \STR_PAD_LEFT), $number);
+                $this->invoice($suppliers[$key], $numbered, $start->modify("+$day days"), $lines, $profile['cashSupplier']);
+            }
         }
 
-        for ($day = 0; $day < 14; ++$day) {
+        $cashSinceDeposit = 0;
+        for ($day = 0; $day < $days; ++$day) {
             $closure = (new CashClosure($cafe, '1'))->setBusinessDate($start->modify("+$day days"));
             $total = 0;
+            // Ventes selon le jour de la semaine, en légère progression d'une semaine à l'autre
+            $weekday = (int) $start->modify("+$day days")->format('N') - 1;
+            $growth = 1 + 0.03 * intdiv($day, 7);
             foreach ($profile['sales'] as $label => [$article, $quantityOf]) {
-                $quantity = $quantityOf($day);
+                $quantity = (int) round($quantityOf($weekday) * $growth);
                 $amount = $quantity * $profile['prices'][$article];
                 $total += $amount;
                 $closure->addLine((new SaleLine($label, $quantity, $amount))->setArticle($articles[$article]));
             }
             $closure->setAmounts($total, (int) round($total * 0.8), $total - (int) round($total * 0.8));
-            if ($day >= 10) {
+            if ($day >= $days - 4) {
                 // Les derniers jours, le gérant a compté la caisse ; un écart de 1,5 DT l'avant-veille
-                $closure->setCountedCash($closure->getExpectedCash() - (12 === $day ? 1_500 : 0), 11 === $day ? $manager : $cashier);
+                $closure->setCountedCash($closure->getExpectedCash() - ($days - 2 === $day ? 1_500 : 0), $days - 3 === $day ? $manager : $cashier);
+            }
+            // Chaque lundi, les espèces de la semaine passent à la banque (en gardant un fond de caisse)
+            $cashSinceDeposit += (int) round($total * 0.8);
+            if ('1' === $start->modify("+$day days")->format('N') && $cashSinceDeposit > 200_000) {
+                $deposit = intdiv($cashSinceDeposit - 100_000, 100_000) * 100_000;
+                $this->em->persist(new TreasuryTransfer($cafe, $start->modify("+$day days"), TreasuryAccount::Cash, TreasuryAccount::Bank, $deposit, 'Dépôt des espèces à la banque'));
+                $cashSinceDeposit -= $deposit;
             }
             $closure->setStatus(DocumentStatus::ToVerify);
             $this->suggester->suggestForClosure($closure);
@@ -167,8 +189,8 @@ final class SeedDemoCommand extends Command
         }
 
         $this->accounting($cafe, $start, $profile['repair']);
-        $this->planning($cafe, $profile['roles']);
-        $this->payroll($cafe);
+        $this->planning($cafe, $profile['roles'], $profile['week'], $profile['shiftNote']);
+        $this->payroll($cafe, $profile['overtimeNote']);
         $this->em->flush();
         $cashier->setEmployee($this->em->getRepository(\App\Entity\Employee::class)->findOneBy(['cafe' => $cafe, 'name' => 'Amira Trabelsi']));
 
@@ -249,22 +271,19 @@ final class SeedDemoCommand extends Command
         $internet->setAmounts(59_000, 11_210);
         array_map($this->em->persist(...), [$rent, $internet]);
 
-        $power = (new Expense($categories['Électricité, eau, gaz'], 'Facture STEG novembre', $start->modify('+6 days'), 180_000, 34_200))
+        $billed = new \DateTimeImmutable('today -8 days');
+        $power = (new Expense($categories['Électricité, eau, gaz'], 'Facture STEG '.self::MONTHS[(int) $billed->modify('first day of last month')->format('n') - 1], $billed, 180_000, 34_200))
             ->setDueDate(new \DateTimeImmutable('today +5 days'));
-        $repair = (new Expense($categories['Entretien et réparations'], $repairLabel, $start->modify('+2 days'), 45_000))
-            ->markPaid($start->modify('+2 days'), PaymentMethod::Cash);
+        $repair = (new Expense($categories['Entretien et réparations'], $repairLabel, new \DateTimeImmutable('today -12 days'), 45_000))
+            ->markPaid(new \DateTimeImmutable('today -12 days'), PaymentMethod::Cash);
         array_map($this->em->persist(...), [$power, $repair]);
-
-        foreach ([3, 10] as $day) {
-            $this->em->persist(new TreasuryTransfer($cafe, $start->modify("+$day days"), TreasuryAccount::Cash, TreasuryAccount::Bank, 800_000, 'Dépôt des espèces à la banque'));
-        }
         $this->em->flush();
         $this->recurringGenerator->generate($cafe, new \DateTimeImmutable('today'));
     }
 
     /** Une équipe de quatre et le planning des deux dernières semaines et de celle-ci. */
     /** Salaires convenus ; mois dernier payé (avance + solde) ; avances du mois en cours. */
-    private function payroll(\App\Entity\Cafe $cafe): void
+    private function payroll(\App\Entity\Cafe $cafe, string $overtimeNote): void
     {
         $this->em->flush();
         $salaries = $this->em->getRepository(\App\Entity\ExpenseCategory::class)->findOneBy(['cafe' => $cafe, 'systemKey' => \App\Entity\ExpenseCategory::SALARIES]);
@@ -287,7 +306,7 @@ final class SeedDemoCommand extends Command
             // Mois dernier : Youssef a fait des heures en plus
             $paid = 'Youssef Gharbi' === $name ? $salary + 80_000 : $salary;
             $payroll = new \App\Entity\Payroll($e, $lastMonth, $paid);
-            $payroll->update($paid, 'Youssef Gharbi' === $name ? 'Heures en plus (matchs)' : null);
+            $payroll->update($paid, 'Youssef Gharbi' === $name ? $overtimeNote : null);
             $this->em->persist($payroll);
             $advance = 'Karim Jaziri' === $name ? 0 : 150_000;
             if ($advance > 0) {
@@ -301,7 +320,11 @@ final class SeedDemoCommand extends Command
     }
 
     /** @param list<string> $roles poste de chacun des quatre employés */
-    private function planning(\App\Entity\Cafe $cafe, array $roles): void
+    /**
+     * @param array<int, list<array{0: int, 1: int, 2: int}>> $week   jour => [n° de la personne, début, fin]
+     * @param array{0: int, 1: int, 2: string}|null             $note   [jour, n° de la personne, note]
+     */
+    private function planning(\App\Entity\Cafe $cafe, array $roles, array $week, ?array $note): void
     {
         $team = [];
         foreach ([['Sami Ben Ali', $roles[0], 48], ['Amira Trabelsi', $roles[1], 48], ['Youssef Gharbi', $roles[2], 48], ['Karim Jaziri', $roles[3], 32]] as [$name, $role, $hours]) {
@@ -317,20 +340,11 @@ final class SeedDemoCommand extends Command
         $karim->setSituation(0, true, 'any', []);
         $this->em->persist(new \App\Entity\PlanningRules($cafe));
         $monday = new \DateTimeImmutable('monday this week');
-        $week = [
-            // jour => [employé, début, fin]
-            0 => [[$sami, 7, 15], [$amira, 8, 16], [$youssef, 15, 23]],
-            1 => [[$sami, 7, 15], [$amira, 8, 16], [$youssef, 15, 23]],
-            2 => [[$karim, 7, 15], [$amira, 8, 16], [$youssef, 15, 23]],
-            3 => [[$sami, 7, 15], [$amira, 8, 16], [$karim, 15, 23]],
-            4 => [[$sami, 7, 15], [$amira, 8, 16], [$youssef, 15, 23], [$karim, 18, 2]],
-            5 => [[$sami, 8, 16], [$youssef, 16, 1], [$karim, 18, 2]],
-            6 => [[$sami, 8, 16], [$amira, 9, 15], [$youssef, 16, 0]],
-        ];
         foreach ([-14, -7, 0] as $offset) {
             foreach ($week as $day => $shifts) {
-                foreach ($shifts as [$employee, $from, $to]) {
-                    $shift = new \App\Entity\Shift($employee, $monday->modify(sprintf('%+d days', $offset + $day)), $from * 60, $to * 60, 4 === $day && $employee === $karim ? 'Renfort match' : null);
+                foreach ($shifts as [$who, $from, $to]) {
+                    $text = null !== $note && $note[0] === $day && $note[1] === $who ? $note[2] : null;
+                    $shift = new \App\Entity\Shift($team[$who], $monday->modify(sprintf('%+d days', $offset + $day)), $from * 60, $to * 60, $text);
                     $this->em->persist($shift);
                 }
             }

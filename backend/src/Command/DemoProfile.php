@@ -65,6 +65,18 @@ final class DemoProfile
             ],
             'repair' => 'Joint machine à café',
             'roles' => ['Serveur', 'Caissière', 'Barman', 'Serveur'],
+            // Planning type : jour (0 = lundi) => [personne (0 Sami, 1 Amira, 2 Youssef, 3 Karim), début, fin]
+            'week' => [
+                0 => [[0, 7, 15], [1, 8, 16], [2, 15, 23]],
+                1 => [[0, 7, 15], [1, 8, 16], [2, 15, 23]],
+                2 => [[3, 7, 15], [1, 8, 16], [2, 15, 23]],
+                3 => [[0, 7, 15], [1, 8, 16], [3, 15, 23]],
+                4 => [[0, 7, 15], [1, 8, 16], [2, 15, 23], [3, 18, 2]],
+                5 => [[0, 8, 16], [2, 16, 1], [3, 18, 2]],
+                6 => [[0, 8, 16], [1, 9, 15], [2, 16, 0]],
+            ],
+            'shiftNote' => [4, 3, 'Renfort match'],
+            'overtimeNote' => 'Heures en plus (matchs)',
         ];
     }
 
@@ -117,6 +129,18 @@ final class DemoProfile
             ],
             'repair' => 'Réparation de la friteuse',
             'roles' => ['Serveur', 'Caissière', 'Cuisinier', 'Serveur'],
+            // Services du midi (11 h – 15 h) et du soir (18 h – 23 h) ; le cuisinier fait la coupure
+            'week' => [
+                0 => [[0, 11, 15], [1, 11, 19], [2, 10, 15], [2, 18, 23], [3, 18, 23]],
+                1 => [[0, 11, 15], [1, 11, 19], [3, 18, 23]],
+                2 => [[0, 11, 15], [1, 11, 19], [2, 10, 15], [2, 18, 23], [3, 18, 23]],
+                3 => [[0, 11, 15], [1, 11, 19], [2, 10, 15], [2, 18, 23], [3, 18, 23]],
+                4 => [[0, 11, 15], [0, 18, 23], [1, 11, 19], [2, 10, 15], [2, 18, 23], [3, 18, 23]],
+                5 => [[0, 11, 15], [0, 18, 23], [2, 10, 15], [2, 18, 23], [3, 18, 23]],
+                6 => [[1, 11, 19], [2, 10, 15], [3, 11, 15]],
+            ],
+            'shiftNote' => [4, 0, 'Renfort du vendredi soir'],
+            'overtimeNote' => 'Heures en plus (services du soir)',
         ];
     }
 }

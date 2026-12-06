@@ -19,10 +19,14 @@ fi
 # Comptes de test, chacun avec son propre café de démonstration (une seule fois) :
 # TEST_ACCOUNTS="salah:restaurant:motdepasse autre:cafe:motdepasse" → salah@, salah.gerant@, salah.salarie@mhasbi.test
 # (l'activité est facultative : "autre:motdepasse" donne un café)
+# TEST_ACCOUNTS_RESET="salah" : recrée ces comptes avec des données à jour (dates d'hier et d'aujourd'hui) ;
+# à retirer ensuite, sinon chaque redémarrage efface ce que le testeur a saisi.
 for entry in $TEST_ACCOUNTS; do
   id=${entry%%:*}; rest=${entry#*:}; type=cafe
   case "$rest" in cafe:*|restaurant:*) type=${rest%%:*}; rest=${rest#*:} ;; esac
-  php bin/console app:demo:seed --if-missing --for="$id" --type="$type" --password="$rest" --no-interaction || true
+  keep=--if-missing
+  case " $TEST_ACCOUNTS_RESET " in *" $id "*) keep= ;; esac
+  php bin/console app:demo:seed $keep --for="$id" --type="$type" --password="$rest" --no-interaction || true
 done
 
 # Lecture des factures et tickets (redémarre toutes les heures pour libérer la mémoire)
