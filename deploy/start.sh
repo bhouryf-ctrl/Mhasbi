@@ -17,9 +17,12 @@ if [ -n "$DEMO_PASSWORD" ]; then
 fi
 
 # Comptes de test, chacun avec son propre café de démonstration (une seule fois) :
-# TEST_ACCOUNTS="salah:motdepasse autre:motdepasse" → salah@, salah.gerant@, salah.salarie@mhasbi.test
+# TEST_ACCOUNTS="salah:restaurant:motdepasse autre:cafe:motdepasse" → salah@, salah.gerant@, salah.salarie@mhasbi.test
+# (l'activité est facultative : "autre:motdepasse" donne un café)
 for entry in $TEST_ACCOUNTS; do
-  php bin/console app:demo:seed --if-missing --for="${entry%%:*}" --password="${entry#*:}" --no-interaction || true
+  id=${entry%%:*}; rest=${entry#*:}; type=cafe
+  case "$rest" in cafe:*|restaurant:*) type=${rest%%:*}; rest=${rest#*:} ;; esac
+  php bin/console app:demo:seed --if-missing --for="$id" --type="$type" --password="$rest" --no-interaction || true
 done
 
 # Lecture des factures et tickets (redémarre toutes les heures pour libérer la mémoire)

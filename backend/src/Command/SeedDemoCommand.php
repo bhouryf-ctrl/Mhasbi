@@ -23,6 +23,7 @@ use App\Service\Document\MappingSuggester;
 use App\Service\Onboarding\CafeOnboarding;
 use App\Entity\User;
 use App\Enum\AccountRole;
+use App\Enum\BusinessType;
 use App\Service\Stock\StockLedger;
 use App\Service\Storage\DocumentStorage;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -46,8 +47,6 @@ final class SeedDemoCommand extends Command
     public const MANAGER_EMAIL = 'gerante@mhasbi.test';
     public const EMPLOYEE_EMAIL = 'caisse@mhasbi.test';
 
-    private const PRICES = ['Expresso' => 1_500, 'Noisette' => 1_800, 'Cappuccino' => 3_500, 'Café latte' => 4_000, 'Chocolat chaud' => 4_000, 'Thé' => 1_200, 'Sirop' => 1_000, 'Canette de soda' => 2_500];
-    private const THRESHOLDS = ['Café en grain' => 1_500, 'Lait' => 6_000, 'Chocolat en poudre' => 500, 'Sachet de thé' => 30, 'Sirop' => 700, 'Canette de soda' => 24];
 
     public function __construct(
         private readonly CafeOnboarding $onboarding,
@@ -79,13 +78,21 @@ final class SeedDemoCommand extends Command
             // Copie de test pour une personne : « --for=salah » crée salah@, salah.gerant@ et salah.salarie@mhasbi.test
             ->addOption('for', null, InputOption::VALUE_REQUIRED, 'Identifiant d\'un testeur (lettres minuscules) : son propre café de démonstration')
             ->addOption('name', null, InputOption::VALUE_REQUIRED, 'Prénom du testeur (avec --for)')
-            ->addOption('cafe', null, InputOption::VALUE_REQUIRED, 'Nom du café (avec --for)');
+            ->addOption('cafe', null, InputOption::VALUE_REQUIRED, 'Nom du café (avec --for)')
+            ->addOption('type', null, InputOption::VALUE_REQUIRED, 'Activité : cafe (par défaut) ou restaurant', 'cafe');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
         $this->password = (string) ($input->getOption('password') ?? self::PASSWORD);
+        $type = BusinessType::tryFrom((string) $input->getOption('type'));
+        if (!\in_array($type, [BusinessType::Cafe, BusinessType::Restaurant], true)) {
+            $io->error('--type : cafe ou restaurant.');
+
+            return Command::INVALID;
+        }
+        $profile = DemoProfile::for($type);
         $cafeName = 'Café Démo';
         $names = ['Fares', 'Nadia', 'Amira'];
         if (null !== $for = $input->getOption('for')) {
@@ -96,7 +103,7 @@ final class SeedDemoCommand extends Command
             }
             $name = (string) ($input->getOption('name') ?? ucfirst((string) $for));
             [$this->ownerEmail, $this->managerEmail, $this->employeeEmail] = ["$for@mhasbi.test", "$for.gerant@mhasbi.test", "$for.salarie@mhasbi.test"];
-            $cafeName = (string) ($input->getOption('cafe') ?? "Café de $name");
+            $cafeName = (string) ($input->getOption('cafe') ?? (BusinessType::Restaurant === $type ? "Restaurant de $name" : "Café de $name"));
             $names = [$name, "$name (gérant)", "$name (salarié)"];
         }
         if ($input->getOption('if-missing') && null !== $this->users->findOneBy(['email' => $this->ownerEmail])) {
@@ -109,7 +116,7 @@ final class SeedDemoCommand extends Command
             $this->em->flush();
         }
 
-        $owner = $this->onboarding->create($cafeName, $this->ownerEmail, $this->password);
+        $owner = $this->onboarding->create($cafeName, $this->ownerEmail, $this->password, $type);
         $owner->setName($names[0]);
         $cafe = $owner->getCafe();
         // Un gérant et un employé (caisse), même mot de passe que le propriétaire
@@ -117,42 +124,34 @@ final class SeedDemoCommand extends Command
         $cashier = $this->account($cafe, $this->employeeEmail, $names[2], AccountRole::Employee);
         $products = [];
         foreach ($this->em->getRepository(Product::class)->findBy(['cafe' => $cafe]) as $p) {
-            $products[$p->getName()] = $p->setMinThreshold(self::THRESHOLDS[$p->getName()] ?? 0);
+            $products[$p->getName()] = $p->setMinThreshold($profile['thresholds'][$p->getName()] ?? 0);
         }
         $articles = [];
         foreach ($this->em->getRepository(\App\Entity\Article::class)->findBy(['cafe' => $cafe]) as $a) {
-            $articles[$a->getName()] = $a->setSalePrice(self::PRICES[$a->getName()] ?? 0)->setVatRate(19);
+            $articles[$a->getName()] = $a->setSalePrice($profile['prices'][$a->getName()] ?? 0)->setVatRate(19);
         }
-        $articles['Expresso']->setDescription('Pur arabica, torréfié à Tunis');
+        foreach ($profile['descriptions'] as $article => $description) {
+            $articles[$article]->setDescription($description);
+        }
 
-        $roaster = (new Supplier($cafe, 'Torréfaction du Sud'))->setTaxId('1234567/A/M/000');
-        $dairy = new Supplier($cafe, 'Laiterie Centrale');
-        $drinks = new Supplier($cafe, 'Boissons & Co');
-        array_map($this->em->persist(...), [$roaster, $dairy, $drinks]);
+        $suppliers = [];
+        foreach ($profile['suppliers'] as $key => [$supplierName, $taxId]) {
+            $this->em->persist($suppliers[$key] = (new Supplier($cafe, $supplierName))->setTaxId($taxId));
+        }
         $this->em->flush();
 
         $start = new \DateTimeImmutable('today -14 days');
         $cafe->setTreasuryOpening(400_000, 6_000_000, $start);
-        $this->invoice($roaster, 'TS-2611', $start, [['Café grain Lavazza 1 kg', 6, 32_000, 'Café en grain', 1000], ['Chocolat poudre 1 kg', 2, 18_000, 'Chocolat en poudre', 1000]]);
-        $this->invoice($dairy, 'LC-0412', $start, [['Lait demi-écrémé 1 L', 24, 1_450, 'Lait', 1000]]);
-        $this->invoice($drinks, 'BC-889', $start, [['Sirop fraise 70 cl', 3, 8_400, 'Sirop', 700], ['Canette soda 33 cl x24', 3, 19_200, 'Canette de soda', 24], ['Thé vert boîte 100 sachets', 1, 9_500, 'Sachet de thé', 100]]);
-        $this->invoice($dairy, 'LC-0419', $start->modify('+3 days'), [['Lait demi-écrémé 1 L', 24, 1_500, 'Lait', 1000]]);
-        $this->invoice($roaster, 'TS-2615', $start->modify('+4 days'), [['Café grain Lavazza 1 kg', 4, 32_500, 'Café en grain', 1000]]);
-        $this->invoice($roaster, 'TS-2617', $start->modify('+8 days'), [['Café grain Lavazza 1 kg', 6, 33_000, 'Café en grain', 1000]]);
-        $this->invoice($dairy, 'LC-0426', $start->modify('+9 days'), [['Lait demi-écrémé 1 L', 24, 1_500, 'Lait', 1000]]);
-        $this->invoice($drinks, 'BC-902', $start->modify('+9 days'), [['Canette soda 33 cl x24', 2, 19_200, 'Canette de soda', 24], ['Thé vert boîte 100 sachets', 1, 9_500, 'Sachet de thé', 100]]);
+        foreach ($profile['invoices'] as [$key, $number, $offset, $lines]) {
+            $this->invoice($suppliers[$key], $number, $start->modify("+$offset days"), $lines, $profile['cashSupplier']);
+        }
 
-        $labels = ['EXPRESSO' => 'Expresso', 'NOISETTE' => 'Noisette', 'CAPPUCCINO' => 'Cappuccino', 'CAFE LATTE' => 'Café latte', 'CHOCOLAT' => 'Chocolat chaud', 'THE' => 'Thé', 'SIROP' => 'Sirop', 'SODA 33CL' => 'Canette de soda'];
         for ($day = 0; $day < 14; ++$day) {
             $closure = (new CashClosure($cafe, '1'))->setBusinessDate($start->modify("+$day days"));
             $total = 0;
-            foreach ($labels as $label => $article) {
-                $quantity = match ($article) {
-                    'Expresso' => 38 + 3 * $day % 11, 'Noisette' => 12 + $day % 4, 'Cappuccino' => 9 + $day % 3,
-                    'Café latte' => 4 + $day % 2, 'Chocolat chaud' => 3 + $day % 3, 'Thé' => 6 + $day % 4,
-                    'Sirop' => 5 + $day % 3, default => 6 + $day % 5,
-                };
-                $amount = $quantity * self::PRICES[$article];
+            foreach ($profile['sales'] as $label => [$article, $quantityOf]) {
+                $quantity = $quantityOf($day);
+                $amount = $quantity * $profile['prices'][$article];
                 $total += $amount;
                 $closure->addLine((new SaleLine($label, $quantity, $amount))->setArticle($articles[$article]));
             }
@@ -167,16 +166,16 @@ final class SeedDemoCommand extends Command
             $this->closureValidator->validate($closure);
         }
 
-        $this->accounting($cafe, $start);
-        $this->planning($cafe);
+        $this->accounting($cafe, $start, $profile['repair']);
+        $this->planning($cafe, $profile['roles']);
         $this->payroll($cafe);
         $this->em->flush();
         $cashier->setEmployee($this->em->getRepository(\App\Entity\Employee::class)->findOneBy(['cafe' => $cafe, 'name' => 'Amira Trabelsi']));
 
         // Pertes déclarées hier et aujourd'hui, pour le résumé du soir
-        $this->ledger->loss($products['Lait'], 2_000, new \DateTimeImmutable('yesterday'), 'Bouteilles renversées');
-        $this->ledger->loss($products['Canette de soda'], 2, new \DateTimeImmutable('yesterday'), 'Canettes cabossées');
-        $this->ledger->loss($products['Lait'], 1_000, new \DateTimeImmutable('today'), 'Lait tourné');
+        foreach ($profile['losses'] as [$product, $quantity, $when, $reason]) {
+            $this->ledger->loss($products[$product], $quantity, new \DateTimeImmutable($when), $reason);
+        }
 
         // Les factures ont été reçues le jour de leur date
         $this->em->flush();
@@ -184,12 +183,14 @@ final class SeedDemoCommand extends Command
 
         // Une facture lue et en attente de vérification, pour essayer l'écran de vérification
         // avec sa photo, pour l'affichage côte à côte sur ordinateur
-        $photo = $this->storage->store($cafe->getId(), \dirname(__DIR__, 2).'/resources/demo/facture-TS-2618.jpg', 'jpg');
-        $pending = (new Invoice($cafe, [$photo]))->setSupplier($roaster)->setNumber('TS-2618')->setIssuedOn(new \DateTimeImmutable('today'))
+        [$key, $number, $file, $lines, $totals] = $profile['pending'];
+        $pages = null === $file ? [] : [$this->storage->store($cafe->getId(), \dirname(__DIR__, 2).'/resources/demo/'.$file, 'jpg')];
+        $pending = (new Invoice($cafe, $pages))->setSupplier($suppliers[$key])->setNumber($number)->setIssuedOn(new \DateTimeImmutable('today'))
             ->setConfidence(['number' => 0.97, 'issuedOn' => 0.62]);
-        $pending->addLine(new InvoiceLine('Café grain Lavazza 1 kg', 3, 'u', 33_000, 99_000));
-        $pending->addLine(new InvoiceLine('Gobelets carton 25 cl x50', 2, 'u', 6_500, 12_000, ['total' => 0.55]));
-        $pending->setTotals(111_000, 21_090, 1_000, 133_090);
+        foreach ($lines as [$designation, $quantity, $unitPrice, $lineTotal, $confidence]) {
+            $pending->addLine(new InvoiceLine($designation, $quantity, 'u', $unitPrice, $lineTotal, $confidence));
+        }
+        $pending->setTotals(...$totals);
         $pending->setStatus(DocumentStatus::ToVerify);
         $this->suggester->suggestForInvoice($pending);
         $this->em->persist($pending);
@@ -211,7 +212,7 @@ final class SeedDemoCommand extends Command
         return $user;
     }
 
-    private function invoice(Supplier $supplier, string $number, \DateTimeImmutable $date, array $lines): void
+    private function invoice(Supplier $supplier, string $number, \DateTimeImmutable $date, array $lines, string $cashSupplier): void
     {
         $products = [];
         foreach ($this->em->getRepository(Product::class)->findBy(['cafe' => $supplier->getCafe()]) as $p) {
@@ -232,12 +233,12 @@ final class SeedDemoCommand extends Command
         // Paiement à 7 jours ; les factures échues sont réglées (laiterie en espèces, les autres par virement)
         $invoice->setDueDate($date->modify('+7 days'));
         if ($invoice->getDueDate() < new \DateTimeImmutable('today')) {
-            $invoice->markPaid($date->modify('+5 days'), 'Laiterie Centrale' === $supplier->getName() ? PaymentMethod::Cash : PaymentMethod::BankTransfer);
+            $invoice->markPaid($date->modify('+5 days'), $cashSupplier === $supplier->getName() ? PaymentMethod::Cash : PaymentMethod::BankTransfer);
         }
         $this->em->flush();
     }
 
-    private function accounting(\App\Entity\Cafe $cafe, \DateTimeImmutable $start): void
+    private function accounting(\App\Entity\Cafe $cafe, \DateTimeImmutable $start, string $repairLabel): void
     {
         $categories = [];
         foreach ($this->em->getRepository(ExpenseCategory::class)->findBy(['cafe' => $cafe]) as $category) {
@@ -250,7 +251,7 @@ final class SeedDemoCommand extends Command
 
         $power = (new Expense($categories['Électricité, eau, gaz'], 'Facture STEG novembre', $start->modify('+6 days'), 180_000, 34_200))
             ->setDueDate(new \DateTimeImmutable('today +5 days'));
-        $repair = (new Expense($categories['Entretien et réparations'], 'Joint machine à café', $start->modify('+2 days'), 45_000))
+        $repair = (new Expense($categories['Entretien et réparations'], $repairLabel, $start->modify('+2 days'), 45_000))
             ->markPaid($start->modify('+2 days'), PaymentMethod::Cash);
         array_map($this->em->persist(...), [$power, $repair]);
 
@@ -299,10 +300,11 @@ final class SeedDemoCommand extends Command
         $pay($team['Karim Jaziri'], $thisMonth, 'advance', 50_000, new \DateTimeImmutable('today -1 day'), PaymentMethod::Cash);
     }
 
-    private function planning(\App\Entity\Cafe $cafe): void
+    /** @param list<string> $roles poste de chacun des quatre employés */
+    private function planning(\App\Entity\Cafe $cafe, array $roles): void
     {
         $team = [];
-        foreach ([['Sami Ben Ali', 'Serveur', 48], ['Amira Trabelsi', 'Caissière', 48], ['Youssef Gharbi', 'Barman', 48], ['Karim Jaziri', 'Serveur', 32]] as [$name, $role, $hours]) {
+        foreach ([['Sami Ben Ali', $roles[0], 48], ['Amira Trabelsi', $roles[1], 48], ['Youssef Gharbi', $roles[2], 48], ['Karim Jaziri', $roles[3], 32]] as [$name, $role, $hours]) {
             $employee = new \App\Entity\Employee($cafe, $name);
             $employee->update($name, $role, null, $hours, true);
             $this->em->persist($team[] = $employee);
