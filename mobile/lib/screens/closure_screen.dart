@@ -196,30 +196,21 @@ class _ClosureScreenState extends State<ClosureScreen> {
     }
     final gap = c.totalCollected == null ? 0 : c.totalCollected! - total;
 
-    return ScreenList(children: [
-      PagesStrip(basePath: _path, count: c.pageCount),
-      if (c.pageCount > 0) const SizedBox(height: 12),
-      Row(children: [
-        Badge2(tr('Validée'), tone: Tone.ok),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text('${date(c.businessDate, long: true, weekday: true)} · ${tr('Caisse {0}', [c.register])}',
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-        ),
-      ]),
-      const SizedBox(height: 10),
-      Row(children: [
-        Expanded(child: StatCard(compact: true, label: tr('Total encaissé'), value: dt(c.totalCollected), note: tr('{0} articles vendus', [items]))),
-        const SizedBox(width: 8),
-        Expanded(
-          child: StatCard(
-            compact: true,
-            label: tr('Espèces'),
-            value: dt(c.cashAmount),
-            note: tr('Carte : {0}', [dt(c.cardAmount)]),
-          ),
-        ),
-      ]),
+    final cashGap = c.cashGap;
+    final cashState = switch (cashGap) {
+      null => (tr('Non comptée'), tr('Espèces à compter'), AppColors.muted),
+      0 => (tr('Juste'), tr('Comptée : {0}', [dt(c.countedCash)]), AppColors.ok),
+      final g when g < 0 => (tr('Manque {0}', [dt(-g)]), tr('Comptée : {0}', [dt(c.countedCash)]), AppColors.danger),
+      final g => (tr('Excédent {0}', [dt(g)]), tr('Comptée : {0}', [dt(c.countedCash)]), AppColors.danger),
+    };
+    String share(int? part) => (c.totalCollected ?? 0) > 0 && part != null ? percent(part / c.totalCollected! * 100) : '—';
+    final kpis = [
+      StatCard(compact: true, label: tr('Total encaissé'), value: dt(c.totalCollected), note: tr('{0} articles vendus', [items])),
+      StatCard(compact: true, label: tr('Espèces'), value: dt(c.cashAmount), note: share(c.cashAmount)),
+      StatCard(compact: true, label: tr('Carte'), value: dt(c.cardAmount), note: share(c.cardAmount)),
+      StatCard(compact: true, label: tr('Caisse'), value: cashState.$1, note: cashState.$2, noteColor: cashState.$3),
+    ];
+    final sales = <Widget>[
       SectionTitle(tr('Produits vendus · {0}', [products.length])),
       if (products.isEmpty && unmatched.isEmpty)
         RowsCard(empty: tr('Aucune ligne de vente.'), children: const [])
@@ -236,8 +227,43 @@ class _ClosureScreenState extends State<ClosureScreen> {
           padding: const EdgeInsets.only(top: 8),
           child: Notice(tr('Écart de {0} entre le total des lignes et le total encaissé.', [dt(gap.abs())]), tone: Tone.warn, icon: Icons.info_outline),
         ),
-      _cashControl(c),
-    ]);
+    ];
+
+    return LayoutBuilder(builder: (context, box) {
+      final wide = box.maxWidth >= 820;
+      return ScreenList(children: [
+        PagesStrip(basePath: _path, count: c.pageCount),
+        if (c.pageCount > 0) const SizedBox(height: 12),
+        Row(children: [
+          Badge2(tr('Validée'), tone: Tone.ok),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text('${date(c.businessDate, long: true, weekday: true)} · ${tr('Caisse {0}', [c.register])}',
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+          ),
+        ]),
+        const SizedBox(height: 10),
+        // Les quatre chiffres clés : sur une ligne à l'écran large, deux par deux sur téléphone
+        if (wide)
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (var i = 0; i < kpis.length; i++) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: kpis[i])],
+          ])
+        else ...[
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: kpis[0]), const SizedBox(width: 8), Expanded(child: kpis[3])]),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: kpis[1]), const SizedBox(width: 8), Expanded(child: kpis[2])]),
+        ],
+        if (wide)
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(flex: 7, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: sales)),
+            const SizedBox(width: 16),
+            Expanded(flex: 3, child: _cashControl(c)),
+          ])
+        else ...[
+          ...sales,
+          _cashControl(c),
+        ],
+      ]);
+    });
   }
 
   Widget _editView(Closure c) => Form(

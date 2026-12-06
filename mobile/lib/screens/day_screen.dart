@@ -313,12 +313,13 @@ class SoldProductsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final columns = (box.maxWidth / 190).floor().clamp(2, 5);
+        // Cartes compactes : le plus de produits possible dans une seule vue
+        final columns = (box.maxWidth / 168).floor().clamp(2, 6);
         return GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           itemCount: articles.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: columns, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: 222),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: columns, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: 184),
           itemBuilder: (context, i) => _ProductCard(article: articles[i], rank: i + 1, onPhotoChanged: onPhotoChanged),
         );
       });
@@ -341,9 +342,9 @@ class _ProductCard extends StatelessWidget {
         onTap: () => _ArticleSheet.show(context, article, onPhotoChanged),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           SizedBox(
-            height: 108,
+            height: 76,
             child: Stack(fit: StackFit.expand, children: [
-              ArticleImage(articleId: article['articleId'] as int, name: article['name'] as String, category: article['category'] as String?, hasPhoto: article['hasPhoto'] == true),
+              ArticleImage(articleId: article['articleId'] as int, name: article['name'] as String, category: article['category'] as String?, hasPhoto: article['hasPhoto'] == true, iconSize: 34),
               PositionedDirectional(
                 top: 6,
                 start: 6,
@@ -356,13 +357,13 @@ class _ProductCard extends StatelessWidget {
             ]),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+            padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(article['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
               Text(tr('{0} l\'unité', [dt(article['salePrice'] as int)]), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               Text(dt(article['amount'] as int), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, fontFeatures: [FontFeature.tabularFigures()])),
-              const SizedBox(height: 6),
+              const SizedBox(height: 5),
               Row(children: [
                 Expanded(
                   child: ClipRRect(
