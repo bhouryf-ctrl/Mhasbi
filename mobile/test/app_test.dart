@@ -84,7 +84,7 @@ void main() {
     expect(find.text('Café Test'), findsOneWidget);
     expect(find.text('1 144,300 DT'), findsOneWidget);
     expect(find.text('1 facture à vérifier'), findsOneWidget);
-    expect(find.text('Stock bas : Lait'), findsOneWidget);
+    expect(find.text('Stock bas : Lait. Préparer la commande'), findsOneWidget);
     expect(find.textContaining('+14,4 %'), findsOneWidget);
   });
 
