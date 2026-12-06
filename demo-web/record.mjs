@@ -27,7 +27,12 @@ const months = [0, 1, 2].map((k) => ymd(new Date(now.getFullYear(), now.getMonth
 for (const p of ['/api/me', '/api/dashboard', '/api/alerts', '/api/stock', '/api/products', '/api/articles', '/api/suppliers',
   '/api/expense-categories', '/api/recurring-expenses', '/api/treasury', '/api/business-types', '/api/menu/qr', '/api/employees',
   '/api/invoices', '/api/invoices?status=to_verify', '/api/closures', '/api/closures?status=to_verify']) await get(p);
-for (const m of months) { await get('/api/reports/month?month=' + m); await get('/api/expenses?month=' + m); await get('/api/payroll?month=' + m); }
+for (const m of months) {
+  await get('/api/reports/month?month=' + m); await get('/api/expenses?month=' + m); await get('/api/payroll?month=' + m);
+  // Excel du mois : ventes par plat et par jour
+  const [y, mo] = m.split('-').map(Number);
+  await get(`/api/dashboard?from=${m}-01&to=${ymd(new Date(y, mo, 0))}`);
+}
 for (const e of snap.get['/api/employees'] ?? []) await get(`/api/employees/${e.id}/payroll?month=${months[0]}`);
 for (const i of snap.get['/api/invoices'] ?? []) {
   const d = await get('/api/invoices/' + i.id);

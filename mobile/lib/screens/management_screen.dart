@@ -10,6 +10,7 @@ import '../ui/widgets.dart';
 import 'catalog_screen.dart';
 import 'expenses_screen.dart';
 import 'payroll_screen.dart';
+import 'month_export.dart';
 import 'planning_screen.dart';
 import 'suppliers_screen.dart';
 import 'treasury_screen.dart';
@@ -68,7 +69,7 @@ class _ManagementScreenState extends State<ManagementScreen> {
           child: Loader<Json>(
             key: ValueKey(_month),
             load: () async => await api.get('/api/reports/month', {'month': _month}) as Json,
-            builder: (context, report, reload) => _Report(report: report, onExport: _export, inProgress: isCurrent),
+            builder: (context, report, reload) => _Report(report: report, onExport: _export, onExcel: () => exportMonth(context, _month, report), inProgress: isCurrent),
           ),
         ),
       ]),
@@ -77,10 +78,11 @@ class _ManagementScreenState extends State<ManagementScreen> {
 }
 
 class _Report extends StatelessWidget {
-  const _Report({required this.report, required this.onExport, required this.inProgress});
+  const _Report({required this.report, required this.onExport, required this.onExcel, required this.inProgress});
 
   final Json report;
   final Future<void> Function() onExport;
+  final Future<void> Function() onExcel;
   final bool inProgress;
 
   @override
@@ -152,6 +154,8 @@ class _Report extends StatelessWidget {
           ),
       ]),
       SectionTitle(tr('Pour le comptable')),
+      ActionButton(label: tr('Activité du mois (Excel)'), icon: Icons.table_chart_outlined, secondary: true, onPressed: onExcel),
+      const SizedBox(height: 8),
       ActionButton(label: tr('Exporter le mois (ZIP)'), icon: Icons.ios_share, secondary: true, onPressed: onExport),
       const SizedBox(height: 12),
       Text(report['notice'] as String, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
