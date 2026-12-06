@@ -219,6 +219,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       appBar: AppBar(title: Text(invoice?.validated ?? false ? tr('Facture') : tr('Vérifier la facture')), actions: [
         if (invoice != null && !invoice.validated)
           DeleteDocumentButton(path: _path, title: tr('Supprimer cette facture ?'), done: tr('Facture supprimée.')),
+        if (invoice != null && invoice.validated)
+          ReopenDocumentButton(path: _path, title: tr('Rouvrir cette facture ?'), reopened: (json) => _apply(Invoice.fromJson(json))),
       ]),
       body: switch ((invoice, _error)) {
         (null, null) => const Center(child: CircularProgressIndicator()),

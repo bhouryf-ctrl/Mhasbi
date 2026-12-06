@@ -126,6 +126,17 @@ final class ClosureController extends ApiController
         return new JsonResponse(null, Response::HTTP_NO_CONTENT);
     }
 
+    /** Rouvre un document validé pour le corriger : son effet sur le stock est annulé. */
+    #[Route('/{id}/reopen', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function reopen(int $id, ClosureValidator $validator): JsonResponse
+    {
+        $closure = $this->own(CashClosure::class, $id);
+        $validator->reopen($closure);
+        $this->em->flush();
+
+        return $this->json($this->presenter->closure($closure));
+    }
+
     #[Route('/{id}/validate', methods: ['POST'], requirements: ['id' => '\d+'])]
     public function validate(int $id, ClosureValidator $validator): JsonResponse
     {

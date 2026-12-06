@@ -8,6 +8,7 @@ use App\Enum\DocumentStatus;
 use App\Exception\BusinessRuleException;
 use App\Repository\InvoiceRepository;
 use App\Repository\SupplierMappingRepository;
+use App\Entity\StockMovement;
 use App\Service\Stock\StockLedger;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -52,6 +53,24 @@ final class InvoiceValidator
                 }
             }
             $invoice->setStatus(DocumentStatus::Validated);
+        });
+    }
+
+    /**
+     * Réouverture pour correction : les mouvements de stock du document sont défaits
+     * et il repasse « à vérifier ». Il faudra le valider à nouveau.
+     */
+    public function reopen(Invoice $invoice): void
+    {
+        if (!$invoice->isValidated()) {
+            throw new BusinessRuleException(['Cette facture n\'est pas validée.']);
+        }
+
+        $this->em->wrapInTransaction(function () use ($invoice): void {
+            foreach ($this->em->getRepository(StockMovement::class)->findBy(['invoice' => $invoice]) as $movement) {
+                $this->ledger->cancel($movement);
+            }
+            $invoice->setStatus(DocumentStatus::ToVerify);
         });
     }
 

@@ -293,6 +293,14 @@
     ['POST', /^\/api\/closures\/(\d+)\/validate$/, (_, __, id) => { const d = get[`/api/closures/${id}`]; Object.assign(d, { status: 'validated', validatedAt: nowIso() }); summary('closures', d); get['/api/alerts'].closuresToVerify = get['/api/closures?status=to_verify'].length; return [200, d]; }],
     ['POST', /^\/api\/closures\/(\d+)\/cash-count$/, (b, _, id) => { const d = get[`/api/closures/${id}`]; if (me().role === 'employee' && d.countedCash != null) fail(['La caisse a déjà été comptée. Demandez au gérant de corriger le montant.']);
       d.countedCash = b.countedCash; d.countedBy = b.countedCash == null ? null : me().displayName; updateClosure(d, {}); summary('closures', d); return [200, d]; }],
+    // Réouverture d'un document validé pour le corriger (dans la démo, le stock n'est pas recalculé)
+    ['POST', /^\/api\/(invoices|closures)\/(\d+)\/reopen$/, (_, __, kind, id) => {
+      const d = get[`/api/${kind}/${id}`] ?? fail(['Introuvable.'], 404);
+      if (d.status !== 'validated') fail([kind === 'invoices' ? "Cette facture n'est pas validée." : "Cette clôture n'est pas validée."]);
+      d.status = 'to_verify'; summary(kind, d);
+      get['/api/alerts'][kind === 'invoices' ? 'invoicesToVerify' : 'closuresToVerify'] = get[`/api/${kind}?status=to_verify`].length;
+      return [200, d];
+    }],
     // Document envoyé par erreur : supprimé tant qu'il n'est pas validé
     ['DELETE', /^\/api\/(invoices|closures)\/(\d+)$/, (_, __, kind, id) => {
       const d = get[`/api/${kind}/${id}`] ?? fail(['Introuvable.'], 404);

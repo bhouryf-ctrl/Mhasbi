@@ -297,3 +297,46 @@ class DeleteDocumentButton extends StatelessWidget {
         },
       );
 }
+
+/// Rouvre un document validé pour le corriger : le serveur annule son effet sur le stock
+/// et le document repasse « à vérifier ». [reopened] reçoit le document renvoyé.
+class ReopenDocumentButton extends StatelessWidget {
+  const ReopenDocumentButton({super.key, required this.path, required this.title, required this.reopened});
+
+  /// « /api/invoices/12 »
+  final String path;
+  final String title;
+  final void Function(Json document) reopened;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: tr('Corriger ce document'),
+        icon: const Icon(Icons.edit_note),
+        onPressed: () async {
+          final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: Text(title),
+              content: Text(tr('Son effet sur le stock est annulé le temps de la correction. Pensez à le valider de nouveau ensuite.')),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Annuler'))),
+                FilledButton(
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+                  onPressed: () => Navigator.pop(context, true),
+                  child: Text(tr('Rouvrir')),
+                ),
+              ],
+            ),
+          );
+          if (confirmed != true || !context.mounted) return;
+          try {
+            final document = await SessionScope.api(context).post('$path/reopen') as Json;
+            if (!context.mounted) return;
+            reopened(document);
+            showDone(context, tr('Document rouvert : corrigez-le puis validez-le de nouveau.'));
+          } catch (e) {
+            if (context.mounted) showError(context, e);
+          }
+        },
+      );
+}

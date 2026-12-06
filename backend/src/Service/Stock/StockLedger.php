@@ -71,6 +71,28 @@ final class StockLedger
         return $this->record(new StockMovement($product, MovementType::Inventory, $gap, $value, $date, 'Inventaire'));
     }
 
+    /**
+     * Défait un mouvement (réouverture d'un document validé) : le stock et sa valeur
+     * reviennent à leur état d'avant, et le mouvement disparaît de l'historique.
+     */
+    public function cancel(StockMovement $movement): void
+    {
+        $product = $movement->getProduct();
+        $quantity = $movement->getQuantity();
+        if ($quantity > 0) {
+            $this->valuator->withdraw($product, $quantity, $movement->getValue() / $quantity, $movement->getOccurredOn());
+        } elseif ($quantity < 0) {
+            $lastCost = $product->getLastCost();
+            $unitCost = 0 !== $movement->getValue() ? $movement->getValue() / $quantity : $product->getAverageCost();
+            $lot = $this->valuator->receive($product, -$quantity, $unitCost, $movement->getOccurredOn());
+            if (null !== $lot) {
+                $this->em->persist($lot);
+            }
+            $product->setLastCost($lastCost);
+        }
+        $this->em->remove($movement);
+    }
+
     private function record(StockMovement $movement): StockMovement
     {
         $this->em->persist($movement);

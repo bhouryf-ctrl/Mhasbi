@@ -236,6 +236,42 @@ final class StockLoopTest extends ApiTestCase
         self::assertResponseStatusCodeSame(422);
     }
 
+    public function testValidatedDocumentCanBeReopenedAndCorrected(): void
+    {
+        $invoice = $this->validateInvoice('F-400', [
+            ['designation' => 'Café grain Lavazza 1 kg', 'quantity' => 3, 'unit' => 'u', 'unitPrice' => 32_000, 'total' => 96_000, 'productId' => $this->products['Café en grain'], 'conversion' => 1000],
+        ]);
+        $closure = $this->validateClosure('1', '2026-12-02', 15_000, [['label' => 'EXPRESSO', 'quantity' => 10, 'amount' => 15_000]]);
+        self::assertSame(3000 - 140, $this->stock('Café en grain')['quantity']);
+
+        // Le ticket comptait 10 expressos au lieu de 20 : on le rouvre, le stock revient
+        $reopened = $this->api('POST', '/api/closures/'.$closure['id'].'/reopen');
+        self::assertResponseIsSuccessful();
+        self::assertSame('to_verify', $reopened['status']);
+        self::assertSame(3000, $this->stock('Café en grain')['quantity']);
+        self::assertSame(96_000, $this->stock('Café en grain')['value']);
+        $this->api('PUT', '/api/closures/'.$closure['id'], ['totalCollected' => 30_000, 'lines' => [['label' => 'EXPRESSO', 'quantity' => 20, 'amount' => 30_000]]]);
+        $this->api('POST', '/api/closures/'.$closure['id'].'/validate');
+        self::assertResponseIsSuccessful();
+        self::assertSame(3000 - 280, $this->stock('Café en grain')['quantity']);
+
+        // La facture comptait 3 kg au lieu de 2 : même chose
+        $this->api('POST', '/api/invoices/'.$invoice['id'].'/reopen');
+        self::assertResponseIsSuccessful();
+        self::assertSame(-280, $this->stock('Café en grain')['quantity']);
+        $this->api('PUT', '/api/invoices/'.$invoice['id'], ['totalExclTax' => 64_000, 'lines' => [
+            ['designation' => 'Café grain Lavazza 1 kg', 'quantity' => 2, 'unit' => 'u', 'unitPrice' => 32_000, 'total' => 64_000, 'productId' => $this->products['Café en grain'], 'conversion' => 1000],
+        ]]);
+        $this->api('POST', '/api/invoices/'.$invoice['id'].'/validate');
+        self::assertResponseIsSuccessful();
+        self::assertSame(2000 - 280, $this->stock('Café en grain')['quantity']);
+        self::assertSame((2000 - 280) * 32, $this->stock('Café en grain')['value']);
+
+        // Un document à vérifier ne se rouvre pas
+        $this->api('POST', '/api/invoices/'.$this->upload('/api/invoices')['id'].'/reopen');
+        self::assertResponseStatusCodeSame(422);
+    }
+
     public function testUploadRejectsNonImageFiles(): void
     {
         $response = $this->upload('/api/invoices', 1, [], base64_encode('ceci n\'est pas une image'));

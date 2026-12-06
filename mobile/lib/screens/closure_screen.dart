@@ -144,6 +144,8 @@ class _ClosureScreenState extends State<ClosureScreen> {
       appBar: AppBar(title: Text(closure?.validated ?? false ? tr('Clôture de caisse') : tr('Vérifier la clôture')), actions: [
         if (closure != null && !closure.validated)
           DeleteDocumentButton(path: _path, title: tr('Supprimer cette clôture ?'), done: tr('Clôture supprimée.')),
+        if (closure != null && closure.validated)
+          ReopenDocumentButton(path: _path, title: tr('Rouvrir cette clôture ?'), reopened: (json) => _apply(Closure.fromJson(json))),
       ]),
       body: switch ((closure, _error)) {
         (null, null) => const Center(child: CircularProgressIndicator()),

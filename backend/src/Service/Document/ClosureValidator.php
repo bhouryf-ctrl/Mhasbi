@@ -9,6 +9,7 @@ use App\Exception\BusinessRuleException;
 use App\Repository\ArticleAliasRepository;
 use App\Repository\CashClosureRepository;
 use App\Service\Stock\RecipeExploder;
+use App\Entity\StockMovement;
 use App\Service\Stock\StockLedger;
 use App\Service\Text;
 use Doctrine\ORM\EntityManagerInterface;
@@ -54,6 +55,24 @@ final class ClosureValidator
                 }
             }
             $closure->setStatus(DocumentStatus::Validated);
+        });
+    }
+
+    /**
+     * Réouverture pour correction : les mouvements de stock du document sont défaits
+     * et il repasse « à vérifier ». Il faudra le valider à nouveau.
+     */
+    public function reopen(CashClosure $closure): void
+    {
+        if (!$closure->isValidated()) {
+            throw new BusinessRuleException(['Cette clôture n\'est pas validée.']);
+        }
+
+        $this->em->wrapInTransaction(function () use ($closure): void {
+            foreach ($this->em->getRepository(StockMovement::class)->findBy(['closure' => $closure]) as $movement) {
+                $this->ledger->cancel($movement);
+            }
+            $closure->setStatus(DocumentStatus::ToVerify);
         });
     }
 
