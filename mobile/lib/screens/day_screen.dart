@@ -186,7 +186,7 @@ class _DayBody extends StatelessWidget {
       if (articles.isEmpty && unmatched.isEmpty)
         RowsCard(empty: tr('Aucune vente ce jour-là.'), children: const [])
       else
-        _ProductGrid(articles: articles, onPhotoChanged: onPhotoChanged),
+        SoldProductsGrid(articles: articles, onPhotoChanged: onPhotoChanged),
       if (unmatched.isNotEmpty) ...[
         SectionTitle(tr('Lignes de ticket non reliées à un article')),
         RowsCard(children: [
@@ -302,9 +302,11 @@ class _WeekStrip extends StatelessWidget {
   }
 }
 
-/// Grille des articles vendus : image, quantité, montant et part des ventes.
-class _ProductGrid extends StatelessWidget {
-  const _ProductGrid({required this.articles, required this.onPhotoChanged});
+/// Grille des produits vendus : image, quantité, montant et part des ventes
+/// (« Ma journée » et clôture de caisse). Chaque élément : articleId, name, category,
+/// salePrice, hasPhoto, quantity, amount, share.
+class SoldProductsGrid extends StatelessWidget {
+  const SoldProductsGrid({super.key, required this.articles, required this.onPhotoChanged});
 
   final List<Json> articles;
   final Future<void> Function() onPhotoChanged;
