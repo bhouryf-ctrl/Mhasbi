@@ -26,7 +26,7 @@ const months = [0, 1, 2].map((k) => ymd(new Date(now.getFullYear(), now.getMonth
 
 for (const p of ['/api/me', '/api/dashboard', '/api/alerts', '/api/stock', '/api/products', '/api/articles', '/api/suppliers',
   '/api/expense-categories', '/api/recurring-expenses', '/api/treasury', '/api/business-types', '/api/menu/qr', '/api/employees',
-  '/api/invoices', '/api/invoices?status=to_verify', '/api/closures', '/api/closures?status=to_verify']) await get(p);
+  '/api/invoices', '/api/invoices?status=to_verify', '/api/closures', '/api/closures?status=to_verify', '/api/purchase-order']) await get(p);
 for (const m of months) {
   await get('/api/reports/month?month=' + m); await get('/api/expenses?month=' + m); await get('/api/payroll?month=' + m);
   // Excel du mois : ventes par plat et par jour

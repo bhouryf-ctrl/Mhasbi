@@ -8,6 +8,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
 import 'catalog_screen.dart';
+import 'purchase_order_screen.dart';
 import 'voice_screen.dart';
 
 class StockScreen extends StatelessWidget {
@@ -18,6 +19,11 @@ class StockScreen extends StatelessWidget {
     final api = SessionScope.api(context);
     return Scaffold(
       appBar: AppBar(title: Text(tr('Stock')), actions: [
+        IconButton(
+          tooltip: tr('Commande fournisseurs'),
+          icon: const Icon(Icons.shopping_cart_outlined),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PurchaseOrderScreen())),
+        ),
         IconButton(
           tooltip: tr('Carte, prix et seuils'),
           icon: const Icon(Icons.restaurant_menu),

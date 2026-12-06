@@ -9,6 +9,7 @@ import 'day_screen.dart';
 import 'documents_screen.dart';
 import 'home_shell.dart';
 import 'planning_screen.dart';
+import 'purchase_order_screen.dart';
 import 'scan_screen.dart';
 import 'settings_screen.dart';
 import 'stock_screen.dart';
@@ -93,8 +94,8 @@ class _Body extends StatelessWidget {
         Notice(tr('{0} paiement(s) en retard', [dues.where((d) => d.overdue).length]),
             tone: Tone.danger, icon: Icons.schedule, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TreasuryScreen()))),
       if (lowStock.isNotEmpty)
-        Notice(tr('Stock bas : {0}', [lowStock.map((p) => p.name).join(', ')]),
-            icon: Icons.inventory_2_outlined, onTap: () => HomeShell.goTo(context, HomeShell.stock)),
+        Notice(tr('Stock bas : {0}. Préparer la commande', [lowStock.map((p) => p.name).join(', ')]),
+            icon: Icons.inventory_2_outlined, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PurchaseOrderScreen()))),
       SectionTitle(tr('Ventes · 7 derniers jours')),
       StatCard(
         label: tr('Chiffre d\'affaires TTC'),

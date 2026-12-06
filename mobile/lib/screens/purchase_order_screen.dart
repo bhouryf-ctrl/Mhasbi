@@ -1,0 +1,114 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../core/format.dart';
+import '../core/i18n.dart';
+import '../core/models.dart';
+import '../core/session.dart';
+import '../ui/widgets.dart';
+
+/// Bon de commande : les produits sous le seuil, par fournisseur, avec une quantité proposée
+/// (modifiable). Le message part par WhatsApp, SMS ou e-mail via le partage du téléphone.
+class PurchaseOrderScreen extends StatefulWidget {
+  const PurchaseOrderScreen({super.key});
+
+  @override
+  State<PurchaseOrderScreen> createState() => _PurchaseOrderScreenState();
+}
+
+class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
+  /// Quantité commandée par produit (0 = retiré de la commande).
+  final _quantities = <int, int>{};
+
+  String _message(Json group, String cafe) {
+    final lines = [
+      for (final l in (group['lines'] as List).cast<Json>())
+        if ((_quantities[l['productId']] ?? 0) > 0) '- ${_quantities[l['productId']]} × ${l['designation'] ?? l['product']}',
+    ];
+    return [tr('Bonjour,'), tr('Commande pour {0} :', [cafe]), ...lines, tr('Merci de confirmer la livraison.')].join('\n');
+  }
+
+  Future<void> _send(Json group, String cafe) async {
+    final text = _message(group, cafe);
+    final supplier = (group['supplier'] as Json?)?['name'] as String?;
+    try {
+      await SharePlus.instance.share(ShareParams(text: text, subject: supplier == null ? tr('Commande') : tr('Commande {0}', [supplier])));
+    } catch (_) {
+      // Navigateur sans partage : on copie le message
+      await Clipboard.setData(ClipboardData(text: text));
+      if (mounted) showDone(context, tr('Message copié : collez-le dans WhatsApp.'));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final api = SessionScope.api(context);
+    final cafe = SessionScope.of(context).me?.cafe ?? '';
+    return Scaffold(
+      appBar: AppBar(title: Text(tr('Commande fournisseurs'))),
+      body: Loader<List<Json>>(
+        load: () async => (await api.get('/api/purchase-order') as List).cast<Json>(),
+        builder: (context, groups, reload) {
+          for (final g in groups) {
+            for (final l in (g['lines'] as List).cast<Json>()) {
+              _quantities.putIfAbsent(l['productId'] as int, () => l['suggested'] as int);
+            }
+          }
+          return ScreenList(children: [
+            if (groups.isEmpty)
+              Notice(tr('Aucun produit sous le seuil : rien à commander.'), tone: Tone.ok, icon: Icons.check_circle_outline)
+            else
+              Notice(tr('Quantités proposées pour remonter au double du seuil. Ajustez-les, puis envoyez le message au fournisseur.'),
+                  tone: Tone.info, icon: Icons.info_outline),
+            for (final g in groups) ...[
+              SectionTitle((g['supplier'] as Json?)?['name'] as String? ?? tr('Fournisseur inconnu')),
+              RowsCard(children: [
+                for (final l in (g['lines'] as List).cast<Json>()) _line(l),
+              ]),
+              const SizedBox(height: 8),
+              ActionButton(
+                label: tr('Envoyer la commande'),
+                icon: Icons.send_outlined,
+                onPressed: () async {
+                  if (!(g['lines'] as List).cast<Json>().any((l) => (_quantities[l['productId']] ?? 0) > 0)) {
+                    showDone(context, tr('Indiquez au moins une quantité.'));
+                    return;
+                  }
+                  await _send(g, cafe);
+                },
+              ),
+            ],
+          ]);
+        },
+      ),
+    );
+  }
+
+  Widget _line(Json l) {
+    final id = l['productId'] as int;
+    final q = _quantities[id] ?? 0;
+    final conversion = (l['conversion'] as num?)?.toDouble();
+    final unit = l['unit'] as String;
+    final price = l['unitPrice'] as int?;
+    final sub = [
+      tr('En stock {0} · seuil {1}', [quantity(l['inStock'] as int, unit), quantity(l['minThreshold'] as int, unit)]),
+      if (conversion != null && q > 0) tr('soit {0}', [quantity(q * conversion, unit)]),
+      if (price != null && q > 0) tr('≈ {0}', [dt(price * q)]),
+    ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text((l['designation'] as String?) ?? (l['product'] as String), style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text(sub, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+          ]),
+        ),
+        IconButton(tooltip: tr('Moins'), icon: const Icon(Icons.remove_circle_outline), onPressed: q == 0 ? null : () => setState(() => _quantities[id] = q - 1)),
+        SizedBox(width: 28, child: Text('$q', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+        IconButton(tooltip: tr('Plus'), icon: const Icon(Icons.add_circle_outline), onPressed: () => setState(() => _quantities[id] = q + 1)),
+      ]),
+    );
+  }
+}

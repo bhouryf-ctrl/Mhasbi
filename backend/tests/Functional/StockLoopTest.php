@@ -286,6 +286,24 @@ final class StockLoopTest extends ApiTestCase
         self::assertSame(7_500, $day['averageTicket']);
     }
 
+    public function testPurchaseOrderSuggestsWhatToOrderFromEachSupplier(): void
+    {
+        $this->validateInvoice('F-500', [
+            ['designation' => 'Café grain Lavazza 1 kg', 'quantity' => 2, 'unit' => 'u', 'unitPrice' => 32_000, 'total' => 64_000, 'productId' => $this->products['Café en grain'], 'conversion' => 1000],
+        ]);
+        $this->api('PATCH', '/api/products/'.$this->products['Café en grain'], ['minThreshold' => 3000]);
+        self::assertResponseIsSuccessful();
+
+        $order = $this->api('GET', '/api/purchase-order');
+        self::assertResponseIsSuccessful();
+        self::assertNotNull($order[0]['supplier']);
+        $coffee = self::byName($order[0]['lines'], 'Café en grain', 'product');
+        // Stock 2 kg, seuil 3 kg : on remonte à 6 kg, soit 4 paquets d'1 kg
+        self::assertSame('Café grain Lavazza 1 kg', $coffee['designation']);
+        self::assertSame(4, $coffee['suggested']);
+        self::assertSame(32_000, $coffee['unitPrice']);
+    }
+
     public function testUploadRejectsNonImageFiles(): void
     {
         $response = $this->upload('/api/invoices', 1, [], base64_encode('ceci n\'est pas une image'));

@@ -3,6 +3,7 @@
 namespace App\Controller\Api;
 
 use App\Api\Payload;
+use App\Entity\InvoiceLine;
 use App\Entity\Product;
 use App\Enum\DocumentStatus;
 use App\Exception\BusinessRuleException;
@@ -103,6 +104,47 @@ final class StockController extends ApiController
     }
 
     /** Alertes : produits sous le seuil, documents en attente de validation, paiements à faire. */
+    /**
+     * Bon de commande proposé : produits sous le seuil, regroupés par leur dernier fournisseur,
+     * avec la quantité qui ramène le stock au double du seuil, en unités du fournisseur
+     * (cartons, bouteilles…) quand une facture l'a déjà appris.
+     */
+    #[Route('/purchase-order', methods: ['GET'])]
+    public function purchaseOrder(ProductRepository $products): JsonResponse
+    {
+        $groups = [];
+        foreach ($products->belowThreshold($this->cafe()) as $product) {
+            /** @var InvoiceLine|null $last */
+            $last = $this->em->createQueryBuilder()
+                ->select('l')->from(InvoiceLine::class, 'l')->join('l.invoice', 'i')
+                ->where('l.product = :product')->andWhere('i.status = :validated')
+                ->setParameter('product', $product)->setParameter('validated', DocumentStatus::Validated)
+                ->orderBy('i.issuedOn', 'DESC')->addOrderBy('l.id', 'DESC')
+                ->setMaxResults(1)->getQuery()->getOneOrNullResult();
+            $missing = max(2 * $product->getMinThreshold() - $product->getQuantity(), 1);
+            $conversion = $last?->getConversion();
+            $supplier = $last?->getInvoice()->getSupplier();
+            $key = $supplier?->getId() ?? 0;
+            $groups[$key] ??= ['supplier' => null === $supplier ? null : ['id' => $supplier->getId(), 'name' => $supplier->getName()], 'lines' => []];
+            $groups[$key]['lines'][] = [
+                'productId' => $product->getId(),
+                'product' => $product->getName(),
+                'unit' => $product->getUnit()->value,
+                'inStock' => $product->getQuantity(),
+                'minThreshold' => $product->getMinThreshold(),
+                // Ce que le fournisseur écrit sur sa facture, et combien d'unités de base cela fait
+                'designation' => $last?->getDesignation(),
+                'conversion' => $conversion,
+                'unitPrice' => $last?->getUnitPrice(),
+                'suggested' => null !== $conversion && $conversion > 0 ? (int) ceil($missing / $conversion) : $missing,
+            ];
+        }
+        // Les produits sans fournisseur connu en dernier
+        uksort($groups, static fn ($a, $b) => [0 === $a, $a] <=> [0 === $b, $b]);
+
+        return $this->json(array_values($groups));
+    }
+
     #[Route('/alerts', methods: ['GET'])]
     public function alerts(ProductRepository $products, InvoiceRepository $invoices, CashClosureRepository $closures, \App\Service\Treasury\TreasuryService $treasury): JsonResponse
     {
