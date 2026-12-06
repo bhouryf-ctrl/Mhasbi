@@ -1,12 +1,15 @@
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../core/api.dart';
+import '../core/download.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/xlsx.dart';
 import '../ui/widgets.dart';
 import 'scan_screen.dart';
 
@@ -168,7 +171,17 @@ class _DayBody extends StatelessWidget {
     ];
 
     final sales = <Widget>[
-      SectionTitle(tr('Produits vendus · {0}', [articles.length])),
+      SectionTitle(
+        tr('Produits vendus · {0}', [articles.length]),
+        trailing: articles.isEmpty && unmatched.isEmpty
+            ? null
+            : TextButton.icon(
+                style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                onPressed: () => exportDay(context, data),
+                icon: const Icon(Icons.table_view_outlined, size: 18),
+                label: Text(tr('Export Excel')),
+              ),
+      ),
       if (articles.isEmpty && unmatched.isEmpty)
         RowsCard(empty: tr('Aucune vente ce jour-là.'), children: const [])
       else
@@ -615,4 +628,88 @@ class _CategoryBars extends StatelessWidget {
           ]),
         ),
       );
+}
+
+/// Enregistre (navigateur) ou partage (téléphone) le classeur Excel de la journée.
+Future<void> exportDay(BuildContext context, Json data) async {
+  final day = data['date'] as String;
+  final bytes = dayWorkbook(data, SessionScope.of(context).me?.cafe ?? 'Mhasbi');
+  final name = 'mhasbi-journee-$day.xlsx';
+  const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  if (downloadFile(bytes, name, type)) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('{0} enregistré dans vos téléchargements.', [name]))));
+    return;
+  }
+  await SharePlus.instance.share(ShareParams(
+    files: [XFile.fromData(bytes, mimeType: type, name: name)],
+    fileNameOverrides: [name],
+    subject: tr('Ventes du {0}', [date(day, long: true)]),
+  ));
+}
+
+/// Classeur de la journée : feuille « Ventes » (produits, quantités, montants) et feuille « Dépenses ».
+Uint8List dayWorkbook(Json data, String cafe) {
+  final day = data['date'] as String;
+  final articles = (data['articles'] as List).cast<Json>();
+  final unmatched = (data['unmatched'] as List).cast<Json>();
+  final expenses = (data['expenses'] as List).cast<Json>();
+  final byCategory = (data['expensesByCategory'] as List).cast<Json>();
+  String plain(String s) => s.replaceAll(RegExp('[\u200E\u200F\u202A-\u202E\u2066-\u2069]'), '');
+  final when = plain(date(day, long: true, weekday: true));
+  XCell head(String s) => XCell.text(s, bold: true);
+
+  final sales = XSheet(tr('Ventes'), widths: [24, 18, 15, 9, 14, 12])
+    ..add([head('$cafe – ${tr('Ventes du {0}', [when])}')])
+    ..blank()
+    ..add([head(tr('Produit')), head(tr('Catégorie')), head(tr('Prix unitaire (DT)')), head(tr('Quantité')), head(tr('Montant (DT)')), head(tr('Part des ventes'))]);
+  for (final a in articles) {
+    sales.add([
+      XCell.text(a['name'] as String),
+      a['category'] == null ? null : XCell.text(trServer(a['category'] as String)),
+      XCell.money(a['salePrice'] as int),
+      XCell.number(a['quantity'] as num),
+      XCell.money(a['amount'] as int),
+      XCell.percent(a['share'] as num),
+    ]);
+  }
+  final soldTotal = [...articles, ...unmatched].fold<int>(0, (s, a) => s + (a['amount'] as int));
+  for (final u in unmatched) {
+    sales.add([
+      XCell.text(u['label'] as String),
+      XCell.text(tr('Non relié à un article')),
+      null,
+      XCell.number(u['quantity'] as num),
+      XCell.money(u['amount'] as int),
+      XCell.percent(soldTotal > 0 ? (u['amount'] as int) / soldTotal : 0),
+    ]);
+  }
+  sales
+    ..add([head(tr('Total')), null, null, XCell.number(data['itemsSold'] as num, bold: true), XCell.money(soldTotal, bold: true), if (soldTotal > 0) XCell.percent(1, bold: true)])
+    ..blank()
+    ..add([XCell.text(tr('Encaissé (clôtures de caisse)')), null, null, null, XCell.money(data['revenue'] as int, bold: true)])
+    ..add([XCell.text(tr('Dépenses')), null, null, null, XCell.money(data['spent'] as int, bold: true)])
+    ..add([XCell.text(tr('Solde de la journée')), null, null, null, XCell.money(data['balance'] as int, bold: true)]);
+  if ((data['closuresToVerify'] as int) > 0) sales.add([XCell.text(tr('Clôture à vérifier : les chiffres peuvent encore changer.'))]);
+
+  final spending = XSheet(tr('Dépenses'), widths: [32, 24, 10, 12, 14])
+    ..add([head('$cafe – ${tr('Dépenses du {0}', [when])}')])
+    ..blank()
+    ..add([head(tr('Libellé')), head(tr('Catégorie')), head(tr('Type')), head(tr('N° facture')), head(tr('Montant (DT)'))]);
+  for (final e in expenses) {
+    spending.add([
+      XCell.text(e['label'] as String),
+      XCell.text(trServer(e['category'] as String)),
+      XCell.text(e['type'] == 'invoice' ? tr('Facture') : tr('Charge')),
+      e['number'] == null ? null : XCell.text('${e['number']}'),
+      XCell.money(e['amount'] as int),
+    ]);
+  }
+  spending
+    ..add([head(tr('Total')), null, null, null, XCell.money(data['spent'] as int, bold: true)])
+    ..blank()
+    ..add([head(tr('Par catégorie'))]);
+  for (final c in byCategory) {
+    spending.add([XCell.text(trServer(c['category'] as String)), null, null, null, XCell.money(c['amount'] as int)]);
+  }
+  return buildXlsx([sales, spending]);
 }
