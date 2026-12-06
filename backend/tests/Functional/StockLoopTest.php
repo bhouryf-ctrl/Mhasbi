@@ -207,6 +207,35 @@ final class StockLoopTest extends ApiTestCase
         self::assertResponseStatusCodeSame(422);
     }
 
+    public function testDashboardStopsYesterdayUntilTodaysClosureIsValidated(): void
+    {
+        $period = $this->api('GET', '/api/dashboard')['period'];
+        self::assertSame((new \DateTimeImmutable('yesterday'))->format('Y-m-d'), $period['to']);
+        self::assertSame((new \DateTimeImmutable('today -7 days'))->format('Y-m-d'), $period['from']);
+
+        $this->validateClosure('1', (new \DateTimeImmutable('today'))->format('Y-m-d'), 15_000, [['label' => 'EXPRESSO', 'quantity' => 10, 'amount' => 15_000]]);
+        self::assertSame((new \DateTimeImmutable('today'))->format('Y-m-d'), $this->api('GET', '/api/dashboard')['period']['to']);
+    }
+
+    public function testDocumentSentByMistakeCanBeDeletedUntilValidated(): void
+    {
+        $invoice = $this->upload('/api/invoices');
+        $this->client->request('DELETE', '/api/invoices/'.$invoice['id'], server: $this->authServer());
+        self::assertResponseStatusCodeSame(204);
+        $this->api('GET', '/api/invoices/'.$invoice['id']);
+        self::assertResponseStatusCodeSame(404);
+
+        $closure = $this->upload('/api/closures', 1, ['register' => '1', 'businessDate' => '2026-12-02']);
+        $this->client->request('DELETE', '/api/closures/'.$closure['id'], server: $this->authServer());
+        self::assertResponseStatusCodeSame(204);
+
+        $validated = $this->validateInvoice('F-300', [
+            ['designation' => 'Café grain Lavazza 1 kg', 'quantity' => 1, 'unit' => 'u', 'unitPrice' => 32_000, 'total' => 32_000, 'productId' => $this->products['Café en grain'], 'conversion' => 1000],
+        ]);
+        $this->client->request('DELETE', '/api/invoices/'.$validated['id'], server: $this->authServer());
+        self::assertResponseStatusCodeSame(422);
+    }
+
     public function testUploadRejectsNonImageFiles(): void
     {
         $response = $this->upload('/api/invoices', 1, [], base64_encode('ceci n\'est pas une image'));
@@ -236,12 +265,17 @@ final class StockLoopTest extends ApiTestCase
         $categories = array_column($this->api('GET', '/api/expense-categories'), 'id', 'name');
         $this->api('POST', '/api/expenses', ['categoryId' => $categories['Loyer'], 'label' => 'Loyer décembre', 'date' => '2026-12-02', 'amountExclTax' => 50_000]);
         self::assertResponseIsSuccessful();
+        // Facture lue mais pas encore vérifiée : listée, hors du total
+        $pending = $this->upload('/api/invoices');
+        $this->api('PUT', '/api/invoices/'.$pending['id'], ['issuedOn' => '2026-12-02', 'totalInclTax' => 20_000]);
 
         $day = $this->api('GET', '/api/day?date=2026-12-02');
         self::assertResponseIsSuccessful();
         self::assertSame(80_000, $day['revenue']);
         self::assertSame(50_000, $day['spent']);
+        self::assertSame(20_000, $day['pendingSpent']);
         self::assertSame(30_000, $day['balance']);
+        self::assertTrue($day['expenses'][1]['toVerify']);
         self::assertSame(48, $day['itemsSold']);
         self::assertSame([2, 1], [$day['closures'], $day['closuresToVerify']]);
         self::assertSame(['Expresso', 'Thé'], array_column($day['articles'], 'name'));
@@ -255,6 +289,7 @@ final class StockLoopTest extends ApiTestCase
         // La facture du 1er décembre compte dans les dépenses de ce jour-là
         self::assertSame(64_000 + 12_160 + 1_000, $day['week'][1]['spent']);
         self::assertSame(80_000, $day['week'][2]['revenue']);
+        self::assertSame(50_000, $day['week'][2]['spent']);
 
         // Jour sans activité
         $empty = $this->api('GET', '/api/day?date=2026-12-03');

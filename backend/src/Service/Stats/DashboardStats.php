@@ -104,6 +104,12 @@ final class DashboardStats
         ];
     }
 
+    /** Une clôture validée existe-t-elle pour ce jour ? */
+    public function hasSales(Cafe $cafe, \DateTimeImmutable $day): bool
+    {
+        return $this->revenue($cafe, $day, $day) > 0;
+    }
+
     /** @return array<string, mixed> */
     private function params(Cafe $cafe, \DateTimeImmutable $from, \DateTimeImmutable $to): array
     {

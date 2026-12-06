@@ -23,7 +23,10 @@ use Symfony\Component\Routing\Attribute\Route;
 final class AccountController extends ApiController
 {
     #[Route('/me', methods: ['GET'])]
-    public function me(#[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
+    public function me(
+        #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl,
+        #[Autowire(env: 'ANTHROPIC_API_KEY')] #[\SensitiveParameter] string $readerKey,
+    ): JsonResponse
     {
         $cafe = $this->cafe();
         $user = $this->user();
@@ -42,6 +45,8 @@ final class AccountController extends ApiController
             'businessTypeLabel' => $cafe->getBusinessType()->label(),
             'transformsProducts' => $cafe->getBusinessType()->transformsProducts(),
             'menuUrl' => $this->menuUrl($baseUrl),
+            // Lecture automatique des photos disponible ? Sinon l'application prévient : saisie à la main
+            'autoReading' => '' !== trim($readerKey),
             ...$this->settings(),
         ]);
     }

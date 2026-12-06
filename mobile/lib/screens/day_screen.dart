@@ -142,6 +142,7 @@ class _DayBody extends StatelessWidget {
     final closures = data['closures'] as int;
     final toVerify = data['closuresToVerify'] as int;
     final balance = data['balance'] as int;
+    final pending = (data['pendingSpent'] as int?) ?? 0;
     final wide = isWide(context);
 
     final summary = <Widget>[
@@ -169,6 +170,8 @@ class _DayBody extends StatelessWidget {
         )
       else if (toVerify > 0)
         Notice(tr('Clôture à vérifier : les chiffres peuvent encore changer.'), tone: Tone.warn, icon: Icons.fact_check_outlined),
+      if (pending > 0)
+        Notice(tr('{0} de factures à vérifier, pas encore comptés dans les dépenses.', [dt(pending)]), tone: Tone.warn, icon: Icons.receipt_long_outlined),
     ];
 
     final sales = <Widget>[
@@ -605,13 +608,16 @@ Uint8List dayWorkbook(Json data, String cafe) {
     spending.add([
       XCell.text(e['label'] as String),
       XCell.text(trServer(e['category'] as String)),
-      XCell.text(e['type'] == 'invoice' ? tr('Facture') : tr('Charge')),
+      XCell.text(e['type'] != 'invoice' ? tr('Charge') : e['toVerify'] == true ? tr('Facture à vérifier') : tr('Facture')),
       e['number'] == null ? null : XCell.text('${e['number']}'),
       XCell.money(e['amount'] as int),
     ]);
   }
   spending
-    ..add([head(tr('Total')), null, null, null, XCell.money(data['spent'] as int, bold: true)])
+    ..add([head(tr('Total')), null, null, null, XCell.money(data['spent'] as int, bold: true)]);
+  final pending = (data['pendingSpent'] as int?) ?? 0;
+  if (pending > 0) spending.add([XCell.text(tr('Factures à vérifier (hors total)')), null, null, null, XCell.money(pending)]);
+  spending
     ..blank()
     ..add([head(tr('Par catégorie'))]);
   for (final c in byCategory) {

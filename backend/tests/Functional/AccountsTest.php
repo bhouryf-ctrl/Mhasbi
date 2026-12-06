@@ -133,9 +133,9 @@ final class AccountsTest extends ApiTestCase
         $this->useToken($ownerToken);
         $this->api('PUT', '/api/accounts/'.$id, ['active' => false]);
         self::assertResponseIsSuccessful();
-        $this->signIn('karim@example.test', $created['temporaryPassword']);
-        $this->api('GET', '/api/me');
+        $refused = $this->api('POST', '/api/login', ['email' => 'karim@example.test', 'password' => $created['temporaryPassword']]);
         self::assertResponseStatusCodeSame(401);
+        self::assertSame(['Votre accès a été retiré. Contactez le gérant.'], $refused['errors']);
 
         $this->useToken($ownerToken);
         $this->api('PUT', '/api/accounts/'.$id, ['active' => true]);

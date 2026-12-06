@@ -126,6 +126,28 @@ final class InvoiceController extends ApiController
         return $this->json($this->presenter->invoice($invoice));
     }
 
+    /** Supprime un document envoyé par erreur (photo floue, doublon…), tant qu'il n'est pas validé. */
+    #[Route('/{id}', methods: ['DELETE'], requirements: ['id' => '\d+'])]
+    public function delete(int $id, DocumentStorage $storage): JsonResponse
+    {
+        $document = $this->own(Invoice::class, $id);
+        if (DocumentStatus::Validated === $document->getStatus()) {
+            throw new BusinessRuleException(['Une facture validée ne peut pas être supprimée : elle a déjà mis à jour le stock.']);
+        }
+        $pages = $document->getPages();
+        $this->em->remove($document);
+        $this->em->flush();
+        foreach ($pages as $key) {
+            try {
+                $storage->delete($key);
+            } catch (\Throwable) {
+                // Le document est supprimé ; une image restée sur le disque ne gêne pas
+            }
+        }
+
+        return new JsonResponse(null, Response::HTTP_NO_CONTENT);
+    }
+
     #[Route('/{id}/validate', methods: ['POST'], requirements: ['id' => '\d+'])]
     public function validate(int $id, InvoiceValidator $validator): JsonResponse
     {

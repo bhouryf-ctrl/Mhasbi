@@ -77,11 +77,14 @@ final class DayReport
             ];
         }
         usort($expenses, static fn ($a, $b) => $b['amount'] <=> $a['amount']);
-        $spent = array_sum(array_column($expenses, 'amount'));
+        // Une facture pas encore vérifiée est listée à part : son montant lu peut être faux ou en double
+        $checked = array_filter($expenses, static fn ($e) => !($e['toVerify'] ?? false));
+        $spent = array_sum(array_column($checked, 'amount'));
+        $pending = array_sum(array_column($expenses, 'amount')) - $spent;
 
         // Dépenses par catégorie, pour le résumé
         $byCategory = [];
-        foreach ($expenses as $e) {
+        foreach ($checked as $e) {
             $byCategory[$e['category']] = ($byCategory[$e['category']] ?? 0) + $e['amount'];
         }
         arsort($byCategory);
@@ -90,6 +93,7 @@ final class DayReport
             'date' => $day->format('Y-m-d'),
             'revenue' => $revenue,
             'spent' => $spent,
+            'pendingSpent' => $pending,
             'balance' => $revenue - $spent,
             'itemsSold' => array_sum(array_column($articles, 'quantity')) + array_sum(array_column($unmatched, 'quantity')),
             'closures' => \count($closures),
@@ -118,6 +122,9 @@ final class DayReport
             $days[$e->getIncurredOn()->format('Y-m-d')]['spent'] += $e->getAmountInclTax();
         }
         foreach ($this->invoices($cafe, $monday, $sunday) as $i) {
+            if (DocumentStatus::Validated !== $i->getStatus()) {
+                continue;
+            }
             $key = self::invoiceDay($i)->format('Y-m-d');
             if (isset($days[$key])) {
                 $days[$key]['spent'] += $i->getTotalInclTax() ?? 0;
