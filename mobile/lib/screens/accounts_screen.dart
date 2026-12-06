@@ -85,7 +85,7 @@ class AccountsScreen extends StatelessWidget {
                   child: Text((a['displayName'] as String).substring(0, 1).toUpperCase(),
                       style: TextStyle(color: a['active'] == true ? AppColors.accent : AppColors.muted)),
                 ),
-                label: '${a['displayName']}${a['me'] == true ? ' (vous)' : ''}',
+                label: '${a['displayName']}${a['me'] == true ? ' (${tr('vous')})' : ''}',
                 sub: [a['email'], if (a['employee'] != null) tr('planning : {0}', [a['employee']]), if (a['active'] != true) tr('accès retiré')].join(' · '),
                 value: trServer(a['roleLabel'] as String?),
                 onTap: !owner || a['role'] == 'owner' ? null : () => _edit(context, reload, a),
@@ -257,6 +257,8 @@ class _MyAccountScreenState extends State<MyAccountScreen> {
       appBar: AppBar(title: Text(tr('Mon compte'))),
       body: ScreenList(children: [
         RowsCard(children: [InfoRow(label: me.email, sub: '${me.roleLabel} · ${me.cafe}')]),
+        SectionTitle(tr('Langue')),
+        const LanguageSwitch(),
         SectionTitle(tr('Nom affiché')),
         TextField(controller: _name, textCapitalization: TextCapitalization.words, decoration: InputDecoration(labelText: tr('Prénom'))),
         const SizedBox(height: 10),

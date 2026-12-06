@@ -1,9 +1,7 @@
 import 'package:flutter/foundation.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../core/api.dart';
 import '../core/download.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
@@ -406,48 +404,7 @@ class _ArticleSheet extends StatefulWidget {
 }
 
 class _ArticleSheetState extends State<_ArticleSheet> {
-  bool _busy = false;
-
   int get _id => widget.article['articleId'] as int;
-
-  Future<void> _upload(ImageSource source) async {
-    final api = SessionScope.api(context);
-    final XFile? file;
-    try {
-      file = await ImagePicker().pickImage(source: source, imageQuality: 80, maxWidth: 900);
-    } catch (_) {
-      if (mounted) showError(context, ApiException(0, [tr('Impossible d\'ouvrir l\'appareil photo. Vérifiez l\'autorisation dans les réglages du téléphone.')]));
-      return;
-    }
-    if (file == null) return;
-    setState(() => _busy = true);
-    try {
-      final name = file.name.toLowerCase();
-      final type = file.mimeType ?? (name.endsWith('.png') ? 'image/png' : name.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
-      await api.upload('/api/articles/$_id/photo', [UploadPage(file.name, await file.readAsBytes(), type)], const {}, 'photo');
-      ArticleImage.forget(_id);
-      if (!mounted) return;
-      showDone(context, tr('Photo enregistrée.'));
-      Navigator.pop(context, true);
-    } catch (e) {
-      if (mounted) showError(context, e);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _remove() async {
-    setState(() => _busy = true);
-    try {
-      await SessionScope.api(context).delete('/api/articles/$_id/photo');
-      ArticleImage.forget(_id);
-      if (mounted) Navigator.pop(context, true);
-    } catch (e) {
-      if (mounted) showError(context, e);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -475,30 +432,7 @@ class _ArticleSheetState extends State<_ArticleSheet> {
             InfoRow(label: tr('Part des ventes'), value: percent((a['share'] as num) * 100)),
           ]),
           const SizedBox(height: 12),
-          if (_busy)
-            const Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator()))
-          else ...[
-            Row(children: [
-              if (!kIsWeb) ...[
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: () => _upload(ImageSource.camera),
-                    icon: const Icon(Icons.photo_camera_outlined),
-                    label: Text(hasPhoto ? tr('Nouvelle photo') : tr('Prendre une photo')),
-                  ),
-                ),
-                const SizedBox(width: 8),
-              ],
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _upload(ImageSource.gallery),
-                  icon: const Icon(Icons.image_outlined),
-                  label: Text(tr('Choisir une image')),
-                ),
-              ),
-            ]),
-            if (hasPhoto) TextButton(onPressed: _remove, child: Text(tr('Retirer la photo'), style: const TextStyle(color: AppColors.danger))),
-          ],
+          ArticlePhotoActions(articleId: _id, hasPhoto: hasPhoto, onChanged: () => Navigator.pop(context, true)),
         ]),
       ),
     );
@@ -613,8 +547,7 @@ Uint8List dayWorkbook(Json data, String cafe) {
       XCell.money(e['amount'] as int),
     ]);
   }
-  spending
-    ..add([head(tr('Total')), null, null, null, XCell.money(data['spent'] as int, bold: true)]);
+  spending.add([head(tr('Total')), null, null, null, XCell.money(data['spent'] as int, bold: true)]);
   final pending = (data['pendingSpent'] as int?) ?? 0;
   if (pending > 0) spending.add([XCell.text(tr('Factures à vérifier (hors total)')), null, null, null, XCell.money(pending)]);
   spending

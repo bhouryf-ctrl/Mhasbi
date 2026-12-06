@@ -22,6 +22,7 @@ class Me {
         businessType = j['businessType'] as String? ?? 'cafe',
         _businessTypeLabel = j['businessTypeLabel'] as String? ?? '',
         transformsProducts = j['transformsProducts'] as bool? ?? true,
+        autoReading = j['autoReading'] as bool? ?? true,
         menuUrl = j['menuUrl'] as String?,
         valuationMethod = j['valuationMethod'] as String,
         _valuationMethodLabel = j['valuationMethodLabel'] as String,
@@ -51,6 +52,9 @@ class Me {
 
   /// Café, restaurant, boulangerie : les ventes sortent du stock par recettes.
   final bool transformsProducts;
+
+  /// Lecture automatique des photos disponible sur le serveur (sinon, saisie à la main).
+  final bool autoReading;
   final String? menuUrl;
   final String valuationMethod;
   final String _valuationMethodLabel;

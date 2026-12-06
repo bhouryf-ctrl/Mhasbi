@@ -112,3 +112,21 @@ String shiftMonth(String period, int delta) {
 }
 
 String currentMonth() => isoDate(DateTime.now()).substring(0, 7);
+
+/// Saisie des quantités comptées ou perdues : kg et l pour les produits suivis en g et ml.
+String countUnit(String unit) => switch (unit) { 'g' => tr('kg'), 'ml' => tr('l'), _ => tr('unités') };
+
+int _countFactor(String unit) => unit == 'u' ? 1 : 1000;
+
+/// « 1,5 » kg → 1500 g. Null si la saisie est illisible ou négative.
+int? parseCount(String text, String unit) {
+  final value = double.tryParse(text.trim().replaceAll(',', '.'));
+  if (value == null || value < 0) return null;
+  return (value * _countFactor(unit)).round();
+}
+
+/// 1500 g → « 1,5 » (à afficher avec [countUnit]).
+String countText(int base, String unit) {
+  final v = base / _countFactor(unit);
+  return (v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(3).replaceFirst(RegExp(r'0+$'), '')).replaceAll('.', ',');
+}

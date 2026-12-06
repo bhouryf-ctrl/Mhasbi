@@ -69,7 +69,7 @@ class TreasuryScreen extends StatelessWidget {
               for (final d in schedule)
                 InfoRow(
                   label: d.label,
-                  sub: '${d.overdue ? 'En retard depuis' : 'Échéance'} ${date(d.dueDate, long: true)}',
+                  sub: d.overdue ? tr('En retard depuis le {0}', [date(d.dueDate, long: true)]) : tr('Échéance le {0}', [date(d.dueDate, long: true)]),
                   value: dt(d.amount),
                   valueSub: tr('Payer'),
                   valueColor: d.overdue ? AppColors.danger : null,
@@ -98,7 +98,7 @@ class TreasuryScreen extends StatelessWidget {
               for (final m in movements)
                 InfoRow(
                   label: m['label'] as String,
-                  sub: '${date(m['date'] as String)} · ${m['account'] == 'cash' ? 'Caisse' : 'Banque'}',
+                  sub: '${date(m['date'] as String)} · ${m['account'] == 'cash' ? tr('Caisse') : tr('Banque')}',
                   value: dt(m['amount'] as int, sign: true),
                   valueColor: (m['amount'] as int) > 0 ? AppColors.ok : null,
                 ),

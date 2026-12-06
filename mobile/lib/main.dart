@@ -48,7 +48,14 @@ class _Gate extends StatelessWidget {
   Widget build(BuildContext context) {
     final session = SessionScope.of(context);
     if (session.restoring) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(
+        body: Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [CircularProgressIndicator(), SlowHint()]),
+          ),
+        ),
+      );
     }
     // La clé force un état neuf (onglets, caches) à chaque connexion
     return session.signedIn ? HomeShell(key: ValueKey(session.me!.email)) : const LoginScreen();

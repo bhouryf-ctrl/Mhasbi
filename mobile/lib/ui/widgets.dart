@@ -584,3 +584,41 @@ class OfflineBanner extends StatelessWidget {
         ),
       );
 }
+
+/// Message affiché si une attente se prolonge : le serveur d'essai se met en veille et
+/// son premier réveil peut prendre jusqu'à une minute.
+class SlowHint extends StatefulWidget {
+  const SlowHint({super.key, this.after = const Duration(seconds: 4)});
+
+  final Duration after;
+
+  @override
+  State<SlowHint> createState() => _SlowHintState();
+}
+
+class _SlowHintState extends State<SlowHint> {
+  bool _shown = false;
+  late final _timer = Future.delayed(widget.after, () {
+    if (mounted) setState(() => _shown = true);
+  });
+
+  @override
+  void initState() {
+    super.initState();
+    _timer;
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedOpacity(
+        opacity: _shown ? 1 : 0,
+        duration: const Duration(milliseconds: 300),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Text(
+            tr('Démarrage du serveur : cela peut prendre jusqu\'à une minute…'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: AppColors.muted, fontSize: 13),
+          ),
+        ),
+      );
+}

@@ -160,10 +160,10 @@ class _LossSheetState extends State<_LossSheet> {
           TextFormField(
             controller: _quantity,
             autofocus: true,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: InputDecoration(labelText: tr('Quantité perdue'), suffixText: unitLabels[unit]),
-            validator: (v) => (int.tryParse(v ?? '') ?? 0) > 0 ? null : tr('Quantité positive attendue'),
+            keyboardType: TextInputType.numberWithOptions(decimal: unit != 'u'),
+            inputFormatters: [FilteringTextInputFormatter.allow(unit == 'u' ? RegExp(r'[0-9]') : RegExp(r'[0-9,.]'))],
+            decoration: InputDecoration(labelText: tr('Quantité perdue'), suffixText: countUnit(unit)),
+            validator: (v) => (parseCount(v ?? '', unit) ?? 0) > 0 ? null : tr('Quantité positive attendue'),
           ),
           const SizedBox(height: 12),
           Wrap(spacing: 8, children: [
@@ -182,7 +182,7 @@ class _LossSheetState extends State<_LossSheet> {
             onPressed: () async {
               if (!_form.currentState!.validate()) return;
               final sent = await SessionScope.api(context).postOrQueue('/api/stock/${widget.product.id}/losses', {
-                'quantity': int.parse(_quantity.text),
+                'quantity': parseCount(_quantity.text, unit),
                 'reason': _reason.text.trim(),
               }, label: tr('Perte : {0}', [widget.product.name]));
               if (!context.mounted) return;
@@ -210,10 +210,6 @@ class _InventoryScreenState extends State<InventoryScreen> {
   late final Map<int, TextEditingController> _counts = {for (final p in widget.products) p.id: TextEditingController()};
   Json? _result;
 
-  /// Saisie en kg / l pour les grammes et millilitres, plus naturelle au comptage.
-  static double _factor(String unit) => unit == 'u' ? 1 : 1000;
-  static String _inputUnit(String unit) => switch (unit) { 'g' => 'kg', 'ml' => 'l', _ => tr('unités') };
-
   @override
   void dispose() {
     for (final c in _counts.values) {
@@ -225,11 +221,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
   Future<void> _submit() async {
     final counts = <Json>[];
     for (final p in widget.products) {
-      final text = _counts[p.id]!.text.trim().replaceAll(',', '.');
+      final text = _counts[p.id]!.text.trim();
       if (text.isEmpty) continue;
-      final value = double.tryParse(text);
-      if (value == null || value < 0) throw ApiException(0, [tr('« {0} » : quantité illisible.', [p.name])]);
-      counts.add({'productId': p.id, 'counted': (value * _factor(p.unit)).round()});
+      final value = parseCount(text, p.unit);
+      if (value == null) throw ApiException(0, [tr('« {0} » : quantité illisible.', [p.name])]);
+      counts.add({'productId': p.id, 'counted': value});
     }
     if (counts.isEmpty) {
       showDone(context, tr('Saisissez au moins une quantité comptée.'));
@@ -263,7 +259,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     controller: _counts[p.id],
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))],
-                    decoration: InputDecoration(labelText: tr('Compté'), suffixText: _inputUnit(p.unit)),
+                    decoration: InputDecoration(labelText: tr('Compté'), suffixText: countUnit(p.unit)),
                   ),
                 ),
               ]),

@@ -207,11 +207,20 @@ class _ScanScreenState extends State<ScanScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            _kind == DocKind.invoice
-                ? tr('Photographiez chaque page de la facture à plat et bien éclairée, ou ajoutez le PDF reçu par e-mail. Les achats entreront en stock après votre vérification.')
-                : tr('Photographiez le ticket Z de la caisse. Les ventes sortiront du stock selon vos recettes, après votre vérification.'),
+            switch ((_kind, SessionScope.of(context).me?.canManage ?? true)) {
+              (DocKind.invoice, true) => tr('Photographiez chaque page de la facture à plat et bien éclairée, ou ajoutez le PDF reçu par e-mail. Les achats entreront en stock après votre vérification.'),
+              (DocKind.closure, true) => tr('Photographiez le ticket Z de la caisse. Les ventes sortiront du stock selon vos recettes, après votre vérification.'),
+              (DocKind.invoice, false) => tr('Photographiez chaque page de la facture à plat et bien éclairée. Le gérant la vérifiera avant qu\'elle soit prise en compte.'),
+              (DocKind.closure, false) => tr('Photographiez le ticket Z de la caisse. Le gérant le vérifiera avant qu\'il soit pris en compte.'),
+            },
             style: const TextStyle(color: AppColors.muted),
           ),
+          if (SessionScope.of(context).me?.autoReading == false)
+            Notice(
+              tr('Lecture automatique indisponible : après l\'envoi, saisissez vous-même les informations du document.'),
+              tone: Tone.warn,
+              icon: Icons.edit_note,
+            ),
           if (_kind == DocKind.closure) ...[
             const SizedBox(height: 16),
             Row(children: [

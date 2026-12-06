@@ -8,6 +8,7 @@ import '../ui/widgets.dart';
 import 'day_screen.dart';
 import 'documents_screen.dart';
 import 'home_shell.dart';
+import 'planning_screen.dart';
 import 'scan_screen.dart';
 import 'settings_screen.dart';
 import 'stock_screen.dart';
@@ -25,6 +26,12 @@ class DashboardScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(session.me?.cafe ?? 'Mhasbi'),
         actions: [
+          if (!isWide(context))
+            IconButton(
+              tooltip: tr('Planning'),
+              icon: const Icon(Icons.calendar_month_outlined),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PlanningScreen())),
+            ),
           if (!isWide(context))
           IconButton(
             tooltip: tr('Réglages'),

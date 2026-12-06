@@ -114,7 +114,10 @@ class _ClosureScreenState extends State<ClosureScreen> {
   Widget build(BuildContext context) {
     final closure = _closure;
     return Scaffold(
-      appBar: AppBar(title: Text(closure?.validated ?? false ? tr('Clôture de caisse') : tr('Vérifier la clôture'))),
+      appBar: AppBar(title: Text(closure?.validated ?? false ? tr('Clôture de caisse') : tr('Vérifier la clôture')), actions: [
+        if (closure != null && !closure.validated)
+          DeleteDocumentButton(path: _path, title: tr('Supprimer cette clôture ?'), done: tr('Clôture supprimée.')),
+      ]),
       body: switch ((closure, _error)) {
         (null, null) => const Center(child: CircularProgressIndicator()),
         (null, final error?) => Center(child: Text(error is ApiException ? '$error' : tr('Clôture introuvable.'))),

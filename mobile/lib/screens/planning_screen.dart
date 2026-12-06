@@ -207,7 +207,7 @@ class _Week extends StatelessWidget {
         final ofDay = shifts.where((s) => s['date'] == day).toList();
         return [
           SectionTitle(
-            '${date(day, weekday: true)}${day == today ? ' · aujourd\'hui' : ''}',
+            '${date(day, weekday: true)}${day == today ? ' · ${tr('aujourd\'hui')}' : ''}',
             trailing: IconButton(tooltip: tr('Ajouter un service'), visualDensity: VisualDensity.compact, icon: const Icon(Icons.add_circle_outline, color: AppColors.accent), onPressed: () => onAdd(day)),
           ),
           RowsCard(empty: tr('Personne de prévu.'), children: [
@@ -216,7 +216,7 @@ class _Week extends StatelessWidget {
                 label: s['employee'] as String,
                 sub: s['note'] as String?,
                 value: ltr('${s['start']} – ${s['end']}'),
-                valueSub: '${hours(s['minutes'] as int)}${s['overnight'] == true ? ' · fin le lendemain' : ''}',
+                valueSub: '${hours(s['minutes'] as int)}${s['overnight'] == true ? ' · ${tr('fin le lendemain')}' : ''}',
                 onTap: () => onEdit(s),
               ),
           ]),
@@ -414,7 +414,10 @@ class _ShiftEditorState extends State<ShiftEditor> {
   late final _note = TextEditingController(text: widget.shift?['note'] as String?);
 
   /// Horaires habituels, en un geste.
-  static List<(String, String, String)> get presets => [(tr('Matin'), '07:00', '15:00'), (tr('Après-midi'), '15:00', '23:00'), (tr('Journée'), '09:00', '18:00'), (tr('Soirée'), '18:00', '02:00')];
+  /// Horaires habituels selon l'activité : services du midi et du soir pour un restaurant.
+  static List<(String, String, String)> presetsFor(String? businessType) => businessType == 'restaurant'
+      ? [(tr('Midi'), '11:00', '15:00'), (tr('Soir'), '18:00', '23:00'), (tr('Journée'), '10:00', '18:00'), (tr('Fermeture'), '15:00', '23:30')]
+      : [(tr('Matin'), '07:00', '15:00'), (tr('Après-midi'), '15:00', '23:00'), (tr('Journée'), '09:00', '18:00'), (tr('Soirée'), '18:00', '02:00')];
 
   @override
   void dispose() {
@@ -487,7 +490,7 @@ class _ShiftEditorState extends State<ShiftEditor> {
           DateField(label: tr('Jour'), value: _date, onChanged: (v) => setState(() => _date = v ?? _date)),
           const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 4, children: [
-            for (final (label, start, end) in presets)
+            for (final (label, start, end) in presetsFor(SessionScope.of(context).me?.businessType))
               ChoiceChip(
                 label: Text('$label $start–$end'),
                 selected: _start == start && _end == end,

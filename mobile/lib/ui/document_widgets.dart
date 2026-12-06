@@ -254,3 +254,46 @@ Future<bool> showPaymentSheet(BuildContext context, {required String title, requ
   );
   return done == true;
 }
+
+/// Bouton « Supprimer » d'un document pas encore validé (photo floue, doublon, mauvais ticket).
+/// Après confirmation, supprime le document et revient à l'écran précédent.
+class DeleteDocumentButton extends StatelessWidget {
+  const DeleteDocumentButton({super.key, required this.path, required this.title, required this.done});
+
+  /// « /api/invoices/12 »
+  final String path;
+  final String title;
+  final String done;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: tr('Supprimer ce document'),
+        icon: const Icon(Icons.delete_outline),
+        onPressed: () async {
+          final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: Text(title),
+              content: Text(tr('Le document et ses photos seront supprimés. Le stock n\'a pas encore été modifié.')),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Annuler'))),
+                FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: AppColors.danger, minimumSize: const Size(0, 44)),
+                  onPressed: () => Navigator.pop(context, true),
+                  child: Text(tr('Supprimer')),
+                ),
+              ],
+            ),
+          );
+          if (confirmed != true || !context.mounted) return;
+          try {
+            await SessionScope.api(context).delete(path);
+            if (!context.mounted) return;
+            showDone(context, done);
+            Navigator.pop(context, true);
+          } catch (e) {
+            if (context.mounted) showError(context, e);
+          }
+        },
+      );
+}

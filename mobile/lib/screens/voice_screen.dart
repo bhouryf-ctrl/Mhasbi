@@ -108,7 +108,7 @@ class _VoiceEntryScreenState extends State<VoiceEntryScreen> {
         case VoiceLoss(:final product, :final quantity, :final reason):
           _kind = _Kind.loss;
           _product = product;
-          _quantity.text = quantity?.toString() ?? '';
+          _quantity.text = quantity == null || _product == null ? '' : countText(quantity, _product!.unit);
           _reason.text = tr(reason);
         case VoiceExpense(:final label, :final amount, :final category):
           _kind = _Kind.expense;
@@ -132,7 +132,7 @@ class _VoiceEntryScreenState extends State<VoiceEntryScreen> {
     final Object? sent;
     if (_kind == _Kind.loss) {
       final p = _product!;
-      sent = await api.postOrQueue('/api/stock/${p.id}/losses', {'quantity': int.parse(_quantity.text), 'reason': _reason.text.trim()},
+      sent = await api.postOrQueue('/api/stock/${p.id}/losses', {'quantity': parseCount(_quantity.text, p.unit), 'reason': _reason.text.trim()},
           label: tr('Perte : {0}', [p.name]));
     } else {
       final today = isoDate(DateTime.now());
@@ -231,15 +231,13 @@ class _VoiceEntryScreenState extends State<VoiceEntryScreen> {
         const SizedBox(height: 12),
         TextFormField(
           controller: _quantity,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))],
           decoration: InputDecoration(
             labelText: tr('Quantité perdue'),
-            suffixText: _product == null ? null : unitLabels[_product!.unit],
-            helperText: _product == null || (int.tryParse(_quantity.text) ?? 0) == 0 ? null : quantity(int.parse(_quantity.text), _product!.unit),
+            suffixText: _product == null ? null : countUnit(_product!.unit),
           ),
-          onChanged: (_) => setState(() {}),
-          validator: (v) => (int.tryParse(v ?? '') ?? 0) > 0 ? null : tr('Quantité positive attendue'),
+          validator: (v) => _product != null && (parseCount(v ?? '', _product!.unit) ?? 0) > 0 ? null : tr('Quantité positive attendue'),
         ),
         const SizedBox(height: 12),
         Wrap(spacing: 8, children: [

@@ -106,7 +106,7 @@ class _Body extends StatelessWidget {
             label: tr('Caisse {0}', [c['register']]),
             sub: c['countedBy'] == null ? tr('non comptée') : tr('comptée par {0}', [c['countedBy']]),
             value: dt(c['totalCollected'] as int?),
-            valueSub: c['cashGap'] == null ? null : (c['cashGap'] == 0 ? 'juste' : tr('écart {0}', [dt(c['cashGap'] as int, sign: true)])),
+            valueSub: c['cashGap'] == null ? null : (c['cashGap'] == 0 ? tr('juste') : tr('écart {0}', [dt(c['cashGap'] as int, sign: true)])),
             valueColor: (c['cashGap'] as int? ?? 0) < 0 ? AppColors.danger : null,
           ),
       ]),

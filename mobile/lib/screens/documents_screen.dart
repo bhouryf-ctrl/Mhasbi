@@ -36,7 +36,7 @@ class DocumentsScreen extends StatelessWidget {
 Widget statusBadge(String status) => switch (status) {
       'reading' => Badge2(tr('Lecture…')),
       'to_verify' => Badge2(tr('À vérifier'), tone: Tone.warn),
-      _ => Badge2(tr('Validé'), tone: Tone.ok),
+      _ => Badge2(tr('Validée'), tone: Tone.ok),
     };
 
 class _InvoiceList extends StatelessWidget {

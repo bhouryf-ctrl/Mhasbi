@@ -19,6 +19,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController(text: _demo ? 'demo@mhasbi.test' : null);
   final _password = TextEditingController(text: _demo ? 'demo-mhasbi-2026' : null);
   bool _hidden = true;
+  bool _waiting = false;
 
   @override
   void dispose() {
@@ -29,7 +30,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
-    await SessionScope.of(context).login(_email.text, _password.text);
+    setState(() => _waiting = true);
+    try {
+      await SessionScope.of(context).login(_email.text, _password.text);
+    } finally {
+      if (mounted) setState(() => _waiting = false);
+    }
   }
 
   @override
@@ -81,6 +87,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       const SizedBox(height: 24),
                       ActionButton(label: tr('Se connecter'), onPressed: _submit),
+                      if (_waiting) const SlowHint(),
                       const SizedBox(height: 12),
                       TextButton(
                         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SignupScreen())),
