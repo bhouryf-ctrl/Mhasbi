@@ -258,29 +258,34 @@ Future<bool> showPaymentSheet(BuildContext context, {required String title, requ
 /// Bouton « Supprimer » d'un document pas encore validé (photo floue, doublon, mauvais ticket).
 /// Après confirmation, supprime le document et revient à l'écran précédent.
 class DeleteDocumentButton extends StatelessWidget {
-  const DeleteDocumentButton({super.key, required this.path, required this.title, required this.done});
+  const DeleteDocumentButton({super.key, required this.path, required this.title, required this.done, this.validated = false});
 
   /// « /api/invoices/12 »
   final String path;
   final String title;
   final String done;
 
+  /// Document déjà validé : sa suppression annule aussi son effet sur le stock.
+  final bool validated;
+
   @override
   Widget build(BuildContext context) => IconButton(
-        tooltip: tr('Supprimer ce document'),
+        tooltip: validated ? tr('Annuler ce document') : tr('Supprimer ce document'),
         icon: const Icon(Icons.delete_outline),
         onPressed: () async {
           final confirmed = await showDialog<bool>(
             context: context,
             builder: (context) => AlertDialog(
               title: Text(title),
-              content: Text(tr('Le document et ses photos seront supprimés. Le stock n\'a pas encore été modifié.')),
+              content: Text(validated
+                  ? tr('Le document et ses photos seront supprimés, et tout ce qu\'il avait mis à jour (stock, ventes, achats) sera annulé.')
+                  : tr('Le document et ses photos seront supprimés. Le stock n\'a pas encore été modifié.')),
               actions: [
                 TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Annuler'))),
                 FilledButton(
                   style: FilledButton.styleFrom(backgroundColor: AppColors.danger, minimumSize: const Size(0, 44)),
                   onPressed: () => Navigator.pop(context, true),
-                  child: Text(tr('Supprimer')),
+                  child: Text(validated ? tr('Annuler le document') : tr('Supprimer')),
                 ),
               ],
             ),

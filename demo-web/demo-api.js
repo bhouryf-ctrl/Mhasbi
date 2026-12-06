@@ -190,6 +190,8 @@
       if (known) get['/api/me'] = { ...me(), ...clone(known), cafe: me().cafe };
       return [200, { token: 'demo', cafe: me().cafe }];
     }],
+    // Remise à zéro : jamais dans la démo partagée
+    ['POST', /^\/api\/settings\/reset$/, () => fail(['La remise à zéro n\'est pas disponible dans la démo en ligne : elle fonctionne sur votre compte.'], 503)],
     ['PATCH', /^\/api\/me$/, (b) => {
       if ('newPassword' in b && String(b.newPassword).length < 12) fail(['Le nouveau mot de passe doit faire au moins 12 caractères.']);
       if ('name' in b) Object.assign(me(), { name: String(b.name).trim() || null, displayName: String(b.name).trim() || me().email.split('@')[0] });
@@ -291,7 +293,20 @@
     }],
     ['POST', /^\/api\/invoices\/(\d+)\/payment$/, (b, _, id) => { const d = get[`/api/invoices/${id}`]; Object.assign(d, { paidOn: b.paidOn ?? null, paymentMethod: b.paidOn ? b.paymentMethod : null, dueDate: b.dueDate ?? d.dueDate }); summary('invoices', d); return [200, d]; }],
     ['PUT', /^\/api\/closures\/(\d+)$/, (b, _, id) => { const d = updateClosure(get[`/api/closures/${id}`], b); summary('closures', d); return [200, d]; }],
-    ['POST', /^\/api\/closures\/(\d+)\/validate$/, (_, __, id) => { const d = get[`/api/closures/${id}`]; Object.assign(d, { status: 'validated', validatedAt: nowIso() }); summary('closures', d); get['/api/alerts'].closuresToVerify = get['/api/closures?status=to_verify'].length; return [200, d]; }],
+    ['POST', /^\/api\/closures\/(\d+)\/validate$/, (_, __, id) => { const d = get[`/api/closures/${id}`];
+      // Ventes inconnues de la carte : ajoutées comme articles « À classer »
+      const made = {};
+      for (const l of d.lines ?? []) {
+        if (l.articleId != null || !String(l.label ?? '').trim()) continue;
+        const key = l.label.trim().toLowerCase();
+        if (!made[key]) {
+          const name = key[0].toUpperCase() + key.slice(1);
+          made[key] = get['/api/articles'].find((a) => a.name.toLowerCase() === key)
+            ?? (() => { const a = saveArticle({ id: ++seq, hasPhoto: false, position: get['/api/articles'].length, recipe: [], vatRate: 19 }, { name, salePrice: l.amount && l.quantity ? Math.floor(l.amount / l.quantity) : 0, category: 'À classer', visibleOnMenu: false }); get['/api/articles'].push(a); return a; })();
+        }
+        l.articleId = made[key].id; l.article = made[key].name;
+      }
+      Object.assign(d, { status: 'validated', validatedAt: nowIso() }); summary('closures', d); get['/api/alerts'].closuresToVerify = get['/api/closures?status=to_verify'].length; return [200, d]; }],
     ['POST', /^\/api\/closures\/(\d+)\/cash-count$/, (b, _, id) => { const d = get[`/api/closures/${id}`]; if (me().role === 'employee' && d.countedCash != null) fail(['La caisse a déjà été comptée. Demandez au gérant de corriger le montant.']);
       d.countedCash = b.countedCash; d.countedBy = b.countedCash == null ? null : me().displayName; updateClosure(d, {}); summary('closures', d); return [200, d]; }],
     // Réouverture d'un document validé pour le corriger (dans la démo, le stock n'est pas recalculé)
@@ -302,10 +317,9 @@
       get['/api/alerts'][kind === 'invoices' ? 'invoicesToVerify' : 'closuresToVerify'] = get[`/api/${kind}?status=to_verify`].length;
       return [200, d];
     }],
-    // Document envoyé par erreur : supprimé tant qu'il n'est pas validé
+    // Document envoyé par erreur, ou annulé après validation (dans la démo, le stock n'est pas recalculé)
     ['DELETE', /^\/api\/(invoices|closures)\/(\d+)$/, (_, __, kind, id) => {
       const d = get[`/api/${kind}/${id}`] ?? fail(['Introuvable.'], 404);
-      if (d.status === 'validated') fail(['Un document validé ne peut pas être supprimé : il a déjà mis à jour le stock.']);
       delete get[`/api/${kind}/${id}`];
       const list = listOf(kind), i = list.findIndex((r) => r.id === +id);
       if (i >= 0) list.splice(i, 1);

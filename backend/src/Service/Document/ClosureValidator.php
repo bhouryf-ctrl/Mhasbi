@@ -2,6 +2,7 @@
 
 namespace App\Service\Document;
 
+use App\Entity\Article;
 use App\Entity\ArticleAlias;
 use App\Entity\CashClosure;
 use App\Enum\DocumentStatus;
@@ -30,6 +31,7 @@ final class ClosureValidator
 
     public function validate(CashClosure $closure): void
     {
+        $this->createMissingArticles($closure);
         $this->assertValidatable($closure);
 
         $this->em->wrapInTransaction(function () use ($closure): void {
@@ -76,6 +78,32 @@ final class ClosureValidator
         });
     }
 
+    /**
+     * Ventes que la carte ne connaît pas encore : chaque libellé du ticket devient un article,
+     * au prix lu sur le ticket, rangé « À classer » et masqué du menu public en attendant d'être complété.
+     */
+    private function createMissingArticles(CashClosure $closure): void
+    {
+        if (DocumentStatus::ToVerify !== $closure->getStatus()) {
+            return;
+        }
+        $created = [];
+        foreach ($closure->getLines() as $line) {
+            if (null !== $line->getArticle() || '' === trim($line->getLabel())) {
+                continue;
+            }
+            $key = Text::key($line->getLabel());
+            if (!isset($created[$key])) {
+                $label = trim($line->getLabel());
+                $name = mb_strtoupper(mb_substr($label, 0, 1)).mb_strtolower(mb_substr($label, 1));
+                $price = null !== $line->getAmount() && $line->getQuantity() > 0 ? intdiv($line->getAmount(), $line->getQuantity()) : 0;
+                $created[$key] = (new Article($closure->getCafe(), $name, $price))->setCategory('À classer')->setVisibleOnMenu(false);
+                $this->em->persist($created[$key]);
+            }
+            $line->setArticle($created[$key]);
+        }
+    }
+
     private function assertValidatable(CashClosure $closure): void
     {
         $errors = [];
@@ -94,8 +122,6 @@ final class ClosureValidator
             $article = $line->getArticle();
             if (null === $article) {
                 $errors[] = sprintf('« %s » : associez cet article de caisse.', $line->getLabel());
-            } elseif (!$article->hasRecipe()) {
-                $errors[] = sprintf('« %s » : créez sa fiche recette avant de valider.', $article->getName());
             }
             if ($line->getQuantity() < 0) {
                 $errors[] = sprintf('« %s » : la quantité ne peut pas être négative.', $line->getLabel());

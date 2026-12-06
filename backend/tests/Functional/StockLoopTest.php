@@ -143,24 +143,26 @@ final class StockLoopTest extends ApiTestCase
         self::assertSame('Café latte', $next['lines'][0]['article']);
     }
 
-    public function testArticleWithoutRecipeBlocksValidation(): void
+    public function testUnknownSalesBecomeNewArticles(): void
     {
-        $croissant = $this->api('POST', '/api/articles', ['name' => 'Croissant', 'salePrice' => 1_200, 'category' => 'Viennoiseries']);
-        self::assertResponseStatusCodeSame(201);
-
         $closure = $this->upload('/api/closures', 1, ['businessDate' => '2026-12-01']);
-        $this->api('PUT', '/api/closures/'.$closure['id'], ['lines' => [['label' => 'Croissant', 'quantity' => 3]]]);
-        $response = $this->api('POST', '/api/closures/'.$closure['id'].'/validate');
+        $closure = $this->api('PUT', '/api/closures/'.$closure['id'], ['totalCollected' => 19_000, 'lines' => [
+            ['label' => 'COUSCOUS POISSON', 'quantity' => 2, 'amount' => 36_000],
+            ['label' => 'couscous poisson', 'quantity' => 1, 'amount' => 18_000],
+            ['label' => 'EXPRESSO', 'quantity' => 2, 'amount' => 3_000],
+        ]]);
+        self::assertStringContainsString('nouvel article', $closure['issues'][0]['message']);
 
-        self::assertResponseStatusCodeSame(422);
-        self::assertStringContainsString('fiche recette', $response['errors'][0]);
-
-        // Une fois la recette créée, la clôture passe
-        $flour = $this->api('POST', '/api/products', ['name' => 'Croissant surgelé', 'unit' => 'u']);
-        $this->api('PATCH', '/api/articles/'.$croissant['id'], ['recipe' => [['productId' => $flour['id'], 'quantity' => 1]]]);
-        $this->api('POST', '/api/closures/'.$closure['id'].'/validate');
+        // Validation : l'article est créé au prix du ticket, une seule fois, et les ventes s'y rattachent
+        $closure = $this->api('POST', '/api/closures/'.$closure['id'].'/validate');
         self::assertResponseIsSuccessful();
-        self::assertSame(-3, $this->stock('Croissant surgelé')['quantity']);
+        self::assertSame(['Couscous poisson', 'Couscous poisson', 'Expresso'], array_column($closure['lines'], 'article'));
+        $couscous = self::byName($this->api('GET', '/api/articles'), 'Couscous poisson');
+        self::assertSame(18_000, $couscous['salePrice']);
+        self::assertSame('À classer', $couscous['category']);
+        self::assertFalse($couscous['visibleOnMenu']);
+        // Sans recette, il ne sort rien du stock ; l'expresso, lui, sort bien
+        self::assertSame(-28, $this->stock('Café en grain')['quantity']);
     }
 
     public function testSyrupIsSoldByTheDose(): void
@@ -217,7 +219,7 @@ final class StockLoopTest extends ApiTestCase
         self::assertSame((new \DateTimeImmutable('today'))->format('Y-m-d'), $this->api('GET', '/api/dashboard')['period']['to']);
     }
 
-    public function testDocumentSentByMistakeCanBeDeletedUntilValidated(): void
+    public function testScannedDocumentCanBeCancelledEvenOnceValidated(): void
     {
         $invoice = $this->upload('/api/invoices');
         $this->client->request('DELETE', '/api/invoices/'.$invoice['id'], server: $this->authServer());
@@ -232,8 +234,11 @@ final class StockLoopTest extends ApiTestCase
         $validated = $this->validateInvoice('F-300', [
             ['designation' => 'Café grain Lavazza 1 kg', 'quantity' => 1, 'unit' => 'u', 'unitPrice' => 32_000, 'total' => 32_000, 'productId' => $this->products['Café en grain'], 'conversion' => 1000],
         ]);
+        self::assertSame(1000, $this->stock('Café en grain')['quantity']);
+        // Validée, elle s'annule aussi : le stock revient à son état d'avant
         $this->client->request('DELETE', '/api/invoices/'.$validated['id'], server: $this->authServer());
-        self::assertResponseStatusCodeSame(422);
+        self::assertResponseStatusCodeSame(204);
+        self::assertSame(0, $this->stock('Café en grain')['quantity']);
     }
 
     public function testValidatedDocumentCanBeReopenedAndCorrected(): void
@@ -302,6 +307,45 @@ final class StockLoopTest extends ApiTestCase
         self::assertSame('Café grain Lavazza 1 kg', $coffee['designation']);
         self::assertSame(4, $coffee['suggested']);
         self::assertSame(32_000, $coffee['unitPrice']);
+    }
+
+    public function testOwnerCanResetTheDayOrTheWholeBase(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->format('Y-m-d');
+        $this->validateInvoice('R-1', [
+            ['designation' => 'Café grain Lavazza 1 kg', 'quantity' => 2, 'unit' => 'u', 'unitPrice' => 32_000, 'total' => 64_000, 'productId' => $this->products['Café en grain'], 'conversion' => 1000],
+        ]);
+        $this->validateClosure('1', $today, 15_000, [['label' => 'EXPRESSO', 'quantity' => 10, 'amount' => 15_000]]);
+        $this->api('POST', '/api/stock/'.$this->products['Café en grain'].'/losses', ['quantity' => 100, 'reason' => 'Renversé']);
+        self::assertSame(2000 - 140 - 100, $this->stock('Café en grain')['quantity']);
+
+        // Confirmation obligatoire
+        $this->api('POST', '/api/settings/reset', ['scope' => 'day', 'confirm' => 'oui']);
+        self::assertResponseStatusCodeSame(422);
+
+        // La journée : tout ce qui a été saisi aujourd'hui disparaît, le stock revient à zéro
+        $result = $this->api('POST', '/api/settings/reset', ['scope' => 'day', 'confirm' => 'effacer']);
+        self::assertResponseIsSuccessful();
+        self::assertSame(['closures' => 1, 'invoices' => 1, 'movements' => 1, 'expenses' => 0, 'transfers' => 0], $result['deleted']);
+        self::assertSame(0, $this->stock('Café en grain')['quantity']);
+        self::assertSame([], $this->api('GET', '/api/invoices'));
+
+        // Toute la base, carte gardée : les articles restent
+        $this->validateInvoice('R-2', [
+            ['designation' => 'Café grain Lavazza 1 kg', 'quantity' => 1, 'unit' => 'u', 'unitPrice' => 32_000, 'total' => 32_000, 'productId' => $this->products['Café en grain'], 'conversion' => 1000],
+        ]);
+        $this->api('POST', '/api/settings/reset', ['scope' => 'all', 'keepCatalog' => true, 'confirm' => 'EFFACER']);
+        self::assertResponseIsSuccessful();
+        self::assertSame(0, $this->stock('Café en grain')['quantity']);
+        self::assertNotEmpty($this->api('GET', '/api/articles'));
+
+        // Toute la base, carte comprise
+        $this->api('POST', '/api/settings/reset', ['scope' => 'all', 'keepCatalog' => false, 'confirm' => 'EFFACER']);
+        self::assertResponseIsSuccessful();
+        self::assertSame([], $this->api('GET', '/api/articles'));
+        self::assertSame([], $this->api('GET', '/api/stock')['products']);
+        $this->api('GET', '/api/me');
+        self::assertResponseIsSuccessful();
     }
 
     public function testUploadRejectsNonImageFiles(): void

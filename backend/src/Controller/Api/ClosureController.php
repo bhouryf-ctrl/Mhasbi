@@ -107,13 +107,14 @@ final class ClosureController extends ApiController
         return $this->json($this->presenter->closure($closure));
     }
 
-    /** Supprime un document envoyé par erreur (photo floue, doublon…), tant qu'il n'est pas validé. */
+    /** Supprime un document envoyé par erreur (photo floue, doublon…) ; validé, son effet sur le stock est annulé. */
     #[Route('/{id}', methods: ['DELETE'], requirements: ['id' => '\d+'])]
-    public function delete(int $id, DocumentStorage $storage): JsonResponse
+    public function delete(int $id, DocumentStorage $storage, ClosureValidator $validator): JsonResponse
     {
         $document = $this->own(CashClosure::class, $id);
         if (DocumentStatus::Validated === $document->getStatus()) {
-            throw new BusinessRuleException(['Une clôture validée ne peut pas être supprimée : elle a déjà mis à jour le stock.']);
+            // Document validé annulé : son effet sur le stock est d'abord défait
+            $validator->reopen($document);
         }
         $pages = $document->getPages();
         $this->em->remove($document);

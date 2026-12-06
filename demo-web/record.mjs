@@ -3,10 +3,15 @@
 import { writeFileSync } from 'node:fs';
 
 const base = process.env.API ?? 'http://127.0.0.1:8000';
+// Comptes enregistrés sous les adresses de la démo : par défaut le café de démonstration ;
+// ACCOUNTS="salah@…,salah.gerant@…,salah.salarie@…" et PASSWORD pour un autre établissement
+const demoEmails = ['demo@mhasbi.test', 'gerante@mhasbi.test', 'caisse@mhasbi.test'];
+const accounts = process.env.ACCOUNTS ? process.env.ACCOUNTS.split(',') : demoEmails;
+const password = process.env.PASSWORD ?? 'demo-mhasbi-2026';
 const login = await (await fetch(base + '/api/login', {
   method: 'POST',
   headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ email: 'demo@mhasbi.test', password: 'demo-mhasbi-2026' }),
+  body: JSON.stringify({ email: accounts[0], password }),
 })).json();
 const h = { Authorization: 'Bearer ' + login.token };
 const snap = { now: new Date().toISOString(), get: {}, bin: {}, shifts: [], meByEmail: {} };
@@ -56,9 +61,9 @@ await get('/api/accounts');
 // « Ma journée » : trois semaines en arrière
 for (let k = 0; k <= 21; k++) await get('/api/day?date=' + ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - k)));
 for (let k = 0; k <= 7; k++) await get('/api/summary?date=' + ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - k)));
-for (const email of ['demo@mhasbi.test', 'gerante@mhasbi.test', 'caisse@mhasbi.test']) {
-  const t = (await (await fetch(base + '/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: 'demo-mhasbi-2026' }) })).json()).token;
-  snap.meByEmail[email] = await (await fetch(base + '/api/me', { headers: { Authorization: 'Bearer ' + t } })).json();
+for (const [i, email] of accounts.entries()) {
+  const t = (await (await fetch(base + '/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }) })).json()).token;
+  snap.meByEmail[demoEmails[i]] = await (await fetch(base + '/api/me', { headers: { Authorization: 'Bearer ' + t } })).json();
 }
 
 // Planning généré : règles, puis pour ce mois et les deux suivants l'aperçu et les services enregistrés

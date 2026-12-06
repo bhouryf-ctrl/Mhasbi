@@ -217,8 +217,13 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     final invoice = _invoice;
     return Scaffold(
       appBar: AppBar(title: Text(invoice?.validated ?? false ? tr('Facture') : tr('Vérifier la facture')), actions: [
-        if (invoice != null && !invoice.validated)
-          DeleteDocumentButton(path: _path, title: tr('Supprimer cette facture ?'), done: tr('Facture supprimée.')),
+        if (invoice != null)
+          DeleteDocumentButton(
+            path: _path,
+            validated: invoice.validated,
+            title: invoice.validated ? tr('Annuler cette facture ?') : tr('Supprimer cette facture ?'),
+            done: invoice.validated ? tr('Facture annulée : le stock est remis à jour.') : tr('Facture supprimée.'),
+          ),
         if (invoice != null && invoice.validated)
           ReopenDocumentButton(path: _path, title: tr('Rouvrir cette facture ?'), reopened: (json) => _apply(Invoice.fromJson(json))),
       ]),

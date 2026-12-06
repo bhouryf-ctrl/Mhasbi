@@ -7,6 +7,7 @@ import '../ui/document_widgets.dart';
 import '../ui/widgets.dart';
 import 'accounts_screen.dart';
 import 'catalog_screen.dart';
+import 'reset_section.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -91,6 +92,7 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
         if (me.valuationWarning != null) Notice(me.valuationWarning!),
+        const ResetSection(),
         ],
         const SizedBox(height: 12),
         ActionButton(label: tr('Se déconnecter'), icon: Icons.logout, secondary: true, onPressed: () async {

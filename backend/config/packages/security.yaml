@@ -52,7 +52,7 @@ security:
         # Comptes : le gérant active ou désactive les employés, le propriétaire gère tout (contrôles dans AccountsController)
         - { path: ^/api/accounts, roles: ROLE_MANAGER }
         # Propriétaire : les réglages de l'établissement
-        - { path: ^/api/settings$, roles: ROLE_OWNER }
+        - { path: ^/api/settings(/reset)?$, roles: ROLE_OWNER }
         # Gérant : tout le travail quotidien
         - { path: ^/api, roles: ROLE_MANAGER }
         - { path: ^/menu, roles: PUBLIC_ACCESS }
