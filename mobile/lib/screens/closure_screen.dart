@@ -8,6 +8,7 @@ import '../core/api.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../ui/article_image.dart';
 import '../ui/document_widgets.dart';
 import '../ui/widgets.dart';
 
@@ -176,17 +177,8 @@ class _ClosureScreenState extends State<ClosureScreen> {
           InfoRow(label: tr('Espèces'), value: dt(c.cashAmount)),
           InfoRow(label: tr('Carte'), value: dt(c.cardAmount)),
         ]),
+        _ClosureSales(lines: c.lines, articles: _articles, totalCollected: c.totalCollected),
         _cashControl(c),
-        SectionTitle(tr('Ventes')),
-        RowsCard(children: [
-          for (final l in c.lines)
-            InfoRow(
-              label: l.label,
-              sub: _articles.where((a) => a.id == l.articleId).firstOrNull?.name,
-              value: tr('× {0}', [l.quantity]),
-              valueSub: dt(l.amount),
-            ),
-        ]),
       ]);
 
   Widget _editView(Closure c) => Form(
@@ -320,6 +312,161 @@ class _SaleLineEditorState extends State<_SaleLineEditor> {
           ),
         ]),
       ),
+    );
+  }
+}
+
+/// Ventes d'une clôture validée : un article par ligne avec son image, la quantité,
+/// le prix unitaire, le montant en évidence et sa part ; le total en bas.
+class _ClosureSales extends StatefulWidget {
+  const _ClosureSales({required this.lines, required this.articles, required this.totalCollected});
+
+  final List<SaleLine> lines;
+  final List<Article> articles;
+  final int? totalCollected;
+
+  @override
+  State<_ClosureSales> createState() => _ClosureSalesState();
+}
+
+enum _Order { amount, quantity, name }
+
+class _ClosureSalesState extends State<_ClosureSales> {
+  _Order _order = _Order.amount;
+
+  /// « CAFE LATTE » et « Café latte » sont le même nom : le libellé du ticket n'est alors pas répété.
+  static String _plain(String s) {
+    const accents = {'à': 'a', 'â': 'a', 'ä': 'a', 'ç': 'c', 'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e', 'î': 'i', 'ï': 'i', 'ô': 'o', 'ö': 'o', 'ù': 'u', 'û': 'u', 'ü': 'u'};
+    return s.toLowerCase().split('').map((c) => accents[c] ?? c).join().replaceAll(RegExp(r'[^a-z0-9]'), '');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final byId = {for (final a in widget.articles) a.id: a};
+    final lines = [...widget.lines];
+    int amount(SaleLine l) => l.amount ?? (byId[l.articleId]?.salePrice ?? 0) * l.quantity;
+    String name(SaleLine l) => byId[l.articleId]?.name ?? l.label;
+    lines.sort(switch (_order) {
+      _Order.amount => (a, b) => amount(b).compareTo(amount(a)),
+      _Order.quantity => (a, b) => b.quantity.compareTo(a.quantity),
+      _Order.name => (a, b) => name(a).toLowerCase().compareTo(name(b).toLowerCase()),
+    });
+    final total = lines.fold<int>(0, (s, l) => s + amount(l));
+    final items = lines.fold<int>(0, (s, l) => s + l.quantity);
+    final gap = widget.totalCollected == null ? 0 : widget.totalCollected! - total;
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SectionTitle(
+        tr('Ventes · {0}', [lines.length]),
+        trailing: PopupMenuButton<_Order>(
+          tooltip: tr('Trier'),
+          initialValue: _order,
+          onSelected: (o) => setState(() => _order = o),
+          itemBuilder: (_) => [
+            PopupMenuItem(value: _Order.amount, child: Text(tr('Par montant'))),
+            PopupMenuItem(value: _Order.quantity, child: Text(tr('Par quantité'))),
+            PopupMenuItem(value: _Order.name, child: Text(tr('Par nom'))),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.sort, size: 18, color: AppColors.accent),
+              const SizedBox(width: 4),
+              Text(switch (_order) { _Order.amount => tr('Par montant'), _Order.quantity => tr('Par quantité'), _Order.name => tr('Par nom') },
+                  style: const TextStyle(color: AppColors.accent, fontWeight: FontWeight.w600, fontSize: 13)),
+            ]),
+          ),
+        ),
+      ),
+      Card(
+        child: Column(children: [
+          if (lines.isEmpty)
+            Padding(padding: const EdgeInsets.all(16), child: Text(tr('Aucune ligne de vente.'), style: const TextStyle(color: AppColors.muted)))
+          else
+            for (var i = 0; i < lines.length; i++) ...[
+              if (i > 0) const Divider(height: 1, indent: 76),
+              _saleRow(lines[i], byId[lines[i].articleId], amount(lines[i]), total),
+            ],
+          Container(
+            decoration: const BoxDecoration(
+              color: AppColors.accentSoft,
+              borderRadius: BorderRadius.vertical(bottom: Radius.circular(12)),
+            ),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(tr('Total des ventes'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text(tr('{0} articles vendus', [items]), style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+                ]),
+              ),
+              Text(dt(total), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, fontFeatures: [FontFeature.tabularFigures()])),
+            ]),
+          ),
+        ]),
+      ),
+      if (gap != 0 && lines.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Notice(tr('Écart de {0} entre le total des lignes et le total encaissé.', [dt(gap.abs())]), tone: Tone.warn, icon: Icons.info_outline),
+        ),
+    ]);
+  }
+
+  Widget _saleRow(SaleLine l, Article? article, int amount, int total) {
+    final share = total > 0 ? amount / total : 0.0;
+    final unit = l.quantity > 0 ? amount ~/ l.quantity : null;
+    final showTicket = article != null && _plain(article.name) != _plain(l.label);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
+      child: Row(children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: SizedBox.square(
+            dimension: 52,
+            child: article == null
+                ? const ColoredBox(color: AppColors.warnSoft, child: Icon(Icons.help_outline, color: AppColors.warn))
+                : ArticleImage(articleId: article.id, name: article.name, category: article.category, hasPhoto: article.hasPhoto, iconSize: 26),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(
+                child: Text(article?.name ?? l.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+              ),
+              const SizedBox(width: 8),
+              Text(dt(amount), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, fontFeatures: [FontFeature.tabularFigures()])),
+            ]),
+            const SizedBox(height: 2),
+            Row(children: [
+              Expanded(
+                child: Text(
+                  unit == null ? tr('× {0}', [l.quantity]) : tr('{0} × {1}', [l.quantity, dt(unit)]),
+                  style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                ),
+              ),
+              Text(percent(share * 100), style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+            ]),
+            const SizedBox(height: 5),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: LinearProgressIndicator(value: share, minHeight: 4, backgroundColor: AppColors.line, color: AppColors.accent),
+            ),
+            if (article == null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(tr('Non relié à un article'), style: const TextStyle(color: AppColors.warn, fontSize: 12)),
+              )
+            else if (showTicket)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(tr('Sur le ticket : {0}', [l.label]), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+              ),
+          ]),
+        ),
+      ]),
     );
   }
 }

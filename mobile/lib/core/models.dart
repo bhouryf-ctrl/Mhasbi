@@ -156,6 +156,7 @@ class Article {
         salePrice = _int(j['salePrice']) ?? 0,
         vatRate = _int(j['vatRate']) ?? 0,
         visibleOnMenu = j['visibleOnMenu'] as bool? ?? false,
+        hasPhoto = j['hasPhoto'] as bool? ?? false,
         recipe = _list(j['recipe']);
 
   final int id;
@@ -164,6 +165,7 @@ class Article {
   final int salePrice;
   final int vatRate;
   final bool visibleOnMenu;
+  final bool hasPhoto;
   final List<Json> recipe;
 }
 
