@@ -66,33 +66,55 @@ final class SeedDemoCommand extends Command
 
     private string $password = self::PASSWORD;
 
+    /** Adresses des trois comptes : propriétaire, gérant, employé. */
+    private string $ownerEmail = self::EMAIL;
+    private string $managerEmail = self::MANAGER_EMAIL;
+    private string $employeeEmail = self::EMPLOYEE_EMAIL;
+
     protected function configure(): void
     {
         $this
             ->addOption('password', null, InputOption::VALUE_REQUIRED, 'Mot de passe des trois comptes (serveur en ligne : ne pas garder celui du dépôt)')
-            ->addOption('if-missing', null, InputOption::VALUE_NONE, 'Ne rien faire si le café de démonstration existe déjà');
+            ->addOption('if-missing', null, InputOption::VALUE_NONE, 'Ne rien faire si le café de démonstration existe déjà')
+            // Copie de test pour une personne : « --for=salah » crée salah@, salah.gerant@ et salah.salarie@mhasbi.test
+            ->addOption('for', null, InputOption::VALUE_REQUIRED, 'Identifiant d\'un testeur (lettres minuscules) : son propre café de démonstration')
+            ->addOption('name', null, InputOption::VALUE_REQUIRED, 'Prénom du testeur (avec --for)')
+            ->addOption('cafe', null, InputOption::VALUE_REQUIRED, 'Nom du café (avec --for)');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
         $this->password = (string) ($input->getOption('password') ?? self::PASSWORD);
-        if ($input->getOption('if-missing') && null !== $this->users->findOneBy(['email' => self::EMAIL])) {
-            $io->note('Café de démonstration déjà présent.');
+        $cafeName = 'Café Démo';
+        $names = ['Fares', 'Nadia', 'Amira'];
+        if (null !== $for = $input->getOption('for')) {
+            if (!preg_match('/^[a-z][a-z0-9-]{1,30}$/', (string) $for) || null === $input->getOption('password')) {
+                $io->error('--for attend un identifiant en minuscules (ex. salah), avec --password.');
+
+                return Command::INVALID;
+            }
+            $name = (string) ($input->getOption('name') ?? ucfirst((string) $for));
+            [$this->ownerEmail, $this->managerEmail, $this->employeeEmail] = ["$for@mhasbi.test", "$for.gerant@mhasbi.test", "$for.salarie@mhasbi.test"];
+            $cafeName = (string) ($input->getOption('cafe') ?? "Café de $name");
+            $names = [$name, "$name (gérant)", "$name (salarié)"];
+        }
+        if ($input->getOption('if-missing') && null !== $this->users->findOneBy(['email' => $this->ownerEmail])) {
+            $io->note(sprintf('Café de démonstration déjà présent (%s).', $this->ownerEmail));
 
             return Command::SUCCESS;
         }
-        if (null !== $existing = $this->users->findOneBy(['email' => self::EMAIL])) {
+        if (null !== $existing = $this->users->findOneBy(['email' => $this->ownerEmail])) {
             $this->em->remove($existing->getCafe());
             $this->em->flush();
         }
 
-        $owner = $this->onboarding->create('Café Démo', self::EMAIL, $this->password);
-        $owner->setName('Fares');
+        $owner = $this->onboarding->create($cafeName, $this->ownerEmail, $this->password);
+        $owner->setName($names[0]);
         $cafe = $owner->getCafe();
-        // Une gérante et une employée (caissière), même mot de passe que le propriétaire
-        $manager = $this->account($cafe, self::MANAGER_EMAIL, 'Nadia', AccountRole::Manager);
-        $cashier = $this->account($cafe, self::EMPLOYEE_EMAIL, 'Amira', AccountRole::Employee);
+        // Un gérant et un employé (caisse), même mot de passe que le propriétaire
+        $manager = $this->account($cafe, $this->managerEmail, $names[1], AccountRole::Manager);
+        $cashier = $this->account($cafe, $this->employeeEmail, $names[2], AccountRole::Employee);
         $products = [];
         foreach ($this->em->getRepository(Product::class)->findBy(['cafe' => $cafe]) as $p) {
             $products[$p->getName()] = $p->setMinThreshold(self::THRESHOLDS[$p->getName()] ?? 0);
@@ -173,8 +195,8 @@ final class SeedDemoCommand extends Command
         $this->em->persist($pending);
         $this->em->flush();
 
-        $io->success(sprintf("Café de démonstration prêt.\nPropriétaire : %s / %s\nGérante : %s · Employée : %s (même mot de passe)\nMenu public : /menu/%s",
-            self::EMAIL, self::PASSWORD === $this->password ? $this->password : '(mot de passe choisi)', self::MANAGER_EMAIL, self::EMPLOYEE_EMAIL, $cafe->getMenuToken()));
+        $io->success(sprintf("Café de démonstration prêt : %s.\nPropriétaire : %s / %s\nGérant : %s · Employé : %s (même mot de passe)\nMenu public : /menu/%s",
+            $cafeName, $this->ownerEmail, self::PASSWORD === $this->password ? $this->password : '(mot de passe choisi)', $this->managerEmail, $this->employeeEmail, $cafe->getMenuToken()));
 
         return Command::SUCCESS;
     }

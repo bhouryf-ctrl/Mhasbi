@@ -16,6 +16,12 @@ if [ -n "$DEMO_PASSWORD" ]; then
   php bin/console app:demo:seed --if-missing --password="$DEMO_PASSWORD" --no-interaction || true
 fi
 
+# Comptes de test, chacun avec son propre café de démonstration (une seule fois) :
+# TEST_ACCOUNTS="salah:motdepasse autre:motdepasse" → salah@, salah.gerant@, salah.salarie@mhasbi.test
+for entry in $TEST_ACCOUNTS; do
+  php bin/console app:demo:seed --if-missing --for="${entry%%:*}" --password="${entry#*:}" --no-interaction || true
+done
+
 # Lecture des factures et tickets (redémarre toutes les heures pour libérer la mémoire)
 (
   while true; do
