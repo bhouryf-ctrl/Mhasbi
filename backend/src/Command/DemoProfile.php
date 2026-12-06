@@ -23,6 +23,8 @@ final class DemoProfile
         return [
             // Volume des ventes et des achats (un café de quartier avec une équipe de quatre)
             'volume' => 1.6,
+            // Pas de couverts au café : le ticket moyen n'y a pas de sens
+            'ticket' => null,
             'prices' => ['Expresso' => 1_500, 'Noisette' => 1_800, 'Cappuccino' => 3_500, 'Café latte' => 4_000, 'Chocolat chaud' => 4_000, 'Thé' => 1_200, 'Sirop' => 1_000, 'Canette de soda' => 2_500],
             'thresholds' => ['Café en grain' => 1_500, 'Lait' => 6_000, 'Chocolat en poudre' => 500, 'Sachet de thé' => 30, 'Sirop' => 700, 'Canette de soda' => 24],
             'descriptions' => ['Expresso' => 'Pur arabica, torréfié à Tunis'],
@@ -87,6 +89,8 @@ final class DemoProfile
     {
         return [
             'volume' => 1.0,
+            // Ticket moyen visé, pour en déduire le nombre de couverts
+            'ticket' => 26_000,
             'prices' => ['Spaghetti bolognaise' => 14_000, 'Escalope de poulet' => 18_000, 'Salade tunisienne' => 6_000, 'Sandwich poulet' => 7_500, 'Eau minérale' => 1_500, 'Canette de soda' => 2_500],
             'thresholds' => ['Pâtes' => 3_000, 'Riz' => 3_000, 'Blanc de poulet' => 5_000, 'Viande hachée' => 2_000, 'Tomates' => 4_000, 'Huile d\'olive' => 1_000, 'Pain' => 20, 'Eau minérale 0,5 L' => 24, 'Canette de soda' => 24],
             'descriptions' => [

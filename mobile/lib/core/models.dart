@@ -270,6 +270,8 @@ class Closure {
         cashAmount = _int(j['cashAmount']),
         cardAmount = _int(j['cardAmount']),
         countedCash = _int(j['countedCash']),
+        covers = _int(j['covers']),
+        averageTicket = _int(j['averageTicket']),
         expectedCash = _int(j['expectedCash']),
         cashGap = _int(j['cashGap']),
         pageCount = j['pageCount'] as int? ?? 0,
@@ -284,6 +286,8 @@ class Closure {
   final int? cashAmount;
   final int? cardAmount;
   final int? countedCash;
+  final int? covers;
+  final int? averageTicket;
   final int? expectedCash;
   final int? cashGap;
   final int pageCount;

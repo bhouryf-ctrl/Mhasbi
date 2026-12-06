@@ -272,6 +272,20 @@ final class StockLoopTest extends ApiTestCase
         self::assertResponseStatusCodeSame(422);
     }
 
+    public function testCoversGiveTheAverageTicket(): void
+    {
+        $this->validateClosure('1', '2026-12-02', 60_000, [['label' => 'EXPRESSO', 'quantity' => 40, 'amount' => 60_000]]);
+        $closure = $this->upload('/api/closures', 1, ['register' => '2', 'businessDate' => '2026-12-02']);
+        $closure = $this->api('PUT', '/api/closures/'.$closure['id'], ['totalCollected' => 90_000, 'covers' => 12, 'lines' => [['label' => 'EXPRESSO', 'quantity' => 60, 'amount' => 90_000]]]);
+        self::assertSame(12, $closure['covers']);
+        self::assertSame(7_500, $closure['averageTicket']);
+
+        // Ticket moyen du jour : seulement sur la caisse où les couverts sont indiqués
+        $day = $this->api('GET', '/api/day?date=2026-12-02');
+        self::assertSame(12, $day['covers']);
+        self::assertSame(7_500, $day['averageTicket']);
+    }
+
     public function testUploadRejectsNonImageFiles(): void
     {
         $response = $this->upload('/api/invoices', 1, [], base64_encode('ceci n\'est pas une image'));

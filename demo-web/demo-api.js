@@ -151,7 +151,8 @@
     return d;
   }
   function updateClosure(d, b) {
-    for (const k of ['register', 'businessDate', 'totalCollected', 'cashAmount', 'cardAmount']) if (k in b) d[k] = b[k];
+    for (const k of ['register', 'businessDate', 'totalCollected', 'cashAmount', 'cardAmount', 'covers']) if (k in b) d[k] = b[k];
+    d.averageTicket = d.covers > 0 && d.totalCollected != null ? Math.floor(d.totalCollected / d.covers) : null;
     if (Array.isArray(b.lines)) d.lines = b.lines.map((l) => ({ ...l }));
     d.expectedCash = d.cashAmount;
     d.cashGap = d.countedCash == null || d.expectedCash == null ? null : d.countedCash - d.expectedCash;

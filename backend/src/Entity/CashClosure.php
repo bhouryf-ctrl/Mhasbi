@@ -44,6 +44,10 @@ class CashClosure
     #[ORM\Column(nullable: true)]
     private ?int $cardAmount = null;
 
+    /** Nombre de couverts (clients servis) indiqué par le gérant : base du ticket moyen. */
+    #[ORM\Column(nullable: true)]
+    private ?int $covers = null;
+
     /** Espèces comptées dans le tiroir par le gérant à la clôture (contrôle de caisse). */
     #[ORM\Column(nullable: true)]
     private ?int $countedCash = null;
@@ -152,6 +156,24 @@ class CashClosure
         $this->cardAmount = $cardAmount;
 
         return $this;
+    }
+
+    public function getCovers(): ?int
+    {
+        return $this->covers;
+    }
+
+    public function setCovers(?int $covers): static
+    {
+        $this->covers = null !== $covers && $covers > 0 ? $covers : null;
+
+        return $this;
+    }
+
+    /** Ticket moyen en millimes, si les couverts sont connus. */
+    public function getAverageTicket(): ?int
+    {
+        return null === $this->covers || null === $this->totalCollected ? null : intdiv($this->totalCollected, $this->covers);
     }
 
     public function getCountedCash(): ?int

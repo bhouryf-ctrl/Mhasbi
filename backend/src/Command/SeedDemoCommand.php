@@ -172,6 +172,9 @@ final class SeedDemoCommand extends Command
                 $closure->addLine((new SaleLine($label, $quantity, $amount))->setArticle($articles[$article]));
             }
             $closure->setAmounts($total, (int) round($total * 0.8), $total - (int) round($total * 0.8));
+            if (null !== $profile['ticket']) {
+                $closure->setCovers(max(1, (int) round($total / $profile['ticket'])));
+            }
             if ($day >= $days - 4) {
                 // Les derniers jours, le gérant a compté la caisse ; un écart de 1,5 DT l'avant-veille
                 $closure->setCountedCash($closure->getExpectedCash() - ($days - 2 === $day ? 1_500 : 0), $days - 3 === $day ? $manager : $cashier);

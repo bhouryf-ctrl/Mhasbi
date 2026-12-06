@@ -143,6 +143,8 @@ final class Presenter
             'totalCollected' => $c->getTotalCollected(),
             'cashAmount' => $c->getCashAmount(),
             'cardAmount' => $c->getCardAmount(),
+            'covers' => $c->getCovers(),
+            'averageTicket' => $c->getAverageTicket(),
             'countedCash' => $c->getCountedCash(),
             'countedBy' => $c->getCountedBy()?->getDisplayName(),
             'expectedCash' => $c->getExpectedCash(),

@@ -34,6 +34,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
   final _total = TextEditingController();
   final _cash = TextEditingController();
   final _card = TextEditingController();
+  final _covers = TextEditingController();
   final _counted = TextEditingController();
   String? _businessDate;
   List<SaleLine> _lines = [];
@@ -50,7 +51,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
   @override
   void dispose() {
     _poll?.cancel();
-    for (final c in [_register, _total, _cash, _card, _counted]) {
+    for (final c in [_register, _total, _cash, _card, _counted, _covers]) {
       c.dispose();
     }
     super.dispose();
@@ -75,6 +76,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
       _total.text = dtInput(closure.totalCollected);
       _cash.text = dtInput(closure.cashAmount);
       _card.text = dtInput(closure.cardAmount);
+      _covers.text = closure.covers?.toString() ?? '';
       _counted.text = dtInput(closure.countedCash);
       _lines = closure.lines;
     });
@@ -94,6 +96,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
         'totalCollected': parseDt(_total.text),
         'cashAmount': parseDt(_cash.text),
         'cardAmount': parseDt(_card.text),
+        'covers': int.tryParse(_covers.text.trim()),
         'countedCash': parseDt(_counted.text),
         'lines': _lines.map((l) => l.toJson()).toList(),
       };
@@ -237,7 +240,12 @@ class _ClosureScreenState extends State<ClosureScreen> {
     };
     String share(int? part) => (c.totalCollected ?? 0) > 0 && part != null ? percent(part / c.totalCollected! * 100) : '—';
     final kpis = [
-      StatCard(compact: true, label: tr('Total encaissé'), value: dt(c.totalCollected), note: tr('{0} articles vendus', [items])),
+      StatCard(
+        compact: true,
+        label: tr('Total encaissé'),
+        value: dt(c.totalCollected),
+        note: c.covers == null ? tr('{0} articles vendus', [items]) : tr('{0} couverts · ticket moyen {1}', [c.covers, dt(c.averageTicket)]),
+      ),
       StatCard(compact: true, label: tr('Espèces'), value: dt(c.cashAmount), note: share(c.cashAmount)),
       StatCard(compact: true, label: tr('Carte'), value: dt(c.cardAmount), note: share(c.cardAmount)),
       StatCard(compact: true, label: tr('Caisse'), value: cashState.$1, note: cashState.$2, noteColor: cashState.$3),
@@ -321,6 +329,13 @@ class _ClosureScreenState extends State<ClosureScreen> {
                   const SizedBox(width: 10),
                   Expanded(child: MoneyField(controller: _card, label: tr('Carte'), required: false)),
                 ]),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _covers,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: InputDecoration(labelText: tr('Couverts (facultatif)'), helperText: tr('Nombre de clients servis : donne le ticket moyen.')),
+                ),
               ]),
             ),
           ),

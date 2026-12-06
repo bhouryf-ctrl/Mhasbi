@@ -147,7 +147,16 @@ class _DayBody extends StatelessWidget {
       _WeekStrip(days: (data['week'] as List).cast<Json>(), selected: day, today: today, onDay: onDay),
       const SizedBox(height: 8),
       Row(children: [
-        Expanded(child: StatCard(compact: true, label: tr('Ventes'), value: dt(data['revenue'] as int), note: tr('{0} articles vendus', [data['itemsSold']]))),
+        Expanded(
+          child: StatCard(
+            compact: true,
+            label: tr('Ventes'),
+            value: dt(data['revenue'] as int),
+            note: data['covers'] == null
+                ? tr('{0} articles vendus', [data['itemsSold']])
+                : tr('{0} couverts · ticket moyen {1}', [data['covers'], dt(data['averageTicket'] as int?)]),
+          ),
+        ),
         const SizedBox(width: 8),
         Expanded(child: StatCard(compact: true, label: tr('Dépenses'), value: dt(data['spent'] as int), note: tr('{0} opération(s)', [expenses.length]))),
       ]),
@@ -532,6 +541,11 @@ Uint8List dayWorkbook(Json data, String cafe) {
     ..add([XCell.text(tr('Encaissé (clôtures de caisse)')), null, null, null, XCell.money(data['revenue'] as int, bold: true)])
     ..add([XCell.text(tr('Dépenses')), null, null, null, XCell.money(data['spent'] as int, bold: true)])
     ..add([XCell.text(tr('Solde de la journée')), null, null, null, XCell.money(data['balance'] as int, bold: true)]);
+  if (data['covers'] != null) {
+    sales
+      ..add([XCell.text(tr('Couverts')), null, null, XCell.number(data['covers'] as num)])
+      ..add([XCell.text(tr('Ticket moyen')), null, null, null, XCell.money(data['averageTicket'] as int)]);
+  }
   if ((data['closuresToVerify'] as int) > 0) sales.add([XCell.text(tr('Clôture à vérifier : les chiffres peuvent encore changer.'))]);
 
   final spending = XSheet(tr('Dépenses'), widths: [32, 24, 10, 12, 14])

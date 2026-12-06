@@ -49,6 +49,10 @@ final class DayReport
         $articles = array_values($articles);
         usort($articles, static fn ($a, $b) => [$b['amount'], $b['quantity']] <=> [$a['amount'], $a['quantity']]);
         $revenue = array_sum(array_map(static fn (CashClosure $c) => $c->getTotalCollected() ?? 0, $closures));
+        // Couverts : seulement les caisses où ils sont indiqués, et le ticket moyen sur ces caisses-là
+        $covered = array_filter($closures, static fn (CashClosure $c) => null !== $c->getCovers());
+        $covers = [] === $covered ? null : array_sum(array_map(static fn (CashClosure $c) => $c->getCovers(), $covered));
+        $coveredRevenue = array_sum(array_map(static fn (CashClosure $c) => $c->getTotalCollected() ?? 0, $covered));
         $soldTotal = array_sum(array_column($articles, 'amount')) + array_sum(array_column($unmatched, 'amount'));
         foreach ($articles as &$a) {
             $a['share'] = $soldTotal > 0 ? round($a['amount'] / $soldTotal, 3) : 0;
@@ -95,6 +99,8 @@ final class DayReport
             'spent' => $spent,
             'pendingSpent' => $pending,
             'balance' => $revenue - $spent,
+            'covers' => $covers,
+            'averageTicket' => null === $covers ? null : intdiv($coveredRevenue, $covers),
             'itemsSold' => array_sum(array_column($articles, 'quantity')) + array_sum(array_column($unmatched, 'quantity')),
             'closures' => \count($closures),
             'closuresToVerify' => \count(array_filter($closures, static fn (CashClosure $c) => DocumentStatus::Validated !== $c->getStatus())),

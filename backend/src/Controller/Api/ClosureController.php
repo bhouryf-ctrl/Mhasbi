@@ -86,6 +86,9 @@ final class ClosureController extends ApiController
         if ($in->has('countedCash')) {
             $closure->setCountedCash($in->int('countedCash'));
         }
+        if ($in->has('covers')) {
+            $closure->setCovers($in->int('covers'));
+        }
         if ($in->has('lines')) {
             $closure->clearLines();
             $this->em->flush();
