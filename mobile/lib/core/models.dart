@@ -157,6 +157,7 @@ class Article {
       : id = j['id'] as int,
         name = j['name'] as String,
         category = j['category'] as String?,
+        description = j['description'] as String?,
         salePrice = _int(j['salePrice']) ?? 0,
         vatRate = _int(j['vatRate']) ?? 0,
         visibleOnMenu = j['visibleOnMenu'] as bool? ?? false,
@@ -166,6 +167,7 @@ class Article {
   final int id;
   final String name;
   final String? category;
+  final String? description;
   final int salePrice;
   final int vatRate;
   final bool visibleOnMenu;

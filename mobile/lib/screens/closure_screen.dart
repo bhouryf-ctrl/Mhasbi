@@ -9,6 +9,7 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/document_widgets.dart';
+import 'catalog_screen.dart';
 import '../ui/widgets.dart';
 import 'day_screen.dart';
 
@@ -109,6 +110,32 @@ class _ClosureScreenState extends State<ClosureScreen> {
   }
 
   bool _flag(String field) => _closure?.issues.any((i) => i.field == field) ?? false;
+
+  /// « + Nouvel article… » sur une ligne du ticket : crée l'article (nom lu, prix déduit de la ligne).
+  Future<Article?> _createArticle(SaleLine line) async {
+    final products = (await _api.get('/api/products') as List).cast<Json>().map(Product.fromJson).toList();
+    if (!mounted) return null;
+    final unitPrice = line.amount != null && line.quantity > 0 ? line.amount! ~/ line.quantity : null;
+    final created = await Navigator.push<Article>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ArticleEditor(
+          products: products,
+          categories: {for (final a in _articles) if (a.category != null) a.category!}.toList()..sort(),
+          initialName: _readable(line.label),
+          initialPrice: unitPrice,
+        ),
+      ),
+    );
+    if (created != null) setState(() => _articles = [..._articles, created]);
+    return created;
+  }
+
+  /// « SPAGH BOLO » → « Spagh bolo » : point de départ du nom, à corriger.
+  static String _readable(String label) {
+    final t = label.trim().toLowerCase();
+    return t.isEmpty ? t : t[0].toUpperCase() + t.substring(1);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -308,6 +335,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
               articles: _articles,
               issues: c.issues.where((issue) => issue.line == i).toList(),
               onRemove: () => setState(() => _lines = [..._lines]..removeAt(i)),
+              onCreateArticle: _createArticle,
             ),
           _cashControl(c),
           const SizedBox(height: 12),
@@ -322,12 +350,16 @@ class _ClosureScreenState extends State<ClosureScreen> {
 }
 
 class _SaleLineEditor extends StatefulWidget {
-  const _SaleLineEditor({super.key, required this.line, required this.articles, required this.issues, required this.onRemove});
+  const _SaleLineEditor({super.key, required this.line, required this.articles, required this.issues, required this.onRemove, required this.onCreateArticle});
 
   final SaleLine line;
   final List<Article> articles;
   final List<Issue> issues;
   final VoidCallback onRemove;
+  final Future<Article?> Function(SaleLine line) onCreateArticle;
+
+  /// Valeur de la liste qui ouvre la création d'un article.
+  static const newArticle = -1;
 
   @override
   State<_SaleLineEditor> createState() => _SaleLineEditorState();
@@ -337,6 +369,7 @@ class _SaleLineEditorState extends State<_SaleLineEditor> {
   late final _label = TextEditingController(text: widget.line.label);
   late final _quantity = TextEditingController(text: '${widget.line.quantity}');
   late final _amount = TextEditingController(text: dtInput(widget.line.amount));
+  int _resets = 0;
 
   @override
   void dispose() {
@@ -386,14 +419,24 @@ class _SaleLineEditorState extends State<_SaleLineEditor> {
               const SizedBox(width: 8),
               Expanded(
                 child: DropdownButtonFormField<int?>(
+                  key: ValueKey(_resets),
                   initialValue: line.articleId,
                   isExpanded: true,
                   decoration: InputDecoration(labelText: tr('Article')),
                   items: [
                     DropdownMenuItem(value: null, child: Text(tr('Choisir…'))),
                     for (final a in widget.articles) DropdownMenuItem(value: a.id, child: Text(a.name, overflow: TextOverflow.ellipsis)),
+                    DropdownMenuItem(value: _SaleLineEditor.newArticle, child: Text(tr('+ Nouvel article…'), style: const TextStyle(color: AppColors.accent))),
                   ],
-                  onChanged: (v) => setState(() => line.articleId = v),
+                  onChanged: (v) async {
+                    if (v == _SaleLineEditor.newArticle) {
+                      final created = await widget.onCreateArticle(line);
+                      // Création annulée : la liste revient sur le choix précédent
+                      if (mounted) setState(() => (line.articleId = created?.id ?? line.articleId, _resets++));
+                    } else {
+                      setState(() => line.articleId = v);
+                    }
+                  },
                 ),
               ),
             ]),

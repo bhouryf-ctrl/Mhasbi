@@ -7,9 +7,11 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
+import 'catalog_screen.dart';
 import 'expenses_screen.dart';
 import 'payroll_screen.dart';
 import 'planning_screen.dart';
+import 'suppliers_screen.dart';
 import 'treasury_screen.dart';
 
 /// Gestion du mois : compte de résultat, TVA, coût matière, accès aux charges et à la trésorerie.
@@ -103,6 +105,12 @@ class _Report extends StatelessWidget {
         Expanded(child: _Shortcut(icon: Icons.calendar_month_outlined, label: tr('Planning'), screen: const PlanningScreen())),
         const SizedBox(width: 10),
         Expanded(child: _Shortcut(icon: Icons.badge_outlined, label: tr('Paie'), screen: const PayrollScreen())),
+      ]),
+      const SizedBox(height: 6),
+      Row(children: [
+        Expanded(child: _Shortcut(icon: Icons.restaurant_menu, label: tr('Carte et prix'), screen: const CatalogScreen())),
+        const SizedBox(width: 10),
+        Expanded(child: _Shortcut(icon: Icons.local_shipping_outlined, label: tr('Fournisseurs'), screen: const SuppliersScreen())),
       ]),
       const SizedBox(height: 4),
       StatCard(

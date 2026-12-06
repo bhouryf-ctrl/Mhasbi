@@ -7,6 +7,7 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
+import 'catalog_screen.dart';
 import 'voice_screen.dart';
 
 class StockScreen extends StatelessWidget {
@@ -16,7 +17,13 @@ class StockScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Stock'))),
+      appBar: AppBar(title: Text(tr('Stock')), actions: [
+        IconButton(
+          tooltip: tr('Carte, prix et seuils'),
+          icon: const Icon(Icons.restaurant_menu),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CatalogScreen())),
+        ),
+      ]),
       body: Loader<Json>(
         load: () async => await api.get('/api/stock') as Json,
         builder: (context, data, reload) {

@@ -6,6 +6,7 @@ import '../core/session.dart';
 import '../ui/document_widgets.dart';
 import '../ui/widgets.dart';
 import 'accounts_screen.dart';
+import 'catalog_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -45,6 +46,12 @@ class SettingsScreen extends StatelessWidget {
             child: Column(children: [
               Text(tr('À afficher en salle, en vitrine ou au comptoir : vos clients voient vos articles et vos prix à jour.'),
                   style: TextStyle(color: AppColors.muted)),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.edit_outlined),
+                label: Text(tr('Modifier les articles et les prix')),
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CatalogScreen())),
+              ),
               const SizedBox(height: 12),
               SizedBox(width: 200, height: 200, child: PageImage(path: '/api/menu/qr', fit: BoxFit.contain, label: tr('QR code du menu'))),
               if (me.menuUrl != null) ...[
