@@ -15,7 +15,7 @@ class Lang extends ChangeNotifier {
   Lang._();
 
   static const _key = 'mhasbi_lang';
-  static const supported = {'fr': 'Français', 'ar': 'العربية'};
+  static const supported = {'fr': 'Français', 'ar': 'تونسي'};
 
   String code = 'fr';
 

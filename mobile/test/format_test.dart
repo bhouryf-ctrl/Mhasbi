@@ -44,13 +44,13 @@ void main() {
   test('arabe : interface, montants et messages du serveur', () {
     lang.code = 'ar';
     addTearDown(() => lang.code = 'fr');
-    expect(tr('Accès refusé.'), 'الدخول مرفوض.');
+    expect(tr('Accès refusé.'), 'الدخول ممنوع.');
     expect(dt(1500), '\u200E1,500\u200E د.ت');
     expect(parseDt('3,25 د.ت'), 3250);
     expect(dt(-1500), '\u200E−1,500\u200E د.ت');
     expect(monthLabel('2026-02'), 'فيفري 2026');
     expect(trServer('Loyer'), 'الكراء');
-    expect(trServer('Sami : travaille 2 fois un jour de repos souhaité.'), 'Sami: يعمل 2 مرات في يوم راحة مرغوب.');
+    expect(trServer('Sami : travaille 2 fois un jour de repos souhaité.'), 'Sami: يخدم 2 مرّات في نهار راحة يحبّو.');
     expect(trServer('Texte inconnu'), 'Texte inconnu');
   });
 }
