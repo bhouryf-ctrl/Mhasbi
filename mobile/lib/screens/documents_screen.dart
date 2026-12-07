@@ -123,7 +123,7 @@ class _ClosureList extends StatelessWidget {
           return ScreenList(children: [
             SortableTable<Closure>(
               rows: closures,
-              empty: onlyToVerify ? tr('Aucune clôture à vérifier.') : tr('Aucune clôture. Ajoutez le ticket Z de ce soir.'),
+              empty: onlyToVerify ? tr('Aucune clôture à vérifier.') : tr('Aucune clôture. Ajoutez le bordereau de clôture de ce soir.'),
               onTap: open,
               columns: [
                 TableCol(tr('État'), cell: (c) => statusBadge(c.status), sortKey: (c) => _rank(c.status)),
@@ -138,7 +138,7 @@ class _ClosureList extends StatelessWidget {
           ]);
         }
         return ScreenList(children: [
-          RowsCard(empty: onlyToVerify ? tr('Aucune clôture à vérifier.') : tr('Aucune clôture. Scannez le ticket Z de ce soir.'), children: [
+          RowsCard(empty: onlyToVerify ? tr('Aucune clôture à vérifier.') : tr('Aucune clôture. Scannez le bordereau de clôture de ce soir.'), children: [
             for (final c in closures)
               InfoRow(
                 label: date(c.businessDate, weekday: true),

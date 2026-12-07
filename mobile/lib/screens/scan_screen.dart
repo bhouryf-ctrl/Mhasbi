@@ -98,7 +98,7 @@ class _ScanScreenState extends State<ScanScreen> {
       final result = await api.uploadOrQueue('/api/closures', _pages, fields: {
         'register': _register.text.trim().isEmpty ? '1' : _register.text.trim(),
         'businessDate': _businessDate,
-      }, label: tr('Ticket Z ({0} page(s))', [pages])) as Map<String, dynamic>?;
+      }, label: tr('Bordereau de clôture ({0} page(s))', [pages])) as Map<String, dynamic>?;
       if (result == null) return _savedOffline();
       next = ClosureScreen(closureId: result['id'] as int);
       if (employee && mounted) {
@@ -123,7 +123,7 @@ class _ScanScreenState extends State<ScanScreen> {
     showSavedOffline(context);
   }
 
-  /// Employé : après le ticket Z, compter les espèces du tiroir (le gérant voit l'écart).
+  /// Employé : après le bordereau de clôture, compter les espèces du tiroir (le gérant voit l'écart).
   Future<void> _countCash(int closureId) async {
     final amount = TextEditingController();
     final counted = await showDialog<int>(
@@ -209,9 +209,9 @@ class _ScanScreenState extends State<ScanScreen> {
           Text(
             switch ((_kind, SessionScope.of(context).me?.canManage ?? true)) {
               (DocKind.invoice, true) => tr('Photographiez chaque page de la facture à plat et bien éclairée, ou ajoutez le PDF reçu par e-mail. Les achats entreront en stock après votre vérification.'),
-              (DocKind.closure, true) => tr('Photographiez le ticket Z de la caisse. Les ventes sortiront du stock selon vos recettes, après votre vérification.'),
+              (DocKind.closure, true) => tr('Scannez le bordereau imprimé par la caisse à la clôture. Il est lu automatiquement : les produits vendus sont reconnus et sortent du stock après votre vérification.'),
               (DocKind.invoice, false) => tr('Photographiez chaque page de la facture à plat et bien éclairée. Le gérant la vérifiera avant qu\'elle soit prise en compte.'),
-              (DocKind.closure, false) => tr('Photographiez le ticket Z de la caisse. Le gérant le vérifiera avant qu\'il soit pris en compte.'),
+              (DocKind.closure, false) => tr('Scannez le bordereau imprimé par la caisse à la clôture. Le gérant le vérifiera avant qu\'il soit pris en compte.'),
             },
             style: const TextStyle(color: AppColors.muted),
           ),
