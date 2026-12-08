@@ -172,93 +172,114 @@ class _CounterState extends State<_Counter> {
     setState(_counts.clear);
   }
 
-  /// Tout sur un seul écran, comme la feuille papier : les catégories coulent en colonnes,
-  /// la hauteur des lignes s'adapte à la place disponible.
+  /// Catégorie affichée quand toute la carte ne tient pas (téléphone) : une à la fois, par onglets.
+  String? _category;
+
+  /// Tout sur un seul écran, sans défilement, comme la feuille papier : les catégories coulent
+  /// en colonnes et la hauteur des lignes s'adapte. Si la carte entière ne tient pas (téléphone),
+  /// une barre d'onglets montre une catégorie à la fois.
   Widget _sheet(BoxConstraints box, Map<String, List<Json>> categories) {
-    const pad = 10.0, gap = 8.0, minColumn = 240.0, minRow = 30.0, maxRow = 46.0;
-    final blocks = [for (final e in categories.entries) (e.key, e.value)];
-    final rows = blocks.fold(0, (t, b) => t + 1 + b.$2.length);
-    final maxColumns = ((box.maxWidth - 2 * pad + gap) / (minColumn + gap)).floor().clamp(1, 8);
+    final all = _fit(box.maxWidth, box.maxHeight, categories);
+    if (all != null) return _grid(all.$1, all.$2);
 
-    // Répartition en colonnes : une catégorie n'est coupée que si elle dépasse une colonne
-    List<List<(String, Json?)>> columns(int capacity) {
-      final out = <List<(String, Json?)>>[[]];
-      for (final (name, items) in blocks) {
-        if (out.last.isNotEmpty && out.last.length + 1 + items.length > capacity && 1 + items.length <= capacity) out.add([]);
-        var first = true;
-        for (final a in [null, ...items]) {
-          if (out.last.length >= capacity) {
-            out.add([]);
-            if (a != null) out.last.add((name, null)); // titre répété en haut de la colonne suivante
-          }
-          if (a == null && !first) continue;
-          out.last.add((name, a));
-          first = false;
+    const tabs = 50.0;
+    final names = categories.keys.toList();
+    final current = names.contains(_category) ? _category! : names.first;
+    final one = {current: categories[current]!};
+    final fit = _fit(box.maxWidth, box.maxHeight - tabs, one);
+    return Column(
+      children: [
+        SizedBox(
+          height: tabs,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
+            children: [
+              for (final n in names)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 6),
+                  child: ChoiceChip(label: Text(_byCategory[n] == null ? n : '$n · ${_byCategory[n]!.items}'), selected: n == current, onSelected: (_) => setState(() => _category = n)),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          // Une catégorie très longue sur un très petit écran : dernier recours, elle défile
+          child: fit != null ? _grid(fit.$1, fit.$2) : SingleChildScrollView(child: _grid(_columns(one, 1000), 40)),
+        ),
+      ],
+    );
+  }
+
+  static const _pad = 10.0, _gap = 8.0;
+
+  /// Répartition en colonnes : une catégorie n'est coupée que si elle dépasse une colonne.
+  List<List<(String, Json?)>> _columns(Map<String, List<Json>> categories, int capacity) {
+    final out = <List<(String, Json?)>>[[]];
+    for (final MapEntry(key: name, value: items) in categories.entries) {
+      if (out.last.isNotEmpty && out.last.length + 1 + items.length > capacity && 1 + items.length <= capacity) out.add([]);
+      var first = true;
+      for (final a in [null, ...items]) {
+        if (out.last.length >= capacity) {
+          out.add([]);
+          if (a != null) out.last.add((name, null)); // titre répété en haut de la colonne suivante
         }
+        if (a == null && !first) continue;
+        out.last.add((name, a));
+        first = false;
       }
-      return out;
     }
+    return out;
+  }
 
-    var layout = columns(rows);
-    var rowHeight = maxRow;
-    var scroll = true;
+  /// Le moins de colonnes possible avec des lignes d'au moins 30 px ; null si rien ne tient.
+  (List<List<(String, Json?)>>, double)? _fit(double width, double height, Map<String, List<Json>> categories) {
+    const minColumn = 240.0, minRow = 30.0, maxRow = 46.0;
+    final rows = categories.values.fold(0, (t, items) => t + 1 + items.length);
+    final maxColumns = ((width - 2 * _pad + _gap) / (minColumn + _gap)).floor().clamp(1, 8);
     for (var n = 1; n <= maxColumns; n++) {
       var capacity = (rows / n).ceil();
-      while (columns(capacity).length > n) {
+      while (_columns(categories, capacity).length > n) {
         capacity++;
       }
-      final h = (box.maxHeight - 2 * pad) / capacity;
-      if (h >= minRow) {
-        layout = columns(capacity);
-        rowHeight = h.clamp(minRow, maxRow);
-        scroll = false;
-        break;
-      }
+      final h = (height - 2 * _pad) / capacity;
+      if (h >= minRow) return (_columns(categories, capacity), h.clamp(minRow, maxRow));
     }
-    if (scroll) {
-      // Écran trop petit (téléphone) : colonnes lisibles, on fait défiler
-      var capacity = (rows / maxColumns).ceil();
-      while (columns(capacity).length > maxColumns) {
-        capacity++;
-      }
-      layout = columns(capacity);
-      rowHeight = 40;
-    }
+    return null;
+  }
 
-    final grid = Padding(
-      padding: const EdgeInsets.all(pad),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var i = 0; i < layout.length; i++) ...[
-            if (i > 0) const SizedBox(width: gap),
-            Expanded(
-              child: Container(
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.line),
-                ),
-                child: Column(
-                  children: [
-                    for (final (name, a) in layout[i])
-                      SizedBox(
-                        height: rowHeight,
-                        child: a == null
-                            ? _CategoryHeader(name: name, sold: _byCategory[name])
-                            : _CountRow(article: a, count: _counts[a['id']] ?? 0, onAdd: (d) => _add(a, d), onType: () => _type(a), height: rowHeight),
-                      ),
-                  ],
-                ),
+  Widget _grid(List<List<(String, Json?)>> layout, double rowHeight) => Padding(
+    padding: const EdgeInsets.all(_pad),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < layout.length; i++) ...[
+          if (i > 0) const SizedBox(width: _gap),
+          Expanded(
+            child: Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppColors.line),
+              ),
+              child: Column(
+                children: [
+                  for (final (name, a) in layout[i])
+                    SizedBox(
+                      height: rowHeight,
+                      child: a == null
+                          ? _CategoryHeader(name: name, sold: _byCategory[name])
+                          : _CountRow(article: a, count: _counts[a['id']] ?? 0, onAdd: (d) => _add(a, d), onType: () => _type(a), height: rowHeight),
+                    ),
+                ],
               ),
             ),
-          ],
+          ),
         ],
-      ),
-    );
-    return scroll ? SingleChildScrollView(child: grid) : grid;
-  }
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
