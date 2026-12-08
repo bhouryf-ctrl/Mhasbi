@@ -52,9 +52,9 @@ class DashboardScreen extends StatelessWidget {
   }
 }
 
-const _navy = Color(0xFF0B1E48);
-const _gold = Color(0xFFFFC432);
+const _pieColors = [AppColors.gaugeBlue, AppColors.gaugeGreen, AppColors.gaugeOrange, Color(0xFF8E5BD9), Color(0xFFE84A6F), Color(0xFF9AA5B1)];
 
+/// Tableau de bord en tuiles : jauges, ventes de la semaine, répartition par article et listes de suivi.
 class _Body extends StatelessWidget {
   const _Body({required this.dashboard, required this.alerts});
 
@@ -73,431 +73,453 @@ class _Body extends StatelessWidget {
     final top = (dashboard['salesByArticle'] as List).cast<Json>();
     final today = isoDate(DateTime.now());
     final todayRevenue = byDay.where((d) => d['date'] == today).fold<int>(0, (s, d) => s + (d['revenue'] as int));
+    final pastDays = byDay.where((d) => d['date'] != today && (d['revenue'] as int) > 0).toList();
+    final average = pastDays.isEmpty ? 0 : pastDays.fold<int>(0, (s, d) => s + (d['revenue'] as int)) ~/ pastDays.length;
     final toVerify = invoicesToVerify + closuresToVerify;
     final overdue = dues.where((d) => d.overdue).toList();
     final soon = dues.where((d) => !d.overdue).toList();
+    final wide = isWide(context);
 
-    final hero = _Hero(
-      name: session.me?.displayName,
-      todayRevenue: todayRevenue,
-      stats: [
-        (tr("Aujourd'hui"), dt(todayRevenue), null),
-        (tr('À vérifier'), '$toVerify', toVerify > 0 ? _gold : null),
-        (tr('Stock bas'), '${lowStock.length}', lowStock.isNotEmpty ? _gold : null),
-      ],
-    );
+    void open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
 
-    final todo = <Widget>[
-      _BigTitle(tr('À faire'), tr('Ce qui demande votre attention aujourd\'hui.')),
-      Padding(padding: const EdgeInsets.only(bottom: 10), child: _MyDay(dashboard: dashboard)),
-      if (toVerify > 0)
-        _TodoCard(
-          icon: Icons.fact_check_outlined,
-          tone: Tone.info,
-          title: tr('{0} à vérifier', [[
-            if (invoicesToVerify > 0) tr('{0} facture{1}', [invoicesToVerify, invoicesToVerify > 1 ? 's' : '']),
-            if (closuresToVerify > 0) tr('{0} clôture{1}', [closuresToVerify, closuresToVerify > 1 ? 's' : '']),
-          ].join(' et ')]),
-          sub: tr('Relisez et validez en un geste.'),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DocumentsScreen(onlyToVerify: true))),
-        ),
-      if (overdue.isNotEmpty)
-        _TodoCard(
-          icon: Icons.schedule,
-          tone: Tone.danger,
-          title: tr('{0} paiement(s) en retard', [overdue.length]),
-          sub: overdue.map((d) => d.label).join(' · '),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TreasuryScreen())),
-        ),
-      if (lowStock.isNotEmpty)
-        _TodoCard(
-          icon: Icons.inventory_2_outlined,
-          tone: Tone.warn,
-          title: tr('Stock bas : préparer la commande'),
-          sub: lowStock.map((p) => p.name).join(', '),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PurchaseOrderScreen())),
-        ),
-      _TodoCard(
-        icon: Icons.summarize_outlined,
-        tone: Tone.info,
-        title: tr('Résumé de la journée, à partager'),
-        sub: tr('Ventes, dépenses et solde, prêts à envoyer.'),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SummaryScreen())),
+    final gauges = [
+      _Gauge(
+        title: tr('Ventes du jour'),
+        value: dt(todayRevenue),
+        ratio: average == 0 ? 0 : todayRevenue / average,
+        color: AppColors.gaugeGreen,
+        icon: Icons.trending_up,
+        caption: average == 0 ? tr('Pas encore de moyenne') : tr('{0} de la moyenne', [percent(100 * todayRevenue / average)]),
+        onTap: () => open(const DayScreen()),
+      ),
+      _Gauge(
+        title: tr('À vérifier'),
+        value: '$toVerify',
+        ratio: toVerify / 5,
+        color: AppColors.gaugeBlue,
+        icon: Icons.fact_check_outlined,
+        caption: toVerify == 0
+            ? tr('Tout est vérifié')
+            : [
+                if (invoicesToVerify > 0) tr('{0} facture{1}', [invoicesToVerify, invoicesToVerify > 1 ? 's' : '']),
+                if (closuresToVerify > 0) tr('{0} clôture{1}', [closuresToVerify, closuresToVerify > 1 ? 's' : '']),
+              ].join(' · '),
+        onTap: () => open(const DocumentsScreen(onlyToVerify: true)),
+      ),
+      _Gauge(
+        title: tr('Paiements en retard'),
+        value: '${overdue.length}',
+        ratio: overdue.length / 5,
+        color: AppColors.gaugeRed,
+        icon: Icons.timer_outlined,
+        caption: overdue.isEmpty ? tr('Aucun retard') : dt(overdue.fold<int>(0, (s, d) => s + d.amount)),
+        onTap: () => open(const TreasuryScreen()),
+      ),
+      _Gauge(
+        title: tr('Stock bas'),
+        value: '${lowStock.length}',
+        ratio: lowStock.length / 5,
+        color: AppColors.gaugeOrange,
+        icon: Icons.inventory_2_outlined,
+        caption: lowStock.isEmpty ? tr('Stock suffisant') : tr('Préparer la commande'),
+        onTap: () => open(lowStock.isEmpty ? const StockScreen() : const PurchaseOrderScreen()),
       ),
     ];
 
-    final sales = <Widget>[
-      _BigTitle(tr('Vos ventes'), tr('Les 7 derniers jours, jour par jour.')),
-      _RevenueBars(days: byDay, total: dashboard['revenue'] as int, change: change),
-    ];
-
-    final side = <Widget>[
-      _BigTitle(tr('Meilleures ventes'), tr('Ce que vos clients préfèrent cette semaine.')),
-      RowsCard(empty: tr('Aucune vente validée cette semaine.'), children: [
-        for (final (i, a) in top.take(5).indexed)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: _Rank(i + 1),
-            title: Text(a['article'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text(tr('{0} vendus', [a['quantity']])),
-            trailing: Text(dt(a['amount'] as int), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: _navy)),
-          ),
+    final actions = _Tile(
+      title: tr('Actions rapides'),
+      child: Column(children: [
+        _ActionRow(icon: Icons.receipt_long_outlined, label: tr('Scanner une facture'), onTap: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.invoice)),
+        _ActionRow(icon: Icons.point_of_sale_outlined, label: tr('Scanner le bordereau de clôture'), onTap: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure)),
+        _ActionRow(icon: Icons.today_outlined, label: tr('Ma journée'), onTap: () async {
+          final next = await Navigator.push<DocKind>(context, MaterialPageRoute(builder: (_) => const DayScreen()));
+          if (next != null && context.mounted) HomeShell.goTo(context, HomeShell.scan, argument: next);
+        }),
+        _ActionRow(icon: Icons.summarize_outlined, label: tr('Résumé de la journée, à partager'), onTap: () => open(const SummaryScreen()), last: true),
       ]),
-      if (soon.isNotEmpty) ...[
-        _BigTitle(tr('À payer sous 3 jours'), null),
-        RowsCard(children: [
-          for (final d in soon) InfoRow(label: d.label, sub: tr('Échéance {0}', [date(d.dueDate)]), value: dt(d.amount)),
-        ]),
-      ],
-      if (lowStock.isNotEmpty) ...[
-        _BigTitle(tr('Stock bas'), null),
-        RowsCard(children: [
-          for (final p in lowStock)
-            InfoRow(
-              label: p.name,
-              sub: tr('Seuil : {0}', [quantity(p.minThreshold, p.unit)]),
-              value: p.display,
-              valueColor: AppColors.warn,
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProductScreen(productId: p.id))),
-            ),
-        ]),
-      ],
-    ];
+    );
 
-    if (isWide(context)) {
-      // Ordinateur : le bandeau en haut, l'activité à gauche, le classement et le stock à droite
-      return ScreenList(children: [
-        hero,
+    final sales = _Tile(
+      title: tr('Ventes · 7 derniers jours'),
+      trailing: change == null
+          ? null
+          : Tooltip(
+              message: tr('{0}{1} vs semaine précédente', [change >= 0 ? '+' : '', percent(change)]),
+              child: Badge2('${change >= 0 ? '▲ +' : '▼ '}${percent(change)}', tone: change >= 0 ? Tone.ok : Tone.danger),
+            ),
+      child: _RevenueBars(days: byDay, total: dashboard['revenue'] as int),
+    );
+
+    final pie = _Tile(
+      title: tr('Ventes par article'),
+      child: top.isEmpty
+          ? Padding(padding: const EdgeInsets.all(16), child: Text(tr('Aucune vente validée cette semaine.'), style: const TextStyle(color: AppColors.muted)))
+          : _SalesPie(articles: top),
+    );
+
+    final duesTile = _Tile(
+      title: tr('À payer sous 3 jours'),
+      child: soon.isEmpty
+          ? Padding(padding: const EdgeInsets.all(14), child: Text(tr('Rien à payer dans les 3 jours.'), style: const TextStyle(color: AppColors.muted)))
+          : Column(children: [
+              for (final d in soon)
+                _ListLine(label: d.label, sub: tr('Échéance {0}', [date(d.dueDate)]), value: dt(d.amount), onTap: () => open(const TreasuryScreen())),
+            ]),
+    );
+
+    final stockTile = _Tile(
+      title: tr('Stock bas'),
+      child: lowStock.isEmpty
+          ? Padding(padding: const EdgeInsets.all(14), child: Text(tr('Stock suffisant'), style: const TextStyle(color: AppColors.muted)))
+          : Column(children: [
+              for (final p in lowStock)
+                _ListLine(
+                  label: p.name,
+                  sub: tr('Seuil : {0}', [quantity(p.minThreshold, p.unit)]),
+                  value: p.display,
+                  valueColor: AppColors.warn,
+                  onTap: () => open(ProductScreen(productId: p.id)),
+                ),
+            ]),
+    );
+
+    final heading = Padding(
+      padding: const EdgeInsets.fromLTRB(2, 0, 2, 12),
+      child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 2, children: [
+        Text(tr('Tableau de bord'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.navy)),
+        Text(
+          [if (session.me?.displayName != null) tr('Bonjour {0}', [session.me!.displayName]), date(today, long: true, weekday: true)].join(' · '),
+          style: const TextStyle(color: AppColors.muted, fontSize: 13),
+        ),
+      ]),
+    );
+
+    if (wide) {
+      const gap = SizedBox(width: 12, height: 12);
+      return ScreenList(maxWidth: 1280, children: [
+        heading,
+        IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final (i, g) in gauges.indexed) ...[if (i > 0) gap, Expanded(child: g)]])),
+        gap,
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(flex: 3, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [...todo, ...sales])),
-          const SizedBox(width: 24),
-          Expanded(flex: 2, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: side)),
+          Expanded(flex: 3, child: Column(children: [sales, gap, IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: duesTile), gap, Expanded(child: stockTile)]))])),
+          gap,
+          Expanded(flex: 2, child: Column(children: [actions, gap, pie])),
         ]),
       ]);
     }
-    return ScreenList(children: [hero, ...todo, ...sales, ...side]);
+    const gap = SizedBox(width: 10, height: 10);
+    return ScreenList(children: [
+      heading,
+      IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: gauges[0]), gap, Expanded(child: gauges[1])])),
+      gap,
+      IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: gauges[2]), gap, Expanded(child: gauges[3])])),
+      gap,
+      actions,
+      gap,
+      sales,
+      gap,
+      pie,
+      gap,
+      duesTile,
+      gap,
+      stockTile,
+    ]);
   }
 }
 
-/// Bandeau d'accueil : salutation, grand titre, les deux scans du quotidien et les chiffres clés.
-class _Hero extends StatelessWidget {
-  const _Hero({required this.name, required this.todayRevenue, required this.stats});
+/// Tuile du tableau de bord : un en-tête sobre souligné, puis le contenu.
+class _Tile extends StatelessWidget {
+  const _Tile({required this.title, required this.child, this.trailing});
 
-  final String? name;
-  final int todayRevenue;
-  final List<(String, String, Color?)> stats;
+  final String title;
+  final Widget child;
+  final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) {
-    final wide = isWide(context);
-    final now = DateTime.now();
-    final title = Text.rich(
-      TextSpan(children: [
-        TextSpan(text: '${todayRevenue > 0 ? tr('Aujourd\'hui,') : tr('Scannez,')}\n'),
-        TextSpan(
-          text: todayRevenue > 0 ? tr('{0} de ventes.', [dt(todayRevenue)]) : tr('Mhasbi fait les comptes.'),
-          style: const TextStyle(color: _gold),
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppColors.line),
+          boxShadow: const [BoxShadow(color: Color(0x0A000000), blurRadius: 6, offset: Offset(0, 2))],
         ),
-      ]),
-      style: TextStyle(color: Colors.white, fontSize: wide ? 40 : 28, fontWeight: FontWeight.w800, height: 1.1, letterSpacing: -.8),
-    );
-    final pills = [
-      _Pill(
-        icon: Icons.receipt_long_outlined,
-        label: tr('Scanner une facture'),
-        primary: true,
-        onTap: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.invoice),
-      ),
-      _Pill(
-        icon: Icons.point_of_sale_outlined,
-        label: tr('Scanner le bordereau de clôture'),
-        primary: false,
-        onTap: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure),
-      ),
-    ];
-    // Téléphone : boutons pleine largeur, l'un sous l'autre
-    final actions = wide
-        ? Wrap(spacing: 10, runSpacing: 10, children: pills)
-        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [pills[0], const SizedBox(height: 10), pills[1]]);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: EdgeInsets.all(wide ? 32 : 20),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(wide ? 28 : 22),
-        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1B3F8F), _navy]),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Container(width: 8, height: 8, decoration: const BoxDecoration(color: _gold, shape: BoxShape.circle)),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              [if (name != null) tr('Bonjour {0}', [name]), date(isoDate(now), long: true, weekday: true)].join(' · '),
-              style: const TextStyle(color: Color(0xCCFFFFFF), fontWeight: FontWeight.w600),
-            ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 11, 14, 10),
+            child: Row(children: [
+              Expanded(child: Semantics(header: true, child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.navy)))),
+              if (trailing != null) Flexible(child: trailing!),
+            ]),
           ),
+          const Divider(),
+          child,
         ]),
-        SizedBox(height: wide ? 18 : 12),
-        title,
-        SizedBox(height: wide ? 24 : 18),
-        actions,
-        SizedBox(height: wide ? 28 : 20),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final (label, value, color) in stats)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: const Color(0x1FFFFFFF),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0x26FFFFFF)),
-              ),
-              child: Text.rich(TextSpan(children: [
-                TextSpan(text: '$label   ', style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 13)),
-                TextSpan(text: value, style: TextStyle(color: color ?? Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
-              ])),
-            ),
-        ]),
-      ]),
-    );
-  }
+      );
 }
 
-class _Pill extends StatelessWidget {
-  const _Pill({required this.icon, required this.label, required this.primary, required this.onTap});
+/// Jauge en demi-cercle avec icône, valeur et libellé.
+class _Gauge extends StatelessWidget {
+  const _Gauge({required this.title, required this.value, required this.ratio, required this.color, required this.icon, required this.caption, required this.onTap});
+
+  final String title;
+  final String value;
+  final double ratio;
+  final Color color;
+  final IconData icon;
+  final String caption;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: AppColors.card,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: const BorderSide(color: AppColors.line)),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onTap,
+          child: Semantics(
+            button: true,
+            label: '$title : $value. $caption',
+            child: ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+                child: Column(children: [
+                  Builder(builder: (context) {
+                    final w = isWide(context) ? 170.0 : 124.0;
+                    return SizedBox(
+                      width: w,
+                      height: w * .62,
+                      child: CustomPaint(
+                        painter: _ArcPainter(ratio: ratio.clamp(0, 1).toDouble(), color: color),
+                        child: Align(
+                          alignment: const Alignment(0, .55),
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(icon, color: color, size: w * .15),
+                            const SizedBox(height: 2),
+                            FittedBox(
+                              child: Text(value, style: TextStyle(fontSize: w * .15, fontWeight: FontWeight.w800, color: AppColors.navy, fontFeatures: const [FontFeature.tabularFigures()])),
+                            ),
+                          ]),
+                        ),
+                      ),
+                    );
+                  }),
+                  const SizedBox(height: 6),
+                  Text(title, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.text)),
+                  const SizedBox(height: 2),
+                  Text(caption, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _ArcPainter extends CustomPainter {
+  _ArcPainter({required this.ratio, required this.color});
+
+  final double ratio;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = size.width * .085;
+    final radius = size.width / 2 - stroke / 2;
+    final rect = Rect.fromCircle(center: Offset(size.width / 2, radius + stroke / 2), radius: radius);
+    final track = Paint()
+      ..color = AppColors.gaugeTrack
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect, 3.14159 * .9, 3.14159 * 1.2, false, track);
+    if (ratio > 0) {
+      canvas.drawArc(rect, 3.14159 * .9, 3.14159 * 1.2 * ratio, false, track..color = color);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ArcPainter old) => old.ratio != ratio || old.color != color;
+}
+
+class _ActionRow extends StatelessWidget {
+  const _ActionRow({required this.icon, required this.label, required this.onTap, this.last = false});
 
   final IconData icon;
   final String label;
-  final bool primary;
   final VoidCallback onTap;
+  final bool last;
 
   @override
-  Widget build(BuildContext context) {
-    final fg = primary ? _navy : Colors.white;
-    return Material(
-      color: primary ? _gold : Colors.transparent,
-      shape: StadiumBorder(side: primary ? BorderSide.none : const BorderSide(color: Color(0x80FFFFFF), width: 1.5)),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(icon, color: fg, size: 20),
-            const SizedBox(width: 10),
-            Flexible(child: Text(label, style: TextStyle(color: fg, fontSize: 15, fontWeight: FontWeight.w700))),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-/// Titre de section : gros, gras, avec une phrase d'explication.
-class _BigTitle extends StatelessWidget {
-  const _BigTitle(this.title, this.sub);
-
-  final String title;
-  final String? sub;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(2, 22, 2, 12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Semantics(header: true, child: Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: _navy, letterSpacing: -.4))),
-          if (sub != null) ...[
-            const SizedBox(height: 2),
-            Text(sub!, style: const TextStyle(color: AppColors.muted)),
-          ],
-        ]),
-      );
-}
-
-class _TodoCard extends StatelessWidget {
-  const _TodoCard({required this.icon, required this.tone, required this.title, required this.sub, required this.onTap});
-
-  final IconData icon;
-  final Tone tone;
-  final String title;
-  final String sub;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final (fg, bg) = switch (tone) {
-      Tone.danger => (AppColors.danger, AppColors.dangerSoft),
-      Tone.warn => (AppColors.warn, AppColors.warnSoft),
-      Tone.ok => (AppColors.ok, AppColors.okSoft),
-      _ => (AppColors.accent, AppColors.accentSoft),
-    };
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: AppColors.card,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: AppColors.line)),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
+  Widget build(BuildContext context) => Column(children: [
+        InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             child: Row(children: [
               Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
-                child: Icon(icon, color: fg, size: 22),
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(color: AppColors.accentSoft, borderRadius: BorderRadius.circular(6)),
+                child: Icon(icon, color: AppColors.navy, size: 19),
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(title, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: tone == Tone.info ? AppColors.text : fg)),
-                  const SizedBox(height: 2),
-                  Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted)),
-                ]),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                width: 32,
-                height: 32,
-                decoration: const BoxDecoration(color: AppColors.bg, shape: BoxShape.circle),
-                child: Icon(Directionality.of(context) == TextDirection.rtl ? Icons.arrow_back : Icons.arrow_forward, size: 18, color: _navy),
-              ),
+              const SizedBox(width: 12),
+              Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600))),
+              Icon(Directionality.of(context) == TextDirection.rtl ? Icons.chevron_left : Icons.chevron_right, color: AppColors.muted),
             ]),
           ),
         ),
-      ),
+        if (!last) const Divider(indent: 14, endIndent: 14),
+      ]);
+}
+
+class _ListLine extends StatelessWidget {
+  const _ListLine({required this.label, required this.sub, required this.value, required this.onTap, this.valueColor});
+
+  final String label;
+  final String sub;
+  final String value;
+  final VoidCallback onTap;
+  final Color? valueColor;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text(sub, style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+              ]),
+            ),
+            const SizedBox(width: 8),
+            Text(value, style: TextStyle(fontWeight: FontWeight.w700, color: valueColor ?? AppColors.navy, fontFeatures: const [FontFeature.tabularFigures()])),
+          ]),
+        ),
+      );
+}
+
+/// Répartition des ventes de la semaine : anneau et légende avec montants.
+class _SalesPie extends StatelessWidget {
+  const _SalesPie({required this.articles});
+
+  final List<Json> articles;
+
+  @override
+  Widget build(BuildContext context) {
+    final sorted = [...articles]..sort((a, b) => (b['amount'] as int).compareTo(a['amount'] as int));
+    final parts = <(String, int)>[
+      for (final a in sorted.take(5)) (a['article'] as String, a['amount'] as int),
+      if (sorted.length > 5) (tr('Autres'), sorted.skip(5).fold<int>(0, (s, a) => s + (a['amount'] as int))),
+    ];
+    final total = parts.fold<int>(0, (s, p) => s + p.$2);
+    return Padding(
+      padding: const EdgeInsets.all(14),
+      child: Row(children: [
+        SizedBox(
+          width: 120,
+          height: 120,
+          child: CustomPaint(
+            painter: _PiePainter(values: [for (final p in parts) p.$2.toDouble()]),
+            child: Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(tr('Total'), style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+                FittedBox(child: Text(decimal(total / 1000, digits: 0), style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy, fontSize: 16))),
+                Text(currency, style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+              ]),
+            ),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(children: [
+            for (final (i, p) in parts.indexed)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(children: [
+                  Container(width: 10, height: 10, decoration: BoxDecoration(color: _pieColors[i % _pieColors.length], borderRadius: BorderRadius.circular(2))),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(p.$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13))),
+                  Text(total == 0 ? '—' : percent(100 * p.$2 / total), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.navy)),
+                ]),
+              ),
+          ]),
+        ),
+      ]),
     );
   }
 }
 
-class _Rank extends StatelessWidget {
-  const _Rank(this.n);
+class _PiePainter extends CustomPainter {
+  _PiePainter({required this.values});
 
-  final int n;
+  final List<double> values;
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: 32,
-        height: 32,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: n == 1 ? _gold : AppColors.bg, shape: BoxShape.circle, border: Border.all(color: n == 1 ? _gold : AppColors.line)),
-        child: Text('$n', style: const TextStyle(fontWeight: FontWeight.w800, color: _navy)),
-      );
+  void paint(Canvas canvas, Size size) {
+    final total = values.fold<double>(0, (s, v) => s + v);
+    if (total <= 0) return;
+    final stroke = size.width * .2;
+    final rect = Rect.fromCircle(center: size.center(Offset.zero), radius: size.width / 2 - stroke / 2);
+    var start = -3.14159 / 2;
+    for (final (i, v) in values.indexed) {
+      final sweep = 2 * 3.14159 * v / total;
+      canvas.drawArc(rect, start, sweep, false, Paint()
+        ..color = _pieColors[i % _pieColors.length]
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke);
+      start += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PiePainter old) => old.values != values;
 }
 
-/// Chiffre d'affaires de la semaine et histogramme par jour (aujourd'hui en doré).
+/// Chiffre d'affaires de la semaine et histogramme par jour (aujourd'hui en vert).
 class _RevenueBars extends StatelessWidget {
-  const _RevenueBars({required this.days, required this.total, required this.change});
+  const _RevenueBars({required this.days, required this.total});
 
   final List<Json> days;
   final int total;
-  final double? change;
 
   @override
   Widget build(BuildContext context) {
     final max = days.fold<int>(1, (m, d) => (d['revenue'] as int) > m ? d['revenue'] as int : m);
     final today = isoDate(DateTime.now());
-    return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: AppColors.line)),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tr('Chiffre d\'affaires TTC'), style: const TextStyle(color: AppColors.muted)),
-          const SizedBox(height: 4),
-          Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 12, children: [
-            Text(dt(total), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: _navy, letterSpacing: -.6)),
-            if (change != null)
-              Container(
-                margin: const EdgeInsets.only(bottom: 5),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(color: change! >= 0 ? AppColors.okSoft : AppColors.dangerSoft, borderRadius: BorderRadius.circular(20)),
-                child: Text(
-                  tr('{0}{1} vs semaine précédente', [change! >= 0 ? '+' : '', percent(change!)]),
-                  style: TextStyle(color: change! >= 0 ? AppColors.ok : AppColors.danger, fontWeight: FontWeight.w700, fontSize: 13),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(tr('Chiffre d\'affaires TTC'), style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+        Text(dt(total), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.navy, fontFeatures: [FontFeature.tabularFigures()])),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 120,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            for (final d in days)
+              Expanded(
+                child: Semantics(
+                  label: '${date(d['date'] as String, weekday: true)} : ${dt(d['revenue'] as int)}',
+                  child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                    Text(decimal((d['revenue'] as int) / 1000, digits: 0), style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+                    const SizedBox(height: 4),
+                    Container(
+                      height: 72 * (d['revenue'] as int) / max,
+                      margin: const EdgeInsets.symmetric(horizontal: 6),
+                      decoration: BoxDecoration(
+                        color: d['date'] == today ? AppColors.gaugeGreen : AppColors.gaugeBlue,
+                        borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(shortDays()[DateTime.parse(d['date'] as String).weekday - 1].replaceAll('.', ''), style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                  ]),
                 ),
               ),
           ]),
-          const SizedBox(height: 18),
-          SizedBox(
-            height: 130,
-            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              for (final d in days)
-                Expanded(
-                  child: Semantics(
-                    label: '${date(d['date'] as String, weekday: true)} : ${dt(d['revenue'] as int)}',
-                    child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                      Text(decimal((d['revenue'] as int) / 1000, digits: 0), style: const TextStyle(fontSize: 11, color: AppColors.muted)),
-                      const SizedBox(height: 4),
-                      Container(
-                        height: 80 * (d['revenue'] as int) / max,
-                        margin: const EdgeInsets.symmetric(horizontal: 5),
-                        decoration: BoxDecoration(
-                          color: d['date'] == today ? _gold : const Color(0xFF1B3F8F),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(shortDays()[DateTime.parse(d['date'] as String).weekday - 1].replaceAll('.', ''), style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-                    ]),
-                  ),
-                ),
-            ]),
-          ),
-        ]),
-      ),
-    );
-  }
-}
-
-/// Entrée « Ma journée » : les ventes d'hier et d'aujourd'hui, produit par produit.
-class _MyDay extends StatelessWidget {
-  const _MyDay({required this.dashboard});
-
-  final Json dashboard;
-
-  Future<void> _open(BuildContext context) async {
-    final next = await Navigator.push<DocKind>(context, MaterialPageRoute(builder: (_) => const DayScreen()));
-    if (next != null && context.mounted) HomeShell.goTo(context, HomeShell.scan, argument: next);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final byDay = (dashboard['revenueByDay'] as List).cast<Json>();
-    final today = isoDate(DateTime.now());
-    final todayRevenue = byDay.where((d) => d['date'] == today).fold<int>(0, (s, d) => s + (d['revenue'] as int));
-    return Material(
-      color: AppColors.card,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: AppColors.line)),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () => _open(context),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(color: AppColors.accentSoft, borderRadius: BorderRadius.circular(12)),
-              child: const Icon(Icons.today_outlined, color: AppColors.accent, size: 26),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(tr('Ma journée'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                Text(
-                  todayRevenue > 0 ? tr('Aujourd\'hui : {0} de ventes', [dt(todayRevenue)]) : tr('Produits vendus et dépenses, jour par jour'),
-                  style: const TextStyle(color: AppColors.muted),
-                ),
-              ]),
-            ),
-            Container(
-              width: 32,
-              height: 32,
-              decoration: const BoxDecoration(color: AppColors.bg, shape: BoxShape.circle),
-              child: Icon(Directionality.of(context) == TextDirection.rtl ? Icons.arrow_back : Icons.arrow_forward, size: 18, color: _navy),
-            ),
-          ]),
         ),
-      ),
+      ]),
     );
   }
 }

@@ -175,9 +175,9 @@ class _Shortcut extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
         color: AppColors.card,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: AppColors.line)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: const BorderSide(color: AppColors.line)),
         child: InkWell(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(8),
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => screen)),
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -186,19 +186,14 @@ class _Shortcut extends StatelessWidget {
                 Container(
                   width: 42,
                   height: 42,
-                  decoration: BoxDecoration(color: AppColors.accentSoft, borderRadius: BorderRadius.circular(13)),
+                  decoration: BoxDecoration(color: AppColors.accentSoft, borderRadius: BorderRadius.circular(6)),
                   child: Icon(icon, color: AppColors.navy, size: 22),
                 ),
                 const Spacer(),
-                Container(
-                  width: 28,
-                  height: 28,
-                  decoration: const BoxDecoration(color: AppColors.bg, shape: BoxShape.circle),
-                  child: Icon(Directionality.of(context) == TextDirection.rtl ? Icons.arrow_back : Icons.arrow_forward, size: 16, color: AppColors.navy),
-                ),
+                Icon(Directionality.of(context) == TextDirection.rtl ? Icons.chevron_left : Icons.chevron_right, color: AppColors.muted),
               ]),
               const SizedBox(height: 12),
-              Text(label, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.navy)),
+              Text(label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.navy)),
               const SizedBox(height: 2),
               Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
             ]),

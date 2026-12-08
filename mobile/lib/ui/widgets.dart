@@ -7,7 +7,7 @@ import '../core/format.dart';
 
 /// Palette reprise du prototype : bleu sobre, couleurs d'état lisibles au soleil.
 abstract final class AppColors {
-  static const bg = Color(0xFFF5F7FA);
+  static const bg = Color(0xFFEEF1F5);
   static const card = Colors.white;
   static const line = Color(0xFFE4E7EB);
   static const text = Color(0xFF1F2933);
@@ -21,27 +21,36 @@ abstract final class AppColors {
   static const ok = Color(0xFF067647);
   static const okSoft = Color(0xFFE7F6EE);
 
-  /// Couleurs de marque : bleu nuit (titres, boutons, menu) et doré (mise en avant).
-  static const navy = Color(0xFF0B1E48);
-  static const navySoft = Color(0xFF1B3F8F);
+  /// Couleurs de marque : bleu ardoise (titres, boutons), ardoise foncée (menu) et doré (logo, rang n° 1).
+  static const navy = Color(0xFF1F3A5F);
+  static const navySoft = Color(0xFF2F5D8F);
+  static const slate = Color(0xFF2B3E50);
+  static const slateDark = Color(0xFF223242);
   static const gold = Color(0xFFFFC432);
+
+  /// Couleurs des jauges du tableau de bord.
+  static const gaugeGreen = Color(0xFF27AE60);
+  static const gaugeBlue = Color(0xFF2F80ED);
+  static const gaugeRed = Color(0xFFE53935);
+  static const gaugeOrange = Color(0xFFF5A623);
+  static const gaugeTrack = Color(0xFFE6E9EE);
 }
 
 /// Style des grands titres (écrans et sections), à la manière d'une page de présentation.
-const _headline = TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy, letterSpacing: -.4);
+const _headline = TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy);
 const _fonts = ['NotoSansArabic'];
 TextStyle _ui(double size, FontWeight weight) => TextStyle(fontFamily: 'PlusJakartaSans', fontFamilyFallback: _fonts, fontSize: size, fontWeight: weight);
 
 ThemeData buildTheme() {
   final scheme = ColorScheme.fromSeed(
-    seedColor: AppColors.accent,
+    seedColor: AppColors.navy,
     primary: AppColors.navy,
     secondary: AppColors.accent,
     surface: AppColors.bg,
   );
   OutlineInputBorder border(Color color, [double width = 1]) =>
-      OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: color, width: width));
-  const pill = StadiumBorder();
+      OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: BorderSide(color: color, width: width));
+  final box = RoundedRectangleBorder(borderRadius: BorderRadius.circular(6));
   return ThemeData(
     colorScheme: scheme,
     // Plus Jakarta Sans pour l'interface ; les lettres arabes viennent de Noto Sans Arabic.
@@ -50,131 +59,134 @@ ThemeData buildTheme() {
     fontFamilyFallback: _fonts,
     scaffoldBackgroundColor: AppColors.bg,
     appBarTheme: AppBarTheme(
-      backgroundColor: AppColors.bg,
+      backgroundColor: AppColors.card,
       surfaceTintColor: Colors.transparent,
       foregroundColor: AppColors.navy,
       elevation: 0,
-      scrolledUnderElevation: .5,
+      scrolledUnderElevation: 1,
+      shadowColor: const Color(0x22000000),
       centerTitle: false,
-      toolbarHeight: 64,
-      titleTextStyle: _ui(22, FontWeight.w800).copyWith(color: AppColors.navy, letterSpacing: -.4),
+      toolbarHeight: 58,
+      shape: const Border(bottom: BorderSide(color: AppColors.line)),
+      titleTextStyle: _ui(20, FontWeight.w700).copyWith(color: AppColors.navy),
     ),
     cardTheme: CardThemeData(
       color: AppColors.card,
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: AppColors.line)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: const BorderSide(color: AppColors.line)),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: AppColors.card,
-      border: border(AppColors.line),
-      enabledBorder: border(AppColors.line),
-      focusedBorder: border(AppColors.navy, 1.6),
+      border: border(const Color(0xFFCFD6DF)),
+      enabledBorder: border(const Color(0xFFCFD6DF)),
+      focusedBorder: border(AppColors.navySoft, 1.6),
       errorBorder: border(AppColors.danger),
       focusedErrorBorder: border(AppColors.danger, 1.6),
       isDense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: AppColors.navy,
         foregroundColor: Colors.white,
-        minimumSize: const Size.fromHeight(52),
-        padding: const EdgeInsets.symmetric(horizontal: 22),
-        textStyle: _ui(16, FontWeight.w700),
-        shape: pill,
+        minimumSize: const Size.fromHeight(48),
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        textStyle: _ui(15, FontWeight.w700),
+        shape: box,
       ),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
-      style: ElevatedButton.styleFrom(elevation: 0, shape: pill, textStyle: _ui(15, FontWeight.w700)),
+      style: ElevatedButton.styleFrom(elevation: 0, shape: box, textStyle: _ui(15, FontWeight.w700)),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: AppColors.navy,
-        minimumSize: const Size.fromHeight(48),
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        textStyle: _ui(15, FontWeight.w700),
-        shape: pill,
-        side: const BorderSide(color: Color(0xFFCBD2DC), width: 1.2),
+        backgroundColor: AppColors.card,
+        minimumSize: const Size.fromHeight(44),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        textStyle: _ui(14, FontWeight.w600),
+        shape: box,
+        side: const BorderSide(color: Color(0xFFCFD6DF)),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(foregroundColor: AppColors.accent, textStyle: _ui(15, FontWeight.w700), shape: pill),
+      style: TextButton.styleFrom(foregroundColor: AppColors.navySoft, textStyle: _ui(14, FontWeight.w700), shape: box),
     ),
-    floatingActionButtonTheme: const FloatingActionButtonThemeData(
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: AppColors.navy,
       foregroundColor: Colors.white,
       elevation: 2,
-      shape: StadiumBorder(),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
-        shape: const WidgetStatePropertyAll(pill),
-        textStyle: WidgetStatePropertyAll(_ui(14, FontWeight.w700)),
-        side: const WidgetStatePropertyAll(BorderSide(color: Color(0xFFCBD2DC))),
+        shape: WidgetStatePropertyAll(box),
+        textStyle: WidgetStatePropertyAll(_ui(14, FontWeight.w600)),
+        side: const WidgetStatePropertyAll(BorderSide(color: Color(0xFFCFD6DF))),
         backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? AppColors.navy : AppColors.card),
         foregroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : AppColors.navy),
         iconColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : AppColors.navy),
-        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14, vertical: 12)),
+        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12, vertical: 10)),
       ),
     ),
     tabBarTheme: TabBarThemeData(
-      labelColor: Colors.white,
-      unselectedLabelColor: AppColors.navy,
+      labelColor: AppColors.navy,
+      unselectedLabelColor: AppColors.muted,
       labelStyle: _ui(14, FontWeight.w700),
       unselectedLabelStyle: _ui(14, FontWeight.w600),
       indicatorSize: TabBarIndicatorSize.tab,
-      dividerColor: Colors.transparent,
-      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-      indicator: const ShapeDecoration(color: AppColors.navy, shape: StadiumBorder()),
-      labelPadding: const EdgeInsets.symmetric(horizontal: 16),
+      indicatorColor: AppColors.navySoft,
+      dividerColor: AppColors.line,
+      indicator: const UnderlineTabIndicator(borderSide: BorderSide(color: AppColors.navySoft, width: 3)),
     ),
     chipTheme: ChipThemeData(
-      shape: const StadiumBorder(side: BorderSide(color: Color(0xFFCBD2DC))),
-      labelStyle: _ui(14, FontWeight.w600).copyWith(color: AppColors.navy),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6), side: const BorderSide(color: Color(0xFFCFD6DF))),
+      labelStyle: _ui(13, FontWeight.w600).copyWith(color: AppColors.navy),
       selectedColor: AppColors.accentSoft,
       backgroundColor: AppColors.card,
-      side: const BorderSide(color: Color(0xFFCBD2DC)),
+      side: const BorderSide(color: Color(0xFFCFD6DF)),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: AppColors.card,
       surfaceTintColor: Colors.transparent,
-      indicatorColor: AppColors.navy,
+      indicatorColor: AppColors.accentSoft,
+      indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       elevation: 0,
-      height: 70,
-      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? Colors.white : AppColors.muted)),
+      height: 66,
+      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? AppColors.navy : AppColors.muted)),
       labelTextStyle: WidgetStateProperty.resolveWith(
-          (s) => _ui(12, s.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w600).copyWith(color: s.contains(WidgetState.selected) ? AppColors.navy : AppColors.muted)),
+          (s) => _ui(12, s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w600).copyWith(color: s.contains(WidgetState.selected) ? AppColors.navy : AppColors.muted)),
     ),
     navigationRailTheme: NavigationRailThemeData(
-      backgroundColor: AppColors.navy,
-      indicatorColor: AppColors.gold,
-      selectedIconTheme: const IconThemeData(color: AppColors.navy),
-      unselectedIconTheme: const IconThemeData(color: Color(0xB3FFFFFF)),
-      selectedLabelTextStyle: _ui(14, FontWeight.w800).copyWith(color: Colors.white),
-      unselectedLabelTextStyle: _ui(14, FontWeight.w600).copyWith(color: const Color(0xB3FFFFFF)),
-      indicatorShape: pill,
+      backgroundColor: AppColors.slate,
+      indicatorColor: AppColors.slateDark,
+      selectedIconTheme: const IconThemeData(color: Colors.white),
+      unselectedIconTheme: const IconThemeData(color: Color(0xCCFFFFFF)),
+      selectedLabelTextStyle: _ui(14, FontWeight.w700).copyWith(color: Colors.white),
+      unselectedLabelTextStyle: _ui(14, FontWeight.w500).copyWith(color: const Color(0xDDFFFFFF)),
+      indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: AppColors.card,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      titleTextStyle: _ui(20, FontWeight.w800).copyWith(color: AppColors.navy),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      titleTextStyle: _ui(18, FontWeight.w700).copyWith(color: AppColors.navy),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: AppColors.card,
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(12))),
     ),
     snackBarTheme: SnackBarThemeData(
-      backgroundColor: AppColors.navy,
+      backgroundColor: AppColors.slate,
       contentTextStyle: _ui(14, FontWeight.w600).copyWith(color: Colors.white),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
     ),
     listTileTheme: const ListTileThemeData(iconColor: AppColors.navy),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(color: AppColors.navy),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(color: AppColors.navySoft),
     dividerTheme: const DividerThemeData(color: AppColors.line, space: 1),
   );
 }
@@ -287,9 +299,9 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(2, 20, 2, 10),
+        padding: const EdgeInsets.fromLTRB(2, 16, 2, 8),
         child: Row(children: [
-          Expanded(child: Semantics(header: true, child: Text(text, style: _headline.copyWith(fontSize: 20)))),
+          Expanded(child: Semantics(header: true, child: Text(text, style: _headline.copyWith(fontSize: 16)))),
           ?trailing,
         ]),
       );
@@ -309,12 +321,12 @@ class PeriodBar extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
             child: DecoratedBox(
-              decoration: ShapeDecoration(color: AppColors.card, shape: const StadiumBorder(side: BorderSide(color: AppColors.line))),
+              decoration: ShapeDecoration(color: AppColors.card, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: const BorderSide(color: AppColors.line))),
               child: Padding(
-                padding: const EdgeInsets.all(5),
+                padding: const EdgeInsets.all(4),
                 child: IconButtonTheme(
                   data: IconButtonThemeData(
-                    style: IconButton.styleFrom(backgroundColor: AppColors.bg, foregroundColor: AppColors.navy, disabledBackgroundColor: Colors.transparent),
+                    style: IconButton.styleFrom(backgroundColor: AppColors.bg, foregroundColor: AppColors.navy, disabledBackgroundColor: Colors.transparent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
                   ),
                   child: DefaultTextStyle.merge(
                     style: const TextStyle(color: AppColors.navy),
@@ -410,7 +422,7 @@ class StatCard extends StatelessWidget {
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Text(value, maxLines: 1, style: _headline.copyWith(fontSize: compact ? 22 : 30, letterSpacing: -.6, fontFeatures: const [FontFeature.tabularFigures()])),
+              child: Text(value, maxLines: 1, style: _headline.copyWith(fontSize: compact ? 21 : 26, fontWeight: FontWeight.w800, fontFeatures: const [FontFeature.tabularFigures()])),
             ),
             if (note != null) Text(note!, style: TextStyle(color: noteColor ?? AppColors.muted)),
           ]),
@@ -432,7 +444,7 @@ class Badge2 extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(color: _bg(tone), borderRadius: BorderRadius.circular(20)),
+        decoration: BoxDecoration(color: _bg(tone), borderRadius: BorderRadius.circular(4)),
         child: Text(text, style: TextStyle(color: _fg(tone), fontSize: 12, fontWeight: FontWeight.w700)),
       );
 }
@@ -451,9 +463,9 @@ class Notice extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 10),
         child: Material(
           color: _bg(tone),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(8),
           child: InkWell(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(8),
             onTap: onTap,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
@@ -467,7 +479,7 @@ class Notice extends StatelessWidget {
                     height: 30,
                     margin: const EdgeInsetsDirectional.only(start: 8),
                     decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                    child: Icon(Directionality.of(context) == TextDirection.rtl ? Icons.arrow_back : Icons.arrow_forward, size: 17, color: _fg(tone)),
+                    child: Icon(Directionality.of(context) == TextDirection.rtl ? Icons.chevron_left : Icons.chevron_right, size: 20, color: _fg(tone)),
                   ),
               ]),
             ),

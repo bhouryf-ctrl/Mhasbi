@@ -87,8 +87,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Café Test'), findsOneWidget);
-    expect(find.text('1 facture à vérifier'), findsOneWidget);
-    expect(find.text('Stock bas : préparer la commande'), findsOneWidget);
+    expect(find.text('1 facture'), findsOneWidget);
+    expect(find.text('Préparer la commande'), findsOneWidget);
     expect(find.text('Lait'), findsWidgets);
     expect(find.text('1 144,300 DT'), findsOneWidget);
     expect(find.textContaining('+14,4 %'), findsOneWidget);
