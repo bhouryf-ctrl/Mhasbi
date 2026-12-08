@@ -30,7 +30,6 @@ flutter:
   uses-material-design: true
   assets:
     - assets/logo.png
-    - assets/login_visual.jpg
     - assets/login_phone.png
   fonts:
     # Police de l'interface (SIL Open Font License, voir assets/fonts/PlusJakartaSans-OFL.txt)
