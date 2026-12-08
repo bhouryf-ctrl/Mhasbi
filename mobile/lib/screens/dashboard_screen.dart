@@ -201,7 +201,7 @@ class _Hero extends StatelessWidget {
       ]),
       style: TextStyle(color: Colors.white, fontSize: wide ? 40 : 28, fontWeight: FontWeight.w800, height: 1.1, letterSpacing: -.8),
     );
-    final actions = Wrap(spacing: 10, runSpacing: 10, children: [
+    final pills = [
       _Pill(
         icon: Icons.receipt_long_outlined,
         label: tr('Scanner une facture'),
@@ -214,7 +214,11 @@ class _Hero extends StatelessWidget {
         primary: false,
         onTap: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure),
       ),
-    ]);
+    ];
+    // Téléphone : boutons pleine largeur, l'un sous l'autre
+    final actions = wide
+        ? Wrap(spacing: 10, runSpacing: 10, children: pills)
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [pills[0], const SizedBox(height: 10), pills[1]]);
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: EdgeInsets.all(wide ? 32 : 20),
@@ -277,7 +281,7 @@ class _Pill extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
+          child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
             Icon(icon, color: fg, size: 20),
             const SizedBox(width: 10),
             Flexible(child: Text(label, style: TextStyle(color: fg, fontSize: 15, fontWeight: FontWeight.w700))),
@@ -355,7 +359,7 @@ class _TodoCard extends StatelessWidget {
                 width: 32,
                 height: 32,
                 decoration: const BoxDecoration(color: AppColors.bg, shape: BoxShape.circle),
-                child: const Icon(Icons.arrow_forward, size: 18, color: _navy),
+                child: Icon(Directionality.of(context) == TextDirection.rtl ? Icons.arrow_back : Icons.arrow_forward, size: 18, color: _navy),
               ),
             ]),
           ),
@@ -485,7 +489,12 @@ class _MyDay extends StatelessWidget {
                 ),
               ]),
             ),
-            const Icon(Icons.chevron_right, color: AppColors.muted),
+            Container(
+              width: 32,
+              height: 32,
+              decoration: const BoxDecoration(color: AppColors.bg, shape: BoxShape.circle),
+              child: Icon(Directionality.of(context) == TextDirection.rtl ? Icons.arrow_back : Icons.arrow_forward, size: 18, color: _navy),
+            ),
           ]),
         ),
       ),

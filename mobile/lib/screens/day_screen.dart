@@ -96,11 +96,8 @@ class _DayBar extends StatelessWidget {
     final yesterday = DateTime.now().subtract(const Duration(days: 1));
     final tag = isToday ? tr('Aujourd\'hui') : (day == isoDate(yesterday) ? tr('Hier') : null);
     return Material(
-      color: AppColors.card,
-      child: Container(
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.line))),
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-        child: Row(children: [
+      color: AppColors.bg,
+      child: PeriodBar(children: [
           IconButton(tooltip: tr('Jour précédent'), icon: const Icon(Icons.chevron_left), onPressed: onPrevious),
           Expanded(
             child: InkWell(
@@ -109,7 +106,7 @@ class _DayBar extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: Column(children: [
-                  Text(date(day, long: true, weekday: true), textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  Text(date(day, long: true, weekday: true), textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                   if (tag != null) Text(tag, style: const TextStyle(color: AppColors.accent, fontSize: 13, fontWeight: FontWeight.w600)),
                 ]),
               ),
@@ -117,7 +114,6 @@ class _DayBar extends StatelessWidget {
           ),
           IconButton(tooltip: tr('Jour suivant'), icon: const Icon(Icons.chevron_right), onPressed: onNext),
         ]),
-      ),
     );
   }
 }
@@ -287,7 +283,7 @@ class _WeekStrip extends StatelessWidget {
         child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 2),
           padding: const EdgeInsets.symmetric(vertical: 6),
-          decoration: BoxDecoration(color: isSelected ? AppColors.accent : null, borderRadius: BorderRadius.circular(10)),
+          decoration: BoxDecoration(color: isSelected ? AppColors.navy : null, borderRadius: BorderRadius.circular(16)),
           child: Column(children: [
             Text(shortDays()[when.weekday - 1].replaceAll('.', ''),
                 maxLines: 1, overflow: TextOverflow.fade, softWrap: false,
@@ -298,7 +294,7 @@ class _WeekStrip extends StatelessWidget {
               height: 4 + 18 * revenue / max,
               width: 6,
               decoration: BoxDecoration(
-                color: isSelected ? Colors.white : (revenue > 0 ? AppColors.accent.withValues(alpha: .45) : AppColors.line),
+                color: isSelected ? AppColors.gold : (revenue > 0 ? AppColors.accent.withValues(alpha: .45) : AppColors.line),
                 borderRadius: BorderRadius.circular(3),
               ),
             ),

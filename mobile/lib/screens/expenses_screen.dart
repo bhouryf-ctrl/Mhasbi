@@ -47,19 +47,15 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         },
       ),
       body: Column(children: [
-        Material(
-          color: AppColors.card,
-          child: Row(children: [
+        PeriodBar(children: [
             IconButton(tooltip: tr('Mois précédent'), icon: const Icon(Icons.chevron_left), onPressed: () => setState(() => _month = shiftMonth(_month, -1))),
-            Expanded(child: Text(monthLabel(_month), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600))),
+            Expanded(child: Text(monthLabel(_month), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
             IconButton(
               tooltip: tr('Mois suivant'),
               icon: const Icon(Icons.chevron_right),
               onPressed: _month == currentMonth() ? null : () => setState(() => _month = shiftMonth(_month, 1)),
             ),
-          ]),
-        ),
-        const Divider(),
+        ]),
         Expanded(
           child: Loader<(List<Expense>, List<RecurringExpense>, List<Category>)>(
             key: _loader,

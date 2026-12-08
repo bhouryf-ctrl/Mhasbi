@@ -49,22 +49,18 @@ class _ManagementScreenState extends State<ManagementScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(tr('Gestion'))),
       body: Column(children: [
-        Material(
-          color: AppColors.card,
-          child: Row(children: [
+        PeriodBar(children: [
             IconButton(tooltip: tr('Mois précédent'), icon: const Icon(Icons.chevron_left), onPressed: () => setState(() => _month = shiftMonth(_month, -1))),
             Expanded(
               child: Text(monthLabel(_month)[0].toUpperCase() + monthLabel(_month).substring(1),
-                  textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                  textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
             ),
             IconButton(
               tooltip: tr('Mois suivant'),
               icon: const Icon(Icons.chevron_right),
               onPressed: isCurrent ? null : () => setState(() => _month = shiftMonth(_month, 1)),
             ),
-          ]),
-        ),
-        const Divider(),
+        ]),
         Expanded(
           child: Loader<Json>(
             key: ValueKey(_month),
@@ -97,24 +93,15 @@ class _Report extends StatelessWidget {
     final result = income['result'] as int;
 
     return ScreenList(children: [
-      Row(children: [
-        Expanded(child: _Shortcut(icon: Icons.account_balance_wallet_outlined, label: tr('Trésorerie'), screen: const TreasuryScreen())),
-        const SizedBox(width: 10),
-        Expanded(child: _Shortcut(icon: Icons.request_quote_outlined, label: tr('Charges'), screen: const ExpensesScreen())),
+      _ShortcutGrid(children: [
+        _Shortcut(icon: Icons.account_balance_wallet_outlined, label: tr('Trésorerie'), sub: tr('Paiements et échéances'), screen: const TreasuryScreen()),
+        _Shortcut(icon: Icons.request_quote_outlined, label: tr('Charges'), sub: tr('Loyer, électricité, dépenses'), screen: const ExpensesScreen()),
+        _Shortcut(icon: Icons.calendar_month_outlined, label: tr('Planning'), sub: tr("Les services de l'équipe"), screen: const PlanningScreen()),
+        _Shortcut(icon: Icons.badge_outlined, label: tr('Paie'), sub: tr('Salaires du mois'), screen: const PayrollScreen()),
+        _Shortcut(icon: Icons.restaurant_menu, label: tr('Carte et prix'), sub: tr('Recettes et marges'), screen: const CatalogScreen()),
+        _Shortcut(icon: Icons.local_shipping_outlined, label: tr('Fournisseurs'), sub: tr('Contacts et achats'), screen: const SuppliersScreen()),
       ]),
       const SizedBox(height: 6),
-      Row(children: [
-        Expanded(child: _Shortcut(icon: Icons.calendar_month_outlined, label: tr('Planning'), screen: const PlanningScreen())),
-        const SizedBox(width: 10),
-        Expanded(child: _Shortcut(icon: Icons.badge_outlined, label: tr('Paie'), screen: const PayrollScreen())),
-      ]),
-      const SizedBox(height: 6),
-      Row(children: [
-        Expanded(child: _Shortcut(icon: Icons.restaurant_menu, label: tr('Carte et prix'), screen: const CatalogScreen())),
-        const SizedBox(width: 10),
-        Expanded(child: _Shortcut(icon: Icons.local_shipping_outlined, label: tr('Fournisseurs'), screen: const SuppliersScreen())),
-      ]),
-      const SizedBox(height: 4),
       StatCard(
         label: inProgress ? tr('Résultat du mois (en cours)') : tr('Résultat du mois'),
         value: dt(result),
@@ -163,24 +150,57 @@ class _Report extends StatelessWidget {
   }
 }
 
+/// Raccourcis sur deux colonnes (trois sur grand écran).
+class _ShortcutGrid extends StatelessWidget {
+  const _ShortcutGrid({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final columns = box.maxWidth >= 760 ? 3 : (box.maxWidth >= 360 ? 2 : 1);
+        final width = (box.maxWidth - 10 * (columns - 1)) / columns;
+        return Wrap(spacing: 10, runSpacing: 10, children: [for (final c in children) SizedBox(width: width, child: c)]);
+      });
+}
+
 class _Shortcut extends StatelessWidget {
-  const _Shortcut({required this.icon, required this.label, required this.screen});
+  const _Shortcut({required this.icon, required this.label, required this.sub, required this.screen});
 
   final IconData icon;
   final String label;
+  final String sub;
   final Widget screen;
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => Material(
+        color: AppColors.card,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: AppColors.line)),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(18),
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => screen)),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Column(children: [
-              Icon(icon, color: AppColors.accent, size: 28),
-              const SizedBox(height: 6),
-              Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(color: AppColors.accentSoft, borderRadius: BorderRadius.circular(13)),
+                  child: Icon(icon, color: AppColors.navy, size: 22),
+                ),
+                const Spacer(),
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: const BoxDecoration(color: AppColors.bg, shape: BoxShape.circle),
+                  child: Icon(Directionality.of(context) == TextDirection.rtl ? Icons.arrow_back : Icons.arrow_forward, size: 16, color: AppColors.navy),
+                ),
+              ]),
+              const SizedBox(height: 12),
+              Text(label, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.navy)),
+              const SizedBox(height: 2),
+              Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
             ]),
           ),
         ),

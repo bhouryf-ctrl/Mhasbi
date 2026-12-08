@@ -23,7 +23,24 @@ class DocumentsScreen extends StatelessWidget {
         child: Scaffold(
           appBar: AppBar(
             title: Text(onlyToVerify ? tr('À vérifier') : tr('Documents')),
-            bottom: TabBar(tabs: [Tab(text: tr('Factures')), Tab(text: tr('Clôtures'))]),
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(62),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 380),
+                    child: DecoratedBox(
+                      decoration: const ShapeDecoration(color: AppColors.card, shape: StadiumBorder(side: BorderSide(color: AppColors.line))),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: TabBar(tabs: [Tab(height: 44, text: tr('Factures')), Tab(height: 44, text: tr('Clôtures'))]),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
           body: TabBarView(children: [
             _InvoiceList(onlyToVerify: onlyToVerify),

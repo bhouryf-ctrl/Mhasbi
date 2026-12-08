@@ -77,17 +77,13 @@ class _MyPlanningScreenState extends State<MyPlanningScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(tr('Mon planning'))),
       body: Column(children: [
-        Material(
-          color: AppColors.card,
-          child: Row(children: [
+        PeriodBar(children: [
             IconButton(tooltip: tr('Semaine précédente'), icon: const Icon(Icons.chevron_left), onPressed: () => _shiftWeek(-1)),
             Expanded(
-              child: Text(tr('Semaine du {0}', [date(week)]), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+              child: Text(tr('Semaine du {0}', [date(week)]), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
             ),
             IconButton(tooltip: tr('Semaine suivante'), icon: const Icon(Icons.chevron_right), onPressed: () => _shiftWeek(1)),
-          ]),
-        ),
-        const Divider(),
+        ]),
         Expanded(
           child: Loader<Json>(
             key: _loader,

@@ -266,15 +266,11 @@ class _GenerateMonthScreenState extends State<GenerateMonthScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(tr('Générer le planning'))),
       body: Column(children: [
-        Material(
-          color: AppColors.card,
-          child: Row(children: [
+        PeriodBar(children: [
             IconButton(tooltip: tr('Mois précédent'), icon: const Icon(Icons.chevron_left), onPressed: () => _setMonth(-1)),
-            Expanded(child: Text(monthLabel(_month)[0].toUpperCase() + monthLabel(_month).substring(1), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16))),
+            Expanded(child: Text(monthLabel(_month)[0].toUpperCase() + monthLabel(_month).substring(1), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
             IconButton(tooltip: tr('Mois suivant'), icon: const Icon(Icons.chevron_right), onPressed: () => _setMonth(1)),
-          ]),
-        ),
-        const Divider(),
+        ]),
         Expanded(
           child: ScreenList(children: [
             if (preview == null) ...[

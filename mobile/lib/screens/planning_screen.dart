@@ -128,20 +128,16 @@ class _PlanningScreenState extends State<PlanningScreen> {
         IconButton(tooltip: tr('Mon équipe'), icon: const Icon(Icons.groups_outlined), onPressed: _openTeam),
       ]),
       body: Column(children: [
-        Material(
-          color: AppColors.card,
-          child: Row(children: [
+        PeriodBar(children: [
             IconButton(tooltip: tr('Semaine précédente'), icon: const Icon(Icons.chevron_left), onPressed: () => _shiftWeek(-1)),
             Expanded(
               child: Column(children: [
-                Text(tr('Du {0} au {1}', [date(_week), date(isoDate(sunday))]), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                Text(tr('Du {0} au {1}', [date(_week), date(isoDate(sunday))]), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                 if (isCurrent) Text(tr('Cette semaine'), style: TextStyle(color: AppColors.muted, fontSize: 12)),
               ]),
             ),
             IconButton(tooltip: tr('Semaine suivante'), icon: const Icon(Icons.chevron_right), onPressed: () => _shiftWeek(1)),
-          ]),
-        ),
-        const Divider(),
+        ]),
         Expanded(
           child: Loader<Json>(
             key: _loader,

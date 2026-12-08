@@ -47,7 +47,7 @@ class StockScreen extends StatelessWidget {
             const SizedBox(height: 8),
             OutlinedButton.icon(
               icon: const Icon(Icons.mic_none),
-              label: Text(tr('Dire une perte (« 2 litres de lait renversés »)')),
+              label: Text(tr('Déclarer une perte à la voix')),
               onPressed: () async {
                 final done = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const VoiceEntryScreen()));
                 if (done == true) reload();

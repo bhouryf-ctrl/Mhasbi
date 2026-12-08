@@ -62,7 +62,6 @@ class _HomeShellState extends State<HomeShell> {
             selected: _railOrder.indexOf(tab),
             onSelected: (i) => select(_railOrder[i]),
           ),
-          const VerticalDivider(width: 1),
           Expanded(child: body),
         ]),
       );
@@ -105,11 +104,11 @@ class _SideMenu extends StatelessWidget {
         child: Column(children: [
           Image.asset('assets/logo.png', width: 44, height: 44, semanticLabel: 'Logo Mhasbi'),
           const SizedBox(height: 6),
-          const Text('Mhasbi', style: TextStyle(fontFamily: 'Audiowide', fontSize: 18, color: Color(0xFF123C8C))),
+          const Text('Mhasbi', style: TextStyle(fontFamily: 'Audiowide', fontSize: 18, color: Colors.white)),
           if (cafe != null && MediaQuery.sizeOf(context).width >= 1100)
             SizedBox(
               width: 190,
-              child: Text(cafe, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted)),
+              child: Text(cafe, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xB3FFFFFF))),
             ),
         ]),
       ),
@@ -120,6 +119,7 @@ class _SideMenu extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 16),
             child: IconButton(
               tooltip: tr('Réglages'),
+              color: Colors.white,
               icon: const Icon(Icons.settings_outlined),
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
             ),

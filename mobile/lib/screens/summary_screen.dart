@@ -34,20 +34,16 @@ class _SummaryScreenState extends State<SummaryScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(tr('Résumé de la journée'))),
       body: Column(children: [
-        Material(
-          color: AppColors.card,
-          child: Row(children: [
+        PeriodBar(children: [
             IconButton(tooltip: tr('Jour précédent'), icon: const Icon(Icons.chevron_left), onPressed: () => _shift(-1)),
             Expanded(
               child: Column(children: [
-                Text(label[0].toUpperCase() + label.substring(1), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                Text(label[0].toUpperCase() + label.substring(1), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                 if (day == today) Text(tr('Aujourd\'hui'), style: TextStyle(color: AppColors.muted, fontSize: 12)),
               ]),
             ),
             IconButton(tooltip: tr('Jour suivant'), icon: const Icon(Icons.chevron_right), onPressed: day == today ? null : () => _shift(1)),
-          ]),
-        ),
-        const Divider(),
+        ]),
         Expanded(
           child: Loader<Json>(
             key: _loader,

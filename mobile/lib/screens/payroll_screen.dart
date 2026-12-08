@@ -53,15 +53,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
         ),
       ]),
       body: Column(children: [
-        Material(
-          color: AppColors.card,
-          child: Row(children: [
+        PeriodBar(children: [
             IconButton(tooltip: tr('Mois précédent'), icon: const Icon(Icons.chevron_left), onPressed: () => _shift(-1)),
-            Expanded(child: Text(label[0].toUpperCase() + label.substring(1), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16))),
+            Expanded(child: Text(label[0].toUpperCase() + label.substring(1), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
             IconButton(tooltip: tr('Mois suivant'), icon: const Icon(Icons.chevron_right), onPressed: _month == currentMonth() ? null : () => _shift(1)),
-          ]),
-        ),
-        const Divider(),
+        ]),
         Expanded(
           child: Loader<Json>(
             key: _loader,
