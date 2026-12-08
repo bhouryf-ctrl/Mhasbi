@@ -30,6 +30,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/logo.png
+    - assets/login_visual.jpg
   fonts:
     # Nom de marque « Mhasbi » (SIL Open Font License, voir assets/fonts/Audiowide-OFL.txt)
     - family: Audiowide

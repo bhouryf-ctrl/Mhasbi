@@ -76,8 +76,9 @@ void main() {
     await startApp(tester, fakeServer());
     expect(find.text('Se connecter'), findsOneWidget);
 
-    await tester.enterText(find.widgetWithText(TextFormField, 'Adresse e-mail'), 'gerant@cafe.tn');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Mot de passe'), 'secret');
+    await tester.enterText(find.byType(TextFormField).at(0), 'gerant@cafe.tn');
+    await tester.enterText(find.byType(TextFormField).at(1), 'secret');
+    await tester.ensureVisible(find.text('Se connecter'));
     await tester.tap(find.text('Se connecter'));
     await tester.pumpAndSettle();
 
@@ -90,8 +91,9 @@ void main() {
 
   testWidgets('mauvais mot de passe : message de l\'API affiché', (tester) async {
     await startApp(tester, fakeServer());
-    await tester.enterText(find.widgetWithText(TextFormField, 'Adresse e-mail'), 'gerant@cafe.tn');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Mot de passe'), 'faux');
+    await tester.enterText(find.byType(TextFormField).at(0), 'gerant@cafe.tn');
+    await tester.enterText(find.byType(TextFormField).at(1), 'faux');
+    await tester.ensureVisible(find.text('Se connecter'));
     await tester.tap(find.text('Se connecter'));
     await tester.pumpAndSettle();
 
@@ -111,7 +113,8 @@ void main() {
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     await startApp(tester, fakeServer());
-    await tester.tap(find.text('Nouveau sur Mhasbi ? Créer un compte'));
+    await tester.ensureVisible(find.text('Créer un compte'));
+    await tester.tap(find.text('Créer un compte'));
     await tester.pumpAndSettle();
 
     // Sans activité choisie, l'inscription est refusée avec un message clair
