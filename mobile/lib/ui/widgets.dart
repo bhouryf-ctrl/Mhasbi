@@ -27,7 +27,9 @@ ThemeData buildTheme() {
   final border = OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: AppColors.line));
   return ThemeData(
     colorScheme: scheme,
-    // Les lettres arabes viennent de Noto Sans Arabic, embarquée dans l'application
+    // Plus Jakarta Sans pour l'interface ; les lettres arabes viennent de Noto Sans Arabic.
+    // Les deux polices sont embarquées dans l'application.
+    fontFamily: 'PlusJakartaSans',
     fontFamilyFallback: const ['NotoSansArabic'],
     scaffoldBackgroundColor: AppColors.bg,
     appBarTheme: const AppBarTheme(
@@ -55,7 +57,7 @@ ThemeData buildTheme() {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size.fromHeight(52),
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        textStyle: const TextStyle(fontFamily: 'PlusJakartaSans', fontFamilyFallback: ['NotoSansArabic'], fontSize: 16, fontWeight: FontWeight.w600),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     ),

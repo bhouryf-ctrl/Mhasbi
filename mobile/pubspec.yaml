@@ -31,7 +31,20 @@ flutter:
   assets:
     - assets/logo.png
     - assets/login_visual.jpg
+    - assets/login_phone.png
   fonts:
+    # Police de l'interface (SIL Open Font License, voir assets/fonts/PlusJakartaSans-OFL.txt)
+    - family: PlusJakartaSans
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans-400.ttf
+        - asset: assets/fonts/PlusJakartaSans-500.ttf
+          weight: 500
+        - asset: assets/fonts/PlusJakartaSans-600.ttf
+          weight: 600
+        - asset: assets/fonts/PlusJakartaSans-700.ttf
+          weight: 700
+        - asset: assets/fonts/PlusJakartaSans-800.ttf
+          weight: 800
     # Nom de marque « Mhasbi » (SIL Open Font License, voir assets/fonts/Audiowide-OFL.txt)
     - family: Audiowide
       fonts:

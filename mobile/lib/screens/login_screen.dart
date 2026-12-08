@@ -147,7 +147,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     backgroundColor: _navy,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(27)),
-                    textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                    textStyle: const TextStyle(fontFamily: 'PlusJakartaSans', fontFamilyFallback: ['NotoSansArabic'], fontSize: 16, fontWeight: FontWeight.w700),
                   ),
                   onPressed: _waiting ? null : _submit,
                   child: _waiting
@@ -196,29 +196,51 @@ class _Showcase extends StatelessWidget {
   final bool compact;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-        borderRadius: BorderRadius.circular(compact ? 20 : 26),
-        child: Stack(fit: StackFit.expand, children: [
-          Image.asset('assets/login_visual.jpg', fit: BoxFit.cover, alignment: compact ? const Alignment(0, -.2) : Alignment.center),
-          if (compact)
-            const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x33061030), Color(0xCC061030)]))),
-          Padding(
-            padding: EdgeInsets.all(compact ? 16 : 28),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Align(alignment: Alignment.centerLeft, child: _Brand()), // visuel non inversé en arabe : le logo reste loin du téléphone
-              const Spacer(),
-              Text.rich(
-                TextSpan(children: [
-                  TextSpan(text: '${tr('Votre restaurant tourne,')}${compact ? ' ' : '\n'}'),
-                  TextSpan(text: tr('Mhasbi tient les comptes.'), style: const TextStyle(color: _gold)),
+  Widget build(BuildContext context) {
+    const shadow = [Shadow(color: Color(0x99000000), blurRadius: 14, offset: Offset(0, 2))];
+    final tagline = Text.rich(
+      TextSpan(children: [
+        TextSpan(text: '${tr('Votre restaurant tourne,')}${compact ? ' ' : '\n'}'),
+        TextSpan(text: tr('Mhasbi tient les comptes.'), style: const TextStyle(color: _gold)),
+      ]),
+      style: TextStyle(color: Colors.white, fontSize: compact ? 22 : 34, fontWeight: FontWeight.w800, height: 1.12, letterSpacing: -.5, shadows: shadow),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(compact ? 20 : 26),
+      child: Stack(fit: StackFit.expand, children: [
+        Image.asset('assets/login_visual.jpg', fit: BoxFit.cover),
+        Padding(
+          padding: EdgeInsets.all(compact ? 16 : 28),
+          child: compact
+              // Bandeau : texte à gauche, téléphone à droite, sans chevauchement.
+              ? Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Align(alignment: Alignment.centerLeft, child: _Brand()),
+                      const Spacer(),
+                      Flexible(flex: 6, child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.bottomStart, child: SizedBox(width: 260, child: tagline))),
+                    ]),
+                  ),
+                  const SizedBox(width: 10),
+                  Image.asset('assets/login_phone.png', fit: BoxFit.contain),
+                ])
+              // Panneau large : le téléphone occupe l'espace libre au-dessus du texte.
+              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Align(alignment: Alignment.centerLeft, child: _Brand()), // visuel non inversé en arabe
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Center(child: Image.asset('assets/login_phone.png', fit: BoxFit.contain)),
+                    ),
+                  ),
+                  tagline,
+                  const SizedBox(height: 22),
+                  const _DayCard(),
                 ]),
-                style: TextStyle(color: Colors.white, fontSize: compact ? 22 : 38, fontWeight: FontWeight.w800, height: 1.12, letterSpacing: -.5),
-              ),
-              if (!compact) ...[const SizedBox(height: 22), const _DayCard()],
-            ]),
-          ),
-        ]),
-      );
+        ),
+      ]),
+    );
+  }
 }
 
 class _Brand extends StatelessWidget {
