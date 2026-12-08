@@ -23,17 +23,25 @@ class DashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final session = SessionScope.of(context);
     final api = session.api;
+    final loader = Loader<(Json, Json)>(
+      load: () async {
+        final results = await Future.wait([api.get('/api/dashboard'), api.get('/api/alerts')]);
+        return (results[0] as Json, results[1] as Json);
+      },
+      builder: (context, data, reload) => _Body(dashboard: data.$1, alerts: data.$2),
+    );
+    if (isWide(context)) {
+      return Scaffold(body: Column(children: [const _WebHeader(), Expanded(child: loader)]));
+    }
     return Scaffold(
       appBar: AppBar(
         title: Text(session.me?.cafe ?? 'Mhasbi'),
         actions: [
-          if (!isWide(context))
-            IconButton(
-              tooltip: tr('Planning'),
-              icon: const Icon(Icons.calendar_month_outlined),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PlanningScreen())),
-            ),
-          if (!isWide(context))
+          IconButton(
+            tooltip: tr('Planning'),
+            icon: const Icon(Icons.calendar_month_outlined),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PlanningScreen())),
+          ),
           IconButton(
             tooltip: tr('Réglages'),
             icon: const Icon(Icons.settings_outlined),
@@ -41,13 +49,50 @@ class DashboardScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: Loader<(Json, Json)>(
-        load: () async {
-          final results = await Future.wait([api.get('/api/dashboard'), api.get('/api/alerts')]);
-          return (results[0] as Json, results[1] as Json);
-        },
-        builder: (context, data, reload) => _Body(dashboard: data.$1, alerts: data.$2),
-      ),
+      body: loader,
+    );
+  }
+}
+
+/// En-tête de l'accueil sur ordinateur : titre, établissement et date, actions principales.
+class _WebHeader extends StatelessWidget {
+  const _WebHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    final me = SessionScope.of(context).me;
+    const size = Size(0, 42);
+    return Container(
+      decoration: const BoxDecoration(color: AppColors.card, border: Border(bottom: BorderSide(color: AppColors.line))),
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Semantics(header: true, child: Text(tr('Tableau de bord'), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: AppColors.navy))),
+            Text(
+              [
+                if (me?.cafe != null) me!.cafe,
+                if (me?.displayName != null) tr('Bonjour {0}', [me!.displayName]),
+                date(isoDate(DateTime.now()), long: true, weekday: true),
+              ].join(' · '),
+              style: const TextStyle(color: AppColors.muted, fontSize: 13),
+            ),
+          ]),
+        ),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(minimumSize: size),
+          icon: const Icon(Icons.point_of_sale_outlined, size: 19),
+          label: Text(tr('Scanner le bordereau de clôture')),
+          onPressed: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure),
+        ),
+        const SizedBox(width: 10),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(minimumSize: size),
+          icon: const Icon(Icons.receipt_long_outlined, size: 19),
+          label: Text(tr('Scanner une facture')),
+          onPressed: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.invoice),
+        ),
+      ]),
     );
   }
 }
@@ -195,24 +240,49 @@ class _Body extends StatelessWidget {
     );
 
     if (wide) {
-      const gap = SizedBox(width: 12, height: 12);
-      return ScreenList(maxWidth: 1280, children: [
-        heading,
-        IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final (i, g) in gauges.indexed) ...[if (i > 0) gap, Expanded(child: g)]])),
-        gap,
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(flex: 3, child: Column(children: [sales, gap, IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: duesTile), gap, Expanded(child: stockTile)]))])),
-          gap,
-          Expanded(flex: 2, child: Column(children: [actions, gap, pie])),
+      const gap = SizedBox(width: 16, height: 16);
+      final shortcuts = _Tile(
+        title: tr('Raccourcis'),
+        expand: true,
+        child: Column(children: [
+          _ActionRow(icon: Icons.today_outlined, label: tr('Ma journée'), dense: true, onTap: () async {
+            final next = await Navigator.push<DocKind>(context, MaterialPageRoute(builder: (_) => const DayScreen()));
+            if (next != null && context.mounted) HomeShell.goTo(context, HomeShell.scan, argument: next);
+          }),
+          _ActionRow(icon: Icons.summarize_outlined, label: tr('Résumé de la journée, à partager'), dense: true, onTap: () => open(const SummaryScreen())),
+          _ActionRow(icon: Icons.shopping_cart_outlined, label: tr('Bon de commande'), dense: true, onTap: () => open(const PurchaseOrderScreen())),
+          _ActionRow(icon: Icons.account_balance_wallet_outlined, label: tr('Trésorerie'), dense: true, onTap: () => open(const TreasuryScreen()), last: true),
         ]),
-      ]);
+      );
+      Widget row(List<Widget> tiles, List<int> flex) =>
+          Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final (i, t) in tiles.indexed) ...[if (i > 0) gap, Expanded(flex: flex[i], child: t)]]);
+      return LayoutBuilder(builder: (context, box) {
+        // La grille occupe toute la hauteur ; en dessous de 780 px, la page défile.
+        final height = box.maxHeight < 780 ? 780.0 : box.maxHeight;
+        return SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: SizedBox(
+            height: height,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(children: [
+                Expanded(flex: 26, child: row(gauges, [1, 1, 1, 1])),
+                gap,
+                Expanded(flex: 40, child: row([sales.copyWith(expand: true), pie.copyWith(expand: true)], [3, 2])),
+                gap,
+                Expanded(flex: 34, child: row([duesTile.copyWith(expand: true), stockTile.copyWith(expand: true), shortcuts], [1, 1, 1])),
+              ]),
+            ),
+          ),
+        );
+      });
     }
     const gap = SizedBox(width: 10, height: 10);
     return ScreenList(children: [
       heading,
-      IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: gauges[0]), gap, Expanded(child: gauges[1])])),
+      SizedBox(height: 176, child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: gauges[0]), gap, Expanded(child: gauges[1])])),
       gap,
-      IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: gauges[2]), gap, Expanded(child: gauges[3])])),
+      SizedBox(height: 176, child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: gauges[2]), gap, Expanded(child: gauges[3])])),
       gap,
       actions,
       gap,
@@ -229,11 +299,16 @@ class _Body extends StatelessWidget {
 
 /// Tuile du tableau de bord : un en-tête sobre souligné, puis le contenu.
 class _Tile extends StatelessWidget {
-  const _Tile({required this.title, required this.child, this.trailing});
+  const _Tile({required this.title, required this.child, this.trailing, this.expand = false});
 
   final String title;
   final Widget child;
   final Widget? trailing;
+
+  /// Remplit la hauteur donnée par la grille ; le contenu défile s'il dépasse.
+  final bool expand;
+
+  _Tile copyWith({bool? expand}) => _Tile(title: title, trailing: trailing, expand: expand ?? this.expand, child: child);
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -243,18 +318,30 @@ class _Tile extends StatelessWidget {
           border: Border.all(color: AppColors.line),
           boxShadow: const [BoxShadow(color: Color(0x0A000000), blurRadius: 6, offset: Offset(0, 2))],
         ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min, children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 11, 14, 10),
             child: Row(children: [
               Expanded(child: Semantics(header: true, child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.navy)))),
-              if (trailing != null) Flexible(child: trailing!),
+              ?trailing,
             ]),
           ),
           const Divider(),
-          child,
+          if (expand) Expanded(child: _Fill(child: child)) else child,
         ]),
       );
+}
+
+/// Contenu d'une tuile à hauteur imposée : les graphiques s'étirent, les listes défilent.
+class _Fill extends StatelessWidget {
+  const _Fill({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child is _RevenueBars || child is _SalesPie
+      ? child
+      : SingleChildScrollView(child: child);
 }
 
 /// Jauge en demi-cercle avec icône, valeur et libellé.
@@ -280,61 +367,71 @@ class _Gauge extends StatelessWidget {
             button: true,
             label: '$title : $value. $caption',
             child: ExcludeSemantics(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
-                child: Column(children: [
-                  Builder(builder: (context) {
-                    final w = isWide(context) ? 170.0 : 124.0;
-                    return SizedBox(
-                      width: w,
-                      height: w * .62,
-                      child: CustomPaint(
-                        painter: _ArcPainter(ratio: ratio.clamp(0, 1).toDouble(), color: color),
-                        child: Align(
-                          alignment: const Alignment(0, .55),
-                          child: Column(mainAxisSize: MainAxisSize.min, children: [
-                            Icon(icon, color: color, size: w * .15),
-                            const SizedBox(height: 2),
-                            FittedBox(
-                              child: Text(value, style: TextStyle(fontSize: w * .15, fontWeight: FontWeight.w800, color: AppColors.navy, fontFeatures: const [FontFeature.tabularFigures()])),
-                            ),
-                          ]),
+              child: LayoutBuilder(builder: (context, box) {
+                // Taille de l'arc : selon la place, entre 120 et 200 px de large
+                final byHeight = box.hasBoundedHeight ? (box.maxHeight - 64) / .62 : 150.0;
+                final w = byHeight.clamp(110.0, 200.0).clamp(110.0, box.maxWidth - 24);
+                final gauge = SizedBox(
+                  width: w,
+                  height: w * .62,
+                  child: CustomPaint(
+                    painter: _ArcPainter(ratio: ratio.clamp(0, 1).toDouble(), color: color),
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(w * .2, w * .17, w * .2, 0),
+                      child: Column(children: [
+                        Icon(icon, color: color, size: w * .14),
+                        SizedBox(height: w * .02),
+                        SizedBox(
+                          height: w * .17,
+                          child: FittedBox(
+                            child: Text(value, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: AppColors.navy, fontFeatures: [FontFeature.tabularFigures()])),
+                          ),
                         ),
-                      ),
-                    );
-                  }),
-                  const SizedBox(height: 6),
-                  Text(title, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.text)),
-                  const SizedBox(height: 2),
-                  Text(caption, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
-                ]),
-              ),
+                      ]),
+                    ),
+                  ),
+                );
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      gauge,
+                      const SizedBox(height: 4),
+                      Text(title, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.text)),
+                      const SizedBox(height: 2),
+                      Text(caption, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+                    ]),
+                  ),
+                );
+              }),
             ),
           ),
         ),
       );
 }
 
+/// Arc de 220° ouvert vers le bas : piste grise, valeur en couleur.
 class _ArcPainter extends CustomPainter {
   _ArcPainter({required this.ratio, required this.color});
 
   final double ratio;
   final Color color;
 
+  static const _start = 3.14159 * (1 - 20 / 180);
+  static const _sweep = 3.14159 * (220 / 180);
+
   @override
   void paint(Canvas canvas, Size size) {
-    final stroke = size.width * .085;
+    final stroke = size.width * .075;
     final radius = size.width / 2 - stroke / 2;
     final rect = Rect.fromCircle(center: Offset(size.width / 2, radius + stroke / 2), radius: radius);
-    final track = Paint()
+    final paint = Paint()
       ..color = AppColors.gaugeTrack
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.round;
-    canvas.drawArc(rect, 3.14159 * .9, 3.14159 * 1.2, false, track);
-    if (ratio > 0) {
-      canvas.drawArc(rect, 3.14159 * .9, 3.14159 * 1.2 * ratio, false, track..color = color);
-    }
+    canvas.drawArc(rect, _start, _sweep, false, paint);
+    if (ratio > 0) canvas.drawArc(rect, _start, _sweep * ratio, false, paint..color = color);
   }
 
   @override
@@ -342,8 +439,9 @@ class _ArcPainter extends CustomPainter {
 }
 
 class _ActionRow extends StatelessWidget {
-  const _ActionRow({required this.icon, required this.label, required this.onTap, this.last = false});
+  const _ActionRow({required this.icon, required this.label, required this.onTap, this.last = false, this.dense = false});
 
+  final bool dense;
   final IconData icon;
   final String label;
   final VoidCallback onTap;
@@ -354,11 +452,11 @@ class _ActionRow extends StatelessWidget {
         InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: dense ? 7 : 12),
             child: Row(children: [
               Container(
-                width: 34,
-                height: 34,
+                width: dense ? 30 : 34,
+                height: dense ? 30 : 34,
                 decoration: BoxDecoration(color: AppColors.accentSoft, borderRadius: BorderRadius.circular(6)),
                 child: Icon(icon, color: AppColors.navy, size: 19),
               ),
@@ -368,7 +466,7 @@ class _ActionRow extends StatelessWidget {
             ]),
           ),
         ),
-        if (!last) const Divider(indent: 14, endIndent: 14),
+        if (!last) Divider(indent: 14, endIndent: 14, height: dense ? 1 : 16),
       ]);
 }
 
@@ -414,40 +512,43 @@ class _SalesPie extends StatelessWidget {
       if (sorted.length > 5) (tr('Autres'), sorted.skip(5).fold<int>(0, (s, a) => s + (a['amount'] as int))),
     ];
     final total = parts.fold<int>(0, (s, p) => s + p.$2);
-    return Padding(
-      padding: const EdgeInsets.all(14),
-      child: Row(children: [
-        SizedBox(
-          width: 120,
-          height: 120,
-          child: CustomPaint(
-            painter: _PiePainter(values: [for (final p in parts) p.$2.toDouble()]),
-            child: Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text(tr('Total'), style: const TextStyle(color: AppColors.muted, fontSize: 11)),
-                FittedBox(child: Text(decimal(total / 1000, digits: 0), style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy, fontSize: 16))),
-                Text(currency, style: const TextStyle(color: AppColors.muted, fontSize: 11)),
-              ]),
-            ),
-          ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(children: [
-            for (final (i, p) in parts.indexed)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Row(children: [
-                  Container(width: 10, height: 10, decoration: BoxDecoration(color: _pieColors[i % _pieColors.length], borderRadius: BorderRadius.circular(2))),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(p.$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13))),
-                  Text(total == 0 ? '—' : percent(100 * p.$2 / total), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.navy)),
+    return LayoutBuilder(builder: (context, box) {
+      final size = box.hasBoundedHeight ? (box.maxHeight - 28).clamp(110.0, 210.0) : 130.0;
+      return Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(children: [
+          SizedBox(
+            width: size,
+            height: size,
+            child: CustomPaint(
+              painter: _PiePainter(values: [for (final p in parts) p.$2.toDouble()]),
+              child: Center(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(tr('Total'), style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+                  FittedBox(child: Text(decimal(total / 1000, digits: 0), style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy, fontSize: size * .13))),
+                  Text(currency, style: const TextStyle(color: AppColors.muted, fontSize: 11)),
                 ]),
               ),
-          ]),
-        ),
-      ]),
-    );
+            ),
+          ),
+          const SizedBox(width: 20),
+          Expanded(
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              for (final (i, p) in parts.indexed)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(children: [
+                    Container(width: 10, height: 10, decoration: BoxDecoration(color: _pieColors[i % _pieColors.length], borderRadius: BorderRadius.circular(2))),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(p.$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13))),
+                    Text(total == 0 ? '—' : percent(100 * p.$2 / total), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.navy)),
+                  ]),
+                ),
+            ]),
+          ),
+        ]),
+      );
+    });
   }
 }
 
@@ -488,15 +589,11 @@ class _RevenueBars extends StatelessWidget {
   Widget build(BuildContext context) {
     final max = days.fold<int>(1, (m, d) => (d['revenue'] as int) > m ? d['revenue'] as int : m);
     final today = isoDate(DateTime.now());
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(tr('Chiffre d\'affaires TTC'), style: const TextStyle(color: AppColors.muted, fontSize: 13)),
-        Text(dt(total), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.navy, fontFeatures: [FontFeature.tabularFigures()])),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 120,
-          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+    Widget bars(double height) => Stack(children: [
+          // Lignes de repère
+          for (final f in [0.0, .5, 1.0])
+            Positioned(left: 0, right: 0, bottom: 22 + (height - 44) * f, child: Container(height: 1, color: AppColors.line)),
+          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             for (final d in days)
               Expanded(
                 child: Semantics(
@@ -504,22 +601,42 @@ class _RevenueBars extends StatelessWidget {
                   child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
                     Text(decimal((d['revenue'] as int) / 1000, digits: 0), style: const TextStyle(fontSize: 11, color: AppColors.muted)),
                     const SizedBox(height: 4),
-                    Container(
-                      height: 72 * (d['revenue'] as int) / max,
-                      margin: const EdgeInsets.symmetric(horizontal: 6),
-                      decoration: BoxDecoration(
-                        color: d['date'] == today ? AppColors.gaugeGreen : AppColors.gaugeBlue,
-                        borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+                    FractionallySizedBox(
+                      widthFactor: .55,
+                      child: Container(
+                        height: (height - 44) * (d['revenue'] as int) / max,
+                        decoration: BoxDecoration(
+                          color: d['date'] == today ? AppColors.gaugeGreen : AppColors.navySoft.withValues(alpha: .8),
+                          borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Text(shortDays()[DateTime.parse(d['date'] as String).weekday - 1].replaceAll('.', ''), style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                    SizedBox(
+                      height: 16,
+                      child: Text(shortDays()[DateTime.parse(d['date'] as String).weekday - 1].replaceAll('.', ''), style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                    ),
                   ]),
                 ),
               ),
           ]),
-        ),
-      ]),
-    );
+        ]);
+    final header = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(tr('Chiffre d\'affaires TTC'), style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+      Text(dt(total), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.navy, fontFeatures: [FontFeature.tabularFigures()])),
+      const SizedBox(height: 10),
+    ]);
+    return LayoutBuilder(builder: (context, box) {
+      if (!box.hasBoundedHeight) {
+        return Padding(padding: const EdgeInsets.fromLTRB(14, 12, 14, 10), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [header, SizedBox(height: 130, child: bars(130))]));
+      }
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          header,
+          Expanded(child: LayoutBuilder(builder: (context, b) => bars(b.maxHeight))),
+        ]),
+      );
+    });
   }
 }

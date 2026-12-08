@@ -3,14 +3,22 @@ import 'package:material_ui/material_ui.dart';
 import '../core/i18n.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
+import 'catalog_screen.dart';
 import 'dashboard_screen.dart';
+import 'day_screen.dart';
 import 'documents_screen.dart';
 import 'employee_home.dart';
+import 'expenses_screen.dart';
 import 'management_screen.dart';
+import 'payroll_screen.dart';
 import 'planning_screen.dart';
+import 'purchase_order_screen.dart';
 import 'scan_screen.dart';
 import 'settings_screen.dart';
 import 'stock_screen.dart';
+import 'summary_screen.dart';
+import 'suppliers_screen.dart';
+import 'treasury_screen.dart';
 
 /// Navigation principale.
 /// Téléphone : cinq onglets en bas, le scanner au centre, à portée de pouce.
@@ -37,8 +45,6 @@ class _HomeShellState extends State<HomeShell> {
   void select(int tab, {Object? argument}) => setState(() => (_tab = tab, _generation++, _argument = argument));
 
   /// Ordre des entrées du menu latéral (indices d'onglets).
-  static const _railOrder = [HomeShell.home, HomeShell.scan, HomeShell.documents, HomeShell.stock, HomeShell.planning, HomeShell.management];
-
   @override
   Widget build(BuildContext context) {
     if (!(SessionScope.of(context).me?.canManage ?? true)) return const EmployeeHome();
@@ -59,8 +65,8 @@ class _HomeShellState extends State<HomeShell> {
       return Scaffold(
         body: Row(children: [
           _SideMenu(
-            selected: _railOrder.indexOf(tab),
-            onSelected: (i) => select(_railOrder[i]),
+            selected: tab,
+            onSelected: select,
           ),
           Expanded(child: body),
         ]),
@@ -84,6 +90,9 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
+/// Une entrée du menu latéral : un onglet ou un écran ouvert par-dessus.
+typedef _Entry = ({IconData icon, String label, int? tab, Widget Function()? screen});
+
 class _SideMenu extends StatelessWidget {
   const _SideMenu({required this.selected, required this.onSelected});
 
@@ -92,18 +101,45 @@ class _SideMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cafe = SessionScope.of(context).me?.cafe;
+    final session = SessionScope.of(context);
+    final me = session.me;
     final extended = MediaQuery.sizeOf(context).width >= 1100;
-    final items = [
-      (Icons.home_outlined, tr('Accueil')),
-      (Icons.upload_file_outlined, tr('Ajouter un document')),
-      (Icons.receipt_long_outlined, tr('Documents')),
-      (Icons.inventory_2_outlined, tr('Stock')),
-      (Icons.calendar_month_outlined, tr('Planning')),
-      (Icons.account_balance_outlined, tr('Gestion')),
+    _Entry tab(IconData icon, String label, int tab) => (icon: icon, label: label, tab: tab, screen: null);
+    _Entry page(IconData icon, String label, Widget Function() screen) => (icon: icon, label: label, tab: null, screen: screen);
+    final sections = <(String, List<_Entry>)>[
+      (tr('Principal'), [
+        tab(Icons.home_outlined, tr('Accueil'), HomeShell.home),
+        page(Icons.today_outlined, tr('Ma journée'), () => const DayScreen()),
+        page(Icons.summarize_outlined, tr('Résumé du jour'), () => const SummaryScreen()),
+      ]),
+      (tr('Documents'), [
+        tab(Icons.upload_file_outlined, tr('Ajouter un document'), HomeShell.scan),
+        tab(Icons.receipt_long_outlined, tr('Factures et clôtures'), HomeShell.documents),
+      ]),
+      (tr('Exploitation'), [
+        tab(Icons.inventory_2_outlined, tr('Stock'), HomeShell.stock),
+        page(Icons.shopping_cart_outlined, tr('Bon de commande'), () => const PurchaseOrderScreen()),
+        page(Icons.local_shipping_outlined, tr('Fournisseurs'), () => const SuppliersScreen()),
+        page(Icons.restaurant_menu, tr('Carte et prix'), () => const CatalogScreen()),
+      ]),
+      (tr('Finances et équipe'), [
+        tab(Icons.account_balance_outlined, tr('Gestion'), HomeShell.management),
+        page(Icons.account_balance_wallet_outlined, tr('Trésorerie'), () => const TreasuryScreen()),
+        page(Icons.request_quote_outlined, tr('Charges'), () => const ExpensesScreen()),
+        tab(Icons.calendar_month_outlined, tr('Planning'), HomeShell.planning),
+        page(Icons.badge_outlined, tr('Paie'), () => const PayrollScreen()),
+      ]),
     ];
+
+    Future<void> open(_Entry e) async {
+      if (e.tab != null) return onSelected(e.tab!);
+      final next = await Navigator.push<Object>(context, MaterialPageRoute(builder: (_) => e.screen!()));
+      // « Ma journée » peut renvoyer le type de document à scanner
+      if (next is DocKind && context.mounted) HomeShell.goTo(context, HomeShell.scan, argument: next);
+    }
+
     return Container(
-      width: extended ? 232 : 88,
+      width: extended ? 248 : 88,
       color: AppColors.slate,
       child: SafeArea(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -118,28 +154,74 @@ class _SideMenu extends StatelessWidget {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     const Text('Mhasbi', style: TextStyle(fontFamily: 'Audiowide', fontSize: 18, color: Colors.white)),
-                    if (cafe != null) Text(cafe, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 12.5)),
+                    if (me != null) Text(me.cafe, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 12.5)),
                   ]),
                 ),
               ],
             ]),
           ),
-          const SizedBox(height: 8),
-          for (final (i, (icon, label)) in items.indexed)
-            _MenuItem(icon: icon, label: label, selected: i == selected, extended: extended, onTap: () => onSelected(i)),
-          const Spacer(),
-          const Divider(color: Color(0x22FFFFFF)),
-          _MenuItem(
-            icon: Icons.settings_outlined,
-            label: tr('Réglages'),
-            selected: false,
-            extended: extended,
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
+          Expanded(
+            child: ListView(padding: const EdgeInsets.only(bottom: 8), children: [
+              for (final (title, entries) in sections) ...[
+                if (extended)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(19, 16, 16, 6),
+                    child: Text(title.toUpperCase(), style: const TextStyle(color: Color(0x80FFFFFF), fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.1)),
+                  )
+                else
+                  const Divider(color: Color(0x22FFFFFF), height: 14, indent: 16, endIndent: 16),
+                for (final e in entries)
+                  _MenuItem(icon: e.icon, label: e.label, selected: e.tab != null && e.tab == selected, extended: extended, onTap: () => open(e)),
+              ],
+            ]),
           ),
-          const SizedBox(height: 8),
+          // Pied : utilisateur connecté, réglages et déconnexion
+          Container(
+            color: AppColors.slateDark,
+            padding: EdgeInsets.symmetric(horizontal: extended ? 12 : 6, vertical: 10),
+            child: extended
+                ? Row(children: [
+                    CircleAvatar(
+                      radius: 17,
+                      backgroundColor: AppColors.gold,
+                      child: Text(_initials(me?.displayName ?? ''), style: const TextStyle(color: AppColors.slateDark, fontWeight: FontWeight.w800, fontSize: 13)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(me?.displayName ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13.5)),
+                        Text(me?.roleLabel ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 12)),
+                      ]),
+                    ),
+                    IconButton(
+                      tooltip: tr('Réglages'),
+                      icon: const Icon(Icons.settings_outlined, color: Color(0xD9FFFFFF), size: 20),
+                      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
+                    ),
+                    IconButton(
+                      tooltip: tr('Se déconnecter'),
+                      icon: const Icon(Icons.logout, color: Color(0xD9FFFFFF), size: 20),
+                      onPressed: session.logout,
+                    ),
+                  ])
+                : Column(children: [
+                    IconButton(
+                      tooltip: tr('Réglages'),
+                      icon: const Icon(Icons.settings_outlined, color: Color(0xD9FFFFFF)),
+                      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
+                    ),
+                    IconButton(tooltip: tr('Se déconnecter'), icon: const Icon(Icons.logout, color: Color(0xD9FFFFFF)), onPressed: session.logout),
+                  ]),
+          ),
         ]),
       ),
     );
+  }
+
+  static String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return '?';
+    return (parts.first[0] + (parts.length > 1 ? parts[1][0] : '')).toUpperCase();
   }
 }
 
@@ -157,9 +239,9 @@ class _MenuItem extends StatelessWidget {
     final fg = selected ? Colors.white : const Color(0xD9FFFFFF);
     final content = extended
         ? Row(children: [
-            Icon(icon, color: fg, size: 21),
+            Icon(icon, color: fg, size: 20),
             const SizedBox(width: 14),
-            Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, fontSize: 14))),
+            Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, fontSize: 13.5))),
           ])
         : Column(children: [
             Icon(icon, color: fg, size: 22),
@@ -178,7 +260,7 @@ class _MenuItem extends StatelessWidget {
             decoration: BoxDecoration(
               border: BorderDirectional(start: BorderSide(color: selected ? AppColors.gold : Colors.transparent, width: 3)),
             ),
-            padding: EdgeInsets.symmetric(horizontal: extended ? 16 : 6, vertical: extended ? 12 : 10),
+            padding: EdgeInsets.symmetric(horizontal: extended ? 16 : 6, vertical: extended ? 10 : 9),
             child: content,
           ),
         ),
