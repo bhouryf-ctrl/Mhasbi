@@ -252,7 +252,7 @@ class _LoginScreenState extends State<LoginScreen> {
 }
 
 /// Accroche, sur deux lignes en grand écran.
-Widget _tagline({required Color color, required double size, bool oneLine = false}) => Text.rich(
+Widget _tagline({required Color color, required double size, bool oneLine = false, TextAlign? align}) => Text.rich(
   TextSpan(
     children: [
       TextSpan(text: '${tr('Café, salon de thé, restaurant :')}${oneLine ? ' ' : '\n'}'),
@@ -262,6 +262,7 @@ Widget _tagline({required Color color, required double size, bool oneLine = fals
       ),
     ],
   ),
+  textAlign: align,
   style: TextStyle(color: color, fontSize: size, fontWeight: FontWeight.w800, height: 1.2),
 );
 
@@ -277,14 +278,15 @@ class _Showcase extends StatelessWidget {
     child: Padding(
       padding: const EdgeInsets.fromLTRB(40, 32, 40, 32),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _Brand(light: true),
-          const Spacer(),
-          _tagline(color: Colors.white, size: 32),
-          const SizedBox(height: 28),
+          // Le logo en grand, au centre : c'est lui qu'on retient.
+          const Spacer(flex: 3),
+          const _BigBrand(),
+          const Spacer(flex: 2),
+          _tagline(color: Colors.white, size: 24, align: TextAlign.center),
+          const SizedBox(height: 22),
           const _Benefits(dark: true),
-          const Spacer(),
+          const Spacer(flex: 2),
           Text(tr('Données sauvegardées chaque jour · En français et en tounsi'), style: const TextStyle(color: Color(0xFFB9C8F0), fontSize: 12.5)),
         ],
       ),
@@ -306,7 +308,7 @@ class _Benefits extends StatelessWidget {
       (Icons.schedule_outlined, tr('Matin, soir : tout est compté'), tr('Planning par poste, présence et ventes de chaque service.')),
     ];
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 460),
+      constraints: BoxConstraints(maxWidth: dark ? 420 : 460),
       child: Column(
         children: [
           for (final (icon, title, sub) in items)
@@ -329,10 +331,13 @@ class _Benefits extends StatelessWidget {
                       children: [
                         Text(
                           title,
-                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: dark ? Colors.white : _navy),
+                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: dark ? 14 : 15, color: dark ? Colors.white : _navy),
                         ),
                         const SizedBox(height: 2),
-                        Text(sub, style: TextStyle(fontSize: 13.5, height: 1.35, color: dark ? const Color(0xFFC9D4EC) : AppColors.muted)),
+                        Text(
+                          sub,
+                          style: TextStyle(fontSize: dark ? 12.5 : 13.5, height: 1.35, color: dark ? const Color(0xFFC9D4EC) : AppColors.muted),
+                        ),
                       ],
                     ),
                   ),
@@ -371,6 +376,29 @@ class _Brand extends StatelessWidget {
             style: TextStyle(fontFamily: 'NotoSansArabic', fontWeight: FontWeight.w700, fontSize: 17, height: 1.25, color: light ? _gold : AppColors.goldDark),
           ),
         ],
+      ),
+    ],
+  );
+}
+
+/// Le logo en grand pour le panneau sombre : la caisse, Mhasbi et محاسبي.
+class _BigBrand extends StatelessWidget {
+  const _BigBrand();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Image.asset('assets/logo.png', width: 112, height: 112, semanticLabel: 'Logo Mhasbi'),
+      const SizedBox(height: 16),
+      const Text(
+        'Mhasbi',
+        style: TextStyle(fontFamily: 'Audiowide', fontSize: 38, height: 1.1, color: Colors.white, letterSpacing: 1),
+      ),
+      const Text(
+        'محاسبي',
+        textDirection: TextDirection.rtl,
+        style: TextStyle(fontFamily: 'NotoSansArabic', fontWeight: FontWeight.w700, fontSize: 30, height: 1.3, color: _gold),
       ),
     ],
   );
