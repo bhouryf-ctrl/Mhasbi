@@ -126,7 +126,8 @@ final class SeedDemoCommand extends Command
         $cashier = $this->account($cafe, $this->employeeEmail, $names[2], AccountRole::Employee);
         $products = [];
         foreach ($this->em->getRepository(Product::class)->findBy(['cafe' => $cafe]) as $p) {
-            $products[$p->getName()] = $p->setMinThreshold($profile['thresholds'][$p->getName()] ?? 0);
+            $products[$p->getName()] = $p->setMinThreshold($profile['thresholds'][$p->getName()] ?? 0)
+                ->setShiftCheck(\in_array($p->getName(), ['Canette de soda', 'Sachet de thé', 'Bouteille d\'eau'], true));
         }
         $articles = [];
         foreach ($this->em->getRepository(\App\Entity\Article::class)->findBy(['cafe' => $cafe]) as $a) {
@@ -334,6 +335,7 @@ final class SeedDemoCommand extends Command
         foreach ([['Sami Ben Ali', $roles[0], 48], ['Amira Trabelsi', $roles[1], 48], ['Youssef Gharbi', $roles[2], 48], ['Karim Jaziri', $roles[3], 32]] as [$name, $role, $hours]) {
             $employee = new \App\Entity\Employee($cafe, $name);
             $employee->update($name, $role, null, $hours, true);
+            $employee->setPosts([$role]);
             $this->em->persist($team[] = $employee);
         }
         [$sami, $amira, $youssef, $karim] = $team;
@@ -342,13 +344,32 @@ final class SeedDemoCommand extends Command
         $amira->setSituation(2, false, 'morning', [7]);
         $youssef->setSituation(0, false, 'evening', [1]);
         $karim->setSituation(0, true, 'any', []);
-        $this->em->persist(new \App\Entity\PlanningRules($cafe));
+        $rules = new \App\Entity\PlanningRules($cafe);
+        // Postes de chaque service, comme sur la feuille de planning de l'établissement
+        $posts = static fn (array $shift, array ...$posts) => $shift + ['posts' => array_map(static fn (array $p) => ['name' => $p[0], 'staff' => $p[1]], $posts)];
+        $morning = ['label' => 'Matin', 'start' => '07:00', 'end' => '15:00', 'kind' => 'morning'];
+        $evening = ['label' => 'Soir', 'start' => '15:00', 'end' => '23:00', 'kind' => 'evening'];
+        $rules->update(\in_array('Barman', $roles, true)
+            ? [$posts($morning + ['staff' => [2, 2, 2, 2, 2, 1, 2]], ['Serveur', [1, 1, 1, 1, 1, 1, 1]], ['Caissière', [1, 1, 1, 1, 1, 0, 1]]),
+               $posts($evening + ['staff' => [1, 1, 1, 1, 2, 2, 1]], ['Barman', [1, 1, 1, 1, 1, 1, 1]], ['Serveur', [0, 0, 0, 0, 1, 1, 0]])]
+            : [$posts(['label' => 'Midi', 'start' => '10:00', 'end' => '15:00', 'kind' => 'morning', 'staff' => [3, 2, 3, 3, 3, 2, 2]], ['Cuisinier', [1, 0, 1, 1, 1, 1, 1]], ['Serveur', [1, 1, 1, 1, 1, 1, 1]], ['Caissière', [1, 1, 1, 1, 1, 0, 0]]),
+               $posts($evening + ['start' => '18:00', 'staff' => [2, 1, 2, 2, 3, 3, 0]], ['Cuisinier', [1, 0, 1, 1, 1, 1, 0]], ['Serveur', [1, 1, 1, 1, 2, 2, 0]])],
+            11, 48, 1);
+        $this->em->persist($rules);
         $monday = new \DateTimeImmutable('monday this week');
+        $today = new \DateTimeImmutable('today');
+        $count = 0;
         foreach ([-14, -7, 0] as $offset) {
             foreach ($week as $day => $shifts) {
                 foreach ($shifts as [$who, $from, $to]) {
                     $text = null !== $note && $note[0] === $day && $note[1] === $who ? $note[2] : null;
                     $shift = new \App\Entity\Shift($team[$who], $monday->modify(sprintf('%+d days', $offset + $day)), $from * 60, $to * 60, $text);
+                    $shift->setPost($roles[$who]);
+                    // Feuille de présence des jours passés : un retard et une absence de temps en temps
+                    if ($shift->getDate() < $today) {
+                        ++$count;
+                        $shift->setAttendance(0 === $count % 17 ? 'absent' : (0 === $count % 9 ? 'late' : 'present'), 0 === $count % 17 ? 'Malade' : null);
+                    }
                     $this->em->persist($shift);
                 }
             }

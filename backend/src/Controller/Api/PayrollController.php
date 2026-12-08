@@ -170,6 +170,10 @@ final class PayrollController extends ApiController
             'paid' => $paid,
             'remaining' => null === $salary ? null : $salary - $paid,
             'plannedMinutes' => $minutes,
+            'absences' => $absences = $this->attendance[$employee->getId()]['absences'] ?? 0,
+            'lates' => $this->attendance[$employee->getId()]['lates'] ?? 0,
+            // Retenue proposée pour les absences : un jour = salaire du mois / 26 jours ouvrables
+            'absenceDeduction' => null === $employee->getMonthlySalary() || 0 === $absences ? 0 : (int) round($employee->getMonthlySalary() * $absences / 26),
             'payments' => array_map(self::payment(...), $payments),
         ];
     }
@@ -216,8 +220,12 @@ final class PayrollController extends ApiController
     }
 
     /** @return array<int, int> minutes prévues au planning, par salarié */
+    /** @var array<int, array{absences?: int, lates?: int, presents?: int}> rempli par plannedMinutes() */
+    private array $attendance = [];
+
     private function plannedMinutes(string $month): array
     {
+        $this->attendance = [];
         $start = new \DateTimeImmutable($month.'-01');
         $minutes = [];
         $shifts = $this->em->createQueryBuilder()->select('s')->from(Shift::class, 's')
@@ -227,6 +235,11 @@ final class PayrollController extends ApiController
         foreach ($shifts as $shift) {
             $id = $shift->getEmployee()->getId();
             $minutes[$id] = ($minutes[$id] ?? 0) + $shift->durationMinutes();
+            // Feuille de présence : absences et retards du mois
+            if (null !== $shift->getAttendance()) {
+                $key = 'absent' === $shift->getAttendance() ? 'absences' : ('late' === $shift->getAttendance() ? 'lates' : 'presents');
+                $this->attendance[$id][$key] = ($this->attendance[$id][$key] ?? 0) + 1;
+            }
         }
 
         return $minutes;

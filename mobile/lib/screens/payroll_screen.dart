@@ -89,6 +89,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
                         if (r['salary'] == null) tr('salaire à renseigner') else (r['confirmed'] == true ? tr('salaire {0}', [dt(r['salary'] as int)]) : tr('à confirmer : {0}', [dt(r['salary'] as int)])),
                         if ((r['advances'] as int) > 0) tr('avances {0}', [dt(r['advances'] as int)]),
                         if ((r['plannedMinutes'] as int) > 0) tr('{0} au planning', [hours(r['plannedMinutes'] as int)]),
+                        if ((r['absences'] as int? ?? 0) > 0) tr('{0} absence(s)', [r['absences']]),
+                        if ((r['lates'] as int? ?? 0) > 0) tr('{0} retard(s)', [r['lates']]),
                       ].join(' · '),
                       value: r['remaining'] == null ? '—' : dt(r['remaining'] as int),
                       valueSub: r['remaining'] == null ? null : ((r['remaining'] as int) <= 0 ? tr('payé') : tr('reste à payer')),
@@ -197,6 +199,29 @@ class _EmployeePayState extends State<_EmployeePay> {
               _row['monthlySalary'] == null ? tr('Pas de salaire convenu sur sa fiche.') : tr('Salaire convenu : {0}', [dt(_row['monthlySalary'] as int)]),
               style: const TextStyle(color: AppColors.muted),
             ),
+            if ((_row['absences'] as int? ?? 0) > 0 || (_row['lates'] as int? ?? 0) > 0) ...[
+              const SizedBox(height: 10),
+              Notice(
+                [
+                  tr('Feuille de présence : {0} absence(s), {1} retard(s) ce mois-ci.', [_row['absences'] ?? 0, _row['lates'] ?? 0]),
+                  if ((_row['absenceDeduction'] as int? ?? 0) > 0) tr('Retenue proposée : {0} (un jour = salaire / 26).', [dt(_row['absenceDeduction'] as int)]),
+                ].join(' '),
+                tone: Tone.warn,
+                icon: Icons.event_busy_outlined,
+              ),
+              if ((_row['absenceDeduction'] as int? ?? 0) > 0 && _row['monthlySalary'] != null)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.remove_circle_outline),
+                    label: Text(tr('Appliquer la retenue')),
+                    onPressed: () => setState(() {
+                      _salary.text = decimal(((_row['monthlySalary'] as int) - (_row['absenceDeduction'] as int)) / 1000, digits: 3);
+                      _note.text = tr('Absences : {0} jour(s)', [_row['absences']]);
+                    }),
+                  ),
+                ),
+            ],
             const SizedBox(height: 12),
             MoneyField(controller: _salary, label: tr('Salaire du mois'), highlight: _row['confirmed'] != true),
             const SizedBox(height: 8),

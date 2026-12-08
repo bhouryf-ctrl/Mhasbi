@@ -8,6 +8,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
 import 'catalog_screen.dart';
+import 'handover_screen.dart';
 import 'purchase_order_screen.dart';
 import 'voice_screen.dart';
 
@@ -41,6 +42,15 @@ class StockScreen extends StatelessWidget {
               label: Text(tr('Faire un inventaire')),
               onPressed: () async {
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => InventoryScreen(products: products)));
+                reload();
+              },
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.swap_horiz),
+              label: Text(tr('Passation de fin de service')),
+              onPressed: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => const HandoverScreen()));
                 reload();
               },
             ),
@@ -114,6 +124,21 @@ class _ProductScreenState extends State<ProductScreen> {
               const SizedBox(width: 10),
               Expanded(child: StatCard(compact: true, label: tr('Valeur'), value: dt(product.value))),
             ]),
+            Card(
+              child: SwitchListTile(
+                value: product.shiftCheck,
+                title: Text(tr('Compter à chaque fin de service')),
+                subtitle: Text(tr('Verres, chicha, charbon… : restant et casse notés à la passation.')),
+                onChanged: (v) async {
+                  try {
+                    await api.patch('/api/products/${product.id}', {'shiftCheck': v});
+                    reload();
+                  } catch (e) {
+                    if (context.mounted) showError(context, e);
+                  }
+                },
+              ),
+            ),
             if (product.quantity < 0)
               Notice(tr('Stock négatif : une facture d\'achat manque probablement. Scannez-la pour corriger.'), tone: Tone.danger),
             OutlinedButton.icon(

@@ -40,8 +40,24 @@ class _RulesForm extends StatefulWidget {
 
 class _RulesFormState extends State<_RulesForm> {
   late final List<Json> _shifts = [
-    for (final s in (widget.rules['shifts'] as List).cast<Json>()) {...s, 'staff': [...(s['staff'] as List).cast<int>()]},
+    for (final s in (widget.rules['shifts'] as List).cast<Json>())
+      {
+        ...s,
+        'staff': [...(s['staff'] as List).cast<int>()],
+        'posts': [
+          for (final p in (s['posts'] as List? ?? const []).cast<Json>()) {'name': p['name'], 'staff': [...(p['staff'] as List).cast<int>()]},
+        ],
+      },
   ];
+
+  List<Json> _posts(Json s) => (s['posts'] as List).cast<Json>();
+
+  /// Avec des postes, l'effectif du jour est la somme des postes.
+  List<int> _staff(Json s) => _posts(s).isEmpty
+      ? s['staff'] as List<int>
+      : [for (var d = 0; d < 7; d++) _posts(s).fold<int>(0, (sum, p) => sum + (p['staff'] as List<int>)[d])];
+
+  static List<String> get commonPosts => [tr('Caissier'), tr('Comptoiriste'), tr('Serveur'), tr('Chicha'), tr('Barman'), tr('Cuisinier'), tr('Plongeur')];
   late int _rest = widget.rules['minRestHours'] as int;
   late int _max = widget.rules['maxWeeklyHours'] as int;
   late int _restDays = widget.rules['restDaysPerWeek'] as int;
@@ -57,7 +73,10 @@ class _RulesFormState extends State<_RulesForm> {
   }
 
   Future<void> _save() async {
-    await widget.api.put('/api/planning/rules', {'shifts': _shifts, 'minRestHours': _rest, 'maxWeeklyHours': _max, 'restDaysPerWeek': _restDays});
+    final shifts = [
+      for (final s in _shifts) {...s, 'staff': _staff(s), 'posts': _posts(s).where((p) => (p['name'] as String).trim().isNotEmpty).toList()},
+    ];
+    await widget.api.put('/api/planning/rules', {'shifts': shifts, 'minRestHours': _rest, 'maxWeeklyHours': _max, 'restDaysPerWeek': _restDays});
     if (mounted) {
       showDone(context, tr('Règles enregistrées'));
       Navigator.pop(context, true);
@@ -72,11 +91,11 @@ class _RulesFormState extends State<_RulesForm> {
 
   @override
   Widget build(BuildContext context) {
-    final perWeek = _shifts.fold<int>(0, (sum, s) => sum + (s['staff'] as List<int>).fold(0, (a, b) => a + b));
-    final hoursPerWeek = _shifts.fold<int>(0, (sum, s) => sum + _minutes(s) * (s['staff'] as List<int>).fold(0, (a, b) => a + b));
+    final perWeek = _shifts.fold<int>(0, (sum, s) => sum + _staff(s).fold(0, (a, b) => a + b));
+    final hoursPerWeek = _shifts.fold<int>(0, (sum, s) => sum + _minutes(s) * _staff(s).fold(0, (a, b) => a + b));
     return ScreenList(children: [
       Text(
-        tr('Décrivez les services de la journée et le nombre de personnes nécessaires chaque jour. Le planning du mois est ensuite généré en respectant ces règles et la situation de chacun.'),
+        tr('Décrivez les services de la journée et le nombre de personnes nécessaires chaque jour, au besoin poste par poste (caissier, serveur, chicha…). Le planning du mois est ensuite généré en respectant ces règles et la situation de chacun.'),
         style: TextStyle(color: AppColors.muted),
       ),
       SectionTitle(tr('Services'), trailing: Text(tr('{0} services · {1} / semaine', [perWeek, hours(hoursPerWeek)]), style: const TextStyle(color: AppColors.muted, fontSize: 13))),
@@ -122,17 +141,59 @@ class _RulesFormState extends State<_RulesForm> {
                   ChoiceChip(label: Text(label), selected: s['kind'] == kind, onSelected: (_) => setState(() => s['kind'] = kind)),
               ]),
               const SizedBox(height: 8),
-              Text(tr('Personnes nécessaires (touchez un chiffre pour ajouter)'), style: TextStyle(fontSize: 13, color: AppColors.muted)),
+              if (_posts(s).isEmpty) ...[
+                Text(tr('Personnes nécessaires (touchez un chiffre pour ajouter)'), style: TextStyle(fontSize: 13, color: AppColors.muted)),
+                const SizedBox(height: 4),
+                Row(children: [
+                  for (var d = 0; d < 7; d++) Expanded(child: _StaffCounter(day: _days[d], value: (s['staff'] as List<int>)[d], onChanged: (v) => setState(() => (s['staff'] as List<int>)[d] = v))),
+                ]),
+              ] else
+                for (final (j, p) in _posts(s).indexed) ...[
+                  const Divider(height: 18),
+                  Row(children: [
+                    const Icon(Icons.badge_outlined, size: 18, color: AppColors.muted),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextFormField(
+                        key: ValueKey('post-$i-$j-${p.hashCode}'),
+                        initialValue: p['name'] as String,
+                        decoration: InputDecoration(labelText: tr('Poste'), isDense: true),
+                        onChanged: (v) => p['name'] = v,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: tr('Retirer ce poste'),
+                      icon: const Icon(Icons.close, size: 20),
+                      onPressed: () => setState(() => _posts(s).removeAt(j)),
+                    ),
+                  ]),
+                  const SizedBox(height: 4),
+                  Row(children: [
+                    for (var d = 0; d < 7; d++) Expanded(child: _StaffCounter(day: _days[d], value: (p['staff'] as List<int>)[d], onChanged: (v) => setState(() => (p['staff'] as List<int>)[d] = v))),
+                  ]),
+                ],
+              const SizedBox(height: 6),
+              Text(_posts(s).isEmpty ? tr('Répartir par poste (facultatif) :') : tr('Ajouter un poste :'), style: TextStyle(fontSize: 13, color: AppColors.muted)),
               const SizedBox(height: 4),
-              Row(children: [
-                for (var d = 0; d < 7; d++) Expanded(child: _StaffCounter(day: _days[d], value: (s['staff'] as List<int>)[d], onChanged: (v) => setState(() => (s['staff'] as List<int>)[d] = v))),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final name in commonPosts.where((n) => !_posts(s).any((p) => (p['name'] as String).toLowerCase() == n.toLowerCase())))
+                  ActionChip(
+                    avatar: const Icon(Icons.add, size: 16),
+                    label: Text(name),
+                    onPressed: () => setState(() => _posts(s).add({'name': name, 'staff': _posts(s).isEmpty ? [...(s['staff'] as List<int>)].map((v) => v == 0 ? 0 : 1).toList() : List<int>.filled(7, 1)})),
+                  ),
+                ActionChip(
+                  avatar: const Icon(Icons.edit_outlined, size: 16),
+                  label: Text(tr('Autre poste')),
+                  onPressed: () => setState(() => _posts(s).add({'name': '', 'staff': List<int>.filled(7, 1)})),
+                ),
               ]),
             ]),
           ),
         ),
       const SizedBox(height: 4),
       OutlinedButton.icon(
-        onPressed: () => setState(() => _shifts.add({'label': tr('Service {0}', [_shifts.length + 1]), 'start': '11:00', 'end': '19:00', 'kind': 'afternoon', 'staff': List<int>.filled(7, 1)})),
+        onPressed: () => setState(() => _shifts.add({'label': tr('Service {0}', [_shifts.length + 1]), 'start': '11:00', 'end': '19:00', 'kind': 'afternoon', 'staff': List<int>.filled(7, 1), 'posts': <Json>[]})),
         icon: const Icon(Icons.add),
         label: Text(tr('Ajouter un service')),
       ),

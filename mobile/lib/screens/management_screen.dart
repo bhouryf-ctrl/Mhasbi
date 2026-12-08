@@ -7,7 +7,10 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
+import 'attendance_screen.dart';
 import 'catalog_screen.dart';
+import 'count_screen.dart';
+import 'handover_screen.dart';
 import 'expenses_screen.dart';
 import 'payroll_screen.dart';
 import 'month_export.dart';
@@ -97,7 +100,10 @@ class _Report extends StatelessWidget {
         _Shortcut(icon: Icons.account_balance_wallet_outlined, label: tr('Trésorerie'), sub: tr('Paiements et échéances'), screen: const TreasuryScreen()),
         _Shortcut(icon: Icons.request_quote_outlined, label: tr('Charges'), sub: tr('Loyer, électricité, dépenses'), screen: const ExpensesScreen()),
         _Shortcut(icon: Icons.calendar_month_outlined, label: tr('Planning'), sub: tr("Les services de l'équipe"), screen: const PlanningScreen()),
+        _Shortcut(icon: Icons.how_to_reg_outlined, label: tr('Présence'), sub: tr('Feuille de présence du jour'), screen: const AttendanceScreen()),
         _Shortcut(icon: Icons.badge_outlined, label: tr('Paie'), sub: tr('Salaires du mois'), screen: const PayrollScreen()),
+        _Shortcut(icon: Icons.calculate_outlined, label: tr('Comptage des ventes'), sub: tr('Sans caisse, service par service'), screen: const CountScreen()),
+        _Shortcut(icon: Icons.swap_horiz, label: tr('Passation'), sub: tr('Restant et casse en fin de service'), screen: const HandoverScreen()),
         _Shortcut(icon: Icons.restaurant_menu, label: tr('Carte et prix'), sub: tr('Recettes et marges'), screen: const CatalogScreen()),
         _Shortcut(icon: Icons.local_shipping_outlined, label: tr('Fournisseurs'), sub: tr('Contacts et achats'), screen: const SuppliersScreen()),
       ]),

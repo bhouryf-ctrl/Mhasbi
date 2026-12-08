@@ -26,7 +26,10 @@ final class PlanningController extends ApiController
         return $this->json(self::rulesJson($this->rulesEntity()));
     }
 
-    /** { shifts: [{label, start, end, kind, staff[7]}], minRestHours, maxWeeklyHours, restDaysPerWeek } */
+    /**
+     * { shifts: [{label, start, end, kind, staff[7], posts?: [{name, staff[7]}]}], minRestHours, maxWeeklyHours, restDaysPerWeek }.
+     * Avec des postes (Caissier, Serveur…), l'effectif du service est la somme des postes.
+     */
     #[Route('/rules', methods: ['PUT'])]
     public function saveRules(Request $request): JsonResponse
     {
@@ -44,11 +47,26 @@ final class PlanningController extends ApiController
             if (!\in_array($kind, self::KINDS, true)) {
                 throw new BusinessRuleException(["$label : moment de la journée inconnu."]);
             }
-            $staff = $s->ints('staff');
+            $posts = [];
+            foreach ($s->list('posts') as $p) {
+                $name = trim((string) $p->string('name', null, 40));
+                $need = $p->ints('staff');
+                if ('' === $name) {
+                    continue;
+                }
+                if (7 !== \count($need) || [] !== array_filter($need, static fn (int $v) => $v < 0 || $v > 20)) {
+                    throw new BusinessRuleException(["$label · $name : indiquez le nombre de personnes (0 à 20) pour chacun des 7 jours."]);
+                }
+                if (\in_array(mb_strtolower($name), array_map(static fn ($x) => mb_strtolower($x['name']), $posts), true)) {
+                    throw new BusinessRuleException(["$label : le poste « $name » apparaît deux fois."]);
+                }
+                $posts[] = ['name' => $name, 'staff' => $need];
+            }
+            $staff = [] === $posts ? $s->ints('staff') : array_map(static fn (int $d) => array_sum(array_map(static fn ($p) => $p['staff'][$d], $posts)), range(0, 6));
             if (7 !== \count($staff) || [] !== array_filter($staff, static fn (int $v) => $v < 0 || $v > 20)) {
                 throw new BusinessRuleException(["$label : indiquez l'effectif (0 à 20) pour chacun des 7 jours."]);
             }
-            $shifts[] = ['label' => $label, 'start' => self::clock($start), 'end' => self::clock($end), 'kind' => $kind, 'staff' => $staff];
+            $shifts[] = ['label' => $label, 'start' => self::clock($start), 'end' => self::clock($end), 'kind' => $kind, 'staff' => $staff, 'posts' => $posts];
         }
         if ([] === $shifts) {
             throw new BusinessRuleException(['Ajoutez au moins un service.']);
@@ -119,7 +137,8 @@ final class PlanningController extends ApiController
                 $this->em->remove($shift);
             }
             foreach ($result['shifts'] as $s) {
-                $this->em->persist(new Shift($s['employee'], $s['date'], $s['start'], $s['end']));
+                $this->em->persist($shift = new Shift($s['employee'], $s['date'], $s['start'], $s['end']));
+                $shift->setPost($s['post']);
             }
             $this->em->flush();
         }

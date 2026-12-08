@@ -185,6 +185,9 @@ final class CatalogController extends ApiController
         if ($in->has('containerSize')) {
             $product->setContainerSize($in->int('containerSize'));
         }
+        if ($in->has('shiftCheck')) {
+            $product->setShiftCheck($in->bool('shiftCheck', false));
+        }
     }
 
     private function applyArticle(Article $article, Payload $in): void

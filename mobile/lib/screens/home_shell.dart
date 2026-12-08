@@ -3,12 +3,15 @@ import 'package:material_ui/material_ui.dart';
 import '../core/i18n.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
+import 'attendance_screen.dart';
 import 'catalog_screen.dart';
+import 'count_screen.dart';
 import 'dashboard_screen.dart';
 import 'day_screen.dart';
 import 'documents_screen.dart';
 import 'employee_home.dart';
 import 'expenses_screen.dart';
+import 'handover_screen.dart';
 import 'management_screen.dart';
 import 'payroll_screen.dart';
 import 'planning_screen.dart';
@@ -118,6 +121,8 @@ class _SideMenu extends StatelessWidget {
       ]),
       (tr('Exploitation'), [
         tab(Icons.inventory_2_outlined, tr('Stock'), HomeShell.stock),
+        page(Icons.calculate_outlined, tr('Comptage des ventes'), () => const CountScreen()),
+        page(Icons.swap_horiz, tr('Passation de service'), () => const HandoverScreen()),
         page(Icons.shopping_cart_outlined, tr('Bon de commande'), () => const PurchaseOrderScreen()),
         page(Icons.local_shipping_outlined, tr('Fournisseurs'), () => const SuppliersScreen()),
         page(Icons.restaurant_menu, tr('Carte et prix'), () => const CatalogScreen()),
@@ -127,6 +132,7 @@ class _SideMenu extends StatelessWidget {
         page(Icons.account_balance_wallet_outlined, tr('Trésorerie'), () => const TreasuryScreen()),
         page(Icons.request_quote_outlined, tr('Charges'), () => const ExpensesScreen()),
         tab(Icons.calendar_month_outlined, tr('Planning'), HomeShell.planning),
+        page(Icons.how_to_reg_outlined, tr('Présence'), () => const AttendanceScreen()),
         page(Icons.badge_outlined, tr('Paie'), () => const PayrollScreen()),
       ]),
     ];

@@ -55,6 +55,63 @@ final class ClosureController extends ApiController
         return $this->json($this->presenter->closure($closure), Response::HTTP_ACCEPTED);
     }
 
+    /**
+     * Comptage des ventes d'un service, sans caisse ni photo (feuille à cocher remplacée) :
+     * { businessDate, register: « Matin », « Soir »…, lines: [{articleId, quantity}], countedCash? }.
+     * Le montant de chaque ligne vient du prix de la carte ; la clôture est validée aussitôt
+     * (stock déduit par les recettes). Elle reste modifiable : la rouvrir pour corriger.
+     */
+    #[Route('/count', methods: ['POST'])]
+    public function count(Request $request, ClosureValidator $validator): JsonResponse
+    {
+        $in = Payload::fromRequest($request);
+        $date = $in->date('businessDate') ?? new \DateTimeImmutable('today');
+        if ($date > new \DateTimeImmutable('today')) {
+            throw new BusinessRuleException(['On ne peut pas compter les ventes d\'un jour à venir.']);
+        }
+        $closure = new CashClosure($this->cafe(), $in->string('register', null, 30) ?: 'Service', []);
+        $closure->setBusinessDate($date);
+        $total = 0;
+        $seen = [];
+        foreach ($in->list('lines') as $l) {
+            $quantity = (int) $l->int('quantity', 0);
+            if (0 === $quantity) {
+                continue;
+            }
+            if ($quantity < 0 || $quantity > 100000) {
+                throw new BusinessRuleException(['Quantité attendue : un nombre positif.']);
+            }
+            $article = $this->own(Article::class, $l->int('articleId'));
+            if (isset($seen[$article->getId()])) {
+                throw new BusinessRuleException([sprintf('« %s » apparaît deux fois.', $article->getName())]);
+            }
+            $seen[$article->getId()] = true;
+            $amount = $article->getSalePrice() * $quantity;
+            $line = new SaleLine($article->getName(), $quantity, $amount);
+            $line->setArticle($article);
+            $closure->addLine($line);
+            $total += $amount;
+        }
+        if ([] === $seen) {
+            throw new BusinessRuleException(['Comptez au moins un article vendu.']);
+        }
+        $closure->setAmounts($total, $total, 0);
+        $counted = $in->int('countedCash');
+        if (null !== $counted) {
+            if ($counted < 0) {
+                throw new BusinessRuleException(['Le montant compté ne peut pas être négatif.']);
+            }
+            $user = $this->getUser();
+            $closure->setCountedCash($counted, $user instanceof \App\Entity\User ? $user : null);
+        }
+        $closure->setStatus(DocumentStatus::ToVerify);
+        $this->em->persist($closure);
+        $validator->validate($closure);
+        $this->em->flush();
+
+        return $this->json($this->presenter->closure($closure), Response::HTTP_CREATED);
+    }
+
     #[Route('/{id}', methods: ['GET'], requirements: ['id' => '\d+'])]
     public function show(int $id): JsonResponse
     {

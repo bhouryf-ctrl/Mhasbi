@@ -37,6 +37,19 @@ class Shift
     #[ORM\Column(length: 120, nullable: true)]
     private ?string $note = null;
 
+    /** Poste tenu pendant ce service (Caissier, Serveur…). */
+    #[ORM\Column(length: 40, nullable: true)]
+    private ?string $post = null;
+
+    /** Présence relevée par le gérant : present, late, absent ; null tant que personne n'a pointé. */
+    #[ORM\Column(length: 10, nullable: true)]
+    private ?string $attendance = null;
+
+    #[ORM\Column(length: 120, nullable: true)]
+    private ?string $attendanceNote = null;
+
+    public const ATTENDANCE = ['present', 'late', 'absent'];
+
     public function __construct(Employee $employee, \DateTimeImmutable $date, int $startMinute, int $endMinute, ?string $note = null)
     {
         $this->cafe = $employee->getCafe();
@@ -67,6 +80,24 @@ class Shift
     public function getStartMinute(): int { return $this->startMinute; }
     public function getEndMinute(): int { return $this->endMinute; }
     public function getNote(): ?string { return $this->note; }
+    public function getPost(): ?string { return $this->post; }
+    public function getAttendance(): ?string { return $this->attendance; }
+    public function getAttendanceNote(): ?string { return $this->attendanceNote; }
+
+    public function setPost(?string $post): void
+    {
+        $post = null === $post ? null : trim($post);
+        $this->post = '' === $post ? null : mb_substr((string) $post, 0, 40);
+    }
+
+    public function setAttendance(?string $status, ?string $note = null): void
+    {
+        if (null !== $status && !\in_array($status, self::ATTENDANCE, true)) {
+            throw new \InvalidArgumentException('Présence attendue : present, late ou absent.');
+        }
+        $this->attendance = $status;
+        $this->attendanceNote = null === $status ? null : $note;
+    }
 
     public function durationMinutes(): int
     {

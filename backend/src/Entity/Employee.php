@@ -58,6 +58,10 @@ class Employee
     #[ORM\Column(type: 'json', options: ['default' => '[]'])]
     private array $restDays = [];
 
+    /** Postes que la personne sait tenir (Caissier, Serveur, Chicha…). Vide : n'importe lequel. @var list<string> */
+    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
+    private array $posts = [];
+
     public function __construct(Cafe $cafe, string $name)
     {
         $this->cafe = $cafe;
@@ -91,6 +95,35 @@ class Employee
         $this->preferredShift = \in_array($preferredShift, self::SHIFT_KINDS, true) ? $preferredShift : 'any';
         $this->restDays = array_values(array_unique(array_filter(array_map('intval', $restDays), static fn (int $d) => $d >= 1 && $d <= 7)));
         sort($this->restDays);
+    }
+
+    /** @return list<string> */
+    public function getPosts(): array
+    {
+        return $this->posts;
+    }
+
+    /** @param list<string> $posts */
+    public function setPosts(array $posts): void
+    {
+        $clean = [];
+        foreach ($posts as $p) {
+            $p = trim(preg_replace('/\s+/u', ' ', (string) $p) ?? '');
+            if ('' !== $p && mb_strlen($p) <= 40 && !\in_array(mb_strtolower($p), array_map('mb_strtolower', $clean), true)) {
+                $clean[] = $p;
+            }
+        }
+        $this->posts = \array_slice($clean, 0, 10);
+    }
+
+    /** Peut tenir ce poste : aucun poste indiqué, ou le poste est dans sa liste (sans tenir compte des majuscules). */
+    public function canHold(?string $post): bool
+    {
+        if (null === $post || [] === $this->posts) {
+            return true;
+        }
+
+        return \in_array(mb_strtolower($post), array_map('mb_strtolower', $this->posts), true);
     }
 
     public function setContract(?int $monthlySalary, ?\DateTimeImmutable $hiredOn): void

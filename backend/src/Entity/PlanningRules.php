@@ -23,7 +23,7 @@ class PlanningRules
     /**
      * Services types : [{label, start: "07:00", end: "15:00", kind: morning|afternoon|evening, staff: [lun…dim]}].
      *
-     * @var list<array{label: string, start: string, end: string, kind: string, staff: list<int>}>
+     * @var list<array{label: string, start: string, end: string, kind: string, staff: list<int>, posts?: list<array{name: string, staff: list<int>}>}>
      */
     #[ORM\Column(type: 'json')]
     private array $shifts;

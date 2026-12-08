@@ -41,6 +41,7 @@ final class Presenter
             'minThreshold' => $p->getMinThreshold(),
             'belowThreshold' => $p->isBelowThreshold(),
             'containerSize' => $p->getContainerSize(),
+            'shiftCheck' => $p->isShiftCheck(),
         ];
     }
 

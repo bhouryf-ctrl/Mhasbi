@@ -79,7 +79,7 @@
     const s = mins(b.start), f = mins(b.end);
     if (s === f) fail(['Le début et la fin du service sont identiques.']);
     const minutes = ((f - s + 1440) % 1440) || 1440;
-    const shift = { id, employeeId: e.id, employee: e.name, date: b.date, start: clock(s), end: clock(f), overnight: f <= s, minutes, note: b.note || null };
+    const shift = { id, employeeId: e.id, employee: e.name, date: b.date, start: clock(s), end: clock(f), overnight: f <= s, minutes, note: b.note || null, post: b.post || null, attendance: b.attendance ?? null, attendanceNote: b.attendanceNote ?? null };
     const span = (x) => { const a = parse(x.date).getTime() / 60000 + mins(x.start); return [a, a + x.minutes]; };
     const [a, z] = span(shift);
     for (const o of shifts) {
@@ -109,7 +109,7 @@
     const h = b.weeklyHours == null || b.weeklyHours === '' ? null : +b.weeklyHours;
     if (h != null && (h < 1 || h > 84)) fail(['Heures par semaine : entre 1 et 84.']);
     Object.assign(e, { name, role: b.role || null, phone: b.phone || null, weeklyHours: h, active: b.active ?? true });
-    for (const k of ['monthlySalary', 'hiredOn', 'children', 'livesFar', 'preferredShift', 'restDays']) if (k in b) e[k] = b[k];
+    for (const k of ['monthlySalary', 'hiredOn', 'children', 'livesFar', 'preferredShift', 'restDays', 'posts']) if (k in b) e[k] = b[k];
     for (const s of shifts) if (s.employeeId === e.id) s.employee = name;
     return e;
   }
@@ -248,7 +248,15 @@
     ['POST', /^\/api\/shifts$/, (b) => { const s = makeShift(b, ++seq); shifts.push(s); return [201, s]; }],
     ['PUT', /^\/api\/shifts\/(\d+)$/, (b, _, id) => {
       const i = shifts.findIndex((s) => s.id === +id); if (i < 0) fail(['Introuvable.'], 404);
-      const s = makeShift({ employeeId: shifts[i].employeeId, ...b }, +id); shifts[i] = s; return [200, s];
+      const s = makeShift({ employeeId: shifts[i].employeeId, attendance: shifts[i].attendance, attendanceNote: shifts[i].attendanceNote, ...b }, +id); shifts[i] = s; return [200, s];
+    }],
+    // Feuille de présence : présent, en retard ou absent (jamais pour un jour à venir)
+    ['PUT', /^\/api\/shifts\/(\d+)\/attendance$/, (b, _, id) => {
+      const s = shifts.find((x) => x.id === +id) ?? fail(['Introuvable.'], 404);
+      if (s.date > today()) fail(['La présence se note le jour même ou après.']);
+      if (b.status != null && !['present', 'late', 'absent'].includes(b.status)) fail(['Présence : present, late ou absent.']);
+      Object.assign(s, { attendance: b.status ?? null, attendanceNote: b.status ? (b.note || null) : null });
+      return [200, s];
     }],
     ['DELETE', /^\/api\/shifts\/(\d+)$/, (_, __, id) => { const i = shifts.findIndex((s) => s.id === +id); if (i >= 0) shifts.splice(i, 1); return [204, null]; }],
     ['POST', /^\/api\/planning\/copy$/, (b) => {
@@ -292,6 +300,23 @@
       return [200, d];
     }],
     ['POST', /^\/api\/invoices\/(\d+)\/payment$/, (b, _, id) => { const d = get[`/api/invoices/${id}`]; Object.assign(d, { paidOn: b.paidOn ?? null, paymentMethod: b.paidOn ? b.paymentMethod : null, dueDate: b.dueDate ?? d.dueDate }); summary('invoices', d); return [200, d]; }],
+    // Ventes comptées à la fin d'un service (feuille de comptage) : clôture enregistrée directement
+    ['POST', /^\/api\/closures\/count$/, (b) => {
+      const date = b.businessDate || today(), register = String(b.register ?? '').trim() || fail(['Indiquez le service.']);
+      if (date > today()) fail(['Date à venir : impossible de compter des ventes futures.']);
+      if (listOf('closures').some((c) => c.businessDate === date && c.register === register)) fail([`Doublon : les ventes du service ${register} de ce jour sont déjà enregistrées.`]);
+      const lines = (b.lines ?? []).filter((l) => +l.quantity > 0).map((l) => {
+        const a = get['/api/articles'].find((x) => x.id === +l.articleId) ?? fail(['Article introuvable.'], 404);
+        return { label: a.name, quantity: +l.quantity, amount: a.salePrice * +l.quantity, articleId: a.id, article: a.name, confidence: [] };
+      });
+      if (!lines.length) fail(["Comptez au moins un article vendu."]);
+      const total = lines.reduce((t, l) => t + l.amount, 0), id = ++seq;
+      const d = { id, status: 'validated', register, businessDate: date, totalCollected: total, cashAmount: total, cardAmount: 0, covers: null, averageTicket: null,
+        countedCash: b.countedCash ?? null, countedBy: b.countedCash == null ? null : me().displayName, expectedCash: total, cashGap: b.countedCash == null ? null : b.countedCash - total,
+        pageCount: 0, lines, issues: [], createdAt: nowIso(), validatedAt: nowIso() };
+      get[`/api/closures/${id}`] = d; summary('closures', d);
+      return [201, d];
+    }],
     ['PUT', /^\/api\/closures\/(\d+)$/, (b, _, id) => { const d = updateClosure(get[`/api/closures/${id}`], b); summary('closures', d); return [200, d]; }],
     ['POST', /^\/api\/closures\/(\d+)\/validate$/, (_, __, id) => { const d = get[`/api/closures/${id}`];
       // Ventes inconnues de la carte : ajoutées comme articles « À classer »
@@ -336,6 +361,7 @@
     ['PATCH', /^\/api\/products\/(\d+)$/, (b, _, id) => {
       const p = products.find((x) => x.id === +id) ?? fail(['Introuvable.'], 404);
       if ('minThreshold' in b) { p.minThreshold = +b.minThreshold || 0; p.belowThreshold = p.minThreshold > 0 && p.quantity < p.minThreshold; }
+      if ('shiftCheck' in b) { p.shiftCheck = !!b.shiftCheck; const sp = get['/api/stock'].products.find((x) => x.id === +id); if (sp) sp.shiftCheck = p.shiftCheck; }
       return [200, p];
     }],
     ['POST', /^\/api\/articles$/, (b) => {
@@ -358,6 +384,20 @@
       const m = get[`/api/stock/${id}/movements`];
       if (p && m) m.movements.unshift({ type: 'loss', quantity: -Math.abs(b.quantity), value: -Math.round(p.quantity ? p.value * Math.abs(b.quantity) / p.quantity : 0), date: today(), reason: b.reason ?? null, label: null });
       return [201, { ok: true }];
+    }],
+    // Passation de fin de service : casse déclarée, puis écart entre l'attendu et le restant compté
+    ['POST', /^\/api\/handover$/, (b) => {
+      const service = String(b.service ?? '').trim() || fail(['Indiquez le service.']);
+      const rows = (b.counts ?? []).map((c) => {
+        const p = get['/api/stock'].products.find((x) => x.id === +c.productId);
+        if (!p || c.remaining == null) return null;
+        const unitValue = p.quantity > 0 ? p.value / p.quantity : 0, broken = Math.max(0, +c.broken || 0);
+        const before = p.quantity, expected = before - broken, gap = c.remaining - expected;
+        p.quantity = +c.remaining; p.value = Math.round(unitValue * p.quantity); p.display = `${p.quantity}`; p.belowThreshold = p.minThreshold > 0 && p.quantity < p.minThreshold;
+        return { productId: p.id, product: p.name, unit: p.unit, before, broken, brokenValue: Math.round(unitValue * broken), expected, remaining: +c.remaining, gap, gapValue: Math.round(unitValue * gap) };
+      }).filter(Boolean);
+      if (!rows.length) fail(["Indiquez le restant d'au moins un produit."]);
+      return [200, { date: b.date ?? today(), service, brokenValue: rows.reduce((t, r) => t + r.brokenValue, 0), gapValue: rows.reduce((t, r) => t + r.gapValue, 0), rows }];
     }],
     ['POST', /^\/api\/inventory$/, (b) => {
       const gaps = (b.counts ?? []).map((c) => {

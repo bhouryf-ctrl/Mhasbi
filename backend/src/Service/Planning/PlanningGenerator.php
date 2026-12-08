@@ -33,7 +33,13 @@ final class PlanningGenerator
         $first = new \DateTimeImmutable($month.'-01');
         $end = $first->modify('+1 month');
         $first = max($first, $from ?? $first);
-        $templates = array_map(self::template(...), $rules->getShifts());
+        // Un service avec des postes devient un modèle par poste : chaque place a son poste
+        $templates = [];
+        foreach ($rules->getShifts() as $shift) {
+            foreach ([] === ($shift['posts'] ?? []) ? [null] : $shift['posts'] as $post) {
+                $templates[] = self::template(null === $post ? $shift : ['post' => $post['name'], 'staff' => $post['staff']] + $shift);
+            }
+        }
         usort($templates, static fn ($a, $b) => $a['start'] <=> $b['start']);
 
         // Occupation de chacun : intervalles en minutes absolues, minutes par semaine, jours travaillés par semaine
@@ -86,7 +92,7 @@ final class PlanningGenerator
         $result = [];
         foreach ($employees as $e) {
             foreach ($assigned[$e->getId()] ?? [] as $a) {
-                $result[] = ['employee' => $e, 'date' => $a['day'], 'start' => $a['t']['start'], 'end' => ($a['t']['start'] + $a['t']['duration']) % 1440, 'label' => $a['t']['label']];
+                $result[] = ['employee' => $e, 'date' => $a['day'], 'start' => $a['t']['start'], 'end' => ($a['t']['start'] + $a['t']['duration']) % 1440, 'label' => $a['t']['label'], 'post' => $a['t']['post']];
                 foreach ($a['misses'] as $miss) {
                     $state[$e->getId()]['misses'][$miss] = ($state[$e->getId()]['misses'][$miss] ?? 0) + 1;
                 }
@@ -96,7 +102,7 @@ final class PlanningGenerator
         usort($unfilledSlots, static fn ($a, $b) => [$a['day'], $a['t']['start']] <=> [$b['day'], $b['t']['start']]);
         $warnings = [];
         foreach ($unfilledSlots as $slot) {
-            $warnings[] = sprintf('%s %s · %s : il manque une personne.', self::DAYS[(int) $slot['day']->format('N')], $slot['day']->format('j/m'), $slot['t']['label']);
+            $warnings[] = sprintf('%s %s · %s : il manque une personne.', self::DAYS[(int) $slot['day']->format('N')], $slot['day']->format('j/m'), $slot['t']['label'].(null === $slot['t']['post'] ? '' : ' · '.$slot['t']['post']));
         }
         $unfilled = \count($unfilledSlots);
 
@@ -198,7 +204,7 @@ final class PlanningGenerator
         $rest = $rules->getMinRestHours() * 60;
 
         // Règles obligatoires
-        if (isset($s['days'][$date])) {
+        if (isset($s['days'][$date]) || !$e->canHold($t['post'])) {
             return null;
         }
         foreach ($s['spans'] as [$a, $b]) {
@@ -216,6 +222,10 @@ final class PlanningGenerator
         }
 
         [$score, $misses] = $this->soft($e, $day, $t);
+        // Sans poste indiqué, la personne peut tout faire ; on préfère celles dont c'est le poste
+        if (null !== $t['post'] && [] === $e->getPosts()) {
+            $score += 15;
+        }
         // Heures du contrat : on remplit d'abord ceux qui en sont loin
         $target = ($e->getWeeklyHours() ?? $rules->getMaxWeeklyHours()) * 60;
         $score += 40 * $weekMinutes / max(1, $target);
@@ -277,8 +287,8 @@ final class PlanningGenerator
                         foreach (array_keys($assigned[$y->getId()] ?? []) as $j) {
                             $a = $assigned[$x->getId()][$i];
                             $b = $assigned[$y->getId()][$j];
-                            // Même semaine et même durée : les heures de chacun ne bougent pas
-                            if (($a['t'] === $b['t'] && $a['day'] == $b['day']) || $a['day']->format('o-W') !== $b['day']->format('o-W') || $a['t']['duration'] !== $b['t']['duration']) {
+                            // Même semaine et même durée : les heures de chacun ne bougent pas ; chacun sait tenir le poste de l'autre
+                            if (!$x->canHold($b['t']['post']) || !$y->canHold($a['t']['post']) || ($a['t'] === $b['t'] && $a['day'] == $b['day']) || $a['day']->format('o-W') !== $b['day']->format('o-W') || $a['t']['duration'] !== $b['t']['duration']) {
                                 continue;
                             }
                             $before = $this->soft($x, $a['day'], $a['t'])[0] + $this->soft($y, $b['day'], $b['t'])[0];
@@ -339,7 +349,7 @@ final class PlanningGenerator
         $start = self::minutes($t['start']);
         $end = self::minutes($t['end']);
 
-        return ['label' => $t['label'], 'kind' => $t['kind'], 'staff' => $t['staff'], 'start' => $start, 'duration' => (($end - $start + 1440) % 1440) ?: 1440];
+        return ['label' => $t['label'], 'post' => $t['post'] ?? null, 'kind' => $t['kind'], 'staff' => $t['staff'], 'start' => $start, 'duration' => (($end - $start + 1440) % 1440) ?: 1440];
     }
 
     public static function minutes(string $clock): int

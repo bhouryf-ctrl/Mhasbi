@@ -115,6 +115,7 @@ final class TeamController extends ApiController
         $employee = $this->own(Employee::class, $in->int('employeeId'));
         try {
             $shift = new Shift($employee, self::requiredDate($in), $in->time('start'), $in->time('end'), $in->string('note', null, 120) ?: null);
+            $shift->setPost($in->string('post', null, 40));
         } catch (\InvalidArgumentException $e) {
             throw new BusinessRuleException([$e->getMessage()]);
         }
@@ -138,10 +139,35 @@ final class TeamController extends ApiController
                 $in->time('end'),
                 $in->string('note', null, 120) ?: null,
             );
+            if ($in->has('post')) {
+                $shift->setPost($in->string('post', null, 40));
+            }
         } catch (\InvalidArgumentException $e) {
             throw new BusinessRuleException([$e->getMessage()]);
         }
         $this->checkOverlap($shift);
+        $this->em->flush();
+
+        return $this->json(self::shift($shift));
+    }
+
+    /**
+     * Feuille de présence : { status: present | late | absent | null, note? }.
+     * Pointer un service à venir n'a pas de sens : seulement aujourd'hui et avant.
+     */
+    #[Route('/shifts/{id}/attendance', methods: ['PUT'], requirements: ['id' => '\d+'])]
+    public function attendance(int $id, Request $request): JsonResponse
+    {
+        $shift = $this->own(Shift::class, $id);
+        if ($shift->getDate() > new \DateTimeImmutable('today')) {
+            throw new BusinessRuleException(['La présence se relève le jour même ou après.']);
+        }
+        $in = Payload::fromRequest($request);
+        try {
+            $shift->setAttendance($in->string('status', null, 10) ?: null, $in->string('note', null, 120) ?: null);
+        } catch (\InvalidArgumentException $e) {
+            throw new BusinessRuleException([$e->getMessage()]);
+        }
         $this->em->flush();
 
         return $this->json(self::shift($shift));
@@ -182,7 +208,8 @@ final class TeamController extends ApiController
             if (!$shift->getEmployee()->isActive()) {
                 continue;
             }
-            $this->em->persist(new Shift($shift->getEmployee(), $shift->getDate()->modify(sprintf('%+d days', $days)), $shift->getStartMinute(), $shift->getEndMinute(), $shift->getNote()));
+            $this->em->persist($copy = new Shift($shift->getEmployee(), $shift->getDate()->modify(sprintf('%+d days', $days)), $shift->getStartMinute(), $shift->getEndMinute(), $shift->getNote()));
+            $copy->setPost($shift->getPost());
             ++$copied;
         }
         $this->em->flush();
@@ -205,6 +232,9 @@ final class TeamController extends ApiController
             $hours,
             $in->bool('active', true),
         );
+        if ($in->has('posts')) {
+            $employee->setPosts($in->strings('posts'));
+        }
         $salary = $in->int('monthlySalary');
         if (null !== $salary && $salary < 0) {
             throw new BusinessRuleException(['Le salaire ne peut pas être négatif.']);
@@ -279,7 +309,7 @@ final class TeamController extends ApiController
     {
         return ['id' => $e->getId(), 'name' => $e->getName(), 'role' => $e->getRole(), 'phone' => $e->getPhone(), 'weeklyHours' => $e->getWeeklyHours(), 'active' => $e->isActive(),
             'monthlySalary' => $e->getMonthlySalary(), 'hiredOn' => $e->getHiredOn()?->format('Y-m-d'),
-            'children' => $e->getChildren(), 'livesFar' => $e->livesFar(), 'preferredShift' => $e->getPreferredShift(), 'restDays' => $e->getRestDays()];
+            'children' => $e->getChildren(), 'livesFar' => $e->livesFar(), 'preferredShift' => $e->getPreferredShift(), 'restDays' => $e->getRestDays(), 'posts' => $e->getPosts()];
     }
 
     private static function shift(Shift $s): array
@@ -294,6 +324,9 @@ final class TeamController extends ApiController
             'overnight' => $s->getEndMinute() <= $s->getStartMinute(),
             'minutes' => $s->durationMinutes(),
             'note' => $s->getNote(),
+            'post' => $s->getPost(),
+            'attendance' => $s->getAttendance(),
+            'attendanceNote' => $s->getAttendanceNote(),
         ];
     }
 }

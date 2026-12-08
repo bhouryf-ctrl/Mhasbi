@@ -5,6 +5,7 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
+import 'count_screen.dart';
 import 'day_screen.dart';
 import 'documents_screen.dart';
 import 'home_shell.dart';
@@ -180,6 +181,7 @@ class _Body extends StatelessWidget {
           final next = await Navigator.push<DocKind>(context, MaterialPageRoute(builder: (_) => const DayScreen()));
           if (next != null && context.mounted) HomeShell.goTo(context, HomeShell.scan, argument: next);
         }),
+        _ActionRow(icon: Icons.calculate_outlined, label: tr('Compter les ventes du service'), onTap: () => open(const CountScreen())),
         _ActionRow(icon: Icons.summarize_outlined, label: tr('Résumé de la journée, à partager'), onTap: () => open(const SummaryScreen()), last: true),
       ]),
     );

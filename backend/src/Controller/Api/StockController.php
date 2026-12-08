@@ -103,6 +103,65 @@ final class StockController extends ApiController
         ]);
     }
 
+    /**
+     * Passation de fin de service pour les produits suivis à chaque service (verres, chicha…) :
+     * { date?, service: « Matin »…, counts: [{ productId, remaining, broken? }] }.
+     * La casse est enregistrée en perte, puis le stock est ajusté au restant compté ;
+     * l'écart (restant compté – restant attendu après casse) est renvoyé pour chaque produit.
+     */
+    #[Route('/handover', methods: ['POST'])]
+    public function handover(Request $request, StockLedger $ledger): JsonResponse
+    {
+        $in = Payload::fromRequest($request);
+        $date = $in->date('date') ?? new \DateTimeImmutable('today');
+        $service = $in->string('service', null, 30) ?: 'Service';
+        $rows = [];
+
+        $this->em->wrapInTransaction(function () use ($in, $ledger, $date, $service, &$rows): void {
+            foreach ($in->list('counts') as $count) {
+                $product = $this->own(Product::class, $count->int('productId'));
+                $remaining = $count->int('remaining');
+                $broken = (int) $count->int('broken', 0);
+                if (null === $remaining) {
+                    continue;
+                }
+                if ($remaining < 0 || $broken < 0) {
+                    throw new BusinessRuleException([sprintf('« %s » : les quantités ne peuvent pas être négatives.', $product->getName())]);
+                }
+                $before = $product->getQuantity();
+                $lossValue = 0;
+                if ($broken > 0) {
+                    $lossValue = $ledger->loss($product, $broken, $date, "Casse · $service")->getValue();
+                }
+                $expected = $product->getQuantity();
+                $movement = $ledger->adjustTo($product, $remaining, $date);
+                $rows[] = [
+                    'productId' => $product->getId(),
+                    'product' => $product->getName(),
+                    'unit' => $product->getUnit()->value,
+                    'before' => $before,
+                    'broken' => $broken,
+                    'brokenValue' => -$lossValue,
+                    'expected' => $expected,
+                    'remaining' => $remaining,
+                    'gap' => $remaining - $expected,
+                    'gapValue' => $movement?->getValue() ?? 0,
+                ];
+            }
+        });
+        if ([] === $rows) {
+            throw new BusinessRuleException(['Indiquez le restant d\'au moins un produit.']);
+        }
+
+        return $this->json([
+            'date' => $date->format('Y-m-d'),
+            'service' => $service,
+            'brokenValue' => array_sum(array_column($rows, 'brokenValue')),
+            'gapValue' => array_sum(array_column($rows, 'gapValue')),
+            'rows' => $rows,
+        ]);
+    }
+
     /** Alertes : produits sous le seuil, documents en attente de validation, paiements à faire. */
     /**
      * Bon de commande proposé : produits sous le seuil, regroupés par leur dernier fournisseur,

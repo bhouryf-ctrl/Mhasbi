@@ -54,6 +54,10 @@ class Product
     #[ORM\Column(nullable: true)]
     private ?int $containerSize = null;
 
+    /** Compté à chaque fin de service (verres, chicha…) : restant et casse, passés au service suivant. */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $shiftCheck = false;
+
     /** @var Collection<int, Lot> */
     #[ORM\OneToMany(targetEntity: Lot::class, mappedBy: 'product', cascade: ['persist'])]
     #[ORM\OrderBy(['receivedAt' => 'ASC', 'id' => 'ASC'])]
@@ -145,6 +149,18 @@ class Product
     public function getContainerSize(): ?int
     {
         return $this->containerSize;
+    }
+
+    public function isShiftCheck(): bool
+    {
+        return $this->shiftCheck;
+    }
+
+    public function setShiftCheck(bool $shiftCheck): static
+    {
+        $this->shiftCheck = $shiftCheck;
+
+        return $this;
     }
 
     public function setContainerSize(?int $containerSize): static

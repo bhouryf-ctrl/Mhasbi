@@ -88,7 +88,8 @@ class Product {
         value = _int(j['value']) ?? 0,
         minThreshold = _int(j['minThreshold']) ?? 0,
         belowThreshold = j['belowThreshold'] as bool? ?? false,
-        containerSize = _int(j['containerSize']);
+        containerSize = _int(j['containerSize']),
+        shiftCheck = j['shiftCheck'] as bool? ?? false;
 
   final int id;
   final String name;
@@ -99,6 +100,9 @@ class Product {
   final int minThreshold;
   final bool belowThreshold;
   final int? containerSize;
+
+  /// Compté à chaque fin de service (verres, chicha…).
+  final bool shiftCheck;
 }
 
 class Movement {

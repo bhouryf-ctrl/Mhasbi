@@ -1,0 +1,251 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../core/i18n.dart';
+import '../core/api.dart';
+import '../core/format.dart';
+import '../core/models.dart';
+import '../core/session.dart';
+import '../ui/widgets.dart';
+
+/// Passation de fin de service : pour les produits suivis à chaque service (verres, 3al, moatter,
+/// maassel, charbon…), on note ce qui reste et ce qui a été cassé. La casse devient une perte,
+/// le stock est mis au restant compté, et les écarts sont signalés au gérant.
+class HandoverScreen extends StatefulWidget {
+  const HandoverScreen({super.key});
+
+  @override
+  State<HandoverScreen> createState() => _HandoverScreenState();
+}
+
+class _HandoverScreenState extends State<HandoverScreen> {
+  final _loader = GlobalKey<LoaderState<Json>>();
+
+  Future<void> _choose(List<Product> all) async {
+    final api = SessionScope.api(context);
+    final chosen = {for (final p in all.where((p) => p.shiftCheck)) p.id};
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheet) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: .8,
+          builder: (context, scroll) => Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+              child: Text(tr('Produits comptés à chaque service'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            ),
+            Expanded(
+              child: ListView(controller: scroll, children: [
+                for (final p in all)
+                  CheckboxListTile(
+                    value: chosen.contains(p.id),
+                    title: Text(p.name),
+                    subtitle: Text(p.display),
+                    onChanged: (v) => setSheet(() => v == true ? chosen.add(p.id) : chosen.remove(p.id)),
+                  ),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: ActionButton(
+                label: tr('Enregistrer'),
+                onPressed: () async {
+                  for (final p in all) {
+                    if (p.shiftCheck != chosen.contains(p.id)) await api.patch('/api/products/${p.id}', {'shiftCheck': chosen.contains(p.id)});
+                  }
+                  if (context.mounted) Navigator.pop(context, true);
+                },
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+    if (saved == true) await _loader.currentState?.reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final api = SessionScope.api(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(tr('Passation de fin de service'))),
+      body: Loader<Json>(
+        key: _loader,
+        load: () async {
+          final stock = await api.get('/api/stock') as Json;
+          final rules = await api.get('/api/planning/rules') as Json;
+          return {'products': stock['products'], 'services': rules['shifts']};
+        },
+        builder: (context, data, reload) {
+          final all = (data['products'] as List).cast<Json>().map(Product.fromJson).toList();
+          final tracked = all.where((p) => p.shiftCheck).toList();
+          final services = [for (final s in (data['services'] as List).cast<Json>()) s['label'] as String];
+          if (tracked.isEmpty) {
+            return ScreenList(children: [
+              Notice(
+                tr('Choisissez les produits à compter à chaque fin de service : verres, 3al, aluminium, moatter, maassel, charbon… Ceux qui se cassent ou se perdent facilement.'),
+                tone: Tone.info,
+                icon: Icons.swap_horiz,
+              ),
+              const SizedBox(height: 12),
+              ActionButton(label: tr('Choisir les produits'), icon: Icons.checklist, onPressed: () => _choose(all)),
+            ]);
+          }
+          return _HandoverForm(key: ValueKey(tracked.map((p) => p.id).join(',')), products: tracked, services: services, api: api, onChoose: () => _choose(all));
+        },
+      ),
+    );
+  }
+}
+
+class _HandoverForm extends StatefulWidget {
+  const _HandoverForm({super.key, required this.products, required this.services, required this.api, required this.onChoose});
+
+  final List<Product> products;
+  final List<String> services;
+  final Api api;
+  final Future<void> Function() onChoose;
+
+  @override
+  State<_HandoverForm> createState() => _HandoverFormState();
+}
+
+class _HandoverFormState extends State<_HandoverForm> {
+  late final Map<int, TextEditingController> _remaining = {for (final p in widget.products) p.id: TextEditingController()};
+  late final Map<int, TextEditingController> _broken = {for (final p in widget.products) p.id: TextEditingController()};
+  late String _service = _current();
+
+  String _current() {
+    if (widget.services.isEmpty) return tr('Journée');
+    // En fin de matinée on passe le matin ; le soir, on clôt le dernier service
+    return DateTime.now().hour < 16 ? widget.services.first : widget.services.last;
+  }
+
+  @override
+  void dispose() {
+    for (final c in [..._remaining.values, ..._broken.values]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final counts = <Json>[];
+    for (final p in widget.products) {
+      final text = _remaining[p.id]!.text.trim();
+      if (text.isEmpty) continue;
+      final remaining = parseCount(text, p.unit) ?? (throw ApiException(0, [tr('« {0} » : quantité illisible.', [p.name])]));
+      final brokenText = _broken[p.id]!.text.trim();
+      final broken = brokenText.isEmpty ? 0 : parseCount(brokenText, p.unit) ?? (throw ApiException(0, [tr('« {0} » : casse illisible.', [p.name])]));
+      counts.add({'productId': p.id, 'remaining': remaining, 'broken': broken});
+    }
+    if (counts.isEmpty) throw ApiException(0, [tr('Indiquez le restant d\'au moins un produit.')]);
+    final result = await widget.api.post('/api/handover', {'service': _service, 'counts': counts}) as Json;
+    if (!mounted) return;
+    await Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => _HandoverResult(result: result)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final services = widget.services.isEmpty ? [tr('Journée')] : widget.services;
+    return ScreenList(children: [
+      Text(tr('Fin de quel service ?'), style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+      const SizedBox(height: 6),
+      Wrap(spacing: 6, children: [
+        for (final s in services) ChoiceChip(label: Text(s), selected: _service == s, onSelected: (_) => setState(() => _service = s)),
+      ]),
+      SectionTitle(
+        tr('Comptez ce qui reste'),
+        trailing: TextButton.icon(onPressed: widget.onChoose, icon: const Icon(Icons.tune, size: 18), label: Text(tr('Produits'))),
+      ),
+      RowsCard(children: [
+        for (final p in widget.products)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Expanded(child: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600))),
+                Text(tr('attendu {0}', [p.display]), style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+              ]),
+              const SizedBox(height: 8),
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                    controller: _remaining[p.id],
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(isDense: true, labelText: tr('Restant'), suffixText: countUnit(p.unit)),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: _broken[p.id],
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(isDense: true, labelText: tr('Cassé / perdu'), suffixText: countUnit(p.unit)),
+                  ),
+                ),
+              ]),
+            ]),
+          ),
+      ]),
+      const SizedBox(height: 6),
+      Text(tr('Les produits laissés vides ne sont pas comptés.'), style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+      const SizedBox(height: 14),
+      ActionButton(label: tr('Valider la passation'), icon: Icons.check, onPressed: _save),
+    ]);
+  }
+}
+
+class _HandoverResult extends StatelessWidget {
+  const _HandoverResult({required this.result});
+
+  final Json result;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = (result['rows'] as List).cast<Json>();
+    final gapValue = result['gapValue'] as int;
+    final brokenValue = result['brokenValue'] as int;
+    final missing = rows.where((r) => (r['gap'] as int) < 0).toList();
+    return Scaffold(
+      appBar: AppBar(title: Text(tr('Passation · {0}', [result['service']]))),
+      body: ScreenList(children: [
+        Row(children: [
+          Expanded(child: StatCard(compact: true, label: tr('Casse'), value: dt(brokenValue))),
+          const SizedBox(width: 10),
+          Expanded(
+            child: StatCard(
+              compact: true,
+              label: tr('Écart'),
+              value: dt(gapValue, sign: true),
+              note: gapValue < 0 ? tr('Manque') : (gapValue > 0 ? tr('Surplus') : tr('Aucun écart')),
+              noteColor: gapValue < 0 ? AppColors.danger : AppColors.ok,
+            ),
+          ),
+        ]),
+        if (missing.isNotEmpty)
+          Notice(
+            tr('Il manque : {0}. À vérifier avec l\'équipe du service.', [missing.map((r) => '${r['product']} (${quantity(-(r['gap'] as int), r['unit'] as String)})').join(', ')]),
+            tone: Tone.danger,
+            icon: Icons.report_outlined,
+          ),
+        RowsCard(children: [
+          for (final r in rows)
+            InfoRow(
+              label: r['product'] as String,
+              sub: [
+                tr('restant {0}', [quantity(r['remaining'] as int, r['unit'] as String)]),
+                if ((r['broken'] as int) > 0) tr('cassé {0}', [quantity(r['broken'] as int, r['unit'] as String)]),
+                tr('attendu {0}', [quantity(r['expected'] as int, r['unit'] as String)]),
+              ].join(' · '),
+              value: (r['gap'] as int) == 0 ? tr('OK') : '${(r['gap'] as int) > 0 ? '+' : ''}${quantity(r['gap'] as int, r['unit'] as String)}',
+              valueColor: (r['gap'] as int) < 0 ? AppColors.danger : ((r['gap'] as int) > 0 ? AppColors.ok : AppColors.ok),
+            ),
+        ]),
+        const SizedBox(height: 10),
+        FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Terminer'))),
+      ]),
+    );
+  }
+}

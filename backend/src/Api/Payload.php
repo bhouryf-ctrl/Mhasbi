@@ -147,6 +147,17 @@ final class Payload
         return $value;
     }
 
+    /** @return list<string> */
+    public function strings(string $key): array
+    {
+        $value = $this->data[$key] ?? [];
+        if (!\is_array($value) || !array_is_list($value) || [] !== array_filter($value, static fn ($v) => !\is_string($v))) {
+            $this->fail($key, 'liste de textes attendue');
+        }
+
+        return $value;
+    }
+
     /** @return list<self> */
     public function list(string $key): array
     {
