@@ -36,6 +36,17 @@ void main() {
                 {'label': 'Soir', 'start': '15:00', 'end': '23:00', 'kind': 'evening', 'staff': [2, 2, 2, 2, 2, 2, 2], 'posts': []},
               ],
             });
+          case '/api/closures/count-sheet':
+            return json({
+              'articles': [
+                {'id': 1, 'name': 'Express', 'category': 'Cafés', 'salePrice': 1500},
+                {'id': 2, 'name': 'Thé menthe', 'category': 'Thés', 'salePrice': 2000},
+              ],
+              'services': [
+                {'label': 'Matin', 'start': '07:00', 'end': '15:00'},
+                {'label': 'Soir', 'start': '15:00', 'end': '23:00'},
+              ],
+            });
           case '/api/closures/count':
             return json({'id': 9, 'status': 'validated', 'totalCollected': 9500}, 201);
           case '/api/planning':
@@ -80,6 +91,9 @@ void main() {
     await tester.pump();
     expect(find.text('6'), findsOneWidget);
     expect(find.text('11,000 DT'), findsOneWidget);
+    // Total de chaque catégorie, comme au bas des blocs de la feuille papier
+    expect(find.text('6 vendus · 9,000 DT'), findsOneWidget);
+    expect(find.text('1 vendu · 2,000 DT'), findsOneWidget);
 
     await tester.tap(find.text('Soir'));
     await tester.tap(find.text('Valider le service'));

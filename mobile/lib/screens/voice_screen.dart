@@ -74,14 +74,19 @@ class _VoiceEntryScreenState extends State<VoiceEntryScreen> {
       setState(() => _listening = false);
       return;
     }
-    _speechReady ??= await _speech.initialize(onStatus: (status) {
-      if ((status == 'done' || status == 'notListening') && mounted && _listening) {
-        setState(() => _listening = false);
-        if (_text.text.trim().isNotEmpty) _understand();
-      }
-    }, onError: (_) {
-      if (mounted) setState(() => _listening = false);
-    }).catchError((_) => false);
+    _speechReady ??= await _speech
+        .initialize(
+          onStatus: (status) {
+            if ((status == 'done' || status == 'notListening') && mounted && _listening) {
+              setState(() => _listening = false);
+              if (_text.text.trim().isNotEmpty) _understand();
+            }
+          },
+          onError: (_) {
+            if (mounted) setState(() => _listening = false);
+          },
+        )
+        .catchError((_) => false);
     if (!mounted) return;
     if (_speechReady != true) {
       setState(() {});
@@ -132,8 +137,7 @@ class _VoiceEntryScreenState extends State<VoiceEntryScreen> {
     final Object? sent;
     if (_kind == _Kind.loss) {
       final p = _product!;
-      sent = await api.postOrQueue('/api/stock/${p.id}/losses', {'quantity': parseCount(_quantity.text, p.unit), 'reason': _reason.text.trim()},
-          label: tr('Perte : {0}', [p.name]));
+      sent = await api.postOrQueue('/api/stock/${p.id}/losses', {'quantity': parseCount(_quantity.text, p.unit), 'reason': _reason.text.trim()}, label: tr('Perte : {0}', [p.name]));
     } else {
       final today = isoDate(DateTime.now());
       sent = await api.postOrQueue('/api/expenses', {
@@ -152,133 +156,135 @@ class _VoiceEntryScreenState extends State<VoiceEntryScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(tr('Dire une perte ou une dépense'))),
-        body: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : Form(
-                key: _form,
-                child: ScreenList(children: [
-                  Text(
-                    tr('Exemples : « 2 litres de lait renversés », « une bouteille de sirop cassée », « payé la bouteille de gaz 25 dinars ».'),
-                    style: const TextStyle(color: AppColors.muted),
-                  ),
-                  const SizedBox(height: 16),
-                  Center(
-                    child: SizedBox.square(
-                      dimension: 96,
-                      child: FilledButton(
-                        style: FilledButton.styleFrom(shape: const CircleBorder(), backgroundColor: _listening ? AppColors.danger : null),
-                        onPressed: _listen,
-                        child: Icon(_listening ? Icons.stop : Icons.mic, size: 40),
-                      ),
+    appBar: AppBar(title: Text(tr('Dire une perte ou une dépense'))),
+    body: _loading
+        ? const Center(child: CircularProgressIndicator())
+        : Form(
+            key: _form,
+            child: ScreenList(
+              children: [
+                Text(tr('Exemples : « 2 litres de lait renversés », « une bouteille de sirop cassée », « payé la bouteille de gaz 25 dinars ».'), style: const TextStyle(color: AppColors.muted)),
+                const SizedBox(height: 16),
+                Center(
+                  child: SizedBox.square(
+                    dimension: 96,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(shape: const CircleBorder(), backgroundColor: _listening ? AppColors.danger : null),
+                      onPressed: _listen,
+                      child: Icon(_listening ? Icons.stop : Icons.mic, size: 40),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Center(
-                    child: Text(
-                      _listening ? tr('Je vous écoute… touchez pour arrêter') : tr('Touchez le micro et parlez'),
-                      style: const TextStyle(color: AppColors.muted),
-                    ),
+                ),
+                const SizedBox(height: 8),
+                Center(
+                  child: Text(_listening ? tr('Je vous écoute… touchez pour arrêter') : tr('Touchez le micro et parlez'), style: const TextStyle(color: AppColors.muted)),
+                ),
+                if (_speechReady == false) ...[
+                  const SizedBox(height: 12),
+                  Notice(tr('Dictée indisponible sur cet appareil : écrivez la phrase ci-dessous.'), tone: Tone.info, icon: Icons.keyboard_outlined),
+                ],
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _text,
+                  minLines: 1,
+                  maxLines: 3,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _understand(),
+                  decoration: InputDecoration(
+                    labelText: tr('Phrase'),
+                    suffixIcon: IconButton(tooltip: tr('Comprendre'), icon: const Icon(Icons.arrow_forward), onPressed: _understand),
                   ),
-                  if (_speechReady == false) ...[
-                    const SizedBox(height: 12),
-                    Notice(tr('Dictée indisponible sur cet appareil : écrivez la phrase ci-dessous.'), tone: Tone.info, icon: Icons.keyboard_outlined),
-                  ],
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: _text,
-                    minLines: 1,
-                    maxLines: 3,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _understand(),
-                    decoration: InputDecoration(
-                      labelText: tr('Phrase'),
-                      suffixIcon: IconButton(tooltip: tr('Comprendre'), icon: const Icon(Icons.arrow_forward), onPressed: _understand),
-                    ),
-                  ),
-                  if (_entry != null) ..._proposal(),
-                ]),
-              ),
-      );
+                ),
+                if (_entry != null) ..._proposal(),
+              ],
+            ),
+          ),
+  );
 
   List<Widget> _proposal() => [
-        const SizedBox(height: 8),
-        if (_entry is VoiceUnknown) Notice(tr('Phrase non comprise : complétez la saisie ci-dessous.'), tone: Tone.warn),
-        SectionTitle(tr('À vérifier')),
-        SegmentedButton<_Kind>(
-          segments: [
-            ButtonSegment(value: _Kind.loss, icon: const Icon(Icons.delete_outline), label: Text(tr('Perte'))),
-            ButtonSegment(value: _Kind.expense, icon: const Icon(Icons.payments_outlined), label: Text(tr('Dépense'))),
-          ],
-          selected: {_kind},
-          onSelectionChanged: (s) => setState(() => _kind = s.first),
-        ),
-        const SizedBox(height: 16),
-        if (_kind == _Kind.loss) ..._lossFields() else ..._expenseFields(),
-        const SizedBox(height: 16),
-        ActionButton(label: tr('Enregistrer'), onPressed: _save),
-      ];
+    const SizedBox(height: 8),
+    if (_entry is VoiceUnknown) Notice(tr('Phrase non comprise : complétez la saisie ci-dessous.'), tone: Tone.warn),
+    SectionTitle(tr('À vérifier')),
+    SegmentedButton<_Kind>(
+      segments: [
+        ButtonSegment(value: _Kind.loss, icon: const Icon(Icons.delete_outline), label: Text(tr('Perte'))),
+        ButtonSegment(value: _Kind.expense, icon: const Icon(Icons.payments_outlined), label: Text(tr('Dépense'))),
+      ],
+      selected: {_kind},
+      onSelectionChanged: (s) => setState(() => _kind = s.first),
+    ),
+    const SizedBox(height: 16),
+    if (_kind == _Kind.loss) ..._lossFields() else ..._expenseFields(),
+    const SizedBox(height: 16),
+    ActionButton(label: tr('Enregistrer'), onPressed: _save),
+  ];
 
   List<Widget> _lossFields() => [
-        DropdownButtonFormField<Product>(
-          initialValue: _product,
-          isExpanded: true,
-          decoration: InputDecoration(labelText: tr('Produit')),
-          items: [for (final p in _products) DropdownMenuItem(value: p, child: Text(p.name, overflow: TextOverflow.ellipsis))],
-          onChanged: (p) => setState(() => _product = p),
-          validator: (p) => p == null ? tr('Choisissez le produit') : null,
-        ),
-        const SizedBox(height: 12),
-        TextFormField(
-          controller: _quantity,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))],
-          decoration: InputDecoration(
-            labelText: tr('Quantité perdue'),
-            suffixText: _product == null ? null : countUnit(_product!.unit),
+    DropdownButtonFormField<Product>(
+      initialValue: _product,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: tr('Produit')),
+      items: [
+        for (final p in _products)
+          DropdownMenuItem(
+            value: p,
+            child: Text(p.name, overflow: TextOverflow.ellipsis),
           ),
-          validator: (v) => _product != null && (parseCount(v ?? '', _product!.unit) ?? 0) > 0 ? null : tr('Quantité positive attendue'),
-        ),
-        const SizedBox(height: 12),
-        Wrap(spacing: 8, children: [
-          for (final r in [tr('Casse'), tr('Périmé'), tr('Renversé'), tr('Offert')])
-            ChoiceChip(label: Text(r), selected: _reason.text == r, onSelected: (_) => setState(() => _reason.text = r)),
-        ]),
-        const SizedBox(height: 12),
-        TextFormField(
-          controller: _reason,
-          decoration: InputDecoration(labelText: tr('Motif')),
-          validator: (v) => (v ?? '').trim().isEmpty ? tr('Motif obligatoire') : null,
-        ),
-      ];
+      ],
+      onChanged: (p) => setState(() => _product = p),
+      validator: (p) => p == null ? tr('Choisissez le produit') : null,
+    ),
+    const SizedBox(height: 12),
+    TextFormField(
+      controller: _quantity,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))],
+      decoration: InputDecoration(labelText: tr('Quantité perdue'), suffixText: _product == null ? null : countUnit(_product!.unit)),
+      validator: (v) => _product != null && (parseCount(v ?? '', _product!.unit) ?? 0) > 0 ? null : tr('Quantité positive attendue'),
+    ),
+    const SizedBox(height: 12),
+    Wrap(
+      spacing: 8,
+      children: [
+        for (final r in [tr('Casse'), tr('Périmé'), tr('Renversé'), tr('Offert')]) ChoiceChip(label: Text(r), selected: _reason.text == r, onSelected: (_) => setState(() => _reason.text = r)),
+      ],
+    ),
+    const SizedBox(height: 12),
+    TextFormField(
+      controller: _reason,
+      decoration: InputDecoration(labelText: tr('Motif')),
+      validator: (v) => (v ?? '').trim().isEmpty ? tr('Motif obligatoire') : null,
+    ),
+  ];
 
   List<Widget> _expenseFields() => [
-        TextFormField(
-          controller: _label,
-          decoration: InputDecoration(labelText: tr('Libellé')),
-          validator: (v) => (v ?? '').trim().isEmpty ? tr('Libellé obligatoire') : null,
-        ),
-        const SizedBox(height: 12),
-        TextFormField(
-          controller: _amount,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(labelText: tr('Montant'), suffixText: currency),
-          validator: (v) => (parseDt(v ?? '') ?? 0) > 0 ? null : tr('Montant positif attendu'),
-        ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<Category>(
-          initialValue: _category,
-          isExpanded: true,
-          decoration: InputDecoration(labelText: tr('Catégorie')),
-          items: [for (final c in _categories) DropdownMenuItem(value: c, child: Text(c.name, overflow: TextOverflow.ellipsis))],
-          onChanged: (c) => setState(() => _category = c),
-          validator: (c) => c == null ? tr('Choisissez la catégorie') : null,
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(tr('Payée en espèces aujourd\'hui')),
-          value: _paidCash,
-          onChanged: (v) => setState(() => _paidCash = v),
-        ),
-      ];
+    TextFormField(
+      controller: _label,
+      decoration: InputDecoration(labelText: tr('Libellé')),
+      validator: (v) => (v ?? '').trim().isEmpty ? tr('Libellé obligatoire') : null,
+    ),
+    const SizedBox(height: 12),
+    TextFormField(
+      controller: _amount,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: InputDecoration(labelText: tr('Montant'), suffixText: currency),
+      validator: (v) => (parseDt(v ?? '') ?? 0) > 0 ? null : tr('Montant positif attendu'),
+    ),
+    const SizedBox(height: 12),
+    DropdownButtonFormField<Category>(
+      initialValue: _category,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: tr('Catégorie')),
+      items: [
+        for (final c in _categories)
+          DropdownMenuItem(
+            value: c,
+            child: Text(c.name, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: (c) => setState(() => _category = c),
+      validator: (c) => c == null ? tr('Choisissez la catégorie') : null,
+    ),
+    SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('Payée en espèces aujourd\'hui')), value: _paidCash, onChanged: (v) => setState(() => _paidCash = v)),
+  ];
 }

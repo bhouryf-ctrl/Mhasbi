@@ -5,6 +5,7 @@ namespace App\Controller\Api;
 use App\Api\Payload;
 use App\Entity\Article;
 use App\Entity\CashClosure;
+use App\Entity\PlanningRules;
 use App\Entity\SaleLine;
 use App\Enum\DocumentStatus;
 use App\Exception\BusinessRuleException;
@@ -61,9 +62,30 @@ final class ClosureController extends ApiController
      * Le montant de chaque ligne vient du prix de la carte ; la clôture est validée aussitôt
      * (stock déduit par les recettes). Elle reste modifiable : la rouvrir pour corriger.
      */
+    /**
+     * Feuille de comptage : les articles de la carte (par catégorie) et les services du planning.
+     * Ouverte aux comptes choisis par le propriétaire (extension Comptage des ventes), employés compris.
+     */
+    #[Route('/count-sheet', methods: ['GET'])]
+    public function countSheet(): JsonResponse
+    {
+        $this->denyUnlessCounter();
+        $cafe = $this->cafe();
+        $articles = $this->em->getRepository(Article::class)->findBy(['cafe' => $cafe], ['position' => 'ASC', 'name' => 'ASC']);
+        $rules = $this->em->getRepository(PlanningRules::class)->findOneBy(['cafe' => $cafe]) ?? new PlanningRules($cafe);
+
+        return $this->json([
+            'articles' => array_map(static fn (Article $a) => [
+                'id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'position' => $a->getPosition(),
+            ], $articles),
+            'services' => array_map(static fn (array $s) => ['label' => $s['label'], 'start' => $s['start'], 'end' => $s['end']], $rules->getShifts()),
+        ]);
+    }
+
     #[Route('/count', methods: ['POST'])]
     public function count(Request $request, ClosureValidator $validator): JsonResponse
     {
+        $this->denyUnlessCounter();
         $in = Payload::fromRequest($request);
         $date = $in->date('businessDate') ?? new \DateTimeImmutable('today');
         if ($date > new \DateTimeImmutable('today')) {
@@ -106,10 +128,23 @@ final class ClosureController extends ApiController
         }
         $closure->setStatus(DocumentStatus::ToVerify);
         $this->em->persist($closure);
-        $validator->validate($closure);
+        // Compté par un employé : le gérant vérifie avant que le stock bouge ; sinon validé aussitôt
+        if ($this->isGranted('ROLE_MANAGER')) {
+            $validator->validate($closure);
+        }
         $this->em->flush();
 
         return $this->json($this->presenter->closure($closure), Response::HTTP_CREATED);
+    }
+
+    private function denyUnlessCounter(): void
+    {
+        $user = $this->getUser();
+        if (!$user instanceof \App\Entity\User || !$this->cafe()->allowsSalesCount($user)) {
+            throw new BusinessRuleException([$this->cafe()->isSalesCountEnabled()
+                ? 'Le comptage des ventes n\'est pas ouvert à ce compte : demandez au propriétaire.'
+                : 'Le comptage des ventes n\'est pas activé : le propriétaire l\'active dans les Réglages.']);
+        }
     }
 
     #[Route('/{id}', methods: ['GET'], requirements: ['id' => '\d+'])]

@@ -81,6 +81,7 @@ final class CafeSheetsTest extends ApiTestCase
     public function testSalesAreCountedByServiceWithoutRegister(): void
     {
         $this->loginAs($this->createCafe());
+        $this->api('PATCH', '/api/settings', ['salesCountEnabled' => true]);
         $articles = $this->api('GET', '/api/articles');
         $express = self::byName($articles, 'Expresso');
         $cappuccino = self::byName($articles, 'Cappuccino');
@@ -131,5 +132,52 @@ final class CafeSheetsTest extends ApiTestCase
 
         $this->api('POST', '/api/handover', ['service' => 'Soir', 'counts' => [['productId' => $glass['id'], 'remaining' => -1]]]);
         self::assertResponseStatusCodeSame(422);
+    }
+
+    public function testSalesCountIsAnExtensionGivenToChosenAccounts(): void
+    {
+        $owner = $this->createCafe();
+        $this->loginAs($owner);
+        $this->api('GET', '/api/closures/count-sheet');
+        self::assertResponseStatusCodeSame(422);
+        self::assertFalse($this->api('GET', '/api/me')['canCountSales']);
+
+        $sami = $this->api('POST', '/api/accounts', ['email' => 'sami-count@example.test', 'role' => 'employee']);
+        $lina = $this->api('POST', '/api/accounts', ['email' => 'lina-count@example.test', 'role' => 'employee']);
+        $settings = $this->api('PATCH', '/api/settings', ['salesCountEnabled' => true, 'salesCountAccountIds' => [$sami['account']['id']]]);
+        self::assertSame([true, [$sami['account']['id']]], [$settings['salesCountEnabled'], $settings['salesCountAccountIds']]);
+        self::assertTrue($this->api('GET', '/api/me')['canCountSales']);
+
+        // L'employé choisi voit la feuille et compte ; le gérant vérifie avant que le stock bouge
+        $this->signInWith('sami-count@example.test', $sami['temporaryPassword']);
+        self::assertTrue($this->api('GET', '/api/me')['canCountSales']);
+        $sheet = $this->api('GET', '/api/closures/count-sheet');
+        self::assertResponseIsSuccessful();
+        self::assertSame(['Matin', 'Soir'], array_column($sheet['services'], 'label'));
+        $express = self::byName($sheet['articles'], 'Expresso');
+        $closure = $this->api('POST', '/api/closures/count', ['register' => 'Matin', 'lines' => [['articleId' => $express['id'], 'quantity' => 10]]]);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame('to_verify', $closure['status']);
+        // mais pas le reste du travail du gérant
+        $this->api('GET', '/api/articles');
+        self::assertResponseStatusCodeSame(403);
+
+        // Un employé non choisi ne peut pas compter
+        $this->signInWith('lina-count@example.test', $lina['temporaryPassword']);
+        self::assertFalse($this->api('GET', '/api/me')['canCountSales']);
+        $this->api('POST', '/api/closures/count', ['register' => 'Soir', 'lines' => [['articleId' => $express['id'], 'quantity' => 1]]]);
+        self::assertResponseStatusCodeSame(422);
+
+        // Un compte d'un autre établissement est refusé
+        $this->loginAs($owner);
+        $other = $this->createCafe('Autre café');
+        $this->api('PATCH', '/api/settings', ['salesCountAccountIds' => [$other->getId()]]);
+        self::assertResponseStatusCodeSame(422);
+    }
+
+    private function signInWith(string $email, string $password): void
+    {
+        $this->logout();
+        $this->useToken($this->api('POST', '/api/login', ['email' => $email, 'password' => $password])['token']);
     }
 }

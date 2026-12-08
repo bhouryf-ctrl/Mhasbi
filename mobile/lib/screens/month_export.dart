@@ -24,11 +24,13 @@ Future<void> exportMonth(BuildContext context, String month, Json report) async 
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('{0} enregistré dans vos téléchargements.', [name]))));
     return;
   }
-  await SharePlus.instance.share(ShareParams(
-    files: [XFile.fromData(bytes, mimeType: type, name: name)],
-    fileNameOverrides: [name],
-    subject: tr('Activité de {0}', [monthLabel(month)]),
-  ));
+  await SharePlus.instance.share(
+    ShareParams(
+      files: [XFile.fromData(bytes, mimeType: type, name: name)],
+      fileNameOverrides: [name],
+      subject: tr('Activité de {0}', [monthLabel(month)]),
+    ),
+  );
 }
 
 Uint8List monthWorkbook(String month, Json report, Json sales, String cafe) {
@@ -38,7 +40,9 @@ Uint8List monthWorkbook(String month, Json report, Json sales, String cafe) {
   final articles = (sales['salesByArticle'] as List).cast<Json>()..sort((a, b) => (b['amount'] as int).compareTo(a['amount'] as int));
   final soldTotal = articles.fold<int>(0, (s, a) => s + (a['amount'] as int));
   final byArticle = XSheet(tr('Ventes par plat'), widths: [34, 12, 16, 14])
-    ..add([head('$cafe – ${tr('Ventes par plat, {0}', [label])}')])
+    ..add([
+      head('$cafe – ${tr('Ventes par plat, {0}', [label])}'),
+    ])
     ..blank()
     ..add([head(tr('Article')), head(tr('Quantité')), head(tr('Montant TTC (DT)')), head(tr('Part des ventes'))]);
   for (final a in articles) {
@@ -48,7 +52,9 @@ Uint8List monthWorkbook(String month, Json report, Json sales, String cafe) {
 
   final days = (sales['revenueByDay'] as List).cast<Json>();
   final byDay = XSheet(tr('Ventes par jour'), widths: [26, 16])
-    ..add([head('$cafe – ${tr('Encaissements par jour, {0}', [label])}')])
+    ..add([
+      head('$cafe – ${tr('Encaissements par jour, {0}', [label])}'),
+    ])
     ..blank()
     ..add([head(tr('Jour')), head(tr('Encaissé TTC (DT)'))]);
   for (final d in days) {
@@ -58,18 +64,26 @@ Uint8List monthWorkbook(String month, Json report, Json sales, String cafe) {
 
   final suppliers = (report['purchasesBySupplier'] as List).cast<Json>();
   final bySupplier = XSheet(tr('Achats par fournisseur'), widths: [32, 12, 16])
-    ..add([head('$cafe – ${tr('Achats par fournisseur, {0}', [label])}')])
+    ..add([
+      head('$cafe – ${tr('Achats par fournisseur, {0}', [label])}'),
+    ])
     ..blank()
     ..add([head(tr('Fournisseur')), head(tr('Factures')), head(tr('Montant HT (DT)'))]);
   for (final s in suppliers) {
     bySupplier.add([XCell.text(s['supplier'] as String), XCell.number(s['count'] as num), XCell.money(s['amount'] as int)]);
   }
-  bySupplier.add([head(tr('Total')), XCell.number(suppliers.fold<int>(0, (s, x) => s + (x['count'] as int)), bold: true), XCell.money(suppliers.fold<int>(0, (s, x) => s + (x['amount'] as int)), bold: true)]);
+  bySupplier.add([
+    head(tr('Total')),
+    XCell.number(suppliers.fold<int>(0, (s, x) => s + (x['count'] as int)), bold: true),
+    XCell.money(suppliers.fold<int>(0, (s, x) => s + (x['amount'] as int)), bold: true),
+  ]);
 
   final statement = report['incomeStatement'] as Json;
   final cogs = statement['costOfGoodsSold'] as Json;
   final result = XSheet(tr('Résultat'), widths: [36, 16])
-    ..add([head('$cafe – ${tr('Résultat de {0}', [label])}')])
+    ..add([
+      head('$cafe – ${tr('Résultat de {0}', [label])}'),
+    ])
     ..blank()
     ..add([XCell.text(tr('Chiffre d\'affaires HT')), XCell.money(statement['revenueExclTax'] as int, bold: true)])
     ..add([XCell.text(tr('Coût des marchandises vendues')), XCell.money(-(cogs['total'] as int))])

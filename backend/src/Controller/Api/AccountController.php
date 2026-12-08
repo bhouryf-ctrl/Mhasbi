@@ -47,6 +47,8 @@ final class AccountController extends ApiController
             'menuUrl' => $this->menuUrl($baseUrl),
             // Lecture automatique des photos disponible ? Sinon l'application prévient : saisie à la main
             'autoReading' => '' !== trim($readerKey),
+            // Extension « Comptage des ventes » : ce compte peut-il compter ?
+            'canCountSales' => $cafe->allowsSalesCount($user),
             ...$this->settings(),
         ]);
     }
@@ -84,7 +86,10 @@ final class AccountController extends ApiController
         return $this->forward(self::class.'::me');
     }
 
-    /** Méthode de valorisation : { valuationMethod: fifo | wavg | lifo } */
+    /**
+     * Méthode de valorisation : { valuationMethod: fifo | wavg | lifo } ;
+     * extension Comptage des ventes : { salesCountEnabled, salesCountAccountIds: [comptes du gérant ou des employés] }.
+     */
     #[Route('/settings', methods: ['PATCH'])]
     public function updateSettings(Request $request): JsonResponse
     {
@@ -93,6 +98,17 @@ final class AccountController extends ApiController
             $method = ValuationMethod::tryFrom((string) $in->string('valuationMethod'))
                 ?? throw new BusinessRuleException(['Méthode attendue : fifo (PEPS), wavg (CMUP) ou lifo (DEPS).']);
             $this->cafe()->setValuationMethod($method);
+        }
+        if ($in->has('salesCountEnabled') || $in->has('salesCountAccountIds')) {
+            $cafe = $this->cafe();
+            $ids = $in->has('salesCountAccountIds') ? $in->ints('salesCountAccountIds') : $cafe->getSalesCountAccounts();
+            foreach ($ids as $id) {
+                $account = $this->em->getRepository(User::class)->find($id);
+                if (null === $account || $account->getCafe() !== $cafe) {
+                    throw new BusinessRuleException(['Compte introuvable.']);
+                }
+            }
+            $cafe->setSalesCount((bool) ($in->has('salesCountEnabled') ? $in->bool('salesCountEnabled') : $cafe->isSalesCountEnabled()), $ids);
         }
         $this->em->flush();
 
@@ -122,6 +138,8 @@ final class AccountController extends ApiController
             'valuationWarning' => $method->isAllowedForOfficialAccounts()
                 ? null
                 : 'DEPS sert à l\'analyse de gestion : ces chiffres ne doivent pas servir à la comptabilité officielle.',
+            'salesCountEnabled' => $this->cafe()->isSalesCountEnabled(),
+            'salesCountAccountIds' => $this->cafe()->getSalesCountAccounts(),
         ];
     }
 

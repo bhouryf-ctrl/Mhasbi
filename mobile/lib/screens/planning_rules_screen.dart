@@ -45,7 +45,11 @@ class _RulesFormState extends State<_RulesForm> {
         ...s,
         'staff': [...(s['staff'] as List).cast<int>()],
         'posts': [
-          for (final p in (s['posts'] as List? ?? const []).cast<Json>()) {'name': p['name'], 'staff': [...(p['staff'] as List).cast<int>()]},
+          for (final p in (s['posts'] as List? ?? const []).cast<Json>())
+            {
+              'name': p['name'],
+              'staff': [...(p['staff'] as List).cast<int>()],
+            },
         ],
       },
   ];
@@ -53,9 +57,7 @@ class _RulesFormState extends State<_RulesForm> {
   List<Json> _posts(Json s) => (s['posts'] as List).cast<Json>();
 
   /// Avec des postes, l'effectif du jour est la somme des postes.
-  List<int> _staff(Json s) => _posts(s).isEmpty
-      ? s['staff'] as List<int>
-      : [for (var d = 0; d < 7; d++) _posts(s).fold<int>(0, (sum, p) => sum + (p['staff'] as List<int>)[d])];
+  List<int> _staff(Json s) => _posts(s).isEmpty ? s['staff'] as List<int> : [for (var d = 0; d < 7; d++) _posts(s).fold<int>(0, (sum, p) => sum + (p['staff'] as List<int>)[d])];
 
   static List<String> get commonPosts => [tr('Caissier'), tr('Comptoiriste'), tr('Serveur'), tr('Chicha'), tr('Barman'), tr('Cuisinier'), tr('Plongeur')];
   late int _rest = widget.rules['minRestHours'] as int;
@@ -93,124 +95,168 @@ class _RulesFormState extends State<_RulesForm> {
   Widget build(BuildContext context) {
     final perWeek = _shifts.fold<int>(0, (sum, s) => sum + _staff(s).fold(0, (a, b) => a + b));
     final hoursPerWeek = _shifts.fold<int>(0, (sum, s) => sum + _minutes(s) * _staff(s).fold(0, (a, b) => a + b));
-    return ScreenList(children: [
-      Text(
-        tr('Décrivez les services de la journée et le nombre de personnes nécessaires chaque jour, au besoin poste par poste (caissier, serveur, chicha…). Le planning du mois est ensuite généré en respectant ces règles et la situation de chacun.'),
-        style: TextStyle(color: AppColors.muted),
-      ),
-      SectionTitle(tr('Services'), trailing: Text(tr('{0} services · {1} / semaine', [perWeek, hours(hoursPerWeek)]), style: const TextStyle(color: AppColors.muted, fontSize: 13))),
-      for (final (i, s) in _shifts.indexed)
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 6, 12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(children: [
-                Expanded(
-                  child: TextFormField(
-                    initialValue: s['label'] as String,
-                    decoration: InputDecoration(labelText: tr('Nom du service'), isDense: true),
-                    onChanged: (v) => s['label'] = v,
-                  ),
-                ),
-                IconButton(
-                  tooltip: tr('Supprimer ce service'),
-                  icon: const Icon(Icons.delete_outline, color: AppColors.danger),
-                  onPressed: _shifts.length == 1 ? null : () => setState(() => _shifts.removeAt(i)),
-                ),
-              ]),
-              const SizedBox(height: 10),
-              Row(children: [
-                for (final (key, label) in [('start', tr('Début')), ('end', tr('Fin'))]) ...[
-                  Expanded(
-                    child: InkWell(
-                      onTap: () => _pickTime(s, key),
-                      child: InputDecorator(
-                        decoration: InputDecoration(labelText: label, isDense: true, suffixIcon: const Icon(Icons.schedule, size: 18)),
-                        child: Text(s[key] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                ],
-                Text(hours(_minutes(s)), style: const TextStyle(color: AppColors.muted)),
-                const SizedBox(width: 8),
-              ]),
-              const SizedBox(height: 8),
-              Wrap(spacing: 6, children: [
-                for (final (kind, label) in _kinds)
-                  ChoiceChip(label: Text(label), selected: s['kind'] == kind, onSelected: (_) => setState(() => s['kind'] = kind)),
-              ]),
-              const SizedBox(height: 8),
-              if (_posts(s).isEmpty) ...[
-                Text(tr('Personnes nécessaires (touchez un chiffre pour ajouter)'), style: TextStyle(fontSize: 13, color: AppColors.muted)),
-                const SizedBox(height: 4),
-                Row(children: [
-                  for (var d = 0; d < 7; d++) Expanded(child: _StaffCounter(day: _days[d], value: (s['staff'] as List<int>)[d], onChanged: (v) => setState(() => (s['staff'] as List<int>)[d] = v))),
-                ]),
-              ] else
-                for (final (j, p) in _posts(s).indexed) ...[
-                  const Divider(height: 18),
-                  Row(children: [
-                    const Icon(Icons.badge_outlined, size: 18, color: AppColors.muted),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextFormField(
-                        key: ValueKey('post-$i-$j-${p.hashCode}'),
-                        initialValue: p['name'] as String,
-                        decoration: InputDecoration(labelText: tr('Poste'), isDense: true),
-                        onChanged: (v) => p['name'] = v,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: tr('Retirer ce poste'),
-                      icon: const Icon(Icons.close, size: 20),
-                      onPressed: () => setState(() => _posts(s).removeAt(j)),
-                    ),
-                  ]),
-                  const SizedBox(height: 4),
-                  Row(children: [
-                    for (var d = 0; d < 7; d++) Expanded(child: _StaffCounter(day: _days[d], value: (p['staff'] as List<int>)[d], onChanged: (v) => setState(() => (p['staff'] as List<int>)[d] = v))),
-                  ]),
-                ],
-              const SizedBox(height: 6),
-              Text(_posts(s).isEmpty ? tr('Répartir par poste (facultatif) :') : tr('Ajouter un poste :'), style: TextStyle(fontSize: 13, color: AppColors.muted)),
-              const SizedBox(height: 4),
-              Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final name in commonPosts.where((n) => !_posts(s).any((p) => (p['name'] as String).toLowerCase() == n.toLowerCase())))
-                  ActionChip(
-                    avatar: const Icon(Icons.add, size: 16),
-                    label: Text(name),
-                    onPressed: () => setState(() => _posts(s).add({'name': name, 'staff': _posts(s).isEmpty ? [...(s['staff'] as List<int>)].map((v) => v == 0 ? 0 : 1).toList() : List<int>.filled(7, 1)})),
-                  ),
-                ActionChip(
-                  avatar: const Icon(Icons.edit_outlined, size: 16),
-                  label: Text(tr('Autre poste')),
-                  onPressed: () => setState(() => _posts(s).add({'name': '', 'staff': List<int>.filled(7, 1)})),
-                ),
-              ]),
-            ]),
+    return ScreenList(
+      children: [
+        Text(
+          tr(
+            'Décrivez les services de la journée et le nombre de personnes nécessaires chaque jour, au besoin poste par poste (caissier, serveur, chicha…). Le planning du mois est ensuite généré en respectant ces règles et la situation de chacun.',
           ),
+          style: TextStyle(color: AppColors.muted),
         ),
-      const SizedBox(height: 4),
-      OutlinedButton.icon(
-        onPressed: () => setState(() => _shifts.add({'label': tr('Service {0}', [_shifts.length + 1]), 'start': '11:00', 'end': '19:00', 'kind': 'afternoon', 'staff': List<int>.filled(7, 1), 'posts': <Json>[]})),
-        icon: const Icon(Icons.add),
-        label: Text(tr('Ajouter un service')),
-      ),
-      SectionTitle(tr('Règles pour chacun')),
-      RowsCard(children: [
-        _Stepper(label: tr('Repos entre deux services'), unit: tr('h minimum'), value: _rest, min: 0, max: 24, onChanged: (v) => setState(() => _rest = v)),
-        _Stepper(label: tr('Heures maximales'), unit: tr('h par semaine'), value: _max, min: 1, max: 84, onChanged: (v) => setState(() => _max = v)),
-        _Stepper(label: tr('Jours de repos'), unit: tr('par semaine'), value: _restDays, min: 0, max: 6, onChanged: (v) => setState(() => _restDays = v)),
-      ]),
-      const SizedBox(height: 8),
-      Text(
-        tr('Sont aussi pris en compte : les heures du contrat, les préférences (matin, soir), les jours de repos souhaités, les enfants à charge (moins de soirs et de dimanches) et l\'éloignement (pas d\'ouverture avant 7 h ni de fermeture après 22 h). Soirées et week-ends sont répartis équitablement.'),
-        style: TextStyle(color: AppColors.muted, fontSize: 13),
-      ),
-      const SizedBox(height: 16),
-      ActionButton(label: tr('Enregistrer les règles'), onPressed: _save),
-    ]);
+        SectionTitle(
+          tr('Services'),
+          trailing: Text(tr('{0} services · {1} / semaine', [perWeek, hours(hoursPerWeek)]), style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+        ),
+        for (final (i, s) in _shifts.indexed)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 6, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          initialValue: s['label'] as String,
+                          decoration: InputDecoration(labelText: tr('Nom du service'), isDense: true),
+                          onChanged: (v) => s['label'] = v,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: tr('Supprimer ce service'),
+                        icon: const Icon(Icons.delete_outline, color: AppColors.danger),
+                        onPressed: _shifts.length == 1 ? null : () => setState(() => _shifts.removeAt(i)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      for (final (key, label) in [('start', tr('Début')), ('end', tr('Fin'))]) ...[
+                        Expanded(
+                          child: InkWell(
+                            onTap: () => _pickTime(s, key),
+                            child: InputDecorator(
+                              decoration: InputDecoration(labelText: label, isDense: true, suffixIcon: const Icon(Icons.schedule, size: 18)),
+                              child: Text(s[key] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      Text(hours(_minutes(s)), style: const TextStyle(color: AppColors.muted)),
+                      const SizedBox(width: 8),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    children: [for (final (kind, label) in _kinds) ChoiceChip(label: Text(label), selected: s['kind'] == kind, onSelected: (_) => setState(() => s['kind'] = kind))],
+                  ),
+                  const SizedBox(height: 8),
+                  if (_posts(s).isEmpty) ...[
+                    Text(tr('Personnes nécessaires (touchez un chiffre pour ajouter)'), style: TextStyle(fontSize: 13, color: AppColors.muted)),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        for (var d = 0; d < 7; d++)
+                          Expanded(
+                            child: _StaffCounter(day: _days[d], value: (s['staff'] as List<int>)[d], onChanged: (v) => setState(() => (s['staff'] as List<int>)[d] = v)),
+                          ),
+                      ],
+                    ),
+                  ] else
+                    for (final (j, p) in _posts(s).indexed) ...[
+                      const Divider(height: 18),
+                      Row(
+                        children: [
+                          const Icon(Icons.badge_outlined, size: 18, color: AppColors.muted),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextFormField(
+                              key: ValueKey('post-$i-$j-${p.hashCode}'),
+                              initialValue: p['name'] as String,
+                              decoration: InputDecoration(labelText: tr('Poste'), isDense: true),
+                              onChanged: (v) => p['name'] = v,
+                            ),
+                          ),
+                          IconButton(tooltip: tr('Retirer ce poste'), icon: const Icon(Icons.close, size: 20), onPressed: () => setState(() => _posts(s).removeAt(j))),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          for (var d = 0; d < 7; d++)
+                            Expanded(
+                              child: _StaffCounter(day: _days[d], value: (p['staff'] as List<int>)[d], onChanged: (v) => setState(() => (p['staff'] as List<int>)[d] = v)),
+                            ),
+                        ],
+                      ),
+                    ],
+                  const SizedBox(height: 6),
+                  Text(_posts(s).isEmpty ? tr('Répartir par poste (facultatif) :') : tr('Ajouter un poste :'), style: TextStyle(fontSize: 13, color: AppColors.muted)),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final name in commonPosts.where((n) => !_posts(s).any((p) => (p['name'] as String).toLowerCase() == n.toLowerCase())))
+                        ActionChip(
+                          avatar: const Icon(Icons.add, size: 16),
+                          label: Text(name),
+                          onPressed: () => setState(
+                            () => _posts(s).add({
+                              'name': name,
+                              'staff': _posts(s).isEmpty ? [...(s['staff'] as List<int>)].map((v) => v == 0 ? 0 : 1).toList() : List<int>.filled(7, 1),
+                            }),
+                          ),
+                        ),
+                      ActionChip(
+                        avatar: const Icon(Icons.edit_outlined, size: 16),
+                        label: Text(tr('Autre poste')),
+                        onPressed: () => setState(() => _posts(s).add({'name': '', 'staff': List<int>.filled(7, 1)})),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        const SizedBox(height: 4),
+        OutlinedButton.icon(
+          onPressed: () => setState(
+            () => _shifts.add({
+              'label': tr('Service {0}', [_shifts.length + 1]),
+              'start': '11:00',
+              'end': '19:00',
+              'kind': 'afternoon',
+              'staff': List<int>.filled(7, 1),
+              'posts': <Json>[],
+            }),
+          ),
+          icon: const Icon(Icons.add),
+          label: Text(tr('Ajouter un service')),
+        ),
+        SectionTitle(tr('Règles pour chacun')),
+        RowsCard(
+          children: [
+            _Stepper(label: tr('Repos entre deux services'), unit: tr('h minimum'), value: _rest, min: 0, max: 24, onChanged: (v) => setState(() => _rest = v)),
+            _Stepper(label: tr('Heures maximales'), unit: tr('h par semaine'), value: _max, min: 1, max: 84, onChanged: (v) => setState(() => _max = v)),
+            _Stepper(label: tr('Jours de repos'), unit: tr('par semaine'), value: _restDays, min: 0, max: 6, onChanged: (v) => setState(() => _restDays = v)),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          tr(
+            'Sont aussi pris en compte : les heures du contrat, les préférences (matin, soir), les jours de repos souhaités, les enfants à charge (moins de soirs et de dimanches) et l\'éloignement (pas d\'ouverture avant 7 h ni de fermeture après 22 h). Soirées et week-ends sont répartis équitablement.',
+          ),
+          style: TextStyle(color: AppColors.muted, fontSize: 13),
+        ),
+        const SizedBox(height: 16),
+        ActionButton(label: tr('Enregistrer les règles'), onPressed: _save),
+      ],
+    );
   }
 }
 
@@ -222,33 +268,32 @@ class _StaffCounter extends StatelessWidget {
   final ValueChanged<int> onChanged;
 
   @override
-  Widget build(BuildContext context) => Column(children: [
-        Text(day, style: const TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w600)),
-        InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: value >= 20 ? null : () => onChanged(value + 1),
-          child: Container(
-            margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-            height: 36,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: value == 0 ? AppColors.line.withValues(alpha: .4) : AppColors.accentSoft,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text('$value', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: value == 0 ? AppColors.muted : AppColors.accent)),
+  Widget build(BuildContext context) => Column(
+    children: [
+      Text(
+        day,
+        style: const TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w600),
+      ),
+      InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: value >= 20 ? null : () => onChanged(value + 1),
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+          height: 36,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: value == 0 ? AppColors.line.withValues(alpha: .4) : AppColors.accentSoft, borderRadius: BorderRadius.circular(8)),
+          child: Text(
+            '$value',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: value == 0 ? AppColors.muted : AppColors.accent),
           ),
         ),
-        SizedBox(
-          height: 28,
-          child: IconButton(
-            tooltip: tr('Une personne de moins'),
-            padding: EdgeInsets.zero,
-            iconSize: 18,
-            onPressed: value == 0 ? null : () => onChanged(value - 1),
-            icon: const Icon(Icons.remove),
-          ),
-        ),
-      ]);
+      ),
+      SizedBox(
+        height: 28,
+        child: IconButton(tooltip: tr('Une personne de moins'), padding: EdgeInsets.zero, iconSize: 18, onPressed: value == 0 ? null : () => onChanged(value - 1), icon: const Icon(Icons.remove)),
+      ),
+    ],
+  );
 }
 
 class _Stepper extends StatelessWidget {
@@ -260,14 +305,31 @@ class _Stepper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-        child: Row(children: [
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label), Text(unit, style: const TextStyle(color: AppColors.muted, fontSize: 12))])),
-          IconButton(tooltip: tr('Moins'), onPressed: value <= min ? null : () => onChanged(value - 1), icon: const Icon(Icons.remove_circle_outline)),
-          SizedBox(width: 30, child: Text('$value', textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
-          IconButton(tooltip: tr('Plus'), onPressed: value >= max ? null : () => onChanged(value + 1), icon: const Icon(Icons.add_circle_outline)),
-        ]),
-      );
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label),
+              Text(unit, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+            ],
+          ),
+        ),
+        IconButton(tooltip: tr('Moins'), onPressed: value <= min ? null : () => onChanged(value - 1), icon: const Icon(Icons.remove_circle_outline)),
+        SizedBox(
+          width: 30,
+          child: Text(
+            '$value',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          ),
+        ),
+        IconButton(tooltip: tr('Plus'), onPressed: value >= max ? null : () => onChanged(value + 1), icon: const Icon(Icons.add_circle_outline)),
+      ],
+    ),
+  );
 }
 
 /// Génération du planning d'un mois : aperçu, alertes, puis enregistrement.
@@ -285,9 +347,9 @@ class _GenerateMonthScreenState extends State<GenerateMonthScreen> {
   Json? _preview;
 
   void _setMonth(int delta) => setState(() {
-        _month = shiftMonth(_month, delta);
-        _preview = null;
-      });
+    _month = shiftMonth(_month, delta);
+    _preview = null;
+  });
 
   Future<void> _run() async {
     final api = SessionScope.api(context);
@@ -326,33 +388,47 @@ class _GenerateMonthScreenState extends State<GenerateMonthScreen> {
     final preview = _preview;
     return Scaffold(
       appBar: AppBar(title: Text(tr('Générer le planning'))),
-      body: Column(children: [
-        PeriodBar(children: [
-            IconButton(tooltip: tr('Mois précédent'), icon: const Icon(Icons.chevron_left), onPressed: () => _setMonth(-1)),
-            Expanded(child: Text(monthLabel(_month)[0].toUpperCase() + monthLabel(_month).substring(1), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
-            IconButton(tooltip: tr('Mois suivant'), icon: const Icon(Icons.chevron_right), onPressed: () => _setMonth(1)),
-        ]),
-        Expanded(
-          child: ScreenList(children: [
-            if (preview == null) ...[
-              Text(
-                tr('Le planning de tout le mois est préparé à partir des règles de gestion et de la situation de chaque salarié (préférences, jours de repos, enfants, éloignement, heures du contrat). Vous voyez le résultat avant de l\'enregistrer.'),
-                style: TextStyle(color: AppColors.muted),
+      body: Column(
+        children: [
+          PeriodBar(
+            children: [
+              IconButton(tooltip: tr('Mois précédent'), icon: const Icon(Icons.chevron_left), onPressed: () => _setMonth(-1)),
+              Expanded(
+                child: Text(
+                  monthLabel(_month)[0].toUpperCase() + monthLabel(_month).substring(1),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                ),
               ),
-              const SizedBox(height: 16),
-              ActionButton(label: tr('Préparer le planning'), icon: Icons.auto_awesome_outlined, onPressed: _run),
-              const SizedBox(height: 10),
-              ActionButton(
-                label: tr('Voir les règles'),
-                icon: Icons.tune,
-                secondary: true,
-                onPressed: () async => Navigator.push(context, MaterialPageRoute(builder: (_) => const PlanningRulesScreen())),
-              ),
-            ] else
-              ..._result(preview),
-          ]),
-        ),
-      ]),
+              IconButton(tooltip: tr('Mois suivant'), icon: const Icon(Icons.chevron_right), onPressed: () => _setMonth(1)),
+            ],
+          ),
+          Expanded(
+            child: ScreenList(
+              children: [
+                if (preview == null) ...[
+                  Text(
+                    tr(
+                      'Le planning de tout le mois est préparé à partir des règles de gestion et de la situation de chaque salarié (préférences, jours de repos, enfants, éloignement, heures du contrat). Vous voyez le résultat avant de l\'enregistrer.',
+                    ),
+                    style: TextStyle(color: AppColors.muted),
+                  ),
+                  const SizedBox(height: 16),
+                  ActionButton(label: tr('Préparer le planning'), icon: Icons.auto_awesome_outlined, onPressed: _run),
+                  const SizedBox(height: 10),
+                  ActionButton(
+                    label: tr('Voir les règles'),
+                    icon: Icons.tune,
+                    secondary: true,
+                    onPressed: () async => Navigator.push(context, MaterialPageRoute(builder: (_) => const PlanningRulesScreen())),
+                  ),
+                ] else
+                  ..._result(preview),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -368,30 +444,42 @@ class _GenerateMonthScreenState extends State<GenerateMonthScreen> {
         Notice(tr('Mois en cours : planning préparé à partir du {0}, les jours passés ne changent pas.', [date(from, weekday: true)]), tone: Tone.info, icon: Icons.info_outline),
         const SizedBox(height: 10),
       ],
-      Row(children: [
-        Expanded(child: StatCard(label: tr('Services prévus'), value: '${r['created']}', note: unfilled == 0 ? tr('tout est couvert') : tr('sur {0} places', [(r['created'] as int) + unfilled]), noteColor: unfilled == 0 ? AppColors.ok : null, compact: true)),
-        const SizedBox(width: 10),
-        Expanded(
-          child: StatCard(
-            label: tr('Places non pourvues'),
-            value: '$unfilled',
-            note: unfilled == 0 ? tr('aucune') : tr('à compléter'),
-            noteColor: unfilled == 0 ? AppColors.ok : AppColors.danger,
-            compact: true,
+      Row(
+        children: [
+          Expanded(
+            child: StatCard(
+              label: tr('Services prévus'),
+              value: '${r['created']}',
+              note: unfilled == 0 ? tr('tout est couvert') : tr('sur {0} places', [(r['created'] as int) + unfilled]),
+              noteColor: unfilled == 0 ? AppColors.ok : null,
+              compact: true,
+            ),
           ),
-        ),
-      ]),
+          const SizedBox(width: 10),
+          Expanded(
+            child: StatCard(
+              label: tr('Places non pourvues'),
+              value: '$unfilled',
+              note: unfilled == 0 ? tr('aucune') : tr('à compléter'),
+              noteColor: unfilled == 0 ? AppColors.ok : AppColors.danger,
+              compact: true,
+            ),
+          ),
+        ],
+      ),
       SectionTitle(tr('Répartition')),
-      RowsCard(children: [
-        for (final e in employees)
-          InfoRow(
-            label: e['name'] as String,
-            sub: tr('{0} services · {1} soir{2} · {3} en week-end', [e['shifts'], e['evenings'], (e['evenings'] as int) > 1 ? 's' : '', e['weekends']]),
-            value: hours(e['minutes'] as int),
-            valueSub: (e['exceptions'] as int) == 0 ? tr('préférences respectées') : tr('{0} exception(s)', [e['exceptions']]),
-            valueColor: null,
-          ),
-      ]),
+      RowsCard(
+        children: [
+          for (final e in employees)
+            InfoRow(
+              label: e['name'] as String,
+              sub: tr('{0} services · {1} soir{2} · {3} en week-end', [e['shifts'], e['evenings'], (e['evenings'] as int) > 1 ? 's' : '', e['weekends']]),
+              value: hours(e['minutes'] as int),
+              valueSub: (e['exceptions'] as int) == 0 ? tr('préférences respectées') : tr('{0} exception(s)', [e['exceptions']]),
+              valueColor: null,
+            ),
+        ],
+      ),
       if (missing.isNotEmpty) ...[
         SectionTitle(tr('Il manque du monde')),
         Notice(
@@ -403,13 +491,12 @@ class _GenerateMonthScreenState extends State<GenerateMonthScreen> {
       ],
       if (exceptions.isNotEmpty) ...[
         SectionTitle(tr('Préférences non respectées')),
-        RowsCard(children: [
-          for (final name in {for (final w in exceptions) w.split(' : ').first})
-            InfoRow(
-              label: name,
-              sub: exceptions.where((w) => w.startsWith('$name : ')).map((w) => trServer(w).substring(name.length).replaceFirst(RegExp(r'^\s*:\s*'), '')).join('\n'),
-            ),
-        ]),
+        RowsCard(
+          children: [
+            for (final name in {for (final w in exceptions) w.split(' : ').first})
+              InfoRow(label: name, sub: exceptions.where((w) => w.startsWith('$name : ')).map((w) => trServer(w).substring(name.length).replaceFirst(RegExp(r'^\s*:\s*'), '')).join('\n')),
+          ],
+        ),
       ],
       const SizedBox(height: 16),
       ActionButton(label: tr('Enregistrer dans le planning'), icon: Icons.check, onPressed: _save),

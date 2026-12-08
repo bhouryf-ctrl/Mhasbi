@@ -21,9 +21,9 @@ class _SummaryScreenState extends State<SummaryScreen> {
   var _loader = GlobalKey<LoaderState<Json>>();
 
   void _shift(int days) => setState(() {
-        _day = DateTime(_day.year, _day.month, _day.day + days);
-        _loader = GlobalKey();
-      });
+    _day = DateTime(_day.year, _day.month, _day.day + days);
+    _loader = GlobalKey();
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -33,25 +33,31 @@ class _SummaryScreenState extends State<SummaryScreen> {
     final label = date(day, weekday: true);
     return Scaffold(
       appBar: AppBar(title: Text(tr('Résumé de la journée'))),
-      body: Column(children: [
-        PeriodBar(children: [
-            IconButton(tooltip: tr('Jour précédent'), icon: const Icon(Icons.chevron_left), onPressed: () => _shift(-1)),
-            Expanded(
-              child: Column(children: [
-                Text(label[0].toUpperCase() + label.substring(1), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                if (day == today) Text(tr('Aujourd\'hui'), style: TextStyle(color: AppColors.muted, fontSize: 12)),
-              ]),
-            ),
-            IconButton(tooltip: tr('Jour suivant'), icon: const Icon(Icons.chevron_right), onPressed: day == today ? null : () => _shift(1)),
-        ]),
-        Expanded(
-          child: Loader<Json>(
-            key: _loader,
-            load: () async => await api.get('/api/summary', {'date': day}) as Json,
-            builder: (context, s, _) => _Body(summary: s),
+      body: Column(
+        children: [
+          PeriodBar(
+            children: [
+              IconButton(tooltip: tr('Jour précédent'), icon: const Icon(Icons.chevron_left), onPressed: () => _shift(-1)),
+              Expanded(
+                child: Column(
+                  children: [
+                    Text(label[0].toUpperCase() + label.substring(1), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    if (day == today) Text(tr('Aujourd\'hui'), style: TextStyle(color: AppColors.muted, fontSize: 12)),
+                  ],
+                ),
+              ),
+              IconButton(tooltip: tr('Jour suivant'), icon: const Icon(Icons.chevron_right), onPressed: day == today ? null : () => _shift(1)),
+            ],
           ),
-        ),
-      ]),
+          Expanded(
+            child: Loader<Json>(
+              key: _loader,
+              load: () async => await api.get('/api/summary', {'date': day}) as Json,
+              builder: (context, s, _) => _Body(summary: s),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -70,74 +76,87 @@ class _Body extends StatelessWidget {
     final gap = summary['cashGap'] as int?;
     final text = summary['text'] as String;
 
-    return ScreenList(children: [
-      Row(children: [
-        Expanded(
-          child: StatCard(
-            label: tr('Ventes'),
-            value: dt(summary['revenue'] as int),
-            note: tr('{0} clôture{1}', [closures.length, closures.length > 1 ? 's' : '']),
-            compact: true,
-          ),
+    return ScreenList(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: StatCard(label: tr('Ventes'), value: dt(summary['revenue'] as int), note: tr('{0} clôture{1}', [closures.length, closures.length > 1 ? 's' : '']), compact: true),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: StatCard(
+                label: tr('Écart de caisse'),
+                value: gap == null ? '—' : dt(gap, sign: true),
+                note: gap == null ? tr('caisse non comptée') : (gap == 0 ? tr('caisse juste') : null),
+                noteColor: gap == 0 ? AppColors.ok : null,
+                compact: true,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: StatCard(
-            label: tr('Écart de caisse'),
-            value: gap == null ? '—' : dt(gap, sign: true),
-            note: gap == null ? tr('caisse non comptée') : (gap == 0 ? tr('caisse juste') : null),
-            noteColor: gap == 0 ? AppColors.ok : null,
-            compact: true,
-          ),
+        if ((summary['toVerify'] as int) > 0) ...[
+          const SizedBox(height: 10),
+          Notice(tr('{0} document(s) à vérifier', [summary['toVerify']]), tone: Tone.info, icon: Icons.fact_check_outlined),
+        ],
+        SectionTitle(tr('Caisse')),
+        RowsCard(
+          empty: tr('Aucune clôture de caisse envoyée.'),
+          children: [
+            for (final c in closures)
+              InfoRow(
+                label: tr('Caisse {0}', [c['register']]),
+                sub: c['countedBy'] == null ? tr('non comptée') : tr('comptée par {0}', [c['countedBy']]),
+                value: dt(c['totalCollected'] as int?),
+                valueSub: c['cashGap'] == null ? null : (c['cashGap'] == 0 ? tr('juste') : tr('écart {0}', [dt(c['cashGap'] as int, sign: true)])),
+                valueColor: (c['cashGap'] as int? ?? 0) < 0 ? AppColors.danger : null,
+              ),
+          ],
         ),
-      ]),
-      if ((summary['toVerify'] as int) > 0) ...[
+        SectionTitle(tr('Pertes déclarées')),
+        RowsCard(
+          empty: tr('Aucune perte.'),
+          children: [for (final l in losses) InfoRow(label: '${l['quantity']} ${l['product']}', sub: l['reason'] as String?, value: dt(l['value'] as int))],
+        ),
+        SectionTitle(tr('Factures reçues')),
+        RowsCard(
+          empty: tr('Aucune facture.'),
+          children: [
+            for (final i in invoices)
+              InfoRow(
+                label: i['supplier'] as String? ?? tr('Fournisseur à vérifier'),
+                value: dt(i['totalInclTax'] as int?),
+                leading: i['status'] == 'validated' ? null : Badge2(tr('À vérifier'), tone: Tone.warn),
+              ),
+          ],
+        ),
+        if (tomorrow.isNotEmpty) ...[
+          SectionTitle(tr('Équipe du lendemain')),
+          RowsCard(
+            children: [for (final t in tomorrow) InfoRow(label: t['employee'] as String, value: ltr('${t['start']} – ${t['end']}'))],
+          ),
+        ],
+        SectionTitle(tr('Message à envoyer')),
+        Card(
+          child: Padding(padding: const EdgeInsets.all(14), child: SelectableText(text)),
+        ),
+        const SizedBox(height: 12),
+        ActionButton(
+          label: tr('Partager (WhatsApp, SMS…)'),
+          icon: Icons.share_outlined,
+          onPressed: () async => SharePlus.instance.share(ShareParams(text: text, subject: tr('Résumé de la journée'))),
+        ),
         const SizedBox(height: 10),
-        Notice(tr('{0} document(s) à vérifier', [summary['toVerify']]), tone: Tone.info, icon: Icons.fact_check_outlined),
+        ActionButton(
+          label: tr('Copier le message'),
+          icon: Icons.copy,
+          secondary: true,
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: text));
+            if (context.mounted) showDone(context, tr('Message copié'));
+          },
+        ),
       ],
-      SectionTitle(tr('Caisse')),
-      RowsCard(empty: tr('Aucune clôture de caisse envoyée.'), children: [
-        for (final c in closures)
-          InfoRow(
-            label: tr('Caisse {0}', [c['register']]),
-            sub: c['countedBy'] == null ? tr('non comptée') : tr('comptée par {0}', [c['countedBy']]),
-            value: dt(c['totalCollected'] as int?),
-            valueSub: c['cashGap'] == null ? null : (c['cashGap'] == 0 ? tr('juste') : tr('écart {0}', [dt(c['cashGap'] as int, sign: true)])),
-            valueColor: (c['cashGap'] as int? ?? 0) < 0 ? AppColors.danger : null,
-          ),
-      ]),
-      SectionTitle(tr('Pertes déclarées')),
-      RowsCard(empty: tr('Aucune perte.'), children: [
-        for (final l in losses) InfoRow(label: '${l['quantity']} ${l['product']}', sub: l['reason'] as String?, value: dt(l['value'] as int)),
-      ]),
-      SectionTitle(tr('Factures reçues')),
-      RowsCard(empty: tr('Aucune facture.'), children: [
-        for (final i in invoices) InfoRow(label: i['supplier'] as String? ?? tr('Fournisseur à vérifier'), value: dt(i['totalInclTax'] as int?), leading: i['status'] == 'validated' ? null : Badge2(tr('À vérifier'), tone: Tone.warn)),
-      ]),
-      if (tomorrow.isNotEmpty) ...[
-        SectionTitle(tr('Équipe du lendemain')),
-        RowsCard(children: [
-          for (final t in tomorrow) InfoRow(label: t['employee'] as String, value: ltr('${t['start']} – ${t['end']}')),
-        ]),
-      ],
-      SectionTitle(tr('Message à envoyer')),
-      Card(child: Padding(padding: const EdgeInsets.all(14), child: SelectableText(text))),
-      const SizedBox(height: 12),
-      ActionButton(
-        label: tr('Partager (WhatsApp, SMS…)'),
-        icon: Icons.share_outlined,
-        onPressed: () async => SharePlus.instance.share(ShareParams(text: text, subject: tr('Résumé de la journée'))),
-      ),
-      const SizedBox(height: 10),
-      ActionButton(
-        label: tr('Copier le message'),
-        icon: Icons.copy,
-        secondary: true,
-        onPressed: () async {
-          await Clipboard.setData(ClipboardData(text: text));
-          if (context.mounted) showDone(context, tr('Message copié'));
-        },
-      ),
-    ]);
+    );
   }
 }

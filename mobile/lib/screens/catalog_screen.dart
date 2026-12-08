@@ -33,12 +33,17 @@ class _CatalogScreenState extends State<CatalogScreen> {
   Future<void> _edit(Article? article, List<Article> all, List<Product> products) async {
     final changed = await Navigator.push<Article>(
       context,
-      MaterialPageRoute(builder: (_) => ArticleEditor(article: article, products: products, categories: _categories(all))),
+      MaterialPageRoute(
+        builder: (_) => ArticleEditor(article: article, products: products, categories: _categories(all)),
+      ),
     );
     if (changed != null) _reload();
   }
 
-  static List<String> _categories(List<Article> all) => {for (final a in all) if (a.category != null) a.category!}.toList()..sort();
+  static List<String> _categories(List<Article> all) => {
+    for (final a in all)
+      if (a.category != null) a.category!,
+  }.toList()..sort();
 
   @override
   Widget build(BuildContext context) {
@@ -48,43 +53,37 @@ class _CatalogScreenState extends State<CatalogScreen> {
       key: _loader,
       load: () async {
         final r = await Future.wait([api.get('/api/articles'), api.get('/api/products')]);
-        return (
-          (r[0] as List).cast<Json>().map(Article.fromJson).toList(),
-          (r[1] as List).cast<Json>().map(Product.fromJson).toList(),
-        );
+        return ((r[0] as List).cast<Json>().map(Article.fromJson).toList(), (r[1] as List).cast<Json>().map(Product.fromJson).toList());
       },
       builder: (context, data, reload) {
         final (articles, products) = data;
         final q = _search.text.trim().toLowerCase();
         return Scaffold(
           appBar: AppBar(title: Text(me?.transformsProducts ?? true ? tr('Carte et prix') : tr('Articles et prix'))),
-          floatingActionButton: _products
-              ? null
-              : FloatingActionButton.extended(
-                  onPressed: () => _edit(null, articles, products),
-                  icon: const Icon(Icons.add),
-                  label: Text(tr('Nouvel article')),
-                ),
-          body: ScreenList(bottom: 96, children: [
-            SegmentedButton<bool>(
-              segments: [
-                ButtonSegment(value: false, icon: const Icon(Icons.restaurant_menu), label: Text(tr('Articles vendus'))),
-                ButtonSegment(value: true, icon: const Icon(Icons.inventory_2_outlined), label: Text(tr('Seuils du stock'))),
-              ],
-              selected: {_products},
-              onSelectionChanged: (s) => setState(() => _products = s.first),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _search,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(prefixIcon: const Icon(Icons.search), labelText: tr('Rechercher')),
-            ),
-            if (_products)
-              ..._productList(products.where((p) => p.name.toLowerCase().contains(q)).toList())
-            else
-              ..._articleList(articles.where((a) => q.isEmpty || a.name.toLowerCase().contains(q) || (a.category ?? '').toLowerCase().contains(q)).toList(), articles, products),
-          ]),
+          floatingActionButton: _products ? null : FloatingActionButton.extended(onPressed: () => _edit(null, articles, products), icon: const Icon(Icons.add), label: Text(tr('Nouvel article'))),
+          body: ScreenList(
+            bottom: 96,
+            children: [
+              SegmentedButton<bool>(
+                segments: [
+                  ButtonSegment(value: false, icon: const Icon(Icons.restaurant_menu), label: Text(tr('Articles vendus'))),
+                  ButtonSegment(value: true, icon: const Icon(Icons.inventory_2_outlined), label: Text(tr('Seuils du stock'))),
+                ],
+                selected: {_products},
+                onSelectionChanged: (s) => setState(() => _products = s.first),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _search,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(prefixIcon: const Icon(Icons.search), labelText: tr('Rechercher')),
+              ),
+              if (_products)
+                ..._productList(products.where((p) => p.name.toLowerCase().contains(q)).toList())
+              else
+                ..._articleList(articles.where((a) => q.isEmpty || a.name.toLowerCase().contains(q) || (a.category ?? '').toLowerCase().contains(q)).toList(), articles, products),
+            ],
+          ),
         );
       },
     );
@@ -92,10 +91,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   List<Widget> _articleList(List<Article> shown, List<Article> all, List<Product> products) {
     if (all.isEmpty) {
-      return [
-        const SizedBox(height: 12),
-        Notice(tr('Aucun article pour l\'instant. Ajoutez ce que vous vendez : nom, prix et, si besoin, la recette.'), tone: Tone.info, icon: Icons.info_outline),
-      ];
+      return [const SizedBox(height: 12), Notice(tr('Aucun article pour l\'instant. Ajoutez ce que vous vendez : nom, prix et, si besoin, la recette.'), tone: Tone.info, icon: Icons.info_outline)];
     }
     final byCategory = <String, List<Article>>{};
     for (final a in shown) {
@@ -105,43 +101,51 @@ class _CatalogScreenState extends State<CatalogScreen> {
     return [
       for (final k in keys) ...[
         SectionTitle('${trServer(k)} · ${byCategory[k]!.length}'),
-        RowsCard(children: [
-          for (final a in byCategory[k]!)
-            InfoRow(
-              leading: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: SizedBox.square(dimension: 44, child: ArticleImage(articleId: a.id, name: a.name, category: a.category, hasPhoto: a.hasPhoto, iconSize: 24)),
+        RowsCard(
+          children: [
+            for (final a in byCategory[k]!)
+              InfoRow(
+                leading: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: SizedBox.square(
+                    dimension: 44,
+                    child: ArticleImage(articleId: a.id, name: a.name, category: a.category, hasPhoto: a.hasPhoto, iconSize: 24),
+                  ),
+                ),
+                label: a.name,
+                sub: [
+                  tr('TVA {0} %', [a.vatRate]),
+                  if (a.recipe.isNotEmpty) tr('{0} ingrédient(s)', [a.recipe.length]),
+                  if (!a.visibleOnMenu) tr('masqué du menu'),
+                ].join(' · '),
+                value: dt(a.salePrice),
+                onTap: () => _edit(a, all, products),
               ),
-              label: a.name,
-              sub: [
-                tr('TVA {0} %', [a.vatRate]),
-                if (a.recipe.isNotEmpty) tr('{0} ingrédient(s)', [a.recipe.length]),
-                if (!a.visibleOnMenu) tr('masqué du menu'),
-              ].join(' · '),
-              value: dt(a.salePrice),
-              onTap: () => _edit(a, all, products),
-            ),
-        ]),
+          ],
+        ),
       ],
       if (shown.isEmpty) RowsCard(empty: tr('Aucun article trouvé.'), children: const []),
     ];
   }
 
   List<Widget> _productList(List<Product> products) => [
-        const SizedBox(height: 12),
-        Notice(tr('Une alerte « Stock bas » apparaît sur l\'accueil quand un produit passe sous son seuil.'), tone: Tone.info, icon: Icons.notifications_none),
-        RowsCard(empty: tr('Aucun produit trouvé.'), children: [
-          for (final p in products)
-            InfoRow(
-              label: p.name,
-              sub: tr('En stock : {0}', [p.display]),
-              value: p.minThreshold == 0 ? tr('Pas de seuil') : quantity(p.minThreshold, p.unit),
-              valueSub: tr('seuil'),
-              valueColor: p.belowThreshold ? AppColors.danger : null,
-              onTap: () => _editThreshold(p),
-            ),
-        ]),
-      ];
+    const SizedBox(height: 12),
+    Notice(tr('Une alerte « Stock bas » apparaît sur l\'accueil quand un produit passe sous son seuil.'), tone: Tone.info, icon: Icons.notifications_none),
+    RowsCard(
+      empty: tr('Aucun produit trouvé.'),
+      children: [
+        for (final p in products)
+          InfoRow(
+            label: p.name,
+            sub: tr('En stock : {0}', [p.display]),
+            value: p.minThreshold == 0 ? tr('Pas de seuil') : quantity(p.minThreshold, p.unit),
+            valueSub: tr('seuil'),
+            valueColor: p.belowThreshold ? AppColors.danger : null,
+            onTap: () => _editThreshold(p),
+          ),
+      ],
+    ),
+  ];
 
   Future<void> _editThreshold(Product p) async {
     final input = TextEditingController(text: p.minThreshold == 0 ? '' : countText(p.minThreshold, p.unit));
@@ -218,9 +222,7 @@ class _ArticleEditorState extends State<ArticleEditor> {
 
   late int _vat = widget.article?.vatRate ?? 19;
   late bool _visible = widget.article?.visibleOnMenu ?? true;
-  late final List<_RecipeLine> _recipe = [
-    for (final r in widget.article?.recipe ?? const <Json>[]) _RecipeLine(r['productId'] as int, r['quantity'] as int),
-  ];
+  late final List<_RecipeLine> _recipe = [for (final r in widget.article?.recipe ?? const <Json>[]) _RecipeLine(r['productId'] as int, r['quantity'] as int)];
 
   @override
   void dispose() {
@@ -282,117 +284,137 @@ class _ArticleEditorState extends State<ArticleEditor> {
       appBar: AppBar(title: Text(a == null ? tr('Nouvel article') : a.name)),
       body: Form(
         key: _form,
-        child: ScreenList(bottom: 40, children: [
-          if (a != null) ...[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: SizedBox(height: 170, child: ArticleImage(articleId: a.id, name: a.name, category: a.category, hasPhoto: a.hasPhoto, iconSize: 64)),
-            ),
-            const SizedBox(height: 8),
-            ArticlePhotoActions(
-              articleId: a.id,
-              hasPhoto: a.hasPhoto,
-              onChanged: () async {
-                final all = (await SessionScope.api(context).get('/api/articles') as List).cast<Json>().map(Article.fromJson);
-                if (mounted) setState(() => _article = all.firstWhere((x) => x.id == a.id, orElse: () => a));
-              },
-            ),
-          ],
-          SectionTitle(tr('Article')),
-          TextFormField(
-            controller: _name,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: InputDecoration(labelText: tr('Nom')),
-            validator: (v) => (v ?? '').trim().isEmpty ? tr('Nom obligatoire') : null,
-          ),
-          const SizedBox(height: 10),
-          TextFormField(controller: _category, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(labelText: tr('Catégorie'))),
-          if (widget.categories.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final c in widget.categories)
-                ChoiceChip(label: Text(trServer(c)), selected: _category.text == c, onSelected: (_) => setState(() => _category.text = c)),
-            ]),
-          ],
-          const SizedBox(height: 12),
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(child: MoneyField(controller: _price, label: tr('Prix de vente TTC'), onChanged: (_) => setState(() {}))),
-            const SizedBox(width: 10),
-            SizedBox(
-              width: 110,
-              child: DropdownButtonFormField<int>(
-                initialValue: [0, 7, 13, 19].contains(_vat) ? _vat : null,
-                decoration: InputDecoration(labelText: tr('TVA')),
-                items: [for (final r in [0, 7, 13, 19]) DropdownMenuItem(value: r, child: Text('$r %'))],
-                onChanged: (v) => setState(() => _vat = v ?? _vat),
+        child: ScreenList(
+          bottom: 40,
+          children: [
+            if (a != null) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: SizedBox(
+                  height: 170,
+                  child: ArticleImage(articleId: a.id, name: a.name, category: a.category, hasPhoto: a.hasPhoto, iconSize: 64),
+                ),
               ),
-            ),
-          ]),
-          const SizedBox(height: 10),
-          TextFormField(controller: _description, maxLines: 2, decoration: InputDecoration(labelText: tr('Description (menu public)'))),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            value: _visible,
-            onChanged: (v) => setState(() => _visible = v),
-            title: Text(tr('Visible sur le menu public')),
-          ),
-          if (transforms) ...[
-            SectionTitle(tr('Recette (pour une portion)')),
-            Text(tr('Ces quantités sortent du stock à chaque vente de l\'article.'), style: const TextStyle(color: AppColors.muted)),
-            const SizedBox(height: 8),
-            for (final (i, l) in _recipe.indexed)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Expanded(
-                    child: DropdownButtonFormField<int>(
-                      initialValue: l.productId,
-                      isExpanded: true,
-                      decoration: InputDecoration(labelText: tr('Produit')),
-                      items: [for (final p in widget.products) DropdownMenuItem(value: p.id, child: Text(p.name, overflow: TextOverflow.ellipsis))],
-                      onChanged: (v) => setState(() => l.productId = v),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 110,
-                    child: TextFormField(
-                      controller: l.quantity,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(labelText: tr('Quantité'), suffixText: unitLabels[_product(l.productId)?.unit]),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: tr('Retirer'),
-                    icon: const Icon(Icons.close),
-                    onPressed: () => setState(() => _recipe.removeAt(i).quantity.dispose()),
-                  ),
-                ]),
+              const SizedBox(height: 8),
+              ArticlePhotoActions(
+                articleId: a.id,
+                hasPhoto: a.hasPhoto,
+                onChanged: () async {
+                  final all = (await SessionScope.api(context).get('/api/articles') as List).cast<Json>().map(Article.fromJson);
+                  if (mounted) setState(() => _article = all.firstWhere((x) => x.id == a.id, orElse: () => a));
+                },
               ),
-            OutlinedButton.icon(
-              onPressed: () => setState(() => _recipe.add(_RecipeLine(null, 0))),
-              icon: const Icon(Icons.add),
-              label: Text(tr('Ajouter un ingrédient')),
-            ),
-            if (_recipe.isNotEmpty && price > 0) ...[
-              const SizedBox(height: 10),
-              RowsCard(children: [
-                InfoRow(label: tr('Coût des ingrédients'), value: cost == null ? '—' : dt(cost)),
-                if (cost != null && priceExclTax > 0)
-                  InfoRow(
-                    label: tr('Marge sur le prix HT'),
-                    value: percent((priceExclTax - cost) / priceExclTax * 100),
-                    valueColor: cost > priceExclTax * .4 ? AppColors.warn : AppColors.ok,
-                    bold: true,
-                  ),
-              ]),
             ],
+            SectionTitle(tr('Article')),
+            TextFormField(
+              controller: _name,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(labelText: tr('Nom')),
+              validator: (v) => (v ?? '').trim().isEmpty ? tr('Nom obligatoire') : null,
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _category,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(labelText: tr('Catégorie')),
+            ),
+            if (widget.categories.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [for (final c in widget.categories) ChoiceChip(label: Text(trServer(c)), selected: _category.text == c, onSelected: (_) => setState(() => _category.text = c))],
+              ),
+            ],
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: MoneyField(controller: _price, label: tr('Prix de vente TTC'), onChanged: (_) => setState(() {})),
+                ),
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 110,
+                  child: DropdownButtonFormField<int>(
+                    initialValue: [0, 7, 13, 19].contains(_vat) ? _vat : null,
+                    decoration: InputDecoration(labelText: tr('TVA')),
+                    items: [
+                      for (final r in [0, 7, 13, 19]) DropdownMenuItem(value: r, child: Text('$r %')),
+                    ],
+                    onChanged: (v) => setState(() => _vat = v ?? _vat),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _description,
+              maxLines: 2,
+              decoration: InputDecoration(labelText: tr('Description (menu public)')),
+            ),
+            SwitchListTile(contentPadding: EdgeInsets.zero, value: _visible, onChanged: (v) => setState(() => _visible = v), title: Text(tr('Visible sur le menu public'))),
+            if (transforms) ...[
+              SectionTitle(tr('Recette (pour une portion)')),
+              Text(tr('Ces quantités sortent du stock à chaque vente de l\'article.'), style: const TextStyle(color: AppColors.muted)),
+              const SizedBox(height: 8),
+              for (final (i, l) in _recipe.indexed)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<int>(
+                          initialValue: l.productId,
+                          isExpanded: true,
+                          decoration: InputDecoration(labelText: tr('Produit')),
+                          items: [
+                            for (final p in widget.products)
+                              DropdownMenuItem(
+                                value: p.id,
+                                child: Text(p.name, overflow: TextOverflow.ellipsis),
+                              ),
+                          ],
+                          onChanged: (v) => setState(() => l.productId = v),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 110,
+                        child: TextFormField(
+                          controller: l.quantity,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(labelText: tr('Quantité'), suffixText: unitLabels[_product(l.productId)?.unit]),
+                        ),
+                      ),
+                      IconButton(tooltip: tr('Retirer'), icon: const Icon(Icons.close), onPressed: () => setState(() => _recipe.removeAt(i).quantity.dispose())),
+                    ],
+                  ),
+                ),
+              OutlinedButton.icon(onPressed: () => setState(() => _recipe.add(_RecipeLine(null, 0))), icon: const Icon(Icons.add), label: Text(tr('Ajouter un ingrédient'))),
+              if (_recipe.isNotEmpty && price > 0) ...[
+                const SizedBox(height: 10),
+                RowsCard(
+                  children: [
+                    InfoRow(label: tr('Coût des ingrédients'), value: cost == null ? '—' : dt(cost)),
+                    if (cost != null && priceExclTax > 0)
+                      InfoRow(
+                        label: tr('Marge sur le prix HT'),
+                        value: percent((priceExclTax - cost) / priceExclTax * 100),
+                        valueColor: cost > priceExclTax * .4 ? AppColors.warn : AppColors.ok,
+                        bold: true,
+                      ),
+                  ],
+                ),
+              ],
+            ],
+            const SizedBox(height: 20),
+            ActionButton(label: a == null ? tr('Créer l\'article') : tr('Enregistrer'), icon: Icons.check, onPressed: _save),
           ],
-          const SizedBox(height: 20),
-          ActionButton(label: a == null ? tr('Créer l\'article') : tr('Enregistrer'), icon: Icons.check, onPressed: _save),
-        ]),
+        ),
       ),
     );
   }

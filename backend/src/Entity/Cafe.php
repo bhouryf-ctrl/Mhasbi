@@ -45,6 +45,14 @@ class Cafe
     #[ORM\Column(type: 'date_immutable', nullable: true)]
     private ?\DateTimeImmutable $treasuryStartsOn = null;
 
+    /** Extension « Comptage des ventes » : activée par le propriétaire, ouverte aux comptes choisis. */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $salesCountEnabled = false;
+
+    /** @var list<int> comptes (gérant, employés) autorisés à compter les ventes ; le propriétaire l'est toujours */
+    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
+    private array $salesCountAccounts = [];
+
     public function __construct(string $name, BusinessType $businessType = BusinessType::Cafe)
     {
         $this->name = $name;
@@ -127,5 +135,32 @@ class Cafe
         $this->treasuryStartsOn = $startsOn;
 
         return $this;
+    }
+
+    public function isSalesCountEnabled(): bool
+    {
+        return $this->salesCountEnabled;
+    }
+
+    /** @return list<int> */
+    public function getSalesCountAccounts(): array
+    {
+        return $this->salesCountAccounts;
+    }
+
+    /** @param list<int> $accountIds */
+    public function setSalesCount(bool $enabled, array $accountIds): static
+    {
+        $this->salesCountEnabled = $enabled;
+        $this->salesCountAccounts = array_values(array_unique(array_map('intval', $accountIds)));
+
+        return $this;
+    }
+
+    /** Le compte peut-il saisir le comptage des ventes ? */
+    public function allowsSalesCount(User $user): bool
+    {
+        return $this->salesCountEnabled
+            && (\App\Enum\AccountRole::Owner === $user->getRole() || \in_array($user->getId(), $this->salesCountAccounts, true));
     }
 }

@@ -26,7 +26,12 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
       for (final l in (group['lines'] as List).cast<Json>())
         if ((_quantities[l['productId']] ?? 0) > 0) '- ${_quantities[l['productId']]} × ${l['designation'] ?? l['product']}',
     ];
-    return [tr('Bonjour,'), tr('Commande pour {0} :', [cafe]), ...lines, tr('Merci de confirmer la livraison.')].join('\n');
+    return [
+      tr('Bonjour,'),
+      tr('Commande pour {0} :', [cafe]),
+      ...lines,
+      tr('Merci de confirmer la livraison.'),
+    ].join('\n');
   }
 
   Future<void> _send(Json group, String cafe) async {
@@ -55,31 +60,30 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
               _quantities.putIfAbsent(l['productId'] as int, () => l['suggested'] as int);
             }
           }
-          return ScreenList(children: [
-            if (groups.isEmpty)
-              Notice(tr('Aucun produit sous le seuil : rien à commander.'), tone: Tone.ok, icon: Icons.check_circle_outline)
-            else
-              Notice(tr('Quantités proposées pour remonter au double du seuil. Ajustez-les, puis envoyez le message au fournisseur.'),
-                  tone: Tone.info, icon: Icons.info_outline),
-            for (final g in groups) ...[
-              SectionTitle((g['supplier'] as Json?)?['name'] as String? ?? tr('Fournisseur inconnu')),
-              RowsCard(children: [
-                for (final l in (g['lines'] as List).cast<Json>()) _line(l),
-              ]),
-              const SizedBox(height: 8),
-              ActionButton(
-                label: tr('Envoyer la commande'),
-                icon: Icons.send_outlined,
-                onPressed: () async {
-                  if (!(g['lines'] as List).cast<Json>().any((l) => (_quantities[l['productId']] ?? 0) > 0)) {
-                    showDone(context, tr('Indiquez au moins une quantité.'));
-                    return;
-                  }
-                  await _send(g, cafe);
-                },
-              ),
+          return ScreenList(
+            children: [
+              if (groups.isEmpty)
+                Notice(tr('Aucun produit sous le seuil : rien à commander.'), tone: Tone.ok, icon: Icons.check_circle_outline)
+              else
+                Notice(tr('Quantités proposées pour remonter au double du seuil. Ajustez-les, puis envoyez le message au fournisseur.'), tone: Tone.info, icon: Icons.info_outline),
+              for (final g in groups) ...[
+                SectionTitle((g['supplier'] as Json?)?['name'] as String? ?? tr('Fournisseur inconnu')),
+                RowsCard(children: [for (final l in (g['lines'] as List).cast<Json>()) _line(l)]),
+                const SizedBox(height: 8),
+                ActionButton(
+                  label: tr('Envoyer la commande'),
+                  icon: Icons.send_outlined,
+                  onPressed: () async {
+                    if (!(g['lines'] as List).cast<Json>().any((l) => (_quantities[l['productId']] ?? 0) > 0)) {
+                      showDone(context, tr('Indiquez au moins une quantité.'));
+                      return;
+                    }
+                    await _send(g, cafe);
+                  },
+                ),
+              ],
             ],
-          ]);
+          );
         },
       ),
     );
@@ -98,17 +102,29 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
     ].join(' · ');
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
-      child: Row(children: [
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text((l['designation'] as String?) ?? (l['product'] as String), style: const TextStyle(fontWeight: FontWeight.w600)),
-            Text(sub, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
-          ]),
-        ),
-        IconButton(tooltip: tr('Moins'), icon: const Icon(Icons.remove_circle_outline), onPressed: q == 0 ? null : () => setState(() => _quantities[id] = q - 1)),
-        SizedBox(width: 28, child: Text('$q', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
-        IconButton(tooltip: tr('Plus'), icon: const Icon(Icons.add_circle_outline), onPressed: () => setState(() => _quantities[id] = q + 1)),
-      ]),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text((l['designation'] as String?) ?? (l['product'] as String), style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text(sub, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+              ],
+            ),
+          ),
+          IconButton(tooltip: tr('Moins'), icon: const Icon(Icons.remove_circle_outline), onPressed: q == 0 ? null : () => setState(() => _quantities[id] = q - 1)),
+          SizedBox(
+            width: 28,
+            child: Text(
+              '$q',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+            ),
+          ),
+          IconButton(tooltip: tr('Plus'), icon: const Icon(Icons.add_circle_outline), onPressed: () => setState(() => _quantities[id] = q + 1)),
+        ],
+      ),
     );
   }
 }

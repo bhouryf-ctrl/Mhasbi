@@ -42,12 +42,7 @@ class _DayScreenState extends State<DayScreen> {
 
   Future<void> _pick() async {
     final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: DateTime.parse(_day),
-      firstDate: DateTime(now.year - 3),
-      lastDate: now,
-    );
+    final picked = await showDatePicker(context: context, initialDate: DateTime.parse(_day), firstDate: DateTime(now.year - 3), lastDate: now);
     if (picked != null) _go(isoDate(picked));
   }
 
@@ -62,21 +57,18 @@ class _DayScreenState extends State<DayScreen> {
           IconButton(tooltip: tr('Choisir un jour'), icon: const Icon(Icons.calendar_month_outlined), onPressed: _pick),
         ],
       ),
-      body: Column(children: [
-        _DayBar(day: _day, isToday: _day == _today, onPrevious: () => _shift(-1), onNext: _day == _today ? null : () => _shift(1), onPick: _pick),
-        Expanded(
-          child: Loader<Json>(
-            key: ValueKey(_day),
-            load: () async => await api.get('/api/day', {'date': _day}) as Json,
-            builder: (context, data, reload) => _DayBody(
-              data: data,
-              today: _today,
-              onDay: _go,
-              onPhotoChanged: reload,
+      body: Column(
+        children: [
+          _DayBar(day: _day, isToday: _day == _today, onPrevious: () => _shift(-1), onNext: _day == _today ? null : () => _shift(1), onPick: _pick),
+          Expanded(
+            child: Loader<Json>(
+              key: ValueKey(_day),
+              load: () async => await api.get('/api/day', {'date': _day}) as Json,
+              builder: (context, data, reload) => _DayBody(data: data, today: _today, onDay: _go, onPhotoChanged: reload),
             ),
           ),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 }
@@ -97,7 +89,8 @@ class _DayBar extends StatelessWidget {
     final tag = isToday ? tr('Aujourd\'hui') : (day == isoDate(yesterday) ? tr('Hier') : null);
     return Material(
       color: AppColors.bg,
-      child: PeriodBar(children: [
+      child: PeriodBar(
+        children: [
           IconButton(tooltip: tr('Jour précédent'), icon: const Icon(Icons.chevron_left), onPressed: onPrevious),
           Expanded(
             child: InkWell(
@@ -105,15 +98,26 @@ class _DayBar extends StatelessWidget {
               onTap: onPick,
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Column(children: [
-                  Text(date(day, long: true, weekday: true), textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                  if (tag != null) Text(tag, style: const TextStyle(color: AppColors.accent, fontSize: 13, fontWeight: FontWeight.w600)),
-                ]),
+                child: Column(
+                  children: [
+                    Text(
+                      date(day, long: true, weekday: true),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                    ),
+                    if (tag != null)
+                      Text(
+                        tag,
+                        style: const TextStyle(color: AppColors.accent, fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
           IconButton(tooltip: tr('Jour suivant'), icon: const Icon(Icons.chevron_right), onPressed: onNext),
-        ]),
+        ],
+      ),
     );
   }
 }
@@ -142,27 +146,24 @@ class _DayBody extends StatelessWidget {
     final summary = <Widget>[
       _WeekStrip(days: (data['week'] as List).cast<Json>(), selected: day, today: today, onDay: onDay),
       const SizedBox(height: 8),
-      Row(children: [
-        Expanded(
-          child: StatCard(
-            compact: true,
-            label: tr('Ventes'),
-            value: dt(data['revenue'] as int),
-            note: data['covers'] == null
-                ? tr('{0} articles vendus', [data['itemsSold']])
-                : tr('{0} couverts · ticket moyen {1}', [data['covers'], dt(data['averageTicket'] as int?)]),
+      Row(
+        children: [
+          Expanded(
+            child: StatCard(
+              compact: true,
+              label: tr('Ventes'),
+              value: dt(data['revenue'] as int),
+              note: data['covers'] == null ? tr('{0} articles vendus', [data['itemsSold']]) : tr('{0} couverts · ticket moyen {1}', [data['covers'], dt(data['averageTicket'] as int?)]),
+            ),
           ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(child: StatCard(compact: true, label: tr('Dépenses'), value: dt(data['spent'] as int), note: tr('{0} opération(s)', [expenses.length]))),
-      ]),
-      const SizedBox(height: 4),
-      StatCard(
-        label: tr('Solde de la journée'),
-        value: dt(balance, sign: true),
-        note: tr('Ventes moins dépenses'),
-        noteColor: balance >= 0 ? AppColors.ok : AppColors.danger,
+          const SizedBox(width: 8),
+          Expanded(
+            child: StatCard(compact: true, label: tr('Dépenses'), value: dt(data['spent'] as int), note: tr('{0} opération(s)', [expenses.length])),
+          ),
+        ],
       ),
+      const SizedBox(height: 4),
+      StatCard(label: tr('Solde de la journée'), value: dt(balance, sign: true), note: tr('Ventes moins dépenses'), noteColor: balance >= 0 ? AppColors.ok : AppColors.danger),
       if (closures == 0)
         Notice(
           day == today ? tr('Pas encore de clôture de caisse aujourd\'hui : les ventes apparaîtront après son envoi.') : tr('Aucune clôture de caisse pour ce jour.'),
@@ -173,8 +174,7 @@ class _DayBody extends StatelessWidget {
         )
       else if (toVerify > 0)
         Notice(tr('Clôture à vérifier : les chiffres peuvent encore changer.'), tone: Tone.warn, icon: Icons.fact_check_outlined),
-      if (pending > 0)
-        Notice(tr('{0} de factures à vérifier, pas encore comptés dans les dépenses.', [dt(pending)]), tone: Tone.warn, icon: Icons.receipt_long_outlined),
+      if (pending > 0) Notice(tr('{0} de factures à vérifier, pas encore comptés dans les dépenses.', [dt(pending)]), tone: Tone.warn, icon: Icons.receipt_long_outlined),
     ];
 
     final sales = <Widget>[
@@ -189,16 +189,14 @@ class _DayBody extends StatelessWidget {
                 label: Text(tr('Export Excel')),
               ),
       ),
-      if (articles.isEmpty && unmatched.isEmpty)
-        RowsCard(empty: tr('Aucune vente ce jour-là.'), children: const [])
-      else
-        SoldProductsGrid(articles: articles, onPhotoChanged: onPhotoChanged),
+      if (articles.isEmpty && unmatched.isEmpty) RowsCard(empty: tr('Aucune vente ce jour-là.'), children: const []) else SoldProductsGrid(articles: articles, onPhotoChanged: onPhotoChanged),
       if (unmatched.isNotEmpty) ...[
         SectionTitle(tr('Lignes de ticket non reliées à un article')),
-        RowsCard(children: [
-          for (final u in unmatched)
-            InfoRow(label: u['label'] as String, sub: tr('{0} vendus', [u['quantity']]), value: dt(u['amount'] as int)),
-        ]),
+        RowsCard(
+          children: [
+            for (final u in unmatched) InfoRow(label: u['label'] as String, sub: tr('{0} vendus', [u['quantity']]), value: dt(u['amount'] as int)),
+          ],
+        ),
       ],
     ];
 
@@ -209,35 +207,48 @@ class _DayBody extends StatelessWidget {
       else ...[
         _CategoryBars(rows: byCategory, total: data['spent'] as int),
         const SizedBox(height: 8),
-        RowsCard(children: [
-          for (final e in expenses)
-            InfoRow(
-              leading: CircleAvatar(
-                radius: 18,
-                backgroundColor: AppColors.accentSoft,
-                child: Icon(e['type'] == 'invoice' ? Icons.receipt_long_outlined : Icons.payments_outlined, size: 19, color: AppColors.accent),
+        RowsCard(
+          children: [
+            for (final e in expenses)
+              InfoRow(
+                leading: CircleAvatar(
+                  radius: 18,
+                  backgroundColor: AppColors.accentSoft,
+                  child: Icon(e['type'] == 'invoice' ? Icons.receipt_long_outlined : Icons.payments_outlined, size: 19, color: AppColors.accent),
+                ),
+                label: e['label'] as String,
+                sub: [
+                  trServer(e['category'] as String),
+                  if (e['number'] != null) tr('Facture {0}', [e['number']]),
+                  if (e['toVerify'] == true) tr('à vérifier'),
+                ].join(' · '),
+                value: dt(e['amount'] as int),
               ),
-              label: e['label'] as String,
-              sub: [
-                trServer(e['category'] as String),
-                if (e['number'] != null) tr('Facture {0}', [e['number']]),
-                if (e['toVerify'] == true) tr('à vérifier'),
-              ].join(' · '),
-              value: dt(e['amount'] as int),
-            ),
-        ]),
+          ],
+        ),
       ],
     ];
 
     if (wide) {
-      return ScreenList(children: [
-        ...summary,
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(flex: 3, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: sales)),
-          const SizedBox(width: 20),
-          Expanded(flex: 2, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spending)),
-        ]),
-      ]);
+      return ScreenList(
+        children: [
+          ...summary,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                flex: 3,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: sales),
+              ),
+              const SizedBox(width: 20),
+              Expanded(
+                flex: 2,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spending),
+              ),
+            ],
+          ),
+        ],
+      );
     }
     return ScreenList(children: [...summary, ...sales, ...spending]);
   }
@@ -258,10 +269,7 @@ class _WeekStrip extends StatelessWidget {
     return Card(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-        child: Row(children: [
-          for (final d in days)
-            Expanded(child: _weekDay(d, max)),
-        ]),
+        child: Row(children: [for (final d in days) Expanded(child: _weekDay(d, max))]),
       ),
     );
   }
@@ -284,24 +292,32 @@ class _WeekStrip extends StatelessWidget {
           margin: const EdgeInsets.symmetric(horizontal: 2),
           padding: const EdgeInsets.symmetric(vertical: 6),
           decoration: BoxDecoration(color: isSelected ? AppColors.navy : null, borderRadius: BorderRadius.circular(16)),
-          child: Column(children: [
-            Text(shortDays()[when.weekday - 1].replaceAll('.', ''),
-                maxLines: 1, overflow: TextOverflow.fade, softWrap: false,
-                style: TextStyle(fontSize: 11, color: isSelected ? Colors.white70 : AppColors.muted)),
-            Text('${when.day}', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: fg)),
-            const SizedBox(height: 4),
-            Container(
-              height: 4 + 18 * revenue / max,
-              width: 6,
-              decoration: BoxDecoration(
-                color: isSelected ? AppColors.gold : (revenue > 0 ? AppColors.accent.withValues(alpha: .45) : AppColors.line),
-                borderRadius: BorderRadius.circular(3),
+          child: Column(
+            children: [
+              Text(
+                shortDays()[when.weekday - 1].replaceAll('.', ''),
+                maxLines: 1,
+                overflow: TextOverflow.fade,
+                softWrap: false,
+                style: TextStyle(fontSize: 11, color: isSelected ? Colors.white70 : AppColors.muted),
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(revenue > 0 ? decimal(revenue / 1000, digits: 0) : '–',
-                style: TextStyle(fontSize: 11, color: isSelected ? Colors.white : AppColors.muted, fontFeatures: const [FontFeature.tabularFigures()])),
-          ]),
+              Text(
+                '${when.day}',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: fg),
+              ),
+              const SizedBox(height: 4),
+              Container(
+                height: 4 + 18 * revenue / max,
+                width: 6,
+                decoration: BoxDecoration(color: isSelected ? AppColors.gold : (revenue > 0 ? AppColors.accent.withValues(alpha: .45) : AppColors.line), borderRadius: BorderRadius.circular(3)),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                revenue > 0 ? decimal(revenue / 1000, digits: 0) : '–',
+                style: TextStyle(fontSize: 11, color: isSelected ? Colors.white : AppColors.muted, fontFeatures: const [FontFeature.tabularFigures()]),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -318,17 +334,19 @@ class SoldProductsGrid extends StatelessWidget {
   final Future<void> Function() onPhotoChanged;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        // Cartes compactes : le plus de produits possible dans une seule vue
-        final columns = (box.maxWidth / 168).floor().clamp(2, 6);
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: articles.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: columns, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: 184),
-          itemBuilder: (context, i) => _ProductCard(article: articles[i], rank: i + 1, onPhotoChanged: onPhotoChanged),
-        );
-      });
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      // Cartes compactes : le plus de produits possible dans une seule vue
+      final columns = (box.maxWidth / 168).floor().clamp(2, 6);
+      return GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: articles.length,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: columns, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: 184),
+        itemBuilder: (context, i) => _ProductCard(article: articles[i], rank: i + 1, onPhotoChanged: onPhotoChanged),
+      );
+    },
+  );
 }
 
 class _ProductCard extends StatelessWidget {
@@ -346,43 +364,70 @@ class _ProductCard extends StatelessWidget {
       margin: EdgeInsets.zero,
       child: InkWell(
         onTap: () => _ArticleSheet.show(context, article, onPhotoChanged),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SizedBox(
-            height: 76,
-            child: Stack(fit: StackFit.expand, children: [
-              ArticleImage(articleId: article['articleId'] as int, name: article['name'] as String, category: article['category'] as String?, hasPhoto: article['hasPhoto'] == true, iconSize: 34),
-              PositionedDirectional(
-                top: 6,
-                start: 6,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(color: Colors.black.withValues(alpha: .55), borderRadius: BorderRadius.circular(20)),
-                  child: Text('× ${article['quantity']}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
-                ),
-              ),
-            ]),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(article['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-              Text(tr('{0} l\'unité', [dt(article['salePrice'] as int)]), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
-              const SizedBox(height: 4),
-              Text(dt(article['amount'] as int), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, fontFeatures: [FontFeature.tabularFigures()])),
-              const SizedBox(height: 5),
-              Row(children: [
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(3),
-                    child: LinearProgressIndicator(value: share, minHeight: 5, backgroundColor: AppColors.accentSoft, color: AppColors.accent),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              height: 76,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ArticleImage(articleId: article['articleId'] as int, name: article['name'] as String, category: article['category'] as String?, hasPhoto: article['hasPhoto'] == true, iconSize: 34),
+                  PositionedDirectional(
+                    top: 6,
+                    start: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(color: Colors.black.withValues(alpha: .55), borderRadius: BorderRadius.circular(20)),
+                      child: Text(
+                        '× ${article['quantity']}',
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                Text(percent(share * 100), style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-              ]),
-            ]),
-          ),
-        ]),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    article['name'] as String,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    tr('{0} l\'unité', [dt(article['salePrice'] as int)]),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    dt(article['amount'] as int),
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, fontFeatures: [FontFeature.tabularFigures()]),
+                  ),
+                  const SizedBox(height: 5),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(3),
+                          child: LinearProgressIndicator(value: share, minHeight: 5, backgroundColor: AppColors.accentSoft, color: AppColors.accent),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(percent(share * 100), style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -418,27 +463,33 @@ class _ArticleSheetState extends State<_ArticleSheet> {
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: SizedBox(
-              height: 200,
-              child: ArticleImage(articleId: _id, name: a['name'] as String, category: a['category'] as String?, hasPhoto: hasPhoto, iconSize: 72),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                height: 200,
+                child: ArticleImage(articleId: _id, name: a['name'] as String, category: a['category'] as String?, hasPhoto: hasPhoto, iconSize: 72),
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          Text(a['name'] as String, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-          if (a['category'] != null) Text(trServer(a['category'] as String), style: const TextStyle(color: AppColors.muted)),
-          const SizedBox(height: 8),
-          RowsCard(children: [
-            InfoRow(label: tr('Quantité vendue'), value: '${a['quantity']}'),
-            InfoRow(label: tr('Prix de vente'), value: dt(a['salePrice'] as int)),
-            InfoRow(label: tr('Total du jour'), value: dt(a['amount'] as int), bold: true),
-            InfoRow(label: tr('Part des ventes'), value: percent((a['share'] as num) * 100)),
-          ]),
-          const SizedBox(height: 12),
-          ArticlePhotoActions(articleId: _id, hasPhoto: hasPhoto, onChanged: () => Navigator.pop(context, true)),
-        ]),
+            const SizedBox(height: 12),
+            Text(a['name'] as String, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+            if (a['category'] != null) Text(trServer(a['category'] as String), style: const TextStyle(color: AppColors.muted)),
+            const SizedBox(height: 8),
+            RowsCard(
+              children: [
+                InfoRow(label: tr('Quantité vendue'), value: '${a['quantity']}'),
+                InfoRow(label: tr('Prix de vente'), value: dt(a['salePrice'] as int)),
+                InfoRow(label: tr('Total du jour'), value: dt(a['amount'] as int), bold: true),
+                InfoRow(label: tr('Part des ventes'), value: percent((a['share'] as num) * 100)),
+              ],
+            ),
+            const SizedBox(height: 12),
+            ArticlePhotoActions(articleId: _id, hasPhoto: hasPhoto, onChanged: () => Navigator.pop(context, true)),
+          ],
+        ),
       ),
     );
   }
@@ -453,29 +504,31 @@ class _CategoryBars extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(children: [
-            for (final r in rows) ...[
-              Row(children: [
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          for (final r in rows) ...[
+            Row(
+              children: [
                 Expanded(child: Text(trServer(r['category'] as String), maxLines: 1, overflow: TextOverflow.ellipsis)),
-                Text(dt(r['amount'] as int), style: const TextStyle(fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
-              ]),
-              const SizedBox(height: 4),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(3),
-                child: LinearProgressIndicator(
-                  value: total > 0 ? (r['amount'] as int) / total : 0,
-                  minHeight: 6,
-                  backgroundColor: AppColors.warnSoft,
-                  color: AppColors.warn,
+                Text(
+                  dt(r['amount'] as int),
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()]),
                 ),
-              ),
-              if (r != rows.last) const SizedBox(height: 12),
-            ],
-          ]),
-        ),
-      );
+              ],
+            ),
+            const SizedBox(height: 4),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: LinearProgressIndicator(value: total > 0 ? (r['amount'] as int) / total : 0, minHeight: 6, backgroundColor: AppColors.warnSoft, color: AppColors.warn),
+            ),
+            if (r != rows.last) const SizedBox(height: 12),
+          ],
+        ],
+      ),
+    ),
+  );
 }
 
 /// Enregistre (navigateur) ou partage (téléphone) le classeur Excel de la journée.
@@ -488,11 +541,13 @@ Future<void> exportDay(BuildContext context, Json data) async {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('{0} enregistré dans vos téléchargements.', [name]))));
     return;
   }
-  await SharePlus.instance.share(ShareParams(
-    files: [XFile.fromData(bytes, mimeType: type, name: name)],
-    fileNameOverrides: [name],
-    subject: tr('Ventes du {0}', [date(day, long: true)]),
-  ));
+  await SharePlus.instance.share(
+    ShareParams(
+      files: [XFile.fromData(bytes, mimeType: type, name: name)],
+      fileNameOverrides: [name],
+      subject: tr('Ventes du {0}', [date(day, long: true)]),
+    ),
+  );
 }
 
 /// Classeur de la journée : feuille « Ventes » (produits, quantités, montants) et feuille « Dépenses ».
@@ -507,7 +562,9 @@ Uint8List dayWorkbook(Json data, String cafe) {
   XCell head(String s) => XCell.text(s, bold: true);
 
   final sales = XSheet(tr('Ventes'), widths: [24, 18, 15, 9, 14, 12])
-    ..add([head('$cafe – ${tr('Ventes du {0}', [when])}')])
+    ..add([
+      head('$cafe – ${tr('Ventes du {0}', [when])}'),
+    ])
     ..blank()
     ..add([head(tr('Produit')), head(tr('Catégorie')), head(tr('Prix unitaire (DT)')), head(tr('Quantité')), head(tr('Montant (DT)')), head(tr('Part des ventes'))]);
   for (final a in articles) {
@@ -545,14 +602,22 @@ Uint8List dayWorkbook(Json data, String cafe) {
   if ((data['closuresToVerify'] as int) > 0) sales.add([XCell.text(tr('Clôture à vérifier : les chiffres peuvent encore changer.'))]);
 
   final spending = XSheet(tr('Dépenses'), widths: [32, 24, 10, 12, 14])
-    ..add([head('$cafe – ${tr('Dépenses du {0}', [when])}')])
+    ..add([
+      head('$cafe – ${tr('Dépenses du {0}', [when])}'),
+    ])
     ..blank()
     ..add([head(tr('Libellé')), head(tr('Catégorie')), head(tr('Type')), head(tr('N° facture')), head(tr('Montant (DT)'))]);
   for (final e in expenses) {
     spending.add([
       XCell.text(e['label'] as String),
       XCell.text(trServer(e['category'] as String)),
-      XCell.text(e['type'] != 'invoice' ? tr('Charge') : e['toVerify'] == true ? tr('Facture à vérifier') : tr('Facture')),
+      XCell.text(
+        e['type'] != 'invoice'
+            ? tr('Charge')
+            : e['toVerify'] == true
+            ? tr('Facture à vérifier')
+            : tr('Facture'),
+      ),
       e['number'] == null ? null : XCell.text('${e['number']}'),
       XCell.money(e['amount'] as int),
     ]);

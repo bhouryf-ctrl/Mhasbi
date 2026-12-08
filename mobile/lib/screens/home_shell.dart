@@ -29,8 +29,7 @@ import 'treasury_screen.dart';
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
-  static void goTo(BuildContext context, int tab, {Object? argument}) =>
-      context.findAncestorStateOfType<_HomeShellState>()?.select(tab, argument: argument);
+  static void goTo(BuildContext context, int tab, {Object? argument}) => context.findAncestorStateOfType<_HomeShellState>()?.select(tab, argument: argument);
 
   static const home = 0, stock = 1, scan = 2, documents = 3, management = 4, planning = 5;
 
@@ -66,13 +65,12 @@ class _HomeShellState extends State<HomeShell> {
 
     if (wide) {
       return Scaffold(
-        body: Row(children: [
-          _SideMenu(
-            selected: tab,
-            onSelected: select,
-          ),
-          Expanded(child: body),
-        ]),
+        body: Row(
+          children: [
+            _SideMenu(selected: tab, onSelected: select),
+            Expanded(child: body),
+          ],
+        ),
       );
     }
     return Scaffold(
@@ -110,31 +108,37 @@ class _SideMenu extends StatelessWidget {
     _Entry tab(IconData icon, String label, int tab) => (icon: icon, label: label, tab: tab, screen: null);
     _Entry page(IconData icon, String label, Widget Function() screen) => (icon: icon, label: label, tab: null, screen: screen);
     final sections = <(String, List<_Entry>)>[
-      (tr('Principal'), [
-        tab(Icons.home_outlined, tr('Accueil'), HomeShell.home),
-        page(Icons.today_outlined, tr('Ma journée'), () => const DayScreen()),
-        page(Icons.summarize_outlined, tr('Résumé du jour'), () => const SummaryScreen()),
-      ]),
-      (tr('Documents'), [
-        tab(Icons.upload_file_outlined, tr('Ajouter un document'), HomeShell.scan),
-        tab(Icons.receipt_long_outlined, tr('Factures et clôtures'), HomeShell.documents),
-      ]),
-      (tr('Exploitation'), [
-        tab(Icons.inventory_2_outlined, tr('Stock'), HomeShell.stock),
-        page(Icons.calculate_outlined, tr('Comptage des ventes'), () => const CountScreen()),
-        page(Icons.swap_horiz, tr('Passation de service'), () => const HandoverScreen()),
-        page(Icons.shopping_cart_outlined, tr('Bon de commande'), () => const PurchaseOrderScreen()),
-        page(Icons.local_shipping_outlined, tr('Fournisseurs'), () => const SuppliersScreen()),
-        page(Icons.restaurant_menu, tr('Carte et prix'), () => const CatalogScreen()),
-      ]),
-      (tr('Finances et équipe'), [
-        tab(Icons.account_balance_outlined, tr('Gestion'), HomeShell.management),
-        page(Icons.account_balance_wallet_outlined, tr('Trésorerie'), () => const TreasuryScreen()),
-        page(Icons.request_quote_outlined, tr('Charges'), () => const ExpensesScreen()),
-        tab(Icons.calendar_month_outlined, tr('Planning'), HomeShell.planning),
-        page(Icons.how_to_reg_outlined, tr('Présence'), () => const AttendanceScreen()),
-        page(Icons.badge_outlined, tr('Paie'), () => const PayrollScreen()),
-      ]),
+      (
+        tr('Principal'),
+        [
+          tab(Icons.home_outlined, tr('Accueil'), HomeShell.home),
+          page(Icons.today_outlined, tr('Ma journée'), () => const DayScreen()),
+          page(Icons.summarize_outlined, tr('Résumé du jour'), () => const SummaryScreen()),
+        ],
+      ),
+      (tr('Documents'), [tab(Icons.upload_file_outlined, tr('Ajouter un document'), HomeShell.scan), tab(Icons.receipt_long_outlined, tr('Factures et clôtures'), HomeShell.documents)]),
+      (
+        tr('Exploitation'),
+        [
+          tab(Icons.inventory_2_outlined, tr('Stock'), HomeShell.stock),
+          if (me?.canCountSales ?? false) page(Icons.calculate_outlined, tr('Comptage des ventes'), () => const CountScreen()),
+          page(Icons.swap_horiz, tr('Passation de service'), () => const HandoverScreen()),
+          page(Icons.shopping_cart_outlined, tr('Bon de commande'), () => const PurchaseOrderScreen()),
+          page(Icons.local_shipping_outlined, tr('Fournisseurs'), () => const SuppliersScreen()),
+          page(Icons.restaurant_menu, tr('Carte et prix'), () => const CatalogScreen()),
+        ],
+      ),
+      (
+        tr('Finances et équipe'),
+        [
+          tab(Icons.account_balance_outlined, tr('Gestion'), HomeShell.management),
+          page(Icons.account_balance_wallet_outlined, tr('Trésorerie'), () => const TreasuryScreen()),
+          page(Icons.request_quote_outlined, tr('Charges'), () => const ExpensesScreen()),
+          tab(Icons.calendar_month_outlined, tr('Planning'), HomeShell.planning),
+          page(Icons.how_to_reg_outlined, tr('Présence'), () => const AttendanceScreen()),
+          page(Icons.badge_outlined, tr('Paie'), () => const PayrollScreen()),
+        ],
+      ),
     ];
 
     Future<void> open(_Entry e) async {
@@ -148,78 +152,125 @@ class _SideMenu extends StatelessWidget {
       width: extended ? 248 : 88,
       color: AppColors.slate,
       child: SafeArea(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          // En-tête : logo et nom de l'établissement
-          Container(
-            color: AppColors.slateDark,
-            padding: EdgeInsets.symmetric(horizontal: extended ? 16 : 8, vertical: 14),
-            child: Row(mainAxisAlignment: extended ? MainAxisAlignment.start : MainAxisAlignment.center, children: [
-              Image.asset('assets/logo.png', width: 36, height: 36, semanticLabel: 'Logo Mhasbi'),
-              if (extended) ...[
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text('Mhasbi', style: TextStyle(fontFamily: 'Audiowide', fontSize: 18, color: Colors.white)),
-                    if (me != null) Text(me.cafe, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 12.5)),
-                  ]),
-                ),
-              ],
-            ]),
-          ),
-          Expanded(
-            child: ListView(padding: const EdgeInsets.only(bottom: 8), children: [
-              for (final (title, entries) in sections) ...[
-                if (extended)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(19, 16, 16, 6),
-                    child: Text(title.toUpperCase(), style: const TextStyle(color: Color(0x80FFFFFF), fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.1)),
-                  )
-                else
-                  const Divider(color: Color(0x22FFFFFF), height: 14, indent: 16, endIndent: 16),
-                for (final e in entries)
-                  _MenuItem(icon: e.icon, label: e.label, selected: e.tab != null && e.tab == selected, extended: extended, onTap: () => open(e)),
-              ],
-            ]),
-          ),
-          // Pied : utilisateur connecté, réglages et déconnexion
-          Container(
-            color: AppColors.slateDark,
-            padding: EdgeInsets.symmetric(horizontal: extended ? 12 : 6, vertical: 10),
-            child: extended
-                ? Row(children: [
-                    CircleAvatar(
-                      radius: 17,
-                      backgroundColor: AppColors.gold,
-                      child: Text(_initials(me?.displayName ?? ''), style: const TextStyle(color: AppColors.slateDark, fontWeight: FontWeight.w800, fontSize: 13)),
-                    ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // En-tête : logo et nom de l'établissement
+            Container(
+              color: AppColors.slateDark,
+              padding: EdgeInsets.symmetric(horizontal: extended ? 16 : 8, vertical: 14),
+              child: Row(
+                mainAxisAlignment: extended ? MainAxisAlignment.start : MainAxisAlignment.center,
+                children: [
+                  Image.asset('assets/logo.png', width: 36, height: 36, semanticLabel: 'Logo Mhasbi'),
+                  if (extended) ...[
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(me?.displayName ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13.5)),
-                        Text(me?.roleLabel ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 12)),
-                      ]),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Mhasbi',
+                            style: TextStyle(fontFamily: 'Audiowide', fontSize: 18, color: Colors.white),
+                          ),
+                          if (me != null)
+                            Text(
+                              me.cafe,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 12.5),
+                            ),
+                        ],
+                      ),
                     ),
-                    IconButton(
-                      tooltip: tr('Réglages'),
-                      icon: const Icon(Icons.settings_outlined, color: Color(0xD9FFFFFF), size: 20),
-                      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
+                  ],
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: 8),
+                children: [
+                  for (final (title, entries) in sections) ...[
+                    if (extended)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(19, 16, 16, 6),
+                        child: Text(
+                          title.toUpperCase(),
+                          style: const TextStyle(color: Color(0x80FFFFFF), fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.1),
+                        ),
+                      )
+                    else
+                      const Divider(color: Color(0x22FFFFFF), height: 14, indent: 16, endIndent: 16),
+                    for (final e in entries) _MenuItem(icon: e.icon, label: e.label, selected: e.tab != null && e.tab == selected, extended: extended, onTap: () => open(e)),
+                  ],
+                ],
+              ),
+            ),
+            // Pied : utilisateur connecté, réglages et déconnexion
+            Container(
+              color: AppColors.slateDark,
+              padding: EdgeInsets.symmetric(horizontal: extended ? 12 : 6, vertical: 10),
+              child: extended
+                  ? Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 17,
+                          backgroundColor: AppColors.gold,
+                          child: Text(
+                            _initials(me?.displayName ?? ''),
+                            style: const TextStyle(color: AppColors.slateDark, fontWeight: FontWeight.w800, fontSize: 13),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                me?.displayName ?? '',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13.5),
+                              ),
+                              Text(
+                                me?.roleLabel ?? '',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 12),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: tr('Réglages'),
+                          icon: const Icon(Icons.settings_outlined, color: Color(0xD9FFFFFF), size: 20),
+                          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
+                        ),
+                        IconButton(
+                          tooltip: tr('Se déconnecter'),
+                          icon: const Icon(Icons.logout, color: Color(0xD9FFFFFF), size: 20),
+                          onPressed: session.logout,
+                        ),
+                      ],
+                    )
+                  : Column(
+                      children: [
+                        IconButton(
+                          tooltip: tr('Réglages'),
+                          icon: const Icon(Icons.settings_outlined, color: Color(0xD9FFFFFF)),
+                          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
+                        ),
+                        IconButton(
+                          tooltip: tr('Se déconnecter'),
+                          icon: const Icon(Icons.logout, color: Color(0xD9FFFFFF)),
+                          onPressed: session.logout,
+                        ),
+                      ],
                     ),
-                    IconButton(
-                      tooltip: tr('Se déconnecter'),
-                      icon: const Icon(Icons.logout, color: Color(0xD9FFFFFF), size: 20),
-                      onPressed: session.logout,
-                    ),
-                  ])
-                : Column(children: [
-                    IconButton(
-                      tooltip: tr('Réglages'),
-                      icon: const Icon(Icons.settings_outlined, color: Color(0xD9FFFFFF)),
-                      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
-                    ),
-                    IconButton(tooltip: tr('Se déconnecter'), icon: const Icon(Icons.logout, color: Color(0xD9FFFFFF)), onPressed: session.logout),
-                  ]),
-          ),
-        ]),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -244,16 +295,32 @@ class _MenuItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final fg = selected ? Colors.white : const Color(0xD9FFFFFF);
     final content = extended
-        ? Row(children: [
-            Icon(icon, color: fg, size: 20),
-            const SizedBox(width: 14),
-            Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, fontSize: 13.5))),
-          ])
-        : Column(children: [
-            Icon(icon, color: fg, size: 22),
-            const SizedBox(height: 4),
-            Text(label, maxLines: 2, textAlign: TextAlign.center, style: TextStyle(color: fg, fontSize: 11, fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
-          ]);
+        ? Row(
+            children: [
+              Icon(icon, color: fg, size: 20),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: fg, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, fontSize: 13.5),
+                ),
+              ),
+            ],
+          )
+        : Column(
+            children: [
+              Icon(icon, color: fg, size: 22),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: fg, fontSize: 11, fontWeight: selected ? FontWeight.w700 : FontWeight.w500),
+              ),
+            ],
+          );
     return Semantics(
       button: true,
       selected: selected,

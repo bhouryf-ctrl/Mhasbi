@@ -239,6 +239,16 @@
       return [201, { token: 'demo', cafe: b.name.trim() }];
     }],
     ['PATCH', /^\/api\/settings$/, (b) => {
+      // Extension Comptage des ventes : activée par le propriétaire, ouverte aux comptes choisis
+      if ('salesCountEnabled' in b || 'salesCountAccountIds' in b) {
+        const enabled = 'salesCountEnabled' in b ? !!b.salesCountEnabled : !!me().salesCountEnabled;
+        const ids = 'salesCountAccountIds' in b ? b.salesCountAccountIds.map(Number) : (me().salesCountAccountIds ?? []);
+        for (const m of new Set([me(), ...Object.values(S.meByEmail ?? {})])) {
+          const id = accounts.find((a) => a.email === m.email)?.id;
+          Object.assign(m, { salesCountEnabled: enabled, salesCountAccountIds: ids, canCountSales: enabled && (m.role === 'owner' || ids.includes(id)) });
+        }
+        return [200, { valuationMethod: me().valuationMethod, valuationMethodLabel: me().valuationMethodLabel, valuationWarning: me().valuationWarning, salesCountEnabled: enabled, salesCountAccountIds: ids }];
+      }
       const labels = { fifo: 'PEPS (premier entré, premier sorti)', wavg: 'CMUP (coût moyen pondéré)', lifo: 'DEPS (dernier entré, premier sorti)' };
       if (b.valuationMethod) Object.assign(me(), { valuationMethod: b.valuationMethod, valuationMethodLabel: labels[b.valuationMethod] ?? b.valuationMethod, valuationWarning: b.valuationMethod === 'lifo' ? 'Méthode non admise par les normes comptables : à utiliser pour le pilotage seulement.' : null });
       return [200, { ok: true }];
@@ -301,7 +311,15 @@
     }],
     ['POST', /^\/api\/invoices\/(\d+)\/payment$/, (b, _, id) => { const d = get[`/api/invoices/${id}`]; Object.assign(d, { paidOn: b.paidOn ?? null, paymentMethod: b.paidOn ? b.paymentMethod : null, dueDate: b.dueDate ?? d.dueDate }); summary('invoices', d); return [200, d]; }],
     // Ventes comptées à la fin d'un service (feuille de comptage) : clôture enregistrée directement
+    ['GET', /^\/api\/closures\/count-sheet$/, () => {
+      if (!me().canCountSales) fail([me().salesCountEnabled ? "Le comptage des ventes n'est pas ouvert à ce compte : demandez au propriétaire." : "Le comptage des ventes n'est pas activé : le propriétaire l'active dans les Réglages."]);
+      return [200, {
+        articles: [...get['/api/articles']].sort((x, y) => x.position - y.position).map((a) => ({ id: a.id, name: a.name, category: a.category, salePrice: a.salePrice, position: a.position })),
+        services: (get['/api/planning/rules']?.shifts ?? []).map((s) => ({ label: s.label, start: s.start, end: s.end })),
+      }];
+    }],
     ['POST', /^\/api\/closures\/count$/, (b) => {
+      if (!me().canCountSales) fail(["Le comptage des ventes n'est pas ouvert à ce compte : demandez au propriétaire."]);
       const date = b.businessDate || today(), register = String(b.register ?? '').trim() || fail(['Indiquez le service.']);
       if (date > today()) fail(['Date à venir : impossible de compter des ventes futures.']);
       if (listOf('closures').some((c) => c.businessDate === date && c.register === register)) fail([`Doublon : les ventes du service ${register} de ce jour sont déjà enregistrées.`]);
@@ -311,10 +329,13 @@
       });
       if (!lines.length) fail(["Comptez au moins un article vendu."]);
       const total = lines.reduce((t, l) => t + l.amount, 0), id = ++seq;
-      const d = { id, status: 'validated', register, businessDate: date, totalCollected: total, cashAmount: total, cardAmount: 0, covers: null, averageTicket: null,
+      // Compté par un employé : le gérant vérifie avant validation
+      const byEmployee = me().role === 'employee';
+      const d = { id, status: byEmployee ? 'to_verify' : 'validated', register, businessDate: date, totalCollected: total, cashAmount: total, cardAmount: 0, covers: null, averageTicket: null,
         countedCash: b.countedCash ?? null, countedBy: b.countedCash == null ? null : me().displayName, expectedCash: total, cashGap: b.countedCash == null ? null : b.countedCash - total,
-        pageCount: 0, lines, issues: [], createdAt: nowIso(), validatedAt: nowIso() };
+        pageCount: 0, lines, issues: [], createdAt: nowIso(), validatedAt: byEmployee ? null : nowIso() };
       get[`/api/closures/${id}`] = d; summary('closures', d);
+      if (byEmployee) get['/api/alerts'].closuresToVerify = get['/api/closures?status=to_verify'].length;
       return [201, d];
     }],
     ['PUT', /^\/api\/closures\/(\d+)$/, (b, _, id) => { const d = updateClosure(get[`/api/closures/${id}`], b); summary('closures', d); return [200, d]; }],

@@ -49,6 +49,8 @@ security:
         - { path: ^/api/(me|my-planning)$, roles: ROLE_EMPLOYEE }
         - { path: ^/api/(invoices|closures)$, methods: [POST], roles: ROLE_EMPLOYEE }
         - { path: ^/api/closures/\d+/cash-count$, methods: [POST], roles: ROLE_EMPLOYEE }
+        # Comptage des ventes : comptes choisis par le propriétaire (contrôle dans ClosureController)
+        - { path: ^/api/closures/count(-sheet)?$, roles: ROLE_EMPLOYEE }
         # Comptes : le gérant active ou désactive les employés, le propriétaire gère tout (contrôles dans AccountsController)
         - { path: ^/api/accounts, roles: ROLE_MANAGER }
         # Propriétaire : les réglages de l'établissement

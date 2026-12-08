@@ -197,7 +197,7 @@ final class TearoomDemoCommand extends Command
         }
         $this->em->flush();
 
-        $this->account($cafe, $managerEmail, 'Gérant', AccountRole::Manager);
+        $manager = $this->account($cafe, $managerEmail, 'Gérant', AccountRole::Manager);
         $cashier = $this->account($cafe, $employeeEmail, 'Caisse', AccountRole::Employee);
 
         $products = [];
@@ -227,6 +227,8 @@ final class TearoomDemoCommand extends Command
         $this->team($cafe);
         $this->em->flush();
         $cashier->setEmployee($this->em->getRepository(Employee::class)->findOneBy(['cafe' => $cafe, 'name' => 'Aymen']));
+        // Le gérant remplit la feuille de comptage, et la caisse aussi
+        $cafe->setSalesCount(true, [$manager->getId(), $cashier->getId()]);
 
         // Ventes comptées service par service, jusqu'au matin d'aujourd'hui
         for ($day = $start; $day <= $today; $day = $day->modify('+1 day')) {

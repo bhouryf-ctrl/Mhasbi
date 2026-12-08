@@ -67,61 +67,60 @@ class _SignupScreenState extends State<SignupScreen> {
         load: () async => (await api.get('/api/business-types') as List).cast<Json>(),
         builder: (context, types, reload) => Form(
           key: _form,
-          child: ScreenList(children: [
-            SectionTitle(tr('Votre activité')),
-            GridView(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 10, crossAxisSpacing: 10, mainAxisExtent: 108),
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              children: [
-                for (final t in types)
-                  _TypeCard(
-                    icon: SignupScreen.icons[t['value']] ?? Icons.category_outlined,
-                    label: t['label'] as String,
-                    selected: _type == t['value'],
-                    onTap: () => setState(() => _type = t['value'] as String),
-                  ),
-              ],
-            ),
-            if (_type != null) ...[
-              const SizedBox(height: 10),
-              Notice(SignupScreen.starters[_type] ?? '', tone: Tone.info, icon: Icons.auto_awesome_outlined),
-            ],
-            SectionTitle(tr('Votre établissement')),
-            TextFormField(
-              controller: _name,
-              textCapitalization: TextCapitalization.words,
-              decoration: InputDecoration(labelText: tr('Nom de l\'établissement'), hintText: tr('Ex. : Café des Amis')),
-              validator: (v) => (v ?? '').trim().isEmpty ? tr('Nom obligatoire') : null,
-            ),
-            SectionTitle(tr('Votre accès')),
-            TextFormField(
-              controller: _email,
-              keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.email],
-              decoration: InputDecoration(labelText: tr('Adresse e-mail'), prefixIcon: Icon(Icons.mail_outline)),
-              validator: (v) => (v ?? '').contains('@') ? null : tr('Adresse e-mail attendue'),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _password,
-              obscureText: _hidden,
-              autofillHints: const [AutofillHints.newPassword],
-              decoration: InputDecoration(
-                labelText: tr('Mot de passe'),
-                helperText: tr('12 caractères minimum'),
-                prefixIcon: const Icon(Icons.lock_outline),
-                suffixIcon: IconButton(
-                  tooltip: _hidden ? tr('Afficher') : tr('Masquer'),
-                  icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                  onPressed: () => setState(() => _hidden = !_hidden),
-                ),
+          child: ScreenList(
+            children: [
+              SectionTitle(tr('Votre activité')),
+              GridView(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 10, crossAxisSpacing: 10, mainAxisExtent: 108),
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                children: [
+                  for (final t in types)
+                    _TypeCard(
+                      icon: SignupScreen.icons[t['value']] ?? Icons.category_outlined,
+                      label: t['label'] as String,
+                      selected: _type == t['value'],
+                      onTap: () => setState(() => _type = t['value'] as String),
+                    ),
+                ],
               ),
-              validator: (v) => (v ?? '').length >= 12 ? null : tr('12 caractères minimum'),
-            ),
-            const SizedBox(height: 24),
-            ActionButton(label: tr('Créer mon compte'), onPressed: _submit),
-          ]),
+              if (_type != null) ...[const SizedBox(height: 10), Notice(SignupScreen.starters[_type] ?? '', tone: Tone.info, icon: Icons.auto_awesome_outlined)],
+              SectionTitle(tr('Votre établissement')),
+              TextFormField(
+                controller: _name,
+                textCapitalization: TextCapitalization.words,
+                decoration: InputDecoration(labelText: tr('Nom de l\'établissement'), hintText: tr('Ex. : Café des Amis')),
+                validator: (v) => (v ?? '').trim().isEmpty ? tr('Nom obligatoire') : null,
+              ),
+              SectionTitle(tr('Votre accès')),
+              TextFormField(
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                decoration: InputDecoration(labelText: tr('Adresse e-mail'), prefixIcon: Icon(Icons.mail_outline)),
+                validator: (v) => (v ?? '').contains('@') ? null : tr('Adresse e-mail attendue'),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _password,
+                obscureText: _hidden,
+                autofillHints: const [AutofillHints.newPassword],
+                decoration: InputDecoration(
+                  labelText: tr('Mot de passe'),
+                  helperText: tr('12 caractères minimum'),
+                  prefixIcon: const Icon(Icons.lock_outline),
+                  suffixIcon: IconButton(
+                    tooltip: _hidden ? tr('Afficher') : tr('Masquer'),
+                    icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                    onPressed: () => setState(() => _hidden = !_hidden),
+                  ),
+                ),
+                validator: (v) => (v ?? '').length >= 12 ? null : tr('12 caractères minimum'),
+              ),
+              const SizedBox(height: 24),
+              ActionButton(label: tr('Créer mon compte'), onPressed: _submit),
+            ],
+          ),
         ),
       ),
     );
@@ -138,26 +137,35 @@ class _TypeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        selected: selected,
-        button: true,
-        child: Material(
-          color: selected ? AppColors.accentSoft : AppColors.card,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: selected ? AppColors.accent : AppColors.line, width: selected ? 2 : 1),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(icon, size: 30, color: selected ? AppColors.accent : AppColors.muted),
-                const SizedBox(height: 6),
-                Text(label, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: selected ? AppColors.accent : AppColors.text)),
-              ]),
-            ),
+    selected: selected,
+    button: true,
+    child: Material(
+      color: selected ? AppColors.accentSoft : AppColors.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: selected ? AppColors.accent : AppColors.line, width: selected ? 2 : 1),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 30, color: selected ? AppColors.accent : AppColors.muted),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: selected ? AppColors.accent : AppColors.text),
+              ),
+            ],
           ),
         ),
-      );
+      ),
+    ),
+  );
 }

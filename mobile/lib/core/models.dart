@@ -11,22 +11,25 @@ List<Json> _list(dynamic v) => (v as List? ?? const []).cast<Json>();
 
 class Me {
   Me.fromJson(Json j)
-      : email = j['email'] as String,
-        name = j['name'] as String?,
-        displayName = j['displayName'] as String? ?? (j['email'] as String).split('@').first,
-        role = j['role'] as String? ?? 'owner',
-        _roleLabel = j['roleLabel'] as String? ?? tr('Propriétaire'),
-        employeeId = j['employeeId'] as int?,
-        eveningSummary = j['eveningSummary'] as bool? ?? false,
-        cafe = j['cafe'] as String,
-        businessType = j['businessType'] as String? ?? 'cafe',
-        _businessTypeLabel = j['businessTypeLabel'] as String? ?? '',
-        transformsProducts = j['transformsProducts'] as bool? ?? true,
-        autoReading = j['autoReading'] as bool? ?? true,
-        menuUrl = j['menuUrl'] as String?,
-        valuationMethod = j['valuationMethod'] as String,
-        _valuationMethodLabel = j['valuationMethodLabel'] as String,
-        _valuationWarning = j['valuationWarning'] as String?;
+    : email = j['email'] as String,
+      name = j['name'] as String?,
+      displayName = j['displayName'] as String? ?? (j['email'] as String).split('@').first,
+      role = j['role'] as String? ?? 'owner',
+      _roleLabel = j['roleLabel'] as String? ?? tr('Propriétaire'),
+      employeeId = j['employeeId'] as int?,
+      eveningSummary = j['eveningSummary'] as bool? ?? false,
+      cafe = j['cafe'] as String,
+      businessType = j['businessType'] as String? ?? 'cafe',
+      _businessTypeLabel = j['businessTypeLabel'] as String? ?? '',
+      transformsProducts = j['transformsProducts'] as bool? ?? true,
+      autoReading = j['autoReading'] as bool? ?? true,
+      canCountSales = j['canCountSales'] as bool? ?? false,
+      salesCountEnabled = j['salesCountEnabled'] as bool? ?? false,
+      salesCountAccountIds = (j['salesCountAccountIds'] as List? ?? const []).cast<int>(),
+      menuUrl = j['menuUrl'] as String?,
+      valuationMethod = j['valuationMethod'] as String,
+      _valuationMethodLabel = j['valuationMethodLabel'] as String,
+      _valuationWarning = j['valuationWarning'] as String?;
 
   final String email;
   final String? name;
@@ -55,6 +58,13 @@ class Me {
 
   /// Lecture automatique des photos disponible sur le serveur (sinon, saisie à la main).
   final bool autoReading;
+
+  /// Extension « Comptage des ventes » : ce compte peut compter les ventes d'un service.
+  final bool canCountSales;
+  final bool salesCountEnabled;
+
+  /// Comptes (gérant, employés) à qui le propriétaire a ouvert le comptage.
+  final List<int> salesCountAccountIds;
   final String? menuUrl;
   final String valuationMethod;
   final String _valuationMethodLabel;
@@ -64,9 +74,7 @@ class Me {
 }
 
 class Issue {
-  Issue.fromJson(Json j)
-      : field = j['field'] as String,
-        message = j['message'] as String;
+  Issue.fromJson(Json j) : field = j['field'] as String, message = j['message'] as String;
 
   final String field;
   final String message;
@@ -80,16 +88,16 @@ class Issue {
 
 class Product {
   Product.fromJson(Json j)
-      : id = j['id'] as int,
-        name = j['name'] as String,
-        unit = j['unit'] as String,
-        quantity = _int(j['quantity']) ?? 0,
-        display = j['display'] as String,
-        value = _int(j['value']) ?? 0,
-        minThreshold = _int(j['minThreshold']) ?? 0,
-        belowThreshold = j['belowThreshold'] as bool? ?? false,
-        containerSize = _int(j['containerSize']),
-        shiftCheck = j['shiftCheck'] as bool? ?? false;
+    : id = j['id'] as int,
+      name = j['name'] as String,
+      unit = j['unit'] as String,
+      quantity = _int(j['quantity']) ?? 0,
+      display = j['display'] as String,
+      value = _int(j['value']) ?? 0,
+      minThreshold = _int(j['minThreshold']) ?? 0,
+      belowThreshold = j['belowThreshold'] as bool? ?? false,
+      containerSize = _int(j['containerSize']),
+      shiftCheck = j['shiftCheck'] as bool? ?? false;
 
   final int id;
   final String name;
@@ -107,12 +115,12 @@ class Product {
 
 class Movement {
   Movement.fromJson(Json j)
-      : type = j['type'] as String,
-        quantity = _int(j['quantity']) ?? 0,
-        value = _int(j['value']) ?? 0,
-        date = j['date'] as String,
-        reason = j['reason'] as String?,
-        label = j['label'] as String?;
+    : type = j['type'] as String,
+      quantity = _int(j['quantity']) ?? 0,
+      value = _int(j['value']) ?? 0,
+      date = j['date'] as String,
+      reason = j['reason'] as String?,
+      label = j['label'] as String?;
 
   final String type;
   final int quantity;
@@ -125,10 +133,7 @@ class Movement {
 }
 
 class Supplier {
-  Supplier.fromJson(Json j)
-      : id = j['id'] as int,
-        name = j['name'] as String,
-        taxId = j['taxId'] as String?;
+  Supplier.fromJson(Json j) : id = j['id'] as int, name = j['name'] as String, taxId = j['taxId'] as String?;
 
   final int id;
   final String name;
@@ -137,11 +142,11 @@ class Supplier {
 
 class Category {
   Category.fromJson(Json j)
-      : id = j['id'] as int,
-        _name = j['name'] as String,
-        accountCode = j['accountCode'] as String?,
-        operatingExpense = j['operatingExpense'] as bool? ?? true,
-        goods = j['goods'] as bool? ?? false;
+    : id = j['id'] as int,
+      _name = j['name'] as String,
+      accountCode = j['accountCode'] as String?,
+      operatingExpense = j['operatingExpense'] as bool? ?? true,
+      goods = j['goods'] as bool? ?? false;
 
   final int id;
   final String _name;
@@ -158,15 +163,15 @@ class Category {
 
 class Article {
   Article.fromJson(Json j)
-      : id = j['id'] as int,
-        name = j['name'] as String,
-        category = j['category'] as String?,
-        description = j['description'] as String?,
-        salePrice = _int(j['salePrice']) ?? 0,
-        vatRate = _int(j['vatRate']) ?? 0,
-        visibleOnMenu = j['visibleOnMenu'] as bool? ?? false,
-        hasPhoto = j['hasPhoto'] as bool? ?? false,
-        recipe = _list(j['recipe']);
+    : id = j['id'] as int,
+      name = j['name'] as String,
+      category = j['category'] as String?,
+      description = j['description'] as String?,
+      salePrice = _int(j['salePrice']) ?? 0,
+      vatRate = _int(j['vatRate']) ?? 0,
+      visibleOnMenu = j['visibleOnMenu'] as bool? ?? false,
+      hasPhoto = j['hasPhoto'] as bool? ?? false,
+      recipe = _list(j['recipe']);
 
   final int id;
   final String name;
@@ -184,24 +189,24 @@ Map<String, String> get paymentMethods => {'cash': tr('Espèces'), 'transfer': t
 /// Facture fournisseur lue puis vérifiée par le gérant.
 class Invoice {
   Invoice.fromJson(Json j)
-      : id = j['id'] as int,
-        status = j['status'] as String,
-        kind = j['kind'] as String? ?? 'goods',
-        category = j['category'] == null ? null : Category.fromJson(j['category'] as Json),
-        dueDate = j['dueDate'] as String?,
-        paidOn = j['paidOn'] as String?,
-        paymentMethod = j['paymentMethod'] as String?,
-        supplier = j['supplier'] == null ? null : Supplier.fromJson(j['supplier'] as Json),
-        readSupplierName = j['readSupplierName'] as String?,
-        number = j['number'] as String?,
-        issuedOn = j['issuedOn'] as String?,
-        totalExclTax = _int(j['totalExclTax']),
-        totalTax = _int(j['totalTax']),
-        stampDuty = _int(j['stampDuty']) ?? 0,
-        totalInclTax = _int(j['totalInclTax']),
-        pageCount = j['pageCount'] as int? ?? 0,
-        lines = _list(j['lines']).map(InvoiceLine.fromJson).toList(),
-        issues = _list(j['issues']).map(Issue.fromJson).toList();
+    : id = j['id'] as int,
+      status = j['status'] as String,
+      kind = j['kind'] as String? ?? 'goods',
+      category = j['category'] == null ? null : Category.fromJson(j['category'] as Json),
+      dueDate = j['dueDate'] as String?,
+      paidOn = j['paidOn'] as String?,
+      paymentMethod = j['paymentMethod'] as String?,
+      supplier = j['supplier'] == null ? null : Supplier.fromJson(j['supplier'] as Json),
+      readSupplierName = j['readSupplierName'] as String?,
+      number = j['number'] as String?,
+      issuedOn = j['issuedOn'] as String?,
+      totalExclTax = _int(j['totalExclTax']),
+      totalTax = _int(j['totalTax']),
+      stampDuty = _int(j['stampDuty']) ?? 0,
+      totalInclTax = _int(j['totalInclTax']),
+      pageCount = j['pageCount'] as int? ?? 0,
+      lines = _list(j['lines']).map(InvoiceLine.fromJson).toList(),
+      issues = _list(j['issues']).map(Issue.fromJson).toList();
 
   final int id;
   final String status;
@@ -232,13 +237,13 @@ class Invoice {
 
 class InvoiceLine {
   InvoiceLine.fromJson(Json j)
-      : designation = j['designation'] as String,
-        quantity = _double(j['quantity']) ?? 0,
-        unit = j['unit'] as String?,
-        unitPrice = _int(j['unitPrice']) ?? 0,
-        total = _int(j['total']) ?? 0,
-        productId = j['productId'] as int?,
-        conversion = _double(j['conversion']);
+    : designation = j['designation'] as String,
+      quantity = _double(j['quantity']) ?? 0,
+      unit = j['unit'] as String?,
+      unitPrice = _int(j['unitPrice']) ?? 0,
+      total = _int(j['total']) ?? 0,
+      productId = j['productId'] as int?,
+      conversion = _double(j['conversion']);
 
   InvoiceLine({required this.designation, this.quantity = 1, this.unit, this.unitPrice = 0, this.total = 0, this.productId, this.conversion});
 
@@ -252,35 +257,27 @@ class InvoiceLine {
   /// Combien d'unités de base (g, ml, u) contient une unité facturée.
   double? conversion;
 
-  Json toJson() => {
-        'designation': designation,
-        'quantity': quantity,
-        'unit': unit,
-        'unitPrice': unitPrice,
-        'total': total,
-        'productId': productId,
-        'conversion': conversion,
-      };
+  Json toJson() => {'designation': designation, 'quantity': quantity, 'unit': unit, 'unitPrice': unitPrice, 'total': total, 'productId': productId, 'conversion': conversion};
 }
 
 /// Bordereau de clôture de caisse.
 class Closure {
   Closure.fromJson(Json j)
-      : id = j['id'] as int,
-        status = j['status'] as String,
-        register = j['register'] as String? ?? '1',
-        businessDate = j['businessDate'] as String?,
-        totalCollected = _int(j['totalCollected']),
-        cashAmount = _int(j['cashAmount']),
-        cardAmount = _int(j['cardAmount']),
-        countedCash = _int(j['countedCash']),
-        covers = _int(j['covers']),
-        averageTicket = _int(j['averageTicket']),
-        expectedCash = _int(j['expectedCash']),
-        cashGap = _int(j['cashGap']),
-        pageCount = j['pageCount'] as int? ?? 0,
-        lines = _list(j['lines']).map(SaleLine.fromJson).toList(),
-        issues = _list(j['issues']).map(Issue.fromJson).toList();
+    : id = j['id'] as int,
+      status = j['status'] as String,
+      register = j['register'] as String? ?? '1',
+      businessDate = j['businessDate'] as String?,
+      totalCollected = _int(j['totalCollected']),
+      cashAmount = _int(j['cashAmount']),
+      cardAmount = _int(j['cardAmount']),
+      countedCash = _int(j['countedCash']),
+      covers = _int(j['covers']),
+      averageTicket = _int(j['averageTicket']),
+      expectedCash = _int(j['expectedCash']),
+      cashGap = _int(j['cashGap']),
+      pageCount = j['pageCount'] as int? ?? 0,
+      lines = _list(j['lines']).map(SaleLine.fromJson).toList(),
+      issues = _list(j['issues']).map(Issue.fromJson).toList();
 
   final int id;
   final String status;
@@ -304,11 +301,7 @@ class Closure {
 }
 
 class SaleLine {
-  SaleLine.fromJson(Json j)
-      : label = j['label'] as String,
-        quantity = _int(j['quantity']) ?? 0,
-        amount = _int(j['amount']),
-        articleId = j['articleId'] as int?;
+  SaleLine.fromJson(Json j) : label = j['label'] as String, quantity = _int(j['quantity']) ?? 0, amount = _int(j['amount']), articleId = j['articleId'] as int?;
 
   SaleLine({required this.label, this.quantity = 1, this.amount, this.articleId});
 
@@ -322,17 +315,17 @@ class SaleLine {
 
 class Expense {
   Expense.fromJson(Json j)
-      : id = j['id'] as int,
-        label = j['label'] as String,
-        category = Category.fromJson(j['category'] as Json),
-        date = j['date'] as String,
-        amountExclTax = _int(j['amountExclTax']) ?? 0,
-        vat = _int(j['vat']) ?? 0,
-        amountInclTax = _int(j['amountInclTax']) ?? 0,
-        dueDate = j['dueDate'] as String?,
-        paidOn = j['paidOn'] as String?,
-        paymentMethod = j['paymentMethod'] as String?,
-        recurringId = j['recurringId'] as int?;
+    : id = j['id'] as int,
+      label = j['label'] as String,
+      category = Category.fromJson(j['category'] as Json),
+      date = j['date'] as String,
+      amountExclTax = _int(j['amountExclTax']) ?? 0,
+      vat = _int(j['vat']) ?? 0,
+      amountInclTax = _int(j['amountInclTax']) ?? 0,
+      dueDate = j['dueDate'] as String?,
+      paidOn = j['paidOn'] as String?,
+      paymentMethod = j['paymentMethod'] as String?,
+      recurringId = j['recurringId'] as int?;
 
   final int id;
   final String label;
@@ -349,15 +342,15 @@ class Expense {
 
 class RecurringExpense {
   RecurringExpense.fromJson(Json j)
-      : id = j['id'] as int,
-        label = j['label'] as String,
-        category = Category.fromJson(j['category'] as Json),
-        amountExclTax = _int(j['amountExclTax']) ?? 0,
-        vat = _int(j['vat']) ?? 0,
-        dayOfMonth = j['dayOfMonth'] as int,
-        paymentMethod = j['paymentMethod'] as String?,
-        paidAutomatically = j['paidAutomatically'] as bool? ?? false,
-        active = j['active'] as bool? ?? true;
+    : id = j['id'] as int,
+      label = j['label'] as String,
+      category = Category.fromJson(j['category'] as Json),
+      amountExclTax = _int(j['amountExclTax']) ?? 0,
+      vat = _int(j['vat']) ?? 0,
+      dayOfMonth = j['dayOfMonth'] as int,
+      paymentMethod = j['paymentMethod'] as String?,
+      paidAutomatically = j['paidAutomatically'] as bool? ?? false,
+      active = j['active'] as bool? ?? true;
 
   final int id;
   final String label;
@@ -373,12 +366,12 @@ class RecurringExpense {
 /// Échéance à payer (facture ou charge).
 class Due {
   Due.fromJson(Json j)
-      : type = j['type'] as String,
-        id = j['id'] as int,
-        label = j['label'] as String,
-        dueDate = j['dueDate'] as String,
-        amount = _int(j['amount']) ?? 0,
-        overdue = j['overdue'] as bool? ?? false;
+    : type = j['type'] as String,
+      id = j['id'] as int,
+      label = j['label'] as String,
+      dueDate = j['dueDate'] as String,
+      amount = _int(j['amount']) ?? 0,
+      overdue = j['overdue'] as bool? ?? false;
 
   final String type;
   final int id;

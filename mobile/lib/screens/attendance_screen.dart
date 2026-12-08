@@ -24,15 +24,20 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   bool get _isToday => isoDate(_day) == isoDate(DateTime.now());
 
   void _shift(int delta) => setState(() {
-        _day = DateTime(_day.year, _day.month, _day.day + delta);
-        _loader = GlobalKey();
-      });
+    _day = DateTime(_day.year, _day.month, _day.day + delta);
+    _loader = GlobalKey();
+  });
 
   Future<void> _addReplacement(Json week) async {
     final employees = (week['employees'] as List).cast<Json>().where((e) => e['active'] == true).toList();
     final editor = ShiftEditor(employees: employees, day: isoDate(_day), api: SessionScope.api(context), posts: postsOf(week));
     final saved = isWide(context)
-        ? await showDialog<bool>(context: context, builder: (_) => Dialog(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: editor)))
+        ? await showDialog<bool>(
+            context: context,
+            builder: (_) => Dialog(
+              child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: editor),
+            ),
+          )
         : await showModalBottomSheet<bool>(context: context, isScrollControlled: true, builder: (_) => editor);
     if (saved == true) await _loader.currentState?.reload();
   }
@@ -44,29 +49,35 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final label = date(day, weekday: true);
     return Scaffold(
       appBar: AppBar(title: Text(tr('Feuille de présence'))),
-      body: Column(children: [
-        PeriodBar(children: [
-          IconButton(tooltip: tr('Jour précédent'), icon: const Icon(Icons.chevron_left), onPressed: () => _shift(-1)),
+      body: Column(
+        children: [
+          PeriodBar(
+            children: [
+              IconButton(tooltip: tr('Jour précédent'), icon: const Icon(Icons.chevron_left), onPressed: () => _shift(-1)),
+              Expanded(
+                child: Column(
+                  children: [
+                    Text(label[0].toUpperCase() + label.substring(1), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    if (_isToday) Text(tr('Aujourd\'hui'), style: TextStyle(color: AppColors.muted, fontSize: 12)),
+                  ],
+                ),
+              ),
+              IconButton(tooltip: tr('Jour suivant'), icon: const Icon(Icons.chevron_right), onPressed: _isToday ? null : () => _shift(1)),
+            ],
+          ),
           Expanded(
-            child: Column(children: [
-              Text(label[0].toUpperCase() + label.substring(1), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-              if (_isToday) Text(tr('Aujourd\'hui'), style: TextStyle(color: AppColors.muted, fontSize: 12)),
-            ]),
+            child: Loader<Json>(
+              key: _loader,
+              load: () async {
+                final week = await api.get('/api/planning', {'week': day}) as Json;
+                final rules = await api.get('/api/planning/rules') as Json;
+                return {...week, 'rules': rules, 'shifts': (week['shifts'] as List).cast<Json>().where((s) => s['date'] == day).toList()};
+              },
+              builder: (context, week, reload) => _Sheet(week: week, api: api, onAdd: () => _addReplacement(week)),
+            ),
           ),
-          IconButton(tooltip: tr('Jour suivant'), icon: const Icon(Icons.chevron_right), onPressed: _isToday ? null : () => _shift(1)),
-        ]),
-        Expanded(
-          child: Loader<Json>(
-            key: _loader,
-            load: () async {
-              final week = await api.get('/api/planning', {'week': day}) as Json;
-              final rules = await api.get('/api/planning/rules') as Json;
-              return {...week, 'rules': rules, 'shifts': (week['shifts'] as List).cast<Json>().where((s) => s['date'] == day).toList()};
-            },
-            builder: (context, week, reload) => _Sheet(week: week, api: api, onAdd: () => _addReplacement(week)),
-          ),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 }
@@ -105,37 +116,46 @@ class _SheetState extends State<_Sheet> {
   @override
   Widget build(BuildContext context) {
     if (_shifts.isEmpty) {
-      return ScreenList(children: [
-        Notice(tr('Personne n\'est prévu au planning ce jour-là.'), tone: Tone.info, icon: Icons.event_available_outlined),
-        const SizedBox(height: 12),
-        ActionButton(label: tr('Ajouter une personne présente'), icon: Icons.person_add_alt, secondary: true, onPressed: widget.onAdd),
-      ]);
+      return ScreenList(
+        children: [
+          Notice(tr('Personne n\'est prévu au planning ce jour-là.'), tone: Tone.info, icon: Icons.event_available_outlined),
+          const SizedBox(height: 12),
+          ActionButton(label: tr('Ajouter une personne présente'), icon: Icons.person_add_alt, secondary: true, onPressed: widget.onAdd),
+        ],
+      );
     }
     int count(String? status) => _shifts.where((s) => s['attendance'] == status).length;
     final groups = serviceGroups({...widget.week, 'shifts': _shifts});
-    return ScreenList(children: [
-      Row(children: [
-        Expanded(child: StatCard(label: tr('Présents'), value: '${count('present') + count('late')}', compact: true)),
-        const SizedBox(width: 10),
-        Expanded(child: StatCard(label: tr('Absents'), value: '${count('absent')}', compact: true)),
-        const SizedBox(width: 10),
-        Expanded(child: StatCard(label: tr('À pointer'), value: '${count(null)}', compact: true)),
-      ]),
-      for (final g in groups) ...[
-        SectionTitle('${g.label} · ${ltr('${g.start}–${g.end}')}'),
-        RowsCard(children: [
-          for (final s in g.shifts) _AttendanceRow(shift: s, onSet: (status) => _set(s, status)),
-        ]),
+    return ScreenList(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: StatCard(label: tr('Présents'), value: '${count('present') + count('late')}', compact: true),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: StatCard(label: tr('Absents'), value: '${count('absent')}', compact: true),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: StatCard(label: tr('À pointer'), value: '${count(null)}', compact: true),
+            ),
+          ],
+        ),
+        for (final g in groups) ...[
+          SectionTitle('${g.label} · ${ltr('${g.start}–${g.end}')}'),
+          RowsCard(
+            children: [for (final s in g.shifts) _AttendanceRow(shift: s, onSet: (status) => _set(s, status))],
+          ),
+        ],
+        const SizedBox(height: 14),
+        if (count(null) > 0) ...[ActionButton(label: tr('Tous les autres sont présents'), icon: Icons.done_all, onPressed: _everyonePresent), const SizedBox(height: 10)],
+        ActionButton(label: tr('Ajouter un remplaçant'), icon: Icons.person_add_alt, secondary: true, onPressed: widget.onAdd),
+        const SizedBox(height: 8),
+        Text(tr('Les absences et retards du mois sont repris dans la paie.'), style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
       ],
-      const SizedBox(height: 14),
-      if (count(null) > 0) ...[
-        ActionButton(label: tr('Tous les autres sont présents'), icon: Icons.done_all, onPressed: _everyonePresent),
-        const SizedBox(height: 10),
-      ],
-      ActionButton(label: tr('Ajouter un remplaçant'), icon: Icons.person_add_alt, secondary: true, onPressed: widget.onAdd),
-      const SizedBox(height: 8),
-      Text(tr('Les absences et retards du mois sont repris dans la paie.'), style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
-    ]);
+    );
   }
 }
 
@@ -170,13 +190,19 @@ class _AttendanceRow extends StatelessWidget {
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(color: on ? color : AppColors.line),
                 ),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(icon, size: 18, color: on ? Colors.white : color),
-                  if (isWide(context)) ...[
-                    const SizedBox(width: 6),
-                    Text(label, style: TextStyle(color: on ? Colors.white : AppColors.text, fontWeight: FontWeight.w600, fontSize: 13)),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 18, color: on ? Colors.white : color),
+                    if (isWide(context)) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        label,
+                        style: TextStyle(color: on ? Colors.white : AppColors.text, fontWeight: FontWeight.w600, fontSize: 13),
+                      ),
+                    ],
                   ],
-                ]),
+                ),
               ),
             ),
           ),
@@ -186,20 +212,22 @@ class _AttendanceRow extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(children: [
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(shift['employee'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
-            Text(
-              [if (shift['post'] != null) shift['post'] as String, ltr('${shift['start']}–${shift['end']}')].join(' · '),
-              style: const TextStyle(color: AppColors.muted, fontSize: 12.5),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(shift['employee'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text([if (shift['post'] != null) shift['post'] as String, ltr('${shift['start']}–${shift['end']}')].join(' · '), style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+              ],
             ),
-          ]),
-        ),
-        choice('present', tr('Présent'), Icons.check, AppColors.ok),
-        choice('late', tr('En retard'), Icons.schedule, AppColors.warn),
-        choice('absent', tr('Absent'), Icons.close, AppColors.danger),
-      ]),
+          ),
+          choice('present', tr('Présent'), Icons.check, AppColors.ok),
+          choice('late', tr('En retard'), Icons.schedule, AppColors.warn),
+          choice('absent', tr('Absent'), Icons.close, AppColors.danger),
+        ],
+      ),
     );
   }
 }

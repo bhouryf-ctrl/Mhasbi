@@ -21,14 +21,8 @@ class CountScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: Text(tr('Comptage des ventes'))),
       body: Loader<Json>(
-        load: () async {
-          final articles = (await api.get('/api/articles') as List).cast<Json>();
-          final rules = await api.get('/api/planning/rules') as Json;
-          return {
-            'articles': articles,
-            'services': [for (final s in (rules['shifts'] as List).cast<Json>()) s],
-          };
-        },
+        // Feuille de comptage : articles de la carte et services du planning (ouverte aussi aux employés choisis)
+        load: () async => await api.get('/api/closures/count-sheet') as Json,
         builder: (context, data, _) => _Counter(articles: (data['articles'] as List).cast<Json>(), services: (data['services'] as List).cast<Json>(), api: api),
       ),
     );
@@ -63,6 +57,19 @@ class _CounterState extends State<_Counter> {
 
   int get _items => _counts.values.fold(0, (a, b) => a + b);
   int get _total => widget.articles.fold(0, (sum, a) => sum + (a['salePrice'] as int) * (_counts[a['id']] ?? 0));
+
+  /// Ventes par catégorie (nombre d'articles, montant), dans l'ordre de la carte.
+  Map<String, ({int items, int amount})> get _byCategory {
+    final out = <String, ({int items, int amount})>{};
+    for (final a in widget.articles) {
+      final n = _counts[a['id']] ?? 0;
+      if (n == 0) continue;
+      final key = (a['category'] as String?) ?? tr('Autres');
+      final was = out[key] ?? (items: 0, amount: 0);
+      out[key] = (items: was.items + n, amount: was.amount + n * (a['salePrice'] as int));
+    }
+    return out;
+  }
 
   void _add(Json a, int delta) {
     HapticFeedback.selectionClick();
@@ -110,6 +117,26 @@ class _CounterState extends State<_Counter> {
             children: [
               Text(tr('{0} · {1}', [_service, date(_day, weekday: true)])),
               const SizedBox(height: 6),
+              const SizedBox(height: 10),
+              for (final c in _byCategory.entries)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(c.key)),
+                      Text(c.value.items == 1 ? tr('{0} vendu', [c.value.items]) : tr('{0} vendus', [c.value.items]), style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+                      SizedBox(
+                        width: 100,
+                        child: Text(
+                          dt(c.value.amount),
+                          textAlign: TextAlign.end,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              const Divider(height: 14),
               Text(tr('{0} articles · {1}', [_items, dt(_total)]), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
               const SizedBox(height: 14),
               MoneyField(controller: cash, label: tr('Argent compté dans le tiroir (facultatif)'), required: false),
@@ -136,7 +163,10 @@ class _CounterState extends State<_Counter> {
     final gap = counted == null ? null : counted - (closure['totalCollected'] as int);
     showDone(
       context,
-      gap == null || gap == 0
+      // Compté par un employé : envoyé au gérant, qui vérifie avant validation
+      closure['status'] == 'to_verify'
+          ? tr('Comptage envoyé au gérant pour vérification : {0}.', [dt(closure['totalCollected'] as int)])
+          : gap == null || gap == 0
           ? tr('Ventes du service enregistrées : {0}.', [dt(closure['totalCollected'] as int)])
           : tr('Ventes enregistrées : {0}. Écart de caisse : {1}.', [dt(closure['totalCollected'] as int), dt(gap, sign: true)]),
     );
@@ -234,7 +264,18 @@ class _CounterState extends State<_Counter> {
               children: [
                 if (widget.articles.isEmpty) Notice(tr('Ajoutez d\'abord les articles de votre carte.'), tone: Tone.info),
                 for (final entry in categories.entries) ...[
-                  SectionTitle(entry.key),
+                  SectionTitle(
+                    entry.key,
+                    // Total de la catégorie, comme en bas de chaque bloc de la feuille papier
+                    trailing: _byCategory[entry.key] == null
+                        ? null
+                        : Text(
+                            _byCategory[entry.key]!.items == 1
+                                ? tr('{0} vendu · {1}', [1, dt(_byCategory[entry.key]!.amount)])
+                                : tr('{0} vendus · {1}', [_byCategory[entry.key]!.items, dt(_byCategory[entry.key]!.amount)]),
+                            style: const TextStyle(color: AppColors.accent, fontWeight: FontWeight.w700, fontSize: 13),
+                          ),
+                  ),
                   RowsCard(
                     children: [for (final a in entry.value) _CountRow(article: a, count: _counts[a['id']] ?? 0, onAdd: (d) => _add(a, d), onType: () => _type(a))],
                   ),

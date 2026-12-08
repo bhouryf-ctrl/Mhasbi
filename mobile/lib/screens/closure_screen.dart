@@ -91,15 +91,15 @@ class _ClosureScreenState extends State<ClosureScreen> {
   }
 
   Json _draft() => {
-        'register': _register.text.trim().isEmpty ? '1' : _register.text.trim(),
-        'businessDate': _businessDate,
-        'totalCollected': parseDt(_total.text),
-        'cashAmount': parseDt(_cash.text),
-        'cardAmount': parseDt(_card.text),
-        'covers': int.tryParse(_covers.text.trim()),
-        'countedCash': parseDt(_counted.text),
-        'lines': _lines.map((l) => l.toJson()).toList(),
-      };
+    'register': _register.text.trim().isEmpty ? '1' : _register.text.trim(),
+    'businessDate': _businessDate,
+    'totalCollected': parseDt(_total.text),
+    'cashAmount': parseDt(_cash.text),
+    'cardAmount': parseDt(_card.text),
+    'covers': int.tryParse(_covers.text.trim()),
+    'countedCash': parseDt(_counted.text),
+    'lines': _lines.map((l) => l.toJson()).toList(),
+  };
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) throw ApiException(0, [tr('Corrigez les champs signalés en rouge.')]);
@@ -124,7 +124,10 @@ class _ClosureScreenState extends State<ClosureScreen> {
       MaterialPageRoute(
         builder: (_) => ArticleEditor(
           products: products,
-          categories: {for (final a in _articles) if (a.category != null) a.category!}.toList()..sort(),
+          categories: {
+            for (final a in _articles)
+              if (a.category != null) a.category!,
+          }.toList()..sort(),
           initialName: _readable(line.label),
           initialPrice: unitPrice,
         ),
@@ -144,25 +147,25 @@ class _ClosureScreenState extends State<ClosureScreen> {
   Widget build(BuildContext context) {
     final closure = _closure;
     return Scaffold(
-      appBar: AppBar(title: Text(closure?.validated ?? false ? tr('Clôture de caisse') : tr('Vérifier la clôture')), actions: [
-        if (closure != null)
-          DeleteDocumentButton(
-            path: _path,
-            validated: closure.validated,
-            title: closure.validated ? tr('Annuler cette clôture ?') : tr('Supprimer cette clôture ?'),
-            done: closure.validated ? tr('Clôture annulée : les ventes sont retirées et le stock remis à jour.') : tr('Clôture supprimée.'),
-          ),
-        if (closure != null && closure.validated)
-          ReopenDocumentButton(path: _path, title: tr('Rouvrir cette clôture ?'), reopened: (json) => _apply(Closure.fromJson(json))),
-      ]),
+      appBar: AppBar(
+        title: Text(closure?.validated ?? false ? tr('Clôture de caisse') : tr('Vérifier la clôture')),
+        actions: [
+          if (closure != null)
+            DeleteDocumentButton(
+              path: _path,
+              validated: closure.validated,
+              title: closure.validated ? tr('Annuler cette clôture ?') : tr('Supprimer cette clôture ?'),
+              done: closure.validated ? tr('Clôture annulée : les ventes sont retirées et le stock remis à jour.') : tr('Clôture supprimée.'),
+            ),
+          if (closure != null && closure.validated) ReopenDocumentButton(path: _path, title: tr('Rouvrir cette clôture ?'), reopened: (json) => _apply(Closure.fromJson(json))),
+        ],
+      ),
       body: switch ((closure, _error)) {
         (null, null) => const Center(child: CircularProgressIndicator()),
         (null, final error?) => Center(child: Text(error is ApiException ? '$error' : tr('Clôture introuvable.'))),
-        (final c?, _) when c.reading => Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-              CircularProgressIndicator(),
-              SizedBox(height: 16),
-              Text(tr('Lecture du ticket en cours…')),
-            ])),
+        (final c?, _) when c.reading => Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [CircularProgressIndicator(), SizedBox(height: 16), Text(tr('Lecture du ticket en cours…'))]),
+        ),
         (final c?, _) when c.validated => WithPages(basePath: _path, count: c.pageCount, child: _validatedView(c)),
         (final c?, _) => WithPages(basePath: _path, count: c.pageCount, child: _editView(c)),
       },
@@ -171,41 +174,46 @@ class _ClosureScreenState extends State<ClosureScreen> {
 
   Widget _cashControl(Closure c) {
     final gap = c.cashGap;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      SectionTitle(tr('Contrôle de la caisse')),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(tr('Espèces attendues : {0}', [dt(c.expectedCash)]), style: const TextStyle(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 4),
-            Text(tr('Comptez les espèces du tiroir et saisissez le montant : l\'écart éventuel est suivi en trésorerie.'),
-                style: TextStyle(color: AppColors.muted, fontSize: 13)),
-            const SizedBox(height: 10),
-            MoneyField(controller: _counted, label: tr('Espèces comptées'), required: false),
-            if (gap != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                gap == 0 ? tr('Caisse juste ✓') : (gap < 0 ? tr('Manque {0}', [dt(-gap)]) : tr('Excédent {0}', [dt(gap)])),
-                style: TextStyle(fontWeight: FontWeight.w600, color: gap == 0 ? AppColors.ok : AppColors.danger),
-              ),
-            ],
-            if (c.validated) ...[
-              const SizedBox(height: 10),
-              ActionButton(
-                label: tr('Enregistrer le comptage'),
-                secondary: true,
-                onPressed: () async {
-                  final counted = parseDt(_counted.text);
-                  _apply(Closure.fromJson(await _api.post('$_path/cash-count', {'countedCash': counted}) as Json));
-                  if (mounted) showDone(context, tr('Comptage enregistré.'));
-                },
-              ),
-            ],
-          ]),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionTitle(tr('Contrôle de la caisse')),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(tr('Espèces attendues : {0}', [dt(c.expectedCash)]), style: const TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 4),
+                Text(tr('Comptez les espèces du tiroir et saisissez le montant : l\'écart éventuel est suivi en trésorerie.'), style: TextStyle(color: AppColors.muted, fontSize: 13)),
+                const SizedBox(height: 10),
+                MoneyField(controller: _counted, label: tr('Espèces comptées'), required: false),
+                if (gap != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    gap == 0 ? tr('Caisse juste ✓') : (gap < 0 ? tr('Manque {0}', [dt(-gap)]) : tr('Excédent {0}', [dt(gap)])),
+                    style: TextStyle(fontWeight: FontWeight.w600, color: gap == 0 ? AppColors.ok : AppColors.danger),
+                  ),
+                ],
+                if (c.validated) ...[
+                  const SizedBox(height: 10),
+                  ActionButton(
+                    label: tr('Enregistrer le comptage'),
+                    secondary: true,
+                    onPressed: () async {
+                      final counted = parseDt(_counted.text);
+                      _apply(Closure.fromJson(await _api.post('$_path/cash-count', {'countedCash': counted}) as Json));
+                      if (mounted) showDone(context, tr('Comptage enregistré.'));
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
-      ),
-    ]);
+      ],
+    );
   }
 
   /// Clôture validée : même présentation que « Ma journée » (chiffres en cartes, produits en grille).
@@ -224,8 +232,13 @@ class _ClosureScreenState extends State<ClosureScreen> {
         continue;
       }
       final row = sold[article.id] ??= {
-        'articleId': article.id, 'name': article.name, 'category': article.category, 'salePrice': article.salePrice,
-        'hasPhoto': article.hasPhoto, 'quantity': 0, 'amount': 0,
+        'articleId': article.id,
+        'name': article.name,
+        'category': article.category,
+        'salePrice': article.salePrice,
+        'hasPhoto': article.hasPhoto,
+        'quantity': 0,
+        'amount': 0,
       };
       row['quantity'] = (row['quantity'] as int) + l.quantity;
       row['amount'] = (row['amount'] as int) + amount(l);
@@ -257,15 +270,14 @@ class _ClosureScreenState extends State<ClosureScreen> {
     ];
     final sales = <Widget>[
       SectionTitle(tr('Produits vendus · {0}', [products.length])),
-      if (products.isEmpty && unmatched.isEmpty)
-        RowsCard(empty: tr('Aucune ligne de vente.'), children: const [])
-      else
-        SoldProductsGrid(articles: products, onPhotoChanged: _load),
+      if (products.isEmpty && unmatched.isEmpty) RowsCard(empty: tr('Aucune ligne de vente.'), children: const []) else SoldProductsGrid(articles: products, onPhotoChanged: _load),
       if (unmatched.isNotEmpty) ...[
         SectionTitle(tr('Lignes de ticket non reliées à un article')),
-        RowsCard(children: [
-          for (final u in unmatched) InfoRow(label: u.label, sub: tr('{0} vendus', [u.quantity]), value: dt(amount(u))),
-        ]),
+        RowsCard(
+          children: [
+            for (final u in unmatched) InfoRow(label: u.label, sub: tr('{0} vendus', [u.quantity]), value: dt(amount(u))),
+          ],
+        ),
       ],
       if (gap != 0 && c.lines.isNotEmpty)
         Padding(
@@ -274,66 +286,113 @@ class _ClosureScreenState extends State<ClosureScreen> {
         ),
     ];
 
-    return LayoutBuilder(builder: (context, box) {
-      final wide = box.maxWidth >= 820;
-      return ScreenList(children: [
-        PagesStrip(basePath: _path, count: c.pageCount),
-        if (c.pageCount > 0) const SizedBox(height: 12),
-        Row(children: [
-          Badge2(tr('Validée'), tone: Tone.ok),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text('${date(c.businessDate, long: true, weekday: true)} · ${tr('Caisse {0}', [c.register])}',
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-          ),
-        ]),
-        const SizedBox(height: 10),
-        // Les quatre chiffres clés : sur une ligne à l'écran large, deux par deux sur téléphone
-        if (wide)
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            for (var i = 0; i < kpis.length; i++) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: kpis[i])],
-          ])
-        else ...[
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: kpis[0]), const SizedBox(width: 8), Expanded(child: kpis[3])]),
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: kpis[1]), const SizedBox(width: 8), Expanded(child: kpis[2])]),
-        ],
-        if (wide)
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(flex: 7, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: sales)),
-            const SizedBox(width: 16),
-            Expanded(flex: 3, child: _cashControl(c)),
-          ])
-        else ...[
-          ...sales,
-          _cashControl(c),
-        ],
-      ]);
-    });
+    return LayoutBuilder(
+      builder: (context, box) {
+        final wide = box.maxWidth >= 820;
+        return ScreenList(
+          children: [
+            PagesStrip(basePath: _path, count: c.pageCount),
+            if (c.pageCount > 0) const SizedBox(height: 12),
+            Row(
+              children: [
+                Badge2(tr('Validée'), tone: Tone.ok),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text('${date(c.businessDate, long: true, weekday: true)} · ${tr('Caisse {0}', [c.register])}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            // Les quatre chiffres clés : sur une ligne à l'écran large, deux par deux sur téléphone
+            if (wide)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = 0; i < kpis.length; i++) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: kpis[i])],
+                ],
+              )
+            else ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: kpis[0]),
+                  const SizedBox(width: 8),
+                  Expanded(child: kpis[3]),
+                ],
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: kpis[1]),
+                  const SizedBox(width: 8),
+                  Expanded(child: kpis[2]),
+                ],
+              ),
+            ],
+            if (wide)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 7,
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: sales),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(flex: 3, child: _cashControl(c)),
+                ],
+              )
+            else ...[
+              ...sales,
+              _cashControl(c),
+            ],
+          ],
+        );
+      },
+    );
   }
 
   Widget _editView(Closure c) => Form(
-        key: _form,
-        child: ScreenList(bottom: 120, children: [
-          PagesStrip(basePath: _path, count: c.pageCount),
-          if (c.pageCount > 0) const SizedBox(height: 12),
-          IssuesBox(issues: c.issues),
-          Row(children: [
-            SizedBox(width: 110, child: TextFormField(controller: _register, decoration: InputDecoration(labelText: tr('Caisse n°')))),
+    key: _form,
+    child: ScreenList(
+      bottom: 120,
+      children: [
+        PagesStrip(basePath: _path, count: c.pageCount),
+        if (c.pageCount > 0) const SizedBox(height: 12),
+        IssuesBox(issues: c.issues),
+        Row(
+          children: [
+            SizedBox(
+              width: 110,
+              child: TextFormField(
+                controller: _register,
+                decoration: InputDecoration(labelText: tr('Caisse n°')),
+              ),
+            ),
             const SizedBox(width: 10),
-            Expanded(child: DateField(label: tr('Journée'), value: _businessDate, highlight: _flag('businessDate'), onChanged: (v) => setState(() => _businessDate = v))),
-          ]),
-          SectionTitle(tr('Encaissements')),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(children: [
+            Expanded(
+              child: DateField(label: tr('Journée'), value: _businessDate, highlight: _flag('businessDate'), onChanged: (v) => setState(() => _businessDate = v)),
+            ),
+          ],
+        ),
+        SectionTitle(tr('Encaissements')),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              children: [
                 MoneyField(controller: _total, label: tr('Total encaissé TTC'), highlight: _flag('totalCollected')),
                 const SizedBox(height: 10),
-                Row(children: [
-                  Expanded(child: MoneyField(controller: _cash, label: tr('Espèces'), required: false, highlight: _flag('cashAmount'))),
-                  const SizedBox(width: 10),
-                  Expanded(child: MoneyField(controller: _card, label: tr('Carte'), required: false)),
-                ]),
+                Row(
+                  children: [
+                    Expanded(
+                      child: MoneyField(controller: _cash, label: tr('Espèces'), required: false, highlight: _flag('cashAmount')),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: MoneyField(controller: _card, label: tr('Carte'), required: false),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: _covers,
@@ -341,34 +400,42 @@ class _ClosureScreenState extends State<ClosureScreen> {
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   decoration: InputDecoration(labelText: tr('Couverts (facultatif)'), helperText: tr('Nombre de clients servis : donne le ticket moyen.')),
                 ),
-              ]),
+              ],
             ),
           ),
-          SectionTitle(tr('Ventes ({0})', [_lines.length]),
-              trailing: TextButton.icon(
-                icon: const Icon(Icons.add, size: 18),
-                label: Text(tr('Ajouter')),
-                onPressed: () => setState(() => _lines = [..._lines, SaleLine(label: '')]),
-              )),
-          for (var i = 0; i < _lines.length; i++)
-            _SaleLineEditor(
-              key: ObjectKey(_lines[i]),
-              line: _lines[i],
-              articles: _articles,
-              issues: c.issues.where((issue) => issue.line == i).toList(),
-              onRemove: () => setState(() => _lines = [..._lines]..removeAt(i)),
-              onCreateArticle: _createArticle,
-            ),
-          _cashControl(c),
-          const SizedBox(height: 12),
-          ActionButton(label: tr('Enregistrer le brouillon'), secondary: true, onPressed: () async {
+        ),
+        SectionTitle(
+          tr('Ventes ({0})', [_lines.length]),
+          trailing: TextButton.icon(
+            icon: const Icon(Icons.add, size: 18),
+            label: Text(tr('Ajouter')),
+            onPressed: () => setState(() => _lines = [..._lines, SaleLine(label: '')]),
+          ),
+        ),
+        for (var i = 0; i < _lines.length; i++)
+          _SaleLineEditor(
+            key: ObjectKey(_lines[i]),
+            line: _lines[i],
+            articles: _articles,
+            issues: c.issues.where((issue) => issue.line == i).toList(),
+            onRemove: () => setState(() => _lines = [..._lines]..removeAt(i)),
+            onCreateArticle: _createArticle,
+          ),
+        _cashControl(c),
+        const SizedBox(height: 12),
+        ActionButton(
+          label: tr('Enregistrer le brouillon'),
+          secondary: true,
+          onPressed: () async {
             await _save();
             if (mounted) showDone(context, tr('Brouillon enregistré.'));
-          }),
-          const SizedBox(height: 10),
-          ActionButton(label: tr('Valider et sortir du stock'), icon: Icons.check, onPressed: _validate),
-        ]),
-      );
+          },
+        ),
+        const SizedBox(height: 10),
+        ActionButton(label: tr('Valider et sortir du stock'), icon: Icons.check, onPressed: _validate),
+      ],
+    ),
+  );
 }
 
 class _SaleLineEditor extends StatefulWidget {
@@ -408,62 +475,82 @@ class _SaleLineEditorState extends State<_SaleLineEditor> {
       color: widget.issues.isEmpty ? null : AppColors.warnSoft,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 6, 4, 12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            Expanded(
-              child: TextFormField(
-                controller: _label,
-                decoration: InputDecoration(labelText: tr('Libellé du ticket'), filled: false, border: InputBorder.none),
-                style: const TextStyle(fontWeight: FontWeight.w600),
-                onChanged: (v) => line.label = v,
-                validator: (v) => (v ?? '').trim().isEmpty ? tr('Libellé obligatoire') : null,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _label,
+                    decoration: InputDecoration(labelText: tr('Libellé du ticket'), filled: false, border: InputBorder.none),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                    onChanged: (v) => line.label = v,
+                    validator: (v) => (v ?? '').trim().isEmpty ? tr('Libellé obligatoire') : null,
+                  ),
+                ),
+                IconButton(tooltip: tr('Supprimer la ligne'), icon: const Icon(Icons.delete_outline), onPressed: widget.onRemove),
+              ],
+            ),
+            for (final issue in widget.issues)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6, right: 8),
+                child: Text(issue.message, style: const TextStyle(color: AppColors.warn, fontSize: 13)),
+              ),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 80,
+                    child: TextFormField(
+                      controller: _quantity,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(labelText: tr('Qté')),
+                      onChanged: (v) => line.quantity = int.tryParse(v) ?? 0,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 120,
+                    child: MoneyField(controller: _amount, label: tr('Montant'), required: false, onChanged: (v) => line.amount = parseDt(v)),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: DropdownButtonFormField<int?>(
+                      key: ValueKey(_resets),
+                      initialValue: line.articleId,
+                      isExpanded: true,
+                      decoration: InputDecoration(labelText: tr('Article')),
+                      items: [
+                        DropdownMenuItem(value: null, child: Text(tr('Choisir…'))),
+                        for (final a in widget.articles)
+                          DropdownMenuItem(
+                            value: a.id,
+                            child: Text(a.name, overflow: TextOverflow.ellipsis),
+                          ),
+                        DropdownMenuItem(
+                          value: _SaleLineEditor.newArticle,
+                          child: Text(tr('+ Nouvel article…'), style: const TextStyle(color: AppColors.accent)),
+                        ),
+                      ],
+                      onChanged: (v) async {
+                        if (v == _SaleLineEditor.newArticle) {
+                          final created = await widget.onCreateArticle(line);
+                          // Création annulée : la liste revient sur le choix précédent
+                          if (mounted) setState(() => (line.articleId = created?.id ?? line.articleId, _resets++));
+                        } else {
+                          setState(() => line.articleId = v);
+                        }
+                      },
+                    ),
+                  ),
+                ],
               ),
             ),
-            IconButton(tooltip: tr('Supprimer la ligne'), icon: const Icon(Icons.delete_outline), onPressed: widget.onRemove),
-          ]),
-          for (final issue in widget.issues)
-            Padding(padding: const EdgeInsets.only(bottom: 6, right: 8), child: Text(issue.message, style: const TextStyle(color: AppColors.warn, fontSize: 13))),
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: Row(children: [
-              SizedBox(
-                width: 80,
-                child: TextFormField(
-                  controller: _quantity,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: InputDecoration(labelText: tr('Qté')),
-                  onChanged: (v) => line.quantity = int.tryParse(v) ?? 0,
-                ),
-              ),
-              const SizedBox(width: 8),
-              SizedBox(width: 120, child: MoneyField(controller: _amount, label: tr('Montant'), required: false, onChanged: (v) => line.amount = parseDt(v))),
-              const SizedBox(width: 8),
-              Expanded(
-                child: DropdownButtonFormField<int?>(
-                  key: ValueKey(_resets),
-                  initialValue: line.articleId,
-                  isExpanded: true,
-                  decoration: InputDecoration(labelText: tr('Article')),
-                  items: [
-                    DropdownMenuItem(value: null, child: Text(tr('Choisir…'))),
-                    for (final a in widget.articles) DropdownMenuItem(value: a.id, child: Text(a.name, overflow: TextOverflow.ellipsis)),
-                    DropdownMenuItem(value: _SaleLineEditor.newArticle, child: Text(tr('+ Nouvel article…'), style: const TextStyle(color: AppColors.accent))),
-                  ],
-                  onChanged: (v) async {
-                    if (v == _SaleLineEditor.newArticle) {
-                      final created = await widget.onCreateArticle(line);
-                      // Création annulée : la liste revient sur le choix précédent
-                      if (mounted) setState(() => (line.articleId = created?.id ?? line.articleId, _resets++));
-                    } else {
-                      setState(() => line.articleId = v);
-                    }
-                  },
-                ),
-              ),
-            ]),
-          ),
-        ]),
+          ],
+        ),
       ),
     );
   }

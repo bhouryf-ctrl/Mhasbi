@@ -198,6 +198,8 @@ final class SeedDemoCommand extends Command
         $this->payroll($cafe, $profile['overtimeNote']);
         $this->em->flush();
         $cashier->setEmployee($this->em->getRepository(\App\Entity\Employee::class)->findOneBy(['cafe' => $cafe, 'name' => 'Amira Trabelsi']));
+        // Extension Comptage des ventes : ouverte au gérant et à la caissière
+        $cafe->setSalesCount(true, [$manager->getId(), $cashier->getId()]);
 
         // Pertes déclarées hier et aujourd'hui, pour le résumé du soir
         foreach ($profile['losses'] as [$product, $quantity, $when, $reason]) {

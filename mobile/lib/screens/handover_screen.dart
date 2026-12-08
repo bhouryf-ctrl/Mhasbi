@@ -30,35 +30,40 @@ class _HandoverScreenState extends State<HandoverScreen> {
         builder: (context, setSheet) => DraggableScrollableSheet(
           expand: false,
           initialChildSize: .8,
-          builder: (context, scroll) => Column(children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-              child: Text(tr('Produits comptés à chaque service'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-            ),
-            Expanded(
-              child: ListView(controller: scroll, children: [
-                for (final p in all)
-                  CheckboxListTile(
-                    value: chosen.contains(p.id),
-                    title: Text(p.name),
-                    subtitle: Text(p.display),
-                    onChanged: (v) => setSheet(() => v == true ? chosen.add(p.id) : chosen.remove(p.id)),
-                  ),
-              ]),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: ActionButton(
-                label: tr('Enregistrer'),
-                onPressed: () async {
-                  for (final p in all) {
-                    if (p.shiftCheck != chosen.contains(p.id)) await api.patch('/api/products/${p.id}', {'shiftCheck': chosen.contains(p.id)});
-                  }
-                  if (context.mounted) Navigator.pop(context, true);
-                },
+          builder: (context, scroll) => Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                child: Text(tr('Produits comptés à chaque service'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
               ),
-            ),
-          ]),
+              Expanded(
+                child: ListView(
+                  controller: scroll,
+                  children: [
+                    for (final p in all)
+                      CheckboxListTile(
+                        value: chosen.contains(p.id),
+                        title: Text(p.name),
+                        subtitle: Text(p.display),
+                        onChanged: (v) => setSheet(() => v == true ? chosen.add(p.id) : chosen.remove(p.id)),
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: ActionButton(
+                  label: tr('Enregistrer'),
+                  onPressed: () async {
+                    for (final p in all) {
+                      if (p.shiftCheck != chosen.contains(p.id)) await api.patch('/api/products/${p.id}', {'shiftCheck': chosen.contains(p.id)});
+                    }
+                    if (context.mounted) Navigator.pop(context, true);
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -82,15 +87,17 @@ class _HandoverScreenState extends State<HandoverScreen> {
           final tracked = all.where((p) => p.shiftCheck).toList();
           final services = [for (final s in (data['services'] as List).cast<Json>()) s['label'] as String];
           if (tracked.isEmpty) {
-            return ScreenList(children: [
-              Notice(
-                tr('Choisissez les produits à compter à chaque fin de service : verres, 3al, aluminium, moatter, maassel, charbon… Ceux qui se cassent ou se perdent facilement.'),
-                tone: Tone.info,
-                icon: Icons.swap_horiz,
-              ),
-              const SizedBox(height: 12),
-              ActionButton(label: tr('Choisir les produits'), icon: Icons.checklist, onPressed: () => _choose(all)),
-            ]);
+            return ScreenList(
+              children: [
+                Notice(
+                  tr('Choisissez les produits à compter à chaque fin de service : verres, 3al, aluminium, moatter, maassel, charbon… Ceux qui se cassent ou se perdent facilement.'),
+                  tone: Tone.info,
+                  icon: Icons.swap_horiz,
+                ),
+                const SizedBox(height: 12),
+                ActionButton(label: tr('Choisir les produits'), icon: Icons.checklist, onPressed: () => _choose(all)),
+              ],
+            );
           }
           return _HandoverForm(key: ValueKey(tracked.map((p) => p.id).join(',')), products: tracked, services: services, api: api, onChoose: () => _choose(all));
         },
@@ -135,9 +142,18 @@ class _HandoverFormState extends State<_HandoverForm> {
     for (final p in widget.products) {
       final text = _remaining[p.id]!.text.trim();
       if (text.isEmpty) continue;
-      final remaining = parseCount(text, p.unit) ?? (throw ApiException(0, [tr('« {0} » : quantité illisible.', [p.name])]));
+      final remaining =
+          parseCount(text, p.unit) ??
+          (throw ApiException(0, [
+            tr('« {0} » : quantité illisible.', [p.name]),
+          ]));
       final brokenText = _broken[p.id]!.text.trim();
-      final broken = brokenText.isEmpty ? 0 : parseCount(brokenText, p.unit) ?? (throw ApiException(0, [tr('« {0} » : casse illisible.', [p.name])]));
+      final broken = brokenText.isEmpty
+          ? 0
+          : parseCount(brokenText, p.unit) ??
+                (throw ApiException(0, [
+                  tr('« {0} » : casse illisible.', [p.name]),
+                ]));
       counts.add({'productId': p.id, 'remaining': remaining, 'broken': broken});
     }
     if (counts.isEmpty) throw ApiException(0, [tr('Indiquez le restant d\'au moins un produit.')]);
@@ -149,51 +165,65 @@ class _HandoverFormState extends State<_HandoverForm> {
   @override
   Widget build(BuildContext context) {
     final services = widget.services.isEmpty ? [tr('Journée')] : widget.services;
-    return ScreenList(children: [
-      Text(tr('Fin de quel service ?'), style: const TextStyle(color: AppColors.muted, fontSize: 13)),
-      const SizedBox(height: 6),
-      Wrap(spacing: 6, children: [
-        for (final s in services) ChoiceChip(label: Text(s), selected: _service == s, onSelected: (_) => setState(() => _service = s)),
-      ]),
-      SectionTitle(
-        tr('Comptez ce qui reste'),
-        trailing: TextButton.icon(onPressed: widget.onChoose, icon: const Icon(Icons.tune, size: 18), label: Text(tr('Produits'))),
-      ),
-      RowsCard(children: [
-        for (final p in widget.products)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(children: [
-                Expanded(child: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600))),
-                Text(tr('attendu {0}', [p.display]), style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
-              ]),
-              const SizedBox(height: 8),
-              Row(children: [
-                Expanded(
-                  child: TextField(
-                    controller: _remaining[p.id],
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(isDense: true, labelText: tr('Restant'), suffixText: countUnit(p.unit)),
-                  ),
+    return ScreenList(
+      children: [
+        Text(tr('Fin de quel service ?'), style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          children: [for (final s in services) ChoiceChip(label: Text(s), selected: _service == s, onSelected: (_) => setState(() => _service = s))],
+        ),
+        SectionTitle(
+          tr('Comptez ce qui reste'),
+          trailing: TextButton.icon(onPressed: widget.onChoose, icon: const Icon(Icons.tune, size: 18), label: Text(tr('Produits'))),
+        ),
+        RowsCard(
+          children: [
+            for (final p in widget.products)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                        ),
+                        Text(tr('attendu {0}', [p.display]), style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _remaining[p.id],
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            decoration: InputDecoration(isDense: true, labelText: tr('Restant'), suffixText: countUnit(p.unit)),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: _broken[p.id],
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            decoration: InputDecoration(isDense: true, labelText: tr('Cassé / perdu'), suffixText: countUnit(p.unit)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
-                    controller: _broken[p.id],
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(isDense: true, labelText: tr('Cassé / perdu'), suffixText: countUnit(p.unit)),
-                  ),
-                ),
-              ]),
-            ]),
-          ),
-      ]),
-      const SizedBox(height: 6),
-      Text(tr('Les produits laissés vides ne sont pas comptés.'), style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
-      const SizedBox(height: 14),
-      ActionButton(label: tr('Valider la passation'), icon: Icons.check, onPressed: _save),
-    ]);
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(tr('Les produits laissés vides ne sont pas comptés.'), style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+        const SizedBox(height: 14),
+        ActionButton(label: tr('Valider la passation'), icon: Icons.check, onPressed: _save),
+      ],
+    );
   }
 }
 
@@ -210,42 +240,50 @@ class _HandoverResult extends StatelessWidget {
     final missing = rows.where((r) => (r['gap'] as int) < 0).toList();
     return Scaffold(
       appBar: AppBar(title: Text(tr('Passation · {0}', [result['service']]))),
-      body: ScreenList(children: [
-        Row(children: [
-          Expanded(child: StatCard(compact: true, label: tr('Casse'), value: dt(brokenValue))),
-          const SizedBox(width: 10),
-          Expanded(
-            child: StatCard(
-              compact: true,
-              label: tr('Écart'),
-              value: dt(gapValue, sign: true),
-              note: gapValue < 0 ? tr('Manque') : (gapValue > 0 ? tr('Surplus') : tr('Aucun écart')),
-              noteColor: gapValue < 0 ? AppColors.danger : AppColors.ok,
-            ),
+      body: ScreenList(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: StatCard(compact: true, label: tr('Casse'), value: dt(brokenValue)),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: StatCard(
+                  compact: true,
+                  label: tr('Écart'),
+                  value: dt(gapValue, sign: true),
+                  note: gapValue < 0 ? tr('Manque') : (gapValue > 0 ? tr('Surplus') : tr('Aucun écart')),
+                  noteColor: gapValue < 0 ? AppColors.danger : AppColors.ok,
+                ),
+              ),
+            ],
           ),
-        ]),
-        if (missing.isNotEmpty)
-          Notice(
-            tr('Il manque : {0}. À vérifier avec l\'équipe du service.', [missing.map((r) => '${r['product']} (${quantity(-(r['gap'] as int), r['unit'] as String)})').join(', ')]),
-            tone: Tone.danger,
-            icon: Icons.report_outlined,
-          ),
-        RowsCard(children: [
-          for (final r in rows)
-            InfoRow(
-              label: r['product'] as String,
-              sub: [
-                tr('restant {0}', [quantity(r['remaining'] as int, r['unit'] as String)]),
-                if ((r['broken'] as int) > 0) tr('cassé {0}', [quantity(r['broken'] as int, r['unit'] as String)]),
-                tr('attendu {0}', [quantity(r['expected'] as int, r['unit'] as String)]),
-              ].join(' · '),
-              value: (r['gap'] as int) == 0 ? tr('OK') : '${(r['gap'] as int) > 0 ? '+' : ''}${quantity(r['gap'] as int, r['unit'] as String)}',
-              valueColor: (r['gap'] as int) < 0 ? AppColors.danger : ((r['gap'] as int) > 0 ? AppColors.ok : AppColors.ok),
+          if (missing.isNotEmpty)
+            Notice(
+              tr('Il manque : {0}. À vérifier avec l\'équipe du service.', [missing.map((r) => '${r['product']} (${quantity(-(r['gap'] as int), r['unit'] as String)})').join(', ')]),
+              tone: Tone.danger,
+              icon: Icons.report_outlined,
             ),
-        ]),
-        const SizedBox(height: 10),
-        FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Terminer'))),
-      ]),
+          RowsCard(
+            children: [
+              for (final r in rows)
+                InfoRow(
+                  label: r['product'] as String,
+                  sub: [
+                    tr('restant {0}', [quantity(r['remaining'] as int, r['unit'] as String)]),
+                    if ((r['broken'] as int) > 0) tr('cassé {0}', [quantity(r['broken'] as int, r['unit'] as String)]),
+                    tr('attendu {0}', [quantity(r['expected'] as int, r['unit'] as String)]),
+                  ].join(' · '),
+                  value: (r['gap'] as int) == 0 ? tr('OK') : '${(r['gap'] as int) > 0 ? '+' : ''}${quantity(r['gap'] as int, r['unit'] as String)}',
+                  valueColor: (r['gap'] as int) < 0 ? AppColors.danger : ((r['gap'] as int) > 0 ? AppColors.ok : AppColors.ok),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Terminer'))),
+        ],
+      ),
     );
   }
 }
