@@ -28,6 +28,9 @@ abstract final class AppColors {
   static const slateDark = Color(0xFF223242);
   static const gold = Color(0xFFFFC432);
 
+  /// Jaune foncé, lisible sur fond clair (le محاسبي du logo).
+  static const goldDark = Color(0xFFC8901A);
+
   /// Couleurs des jauges du tableau de bord.
   static const gaugeGreen = Color(0xFF27AE60);
   static const gaugeBlue = Color(0xFF2F80ED);
@@ -42,14 +45,11 @@ const _fonts = ['NotoSansArabic'];
 TextStyle _ui(double size, FontWeight weight) => TextStyle(fontFamily: 'PlusJakartaSans', fontFamilyFallback: _fonts, fontSize: size, fontWeight: weight);
 
 ThemeData buildTheme() {
-  final scheme = ColorScheme.fromSeed(
-    seedColor: AppColors.navy,
-    primary: AppColors.navy,
-    secondary: AppColors.accent,
-    surface: AppColors.bg,
+  final scheme = ColorScheme.fromSeed(seedColor: AppColors.navy, primary: AppColors.navy, secondary: AppColors.accent, surface: AppColors.bg);
+  OutlineInputBorder border(Color color, [double width = 1]) => OutlineInputBorder(
+    borderRadius: BorderRadius.circular(6),
+    borderSide: BorderSide(color: color, width: width),
   );
-  OutlineInputBorder border(Color color, [double width = 1]) =>
-      OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: BorderSide(color: color, width: width));
   final box = RoundedRectangleBorder(borderRadius: BorderRadius.circular(6));
   return ThemeData(
     colorScheme: scheme,
@@ -74,7 +74,10 @@ ThemeData buildTheme() {
       color: AppColors.card,
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: const BorderSide(color: AppColors.line)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: const BorderSide(color: AppColors.line),
+      ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -142,7 +145,10 @@ ThemeData buildTheme() {
       indicator: const UnderlineTabIndicator(borderSide: BorderSide(color: AppColors.navySoft, width: 3)),
     ),
     chipTheme: ChipThemeData(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6), side: const BorderSide(color: Color(0xFFCFD6DF))),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(6),
+        side: const BorderSide(color: Color(0xFFCFD6DF)),
+      ),
       labelStyle: _ui(13, FontWeight.w600).copyWith(color: AppColors.navy),
       selectedColor: AppColors.accentSoft,
       backgroundColor: AppColors.card,
@@ -157,7 +163,8 @@ ThemeData buildTheme() {
       height: 66,
       iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? AppColors.navy : AppColors.muted)),
       labelTextStyle: WidgetStateProperty.resolveWith(
-          (s) => _ui(12, s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w600).copyWith(color: s.contains(WidgetState.selected) ? AppColors.navy : AppColors.muted)),
+        (s) => _ui(12, s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w600).copyWith(color: s.contains(WidgetState.selected) ? AppColors.navy : AppColors.muted),
+      ),
     ),
     navigationRailTheme: NavigationRailThemeData(
       backgroundColor: AppColors.slate,
@@ -199,8 +206,7 @@ void showError(BuildContext context, Object error) {
 }
 
 /// Saisie gardée sur l'appareil faute de réseau.
-void showSavedOffline(BuildContext context) =>
-    showDone(context, tr('Pas de réseau : enregistré sur le téléphone, envoyé automatiquement au retour du réseau.'));
+void showSavedOffline(BuildContext context) => showDone(context, tr('Pas de réseau : enregistré sur le téléphone, envoyé automatiquement au retour du réseau.'));
 
 void showDone(BuildContext context, String message) {
   ScaffoldMessenger.of(context)
@@ -247,13 +253,16 @@ class LoaderState<T> extends State<Loader<T>> {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.cloud_off, size: 40, color: AppColors.muted),
-            const SizedBox(height: 12),
-            Text(_error is ApiException ? '$_error' : tr('Impossible de charger les données.'), textAlign: TextAlign.center),
-            const SizedBox(height: 16),
-            OutlinedButton(onPressed: reload, child: Text(tr('Réessayer'))),
-          ]),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.cloud_off, size: 40, color: AppColors.muted),
+              const SizedBox(height: 12),
+              Text(_error is ApiException ? '$_error' : tr('Impossible de charger les données.'), textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              OutlinedButton(onPressed: reload, child: Text(tr('Réessayer'))),
+            ],
+          ),
         ),
       );
     }
@@ -280,15 +289,11 @@ class ScreenList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, box) {
-          final side = sideMargin(box.maxWidth, max: maxWidth);
-          return ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(side, 16, side, bottom),
-            children: children,
-          );
-        },
-      );
+    builder: (context, box) {
+      final side = sideMargin(box.maxWidth, max: maxWidth);
+      return ListView(physics: const AlwaysScrollableScrollPhysics(), padding: EdgeInsets.fromLTRB(side, 16, side, bottom), children: children);
+    },
+  );
 }
 
 class SectionTitle extends StatelessWidget {
@@ -299,12 +304,16 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(2, 16, 2, 8),
-        child: Row(children: [
-          Expanded(child: Semantics(header: true, child: Text(text, style: _headline.copyWith(fontSize: 16)))),
-          ?trailing,
-        ]),
-      );
+    padding: const EdgeInsets.fromLTRB(2, 16, 2, 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Semantics(header: true, child: Text(text, style: _headline.copyWith(fontSize: 16))),
+        ),
+        ?trailing,
+      ],
+    ),
+  );
 }
 
 /// Barre de période (jour, semaine, mois) : une pilule centrée, flèches dans des ronds.
@@ -316,28 +325,39 @@ class PeriodBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: DecoratedBox(
-              decoration: ShapeDecoration(color: AppColors.card, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: const BorderSide(color: AppColors.line))),
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: IconButtonTheme(
-                  data: IconButtonThemeData(
-                    style: IconButton.styleFrom(backgroundColor: AppColors.bg, foregroundColor: AppColors.navy, disabledBackgroundColor: Colors.transparent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
-                  ),
-                  child: DefaultTextStyle.merge(
-                    style: const TextStyle(color: AppColors.navy),
-                    child: Row(children: children),
-                  ),
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: AppColors.card,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+              side: const BorderSide(color: AppColors.line),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: IconButtonTheme(
+              data: IconButtonThemeData(
+                style: IconButton.styleFrom(
+                  backgroundColor: AppColors.bg,
+                  foregroundColor: AppColors.navy,
+                  disabledBackgroundColor: Colors.transparent,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
                 ),
+              ),
+              child: DefaultTextStyle.merge(
+                style: const TextStyle(color: AppColors.navy),
+                child: Row(children: children),
               ),
             ),
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// Carte à lignes séparées par un filet.
@@ -349,18 +369,20 @@ class RowsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: children.isEmpty
-              ? Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(empty ?? tr('Rien à afficher.'), style: const TextStyle(color: AppColors.muted)))
-              : Column(children: [
-                  for (var i = 0; i < children.length; i++) ...[
-                    if (i > 0) const Divider(),
-                    children[i],
-                  ]
-                ]),
-        ),
-      );
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: children.isEmpty
+          ? Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(empty ?? tr('Rien à afficher.'), style: const TextStyle(color: AppColors.muted)),
+            )
+          : Column(
+              children: [
+                for (var i = 0; i < children.length; i++) ...[if (i > 0) const Divider(), children[i]],
+              ],
+            ),
+    ),
+  );
 }
 
 /// Ligne libellé / valeur, éventuellement cliquable.
@@ -380,21 +402,39 @@ class InfoRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 13),
-      child: Row(children: [
-        if (leading != null) ...[leading!, const SizedBox(width: 12)],
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, style: TextStyle(fontWeight: bold ? FontWeight.w800 : FontWeight.w600, color: AppColors.text)),
-            if (sub != null) Text(sub!, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
-          ]),
-        ),
-        if (value != null)
-          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text(value!, style: TextStyle(fontWeight: bold ? FontWeight.w800 : FontWeight.w700, color: valueColor ?? AppColors.navy, fontFeatures: const [FontFeature.tabularFigures()])),
-            if (valueSub != null) Text(valueSub!, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
-          ]),
-        if (onTap != null) const Padding(padding: EdgeInsets.only(left: 4), child: Icon(Icons.chevron_right, color: AppColors.muted)),
-      ]),
+      child: Row(
+        children: [
+          if (leading != null) ...[leading!, const SizedBox(width: 12)],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(fontWeight: bold ? FontWeight.w800 : FontWeight.w600, color: AppColors.text),
+                ),
+                if (sub != null) Text(sub!, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+              ],
+            ),
+          ),
+          if (value != null)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  value!,
+                  style: TextStyle(fontWeight: bold ? FontWeight.w800 : FontWeight.w700, color: valueColor ?? AppColors.navy, fontFeatures: const [FontFeature.tabularFigures()]),
+                ),
+                if (valueSub != null) Text(valueSub!, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+              ],
+            ),
+          if (onTap != null)
+            const Padding(
+              padding: EdgeInsets.only(left: 4),
+              child: Icon(Icons.chevron_right, color: AppColors.muted),
+            ),
+        ],
+      ),
     );
     return onTap == null ? row : InkWell(onTap: onTap, child: row);
   }
@@ -414,26 +454,46 @@ class StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w500)),
-            const SizedBox(height: 4),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(value, maxLines: 1, style: _headline.copyWith(fontSize: compact ? 21 : 26, fontWeight: FontWeight.w800, fontFeatures: const [FontFeature.tabularFigures()])),
+    child: Padding(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w500),
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: _headline.copyWith(fontSize: compact ? 21 : 26, fontWeight: FontWeight.w800, fontFeatures: const [FontFeature.tabularFigures()]),
             ),
-            if (note != null) Text(note!, style: TextStyle(color: noteColor ?? AppColors.muted)),
-          ]),
-        ),
-      );
+          ),
+          if (note != null) Text(note!, style: TextStyle(color: noteColor ?? AppColors.muted)),
+        ],
+      ),
+    ),
+  );
 }
 
 enum Tone { info, ok, warn, danger }
 
-Color _fg(Tone t) => switch (t) { Tone.info => AppColors.accent, Tone.ok => AppColors.ok, Tone.warn => AppColors.warn, Tone.danger => AppColors.danger };
-Color _bg(Tone t) => switch (t) { Tone.info => AppColors.accentSoft, Tone.ok => AppColors.okSoft, Tone.warn => AppColors.warnSoft, Tone.danger => AppColors.dangerSoft };
+Color _fg(Tone t) => switch (t) {
+  Tone.info => AppColors.accent,
+  Tone.ok => AppColors.ok,
+  Tone.warn => AppColors.warn,
+  Tone.danger => AppColors.danger,
+};
+Color _bg(Tone t) => switch (t) {
+  Tone.info => AppColors.accentSoft,
+  Tone.ok => AppColors.okSoft,
+  Tone.warn => AppColors.warnSoft,
+  Tone.danger => AppColors.dangerSoft,
+};
 
 class Badge2 extends StatelessWidget {
   const Badge2(this.text, {super.key, this.tone = Tone.info});
@@ -443,10 +503,13 @@ class Badge2 extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(color: _bg(tone), borderRadius: BorderRadius.circular(4)),
-        child: Text(text, style: TextStyle(color: _fg(tone), fontSize: 12, fontWeight: FontWeight.w700)),
-      );
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    decoration: BoxDecoration(color: _bg(tone), borderRadius: BorderRadius.circular(4)),
+    child: Text(
+      text,
+      style: TextStyle(color: _fg(tone), fontSize: 12, fontWeight: FontWeight.w700),
+    ),
+  );
 }
 
 /// Encadré d'alerte ou d'information.
@@ -460,32 +523,39 @@ class Notice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Material(
-          color: _bg(tone),
-          borderRadius: BorderRadius.circular(8),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-              child: Row(children: [
-                Icon(icon ?? (tone == Tone.ok ? Icons.check_circle_outline : Icons.warning_amber_rounded), color: _fg(tone), size: 22),
-                const SizedBox(width: 10),
-                Expanded(child: Text(text, style: TextStyle(color: _fg(tone), fontWeight: FontWeight.w600))),
-                if (onTap != null)
-                  Container(
-                    width: 30,
-                    height: 30,
-                    margin: const EdgeInsetsDirectional.only(start: 8),
-                    decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                    child: Icon(Directionality.of(context) == TextDirection.rtl ? Icons.chevron_left : Icons.chevron_right, size: 20, color: _fg(tone)),
-                  ),
-              ]),
-            ),
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Material(
+      color: _bg(tone),
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(
+            children: [
+              Icon(icon ?? (tone == Tone.ok ? Icons.check_circle_outline : Icons.warning_amber_rounded), color: _fg(tone), size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  text,
+                  style: TextStyle(color: _fg(tone), fontWeight: FontWeight.w600),
+                ),
+              ),
+              if (onTap != null)
+                Container(
+                  width: 30,
+                  height: 30,
+                  margin: const EdgeInsetsDirectional.only(start: 8),
+                  decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                  child: Icon(Directionality.of(context) == TextDirection.rtl ? Icons.chevron_left : Icons.chevron_right, size: 20, color: _fg(tone)),
+                ),
+            ],
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// Champ de montant en dinars (saisie « 12,500 »), renvoie des millimes.
@@ -500,32 +570,22 @@ class MoneyField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TextFormField(
-        controller: controller,
-        onChanged: onChanged,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: false),
-        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.\s]'))],
-        decoration: InputDecoration(
-          labelText: label,
-          suffixText: currency,
-          fillColor: highlight ? AppColors.warnSoft : null,
-        ),
-        validator: (v) {
-          if ((v ?? '').trim().isEmpty) return required ? tr('Obligatoire') : null;
-          return parseDt(v!) == null ? tr('Montant illisible') : null;
-        },
-      );
+    controller: controller,
+    onChanged: onChanged,
+    keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: false),
+    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.\s]'))],
+    decoration: InputDecoration(labelText: label, suffixText: currency, fillColor: highlight ? AppColors.warnSoft : null),
+    validator: (v) {
+      if ((v ?? '').trim().isEmpty) return required ? tr('Obligatoire') : null;
+      return parseDt(v!) == null ? tr('Montant illisible') : null;
+    },
+  );
 }
 
 /// Sélecteur de date au format AAAA-MM-JJ.
 Future<String?> pickDate(BuildContext context, String? current) async {
   final now = DateTime.now();
-  final picked = await showDatePicker(
-    context: context,
-    initialDate: parseDate(current) ?? now,
-    firstDate: DateTime(now.year - 3),
-    lastDate: DateTime(now.year + 2),
-    locale: const Locale('fr'),
-  );
+  final picked = await showDatePicker(context: context, initialDate: parseDate(current) ?? now, firstDate: DateTime(now.year - 3), lastDate: DateTime(now.year + 2), locale: const Locale('fr'));
   return picked == null ? null : isoDate(picked);
 }
 
@@ -540,21 +600,19 @@ class DateField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => InkWell(
-        onTap: () async {
-          final picked = await pickDate(context, value);
-          if (picked != null) onChanged(picked);
-        },
-        child: InputDecorator(
-          decoration: InputDecoration(
-            labelText: label,
-            fillColor: highlight ? AppColors.warnSoft : null,
-            suffixIcon: clearable && value != null
-                ? IconButton(icon: const Icon(Icons.close), onPressed: () => onChanged(null))
-                : const Icon(Icons.calendar_today_outlined, size: 20),
-          ),
-          child: Text(value == null ? tr('Choisir') : date(value, long: true)),
-        ),
-      );
+    onTap: () async {
+      final picked = await pickDate(context, value);
+      if (picked != null) onChanged(picked);
+    },
+    child: InputDecorator(
+      decoration: InputDecoration(
+        labelText: label,
+        fillColor: highlight ? AppColors.warnSoft : null,
+        suffixIcon: clearable && value != null ? IconButton(icon: const Icon(Icons.close), onPressed: () => onChanged(null)) : const Icon(Icons.calendar_today_outlined, size: 20),
+      ),
+      child: Text(value == null ? tr('Choisir') : date(value, long: true)),
+    ),
+  );
 }
 
 /// Bouton principal qui affiche une attente pendant l'action et les erreurs de l'API.
@@ -589,13 +647,14 @@ class _ActionButtonState extends State<ActionButton> {
     final onPressed = widget.onPressed == null || _busy ? null : _run;
     final child = _busy
         ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
-        : Row(mainAxisSize: MainAxisSize.min, children: [
-            if (widget.icon != null) ...[Icon(widget.icon), const SizedBox(width: 8)],
-            Flexible(child: Text(widget.label)),
-          ]);
-    return widget.secondary
-        ? OutlinedButton(onPressed: onPressed, child: child)
-        : FilledButton(onPressed: onPressed, child: child);
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.icon != null) ...[Icon(widget.icon), const SizedBox(width: 8)],
+              Flexible(child: Text(widget.label)),
+            ],
+          );
+    return widget.secondary ? OutlinedButton(onPressed: onPressed, child: child) : FilledButton(onPressed: onPressed, child: child);
   }
 }
 
@@ -645,18 +704,10 @@ class _SortableTableState<T> extends State<SortableTable<T>> {
           headingTextStyle: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.muted),
           columns: [
             for (final (i, c) in widget.columns.indexed)
-              DataColumn(
-                label: Text(c.label),
-                numeric: c.numeric,
-                onSort: (_, _) => setState(() => (_ascending = _column == i ? !_ascending : true, _column = i)),
-              ),
+              DataColumn(label: Text(c.label), numeric: c.numeric, onSort: (_, _) => setState(() => (_ascending = _column == i ? !_ascending : true, _column = i))),
           ],
           rows: [
-            for (final r in rows)
-              DataRow(
-                onSelectChanged: widget.onTap == null ? null : (_) => widget.onTap!(r),
-                cells: [for (final c in widget.columns) DataCell(c.cell(r))],
-              ),
+            for (final r in rows) DataRow(onSelectChanged: widget.onTap == null ? null : (_) => widget.onTap!(r), cells: [for (final c in widget.columns) DataCell(c.cell(r))]),
           ],
         ),
       ),
@@ -664,20 +715,19 @@ class _SortableTableState<T> extends State<SortableTable<T>> {
   }
 }
 
-
 /// Choix de la langue de l'interface : français ou arabe.
 class LanguageSwitch extends StatelessWidget {
   const LanguageSwitch({super.key});
 
   @override
   Widget build(BuildContext context) => Center(
-        child: SegmentedButton<String>(
-          showSelectedIcon: false,
-          segments: [for (final e in Lang.supported.entries) ButtonSegment(value: e.key, label: Text(e.value))],
-          selected: {lang.code},
-          onSelectionChanged: (s) => lang.set(s.first),
-        ),
-      );
+    child: SegmentedButton<String>(
+      showSelectedIcon: false,
+      segments: [for (final e in Lang.supported.entries) ButtonSegment(value: e.key, label: Text(e.value))],
+      selected: {lang.code},
+      onSelectionChanged: (s) => lang.set(s.first),
+    ),
+  );
 }
 
 /// Bandeau en haut de l'application : hors ligne, envois en attente, envois refusés.
@@ -690,56 +740,68 @@ class OfflineBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: api.status,
-        builder: (context, _) {
-          final s = api.status;
-          final n = s.pending.length;
-          final String? text;
-          if (!s.online) {
-            final at = s.servedFromCacheAt;
-            text = n > 0
-                ? tr('Hors ligne · {0} envoi(s) en attente, envoyés au retour du réseau', [n])
-                : at == null
-                    ? tr('Hors ligne : les données affichées peuvent dater')
-                    : tr('Hors ligne : données du {0} à {1}', [date(at.toIso8601String().substring(0, 10)), ltr('${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}')]);
-          } else if (n > 0) {
-            text = tr('Envoi de {0} élément(s) en attente…', [n]);
-          } else {
-            text = null;
-          }
-          final rejected = s.rejected;
-          if (text == null && rejected.isEmpty) return child;
-          final bars = [
-            if (text != null)
-              _bar(context, text, s.online ? Icons.cloud_upload_outlined : Icons.cloud_off_outlined, s.online ? Tone.info : Tone.warn, api.retryNow),
-            if (rejected.isNotEmpty)
-              _bar(context, '${tr('Refusé par le serveur :')}\n${rejected.join('\n')}', Icons.error_outline, Tone.danger, s.dismissRejected, close: true),
-          ];
-          return Column(children: [
-            Material(
-              color: Theme.of(context).colorScheme.surface,
-              child: SafeArea(bottom: false, child: Column(mainAxisSize: MainAxisSize.min, children: bars)),
+    listenable: api.status,
+    builder: (context, _) {
+      final s = api.status;
+      final n = s.pending.length;
+      final String? text;
+      if (!s.online) {
+        final at = s.servedFromCacheAt;
+        text = n > 0
+            ? tr('Hors ligne · {0} envoi(s) en attente, envoyés au retour du réseau', [n])
+            : at == null
+            ? tr('Hors ligne : les données affichées peuvent dater')
+            : tr('Hors ligne : données du {0} à {1}', [date(at.toIso8601String().substring(0, 10)), ltr('${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}')]);
+      } else if (n > 0) {
+        text = tr('Envoi de {0} élément(s) en attente…', [n]);
+      } else {
+        text = null;
+      }
+      final rejected = s.rejected;
+      if (text == null && rejected.isEmpty) return child;
+      final bars = [
+        if (text != null) _bar(context, text, s.online ? Icons.cloud_upload_outlined : Icons.cloud_off_outlined, s.online ? Tone.info : Tone.warn, api.retryNow),
+        if (rejected.isNotEmpty) _bar(context, '${tr('Refusé par le serveur :')}\n${rejected.join('\n')}', Icons.error_outline, Tone.danger, s.dismissRejected, close: true),
+      ];
+      return Column(
+        children: [
+          Material(
+            color: Theme.of(context).colorScheme.surface,
+            child: SafeArea(
+              bottom: false,
+              child: Column(mainAxisSize: MainAxisSize.min, children: bars),
             ),
-            Expanded(child: MediaQuery.removePadding(context: context, removeTop: true, child: child)),
-          ]);
-        },
+          ),
+          Expanded(
+            child: MediaQuery.removePadding(context: context, removeTop: true, child: child),
+          ),
+        ],
       );
+    },
+  );
 
   Widget _bar(BuildContext context, String text, IconData icon, Tone tone, VoidCallback onTap, {bool close = false}) => Material(
-        color: _bg(tone),
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            child: Row(children: [
-              Icon(icon, size: 18, color: _fg(tone)),
-              const SizedBox(width: 10),
-              Expanded(child: Text(text, style: TextStyle(color: _fg(tone), fontSize: 13, fontWeight: FontWeight.w500))),
-              Icon(close ? Icons.close : Icons.refresh, size: 18, color: _fg(tone)),
-            ]),
-          ),
+    color: _bg(tone),
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: _fg(tone)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                text,
+                style: TextStyle(color: _fg(tone), fontSize: 13, fontWeight: FontWeight.w500),
+              ),
+            ),
+            Icon(close ? Icons.close : Icons.refresh, size: 18, color: _fg(tone)),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// Message affiché si une attente se prolonge : le serveur d'essai se met en veille et
@@ -767,15 +829,15 @@ class _SlowHintState extends State<SlowHint> {
 
   @override
   Widget build(BuildContext context) => AnimatedOpacity(
-        opacity: _shown ? 1 : 0,
-        duration: const Duration(milliseconds: 300),
-        child: Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Text(
-            tr('Démarrage du serveur : cela peut prendre jusqu\'à une minute…'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: AppColors.muted, fontSize: 13),
-          ),
-        ),
-      );
+    opacity: _shown ? 1 : 0,
+    duration: const Duration(milliseconds: 300),
+    child: Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Text(
+        tr('Démarrage du serveur : cela peut prendre jusqu\'à une minute…'),
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: AppColors.muted, fontSize: 13),
+      ),
+    ),
+  );
 }

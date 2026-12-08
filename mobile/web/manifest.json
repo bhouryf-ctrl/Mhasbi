@@ -4,7 +4,7 @@
     "start_url": ".",
     "display": "standalone",
     "background_color": "#F5F7FA",
-    "theme_color": "#1F5FBF",
+    "theme_color": "#1F3A5F",
     "description": "Mhasbi : stock, comptabilité et trésorerie des cafés, restaurants, boutiques et petits commerces.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,

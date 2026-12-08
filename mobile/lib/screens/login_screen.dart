@@ -354,11 +354,23 @@ class _Brand extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Image.asset('assets/logo.png', width: 34, height: 34, semanticLabel: 'Logo Mhasbi'),
+      Image.asset('assets/logo.png', width: 40, height: 40, semanticLabel: 'Logo Mhasbi'),
       const SizedBox(width: 10),
-      Text(
-        'Mhasbi',
-        style: TextStyle(fontFamily: 'Audiowide', fontSize: 20, color: light ? Colors.white : _navy, letterSpacing: .6),
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Mhasbi',
+            style: TextStyle(fontFamily: 'Audiowide', fontSize: 20, height: 1.1, color: light ? Colors.white : _navy, letterSpacing: .6),
+          ),
+          // Le nom en arabe, toujours affiché : c'est une partie du logo, pas une traduction.
+          Text(
+            'محاسبي',
+            textDirection: TextDirection.rtl,
+            style: TextStyle(fontFamily: 'NotoSansArabic', fontWeight: FontWeight.w700, fontSize: 17, height: 1.25, color: light ? _gold : AppColors.goldDark),
+          ),
+        ],
       ),
     ],
   );

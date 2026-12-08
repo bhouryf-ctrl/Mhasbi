@@ -169,9 +169,19 @@ class _SideMenu extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Mhasbi',
-                            style: TextStyle(fontFamily: 'Audiowide', fontSize: 18, color: Colors.white),
+                          const Row(
+                            children: [
+                              Text(
+                                'Mhasbi',
+                                style: TextStyle(fontFamily: 'Audiowide', fontSize: 18, color: Colors.white),
+                              ),
+                              SizedBox(width: 8),
+                              Text(
+                                'محاسبي',
+                                textDirection: TextDirection.rtl,
+                                style: TextStyle(fontFamily: 'NotoSansArabic', fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.gold),
+                              ),
+                            ],
                           ),
                           if (me != null)
                             Text(
