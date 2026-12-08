@@ -42,7 +42,6 @@ class _Counter extends StatefulWidget {
 
 class _CounterState extends State<_Counter> {
   final Map<int, int> _counts = {};
-  final _search = TextEditingController();
   String _day = isoDate(DateTime.now());
   late String _service = _currentService();
 
@@ -173,21 +172,137 @@ class _CounterState extends State<_Counter> {
     setState(_counts.clear);
   }
 
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
+  /// Tout sur un seul écran, comme la feuille papier : les catégories coulent en colonnes,
+  /// la hauteur des lignes s'adapte à la place disponible.
+  Widget _sheet(BoxConstraints box, Map<String, List<Json>> categories) {
+    const pad = 10.0, gap = 8.0, minColumn = 240.0, minRow = 30.0, maxRow = 46.0;
+    final blocks = [for (final e in categories.entries) (e.key, e.value)];
+    final rows = blocks.fold(0, (t, b) => t + 1 + b.$2.length);
+    final maxColumns = ((box.maxWidth - 2 * pad + gap) / (minColumn + gap)).floor().clamp(1, 8);
+
+    // Répartition en colonnes : une catégorie n'est coupée que si elle dépasse une colonne
+    List<List<(String, Json?)>> columns(int capacity) {
+      final out = <List<(String, Json?)>>[[]];
+      for (final (name, items) in blocks) {
+        if (out.last.isNotEmpty && out.last.length + 1 + items.length > capacity && 1 + items.length <= capacity) out.add([]);
+        var first = true;
+        for (final a in [null, ...items]) {
+          if (out.last.length >= capacity) {
+            out.add([]);
+            if (a != null) out.last.add((name, null)); // titre répété en haut de la colonne suivante
+          }
+          if (a == null && !first) continue;
+          out.last.add((name, a));
+          first = false;
+        }
+      }
+      return out;
+    }
+
+    var layout = columns(rows);
+    var rowHeight = maxRow;
+    var scroll = true;
+    for (var n = 1; n <= maxColumns; n++) {
+      var capacity = (rows / n).ceil();
+      while (columns(capacity).length > n) {
+        capacity++;
+      }
+      final h = (box.maxHeight - 2 * pad) / capacity;
+      if (h >= minRow) {
+        layout = columns(capacity);
+        rowHeight = h.clamp(minRow, maxRow);
+        scroll = false;
+        break;
+      }
+    }
+    if (scroll) {
+      // Écran trop petit (téléphone) : colonnes lisibles, on fait défiler
+      var capacity = (rows / maxColumns).ceil();
+      while (columns(capacity).length > maxColumns) {
+        capacity++;
+      }
+      layout = columns(capacity);
+      rowHeight = 40;
+    }
+
+    final grid = Padding(
+      padding: const EdgeInsets.all(pad),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < layout.length; i++) ...[
+            if (i > 0) const SizedBox(width: gap),
+            Expanded(
+              child: Container(
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppColors.line),
+                ),
+                child: Column(
+                  children: [
+                    for (final (name, a) in layout[i])
+                      SizedBox(
+                        height: rowHeight,
+                        child: a == null
+                            ? _CategoryHeader(name: name, sold: _byCategory[name])
+                            : _CountRow(article: a, count: _counts[a['id']] ?? 0, onAdd: (d) => _add(a, d), onType: () => _type(a), height: rowHeight),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+    return scroll ? SingleChildScrollView(child: grid) : grid;
   }
 
   @override
   Widget build(BuildContext context) {
-    final q = _search.text.trim().toLowerCase();
-    final shown = widget.articles.where((a) => q.isEmpty || (a['name'] as String).toLowerCase().contains(q)).toList();
     final categories = <String, List<Json>>{};
-    for (final a in shown) {
+    for (final a in widget.articles) {
       categories.putIfAbsent((a['category'] as String?) ?? tr('Autres'), () => []).add(a);
     }
     final services = widget.services.isEmpty ? [tr('Journée')] : [for (final s in widget.services) s['label'] as String];
+    final narrow = MediaQuery.sizeOf(context).width < 640;
+
+    final choices = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final s in services)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 6),
+            child: ChoiceChip(label: Text(s), selected: _service == s, onSelected: (_) => setState(() => _service = s)),
+          ),
+        TextButton.icon(
+          icon: const Icon(Icons.event_outlined, size: 18),
+          label: Text(_day == isoDate(DateTime.now()) ? tr('Aujourd\'hui') : date(_day)),
+          onPressed: () async {
+            final now = DateTime.now();
+            final picked = await showDatePicker(context: context, initialDate: DateTime.parse(_day), firstDate: now.subtract(const Duration(days: 60)), lastDate: now);
+            if (picked != null) setState(() => _day = isoDate(picked));
+          },
+        ),
+      ],
+    );
+    final total = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(tr('{0} articles', [_items]), style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+        Text(
+          dt(_total),
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: AppColors.navy),
+        ),
+      ],
+    );
+    final validate = SizedBox(
+      width: 220,
+      child: ActionButton(label: tr('Valider le service'), icon: Icons.check, onPressed: _counts.isEmpty ? null : _validate),
+    );
 
     return PopScope(
       canPop: _counts.isEmpty,
@@ -208,111 +323,46 @@ class _CounterState extends State<_Counter> {
       },
       child: Column(
         children: [
+          // Une seule barre : service, jour, total, validation
           Material(
             color: Colors.white,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: maxContentWidth),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                children: [
-                                  for (final s in services)
-                                    Padding(
-                                      padding: const EdgeInsetsDirectional.only(end: 6),
-                                      child: ChoiceChip(label: Text(s), selected: _service == s, onSelected: (_) => setState(() => _service = s)),
-                                    ),
-                                ],
-                              ),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              child: narrow
+                  ? Column(
+                      children: [
+                        SingleChildScrollView(scrollDirection: Axis.horizontal, child: choices),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Align(alignment: AlignmentDirectional.centerStart, child: total),
                             ),
-                          ),
-                          TextButton.icon(
-                            icon: const Icon(Icons.event_outlined, size: 18),
-                            label: Text(_day == isoDate(DateTime.now()) ? tr('Aujourd\'hui') : date(_day)),
-                            onPressed: () async {
-                              final now = DateTime.now();
-                              final picked = await showDatePicker(context: context, initialDate: DateTime.parse(_day), firstDate: now.subtract(const Duration(days: 60)), lastDate: now);
-                              if (picked != null) setState(() => _day = isoDate(picked));
-                            },
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: _search,
-                        onChanged: (_) => setState(() {}),
-                        decoration: InputDecoration(isDense: true, hintText: tr('Chercher un article'), prefixIcon: const Icon(Icons.search)),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+                            validate,
+                          ],
+                        ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(
+                          child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: choices),
+                        ),
+                        total,
+                        const SizedBox(width: 14),
+                        validate,
+                      ],
+                    ),
             ),
           ),
           const Divider(height: 1),
           Expanded(
-            child: ScreenList(
-              bottom: 100,
-              children: [
-                if (widget.articles.isEmpty) Notice(tr('Ajoutez d\'abord les articles de votre carte.'), tone: Tone.info),
-                for (final entry in categories.entries) ...[
-                  SectionTitle(
-                    entry.key,
-                    // Total de la catégorie, comme en bas de chaque bloc de la feuille papier
-                    trailing: _byCategory[entry.key] == null
-                        ? null
-                        : Text(
-                            _byCategory[entry.key]!.items == 1
-                                ? tr('{0} vendu · {1}', [1, dt(_byCategory[entry.key]!.amount)])
-                                : tr('{0} vendus · {1}', [_byCategory[entry.key]!.items, dt(_byCategory[entry.key]!.amount)]),
-                            style: const TextStyle(color: AppColors.accent, fontWeight: FontWeight.w700, fontSize: 13),
-                          ),
-                  ),
-                  RowsCard(
-                    children: [for (final a in entry.value) _CountRow(article: a, count: _counts[a['id']] ?? 0, onAdd: (d) => _add(a, d), onType: () => _type(a))],
-                  ),
-                ],
-              ],
-            ),
-          ),
-          SafeArea(
-            top: false,
-            child: Container(
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(top: BorderSide(color: AppColors.line)),
-              ),
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(tr('{0} articles', [_items]), style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
-                        Text(
-                          dt(_total),
-                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 20, color: AppColors.navy),
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(
-                    width: 190,
-                    child: ActionButton(label: tr('Valider le service'), icon: Icons.check, onPressed: _counts.isEmpty ? null : _validate),
-                  ),
-                ],
-              ),
-            ),
+            child: widget.articles.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Notice(tr('Ajoutez d\'abord les articles de votre carte.'), tone: Tone.info),
+                  )
+                : LayoutBuilder(builder: (context, box) => _sheet(box, categories)),
           ),
         ],
       ),
@@ -320,45 +370,95 @@ class _CounterState extends State<_Counter> {
   }
 }
 
+/// Titre d'une catégorie, avec son total (articles vendus, montant), comme au bas des blocs de la feuille.
+class _CategoryHeader extends StatelessWidget {
+  const _CategoryHeader({required this.name, required this.sold});
+
+  final String name;
+  final ({int items, int amount})? sold;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    color: AppColors.bg,
+    padding: const EdgeInsets.symmetric(horizontal: 10),
+    alignment: AlignmentDirectional.centerStart,
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy, fontSize: 13.5),
+          ),
+        ),
+        if (sold != null)
+          Text(
+            sold!.items == 1 ? tr('{0} vendu · {1}', [1, dt(sold!.amount)]) : tr('{0} vendus · {1}', [sold!.items, dt(sold!.amount)]),
+            style: const TextStyle(color: AppColors.accent, fontWeight: FontWeight.w700, fontSize: 12),
+          ),
+      ],
+    ),
+  );
+}
+
 class _CountRow extends StatelessWidget {
-  const _CountRow({required this.article, required this.count, required this.onAdd, required this.onType});
+  const _CountRow({required this.article, required this.count, required this.onAdd, required this.onType, required this.height});
 
   final Json article;
   final int count;
   final ValueChanged<int> onAdd;
   final VoidCallback onType;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
-    Widget button(String label, int delta, {bool filled = false}) => Padding(
-      padding: const EdgeInsetsDirectional.only(start: 6),
-      child: SizedBox(
-        width: 44,
-        height: 40,
-        child: filled
-            ? FilledButton(
-                style: FilledButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(44, 40)),
-                onPressed: () => onAdd(delta),
-                child: Text(label),
-              )
-            : OutlinedButton(
-                style: OutlinedButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(44, 40)),
-                onPressed: delta < 0 && count == 0 ? null : () => onAdd(delta),
-                child: Text(label),
-              ),
+    final h = (height - 6).clamp(24.0, 36.0);
+    Widget button(String label, int delta, {bool filled = false}) {
+      final style = ButtonStyle(
+        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+        minimumSize: WidgetStatePropertyAll(Size(34, h)),
+        textStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      );
+      return Padding(
+        padding: const EdgeInsetsDirectional.only(start: 4),
+        child: SizedBox(
+          width: 34,
+          height: h,
+          child: filled
+              ? FilledButton(style: style, onPressed: () => onAdd(delta), child: Text(label))
+              : OutlinedButton(style: style, onPressed: delta < 0 && count == 0 ? null : () => onAdd(delta), child: Text(label)),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: AppColors.line, width: .5)),
       ),
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsetsDirectional.only(start: 10, end: 6),
       child: Row(
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(article['name'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
-                Text(dt(article['salePrice'] as int), style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
-              ],
+            child: Tooltip(
+              message: dt(article['salePrice'] as int),
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: article['name'] as String,
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                    ),
+                    TextSpan(
+                      text: '  ${dt(article['salePrice'] as int).replaceAll(' DT', '')}',
+                      style: const TextStyle(color: AppColors.muted, fontSize: 11.5),
+                    ),
+                  ],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
           button('−1', -1),
@@ -369,14 +469,14 @@ class _CountRow extends StatelessWidget {
               onTap: onType,
               borderRadius: BorderRadius.circular(6),
               child: Container(
-                width: 52,
-                height: 40,
-                margin: const EdgeInsetsDirectional.only(start: 6),
+                width: 40,
+                height: h,
+                margin: const EdgeInsetsDirectional.only(start: 4),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(color: count > 0 ? AppColors.accentSoft : AppColors.bg, borderRadius: BorderRadius.circular(6)),
                 child: Text(
                   '$count',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: count > 0 ? AppColors.navy : AppColors.muted),
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: count > 0 ? AppColors.navy : AppColors.muted),
                 ),
               ),
             ),

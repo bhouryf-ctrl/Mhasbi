@@ -83,7 +83,7 @@ void main() {
   testWidgets('comptage : +5 et +1 par article, puis validation du service', (tester) async {
     sent.clear();
     await open(tester, const CountScreen());
-    expect(find.text('Express'), findsOneWidget);
+    expect(find.textContaining('Express', findRichText: true), findsOneWidget);
 
     await tester.tap(find.text('+5').first);
     await tester.tap(find.text('+1').first);
