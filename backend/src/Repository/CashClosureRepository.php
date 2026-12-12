@@ -27,11 +27,12 @@ class CashClosureRepository extends ServiceEntityRepository
 
         $qb = $this->createQueryBuilder('c')
             ->where('c.cafe = :cafe')
-            ->andWhere('c.register = :register')
+            // « Soir », « soir » et « SOIR » sont la même caisse
+            ->andWhere('LOWER(TRIM(c.register)) = :register')
             ->andWhere('c.businessDate = :date')
             ->andWhere('c.status = :validated')
             ->setParameter('cafe', $closure->getCafe())
-            ->setParameter('register', $closure->getRegister())
+            ->setParameter('register', mb_strtolower(trim((string) $closure->getRegister())))
             ->setParameter('date', $closure->getBusinessDate(), 'date_immutable')
             ->setParameter('validated', DocumentStatus::Validated)
             ->setMaxResults(1);
@@ -43,13 +44,13 @@ class CashClosureRepository extends ServiceEntityRepository
     }
 
     /** @return list<CashClosure> */
-    public function forCafe(Cafe $cafe, ?DocumentStatus $status = null, int $limit = 50): array
+    public function forCafe(Cafe $cafe, ?DocumentStatus $status = null, int $limit = 50, int $offset = 0): array
     {
         $criteria = ['cafe' => $cafe];
         if (null !== $status) {
             $criteria['status'] = $status;
         }
 
-        return $this->findBy($criteria, ['createdAt' => 'DESC'], $limit);
+        return $this->findBy($criteria, ['createdAt' => 'DESC'], $limit, $offset);
     }
 }

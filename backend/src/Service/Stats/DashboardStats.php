@@ -104,10 +104,20 @@ final class DashboardStats
         ];
     }
 
-    /** Une clôture validée existe-t-elle pour ce jour ? */
+    /**
+     * La journée est-elle complète ? Autant de clôtures validées que de services prévus (matin et soir :
+     * deux), sinon une seule suffit. Évite la « fausse baisse » quand seul le matin est clôturé.
+     */
     public function hasSales(Cafe $cafe, \DateTimeImmutable $day): bool
     {
-        return $this->revenue($cafe, $day, $day) > 0;
+        $services = $this->db->fetchOne('SELECT shifts FROM planning_rules WHERE cafe_id = :cafe', ['cafe' => $cafe->getId()]);
+        $expected = false === $services ? 1 : max(1, \count(json_decode((string) $services, true) ?: []));
+        $validated = (int) $this->db->fetchOne(
+            'SELECT COUNT(*) FROM cash_closure WHERE cafe_id = :cafe AND status = :status AND business_date = :day',
+            ['cafe' => $cafe->getId(), 'status' => DocumentStatus::Validated->value, 'day' => $day->format('Y-m-d')],
+        );
+
+        return $validated >= $expected;
     }
 
     /** @return array<string, mixed> */

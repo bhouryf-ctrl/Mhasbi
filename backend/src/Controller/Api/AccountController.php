@@ -5,6 +5,7 @@ namespace App\Controller\Api;
 use App\Api\Payload;
 use App\Entity\User;
 use App\Enum\AccountRole;
+use App\Enum\Feature;
 use App\Enum\ValuationMethod;
 use App\Exception\BusinessRuleException;
 use Endroid\QrCode\Builder\Builder;
@@ -28,8 +29,12 @@ final class AccountController extends ApiController
         #[Autowire(env: 'ANTHROPIC_API_KEY')] #[\SensitiveParameter] string $readerKey,
     ): JsonResponse
     {
-        $cafe = $this->cafe();
         $user = $this->user();
+        if (null === $user->getCafe()) {
+            // Administrateur de Mhasbi (back-office) : pas d'établissement
+            return $this->json(['email' => $user->getUserIdentifier(), 'name' => $user->getName(), 'displayName' => $user->getDisplayName(), 'role' => 'admin', 'roleLabel' => 'Administrateur Mhasbi', 'mustChangePassword' => $user->mustChangePassword()]);
+        }
+        $cafe = $this->cafe();
         $role = $user->getRole();
 
         return $this->json([
@@ -46,9 +51,13 @@ final class AccountController extends ApiController
             'transformsProducts' => $cafe->getBusinessType()->transformsProducts(),
             'menuUrl' => $this->menuUrl($baseUrl),
             // Lecture automatique des photos disponible ? Sinon l'application prévient : saisie à la main
-            'autoReading' => '' !== trim($readerKey),
+            'autoReading' => '' !== trim($readerKey) && $cafe->hasFeature(Feature::PhotoReading),
+            // Fonctionnalités ouvertes par l'éditeur : l'application cache les autres
+            'features' => $cafe->getFeatures(),
             // Extension « Comptage des ventes » : ce compte peut-il compter ?
             'canCountSales' => $cafe->allowsSalesCount($user),
+            // Mot de passe provisoire : l'application demande d'en choisir un avant d'aller plus loin
+            'mustChangePassword' => $user->mustChangePassword(),
             ...$this->settings(),
         ]);
     }
@@ -79,7 +88,14 @@ final class AccountController extends ApiController
             if (mb_strlen($password) < RegistrationController::MIN_PASSWORD_LENGTH) {
                 throw new BusinessRuleException([sprintf('Le nouveau mot de passe doit faire au moins %d caractères.', RegistrationController::MIN_PASSWORD_LENGTH)]);
             }
-            $user->setPassword($hasher->hashPassword($user, $password));
+            if ($hasher->isPasswordValid($user, $password)) {
+                throw new BusinessRuleException(['Choisissez un mot de passe différent de l\'actuel.']);
+            }
+            $user->setPassword($hasher->hashPassword($user, $password))->setMustChangePassword(false);
+            // Les autres appareils connectés avec l'ancien mot de passe sont déconnectés ; celui-ci reste connecté
+            $current = hash('sha256', (string) preg_replace('/^Bearer\s+/i', '', (string) $request->headers->get('Authorization')));
+            $this->em->createQuery('DELETE FROM App\Entity\ApiToken t WHERE t.user = :user AND t.tokenHash <> :current')
+                ->setParameter('user', $user)->setParameter('current', $current)->execute();
         }
         $this->em->flush();
 

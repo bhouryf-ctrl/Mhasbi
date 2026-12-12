@@ -45,7 +45,7 @@ final class AccountingController extends ApiController
     }
 
     /** Le comptable peut ajuster le compte de chaque catégorie. */
-    #[Route('/expense-categories/{id}', methods: ['PATCH'])]
+    #[Route('/expense-categories/{id}', methods: ['PATCH'], requirements: ['id' => '\d+'])]
     public function updateCategory(int $id, Request $request): JsonResponse
     {
         $category = $this->own(ExpenseCategory::class, $id);
@@ -93,7 +93,7 @@ final class AccountingController extends ApiController
         return $this->json($this->presenter->expense($expense), 201);
     }
 
-    #[Route('/expenses/{id}', methods: ['PATCH'])]
+    #[Route('/expenses/{id}', methods: ['PATCH'], requirements: ['id' => '\d+'])]
     public function updateExpense(int $id, Request $request): JsonResponse
     {
         $expense = $this->own(Expense::class, $id);
@@ -110,7 +110,7 @@ final class AccountingController extends ApiController
         if ($in->has('amountExclTax') || $in->has('vat')) {
             $expense->setAmounts(
                 $in->has('amountExclTax') ? $this->positive($in, 'amountExclTax') : $expense->getAmountExclTax(),
-                $in->has('vat') ? max(0, (int) $in->int('vat')) : $expense->getVat(),
+                $in->has('vat') ? (int) $in->positiveInt('vat') : $expense->getVat(),
             );
         }
         if ($in->has('dueDate')) {
@@ -122,7 +122,7 @@ final class AccountingController extends ApiController
         return $this->json($this->presenter->expense($expense));
     }
 
-    #[Route('/expenses/{id}', methods: ['DELETE'])]
+    #[Route('/expenses/{id}', methods: ['DELETE'], requirements: ['id' => '\d+'])]
     public function deleteExpense(int $id): JsonResponse
     {
         $expense = $this->own(Expense::class, $id);
@@ -156,7 +156,7 @@ final class AccountingController extends ApiController
             $this->category($in),
             $in->requiredString('label', 160),
             $exclTax,
-            (int) $in->int('dayOfMonth', 1),
+            (int) $in->positiveInt('dayOfMonth', 1),
             $in->date('startsOn') ?? new \DateTimeImmutable('first day of this month'),
         );
         $model->setAmounts($exclTax, $vat);
@@ -169,7 +169,7 @@ final class AccountingController extends ApiController
     }
 
     /** Modifie le modèle ; les mois déjà générés ne changent pas. */
-    #[Route('/recurring-expenses/{id}', methods: ['PATCH'])]
+    #[Route('/recurring-expenses/{id}', methods: ['PATCH'], requirements: ['id' => '\d+'])]
     public function updateRecurring(int $id, Request $request): JsonResponse
     {
         $model = $this->own(RecurringExpense::class, $id);
@@ -183,11 +183,11 @@ final class AccountingController extends ApiController
         if ($in->has('amountExclTax') || $in->has('vat')) {
             $model->setAmounts(
                 $in->has('amountExclTax') ? $this->positive($in, 'amountExclTax') : $model->getAmountExclTax(),
-                $in->has('vat') ? max(0, (int) $in->int('vat')) : $model->getVat(),
+                $in->has('vat') ? (int) $in->positiveInt('vat') : $model->getVat(),
             );
         }
         if ($in->has('dayOfMonth')) {
-            $model->setDayOfMonth((int) $in->int('dayOfMonth'));
+            $model->setDayOfMonth((int) $in->positiveInt('dayOfMonth'));
         }
         if ($in->has('active')) {
             $model->setActive((bool) $in->bool('active'));
@@ -254,7 +254,7 @@ final class AccountingController extends ApiController
     /** @return array{0: int, 1: int} montant HT et TVA */
     private function amounts(Payload $in): array
     {
-        return [$this->positive($in, 'amountExclTax'), max(0, (int) $in->int('vat', 0))];
+        return [$this->positive($in, 'amountExclTax'), (int) $in->positiveInt('vat', 0)];
     }
 
     private function positive(Payload $in, string $key): int

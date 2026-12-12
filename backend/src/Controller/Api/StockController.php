@@ -54,7 +54,7 @@ final class StockController extends ApiController
     {
         $product = $this->own(Product::class, $id);
         $in = Payload::fromRequest($request);
-        $quantity = (int) $in->int('quantity');
+        $quantity = (int) $in->positiveInt('quantity');
         if ($quantity <= 0) {
             throw new BusinessRuleException(['La quantité perdue doit être positive.']);
         }
@@ -78,7 +78,7 @@ final class StockController extends ApiController
         $this->em->wrapInTransaction(function () use ($in, $ledger, $date, &$gaps): void {
             foreach ($in->list('counts') as $count) {
                 $product = $this->own(Product::class, $count->int('productId'));
-                $counted = (int) $count->int('counted');
+                $counted = (int) $count->positiveInt('counted');
                 if ($counted < 0) {
                     throw new BusinessRuleException([sprintf('« %s » : la quantité comptée ne peut pas être négative.', $product->getName())]);
                 }
@@ -116,12 +116,23 @@ final class StockController extends ApiController
         $date = $in->date('date') ?? new \DateTimeImmutable('today');
         $service = $in->string('service', null, 30) ?: 'Service';
         $rows = [];
+        // Un double envoi (double appui sur un téléphone lent) compterait la casse deux fois
+        $already = (int) $this->em->createQuery(
+            'SELECT COUNT(m.id) FROM App\Entity\StockMovement m WHERE m.cafe = :cafe AND m.occurredOn = :date AND LOWER(m.reason) IN (:reasons)'
+        )
+            ->setParameter('cafe', $this->cafe())
+            ->setParameter('date', $date, 'date_immutable')
+            ->setParameter('reasons', [mb_strtolower("Casse · $service"), mb_strtolower("Passation · $service")])
+            ->getSingleScalarResult();
+        if ($already > 0) {
+            throw new BusinessRuleException([sprintf('La passation du service « %s » est déjà enregistrée pour le %s.', $service, $date->format('d/m/Y'))]);
+        }
 
         $this->em->wrapInTransaction(function () use ($in, $ledger, $date, $service, &$rows): void {
             foreach ($in->list('counts') as $count) {
                 $product = $this->own(Product::class, $count->int('productId'));
-                $remaining = $count->int('remaining');
-                $broken = (int) $count->int('broken', 0);
+                $remaining = $count->positiveInt('remaining');
+                $broken = (int) $count->positiveInt('broken', 0);
                 if (null === $remaining) {
                     continue;
                 }
@@ -134,7 +145,7 @@ final class StockController extends ApiController
                     $lossValue = $ledger->loss($product, $broken, $date, "Casse · $service")->getValue();
                 }
                 $expected = $product->getQuantity();
-                $movement = $ledger->adjustTo($product, $remaining, $date);
+                $movement = $ledger->adjustTo($product, $remaining, $date, "Passation · $service");
                 $rows[] = [
                     'productId' => $product->getId(),
                     'product' => $product->getName(),

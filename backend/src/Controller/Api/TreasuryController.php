@@ -47,7 +47,7 @@ final class TreasuryController extends ApiController
     {
         $in = Payload::fromRequest($request);
         $this->cafe()->setTreasuryOpening(
-            (int) $in->int('cash', 0),
+            (int) $in->positiveInt('cash', 0),
             (int) $in->int('bank', 0),
             $in->date('startsOn') ?? new \DateTimeImmutable('yesterday'),
         );
@@ -72,7 +72,7 @@ final class TreasuryController extends ApiController
                 $in->date('date') ?? new \DateTimeImmutable('today'),
                 $account($in->string('from')),
                 $account($in->string('to')),
-                (int) $in->int('amount'),
+                (int) $in->positiveInt('amount'),
                 $in->requiredString('label', 160),
             );
         } catch (\InvalidArgumentException $e) {

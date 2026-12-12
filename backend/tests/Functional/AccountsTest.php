@@ -4,13 +4,17 @@ namespace App\Tests\Functional;
 
 final class AccountsTest extends ApiTestCase
 {
-    /** Crée un compte et s'y connecte avec le mot de passe provisoire. */
-    private function signIn(string $email, string $password): void
+    /** Se connecte ; avec un mot de passe provisoire, en choisit d'abord un (sinon tout est refusé sauf « Mon compte »). */
+    private function signIn(string $email, string $password, bool $choosePassword = true): void
     {
         $this->logout();
         $data = $this->api('POST', '/api/login', ['email' => $email, 'password' => $password]);
         self::assertResponseIsSuccessful();
         $this->useToken($data['token']);
+        if ($choosePassword && $this->api('GET', '/api/me')['mustChangePassword']) {
+            $this->api('PATCH', '/api/me', ['currentPassword' => $password, 'newPassword' => $password.'-personnel']);
+            self::assertResponseIsSuccessful();
+        }
     }
 
     public function testOwnerCreatesAccountsWithTemporaryPasswords(): void
@@ -39,12 +43,17 @@ final class AccountsTest extends ApiTestCase
         $this->api('PUT', '/api/accounts/'.$accounts[0]['id'], ['role' => 'manager']);
         self::assertResponseStatusCodeSame(422);
 
-        // L'employé change son mot de passe provisoire
-        $this->signIn('sami@example.test', $created['temporaryPassword']);
+        // L'employé doit changer son mot de passe provisoire avant tout le reste
+        $this->signIn('sami@example.test', $created['temporaryPassword'], false);
+        self::assertTrue($this->api('GET', '/api/me')['mustChangePassword']);
+        $this->api('GET', '/api/my-planning');
+        self::assertResponseStatusCodeSame(403);
         $this->api('PATCH', '/api/me', ['currentPassword' => 'faux', 'newPassword' => 'un-mot-de-passe-solide']);
         self::assertResponseStatusCodeSame(422);
         $me = $this->api('PATCH', '/api/me', ['currentPassword' => $created['temporaryPassword'], 'newPassword' => 'un-mot-de-passe-solide', 'name' => 'Sami B.']);
-        self::assertSame(['Sami B.', 'employee'], [$me['displayName'], $me['role']]);
+        self::assertSame(['Sami B.', 'employee', false], [$me['displayName'], $me['role'], $me['mustChangePassword']]);
+        $this->api('GET', '/api/my-planning');
+        self::assertResponseIsSuccessful();
         $this->signIn('sami@example.test', 'un-mot-de-passe-solide');
     }
 

@@ -37,7 +37,7 @@ final class TeamController extends ApiController
     }
 
     /** Mise à jour ; active = false retire l'employé de l'équipe sans effacer ses anciens plannings. */
-    #[Route('/employees/{id}', methods: ['PUT'])]
+    #[Route('/employees/{id}', methods: ['PUT'], requirements: ['id' => '\d+'])]
     public function updateEmployee(int $id, Request $request): JsonResponse
     {
         $employee = $this->own(Employee::class, $id);
@@ -126,7 +126,7 @@ final class TeamController extends ApiController
         return $this->json(self::shift($shift), 201);
     }
 
-    #[Route('/shifts/{id}', methods: ['PUT'])]
+    #[Route('/shifts/{id}', methods: ['PUT'], requirements: ['id' => '\d+'])]
     public function updateShift(int $id, Request $request): JsonResponse
     {
         $shift = $this->own(Shift::class, $id);
@@ -173,7 +173,7 @@ final class TeamController extends ApiController
         return $this->json(self::shift($shift));
     }
 
-    #[Route('/shifts/{id}', methods: ['DELETE'])]
+    #[Route('/shifts/{id}', methods: ['DELETE'], requirements: ['id' => '\d+'])]
     public function deleteShift(int $id): JsonResponse
     {
         $this->em->remove($this->own(Shift::class, $id));
@@ -221,7 +221,7 @@ final class TeamController extends ApiController
 
     private function fillEmployee(Employee $employee, Payload $in): void
     {
-        $hours = $in->int('weeklyHours');
+        $hours = $in->positiveInt('weeklyHours');
         if (null !== $hours && ($hours < 1 || $hours > 84)) {
             throw new BusinessRuleException(['Heures par semaine : entre 1 et 84.']);
         }
@@ -235,13 +235,13 @@ final class TeamController extends ApiController
         if ($in->has('posts')) {
             $employee->setPosts($in->strings('posts'));
         }
-        $salary = $in->int('monthlySalary');
+        $salary = $in->positiveInt('monthlySalary');
         if (null !== $salary && $salary < 0) {
             throw new BusinessRuleException(['Le salaire ne peut pas être négatif.']);
         }
         $employee->setContract($salary ?: null, $in->date('hiredOn'));
         if ($in->has('children') || $in->has('livesFar') || $in->has('preferredShift') || $in->has('restDays')) {
-            $children = $in->int('children', $employee->getChildren());
+            $children = $in->positiveInt('children', $employee->getChildren());
             if ($children < 0 || $children > 20) {
                 throw new BusinessRuleException(['Nombre d\'enfants : entre 0 et 20.']);
             }

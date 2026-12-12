@@ -50,7 +50,7 @@ final class StockLedger
      * Ajuste le stock théorique à la quantité comptée lors d'un inventaire.
      * Renvoie null si aucun écart.
      */
-    public function adjustTo(Product $product, int $counted, \DateTimeImmutable $date): ?StockMovement
+    public function adjustTo(Product $product, int $counted, \DateTimeImmutable $date, string $reason = 'Inventaire'): ?StockMovement
     {
         $gap = $counted - $product->getQuantity();
         if (0 === $gap) {
@@ -68,7 +68,7 @@ final class StockLedger
             $value = (int) round($gap * $unitCost);
         }
 
-        return $this->record(new StockMovement($product, MovementType::Inventory, $gap, $value, $date, 'Inventaire'));
+        return $this->record(new StockMovement($product, MovementType::Inventory, $gap, $value, $date, $reason));
     }
 
     /**

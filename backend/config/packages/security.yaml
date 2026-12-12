@@ -10,7 +10,7 @@ security:
         app_user_provider:
             entity:
                 class: App\Entity\User
-                property: email
+                # sans « property » : UserRepository::loadUserByIdentifier (adresse mise en minuscules)
 
     firewalls:
         dev:
@@ -46,7 +46,8 @@ security:
         - { path: ^/api/(register|business-types)$, roles: PUBLIC_ACCESS }
         - { path: ^/api/admin, roles: ROLE_ADMIN }
         # Employé : envoyer les photos, compter la caisse, voir son planning, gérer son compte
-        - { path: ^/api/(me|my-planning)$, roles: ROLE_EMPLOYEE }
+        - { path: ^/api/me$, roles: [ROLE_EMPLOYEE, ROLE_ADMIN] }
+        - { path: ^/api/my-planning$, roles: ROLE_EMPLOYEE }
         - { path: ^/api/(invoices|closures)$, methods: [POST], roles: ROLE_EMPLOYEE }
         - { path: ^/api/closures/\d+/cash-count$, methods: [POST], roles: ROLE_EMPLOYEE }
         # Comptage des ventes : comptes choisis par le propriétaire (contrôle dans ClosureController)

@@ -48,6 +48,10 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(options: ['default' => true])]
     private bool $active = true;
 
+    /** Mot de passe provisoire donné par le propriétaire : à changer avant de continuer. */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $mustChangePassword = false;
+
     /** Reçoit le résumé de la journée par e-mail, chaque soir. */
     #[ORM\Column(options: ['default' => false])]
     private bool $eveningSummary = false;
@@ -166,5 +170,17 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function eraseCredentials(): void
     {
+    }
+
+    public function mustChangePassword(): bool
+    {
+        return $this->mustChangePassword;
+    }
+
+    public function setMustChangePassword(bool $must): static
+    {
+        $this->mustChangePassword = $must;
+
+        return $this;
     }
 }

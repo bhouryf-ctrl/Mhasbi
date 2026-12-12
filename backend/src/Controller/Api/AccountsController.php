@@ -51,9 +51,15 @@ final class AccountsController extends ApiController
         $user = new User($email, $this->cafe(), $this->role($in));
         $this->apply($user, $in);
         $password = self::temporaryPassword();
-        $user->setPassword($hasher->hashPassword($user, $password));
+        $user->setPassword($hasher->hashPassword($user, $password))->setMustChangePassword(true);
         $this->em->persist($user);
         $this->em->flush();
+        // Comme au salon de thé : le gérant reçoit d'office le comptage des ventes (le propriétaire peut le retirer)
+        $cafe = $this->cafe();
+        if (AccountRole::Manager === $user->getRole() && $cafe->isSalesCountEnabled()) {
+            $cafe->setSalesCount(true, [...$cafe->getSalesCountAccounts(), $user->getId()]);
+            $this->em->flush();
+        }
 
         return $this->json(['account' => $this->account($user), 'temporaryPassword' => $password], 201);
     }
@@ -108,7 +114,7 @@ final class AccountsController extends ApiController
             throw new BusinessRuleException(['Le compte d\'un autre propriétaire ne se modifie pas d\'ici.']);
         }
         $password = self::temporaryPassword();
-        $user->setPassword($hasher->hashPassword($user, $password));
+        $user->setPassword($hasher->hashPassword($user, $password))->setMustChangePassword(true);
         $this->revokeTokens($user);
         $this->em->flush();
 

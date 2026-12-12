@@ -36,7 +36,13 @@ final class InvoiceController extends ApiController
     {
         $status = DocumentStatus::tryFrom((string) $request->query->get('status'));
 
-        return $this->json(array_map($this->presenter->invoice(...), $invoices->forCafe($this->cafe(), $status)));
+        // Par pages de 50 (?page=2…) ; l'en-tête X-Has-More dit s'il en reste
+        $page = max(1, min(1000, $request->query->getInt('page', 1)));
+        $items = $invoices->forCafe($this->cafe(), $status, 51, ($page - 1) * 50);
+        $response = $this->json(array_map($this->presenter->invoice(...), \array_slice($items, 0, 50)));
+        $response->headers->set('X-Has-More', \count($items) > 50 ? '1' : '0');
+
+        return $response;
     }
 
     /** Reçoit les photos et lance la lecture en tâche de fond. */
@@ -96,10 +102,10 @@ final class InvoiceController extends ApiController
         }
         if ($in->has('totalExclTax') || $in->has('totalTax') || $in->has('totalInclTax') || $in->has('stampDuty')) {
             $invoice->setTotals(
-                $in->has('totalExclTax') ? $in->int('totalExclTax') : $invoice->getTotalExclTax(),
-                $in->has('totalTax') ? $in->int('totalTax') : $invoice->getTotalTax(),
-                $in->has('stampDuty') ? (int) $in->int('stampDuty') : $invoice->getStampDuty(),
-                $in->has('totalInclTax') ? $in->int('totalInclTax') : $invoice->getTotalInclTax(),
+                $in->has('totalExclTax') ? $in->positiveInt('totalExclTax') : $invoice->getTotalExclTax(),
+                $in->has('totalTax') ? $in->positiveInt('totalTax') : $invoice->getTotalTax(),
+                $in->has('stampDuty') ? (int) $in->positiveInt('stampDuty') : $invoice->getStampDuty(),
+                $in->has('totalInclTax') ? $in->positiveInt('totalInclTax') : $invoice->getTotalInclTax(),
             );
         }
         if ($in->has('lines')) {
@@ -110,8 +116,8 @@ final class InvoiceController extends ApiController
                     $l->requiredString('designation'),
                     (float) $l->float('quantity', 0),
                     $l->string('unit', null, 20),
-                    (int) $l->int('unitPrice', 0),
-                    (int) $l->int('total', 0),
+                    (int) $l->positiveInt('unitPrice', 0),
+                    (int) $l->positiveInt('total', 0),
                 );
                 $productId = $l->int('productId');
                 if (null !== $productId) {

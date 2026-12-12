@@ -18,6 +18,9 @@ final class MenuController extends AbstractController
     public function show(string $token, CafeRepository $cafes, ArticleRepository $articles): Response
     {
         $cafe = $cafes->findOneBy(['menuToken' => $token]) ?? throw $this->createNotFoundException();
+        if (!$cafe->hasFeature(\App\Enum\Feature::PublicMenu)) {
+            throw $this->createNotFoundException();
+        }
 
         $categories = [];
         foreach ($articles->menuFor($cafe) as $article) {

@@ -44,7 +44,7 @@ final class CatalogController extends ApiController
         return $this->json($this->presenter->product($product), Response::HTTP_CREATED);
     }
 
-    #[Route('/products/{id}', methods: ['PATCH'])]
+    #[Route('/products/{id}', methods: ['PATCH'], requirements: ['id' => '\d+'])]
     public function updateProduct(int $id, Request $request): JsonResponse
     {
         $product = $this->own(Product::class, $id);
@@ -75,7 +75,7 @@ final class CatalogController extends ApiController
         return $this->json($this->presenter->supplier($supplier), Response::HTTP_CREATED);
     }
 
-    #[Route('/suppliers/{id}', methods: ['PATCH'])]
+    #[Route('/suppliers/{id}', methods: ['PATCH'], requirements: ['id' => '\d+'])]
     public function updateSupplier(int $id, Request $request): JsonResponse
     {
         $supplier = $this->own(Supplier::class, $id);
@@ -110,7 +110,7 @@ final class CatalogController extends ApiController
     }
 
     /** Modifie un article et, si « recipe » est fourni, remplace toute sa fiche recette. */
-    #[Route('/articles/{id}', methods: ['PATCH'])]
+    #[Route('/articles/{id}', methods: ['PATCH'], requirements: ['id' => '\d+'])]
     public function updateArticle(int $id, Request $request): JsonResponse
     {
         $article = $this->own(Article::class, $id);
@@ -180,10 +180,10 @@ final class CatalogController extends ApiController
     private function applyProduct(Product $product, Payload $in): void
     {
         if ($in->has('minThreshold')) {
-            $product->setMinThreshold((int) $in->int('minThreshold'));
+            $product->setMinThreshold((int) $in->positiveInt('minThreshold'));
         }
         if ($in->has('containerSize')) {
-            $product->setContainerSize($in->int('containerSize'));
+            $product->setContainerSize($in->positiveInt('containerSize'));
         }
         if ($in->has('shiftCheck')) {
             $product->setShiftCheck($in->bool('shiftCheck', false));
@@ -199,10 +199,10 @@ final class CatalogController extends ApiController
             $article->setCategory($in->string('category', null, 60) ?: null);
         }
         if ($in->has('salePrice')) {
-            $article->setSalePrice((int) $in->int('salePrice'));
+            $article->setSalePrice((int) $in->positiveInt('salePrice'));
         }
         if ($in->has('vatRate')) {
-            $rate = (int) $in->int('vatRate');
+            $rate = (int) $in->positiveInt('vatRate');
             if ($rate < 0 || $rate > 100) {
                 throw new BusinessRuleException(['Le taux de TVA doit être compris entre 0 et 100.']);
             }
@@ -212,13 +212,13 @@ final class CatalogController extends ApiController
             $article->setVisibleOnMenu((bool) $in->bool('visibleOnMenu'));
         }
         if ($in->has('position')) {
-            $article->setPosition((int) $in->int('position'));
+            $article->setPosition((int) $in->positiveInt('position'));
         }
         if ($in->has('recipe')) {
             $wanted = [];
             foreach ($in->list('recipe') as $line) {
                 $product = $this->own(Product::class, $line->int('productId'));
-                $quantity = (int) $line->int('quantity');
+                $quantity = (int) $line->positiveInt('quantity');
                 if ($quantity <= 0) {
                     throw new BusinessRuleException([sprintf('« %s » : la quantité doit être positive.', $product->getName())]);
                 }

@@ -12,6 +12,12 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
  */
 final class Payload
 {
+    /** Plus grand entier accepté : sous la limite des colonnes entières (2 147 483 647). */
+    public const MAX_INT = 2_000_000_000;
+
+    /** Dates acceptées : de 2000 à deux ans après aujourd'hui (une date en 1800 ou 2099 est une faute de frappe). */
+    public const MIN_YEAR = 2000;
+
     /** @param array<string, mixed> $data */
     private function __construct(private readonly array $data)
     {
@@ -78,13 +84,41 @@ final class Payload
         if (null === $value) {
             return null;
         }
-        if (\is_int($value)) {
-            return $value;
+        if (\is_string($value) && preg_match('/^-?\d{1,18}$/', $value)) {
+            $value = (int) $value;
         }
-        if (\is_string($value) && preg_match('/^-?\d+$/', $value)) {
-            return (int) $value;
+        if (!\is_int($value)) {
+            $this->fail($key, 'nombre entier attendu');
         }
-        $this->fail($key, 'nombre entier attendu');
+        // Les colonnes de la base sont des entiers 32 bits (2 147 483,647 DT au plus) : une faute de frappe
+        // (des zéros en trop) reçoit un message clair au lieu d'une erreur du serveur
+        if (abs($value) > self::MAX_INT) {
+            $this->fail($key, 'nombre trop grand');
+        }
+
+        return $value;
+    }
+
+    /** Entier positif ou nul (montant, quantité, prix). */
+    public function positiveInt(string $key, ?int $default = null): ?int
+    {
+        $value = $this->int($key, $default);
+        if (null !== $value && $value < 0) {
+            $this->fail($key, 'ne peut pas être négatif');
+        }
+
+        return $value;
+    }
+
+    /** @return array<string, mixed> objet JSON { clé: valeur } */
+    public function map(string $key): array
+    {
+        $value = $this->data[$key] ?? [];
+        if (!\is_array($value) || ([] !== $value && array_is_list($value))) {
+            $this->fail($key, 'objet attendu');
+        }
+
+        return $value;
     }
 
     public function float(string $key, ?float $default = null): ?float
@@ -121,8 +155,17 @@ final class Payload
         if (false === $date || $date->format('Y-m-d') !== $value) {
             $this->fail($key, 'date au format AAAA-MM-JJ attendue');
         }
+        if (!self::plausible($date)) {
+            $this->fail($key, sprintf('date entre %d et %d attendue', self::MIN_YEAR, (int) date('Y') + 2));
+        }
 
         return $date;
+    }
+
+    /** Date vraisemblable pour un établissement : ni avant 2000, ni plus de deux ans dans le futur. */
+    public static function plausible(\DateTimeImmutable $date): bool
+    {
+        return (int) $date->format('Y') >= self::MIN_YEAR && $date <= new \DateTimeImmutable('+2 years');
     }
 
     /** Heure « HH:MM » → minutes depuis minuit. */

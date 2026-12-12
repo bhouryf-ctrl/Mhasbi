@@ -1,0 +1,53 @@
+<?php
+
+namespace App\EventSubscriber;
+
+use App\Entity\User;
+use App\Enum\Feature;
+use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\HttpKernel\KernelEvents;
+
+/**
+ * Ferme les adresses de l'API d'une fonctionnalité que l'éditeur n'a pas ouverte à l'établissement,
+ * et tout sauf « Mon compte » tant que le mot de passe provisoire n'est pas changé.
+ * Passe après le pare-feu (priorité 8) : l'utilisateur est déjà connu.
+ */
+final class FeatureGuardSubscriber implements EventSubscriberInterface
+{
+    public function __construct(private readonly Security $security)
+    {
+    }
+
+    public static function getSubscribedEvents(): array
+    {
+        return [KernelEvents::REQUEST => ['onRequest', 7]];
+    }
+
+    public function onRequest(RequestEvent $event): void
+    {
+        $path = $event->getRequest()->getPathInfo();
+        if (!$event->isMainRequest() || !str_starts_with($path, '/api/')) {
+            return;
+        }
+        $feature = Feature::forPath($path);
+        $user = $this->security->getUser();
+        // Mot de passe provisoire : seul « Mon compte » reste ouvert, le temps d'en choisir un
+        if ($user instanceof User && $user->mustChangePassword() && '/api/me' !== $path) {
+            $event->setResponse(new JsonResponse(['errors' => ['Choisissez d\'abord votre mot de passe personnel.']], Response::HTTP_FORBIDDEN));
+
+            return;
+        }
+        $cafe = $user instanceof User ? $user->getCafe() : null;
+        if (null === $feature || null === $cafe || $cafe->hasFeature($feature)) {
+            return;
+        }
+        $event->setResponse(new JsonResponse(
+            ['errors' => [sprintf('« %s » n\'est pas activé pour votre établissement. Contactez Mhasbi pour l\'ouvrir.', $feature->label())]],
+            Response::HTTP_FORBIDDEN,
+        ));
+    }
+}

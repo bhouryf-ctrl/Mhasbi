@@ -61,7 +61,7 @@ final class PayrollController extends ApiController
         $employee = $this->own(Employee::class, $employeeId);
         $in = Payload::fromRequest($request);
         $month = self::monthOf($in->string('month'));
-        $salary = $in->int('salary') ?? throw new BusinessRuleException(['Indiquez le salaire du mois.']);
+        $salary = $in->positiveInt('salary') ?? throw new BusinessRuleException(['Indiquez le salaire du mois.']);
         if ($salary < 0) {
             throw new BusinessRuleException(['Le salaire ne peut pas être négatif.']);
         }
@@ -100,7 +100,7 @@ final class PayrollController extends ApiController
         $salary = $this->salaryFor($employee, $month);
         $paid = array_sum(array_map(static fn (SalaryPayment $p) => $p->getAmount(), $this->payments($month, $employee)));
         $remaining = null === $salary ? null : $salary - $paid;
-        $amount = $in->int('amount') ?? (SalaryPayment::BALANCE === $kind ? $remaining : null);
+        $amount = $in->positiveInt('amount') ?? (SalaryPayment::BALANCE === $kind ? $remaining : null);
         if (null === $amount || $amount <= 0) {
             throw new BusinessRuleException([SalaryPayment::BALANCE === $kind && null === $salary
                 ? 'Renseignez d\'abord le salaire du mois.'

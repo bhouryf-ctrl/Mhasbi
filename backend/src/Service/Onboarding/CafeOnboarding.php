@@ -39,6 +39,7 @@ final class CafeOnboarding
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly UserPasswordHasherInterface $hasher,
+        private readonly CafeDefaults $defaults,
     ) {
     }
 
@@ -73,6 +74,9 @@ final class CafeOnboarding
             $this->em->persist($article);
         }
 
+        $this->em->flush();
+        // Comptage des ventes, planning par poste, produits contrôlés à chaque service
+        $this->defaults->apply($cafe);
         $this->em->flush();
 
         return $manager;

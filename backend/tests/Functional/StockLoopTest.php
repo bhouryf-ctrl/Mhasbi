@@ -215,8 +215,12 @@ final class StockLoopTest extends ApiTestCase
         self::assertSame((new \DateTimeImmutable('yesterday'))->format('Y-m-d'), $period['to']);
         self::assertSame((new \DateTimeImmutable('today -7 days'))->format('Y-m-d'), $period['from']);
 
-        $this->validateClosure('1', (new \DateTimeImmutable('today'))->format('Y-m-d'), 15_000, [['label' => 'EXPRESSO', 'quantity' => 10, 'amount' => 15_000]]);
-        self::assertSame((new \DateTimeImmutable('today'))->format('Y-m-d'), $this->api('GET', '/api/dashboard')['period']['to']);
+        // Deux services (matin et soir) : la journée compte une fois les deux clôturés, sinon fausse baisse
+        $today = (new \DateTimeImmutable('today'))->format('Y-m-d');
+        $this->validateClosure('Matin', $today, 15_000, [['label' => 'EXPRESSO', 'quantity' => 10, 'amount' => 15_000]]);
+        self::assertSame((new \DateTimeImmutable('yesterday'))->format('Y-m-d'), $this->api('GET', '/api/dashboard')['period']['to']);
+        $this->validateClosure('Soir', $today, 15_000, [['label' => 'EXPRESSO', 'quantity' => 10, 'amount' => 15_000]]);
+        self::assertSame($today, $this->api('GET', '/api/dashboard')['period']['to']);
     }
 
     public function testScannedDocumentCanBeCancelledEvenOnceValidated(): void

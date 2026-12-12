@@ -11,6 +11,11 @@ mkdir -p "${DOCUMENT_STORAGE_DIR:-/app/var/storage}"
 php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
 php bin/console messenger:setup-transports --no-interaction || true
 
+# Back-office de l'éditeur : compte administrateur quand ADMIN_EMAIL et ADMIN_PASSWORD sont renseignés
+if [ -n "$ADMIN_EMAIL" ] && [ -n "$ADMIN_PASSWORD" ]; then
+  php bin/console app:admin:create --email="$ADMIN_EMAIL" --password="$ADMIN_PASSWORD" --no-interaction || true
+fi
+
 # Café de démonstration (une seule fois) quand DEMO_PASSWORD est renseigné
 if [ -n "$DEMO_PASSWORD" ]; then
   php bin/console app:demo:seed --if-missing --password="$DEMO_PASSWORD" --no-interaction || true
@@ -33,6 +38,10 @@ for entry in $TEST_ACCOUNTS; do
     php bin/console app:demo:seed $keep --for="$id" --type="$type" --password="$rest" --no-interaction || true
   fi
 done
+
+# Réglages de départ (comptage des ventes, planning par poste, produits par service) pour les
+# établissements qui ne les ont pas encore ; sans effet sur ceux déjà à jour
+php bin/console app:cafes:defaults --no-interaction || true
 
 # Lecture des factures et tickets (redémarre toutes les heures pour libérer la mémoire)
 (

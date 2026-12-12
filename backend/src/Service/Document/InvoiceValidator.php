@@ -88,6 +88,12 @@ final class InvoiceValidator
         if (null === $invoice->getNumber() || '' === $invoice->getNumber()) {
             $errors[] = 'Indiquez le numéro de facture.';
         }
+        foreach ([$invoice->getTotalExclTax(), $invoice->getTotalTax(), $invoice->getTotalInclTax(), $invoice->getStampDuty()] as $amount) {
+            if (null !== $amount && $amount < 0) {
+                $errors[] = 'Les totaux de la facture ne peuvent pas être négatifs.';
+                break;
+            }
+        }
         if (null === $invoice->getIssuedOn()) {
             $errors[] = 'Indiquez la date de la facture.';
         }
@@ -106,6 +112,9 @@ final class InvoiceValidator
                 $errors[] = sprintf('Ligne %d (« %s ») : associez un produit et sa conversion.', $i + 1, $line->getDesignation());
             } elseif ($line->getBaseQuantity() <= 0) {
                 $errors[] = sprintf('Ligne %d (« %s ») : la quantité doit être positive.', $i + 1, $line->getDesignation());
+            }
+            if ($line->getTotal() < 0 || $line->getUnitPrice() < 0) {
+                $errors[] = sprintf('Ligne %d (« %s ») : le montant ne peut pas être négatif.', $i + 1, $line->getDesignation());
             }
         }
         if ([] === $errors && null !== $duplicate = $this->invoices->findDuplicate($invoice)) {

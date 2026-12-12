@@ -118,6 +118,11 @@ final class ClosureValidator
         if ($closure->getLines()->isEmpty()) {
             $errors[] = 'Le bordereau n\'a aucune vente.';
         }
+        foreach (['total encaissé' => $closure->getTotalCollected(), 'espèces' => $closure->getCashAmount(), 'carte' => $closure->getCardAmount(), 'espèces comptées' => $closure->getCountedCash()] as $what => $amount) {
+            if (null !== $amount && $amount < 0) {
+                $errors[] = sprintf('Le montant « %s » ne peut pas être négatif.', $what);
+            }
+        }
         foreach ($closure->getLines() as $line) {
             $article = $line->getArticle();
             if (null === $article) {
@@ -125,6 +130,9 @@ final class ClosureValidator
             }
             if ($line->getQuantity() < 0) {
                 $errors[] = sprintf('« %s » : la quantité ne peut pas être négative.', $line->getLabel());
+            }
+            if (null !== $line->getAmount() && $line->getAmount() < 0) {
+                $errors[] = sprintf('« %s » : le montant ne peut pas être négatif.', $line->getLabel());
             }
         }
         if ([] === $errors && null !== $this->closures->findDuplicate($closure)) {

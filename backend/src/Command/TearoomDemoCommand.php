@@ -313,7 +313,7 @@ final class TearoomDemoCommand extends Command
             $this->em->persist($employees[] = $e);
         }
         $all = [1, 1, 1, 1, 1, 1, 1];
-        $rules = new PlanningRules($cafe);
+        $rules = $this->em->getRepository(PlanningRules::class)->findOneBy(['cafe' => $cafe]) ?? new PlanningRules($cafe);
         $rules->update([
             ['label' => 'Matin', 'start' => '07:00', 'end' => '15:00', 'kind' => 'morning', 'staff' => [3, 3, 3, 3, 3, 5, 5], 'posts' => [
                 ['name' => 'Caissier', 'staff' => $all],

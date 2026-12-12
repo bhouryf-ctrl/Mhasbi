@@ -16,7 +16,8 @@ final class DayController extends ApiController
     {
         $param = $request->query->get('date');
         $date = null === $param ? new \DateTimeImmutable('today') : \DateTimeImmutable::createFromFormat('!Y-m-d', (string) $param);
-        if (false === $date) {
+        // « 2026-02-30 » serait lu comme le 2 mars : on refuse
+        if (false === $date || (null !== $param && $date->format('Y-m-d') !== $param)) {
             throw new BusinessRuleException(['Date illisible : utilisez le format AAAA-MM-JJ.']);
         }
 

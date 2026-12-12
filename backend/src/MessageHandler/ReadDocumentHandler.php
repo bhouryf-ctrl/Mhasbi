@@ -54,7 +54,10 @@ final class ReadDocumentHandler
             return;
         }
         try {
-            $reading = $this->reader->readInvoice($this->images($invoice->getPages()));
+            // Lecture fermée par l'éditeur : le document passe en vérification, à remplir à la main
+            $reading = $invoice->getCafe()->hasFeature(\App\Enum\Feature::PhotoReading)
+                ? $this->reader->readInvoice($this->images($invoice->getPages()))
+                : new InvoiceReading();
         } catch (ReadingFailed $e) {
             // Le document n'est jamais bloqué : il passe en vérification, à remplir à la main
             $this->logger->warning('Lecture de la facture {id} impossible : {reason}', ['id' => $id, 'reason' => $e->getMessage()]);
@@ -73,7 +76,9 @@ final class ReadDocumentHandler
             return;
         }
         try {
-            $reading = $this->reader->readClosure($this->images($closure->getPages()));
+            $reading = $closure->getCafe()->hasFeature(\App\Enum\Feature::PhotoReading)
+                ? $this->reader->readClosure($this->images($closure->getPages()))
+                : new ClosureReading();
         } catch (ReadingFailed $e) {
             $this->logger->warning('Lecture de la clôture {id} impossible : {reason}', ['id' => $id, 'reason' => $e->getMessage()]);
             $reading = new ClosureReading();

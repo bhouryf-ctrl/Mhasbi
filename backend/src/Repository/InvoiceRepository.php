@@ -41,13 +41,13 @@ class InvoiceRepository extends ServiceEntityRepository
     }
 
     /** @return list<Invoice> */
-    public function forCafe(Cafe $cafe, ?DocumentStatus $status = null, int $limit = 50): array
+    public function forCafe(Cafe $cafe, ?DocumentStatus $status = null, int $limit = 50, int $offset = 0): array
     {
         $criteria = ['cafe' => $cafe];
         if (null !== $status) {
             $criteria['status'] = $status;
         }
 
-        return $this->findBy($criteria, ['createdAt' => 'DESC'], $limit);
+        return $this->findBy($criteria, ['createdAt' => 'DESC'], $limit, $offset);
     }
 }

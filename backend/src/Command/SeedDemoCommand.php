@@ -346,7 +346,7 @@ final class SeedDemoCommand extends Command
         $amira->setSituation(2, false, 'morning', [7]);
         $youssef->setSituation(0, false, 'evening', [1]);
         $karim->setSituation(0, true, 'any', []);
-        $rules = new \App\Entity\PlanningRules($cafe);
+        $rules = $this->em->getRepository(\App\Entity\PlanningRules::class)->findOneBy(['cafe' => $cafe]) ?? new \App\Entity\PlanningRules($cafe);
         // Postes de chaque service, comme sur la feuille de planning de l'établissement
         $posts = static fn (array $shift, array ...$posts) => $shift + ['posts' => array_map(static fn (array $p) => ['name' => $p[0], 'staff' => $p[1]], $posts)];
         $morning = ['label' => 'Matin', 'start' => '07:00', 'end' => '15:00', 'kind' => 'morning'];

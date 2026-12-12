@@ -2,7 +2,11 @@
 
 namespace App\EventSubscriber;
 
+use App\Controller\Api\LoginController;
 use App\Exception\BusinessRuleException;
+use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Security\Core\Exception\AuthenticationException;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -15,6 +19,10 @@ use Symfony\Component\HttpKernel\KernelEvents;
  */
 final class ApiExceptionSubscriber implements EventSubscriberInterface
 {
+    public function __construct(private readonly Security $security)
+    {
+    }
+
     public static function getSubscribedEvents(): array
     {
         return [KernelEvents::EXCEPTION => ['onException', 10]];
@@ -27,7 +35,15 @@ final class ApiExceptionSubscriber implements EventSubscriberInterface
         }
         $e = $event->getThrowable();
 
-        if ($e instanceof BusinessRuleException) {
+        // Refus du pare-feu : même format que les autres erreurs (sinon page HTML ou trace technique)
+        if ($e instanceof AuthenticationException || ($e instanceof AccessDeniedException && null === $this->security->getUser())) {
+            $event->setResponse(new JsonResponse(['errors' => ['Connexion requise.']], Response::HTTP_UNAUTHORIZED, ['WWW-Authenticate' => 'Bearer']));
+        } elseif ($e instanceof AccessDeniedException) {
+            $event->setResponse(new JsonResponse(['errors' => ['Accès refusé.']], Response::HTTP_FORBIDDEN));
+        } elseif ($e instanceof HttpExceptionInterface && 400 === $e->getStatusCode() && '/api/login' === $event->getRequest()->getPathInfo()) {
+            // Messages du pare-feu en anglais (« Invalid JSON. », « The key "email" must be a string. »)
+            $event->setResponse(new JsonResponse(['errors' => [LoginController::FORMAT]], Response::HTTP_BAD_REQUEST));
+        } elseif ($e instanceof BusinessRuleException) {
             $event->setResponse(new JsonResponse(['errors' => $e->getErrors()], Response::HTTP_UNPROCESSABLE_ENTITY));
         } elseif ($e instanceof HttpExceptionInterface) {
             $message = match ($e->getStatusCode()) {

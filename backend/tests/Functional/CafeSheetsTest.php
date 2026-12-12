@@ -138,6 +138,9 @@ final class CafeSheetsTest extends ApiTestCase
     {
         $owner = $this->createCafe();
         $this->loginAs($owner);
+        // Ouvert d'office au propriétaire d'un nouvel établissement (réglages de départ) ; il peut le fermer
+        self::assertTrue($this->api('GET', '/api/me')['canCountSales']);
+        $this->api('PATCH', '/api/settings', ['salesCountEnabled' => false]);
         $this->api('GET', '/api/closures/count-sheet');
         self::assertResponseStatusCodeSame(422);
         self::assertFalse($this->api('GET', '/api/me')['canCountSales']);
@@ -179,5 +182,6 @@ final class CafeSheetsTest extends ApiTestCase
     {
         $this->logout();
         $this->useToken($this->api('POST', '/api/login', ['email' => $email, 'password' => $password])['token']);
+        $this->api('PATCH', '/api/me', ['currentPassword' => $password, 'newPassword' => $password.'-personnel']);
     }
 }

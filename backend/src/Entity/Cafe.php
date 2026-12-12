@@ -53,6 +53,14 @@ class Cafe
     #[ORM\Column(type: 'json', options: ['default' => '[]'])]
     private array $salesCountAccounts = [];
 
+    /** @var list<string> fonctionnalités fermées par l'éditeur (back-office) ; vide = tout est ouvert */
+    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
+    private array $disabledFeatures = [];
+
+    /** Version des réglages par défaut déjà appliqués (voir CafeDefaults) : ne les réapplique pas à chaque démarrage. */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $defaultsVersion = 0;
+
     public function __construct(string $name, BusinessType $businessType = BusinessType::Cafe)
     {
         $this->name = $name;
@@ -160,7 +168,43 @@ class Cafe
     /** Le compte peut-il saisir le comptage des ventes ? */
     public function allowsSalesCount(User $user): bool
     {
-        return $this->salesCountEnabled
+        return $this->salesCountEnabled && $this->hasFeature(\App\Enum\Feature::SalesCount)
             && (\App\Enum\AccountRole::Owner === $user->getRole() || \in_array($user->getId(), $this->salesCountAccounts, true));
+    }
+
+    public function hasFeature(\App\Enum\Feature $feature): bool
+    {
+        return !\in_array($feature->value, $this->disabledFeatures, true);
+    }
+
+    /** @return array<string, bool> chaque fonctionnalité => ouverte ? */
+    public function getFeatures(): array
+    {
+        $map = [];
+        foreach (\App\Enum\Feature::cases() as $f) {
+            $map[$f->value] = $this->hasFeature($f);
+        }
+
+        return $map;
+    }
+
+    public function setFeature(\App\Enum\Feature $feature, bool $open): static
+    {
+        $disabled = array_values(array_diff($this->disabledFeatures, [$feature->value]));
+        $this->disabledFeatures = $open ? $disabled : [...$disabled, $feature->value];
+
+        return $this;
+    }
+
+    public function getDefaultsVersion(): int
+    {
+        return $this->defaultsVersion;
+    }
+
+    public function setDefaultsVersion(int $version): static
+    {
+        $this->defaultsVersion = $version;
+
+        return $this;
     }
 }

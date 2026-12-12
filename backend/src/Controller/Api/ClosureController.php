@@ -33,7 +33,13 @@ final class ClosureController extends ApiController
     {
         $status = DocumentStatus::tryFrom((string) $request->query->get('status'));
 
-        return $this->json(array_map($this->presenter->closure(...), $closures->forCafe($this->cafe(), $status)));
+        // Par pages de 50 (?page=2…) ; l'en-tête X-Has-More dit s'il en reste
+        $page = max(1, min(1000, $request->query->getInt('page', 1)));
+        $items = $closures->forCafe($this->cafe(), $status, 51, ($page - 1) * 50);
+        $response = $this->json(array_map($this->presenter->closure(...), \array_slice($items, 0, 50)));
+        $response->headers->set('X-Has-More', \count($items) > 50 ? '1' : '0');
+
+        return $response;
     }
 
     /**
@@ -96,7 +102,7 @@ final class ClosureController extends ApiController
         $total = 0;
         $seen = [];
         foreach ($in->list('lines') as $l) {
-            $quantity = (int) $l->int('quantity', 0);
+            $quantity = (int) $l->positiveInt('quantity', 0);
             if (0 === $quantity) {
                 continue;
             }
@@ -117,8 +123,11 @@ final class ClosureController extends ApiController
         if ([] === $seen) {
             throw new BusinessRuleException(['Comptez au moins un article vendu.']);
         }
+        if ($total > Payload::MAX_INT) {
+            throw new BusinessRuleException(['Total trop élevé : vérifiez les quantités et les prix.']);
+        }
         $closure->setAmounts($total, $total, 0);
-        $counted = $in->int('countedCash');
+        $counted = $in->positiveInt('countedCash');
         if (null !== $counted) {
             if ($counted < 0) {
                 throw new BusinessRuleException(['Le montant compté ne peut pas être négatif.']);
@@ -134,7 +143,7 @@ final class ClosureController extends ApiController
         }
         $this->em->flush();
 
-        return $this->json($this->presenter->closure($closure), Response::HTTP_CREATED);
+        return $this->json($this->presenter->closure($closure) + ['stockWarnings' => self::stockWarnings($closure)], Response::HTTP_CREATED);
     }
 
     private function denyUnlessCounter(): void
@@ -170,22 +179,27 @@ final class ClosureController extends ApiController
         }
         if ($in->has('totalCollected') || $in->has('cashAmount') || $in->has('cardAmount')) {
             $closure->setAmounts(
-                $in->has('totalCollected') ? $in->int('totalCollected') : $closure->getTotalCollected(),
-                $in->has('cashAmount') ? $in->int('cashAmount') : $closure->getCashAmount(),
-                $in->has('cardAmount') ? $in->int('cardAmount') : $closure->getCardAmount(),
+                $in->has('totalCollected') ? $in->positiveInt('totalCollected') : $closure->getTotalCollected(),
+                $in->has('cashAmount') ? $in->positiveInt('cashAmount') : $closure->getCashAmount(),
+                $in->has('cardAmount') ? $in->positiveInt('cardAmount') : $closure->getCardAmount(),
             );
         }
         if ($in->has('countedCash')) {
-            $closure->setCountedCash($in->int('countedCash'));
+            // Même montant : on garde qui l'a compté ; montant corrigé : c'est la personne qui corrige
+            $counted = $in->positiveInt('countedCash');
+            if ($counted !== $closure->getCountedCash()) {
+                $user = $this->getUser();
+                $closure->setCountedCash($counted, $user instanceof \App\Entity\User ? $user : null);
+            }
         }
         if ($in->has('covers')) {
-            $closure->setCovers($in->int('covers'));
+            $closure->setCovers($in->positiveInt('covers'));
         }
         if ($in->has('lines')) {
             $closure->clearLines();
             $this->em->flush();
             foreach ($in->list('lines') as $l) {
-                $line = new SaleLine($l->requiredString('label'), (int) $l->int('quantity', 0), $l->int('amount'));
+                $line = new SaleLine($l->requiredString('label'), (int) $l->positiveInt('quantity', 0), $l->positiveInt('amount'));
                 $articleId = $l->int('articleId');
                 if (null !== $articleId) {
                     $line->setArticle($this->own(Article::class, $articleId));
@@ -240,7 +254,28 @@ final class ClosureController extends ApiController
         $validator->validate($closure);
         $this->em->flush();
 
-        return $this->json($this->presenter->closure($closure));
+        return $this->json($this->presenter->closure($closure) + ['stockWarnings' => self::stockWarnings($closure)]);
+    }
+
+    /**
+     * Produits que la validation a fait passer sous zéro : des ventes sans stock (facture pas encore saisie,
+     * erreur de comptage…). Ces ventes sont valorisées à 0, le gérant est prévenu pour corriger.
+     *
+     * @return list<string>
+     */
+    private static function stockWarnings(CashClosure $closure): array
+    {
+        $products = [];
+        foreach ($closure->getLines() as $line) {
+            foreach ($line->getArticle()?->getRecipe() ?? [] as $recipe) {
+                $product = $recipe->getProduct();
+                if ($product->getQuantity() < 0) {
+                    $products[$product->getName()] = sprintf('« %s » : stock insuffisant, le stock passe sous zéro. Vérifiez le comptage ou saisissez la facture d\'achat.', $product->getName());
+                }
+            }
+        }
+
+        return array_values($products);
     }
 
     /** Contrôle de caisse, possible aussi après validation : { countedCash } en millimes. */
@@ -248,7 +283,7 @@ final class ClosureController extends ApiController
     public function cashCount(int $id, Request $request): JsonResponse
     {
         $closure = $this->own(CashClosure::class, $id);
-        $counted = Payload::fromRequest($request)->int('countedCash');
+        $counted = Payload::fromRequest($request)->positiveInt('countedCash');
         if (null !== $counted && $counted < 0) {
             throw new BusinessRuleException(['Le montant compté ne peut pas être négatif.']);
         }
