@@ -40,7 +40,8 @@ class SettingsScreen extends StatelessWidget {
                 ),
             ],
           ),
-          SectionTitle(me.transformsProducts ? tr('Carte et prix · QR code') : tr('Articles et prix · QR code')),
+          if (me.has('public_menu')) SectionTitle(me.transformsProducts ? tr('Carte et prix · QR code') : tr('Articles et prix · QR code')),
+          if (me.has('public_menu'))
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -98,7 +99,7 @@ class SettingsScreen extends StatelessWidget {
             ),
             if (me.valuationWarning != null) Notice(me.valuationWarning!),
             SectionTitle(tr('Extensions')),
-            const _SalesCountSection(),
+            if (me.has('sales_count')) const _SalesCountSection(),
             const ResetSection(),
           ],
           const SizedBox(height: 12),

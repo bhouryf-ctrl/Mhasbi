@@ -2,6 +2,7 @@
 library;
 
 import 'i18n.dart';
+import 'format.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -18,7 +19,7 @@ class Me {
       _roleLabel = j['roleLabel'] as String? ?? tr('Propriétaire'),
       employeeId = j['employeeId'] as int?,
       eveningSummary = j['eveningSummary'] as bool? ?? false,
-      cafe = j['cafe'] as String,
+      cafe = j['cafe'] as String? ?? 'Mhasbi',
       businessType = j['businessType'] as String? ?? 'cafe',
       _businessTypeLabel = j['businessTypeLabel'] as String? ?? '',
       transformsProducts = j['transformsProducts'] as bool? ?? true,
@@ -26,9 +27,11 @@ class Me {
       canCountSales = j['canCountSales'] as bool? ?? false,
       salesCountEnabled = j['salesCountEnabled'] as bool? ?? false,
       salesCountAccountIds = (j['salesCountAccountIds'] as List? ?? const []).cast<int>(),
+      mustChangePassword = j['mustChangePassword'] as bool? ?? false,
+      _features = (j['features'] as Map? ?? const {}).cast<String, bool>(),
       menuUrl = j['menuUrl'] as String?,
-      valuationMethod = j['valuationMethod'] as String,
-      _valuationMethodLabel = j['valuationMethodLabel'] as String,
+      valuationMethod = j['valuationMethod'] as String? ?? 'fifo',
+      _valuationMethodLabel = j['valuationMethodLabel'] as String? ?? '',
       _valuationWarning = j['valuationWarning'] as String?;
 
   final String email;
@@ -46,6 +49,16 @@ class Me {
   final String cafe;
 
   bool get isOwner => role == 'owner';
+
+  /// Administrateur de Mhasbi : le back-office, sans établissement.
+  bool get isAdmin => role == 'admin';
+
+  /// Mot de passe provisoire : à remplacer avant d'utiliser l'application.
+  final bool mustChangePassword;
+
+  /// Fonctionnalités ouvertes par l'éditeur (back-office) ; absente = ouverte.
+  final Map<String, bool> _features;
+  bool has(String feature) => _features[feature] ?? true;
 
   /// Propriétaire ou gérant : tout le travail quotidien.
   bool get canManage => role != 'employee';
@@ -92,7 +105,7 @@ class Product {
       name = j['name'] as String,
       unit = j['unit'] as String,
       quantity = _int(j['quantity']) ?? 0,
-      display = j['display'] as String,
+      display = localizeStock(j['display'] as String),
       value = _int(j['value']) ?? 0,
       minThreshold = _int(j['minThreshold']) ?? 0,
       belowThreshold = j['belowThreshold'] as bool? ?? false,

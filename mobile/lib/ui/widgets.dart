@@ -214,6 +214,21 @@ void showDone(BuildContext context, String message) {
     ..showSnackBar(SnackBar(content: Text(message), behavior: SnackBarBehavior.floating));
 }
 
+/// Après une validation qui a fait passer des produits sous zéro : prévient le gérant, sans bloquer.
+Future<void> showStockWarnings(BuildContext context, Object? warnings) async {
+  final list = (warnings as List?)?.cast<String>() ?? const [];
+  if (list.isEmpty || !context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      icon: const Icon(Icons.warning_amber_rounded, color: AppColors.warn),
+      title: Text(tr('Stock insuffisant')),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [for (final w in list) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(trServer(w)))]),
+      actions: [FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Compris')))],
+    ),
+  );
+}
+
 /// Charge des données et gère attente, erreur et actualisation par glissement.
 class Loader<T> extends StatefulWidget {
   const Loader({super.key, required this.load, required this.builder});

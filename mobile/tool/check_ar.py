@@ -14,7 +14,7 @@ def value(body):
 table = {value(m.group(1)) for m in re.finditer(r"^  " + LIT + ": ", open('lib/core/ar.dart').read(), re.M)}
 used = set()
 for f in glob.glob('lib/**/*.dart', recursive=True):
-    used |= {value(m.group(1)) for m in re.finditer(r"\btr\(" + LIT, open(f).read())}
+    used |= {value(m.group(1)) for m in re.finditer(r"\btr\(\s*" + LIT, open(f).read())}
 missing, unused = sorted(used - table), sorted(table - used)
 for k in missing:
     print('sans traduction :', repr(k))

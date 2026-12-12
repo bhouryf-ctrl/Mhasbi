@@ -100,18 +100,20 @@ class _Report extends StatelessWidget {
     final previous = (report['comparison'] as Json)['previousMonth'] as Json;
     final result = income['result'] as int;
 
+    bool has(String feature) => SessionScope.of(context).me?.has(feature) ?? true;
+
     return ScreenList(
       children: [
         _ShortcutGrid(
           children: [
-            _Shortcut(icon: Icons.account_balance_wallet_outlined, label: tr('Trésorerie'), sub: tr('Paiements et échéances'), screen: const TreasuryScreen()),
-            _Shortcut(icon: Icons.request_quote_outlined, label: tr('Charges'), sub: tr('Loyer, électricité, dépenses'), screen: const ExpensesScreen()),
-            _Shortcut(icon: Icons.calendar_month_outlined, label: tr('Planning'), sub: tr("Les services de l'équipe"), screen: const PlanningScreen()),
-            _Shortcut(icon: Icons.how_to_reg_outlined, label: tr('Présence'), sub: tr('Feuille de présence du jour'), screen: const AttendanceScreen()),
-            _Shortcut(icon: Icons.badge_outlined, label: tr('Paie'), sub: tr('Salaires du mois'), screen: const PayrollScreen()),
+            if (has('treasury')) _Shortcut(icon: Icons.account_balance_wallet_outlined, label: tr('Trésorerie'), sub: tr('Paiements et échéances'), screen: const TreasuryScreen()),
+            if (has('treasury')) _Shortcut(icon: Icons.request_quote_outlined, label: tr('Charges'), sub: tr('Loyer, électricité, dépenses'), screen: const ExpensesScreen()),
+            if (has('planning')) _Shortcut(icon: Icons.calendar_month_outlined, label: tr('Planning'), sub: tr('Les services de l\'équipe'), screen: const PlanningScreen()),
+            if (has('planning')) _Shortcut(icon: Icons.how_to_reg_outlined, label: tr('Présence'), sub: tr('Feuille de présence du jour'), screen: const AttendanceScreen()),
+            if (has('payroll')) _Shortcut(icon: Icons.badge_outlined, label: tr('Paie'), sub: tr('Salaires du mois'), screen: const PayrollScreen()),
             if (SessionScope.of(context).me?.canCountSales ?? false)
               _Shortcut(icon: Icons.calculate_outlined, label: tr('Comptage des ventes'), sub: tr('Sans caisse, service par service'), screen: const CountScreen()),
-            _Shortcut(icon: Icons.swap_horiz, label: tr('Passation'), sub: tr('Restant et casse en fin de service'), screen: const HandoverScreen()),
+            if (has('handover')) _Shortcut(icon: Icons.swap_horiz, label: tr('Passation'), sub: tr('Restant et casse en fin de service'), screen: const HandoverScreen()),
             _Shortcut(icon: Icons.restaurant_menu, label: tr('Carte et prix'), sub: tr('Recettes et marges'), screen: const CatalogScreen()),
             _Shortcut(icon: Icons.local_shipping_outlined, label: tr('Fournisseurs'), sub: tr('Contacts et achats'), screen: const SuppliersScreen()),
           ],
@@ -166,7 +168,7 @@ class _Report extends StatelessWidget {
         SectionTitle(tr('Pour le comptable')),
         ActionButton(label: tr('Activité du mois (Excel)'), icon: Icons.table_chart_outlined, secondary: true, onPressed: onExcel),
         const SizedBox(height: 8),
-        ActionButton(label: tr('Exporter le mois (ZIP)'), icon: Icons.ios_share, secondary: true, onPressed: onExport),
+        if (SessionScope.of(context).me?.has('exports') ?? true) ActionButton(label: tr('Exporter le mois (ZIP)'), icon: Icons.ios_share, secondary: true, onPressed: onExport),
         const SizedBox(height: 12),
         Text(report['notice'] as String, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
       ],

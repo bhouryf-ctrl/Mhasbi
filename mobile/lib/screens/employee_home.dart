@@ -25,7 +25,8 @@ class _EmployeeHomeState extends State<EmployeeHome> {
   Widget build(BuildContext context) {
     // Comptage des ventes : seulement si le propriétaire l'a ouvert à ce compte
     final counts = SessionScope.of(context).me?.canCountSales ?? false;
-    final pages = [if (counts) const CountScreen(), const ScanScreen(initialKind: DocKind.closure), const MyPlanningScreen(), const _Account()];
+    final planning = SessionScope.of(context).me?.has('planning') ?? true;
+    final pages = [if (counts) const CountScreen(), const ScanScreen(initialKind: DocKind.closure), if (planning) const MyPlanningScreen(), const _Account()];
     return Scaffold(
       body: pages[_tab.clamp(0, pages.length - 1)],
       bottomNavigationBar: NavigationBar(
@@ -34,7 +35,7 @@ class _EmployeeHomeState extends State<EmployeeHome> {
         destinations: [
           if (counts) NavigationDestination(icon: const Icon(Icons.calculate_outlined), selectedIcon: const Icon(Icons.calculate), label: tr('Compter')),
           NavigationDestination(icon: Icon(Icons.document_scanner_outlined), selectedIcon: Icon(Icons.document_scanner), label: tr('Envoyer')),
-          NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: tr('Mon planning')),
+          if (planning) NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: tr('Mon planning')),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: tr('Mon compte')),
         ],
       ),
@@ -112,7 +113,13 @@ class _MyPlanningScreenState extends State<MyPlanningScreen> {
                 final today = isoDate(DateTime.now());
                 return ScreenList(
                   children: [
-                    StatCard(label: tr('Heures prévues cette semaine'), value: hours(w['totalMinutes'] as int)),
+                    StatCard(
+                      // Le titre suit la semaine affichée
+                      label: !DateTime.now().isBefore(_monday) && DateTime.now().difference(_monday).inDays < 7
+                          ? tr('Heures prévues cette semaine')
+                          : tr('Heures prévues la semaine du {0}', [date(week)]),
+                      value: hours(w['totalMinutes'] as int),
+                    ),
                     const SizedBox(height: 8),
                     RowsCard(
                       empty: tr('Aucun service prévu cette semaine.'),

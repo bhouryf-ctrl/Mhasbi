@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/i18n.dart';
 import '../core/api.dart';
+import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
@@ -60,7 +61,7 @@ class AccountsScreen extends StatelessWidget {
                     Row(
                       children: [
                         Expanded(
-                          child: InfoRow(label: a['displayName'] as String, sub: [a['email'], a['active'] == true ? tr('accès autorisé') : tr('accès retiré')].join(' · ')),
+                          child: InfoRow(label: a['displayName'] as String, sub: [breakableEmail(a['email'] as String), a['active'] == true ? tr('accès autorisé') : tr('accès retiré')].join(' · ')),
                         ),
                         Switch(
                           value: a['active'] == true,
@@ -84,7 +85,7 @@ class AccountsScreen extends StatelessWidget {
                       ),
                       label: '${a['displayName']}${a['me'] == true ? ' (${tr('vous')})' : ''}',
                       sub: [
-                        a['email'],
+                        breakableEmail(a['email'] as String),
                         if (a['employee'] != null) tr('planning : {0}', [a['employee']]),
                         if (a['active'] != true) tr('accès retiré'),
                       ].join(' · '),

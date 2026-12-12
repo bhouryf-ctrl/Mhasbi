@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'core/api.dart';
 import 'core/i18n.dart';
 import 'core/session.dart';
+import 'screens/admin_screen.dart';
+import 'screens/choose_password_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
 import 'ui/widgets.dart';
@@ -58,6 +60,10 @@ class _Gate extends StatelessWidget {
       );
     }
     // La clé force un état neuf (onglets, caches) à chaque connexion
-    return session.signedIn ? HomeShell(key: ValueKey(session.me!.email)) : const LoginScreen();
+    if (!session.signedIn) return const LoginScreen();
+    final me = session.me!;
+    if (me.mustChangePassword) return const ChoosePasswordScreen();
+    if (me.isAdmin) return const AdminScreen();
+    return HomeShell(key: ValueKey(me.email));
   }
 }

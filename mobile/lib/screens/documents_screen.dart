@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/api.dart';
 import '../core/i18n.dart';
 import '../core/format.dart';
 import '../core/models.dart';
@@ -46,16 +47,30 @@ Widget statusBadge(String status) => switch (status) {
   _ => Badge2(tr('Validée'), tone: Tone.ok),
 };
 
-class _InvoiceList extends StatelessWidget {
+class _InvoiceList extends StatefulWidget {
   const _InvoiceList({required this.onlyToVerify});
 
   final bool onlyToVerify;
 
   @override
+  State<_InvoiceList> createState() => _InvoiceListState();
+}
+
+class _InvoiceListState extends State<_InvoiceList> {
+  int _pages = 1;
+  bool _hasMore = false;
+
+  @override
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
+    final onlyToVerify = widget.onlyToVerify;
     return Loader<List<Invoice>>(
-      load: () async => ((await api.get('/api/invoices', onlyToVerify ? {'status': 'to_verify'} : null)) as List).cast<Json>().map(Invoice.fromJson).toList(),
+      key: ValueKey(_pages),
+      load: () async {
+        final (items, more) = await fetchPages(api, '/api/invoices', onlyToVerify ? {'status': 'to_verify'} : null, _pages);
+        _hasMore = more;
+        return items.map(Invoice.fromJson).toList();
+      },
       builder: (context, invoices, reload) {
         invoices.sort((a, b) => _rank(a.status) != _rank(b.status) ? _rank(a.status).compareTo(_rank(b.status)) : (b.issuedOn ?? '').compareTo(a.issuedOn ?? ''));
         Future<void> open(Invoice i) async {
@@ -83,6 +98,7 @@ class _InvoiceList extends StatelessWidget {
                   ),
                 ],
               ),
+              if (_hasMore) _MoreButton(onTap: () => setState(() => _pages++)),
             ],
           );
         }
@@ -105,6 +121,7 @@ class _InvoiceList extends StatelessWidget {
                   ),
               ],
             ),
+            if (_hasMore) _MoreButton(onTap: () => setState(() => _pages++)),
           ],
         );
       },
@@ -112,16 +129,30 @@ class _InvoiceList extends StatelessWidget {
   }
 }
 
-class _ClosureList extends StatelessWidget {
+class _ClosureList extends StatefulWidget {
   const _ClosureList({required this.onlyToVerify});
 
   final bool onlyToVerify;
 
   @override
+  State<_ClosureList> createState() => _ClosureListState();
+}
+
+class _ClosureListState extends State<_ClosureList> {
+  int _pages = 1;
+  bool _hasMore = false;
+
+  @override
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
+    final onlyToVerify = widget.onlyToVerify;
     return Loader<List<Closure>>(
-      load: () async => ((await api.get('/api/closures', onlyToVerify ? {'status': 'to_verify'} : null)) as List).cast<Json>().map(Closure.fromJson).toList(),
+      key: ValueKey(_pages),
+      load: () async {
+        final (items, more) = await fetchPages(api, '/api/closures', onlyToVerify ? {'status': 'to_verify'} : null, _pages);
+        _hasMore = more;
+        return items.map(Closure.fromJson).toList();
+      },
       builder: (context, closures, reload) {
         closures.sort((a, b) => _rank(a.status) != _rank(b.status) ? _rank(a.status).compareTo(_rank(b.status)) : (b.businessDate ?? '').compareTo(a.businessDate ?? ''));
         Future<void> open(Closure c) async {
@@ -149,6 +180,7 @@ class _ClosureList extends StatelessWidget {
                   ),
                 ],
               ),
+              if (_hasMore) _MoreButton(onTap: () => setState(() => _pages++)),
             ],
           );
         }
@@ -171,6 +203,7 @@ class _ClosureList extends StatelessWidget {
                   ),
               ],
             ),
+            if (_hasMore) _MoreButton(onTap: () => setState(() => _pages++)),
           ],
         );
       },
@@ -183,3 +216,31 @@ int _rank(String status) => switch (status) {
   'reading' => 1,
   _ => 2,
 };
+
+/// Les listes arrivent par pages de 50 (les plus récents d'abord) : charge les [pages] premières.
+/// Renvoie aussi s'il en reste de plus anciens.
+Future<(List<Json>, bool)> fetchPages(Api api, String path, Map<String, String>? query, int pages) async {
+  final items = <Json>[];
+  var last = 0;
+  for (var page = 1; page <= pages; page++) {
+    final batch = ((await api.get(path, {...?query, 'page': '$page'})) as List).cast<Json>();
+    items.addAll(batch);
+    last = batch.length;
+    if (last < 50) break;
+  }
+  return (items, last == 50);
+}
+
+class _MoreButton extends StatelessWidget {
+  const _MoreButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: Center(
+      child: OutlinedButton.icon(icon: const Icon(Icons.history), label: Text(tr('Afficher les plus anciens')), onPressed: onTap),
+    ),
+  );
+}

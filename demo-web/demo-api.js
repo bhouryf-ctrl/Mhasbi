@@ -37,6 +37,29 @@
   for (const m of Object.values(S.meByEmail ?? {})) m.menuUrl = 'https://mhasbi.tn/menu/cafe-demo';
   get['/api/me'].menuUrl = 'https://mhasbi.tn/menu/cafe-demo';
   const me = () => get['/api/me'];
+  const cafeMe = get['/api/me'];
+  let adminMe = null, admin = null;
+  const FEATURES = [
+    ['photo_reading', 'Lecture des photos', 'Lecture automatique des factures et bordereaux photographiés.'],
+    ['sales_count', 'Comptage des ventes', 'Comptage des ventes par service, article par article.'],
+    ['planning', 'Planning et présence', 'Planning par poste, présence et heures de l\'équipe.'],
+    ['handover', 'Passation de service', 'Relevé du stock sensible entre deux services.'],
+    ['purchase_order', 'Bon de commande', 'Liste des achats à faire selon le stock.'],
+    ['treasury', 'Trésorerie et charges', 'Caisse, banque, dépenses et charges fixes.'],
+    ['payroll', 'Paie', 'Salaires, avances et paiements de l\'équipe.'],
+    ['exports', 'Exports', 'Exports Excel et archives ZIP.'],
+    ['public_menu', 'Carte en ligne', 'Carte publique avec QR code.'],
+  ];
+  const adminCafes = () => admin ??= {
+    features: FEATURES.map(([key, label, description]) => ({ key, label, description })),
+    cafes: [
+      [1, cafeMe.cafe ?? 'Café démo', 'cafe', 'Café', cafeMe.email, 6, '2026-09-02'],
+      [2, 'Restaurant El Medina', 'restaurant', 'Restaurant', 'gerant@elmedina.tn', 9, '2026-10-14'],
+      [3, 'Salon de thé Ettawfik', 'tearoom', 'Salon de thé', 'contact@ettawfik.tn', 4, '2026-12-01'],
+      [4, 'Boulangerie Ennour', 'bakery', 'Boulangerie', null, 1, '2026-12-08'],
+    ].map(([id, name, businessType, businessTypeLabel, owner, accounts, createdAt]) => ({ id, name, businessType, businessTypeLabel, owner, accounts, createdAt,
+      features: Object.fromEntries(FEATURES.map(([k]) => [k, id === 4 ? ['sales_count', 'planning', 'exports'].includes(k) : true])) })),
+  };
   const accounts = get['/api/accounts'] ?? [];
   const tempPassword = () => Array.from({ length: 3 }, () => Array.from({ length: 4 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join('')).join('-');
   const account = (id) => accounts.find((a) => a.id === +id) ?? fail(['Introuvable.'], 404);
@@ -186,9 +209,19 @@
   const routes = [
     ['POST', /^\/api\/login$/, (b) => {
       const email = String(b.email ?? '').trim().toLowerCase();
+      if (email === 'admin@mhasbi.tn') { adminMe ??= { email, name: 'Équipe Mhasbi', displayName: 'Équipe Mhasbi', role: 'admin', roleLabel: 'Administrateur', mustChangePassword: false }; get['/api/me'] = adminMe; return [200, { token: 'demo' }]; }
+      if (me().role === 'admin') get['/api/me'] = cafeMe;
       const known = S.meByEmail?.[email];
       if (known) get['/api/me'] = { ...me(), ...clone(known), cafe: me().cafe };
       return [200, { token: 'demo', cafe: me().cafe }];
+    }],
+    // Back-office éditeur : les établissements et leurs fonctionnalités
+    ['GET', /^\/api\/admin\/cafes$/, () => [200, adminCafes()]],
+    ['PATCH', /^\/api\/admin\/cafes\/(\d+)$/, (b, _, id) => {
+      const c = adminCafes().cafes.find((x) => x.id === +id) ?? fail(['Introuvable.'], 404);
+      for (const [k, v] of Object.entries(b.features ?? {})) if (k in c.features) c.features[k] = !!v;
+      if (c.id === 1) Object.assign(cafeMe.features ??= {}, c.features);
+      return [200, c];
     }],
     // Remise à zéro : jamais dans la démo partagée
     ['POST', /^\/api\/settings\/reset$/, () => fail(['La remise à zéro n\'est pas disponible dans la démo en ligne : elle fonctionne sur votre compte.'], 503)],
@@ -580,6 +613,8 @@
         return json(status, out);
       }
       if (method === 'GET') {
+        // Listes par pages de 50 : la démo tient sur la première
+        if (url.searchParams.has('page')) { if (+url.searchParams.get('page') > 1) return json(200, []); url.searchParams.delete('page'); }
         const keys = [...url.searchParams.keys()].sort();
         const key = path + (keys.length ? '?' + keys.map((k) => `${k}=${url.searchParams.get(k)}`).join('&') : '');
         if (bin[key]) return new Response(bin[key], { status: 200, headers: { 'content-type': bin[key].type } });

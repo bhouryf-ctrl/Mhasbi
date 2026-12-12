@@ -105,6 +105,8 @@ class _SideMenu extends StatelessWidget {
     final session = SessionScope.of(context);
     final me = session.me;
     final extended = MediaQuery.sizeOf(context).width >= 1100;
+    // Fonctionnalités fermées par l'éditeur : absentes du menu
+    bool has(String feature) => me?.has(feature) ?? true;
     _Entry tab(IconData icon, String label, int tab) => (icon: icon, label: label, tab: tab, screen: null);
     _Entry page(IconData icon, String label, Widget Function() screen) => (icon: icon, label: label, tab: null, screen: screen);
     final sections = <(String, List<_Entry>)>[
@@ -122,8 +124,8 @@ class _SideMenu extends StatelessWidget {
         [
           tab(Icons.inventory_2_outlined, tr('Stock'), HomeShell.stock),
           if (me?.canCountSales ?? false) page(Icons.calculate_outlined, tr('Comptage des ventes'), () => const CountScreen()),
-          page(Icons.swap_horiz, tr('Passation de service'), () => const HandoverScreen()),
-          page(Icons.shopping_cart_outlined, tr('Bon de commande'), () => const PurchaseOrderScreen()),
+          if (has('handover')) page(Icons.swap_horiz, tr('Passation de service'), () => const HandoverScreen()),
+          if (has('purchase_order')) page(Icons.shopping_cart_outlined, tr('Bon de commande'), () => const PurchaseOrderScreen()),
           page(Icons.local_shipping_outlined, tr('Fournisseurs'), () => const SuppliersScreen()),
           page(Icons.restaurant_menu, tr('Carte et prix'), () => const CatalogScreen()),
         ],
@@ -132,11 +134,11 @@ class _SideMenu extends StatelessWidget {
         tr('Finances et équipe'),
         [
           tab(Icons.account_balance_outlined, tr('Gestion'), HomeShell.management),
-          page(Icons.account_balance_wallet_outlined, tr('Trésorerie'), () => const TreasuryScreen()),
-          page(Icons.request_quote_outlined, tr('Charges'), () => const ExpensesScreen()),
-          tab(Icons.calendar_month_outlined, tr('Planning'), HomeShell.planning),
-          page(Icons.how_to_reg_outlined, tr('Présence'), () => const AttendanceScreen()),
-          page(Icons.badge_outlined, tr('Paie'), () => const PayrollScreen()),
+          if (has('treasury')) page(Icons.account_balance_wallet_outlined, tr('Trésorerie'), () => const TreasuryScreen()),
+          if (has('treasury')) page(Icons.request_quote_outlined, tr('Charges'), () => const ExpensesScreen()),
+          if (has('planning')) tab(Icons.calendar_month_outlined, tr('Planning'), HomeShell.planning),
+          if (has('planning')) page(Icons.how_to_reg_outlined, tr('Présence'), () => const AttendanceScreen()),
+          if (has('payroll')) page(Icons.badge_outlined, tr('Paie'), () => const PayrollScreen()),
         ],
       ),
     ];
@@ -204,7 +206,7 @@ class _SideMenu extends StatelessWidget {
                   for (final (title, entries) in sections) ...[
                     if (extended)
                       Padding(
-                        padding: const EdgeInsetsDirectional.fromSTEB(19, 16, 16, 6),
+                        padding: MediaQuery.sizeOf(context).height < 950 ? const EdgeInsetsDirectional.fromSTEB(19, 8, 16, 3) : const EdgeInsetsDirectional.fromSTEB(19, 16, 16, 6),
                         child: Text(
                           title.toUpperCase(),
                           style: const TextStyle(color: Color(0x80FFFFFF), fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.1),
@@ -343,7 +345,8 @@ class _MenuItem extends StatelessWidget {
             decoration: BoxDecoration(
               border: BorderDirectional(start: BorderSide(color: selected ? AppColors.gold : Colors.transparent, width: 3)),
             ),
-            padding: EdgeInsets.symmetric(horizontal: extended ? 16 : 6, vertical: extended ? 10 : 9),
+            // Écran peu haut (portable 1366×800) : lignes resserrées, tout le menu reste visible
+            padding: EdgeInsets.symmetric(horizontal: extended ? 16 : 6, vertical: extended ? (MediaQuery.sizeOf(context).height < 950 ? 5 : 10) : 9),
             child: content,
           ),
         ),

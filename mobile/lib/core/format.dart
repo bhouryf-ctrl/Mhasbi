@@ -130,3 +130,17 @@ String countText(int base, String unit) {
   final v = base / _countFactor(unit);
   return (v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(3).replaceFirst(RegExp(r'0+$'), '')).replaceAll('.', ',');
 }
+
+/// Quantité décrite par le serveur (« 40 unités », « 4 pleins + entamé : 380 ml ») dans la langue choisie :
+/// en arabe, les mots sont traduits et chaque nombre garde son unité du bon côté.
+String localizeStock(String text) {
+  if (!lang.isArabic) return text;
+  const units = {'unités': 'unités', 'unité': 'unités', 'kg': 'kg', 'g': 'g', 'l': 'l', 'ml': 'ml'};
+  return text
+      .replaceAllMapped(RegExp(r'(-?[\d  ]+(?:,\d+)?) (unités|unité|kg|ml|g|l)\b'), (m) => '\u2066${m[1]}\u2069 ${tr(units[m[2]]!)}')
+      .replaceAllMapped(RegExp(r'(\d+) pleins?'), (m) => '\u2066${m[1]}\u2069 ${tr('plein(s)')}')
+      .replaceAll('entamé :', '${tr('entamé')} :');
+}
+
+/// Adresse e-mail qui peut passer à la ligne après « @ » ou un point, jamais au milieu d'un mot.
+String breakableEmail(String email) => email.replaceAll('@', '@\u200B').replaceAll('.', '.\u200B');

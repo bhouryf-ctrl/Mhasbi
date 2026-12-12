@@ -48,7 +48,7 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> login(String email, String password) async {
-    final result = await api.post('/api/login', {'email': email.trim(), 'password': password});
+    final result = await api.post('/api/login', {'email': email.trim().toLowerCase(), 'password': password});
     api.token = result['token'] as String;
     await _remember(api.token);
     me = Me.fromJson(await api.get('/api/me'));
@@ -60,7 +60,7 @@ class Session extends ChangeNotifier {
     final result = await api.post('/api/register', {
       'name': name.trim(),
       'businessType': businessType,
-      'email': email.trim(),
+      'email': email.trim().toLowerCase(),
       'password': password,
     });
     api.token = result['token'] as String;

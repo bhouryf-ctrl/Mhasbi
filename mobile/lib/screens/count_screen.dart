@@ -170,6 +170,7 @@ class _CounterState extends State<_Counter> {
           : tr('Ventes enregistrées : {0}. Écart de caisse : {1}.', [dt(closure['totalCollected'] as int), dt(gap, sign: true)]),
     );
     setState(_counts.clear);
+    await showStockWarnings(context, closure['stockWarnings']);
   }
 
   /// Catégorie affichée quand toute la carte ne tient pas (téléphone) : une à la fois, par onglets.
@@ -439,7 +440,8 @@ class _CountRow extends StatelessWidget {
       final style = ButtonStyle(
         padding: const WidgetStatePropertyAll(EdgeInsets.zero),
         minimumSize: WidgetStatePropertyAll(Size(34, h)),
-        textStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+        // Police intégrée : sans elle, la version web va chercher Roboto en ligne (boutons vides hors ligne)
+        textStyle: const WidgetStatePropertyAll(TextStyle(fontFamily: 'PlusJakartaSans', fontSize: 13, fontWeight: FontWeight.w700)),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       );
       return Padding(
@@ -448,8 +450,9 @@ class _CountRow extends StatelessWidget {
           width: 34,
           height: h,
           child: filled
-              ? FilledButton(style: style, onPressed: () => onAdd(delta), child: Text(label))
-              : OutlinedButton(style: style, onPressed: delta < 0 && count == 0 ? null : () => onAdd(delta), child: Text(label)),
+              // « +1 » reste « +1 » en arabe (de droite à gauche, il deviendrait « 1+ »)
+              ? FilledButton(style: style, onPressed: () => onAdd(delta), child: Text(label, textDirection: TextDirection.ltr))
+              : OutlinedButton(style: style, onPressed: delta < 0 && count == 0 ? null : () => onAdd(delta), child: Text(label, textDirection: TextDirection.ltr)),
         ),
       );
     }
@@ -472,7 +475,8 @@ class _CountRow extends StatelessWidget {
                       style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
                     ),
                     TextSpan(
-                      text: '  ${dt(article['salePrice'] as int).replaceAll(' DT', '')}',
+                      // Prix sans la devise (DT ou د.ت), isolé pour ne pas se mêler au nom en arabe
+                      text: '  \u2066${dt(article['salePrice'] as int).replaceAll(RegExp(r'\s*(DT|د\.ت)\s*'), '').trim()}\u2069',
                       style: const TextStyle(color: AppColors.muted, fontSize: 11.5),
                     ),
                   ],

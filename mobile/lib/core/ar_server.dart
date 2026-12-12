@@ -92,6 +92,10 @@ String _hours(String fr) => fr.replaceAll(' h', ' س');
 
 /// Messages avec des valeurs : motif reconnu → traduction.
 final serverPatterns = <(RegExp, String Function(RegExpMatch))>[
+  (RegExp(r'^« (.+) » : stock insuffisant, le stock passe sous zéro\. Vérifiez le comptage ou saisissez la facture d.achat\.$'),
+      (m) => '« ${m[1]} »: الستوك ما يكفيش، ولّى تحت الصفر. ثبّت في العدّ ولا دخّل فاتورة الشراء.'),
+  (RegExp(r'^« (.+) » n.est pas activé pour votre établissement\. Contactez Mhasbi pour l.ouvrir\.$'),
+      (m) => '« ${m[1]} » موش محلول لمحلّك. كلّم Mhasbi باش يحلّوهولك.'),
   (RegExp(r'^(.+) : (.+) prévues pour (\d+) h au contrat\.$'), (m) => '${m[1]}: ${_hours(m[2]!)} مبرمجة والعقد ${m[3]} س.'),
   (RegExp(r'^(\S+) (\d+/\d+) · (.+) : il manque une personne\.$'), (m) => '${_days[m[1]] ?? m[1]} ${m[2]} · ${m[3]}: ناقص واحد.'),
   (RegExp(r'^(.+) : travaille (.+) en dehors de sa préférence \((.*)\), faute de remplaçant\.$'),

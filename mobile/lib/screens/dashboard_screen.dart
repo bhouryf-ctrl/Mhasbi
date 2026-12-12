@@ -45,6 +45,7 @@ class DashboardScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(session.me?.cafe ?? 'Mhasbi'),
         actions: [
+          if (session.me?.has('planning') ?? true)
           IconButton(
             tooltip: tr('Planning'),
             icon: const Icon(Icons.calendar_month_outlined),
@@ -318,8 +319,10 @@ class _Body extends StatelessWidget {
               },
             ),
             _ActionRow(icon: Icons.summarize_outlined, label: tr('Résumé de la journée, à partager'), dense: true, onTap: () => open(const SummaryScreen())),
-            _ActionRow(icon: Icons.shopping_cart_outlined, label: tr('Bon de commande'), dense: true, onTap: () => open(const PurchaseOrderScreen())),
-            _ActionRow(icon: Icons.account_balance_wallet_outlined, label: tr('Trésorerie'), dense: true, onTap: () => open(const TreasuryScreen()), last: true),
+            if (SessionScope.of(context).me?.has('purchase_order') ?? true)
+              _ActionRow(icon: Icons.shopping_cart_outlined, label: tr('Bon de commande'), dense: true, onTap: () => open(const PurchaseOrderScreen())),
+            if (SessionScope.of(context).me?.has('treasury') ?? true)
+              _ActionRow(icon: Icons.account_balance_wallet_outlined, label: tr('Trésorerie'), dense: true, onTap: () => open(const TreasuryScreen()), last: true),
           ],
         ),
       );

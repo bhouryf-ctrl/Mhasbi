@@ -108,8 +108,11 @@ class _ClosureScreenState extends State<ClosureScreen> {
 
   Future<void> _validate() async {
     await _save();
-    _apply(Closure.fromJson(await _api.post('$_path/validate') as Json));
-    if (mounted) showDone(context, tr('Clôture validée : les ventes sont sorties du stock.'));
+    final validated = await _api.post('$_path/validate') as Json;
+    _apply(Closure.fromJson(validated));
+    if (!mounted) return;
+    showDone(context, tr('Clôture validée : les ventes sont sorties du stock.'));
+    await showStockWarnings(context, validated['stockWarnings']);
   }
 
   bool _flag(String field) => _closure?.issues.any((i) => i.field == field) ?? false;
@@ -365,7 +368,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
               width: 110,
               child: TextFormField(
                 controller: _register,
-                decoration: InputDecoration(labelText: tr('Caisse n°')),
+                decoration: InputDecoration(labelText: tr('Caisse ou service')),
               ),
             ),
             const SizedBox(width: 10),
