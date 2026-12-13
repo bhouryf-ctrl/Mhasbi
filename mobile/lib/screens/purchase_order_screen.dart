@@ -89,6 +89,31 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
     );
   }
 
+  Future<void> _type(Json l) async {
+    final id = l['productId'] as int;
+    final c = TextEditingController(text: '${_quantities[id] ?? 0}');
+    c.selection = TextSelection(baseOffset: 0, extentOffset: c.text.length);
+    final v = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text((l['designation'] as String?) ?? (l['product'] as String)),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+          decoration: InputDecoration(labelText: tr('Quantité à commander')),
+          onSubmitted: (t) => Navigator.pop(context, int.tryParse(t) ?? 0),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Annuler'))),
+          FilledButton(onPressed: () => Navigator.pop(context, int.tryParse(c.text) ?? 0), child: Text(tr('OK'))),
+        ],
+      ),
+    );
+    if (v != null) setState(() => _quantities[id] = v);
+  }
+
   Widget _line(Json l) {
     final id = l['productId'] as int;
     final q = _quantities[id] ?? 0;
@@ -114,12 +139,20 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
             ),
           ),
           IconButton(tooltip: tr('Moins'), icon: const Icon(Icons.remove_circle_outline), onPressed: q == 0 ? null : () => setState(() => _quantities[id] = q - 1)),
-          SizedBox(
-            width: 28,
-            child: Text(
-              '$q',
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+          // Un appui sur le nombre permet de le saisir (utile au gramme ou au millilitre)
+          Tooltip(
+            message: tr('Saisir la quantité'),
+            child: InkWell(
+              onTap: () => _type(l),
+              borderRadius: BorderRadius.circular(6),
+              child: Container(
+                constraints: const BoxConstraints(minWidth: 52),
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(6)),
+                child: Text('$q', maxLines: 1, softWrap: false, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+              ),
             ),
           ),
           IconButton(tooltip: tr('Plus'), icon: const Icon(Icons.add_circle_outline), onPressed: () => setState(() => _quantities[id] = q + 1)),

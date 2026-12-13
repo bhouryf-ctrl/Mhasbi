@@ -290,7 +290,12 @@ class _CafeCard extends StatelessWidget {
             leading: const Icon(Icons.workspace_premium_outlined),
             title: Text(tr('Formule')),
             subtitle: Text(status),
-            trailing: OutlinedButton(onPressed: onEditPlan, child: Text(tr('Modifier'))),
+            // Taille fixe : le thème donne aux boutons toute la largeur, ce qui écraserait le texte
+            trailing: OutlinedButton(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
+              onPressed: onEditPlan,
+              child: Text(tr('Modifier')),
+            ),
           ),
           const Divider(height: 1),
           for (final f in features)
@@ -417,21 +422,93 @@ class _PlansTabState extends State<_PlansTab> {
         },
       ),
       SectionTitle(tr('Formules')),
-      for (final p in widget.plans)
-        Card(
-          margin: const EdgeInsets.only(bottom: 10),
-          child: ListTile(
-            title: Text(trServer(p['name'] as String), style: const TextStyle(fontWeight: FontWeight.w800)),
-            subtitle: Text(
-              '${tr('{0} / mois · {1} / an', [dt(p['monthlyPrice'] as int), dt(p['yearlyPrice'] as int)])}\n'
-              '${tr('{0} fonctionnalité(s) sur {1}', [(p['features'] as List).length, widget.features.length])}',
-            ),
-            isThreeLine: true,
-            trailing: OutlinedButton(onPressed: () => _edit(p), child: Text(tr('Modifier'))),
-          ),
-        ),
+      for (final p in widget.plans) _PlanCard(plan: p, features: widget.features, onEdit: () => _edit(p)),
     ],
   );
+}
+
+/// Une formule : nom, accroche, prix au mois et à l'an, fonctionnalités comprises.
+class _PlanCard extends StatelessWidget {
+  const _PlanCard({required this.plan, required this.features, required this.onEdit});
+
+  final Json plan;
+  final List<Json> features;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final included = (plan['features'] as List).cast<String>().toSet();
+    final tagline = (plan['tagline'] as String?) ?? '';
+    Widget price(int amount, String per) => Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: dt(amount),
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: AppColors.navy),
+          ),
+          TextSpan(
+            text: ' $per',
+            style: const TextStyle(color: AppColors.muted, fontSize: 13),
+          ),
+        ],
+      ),
+    );
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        trServer(plan['name'] as String),
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: AppColors.navy),
+                      ),
+                      if (tagline.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(trServer(tagline), style: const TextStyle(color: AppColors.muted)),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 12)),
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: Text(tr('Modifier')),
+                  onPressed: onEdit,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(spacing: 18, runSpacing: 4, children: [price(plan['monthlyPrice'] as int, tr('/ mois')), price(plan['yearlyPrice'] as int, tr('/ an'))]),
+            const SizedBox(height: 10),
+            Text(
+              tr('{0} fonctionnalité(s) sur {1}', [included.length, features.length]),
+              style: const TextStyle(color: AppColors.muted, fontSize: 12.5, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final f in features)
+                  if (included.contains(f['key'])) Badge2(trServer(f['label'] as String), tone: Tone.info),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _PlanDialog extends StatefulWidget {
@@ -495,14 +572,16 @@ class _PlanDialogState extends State<_PlanDialog> {
             TextField(
               controller: _name,
               maxLength: 40,
-              decoration: InputDecoration(labelText: tr('Nom')),
+              decoration: InputDecoration(labelText: tr('Nom'), counterText: ''),
             ),
+            const SizedBox(height: 12),
             TextField(
               controller: _tagline,
               maxLength: 160,
               maxLines: 2,
-              decoration: InputDecoration(labelText: tr('Description courte')),
+              decoration: InputDecoration(labelText: tr('Description courte'), counterText: ''),
             ),
+            const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
