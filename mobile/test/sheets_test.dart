@@ -80,14 +80,18 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('comptage : +5 et +1 par article, puis validation du service', (tester) async {
+  testWidgets('comptage : un appui sur la case ajoute 1, +5, annuler, puis validation du service', (tester) async {
     sent.clear();
     await open(tester, const CountScreen());
-    expect(find.textContaining('Express', findRichText: true), findsOneWidget);
+    expect(find.text('Express'), findsOneWidget);
 
     await tester.tap(find.text('+5').first);
-    await tester.tap(find.text('+1').first);
-    await tester.tap(find.text('+1').last);
+    await tester.tap(find.text('Express'));
+    await tester.tap(find.text('Thé menthe'));
+    // Erreur de doigt, aussitôt annulée
+    await tester.tap(find.text('+5').last);
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.undo));
     await tester.pump();
     expect(find.text('6'), findsOneWidget);
     expect(find.text('11,000 DT'), findsOneWidget);
@@ -100,6 +104,8 @@ void main() {
     // Le bouton tourne tant que la fenêtre de confirmation est ouverte
     await tester.pump(const Duration(milliseconds: 500));
     await tester.tap(find.text('Valider'));
+    await tester.pump(const Duration(seconds: 1));
+    // Le message « Annulé » laisse la place à celui de l'enregistrement
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Ventes du service enregistrées : 9,500 DT.'), findsOneWidget);
 
