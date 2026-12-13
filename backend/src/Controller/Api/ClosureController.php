@@ -12,8 +12,10 @@ use App\Exception\BusinessRuleException;
 use App\Message\ReadDocument;
 use App\Repository\CashClosureRepository;
 use App\Service\Document\ClosureValidator;
+use App\Service\Document\DocumentChecker;
 use App\Service\Document\MappingSuggester;
 use App\Service\Storage\DocumentStorage;
+use Doctrine\DBAL\LockMode;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -88,14 +90,20 @@ final class ClosureController extends ApiController
         ]);
     }
 
+    private const COUNT_DAYS_BACK = 3;
+
     #[Route('/count', methods: ['POST'])]
-    public function count(Request $request, ClosureValidator $validator): JsonResponse
+    public function count(Request $request, ClosureValidator $validator, CashClosureRepository $closures): JsonResponse
     {
         $this->denyUnlessCounter();
         $in = Payload::fromRequest($request);
         $date = $in->date('businessDate') ?? new \DateTimeImmutable('today');
         if ($date > new \DateTimeImmutable('today')) {
             throw new BusinessRuleException(['On ne peut pas compter les ventes d\'un jour à venir.']);
+        }
+        // Un employé compte le service qui vient de finir : quelques jours de retard au plus
+        if (!$this->isGranted('ROLE_MANAGER') && $date < new \DateTimeImmutable('-'.self::COUNT_DAYS_BACK.' days midnight')) {
+            throw new BusinessRuleException([sprintf('Comptage possible pour les %d derniers jours seulement : demandez au gérant pour une date plus ancienne.', self::COUNT_DAYS_BACK)]);
         }
         $closure = new CashClosure($this->cafe(), $in->string('register', null, 30) ?: 'Service', []);
         $closure->setBusinessDate($date);
@@ -136,12 +144,23 @@ final class ClosureController extends ApiController
             $closure->setCountedCash($counted, $user instanceof \App\Entity\User ? $user : null);
         }
         $closure->setStatus(DocumentStatus::ToVerify);
-        $this->em->persist($closure);
-        // Compté par un employé : le gérant vérifie avant que le stock bouge ; sinon validé aussitôt
-        if ($this->isGranted('ROLE_MANAGER')) {
-            $validator->validate($closure);
-        }
-        $this->em->flush();
+        $this->em->wrapInTransaction(function () use ($closure, $validator, $closures): void {
+            // Verrou sur l'établissement : deux envois simultanés (double appui) passent l'un après l'autre
+            $this->em->lock($this->cafe(), LockMode::PESSIMISTIC_WRITE);
+            $same = $closures->findDuplicate($closure, [DocumentStatus::Validated, DocumentStatus::ToVerify]);
+            if (null !== $same) {
+                $day = $closure->getBusinessDate()->format('d/m/Y');
+                throw new BusinessRuleException([DocumentStatus::Validated === $same->getStatus()
+                    ? sprintf('Le service « %s » du %s est déjà clôturé : rien à renvoyer.', $closure->getRegister(), $day)
+                    : sprintf('Le service « %s » du %s est déjà envoyé et attend la vérification du gérant.', $closure->getRegister(), $day)]);
+            }
+            $this->em->persist($closure);
+            // Compté par un employé : le gérant vérifie avant que le stock bouge ; sinon validé aussitôt
+            if ($this->isGranted('ROLE_MANAGER')) {
+                $validator->validate($closure);
+            }
+            $this->em->flush();
+        });
 
         return $this->json($this->presenter->closure($closure) + ['stockWarnings' => self::stockWarnings($closure)], Response::HTTP_CREATED);
     }
@@ -253,9 +272,14 @@ final class ClosureController extends ApiController
     }
 
     #[Route('/{id}/validate', methods: ['POST'], requirements: ['id' => '\d+'])]
-    public function validate(int $id, ClosureValidator $validator): JsonResponse
+    public function validate(int $id, Request $request, ClosureValidator $validator, DocumentChecker $checker): JsonResponse
     {
         $closure = $this->own(CashClosure::class, $id);
+        // Totaux qui ne se recoupent pas : le stock sortirait pour un chiffre différent de celui encaissé
+        $mismatch = array_values(array_filter($checker->checkClosure($closure), static fn ($i) => \in_array($i->field, ['totalCollected', 'cashAmount'], true)));
+        if ([] !== $mismatch && true !== Payload::fromRequest($request)->bool('confirm')) {
+            throw new BusinessRuleException([...array_map(static fn ($i) => $i->message, $mismatch), 'Corrigez les montants, ou confirmez pour valider quand même.']);
+        }
         $validator->validate($closure);
         $this->em->flush();
 
@@ -309,11 +333,8 @@ final class ClosureController extends ApiController
         $pages = $this->own(CashClosure::class, $id)->getPages();
         $key = $pages[$page - 1] ?? throw $this->createNotFoundException();
 
-        return new Response($storage->read($key), 200, [
-            'Content-Type' => match (pathinfo($key, \PATHINFO_EXTENSION)) {
-                'png' => 'image/png', 'webp' => 'image/webp', 'pdf' => 'application/pdf', default => 'image/jpeg',
-            },
-            'Cache-Control' => 'private, no-store',
-        ]);
+        return new Response($storage->read($key), 200, InvoiceController::pageHeaders(match (pathinfo($key, \PATHINFO_EXTENSION)) {
+            'png' => 'image/png', 'webp' => 'image/webp', 'pdf' => 'application/pdf', default => 'image/jpeg',
+        }));
     }
 }

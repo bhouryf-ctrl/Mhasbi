@@ -13,6 +13,7 @@ use App\Repository\InvoiceRepository;
 use App\Repository\ProductRepository;
 use App\Repository\StockMovementRepository;
 use App\Service\Stock\StockLedger;
+use Doctrine\DBAL\LockMode;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
@@ -126,19 +127,21 @@ final class StockController extends ApiController
         $date = $in->date('date') ?? new \DateTimeImmutable('today');
         $service = $in->string('service', null, 30) ?: 'Service';
         $rows = [];
-        // Un double envoi (double appui sur un téléphone lent) compterait la casse deux fois
-        $already = (int) $this->em->createQuery(
-            'SELECT COUNT(m.id) FROM App\Entity\StockMovement m WHERE m.cafe = :cafe AND m.occurredOn = :date AND LOWER(m.reason) IN (:reasons)'
-        )
-            ->setParameter('cafe', $this->cafe())
-            ->setParameter('date', $date, 'date_immutable')
-            ->setParameter('reasons', [mb_strtolower("Casse · $service"), mb_strtolower("Passation · $service")])
-            ->getSingleScalarResult();
-        if ($already > 0) {
-            throw new BusinessRuleException([sprintf('La passation du service « %s » est déjà enregistrée pour le %s.', $service, $date->format('d/m/Y'))]);
-        }
-
         $this->em->wrapInTransaction(function () use ($in, $ledger, $date, $service, &$rows): void {
+            // Verrou sur l'établissement : deux envois simultanés passent l'un après l'autre, le second est refusé
+            $this->em->lock($this->cafe(), LockMode::PESSIMISTIC_WRITE);
+            // Un double envoi (double appui sur un téléphone lent) compterait la casse deux fois
+            $already = (int) $this->em->createQuery(
+                'SELECT COUNT(m.id) FROM App\Entity\StockMovement m WHERE m.cafe = :cafe AND m.occurredOn = :date AND LOWER(m.reason) IN (:reasons)'
+            )
+                ->setParameter('cafe', $this->cafe())
+                ->setParameter('date', $date, 'date_immutable')
+                ->setParameter('reasons', [mb_strtolower("Casse · $service"), mb_strtolower("Passation · $service")])
+                ->getSingleScalarResult();
+            if ($already > 0) {
+                throw new BusinessRuleException([sprintf('La passation du service « %s » est déjà enregistrée pour le %s.', $service, $date->format('d/m/Y'))]);
+            }
+
             foreach ($in->list('counts') as $count) {
                 $product = $this->own(Product::class, $count->int('productId'));
                 $remaining = $count->positiveInt('remaining');

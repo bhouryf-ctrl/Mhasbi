@@ -111,7 +111,25 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
         ],
       ),
     );
-    if (v != null) setState(() => _quantities[id] = v);
+    if (v == null || !mounted) return;
+    // Quantité hors de proportion (zéro de trop, faute de frappe) : on demande avant de l'accepter
+    final suggested = l['suggested'] as int? ?? 0;
+    final price = l['unitPrice'] as int?;
+    if (v > 0 && (v > 10 * (suggested < 10 ? 10 : suggested) || (price != null && price * v > 5000000))) {
+      final sure = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(tr('Quantité inhabituelle')),
+          content: Text(price == null ? tr('Commander {0} ? Suggestion : {1}.', [v, suggested]) : tr('Commander {0} ? Cela fait environ {1} (suggestion : {2}).', [v, dt(price * v), suggested])),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Corriger'))),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Oui, commander'))),
+          ],
+        ),
+      );
+      if (sure != true) return;
+    }
+    if (mounted) setState(() => _quantities[id] = v);
   }
 
   Widget _line(Json l) {

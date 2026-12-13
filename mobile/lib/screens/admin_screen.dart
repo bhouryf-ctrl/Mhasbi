@@ -242,7 +242,10 @@ class _AdminScreenState extends State<AdminScreen> {
   if (s['plan'] == null) return (tr('Aucune formule'), Tone.danger);
   if (s['active'] != true) return (tr('{0} · terminée', [trServer(s['planName'] as String?)]), Tone.danger);
   final label = s['trial'] == true ? tr('Essai') : trServer(s['planName'] as String?);
-  return (tr('{0} · jusqu\'au {1}', [label, date(s['endsOn'] as String?)]), (s['daysLeft'] as int? ?? 0) <= 7 ? Tone.warn : Tone.ok);
+  final next = s['next'] as Json?;
+  final now = tr('{0} · jusqu\'au {1}', [label, date(s['endsOn'] as String?)]);
+  if (next != null) return ('$now · ${tr('puis {0}', [trServer(next['planName'] as String?)])}', Tone.ok);
+  return (now, (s['daysLeft'] as int? ?? 0) <= 7 ? Tone.warn : Tone.ok);
 }
 
 class _CafeCard extends StatelessWidget {
@@ -315,7 +318,7 @@ class _RequestCard extends StatelessWidget {
   const _RequestCard({required this.request, this.onConfirm, this.onReject});
 
   final Json request;
-  final VoidCallback? onConfirm;
+  final Future<void> Function()? onConfirm;
   final VoidCallback? onReject;
 
   @override
@@ -363,7 +366,8 @@ class _RequestCard extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  FilledButton.icon(onPressed: onConfirm, icon: const Icon(Icons.check), label: Text(tr('Paiement reçu : activer'))),
+                  // Bouton grisé pendant l'envoi : un double appui ne relance pas l'activation
+                  ActionButton(label: tr('Paiement reçu : activer'), icon: Icons.check, onPressed: onConfirm),
                   OutlinedButton(onPressed: onReject, child: Text(tr('Refuser'))),
                 ],
               ),

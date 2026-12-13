@@ -243,6 +243,13 @@ class _CurrentCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(sub, style: const TextStyle(color: Color(0xD9FFFFFF), fontSize: 13)),
+                if (current.nextText != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    current.nextText!,
+                    style: const TextStyle(color: AppColors.gold, fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
+                ],
               ],
             ),
           ),

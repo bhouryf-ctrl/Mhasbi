@@ -28,26 +28,17 @@ php -S 127.0.0.1:8000 -t public
 php bin/console messenger:consume async   # lecture des scans en tâche de fond
 ```
 
-## Prototype
+## Démonstration
 
-Interface web au format téléphone, branchée sur la vraie API, pour essayer le parcours complet
-(facture → stock → clôture → chiffres → menu QR).
+Café de démonstration avec 14 jours d'historique, pour essayer le parcours complet avec l'application :
 
 ```bash
 cd backend
-php bin/console app:demo:seed        # café de démonstration avec 14 jours d'historique
-php -S 127.0.0.1:8000 -t public
+php bin/console app:demo:seed
 ```
 
-Ouvrir http://127.0.0.1:8000/prototype/ et se connecter avec `demo@mhasbi.test` / `demo-mhasbi-2026`.
-Le service de lecture n'étant pas encore choisi, les lignes se saisissent à l'écran de vérification ;
-tout le reste (contrôles, correspondances apprises, stock, valorisation) est réel.
-
-Version autonome pour téléphone, sans serveur : `prototype-mobile/index.html`. Elle reprend les mêmes écrans
-avec un backend simulé en JavaScript (`prototype-mobile/fake-backend.js`), qui applique les mêmes règles que le backend Symfony.
-
-![Écrans du prototype](docs/prototype-ecrans-1.png)
-![Écrans du prototype](docs/prototype-ecrans-2.png)
+Choisir le mot de passe avec `--password=…` (en production : variable `DEMO_PASSWORD`).
+Une version web autonome, sans serveur, se construit avec `demo-web/build.sh`.
 
 ## Tests
 

@@ -10,6 +10,8 @@ use Doctrine\ORM\Mapping as ORM;
  */
 #[ORM\Entity]
 #[ORM\Index(columns: ['status'])]
+// Une seule demande en attente par établissement, même avec des envois simultanés
+#[ORM\UniqueConstraint(name: 'subscription_request_one_pending', columns: ['cafe_id'], options: ['where' => "status = 'pending'"])]
 class SubscriptionRequest
 {
     public const PERIODS = ['month', 'year'];

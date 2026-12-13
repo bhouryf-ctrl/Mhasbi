@@ -483,7 +483,12 @@ class _CounterState extends State<_Counter> {
           label: Text(_day == isoDate(DateTime.now()) ? tr('Aujourd\'hui') : date(_day)),
           onPressed: () async {
             final now = DateTime.now();
-            final picked = await showDatePicker(context: context, initialDate: DateTime.parse(_day), firstDate: now.subtract(const Duration(days: 60)), lastDate: now);
+            final picked = await showDatePicker(
+              context: context,
+              initialDate: DateTime.parse(_day),
+              firstDate: now.subtract(Duration(days: SessionScope.of(context).me?.isEmployee ?? false ? 3 : 60)),
+              lastDate: now,
+            );
             if (picked != null) {
               setState(() => _day = isoDate(picked));
               _save();

@@ -23,6 +23,33 @@ final class RegistrationController extends AbstractController
 {
     public const MIN_PASSWORD_LENGTH = 12;
 
+    /** Mots trop répandus pour protéger un compte, même allongés (« motdepasse123 »). */
+    private const COMMON = ['password', 'motdepasse', 'azerty', 'qwerty', '123456', 'abcdef', 'mhasbi', 'admin', 'bonjour', 'soleil', 'tunisie', 'tunis', 'cafe', 'restaurant'];
+
+    /** Raison de refuser un mot de passe trop simple, ou null s'il convient. */
+    public static function weakness(string $password, string $email = ''): ?string
+    {
+        if (mb_strlen($password) < self::MIN_PASSWORD_LENGTH) {
+            return sprintf('Le mot de passe doit faire au moins %d caractères.', self::MIN_PASSWORD_LENGTH);
+        }
+        $lower = mb_strtolower($password);
+        if (\count(array_unique(mb_str_split($lower))) < 5) {
+            return 'Mot de passe trop simple : mélangez davantage de caractères différents.';
+        }
+        $local = mb_strtolower(strstr($email, '@', true) ?: '');
+        if (mb_strlen($local) >= 4 && str_contains($lower, $local)) {
+            return 'Le mot de passe ne doit pas reprendre votre adresse e-mail.';
+        }
+        $letters = preg_replace('/[^a-z]/', '', $lower);
+        foreach (self::COMMON as $word) {
+            if (str_contains($lower, $word) && mb_strlen($password) - mb_strlen($word) < 6 || ('' !== $letters && $letters === $word)) {
+                return 'Mot de passe trop courant : choisissez une phrase ou des mots moins évidents.';
+            }
+        }
+
+        return null;
+    }
+
     /** Activités proposées à l'inscription : [{ value, label }]. */
     #[Route('/api/business-types', methods: ['GET'])]
     public function businessTypes(): JsonResponse
@@ -63,8 +90,8 @@ final class RegistrationController extends AbstractController
             $errors[] = 'Adresse e-mail invalide.';
         }
         $password = (string) $in->string('password', '', 4096);
-        if (mb_strlen($password) < self::MIN_PASSWORD_LENGTH) {
-            $errors[] = sprintf('Le mot de passe doit faire au moins %d caractères.', self::MIN_PASSWORD_LENGTH);
+        if (null !== ($weak = self::weakness($password, $email))) {
+            $errors[] = $weak;
         }
         if ([] !== $errors) {
             throw new BusinessRuleException($errors);

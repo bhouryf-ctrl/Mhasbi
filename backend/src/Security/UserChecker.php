@@ -16,12 +16,13 @@ final class UserChecker implements UserCheckerInterface
 
     public function checkPreAuth(UserInterface $user): void
     {
+    }
+
+    /** Après le mot de passe : sinon le message dirait à n'importe qui que l'adresse a un compte. */
+    public function checkPostAuth(UserInterface $user, ?\Symfony\Component\Security\Core\Authentication\Token\TokenInterface $token = null): void
+    {
         if ($user instanceof User && !$user->isActive()) {
             throw new CustomUserMessageAccountStatusException(self::DISABLED);
         }
-    }
-
-    public function checkPostAuth(UserInterface $user): void
-    {
     }
 }

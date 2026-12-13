@@ -1,6 +1,8 @@
 # Configuration des services. Voir https://symfony.com/doc/current/service_container.html
 
 parameters:
+    # Relais de Render (adresses privées) : le client réel est lu dans X-Forwarded-For
+    trusted_proxies_default: 'PRIVATE_SUBNETS'
     app.storage_dir: '%env(resolve:DOCUMENT_STORAGE_DIR)%'
 
 services:
@@ -13,6 +15,13 @@ services:
         exclude:
             - '../src/Entity/'
             - '../src/Kernel.php'
+
+    app.login_rate_limiter:
+        class: Symfony\Component\Security\Http\RateLimiter\DefaultLoginRateLimiter
+        arguments:
+            $globalFactory: '@limiter.login_ip'
+            $localFactory: '@limiter.login_local'
+            $secret: '%kernel.secret%'
 
     App\Service\Storage\LocalDocumentStorage:
         arguments:

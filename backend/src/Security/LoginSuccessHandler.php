@@ -24,6 +24,8 @@ final class LoginSuccessHandler implements AuthenticationSuccessHandlerInterface
     {
         $user = $token->getUser();
         \assert($user instanceof User);
+        // Ménage : les jetons expirés ne servent plus à rien
+        $this->em->createQuery('DELETE FROM '.ApiToken::class.' t WHERE t.expiresAt < :now')->setParameter('now', new \DateTimeImmutable())->execute();
         [$apiToken, $plain] = ApiToken::issue($user);
         $this->em->persist($apiToken);
         $this->em->flush();

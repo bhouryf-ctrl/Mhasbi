@@ -31,7 +31,8 @@ class SettingsScreen extends StatelessWidget {
               InfoRow(label: me.cafe, sub: me.businessTypeLabel),
               InfoRow(
                 label: tr('Mon compte'),
-                sub: '${me.displayName} · ${me.roleLabel} · ${me.email}',
+                // Compte sans nom : le serveur renvoie le rôle comme nom, on ne l'écrit qu'une fois
+                sub: {me.displayName, me.roleLabel, me.email}.join(' · '),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyAccountScreen())),
               ),
               if (me.canManage)
@@ -213,6 +214,6 @@ class _SalesCountSectionState extends State<_SalesCountSection> {
 String _subscriptionText(Subscription? s) {
   if (s == null) return tr('Formules et paiement');
   if (!s.active) return tr('Aucune formule en cours · choisir une formule');
-  if (s.trial) return tr('Essai gratuit jusqu\'au {0}', [date(s.endsOn)]);
-  return tr('Formule {0} jusqu\'au {1}', [trServer(s.planName), date(s.endsOn)]);
+  final now = s.trial ? tr('Essai gratuit jusqu\'au {0}', [date(s.endsOn)]) : tr('Formule {0} jusqu\'au {1}', [trServer(s.planName), date(s.endsOn)]);
+  return s.nextText == null ? now : '$now · ${s.nextText}';
 }

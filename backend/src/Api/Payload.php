@@ -60,7 +60,12 @@ final class Payload
         if (!\is_string($value) && !\is_int($value)) {
             $this->fail($key, 'texte attendu');
         }
-        $value = trim((string) $value);
+        // Caractères de contrôle (nul, échappements…) retirés : ils n'ont rien à faire dans un nom ou une note,
+        // et feraient échouer la base ou les exports. Les retours à la ligne sont gardés.
+        if (!mb_check_encoding((string) $value, 'UTF-8')) {
+            $this->fail($key, 'texte illisible');
+        }
+        $value = trim((string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', (string) $value));
         if (mb_strlen($value) > $maxLength) {
             $this->fail($key, sprintf('%d caractères au plus', $maxLength));
         }
@@ -140,6 +145,17 @@ final class Payload
         $this->fail($key, 'nombre attendu');
     }
 
+    /** Quantité (décimale) d'une ligne de document : au plus un million, la taille des colonnes en base. */
+    public function quantity(string $key, ?float $default = null): ?float
+    {
+        $value = $this->float($key, $default);
+        if (null !== $value && abs($value) > 1_000_000) {
+            $this->fail($key, 'quantité trop grande (un million au plus)');
+        }
+
+        return $value;
+    }
+
     public function bool(string $key, ?bool $default = null): ?bool
     {
         $value = $this->data[$key] ?? $default;
@@ -155,7 +171,7 @@ final class Payload
         if (null === $value || '' === $value) {
             return null;
         }
-        $date = \is_string($value) ? \DateTimeImmutable::createFromFormat('!Y-m-d', $value) : false;
+        $date = \is_string($value) && 1 === preg_match('/^\d{4}-\d{2}-\d{2}$/D', $value) ? \DateTimeImmutable::createFromFormat('!Y-m-d', $value) : false;
         if (false === $date || $date->format('Y-m-d') !== $value) {
             $this->fail($key, 'date au format AAAA-MM-JJ attendue');
         }

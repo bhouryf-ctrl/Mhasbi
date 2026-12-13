@@ -102,7 +102,16 @@ final class CafeSheetsTest extends ApiTestCase
         self::assertResponseStatusCodeSame(201);
         $duplicate = $this->api('POST', '/api/closures/count', ['businessDate' => $date, 'register' => 'Matin', 'lines' => [['articleId' => $express['id'], 'quantity' => 1]]]);
         self::assertResponseStatusCodeSame(422);
-        self::assertStringContainsString('Doublon', $duplicate['errors'][0]);
+        self::assertStringContainsString('déjà clôturé', $duplicate['errors'][0]);
+
+        // Clôture rouverte dont le total encaissé ne recoupe plus les ventes : validation sur confirmation seulement
+        $evening = self::byName(array_map(static fn ($c) => $c + ['name' => $c['register']], $this->api('GET', '/api/closures')), 'Soir');
+        $this->api('POST', "/api/closures/{$evening['id']}/reopen");
+        $this->api('PUT', "/api/closures/{$evening['id']}", ['totalCollected' => 1000, 'cashAmount' => 1000, 'cardAmount' => 0]);
+        $refused = $this->api('POST', "/api/closures/{$evening['id']}/validate");
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('ne correspond pas', $refused['errors'][0]);
+        self::assertSame('validated', $this->api('POST', "/api/closures/{$evening['id']}/validate", ['confirm' => true])['status']);
 
         // Le stock a été déduit par les recettes (café en grain, lait)
         $coffee = self::byName($this->api('GET', '/api/products'), 'Café en grain');
@@ -161,6 +170,13 @@ final class CafeSheetsTest extends ApiTestCase
         $closure = $this->api('POST', '/api/closures/count', ['register' => 'Matin', 'lines' => [['articleId' => $express['id'], 'quantity' => 10]]]);
         self::assertResponseStatusCodeSame(201);
         self::assertSame('to_verify', $closure['status']);
+        // Deuxième envoi du même service (double appui) : refusé tant que le gérant n'a pas vérifié le premier
+        $again = $this->api('POST', '/api/closures/count', ['register' => 'Matin', 'lines' => [['articleId' => $express['id'], 'quantity' => 10]]]);
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('attend la vérification', $again['errors'][0]);
+        // Pas de comptage pour une date ancienne
+        $this->api('POST', '/api/closures/count', ['businessDate' => (new \DateTimeImmutable('-10 days'))->format('Y-m-d'), 'register' => 'Soir', 'lines' => [['articleId' => $express['id'], 'quantity' => 1]]]);
+        self::assertResponseStatusCodeSame(422);
         // mais pas le reste du travail du gérant
         $this->api('GET', '/api/articles');
         self::assertResponseStatusCodeSame(403);

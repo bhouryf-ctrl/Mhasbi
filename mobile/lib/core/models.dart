@@ -18,7 +18,8 @@ class Subscription {
       active = j['active'] as bool? ?? false,
       endsOn = j['endsOn'] as String?,
       daysLeft = j['daysLeft'] as int? ?? 0,
-      pendingRequest = j['pendingRequest'] as bool? ?? false;
+      pendingRequest = j['pendingRequest'] as bool? ?? false,
+      next = j['next'] as Json?;
 
   final String? plan;
   final String? planName;
@@ -28,8 +29,14 @@ class Subscription {
   final int daysLeft;
   final bool pendingRequest;
 
+  /// Formule payée qui prendra le relais à la fin de l'actuelle : { planName, startsOn, endsOn }.
+  final Json? next;
+
+  /// « Ensuite : Pro du 1 janv. au 31 janv. », ou null.
+  String? get nextText => next == null ? null : tr('Ensuite : {0} du {1} au {2}', [trServer(next!['planName'] as String?), date(next!['startsOn'] as String?), date(next!['endsOn'] as String?)]);
+
   /// À rappeler au propriétaire : essai ou abonnement qui se termine bientôt, ou terminé.
-  bool get needsAttention => !active || daysLeft <= 7;
+  bool get needsAttention => next == null && (!active || daysLeft <= 7);
 }
 
 class Me {
@@ -73,6 +80,9 @@ class Me {
   final String cafe;
 
   bool get isOwner => role == 'owner';
+
+  /// Salarié : saisies limitées (comptage des derniers jours, pas de chiffres de l'établissement).
+  bool get isEmployee => role == 'employee';
 
   /// Administrateur de Mhasbi : le back-office, sans établissement.
   bool get isAdmin => role == 'admin';

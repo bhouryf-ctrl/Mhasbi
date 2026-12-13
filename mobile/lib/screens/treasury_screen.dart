@@ -29,10 +29,12 @@ class TreasuryScreen extends StatelessWidget {
           final overdue = data['overdue'] as int;
           final cash = balances['cash'] as int;
           final configured = (opening['cash'] as int) != 0 || (opening['bank'] as int) != 0;
+          // Soldes de départ : réservés au propriétaire
+          final owner = SessionScope.of(context).me?.isOwner ?? false;
 
           return ScreenList(
             children: [
-              if (!configured)
+              if (!configured && owner)
                 Notice(
                   tr('Saisissez vos soldes de départ (caisse et banque) pour des soldes justes.'),
                   tone: Tone.info,
@@ -64,16 +66,17 @@ class TreasuryScreen extends StatelessWidget {
                       },
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.tune),
-                      label: Text(tr('Soldes de départ')),
-                      onPressed: () async {
-                        if (await _openingSheet(context, opening)) reload();
-                      },
+                  if (owner) const SizedBox(width: 10),
+                  if (owner)
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.tune),
+                        label: Text(tr('Soldes de départ')),
+                        onPressed: () async {
+                          if (await _openingSheet(context, opening)) reload();
+                        },
+                      ),
                     ),
-                  ),
                 ],
               ),
               SectionTitle(tr('À payer · 30 jours · {0}', [dt(data['dueWithin30Days'] as int)])),

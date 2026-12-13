@@ -114,14 +114,14 @@ final class InvoiceController extends ApiController
             foreach ($in->list('lines') as $l) {
                 $line = new InvoiceLine(
                     $l->requiredString('designation'),
-                    (float) $l->float('quantity', 0),
+                    (float) $l->quantity('quantity', 0),
                     $l->string('unit', null, 20),
                     (int) $l->positiveInt('unitPrice', 0),
                     (int) $l->positiveInt('total', 0),
                 );
                 $productId = $l->int('productId');
                 if (null !== $productId) {
-                    $line->mapTo($this->own(Product::class, $productId), $l->float('conversion'));
+                    $line->mapTo($this->own(Product::class, $productId), $l->quantity('conversion'));
                 }
                 $lines[] = $line;
             }
@@ -213,6 +213,19 @@ final class InvoiceController extends ApiController
             default => 'image/jpeg',
         };
 
-        return new Response($content, 200, ['Content-Type' => $type, 'Cache-Control' => 'private, no-store']);
+        return new Response($content, 200, self::pageHeaders($type));
+    }
+
+    /**
+     * Pièce envoyée par un utilisateur : jamais interprétée par le navigateur (pas de script d'un PDF
+     * piégé dans la page) ; un PDF est proposé au téléchargement.
+     *
+     * @return array<string, string>
+     */
+    public static function pageHeaders(string $type): array
+    {
+        return ['Content-Type' => $type, 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => "default-src 'none'; sandbox"]
+            + ('application/pdf' === $type ? ['Content-Disposition' => 'attachment; filename="document.pdf"'] : []);
     }
 }

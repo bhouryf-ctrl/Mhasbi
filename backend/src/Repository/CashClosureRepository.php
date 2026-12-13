@@ -19,7 +19,12 @@ class CashClosureRepository extends ServiceEntityRepository
     }
 
     /** Une autre clôture validée pour la même caisse et le même jour. */
-    public function findDuplicate(CashClosure $closure): ?CashClosure
+    /**
+     * Bordereau de la même caisse, le même jour, dans l'un des statuts donnés (validé par défaut).
+     *
+     * @param list<DocumentStatus> $statuses
+     */
+    public function findDuplicate(CashClosure $closure, array $statuses = [DocumentStatus::Validated]): ?CashClosure
     {
         if (null === $closure->getBusinessDate()) {
             return null;
@@ -30,11 +35,11 @@ class CashClosureRepository extends ServiceEntityRepository
             // « Soir », « soir » et « SOIR » sont la même caisse
             ->andWhere('LOWER(TRIM(c.register)) = :register')
             ->andWhere('c.businessDate = :date')
-            ->andWhere('c.status = :validated')
+            ->andWhere('c.status IN (:statuses)')
             ->setParameter('cafe', $closure->getCafe())
             ->setParameter('register', mb_strtolower(trim((string) $closure->getRegister())))
             ->setParameter('date', $closure->getBusinessDate(), 'date_immutable')
-            ->setParameter('validated', DocumentStatus::Validated)
+            ->setParameter('statuses', $statuses)
             ->setMaxResults(1);
         if (null !== $closure->getId()) {
             $qb->andWhere('c.id <> :id')->setParameter('id', $closure->getId());

@@ -56,21 +56,21 @@ final class SubscriptionController extends ApiController
         $demand = new SubscriptionRequest($this->cafe(), $plan, $period, $method, $in->string('reference', null, 200) ?: null,
             $user instanceof User ? $user->getUserIdentifier() : '');
         $this->em->persist($demand);
-        $this->em->flush();
+        try {
+            $this->em->flush();
+        } catch (\Doctrine\DBAL\Exception\UniqueConstraintViolationException) {
+            throw new BusinessRuleException(['Une demande est déjà en attente : annulez-la pour en faire une autre.']);
+        }
 
         return $this->json(Subscriptions::requestJson($demand), 201);
     }
 
     /** Annule une demande encore en attente. */
     #[Route('/requests/{id}', requirements: ['id' => '\d+'], methods: ['DELETE'])]
-    public function cancel(int $id): JsonResponse
+    public function cancel(int $id, Subscriptions $subscriptions): JsonResponse
     {
         $demand = $this->own(SubscriptionRequest::class, $id);
-        if (!$demand->isPending()) {
-            throw new BusinessRuleException(['Cette demande est déjà traitée.']);
-        }
-        $demand->decide('cancelled');
-        $this->em->flush();
+        $subscriptions->decide($demand, 'cancelled');
 
         return $this->json(Subscriptions::requestJson($demand));
     }

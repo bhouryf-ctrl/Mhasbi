@@ -21,7 +21,10 @@ trait DocumentUploads
     {
         $files = $request->files->all('pages');
         if ([] === $files) {
-            throw new BusinessRuleException(['Ajoutez au moins une photo du document.']);
+            // Au-delà de la limite de PHP, la requête arrive vide : le corps envoyé n'était pourtant pas vide
+            throw new BusinessRuleException([(int) $request->server->get('CONTENT_LENGTH', 0) > 1024
+                ? 'Envoi trop lourd : 15 Mo au plus par photo. Reprenez la photo en qualité normale ou envoyez moins de pages à la fois.'
+                : 'Ajoutez au moins une photo du document.']);
         }
         if (\count($files) > self::MAX_PAGES) {
             throw new BusinessRuleException([sprintf('%d pages au plus par envoi.', self::MAX_PAGES)]);
@@ -29,6 +32,9 @@ trait DocumentUploads
 
         $keys = [];
         foreach (array_values($files) as $n => $file) {
+            if ($file instanceof UploadedFile && \in_array($file->getError(), [\UPLOAD_ERR_INI_SIZE, \UPLOAD_ERR_FORM_SIZE], true)) {
+                throw new BusinessRuleException([sprintf('Page %d : fichier trop lourd (15 Mo au plus).', $n + 1)]);
+            }
             if (!$file instanceof UploadedFile || !$file->isValid()) {
                 throw new BusinessRuleException([sprintf('La page %d n\'a pas pu être reçue.', $n + 1)]);
             }

@@ -5,3 +5,13 @@ framework:
             policy: sliding_window
             limit: 5
             interval: '1 hour'
+        # Connexion : 5 essais par compte (et par adresse), et un plafond large par adresse IP. Les clients
+        # derrière une même adresse (réseau mobile partagé) ne se bloquent pas les uns les autres.
+        login_local:
+            policy: fixed_window
+            limit: 5
+            interval: '15 minutes'
+        login_ip:
+            policy: sliding_window
+            limit: 150
+            interval: '15 minutes'

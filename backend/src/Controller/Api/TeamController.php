@@ -237,7 +237,7 @@ final class TeamController extends ApiController
             $employee->setPosts($in->strings('posts'));
         }
         // Paie fermée : le salaire n'est ni montré ni modifiable, on garde celui enregistré
-        $salary = $this->cafe()->hasFeature(Feature::Payroll) ? $in->positiveInt('monthlySalary') : $employee->getMonthlySalary();
+        $salary = $this->seesPay() ? $in->positiveInt('monthlySalary') : $employee->getMonthlySalary();
         $employee->setContract($salary ?: null, $in->date('hiredOn'));
         if ($in->has('children') || $in->has('livesFar') || $in->has('preferredShift') || $in->has('restDays')) {
             $children = $in->positiveInt('children', $employee->getChildren());
@@ -304,10 +304,16 @@ final class TeamController extends ApiController
         return 0 === $minutes % 60 ? sprintf('%d h', intdiv($minutes, 60)) : sprintf('%d h %02d', intdiv($minutes, 60), $minutes % 60);
     }
 
-    /** Le salaire n'est montré qu'avec la paie ouverte. */
+    /** Salaires : paie ouverte, et réservés au propriétaire (le gérant ne les voit ni ne les modifie). */
+    private function seesPay(): bool
+    {
+        return $this->cafe()->hasFeature(Feature::Payroll) && $this->isGranted('ROLE_OWNER');
+    }
+
+    /** Le salaire n'est montré qu'avec la paie ouverte, au propriétaire. */
     private function employee(Employee $e): array
     {
-        $payroll = $this->cafe()->hasFeature(Feature::Payroll);
+        $payroll = $this->seesPay();
 
         return ['id' => $e->getId(), 'name' => $e->getName(), 'role' => $e->getRole(), 'phone' => $e->getPhone(), 'weeklyHours' => $e->getWeeklyHours(), 'active' => $e->isActive(),
             'monthlySalary' => $payroll ? $e->getMonthlySalary() : null, 'hiredOn' => $e->getHiredOn()?->format('Y-m-d'),

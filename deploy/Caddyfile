@@ -7,6 +7,20 @@
 	root * /app/public
 	encode zstd br gzip
 
+	# En-têtes de sécurité : pas d'interprétation des fichiers selon leur contenu, pas d'affichage
+	# dans un cadre d'un autre site, HTTPS imposé, appareil photo réservé au site lui-même
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=31536000"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+		-Server
+	}
+	# L'API ne renvoie que des données : aucun script ni contenu actif ne doit s'y exécuter
+	@api path /api/*
+	header @api Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; sandbox"
+
 	# L'application web vit sous /app/
 	redir / /app/ 302
 	redir /app /app/ 301

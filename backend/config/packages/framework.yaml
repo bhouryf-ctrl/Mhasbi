@@ -8,6 +8,13 @@ framework:
     #esi: true
     #fragments: true
 
+when@prod:
+    framework:
+        # Render place un relais devant le serveur : l'adresse du client est dans X-Forwarded-For.
+        # Sans cela, tous les clients auraient l'adresse du relais (limites de connexion communes à tous).
+        trusted_proxies: '%env(default:trusted_proxies_default:SYMFONY_TRUSTED_PROXIES)%'
+        trusted_headers: ['x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-port']
+
 when@test:
     framework:
         test: true

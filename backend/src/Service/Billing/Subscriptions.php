@@ -44,17 +44,76 @@ final class Subscriptions
     }
 
     /**
-     * Active une formule payée. Même formule encore en cours : la nouvelle période s'ajoute à la fin ;
-     * sinon (essai, changement de formule, abonnement échu) elle commence aujourd'hui.
+     * Active une formule payée, sans faire perdre de jours au client :
+     * - pendant l'essai, la formule payée commence le lendemain de la fin de l'essai ;
+     * - même formule en cours : la période s'ajoute à la fin ;
+     * - formule plus chère : elle commence aujourd'hui, et les jours restants de l'ancienne sont convertis
+     *   au prorata du prix (ex. 10 jours à 29 DT = 4 jours à 59 DT) ;
+     * - formule moins chère : elle prend le relais à la fin de la formule en cours ;
+     * - sans formule active : elle commence aujourd'hui.
+     *
+     * @return array{0: \DateTimeImmutable, 1: \DateTimeImmutable} premier et dernier jour de la période payée
      */
-    public function grant(Cafe $cafe, Plan $plan, string $period): \DateTimeImmutable
+    public function grant(Cafe $cafe, Plan $plan, string $period, ?\DateTimeImmutable $today = null): array
     {
-        $today = new \DateTimeImmutable('today');
-        $start = $cafe->getPlan() === $plan && !$cafe->isPlanTrial() && $cafe->isPlanActive($today) ? $cafe->getPlanEndsOn()->modify('+1 day') : $today;
-        $endsOn = $start->modify('year' === $period ? '+1 year' : '+1 month')->modify('-1 day');
-        $cafe->setPlan($plan, $endsOn);
+        $today ??= new \DateTimeImmutable('today');
+        $length = 'year' === $period ? '+1 year' : '+1 month';
+        $current = $cafe->getPlan();
+        $active = $cafe->isPlanActive($today);
+        $next = $cafe->getNextPlan();
 
-        return $endsOn;
+        // Une formule est déjà prévue ensuite : on ne peut que la prolonger
+        if (null !== $next) {
+            if ($next !== $plan) {
+                throw new BusinessRuleException([sprintf('La formule %s est déjà prévue après la formule en cours : modifiez-la dans la fiche de l\'établissement avant d\'activer celle-ci.', $next->getName())]);
+            }
+            $start = $cafe->getNextPlanEndsOn()->modify('+1 day');
+            $end = $start->modify($length)->modify('-1 day');
+            $cafe->setNextPlan($plan, $cafe->getNextPlanStartsOn(), $end);
+
+            return [$start, $end];
+        }
+
+        if ($active && ($cafe->isPlanTrial() || ($current !== $plan && $plan->getMonthlyPrice() < $current->getMonthlyPrice()))) {
+            $start = $cafe->getPlanEndsOn()->modify('+1 day');
+            $end = $start->modify($length)->modify('-1 day');
+            $cafe->setNextPlan($plan, $start, $end);
+
+            return [$start, $end];
+        }
+
+        if ($active && $current === $plan) {
+            $start = $cafe->getPlanEndsOn()->modify('+1 day');
+            $end = $start->modify($length)->modify('-1 day');
+            $cafe->setPlan($plan, $end);
+
+            return [$start, $end];
+        }
+
+        $end = $today->modify($length)->modify('-1 day');
+        if ($active && $current->getMonthlyPrice() > 0) {
+            $left = (int) $today->diff($cafe->getPlanEndsOn())->days + 1;
+            $credit = intdiv($left * $current->getMonthlyPrice(), max(1, $plan->getMonthlyPrice()));
+            $end = $end->modify(sprintf('+%d days', $credit));
+        }
+        $cafe->setPlan($plan, $end);
+
+        return [$today, $end];
+    }
+
+    /**
+     * Décide une demande en attente (confirmée, refusée, annulée) en une seule écriture conditionnelle :
+     * deux clics ou deux décisions simultanées ne peuvent pas la traiter deux fois.
+     */
+    public function decide(SubscriptionRequest $demand, string $status, ?string $note = null): void
+    {
+        $changed = $this->em->createQuery('UPDATE '.SubscriptionRequest::class.' r SET r.status = :status, r.note = :note, r.decidedAt = :now WHERE r.id = :id AND r.status = :pending')
+            ->setParameters(['status' => $status, 'note' => $note, 'now' => new \DateTimeImmutable(), 'id' => $demand->getId(), 'pending' => 'pending'])
+            ->execute();
+        if (1 !== $changed) {
+            throw new BusinessRuleException(['Cette demande est déjà traitée.']);
+        }
+        $this->em->refresh($demand);
     }
 
     /** Formule la moins chère qui ouvre cette fonctionnalité */
@@ -105,7 +164,15 @@ final class Subscriptions
         $endsOn = $cafe->getPlanEndsOn();
         $pending = $this->em->getRepository(SubscriptionRequest::class)->findOneBy(['cafe' => $cafe, 'status' => 'pending']);
 
+        $next = $cafe->getNextPlan();
+
         return [
+            'next' => null === $next ? null : [
+                'plan' => $next->getCode(),
+                'planName' => $next->getName(),
+                'startsOn' => $cafe->getNextPlanStartsOn()->format('Y-m-d'),
+                'endsOn' => $cafe->getNextPlanEndsOn()->format('Y-m-d'),
+            ],
             'plan' => $cafe->getPlan()?->getCode(),
             'planName' => $cafe->getPlan()?->getName(),
             'trial' => $cafe->isPlanTrial(),

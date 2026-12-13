@@ -40,6 +40,14 @@ final class DashboardStats
         );
     }
 
+    public function revenueToVerify(Cafe $cafe, \DateTimeImmutable $day): int
+    {
+        return (int) $this->db->fetchOne(
+            'SELECT COALESCE(SUM(total_collected), 0) FROM cash_closure WHERE cafe_id = :cafe AND status = :status AND business_date = :day',
+            ['cafe' => $cafe->getId(), 'status' => DocumentStatus::ToVerify->value, 'day' => $day->format('Y-m-d')],
+        );
+    }
+
     /** @return list<array{article: string, quantity: int, amount: int}> classement des meilleures ventes */
     public function salesByArticle(Cafe $cafe, \DateTimeImmutable $from, \DateTimeImmutable $to): array
     {
@@ -103,6 +111,8 @@ final class DashboardStats
             'previousRevenue' => $previous,
             'revenueChange' => $previous > 0 ? round(($current - $previous) / $previous * 100, 1) : null,
             'dayComplete' => $complete,
+            // Clôtures et comptages encore à vérifier ce jour-là : hors chiffre d'affaires tant que le gérant n'a pas validé
+            'revenueToVerifyToday' => $this->revenueToVerify($cafe, $to),
             'revenueByDay' => $this->everyDay($this->revenueByDay($cafe, $from, $to), $from, $to),
             'salesByArticle' => $this->salesByArticle($cafe, $from, $to),
             'consumption' => $this->consumptionByProduct($cafe, $from, $to),

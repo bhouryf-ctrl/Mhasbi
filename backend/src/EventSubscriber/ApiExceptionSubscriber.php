@@ -19,18 +19,37 @@ use Symfony\Component\HttpKernel\KernelEvents;
  */
 final class ApiExceptionSubscriber implements EventSubscriberInterface
 {
-    public function __construct(private readonly Security $security)
-    {
+    public function __construct(
+        private readonly Security $security,
+        #[\Symfony\Component\DependencyInjection\Attribute\Autowire('%kernel.debug%')] private readonly bool $debug = false,
+    ) {
     }
 
     public static function getSubscribedEvents(): array
     {
-        return [KernelEvents::EXCEPTION => ['onException', 10]];
+        return [KernelEvents::EXCEPTION => [['onException', 10], ['onUnexpected', -64]]];
+    }
+
+    private static function isApi(ExceptionEvent $event): bool
+    {
+        return str_starts_with(rawurldecode($event->getRequest()->getPathInfo()), '/api/');
+    }
+
+    /**
+     * Erreur imprévue (après sa journalisation) : message JSON en production, au lieu d'une page HTML
+     * que l'application ne sait pas lire. En développement, la page détaillée reste affichée.
+     */
+    public function onUnexpected(ExceptionEvent $event): void
+    {
+        if ($this->debug || !self::isApi($event)) {
+            return;
+        }
+        $event->setResponse(new JsonResponse(['errors' => ['Une erreur est survenue. Réessayez ; si elle se répète, contactez Mhasbi.']], Response::HTTP_INTERNAL_SERVER_ERROR));
     }
 
     public function onException(ExceptionEvent $event): void
     {
-        if (!str_starts_with($event->getRequest()->getPathInfo(), '/api/')) {
+        if (!self::isApi($event)) {
             return;
         }
         $e = $event->getThrowable();

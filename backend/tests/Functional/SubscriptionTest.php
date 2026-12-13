@@ -61,11 +61,16 @@ final class SubscriptionTest extends ApiTestCase
         $pending = array_values(array_filter($this->api('GET', '/api/admin/requests?status=pending'), static fn (array $r) => $r['cafeId'] === $cafeId));
         self::assertCount(1, $pending);
         $confirmed = $this->api('POST', '/api/admin/requests/'.$pending[0]['id'].'/confirm');
-        self::assertSame(['confirmed', 'pro', false], [$confirmed['status'], $confirmed['subscription']['plan'], $confirmed['subscription']['trial']]);
-        $expected = (new \DateTimeImmutable('today +1 year -1 day'))->format('Y-m-d');
-        self::assertSame($expected, $confirmed['subscription']['endsOn']);
+        // Payé pendant l'essai : l'essai Complet continue, la formule Pro prend le relais à sa fin
+        $trialEnd = new \DateTimeImmutable('today +29 days');
+        self::assertSame(['confirmed', 'complet', true], [$confirmed['status'], $confirmed['subscription']['plan'], $confirmed['subscription']['trial']]);
+        self::assertSame(['pro', $trialEnd->modify('+1 day')->format('Y-m-d'), $trialEnd->modify('+1 year')->format('Y-m-d')],
+            [$confirmed['subscription']['next']['plan'], $confirmed['subscription']['next']['startsOn'], $confirmed['subscription']['next']['endsOn']]);
         $this->api('POST', '/api/admin/requests/'.$pending[0]['id'].'/confirm');
         self::assertResponseStatusCodeSame(422);
+        // Fin de l'essai (avancée par l'éditeur) : la formule payée commence
+        $this->api('PATCH', '/api/admin/cafes/'.$cafeId, ['planEndsOn' => (new \DateTimeImmutable('yesterday'))->format('Y-m-d')]);
+        $expected = $trialEnd->modify('+1 year')->format('Y-m-d');
 
         // Formule Pro : planning et paie fermés, proposés avec un cadenas ; le refus nomme la formule
         $this->loginAs($owner);
@@ -83,7 +88,44 @@ final class SubscriptionTest extends ApiTestCase
         $again = $this->api('POST', '/api/subscription/requests', ['plan' => 'pro', 'period' => 'month', 'method' => 'cash']);
         $this->loginAs($this->createAdmin());
         $renewed = $this->api('POST', '/api/admin/requests/'.$again['id'].'/confirm');
+        self::assertSame(['pro', false], [$renewed['subscription']['plan'], $renewed['subscription']['trial']]);
         self::assertSame((new \DateTimeImmutable($expected))->modify('+1 day +1 month -1 day')->format('Y-m-d'), $renewed['subscription']['endsOn']);
+    }
+
+    public function testUpgradeKeepsTheDaysPaidAndDowngradeWaitsForTheEnd(): void
+    {
+        $owner = $this->createCafe('Café qui change de formule');
+        $cafeId = $owner->getCafe()->getId();
+        $admin = $this->createAdmin();
+        $this->loginAs($admin);
+        // Pro payé, 10 jours restants
+        $this->api('PATCH', '/api/admin/cafes/'.$cafeId, ['plan' => 'pro', 'planEndsOn' => (new \DateTimeImmutable('today +9 days'))->format('Y-m-d')]);
+
+        // Passage au Complet : commence aujourd'hui, les 10 jours à 59 DT valent 6 jours à 89 DT
+        $this->loginAs($owner);
+        $up = $this->api('POST', '/api/subscription/requests', ['plan' => 'complet', 'period' => 'month', 'method' => 'd17']);
+        $this->loginAs($admin);
+        $done = $this->api('POST', '/api/admin/requests/'.$up['id'].'/confirm')['subscription'];
+        self::assertSame(['complet', (new \DateTimeImmutable('today +1 month -1 day +6 days'))->format('Y-m-d'), null], [$done['plan'], $done['endsOn'], $done['next']]);
+
+        // Retour à l'Essentiel : il prend le relais à la fin du Complet déjà payé
+        $this->loginAs($owner);
+        $down = $this->api('POST', '/api/subscription/requests', ['plan' => 'essentiel', 'period' => 'month', 'method' => 'cash']);
+        $this->loginAs($admin);
+        $later = $this->api('POST', '/api/admin/requests/'.$down['id'].'/confirm')['subscription'];
+        self::assertSame(['complet', 'essentiel'], [$later['plan'], $later['next']['plan']]);
+        self::assertSame((new \DateTimeImmutable($done['endsOn']))->modify('+1 day')->format('Y-m-d'), $later['next']['startsOn']);
+
+        // Une autre formule ne peut pas s'intercaler tant qu'une suite est prévue ; l'éditeur peut annuler la suite
+        $this->loginAs($owner);
+        $other = $this->api('POST', '/api/subscription/requests', ['plan' => 'pro', 'period' => 'month', 'method' => 'cash']);
+        $this->loginAs($admin);
+        $this->api('POST', '/api/admin/requests/'.$other['id'].'/confirm');
+        self::assertResponseStatusCodeSame(422);
+        $this->api('PATCH', '/api/admin/cafes/'.$cafeId, ['nextPlan' => null]);
+        self::assertResponseIsSuccessful();
+        $this->api('POST', '/api/admin/requests/'.$other['id'].'/confirm');
+        self::assertResponseIsSuccessful();
     }
 
     public function testEditorChangesPlansAndExpiredSubscriptionsKeepOnlyTheBasics(): void

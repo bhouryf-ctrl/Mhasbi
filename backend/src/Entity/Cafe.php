@@ -74,6 +74,20 @@ class Cafe
     #[ORM\Column(options: ['default' => false])]
     private bool $planTrial = false;
 
+    /**
+     * Formule déjà payée qui prend le relais à la fin de la formule en cours : payée pendant l'essai
+     * (l'essai n'est pas perdu) ou formule moins chère choisie avant la fin de la formule payée.
+     */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?Plan $nextPlan = null;
+
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $nextPlanStartsOn = null;
+
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $nextPlanEndsOn = null;
+
     public function __construct(string $name, BusinessType $businessType = BusinessType::Cafe)
     {
         $this->name = $name;
@@ -188,7 +202,7 @@ class Cafe
     /** Ouverte : comprise dans la formule active, et pas fermée par l'éditeur. */
     public function hasFeature(\App\Enum\Feature $feature): bool
     {
-        return !$this->isClosedByEditor($feature) && $this->isPlanActive() && $this->plan->includes($feature);
+        return !$this->isClosedByEditor($feature) && $this->isPlanActive() && $this->getPlan()->includes($feature);
     }
 
     /** Fermée dans le back-office, quelle que soit la formule */
@@ -212,24 +226,34 @@ class Cafe
 
     public function isPlanActive(?\DateTimeImmutable $today = null): bool
     {
-        return null !== $this->plan && null !== $this->planEndsOn && $this->planEndsOn >= ($today ?? new \DateTimeImmutable('today'));
+        $today ??= new \DateTimeImmutable('today');
+        $this->settle($today);
+
+        return null !== $this->plan && null !== $this->planEndsOn && $this->planEndsOn >= $today;
     }
 
     public function getPlan(): ?Plan
     {
+        $this->settle();
+
         return $this->plan;
     }
 
     public function getPlanEndsOn(): ?\DateTimeImmutable
     {
+        $this->settle();
+
         return $this->planEndsOn;
     }
 
     public function isPlanTrial(): bool
     {
+        $this->settle();
+
         return $this->planTrial;
     }
 
+    /** Change la formule en cours (back-office ou paiement) ; la formule prévue ensuite reste prévue. */
     public function setPlan(?Plan $plan, ?\DateTimeImmutable $endsOn, bool $trial = false): static
     {
         $this->plan = $plan;
@@ -237,6 +261,48 @@ class Cafe
         $this->planTrial = null !== $plan && $trial;
 
         return $this;
+    }
+
+    public function getNextPlan(): ?Plan
+    {
+        $this->settle();
+
+        return $this->nextPlan;
+    }
+
+    public function getNextPlanStartsOn(): ?\DateTimeImmutable
+    {
+        return null === $this->getNextPlan() ? null : $this->nextPlanStartsOn;
+    }
+
+    public function getNextPlanEndsOn(): ?\DateTimeImmutable
+    {
+        return null === $this->getNextPlan() ? null : $this->nextPlanEndsOn;
+    }
+
+    public function setNextPlan(?Plan $plan, ?\DateTimeImmutable $startsOn = null, ?\DateTimeImmutable $endsOn = null): static
+    {
+        $this->nextPlan = $plan;
+        $this->nextPlanStartsOn = null === $plan ? null : $startsOn;
+        $this->nextPlanEndsOn = null === $plan ? null : $endsOn;
+
+        return $this;
+    }
+
+    /** Le jour venu (ou dès que la formule en cours est finie), la formule prévue devient la formule en cours. */
+    private function settle(?\DateTimeImmutable $today = null): void
+    {
+        $today ??= new \DateTimeImmutable('today');
+        if (null === $this->nextPlan || null === $this->nextPlanStartsOn
+            || ($this->nextPlanStartsOn > $today && null !== $this->planEndsOn && $this->planEndsOn >= $today)) {
+            return;
+        }
+        $this->plan = $this->nextPlan;
+        $this->planEndsOn = $this->nextPlanEndsOn;
+        $this->planTrial = false;
+        $this->nextPlan = null;
+        $this->nextPlanStartsOn = null;
+        $this->nextPlanEndsOn = null;
     }
 
     /** @return array<string, bool> chaque fonctionnalité => ouverte ? */

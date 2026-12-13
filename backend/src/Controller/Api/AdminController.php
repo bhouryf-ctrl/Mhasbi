@@ -75,6 +75,10 @@ final class AdminController extends AbstractController
             $trial = $cafe->isPlanTrial() && $plan === $cafe->getPlan();
             $cafe->setPlan($plan, $endsOn, $trial);
         }
+        // Formule prévue ensuite (payée pendant l'essai…) : l'éditeur peut l'annuler, par exemple après un remboursement
+        if ($in->has('nextPlan') && null === $in->string('nextPlan')) {
+            $cafe->setNextPlan(null);
+        }
         $features = $in->has('features') ? $in->map('features') : [];
         foreach ($features as $key => $open) {
             $feature = Feature::tryFrom((string) $key) ?? throw new BusinessRuleException([sprintf('Fonctionnalité inconnue : %s.', $key)]);
@@ -104,9 +108,12 @@ final class AdminController extends AbstractController
     public function confirm(int $id): JsonResponse
     {
         $demand = $this->pending($id);
-        $this->subscriptions->grant($demand->getCafe(), $demand->getPlan(), $demand->getPeriod());
-        $demand->decide('confirmed');
-        $this->em->flush();
+        $this->em->wrapInTransaction(function () use ($demand): void {
+            // Écriture conditionnelle d'abord : un double clic ne prolonge qu'une fois
+            $this->subscriptions->decide($demand, 'confirmed');
+            $this->subscriptions->grant($demand->getCafe(), $demand->getPlan(), $demand->getPeriod());
+            $this->em->flush();
+        });
 
         return $this->json(Subscriptions::requestJson($demand) + ['subscription' => $this->subscriptions->status($demand->getCafe())]);
     }
@@ -116,8 +123,7 @@ final class AdminController extends AbstractController
     public function reject(int $id, Request $request): JsonResponse
     {
         $demand = $this->pending($id);
-        $demand->decide('rejected', Payload::fromRequest($request)->string('note', null, 200) ?: null);
-        $this->em->flush();
+        $this->subscriptions->decide($demand, 'rejected', Payload::fromRequest($request)->string('note', null, 200) ?: null);
 
         return $this->json(Subscriptions::requestJson($demand));
     }

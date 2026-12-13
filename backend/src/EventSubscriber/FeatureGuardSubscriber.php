@@ -29,14 +29,16 @@ final class FeatureGuardSubscriber implements EventSubscriberInterface
 
     public function onRequest(RequestEvent $event): void
     {
-        $path = $event->getRequest()->getPathInfo();
+        // Adresse décodée, comme la lit le routeur : sinon « /api/%74reasury » passerait le contrôle
+        // tout en ouvrant la trésorerie
+        $path = rawurldecode($event->getRequest()->getPathInfo());
         if (!$event->isMainRequest() || !str_starts_with($path, '/api/')) {
             return;
         }
         $feature = Feature::forPath($path);
         $user = $this->security->getUser();
         // Mot de passe provisoire : seul « Mon compte » reste ouvert, le temps d'en choisir un
-        if ($user instanceof User && $user->mustChangePassword() && '/api/me' !== $path) {
+        if ($user instanceof User && $user->mustChangePassword() && !\in_array($path, ['/api/me', '/api/logout'], true)) {
             $event->setResponse(new JsonResponse(['errors' => ['Choisissez d\'abord votre mot de passe personnel.']], Response::HTTP_FORBIDDEN));
 
             return;

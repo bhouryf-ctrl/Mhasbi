@@ -287,7 +287,7 @@ class _Showcase extends StatelessWidget {
           const SizedBox(height: 22),
           const _Benefits(dark: true),
           const Spacer(flex: 2),
-          Text(tr('Données sauvegardées chaque jour · En français et en tounsi'), style: const TextStyle(color: Color(0xFFB9C8F0), fontSize: 12.5)),
+          Text(tr('Sur téléphone et ordinateur · En français et en tounsi'), style: const TextStyle(color: Color(0xFFB9C8F0), fontSize: 12.5)),
         ],
       ),
     ),

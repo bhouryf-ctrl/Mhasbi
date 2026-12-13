@@ -53,7 +53,7 @@
   const featureList = () => FEATURES.map(([key, label, description]) => ({ key, label, description }));
   // Abonnements : formules, demandes du propriétaire, validation dans le back-office
   const PLANS = [
-    { code: 'essentiel', name: 'Essentiel', tagline: 'Stock, factures, clôtures, bon de commande et carte en ligne.', monthlyPrice: 29000, yearlyPrice: 290000, features: ['purchase_order', 'exports', 'public_menu'] },
+    { code: 'essentiel', name: 'Essentiel', tagline: 'Stock, factures, clôtures, bon de commande, carte en ligne et export comptable.', monthlyPrice: 29000, yearlyPrice: 290000, features: ['purchase_order', 'exports', 'public_menu'] },
     { code: 'pro', name: 'Pro', tagline: 'Tout l\'Essentiel, plus la lecture des photos, le comptage des ventes, la passation et la trésorerie.', monthlyPrice: 59000, yearlyPrice: 590000,
       features: ['photo_reading', 'sales_count', 'handover', 'purchase_order', 'treasury', 'exports', 'public_menu'] },
     { code: 'complet', name: 'Complet', tagline: 'Tout le Pro, plus le planning, la présence et la paie de l\'équipe.', monthlyPrice: 89000, yearlyPrice: 890000, features: FEATURES.map(([k]) => k) },
@@ -249,6 +249,7 @@
   // --- Routeur ------------------------------------------------------------
   const notInDemo = () => fail(['Non disponible dans la démo en ligne.'], 503);
   const routes = [
+    ['POST', /^\/api\/logout$/, () => [204, null]],
     ['POST', /^\/api\/login$/, (b) => {
       const email = String(b.email ?? '').trim().toLowerCase();
       if (email === 'admin@mhasbi.tn') { adminMe ??= { email, name: 'Équipe Mhasbi', displayName: 'Équipe Mhasbi', role: 'admin', roleLabel: 'Administrateur', mustChangePassword: false }; get['/api/me'] = adminMe; return [200, { token: 'demo' }]; }

@@ -54,7 +54,8 @@ final class AccountController extends ApiController
             // Lecture automatique des photos disponible ? Sinon l'application prévient : saisie à la main
             'autoReading' => '' !== trim($readerKey) && $cafe->hasFeature(Feature::PhotoReading),
             // Fonctionnalités ouvertes par l'éditeur : l'application cache les autres
-            'features' => $cafe->getFeatures(),
+            // (la paie est réservée au propriétaire)
+            'features' => \App\Enum\AccountRole::Owner === $role ? $cafe->getFeatures() : ['payroll' => false] + $cafe->getFeatures(),
             // Fonctionnalités qu'une autre formule ouvrirait : le propriétaire les voit avec un cadenas
             'lockedFeatures' => $cafe->getLockedFeatures(),
             'subscription' => $subscriptions->status($cafe),
@@ -70,6 +71,20 @@ final class AccountController extends ApiController
      * Mon compte : { name?, eveningSummary?, currentPassword + newPassword? }.
      * Le résumé du soir est réservé au propriétaire et au gérant.
      */
+    /** Déconnexion : le jeton de cet appareil cesse aussitôt d'être accepté par le serveur. */
+    #[Route('/logout', methods: ['POST'])]
+    public function logout(Request $request): JsonResponse
+    {
+        $header = (string) $request->headers->get('Authorization');
+        if (str_starts_with($header, 'Bearer ')) {
+            $this->em->createQuery('DELETE FROM '.\App\Entity\ApiToken::class.' t WHERE t.tokenHash = :hash')
+                ->setParameter('hash', hash('sha256', trim(substr($header, 7))))
+                ->execute();
+        }
+
+        return new JsonResponse(null, Response::HTTP_NO_CONTENT);
+    }
+
     #[Route('/me', methods: ['PATCH'])]
     public function updateMe(Request $request, UserPasswordHasherInterface $hasher): JsonResponse
     {
@@ -89,8 +104,8 @@ final class AccountController extends ApiController
                 throw new BusinessRuleException(['Mot de passe actuel incorrect.']);
             }
             $password = (string) $in->string('newPassword', '', 4096);
-            if (mb_strlen($password) < RegistrationController::MIN_PASSWORD_LENGTH) {
-                throw new BusinessRuleException([sprintf('Le nouveau mot de passe doit faire au moins %d caractères.', RegistrationController::MIN_PASSWORD_LENGTH)]);
+            if (null !== ($weak = RegistrationController::weakness($password, $user->getUserIdentifier()))) {
+                throw new BusinessRuleException([str_replace('Le mot de passe', 'Le nouveau mot de passe', $weak)]);
             }
             if ($hasher->isPasswordValid($user, $password)) {
                 throw new BusinessRuleException(['Choisissez un mot de passe différent de l\'actuel.']);

@@ -108,7 +108,24 @@ class _ClosureScreenState extends State<ClosureScreen> {
 
   Future<void> _validate() async {
     await _save();
-    final validated = await _api.post('$_path/validate') as Json;
+    // Totaux qui ne se recoupent pas : le stock sortirait pour un autre chiffre que celui encaissé
+    final mismatch = _closure?.issues.where((i) => i.field == 'totalCollected' || i.field == 'cashAmount').toList() ?? [];
+    if (mismatch.isNotEmpty) {
+      if (!mounted) return;
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(tr('Les montants ne se recoupent pas')),
+          content: Text([...mismatch.map((i) => i.message), tr('Le stock sortira selon les ventes du ticket. Valider quand même ?')].join('\n\n')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Corriger'))),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Valider quand même'))),
+          ],
+        ),
+      );
+      if (go != true) return;
+    }
+    final validated = await _api.post('$_path/validate', {if (mismatch.isNotEmpty) 'confirm': true}) as Json;
     _apply(Closure.fromJson(validated));
     if (!mounted) return;
     showDone(context, tr('Clôture validée : les ventes sont sorties du stock.'));

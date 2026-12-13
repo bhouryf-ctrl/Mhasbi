@@ -27,10 +27,9 @@ security:
                 password_path: password
                 success_handler: App\Security\LoginSuccessHandler
                 failure_handler: App\Security\LoginFailureHandler
-            # Blocage après 5 échecs en 15 minutes (par e-mail et par adresse IP)
+            # Blocage après 5 échecs en 15 minutes par compte ; plafond large par adresse IP (rate_limiter.yaml)
             login_throttling:
-                max_attempts: 5
-                interval: '15 minutes'
+                limiter: app.login_rate_limiter
         api:
             pattern: ^/api
             stateless: true
@@ -47,7 +46,7 @@ security:
         - { path: ^/api/(register|business-types)$, roles: PUBLIC_ACCESS }
         - { path: ^/api/admin, roles: ROLE_ADMIN }
         # Employé : envoyer les photos, compter la caisse, voir son planning, gérer son compte
-        - { path: ^/api/me$, roles: [ROLE_EMPLOYEE, ROLE_ADMIN] }
+        - { path: ^/api/(me|logout)$, roles: [ROLE_EMPLOYEE, ROLE_ADMIN] }
         - { path: ^/api/my-planning$, roles: ROLE_EMPLOYEE }
         - { path: ^/api/(invoices|closures)$, methods: [POST], roles: ROLE_EMPLOYEE }
         - { path: ^/api/closures/\d+/cash-count$, methods: [POST], roles: ROLE_EMPLOYEE }
@@ -59,6 +58,10 @@ security:
         - { path: ^/api/settings(/reset)?$, roles: ROLE_OWNER }
         # Propriétaire : l'abonnement (formules, demandes de paiement)
         - { path: ^/api/subscription, roles: ROLE_OWNER }
+        # Propriétaire : la paie (salaires, avances) et les soldes de départ de la trésorerie
+        - { path: ^/api/(payroll|salary-payments)(/|$), roles: ROLE_OWNER }
+        - { path: ^/api/employees/\d+/payroll$, roles: ROLE_OWNER }
+        - { path: ^/api/treasury/opening$, methods: [PUT, POST, PATCH, DELETE], roles: ROLE_OWNER }
         # Gérant : tout le travail quotidien
         - { path: ^/api, roles: ROLE_MANAGER }
         - { path: ^/menu, roles: PUBLIC_ACCESS }

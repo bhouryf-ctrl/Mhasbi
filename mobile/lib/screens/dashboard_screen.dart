@@ -143,6 +143,8 @@ class _Body extends StatelessWidget {
     final top = (dashboard['salesByArticle'] as List).cast<Json>();
     final today = isoDate(DateTime.now());
     final todayRevenue = byDay.where((d) => d['date'] == today).fold<int>(0, (s, d) => s + (d['revenue'] as int));
+    // Comptages et clôtures du jour pas encore validés : annoncés à part, hors chiffre d'affaires
+    final pendingToday = (dashboard['period'] as Json?)?['to'] == today ? (dashboard['revenueToVerifyToday'] as int? ?? 0) : 0;
     final pastDays = byDay.where((d) => d['date'] != today && (d['revenue'] as int) > 0).toList();
     final average = pastDays.isEmpty ? 0 : pastDays.fold<int>(0, (s, d) => s + (d['revenue'] as int)) ~/ pastDays.length;
     final toVerify = invoicesToVerify + closuresToVerify;
@@ -159,7 +161,11 @@ class _Body extends StatelessWidget {
         ratio: average == 0 ? 0 : todayRevenue / average,
         color: AppColors.gaugeGreen,
         icon: Icons.trending_up,
-        caption: average == 0 ? tr('Pas encore de moyenne') : tr('{0} de la moyenne', [percent(100 * todayRevenue / average)]),
+        caption: pendingToday > 0
+            ? tr('+ {0} à vérifier', [dt(pendingToday)])
+            : average == 0
+            ? tr('Pas encore de moyenne')
+            : tr('{0} de la moyenne', [percent(100 * todayRevenue / average)]),
         onTap: () => open(const DayScreen()),
       ),
       _Gauge(

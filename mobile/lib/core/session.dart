@@ -57,12 +57,7 @@ class Session extends ChangeNotifier {
 
   /// Inscription : crée l'établissement et ouvre directement la session.
   Future<void> register({required String name, required String businessType, required String email, required String password}) async {
-    final result = await api.post('/api/register', {
-      'name': name.trim(),
-      'businessType': businessType,
-      'email': email.trim().toLowerCase(),
-      'password': password,
-    });
+    final result = await api.post('/api/register', {'name': name.trim(), 'businessType': businessType, 'email': email.trim().toLowerCase(), 'password': password});
     api.token = result['token'] as String;
     await _remember(api.token);
     me = Me.fromJson(await api.get('/api/me'));
@@ -75,6 +70,12 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    // Le serveur oublie ce jeton (sans réseau, il expirera de lui-même)
+    if (api.token != null) {
+      try {
+        await api.post('/api/logout').timeout(const Duration(seconds: 5));
+      } catch (_) {}
+    }
     await _remember(null);
     _clear();
   }
@@ -91,9 +92,7 @@ class Session extends ChangeNotifier {
 class SessionScope extends InheritedNotifier<Session> {
   const SessionScope({super.key, required Session session, required super.child}) : super(notifier: session);
 
-  static Session of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<SessionScope>()!.notifier!;
+  static Session of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<SessionScope>()!.notifier!;
 
-  static Api api(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<SessionScope>()!.notifier!.api;
+  static Api api(BuildContext context) => context.getInheritedWidgetOfExactType<SessionScope>()!.notifier!.api;
 }

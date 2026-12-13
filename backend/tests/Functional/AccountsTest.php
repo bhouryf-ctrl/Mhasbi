@@ -142,9 +142,12 @@ final class AccountsTest extends ApiTestCase
         $this->useToken($ownerToken);
         $this->api('PUT', '/api/accounts/'.$id, ['active' => false]);
         self::assertResponseIsSuccessful();
-        $refused = $this->api('POST', '/api/login', ['email' => 'karim@example.test', 'password' => $created['temporaryPassword']]);
+        // Avec le bon mot de passe, le compte désactivé l'apprend ; avec un faux, rien ne trahit que l'adresse existe
+        $refused = $this->api('POST', '/api/login', ['email' => 'karim@example.test', 'password' => $created['temporaryPassword'].'-personnel']);
         self::assertResponseStatusCodeSame(401);
         self::assertSame(['Votre accès a été retiré. Contactez le gérant.'], $refused['errors']);
+        $guess = $this->api('POST', '/api/login', ['email' => 'karim@example.test', 'password' => 'n-importe-quoi-123']);
+        self::assertSame(['E-mail ou mot de passe incorrect.'], $guess['errors']);
 
         $this->useToken($ownerToken);
         $this->api('PUT', '/api/accounts/'.$id, ['active' => true]);

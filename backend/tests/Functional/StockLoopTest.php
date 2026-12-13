@@ -146,7 +146,7 @@ final class StockLoopTest extends ApiTestCase
     public function testUnknownSalesBecomeNewArticles(): void
     {
         $closure = $this->upload('/api/closures', 1, ['businessDate' => '2026-12-01']);
-        $closure = $this->api('PUT', '/api/closures/'.$closure['id'], ['totalCollected' => 19_000, 'lines' => [
+        $closure = $this->api('PUT', '/api/closures/'.$closure['id'], ['totalCollected' => 57_000, 'lines' => [
             ['label' => 'COUSCOUS POISSON', 'quantity' => 2, 'amount' => 36_000],
             ['label' => 'couscous poisson', 'quantity' => 1, 'amount' => 18_000],
             ['label' => 'EXPRESSO', 'quantity' => 2, 'amount' => 3_000],

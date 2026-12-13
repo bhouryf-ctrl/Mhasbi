@@ -102,6 +102,7 @@ const serverArabic = <String, String>{
   'Pro': 'برو',
   'Complet': 'الكامل',
   'Stock, factures, clôtures, bon de commande et carte en ligne.': 'الستوك، الفاتورات، السكيرات، بون الكوموند والكارت على الأنترنات.',
+  'Stock, factures, clôtures, bon de commande, carte en ligne et export comptable.': 'الستوك، الفاتورات، السكيرات، بون الكوموند، الكارت على الأنترنات والإكسبور للمحاسب.',
   "Tout l'Essentiel, plus la lecture des photos, le comptage des ventes, la passation et la trésorerie.": 'الأساسي الكل، وزيد قراية التصاور، حساب المبيعات، التسليم والخزينة.',
   "Tout le Pro, plus le planning, la présence et la paie de l'équipe.": 'برو الكل، وزيد البلانينغ، الحضور وشهريات الفريق.',
   'Virement bancaire': 'فيرمون بنكي',
