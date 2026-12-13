@@ -6,7 +6,9 @@ use App\Entity\CashClosure;
 use App\Entity\Invoice;
 use App\Entity\Product;
 use App\Entity\StockMovement;
+use App\Api\Payload;
 use App\Enum\MovementType;
+use App\Exception\BusinessRuleException;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -95,6 +97,10 @@ final class StockLedger
 
     private function record(StockMovement $movement): StockMovement
     {
+        // Une faute de frappe (1 500 000 pièces) donnerait une valeur que la base ne peut pas enregistrer
+        if (abs($movement->getQuantity()) > Payload::MAX_INT || abs($movement->getValue()) > Payload::MAX_INT) {
+            throw new BusinessRuleException([sprintf('« %s » : quantité ou valeur trop grande, vérifiez la saisie.', $movement->getProduct()->getName())]);
+        }
         $this->em->persist($movement);
 
         return $movement;

@@ -18,7 +18,7 @@ use Symfony\Component\HttpKernel\KernelEvents;
  */
 final class FeatureGuardSubscriber implements EventSubscriberInterface
 {
-    public function __construct(private readonly Security $security)
+    public function __construct(private readonly Security $security, private readonly \App\Service\Billing\Subscriptions $subscriptions)
     {
     }
 
@@ -45,9 +45,11 @@ final class FeatureGuardSubscriber implements EventSubscriberInterface
         if (null === $feature || null === $cafe || $cafe->hasFeature($feature)) {
             return;
         }
-        $event->setResponse(new JsonResponse(
-            ['errors' => [sprintf('« %s » n\'est pas activé pour votre établissement. Contactez Mhasbi pour l\'ouvrir.', $feature->label())]],
-            Response::HTTP_FORBIDDEN,
-        ));
+        // Hors formule : le propriétaire peut changer de formule ; fermée par l'éditeur : seul Mhasbi peut l'ouvrir
+        $plan = $cafe->isClosedByEditor($feature) ? null : $this->subscriptions->cheapestPlanFor($feature);
+        $message = null === $plan
+            ? sprintf('« %s » n\'est pas activé pour votre établissement. Contactez Mhasbi pour l\'ouvrir.', $feature->label())
+            : sprintf('« %s » est compris dans la formule %s. Le propriétaire peut la choisir dans Réglages > Abonnement.', $feature->label(), $plan->getName());
+        $event->setResponse(new JsonResponse(['errors' => [$message]], Response::HTTP_FORBIDDEN));
     }
 }

@@ -10,6 +10,28 @@ int? _int(dynamic v) => v == null ? null : (v as num).round();
 double? _double(dynamic v) => v == null ? null : (v as num).toDouble();
 List<Json> _list(dynamic v) => (v as List? ?? const []).cast<Json>();
 
+class Subscription {
+  Subscription.fromJson(Json j)
+    : plan = j['plan'] as String?,
+      planName = j['planName'] as String?,
+      trial = j['trial'] as bool? ?? false,
+      active = j['active'] as bool? ?? false,
+      endsOn = j['endsOn'] as String?,
+      daysLeft = j['daysLeft'] as int? ?? 0,
+      pendingRequest = j['pendingRequest'] as bool? ?? false;
+
+  final String? plan;
+  final String? planName;
+  final bool trial;
+  final bool active;
+  final String? endsOn;
+  final int daysLeft;
+  final bool pendingRequest;
+
+  /// À rappeler au propriétaire : essai ou abonnement qui se termine bientôt, ou terminé.
+  bool get needsAttention => !active || daysLeft <= 7;
+}
+
 class Me {
   Me.fromJson(Json j)
     : email = j['email'] as String,
@@ -29,6 +51,8 @@ class Me {
       salesCountAccountIds = (j['salesCountAccountIds'] as List? ?? const []).cast<int>(),
       mustChangePassword = j['mustChangePassword'] as bool? ?? false,
       _features = (j['features'] as Map? ?? const {}).cast<String, bool>(),
+      _locked = (j['lockedFeatures'] as List? ?? const []).cast<String>().toSet(),
+      subscription = j['subscription'] == null ? null : Subscription.fromJson(j['subscription'] as Json),
       menuUrl = j['menuUrl'] as String?,
       valuationMethod = j['valuationMethod'] as String? ?? 'fifo',
       _valuationMethodLabel = j['valuationMethodLabel'] as String? ?? '',
@@ -59,6 +83,18 @@ class Me {
   /// Fonctionnalités ouvertes par l'éditeur (back-office) ; absente = ouverte.
   final Map<String, bool> _features;
   bool has(String feature) => _features[feature] ?? true;
+
+  /// Fonctionnalités qu'une autre formule ouvrirait.
+  final Set<String> _locked;
+
+  /// Montrée avec un cadenas (propriétaire seulement) : un appui mène aux formules.
+  bool locked(String feature) => !has(feature) && isOwner && _locked.contains(feature);
+
+  /// À montrer dans les menus : ouverte, ou proposée au propriétaire avec un cadenas.
+  bool shows(String feature) => has(feature) || locked(feature);
+
+  /// Abonnement de l'établissement (formule, essai, fin).
+  final Subscription? subscription;
 
   /// Propriétaire ou gérant : tout le travail quotidien.
   bool get canManage => role != 'employee';

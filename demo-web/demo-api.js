@@ -40,26 +40,68 @@
   const cafeMe = get['/api/me'];
   let adminMe = null, admin = null;
   const FEATURES = [
-    ['photo_reading', 'Lecture des photos', 'Lecture automatique des factures et bordereaux photographiés.'],
-    ['sales_count', 'Comptage des ventes', 'Comptage des ventes par service, article par article.'],
-    ['planning', 'Planning et présence', 'Planning par poste, présence et heures de l\'équipe.'],
-    ['handover', 'Passation de service', 'Relevé du stock sensible entre deux services.'],
-    ['purchase_order', 'Bon de commande', 'Liste des achats à faire selon le stock.'],
-    ['treasury', 'Trésorerie et charges', 'Caisse, banque, dépenses et charges fixes.'],
-    ['payroll', 'Paie', 'Salaires, avances et paiements de l\'équipe.'],
-    ['exports', 'Exports', 'Exports Excel et archives ZIP.'],
-    ['public_menu', 'Carte en ligne', 'Carte publique avec QR code.'],
+    ['photo_reading', 'Lecture des photos', 'Les factures et les bordereaux pris en photo sont lus automatiquement.'],
+    ['sales_count', 'Comptage des ventes', 'Feuille de comptage des ventes par service, confiée au gérant ou à des employés.'],
+    ['planning', 'Planning et présence', 'Planning par poste, règles des services, présence et planning de chaque employé.'],
+    ['handover', 'Passation de service', 'Contrôle des produits suivis (chicha, verres…) à chaque changement de service.'],
+    ['purchase_order', 'Bon de commande', 'Bon de commande proposé d\'après le stock bas.'],
+    ['treasury', 'Trésorerie et charges', 'Caisse, banque, charges et charges récurrentes.'],
+    ['payroll', 'Paie', 'Salaires et paiements des employés.'],
+    ['exports', 'Export comptable', 'Export comptable ZIP pour le comptable.'],
+    ['public_menu', 'Carte en ligne (QR code)', 'Page publique de la carte et son QR code.'],
   ];
-  const adminCafes = () => admin ??= {
-    features: FEATURES.map(([key, label, description]) => ({ key, label, description })),
-    cafes: [
-      [1, cafeMe.cafe ?? 'Café démo', 'cafe', 'Café', cafeMe.email, 6, '2026-09-02'],
-      [2, 'Restaurant El Medina', 'restaurant', 'Restaurant', 'gerant@elmedina.tn', 9, '2026-10-14'],
-      [3, 'Salon de thé Ettawfik', 'tearoom', 'Salon de thé', 'contact@ettawfik.tn', 4, '2026-12-01'],
-      [4, 'Boulangerie Ennour', 'bakery', 'Boulangerie', null, 1, '2026-12-08'],
-    ].map(([id, name, businessType, businessTypeLabel, owner, accounts, createdAt]) => ({ id, name, businessType, businessTypeLabel, owner, accounts, createdAt,
-      features: Object.fromEntries(FEATURES.map(([k]) => [k, id === 4 ? ['sales_count', 'planning', 'exports'].includes(k) : true])) })),
+  const featureList = () => FEATURES.map(([key, label, description]) => ({ key, label, description }));
+  // Abonnements : formules, demandes du propriétaire, validation dans le back-office
+  const PLANS = [
+    { code: 'essentiel', name: 'Essentiel', tagline: 'Stock, factures, clôtures, bon de commande et carte en ligne.', monthlyPrice: 29000, yearlyPrice: 290000, features: ['purchase_order', 'exports', 'public_menu'] },
+    { code: 'pro', name: 'Pro', tagline: 'Tout l\'Essentiel, plus la lecture des photos, le comptage des ventes, la passation et la trésorerie.', monthlyPrice: 59000, yearlyPrice: 590000,
+      features: ['photo_reading', 'sales_count', 'handover', 'purchase_order', 'treasury', 'exports', 'public_menu'] },
+    { code: 'complet', name: 'Complet', tagline: 'Tout le Pro, plus le planning, la présence et la paie de l\'équipe.', monthlyPrice: 89000, yearlyPrice: 890000, features: FEATURES.map(([k]) => k) },
+  ];
+  const METHODS = { transfer: 'Virement bancaire', d17: 'D17', cash: 'Espèces' };
+  const billing = { requests: [], nextId: 1,
+    instructions: 'Virement bancaire : RIB 00 000 0000000000000 00 (Mhasbi)\nD17 : 00 000 000\nEspèces : à remettre à l\'équipe Mhasbi contre reçu.\nIndiquez le nom de votre établissement avec le paiement.' };
+  const planOf = (code) => PLANS.find((p) => p.code === code) ?? fail([`Formule inconnue : ${code}.`]);
+  const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const daysUntil = (iso) => Math.round((new Date(iso + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000) + 1;
+  // État d'abonnement d'un établissement de la démo → fonctionnalités ouvertes et cadenas
+  const subState = (cafe) => {
+    const active = !!cafe.plan && cafe.endsOn >= today();
+    const plan = cafe.plan ? planOf(cafe.plan) : null;
+    const closed = cafe.closedFeatures ?? [];
+    cafe.features = Object.fromEntries(FEATURES.map(([k]) => [k, active && plan.features.includes(k) && !closed.includes(k)]));
+    cafe.subscription = { plan: cafe.plan, planName: plan?.name ?? null, trial: !!cafe.trial, active, endsOn: cafe.endsOn, daysLeft: active ? daysUntil(cafe.endsOn) : 0,
+      pendingRequest: billing.requests.some((r) => r.cafeId === cafe.id && r.status === 'pending') };
+    if (cafe.id === 1) {
+      for (const m of new Set([cafeMe, me()])) {
+        if (m.role === 'admin') continue;
+        Object.assign(m, { features: { ...cafe.features }, subscription: { ...cafe.subscription },
+          lockedFeatures: FEATURES.map(([k]) => k).filter((k) => !cafe.features[k] && !closed.includes(k)) });
+      }
+    }
+    return cafe;
   };
+  const adminCafes = () => {
+    if (!admin) {
+      const trialEnd = cafeMe.subscription?.endsOn ?? addDays(today(), 29);
+      admin = {
+        features: featureList(),
+        cafes: [
+          [1, cafeMe.cafe ?? 'Café démo', 'cafe', 'Café', cafeMe.email, 6, '2026-09-02', 'complet', trialEnd, true],
+          [2, 'Restaurant El Medina', 'restaurant', 'Restaurant', 'gerant@elmedina.tn', 9, '2026-10-14', 'complet', '2027-10-13', false],
+          [3, 'Salon de thé Ettawfik', 'tearoom', 'Salon de thé', 'contact@ettawfik.tn', 4, '2026-12-01', 'pro', '2027-01-04', false],
+          [4, 'Boulangerie Ennour', 'bakery', 'Boulangerie', null, 1, '2026-12-08', 'essentiel', '2026-12-10', false],
+        ].map(([id, name, businessType, businessTypeLabel, owner, accounts, createdAt, plan, endsOn, trial]) =>
+          ({ id, name, businessType, businessTypeLabel, owner, accounts, createdAt, plan, endsOn, trial, closedFeatures: [] })),
+      };
+      // Une demande d'un autre établissement attend déjà : le back-office a quelque chose à montrer
+      billing.requests.push({ id: billing.nextId++, cafeId: 3, cafe: 'Salon de thé Ettawfik', plan: 'complet', planName: 'Complet', period: 'year', amount: 890000, method: 'transfer',
+        methodLabel: METHODS.transfer, reference: 'VIR 20261212-0042', status: 'pending', requestedBy: 'contact@ettawfik.tn', createdAt: nowIso(), decidedAt: null, note: null });
+    }
+    admin.cafes.forEach(subState);
+    return { ...admin, plans: PLANS, pendingRequests: billing.requests.filter((r) => r.status === 'pending').length, paymentInstructions: billing.instructions };
+  };
+  const cafeOne = () => adminCafes().cafes.find((c) => c.id === 1);
   const accounts = get['/api/accounts'] ?? [];
   const tempPassword = () => Array.from({ length: 3 }, () => Array.from({ length: 4 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join('')).join('-');
   const account = (id) => accounts.find((a) => a.id === +id) ?? fail(['Introuvable.'], 404);
@@ -213,15 +255,76 @@
       if (me().role === 'admin') get['/api/me'] = cafeMe;
       const known = S.meByEmail?.[email];
       if (known) get['/api/me'] = { ...me(), ...clone(known), cafe: me().cafe };
+      // Abonnement modifié pendant la visite (back-office) : le compte du café le reflète
+      if (admin) subState(cafeOne());
       return [200, { token: 'demo', cafe: me().cafe }];
     }],
     // Back-office éditeur : les établissements et leurs fonctionnalités
     ['GET', /^\/api\/admin\/cafes$/, () => [200, adminCafes()]],
     ['PATCH', /^\/api\/admin\/cafes\/(\d+)$/, (b, _, id) => {
       const c = adminCafes().cafes.find((x) => x.id === +id) ?? fail(['Introuvable.'], 404);
-      for (const [k, v] of Object.entries(b.features ?? {})) if (k in c.features) c.features[k] = !!v;
-      if (c.id === 1) Object.assign(cafeMe.features ??= {}, c.features);
-      return [200, c];
+      for (const [k, v] of Object.entries(b.features ?? {})) {
+        c.closedFeatures = (c.closedFeatures ?? []).filter((x) => x !== k);
+        if (!v) c.closedFeatures.push(k);
+      }
+      if ('plan' in b || 'planEndsOn' in b) {
+        const plan = 'plan' in b ? b.plan : c.plan;
+        if (plan) planOf(plan);
+        c.trial = c.trial && plan === c.plan;
+        c.plan = plan || null;
+        c.endsOn = c.plan ? (b.planEndsOn ?? c.endsOn) : null;
+      }
+      subState(c);
+      return [200, { features: c.features, subscription: c.subscription }];
+    }],
+    ['GET', /^\/api\/admin\/requests$/, (_, q) => [200, billing.requests.filter((r) => !q.get('status') || r.status === q.get('status')).slice().reverse()]],
+    ['POST', /^\/api\/admin\/requests\/(\d+)\/(confirm|reject)$/, (b, _, id, action) => {
+      const r = billing.requests.find((x) => x.id === +id) ?? fail(['Introuvable.'], 404);
+      if (r.status !== 'pending') fail(['Cette demande est déjà traitée.']);
+      Object.assign(r, { status: action === 'confirm' ? 'confirmed' : 'rejected', decidedAt: nowIso(), note: action === 'reject' ? (b.note || null) : null });
+      const c = adminCafes().cafes.find((x) => x.id === r.cafeId);
+      if (action === 'confirm' && c) {
+        const start = c.plan === r.plan && !c.trial && c.endsOn >= today() ? new Date(c.endsOn + 'T00:00:00') : new Date(today() + 'T00:00:00');
+        if (c.plan === r.plan && !c.trial && c.endsOn >= today()) start.setDate(start.getDate() + 1);
+        const end = new Date(start); r.period === 'year' ? end.setFullYear(end.getFullYear() + 1) : end.setMonth(end.getMonth() + 1); end.setDate(end.getDate() - 1);
+        Object.assign(c, { plan: r.plan, endsOn: isoDay(end), trial: false });
+      }
+      if (c) subState(c);
+      return [200, { ...r, subscription: c?.subscription }];
+    }],
+    ['PUT', /^\/api\/admin\/plans\/(\w+)$/, (b, _, code) => {
+      const p = planOf(code);
+      Object.assign(p, { name: String(b.name ?? p.name).trim() || p.name, tagline: String(b.tagline ?? ''), monthlyPrice: +b.monthlyPrice || 0, yearlyPrice: +b.yearlyPrice || 0 });
+      if (Array.isArray(b.features)) p.features = FEATURES.map(([k]) => k).filter((k) => b.features.includes(k));
+      adminCafes();
+      return [200, p];
+    }],
+    ['PUT', /^\/api\/admin\/settings$/, (b) => { billing.instructions = String(b.paymentInstructions ?? ''); return [200, { paymentInstructions: billing.instructions }]; }],
+    // Abonnement côté propriétaire
+    ['GET', /^\/api\/subscription$/, () => {
+      if (me().role !== 'owner') fail(['Accès refusé.'], 403);
+      const c = cafeOne();
+      return [200, { current: c.subscription, plans: PLANS, features: featureList(), paymentInstructions: billing.instructions,
+        requests: billing.requests.filter((r) => r.cafeId === 1).slice().reverse(), methods: Object.entries(METHODS).map(([key, label]) => ({ key, label })) }];
+    }],
+    ['POST', /^\/api\/subscription\/requests$/, (b) => {
+      if (me().role !== 'owner') fail(['Accès refusé.'], 403);
+      const plan = planOf(String(b.plan ?? ''));
+      if (!['month', 'year'].includes(b.period)) fail(['Durée : au mois ou à l\'année.']);
+      if (!METHODS[b.method]) fail(['Moyen de paiement : virement, D17 ou espèces.']);
+      if (billing.requests.some((r) => r.cafeId === 1 && r.status === 'pending')) fail(['Une demande est déjà en attente : annulez-la pour en faire une autre.']);
+      const r = { id: billing.nextId++, cafeId: 1, cafe: cafeOne().name, plan: plan.code, planName: plan.name, period: b.period, amount: b.period === 'year' ? plan.yearlyPrice : plan.monthlyPrice,
+        method: b.method, methodLabel: METHODS[b.method], reference: String(b.reference ?? '').trim() || null, status: 'pending', requestedBy: me().email, createdAt: nowIso(), decidedAt: null, note: null };
+      billing.requests.push(r);
+      subState(cafeOne());
+      return [201, r];
+    }],
+    ['DELETE', /^\/api\/subscription\/requests\/(\d+)$/, (_, __, id) => {
+      const r = billing.requests.find((x) => x.id === +id && x.cafeId === 1) ?? fail(['Introuvable.'], 404);
+      if (r.status !== 'pending') fail(['Cette demande est déjà traitée.']);
+      Object.assign(r, { status: 'cancelled', decidedAt: nowIso() });
+      subState(cafeOne());
+      return [200, r];
     }],
     // Remise à zéro : jamais dans la démo partagée
     ['POST', /^\/api\/settings\/reset$/, () => fail(['La remise à zéro n\'est pas disponible dans la démo en ligne : elle fonctionne sur votre compte.'], 503)],

@@ -37,6 +37,7 @@ security:
             provider: app_user_provider
             access_token:
                 token_handler: App\Security\ApiTokenHandler
+                failure_handler: App\Security\TokenFailureHandler
         main:
             lazy: true
             provider: app_user_provider
@@ -56,6 +57,8 @@ security:
         - { path: ^/api/accounts, roles: ROLE_MANAGER }
         # Propriétaire : les réglages de l'établissement
         - { path: ^/api/settings(/reset)?$, roles: ROLE_OWNER }
+        # Propriétaire : l'abonnement (formules, demandes de paiement)
+        - { path: ^/api/subscription, roles: ROLE_OWNER }
         # Gérant : tout le travail quotidien
         - { path: ^/api, roles: ROLE_MANAGER }
         - { path: ^/menu, roles: PUBLIC_ACCESS }

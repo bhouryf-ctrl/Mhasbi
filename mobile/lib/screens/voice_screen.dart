@@ -51,9 +51,11 @@ class _VoiceEntryScreenState extends State<VoiceEntryScreen> {
 
   Future<void> _load() async {
     final api = SessionScope.api(context);
+    final treasury = SessionScope.of(context).me?.has('treasury') ?? true;
     try {
       final stock = await api.get('/api/stock') as Json;
-      final categories = await api.get('/api/expense-categories') as List;
+      // Trésorerie fermée : pas de dépenses dictées, le reste fonctionne
+      final categories = treasury ? await api.get('/api/expense-categories') as List : const [];
       _products = (stock['products'] as List).cast<Json>().map(Product.fromJson).toList();
       _categories = categories.cast<Json>().map(Category.fromJson).where((c) => !c.goods).toList();
     } catch (e) {

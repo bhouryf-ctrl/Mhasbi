@@ -19,6 +19,7 @@ import 'purchase_order_screen.dart';
 import 'scan_screen.dart';
 import 'settings_screen.dart';
 import 'stock_screen.dart';
+import 'subscription_screen.dart';
 import 'summary_screen.dart';
 import 'suppliers_screen.dart';
 import 'treasury_screen.dart';
@@ -92,7 +93,7 @@ class _HomeShellState extends State<HomeShell> {
 }
 
 /// Une entrée du menu latéral : un onglet ou un écran ouvert par-dessus.
-typedef _Entry = ({IconData icon, String label, int? tab, Widget Function()? screen});
+typedef _Entry = ({IconData icon, String label, int? tab, Widget Function()? screen, bool locked});
 
 class _SideMenu extends StatelessWidget {
   const _SideMenu({required this.selected, required this.onSelected});
@@ -105,10 +106,13 @@ class _SideMenu extends StatelessWidget {
     final session = SessionScope.of(context);
     final me = session.me;
     final extended = MediaQuery.sizeOf(context).width >= 1100;
-    // Fonctionnalités fermées par l'éditeur : absentes du menu
-    bool has(String feature) => me?.has(feature) ?? true;
-    _Entry tab(IconData icon, String label, int tab) => (icon: icon, label: label, tab: tab, screen: null);
-    _Entry page(IconData icon, String label, Widget Function() screen) => (icon: icon, label: label, tab: null, screen: screen);
+    // Fonctionnalités fermées par l'éditeur : absentes du menu ; hors formule : un cadenas mène aux formules (propriétaire)
+    bool shows(String feature) => me?.shows(feature) ?? true;
+    bool locked(String feature) => me?.locked(feature) ?? false;
+    _Entry tab(IconData icon, String label, int tab) => (icon: icon, label: label, tab: tab, screen: null, locked: false);
+    _Entry page(IconData icon, String label, Widget Function() screen) => (icon: icon, label: label, tab: null, screen: screen, locked: false);
+    _Entry feature(String feature, IconData icon, String label, Widget Function() screen) =>
+        locked(feature) ? (icon: icon, label: label, tab: null, screen: () => SubscriptionScreen(feature: feature), locked: true) : page(icon, label, screen);
     final sections = <(String, List<_Entry>)>[
       (
         tr('Principal'),
@@ -123,9 +127,9 @@ class _SideMenu extends StatelessWidget {
         tr('Exploitation'),
         [
           tab(Icons.inventory_2_outlined, tr('Stock'), HomeShell.stock),
-          if (me?.canCountSales ?? false) page(Icons.calculate_outlined, tr('Comptage des ventes'), () => const CountScreen()),
-          if (has('handover')) page(Icons.swap_horiz, tr('Passation de service'), () => const HandoverScreen()),
-          if (has('purchase_order')) page(Icons.shopping_cart_outlined, tr('Bon de commande'), () => const PurchaseOrderScreen()),
+          if ((me?.canCountSales ?? false) || locked('sales_count')) feature('sales_count', Icons.calculate_outlined, tr('Comptage des ventes'), () => const CountScreen()),
+          if (shows('handover')) feature('handover', Icons.swap_horiz, tr('Passation de service'), () => const HandoverScreen()),
+          if (shows('purchase_order')) feature('purchase_order', Icons.shopping_cart_outlined, tr('Bon de commande'), () => const PurchaseOrderScreen()),
           page(Icons.local_shipping_outlined, tr('Fournisseurs'), () => const SuppliersScreen()),
           page(Icons.restaurant_menu, tr('Carte et prix'), () => const CatalogScreen()),
         ],
@@ -134,11 +138,15 @@ class _SideMenu extends StatelessWidget {
         tr('Finances et équipe'),
         [
           tab(Icons.account_balance_outlined, tr('Gestion'), HomeShell.management),
-          if (has('treasury')) page(Icons.account_balance_wallet_outlined, tr('Trésorerie'), () => const TreasuryScreen()),
-          if (has('treasury')) page(Icons.request_quote_outlined, tr('Charges'), () => const ExpensesScreen()),
-          if (has('planning')) tab(Icons.calendar_month_outlined, tr('Planning'), HomeShell.planning),
-          if (has('planning')) page(Icons.how_to_reg_outlined, tr('Présence'), () => const AttendanceScreen()),
-          if (has('payroll')) page(Icons.badge_outlined, tr('Paie'), () => const PayrollScreen()),
+          if (shows('treasury')) feature('treasury', Icons.account_balance_wallet_outlined, tr('Trésorerie'), () => const TreasuryScreen()),
+          if (shows('treasury')) feature('treasury', Icons.request_quote_outlined, tr('Charges'), () => const ExpensesScreen()),
+          if (locked('planning'))
+            feature('planning', Icons.calendar_month_outlined, tr('Planning'), () => const PlanningScreen())
+          else if (shows('planning'))
+            tab(Icons.calendar_month_outlined, tr('Planning'), HomeShell.planning),
+          if (shows('planning')) feature('planning', Icons.how_to_reg_outlined, tr('Présence'), () => const AttendanceScreen()),
+          if (shows('payroll')) feature('payroll', Icons.badge_outlined, tr('Paie'), () => const PayrollScreen()),
+          if (me?.isOwner ?? false) page(Icons.workspace_premium_outlined, tr('Abonnement'), () => const SubscriptionScreen()),
         ],
       ),
     ];
@@ -214,7 +222,7 @@ class _SideMenu extends StatelessWidget {
                       )
                     else
                       const Divider(color: Color(0x22FFFFFF), height: 14, indent: 16, endIndent: 16),
-                    for (final e in entries) _MenuItem(icon: e.icon, label: e.label, selected: e.tab != null && e.tab == selected, extended: extended, onTap: () => open(e)),
+                    for (final e in entries) _MenuItem(icon: e.icon, label: e.label, locked: e.locked, selected: e.tab != null && e.tab == selected, extended: extended, onTap: () => open(e)),
                   ],
                 ],
               ),
@@ -295,9 +303,10 @@ class _SideMenu extends StatelessWidget {
 }
 
 class _MenuItem extends StatelessWidget {
-  const _MenuItem({required this.icon, required this.label, required this.selected, required this.extended, required this.onTap});
+  const _MenuItem({required this.icon, required this.label, required this.selected, required this.extended, required this.onTap, this.locked = false});
 
   final IconData icon;
+  final bool locked;
   final String label;
   final bool selected;
   final bool extended;
@@ -319,11 +328,18 @@ class _MenuItem extends StatelessWidget {
                   style: TextStyle(color: fg, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, fontSize: 13.5),
                 ),
               ),
+              if (locked) const LockMark(color: AppColors.gold),
             ],
           )
         : Column(
             children: [
-              Icon(icon, color: fg, size: 22),
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(icon, color: fg, size: 22),
+                  if (locked) const PositionedDirectional(end: -10, top: -4, child: LockMark(color: AppColors.gold)),
+                ],
+              ),
               const SizedBox(height: 4),
               Text(
                 label,

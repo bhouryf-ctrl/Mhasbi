@@ -85,20 +85,25 @@ final class DashboardStats
      *
      * @return array<string, mixed>
      */
-    public function summary(Cafe $cafe, \DateTimeImmutable $from, \DateTimeImmutable $to): array
+    public function summary(Cafe $cafe, \DateTimeImmutable $from, \DateTimeImmutable $to, bool $complete = true): array
     {
         $days = (int) $from->diff($to)->days + 1;
-        $previousTo = $from->modify('-1 day');
-        $previousFrom = $previousTo->modify(sprintf('-%d days', $days - 1));
         $revenue = $this->revenue($cafe, $from, $to);
+        // Évolution : sur des jours complets uniquement (la période recule d'un jour si le dernier est entamé)
+        $compareTo = $complete ? $to : $to->modify('-1 day');
+        $compareFrom = $complete ? $from : $from->modify('-1 day');
+        $current = $complete ? $revenue : $this->revenue($cafe, $compareFrom, $compareTo);
+        $previousTo = $compareFrom->modify('-1 day');
+        $previousFrom = $previousTo->modify(sprintf('-%d days', $days - 1));
         $previous = $this->revenue($cafe, $previousFrom, $previousTo);
 
         return [
             'period' => ['from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')],
             'revenue' => $revenue,
             'previousRevenue' => $previous,
-            'revenueChange' => $previous > 0 ? round(($revenue - $previous) / $previous * 100, 1) : null,
-            'revenueByDay' => $this->revenueByDay($cafe, $from, $to),
+            'revenueChange' => $previous > 0 ? round(($current - $previous) / $previous * 100, 1) : null,
+            'dayComplete' => $complete,
+            'revenueByDay' => $this->everyDay($this->revenueByDay($cafe, $from, $to), $from, $to),
             'salesByArticle' => $this->salesByArticle($cafe, $from, $to),
             'consumption' => $this->consumptionByProduct($cafe, $from, $to),
         ];
@@ -118,6 +123,27 @@ final class DashboardStats
         );
 
         return $validated >= $expected;
+    }
+
+    /**
+     * Chaque jour de la période, à 0 s'il n'a pas de vente (un graphique de 7 jours garde 7 barres).
+     *
+     * @param list<array{date: string, revenue: int}> $rows
+     *
+     * @return list<array{date: string, revenue: int}>
+     */
+    private function everyDay(array $rows, \DateTimeImmutable $from, \DateTimeImmutable $to): array
+    {
+        if ($from->diff($to)->days > 31) {
+            return $rows;
+        }
+        $byDate = array_column($rows, 'revenue', 'date');
+        $days = [];
+        for ($d = $from; $d <= $to; $d = $d->modify('+1 day')) {
+            $days[] = ['date' => $d->format('Y-m-d'), 'revenue' => (int) ($byDate[$d->format('Y-m-d')] ?? 0)];
+        }
+
+        return $days;
     }
 
     /** @return array<string, mixed> */

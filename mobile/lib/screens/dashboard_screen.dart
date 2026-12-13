@@ -14,6 +14,7 @@ import 'purchase_order_screen.dart';
 import 'scan_screen.dart';
 import 'settings_screen.dart';
 import 'stock_screen.dart';
+import 'subscription_screen.dart';
 import 'summary_screen.dart';
 import 'treasury_screen.dart';
 
@@ -46,11 +47,11 @@ class DashboardScreen extends StatelessWidget {
         title: Text(session.me?.cafe ?? 'Mhasbi'),
         actions: [
           if (session.me?.has('planning') ?? true)
-          IconButton(
-            tooltip: tr('Planning'),
-            icon: const Icon(Icons.calendar_month_outlined),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PlanningScreen())),
-          ),
+            IconButton(
+              tooltip: tr('Planning'),
+              icon: const Icon(Icons.calendar_month_outlined),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PlanningScreen())),
+            ),
           IconButton(
             tooltip: tr('Réglages'),
             icon: const Icon(Icons.settings_outlined),
@@ -182,7 +183,7 @@ class _Body extends StatelessWidget {
         color: AppColors.gaugeRed,
         icon: Icons.timer_outlined,
         caption: overdue.isEmpty ? tr('Aucun retard') : dt(overdue.fold<int>(0, (s, d) => s + d.amount)),
-        onTap: () => open(const TreasuryScreen()),
+        onTap: () => openFeature(context, 'treasury', const TreasuryScreen()),
       ),
       _Gauge(
         title: tr('Stock bas'),
@@ -191,7 +192,7 @@ class _Body extends StatelessWidget {
         color: AppColors.gaugeOrange,
         icon: Icons.inventory_2_outlined,
         caption: lowStock.isEmpty ? tr('Stock suffisant') : tr('Préparer la commande'),
-        onTap: () => open(lowStock.isEmpty ? const StockScreen() : const PurchaseOrderScreen()),
+        onTap: () => lowStock.isEmpty || !(session.me?.has('purchase_order') ?? true) ? open(const StockScreen()) : open(const PurchaseOrderScreen()),
       ),
     ];
 
@@ -253,7 +254,7 @@ class _Body extends StatelessWidget {
             )
           : Column(
               children: [
-                for (final d in soon) _ListLine(label: d.label, sub: tr('Échéance {0}', [date(d.dueDate)]), value: dt(d.amount), onTap: () => open(const TreasuryScreen())),
+                for (final d in soon) _ListLine(label: d.label, sub: tr('Échéance {0}', [date(d.dueDate)]), value: dt(d.amount), onTap: () => openFeature(context, 'treasury', const TreasuryScreen())),
               ],
             ),
     );
@@ -344,6 +345,7 @@ class _Body extends StatelessWidget {
                 padding: const EdgeInsets.all(20),
                 child: Column(
                   children: [
+                    const SubscriptionBanner(),
                     Expanded(flex: 26, child: row(gauges, [1, 1, 1, 1])),
                     gap,
                     Expanded(flex: 40, child: row([sales.copyWith(expand: true), pie.copyWith(expand: true)], [3, 2])),
@@ -361,6 +363,7 @@ class _Body extends StatelessWidget {
     return ScreenList(
       children: [
         heading,
+        const SubscriptionBanner(),
         SizedBox(
           height: 176,
           child: Row(

@@ -4,6 +4,7 @@ namespace App\Controller\Api;
 
 use App\Api\Payload;
 use App\Entity\InvoiceLine;
+use App\Entity\PlanningRules;
 use App\Entity\Product;
 use App\Enum\DocumentStatus;
 use App\Exception\BusinessRuleException;
@@ -101,6 +102,15 @@ final class StockController extends ApiController
             'totalGapValue' => array_sum(array_column($gaps, 'value')),
             'gaps' => $gaps,
         ]);
+    }
+
+    /** Services de la journée proposés à la passation (sans dépendre du planning, qui peut être fermé). */
+    #[Route('/handover', methods: ['GET'])]
+    public function handoverServices(): JsonResponse
+    {
+        $rules = $this->em->getRepository(PlanningRules::class)->findOneBy(['cafe' => $this->cafe()]) ?? new PlanningRules($this->cafe());
+
+        return $this->json(['services' => array_map(static fn (array $s) => ['label' => $s['label'], 'start' => $s['start'], 'end' => $s['end']], $rules->getShifts())]);
     }
 
     /**

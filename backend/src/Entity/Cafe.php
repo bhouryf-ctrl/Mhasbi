@@ -61,6 +61,19 @@ class Cafe
     #[ORM\Column(options: ['default' => 0])]
     private int $defaultsVersion = 0;
 
+    /** Formule d'abonnement en cours (essai compris) ; sans formule active, seuls les écrans de base restent ouverts. */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?Plan $plan = null;
+
+    /** Dernier jour couvert par la formule (inclus) */
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $planEndsOn = null;
+
+    /** Essai gratuit plutôt qu'abonnement payé */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $planTrial = false;
+
     public function __construct(string $name, BusinessType $businessType = BusinessType::Cafe)
     {
         $this->name = $name;
@@ -172,9 +185,58 @@ class Cafe
             && (\App\Enum\AccountRole::Owner === $user->getRole() || \in_array($user->getId(), $this->salesCountAccounts, true));
     }
 
+    /** Ouverte : comprise dans la formule active, et pas fermée par l'éditeur. */
     public function hasFeature(\App\Enum\Feature $feature): bool
     {
-        return !\in_array($feature->value, $this->disabledFeatures, true);
+        return !$this->isClosedByEditor($feature) && $this->isPlanActive() && $this->plan->includes($feature);
+    }
+
+    /** Fermée dans le back-office, quelle que soit la formule */
+    public function isClosedByEditor(\App\Enum\Feature $feature): bool
+    {
+        return \in_array($feature->value, $this->disabledFeatures, true);
+    }
+
+    /** @return list<string> fonctionnalités qu'une autre formule ouvrirait (pas celles fermées par l'éditeur) */
+    public function getLockedFeatures(): array
+    {
+        $locked = [];
+        foreach (\App\Enum\Feature::cases() as $f) {
+            if (!$this->isClosedByEditor($f) && !$this->hasFeature($f)) {
+                $locked[] = $f->value;
+            }
+        }
+
+        return $locked;
+    }
+
+    public function isPlanActive(?\DateTimeImmutable $today = null): bool
+    {
+        return null !== $this->plan && null !== $this->planEndsOn && $this->planEndsOn >= ($today ?? new \DateTimeImmutable('today'));
+    }
+
+    public function getPlan(): ?Plan
+    {
+        return $this->plan;
+    }
+
+    public function getPlanEndsOn(): ?\DateTimeImmutable
+    {
+        return $this->planEndsOn;
+    }
+
+    public function isPlanTrial(): bool
+    {
+        return $this->planTrial;
+    }
+
+    public function setPlan(?Plan $plan, ?\DateTimeImmutable $endsOn, bool $trial = false): static
+    {
+        $this->plan = $plan;
+        $this->planEndsOn = null === $plan ? null : $endsOn;
+        $this->planTrial = null !== $plan && $trial;
+
+        return $this;
     }
 
     /** @return array<string, bool> chaque fonctionnalité => ouverte ? */

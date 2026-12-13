@@ -56,7 +56,7 @@ enum Feature: string
             1 === preg_match('#^/api/(planning|shifts|my-planning)(/|$)#', $path) => self::Planning,
             '/api/handover' === $path => self::Handover,
             '/api/purchase-order' === $path => self::PurchaseOrder,
-            1 === preg_match('#^/api/(treasury|expenses|recurring-expenses)(/|$)#', $path) => self::Treasury,
+            1 === preg_match('#^/api/(treasury|expenses|recurring-expenses|expense-categories)(/|$)#', $path) => self::Treasury,
             1 === preg_match('#^/api/(payroll|salary-payments)(/|$)|^/api/employees/\d+/payroll$#', $path) => self::Payroll,
             str_starts_with($path, '/api/exports/') => self::Exports,
             '/api/menu/qr' === $path || str_starts_with($path, '/menu/') => self::PublicMenu,

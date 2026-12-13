@@ -40,12 +40,15 @@ final class CafeOnboarding
         private readonly EntityManagerInterface $em,
         private readonly UserPasswordHasherInterface $hasher,
         private readonly CafeDefaults $defaults,
+        private readonly \App\Service\Billing\Subscriptions $subscriptions,
     ) {
     }
 
     public function create(string $cafeName, string $managerEmail, #[\SensitiveParameter] string $password, BusinessType $type = BusinessType::Cafe): User
     {
         $cafe = new Cafe($cafeName, $type);
+        // Essai gratuit : toutes les fonctionnalités pendant 30 jours
+        $this->subscriptions->startTrial($cafe);
         $this->em->persist($cafe);
 
         $manager = new User($managerEmail, $cafe);
@@ -76,7 +79,7 @@ final class CafeOnboarding
 
         $this->em->flush();
         // Comptage des ventes, planning par poste, produits contrôlés à chaque service
-        $this->defaults->apply($cafe);
+        $this->defaults->apply($cafe, newCafe: true);
         $this->em->flush();
 
         return $manager;

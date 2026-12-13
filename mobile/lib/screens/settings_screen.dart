@@ -9,6 +9,8 @@ import '../ui/widgets.dart';
 import 'accounts_screen.dart';
 import 'catalog_screen.dart';
 import 'reset_section.dart';
+import 'subscription_screen.dart';
+import '../core/format.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -38,44 +40,50 @@ class SettingsScreen extends StatelessWidget {
                   sub: me.isOwner ? tr('Gérant, employés : qui peut faire quoi') : tr('Activer ou désactiver les comptes des employés'),
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountsScreen())),
                 ),
+              if (me.isOwner)
+                InfoRow(
+                  label: tr('Abonnement'),
+                  sub: _subscriptionText(me.subscription),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SubscriptionScreen())),
+                ),
             ],
           ),
           if (me.has('public_menu')) SectionTitle(me.transformsProducts ? tr('Carte et prix · QR code') : tr('Articles et prix · QR code')),
           if (me.has('public_menu'))
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  Text(tr('À afficher en salle, en vitrine ou au comptoir : vos clients voient vos articles et vos prix à jour.'), style: TextStyle(color: AppColors.muted)),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.edit_outlined),
-                    label: Text(tr('Modifier les articles et les prix')),
-                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CatalogScreen())),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: 200,
-                    height: 200,
-                    child: PageImage(path: '/api/menu/qr', fit: BoxFit.contain, label: tr('QR code du menu')),
-                  ),
-                  if (me.menuUrl != null) ...[
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    Text(tr('À afficher en salle, en vitrine ou au comptoir : vos clients voient vos articles et vos prix à jour.'), style: TextStyle(color: AppColors.muted)),
                     const SizedBox(height: 8),
-                    SelectableText(me.menuUrl!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13)),
-                    TextButton.icon(
-                      icon: const Icon(Icons.copy, size: 18),
-                      label: Text(tr('Copier le lien')),
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: me.menuUrl!));
-                        showDone(context, tr('Lien du menu copié'));
-                      },
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.edit_outlined),
+                      label: Text(tr('Modifier les articles et les prix')),
+                      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CatalogScreen())),
                     ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: 200,
+                      height: 200,
+                      child: PageImage(path: '/api/menu/qr', fit: BoxFit.contain, label: tr('QR code du menu')),
+                    ),
+                    if (me.menuUrl != null) ...[
+                      const SizedBox(height: 8),
+                      SelectableText(me.menuUrl!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13)),
+                      TextButton.icon(
+                        icon: const Icon(Icons.copy, size: 18),
+                        label: Text(tr('Copier le lien')),
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: me.menuUrl!));
+                          showDone(context, tr('Lien du menu copié'));
+                        },
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
-          ),
           SectionTitle(tr('Langue')),
           const LanguageSwitch(),
           if (me.isOwner) ...[
@@ -199,4 +207,12 @@ class _SalesCountSectionState extends State<_SalesCountSection> {
       ),
     );
   }
+}
+
+/// Résumé de l'abonnement pour la ligne des réglages.
+String _subscriptionText(Subscription? s) {
+  if (s == null) return tr('Formules et paiement');
+  if (!s.active) return tr('Aucune formule en cours · choisir une formule');
+  if (s.trial) return tr('Essai gratuit jusqu\'au {0}', [date(s.endsOn)]);
+  return tr('Formule {0} jusqu\'au {1}', [trServer(s.planName), date(s.endsOn)]);
 }

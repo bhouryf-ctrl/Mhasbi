@@ -10,6 +10,7 @@ import '../ui/widgets.dart';
 import 'catalog_screen.dart';
 import 'handover_screen.dart';
 import 'purchase_order_screen.dart';
+import 'subscription_screen.dart';
 import 'voice_screen.dart';
 
 class StockScreen extends StatelessWidget {
@@ -22,11 +23,8 @@ class StockScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(tr('Stock')),
         actions: [
-          IconButton(
-            tooltip: tr('Commande fournisseurs'),
-            icon: const Icon(Icons.shopping_cart_outlined),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PurchaseOrderScreen())),
-          ),
+          if (SessionScope.of(context).me?.shows('purchase_order') ?? true)
+            IconButton(tooltip: tr('Commande fournisseurs'), icon: const Icon(Icons.shopping_cart_outlined), onPressed: () => openFeature(context, 'purchase_order', const PurchaseOrderScreen())),
           IconButton(
             tooltip: tr('Carte, prix et seuils'),
             icon: const Icon(Icons.restaurant_menu),
@@ -49,15 +47,17 @@ class StockScreen extends StatelessWidget {
                   reload();
                 },
               ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.swap_horiz),
-                label: Text(tr('Passation de fin de service')),
-                onPressed: () async {
-                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const HandoverScreen()));
-                  reload();
-                },
-              ),
+              if (SessionScope.of(context).me?.shows('handover') ?? true) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  icon: Icon((SessionScope.of(context).me?.locked('handover') ?? false) ? Icons.lock_outline : Icons.swap_horiz),
+                  label: Text(tr('Passation de fin de service')),
+                  onPressed: () async {
+                    await openFeature(context, 'handover', const HandoverScreen());
+                    reload();
+                  },
+                ),
+              ],
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 icon: const Icon(Icons.mic_none),

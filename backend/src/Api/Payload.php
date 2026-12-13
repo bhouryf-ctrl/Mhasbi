@@ -127,11 +127,15 @@ final class Payload
         if (null === $value) {
             return null;
         }
-        if (\is_int($value) || \is_float($value)) {
-            return (float) $value;
-        }
         if (\is_string($value) && is_numeric(str_replace(',', '.', $value))) {
-            return (float) str_replace(',', '.', $value);
+            $value = (float) str_replace(',', '.', $value);
+        }
+        if (\is_int($value) || \is_float($value)) {
+            if (!is_finite((float) $value) || abs($value) > self::MAX_INT) {
+                $this->fail($key, 'nombre trop grand');
+            }
+
+            return (float) $value;
         }
         $this->fail($key, 'nombre attendu');
     }

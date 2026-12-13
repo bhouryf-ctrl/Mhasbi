@@ -209,18 +209,20 @@ final class StockLoopTest extends ApiTestCase
         self::assertResponseStatusCodeSame(422);
     }
 
-    public function testDashboardStopsYesterdayUntilTodaysClosureIsValidated(): void
+    public function testDashboardShowsTodayButComparesCompleteDaysOnly(): void
     {
-        $period = $this->api('GET', '/api/dashboard')['period'];
-        self::assertSame((new \DateTimeImmutable('yesterday'))->format('Y-m-d'), $period['to']);
-        self::assertSame((new \DateTimeImmutable('today -7 days'))->format('Y-m-d'), $period['from']);
-
-        // Deux services (matin et soir) : la journée compte une fois les deux clôturés, sinon fausse baisse
         $today = (new \DateTimeImmutable('today'))->format('Y-m-d');
+        $dashboard = $this->api('GET', '/api/dashboard');
+        self::assertSame($today, $dashboard['period']['to']);
+        self::assertFalse($dashboard['dayComplete']);
+
+        // Deux services (matin et soir) : le matin compte dans les ventes du jour, la journée reste entamée
         $this->validateClosure('Matin', $today, 15_000, [['label' => 'EXPRESSO', 'quantity' => 10, 'amount' => 15_000]]);
-        self::assertSame((new \DateTimeImmutable('yesterday'))->format('Y-m-d'), $this->api('GET', '/api/dashboard')['period']['to']);
+        $dashboard = $this->api('GET', '/api/dashboard');
+        self::assertSame(15_000, array_column($dashboard['revenueByDay'], 'revenue', 'date')[$today] ?? null);
+        self::assertFalse($dashboard['dayComplete']);
         $this->validateClosure('Soir', $today, 15_000, [['label' => 'EXPRESSO', 'quantity' => 10, 'amount' => 15_000]]);
-        self::assertSame($today, $this->api('GET', '/api/dashboard')['period']['to']);
+        self::assertTrue($this->api('GET', '/api/dashboard')['dayComplete']);
     }
 
     public function testScannedDocumentCanBeCancelledEvenOnceValidated(): void

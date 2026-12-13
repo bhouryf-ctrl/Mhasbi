@@ -30,16 +30,20 @@ final class CafeDefaults
     {
     }
 
-    /** Applique les réglages manquants ; renvoie la liste de ce qui a été fait (vide si déjà à jour). */
-    public function apply(Cafe $cafe): array
+    /**
+     * Applique les réglages manquants ; renvoie la liste de ce qui a été fait (vide si déjà à jour).
+     * Un réglage que le propriétaire peut avoir choisi (comptage des ventes) n'est posé qu'à la création
+     * ([$newCafe]) : sur un établissement existant, « fermé » peut être son choix.
+     */
+    public function apply(Cafe $cafe, bool $newCafe = false): array
     {
         if ($cafe->getDefaultsVersion() >= self::VERSION) {
             return [];
         }
         $done = [];
 
-        // 1. Comptage des ventes : ouvert, et confié aux gérants (en plus des comptes déjà choisis)
-        if (!$cafe->isSalesCountEnabled()) {
+        // 1. Comptage des ventes : ouvert à la création, et confié aux gérants
+        if ($newCafe && !$cafe->isSalesCountEnabled()) {
             $managers = array_map(
                 static fn (User $u) => $u->getId(),
                 array_filter(

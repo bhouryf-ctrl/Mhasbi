@@ -1,13 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/api.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
 
-/// Back-office de l'éditeur : les établissements inscrits et, pour chacun,
-/// les fonctionnalités ouvertes. Le propriétaire ne voit que ce qui est ouvert ici.
+/// Back-office de l'éditeur : les établissements (formule, fonctionnalités), les demandes d'abonnement
+/// à valider une fois le paiement reçu, les formules et les coordonnées de paiement.
 class AdminScreen extends StatefulWidget {
   const AdminScreen({super.key});
 
@@ -16,8 +17,8 @@ class AdminScreen extends StatefulWidget {
 }
 
 class _AdminScreenState extends State<AdminScreen> {
-  List<Json> _features = const [];
-  List<Json>? _cafes;
+  Json? _data;
+  List<Json> _requests = const [];
   String _search = '';
   Object? _error;
 
@@ -29,126 +30,506 @@ class _AdminScreenState extends State<AdminScreen> {
 
   Future<void> _load() async {
     try {
-      final data = await SessionScope.api(context).get('/api/admin/cafes') as Json;
+      final api = SessionScope.api(context);
+      final data = await api.get('/api/admin/cafes') as Json;
+      final requests = (await api.get('/api/admin/requests') as List).cast<Json>();
       if (!mounted) return;
-      setState(() {
-        _features = (data['features'] as List).cast<Json>();
-        _cafes = (data['cafes'] as List).cast<Json>();
-        _error = null;
-      });
+      setState(() => (_data = data, _requests = requests, _error = null));
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
   }
 
-  Future<void> _toggle(Json cafe, String key, bool open) async {
-    final features = (cafe['features'] as Map).cast<String, bool>();
-    setState(() => features[key] = open);
+  List<Json> get _features => (_data!['features'] as List).cast<Json>();
+  List<Json> get _plans => (_data!['plans'] as List).cast<Json>();
+
+  Future<void> _patch(Json cafe, Json body) async {
     try {
-      final result = await SessionScope.api(context).patch('/api/admin/cafes/${cafe['id']}', {
-        'features': {key: open},
-      }) as Json;
-      if (mounted) setState(() => cafe['features'] = Map<String, bool>.from(result['features'] as Map));
+      final result = await SessionScope.api(context).patch('/api/admin/cafes/${cafe['id']}', body) as Json;
+      if (mounted) setState(() => (cafe['features'] = result['features'], cafe['subscription'] = result['subscription']));
     } catch (e) {
-      if (!mounted) return;
-      setState(() => features[key] = !open);
-      showError(context, e);
+      if (mounted) showError(context, e);
+    }
+  }
+
+  Future<void> _toggle(Json cafe, String key, bool open) async {
+    final closed = (cafe['closedFeatures'] as List).cast<String>().toList();
+    setState(() => cafe['closedFeatures'] = open ? (closed..remove(key)) : [...closed, key]);
+    await _patch(cafe, {
+      'features': {key: open},
+    });
+  }
+
+  Future<void> _editPlan(Json cafe) async {
+    final s = cafe['subscription'] as Json;
+    String? plan = s['plan'] as String?;
+    String? endsOn = s['endsOn'] as String?;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          title: Text(tr('Formule de {0}', [cafe['name']])),
+          content: SizedBox(
+            width: 360,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String?>(
+                  initialValue: plan,
+                  decoration: InputDecoration(labelText: tr('Formule')),
+                  items: [
+                    DropdownMenuItem(value: null, child: Text(tr('Aucune'))),
+                    for (final p in _plans) DropdownMenuItem(value: p['code'] as String, child: Text(trServer(p['name'] as String))),
+                  ],
+                  onChanged: (v) => setDialog(() => plan = v),
+                ),
+                const SizedBox(height: 12),
+                DateField(label: tr('Dernier jour couvert'), value: endsOn, onChanged: (v) => setDialog(() => endsOn = v)),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Annuler'))),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Enregistrer'))),
+          ],
+        ),
+      ),
+    );
+    if (saved == true) await _patch(cafe, {'plan': plan, 'planEndsOn': endsOn});
+  }
+
+  Future<void> _decide(Json request, bool confirm) async {
+    String? note;
+    if (!confirm) {
+      final controller = TextEditingController();
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(tr('Refuser la demande')),
+          content: TextField(
+            controller: controller,
+            maxLength: 200,
+            decoration: InputDecoration(labelText: tr('Motif, montré au propriétaire (facultatif)')),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Annuler'))),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Refuser'))),
+          ],
+        ),
+      );
+      note = controller.text.trim();
+      controller.dispose();
+      if (ok != true) return;
+    }
+    if (!mounted) return;
+    try {
+      final api = SessionScope.api(context);
+      await api.post('/api/admin/requests/${request['id']}/${confirm ? 'confirm' : 'reject'}', confirm ? null : {'note': note});
+      await _load();
+      if (mounted) showDone(context, confirm ? tr('Paiement confirmé : la formule est activée.') : tr('Demande refusée.'));
+    } catch (e) {
+      if (mounted) showError(context, e);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final session = SessionScope.of(context);
-    final cafes = (_cafes ?? const <Json>[]).where((c) {
+    final pending = _requests.where((r) => r['status'] == 'pending').length;
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Row(
+            children: [
+              Image.asset('assets/logo.png', width: 30, height: 30, semanticLabel: 'Logo Mhasbi'),
+              const SizedBox(width: 10),
+              Flexible(child: Text(tr('Back-office Mhasbi'), overflow: TextOverflow.ellipsis)),
+            ],
+          ),
+          actions: [
+            IconButton(tooltip: tr('Actualiser'), onPressed: _load, icon: const Icon(Icons.refresh)),
+            IconButton(tooltip: tr('Se déconnecter'), onPressed: session.logout, icon: const Icon(Icons.logout)),
+          ],
+          bottom: TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            tabs: [
+              Tab(text: tr('Établissements')),
+              Tab(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(tr('Demandes')),
+                    if (pending > 0) ...[const SizedBox(width: 6), Badge(label: Text('$pending'))],
+                  ],
+                ),
+              ),
+              Tab(text: tr('Formules et paiement')),
+            ],
+          ),
+        ),
+        body: _error != null
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(tr('Impossible de charger les établissements.')),
+                      const SizedBox(height: 12),
+                      FilledButton(onPressed: _load, child: Text(tr('Réessayer'))),
+                    ],
+                  ),
+                ),
+              )
+            : _data == null
+            ? const Center(child: CircularProgressIndicator())
+            : TabBarView(
+                children: [
+                  _cafesTab(),
+                  _requestsTab(),
+                  _PlansTab(plans: _plans, features: _features, instructions: _data!['paymentInstructions'] as String? ?? '', onSaved: _load),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget _cafesTab() {
+    final cafes = (_data!['cafes'] as List).cast<Json>().where((c) {
       final q = _search.trim().toLowerCase();
       return q.isEmpty || '${c['name']} ${c['owner'] ?? ''}'.toLowerCase().contains(q);
     }).toList();
-    return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: [
-            Image.asset('assets/logo.png', width: 30, height: 30, semanticLabel: 'Logo Mhasbi'),
-            const SizedBox(width: 10),
-            Text(tr('Back-office Mhasbi')),
-          ],
+    return ScreenList(
+      maxWidth: 980,
+      children: [
+        Text(
+          tr('Formule de chaque établissement, et fonctionnalités à fermer quelle que soit la formule. Une fonction fermée disparaît de son application.'),
+          style: const TextStyle(color: AppColors.muted),
         ),
-        actions: [
-          IconButton(tooltip: tr('Actualiser'), onPressed: _load, icon: const Icon(Icons.refresh)),
-          IconButton(tooltip: tr('Se déconnecter'), onPressed: session.logout, icon: const Icon(Icons.logout)),
-        ],
-      ),
-      body: _error != null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(tr('Impossible de charger les établissements.')),
-                    const SizedBox(height: 12),
-                    FilledButton(onPressed: _load, child: Text(tr('Réessayer'))),
-                  ],
-                ),
-              ),
-            )
-          : _cafes == null
-          ? const Center(child: CircularProgressIndicator())
-          : Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 980),
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    Text(tr('Ouvrez ou fermez les fonctionnalités de chaque établissement. Une fonction fermée disparaît de son application.'), style: const TextStyle(color: AppColors.muted)),
-                    const SizedBox(height: 12),
-                    TextField(
-                      decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: tr('Rechercher un établissement ou un e-mail')),
-                      onChanged: (v) => setState(() => _search = v),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(tr('{0} établissement(s)', [cafes.length]), style: const TextStyle(fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 8),
-                    for (final cafe in cafes) _CafeCard(cafe: cafe, features: _features, onToggle: (key, open) => _toggle(cafe, key, open)),
-                  ],
-                ),
-              ),
-            ),
+        const SizedBox(height: 12),
+        TextField(
+          decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: tr('Rechercher un établissement ou un e-mail')),
+          onChanged: (v) => setState(() => _search = v),
+        ),
+        const SizedBox(height: 12),
+        Text(tr('{0} établissement(s)', [cafes.length]), style: const TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 8),
+        for (final cafe in cafes) _CafeCard(cafe: cafe, features: _features, onToggle: (key, open) => _toggle(cafe, key, open), onEditPlan: () => _editPlan(cafe)),
+      ],
+    );
+  }
+
+  Widget _requestsTab() {
+    final pending = _requests.where((r) => r['status'] == 'pending').toList();
+    final done = _requests.where((r) => r['status'] != 'pending').toList();
+    return ScreenList(
+      maxWidth: 980,
+      children: [
+        Text(tr('Quand le paiement est reçu, confirmez la demande : la formule est activée pour la durée payée.'), style: const TextStyle(color: AppColors.muted)),
+        SectionTitle(tr('À traiter')),
+        if (pending.isEmpty) Notice(tr('Aucune demande en attente.'), tone: Tone.ok),
+        for (final r in pending) _RequestCard(request: r, onConfirm: () => _decide(r, true), onReject: () => _decide(r, false)),
+        if (done.isNotEmpty) ...[SectionTitle(tr('Historique')), for (final r in done) _RequestCard(request: r)],
+      ],
     );
   }
 }
 
+/// Résumé d'abonnement d'un établissement : texte et couleur du badge.
+(String, Tone) _status(Json s) {
+  if (s['plan'] == null) return (tr('Aucune formule'), Tone.danger);
+  if (s['active'] != true) return (tr('{0} · terminée', [trServer(s['planName'] as String?)]), Tone.danger);
+  final label = s['trial'] == true ? tr('Essai') : trServer(s['planName'] as String?);
+  return (tr('{0} · jusqu\'au {1}', [label, date(s['endsOn'] as String?)]), (s['daysLeft'] as int? ?? 0) <= 7 ? Tone.warn : Tone.ok);
+}
+
 class _CafeCard extends StatelessWidget {
-  const _CafeCard({required this.cafe, required this.features, required this.onToggle});
+  const _CafeCard({required this.cafe, required this.features, required this.onToggle, required this.onEditPlan});
 
   final Json cafe;
   final List<Json> features;
   final void Function(String key, bool open) onToggle;
+  final VoidCallback onEditPlan;
 
   @override
   Widget build(BuildContext context) {
-    final open = (cafe['features'] as Map).cast<String, bool>();
-    final count = open.values.where((v) => v).length;
+    final effective = (cafe['features'] as Map).cast<String, bool>();
+    final closed = (cafe['closedFeatures'] as List).cast<String>().toSet();
+    final subscription = cafe['subscription'] as Json;
+    final (status, tone) = _status(subscription);
+    final count = effective.values.where((v) => v).length;
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: ExpansionTile(
         leading: const Icon(Icons.storefront_outlined),
         title: Text(cafe['name'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: Text(
-          '${trServer(cafe['businessTypeLabel'] as String? ?? '')} · ${cafe['owner'] ?? tr('sans propriétaire')} · '
-          '${tr('{0} compte(s)', [cafe['accounts']])} · ${tr('depuis le {0}', [date(cafe['createdAt'] as String?)])}',
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${trServer(cafe['businessTypeLabel'] as String? ?? '')} · ${breakableEmail(cafe['owner'] as String? ?? tr('sans propriétaire'))} · '
+              '${tr('{0} compte(s)', [cafe['accounts']])} · ${tr('depuis le {0}', [date(cafe['createdAt'] as String?)])}',
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                Badge2(status, tone: tone),
+                if (subscription['pendingRequest'] == true) Badge2(tr('Demande en attente'), tone: Tone.info),
+              ],
+            ),
+          ],
         ),
         trailing: Chip(label: Text('$count/${features.length}')),
         childrenPadding: const EdgeInsets.only(bottom: 8),
         children: [
+          ListTile(
+            leading: const Icon(Icons.workspace_premium_outlined),
+            title: Text(tr('Formule')),
+            subtitle: Text(status),
+            trailing: OutlinedButton(onPressed: onEditPlan, child: Text(tr('Modifier'))),
+          ),
+          const Divider(height: 1),
           for (final f in features)
             SwitchListTile(
-              value: open[f['key']] ?? true,
+              value: !closed.contains(f['key']),
               onChanged: (v) => onToggle(f['key'] as String, v),
               title: Text(trServer(f['label'] as String)),
-              subtitle: Text(trServer(f['description'] as String)),
+              subtitle: Text(!closed.contains(f['key']) && effective[f['key']] != true ? '${trServer(f['description'] as String)} · ${tr('hors formule')}' : trServer(f['description'] as String)),
             ),
         ],
       ),
     );
   }
+}
+
+class _RequestCard extends StatelessWidget {
+  const _RequestCard({required this.request, this.onConfirm, this.onReject});
+
+  final Json request;
+  final VoidCallback? onConfirm;
+  final VoidCallback? onReject;
+
+  @override
+  Widget build(BuildContext context) {
+    final (label, tone) = switch (request['status']) {
+      'pending' => (tr('En attente'), Tone.warn),
+      'confirmed' => (tr('Activée'), Tone.ok),
+      'rejected' => (tr('Refusée'), Tone.danger),
+      _ => (tr('Annulée'), Tone.info),
+    };
+    final reference = request['reference'] as String?;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(request['cafe'] as String, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                ),
+                Badge2(label, tone: tone),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              tr('Formule {0} · {1} · {2} par {3}', [
+                trServer(request['planName'] as String),
+                request['period'] == 'year' ? tr('un an') : tr('un mois'),
+                dt(request['amount'] as int),
+                trServer(request['methodLabel'] as String),
+              ]),
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            Text(
+              '${date((request['createdAt'] as String).substring(0, 10))} · ${breakableEmail(request['requestedBy'] as String)}${reference == null ? '' : ' · ${tr('Réf. {0}', [reference])}'}',
+              style: const TextStyle(color: AppColors.muted, fontSize: 12.5),
+            ),
+            if (request['note'] != null) Text(request['note'] as String, style: const TextStyle(color: AppColors.danger, fontSize: 12.5)),
+            if (onConfirm != null) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(onPressed: onConfirm, icon: const Icon(Icons.check), label: Text(tr('Paiement reçu : activer'))),
+                  OutlinedButton(onPressed: onReject, child: Text(tr('Refuser'))),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Formules (prix, fonctionnalités) et coordonnées de paiement montrées aux propriétaires.
+class _PlansTab extends StatefulWidget {
+  const _PlansTab({required this.plans, required this.features, required this.instructions, required this.onSaved});
+
+  final List<Json> plans;
+  final List<Json> features;
+  final String instructions;
+  final Future<void> Function() onSaved;
+
+  @override
+  State<_PlansTab> createState() => _PlansTabState();
+}
+
+class _PlansTabState extends State<_PlansTab> {
+  late final _instructions = TextEditingController(text: widget.instructions);
+
+  @override
+  void dispose() {
+    _instructions.dispose();
+    super.dispose();
+  }
+
+  Future<void> _edit(Json plan) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => _PlanDialog(plan: plan, features: widget.features),
+    );
+    if (saved == true) await widget.onSaved();
+  }
+
+  @override
+  Widget build(BuildContext context) => ScreenList(
+    maxWidth: 980,
+    children: [
+      SectionTitle(tr('Coordonnées de paiement')),
+      Text(tr('Montrées au propriétaire quand il choisit une formule : RIB, numéro D17, adresse pour les espèces.'), style: const TextStyle(color: AppColors.muted)),
+      const SizedBox(height: 8),
+      TextField(controller: _instructions, minLines: 4, maxLines: 10, maxLength: 2000),
+      ActionButton(
+        label: tr('Enregistrer les coordonnées'),
+        icon: Icons.save_outlined,
+        onPressed: () async {
+          await SessionScope.api(context).put('/api/admin/settings', {'paymentInstructions': _instructions.text.trim()});
+          if (context.mounted) showDone(context, tr('Enregistré.'));
+        },
+      ),
+      SectionTitle(tr('Formules')),
+      for (final p in widget.plans)
+        Card(
+          margin: const EdgeInsets.only(bottom: 10),
+          child: ListTile(
+            title: Text(trServer(p['name'] as String), style: const TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: Text(
+              '${tr('{0} / mois · {1} / an', [dt(p['monthlyPrice'] as int), dt(p['yearlyPrice'] as int)])}\n'
+              '${tr('{0} fonctionnalité(s) sur {1}', [(p['features'] as List).length, widget.features.length])}',
+            ),
+            isThreeLine: true,
+            trailing: OutlinedButton(onPressed: () => _edit(p), child: Text(tr('Modifier'))),
+          ),
+        ),
+    ],
+  );
+}
+
+class _PlanDialog extends StatefulWidget {
+  const _PlanDialog({required this.plan, required this.features});
+
+  final Json plan;
+  final List<Json> features;
+
+  @override
+  State<_PlanDialog> createState() => _PlanDialogState();
+}
+
+class _PlanDialogState extends State<_PlanDialog> {
+  late final _name = TextEditingController(text: widget.plan['name'] as String);
+  late final _tagline = TextEditingController(text: widget.plan['tagline'] as String);
+  late final _monthly = TextEditingController(text: dtInput(widget.plan['monthlyPrice'] as int));
+  late final _yearly = TextEditingController(text: dtInput(widget.plan['yearlyPrice'] as int));
+  late final Set<String> _included = (widget.plan['features'] as List).cast<String>().toSet();
+
+  @override
+  void dispose() {
+    for (final c in [_name, _tagline, _monthly, _yearly]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final monthly = parseDt(_monthly.text);
+    final yearly = parseDt(_yearly.text);
+    if (monthly == null || yearly == null) {
+      showError(context, ApiException(0, [tr('Montant illisible')]));
+      return;
+    }
+    try {
+      await SessionScope.api(context).put('/api/admin/plans/${widget.plan['code']}', {
+        'name': _name.text.trim(),
+        'tagline': _tagline.text.trim(),
+        'monthlyPrice': monthly,
+        'yearlyPrice': yearly,
+        'features': [
+          for (final f in widget.features)
+            if (_included.contains(f['key'])) f['key'],
+        ],
+      });
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(tr('Formule {0}', [trServer(widget.plan['name'] as String)])),
+    content: SizedBox(
+      width: 460,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _name,
+              maxLength: 40,
+              decoration: InputDecoration(labelText: tr('Nom')),
+            ),
+            TextField(
+              controller: _tagline,
+              maxLength: 160,
+              maxLines: 2,
+              decoration: InputDecoration(labelText: tr('Description courte')),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: MoneyField(controller: _monthly, label: tr('Prix au mois')),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: MoneyField(controller: _yearly, label: tr('Prix à l\'année')),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            for (final f in widget.features)
+              CheckboxListTile(
+                value: _included.contains(f['key']),
+                onChanged: (v) => setState(() => v == true ? _included.add(f['key'] as String) : _included.remove(f['key'])),
+                title: Text(trServer(f['label'] as String)),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+              ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Annuler'))),
+      FilledButton(onPressed: _save, child: Text(tr('Enregistrer'))),
+    ],
+  );
 }

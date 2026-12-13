@@ -27,6 +27,7 @@ final class AccountController extends ApiController
     public function me(
         #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl,
         #[Autowire(env: 'ANTHROPIC_API_KEY')] #[\SensitiveParameter] string $readerKey,
+        \App\Service\Billing\Subscriptions $subscriptions,
     ): JsonResponse
     {
         $user = $this->user();
@@ -54,6 +55,9 @@ final class AccountController extends ApiController
             'autoReading' => '' !== trim($readerKey) && $cafe->hasFeature(Feature::PhotoReading),
             // Fonctionnalités ouvertes par l'éditeur : l'application cache les autres
             'features' => $cafe->getFeatures(),
+            // Fonctionnalités qu'une autre formule ouvrirait : le propriétaire les voit avec un cadenas
+            'lockedFeatures' => $cafe->getLockedFeatures(),
+            'subscription' => $subscriptions->status($cafe),
             // Extension « Comptage des ventes » : ce compte peut-il compter ?
             'canCountSales' => $cafe->allowsSalesCount($user),
             // Mot de passe provisoire : l'application demande d'en choisir un avant d'aller plus loin

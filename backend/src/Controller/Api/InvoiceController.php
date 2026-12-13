@@ -109,8 +109,8 @@ final class InvoiceController extends ApiController
             );
         }
         if ($in->has('lines')) {
-            $invoice->clearLines();
-            $this->em->flush();
+            // Les nouvelles lignes sont toutes lues avant d'effacer les anciennes : une ligne refusée ne vide pas la facture
+            $lines = [];
             foreach ($in->list('lines') as $l) {
                 $line = new InvoiceLine(
                     $l->requiredString('designation'),
@@ -123,6 +123,11 @@ final class InvoiceController extends ApiController
                 if (null !== $productId) {
                     $line->mapTo($this->own(Product::class, $productId), $l->float('conversion'));
                 }
+                $lines[] = $line;
+            }
+            $invoice->clearLines();
+            $this->em->flush();
+            foreach ($lines as $line) {
                 $invoice->addLine($line);
             }
         }

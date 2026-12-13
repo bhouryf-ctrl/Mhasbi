@@ -1,0 +1,116 @@
+<?php
+
+namespace App\Tests\Functional;
+
+use App\Entity\User;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+
+/**
+ * Abonnements : essai à la création, demande du propriétaire, validation du paiement dans le back-office,
+ * fonctionnalités ouvertes selon la formule.
+ */
+final class SubscriptionTest extends ApiTestCase
+{
+    private function createAdmin(): User
+    {
+        $container = static::getContainer();
+        $admin = new User(sprintf('admin-%s@example.test', bin2hex(random_bytes(4))), null);
+        $admin->setPassword($container->get(UserPasswordHasherInterface::class)->hashPassword($admin, self::PASSWORD));
+        $em = $container->get(EntityManagerInterface::class);
+        $em->persist($admin);
+        $em->flush();
+
+        return $admin;
+    }
+
+    public function testNewCafeStartsWithAThirtyDayTrialOfEverything(): void
+    {
+        $owner = $this->createCafe('Café en essai');
+        $this->loginAs($owner);
+        $me = $this->api('GET', '/api/me');
+        self::assertSame(['complet', true, true, 30], [$me['subscription']['plan'], $me['subscription']['trial'], $me['subscription']['active'], $me['subscription']['daysLeft']]);
+        self::assertSame([], $me['lockedFeatures']);
+        self::assertNotContains(false, $me['features']);
+
+        $page = $this->api('GET', '/api/subscription');
+        self::assertSame(['essentiel', 'pro', 'complet'], array_column($page['plans'], 'code'));
+        self::assertSame(['transfer', 'd17', 'cash'], array_column($page['methods'], 'key'));
+        self::assertNotSame('', $page['paymentInstructions']);
+    }
+
+    public function testOwnerRequestsAPlanAndTheEditorConfirmsThePayment(): void
+    {
+        $owner = $this->createCafe('Café abonné');
+        $cafeId = $owner->getCafe()->getId();
+        $this->loginAs($owner);
+
+        $this->api('POST', '/api/subscription/requests', ['plan' => 'pro', 'period' => 'week', 'method' => 'd17']);
+        self::assertResponseStatusCodeSame(422);
+        $request = $this->api('POST', '/api/subscription/requests', ['plan' => 'pro', 'period' => 'year', 'method' => 'transfer', 'reference' => 'VIR 1234']);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(['pending', 590_000], [$request['status'], $request['amount']]);
+        // Une seule demande en attente à la fois
+        $this->api('POST', '/api/subscription/requests', ['plan' => 'complet', 'period' => 'month', 'method' => 'cash']);
+        self::assertResponseStatusCodeSame(422);
+        self::assertTrue($this->api('GET', '/api/me')['subscription']['pendingRequest']);
+
+        $this->loginAs($this->createAdmin());
+        $list = $this->api('GET', '/api/admin/cafes');
+        self::assertGreaterThanOrEqual(1, $list['pendingRequests']);
+        $pending = array_values(array_filter($this->api('GET', '/api/admin/requests?status=pending'), static fn (array $r) => $r['cafeId'] === $cafeId));
+        self::assertCount(1, $pending);
+        $confirmed = $this->api('POST', '/api/admin/requests/'.$pending[0]['id'].'/confirm');
+        self::assertSame(['confirmed', 'pro', false], [$confirmed['status'], $confirmed['subscription']['plan'], $confirmed['subscription']['trial']]);
+        $expected = (new \DateTimeImmutable('today +1 year -1 day'))->format('Y-m-d');
+        self::assertSame($expected, $confirmed['subscription']['endsOn']);
+        $this->api('POST', '/api/admin/requests/'.$pending[0]['id'].'/confirm');
+        self::assertResponseStatusCodeSame(422);
+
+        // Formule Pro : planning et paie fermés, proposés avec un cadenas ; le refus nomme la formule
+        $this->loginAs($owner);
+        $me = $this->api('GET', '/api/me');
+        self::assertSame(['planning', 'payroll'], $me['lockedFeatures']);
+        self::assertTrue($me['features']['treasury']);
+        $refused = $this->api('GET', '/api/payroll');
+        self::assertResponseStatusCodeSame(403);
+        self::assertStringContainsString('formule Complet', $refused['errors'][0]);
+        // Paie fermée : le salaire n'est plus montré
+        $employee = $this->api('POST', '/api/employees', ['name' => 'Sami', 'monthlySalary' => 900_000]);
+        self::assertNull($employee['monthlySalary']);
+
+        // Renouvellement de la même formule : la période s'ajoute à la fin
+        $again = $this->api('POST', '/api/subscription/requests', ['plan' => 'pro', 'period' => 'month', 'method' => 'cash']);
+        $this->loginAs($this->createAdmin());
+        $renewed = $this->api('POST', '/api/admin/requests/'.$again['id'].'/confirm');
+        self::assertSame((new \DateTimeImmutable($expected))->modify('+1 day +1 month -1 day')->format('Y-m-d'), $renewed['subscription']['endsOn']);
+    }
+
+    public function testEditorChangesPlansAndExpiredSubscriptionsKeepOnlyTheBasics(): void
+    {
+        $owner = $this->createCafe('Café échu');
+        $cafeId = $owner->getCafe()->getId();
+        $this->loginAs($this->createAdmin());
+
+        $plans = array_column($this->api('GET', '/api/admin/cafes')['plans'], null, 'code');
+        $essentiel = $plans['essentiel'];
+        $updated = $this->api('PUT', '/api/admin/plans/essentiel', ['name' => 'Essentiel', 'tagline' => $essentiel['tagline'], 'monthlyPrice' => 35_000, 'yearlyPrice' => 350_000, 'features' => [...$essentiel['features'], 'handover']]);
+        self::assertSame(35_000, $updated['monthlyPrice']);
+        self::assertContains('handover', $updated['features']);
+        $this->api('PUT', '/api/admin/plans/essentiel', $essentiel + ['monthlyPrice' => $essentiel['monthlyPrice']]);
+        $this->api('PUT', '/api/admin/settings', ['paymentInstructions' => 'RIB 00 000 0000000000000 00']);
+        self::assertSame('RIB 00 000 0000000000000 00', $this->api('GET', '/api/admin/cafes')['paymentInstructions']);
+
+        // Abonnement échu : seuls les écrans de base restent ouverts
+        $this->api('PATCH', '/api/admin/cafes/'.$cafeId, ['planEndsOn' => (new \DateTimeImmutable('yesterday'))->format('Y-m-d')]);
+        $this->loginAs($owner);
+        $me = $this->api('GET', '/api/me');
+        self::assertFalse($me['subscription']['active']);
+        self::assertNotContains(true, $me['features']);
+        $this->api('GET', '/api/stock');
+        self::assertResponseIsSuccessful();
+        $this->api('GET', '/api/treasury');
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame('RIB 00 000 0000000000000 00', $this->api('GET', '/api/subscription')['paymentInstructions']);
+    }
+}

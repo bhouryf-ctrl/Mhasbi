@@ -4,10 +4,12 @@ namespace App\Controller\Api;
 
 use App\Api\Payload;
 use App\Entity\Cafe;
+use App\Entity\SubscriptionRequest;
 use App\Entity\User;
 use App\Enum\AccountRole;
 use App\Enum\Feature;
 use App\Exception\BusinessRuleException;
+use App\Service\Billing\Subscriptions;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -22,7 +24,7 @@ use Symfony\Component\Routing\Attribute\Route;
 #[Route('/api/admin')]
 final class AdminController extends AbstractController
 {
-    public function __construct(private readonly EntityManagerInterface $em)
+    public function __construct(private readonly EntityManagerInterface $em, private readonly Subscriptions $subscriptions)
     {
     }
 
@@ -46,16 +48,34 @@ final class AdminController extends AbstractController
 
         return $this->json([
             'features' => array_map(static fn (Feature $f) => ['key' => $f->value, 'label' => $f->label(), 'description' => $f->description()], Feature::cases()),
+            'plans' => array_map(Subscriptions::planJson(...), $this->subscriptions->plans()),
+            'pendingRequests' => $this->em->getRepository(SubscriptionRequest::class)->count(['status' => 'pending']),
+            'paymentInstructions' => $this->subscriptions->paymentInstructions(),
             'cafes' => array_map(fn (Cafe $c) => $this->cafe($c, $owners, $accounts), $cafes),
         ]);
     }
 
-    /** { features: {key: bool} } : ouvre ou ferme des fonctionnalités d'un établissement. */
+    /**
+     * { features?: {key: bool}, plan?: « pro » | null, planEndsOn?: AAAA-MM-JJ } : ouvre ou ferme des fonctionnalités
+     * d'un établissement, change sa formule ou sa date de fin (geste commercial, prolongation d'essai…).
+     */
     #[Route('/cafes/{id}', requirements: ['id' => '\d+'], methods: ['PATCH'])]
     public function update(int $id, Request $request): JsonResponse
     {
         $cafe = $this->em->find(Cafe::class, $id) ?? throw new NotFoundHttpException();
-        $features = Payload::fromRequest($request)->map('features');
+        $in = Payload::fromRequest($request);
+        if ($in->has('plan') || $in->has('planEndsOn')) {
+            $code = $in->has('plan') ? $in->string('plan', null, 20) : $cafe->getPlan()?->getCode();
+            $plan = null === $code || '' === $code ? null : $this->subscriptions->plan($code);
+            $endsOn = $in->has('planEndsOn') ? $in->date('planEndsOn') : $cafe->getPlanEndsOn();
+            if (null !== $plan && null === $endsOn) {
+                throw new BusinessRuleException(['Indiquez la date de fin de la formule.']);
+            }
+            // Formule choisie par l'éditeur : ce n'est plus un essai, sauf simple prolongation de l'essai
+            $trial = $cafe->isPlanTrial() && $plan === $cafe->getPlan();
+            $cafe->setPlan($plan, $endsOn, $trial);
+        }
+        $features = $in->has('features') ? $in->map('features') : [];
         foreach ($features as $key => $open) {
             $feature = Feature::tryFrom((string) $key) ?? throw new BusinessRuleException([sprintf('Fonctionnalité inconnue : %s.', $key)]);
             if (!\is_bool($open)) {
@@ -65,7 +85,79 @@ final class AdminController extends AbstractController
         }
         $this->em->flush();
 
-        return $this->json(['features' => $cafe->getFeatures()]);
+        return $this->json(['features' => $cafe->getFeatures(), 'subscription' => $this->subscriptions->status($cafe)]);
+    }
+
+    /** Demandes d'abonnement : ?status=pending pour celles à traiter (les 200 plus récentes). */
+    #[Route('/requests', methods: ['GET'])]
+    public function requests(Request $request): JsonResponse
+    {
+        $status = $request->query->get('status');
+        $criteria = \is_string($status) && '' !== $status ? ['status' => $status] : [];
+
+        return $this->json(array_map(Subscriptions::requestJson(...),
+            $this->em->getRepository(SubscriptionRequest::class)->findBy($criteria, ['createdAt' => 'DESC', 'id' => 'DESC'], 200)));
+    }
+
+    /** Paiement reçu : la formule est activée pour la durée payée. */
+    #[Route('/requests/{id}/confirm', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function confirm(int $id): JsonResponse
+    {
+        $demand = $this->pending($id);
+        $this->subscriptions->grant($demand->getCafe(), $demand->getPlan(), $demand->getPeriod());
+        $demand->decide('confirmed');
+        $this->em->flush();
+
+        return $this->json(Subscriptions::requestJson($demand) + ['subscription' => $this->subscriptions->status($demand->getCafe())]);
+    }
+
+    /** { note? } : paiement non reçu ou demande erronée ; le motif est montré au propriétaire. */
+    #[Route('/requests/{id}/reject', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function reject(int $id, Request $request): JsonResponse
+    {
+        $demand = $this->pending($id);
+        $demand->decide('rejected', Payload::fromRequest($request)->string('note', null, 200) ?: null);
+        $this->em->flush();
+
+        return $this->json(Subscriptions::requestJson($demand));
+    }
+
+    /** { name, tagline, monthlyPrice, yearlyPrice, features: [clés] } : modifie une formule (prix en millimes). */
+    #[Route('/plans/{code}', methods: ['PUT'])]
+    public function plan(string $code, Request $request): JsonResponse
+    {
+        $plan = $this->subscriptions->plan($code);
+        $in = Payload::fromRequest($request);
+        $plan->update($in->requiredString('name', 40), (string) $in->string('tagline', '', 160), (int) $in->positiveInt('monthlyPrice'), (int) $in->positiveInt('yearlyPrice'));
+        if ($in->has('features')) {
+            $plan->setFeatures(array_map(
+                static fn (string $k) => Feature::tryFrom($k) ?? throw new BusinessRuleException([sprintf('Fonctionnalité inconnue : %s.', $k)]),
+                $in->strings('features'),
+            ));
+        }
+        $this->em->flush();
+
+        return $this->json(Subscriptions::planJson($plan));
+    }
+
+    /** { paymentInstructions } : coordonnées de paiement montrées aux propriétaires (RIB, numéro D17…). */
+    #[Route('/settings', methods: ['PUT'])]
+    public function settings(Request $request): JsonResponse
+    {
+        $this->subscriptions->setPaymentInstructions((string) Payload::fromRequest($request)->string('paymentInstructions', '', 2000));
+        $this->em->flush();
+
+        return $this->json(['paymentInstructions' => $this->subscriptions->paymentInstructions()]);
+    }
+
+    private function pending(int $id): SubscriptionRequest
+    {
+        $demand = $this->em->find(SubscriptionRequest::class, $id) ?? throw new NotFoundHttpException();
+        if (!$demand->isPending()) {
+            throw new BusinessRuleException(['Cette demande est déjà traitée.']);
+        }
+
+        return $demand;
     }
 
     private function cafe(Cafe $c, array $owners, array $accounts): array
@@ -79,6 +171,8 @@ final class AdminController extends AbstractController
             'accounts' => $accounts[$c->getId()] ?? 0,
             'createdAt' => $c->getCreatedAt()->format('Y-m-d'),
             'features' => $c->getFeatures(),
+            'closedFeatures' => array_values(array_filter(array_map(static fn (Feature $f) => $c->isClosedByEditor($f) ? $f->value : null, Feature::cases()))),
+            'subscription' => $this->subscriptions->status($c),
         ];
     }
 }

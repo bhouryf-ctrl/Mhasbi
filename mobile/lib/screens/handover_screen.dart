@@ -79,8 +79,8 @@ class _HandoverScreenState extends State<HandoverScreen> {
         key: _loader,
         load: () async {
           final stock = await api.get('/api/stock') as Json;
-          final rules = await api.get('/api/planning/rules') as Json;
-          return {'products': stock['products'], 'services': rules['shifts']};
+          final handover = await api.get('/api/handover') as Json;
+          return {'products': stock['products'], 'services': handover['services']};
         },
         builder: (context, data, reload) {
           final all = (data['products'] as List).cast<Json>().map(Product.fromJson).toList();

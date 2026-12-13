@@ -5,6 +5,7 @@ namespace App\Controller\Api;
 use App\Api\Payload;
 use App\Entity\Employee;
 use App\Entity\Shift;
+use App\Enum\Feature;
 use App\Exception\BusinessRuleException;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -21,7 +22,7 @@ final class TeamController extends ApiController
     {
         $employees = $this->em->getRepository(Employee::class)->findBy(['cafe' => $this->cafe()], ['active' => 'DESC', 'name' => 'ASC']);
 
-        return $this->json(array_map(self::employee(...), $employees));
+        return $this->json(array_map($this->employee(...), $employees));
     }
 
     /** { name, role?, phone?, weeklyHours? } */
@@ -33,7 +34,7 @@ final class TeamController extends ApiController
         $this->em->persist($employee);
         $this->em->flush();
 
-        return $this->json(self::employee($employee), 201);
+        return $this->json($this->employee($employee), 201);
     }
 
     /** Mise à jour ; active = false retire l'employé de l'équipe sans effacer ses anciens plannings. */
@@ -44,7 +45,7 @@ final class TeamController extends ApiController
         $this->fillEmployee($employee, Payload::fromRequest($request));
         $this->em->flush();
 
-        return $this->json(self::employee($employee));
+        return $this->json($this->employee($employee));
     }
 
     /**
@@ -68,7 +69,7 @@ final class TeamController extends ApiController
             if (!$employee->isActive() && 0 === $planned) {
                 continue;
             }
-            $team[] = self::employee($employee) + ['plannedMinutes' => $planned];
+            $team[] = $this->employee($employee) + ['plannedMinutes' => $planned];
             $contract = $employee->getWeeklyHours();
             if (null !== $contract && $planned > $contract * 60) {
                 $warnings[] = sprintf('%s : %s prévues pour %d h au contrat.', $employee->getName(), self::hours($planned), $contract);
@@ -235,10 +236,8 @@ final class TeamController extends ApiController
         if ($in->has('posts')) {
             $employee->setPosts($in->strings('posts'));
         }
-        $salary = $in->positiveInt('monthlySalary');
-        if (null !== $salary && $salary < 0) {
-            throw new BusinessRuleException(['Le salaire ne peut pas être négatif.']);
-        }
+        // Paie fermée : le salaire n'est ni montré ni modifiable, on garde celui enregistré
+        $salary = $this->cafe()->hasFeature(Feature::Payroll) ? $in->positiveInt('monthlySalary') : $employee->getMonthlySalary();
         $employee->setContract($salary ?: null, $in->date('hiredOn'));
         if ($in->has('children') || $in->has('livesFar') || $in->has('preferredShift') || $in->has('restDays')) {
             $children = $in->positiveInt('children', $employee->getChildren());
@@ -305,10 +304,13 @@ final class TeamController extends ApiController
         return 0 === $minutes % 60 ? sprintf('%d h', intdiv($minutes, 60)) : sprintf('%d h %02d', intdiv($minutes, 60), $minutes % 60);
     }
 
-    private static function employee(Employee $e): array
+    /** Le salaire n'est montré qu'avec la paie ouverte. */
+    private function employee(Employee $e): array
     {
+        $payroll = $this->cafe()->hasFeature(Feature::Payroll);
+
         return ['id' => $e->getId(), 'name' => $e->getName(), 'role' => $e->getRole(), 'phone' => $e->getPhone(), 'weeklyHours' => $e->getWeeklyHours(), 'active' => $e->isActive(),
-            'monthlySalary' => $e->getMonthlySalary(), 'hiredOn' => $e->getHiredOn()?->format('Y-m-d'),
+            'monthlySalary' => $payroll ? $e->getMonthlySalary() : null, 'hiredOn' => $e->getHiredOn()?->format('Y-m-d'),
             'children' => $e->getChildren(), 'livesFar' => $e->livesFar(), 'preferredShift' => $e->getPreferredShift(), 'restDays' => $e->getRestDays(), 'posts' => $e->getPosts()];
     }
 

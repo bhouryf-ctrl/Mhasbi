@@ -15,6 +15,7 @@ import 'expenses_screen.dart';
 import 'payroll_screen.dart';
 import 'month_export.dart';
 import 'planning_screen.dart';
+import 'subscription_screen.dart';
 import 'suppliers_screen.dart';
 import 'treasury_screen.dart';
 
@@ -100,20 +101,22 @@ class _Report extends StatelessWidget {
     final previous = (report['comparison'] as Json)['previousMonth'] as Json;
     final result = income['result'] as int;
 
-    bool has(String feature) => SessionScope.of(context).me?.has(feature) ?? true;
+    // Hors formule : le propriétaire voit le raccourci avec un cadenas, qui mène aux formules
+    bool shows(String feature) => SessionScope.of(context).me?.shows(feature) ?? true;
 
     return ScreenList(
       children: [
         _ShortcutGrid(
           children: [
-            if (has('treasury')) _Shortcut(icon: Icons.account_balance_wallet_outlined, label: tr('Trésorerie'), sub: tr('Paiements et échéances'), screen: const TreasuryScreen()),
-            if (has('treasury')) _Shortcut(icon: Icons.request_quote_outlined, label: tr('Charges'), sub: tr('Loyer, électricité, dépenses'), screen: const ExpensesScreen()),
-            if (has('planning')) _Shortcut(icon: Icons.calendar_month_outlined, label: tr('Planning'), sub: tr('Les services de l\'équipe'), screen: const PlanningScreen()),
-            if (has('planning')) _Shortcut(icon: Icons.how_to_reg_outlined, label: tr('Présence'), sub: tr('Feuille de présence du jour'), screen: const AttendanceScreen()),
-            if (has('payroll')) _Shortcut(icon: Icons.badge_outlined, label: tr('Paie'), sub: tr('Salaires du mois'), screen: const PayrollScreen()),
-            if (SessionScope.of(context).me?.canCountSales ?? false)
-              _Shortcut(icon: Icons.calculate_outlined, label: tr('Comptage des ventes'), sub: tr('Sans caisse, service par service'), screen: const CountScreen()),
-            if (has('handover')) _Shortcut(icon: Icons.swap_horiz, label: tr('Passation'), sub: tr('Restant et casse en fin de service'), screen: const HandoverScreen()),
+            if (shows('treasury'))
+              _Shortcut(feature: 'treasury', icon: Icons.account_balance_wallet_outlined, label: tr('Trésorerie'), sub: tr('Paiements et échéances'), screen: const TreasuryScreen()),
+            if (shows('treasury')) _Shortcut(feature: 'treasury', icon: Icons.request_quote_outlined, label: tr('Charges'), sub: tr('Loyer, électricité, dépenses'), screen: const ExpensesScreen()),
+            if (shows('planning')) _Shortcut(feature: 'planning', icon: Icons.calendar_month_outlined, label: tr('Planning'), sub: tr('Les services de l\'équipe'), screen: const PlanningScreen()),
+            if (shows('planning')) _Shortcut(feature: 'planning', icon: Icons.how_to_reg_outlined, label: tr('Présence'), sub: tr('Feuille de présence du jour'), screen: const AttendanceScreen()),
+            if (shows('payroll')) _Shortcut(feature: 'payroll', icon: Icons.badge_outlined, label: tr('Paie'), sub: tr('Salaires du mois'), screen: const PayrollScreen()),
+            if ((SessionScope.of(context).me?.canCountSales ?? false) || (SessionScope.of(context).me?.locked('sales_count') ?? false))
+              _Shortcut(feature: 'sales_count', icon: Icons.calculate_outlined, label: tr('Comptage des ventes'), sub: tr('Sans caisse, service par service'), screen: const CountScreen()),
+            if (shows('handover')) _Shortcut(feature: 'handover', icon: Icons.swap_horiz, label: tr('Passation'), sub: tr('Restant et casse en fin de service'), screen: const HandoverScreen()),
             _Shortcut(icon: Icons.restaurant_menu, label: tr('Carte et prix'), sub: tr('Recettes et marges'), screen: const CatalogScreen()),
             _Shortcut(icon: Icons.local_shipping_outlined, label: tr('Fournisseurs'), sub: tr('Contacts et achats'), screen: const SuppliersScreen()),
           ],
@@ -168,7 +171,10 @@ class _Report extends StatelessWidget {
         SectionTitle(tr('Pour le comptable')),
         ActionButton(label: tr('Activité du mois (Excel)'), icon: Icons.table_chart_outlined, secondary: true, onPressed: onExcel),
         const SizedBox(height: 8),
-        if (SessionScope.of(context).me?.has('exports') ?? true) ActionButton(label: tr('Exporter le mois (ZIP)'), icon: Icons.ios_share, secondary: true, onPressed: onExport),
+        if (SessionScope.of(context).me?.has('exports') ?? true)
+          ActionButton(label: tr('Exporter le mois (ZIP)'), icon: Icons.ios_share, secondary: true, onPressed: onExport)
+        else if (SessionScope.of(context).me?.locked('exports') ?? false)
+          ActionButton(label: tr('Exporter le mois (ZIP)'), icon: Icons.lock_outline, secondary: true, onPressed: () async => openFeature(context, 'exports', const SizedBox())),
         const SizedBox(height: 12),
         Text(report['notice'] as String, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
       ],
@@ -197,9 +203,10 @@ class _ShortcutGrid extends StatelessWidget {
 }
 
 class _Shortcut extends StatelessWidget {
-  const _Shortcut({required this.icon, required this.label, required this.sub, required this.screen});
+  const _Shortcut({required this.icon, required this.label, required this.sub, required this.screen, this.feature});
 
   final IconData icon;
+  final String? feature;
   final String label;
   final String sub;
   final Widget screen;
@@ -213,7 +220,7 @@ class _Shortcut extends StatelessWidget {
     ),
     child: InkWell(
       borderRadius: BorderRadius.circular(8),
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => screen)),
+      onTap: () => feature == null ? Navigator.push(context, MaterialPageRoute(builder: (_) => screen)) : openFeature(context, feature!, screen),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -228,7 +235,10 @@ class _Shortcut extends StatelessWidget {
                   child: Icon(icon, color: AppColors.navy, size: 22),
                 ),
                 const Spacer(),
-                Icon(Directionality.of(context) == TextDirection.rtl ? Icons.chevron_left : Icons.chevron_right, color: AppColors.muted),
+                if (feature != null && (SessionScope.of(context).me?.locked(feature!) ?? false))
+                  const LockMark()
+                else
+                  Icon(Directionality.of(context) == TextDirection.rtl ? Icons.chevron_left : Icons.chevron_right, color: AppColors.muted),
               ],
             ),
             const SizedBox(height: 12),

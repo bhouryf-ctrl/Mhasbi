@@ -1,0 +1,92 @@
+<?php
+
+namespace App\Entity;
+
+use App\Enum\Feature;
+use Doctrine\ORM\Mapping as ORM;
+
+/**
+ * Formule d'abonnement (Essentiel, Pro, Complet) : prix et fonctionnalités ouvertes, modifiables dans le back-office.
+ * Les écrans de base (stock, factures, clôtures, tableau de bord) sont inclus dans toutes les formules.
+ */
+#[ORM\Entity]
+class Plan
+{
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column]
+    private ?int $id = null;
+
+    #[ORM\Column(length: 20, unique: true)]
+    private string $code;
+
+    #[ORM\Column(length: 40)]
+    private string $name;
+
+    #[ORM\Column(length: 160)]
+    private string $tagline = '';
+
+    /** Prix en millimes */
+    #[ORM\Column]
+    private int $monthlyPrice;
+
+    #[ORM\Column]
+    private int $yearlyPrice;
+
+    /** @var list<string> */
+    #[ORM\Column(type: 'json')]
+    private array $features = [];
+
+    #[ORM\Column]
+    private int $position = 0;
+
+    /** @param list<Feature> $features */
+    public function __construct(string $code, string $name, int $monthlyPrice, int $yearlyPrice, array $features, int $position = 0, string $tagline = '')
+    {
+        $this->code = $code;
+        $this->name = $name;
+        $this->monthlyPrice = $monthlyPrice;
+        $this->yearlyPrice = $yearlyPrice;
+        $this->setFeatures($features);
+        $this->position = $position;
+        $this->tagline = $tagline;
+    }
+
+    public function getId(): ?int { return $this->id; }
+    public function getCode(): string { return $this->code; }
+    public function getName(): string { return $this->name; }
+    public function getTagline(): string { return $this->tagline; }
+    public function getMonthlyPrice(): int { return $this->monthlyPrice; }
+    public function getYearlyPrice(): int { return $this->yearlyPrice; }
+    public function getPosition(): int { return $this->position; }
+
+    public function price(string $period): int
+    {
+        return 'year' === $period ? $this->yearlyPrice : $this->monthlyPrice;
+    }
+
+    public function includes(Feature $feature): bool
+    {
+        return \in_array($feature->value, $this->features, true);
+    }
+
+    /** @return list<string> */
+    public function getFeatures(): array
+    {
+        return array_values(array_filter(array_map(static fn (Feature $f) => $f->value, Feature::cases()), fn (string $f) => \in_array($f, $this->features, true)));
+    }
+
+    public function update(string $name, string $tagline, int $monthlyPrice, int $yearlyPrice): void
+    {
+        $this->name = $name;
+        $this->tagline = $tagline;
+        $this->monthlyPrice = $monthlyPrice;
+        $this->yearlyPrice = $yearlyPrice;
+    }
+
+    /** @param list<Feature> $features */
+    public function setFeatures(array $features): void
+    {
+        $this->features = array_values(array_unique(array_map(static fn (Feature $f) => $f->value, $features)));
+    }
+}

@@ -196,14 +196,19 @@ final class ClosureController extends ApiController
             $closure->setCovers($in->positiveInt('covers'));
         }
         if ($in->has('lines')) {
-            $closure->clearLines();
-            $this->em->flush();
+            // Les nouvelles lignes sont toutes lues avant d'effacer les anciennes : une ligne refusée ne vide pas la clôture
+            $lines = [];
             foreach ($in->list('lines') as $l) {
                 $line = new SaleLine($l->requiredString('label'), (int) $l->positiveInt('quantity', 0), $l->positiveInt('amount'));
                 $articleId = $l->int('articleId');
                 if (null !== $articleId) {
                     $line->setArticle($this->own(Article::class, $articleId));
                 }
+                $lines[] = $line;
+            }
+            $closure->clearLines();
+            $this->em->flush();
+            foreach ($lines as $line) {
                 $closure->addLine($line);
             }
         }

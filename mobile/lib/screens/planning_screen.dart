@@ -875,12 +875,13 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
             keyboardType: TextInputType.number,
             decoration: InputDecoration(labelText: tr('Heures par semaine au contrat (facultatif)'), helperText: tr('Pour être prévenu des dépassements')),
           ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _salary,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(labelText: tr('Salaire mensuel convenu (facultatif)'), suffixText: currency, helperText: tr('Proposé chaque mois dans la paie, à confirmer ou ajuster')),
-          ),
+          if (SessionScope.of(context).me?.has('payroll') ?? true) const SizedBox(height: 12),
+          if (SessionScope.of(context).me?.has('payroll') ?? true)
+            TextField(
+              controller: _salary,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(labelText: tr('Salaire mensuel convenu (facultatif)'), suffixText: currency, helperText: tr('Proposé chaque mois dans la paie, à confirmer ou ajuster')),
+            ),
           SectionTitle(tr('Situation et préférences')),
           Text(tr('Prises en compte pour générer le planning du mois.'), style: TextStyle(color: AppColors.muted, fontSize: 13)),
           const SizedBox(height: 8),
