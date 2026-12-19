@@ -1,0 +1,171 @@
+<?php
+
+namespace App\Controller\Api;
+
+use App\Api\Payload;
+use App\Entity\DiningTable;
+use App\Exception\BusinessRuleException;
+use App\Repository\DiningTableRepository;
+use App\Repository\TableOrderRepository;
+use Endroid\QrCode\Builder\Builder;
+use Endroid\QrCode\Writer\PngWriter;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+/**
+ * Tables de la salle (commande express) : nombre de tables, plan de salle et QR codes à imprimer.
+ */
+#[Route('/api/tables')]
+final class TableController extends ApiController
+{
+    /** Nombre de tables au plus */
+    public const MAX_TABLES = 200;
+
+    #[Route('', methods: ['GET'])]
+    public function list(DiningTableRepository $tables, TableOrderRepository $orders, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
+    {
+        return $this->json($this->payload($tables, $orders, $baseUrl));
+    }
+
+    /**
+     * Nombre de tables et matricule fiscal : { count?, taxId? }.
+     * Plus de tables : les nouvelles prennent les numéros suivants ; moins : les dernières sont retirées,
+     * leur QR code ne prend plus de commande (il revient si on en remet).
+     */
+    #[Route('', methods: ['PUT'])]
+    public function setCount(Request $request, DiningTableRepository $tables, TableOrderRepository $orders, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
+    {
+        $in = Payload::fromRequest($request);
+        $cafe = $this->cafe();
+        if ($in->has('taxId')) {
+            $cafe->setTaxId($in->string('taxId', null, 30));
+        }
+        if ($in->has('count')) {
+            $count = (int) $in->positiveInt('count', 0);
+            if ($count < 0 || $count > self::MAX_TABLES) {
+                throw new BusinessRuleException([sprintf('Nombre de tables attendu : de 0 à %d.', self::MAX_TABLES)]);
+            }
+            $byNumber = [];
+            foreach ($tables->allFor($cafe) as $table) {
+                $byNumber[$table->getNumber()] = $table;
+                $table->setActive($table->getNumber() <= $count);
+            }
+            for ($n = 1; $n <= $count; ++$n) {
+                if (!isset($byNumber[$n])) {
+                    $this->em->persist(new DiningTable($cafe, $n));
+                }
+            }
+        }
+        $this->em->flush();
+
+        return $this->json($this->payload($tables, $orders, $baseUrl));
+    }
+
+    /**
+     * Plan de salle : { tables: [{ id, x, y, label? }] }, x et y de 0 à PLAN_SIZE - 1 (null : pas placée).
+     * Deux tables ne peuvent pas occuper la même case.
+     */
+    #[Route('/layout', methods: ['PUT'])]
+    public function layout(Request $request, DiningTableRepository $tables, TableOrderRepository $orders, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
+    {
+        $taken = [];
+        foreach ($tables->activeFor($this->cafe()) as $table) {
+            if (null !== $table->getPlanX()) {
+                $taken[$table->getId()] = $table->getPlanX().':'.$table->getPlanY();
+            }
+        }
+        foreach (Payload::fromRequest($request)->list('tables') as $t) {
+            $table = $this->own(DiningTable::class, $t->int('id'));
+            $x = $t->int('x');
+            $y = $t->int('y');
+            foreach ([$x, $y] as $v) {
+                if (null !== $v && ($v < 0 || $v >= DiningTable::PLAN_SIZE)) {
+                    throw new BusinessRuleException([sprintf('Position attendue : de 0 à %d.', DiningTable::PLAN_SIZE - 1)]);
+                }
+            }
+            $table->placeAt($x, $y);
+            if (null === $table->getPlanX()) {
+                unset($taken[$table->getId()]);
+            } else {
+                $taken[$table->getId()] = $table->getPlanX().':'.$table->getPlanY();
+            }
+            if ($t->has('label')) {
+                $table->setLabel($t->string('label', null, 40));
+            }
+        }
+        if (\count($taken) !== \count(array_unique($taken))) {
+            throw new BusinessRuleException(['Deux tables sont sur la même case du plan.']);
+        }
+        $this->em->flush();
+
+        return $this->json($this->payload($tables, $orders, $baseUrl));
+    }
+
+    /** QR code perdu ou copié : un nouveau jeton, l'ancien QR code ne prend plus de commande. */
+    #[Route('/{id}/regenerate', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function regenerate(int $id, DiningTableRepository $tables, TableOrderRepository $orders, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
+    {
+        $this->own(DiningTable::class, $id)->regenerateToken();
+        $this->em->flush();
+
+        return $this->json($this->payload($tables, $orders, $baseUrl));
+    }
+
+    #[Route('/{id}/qr', methods: ['GET'], requirements: ['id' => '\d+'])]
+    public function qr(int $id, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): Response
+    {
+        $table = $this->own(DiningTable::class, $id);
+
+        return new Response(self::qrPng($this->tableUrl($table, $baseUrl)), 200, [
+            'Content-Type' => 'image/png',
+            'Content-Disposition' => sprintf('attachment; filename="table-%d-qr.png"', $table->getNumber()),
+        ]);
+    }
+
+    /** Planche à imprimer : un chevalet par table, avec le nom de l'établissement, la table et son QR code. */
+    #[Route('/qr-sheet', methods: ['GET'])]
+    public function sheet(DiningTableRepository $tables, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): Response
+    {
+        $cards = [];
+        foreach ($tables->activeFor($this->cafe()) as $table) {
+            $cards[] = ['name' => $table->getDisplayName(), 'qr' => 'data:image/png;base64,'.base64_encode(self::qrPng($this->tableUrl($table, $baseUrl)))];
+        }
+
+        return $this->render('orders/qr_sheet.html.twig', ['cafe' => $this->cafe(), 'cards' => $cards]);
+    }
+
+    private static function qrPng(string $url): string
+    {
+        return (new Builder(writer: new PngWriter(), data: $url, size: 480, margin: 16))->build()->getString();
+    }
+
+    private function tableUrl(DiningTable $table, string $baseUrl): string
+    {
+        return rtrim($baseUrl, '/').$this->generateUrl('table_menu', ['token' => $table->getToken()]);
+    }
+
+    /** @return array<string, mixed> */
+    private function payload(DiningTableRepository $tables, TableOrderRepository $orders, string $baseUrl): array
+    {
+        $cafe = $this->cafe();
+        $pending = $orders->pendingCountByTable($cafe);
+        $list = [];
+        foreach ($tables->activeFor($cafe) as $table) {
+            $list[] = [
+                'id' => $table->getId(),
+                'number' => $table->getNumber(),
+                'label' => $table->getLabel(),
+                'name' => $table->getDisplayName(),
+                'x' => $table->getPlanX(),
+                'y' => $table->getPlanY(),
+                'url' => $this->tableUrl($table, $baseUrl),
+                'pendingOrders' => $pending[$table->getId()] ?? 0,
+            ];
+        }
+
+        return ['count' => \count($list), 'planSize' => DiningTable::PLAN_SIZE, 'taxId' => $cafe->getTaxId(), 'tables' => $list];
+    }
+}

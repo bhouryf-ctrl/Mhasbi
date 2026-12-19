@@ -10,6 +10,7 @@ import 'accounts_screen.dart';
 import 'catalog_screen.dart';
 import 'reset_section.dart';
 import 'subscription_screen.dart';
+import 'tables_screen.dart';
 import '../core/format.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -49,6 +50,18 @@ class SettingsScreen extends StatelessWidget {
                 ),
             ],
           ),
+          if (me.canManage && me.has('express_order')) ...[
+            SectionTitle(tr('Commande express à table')),
+            RowsCard(
+              children: [
+                InfoRow(
+                  label: tr('Tables et QR codes'),
+                  sub: tr('Nombre de tables, plan de salle, QR codes à imprimer'),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TablesScreen())),
+                ),
+              ],
+            ),
+          ],
           if (me.has('public_menu')) SectionTitle(me.transformsProducts ? tr('Carte et prix · QR code') : tr('Articles et prix · QR code')),
           if (me.has('public_menu'))
             Card(

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>{{ table.displayName }} – {{ cafe.name }}</title>
+    <style>
+        :root { --text: #1f2933; --muted: #616e7c; --line: #e4e7eb; --bg: #f5f7fa; --accent: #1f5fbf; --ok: #1e7b4f; --bad: #b42318; }
+        * { box-sizing: border-box; }
+        body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); }
+        header { background: #fff; border-bottom: 1px solid var(--line); padding: 20px 20px 14px; }
+        h1 { margin: 0; font-size: 1.4rem; }
+        .table { color: var(--accent); font-weight: 600; }
+        main { max-width: 640px; margin: 0 auto; padding: 8px 16px 140px; }
+        nav { display: flex; gap: 8px; overflow-x: auto; padding: 12px 0; }
+        nav a { flex: none; padding: 6px 14px; border-radius: 999px; background: #fff; border: 1px solid var(--line); color: var(--accent); text-decoration: none; font-size: .9rem; }
+        section { background: #fff; border: 1px solid var(--line); border-radius: 12px; margin-top: 16px; padding: 4px 16px; }
+        h2 { font-size: 1.05rem; margin: 12px 0 4px; }
+        ul { list-style: none; margin: 0; padding: 0; }
+        li.item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+        li.item:first-child { border-top: 0; }
+        .desc { color: var(--muted); font-size: .9rem; }
+        .price { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+        .qty { display: flex; align-items: center; gap: 6px; flex: none; }
+        .qty button { width: 40px; height: 40px; border-radius: 999px; border: 1px solid var(--line); background: #fff; font-size: 1.3rem; color: var(--accent); cursor: pointer; }
+        .qty .add { width: auto; padding: 0 16px; font-size: .95rem; font-weight: 600; background: var(--accent); color: #fff; border-color: var(--accent); }
+        .qty output { min-width: 1.5em; text-align: center; font-weight: 600; }
+        .bar { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+        .bar .inner { max-width: 640px; margin: 0 auto; }
+        .bar textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; resize: none; }
+        .send { width: 100%; margin-top: 8px; padding: 14px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+        .send:disabled { opacity: .5; }
+        .error { color: var(--bad); margin: 6px 0 0; }
+        .status { background: #fff; border: 1px solid var(--line); border-radius: 12px; margin-top: 16px; padding: 16px; }
+        .status strong { font-size: 1.15rem; }
+        .status.validated strong, .status.served strong { color: var(--ok); }
+        .status.rejected strong, .status.cancelled strong { color: var(--bad); }
+        .empty { color: var(--muted); text-align: center; padding: 40px 0; }
+        .hint { color: var(--muted); font-size: .9rem; margin: 12px 0 0; }
+        footer { color: var(--muted); font-size: .8rem; text-align: center; margin-top: 24px; }
+        [hidden] { display: none !important; }
+    </style>
+</head>
+<body>
+<header>
+    <h1>{{ cafe.name }}</h1>
+    <div class="table">{{ table.displayName }}</div>
+</header>
+<main>
+    <div id="orders"></div>
+    {% if categories is empty %}
+        <p class="empty">La carte est en cours de préparation.</p>
+    {% else %}
+        {% if ordering %}<p class="hint">Choisissez vos articles puis envoyez la commande : elle arrive directement au comptoir. Le paiement se fait au serveur.</p>{% endif %}
+        {% if categories|length > 1 %}
+            <nav aria-label="Catégories">
+                {% for name in categories|keys %}<a href="#cat-{{ loop.index }}">{{ name }}</a>{% endfor %}
+            </nav>
+        {% endif %}
+        {% for name, items in categories %}
+            <section id="cat-{{ loop.index }}">
+                <h2>{{ name }}</h2>
+                <ul>
+                    {% for article in items %}
+                        <li class="item">
+                            <div>
+                                <div>{{ article.name }}</div>
+                                {% if article.description %}<div class="desc">{{ article.description }}</div>{% endif %}
+                                <div class="price">{{ (article.salePrice / 1000)|number_format(3, ',', ' ') }} DT</div>
+                            </div>
+                            {% if ordering and article.salePrice > 0 %}
+                                <div class="qty" data-id="{{ article.id }}" data-price="{{ article.salePrice }}" data-name="{{ article.name }}">
+                                    <button type="button" class="minus" aria-label="Retirer un {{ article.name }}" hidden>−</button>
+                                    <output hidden>0</output>
+                                    <button type="button" class="plus add" aria-label="Ajouter un {{ article.name }}">Ajouter</button>
+                                </div>
+                            {% endif %}
+                        </li>
+                    {% endfor %}
+                </ul>
+            </section>
+        {% endfor %}
+    {% endif %}
+    <footer>Prix TTC en dinars tunisiens.</footer>
+</main>
+{% if ordering %}
+<div class="bar" id="bar" hidden>
+    <div class="inner">
+        <textarea id="note" rows="1" maxlength="200" placeholder="Remarque (facultatif) : sans sucre, bien frais…"></textarea>
+        <button type="button" class="send" id="send">Envoyer la commande</button>
+        <p class="error" id="error" role="alert" hidden></p>
+    </div>
+</div>
+<script>
+(() => {
+    const max = {{ maxQuantity }};
+    const base = location.pathname.replace(/\/$/, '');
+    const storageKey = 'mhasbi-orders-' + base.split('/').pop();
+    const cart = new Map();
+    const bar = document.getElementById('bar');
+    const send = document.getElementById('send');
+    const error = document.getElementById('error');
+    const money = (m) => (m / 1000).toFixed(3).replace('.', ',') + ' DT';
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    function refresh() {
+        let total = 0, count = 0;
+        document.querySelectorAll('.qty').forEach((el) => {
+            const q = cart.get(el.dataset.id) || 0;
+            el.querySelector('output').textContent = q;
+            el.querySelector('output').hidden = q === 0;
+            el.querySelector('.minus').hidden = q === 0;
+            const plus = el.querySelector('.plus');
+            plus.textContent = q === 0 ? 'Ajouter' : '+';
+            plus.classList.toggle('add', q === 0);
+            plus.disabled = q >= max;
+            total += q * Number(el.dataset.price);
+            count += q;
+        });
+        bar.hidden = count === 0;
+        send.textContent = 'Envoyer la commande · ' + count + ' article' + (count > 1 ? 's' : '') + ' · ' + money(total);
+    }
+
+    document.querySelectorAll('.qty').forEach((el) => {
+        el.querySelector('.plus').addEventListener('click', () => { cart.set(el.dataset.id, Math.min(max, (cart.get(el.dataset.id) || 0) + 1)); refresh(); });
+        el.querySelector('.minus').addEventListener('click', () => { const q = (cart.get(el.dataset.id) || 0) - 1; q > 0 ? cart.set(el.dataset.id, q) : cart.delete(el.dataset.id); refresh(); });
+    });
+
+    // Commandes de ce téléphone pour cette table, suivies jusqu'à ce qu'elles soient servies ou refusées
+    let live = false;
+    const saved = () => { try { return JSON.parse(sessionStorage.getItem(storageKey) || '[]'); } catch { return []; } };
+    const save = (list) => sessionStorage.setItem(storageKey, JSON.stringify(list.slice(-10)));
+
+    function renderOrders(states) {
+        document.getElementById('orders').innerHTML = states.map((o) => `
+            <div class="status ${esc(o.status)}" aria-live="polite">
+                <strong>${esc(o.statusLabel)}</strong>
+                <div>${o.lines.map((l) => esc(l.quantity + ' × ' + l.label)).join('<br>')}</div>
+                <div class="price">${money(o.total)}</div>
+                ${o.reason ? `<div class="desc">${esc(o.reason)}</div>` : ''}
+            </div>`).join('');
+    }
+
+    async function track() {
+        const list = saved();
+        if (list.length === 0) { renderOrders([]); return; }
+        const states = [];
+        for (const t of list) {
+            try {
+                const r = await fetch(base + '/orders/' + t, { headers: { Accept: 'application/json' } });
+                if (r.ok) states.push(await r.json());
+            } catch { /* réseau faible : on réessaie au prochain tour */ }
+        }
+        renderOrders(states.reverse());
+        live = states.some((o) => ['pending', 'validated'].includes(o.status));
+    }
+
+    send.addEventListener('click', async () => {
+        send.disabled = true;
+        error.hidden = true;
+        try {
+            const r = await fetch(base + '/orders', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify({ lines: [...cart].map(([id, q]) => ({ articleId: Number(id), quantity: q })), note: document.getElementById('note').value }),
+            });
+            const data = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error((data.errors || ['La commande n\'est pas partie : réessayez ou appelez le serveur.']).join(' '));
+            save([...saved(), data.tracking]);
+            cart.clear();
+            document.getElementById('note').value = '';
+            refresh();
+            await track();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        } catch (e) {
+            error.textContent = e.message.startsWith('Failed') ? 'Pas de connexion : réessayez dans un instant.' : e.message;
+            error.hidden = false;
+        } finally {
+            send.disabled = false;
+        }
+    });
+
+    refresh();
+    track();
+    // Suivi tant qu'une commande est en cours (envoyée ou en préparation)
+    setInterval(() => { if (live) track(); }, 8000);
+})();
+</script>
+{% endif %}
+</body>
+</html>

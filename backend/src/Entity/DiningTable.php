@@ -1,0 +1,131 @@
+<?php
+
+namespace App\Entity;
+
+use App\Repository\DiningTableRepository;
+use Doctrine\ORM\Mapping as ORM;
+
+/**
+ * Table de la salle : son QR code (jeton propre à la table) et sa place sur le plan de salle.
+ */
+#[ORM\Entity(repositoryClass: DiningTableRepository::class)]
+#[ORM\UniqueConstraint(name: 'dining_table_number', columns: ['cafe_id', 'number'])]
+class DiningTable
+{
+    /** Taille maximale du plan de salle, en cases */
+    public const PLAN_SIZE = 40;
+
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column]
+    private ?int $id = null;
+
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
+    private Cafe $cafe;
+
+    #[ORM\Column]
+    private int $number;
+
+    /** Nom libre (« Terrasse 3 ») ; sans nom, « Table N » */
+    #[ORM\Column(length: 40, nullable: true)]
+    private ?string $label = null;
+
+    /** Jeton du QR code : non devinable, régénéré si le QR est perdu ou copié */
+    #[ORM\Column(length: 32, unique: true)]
+    private string $token;
+
+    /** Place sur le plan de salle (colonne, ligne), null tant que le gérant ne l'a pas placée */
+    #[ORM\Column(nullable: true)]
+    private ?int $planX = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?int $planY = null;
+
+    /** Table retirée (nombre de tables réduit) : son QR code ne prend plus de commande */
+    #[ORM\Column(options: ['default' => true])]
+    private bool $active = true;
+
+    public function __construct(Cafe $cafe, int $number)
+    {
+        $this->cafe = $cafe;
+        $this->number = $number;
+        $this->token = bin2hex(random_bytes(16));
+    }
+
+    public function getId(): ?int
+    {
+        return $this->id;
+    }
+
+    public function getCafe(): Cafe
+    {
+        return $this->cafe;
+    }
+
+    public function getNumber(): int
+    {
+        return $this->number;
+    }
+
+    public function getLabel(): ?string
+    {
+        return $this->label;
+    }
+
+    public function setLabel(?string $label): static
+    {
+        $label = null === $label ? null : trim($label);
+        $this->label = '' === $label ? null : $label;
+
+        return $this;
+    }
+
+    /** Nom affiché au client, sur le ticket et sur le plan */
+    public function getDisplayName(): string
+    {
+        return $this->label ?? sprintf('Table %d', $this->number);
+    }
+
+    public function getToken(): string
+    {
+        return $this->token;
+    }
+
+    public function regenerateToken(): static
+    {
+        $this->token = bin2hex(random_bytes(16));
+
+        return $this;
+    }
+
+    public function getPlanX(): ?int
+    {
+        return $this->planX;
+    }
+
+    public function getPlanY(): ?int
+    {
+        return $this->planY;
+    }
+
+    public function placeAt(?int $x, ?int $y): static
+    {
+        $this->planX = null === $x || null === $y ? null : $x;
+        $this->planY = null === $x || null === $y ? null : $y;
+
+        return $this;
+    }
+
+    public function isActive(): bool
+    {
+        return $this->active;
+    }
+
+    public function setActive(bool $active): static
+    {
+        $this->active = $active;
+
+        return $this;
+    }
+}

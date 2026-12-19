@@ -1,0 +1,118 @@
+<?php
+
+namespace App\Controller;
+
+use App\Api\Payload;
+use App\Enum\Feature;
+use App\Exception\BusinessRuleException;
+use App\Repository\ArticleRepository;
+use App\Repository\DiningTableRepository;
+use App\Repository\TableOrderRepository;
+use App\Service\Orders\ExpressOrders;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\Routing\Attribute\Route;
+
+/**
+ * Commande express : la carte ouverte par le QR code d'une table, avec panier et suivi de la commande.
+ * Page publique : aucun compte, aucun traceur ; le jeton de la table dit seulement où servir.
+ */
+final class TableMenuController extends AbstractController
+{
+    #[Route('/menu/t/{token}', name: 'table_menu', requirements: ['token' => '[0-9a-f]{32}'], methods: ['GET'])]
+    public function show(string $token, DiningTableRepository $tables, ArticleRepository $articles): Response
+    {
+        $table = $tables->findOneBy(['token' => $token]) ?? throw $this->createNotFoundException();
+        $cafe = $table->getCafe();
+        $ordering = $table->isActive() && $cafe->hasFeature(Feature::ExpressOrder);
+        // Ni commande ni carte en ligne : rien à montrer
+        if (!$ordering && !$cafe->hasFeature(Feature::PublicMenu)) {
+            throw $this->createNotFoundException();
+        }
+
+        $categories = [];
+        foreach ($articles->menuFor($cafe) as $article) {
+            $categories[$article->getCategory() ?? 'Autres'][] = $article;
+        }
+
+        $response = $this->render('orders/table_menu.html.twig', [
+            'cafe' => $cafe,
+            'table' => $table,
+            'categories' => $categories,
+            'ordering' => $ordering,
+            'maxQuantity' => ExpressOrders::MAX_QUANTITY,
+        ]);
+        // Le panier et le suivi sont propres au téléphone : pas de cache partagé
+        $response->setPrivate();
+        $response->setMaxAge(0);
+        $response->headers->set('Referrer-Policy', 'no-referrer');
+
+        return $response;
+    }
+
+    /** Envoi de la commande : { lines: [{ articleId, quantity }], note? } → { tracking, status }. */
+    #[Route('/menu/t/{token}/orders', requirements: ['token' => '[0-9a-f]{32}'], methods: ['POST'])]
+    public function place(
+        string $token,
+        Request $request,
+        DiningTableRepository $tables,
+        ExpressOrders $orders,
+        RateLimiterFactory $expressOrderLimiter,
+    ): JsonResponse {
+        $table = $tables->findOneBy(['token' => $token]) ?? throw $this->createNotFoundException();
+        // JSON seulement : un formulaire d'un autre site ne peut pas envoyer de commande à la place du client
+        if ('json' !== $request->getContentTypeFormat()) {
+            return new JsonResponse(['errors' => ['Requête attendue au format JSON.']], Response::HTTP_UNSUPPORTED_MEDIA_TYPE);
+        }
+        if (!$expressOrderLimiter->create($request->getClientIp() ?? 'inconnu')->consume()->isAccepted()) {
+            return new JsonResponse(['errors' => ['Trop de commandes envoyées : patientez quelques minutes ou appelez le serveur.']], Response::HTTP_TOO_MANY_REQUESTS);
+        }
+        // Page publique, hors /api : les refus sont rendus ici, dans le même format que l'API
+        try {
+            $in = Payload::fromRequest($request);
+            $lines = [];
+            foreach ($in->list('lines') as $l) {
+                $lines[] = ['articleId' => (int) $l->int('articleId'), 'quantity' => (int) $l->int('quantity', 0)];
+            }
+            if (\count($lines) > ExpressOrders::MAX_LINES * 2) {
+                throw new BusinessRuleException(['Commande trop longue.']);
+            }
+            $order = $orders->place($table, $lines, $in->string('note', null, 500));
+        } catch (BusinessRuleException $e) {
+            return new JsonResponse(['errors' => $e->getErrors()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        return new JsonResponse(self::status($order), Response::HTTP_CREATED);
+    }
+
+    /** Suivi par le client : l'état de sa commande, et seulement de la sienne. */
+    #[Route('/menu/t/{token}/orders/{tracking}', requirements: ['token' => '[0-9a-f]{32}', 'tracking' => '[0-9a-f]{32}'], methods: ['GET'])]
+    public function track(string $token, string $tracking, TableOrderRepository $orders): JsonResponse
+    {
+        $order = $orders->findOneBy(['trackingToken' => $tracking]);
+        if (null === $order || !hash_equals($order->getDiningTable()->getToken(), $token)) {
+            throw $this->createNotFoundException();
+        }
+        $response = new JsonResponse(self::status($order));
+        $response->headers->set('Cache-Control', 'no-store');
+
+        return $response;
+    }
+
+    /** @return array<string, mixed> */
+    private static function status(\App\Entity\TableOrder $order): array
+    {
+        return [
+            'tracking' => $order->getTrackingToken(),
+            'status' => $order->getStatus()->value,
+            'statusLabel' => $order->getStatus()->label(),
+            'reason' => $order->getReason(),
+            'table' => $order->getTableName(),
+            'total' => $order->getTotal(),
+            'lines' => array_map(static fn ($l) => ['label' => $l->getLabel(), 'quantity' => $l->getQuantity(), 'amount' => $l->getAmount()], $order->getLines()->toArray()),
+        ];
+    }
+}

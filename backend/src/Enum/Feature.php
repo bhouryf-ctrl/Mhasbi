@@ -17,6 +17,7 @@ enum Feature: string
     case Payroll = 'payroll';
     case Exports = 'exports';
     case PublicMenu = 'public_menu';
+    case ExpressOrder = 'express_order';
 
     public function label(): string
     {
@@ -30,6 +31,7 @@ enum Feature: string
             self::Payroll => 'Paie',
             self::Exports => 'Export comptable',
             self::PublicMenu => 'Carte en ligne (QR code)',
+            self::ExpressOrder => 'Commande express à table',
         };
     }
 
@@ -45,6 +47,7 @@ enum Feature: string
             self::Payroll => 'Salaires et paiements des employés.',
             self::Exports => 'Export comptable ZIP pour le comptable.',
             self::PublicMenu => 'Page publique de la carte et son QR code.',
+            self::ExpressOrder => 'Un QR code par table : le client commande depuis sa table, l\'équipe valide, le stock baisse.',
         };
     }
 
@@ -59,6 +62,7 @@ enum Feature: string
             1 === preg_match('#^/api/(treasury|expenses|recurring-expenses|expense-categories)(/|$)#', $path) => self::Treasury,
             1 === preg_match('#^/api/(payroll|salary-payments)(/|$)|^/api/employees/\d+/payroll$#', $path) => self::Payroll,
             str_starts_with($path, '/api/exports/') => self::Exports,
+            1 === preg_match('#^/api/(orders|tables)(/|$)#', $path) => self::ExpressOrder,
             '/api/menu/qr' === $path || str_starts_with($path, '/menu/') => self::PublicMenu,
             default => null,
         };

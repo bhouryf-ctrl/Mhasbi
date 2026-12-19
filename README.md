@@ -76,6 +76,15 @@ l'application prépare le catalogue de départ du métier (`src/Service/Onboardi
 recettes pour la restauration, revente à l'unité pour l'épicerie, catalogue vide pour les boutiques.
 En ligne de commande : `php bin/console app:cafe:create "Nom" email@exemple.tn --type=restaurant`.
 
+## Commande express à table
+
+Un QR code par table : le client scanne, choisit ses articles sur la carte et envoie sa commande depuis son téléphone,
+sans application ni compte (`/menu/t/{jeton}`). La commande arrive dans l'écran « Commandes » de l'application, avec un plan
+de salle qui allume les tables en attente. L'équipe la valide : ticket numéroté, vente du jour enregistrée et stock déduit par
+les recettes (`src/Service/Orders/ExpressOrders.php`). Le gérant règle le nombre de tables, dessine le plan et imprime la planche
+de QR codes dans Réglages > Tables et QR codes. Le ticket porte la mention « Ticket non fiscal – bon de commande » tant que
+Mhasbi n'est relié à aucune caisse homologuée (voir le cahier des charges).
+
 Nom de marque : police Audiowide (SIL Open Font License), comparée aux autres pistes dans `docs/police-pistes.png`.
 
 ## Lecture automatique des factures et tickets

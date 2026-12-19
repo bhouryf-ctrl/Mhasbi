@@ -88,6 +88,10 @@ class Cafe
     #[ORM\Column(type: 'date_immutable', nullable: true)]
     private ?\DateTimeImmutable $nextPlanEndsOn = null;
 
+    /** Matricule fiscal, imprimé sur les tickets des commandes express */
+    #[ORM\Column(length: 30, nullable: true)]
+    private ?string $taxId = null;
+
     public function __construct(string $name, BusinessType $businessType = BusinessType::Cafe)
     {
         $this->name = $name;
@@ -332,6 +336,19 @@ class Cafe
     public function setDefaultsVersion(int $version): static
     {
         $this->defaultsVersion = $version;
+
+        return $this;
+    }
+
+    public function getTaxId(): ?string
+    {
+        return $this->taxId;
+    }
+
+    public function setTaxId(?string $taxId): static
+    {
+        $taxId = null === $taxId ? null : trim($taxId);
+        $this->taxId = '' === $taxId ? null : $taxId;
 
         return $this;
     }

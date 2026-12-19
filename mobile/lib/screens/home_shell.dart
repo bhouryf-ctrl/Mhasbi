@@ -13,6 +13,7 @@ import 'employee_home.dart';
 import 'expenses_screen.dart';
 import 'handover_screen.dart';
 import 'management_screen.dart';
+import 'orders_screen.dart';
 import 'payroll_screen.dart';
 import 'planning_screen.dart';
 import 'purchase_order_screen.dart';
@@ -126,6 +127,7 @@ class _SideMenu extends StatelessWidget {
       (
         tr('Exploitation'),
         [
+          if (shows('express_order')) feature('express_order', Icons.room_service_outlined, tr('Commandes'), () => const OrdersScreen()),
           tab(Icons.inventory_2_outlined, tr('Stock'), HomeShell.stock),
           if ((me?.canCountSales ?? false) || locked('sales_count')) feature('sales_count', Icons.calculate_outlined, tr('Comptage des ventes'), () => const CountScreen()),
           if (shows('handover')) feature('handover', Icons.swap_horiz, tr('Passation de service'), () => const HandoverScreen()),

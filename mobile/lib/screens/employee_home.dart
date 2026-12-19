@@ -7,6 +7,7 @@ import '../core/session.dart';
 import '../ui/widgets.dart';
 import 'accounts_screen.dart';
 import 'count_screen.dart';
+import 'orders_screen.dart';
 import 'planning_screen.dart';
 import 'scan_screen.dart';
 
@@ -26,13 +27,15 @@ class _EmployeeHomeState extends State<EmployeeHome> {
     // Comptage des ventes : seulement si le propriétaire l'a ouvert à ce compte
     final counts = SessionScope.of(context).me?.canCountSales ?? false;
     final planning = SessionScope.of(context).me?.has('planning') ?? true;
-    final pages = [if (counts) const CountScreen(), const ScanScreen(initialKind: DocKind.closure), if (planning) const MyPlanningScreen(), const _Account()];
+    final orders = SessionScope.of(context).me?.has('express_order') ?? false;
+    final pages = [if (orders) const OrdersScreen(), if (counts) const CountScreen(), const ScanScreen(initialKind: DocKind.closure), if (planning) const MyPlanningScreen(), const _Account()];
     return Scaffold(
       body: pages[_tab.clamp(0, pages.length - 1)],
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab.clamp(0, pages.length - 1),
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: [
+          if (orders) NavigationDestination(icon: const Icon(Icons.room_service_outlined), selectedIcon: const Icon(Icons.room_service), label: tr('Commandes')),
           if (counts) NavigationDestination(icon: const Icon(Icons.calculate_outlined), selectedIcon: const Icon(Icons.calculate), label: tr('Compter')),
           NavigationDestination(icon: Icon(Icons.document_scanner_outlined), selectedIcon: Icon(Icons.document_scanner), label: tr('Envoyer')),
           if (planning) NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: tr('Mon planning')),

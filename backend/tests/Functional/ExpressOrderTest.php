@@ -1,0 +1,259 @@
+<?php
+
+namespace App\Tests\Functional;
+
+final class ExpressOrderTest extends ApiTestCase
+{
+    /** @var array<string, int> */
+    private array $articles;
+
+    /** @var array<string, int> */
+    private array $products;
+
+    private \App\Entity\User $ownerUser;
+
+    /** Café de 4 tables ; renvoie le chemin public de la table 2 */
+    private function setUpCafe(): string
+    {
+        $this->ownerUser = $this->createCafe('Café des Arts');
+        $this->loginAs($this->ownerUser);
+        $this->articles = array_column($this->api('GET', '/api/articles'), 'id', 'name');
+        $this->products = array_column($this->api('GET', '/api/products'), 'id', 'name');
+        $this->api('PATCH', '/api/articles/'.$this->articles['Expresso'], ['salePrice' => 1_500]);
+        $this->api('PATCH', '/api/articles/'.$this->articles['Cappuccino'], ['salePrice' => 3_000]);
+        $tables = $this->api('PUT', '/api/tables', ['count' => 4, 'taxId' => '1234567/A/M/000']);
+        self::assertResponseIsSuccessful();
+        self::assertSame(4, $tables['count']);
+        self::assertSame(['Table 1', 'Table 2', 'Table 3', 'Table 4'], array_column($tables['tables'], 'name'));
+
+        return parse_url($tables['tables'][1]['url'], \PHP_URL_PATH);
+    }
+
+    /** Commande envoyée par le client, sans compte : renvoie la réponse JSON */
+    private function order(string $path, array $lines, ?string $note = null): array
+    {
+        $this->logout();
+        $this->client->request('POST', $path.'/orders', server: ['CONTENT_TYPE' => 'application/json'], content: json_encode(['lines' => $lines, 'note' => $note]));
+
+        return json_decode((string) $this->client->getResponse()->getContent(), true) ?? [];
+    }
+
+    public function testCustomerOrdersFromTableThenTeamValidatesAndStockDrops(): void
+    {
+        $path = $this->setUpCafe();
+        $owner = $this->api('GET', '/api/me');
+        $milkBefore = self::byName($this->api('GET', '/api/products'), 'Lait')['quantity'];
+
+        // Le client ouvre la carte de sa table
+        $this->logout();
+        $crawler = $this->client->request('GET', $path);
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('header', 'Table 2');
+        self::assertStringContainsString('Ajouter', $crawler->filter('main')->text());
+
+        // Le prix envoyé par le client est ignoré : seul compte celui de la carte
+        $sent = $this->order($path, [
+            ['articleId' => $this->articles['Cappuccino'], 'quantity' => 2, 'price' => 1],
+            ['articleId' => $this->articles['Expresso'], 'quantity' => 1],
+        ], 'Sans sucre');
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(['pending', 7_500, 'Table 2'], [$sent['status'], $sent['total'], $sent['table']]);
+
+        // La commande arrive sur l'écran Commandes, et la table s'allume sur le plan
+        $this->loginAs($this->ownerUser);
+        $pending = $this->api('GET', '/api/orders?status=pending');
+        self::assertCount(1, $pending);
+        self::assertSame(['Table 2', 'Sans sucre', 7_500], [$pending[0]['table'], $pending[0]['note'], $pending[0]['total']]);
+        self::assertSame([0, 1, 0, 0], array_column($this->api('GET', '/api/tables')['tables'], 'pendingOrders'));
+
+        $validated = $this->api('POST', '/api/orders/'.$pending[0]['id'].'/validate');
+        self::assertResponseIsSuccessful();
+        self::assertSame(['validated', 1, $owner['displayName']], [$validated['status'], $validated['ticketNumber'], $validated['validatedBy']]);
+        self::assertSame(['000001', false, '1234567/A/M/000', 7_500], [$validated['ticket']['number'], $validated['ticket']['fiscal'], $validated['ticket']['taxId'], $validated['ticket']['total']]);
+
+        // Le client voit sa commande acceptée
+        $this->logout();
+        $this->client->request('GET', $path.'/orders/'.$sent['tracking']);
+        self::assertSame('validated', json_decode((string) $this->client->getResponse()->getContent(), true)['status']);
+
+        // La vente compte dans la journée, et le lait des cappuccinos est sorti du stock
+        $this->loginAs($this->ownerUser);
+        $dashboard = $this->api('GET', '/api/dashboard?from='.date('Y-m-d').'&to='.date('Y-m-d'));
+        self::assertSame(7_500, $dashboard['revenue']);
+        $milkAfter = self::byName($this->api('GET', '/api/products'), 'Lait')['quantity'];
+        self::assertSame(240, $milkBefore - $milkAfter);
+
+        // Ticket imprimable, marqué non fiscal
+        $this->rawGet('/api/orders/'.$validated['id'].'/ticket');
+        self::assertResponseIsSuccessful();
+        $ticket = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('Ticket non fiscal', $ticket);
+        self::assertStringContainsString('000001', $ticket);
+        self::assertStringContainsString('7,500 DT', $ticket);
+
+        self::assertSame('served', $this->api('POST', '/api/orders/'.$validated['id'].'/served')['status']);
+    }
+
+    public function testCancelledOrderGivesStockBackAndKeepsItsTicket(): void
+    {
+        $path = $this->setUpCafe();
+        $milkBefore = self::byName($this->api('GET', '/api/products'), 'Lait')['quantity'];
+        $this->order($path, [['articleId' => $this->articles['Cappuccino'], 'quantity' => 1]]);
+        $this->order($path, [['articleId' => $this->articles['Expresso'], 'quantity' => 1]]);
+
+        $this->loginAs($this->ownerUser);
+        [$second, $first] = $this->api('GET', '/api/orders?status=pending');
+        $this->api('POST', '/api/orders/'.$first['id'].'/validate');
+        $cancelled = $this->api('POST', '/api/orders/'.$first['id'].'/cancel', ['reason' => 'Erreur de table']);
+        self::assertSame(['cancelled', 1, true], [$cancelled['status'], $cancelled['ticketNumber'], $cancelled['ticket']['cancelled']]);
+        self::assertSame($milkBefore, self::byName($this->api('GET', '/api/products'), 'Lait')['quantity']);
+        self::assertSame(0, $this->api('GET', '/api/dashboard?from='.date('Y-m-d').'&to='.date('Y-m-d'))['revenue']);
+
+        // Les numéros de ticket se suivent sans trou : le ticket annulé garde le sien
+        self::assertSame(2, $this->api('POST', '/api/orders/'.$second['id'].'/validate')['ticketNumber']);
+        $this->rawGet('/api/orders/'.$first['id'].'/ticket');
+        self::assertStringContainsString('TICKET D\'ANNULATION', (string) $this->client->getResponse()->getContent());
+    }
+
+    public function testTeamCanLowerAQuantityOrRejectTheOrder(): void
+    {
+        $path = $this->setUpCafe();
+        $this->order($path, [['articleId' => $this->articles['Cappuccino'], 'quantity' => 3], ['articleId' => $this->articles['Expresso'], 'quantity' => 1]]);
+        $this->order($path, [['articleId' => $this->articles['Expresso'], 'quantity' => 1]]);
+
+        $this->loginAs($this->ownerUser);
+        [$second, $first] = $this->api('GET', '/api/orders?status=pending');
+        $cappuccinoLine = $first['lines'][0]['id'];
+        $this->api('POST', '/api/orders/'.$first['id'].'/validate', ['lines' => [['id' => $cappuccinoLine, 'quantity' => 5]]]);
+        self::assertResponseStatusCodeSame(422);
+        $validated = $this->api('POST', '/api/orders/'.$first['id'].'/validate', ['lines' => [['id' => $cappuccinoLine, 'quantity' => 1]]]);
+        self::assertSame(4_500, $validated['total']);
+
+        $rejected = $this->api('POST', '/api/orders/'.$second['id'].'/reject', ['reason' => 'Plus d\'expresso ce soir']);
+        self::assertSame(['rejected', null], [$rejected['status'], $rejected['ticketNumber']]);
+        $this->api('POST', '/api/orders/'.$second['id'].'/validate');
+        self::assertResponseStatusCodeSame(422);
+    }
+
+    public function testCustomerCannotOrderHiddenArticlesOrUseAnotherCafeArticle(): void
+    {
+        $path = $this->setUpCafe();
+        $this->api('PATCH', '/api/articles/'.$this->articles['Canette de soda'], ['visibleOnMenu' => false]);
+        $hidden = $this->articles['Canette de soda'];
+
+        self::assertSame(['Un article n\'est plus disponible : rechargez la carte.'], $this->order($path, [['articleId' => $hidden, 'quantity' => 1]])['errors']);
+        self::assertResponseStatusCodeSame(422);
+        $this->order($path, []);
+        self::assertResponseStatusCodeSame(422);
+        $this->order($path, [['articleId' => $this->articles['Expresso'], 'quantity' => 500]]);
+        self::assertResponseStatusCodeSame(422);
+
+        // Article d'un autre établissement
+        $this->loginAs($this->createCafe('Autre café'));
+        $other = array_column($this->api('GET', '/api/articles'), 'id', 'name')['Expresso'];
+        $this->order($path, [['articleId' => $other, 'quantity' => 1]]);
+        self::assertResponseStatusCodeSame(422);
+
+        // Pas de formulaire : JSON seulement
+        $this->client->request('POST', $path.'/orders', ['lines' => []]);
+        self::assertResponseStatusCodeSame(415);
+    }
+
+    public function testRemovedTableOrRegeneratedQrNoLongerTakesOrders(): void
+    {
+        $path = $this->setUpCafe();
+        $this->loginAs($this->ownerUser);
+        $tables = $this->api('PUT', '/api/tables', ['count' => 1]);
+        self::assertSame(1, $tables['count']);
+        $this->order($path, [['articleId' => $this->articles['Expresso'], 'quantity' => 1]]);
+        self::assertResponseStatusCodeSame(422);
+
+        // La table revient avec le même QR code
+        $this->loginAs($this->ownerUser);
+        $this->api('PUT', '/api/tables', ['count' => 4]);
+        $this->order($path, [['articleId' => $this->articles['Expresso'], 'quantity' => 1]]);
+        self::assertResponseStatusCodeSame(201);
+
+        // QR code régénéré : l'ancien ne mène plus nulle part
+        $this->loginAs($this->ownerUser);
+        $id = $this->api('GET', '/api/tables')['tables'][1]['id'];
+        $new = parse_url($this->api('POST', '/api/tables/'.$id.'/regenerate')['tables'][1]['url'], \PHP_URL_PATH);
+        self::assertNotSame($path, $new);
+        $this->logout();
+        $this->client->request('GET', $path);
+        self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testTooManyPendingOrdersFromOneTable(): void
+    {
+        $path = $this->setUpCafe();
+        for ($i = 0; $i < 5; ++$i) {
+            $this->order($path, [['articleId' => $this->articles['Expresso'], 'quantity' => 1]]);
+            self::assertResponseStatusCodeSame(201);
+        }
+        $this->order($path, [['articleId' => $this->articles['Expresso'], 'quantity' => 1]]);
+        self::assertResponseStatusCodeSame(422);
+    }
+
+    public function testFloorPlanRejectsTwoTablesOnOneCell(): void
+    {
+        $this->setUpCafe();
+        $ids = array_column($this->api('GET', '/api/tables')['tables'], 'id');
+        $plan = $this->api('PUT', '/api/tables/layout', ['tables' => [
+            ['id' => $ids[0], 'x' => 0, 'y' => 0, 'label' => 'Terrasse 1'],
+            ['id' => $ids[1], 'x' => 2, 'y' => 0],
+        ]]);
+        self::assertResponseIsSuccessful();
+        self::assertSame(['Terrasse 1', 0, 0], [$plan['tables'][0]['name'], $plan['tables'][0]['x'], $plan['tables'][0]['y']]);
+
+        $this->api('PUT', '/api/tables/layout', ['tables' => [['id' => $ids[2], 'x' => 2, 'y' => 0]]]);
+        self::assertResponseStatusCodeSame(422);
+        $this->api('PUT', '/api/tables/layout', ['tables' => [['id' => $ids[2], 'x' => 99, 'y' => 0]]]);
+        self::assertResponseStatusCodeSame(422);
+    }
+
+    public function testEmployeeHandlesOrdersButCannotCancelOrConfigureTables(): void
+    {
+        $path = $this->setUpCafe();
+        $created = $this->api('POST', '/api/accounts', ['email' => 'sami@example.test', 'name' => 'Sami', 'role' => 'employee']);
+        $this->order($path, [['articleId' => $this->articles['Expresso'], 'quantity' => 1]]);
+
+        $this->logout();
+        $token = $this->api('POST', '/api/login', ['email' => 'sami@example.test', 'password' => $created['temporaryPassword']])['token'];
+        $this->useToken($token);
+        $this->api('PATCH', '/api/me', ['currentPassword' => $created['temporaryPassword'], 'newPassword' => $created['temporaryPassword'].'-personnel']);
+        self::assertResponseIsSuccessful();
+
+        $this->api('GET', '/api/tables');
+        self::assertResponseIsSuccessful();
+        $order = $this->api('GET', '/api/orders?status=pending')[0];
+        self::assertSame('validated', $this->api('POST', '/api/orders/'.$order['id'].'/validate')['status']);
+        $this->api('POST', '/api/orders/'.$order['id'].'/cancel');
+        self::assertResponseStatusCodeSame(403);
+        $this->api('PUT', '/api/tables', ['count' => 10]);
+        self::assertResponseStatusCodeSame(403);
+    }
+
+    public function testOrdersAreIsolatedBetweenCafes(): void
+    {
+        $path = $this->setUpCafe();
+        $this->order($path, [['articleId' => $this->articles['Expresso'], 'quantity' => 1]]);
+        $this->loginAs($this->ownerUser);
+        $id = $this->api('GET', '/api/orders?status=pending')[0]['id'];
+
+        $this->loginAs($this->createCafe('Autre café'));
+        self::assertSame([], $this->api('GET', '/api/orders?status=pending'));
+        $this->api('POST', '/api/orders/'.$id.'/validate');
+        self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testQrSheetListsEveryTable(): void
+    {
+        $this->setUpCafe();
+        $this->rawGet('/api/tables/qr-sheet');
+        self::assertResponseIsSuccessful();
+        $html = (string) $this->client->getResponse()->getContent();
+        self::assertSame(4, substr_count($html, 'data:image/png;base64,'));
+        self::assertStringContainsString('Table 4', $html);
+    }
+}

@@ -11,6 +11,8 @@ use App\Entity\Invoice;
 use App\Entity\Product;
 use App\Entity\StockMovement;
 use App\Entity\Supplier;
+use App\Entity\TableOrder;
+use App\Enum\OrderStatus;
 use App\Service\Document\DocumentChecker;
 use App\Service\Stock\StockDisplay;
 use App\Service\Stock\StockValuator;
@@ -217,6 +219,76 @@ final class Presenter
             'paidAutomatically' => $r->isPaidAutomatically(),
             'startsOn' => $r->getStartsOn()->format('Y-m-d'),
             'active' => $r->isActive(),
+        ];
+    }
+    /** @return array<string, mixed> commande express, pour l'écran Commandes */
+    public function order(TableOrder $o): array
+    {
+        $lines = [];
+        foreach ($o->getLines() as $line) {
+            $lines[] = [
+                'id' => $line->getId(),
+                'articleId' => $line->getArticle()?->getId(),
+                'label' => $line->getLabel(),
+                'quantity' => $line->getQuantity(),
+                'unitPrice' => $line->getUnitPrice(),
+                'amount' => $line->getAmount(),
+            ];
+        }
+
+        return [
+            'id' => $o->getId(),
+            'status' => $o->getStatus()->value,
+            'statusLabel' => $o->getStatus()->label(),
+            'tableId' => $o->getDiningTable()->getId(),
+            'table' => $o->getTableName(),
+            'note' => $o->getNote(),
+            'lines' => $lines,
+            'total' => $o->getTotal(),
+            'createdAt' => $o->getCreatedAt()->format(\DATE_ATOM),
+            'ticketNumber' => $o->getTicketNumber(),
+            'validatedAt' => $o->getValidatedAt()?->format(\DATE_ATOM),
+            'validatedBy' => $o->getValidatedBy()?->getDisplayName(),
+            'servedAt' => $o->getServedAt()?->format(\DATE_ATOM),
+            'closedAt' => $o->getClosedAt()?->format(\DATE_ATOM),
+            'closedBy' => $o->getClosedBy()?->getDisplayName(),
+            'reason' => $o->getReason(),
+            'ticket' => null === $o->getTicketNumber() ? null : $this->ticket($o),
+        ];
+    }
+
+    /**
+     * Ticket de la commande : montants TTC, TVA par taux (prix TTC de la carte, TVA comprise).
+     * Ticket non fiscal tant que Mhasbi n'est relié à aucune caisse homologuée.
+     *
+     * @return array<string, mixed>
+     */
+    public function ticket(TableOrder $o): array
+    {
+        $byRate = [];
+        foreach ($o->getLines() as $line) {
+            $byRate[$line->getVatRate()] = ($byRate[$line->getVatRate()] ?? 0) + $line->getAmount();
+        }
+        ksort($byRate);
+        $vat = [];
+        foreach ($byRate as $rate => $ttc) {
+            $ht = (int) round($ttc * 100 / (100 + $rate));
+            $vat[] = ['rate' => $rate, 'base' => $ht, 'tax' => $ttc - $ht, 'total' => $ttc];
+        }
+        $cafe = $o->getCafe();
+
+        return [
+            'number' => sprintf('%06d', (int) $o->getTicketNumber()),
+            'cancelled' => OrderStatus::Cancelled === $o->getStatus(),
+            'fiscal' => false,
+            'mention' => 'Ticket non fiscal – bon de commande',
+            'cafe' => $cafe->getName(),
+            'taxId' => $cafe->getTaxId(),
+            'table' => $o->getTableName(),
+            'issuedAt' => $o->getValidatedAt()?->format(\DATE_ATOM),
+            'cancelledAt' => OrderStatus::Cancelled === $o->getStatus() ? $o->getClosedAt()?->format(\DATE_ATOM) : null,
+            'vat' => $vat,
+            'total' => $o->getTotal(),
         ];
     }
 }

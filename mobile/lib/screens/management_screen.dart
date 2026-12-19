@@ -12,6 +12,7 @@ import 'catalog_screen.dart';
 import 'count_screen.dart';
 import 'handover_screen.dart';
 import 'expenses_screen.dart';
+import 'orders_screen.dart';
 import 'payroll_screen.dart';
 import 'month_export.dart';
 import 'planning_screen.dart';
@@ -108,6 +109,8 @@ class _Report extends StatelessWidget {
       children: [
         _ShortcutGrid(
           children: [
+            if (shows('express_order'))
+              _Shortcut(feature: 'express_order', icon: Icons.room_service_outlined, label: tr('Commandes'), sub: tr('Commandes des tables (QR code)'), screen: const OrdersScreen()),
             if (shows('treasury'))
               _Shortcut(feature: 'treasury', icon: Icons.account_balance_wallet_outlined, label: tr('Trésorerie'), sub: tr('Paiements et échéances'), screen: const TreasuryScreen()),
             if (shows('treasury')) _Shortcut(feature: 'treasury', icon: Icons.request_quote_outlined, label: tr('Charges'), sub: tr('Loyer, électricité, dépenses'), screen: const ExpensesScreen()),

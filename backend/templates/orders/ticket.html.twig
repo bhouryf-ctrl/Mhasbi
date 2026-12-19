@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ticket {{ ticket.number }} – {{ cafe.name }}</title>
+    <style>
+        @page { size: 80mm auto; margin: 4mm; }
+        body { margin: 0 auto; max-width: 72mm; font: 13px/1.4 ui-monospace, "DejaVu Sans Mono", monospace; color: #000; }
+        h1 { font-size: 15px; text-align: center; margin: 8px 0 2px; }
+        .center { text-align: center; }
+        .mention { text-align: center; font-weight: bold; border: 1px dashed #000; padding: 4px; margin: 8px 0; }
+        .cancel { text-align: center; font-weight: bold; font-size: 15px; margin: 8px 0; }
+        table { width: 100%; border-collapse: collapse; }
+        td { padding: 2px 0; vertical-align: top; }
+        td.n { text-align: right; white-space: nowrap; }
+        hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
+        .total td { font-weight: bold; font-size: 15px; }
+        .print { display: block; margin: 16px auto; padding: 10px 20px; font: inherit; }
+        @media print { .print { display: none; } }
+    </style>
+</head>
+<body>
+    <h1>{{ cafe.name }}</h1>
+    {% if ticket.taxId %}<div class="center">MF : {{ ticket.taxId }}</div>{% endif %}
+    <div class="mention">{{ ticket.mention }}</div>
+    {% if ticket.cancelled %}<div class="cancel">*** TICKET D'ANNULATION ***</div>{% endif %}
+    <table>
+        <tr><td>Ticket n°</td><td class="n">{{ ticket.number }}</td></tr>
+        <tr><td>{{ ticket.table }}</td><td class="n">{{ order.validatedAt|date('d/m/Y H:i') }}</td></tr>
+        {% if ticket.cancelled and order.closedAt %}<tr><td>Annulé le</td><td class="n">{{ order.closedAt|date('d/m/Y H:i') }}</td></tr>{% endif %}
+    </table>
+    <hr>
+    <table>
+        {% for line in order.lines %}
+            <tr><td colspan="2">{{ line.label }}</td></tr>
+            <tr><td>{{ line.quantity }} × {{ (line.unitPrice / 1000)|number_format(3, ',', ' ') }}</td><td class="n">{{ ticket.cancelled ? '-' : '' }}{{ (line.amount / 1000)|number_format(3, ',', ' ') }}</td></tr>
+        {% endfor %}
+    </table>
+    <hr>
+    <table>
+        {% for v in ticket.vat %}
+            <tr><td>TVA {{ v.rate }} % sur {{ (v.base / 1000)|number_format(3, ',', ' ') }}</td><td class="n">{{ (v.tax / 1000)|number_format(3, ',', ' ') }}</td></tr>
+        {% endfor %}
+        <tr class="total"><td>TOTAL TTC</td><td class="n">{{ ticket.cancelled ? '-' : '' }}{{ (ticket.total / 1000)|number_format(3, ',', ' ') }} DT</td></tr>
+    </table>
+    <hr>
+    <div class="center">Merci de votre visite</div>
+    <button class="print" onclick="window.print()">Imprimer</button>
+</body>
+</html>

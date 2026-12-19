@@ -1,0 +1,241 @@
+<?php
+
+namespace App\Entity;
+
+use App\Enum\OrderStatus;
+use App\Repository\TableOrderRepository;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
+use Doctrine\ORM\Mapping as ORM;
+
+/**
+ * Commande express passée par un client depuis le QR code de sa table.
+ * Validée par le gérant ou un employé autorisé : ticket numéroté, vente du jour et sortie de stock.
+ */
+#[ORM\Entity(repositoryClass: TableOrderRepository::class)]
+#[ORM\Index(name: 'table_order_status', columns: ['cafe_id', 'status'])]
+#[ORM\UniqueConstraint(name: 'table_order_ticket', columns: ['cafe_id', 'ticket_number'])]
+class TableOrder
+{
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column]
+    private ?int $id = null;
+
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
+    private Cafe $cafe;
+
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
+    private DiningTable $diningTable;
+
+    /** Nom de la table au moment de la commande */
+    #[ORM\Column(length: 40)]
+    private string $tableName;
+
+    /** Jeton de suivi donné au client : il voit l'état de sa commande, et seulement la sienne */
+    #[ORM\Column(length: 32, unique: true)]
+    private string $trackingToken;
+
+    #[ORM\Column(length: 12, enumType: OrderStatus::class)]
+    private OrderStatus $status = OrderStatus::Pending;
+
+    #[ORM\Column(length: 200, nullable: true)]
+    private ?string $note;
+
+    /** @var Collection<int, OrderLine> */
+    #[ORM\OneToMany(targetEntity: OrderLine::class, mappedBy: 'order', cascade: ['persist'], orphanRemoval: true)]
+    #[ORM\OrderBy(['id' => 'ASC'])]
+    private Collection $lines;
+
+    #[ORM\Column]
+    private \DateTimeImmutable $createdAt;
+
+    /** Numéro de ticket, donné à la validation : il se suit sans trou dans l'établissement */
+    #[ORM\Column(nullable: true)]
+    private ?int $ticketNumber = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $validatedAt = null;
+
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?User $validatedBy = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $servedAt = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $closedAt = null;
+
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?User $closedBy = null;
+
+    /** Motif du refus ou de l'annulation, montré au client */
+    #[ORM\Column(length: 200, nullable: true)]
+    private ?string $reason = null;
+
+    /** Vente enregistrée à la validation (clôture « Commande express ») */
+    #[ORM\OneToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?CashClosure $closure = null;
+
+    public function __construct(DiningTable $table, ?string $note = null)
+    {
+        $this->cafe = $table->getCafe();
+        $this->diningTable = $table;
+        $this->tableName = $table->getDisplayName();
+        $this->note = null === $note || '' === trim($note) ? null : trim($note);
+        $this->trackingToken = bin2hex(random_bytes(16));
+        $this->lines = new ArrayCollection();
+        $this->createdAt = new \DateTimeImmutable();
+    }
+
+    public function getId(): ?int
+    {
+        return $this->id;
+    }
+
+    public function getCafe(): Cafe
+    {
+        return $this->cafe;
+    }
+
+    public function getDiningTable(): DiningTable
+    {
+        return $this->diningTable;
+    }
+
+    public function getTableName(): string
+    {
+        return $this->tableName;
+    }
+
+    public function getTrackingToken(): string
+    {
+        return $this->trackingToken;
+    }
+
+    public function getStatus(): OrderStatus
+    {
+        return $this->status;
+    }
+
+    public function getNote(): ?string
+    {
+        return $this->note;
+    }
+
+    /** @return Collection<int, OrderLine> */
+    public function getLines(): Collection
+    {
+        return $this->lines;
+    }
+
+    public function addLine(OrderLine $line): static
+    {
+        $line->attachTo($this);
+        $this->lines->add($line);
+
+        return $this;
+    }
+
+    public function removeLine(OrderLine $line): static
+    {
+        $this->lines->removeElement($line);
+
+        return $this;
+    }
+
+    public function getTotal(): int
+    {
+        $total = 0;
+        foreach ($this->lines as $line) {
+            $total += $line->getAmount();
+        }
+
+        return $total;
+    }
+
+    public function getCreatedAt(): \DateTimeImmutable
+    {
+        return $this->createdAt;
+    }
+
+    public function getTicketNumber(): ?int
+    {
+        return $this->ticketNumber;
+    }
+
+    public function getValidatedAt(): ?\DateTimeImmutable
+    {
+        return $this->validatedAt;
+    }
+
+    public function getValidatedBy(): ?User
+    {
+        return $this->validatedBy;
+    }
+
+    public function getServedAt(): ?\DateTimeImmutable
+    {
+        return $this->servedAt;
+    }
+
+    public function getClosedAt(): ?\DateTimeImmutable
+    {
+        return $this->closedAt;
+    }
+
+    public function getClosedBy(): ?User
+    {
+        return $this->closedBy;
+    }
+
+    public function getReason(): ?string
+    {
+        return $this->reason;
+    }
+
+    public function getClosure(): ?CashClosure
+    {
+        return $this->closure;
+    }
+
+    public function markValidated(int $ticketNumber, ?User $by, CashClosure $closure): void
+    {
+        $this->status = OrderStatus::Validated;
+        $this->ticketNumber = $ticketNumber;
+        $this->validatedAt = new \DateTimeImmutable();
+        $this->validatedBy = $by;
+        $this->closure = $closure;
+    }
+
+    public function markServed(): void
+    {
+        $this->status = OrderStatus::Served;
+        $this->servedAt = new \DateTimeImmutable();
+    }
+
+    public function markRejected(?string $reason, ?User $by): void
+    {
+        $this->close(OrderStatus::Rejected, $reason, $by);
+    }
+
+    /** Annulée après validation : la vente est retirée, le numéro de ticket reste (ticket d'annulation) */
+    public function markCancelled(?string $reason, ?User $by): void
+    {
+        $this->close(OrderStatus::Cancelled, $reason, $by);
+        $this->closure = null;
+    }
+
+    private function close(OrderStatus $status, ?string $reason, ?User $by): void
+    {
+        $this->status = $status;
+        $this->reason = null === $reason || '' === trim($reason) ? null : trim($reason);
+        $this->closedAt = new \DateTimeImmutable();
+        $this->closedBy = $by;
+    }
+}

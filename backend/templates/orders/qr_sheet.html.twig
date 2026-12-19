@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>QR codes des tables – {{ cafe.name }}</title>
+    <style>
+        @page { size: A4; margin: 10mm; }
+        body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1f2933; }
+        .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8mm; }
+        .card { border: 1px dashed #9aa5b1; border-radius: 4mm; padding: 6mm; text-align: center; break-inside: avoid; }
+        .card img { width: 55mm; height: 55mm; }
+        .cafe { font-weight: 600; font-size: 16px; }
+        .table { font-size: 26px; font-weight: 700; margin: 2mm 0; }
+        .hint { color: #616e7c; font-size: 12px; }
+        .print { display: block; margin: 0 auto 8mm; padding: 10px 20px; font: inherit; }
+        .empty { text-align: center; color: #616e7c; padding: 40px; }
+        @media print { .print { display: none; } }
+    </style>
+</head>
+<body>
+    {% if cards is empty %}
+        <p class="empty">Aucune table : indiquez d'abord le nombre de tables dans l'application.</p>
+    {% else %}
+        <button class="print" onclick="window.print()">Imprimer</button>
+        <div class="grid">
+            {% for card in cards %}
+                <div class="card">
+                    <div class="cafe">{{ cafe.name }}</div>
+                    <div class="table">{{ card.name }}</div>
+                    <img src="{{ card.qr }}" alt="QR code {{ card.name }}">
+                    <div class="hint">Scannez pour voir la carte et commander depuis votre table</div>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+</body>
+</html>
