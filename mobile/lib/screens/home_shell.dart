@@ -27,7 +27,8 @@ import 'treasury_screen.dart';
 
 /// Navigation principale.
 /// Téléphone : cinq onglets en bas, le scanner au centre, à portée de pouce.
-/// Ordinateur : menu latéral avec, en plus, le planning et les réglages.
+/// Ordinateur : menu latéral avec, en plus, le planning et les réglages. Le menu reste affiché sur
+/// toutes les pages : elles s'ouvrent à côté de lui, dans la zone de contenu.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -46,7 +47,34 @@ class _HomeShellState extends State<HomeShell> {
   int _generation = 0;
   Object? _argument;
 
-  void select(int tab, {Object? argument}) => setState(() => (_tab = tab, _generation++, _argument = argument));
+  /// Navigation de la zone de contenu (ordinateur) : les pages s'y ouvrent, le menu reste à côté.
+  final _content = GlobalKey<NavigatorState>();
+
+  /// Libellé de la page ouverte depuis le menu, pour la mettre en avant ; null : un onglet.
+  String? _page;
+  int _pageId = 0;
+
+  void select(int tab, {Object? argument}) => setState(() => (_tab = tab, _generation++, _argument = argument, _page = null));
+
+  /// Ouvre une page du menu dans la zone de contenu, à la place de la page déjà ouverte.
+  Future<void> openPage(String label, Widget Function() screen) async {
+    final id = ++_pageId;
+    setState(() => _page = label);
+    final content = _content.currentState;
+    final route = MaterialPageRoute<Object>(builder: (_) => screen());
+    final Future<Object?> closed;
+    if (content == null) {
+      closed = Navigator.push(context, route);
+    } else {
+      content.popUntil((r) => r.isFirst);
+      closed = content.push(route);
+    }
+    final next = await closed;
+    if (!mounted) return;
+    if (id == _pageId) setState(() => _page = null);
+    // « Ma journée » peut renvoyer le type de document à scanner
+    if (next is DocKind) select(HomeShell.scan, argument: next);
+  }
 
   /// Ordre des entrées du menu latéral (indices d'onglets).
   @override
@@ -63,18 +91,35 @@ class _HomeShellState extends State<HomeShell> {
       const ManagementScreen(),
       const PlanningScreen(),
     ];
-    final body = KeyedSubtree(key: ValueKey('$tab-$_generation'), child: screens[tab]);
+    final key = ValueKey('$tab-$_generation');
 
     if (wide) {
       return Scaffold(
         body: Row(
           children: [
-            _SideMenu(selected: tab, onSelected: select),
-            Expanded(child: body),
+            _SideMenu(selected: tab, current: _page, onSelected: select, onOpen: openPage),
+            // Les pages ouvertes depuis un écran (Réglages, Commandes…) restent dans cette zone ;
+            // un nouvel onglet referme les pages ouvertes par-dessus
+            // Zone à part pour l'accessibilité : sans elle, les pages de la zone masqueraient le menu aux lecteurs d'écran
+            Expanded(
+              child: Semantics(
+                container: true,
+                explicitChildNodes: true,
+                child: NavigatorPopHandler<Object?>(
+                  onPopWithResult: (_) => _content.currentState?.maybePop(),
+                  child: Navigator(
+                    key: _content,
+                    pages: [MaterialPage<void>(key: key, child: screens[tab])],
+                    onDidRemovePage: (_) {},
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       );
     }
+    final body = KeyedSubtree(key: key, child: screens[tab]);
     return Scaffold(
       body: body,
       bottomNavigationBar: NavigationBar(
@@ -97,10 +142,14 @@ class _HomeShellState extends State<HomeShell> {
 typedef _Entry = ({IconData icon, String label, int? tab, Widget Function()? screen, bool locked});
 
 class _SideMenu extends StatelessWidget {
-  const _SideMenu({required this.selected, required this.onSelected});
+  const _SideMenu({required this.selected, required this.current, required this.onSelected, required this.onOpen});
 
   final int selected;
+
+  /// Page ouverte depuis le menu (son libellé), mise en avant à la place de l'onglet.
+  final String? current;
   final ValueChanged<int> onSelected;
+  final Future<void> Function(String label, Widget Function() screen) onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -153,12 +202,8 @@ class _SideMenu extends StatelessWidget {
       ),
     ];
 
-    Future<void> open(_Entry e) async {
-      if (e.tab != null) return onSelected(e.tab!);
-      final next = await Navigator.push<Object>(context, MaterialPageRoute(builder: (_) => e.screen!()));
-      // « Ma journée » peut renvoyer le type de document à scanner
-      if (next is DocKind && context.mounted) HomeShell.goTo(context, HomeShell.scan, argument: next);
-    }
+    void open(_Entry e) => e.tab != null ? onSelected(e.tab!) : onOpen(e.label, e.screen!);
+    void settings() => onOpen(tr('Réglages'), () => const SettingsScreen());
 
     return Container(
       width: extended ? 248 : 88,
@@ -224,7 +269,15 @@ class _SideMenu extends StatelessWidget {
                       )
                     else
                       const Divider(color: Color(0x22FFFFFF), height: 14, indent: 16, endIndent: 16),
-                    for (final e in entries) _MenuItem(icon: e.icon, label: e.label, locked: e.locked, selected: e.tab != null && e.tab == selected, extended: extended, onTap: () => open(e)),
+                    for (final e in entries)
+                      _MenuItem(
+                        icon: e.icon,
+                        label: e.label,
+                        locked: e.locked,
+                        selected: e.tab != null ? current == null && e.tab == selected : e.label == current,
+                        extended: extended,
+                        onTap: () => open(e),
+                      ),
                   ],
                 ],
               ),
@@ -267,7 +320,7 @@ class _SideMenu extends StatelessWidget {
                         IconButton(
                           tooltip: tr('Réglages'),
                           icon: const Icon(Icons.settings_outlined, color: Color(0xD9FFFFFF), size: 20),
-                          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
+                          onPressed: settings,
                         ),
                         IconButton(
                           tooltip: tr('Se déconnecter'),
@@ -281,7 +334,7 @@ class _SideMenu extends StatelessWidget {
                         IconButton(
                           tooltip: tr('Réglages'),
                           icon: const Icon(Icons.settings_outlined, color: Color(0xD9FFFFFF)),
-                          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
+                          onPressed: settings,
                         ),
                         IconButton(
                           tooltip: tr('Se déconnecter'),
