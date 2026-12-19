@@ -1,6 +1,6 @@
 # Cahier des charges – Mhasbi, gestion de stock, comptabilité et trésorerie pour commerces
 
-Version du 5 décembre 2026
+Version du 19 décembre 2026
 
 Première cible : les cafés. Depuis cette version, l'application s'adresse aussi aux restaurants, boulangeries, épiceries et boutiques : le type d'activité est choisi à l'inscription et adapte le catalogue de départ.
 
@@ -201,6 +201,65 @@ Le gérant génère un QR code à poser sur les tables ; en le scannant, les cli
 ### Lien avec le stock
 
 - En option, un article est masqué automatiquement quand un de ses ingrédients est en rupture.
+
+## Commande express à table
+
+Le client s'installe, scanne le QR code de sa table et passe sa commande depuis son téléphone. La commande s'affiche aussitôt chez le gérant avec le numéro de la table. Le gérant la valide : le ticket de caisse sort, la vente est enregistrée et le stock baisse automatiquement par les recettes.
+
+### Tables et QR codes
+
+- Le gérant indique dans les Réglages le nombre de tables de l'établissement (par exemple 12).
+- L'application génère un QR code par table (« Table 1 », « Table 2 »…), sur une page prête à imprimer : un QR par chevalet, avec le nom du café et le numéro de la table.
+- Chaque QR code contient un jeton non devinable propre à la table : un client ne peut pas commander pour une autre table en changeant un numéro dans l'adresse.
+- Ajouter des tables ne change pas les QR codes déjà imprimés. Un QR code perdu ou copié peut être régénéré, ce qui désactive l'ancien.
+
+### Plan de salle
+
+- Le gérant dessine le plan de sa salle à l'identique : il place chaque table sur une grille à l'endroit où elle se trouve vraiment (salle, terrasse, étage), et peut la nommer (« Terrasse 3 »).
+- L'écran Commandes affiche ce plan : une table qui a une commande en attente s'allume, avec le nombre de commandes ; un appui ouvre ses commandes.
+- Sans plan dessiné, les tables s'affichent en liste par numéro.
+
+### Côté client
+
+- Le QR code ouvre la carte de l'établissement, sans application ni compte, avec un bouton « Ajouter » sur chaque article visible.
+- Le client compose son panier (quantités, remarque facultative : « sans sucre »), voit le total et envoie la commande.
+- Une page de suivi lui montre l'état de sa commande : envoyée, acceptée, servie, ou refusée (article épuisé…).
+- Le paiement se fait au serveur ou à la caisse, comme d'habitude : pas de paiement en ligne.
+- Protection contre les abus : nombre de commandes limité par table et par adresse IP, quantités plafonnées, commande refusée si la fonctionnalité est fermée ou l'établissement fermé.
+
+### Côté gérant et employés
+
+- Nouvel écran « Commandes » pour le propriétaire, le gérant et les employés choisis : commandes en attente en haut, avec la table, l'heure, les articles, la remarque et le total.
+- Alerte sonore et notification à l'arrivée d'une commande.
+- Le gérant (ou l'employé autorisé) valide la commande, ou la refuse avec un motif que le client voit. Il peut corriger une quantité avant de valider (article épuisé).
+- Une fois servie, la commande est marquée « servie ».
+
+### Validation : ticket, ventes et stock
+
+- À la validation, Mhasbi édite le ticket de caisse de la commande : nom et matricule fiscal de l'établissement, numéro de table, date et heure, numéro de ticket qui se suit sans trou, articles, quantités, prix TTC, TVA par taux et total.
+- La vente est enregistrée dans la journée comme une clôture déjà validée (caisse « Commande express ») : chiffre d'affaires, ventes par article et marges en tiennent compte.
+- Le stock baisse aussitôt par les recettes, comme pour le comptage des ventes. Un produit qui passe sous zéro est signalé au gérant.
+- Une commande validée par erreur peut être annulée par le gérant : un ticket d'annulation est émis et la sortie de stock est défaite. Un ticket émis n'est jamais effacé.
+- Les commandes express qui sont aussi saisies sur une autre caisse seraient comptées deux fois : l'établissement choisit l'une ou l'autre pour ces ventes.
+
+### Ticket fiscalisé selon la norme tunisienne
+
+L'arrêté du ministre des Finances du 14 octobre 2025 (JORT n° 125) rend la caisse enregistreuse obligatoire pour la consommation sur place. Il s'applique depuis le 1er novembre 2025 aux restaurants touristiques, aux cafés de 2e et 3e catégories et aux salons de thé. Il s'étend aux autres personnes morales depuis le 1er juillet 2026, puis aux personnes physiques le 1er juillet 2027 (régime réel) et le 1er juillet 2028 (les autres). La caisse doit être homologuée par le ministère des Finances, qui a ouvert une plateforme d'homologation pour les fournisseurs.
+
+Un ticket ne devient donc « fiscalisé » qu'en sortant d'un système homologué. Deux voies sont possibles :
+
+| Voie | Principe | Conséquence |
+| --- | --- | --- |
+| A. Brancher une caisse homologuée | Mhasbi envoie la commande validée à la caisse homologuée de l'établissement, qui émet le ticket fiscal | Plus rapide ; dépend de l'interface (API) proposée par le fournisseur de caisse |
+| B. Faire homologuer Mhasbi | Mhasbi devient lui-même le logiciel de caisse homologué (module fiscal, journal inaltérable, transmission à l'administration) | Plus long et plus coûteux ; fait de Mhasbi une caisse complète |
+
+En attendant, le ticket édité par Mhasbi porte la mention « Ticket non fiscal – bon de commande » et ne remplace pas le ticket de la caisse homologuée.
+
+### Règles
+
+- Fonctionnalité ouverte ou fermée par l'éditeur, comme les autres (back-office, formules).
+- Prix toujours repris de la carte au moment de la commande : le client ne peut pas envoyer son propre prix.
+- Commande gardée avec son historique (envoyée, validée, refusée, servie, annulée, par qui et quand).
 
 ## Comptabilité, trésorerie et reporting
 
@@ -426,6 +485,7 @@ Depuis le Stock (« Dire une perte ») ou les Charges (micro en haut), on dit la
 | 2 | Comptes multiples et résumé du soir | Réalisé |
 | 3 | Personnel et paie : salaires et avances | Réalisé |
 | 4 | Planning généré par règles de gestion | Réalisé |
+| – | Commande express à table (plan de salle, ticket, stock) | Demandée ; le ticket fiscal dépend de la voie choisie (caisse homologuée ou homologation de Mhasbi) |
 | 5 | Marges et alerte de hausse de prix | Rapides : recettes et factures existent déjà |
 | 6 | Achats et fournisseurs | Bon de commande, consignes, avoirs |
 | 7 | Péremption et invendus | Épiceries et boulangeries |
@@ -729,3 +789,4 @@ La première version couvre la boucle complète facture → stock → clôture �
 - [ ] Démarches auprès de l'INPDP (déclaration du traitement, transfert des données vers l'Europe) à confirmer avec un juriste tunisien.
 - [ ] Régime fiscal des cafés clients (forfaitaire ou réel) : il détermine si la partie TVA s'applique.
 - [ ] Format d'export attendu par les comptables tunisiens.
+- [ ] Ticket fiscalisé de la commande express : choisir entre brancher la caisse homologuée de l'établissement et faire homologuer Mhasbi ; lire le texte intégral de l'arrêté du 14 octobre 2025 (JORT n° 125) et les exigences de la plateforme d'homologation.
