@@ -2,78 +2,140 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="robots" content="noindex">
+    <meta name="theme-color" content="#1e3a5f">
     <title>{{ table.displayName }} – {{ cafe.name }}</title>
     <style>
-        :root { --text: #1f2933; --muted: #616e7c; --line: #e4e7eb; --bg: #f5f7fa; --accent: #1f5fbf; --ok: #1e7b4f; --bad: #b42318; }
-        * { box-sizing: border-box; }
-        body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); }
-        header { background: #fff; border-bottom: 1px solid var(--line); padding: 20px 20px 14px; }
-        h1 { margin: 0; font-size: 1.4rem; }
-        .table { color: var(--accent); font-weight: 600; }
-        main { max-width: 640px; margin: 0 auto; padding: 8px 16px 140px; }
-        nav { display: flex; gap: 8px; overflow-x: auto; padding: 12px 0; }
-        nav a { flex: none; padding: 6px 14px; border-radius: 999px; background: #fff; border: 1px solid var(--line); color: var(--accent); text-decoration: none; font-size: .9rem; }
-        section { background: #fff; border: 1px solid var(--line); border-radius: 12px; margin-top: 16px; padding: 4px 16px; }
-        h2 { font-size: 1.05rem; margin: 12px 0 4px; }
-        ul { list-style: none; margin: 0; padding: 0; }
-        li.item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
-        li.item:first-child { border-top: 0; }
-        .desc { color: var(--muted); font-size: .9rem; }
-        .price { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
-        .qty { display: flex; align-items: center; gap: 6px; flex: none; }
-        .qty button { width: 40px; height: 40px; border-radius: 999px; border: 1px solid var(--line); background: #fff; font-size: 1.3rem; color: var(--accent); cursor: pointer; }
-        .qty .add { width: auto; padding: 0 16px; font-size: .95rem; font-weight: 600; background: var(--accent); color: #fff; border-color: var(--accent); }
-        .qty output { min-width: 1.5em; text-align: center; font-weight: 600; }
-        .bar { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
-        .bar .inner { max-width: 640px; margin: 0 auto; }
-        .bar textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; resize: none; }
-        .send { width: 100%; margin-top: 8px; padding: 14px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
-        .send:disabled { opacity: .5; }
-        .error { color: var(--bad); margin: 6px 0 0; }
-        .status { background: #fff; border: 1px solid var(--line); border-radius: 12px; margin-top: 16px; padding: 16px; }
-        .status strong { font-size: 1.15rem; }
+        :root { --text: #1f2933; --muted: #616e7c; --line: #e4e7eb; --bg: #f5f7fa; --navy: #1e3a5f; --accent: #1f5fbf; --gold: #ffc93c; --ok: #1e7b4f; --bad: #b42318; --soft: #eef4ff; }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { margin: 0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); }
+        button { font: inherit; cursor: pointer; }
+        header { background: var(--navy); color: #fff; padding: 22px 20px 18px; }
+        .wrap { max-width: 640px; margin: 0 auto; }
+        h1 { margin: 0; font-size: 1.45rem; }
+        .table { display: inline-block; margin-top: 8px; padding: 3px 12px; border-radius: 999px; background: var(--gold); color: #1f2933; font-weight: 700; font-size: .9rem; }
+        .lead { margin: 10px 0 0; color: #d4deea; font-size: .92rem; }
+        nav { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+        nav .wrap { display: flex; gap: 8px; overflow-x: auto; padding: 10px 16px; scrollbar-width: none; }
+        nav .wrap::-webkit-scrollbar { display: none; }
+        nav a { flex: none; padding: 7px 16px; border-radius: 999px; background: #fff; border: 1px solid var(--line); color: var(--navy); text-decoration: none; font-size: .92rem; font-weight: 600; }
+        nav a.on { background: var(--navy); border-color: var(--navy); color: #fff; }
+        main { padding: 4px 16px 130px; }
+        section { scroll-margin-top: 62px; }
+        h2 { font-size: 1.1rem; margin: 20px 0 8px; }
+        ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+        .item { display: flex; gap: 12px; align-items: stretch; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px; cursor: pointer; transition: border-color .2s, box-shadow .2s; }
+        .item.in { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+        .info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+        .name { font-weight: 700; }
+        .name .count { display: inline-block; min-width: 1.6em; margin-right: 6px; padding: 0 6px; border-radius: 6px; background: var(--accent); color: #fff; font-size: .85rem; text-align: center; }
+        .desc { color: var(--muted); font-size: .88rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        .price { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 700; margin-top: auto; padding-top: 6px; }
+        .side { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; }
+        .photo { width: 104px; height: 104px; border-radius: 12px; object-fit: cover; background: #e9edf2; display: block; }
+        /* Avec photo : le bouton est posé sur le bas de la photo */
+        .side.pic { position: relative; justify-content: flex-start; padding-bottom: 16px; }
+        .side.pic .qty { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); background: #fff; border-radius: 999px; box-shadow: 0 2px 10px rgba(15,23,42,.18); }
+        .side.pic .qty:has(.add) { background: none; box-shadow: none; }
+        .side.pic .qty .add { box-shadow: 0 2px 10px rgba(31,95,191,.35); }
+        .qty { display: flex; align-items: center; gap: 4px; }
+        .qty button { width: 36px; height: 36px; border-radius: 999px; border: 1px solid var(--line); background: #fff; font-size: 1.25rem; line-height: 1; color: var(--accent); }
+        .qty .add { width: auto; padding: 0 16px; font-size: .92rem; font-weight: 700; background: var(--accent); color: #fff; border-color: var(--accent); }
+        .qty output { min-width: 1.6em; text-align: center; font-weight: 700; }
+        .qty button:disabled { opacity: .4; }
+        .status { background: #fff; border: 1px solid var(--line); border-left: 5px solid var(--accent); border-radius: 12px; margin-top: 16px; padding: 14px 16px; }
+        .status strong { font-size: 1.1rem; }
+        .status.validated, .status.served { border-left-color: var(--ok); }
         .status.validated strong, .status.served strong { color: var(--ok); }
+        .status.rejected, .status.cancelled { border-left-color: var(--bad); }
         .status.rejected strong, .status.cancelled strong { color: var(--bad); }
+        .status .lines { color: var(--muted); font-size: .92rem; }
         .empty { color: var(--muted); text-align: center; padding: 40px 0; }
-        .hint { color: var(--muted); font-size: .9rem; margin: 12px 0 0; }
         footer { color: var(--muted); font-size: .8rem; text-align: center; margin-top: 24px; }
+        /* Barre du panier */
+        .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(rgba(245,247,250,0), var(--bg) 30%); }
+        .cartbtn { width: 100%; max-width: 608px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 0; border-radius: 14px; background: var(--navy); color: #fff; font-weight: 700; box-shadow: 0 8px 24px rgba(30,58,95,.35); }
+        .cartbtn .n { min-width: 28px; height: 28px; border-radius: 999px; background: var(--gold); color: #1f2933; display: grid; place-items: center; font-size: .92rem; }
+        .cartbtn .t { margin-left: auto; font-variant-numeric: tabular-nums; }
+        .cartbtn.bump { animation: bump .35s; }
+        @keyframes bump { 40% { transform: scale(1.04); } }
+        /* Fenêtres du bas : fiche article et panier */
+        dialog { width: 100%; max-width: 640px; max-height: 92vh; margin: auto auto 0; padding: 0; border: 0; border-radius: 20px 20px 0 0; color: var(--text); }
+        dialog::backdrop { background: rgba(15,23,42,.5); }
+        dialog[open] { animation: up .25s ease-out; }
+        @keyframes up { from { transform: translateY(40px); opacity: .4; } }
+        .sheet { display: flex; flex-direction: column; max-height: 92vh; }
+        .sheet .top { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 8px; }
+        .sheet h3 { margin: 0; font-size: 1.2rem; }
+        .close { width: 38px; height: 38px; border-radius: 999px; border: 0; background: var(--bg); font-size: 1.3rem; color: var(--muted); }
+        .scroll { overflow-y: auto; padding: 0 20px; }
+        .actions { padding: 12px 20px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+        .big { width: 100%; padding: 15px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 700; font-size: 1.02rem; }
+        .big:disabled { opacity: .5; }
+        .detail img { width: 100%; max-height: 300px; object-fit: cover; display: block; }
+        .detail .body { padding: 16px 20px 4px; }
+        .detail .desc { -webkit-line-clamp: unset; font-size: .95rem; }
+        .detail .row { display: flex; align-items: center; justify-content: space-between; margin: 16px 0 6px; }
+        .detail .qty button { width: 44px; height: 44px; }
+        .lines { margin: 0; padding: 0; list-style: none; }
+        .line { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
+        .line:first-child { border-top: 0; }
+        .line img { width: 48px; height: 48px; border-radius: 10px; object-fit: cover; flex: none; }
+        .line .what { flex: 1; min-width: 0; }
+        .line .sub { color: var(--muted); font-size: .85rem; }
+        .line .amount { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 76px; text-align: right; }
+        label.note { display: block; margin: 12px 0 4px; font-weight: 600; font-size: .92rem; }
+        textarea { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: inherit; resize: none; }
+        .total { display: flex; justify-content: space-between; font-size: 1.15rem; font-weight: 800; margin: 16px 0 4px; }
+        .pay { color: var(--muted); font-size: .88rem; margin: 0 0 12px; }
+        .clear { border: 0; background: none; color: var(--bad); font-size: .9rem; padding: 4px 0; }
+        .error { color: var(--bad); margin: 8px 0 0; }
         [hidden] { display: none !important; }
     </style>
 </head>
 <body>
+{% set base = path('table_menu', {token: table.token}) %}
 <header>
-    <h1>{{ cafe.name }}</h1>
-    <div class="table">{{ table.displayName }}</div>
+    <div class="wrap">
+        <h1>{{ cafe.name }}</h1>
+        <div class="table">{{ table.displayName }}</div>
+        {% if ordering and categories is not empty %}<p class="lead">Choisissez, envoyez : la commande arrive au comptoir. Vous payez au serveur.</p>{% endif %}
+    </div>
 </header>
-<main>
+{% if categories|length > 1 %}
+    <nav aria-label="Catégories"><div class="wrap">
+        {% for name in categories|keys %}<a href="#cat-{{ loop.index }}">{{ name }}</a>{% endfor %}
+    </div></nav>
+{% endif %}
+<main class="wrap">
     <div id="orders"></div>
     {% if categories is empty %}
         <p class="empty">La carte est en cours de préparation.</p>
     {% else %}
-        {% if ordering %}<p class="hint">Choisissez vos articles puis envoyez la commande : elle arrive directement au comptoir. Le paiement se fait au serveur.</p>{% endif %}
-        {% if categories|length > 1 %}
-            <nav aria-label="Catégories">
-                {% for name in categories|keys %}<a href="#cat-{{ loop.index }}">{{ name }}</a>{% endfor %}
-            </nav>
-        {% endif %}
         {% for name, items in categories %}
             <section id="cat-{{ loop.index }}">
                 <h2>{{ name }}</h2>
                 <ul>
                     {% for article in items %}
-                        <li class="item">
-                            <div>
-                                <div>{{ article.name }}</div>
+                        {% set photo = photos[article.id] is defined ? base ~ '/articles/' ~ article.id ~ '/photo?v=' ~ photos[article.id] : null %}
+                        {% set orderable = ordering and article.salePrice > 0 %}
+                        <li class="item"{% if orderable %} data-id="{{ article.id }}" data-price="{{ article.salePrice }}" data-name="{{ article.name }}" data-desc="{{ article.description }}"{% if photo %} data-photo="{{ photo }}"{% endif %}{% endif %}>
+                            <div class="info">
+                                <div class="name"><span class="count" hidden></span>{{ article.name }}</div>
                                 {% if article.description %}<div class="desc">{{ article.description }}</div>{% endif %}
                                 <div class="price">{{ (article.salePrice / 1000)|number_format(3, ',', ' ') }} DT</div>
                             </div>
-                            {% if ordering and article.salePrice > 0 %}
-                                <div class="qty" data-id="{{ article.id }}" data-price="{{ article.salePrice }}" data-name="{{ article.name }}">
-                                    <button type="button" class="minus" aria-label="Retirer un {{ article.name }}" hidden>−</button>
-                                    <output hidden>0</output>
-                                    <button type="button" class="plus add" aria-label="Ajouter un {{ article.name }}">Ajouter</button>
+                            {% if photo or orderable %}
+                                <div class="side{{ photo ? ' pic' }}">
+                                    {% if photo %}<img class="photo" src="{{ photo }}" alt="" loading="lazy" width="96" height="96">{% endif %}
+                                    {% if orderable %}
+                                        <div class="qty">
+                                            <button type="button" class="minus" aria-label="Retirer un {{ article.name }}" hidden>−</button>
+                                            <output hidden>0</output>
+                                            <button type="button" class="plus add" aria-label="Ajouter un {{ article.name }}">Ajouter</button>
+                                        </div>
+                                    {% endif %}
                                 </div>
                             {% endif %}
                         </li>
@@ -86,46 +148,157 @@
 </main>
 {% if ordering %}
 <div class="bar" id="bar" hidden>
-    <div class="inner">
-        <textarea id="note" rows="1" maxlength="200" placeholder="Remarque (facultatif) : sans sucre, bien frais…"></textarea>
-        <button type="button" class="send" id="send">Envoyer la commande</button>
-        <p class="error" id="error" role="alert" hidden></p>
-    </div>
+    <button type="button" class="cartbtn" id="open-cart"><span class="n" id="cart-count">0</span><span>Voir mon panier</span><span class="t" id="cart-total"></span></button>
 </div>
+
+<dialog id="detail" aria-label="Article">
+    <div class="sheet detail">
+        <img id="d-photo" alt="" hidden>
+        <div class="scroll body">
+            <div class="top" style="padding:0 0 4px"><h3 id="d-name"></h3><button type="button" class="close" data-close aria-label="Fermer">×</button></div>
+            <div class="desc" id="d-desc"></div>
+            <div class="row">
+                <div class="price" id="d-price" style="padding:0;font-size:1.1rem"></div>
+                <div class="qty"><button type="button" id="d-minus" aria-label="Un de moins">−</button><output id="d-qty">1</output><button type="button" id="d-plus" aria-label="Un de plus">+</button></div>
+            </div>
+        </div>
+        <div class="actions"><button type="button" class="big" id="d-add"></button></div>
+    </div>
+</dialog>
+
+<dialog id="cart" aria-labelledby="cart-title">
+    <div class="sheet">
+        <div class="top"><h3 id="cart-title">Mon panier · {{ table.displayName }}</h3><button type="button" class="close" data-close aria-label="Fermer">×</button></div>
+        <div class="scroll">
+            <ul class="lines" id="cart-lines"></ul>
+            <button type="button" class="clear" id="clear">Vider le panier</button>
+            <label class="note" for="note">Une remarque pour le serveur ?</label>
+            <textarea id="note" rows="2" maxlength="200" placeholder="Sans sucre, bien frais, une paille…"></textarea>
+            <div class="total"><span>Total</span><span id="sum"></span></div>
+            <p class="pay">Vous payez au serveur, quand il apporte la commande.</p>
+        </div>
+        <div class="actions">
+            <button type="button" class="big" id="send">Envoyer la commande</button>
+            <p class="error" id="error" role="alert" hidden></p>
+        </div>
+    </div>
+</dialog>
+
 <script>
 (() => {
     const max = {{ maxQuantity }};
-    const base = location.pathname.replace(/\/$/, '');
+    const base = {{ base|json_encode|raw }};
     const storageKey = 'mhasbi-orders-' + base.split('/').pop();
     const cart = new Map();
-    const bar = document.getElementById('bar');
-    const send = document.getElementById('send');
-    const error = document.getElementById('error');
+    const $ = (id) => document.getElementById(id);
+    const items = [...document.querySelectorAll('.item[data-id]')];
+    const byId = new Map(items.map((el) => [el.dataset.id, el]));
     const money = (m) => (m / 1000).toFixed(3).replace('.', ',') + ' DT';
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const setQty = (id, q) => { q = Math.max(0, Math.min(max, q)); q > 0 ? cart.set(id, q) : cart.delete(id); refresh(); };
+    const open = (d) => { d.showModal ? d.showModal() : d.setAttribute('open', ''); };
+    const close = (d) => { d.close ? d.close() : d.removeAttribute('open'); };
+    document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => close(b.closest('dialog'))));
+    // Toucher le fond ferme la fenêtre
+    document.querySelectorAll('dialog').forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) close(d); }));
 
+    let lastCount = 0;
     function refresh() {
         let total = 0, count = 0;
-        document.querySelectorAll('.qty').forEach((el) => {
+        items.forEach((el) => {
             const q = cart.get(el.dataset.id) || 0;
-            el.querySelector('output').textContent = q;
-            el.querySelector('output').hidden = q === 0;
+            const out = el.querySelector('output');
+            out.textContent = q;
+            out.hidden = q === 0;
             el.querySelector('.minus').hidden = q === 0;
             const plus = el.querySelector('.plus');
             plus.textContent = q === 0 ? 'Ajouter' : '+';
             plus.classList.toggle('add', q === 0);
             plus.disabled = q >= max;
+            el.classList.toggle('in', q > 0);
+            const badge = el.querySelector('.count');
+            badge.hidden = q === 0;
+            badge.textContent = q + '×';
             total += q * Number(el.dataset.price);
             count += q;
         });
-        bar.hidden = count === 0;
-        send.textContent = 'Envoyer la commande · ' + count + ' article' + (count > 1 ? 's' : '') + ' · ' + money(total);
+        $('bar').hidden = count === 0;
+        $('cart-count').textContent = count;
+        $('cart-total').textContent = money(total);
+        if (count > lastCount) { $('open-cart').classList.remove('bump'); void $('open-cart').offsetWidth; $('open-cart').classList.add('bump'); }
+        lastCount = count;
+        renderCart(total, count);
     }
 
-    document.querySelectorAll('.qty').forEach((el) => {
-        el.querySelector('.plus').addEventListener('click', () => { cart.set(el.dataset.id, Math.min(max, (cart.get(el.dataset.id) || 0) + 1)); refresh(); });
-        el.querySelector('.minus').addEventListener('click', () => { const q = (cart.get(el.dataset.id) || 0) - 1; q > 0 ? cart.set(el.dataset.id, q) : cart.delete(el.dataset.id); refresh(); });
+    function renderCart(total, count) {
+        $('cart-lines').innerHTML = [...cart].map(([id, q]) => {
+            const el = byId.get(id);
+            const photo = el.dataset.photo ? `<img src="${esc(el.dataset.photo)}" alt="">` : '';
+            return `<li class="line" data-id="${esc(id)}">${photo}
+                <div class="what"><div class="name">${esc(el.dataset.name)}</div><div class="sub">${money(Number(el.dataset.price))} l'unité</div></div>
+                <div class="qty"><button type="button" data-step="-1" aria-label="Un ${esc(el.dataset.name)} de moins">${q === 1 ? '🗑' : '−'}</button><output>${q}</output><button type="button" data-step="1" aria-label="Un ${esc(el.dataset.name)} de plus"${q >= max ? ' disabled' : ''}>+</button></div>
+                <div class="amount">${money(q * Number(el.dataset.price))}</div></li>`;
+        }).join('');
+        $('sum').textContent = money(total);
+        $('send').textContent = 'Envoyer la commande · ' + money(total);
+        $('send').disabled = count === 0;
+        if (count === 0 && $('cart').open) close($('cart'));
+    }
+
+    $('cart-lines').addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-step]');
+        if (!b) return;
+        const id = b.closest('.line').dataset.id;
+        setQty(id, (cart.get(id) || 0) + Number(b.dataset.step));
     });
+    $('clear').addEventListener('click', () => { cart.clear(); refresh(); });
+    $('open-cart').addEventListener('click', () => { $('error').hidden = true; open($('cart')); });
+
+    // Fiche article : grande photo, description, quantité
+    let current = null, dq = 1;
+    const drawDetail = () => {
+        const el = byId.get(current);
+        $('d-qty').textContent = dq;
+        $('d-minus').disabled = dq <= 1;
+        $('d-plus').disabled = dq >= max;
+        $('d-add').textContent = (cart.has(current) ? 'Mettre à jour · ' : 'Ajouter au panier · ') + money(dq * Number(el.dataset.price));
+    };
+    function showDetail(el) {
+        current = el.dataset.id;
+        dq = cart.get(current) || 1;
+        $('d-name').textContent = el.dataset.name;
+        $('d-desc').textContent = el.dataset.desc || '';
+        $('d-price').textContent = money(Number(el.dataset.price));
+        const img = $('d-photo');
+        img.hidden = !el.dataset.photo;
+        if (el.dataset.photo) img.src = el.dataset.photo;
+        drawDetail();
+        open($('detail'));
+    }
+    $('d-minus').addEventListener('click', () => { dq = Math.max(1, dq - 1); drawDetail(); });
+    $('d-plus').addEventListener('click', () => { dq = Math.min(max, dq + 1); drawDetail(); });
+    $('d-add').addEventListener('click', () => { setQty(current, dq); close($('detail')); });
+
+    items.forEach((el) => {
+        el.querySelector('.plus').addEventListener('click', (e) => { e.stopPropagation(); setQty(el.dataset.id, (cart.get(el.dataset.id) || 0) + 1); });
+        el.querySelector('.minus').addEventListener('click', (e) => { e.stopPropagation(); setQty(el.dataset.id, (cart.get(el.dataset.id) || 0) - 1); });
+        el.addEventListener('click', () => showDetail(el));
+    });
+
+    // Catégorie affichée en haut, mise en avant dans la barre des catégories
+    const links = [...document.querySelectorAll('nav a')];
+    if (links.length && 'IntersectionObserver' in window) {
+        const seen = new IntersectionObserver((entries) => {
+            entries.filter((e) => e.isIntersecting).forEach((e) => {
+                links.forEach((a) => {
+                    const on = a.getAttribute('href') === '#' + e.target.id;
+                    a.classList.toggle('on', on);
+                    if (on) a.scrollIntoView({ block: 'nearest', inline: 'center' });
+                });
+            });
+        }, { rootMargin: '-70px 0px -65% 0px' });
+        document.querySelectorAll('main section').forEach((s) => seen.observe(s));
+    }
 
     // Commandes de ce téléphone pour cette table, suivies jusqu'à ce qu'elles soient servies ou refusées
     let live = false;
@@ -133,10 +306,10 @@
     const save = (list) => sessionStorage.setItem(storageKey, JSON.stringify(list.slice(-10)));
 
     function renderOrders(states) {
-        document.getElementById('orders').innerHTML = states.map((o) => `
+        $('orders').innerHTML = states.map((o) => `
             <div class="status ${esc(o.status)}" aria-live="polite">
                 <strong>${esc(o.statusLabel)}</strong>
-                <div>${o.lines.map((l) => esc(l.quantity + ' × ' + l.label)).join('<br>')}</div>
+                <div class="lines">${o.lines.map((l) => esc(l.quantity + ' × ' + l.label)).join('<br>')}</div>
                 <div class="price">${money(o.total)}</div>
                 ${o.reason ? `<div class="desc">${esc(o.reason)}</div>` : ''}
             </div>`).join('');
@@ -156,28 +329,30 @@
         live = states.some((o) => ['pending', 'validated'].includes(o.status));
     }
 
-    send.addEventListener('click', async () => {
+    $('send').addEventListener('click', async () => {
+        const send = $('send'), error = $('error');
         send.disabled = true;
         error.hidden = true;
         try {
             const r = await fetch(base + '/orders', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-                body: JSON.stringify({ lines: [...cart].map(([id, q]) => ({ articleId: Number(id), quantity: q })), note: document.getElementById('note').value }),
+                body: JSON.stringify({ lines: [...cart].map(([id, q]) => ({ articleId: Number(id), quantity: q })), note: $('note').value }),
             });
             const data = await r.json().catch(() => ({}));
             if (!r.ok) throw new Error((data.errors || ['La commande n\'est pas partie : réessayez ou appelez le serveur.']).join(' '));
             save([...saved(), data.tracking]);
             cart.clear();
-            document.getElementById('note').value = '';
+            $('note').value = '';
             refresh();
+            close($('cart'));
             await track();
             window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch (e) {
             error.textContent = e.message.startsWith('Failed') ? 'Pas de connexion : réessayez dans un instant.' : e.message;
             error.hidden = false;
         } finally {
-            send.disabled = false;
+            send.disabled = cart.size === 0;
         }
     });
 

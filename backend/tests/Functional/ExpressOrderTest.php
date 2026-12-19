@@ -159,6 +159,51 @@ final class ExpressOrderTest extends ApiTestCase
         self::assertResponseStatusCodeSame(415);
     }
 
+    public function testMenuShowsArticlePhotosReducedForPhones(): void
+    {
+        $path = $this->setUpCafe();
+        $id = $this->articles['Expresso'];
+        // Grande photo envoyée par le gérant dans « Carte et prix »
+        $image = imagecreatetruecolor(1600, 1200);
+        imagefill($image, 0, 0, (int) imagecolorallocate($image, 120, 70, 30));
+        $file = tempnam(sys_get_temp_dir(), 'photo');
+        imagejpeg($image, $file, 95);
+        $this->client->request('POST', "/api/articles/$id/photo", [], ['photo' => new \Symfony\Component\HttpFoundation\File\UploadedFile($file, 'expresso.jpg', null, null, true)], $this->authServer());
+        self::assertResponseIsSuccessful();
+
+        // La carte de la table montre la photo de l'article
+        $this->logout();
+        $crawler = $this->client->request('GET', $path);
+        $src = $crawler->filter('li[data-id="'.$id.'"] img.photo')->attr('src');
+        self::assertStringStartsWith($path.'/articles/'.$id.'/photo?v=', $src);
+        self::assertCount(1, $crawler->filter('img.photo'));
+
+        // Photo publique, réduite pour le téléphone, gardée en cache
+        $this->client->request('GET', $src);
+        self::assertResponseIsSuccessful();
+        $response = $this->client->getResponse();
+        self::assertSame('image/jpeg', $response->headers->get('Content-Type'));
+        self::assertStringContainsString('public', (string) $response->headers->get('Cache-Control'));
+        [$width, $height] = getimagesizefromstring((string) $response->getContent());
+        self::assertSame([480, 360], [$width, $height]);
+
+        // Pas de photo, article masqué, mauvais QR code ou article d'un autre café : rien
+        $this->client->request('GET', $path.'/articles/'.$this->articles['Cappuccino'].'/photo');
+        self::assertResponseStatusCodeSame(404);
+        $this->loginAs($this->ownerUser);
+        $this->api('PATCH', "/api/articles/$id", ['visibleOnMenu' => false]);
+        $this->logout();
+        $this->client->request('GET', $src);
+        self::assertResponseStatusCodeSame(404);
+        $this->client->request('GET', '/menu/t/'.str_repeat('0', 32).'/articles/'.$id.'/photo');
+        self::assertResponseStatusCodeSame(404);
+        $this->loginAs($this->createCafe('Autre café'));
+        $other = array_column($this->api('GET', '/api/articles'), 'id', 'name')['Cappuccino'];
+        $this->logout();
+        $this->client->request('GET', $path.'/articles/'.$other.'/photo');
+        self::assertResponseStatusCodeSame(404);
+    }
+
     public function testRemovedTableOrRegeneratedQrNoLongerTakesOrders(): void
     {
         $path = $this->setUpCafe();

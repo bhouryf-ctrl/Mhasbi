@@ -4,7 +4,7 @@ namespace App\Service\Storage;
 
 /**
  * Stockage des images de documents. En production : stockage objet compatible S3 en Europe.
- * Les images ne sont jamais publiques.
+ * Les images ne sont jamais publiques, sauf les photos des articles montrés sur la carte (voir MenuPhotos).
  */
 interface DocumentStorage
 {

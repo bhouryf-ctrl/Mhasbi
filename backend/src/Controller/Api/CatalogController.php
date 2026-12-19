@@ -124,7 +124,7 @@ final class CatalogController extends ApiController
         return $this->json($this->presenter->article($article));
     }
 
-    /** Photo d'un article (champ « photo » : JPEG, PNG ou WebP), affichée dans « Ma journée ». */
+    /** Photo d'un article (champ « photo » : JPEG, PNG ou WebP), affichée dans « Ma journée » et sur la carte des tables. */
     #[Route('/articles/{id}/photo', methods: ['POST'], requirements: ['id' => '\d+'])]
     public function uploadArticlePhoto(int $id, Request $request, DocumentStorage $storage): JsonResponse
     {

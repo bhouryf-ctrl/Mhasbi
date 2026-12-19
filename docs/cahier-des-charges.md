@@ -222,7 +222,9 @@ Le client s'installe, scanne le QR code de sa table et passe sa commande depuis 
 ### Côté client
 
 - Le QR code ouvre la carte de l'établissement, sans application ni compte, avec un bouton « Ajouter » sur chaque article visible.
-- Le client compose son panier (quantités, remarque facultative : « sans sucre »), voit le total et envoie la commande.
+- Chaque article montre sa photo quand le gérant en a mis une dans « Carte et prix ». La photo est réduite pour le téléphone (480 px), elle s'affiche donc vite. Les catégories restent en haut de l'écran pendant que le client fait défiler la carte.
+- En touchant un article, le client ouvre sa fiche : grande photo, description, prix et quantité.
+- Le client compose son panier. Un bouton « Voir mon panier », en bas de l'écran, affiche le nombre d'articles et le total. Le panier reprend chaque ligne : il peut y changer les quantités, retirer un article ou vider le panier. Il ajoute une remarque facultative (« sans sucre »), voit le total, puis envoie la commande.
 - Une page de suivi lui montre l'état de sa commande : envoyée, acceptée, servie, ou refusée (article épuisé…).
 - Le paiement se fait au serveur ou à la caisse, comme d'habitude : pas de paiement en ligne.
 - Protection contre les abus : nombre de commandes limité par table et par adresse IP, quantités plafonnées, commande refusée si la fonctionnalité est fermée ou l'établissement fermé.

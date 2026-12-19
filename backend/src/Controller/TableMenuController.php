@@ -9,6 +9,7 @@ use App\Repository\ArticleRepository;
 use App\Repository\DiningTableRepository;
 use App\Repository\TableOrderRepository;
 use App\Service\Orders\ExpressOrders;
+use App\Service\Storage\MenuPhotos;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -25,17 +26,16 @@ final class TableMenuController extends AbstractController
     #[Route('/menu/t/{token}', name: 'table_menu', requirements: ['token' => '[0-9a-f]{32}'], methods: ['GET'])]
     public function show(string $token, DiningTableRepository $tables, ArticleRepository $articles): Response
     {
-        $table = $tables->findOneBy(['token' => $token]) ?? throw $this->createNotFoundException();
+        [$table, $ordering] = $this->open($token, $tables);
         $cafe = $table->getCafe();
-        $ordering = $table->isActive() && $cafe->hasFeature(Feature::ExpressOrder);
-        // Ni commande ni carte en ligne : rien à montrer
-        if (!$ordering && !$cafe->hasFeature(Feature::PublicMenu)) {
-            throw $this->createNotFoundException();
-        }
 
         $categories = [];
+        $photos = [];
         foreach ($articles->menuFor($cafe) as $article) {
             $categories[$article->getCategory() ?? 'Autres'][] = $article;
+            if (null !== $version = MenuPhotos::version($article)) {
+                $photos[$article->getId()] = $version;
+            }
         }
 
         $response = $this->render('orders/table_menu.html.twig', [
@@ -44,6 +44,7 @@ final class TableMenuController extends AbstractController
             'categories' => $categories,
             'ordering' => $ordering,
             'maxQuantity' => ExpressOrders::MAX_QUANTITY,
+            'photos' => $photos,
         ]);
         // Le panier et le suivi sont propres au téléphone : pas de cache partagé
         $response->setPrivate();
@@ -51,6 +52,42 @@ final class TableMenuController extends AbstractController
         $response->headers->set('Referrer-Policy', 'no-referrer');
 
         return $response;
+    }
+
+    /** Photo d'un article de la carte, réduite pour le téléphone. L'adresse change avec la photo : cache long. */
+    #[Route('/menu/t/{token}/articles/{id}/photo', requirements: ['token' => '[0-9a-f]{32}', 'id' => '\d+'], methods: ['GET'])]
+    public function photo(string $token, int $id, DiningTableRepository $tables, ArticleRepository $articles, MenuPhotos $photos): Response
+    {
+        [$table] = $this->open($token, $tables);
+        $article = $articles->find($id);
+        // Seulement les articles de ce café montrés sur la carte
+        if (null === $article || $article->getCafe() !== $table->getCafe() || !$article->isVisibleOnMenu()) {
+            throw $this->createNotFoundException();
+        }
+        $content = $photos->thumbnail($article) ?? throw $this->createNotFoundException();
+        $response = new Response($content, 200, ['Content-Type' => 'image/jpeg', 'X-Content-Type-Options' => 'nosniff']);
+        $response->setPublic();
+        $response->setMaxAge(30 * 86400);
+        $response->setImmutable();
+
+        return $response;
+    }
+
+    /**
+     * La table du QR code, et si elle prend des commandes. Ni commande ni carte en ligne : rien à montrer.
+     *
+     * @return array{0: \App\Entity\DiningTable, 1: bool}
+     */
+    private function open(string $token, DiningTableRepository $tables): array
+    {
+        $table = $tables->findOneBy(['token' => $token]) ?? throw $this->createNotFoundException();
+        $cafe = $table->getCafe();
+        $ordering = $table->isActive() && $cafe->hasFeature(Feature::ExpressOrder);
+        if (!$ordering && !$cafe->hasFeature(Feature::PublicMenu)) {
+            throw $this->createNotFoundException();
+        }
+
+        return [$table, $ordering];
     }
 
     /** Envoi de la commande : { lines: [{ articleId, quantity }], note? } → { tracking, status }. */
