@@ -29,11 +29,23 @@ android {
         versionName = flutter.versionName
     }
 
+    // Clé de signature fixe, fournie par la construction GitHub (secrets du dépôt) : chaque nouvel APK
+    // s'installe par-dessus l'ancien. Sans clé (sur un poste de développement), clé de débogage.
+    val keystore = System.getenv("MHASBI_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (keystore != null) {
+            create("release") {
+                storeFile = keystore
+                storePassword = System.getenv("MHASBI_KEYSTORE_PASSWORD")
+                keyAlias = "mhasbi"
+                keyPassword = System.getenv("MHASBI_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (keystore != null) "release" else "debug")
         }
     }
 }

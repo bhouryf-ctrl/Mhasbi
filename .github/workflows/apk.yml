@@ -1,0 +1,74 @@
+# APK Android de Mhasbi : construit, signé avec la clé fixe et publié à chaque changement de l'appli.
+# Lien direct, toujours la dernière version :
+# https://github.com/bhouryf-ctrl/mhasbi/releases/download/apk-latest/mhasbi.apk
+name: APK Android
+
+on:
+  push:
+    branches: [claude/new-session-k05y5h]
+    paths: ['mobile/**', '.github/workflows/apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clé de signature
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MHASBI_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Secret MHASBI_KEYSTORE_BASE64 manquant : ajoutez-le dans Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/mhasbi.jks"
+          echo "MHASBI_KEYSTORE=$RUNNER_TEMP/mhasbi.jks" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+      - run: flutter test
+
+      - name: Construction de l'APK
+        env:
+          MHASBI_KEYSTORE_PASSWORD: ${{ secrets.MHASBI_KEYSTORE_PASSWORD }}
+        run: |
+          flutter build apk --release \
+            --build-number=${{ github.run_number }} \
+            --dart-define=API_URL=https://mhasbi-pjkj.onrender.com
+          cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/mhasbi.apk"
+
+      - name: Publication (tag fixe apk-latest)
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git tag -f apk-latest
+          git push -f origin apk-latest
+          notes="Dernière version de l'appli Mhasbi pour Android (construction n°${{ github.run_number }}, $(date -u +%d/%m/%Y))."
+          if gh release view apk-latest >/dev/null 2>&1; then
+            gh release edit apk-latest --title "Mhasbi Android" --notes "$notes"
+          else
+            gh release create apk-latest --title "Mhasbi Android" --notes "$notes" --latest
+          fi
+          gh release upload apk-latest "$RUNNER_TEMP/mhasbi.apk" --clobber
