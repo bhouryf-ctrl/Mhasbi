@@ -255,6 +255,8 @@ Un ticket ne devient donc « fiscalisé » qu'en sortant d'un système homologu�
 
 En attendant, le ticket édité par Mhasbi porte la mention « Ticket non fiscal – bon de commande » et ne remplace pas le ticket de la caisse homologuée.
 
+Décision du 19 décembre 2026 : la commande express démarre avec le ticket non fiscal. La voie B (faire homologuer Mhasbi) sera étudiée ensuite : exigences de la plateforme d'homologation, module fiscal, journal inaltérable, transmission à l'administration, coût et délais.
+
 ### Règles
 
 - Fonctionnalité ouverte ou fermée par l'éditeur, comme les autres (back-office, formules).
@@ -789,4 +791,4 @@ La première version couvre la boucle complète facture → stock → clôture �
 - [ ] Démarches auprès de l'INPDP (déclaration du traitement, transfert des données vers l'Europe) à confirmer avec un juriste tunisien.
 - [ ] Régime fiscal des cafés clients (forfaitaire ou réel) : il détermine si la partie TVA s'applique.
 - [ ] Format d'export attendu par les comptables tunisiens.
-- [ ] Ticket fiscalisé de la commande express : choisir entre brancher la caisse homologuée de l'établissement et faire homologuer Mhasbi ; lire le texte intégral de l'arrêté du 14 octobre 2025 (JORT n° 125) et les exigences de la plateforme d'homologation.
+- [ ] Homologation de Mhasbi comme caisse (voie B du ticket fiscalisé) : lire le texte intégral de l'arrêté du 14 octobre 2025 (JORT n° 125) et le décret n° 2019-1126, relever les exigences de la plateforme d'homologation du ministère des Finances, puis chiffrer le travail et les délais.
