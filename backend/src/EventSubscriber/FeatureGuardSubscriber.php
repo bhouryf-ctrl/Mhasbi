@@ -44,6 +44,12 @@ final class FeatureGuardSubscriber implements EventSubscriberInterface
             return;
         }
         $cafe = $user instanceof User ? $user->getCafe() : null;
+        // L'argent du mois : le gérant seulement si le propriétaire le veut
+        if (null !== $cafe && $user instanceof User && preg_match('#^/api/(reports/month|treasury|exports/accounting)(/|$)#', $path) && !$cafe->showsMoneyTo($user)) {
+            $event->setResponse(new JsonResponse(['errors' => ['Le propriétaire n\'a pas ouvert l\'argent du mois au gérant (Réglages > Équipe et accès).']], Response::HTTP_FORBIDDEN));
+
+            return;
+        }
         if (null === $feature || null === $cafe || $cafe->hasFeature($feature)) {
             return;
         }

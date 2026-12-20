@@ -87,7 +87,19 @@ final class ClosureController extends ApiController
                 'id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'position' => $a->getPosition(),
             ], $articles),
             'services' => array_map(static fn (array $s) => ['label' => $s['label'], 'start' => $s['start'], 'end' => $s['end']], $rules->getShifts()),
+            // Déjà enregistré aujourd'hui par les commandes à table (QR code) : à ne pas recompter
+            'tableOrders' => $this->tableOrdersToday(),
         ]);
+    }
+
+    /** @return list<array{article: string, quantity: int}> */
+    private function tableOrdersToday(): array
+    {
+        $sale = $this->em->getRepository(CashClosure::class)->findOneBy([
+            'cafe' => $this->cafe(), 'register' => \App\Service\Orders\ExpressOrders::REGISTER, 'businessDate' => new \DateTimeImmutable('today'),
+        ]);
+
+        return null === $sale ? [] : array_map(static fn (SaleLine $l) => ['article' => $l->getLabel(), 'quantity' => $l->getQuantity()], $sale->getLines()->toArray());
     }
 
     private const COUNT_DAYS_BACK = 3;
@@ -185,6 +197,7 @@ final class ClosureController extends ApiController
     public function update(int $id, Request $request, MappingSuggester $suggester): JsonResponse
     {
         $closure = $this->own(CashClosure::class, $id);
+        self::assertNotTableOrders($closure);
         if (DocumentStatus::ToVerify !== $closure->getStatus()) {
             throw new BusinessRuleException(['Cette clôture ne peut plus être modifiée.']);
         }
@@ -242,6 +255,7 @@ final class ClosureController extends ApiController
     public function delete(int $id, DocumentStorage $storage, ClosureValidator $validator): JsonResponse
     {
         $document = $this->own(CashClosure::class, $id);
+        self::assertNotTableOrders($document);
         if (DocumentStatus::Validated === $document->getStatus()) {
             // Document validé annulé : son effet sur le stock est d'abord défait
             $validator->reopen($document);
@@ -265,6 +279,7 @@ final class ClosureController extends ApiController
     public function reopen(int $id, ClosureValidator $validator): JsonResponse
     {
         $closure = $this->own(CashClosure::class, $id);
+        self::assertNotTableOrders($closure);
         $validator->reopen($closure);
         $this->em->flush();
 
@@ -292,6 +307,14 @@ final class ClosureController extends ApiController
      *
      * @return list<string>
      */
+    /** La vente « Commandes à table » se tient seule : on la corrige en annulant une commande. */
+    private static function assertNotTableOrders(CashClosure $closure): void
+    {
+        if (\App\Service\Orders\ExpressOrders::REGISTER === $closure->getRegister()) {
+            throw new \App\Exception\BusinessRuleException(['Cette vente regroupe les commandes à table du jour : elle se met à jour toute seule. Pour la corriger, annulez la commande concernée dans « Commandes ».']);
+        }
+    }
+
     private static function stockWarnings(CashClosure $closure): array
     {
         $products = [];

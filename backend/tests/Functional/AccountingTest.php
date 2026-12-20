@@ -76,6 +76,21 @@ final class AccountingTest extends ApiTestCase
         self::assertSame(['Torréfaction du Sud', 'STEG'], array_column($report['purchasesBySupplier'], 'supplier'));
     }
 
+    public function testMonthResultCountsSalariesEvenBeforeTheyArePaid(): void
+    {
+        $month = substr($this->today, 0, 7);
+        $sami = $this->api('POST', '/api/employees', ['name' => 'Sami', 'monthlySalary' => 900_000])['id'];
+        $this->api('POST', '/api/employees', ['name' => 'Amira', 'monthlySalary' => 600_000]);
+        // Une avance de 150 DT ne s'ajoute pas au salaire prévu
+        $this->api('POST', '/api/salary-payments', ['employeeId' => $sami, 'kind' => 'advance', 'amount' => 150_000, 'date' => $this->today, 'month' => $month]);
+        self::assertResponseStatusCodeSame(201);
+
+        $s = $this->api('GET', '/api/reports/month?month='.$month)['incomeStatement'];
+        self::assertSame(['Salaires' => 1_500_000], array_column($s['overhead'], 'amount', 'category'));
+        self::assertSame(['due' => 1_500_000, 'paid' => 150_000, 'pending' => 1_350_000], $s['salaries']);
+        self::assertSame(-1_500_000, $s['result']);
+    }
+
     public function testOverheadInvoiceNeedsCategoryAndTotal(): void
     {
         $invoice = $this->upload('/api/invoices');

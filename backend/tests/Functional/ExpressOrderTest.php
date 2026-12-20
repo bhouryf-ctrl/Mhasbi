@@ -125,6 +125,43 @@ final class ExpressOrderTest extends ApiTestCase
         self::assertStringContainsString('TICKET D\'ANNULATION', (string) $this->client->getResponse()->getContent());
     }
 
+    public function testOrdersOfTheDayMakeOneSaleWithCashAndCard(): void
+    {
+        $path = $this->setUpCafe();
+        $this->order($path, [['articleId' => $this->articles['Cappuccino'], 'quantity' => 1]]);
+        $this->order($path, [['articleId' => $this->articles['Expresso'], 'quantity' => 2]]);
+        $this->order($path, [['articleId' => $this->articles['Expresso'], 'quantity' => 1]]);
+
+        $this->loginAs($this->ownerUser);
+        [$third, $second, $first] = $this->api('GET', '/api/orders?status=pending');
+        foreach ([$first, $second, $third] as $o) {
+            $this->api('POST', '/api/orders/'.$o['id'].'/validate');
+        }
+        // Les commandes à table ne ferment pas la caisse : pas de fausse baisse des ventes sur 7 jours
+        self::assertFalse($this->api('GET', '/api/dashboard')['dayComplete']);
+        // Une seule vente du jour, ventes regroupées par article
+        $sales = array_values(array_filter($this->api('GET', '/api/closures'), static fn ($c) => 'Commandes à table' === $c['register']));
+        self::assertCount(1, $sales);
+        self::assertSame(7_500, $sales[0]['totalCollected']);
+        $byLabel = array_column($sales[0]['lines'], 'quantity', 'label');
+        self::assertSame([1, 3], [$byLabel['Cappuccino'], $byLabel['Expresso']]);
+
+        // Payée par carte : la part carte est mise à jour
+        self::assertSame('card', $this->api('POST', '/api/orders/'.$second['id'].'/served', ['payment' => 'card'])['paymentMethod']);
+        $sale = $this->api('GET', '/api/closures/'.$sales[0]['id']);
+        self::assertSame([7_500, 4_500, 3_000], [$sale['totalCollected'], $sale['cashAmount'], $sale['cardAmount']]);
+
+        // Annulée : retirée de la vente du jour ; la vente ne se modifie pas à la main
+        $this->api('POST', '/api/orders/'.$first['id'].'/cancel');
+        self::assertSame(4_500, $this->api('GET', '/api/closures/'.$sales[0]['id'])['totalCollected']);
+        $this->api('POST', '/api/closures/'.$sales[0]['id'].'/reopen');
+        self::assertResponseStatusCodeSame(422);
+        $this->api('POST', '/api/orders/'.$second['id'].'/cancel');
+        $this->api('POST', '/api/orders/'.$third['id'].'/cancel');
+        $this->api('GET', '/api/closures/'.$sales[0]['id']);
+        self::assertResponseStatusCodeSame(404);
+    }
+
     public function testTeamCanLowerAQuantityOrRejectTheOrder(): void
     {
         $path = $this->setUpCafe();
@@ -138,6 +175,7 @@ final class ExpressOrderTest extends ApiTestCase
         self::assertResponseStatusCodeSame(422);
         $validated = $this->api('POST', '/api/orders/'.$first['id'].'/validate', ['lines' => [['id' => $cappuccinoLine, 'quantity' => 1]]]);
         self::assertSame(4_500, $validated['total']);
+        self::assertSame(['Cappuccino : 1 au lieu de 3'], $validated['adjustments']);
 
         $rejected = $this->api('POST', '/api/orders/'.$second['id'].'/reject', ['reason' => 'Plus d\'expresso ce soir']);
         self::assertSame(['rejected', null], [$rejected['status'], $rejected['ticketNumber']]);

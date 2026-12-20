@@ -178,6 +178,7 @@ final class TableMenuController extends AbstractController
             'status' => $order->getStatus()->value,
             'statusLabel' => $order->getStatus()->label(),
             'reason' => $order->getReason(),
+            'adjustments' => $order->getAdjustments(),
             'table' => $order->getTableName(),
             'total' => $order->getTotal(),
             'lines' => array_map(static fn ($l) => ['label' => $l->getLabel(), 'quantity' => $l->getQuantity(), 'amount' => $l->getAmount()], $order->getLines()->toArray()),

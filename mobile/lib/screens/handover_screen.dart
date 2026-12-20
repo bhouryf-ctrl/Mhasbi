@@ -73,19 +73,27 @@ class _HandoverScreenState extends State<HandoverScreen> {
   @override
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
+    final manager = SessionScope.of(context).me?.canManage ?? true;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Passation de fin de service'))),
+      appBar: AppBar(title: Text(tr('Fin de service'))),
       body: Loader<Json>(
         key: _loader,
         load: () async {
-          final stock = await api.get('/api/stock') as Json;
           final handover = await api.get('/api/handover') as Json;
-          return {'products': stock['products'], 'services': handover['services']};
+          // Choisir les produits suivis : réservé au gérant (l'employé ne voit pas le stock)
+          final stock = manager ? await api.get('/api/stock') as Json : null;
+          return {'products': stock?['products'] ?? const [], 'tracked': handover['products'] ?? const [], 'services': handover['services']};
         },
         builder: (context, data, reload) {
           final all = (data['products'] as List).cast<Json>().map(Product.fromJson).toList();
-          final tracked = all.where((p) => p.shiftCheck).toList();
+          // Sans le restant attendu : on compte ce qu'on voit, sans être influencé
+          final tracked = (data['tracked'] as List).cast<Json>().map(Product.fromJson).toList();
           final services = [for (final s in (data['services'] as List).cast<Json>()) s['label'] as String];
+          if (tracked.isEmpty && !manager) {
+            return ScreenList(
+              children: [Notice(tr('Aucun produit à compter pour le moment. Le gérant choisit les produits à compter à chaque service.'), tone: Tone.info, icon: Icons.swap_horiz)],
+            );
+          }
           if (tracked.isEmpty) {
             return ScreenList(
               children: [
@@ -99,7 +107,7 @@ class _HandoverScreenState extends State<HandoverScreen> {
               ],
             );
           }
-          return _HandoverForm(key: ValueKey(tracked.map((p) => p.id).join(',')), products: tracked, services: services, api: api, onChoose: () => _choose(all));
+          return _HandoverForm(key: ValueKey(tracked.map((p) => p.id).join(',')), products: tracked, services: services, api: api, onChoose: manager ? () => _choose(all) : null);
         },
       ),
     );
@@ -112,7 +120,9 @@ class _HandoverForm extends StatefulWidget {
   final List<Product> products;
   final List<String> services;
   final Api api;
-  final Future<void> Function() onChoose;
+
+  /// Choisir les produits suivis (gérant) ; null pour un employé.
+  final Future<void> Function()? onChoose;
 
   @override
   State<_HandoverForm> createState() => _HandoverFormState();
@@ -175,7 +185,7 @@ class _HandoverFormState extends State<_HandoverForm> {
         ),
         SectionTitle(
           tr('Comptez ce qui reste'),
-          trailing: TextButton.icon(onPressed: widget.onChoose, icon: const Icon(Icons.tune, size: 18), label: Text(tr('Produits'))),
+          trailing: widget.onChoose == null ? null : TextButton.icon(onPressed: widget.onChoose, icon: const Icon(Icons.tune, size: 18), label: Text(tr('Produits'))),
         ),
         RowsCard(
           children: [
@@ -185,14 +195,7 @@ class _HandoverFormState extends State<_HandoverForm> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                        ),
-                        Text(tr('attendu {0}', [p.display]), style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
-                      ],
-                    ),
+                    Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
                     const SizedBox(height: 8),
                     Row(
                       children: [
@@ -221,7 +224,7 @@ class _HandoverFormState extends State<_HandoverForm> {
         const SizedBox(height: 6),
         Text(tr('Les produits laissés vides ne sont pas comptés.'), style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
         const SizedBox(height: 14),
-        ActionButton(label: tr('Valider la passation'), icon: Icons.check, onPressed: _save),
+        ActionButton(label: tr('Valider la fin de service'), icon: Icons.check, onPressed: _save),
       ],
     );
   }
@@ -239,7 +242,7 @@ class _HandoverResult extends StatelessWidget {
     final brokenValue = result['brokenValue'] as int;
     final missing = rows.where((r) => (r['gap'] as int) < 0).toList();
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Passation · {0}', [result['service']]))),
+      appBar: AppBar(title: Text(tr('Fin de service · {0}', [result['service']]))),
       body: ScreenList(
         children: [
           Row(

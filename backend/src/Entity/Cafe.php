@@ -53,6 +53,14 @@ class Cafe
     #[ORM\Column(type: 'json', options: ['default' => '[]'])]
     private array $salesCountAccounts = [];
 
+    /** Le gérant voit l'argent (bilan du mois, banque et caisse, export comptable) : choix du propriétaire. */
+    #[ORM\Column(options: ['default' => true])]
+    private bool $managerSeesMoney = true;
+
+    /** Les employés font la fin de service (restant et casse) : choix du propriétaire. */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $staffHandover = false;
+
     /** @var list<string> fonctionnalités fermées par l'éditeur (back-office) ; vide = tout est ouvert */
     #[ORM\Column(type: 'json', options: ['default' => '[]'])]
     private array $disabledFeatures = [];
@@ -201,6 +209,46 @@ class Cafe
         $this->salesCountAccounts = array_values(array_unique(array_map('intval', $accountIds)));
 
         return $this;
+    }
+
+    public function managerSeesMoney(): bool
+    {
+        return $this->managerSeesMoney;
+    }
+
+    public function setManagerSeesMoney(bool $sees): static
+    {
+        $this->managerSeesMoney = $sees;
+
+        return $this;
+    }
+
+    public function isStaffHandover(): bool
+    {
+        return $this->staffHandover;
+    }
+
+    public function setStaffHandover(bool $open): static
+    {
+        $this->staffHandover = $open;
+
+        return $this;
+    }
+
+    /** Le compte peut-il voir l'argent du mois ? Le propriétaire toujours, le gérant si le propriétaire le veut. */
+    public function showsMoneyTo(User $user): bool
+    {
+        return match ($user->getRole()) {
+            \App\Enum\AccountRole::Owner => true,
+            \App\Enum\AccountRole::Manager => $this->managerSeesMoney,
+            default => false,
+        };
+    }
+
+    /** Le compte peut-il faire la fin de service ? L'équipe de gestion toujours, les employés si le propriétaire l'ouvre. */
+    public function allowsHandover(User $user): bool
+    {
+        return \App\Enum\AccountRole::Employee !== $user->getRole() || $this->staffHandover;
     }
 
     /** Le compte peut-il saisir le comptage des ventes ? */

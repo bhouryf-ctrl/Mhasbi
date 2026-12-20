@@ -41,6 +41,7 @@ final class DailySummary
             'totalCollected' => $c->getTotalCollected(),
             'cashGap' => $c->getCashGap(),
             'countedBy' => $c->getCountedBy()?->getDisplayName(),
+            'tableOrders' => \App\Service\Orders\ExpressOrders::REGISTER === $c->getRegister(),
         ], $closures);
         $gaps = array_filter(array_column($closureRows, 'cashGap'), static fn ($g) => null !== $g);
 
@@ -113,6 +114,10 @@ final class DailySummary
         } else {
             $lines[] = '💰 Ventes : '.Money::format($s['revenue']);
             foreach ($s['closures'] as $c) {
+                if ($c['tableOrders']) {
+                    $lines[] = sprintf('   Commandes à table : %s', Money::format($c['totalCollected'] ?? 0));
+                    continue;
+                }
                 $gap = null === $c['cashGap'] ? 'caisse non comptée' : (0 === $c['cashGap'] ? 'caisse juste' : 'écart '.($c['cashGap'] > 0 ? '+' : '').Money::format($c['cashGap']));
                 $lines[] = sprintf('   Caisse %s : %s · %s%s', $c['register'], Money::format($c['totalCollected'] ?? 0), $gap, $c['countedBy'] ? ' ('.$c['countedBy'].')' : '');
             }

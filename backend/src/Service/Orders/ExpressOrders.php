@@ -33,6 +33,8 @@ final class ExpressOrders
     public const VALIDATION_MINUTES = 15;
     /** Distance au plus, en mètres, entre le client et l'établissement (quand son emplacement est enregistré) */
     public const ORDER_RADIUS = 50;
+    /** Caisse de la vente du jour où s'ajoutent toutes les commandes à table validées */
+    public const REGISTER = 'Commandes à table';
 
     public function __construct(
         private readonly EntityManagerInterface $em,
@@ -136,6 +138,12 @@ final class ExpressOrders
                 if ($quantity < 0 || $quantity > $line->getQuantity()) {
                     throw new BusinessRuleException([sprintf('« %s » : la quantité peut baisser (article épuisé), pas augmenter.', $line->getLabel())]);
                 }
+                if ($quantity === $line->getQuantity()) {
+                    continue;
+                }
+                $order->addAdjustment(0 === $quantity
+                    ? sprintf('%s : épuisé, retiré de la commande', $line->getLabel())
+                    : sprintf('%s : %d au lieu de %d', $line->getLabel(), $quantity, $line->getQuantity()));
                 0 === $quantity ? $order->removeLine($line) : $line->setQuantity($quantity);
             }
             if ($order->getLines()->isEmpty()) {
@@ -143,19 +151,88 @@ final class ExpressOrders
             }
 
             $ticket = $this->orders->lastTicketNumber($order->getCafe()) + 1;
-            $closure = new CashClosure($order->getCafe(), sprintf('Commande express n°%d', $ticket), []);
-            $closure->setBusinessDate(new \DateTimeImmutable('today'));
-            foreach ($order->getLines() as $line) {
-                $sale = new SaleLine($line->getLabel(), $line->getQuantity(), $line->getAmount());
-                $sale->setArticle($line->getArticle());
-                $closure->addLine($sale);
-            }
-            $closure->setAmounts($order->getTotal(), $order->getTotal(), 0);
-            $closure->setStatus(DocumentStatus::ToVerify);
-            $this->em->persist($closure);
-            $this->validator->validate($closure);
+            $closure = $this->todaysSale($order->getCafe());
             $order->markValidated($ticket, $by, $closure);
             $this->em->flush();
+            $this->refreshSale($closure);
+        });
+    }
+
+    /** Vente du jour « Commandes à table » de l'établissement, créée à la première commande validée. */
+    private function todaysSale(\App\Entity\Cafe $cafe): CashClosure
+    {
+        $today = new \DateTimeImmutable('today');
+        $closure = $this->em->getRepository(CashClosure::class)->findOneBy(['cafe' => $cafe, 'businessDate' => $today, 'register' => self::REGISTER]);
+        if (null === $closure) {
+            $closure = new CashClosure($cafe, self::REGISTER, []);
+            $closure->setBusinessDate($today);
+            $this->em->persist($closure);
+        }
+
+        return $closure;
+    }
+
+    /**
+     * Recalcule la vente du jour à partir des commandes validées ou servies qui y sont rattachées :
+     * ventes par article, espèces et carte, puis sortie de stock refaite. Sans commande, elle est supprimée.
+     */
+    private function refreshSale(CashClosure $closure): void
+    {
+        if ($closure->isValidated()) {
+            $this->validator->reopen($closure);
+        }
+        $orders = array_filter(
+            $this->orders->findBy(['closure' => $closure]),
+            static fn (TableOrder $o) => \in_array($o->getStatus(), [OrderStatus::Validated, OrderStatus::Served], true),
+        );
+        if ([] === $orders) {
+            $this->em->remove($closure);
+            $this->em->flush();
+
+            return;
+        }
+        $sales = [];
+        $cash = $card = 0;
+        foreach ($orders as $o) {
+            'card' === $o->getPaymentMethod() ? $card += $o->getTotal() : $cash += $o->getTotal();
+            foreach ($o->getLines() as $line) {
+                $key = $line->getArticle()?->getId() ?? 'l:'.$line->getLabel();
+                $sales[$key] ??= ['label' => $line->getLabel(), 'article' => $line->getArticle(), 'quantity' => 0, 'amount' => 0];
+                $sales[$key]['quantity'] += $line->getQuantity();
+                $sales[$key]['amount'] += $line->getAmount();
+            }
+        }
+        $closure->clearLines();
+        $this->em->flush();
+        foreach ($sales as $s) {
+            $sale = new SaleLine($s['article']?->getName() ?? $s['label'], $s['quantity'], $s['amount']);
+            $sale->setArticle($s['article']);
+            $closure->addLine($sale);
+        }
+        $closure->setAmounts($cash + $card, $cash, $card);
+        $closure->setStatus(DocumentStatus::ToVerify);
+        $this->validator->validate($closure);
+        $this->em->flush();
+    }
+
+    /** Paiement indiqué par l'équipe (« cash » ou « card ») : la vente du jour est mise à jour. */
+    public function setPayment(TableOrder $order, string $method): void
+    {
+        if (!\in_array($method, ['cash', 'card'], true)) {
+            throw new BusinessRuleException(['Paiement attendu : espèces ou carte.']);
+        }
+        if (!\in_array($order->getStatus(), [OrderStatus::Validated, OrderStatus::Served], true)) {
+            throw new BusinessRuleException(['Validez d\'abord la commande.']);
+        }
+        if ($method === $order->getPaymentMethod()) {
+            return;
+        }
+        $this->em->wrapInTransaction(function () use ($order, $method): void {
+            $order->setPaymentMethod($method);
+            $this->em->flush();
+            if (null !== $order->getClosure()) {
+                $this->refreshSale($order->getClosure());
+            }
         });
     }
 
@@ -168,7 +245,8 @@ final class ExpressOrders
         $this->em->flush();
     }
 
-    public function serve(TableOrder $order): void
+    /** Servie, et payée en espèces (« cash ») ou par carte (« card ») si l'équipe l'indique */
+    public function serve(TableOrder $order, ?string $paymentMethod = null): void
     {
         if (OrderStatus::Validated !== $order->getStatus()) {
             throw new BusinessRuleException([OrderStatus::Pending === $order->getStatus()
@@ -177,6 +255,9 @@ final class ExpressOrders
         }
         $order->markServed();
         $this->em->flush();
+        if (null !== $paymentMethod) {
+            $this->setPayment($order, $paymentMethod);
+        }
     }
 
     /** Commande validée par erreur : la vente et sa sortie de stock sont défaites ; le ticket reste, annulé. */
@@ -188,13 +269,10 @@ final class ExpressOrders
         $this->em->wrapInTransaction(function () use ($order, $by, $reason): void {
             $closure = $order->getClosure();
             $order->markCancelled($reason, $by);
-            if (null !== $closure) {
-                if ($closure->isValidated()) {
-                    $this->validator->reopen($closure);
-                }
-                $this->em->remove($closure);
-            }
             $this->em->flush();
+            if (null !== $closure) {
+                $this->refreshSale($closure);
+            }
         });
     }
 

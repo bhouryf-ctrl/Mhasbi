@@ -27,17 +27,26 @@ class CountScreen extends StatelessWidget {
       body: Loader<Json>(
         // Feuille de comptage : articles de la carte et services du planning (ouverte aussi aux employés choisis)
         load: () async => await api.get('/api/closures/count-sheet') as Json,
-        builder: (context, data, _) => _Counter(articles: (data['articles'] as List).cast<Json>(), services: (data['services'] as List).cast<Json>(), api: api, draftKey: 'count-draft:$email'),
+        builder: (context, data, _) => _Counter(
+          articles: (data['articles'] as List).cast<Json>(),
+          services: (data['services'] as List).cast<Json>(),
+          tableOrders: (data['tableOrders'] as List? ?? const []).cast<Json>(),
+          api: api,
+          draftKey: 'count-draft:$email',
+        ),
       ),
     );
   }
 }
 
 class _Counter extends StatefulWidget {
-  const _Counter({required this.articles, required this.services, required this.api, required this.draftKey});
+  const _Counter({required this.articles, required this.services, required this.api, required this.draftKey, this.tableOrders = const []});
 
   final List<Json> articles;
   final List<Json> services;
+
+  /// Déjà enregistré aujourd'hui par les commandes à table : à ne pas recompter.
+  final List<Json> tableOrders;
   final Api api;
 
   /// Comptage en cours, gardé sur l'appareil (par compte) : rien n'est perdu si l'application se ferme.
@@ -524,6 +533,16 @@ class _CounterState extends State<_Counter> {
         : narrow
         ? _phoneSheet(categories)
         : _wideSheet(categories);
+    final qr = widget.tableOrders.isEmpty || _day != isoDate(DateTime.now())
+        ? null
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+            child: Notice(
+              tr('Déjà compté par les commandes à table : {0}. Ne les recomptez pas.', [widget.tableOrders.map((o) => '${o['quantity']} × ${o['article']}').join(', ')]),
+              tone: Tone.info,
+              icon: Icons.qr_code_2,
+            ),
+          );
 
     if (narrow) {
       return Column(
@@ -539,6 +558,7 @@ class _CounterState extends State<_Counter> {
             ),
           ),
           const Divider(height: 1),
+          ?qr,
           Expanded(child: body),
           // En bas, sous le pouce : annuler, total, validation
           Material(
@@ -598,6 +618,7 @@ class _CounterState extends State<_Counter> {
           ),
         ),
         const Divider(height: 1),
+        ?qr,
         Expanded(child: body),
       ],
     );

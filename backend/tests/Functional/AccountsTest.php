@@ -57,6 +57,46 @@ final class AccountsTest extends ApiTestCase
         $this->signIn('sami@example.test', 'un-mot-de-passe-solide');
     }
 
+    public function testOwnerChoosesWhatTheManagerAndStaffCanDo(): void
+    {
+        $owner = $this->createCafe();
+        $this->loginAs($owner);
+        $product = $this->api('GET', '/api/products')[0];
+        $this->api('PATCH', '/api/products/'.$product['id'], ['shiftCheck' => true]);
+        $manager = $this->api('POST', '/api/accounts', ['email' => 'gerant@example.test', 'role' => 'manager'])['temporaryPassword'];
+        $staff = $this->api('POST', '/api/accounts', ['email' => 'serveur@example.test', 'role' => 'employee'])['temporaryPassword'];
+        $settings = $this->api('PATCH', '/api/settings', ['managerSeesMoney' => false]);
+        self::assertSame([false, false], [$settings['managerSeesMoney'], $settings['staffHandover']]);
+
+        // Le gérant ne voit plus l'argent du mois, mais garde le travail du jour
+        $this->signIn('gerant@example.test', $manager);
+        self::assertFalse($this->api('GET', '/api/me')['canSeeMoney']);
+        $this->api('GET', '/api/reports/month');
+        self::assertResponseStatusCodeSame(403);
+        $this->api('GET', '/api/treasury');
+        self::assertResponseStatusCodeSame(403);
+        $this->api('GET', '/api/stock');
+        self::assertResponseIsSuccessful();
+
+        // L'employé : pas de fin de service tant que le propriétaire ne l'a pas ouverte
+        $this->signIn('serveur@example.test', $staff);
+        self::assertFalse($this->api('GET', '/api/me')['canHandover']);
+        $this->api('GET', '/api/handover');
+        self::assertResponseStatusCodeSame(403);
+
+        $this->loginAs($owner);
+        $this->api('PATCH', '/api/settings', ['staffHandover' => true, 'managerSeesMoney' => true]);
+        $this->signIn('serveur@example.test', $staff.'-personnel', false);
+        self::assertTrue($this->api('GET', '/api/me')['canHandover']);
+        $handover = $this->api('GET', '/api/handover');
+        self::assertContains($product['name'], array_column($handover['products'], 'name'));
+        self::assertSame('', $handover['products'][0]['display'], 'Le restant attendu reste caché pendant le comptage.');
+        $this->api('POST', '/api/handover', ['service' => 'Matin', 'counts' => [['productId' => $product['id'], 'remaining' => 0]]]);
+        self::assertResponseIsSuccessful();
+        $this->api('GET', '/api/stock');
+        self::assertResponseStatusCodeSame(403);
+    }
+
     public function testAnEmployeeSendsDocumentsCountsCashAndSeesOnlyHisPlanning(): void
     {
         $owner = $this->createCafe();

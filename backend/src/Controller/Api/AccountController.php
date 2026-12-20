@@ -61,6 +61,10 @@ final class AccountController extends ApiController
             'subscription' => $subscriptions->status($cafe),
             // Extension « Comptage des ventes » : ce compte peut-il compter ?
             'canCountSales' => $cafe->allowsSalesCount($user),
+            // Bilan du mois, banque et caisse : le gérant seulement si le propriétaire le veut
+            'canSeeMoney' => $cafe->showsMoneyTo($user),
+            // Fin de service (restant et casse) : les employés seulement si le propriétaire l'ouvre
+            'canHandover' => $cafe->allowsHandover($user),
             // Mot de passe provisoire : l'application demande d'en choisir un avant d'aller plus loin
             'mustChangePassword' => $user->mustChangePassword(),
             ...$this->settings(),
@@ -123,7 +127,8 @@ final class AccountController extends ApiController
 
     /**
      * Méthode de valorisation : { valuationMethod: fifo | wavg | lifo } ;
-     * extension Comptage des ventes : { salesCountEnabled, salesCountAccountIds: [comptes du gérant ou des employés] }.
+     * extension Comptage des ventes : { salesCountEnabled, salesCountAccountIds: [comptes du gérant ou des employés] } ;
+     * accès : { managerSeesMoney, staffHandover }.
      */
     #[Route('/settings', methods: ['PATCH'])]
     public function updateSettings(Request $request): JsonResponse
@@ -144,6 +149,12 @@ final class AccountController extends ApiController
                 }
             }
             $cafe->setSalesCount((bool) ($in->has('salesCountEnabled') ? $in->bool('salesCountEnabled') : $cafe->isSalesCountEnabled()), $ids);
+        }
+        if ($in->has('managerSeesMoney')) {
+            $this->cafe()->setManagerSeesMoney((bool) $in->bool('managerSeesMoney'));
+        }
+        if ($in->has('staffHandover')) {
+            $this->cafe()->setStaffHandover((bool) $in->bool('staffHandover'));
         }
         $this->em->flush();
 
@@ -175,6 +186,8 @@ final class AccountController extends ApiController
                 : 'DEPS sert à l\'analyse de gestion : ces chiffres ne doivent pas servir à la comptabilité officielle.',
             'salesCountEnabled' => $this->cafe()->isSalesCountEnabled(),
             'salesCountAccountIds' => $this->cafe()->getSalesCountAccounts(),
+            'managerSeesMoney' => $this->cafe()->managerSeesMoney(),
+            'staffHandover' => $this->cafe()->isStaffHandover(),
         ];
     }
 

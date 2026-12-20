@@ -81,7 +81,7 @@ class _Body extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: StatCard(label: tr('Ventes'), value: dt(summary['revenue'] as int), note: tr('{0} clôture{1}', [closures.length, closures.length > 1 ? 's' : '']), compact: true),
+              child: StatCard(label: tr('Ventes'), value: dt(summary['revenue'] as int), note: tr('{0} caisse(s) fermée(s)', [closures.where((c) => c['tableOrders'] != true).length]), compact: true),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -101,12 +101,12 @@ class _Body extends StatelessWidget {
         ],
         SectionTitle(tr('Caisse')),
         RowsCard(
-          empty: tr('Aucune clôture de caisse envoyée.'),
+          empty: tr('Caisse pas encore fermée.'),
           children: [
             for (final c in closures)
               InfoRow(
-                label: tr('Caisse {0}', [c['register']]),
-                sub: c['countedBy'] == null ? tr('non comptée') : tr('comptée par {0}', [c['countedBy']]),
+                label: c['tableOrders'] == true ? tr('Commandes à table') : tr('Caisse {0}', [c['register']]),
+                sub: c['tableOrders'] == true ? tr('par QR code') : (c['countedBy'] == null ? tr('non comptée') : tr('comptée par {0}', [c['countedBy']])),
                 value: dt(c['totalCollected'] as int?),
                 valueSub: c['cashGap'] == null ? null : (c['cashGap'] == 0 ? tr('juste') : tr('écart {0}', [dt(c['cashGap'] as int, sign: true)])),
                 valueColor: (c['cashGap'] as int? ?? 0) < 0 ? AppColors.danger : null,

@@ -7,6 +7,7 @@ import '../core/session.dart';
 import '../ui/widgets.dart';
 import 'accounts_screen.dart';
 import 'count_screen.dart';
+import 'handover_screen.dart';
 import 'orders_screen.dart';
 import 'planning_screen.dart';
 import 'scan_screen.dart';
@@ -24,42 +25,65 @@ class _EmployeeHomeState extends State<EmployeeHome> {
 
   @override
   Widget build(BuildContext context) {
-    // Comptage des ventes : seulement si le propriétaire l'a ouvert à ce compte
-    final counts = SessionScope.of(context).me?.canCountSales ?? false;
-    final planning = SessionScope.of(context).me?.has('planning') ?? true;
-    final orders = SessionScope.of(context).me?.has('express_order') ?? false;
-    final pages = [if (orders) const OrdersScreen(), if (counts) const CountScreen(), const ScanScreen(initialKind: DocKind.closure), if (planning) const MyPlanningScreen(), const _Account()];
+    final me = SessionScope.of(context).me;
+    // Comptage des ventes, fin de service : seulement si le propriétaire les a ouverts à ce compte
+    final counts = me?.canCountSales ?? false;
+    final handover = (me?.canHandover ?? false) && (me?.has('handover') ?? false);
+    final orders = me?.has('express_order') ?? false;
+    final pages = [if (orders) const OrdersScreen(), if (counts) const CountScreen(), if (handover) const HandoverScreen(), const ScanScreen(initialKind: DocKind.closure), const _Me()];
     return Scaffold(
       body: pages[_tab.clamp(0, pages.length - 1)],
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab.clamp(0, pages.length - 1),
         onDestinationSelected: (i) => setState(() => _tab = i),
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         destinations: [
           if (orders) NavigationDestination(icon: const Icon(Icons.room_service_outlined), selectedIcon: const Icon(Icons.room_service), label: tr('Commandes')),
           if (counts) NavigationDestination(icon: const Icon(Icons.calculate_outlined), selectedIcon: const Icon(Icons.calculate), label: tr('Compter')),
-          NavigationDestination(icon: Icon(Icons.document_scanner_outlined), selectedIcon: Icon(Icons.document_scanner), label: tr('Envoyer')),
-          if (planning) NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: tr('Mon planning')),
-          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: tr('Mon compte')),
+          if (handover) NavigationDestination(icon: const Icon(Icons.swap_horiz), label: tr('Fin de service')),
+          NavigationDestination(icon: const Icon(Icons.photo_camera_outlined), selectedIcon: const Icon(Icons.photo_camera), label: tr('Photo')),
+          NavigationDestination(icon: const Icon(Icons.person_outline), selectedIcon: const Icon(Icons.person), label: tr('Moi')),
         ],
       ),
     );
   }
 }
 
-class _Account extends StatelessWidget {
-  const _Account();
+/// « Moi » : mon planning, mon compte, se déconnecter.
+class _Me extends StatelessWidget {
+  const _Me();
 
   @override
-  Widget build(BuildContext context) => Stack(
-    children: [
-      const MyAccountScreen(),
-      Positioned(
-        right: 8,
-        top: MediaQuery.paddingOf(context).top + 4,
-        child: IconButton(tooltip: tr('Se déconnecter'), icon: const Icon(Icons.logout), onPressed: () => SessionScope.of(context).logout()),
+  Widget build(BuildContext context) {
+    final me = SessionScope.of(context).me;
+    return Scaffold(
+      appBar: AppBar(title: Text(me?.displayName ?? tr('Moi'))),
+      body: ScreenList(
+        children: [
+          RowsCard(
+            children: [
+              if (me?.has('planning') ?? true)
+                ListTile(
+                  leading: const Icon(Icons.calendar_month_outlined),
+                  title: Text(tr('Mon planning')),
+                  subtitle: Text(tr('Mes services de la semaine')),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyPlanningScreen())),
+                ),
+              ListTile(
+                leading: const Icon(Icons.manage_accounts_outlined),
+                title: Text(tr('Mon compte')),
+                subtitle: Text(tr('Nom, mot de passe, langue')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyAccountScreen())),
+              ),
+              ListTile(leading: const Icon(Icons.logout), title: Text(tr('Se déconnecter')), onTap: () => SessionScope.of(context).logout()),
+            ],
+          ),
+        ],
       ),
-    ],
-  );
+    );
+  }
 }
 
 /// Mes services de la semaine.

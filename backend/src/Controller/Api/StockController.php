@@ -109,9 +109,23 @@ final class StockController extends ApiController
     #[Route('/handover', methods: ['GET'])]
     public function handoverServices(): JsonResponse
     {
+        $this->assertHandover();
         $rules = $this->em->getRepository(PlanningRules::class)->findOneBy(['cafe' => $this->cafe()]) ?? new PlanningRules($this->cafe());
+        $products = $this->em->getRepository(Product::class)->findBy(['cafe' => $this->cafe(), 'shiftCheck' => true], ['name' => 'ASC']);
 
-        return $this->json(['services' => array_map(static fn (array $s) => ['label' => $s['label'], 'start' => $s['start'], 'end' => $s['end']], $rules->getShifts())]);
+        return $this->json([
+            'services' => array_map(static fn (array $s) => ['label' => $s['label'], 'start' => $s['start'], 'end' => $s['end']], $rules->getShifts()),
+            // Produits à compter, sans le restant attendu : on compte ce qu'on voit, sans être influencé
+            'products' => array_map(static fn (Product $p) => ['id' => $p->getId(), 'name' => $p->getName(), 'unit' => $p->getUnit()->value, 'shiftCheck' => true, 'display' => ''], $products),
+        ]);
+    }
+
+    private function assertHandover(): void
+    {
+        $user = $this->getUser();
+        if (!$user instanceof \App\Entity\User || !$this->cafe()->allowsHandover($user)) {
+            throw $this->createAccessDeniedException('Fin de service réservée au gérant.');
+        }
     }
 
     /**
@@ -123,6 +137,7 @@ final class StockController extends ApiController
     #[Route('/handover', methods: ['POST'])]
     public function handover(Request $request, StockLedger $ledger): JsonResponse
     {
+        $this->assertHandover();
         $in = Payload::fromRequest($request);
         $date = $in->date('date') ?? new \DateTimeImmutable('today');
         $service = $in->string('service', null, 30) ?: 'Service';

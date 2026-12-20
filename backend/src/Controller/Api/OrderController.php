@@ -68,11 +68,22 @@ final class OrderController extends ApiController
         return $this->json($this->presenter->order($order));
     }
 
+    /** Servie : { payment?: "cash"|"card" } (espèces par défaut). */
     #[Route('/{id}/served', methods: ['POST'], requirements: ['id' => '\d+'])]
-    public function served(int $id, ExpressOrders $service): JsonResponse
+    public function served(int $id, Request $request, ExpressOrders $service): JsonResponse
     {
         $order = $this->own(TableOrder::class, $id);
-        $service->serve($order);
+        $service->serve($order, Payload::fromRequest($request)->string('payment', null, 4));
+
+        return $this->json($this->presenter->order($order));
+    }
+
+    /** Moyen de paiement corrigé après coup : { payment: "cash"|"card" }. */
+    #[Route('/{id}/payment', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function payment(int $id, Request $request, ExpressOrders $service): JsonResponse
+    {
+        $order = $this->own(TableOrder::class, $id);
+        $service->setPayment($order, (string) Payload::fromRequest($request)->string('payment', '', 4));
 
         return $this->json($this->presenter->order($order));
     }

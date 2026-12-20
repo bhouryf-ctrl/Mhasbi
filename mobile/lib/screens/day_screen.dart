@@ -10,6 +10,7 @@ import '../core/session.dart';
 import '../core/xlsx.dart';
 import '../ui/article_image.dart';
 import '../ui/widgets.dart';
+import 'summary_screen.dart';
 import 'scan_screen.dart';
 
 /// « Ma journée » : tout ce qui a été vendu (avec l'image de chaque article) et dépensé
@@ -55,6 +56,12 @@ class _DayScreenState extends State<DayScreen> {
         actions: [
           if (_day != _today) TextButton(onPressed: () => _go(_today), child: Text(tr('Aujourd\'hui'))),
           IconButton(tooltip: tr('Choisir un jour'), icon: const Icon(Icons.calendar_month_outlined), onPressed: _pick),
+          // Résumé du jour, à envoyer au propriétaire (WhatsApp…)
+          IconButton(
+            tooltip: tr('Résumé à partager'),
+            icon: const Icon(Icons.share_outlined),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SummaryScreen())),
+          ),
         ],
       ),
       body: Column(
@@ -158,15 +165,27 @@ class _DayBody extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: StatCard(compact: true, label: tr('Dépenses'), value: dt(data['spent'] as int), note: tr('{0} opération(s)', [expenses.length])),
+            child: StatCard(
+              compact: true,
+              label: tr('Sorties d\'argent'),
+              value: dt((data['cashOut'] ?? data['spent']) as int),
+              note: tr('{0} dépense(s) payée(s)', [data['cashOutCount'] ?? expenses.length]),
+            ),
           ),
         ],
       ),
       const SizedBox(height: 4),
-      StatCard(label: tr('Solde de la journée'), value: dt(balance, sign: true), note: tr('Ventes moins dépenses'), noteColor: balance >= 0 ? AppColors.ok : AppColors.danger),
+      StatCard(label: tr('Solde de la journée'), value: dt(balance, sign: true), note: tr('Ventes moins sorties d\'argent'), noteColor: balance >= 0 ? AppColors.ok : AppColors.danger),
+      if (((data['purchases'] as int?) ?? 0) > 0)
+        Notice(
+          tr('Achats reçus sur facture : {0}. Pas comptés dans le solde : ils se paient souvent plus tard (voir « Banque et caisse »).', [dt(data['purchases'] as int)]),
+          tone: Tone.info,
+          icon: Icons.local_shipping_outlined,
+        ),
+      if (((data['tableOrders'] as int?) ?? 0) > 0) Notice(tr('Dont commandes à table : {0}.', [dt(data['tableOrders'] as int)]), tone: Tone.info, icon: Icons.table_restaurant_outlined),
       if (closures == 0)
         Notice(
-          day == today ? tr('Pas encore de clôture de caisse aujourd\'hui : les ventes apparaîtront après son envoi.') : tr('Aucune clôture de caisse pour ce jour.'),
+          day == today ? tr('Caisse pas encore fermée aujourd\'hui : touchez ici pour la fermer et envoyer le ticket de caisse.') : tr('Caisse pas fermée ce jour-là.'),
           tone: Tone.info,
           icon: Icons.point_of_sale_outlined,
           // L'accueil ouvre alors l'envoi d'une clôture
@@ -201,12 +220,11 @@ class _DayBody extends StatelessWidget {
     ];
 
     final spending = <Widget>[
-      SectionTitle(tr('Dépenses')),
+      SectionTitle(tr('Dépenses et achats')),
       if (expenses.isEmpty)
         RowsCard(empty: tr('Aucune dépense ce jour-là.'), children: const [])
       else ...[
-        _CategoryBars(rows: byCategory, total: data['spent'] as int),
-        const SizedBox(height: 8),
+        if (byCategory.isNotEmpty) ...[_CategoryBars(rows: byCategory, total: data['spent'] as int), const SizedBox(height: 8)],
         RowsCard(
           children: [
             for (final e in expenses)

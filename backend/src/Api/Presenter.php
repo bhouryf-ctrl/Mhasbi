@@ -253,6 +253,8 @@ final class Presenter
             'closedAt' => $o->getClosedAt()?->format(\DATE_ATOM),
             'closedBy' => $o->getClosedBy()?->getDisplayName(),
             'reason' => $o->getReason(),
+            'adjustments' => $o->getAdjustments(),
+            'paymentMethod' => null === $o->getTicketNumber() ? null : $o->getPaymentMethod(),
             'ticket' => null === $o->getTicketNumber() ? null : $this->ticket($o),
         ];
     }

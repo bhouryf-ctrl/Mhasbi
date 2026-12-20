@@ -16,7 +16,21 @@ import '../core/format.dart';
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
-  static Map<String, String> get _methods => {'fifo': tr('PEPS : premier entré, premier sorti'), 'wavg': tr('CMUP : coût moyen pondéré'), 'lifo': tr('DEPS : dernier entré, premier sorti')};
+  static Map<String, String> get _methods => {
+    'fifo': tr('Premier acheté, premier vendu (conseillé)'),
+    'wavg': tr('Prix moyen d\'achat'),
+    'lifo': tr('Dernier acheté, premier vendu (pour la gestion seulement)'),
+  };
+
+  static Future<void> _patch(BuildContext context, Json body) async {
+    final session = SessionScope.of(context);
+    try {
+      await session.api.patch('/api/settings', body);
+      await session.refreshMe();
+    } catch (e) {
+      if (context.mounted) showError(context, e);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -50,8 +64,35 @@ class SettingsScreen extends StatelessWidget {
                 ),
             ],
           ),
+          if (me.isOwner) ...[
+            SectionTitle(tr('Équipe et accès')),
+            Card(
+              child: Column(
+                children: [
+                  SwitchListTile(
+                    value: me.managerSeesMoney,
+                    onChanged: (v) => _patch(context, {'managerSeesMoney': v}),
+                    secondary: const Icon(Icons.account_balance_outlined),
+                    title: Text(tr('Le gérant voit l\'argent')),
+                    subtitle: Text(tr('Bilan du mois, banque et caisse, export pour le comptable.')),
+                  ),
+                  if (me.has('handover')) ...[
+                    const Divider(height: 1),
+                    SwitchListTile(
+                      value: me.staffHandover,
+                      onChanged: (v) => _patch(context, {'staffHandover': v}),
+                      secondary: const Icon(Icons.swap_horiz),
+                      title: Text(tr('Les employés font la fin de service')),
+                      subtitle: Text(tr('Ils comptent ce qui reste et la casse, sans voir le stock.')),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (me.has('sales_count')) const _SalesCountSection(),
+          ],
           if (me.canManage && me.has('express_order')) ...[
-            SectionTitle(tr('Commande express à table')),
+            SectionTitle(tr('Carte et salle')),
             RowsCard(
               children: [
                 InfoRow(
@@ -101,28 +142,31 @@ class SettingsScreen extends StatelessWidget {
           SectionTitle(tr('Langue')),
           const LanguageSwitch(),
           if (me.isOwner) ...[
-            SectionTitle(tr('Valorisation du stock')),
+            const SizedBox(height: 12),
+            // Réglages rares : repliés, pour ne pas encombrer
             Card(
-              child: RadioGroup<String>(
-                groupValue: me.valuationMethod,
-                onChanged: (method) async {
-                  if (method == null) return;
-                  try {
-                    await session.api.patch('/api/settings', {'valuationMethod': method});
-                    await session.refreshMe();
-                  } catch (e) {
-                    if (context.mounted) showError(context, e);
-                  }
-                },
-                child: Column(
-                  children: [for (final entry in _methods.entries) RadioListTile<String>(value: entry.key, title: Text(entry.value))],
-                ),
+              child: ExpansionTile(
+                leading: const Icon(Icons.tune),
+                title: Text(tr('Avancé')),
+                subtitle: Text(tr('Calcul de la valeur du stock, remise à zéro')),
+                childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                children: [
+                  ListTile(title: Text(tr('Calcul de la valeur du stock')), subtitle: Text(tr('Laissez « Premier acheté, premier vendu » si vous ne savez pas.'))),
+                  RadioGroup<String>(
+                    groupValue: me.valuationMethod,
+                    onChanged: (method) {
+                      if (method != null) _patch(context, {'valuationMethod': method});
+                    },
+                    child: Column(
+                      children: [for (final entry in _methods.entries) RadioListTile<String>(value: entry.key, title: Text(entry.value))],
+                    ),
+                  ),
+                  if (me.valuationWarning != null) Notice(me.valuationWarning!),
+                  const SizedBox(height: 8),
+                  const ResetSection(),
+                ],
               ),
             ),
-            if (me.valuationWarning != null) Notice(me.valuationWarning!),
-            SectionTitle(tr('Extensions')),
-            if (me.has('sales_count')) const _SalesCountSection(),
-            const ResetSection(),
           ],
           const SizedBox(height: 12),
           ActionButton(

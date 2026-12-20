@@ -54,7 +54,11 @@ class Me {
       transformsProducts = j['transformsProducts'] as bool? ?? true,
       autoReading = j['autoReading'] as bool? ?? true,
       canCountSales = j['canCountSales'] as bool? ?? false,
+      canSeeMoney = j['canSeeMoney'] as bool? ?? true,
+      canHandover = j['canHandover'] as bool? ?? false,
       salesCountEnabled = j['salesCountEnabled'] as bool? ?? false,
+      managerSeesMoney = j['managerSeesMoney'] as bool? ?? true,
+      staffHandover = j['staffHandover'] as bool? ?? false,
       salesCountAccountIds = (j['salesCountAccountIds'] as List? ?? const []).cast<int>(),
       mustChangePassword = j['mustChangePassword'] as bool? ?? false,
       _features = (j['features'] as Map? ?? const {}).cast<String, bool>(),
@@ -120,7 +124,17 @@ class Me {
 
   /// Extension « Comptage des ventes » : ce compte peut compter les ventes d'un service.
   final bool canCountSales;
+
+  /// Bilan du mois, banque et caisse : le gérant seulement si le propriétaire le veut.
+  final bool canSeeMoney;
+
+  /// Fin de service (restant et casse) : les employés seulement si le propriétaire l'ouvre.
+  final bool canHandover;
   final bool salesCountEnabled;
+
+  /// Réglages du propriétaire : le gérant voit l'argent du mois, les employés font la fin de service.
+  final bool managerSeesMoney;
+  final bool staffHandover;
 
   /// Comptes (gérant, employés) à qui le propriétaire a ouvert le comptage.
   final List<int> salesCountAccountIds;

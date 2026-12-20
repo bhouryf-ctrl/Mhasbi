@@ -5,8 +5,11 @@ namespace App\Service\Accounting;
 use App\Entity\Article;
 use App\Entity\Cafe;
 use App\Entity\CashClosure;
+use App\Entity\Employee;
 use App\Entity\Expense;
 use App\Entity\Invoice;
+use App\Entity\Payroll;
+use App\Entity\SalaryPayment;
 use App\Enum\DocumentStatus;
 use App\Enum\MovementType;
 use App\Repository\ArticleRepository;
@@ -190,10 +193,17 @@ final class AccountingReport
                 $add('Timbres fiscaux', $invoice->getStampDuty());
             }
         }
+        $salaries = $this->salaries($cafe, $p);
         foreach ($this->expenses($cafe, $p) as $expense) {
+            if (isset($salaries['linked'][$expense->getId()])) {
+                continue; // versement de paie : compté au mois de paie, ci-dessous
+            }
             if ($expense->getCategory()->isOperatingExpense()) {
                 $add($expense->getCategory()->getName(), $expense->getAmountExclTax());
             }
+        }
+        if ($salaries['cost'] > 0) {
+            $add('Salaires', $salaries['cost']);
         }
         uksort($overhead, (new \Collator('fr_FR'))->compare(...));
         $totalOverhead = array_sum($overhead);
@@ -207,7 +217,42 @@ final class AccountingReport
             'overhead' => array_map(static fn ($k, $v) => ['category' => $k, 'amount' => $v], array_keys($overhead), $overhead),
             'totalOverhead' => $totalOverhead,
             'result' => $gross - $totalOverhead,
+            'salaries' => ['due' => $salaries['due'], 'paid' => $salaries['paid'], 'pending' => max(0, $salaries['due'] - $salaries['paid'])],
         ];
+    }
+
+    /**
+     * Salaires du mois : le salaire prévu de chaque salarié compte dans le résultat,
+     * même s'il n'est pas encore versé. Avances et soldes du mois ne s'y ajoutent pas.
+     *
+     * @return array{due: int, paid: int, cost: int, linked: array<int, true>}
+     */
+    private function salaries(Cafe $cafe, Period $p): array
+    {
+        $month = $p->from->format('Y-m');
+        $payrolls = [];
+        foreach ($this->em->getRepository(Payroll::class)->findBy(['cafe' => $cafe, 'month' => $month]) as $payroll) {
+            $payrolls[$payroll->getEmployee()->getId()] = $payroll->getSalary();
+        }
+        $due = 0;
+        foreach ($this->em->getRepository(Employee::class)->findBy(['cafe' => $cafe]) as $employee) {
+            $salary = $payrolls[$employee->getId()] ?? ($employee->isActive() ? $employee->getMonthlySalary() : null);
+            if (null !== $salary && (null === $employee->getHiredOn() || $employee->getHiredOn() <= $p->to)) {
+                $due += $salary;
+            }
+        }
+        $paid = 0;
+        foreach ($this->em->getRepository(SalaryPayment::class)->findBy(['cafe' => $cafe, 'month' => $month]) as $payment) {
+            $paid += $payment->getAmount();
+        }
+        $linked = [];
+        $ids = $this->em->createQueryBuilder()->select('IDENTITY(s.expense) AS id')->from(SalaryPayment::class, 's')
+            ->where('s.cafe = :cafe')->setParameter('cafe', $cafe)->getQuery()->getSingleColumnResult();
+        foreach ($ids as $id) {
+            $linked[(int) $id] = true;
+        }
+
+        return ['due' => $due, 'paid' => $paid, 'cost' => max($due, $paid), 'linked' => $linked];
     }
 
     /**

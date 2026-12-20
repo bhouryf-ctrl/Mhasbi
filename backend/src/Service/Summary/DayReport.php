@@ -86,6 +86,12 @@ final class DayReport
         $spent = array_sum(array_column($checked, 'amount'));
         $pending = array_sum(array_column($expenses, 'amount')) - $spent;
 
+        // Argent sorti de la caisse (charges) et achats reçus sur facture, souvent payés plus tard : séparés
+        $cashOut = array_sum(array_map(static fn ($e) => $e['amount'], array_filter($checked, static fn ($e) => 'expense' === $e['type'])));
+        $purchases = $spent - $cashOut;
+        // Commandes à table : regroupées dans une vente du jour à part, qui ne remplace pas la fermeture de la caisse
+        $tableOrders = array_filter($closures, static fn (CashClosure $c) => \App\Service\Orders\ExpressOrders::REGISTER === $c->getRegister());
+
         // Dépenses par catégorie, pour le résumé
         $byCategory = [];
         foreach ($checked as $e) {
@@ -98,11 +104,15 @@ final class DayReport
             'revenue' => $revenue,
             'spent' => $spent,
             'pendingSpent' => $pending,
-            'balance' => $revenue - $spent,
+            'cashOut' => $cashOut,
+            'cashOutCount' => \count(array_filter($checked, static fn ($e) => 'expense' === $e['type'])),
+            'purchases' => $purchases,
+            'balance' => $revenue - $cashOut,
+            'tableOrders' => array_sum(array_map(static fn (CashClosure $c) => $c->getTotalCollected() ?? 0, $tableOrders)),
             'covers' => $covers,
             'averageTicket' => null === $covers ? null : intdiv($coveredRevenue, $covers),
             'itemsSold' => array_sum(array_column($articles, 'quantity')) + array_sum(array_column($unmatched, 'quantity')),
-            'closures' => \count($closures),
+            'closures' => \count($closures) - \count($tableOrders),
             'closuresToVerify' => \count(array_filter($closures, static fn (CashClosure $c) => DocumentStatus::Validated !== $c->getStatus())),
             'articles' => $articles,
             'unmatched' => array_values($unmatched),

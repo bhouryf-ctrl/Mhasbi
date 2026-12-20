@@ -8,6 +8,7 @@ import '../core/download.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
+import '../core/pending_orders.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
 import 'tables_screen.dart';
@@ -35,6 +36,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
   final _known = <int>{};
   bool _first = true;
 
+  /// Veilleur des commandes : prévenu que cet écran sonne lui-même, et tenu à jour du nombre en attente.
+  PendingOrders? _watcher;
+
   @override
   void initState() {
     super.initState();
@@ -43,8 +47,18 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_watcher == null) {
+      _watcher = PendingOrders.read(context);
+      _watcher?.screenOpened();
+    }
+  }
+
+  @override
   void dispose() {
     _timer?.cancel();
+    _watcher?.screenClosed();
     super.dispose();
   }
 
@@ -66,6 +80,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       }
       _known.addAll(orders.map((o) => o['id'] as int));
       _first = false;
+      _watcher?.update(orders.where((o) => o['status'] == 'pending').length);
       setState(() => (_orders = orders, _tables = results[1] as Json, _error = null));
     } catch (e) {
       if (mounted) setState(() => _error = e);
@@ -124,22 +139,29 @@ class _OrdersScreenState extends State<OrdersScreen> {
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Annuler'))),
-            FilledButton(onPressed: quantities.values.every((q) => q == 0) ? null : () => Navigator.pop(context, true), child: Text(tr('Valider et éditer le ticket'))),
+            FilledButton(onPressed: quantities.values.every((q) => q == 0) ? null : () => Navigator.pop(context, true), child: Text(tr('Valider et imprimer le ticket'))),
           ],
         ),
       ),
     );
     if (ok != true) return;
-    await _run(
-      () => api.post('/api/orders/${order['id']}/validate', {
+    Json? validated;
+    await _run(() async {
+      validated = await api.post('/api/orders/${order['id']}/validate', {
         'lines': [
           for (final l in lines)
             if (quantities[l['id']] != l['quantity']) {'id': l['id'], 'quantity': quantities[l['id']]},
         ],
-      }),
-      done: tr('Commande validée : vente enregistrée, stock mis à jour.'),
-    );
+      }) as Json;
+      return validated;
+    }, done: tr('Commande validée : vente enregistrée, stock mis à jour.'));
+    // Le ticket sort aussitôt
+    if (validated != null && mounted) await _ticket(validated!);
   }
+
+  /// Servie, payée en espèces ou par carte
+  Future<void> _served(Json order, String payment) =>
+      _run(() => SessionScope.api(context).post('/api/orders/${order['id']}/served', {'payment': payment}), done: payment == 'card' ? tr('Servie, payée par carte.') : tr('Servie, payée en espèces.'));
 
   Future<String?> _askReason(String title, String hint) async {
     final c = TextEditingController();
@@ -179,16 +201,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
     await _run(() => api.post('/api/orders/${order['id']}/cancel', {'reason': reason}), done: tr('Commande annulée : vente retirée, stock rendu.'));
   }
 
-  /// Ticket à imprimer : téléchargé dans le navigateur, partagé (imprimante, WhatsApp…) sur téléphone.
+  /// Ticket à imprimer : fenêtre d'impression dans le navigateur, partagé (imprimante, WhatsApp…) sur téléphone.
   Future<void> _ticket(Json order) async {
     final api = SessionScope.api(context);
     try {
       final bytes = await api.bytes('/api/orders/${order['id']}/ticket');
       final name = 'ticket-${order['ticket']?['number'] ?? order['id']}.html';
-      if (downloadFile(bytes, name, 'text/html')) {
-        if (mounted) showDone(context, tr('{0} enregistré dans vos téléchargements : ouvrez-le pour l\'imprimer.', [name]));
-        return;
-      }
+      if (printHtml(bytes)) return;
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile.fromData(bytes, mimeType: 'text/html', name: name)],
@@ -316,7 +335,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
               _OrderCard(
                 order: o,
                 actions: [
-                  ActionButton(label: tr('Servie'), icon: Icons.room_service_outlined, onPressed: () => _run(() => SessionScope.api(context).post('/api/orders/${o['id']}/served'))),
+                  ActionButton(label: tr('Servie · espèces'), icon: Icons.payments_outlined, onPressed: () => _served(o, 'cash')),
+                  ActionButton(label: tr('Servie · carte'), icon: Icons.credit_card, onPressed: () => _served(o, 'card')),
                   ActionButton(label: tr('Ticket'), icon: Icons.print_outlined, secondary: true, onPressed: () => _ticket(o)),
                   if (manager) ActionButton(label: tr('Annuler'), icon: Icons.undo, secondary: true, onPressed: () => _cancel(o)),
                 ],
@@ -332,6 +352,16 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   order: o,
                   actions: [
                     if (o['ticketNumber'] != null) ActionButton(label: tr('Ticket'), icon: Icons.print_outlined, secondary: true, onPressed: () => _ticket(o)),
+                    if (o['status'] == 'served')
+                      ActionButton(
+                        label: o['paymentMethod'] == 'card' ? tr('Payée en espèces ?') : tr('Payée par carte ?'),
+                        icon: Icons.swap_horiz,
+                        secondary: true,
+                        onPressed: () => _run(
+                          () => SessionScope.api(context).post('/api/orders/${o['id']}/payment', {'payment': o['paymentMethod'] == 'card' ? 'cash' : 'card'}),
+                          done: tr('Moyen de paiement corrigé.'),
+                        ),
+                      ),
                     if (manager && o['status'] == 'served') ActionButton(label: tr('Annuler'), icon: Icons.undo, secondary: true, onPressed: () => _cancel(o)),
                   ],
                 ),
@@ -397,6 +427,14 @@ class _OrderCard extends StatelessWidget {
                 child: Text('« ${order['note']} »', style: const TextStyle(fontWeight: FontWeight.w600)),
               ),
             ],
+            for (final a in ((order['adjustments'] as List?) ?? const []).cast<String>())
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  trServer(a),
+                  style: const TextStyle(color: AppColors.warn, fontWeight: FontWeight.w600),
+                ),
+              ),
             if (order['reason'] != null)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
@@ -410,6 +448,7 @@ class _OrderCard extends StatelessWidget {
                     [
                       if (ticket != null) tr('Ticket n°{0}', [ticket]),
                       if (order['validatedBy'] != null) tr('validée par {0}', [order['validatedBy']]),
+                      if (order['status'] == 'served') order['paymentMethod'] == 'card' ? tr('payée par carte') : tr('payée en espèces'),
                     ].join(' · '),
                     style: const TextStyle(color: AppColors.muted, fontSize: 13),
                   ),

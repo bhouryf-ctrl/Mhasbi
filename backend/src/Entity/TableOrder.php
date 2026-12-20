@@ -77,10 +77,19 @@ class TableOrder
     #[ORM\Column(length: 200, nullable: true)]
     private ?string $reason = null;
 
-    /** Vente enregistrée à la validation (clôture « Commande express ») */
-    #[ORM\OneToOne]
+    /** Vente enregistrée à la validation : la clôture « Commandes à table » du jour, partagée par les commandes du jour */
+    #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?CashClosure $closure = null;
+
+    /** Payée en espèces (« cash ») ou par carte (« card ») ; espèces tant que rien n'est indiqué */
+    #[ORM\Column(length: 4, nullable: true)]
+    private ?string $paymentMethod = null;
+
+    /** Changements faits à la validation (article épuisé, quantité baissée), montrés au client
+     * @var list<string> */
+    #[ORM\Column(type: 'json')]
+    private array $adjustments = [];
 
     public function __construct(DiningTable $table, ?string $note = null)
     {
@@ -213,10 +222,34 @@ class TableOrder
         $this->closure = $closure;
     }
 
-    public function markServed(): void
+    public function markServed(?string $paymentMethod = null): void
     {
         $this->status = OrderStatus::Served;
         $this->servedAt = new \DateTimeImmutable();
+        if (null !== $paymentMethod) {
+            $this->paymentMethod = $paymentMethod;
+        }
+    }
+
+    public function getPaymentMethod(): string
+    {
+        return $this->paymentMethod ?? 'cash';
+    }
+
+    public function setPaymentMethod(string $paymentMethod): void
+    {
+        $this->paymentMethod = $paymentMethod;
+    }
+
+    /** @return list<string> */
+    public function getAdjustments(): array
+    {
+        return $this->adjustments;
+    }
+
+    public function addAdjustment(string $text): void
+    {
+        $this->adjustments[] = $text;
     }
 
     public function markRejected(?string $reason, ?User $by): void

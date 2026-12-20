@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/i18n.dart';
+import '../core/models.dart';
+import '../core/pending_orders.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
 import 'attendance_screen.dart';
@@ -21,20 +23,20 @@ import 'scan_screen.dart';
 import 'settings_screen.dart';
 import 'stock_screen.dart';
 import 'subscription_screen.dart';
-import 'summary_screen.dart';
 import 'suppliers_screen.dart';
+import 'tables_screen.dart';
 import 'treasury_screen.dart';
 
-/// Navigation principale.
-/// Téléphone : cinq onglets en bas, le scanner au centre, à portée de pouce.
-/// Ordinateur : menu latéral avec, en plus, le planning et les réglages. Le menu reste affiché sur
-/// toutes les pages : elles s'ouvrent à côté de lui, dans la zone de contenu.
+/// Navigation principale, avec des mots simples, rangée comme la journée d'un café :
+/// les commandes, la journée, la caisse, le stock, la carte, l'argent, l'équipe.
+/// Téléphone : cinq onglets en bas (Accueil · Commandes · Scanner · Stock · Plus), le scanner au centre.
+/// Ordinateur : menu latéral toujours affiché ; les pages s'ouvrent à côté de lui, dans la zone de contenu.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
   static void goTo(BuildContext context, int tab, {Object? argument}) => context.findAncestorStateOfType<_HomeShellState>()?.select(tab, argument: argument);
 
-  static const home = 0, stock = 1, scan = 2, documents = 3, management = 4, planning = 5;
+  static const home = 0, stock = 1, scan = 2, documents = 3, management = 4, planning = 5, orders = 6, more = 7;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -54,7 +56,11 @@ class _HomeShellState extends State<HomeShell> {
   String? _page;
   int _pageId = 0;
 
-  void select(int tab, {Object? argument}) => setState(() => (_tab = tab, _generation++, _argument = argument, _page = null));
+  void select(int tab, {Object? argument}) {
+    // Sur ordinateur, un onglet referme la page ouverte par-dessus
+    _content.currentState?.popUntil((r) => r.isFirst);
+    setState(() => (_tab = tab, _generation++, _argument = argument, _page = null));
+  }
 
   /// Ouvre une page du menu dans la zone de contenu, à la place de la page déjà ouverte.
   Future<void> openPage(String label, Widget Function() screen) async {
@@ -76,82 +82,229 @@ class _HomeShellState extends State<HomeShell> {
     if (next is DocKind) select(HomeShell.scan, argument: next);
   }
 
-  /// Ordre des entrées du menu latéral (indices d'onglets).
   @override
   Widget build(BuildContext context) {
-    if (!(SessionScope.of(context).me?.canManage ?? true)) return const EmployeeHome();
+    final me = SessionScope.of(context).me;
+    if (!(me?.canManage ?? true)) return PendingOrdersWatcher(child: const EmployeeHome());
     final wide = isWide(context);
-    // Le planning n'a pas d'onglet sur téléphone : il reste dans Gestion
-    final tab = !wide && _tab == HomeShell.planning ? HomeShell.management : _tab;
-    final screens = [
-      const DashboardScreen(),
-      const StockScreen(),
-      ScanScreen(initialKind: _argument is DocKind ? _argument as DocKind : DocKind.invoice),
-      const DocumentsScreen(),
-      const ManagementScreen(),
-      const PlanningScreen(),
-    ];
+    final ordersTab = me?.shows('express_order') ?? false;
+    // Onglets réservés à l'ordinateur ou au téléphone : ramenés à l'accueil quand l'écran change
+    var tab = _tab;
+    if (wide && tab == HomeShell.more) tab = HomeShell.home;
+    Widget screen(int tab) => switch (tab) {
+      HomeShell.stock => const StockScreen(),
+      HomeShell.scan => ScanScreen(initialKind: _argument is DocKind ? _argument as DocKind : DocKind.invoice),
+      HomeShell.documents => const DocumentsScreen(),
+      HomeShell.management => const ManagementScreen(),
+      HomeShell.planning => const PlanningScreen(),
+      HomeShell.orders => (me?.locked('express_order') ?? false) ? const SubscriptionScreen(feature: 'express_order') : const OrdersScreen(),
+      HomeShell.more => _MoreScreen(onSelected: select),
+      _ => const DashboardScreen(),
+    };
     final key = ValueKey('$tab-$_generation');
 
     if (wide) {
-      return Scaffold(
-        body: Row(
-          children: [
-            _SideMenu(selected: tab, current: _page, onSelected: select, onOpen: openPage),
-            // Les pages ouvertes depuis un écran (Réglages, Commandes…) restent dans cette zone ;
-            // un nouvel onglet referme les pages ouvertes par-dessus
-            // Zone à part pour l'accessibilité : sans elle, les pages de la zone masqueraient le menu aux lecteurs d'écran
-            Expanded(
-              child: Semantics(
-                container: true,
-                explicitChildNodes: true,
-                child: NavigatorPopHandler<Object?>(
-                  onPopWithResult: (_) => _content.currentState?.maybePop(),
-                  child: Navigator(
-                    key: _content,
-                    pages: [MaterialPage<void>(key: key, child: screens[tab])],
-                    onDidRemovePage: (_) {},
+      return PendingOrdersWatcher(
+        onOpen: () => select(HomeShell.orders),
+        child: Scaffold(
+          body: Row(
+            children: [
+              _SideMenu(selected: tab, argument: _argument, current: _page, onSelected: select, onOpen: openPage),
+              // Zone à part pour l'accessibilité : sans elle, les pages de la zone masqueraient le menu aux lecteurs d'écran
+              Expanded(
+                child: Semantics(
+                  container: true,
+                  explicitChildNodes: true,
+                  child: NavigatorPopHandler<Object?>(
+                    onPopWithResult: (_) => _content.currentState?.maybePop(),
+                    child: Navigator(
+                      key: _content,
+                      pages: [MaterialPage<void>(key: key, child: screen(tab))],
+                      onDidRemovePage: (_) {},
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }
-    final body = KeyedSubtree(key: key, child: screens[tab]);
+    // Téléphone : les onglets du bas, dans l'ordre affiché
+    final tabs = [HomeShell.home, if (ordersTab) HomeShell.orders else HomeShell.documents, HomeShell.scan, HomeShell.stock, HomeShell.more];
+    final index = tabs.indexOf(tab);
+    return PendingOrdersWatcher(
+      onOpen: () => select(HomeShell.orders),
+      child: Scaffold(
+        body: KeyedSubtree(key: key, child: screen(tab)),
+        bottomNavigationBar: Builder(
+          builder: (context) {
+            final pending = PendingOrders.of(context)?.count ?? 0;
+            return NavigationBar(
+              // Page ouverte depuis « Plus » (Bilan du mois, Planning…) : « Plus » reste allumé
+              selectedIndex: index < 0 ? tabs.length - 1 : index,
+              onDestinationSelected: (i) => select(tabs[i]),
+              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+              destinations: [
+                NavigationDestination(icon: const Icon(Icons.home_outlined), selectedIcon: const Icon(Icons.home), label: tr('Accueil')),
+                if (ordersTab)
+                  NavigationDestination(
+                    icon: Badge(isLabelVisible: pending > 0, label: Text('$pending'), child: const Icon(Icons.room_service_outlined)),
+                    selectedIcon: Badge(isLabelVisible: pending > 0, label: Text('$pending'), child: const Icon(Icons.room_service)),
+                    label: tr('Commandes'),
+                  )
+                else
+                  NavigationDestination(icon: const Icon(Icons.receipt_long_outlined), selectedIcon: const Icon(Icons.receipt_long), label: tr('Documents')),
+                NavigationDestination(icon: const Icon(Icons.document_scanner_outlined), selectedIcon: const Icon(Icons.document_scanner), label: tr('Scanner')),
+                NavigationDestination(icon: const Icon(Icons.inventory_2_outlined), selectedIcon: const Icon(Icons.inventory_2), label: tr('Stock')),
+                NavigationDestination(icon: const Icon(Icons.menu), label: tr('Plus')),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// Une entrée du menu : un onglet (avec, pour le scanner, le type de document) ou un écran ouvert par-dessus.
+typedef _Entry = ({IconData icon, String label, String? sub, int? tab, Object? argument, Widget Function()? screen, bool locked, bool badge});
+
+/// Un domaine du menu : un groupe d'entrées qui s'ouvre et se ferme.
+typedef _Group = ({IconData icon, String title, List<_Entry> entries});
+
+/// Le menu, le même sur ordinateur (à gauche) et sur téléphone (« Plus ») : quelques entrées
+/// directes, puis les domaines. Ce qu'un compte ne peut pas faire n'y figure pas.
+({List<_Entry> top, List<_Group> groups}) _menu(Me? me) {
+  bool shows(String feature) => me?.shows(feature) ?? true;
+  bool locked(String feature) => me?.locked(feature) ?? false;
+  _Entry tab(IconData icon, String label, int tab, {String? sub, Object? argument, bool badge = false}) =>
+      (icon: icon, label: label, sub: sub, tab: tab, argument: argument, screen: null, locked: false, badge: badge);
+  _Entry page(IconData icon, String label, Widget Function() screen, {String? sub}) => (icon: icon, label: label, sub: sub, tab: null, argument: null, screen: screen, locked: false, badge: false);
+  _Entry feature(String feature, IconData icon, String label, Widget Function() screen, {String? sub}) => locked(feature)
+      ? (icon: icon, label: label, sub: sub, tab: null, argument: null, screen: () => SubscriptionScreen(feature: feature), locked: true, badge: false)
+      : page(icon, label, screen, sub: sub);
+  final money = me?.canSeeMoney ?? true;
+
+  final top = <_Entry>[
+    tab(Icons.home_outlined, tr('Accueil'), HomeShell.home),
+    if (shows('express_order')) tab(Icons.room_service_outlined, tr('Commandes des tables'), HomeShell.orders, sub: tr('Valider, servir, encaisser'), badge: true),
+    page(Icons.today_outlined, tr('Ma journée'), () => const DayScreen(), sub: tr('Ventes, dépenses et résumé du jour')),
+  ];
+  final groups = <_Group>[
+    (
+      icon: Icons.point_of_sale_outlined,
+      title: tr('Caisse et ventes'),
+      entries: [
+        if ((me?.canCountSales ?? false) || locked('sales_count'))
+          feature('sales_count', Icons.calculate_outlined, tr('Compter les ventes'), () => const CountScreen(), sub: tr('Sans caisse, service par service')),
+        if (shows('handover')) feature('handover', Icons.swap_horiz, tr('Fin de service'), () => const HandoverScreen(), sub: tr('Ce qui reste et la casse')),
+        tab(Icons.point_of_sale_outlined, tr('Fermer la caisse'), HomeShell.scan, argument: DocKind.closure, sub: tr('Photo du ticket de fin de journée')),
+        if (shows('treasury')) feature('treasury', Icons.payments_outlined, tr('Sorties d\'argent'), () => const ExpensesScreen(), sub: tr('Dépenses, loyer, frais fixes')),
+      ],
+    ),
+    (
+      icon: Icons.inventory_2_outlined,
+      title: tr('Stock'),
+      entries: [
+        tab(Icons.inventory_2_outlined, tr('Stock et pertes'), HomeShell.stock, sub: tr('Ce qu\'il reste, casse, inventaire')),
+        if (shows('purchase_order')) feature('purchase_order', Icons.shopping_cart_outlined, tr('Commander aux fournisseurs'), () => const PurchaseOrderScreen(), sub: tr('Ce qu\'il faut racheter')),
+        tab(Icons.local_shipping_outlined, tr('Recevoir une livraison'), HomeShell.scan, argument: DocKind.invoice, sub: tr('Photo de la facture')),
+        page(Icons.contacts_outlined, tr('Fournisseurs'), () => const SuppliersScreen(), sub: tr('Contacts et achats')),
+      ],
+    ),
+    (
+      icon: Icons.restaurant_menu,
+      title: tr('Carte et salle'),
+      entries: [
+        page(Icons.restaurant_menu, tr('Articles et prix'), () => const CatalogScreen(), sub: tr('La carte, les recettes, les marges')),
+        if (shows('express_order')) feature('express_order', Icons.table_restaurant_outlined, tr('Tables et QR codes'), () => const TablesScreen(), sub: tr('Plan de salle, QR codes à imprimer')),
+      ],
+    ),
+    (
+      icon: Icons.account_balance_outlined,
+      title: tr('Argent'),
+      entries: [
+        if (money) tab(Icons.insights_outlined, tr('Bilan du mois'), HomeShell.management, sub: tr('Gagné ou perdu ce mois-ci')),
+        if (money && shows('treasury')) feature('treasury', Icons.account_balance_wallet_outlined, tr('Banque et caisse'), () => const TreasuryScreen(), sub: tr('Soldes et paiements à venir')),
+        tab(Icons.receipt_long_outlined, tr('Factures et documents'), HomeShell.documents, sub: tr('Factures, tickets de caisse, à vérifier')),
+      ],
+    ),
+    (
+      icon: Icons.groups_outlined,
+      title: tr('Équipe'),
+      entries: [
+        if (locked('planning'))
+          feature('planning', Icons.calendar_month_outlined, tr('Planning'), () => const PlanningScreen())
+        else if (shows('planning'))
+          tab(Icons.calendar_month_outlined, tr('Planning'), HomeShell.planning, sub: tr('Qui travaille quand')),
+        if (shows('planning')) feature('planning', Icons.how_to_reg_outlined, tr('Pointage'), () => const AttendanceScreen(), sub: tr('Présents, absents, retards')),
+        if (shows('payroll')) feature('payroll', Icons.badge_outlined, tr('Salaires'), () => const PayrollScreen(), sub: tr('Salaires et avances du mois')),
+      ],
+    ),
+  ].where((g) => g.entries.isNotEmpty).toList();
+  return (top: top, groups: groups);
+}
+
+/// « Plus » (téléphone) : tout le menu, rangé par domaine, avec une ligne d'explication par entrée.
+class _MoreScreen extends StatelessWidget {
+  const _MoreScreen({required this.onSelected});
+
+  final void Function(int tab, {Object? argument}) onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final session = SessionScope.of(context);
+    final menu = _menu(session.me);
+    final pending = PendingOrders.of(context)?.count ?? 0;
+    void go(_Entry e) => e.tab != null ? onSelected(e.tab!, argument: e.argument) : Navigator.push(context, MaterialPageRoute(builder: (_) => e.screen!()));
+    Widget tile(_Entry e) => ListTile(
+      leading: e.badge && pending > 0 ? Badge(label: Text('$pending'), child: Icon(e.icon)) : Icon(e.icon),
+      title: Text(e.label, style: const TextStyle(fontWeight: FontWeight.w600)),
+      subtitle: e.sub == null ? null : Text(e.sub!),
+      trailing: e.locked ? const LockMark() : const Icon(Icons.chevron_right),
+      onTap: () => go(e),
+    );
     return Scaffold(
-      body: body,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: select,
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        destinations: [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: tr('Accueil')),
-          NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2), label: tr('Stock')),
-          NavigationDestination(icon: Icon(Icons.document_scanner_outlined), selectedIcon: Icon(Icons.document_scanner), label: tr('Scanner')),
-          NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: tr('Documents')),
-          NavigationDestination(icon: Icon(Icons.account_balance_outlined), selectedIcon: Icon(Icons.account_balance), label: tr('Gestion')),
+      appBar: AppBar(title: Text(session.me?.cafe ?? 'Mhasbi')),
+      body: ScreenList(
+        children: [
+          // L'accueil et les commandes ont leur onglet en bas
+          RowsCard(children: [for (final e in menu.top.where((e) => e.tab == null)) tile(e)]),
+          for (final g in menu.groups) ...[
+            SectionTitle(g.title),
+            RowsCard(children: [for (final e in g.entries) tile(e)]),
+          ],
+          SectionTitle(tr('Compte')),
+          RowsCard(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.settings_outlined),
+                title: Text(tr('Réglages'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(tr('Mon compte, équipe et accès, langue')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
+              ),
+              ListTile(leading: const Icon(Icons.logout), title: Text(tr('Se déconnecter')), onTap: session.logout),
+            ],
+          ),
         ],
       ),
     );
   }
 }
 
-/// Une entrée du menu latéral : un onglet ou un écran ouvert par-dessus.
-typedef _Entry = ({IconData icon, String label, int? tab, Widget Function()? screen, bool locked});
-
-/// Un domaine du menu : un groupe d'entrées qui s'ouvre et se ferme.
-typedef _Group = ({IconData icon, String title, List<_Entry> entries});
-
 class _SideMenu extends StatefulWidget {
-  const _SideMenu({required this.selected, required this.current, required this.onSelected, required this.onOpen});
+  const _SideMenu({required this.selected, required this.argument, required this.current, required this.onSelected, required this.onOpen});
 
   final int selected;
 
+  /// Type de document du scanner ouvert : « Fermer la caisse » ou « Recevoir une livraison ».
+  final Object? argument;
+
   /// Page ouverte depuis le menu (son libellé), mise en avant à la place de l'onglet.
   final String? current;
-  final ValueChanged<int> onSelected;
+  final void Function(int tab, {Object? argument}) onSelected;
   final Future<void> Function(String label, Widget Function() screen) onOpen;
 
   @override
@@ -159,19 +312,8 @@ class _SideMenu extends StatefulWidget {
 }
 
 class _SideMenuState extends State<_SideMenu> {
-  /// Domaine ouvert (un seul à la fois) ; null : celui de la page en cours.
-  String? _open;
-  bool _closedByUser = false;
-
-  @override
-  void didUpdateWidget(_SideMenu old) {
-    super.didUpdateWidget(old);
-    // Nouvelle page : son domaine s'ouvre
-    if (old.selected != widget.selected || old.current != widget.current) {
-      _open = null;
-      _closedByUser = false;
-    }
-  }
+  /// Domaines repliés par l'utilisateur ; les autres restent ouverts, plusieurs à la fois.
+  final _closed = <String>{};
 
   @override
   Widget build(BuildContext context) {
@@ -179,78 +321,17 @@ class _SideMenuState extends State<_SideMenu> {
     final session = SessionScope.of(context);
     final me = session.me;
     final extended = MediaQuery.sizeOf(context).width >= 1100;
-    // Fonctionnalités fermées par l'éditeur : absentes du menu ; hors formule : un cadenas mène aux formules (propriétaire)
-    bool shows(String feature) => me?.shows(feature) ?? true;
-    bool locked(String feature) => me?.locked(feature) ?? false;
-    _Entry tab(IconData icon, String label, int tab) => (icon: icon, label: label, tab: tab, screen: null, locked: false);
-    _Entry page(IconData icon, String label, Widget Function() screen) => (icon: icon, label: label, tab: null, screen: screen, locked: false);
-    _Entry feature(String feature, IconData icon, String label, Widget Function() screen) =>
-        locked(feature) ? (icon: icon, label: label, tab: null, screen: () => SubscriptionScreen(feature: feature), locked: true) : page(icon, label, screen);
-    final home = tab(Icons.home_outlined, tr('Accueil'), HomeShell.home);
-    final groups = <_Group>[
-      (
-        icon: Icons.today_outlined,
-        title: tr('Ma journée'),
-        entries: [page(Icons.today_outlined, tr('Ma journée'), () => const DayScreen()), page(Icons.summarize_outlined, tr('Résumé du jour'), () => const SummaryScreen())],
-      ),
-      (
-        icon: Icons.room_service_outlined,
-        title: tr('Salle et ventes'),
-        entries: [
-          if (shows('express_order')) feature('express_order', Icons.room_service_outlined, tr('Commandes'), () => const OrdersScreen()),
-          if ((me?.canCountSales ?? false) || locked('sales_count')) feature('sales_count', Icons.calculate_outlined, tr('Comptage des ventes'), () => const CountScreen()),
-          if (shows('handover')) feature('handover', Icons.swap_horiz, tr('Passation de service'), () => const HandoverScreen()),
-          page(Icons.restaurant_menu, tr('Carte et prix'), () => const CatalogScreen()),
-        ],
-      ),
-      (
-        icon: Icons.inventory_2_outlined,
-        title: tr('Stock et achats'),
-        entries: [
-          tab(Icons.inventory_2_outlined, tr('Stock'), HomeShell.stock),
-          if (shows('purchase_order')) feature('purchase_order', Icons.shopping_cart_outlined, tr('Bon de commande'), () => const PurchaseOrderScreen()),
-          page(Icons.local_shipping_outlined, tr('Fournisseurs'), () => const SuppliersScreen()),
-        ],
-      ),
-      (
-        icon: Icons.receipt_long_outlined,
-        title: tr('Documents'),
-        entries: [tab(Icons.upload_file_outlined, tr('Ajouter un document'), HomeShell.scan), tab(Icons.receipt_long_outlined, tr('Factures et clôtures'), HomeShell.documents)],
-      ),
-      (
-        icon: Icons.account_balance_outlined,
-        title: tr('Finances'),
-        entries: [
-          tab(Icons.account_balance_outlined, tr('Gestion'), HomeShell.management),
-          if (shows('treasury')) feature('treasury', Icons.account_balance_wallet_outlined, tr('Trésorerie'), () => const TreasuryScreen()),
-          if (shows('treasury')) feature('treasury', Icons.request_quote_outlined, tr('Charges'), () => const ExpensesScreen()),
-        ],
-      ),
-      (
-        icon: Icons.groups_outlined,
-        title: tr('Équipe'),
-        entries: [
-          if (locked('planning'))
-            feature('planning', Icons.calendar_month_outlined, tr('Planning'), () => const PlanningScreen())
-          else if (shows('planning'))
-            tab(Icons.calendar_month_outlined, tr('Planning'), HomeShell.planning),
-          if (shows('planning')) feature('planning', Icons.how_to_reg_outlined, tr('Présence'), () => const AttendanceScreen()),
-          if (shows('payroll')) feature('payroll', Icons.badge_outlined, tr('Paie'), () => const PayrollScreen()),
-        ],
-      ),
-    ].where((g) => g.entries.isNotEmpty).toList();
+    final menu = _menu(me);
+    final pending = PendingOrders.of(context)?.count ?? 0;
 
-    bool isSelected(_Entry e) => e.tab != null ? current == null && e.tab == selected : e.label == current;
-    // Domaine de la page en cours, ouvert d'office ; un clic sur un autre domaine l'ouvre à sa place
-    final active = groups.where((g) => g.entries.any(isSelected)).firstOrNull?.title;
-    final open = _closedByUser ? _open : (_open ?? active);
-    void toggle(String title) => setState(() {
-      _open = open == title ? null : title;
-      _closedByUser = true;
-    });
+    bool isSelected(_Entry e) => e.tab != null ? current == null && e.tab == selected && (e.argument == null || e.argument == (widget.argument ?? DocKind.invoice)) : e.label == current;
+    final active = menu.groups.where((g) => g.entries.any(isSelected)).firstOrNull?.title;
+    void toggle(String title) => setState(() => _closed.contains(title) ? _closed.remove(title) : _closed.add(title));
 
-    void go(_Entry e) => e.tab != null ? widget.onSelected(e.tab!) : widget.onOpen(e.label, e.screen!);
+    void go(_Entry e) => e.tab != null ? widget.onSelected(e.tab!, argument: e.argument) : widget.onOpen(e.label, e.screen!);
     void settings() => widget.onOpen(tr('Réglages'), () => const SettingsScreen());
+    Widget item(_Entry e, {bool nested = false}) =>
+        _MenuItem(icon: e.icon, label: e.label, locked: e.locked, badge: e.badge ? pending : 0, selected: isSelected(e), extended: extended, nested: nested, onTap: () => go(e));
 
     return Container(
       width: extended ? 248 : 88,
@@ -305,11 +386,12 @@ class _SideMenuState extends State<_SideMenu> {
               child: ListView(
                 padding: const EdgeInsets.only(bottom: 8),
                 children: [
-                  _MenuItem(icon: home.icon, label: home.label, selected: isSelected(home), extended: extended, onTap: () => go(home)),
-                  for (final g in groups) ...[
-                    _GroupHeader(icon: g.icon, title: g.title, open: open == g.title, active: g.title == active, extended: extended, onTap: () => toggle(g.title)),
-                    if (open == g.title)
-                      for (final e in g.entries) _MenuItem(icon: e.icon, label: e.label, locked: e.locked, selected: isSelected(e), extended: extended, nested: true, onTap: () => go(e)),
+                  for (final e in menu.top) item(e),
+                  for (final g in menu.groups) ...[
+                    // Le domaine de la page en cours reste ouvert, même replié
+                    _GroupHeader(icon: g.icon, title: g.title, open: !_closed.contains(g.title) || g.title == active, active: g.title == active, extended: extended, onTap: () => toggle(g.title)),
+                    if (!_closed.contains(g.title) || g.title == active)
+                      for (final e in g.entries) item(e, nested: true),
                   ],
                 ],
               ),
@@ -383,14 +465,18 @@ class _SideMenuState extends State<_SideMenu> {
   }
 
   static String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    // « Gérant (Sami) » : les mots entre parenthèses et les signes ne comptent pas
+    final parts = name.replaceAll(RegExp(r'\(.*?\)'), ' ').split(RegExp(r'[^\p{L}\p{N}]+', unicode: true)).where((p) => p.isNotEmpty).toList();
     if (parts.isEmpty) return '?';
     return (parts.first[0] + (parts.length > 1 ? parts[1][0] : '')).toUpperCase();
   }
 }
 
 class _MenuItem extends StatelessWidget {
-  const _MenuItem({required this.icon, required this.label, required this.selected, required this.extended, required this.onTap, this.locked = false, this.nested = false});
+  const _MenuItem({required this.icon, required this.label, required this.selected, required this.extended, required this.onTap, this.locked = false, this.nested = false, this.badge = 0});
+
+  /// Nombre à signaler (commandes en attente) ; 0 : rien.
+  final int badge;
 
   /// Entrée d'un domaine : décalée sous son titre.
   final bool nested;
@@ -420,6 +506,7 @@ class _MenuItem extends StatelessWidget {
                 ),
               ),
               if (locked) const LockMark(color: AppColors.gold),
+              if (badge > 0) Badge(label: Text('$badge'), backgroundColor: AppColors.danger),
             ],
           )
         : Column(
@@ -427,7 +514,12 @@ class _MenuItem extends StatelessWidget {
               Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Icon(icon, color: fg, size: 22),
+                  Badge(
+                    isLabelVisible: badge > 0,
+                    label: Text('$badge'),
+                    backgroundColor: AppColors.danger,
+                    child: Icon(icon, color: fg, size: 22),
+                  ),
                   if (locked) const PositionedDirectional(end: -10, top: -4, child: LockMark(color: AppColors.gold)),
                 ],
               ),

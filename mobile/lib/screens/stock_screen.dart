@@ -51,13 +51,32 @@ class StockScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
                   icon: Icon((SessionScope.of(context).me?.locked('handover') ?? false) ? Icons.lock_outline : Icons.swap_horiz),
-                  label: Text(tr('Passation de fin de service')),
+                  label: Text(tr('Fin de service')),
                   onPressed: () async {
                     await openFeature(context, 'handover', const HandoverScreen());
                     reload();
                   },
                 ),
               ],
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.delete_outline),
+                label: Text(tr('Déclarer une perte ou une casse')),
+                onPressed: () async {
+                  final product = await showModalBottomSheet<Product>(
+                    context: context,
+                    isScrollControlled: true,
+                    builder: (_) => _ProductPicker(products: products),
+                  );
+                  if (product == null || !context.mounted) return;
+                  final done = await showModalBottomSheet<bool>(
+                    context: context,
+                    isScrollControlled: true,
+                    builder: (_) => _LossSheet(product: product),
+                  );
+                  if (done == true) reload();
+                },
+              ),
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 icon: const Icon(Icons.mic_none),
@@ -96,14 +115,53 @@ class StockScreen extends StatelessWidget {
     );
   }
 
-  static String _methodNote(String method) => tr('Valorisé en {0}', [
-    switch (method) {
-      'fifo' => 'PEPS',
-      'wavg' => 'CMUP',
-      'lifo' => 'DEPS',
-      _ => method,
-    },
-  ]);
+  static String _methodNote(String method) => switch (method) {
+    'wavg' => tr('Au prix moyen d\'achat'),
+    'lifo' => tr('Au prix du dernier achat'),
+    _ => tr('Au prix d\'achat'),
+  };
+}
+
+/// Choisir le produit perdu ou cassé, avec une recherche.
+class _ProductPicker extends StatefulWidget {
+  const _ProductPicker({required this.products});
+
+  final List<Product> products;
+
+  @override
+  State<_ProductPicker> createState() => _ProductPickerState();
+}
+
+class _ProductPickerState extends State<_ProductPicker> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _query.toLowerCase();
+    final shown = widget.products.where((p) => p.name.toLowerCase().contains(q)).toList();
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: .8,
+      builder: (context, scroll) => Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: TextField(
+              autofocus: true,
+              onChanged: (v) => setState(() => _query = v.trim()),
+              decoration: InputDecoration(isDense: true, labelText: tr('Quel produit ?'), prefixIcon: const Icon(Icons.search)),
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              controller: scroll,
+              children: [for (final p in shown) ListTile(title: Text(p.name), subtitle: Text(p.display), onTap: () => Navigator.pop(context, p))],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Fiche produit : historique des mouvements et déclaration de perte.
@@ -149,7 +207,7 @@ class _ProductScreenState extends State<ProductScreen> {
                 child: SwitchListTile(
                   value: product.shiftCheck,
                   title: Text(tr('Compter à chaque fin de service')),
-                  subtitle: Text(tr('Verres, chicha, charbon… : restant et casse notés à la passation.')),
+                  subtitle: Text(tr('Verres, chicha, charbon… : restant et casse notés à la fin de service.')),
                   onChanged: (v) async {
                     try {
                       await api.patch('/api/products/${product.id}', {'shiftCheck': v});

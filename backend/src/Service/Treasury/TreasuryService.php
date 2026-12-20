@@ -58,7 +58,7 @@ final class TreasuryService
             ->setParameters(QueryParams::of([...$params, 'v' => DocumentStatus::Validated]))->getQuery()->getResult();
         foreach ($closures as $c) {
             $date = $c->getBusinessDate()->format('Y-m-d');
-            $label = sprintf('Clôture caisse %s', $c->getRegister());
+            $label = \App\Service\Orders\ExpressOrders::REGISTER === $c->getRegister() ? 'Commandes à table' : sprintf('Caisse %s', $c->getRegister());
             $card = $c->getCardAmount() ?? 0;
             $cash = $c->getCountedCash() ?? $c->getExpectedCash() ?? (($c->getTotalCollected() ?? 0) - $card);
             if (0 !== $cash) {
@@ -117,6 +117,9 @@ final class TreasuryService
      *
      * @return list<array<string, mixed>>
      */
+    /** Délai de paiement retenu pour une facture sans échéance. */
+    public const DEFAULT_TERM_DAYS = 30;
+
     public function schedule(Cafe $cafe, \DateTimeImmutable $today, int $days = 30): array
     {
         $limit = $today->modify(sprintf('+%d days', $days));
@@ -127,9 +130,11 @@ final class TreasuryService
             ->where('i.cafe = :cafe AND i.status = :v AND i.paidOn IS NULL')
             ->setParameters(QueryParams::of(['cafe' => $cafe, 'v' => DocumentStatus::Validated]))->getQuery()->getResult();
         foreach ($invoices as $i) {
-            $due = $i->getDueDate() ?? $i->getIssuedOn();
+            // Sans échéance écrite sur la facture : 30 jours après la date de facture, l'usage le plus courant
+            $due = $i->getDueDate() ?? $i->getIssuedOn()->modify('+'.self::DEFAULT_TERM_DAYS.' days');
             if ($due <= $limit) {
-                $items[] = self::item('invoice', $i->getId(), sprintf('%s n° %s', $i->getSupplier()?->getName() ?? 'Facture', $i->getNumber()), $due, $i->getTotalInclTax() ?? 0, $today);
+                $items[] = self::item('invoice', $i->getId(), sprintf('%s n° %s', $i->getSupplier()?->getName() ?? 'Facture', $i->getNumber()), $due, $i->getTotalInclTax() ?? 0, $today)
+                    + ['dueDateGuessed' => null === $i->getDueDate()];
             }
         }
 
