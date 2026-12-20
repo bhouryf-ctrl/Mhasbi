@@ -92,6 +92,13 @@ class Cafe
     #[ORM\Column(length: 30, nullable: true)]
     private ?string $taxId = null;
 
+    /** Emplacement de l'établissement (GPS) : la commande depuis la table n'est possible que sur place */
+    #[ORM\Column(nullable: true)]
+    private ?float $latitude = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?float $longitude = null;
+
     public function __construct(string $name, BusinessType $businessType = BusinessType::Cafe)
     {
         $this->name = $name;
@@ -349,6 +356,33 @@ class Cafe
     {
         $taxId = null === $taxId ? null : trim($taxId);
         $this->taxId = '' === $taxId ? null : $taxId;
+
+        return $this;
+    }
+
+    public function getLatitude(): ?float
+    {
+        return $this->latitude;
+    }
+
+    public function getLongitude(): ?float
+    {
+        return $this->longitude;
+    }
+
+    public function hasLocation(): bool
+    {
+        return null !== $this->latitude && null !== $this->longitude;
+    }
+
+    /** Emplacement GPS, ou null pour le retirer (la commande se fait alors de partout) */
+    public function setLocation(?float $latitude, ?float $longitude): static
+    {
+        if (null === $latitude || null === $longitude) {
+            [$this->latitude, $this->longitude] = [null, null];
+        } else {
+            [$this->latitude, $this->longitude] = [round($latitude, 6), round($longitude, 6)];
+        }
 
         return $this;
     }

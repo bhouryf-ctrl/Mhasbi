@@ -72,6 +72,23 @@ final class TableOrderRepository extends ServiceEntityRepository
     }
 
     /** Commandes envoyées depuis cette table et pas encore traitées : freine les envois en rafale */
+    /**
+     * Commandes en attente envoyées avant cette date.
+     *
+     * @return list<TableOrder>
+     */
+    public function pendingSince(Cafe $cafe, \DateTimeImmutable $before): array
+    {
+        return $this->createQueryBuilder('o')
+            ->where('o.cafe = :cafe')
+            ->andWhere('o.status = :status')
+            ->andWhere('o.createdAt < :before')
+            ->setParameter('cafe', $cafe)
+            ->setParameter('status', OrderStatus::Pending)
+            ->setParameter('before', $before)
+            ->getQuery()->getResult();
+    }
+
     public function countPendingAt(DiningTable $table): int
     {
         return (int) $this->createQueryBuilder('o')

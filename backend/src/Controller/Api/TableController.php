@@ -31,7 +31,8 @@ final class TableController extends ApiController
     }
 
     /**
-     * Nombre de tables et matricule fiscal : { count?, taxId? }.
+     * Nombre de tables, matricule fiscal et emplacement : { count?, taxId?, location?: { latitude, longitude } | null }.
+     * Avec un emplacement, le client ne peut commander que sur place.
      * Plus de tables : les nouvelles prennent les numéros suivants ; moins : les dernières sont retirées,
      * leur QR code ne prend plus de commande (il revient si on en remet).
      */
@@ -42,6 +43,10 @@ final class TableController extends ApiController
         $cafe = $this->cafe();
         if ($in->has('taxId')) {
             $cafe->setTaxId($in->string('taxId', null, 30));
+        }
+        if ($in->has('location')) {
+            $location = $in->position('location');
+            $cafe->setLocation($location['latitude'] ?? null, $location['longitude'] ?? null);
         }
         if ($in->has('count')) {
             $count = (int) $in->positiveInt('count', 0);
@@ -166,6 +171,8 @@ final class TableController extends ApiController
             ];
         }
 
-        return ['count' => \count($list), 'planSize' => DiningTable::PLAN_SIZE, 'taxId' => $cafe->getTaxId(), 'tables' => $list];
+        return ['count' => \count($list), 'planSize' => DiningTable::PLAN_SIZE, 'taxId' => $cafe->getTaxId(),
+            'location' => $cafe->hasLocation() ? ['latitude' => $cafe->getLatitude(), 'longitude' => $cafe->getLongitude()] : null,
+            'orderRadius' => \App\Service\Orders\ExpressOrders::ORDER_RADIUS, 'tables' => $list];
     }
 }

@@ -228,6 +228,8 @@ Le client s'installe, scanne le QR code de sa table et passe sa commande depuis 
 - Une page de suivi lui montre l'état de sa commande : envoyée, acceptée, servie, ou refusée (article épuisé…).
 - Le paiement se fait au serveur ou à la caisse, comme d'habitude : pas de paiement en ligne.
 - Protection contre les abus : nombre de commandes limité par table et par adresse IP, quantités plafonnées, commande refusée si la fonctionnalité est fermée ou l'établissement fermé.
+- Commande sur place uniquement : le gérant enregistre l'emplacement du café (Réglages > Tables et QR codes > Emplacement du café), depuis sa position dans le café ou en tapant latitude et longitude. Le téléphone du client donne alors sa position à l'envoi. La commande est refusée s'il est à plus de 50 mètres, ou s'il refuse la localisation : le client est invité à appeler le serveur. La position sert seulement à cette vérification, elle n'est pas gardée. Sans emplacement enregistré, on peut commander de partout.
+- Durée limitée : le client a 15 minutes après le scan du QR code pour envoyer sa commande. Passé ce délai, il recharge la carte (son panier est gardé) ou rescanne le QR code. Un lien copié et envoyé hors du café ne sert donc pas longtemps.
 
 ### Côté gérant et employés
 
@@ -235,6 +237,7 @@ Le client s'installe, scanne le QR code de sa table et passe sa commande depuis 
 - Alerte sonore et notification à l'arrivée d'une commande.
 - Le gérant (ou l'employé autorisé) valide la commande, ou la refuse avec un motif que le client voit. Il peut corriger une quantité avant de valider (article épuisé).
 - Une fois servie, la commande est marquée « servie ».
+- Une commande qui n'est pas validée dans les 15 minutes expire d'elle-même : elle passe en « Expirée », ne peut plus être validée et rien n'est vendu ni sorti du stock. Le client le voit sur sa page de suivi, avec l'invitation à appeler le serveur.
 
 ### Validation : ticket, ventes et stock
 

@@ -29,6 +29,10 @@ final class ExpressOrders
     public const MAX_QUANTITY = 50;
     /** Commandes envoyées et pas encore traitées, au plus, par table */
     public const MAX_PENDING_PER_TABLE = 5;
+    /** Minutes pour valider une commande : passé ce délai, elle expire */
+    public const VALIDATION_MINUTES = 15;
+    /** Distance au plus, en mètres, entre le client et l'établissement (quand son emplacement est enregistré) */
+    public const ORDER_RADIUS = 50;
 
     public function __construct(
         private readonly EntityManagerInterface $em,
@@ -41,14 +45,27 @@ final class ExpressOrders
     /**
      * Commande du client : les prix viennent toujours de la carte, jamais de la requête.
      *
-     * @param list<array{articleId: int, quantity: int}> $lines
+     * Si l'emplacement de l'établissement est enregistré, le client doit être sur place : sa position
+     * (donnée par son téléphone, jamais enregistrée) est à ORDER_RADIUS mètres au plus.
+     *
+     * @param list<array{articleId: int, quantity: int}>  $lines
+     * @param array{latitude: float, longitude: float}|null $position
      */
-    public function place(DiningTable $table, array $lines, ?string $note): TableOrder
+    public function place(DiningTable $table, array $lines, ?string $note, ?array $position = null): TableOrder
     {
         $cafe = $table->getCafe();
         if (!$table->isActive() || !$cafe->hasFeature(Feature::ExpressOrder)) {
             throw new BusinessRuleException(['La commande depuis la table n\'est pas ouverte pour le moment : appelez le serveur.']);
         }
+        if ($cafe->hasLocation()) {
+            if (null === $position) {
+                throw new BusinessRuleException(['Activez la localisation de votre téléphone pour commander : la commande se fait seulement sur place. Sinon, appelez le serveur.']);
+            }
+            if (self::distance($cafe->getLatitude(), $cafe->getLongitude(), $position['latitude'], $position['longitude']) > self::ORDER_RADIUS) {
+                throw new BusinessRuleException(['Vous semblez hors de l\'établissement : la commande se fait seulement sur place. Si vous êtes bien à table, appelez le serveur.']);
+            }
+        }
+        $this->expireOverdue($cafe);
         if (null !== $note && mb_strlen($note) > 200) {
             throw new BusinessRuleException(['Remarque trop longue : 200 caractères au plus.']);
         }
@@ -101,6 +118,9 @@ final class ExpressOrders
      */
     public function validate(TableOrder $order, ?User $by, array $quantities = []): void
     {
+        if ($this->expireIfOverdue($order)) {
+            throw new BusinessRuleException([sprintf('Commande expirée : pas validée dans les %d minutes. Le client voit qu\'il doit appeler le serveur.', self::VALIDATION_MINUTES)]);
+        }
         $this->em->wrapInTransaction(function () use ($order, $by, $quantities): void {
             // Verrou sur l'établissement : les numéros de ticket se suivent sans doublon ni trou
             $this->em->lock($order->getCafe(), LockMode::PESSIMISTIC_WRITE);
@@ -176,5 +196,43 @@ final class ExpressOrders
             }
             $this->em->flush();
         });
+    }
+
+    /** Fait expirer les commandes de l'établissement en attente depuis plus de VALIDATION_MINUTES. */
+    public function expireOverdue(\App\Entity\Cafe $cafe): void
+    {
+        $overdue = $this->orders->pendingSince($cafe, self::deadline());
+        foreach ($overdue as $order) {
+            $order->markExpired();
+        }
+        if ([] !== $overdue) {
+            $this->em->flush();
+        }
+    }
+
+    /** Fait expirer cette commande si elle attend depuis trop longtemps ; vrai si c'est le cas. */
+    public function expireIfOverdue(TableOrder $order): bool
+    {
+        if (OrderStatus::Pending !== $order->getStatus() || $order->getCreatedAt() >= self::deadline()) {
+            return false;
+        }
+        $order->markExpired();
+        $this->em->flush();
+
+        return true;
+    }
+
+    private static function deadline(): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable(sprintf('-%d minutes', self::VALIDATION_MINUTES));
+    }
+
+    /** Distance en mètres entre deux points GPS (formule de haversine). */
+    public static function distance(float $lat1, float $lon1, float $lat2, float $lon2): float
+    {
+        $rad = \M_PI / 180;
+        $a = sin(($lat2 - $lat1) * $rad / 2) ** 2 + cos($lat1 * $rad) * cos($lat2 * $rad) * sin(($lon2 - $lon1) * $rad / 2) ** 2;
+
+        return 2 * 6_371_000 * asin(min(1, sqrt($a)));
     }
 }

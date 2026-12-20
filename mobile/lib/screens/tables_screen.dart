@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -105,6 +106,97 @@ class _TablesScreenState extends State<TablesScreen> {
     } catch (e) {
       if (mounted) showError(context, e);
     }
+  }
+
+  /// Emplacement du café : une fois enregistré, le client ne peut commander qu'à moins de 50 m.
+  Future<void> _setLocation() async {
+    final loc = _data?['location'] as Json?;
+    final radius = _data?['orderRadius'] ?? 50;
+    final c = TextEditingController(text: loc == null ? '' : '${loc['latitude']}, ${loc['longitude']}');
+    var busy = false;
+    String? problem;
+    final result = await showDialog<Object>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          title: Text(tr('Emplacement du café')),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(tr('Placez-vous dans le café, puis enregistrez votre position. Le client ne pourra commander que s\'il est à moins de {0} mètres.', [radius])),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  icon: busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.my_location),
+                  label: Text(tr('Utiliser ma position actuelle')),
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          setDialog(() => (busy = true, problem = null));
+                          try {
+                            final p = await _position();
+                            c.text = '${p.latitude.toStringAsFixed(6)}, ${p.longitude.toStringAsFixed(6)}';
+                          } catch (e) {
+                            problem = e is String ? e : tr('Position introuvable : vérifiez que la localisation est activée, ou tapez-la à la main.');
+                          }
+                          if (context.mounted) setDialog(() => busy = false);
+                        },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: c,
+                  decoration: InputDecoration(
+                    labelText: tr('Latitude, longitude'),
+                    hintText: '36.806500, 10.181500',
+                    helperText: tr('Ou copiez-la depuis Google Maps (appui long sur le café).'),
+                    errorText: problem,
+                    errorMaxLines: 3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            if (loc != null) TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Retirer'))),
+            TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Annuler'))),
+            FilledButton(
+              onPressed: () {
+                final parts = c.text.split(RegExp(r'[,;\s]+')).where((p) => p.isNotEmpty).map((p) => double.tryParse(p)).toList();
+                if (parts.length != 2 || parts.contains(null)) {
+                  setDialog(() => problem = tr('Écrivez deux nombres : latitude, longitude.'));
+                  return;
+                }
+                Navigator.pop(context, {'latitude': parts[0], 'longitude': parts[1]});
+              },
+              child: Text(tr('Enregistrer')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (result == null || !mounted) return;
+    try {
+      final data = await SessionScope.api(context).put('/api/tables', {'location': result == false ? null : result}) as Json;
+      if (!mounted) return;
+      setState(() => _data = data);
+      showDone(context, result == false ? tr('Emplacement retiré : on peut commander de partout.') : tr('Emplacement enregistré : commande seulement sur place.'));
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  Future<Position> _position() async {
+    if (!await Geolocator.isLocationServiceEnabled()) throw tr('La localisation est coupée sur cet appareil : activez-la, ou tapez la position à la main.');
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
+    if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
+      throw tr('Localisation refusée : autorisez-la pour Mhasbi, ou tapez la position à la main.');
+    }
+    return Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 20)),
+    );
   }
 
   /// Planche de QR codes : téléchargée dans le navigateur, partagée sur téléphone, pour l'imprimer.
@@ -242,13 +334,21 @@ class _TablesScreenState extends State<TablesScreen> {
           : ScreenList(
               children: [
                 Notice(
-                  tr('Un QR code par table : le client scanne, commande depuis son téléphone et paie au serveur. La commande arrive dans « Commandes », avec le numéro de la table.'),
+                  tr(
+                    'Un QR code par table : le client scanne, commande depuis son téléphone et paie au serveur. La commande arrive dans « Commandes », avec le numéro de la table. Il a 15 minutes après le scan pour l\'envoyer, et une commande pas validée en 15 minutes expire.',
+                  ),
                   tone: Tone.info,
                   icon: Icons.info_outline,
                 ),
                 RowsCard(
                   children: [
                     InfoRow(label: tr('Nombre de tables'), value: '${data['count']}', onTap: _setCount),
+                    InfoRow(
+                      label: tr('Emplacement du café'),
+                      sub: data['location'] == null ? tr('Non enregistré : on peut commander de partout') : tr('Commande seulement à moins de {0} m du café', [data['orderRadius'] ?? 50]),
+                      value: data['location'] == null ? tr('À indiquer') : tr('Enregistré'),
+                      onTap: _setLocation,
+                    ),
                     InfoRow(label: tr('Matricule fiscal'), sub: tr('Imprimé sur les tickets'), value: data['taxId'] as String? ?? tr('À indiquer'), onTap: _setTaxId),
                   ],
                 ),

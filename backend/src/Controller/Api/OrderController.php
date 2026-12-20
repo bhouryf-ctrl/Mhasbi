@@ -22,8 +22,10 @@ final class OrderController extends ApiController
 {
     /** ?status=pending|active|today : en attente, à traiter (en attente + en préparation), ou toutes celles du jour */
     #[Route('', methods: ['GET'])]
-    public function list(Request $request, TableOrderRepository $orders): JsonResponse
+    public function list(Request $request, TableOrderRepository $orders, ExpressOrders $service): JsonResponse
     {
+        // Les commandes en attente depuis trop longtemps expirent avant d'être montrées
+        $service->expireOverdue($this->cafe());
         $items = match ((string) $request->query->get('status', 'today')) {
             'pending' => $orders->forCafe($this->cafe(), [OrderStatus::Pending]),
             'active' => $orders->forCafe($this->cafe(), [OrderStatus::Pending, OrderStatus::Validated]),
@@ -34,9 +36,12 @@ final class OrderController extends ApiController
     }
 
     #[Route('/{id}', methods: ['GET'], requirements: ['id' => '\d+'])]
-    public function show(int $id): JsonResponse
+    public function show(int $id, ExpressOrders $service): JsonResponse
     {
-        return $this->json($this->presenter->order($this->own(TableOrder::class, $id)));
+        $order = $this->own(TableOrder::class, $id);
+        $service->expireIfOverdue($order);
+
+        return $this->json($this->presenter->order($order));
     }
 
     /** Validation : { lines?: [{ id, quantity }] } pour baisser une quantité (0 : article épuisé). */

@@ -145,6 +145,27 @@ final class Payload
         $this->fail($key, 'nombre attendu');
     }
 
+    /**
+     * Position GPS { latitude, longitude }, ou null si absente.
+     *
+     * @return array{latitude: float, longitude: float}|null
+     */
+    public function position(string $key): ?array
+    {
+        if (null === ($this->data[$key] ?? null)) {
+            return null;
+        }
+        $value = $this->map($key);
+        $latitude = $value['latitude'] ?? null;
+        $longitude = $value['longitude'] ?? null;
+        if (!\is_int($latitude) && !\is_float($latitude) || !\is_int($longitude) && !\is_float($longitude)
+            || abs($latitude) > 90 || abs($longitude) > 180 || !is_finite((float) $latitude) || !is_finite((float) $longitude)) {
+            $this->fail($key, 'position GPS attendue : latitude de -90 à 90, longitude de -180 à 180');
+        }
+
+        return ['latitude' => (float) $latitude, 'longitude' => (float) $longitude];
+    }
+
     /** Quantité (décimale) d'une ligne de document : au plus un million, la taille des colonnes en base. */
     public function quantity(string $key, ?float $default = null): ?float
     {

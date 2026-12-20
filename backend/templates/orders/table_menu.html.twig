@@ -48,8 +48,8 @@
         .status strong { font-size: 1.1rem; }
         .status.validated, .status.served { border-left-color: var(--ok); }
         .status.validated strong, .status.served strong { color: var(--ok); }
-        .status.rejected, .status.cancelled { border-left-color: var(--bad); }
-        .status.rejected strong, .status.cancelled strong { color: var(--bad); }
+        .status.rejected, .status.cancelled, .status.expired { border-left-color: var(--bad); }
+        .status.rejected strong, .status.cancelled strong, .status.expired strong { color: var(--bad); }
         .status .lines { color: var(--muted); font-size: .92rem; }
         .empty { color: var(--muted); text-align: center; padding: 40px 0; }
         footer { color: var(--muted); font-size: .8rem; text-align: center; margin-top: 24px; }
@@ -91,6 +91,8 @@
         .pay { color: var(--muted); font-size: .88rem; margin: 0 0 12px; }
         .clear { border: 0; background: none; color: var(--bad); font-size: .9rem; padding: 4px 0; }
         .error { color: var(--bad); margin: 8px 0 0; }
+        .reload { margin-top: 8px; border: 1px solid var(--accent); background: #fff; color: var(--accent); border-radius: 10px; padding: 10px 14px; font-weight: 700; }
+        .where { display: flex; gap: 8px; align-items: flex-start; background: var(--soft); color: var(--navy); border-radius: 10px; padding: 10px 12px; font-size: .88rem; margin: 0 0 12px; }
         [hidden] { display: none !important; }
     </style>
 </head>
@@ -176,10 +178,12 @@
             <textarea id="note" rows="2" maxlength="200" placeholder="Sans sucre, bien frais, une paille…"></textarea>
             <div class="total"><span>Total</span><span id="sum"></span></div>
             <p class="pay">Vous payez au serveur, quand il apporte la commande.</p>
+            {% if onSite %}<p class="where">📍 <span>Commande sur place uniquement : votre téléphone donne sa position à l'envoi, pour vérifier que vous êtes au café (à {{ radius }} m au plus). Elle n'est pas enregistrée.</span></p>{% endif %}
         </div>
         <div class="actions">
             <button type="button" class="big" id="send">Envoyer la commande</button>
             <p class="error" id="error" role="alert" hidden></p>
+            <button type="button" class="reload" id="reload" hidden>Recharger la carte (mon panier est gardé)</button>
         </div>
     </div>
 </dialog>
@@ -188,11 +192,18 @@
 (() => {
     const max = {{ maxQuantity }};
     const base = {{ base|json_encode|raw }};
+    const session = {{ session|json_encode|raw }};
+    const onSite = {{ onSite ? 'true' : 'false' }};
+    // 15 minutes après le scan, la commande ne part plus : il faut recharger la carte (rescanner)
+    const scanDeadline = Date.now() + {{ scanMinutes }} * 60000;
     const storageKey = 'mhasbi-orders-' + base.split('/').pop();
+    const cartKey = 'mhasbi-cart-' + base.split('/').pop();
     const cart = new Map();
     const $ = (id) => document.getElementById(id);
     const items = [...document.querySelectorAll('.item[data-id]')];
     const byId = new Map(items.map((el) => [el.dataset.id, el]));
+    // Panier gardé si le client recharge la carte (articles encore à la carte seulement)
+    try { for (const [id, q] of JSON.parse(sessionStorage.getItem(cartKey) || '[]')) if (byId.has(String(id)) && q > 0) cart.set(String(id), Math.min(max, q)); } catch { /* panier illisible : on repart de zéro */ }
     const money = (m) => (m / 1000).toFixed(3).replace('.', ',') + ' DT';
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const setQty = (id, q) => { q = Math.max(0, Math.min(max, q)); q > 0 ? cart.set(id, q) : cart.delete(id); refresh(); };
@@ -227,6 +238,7 @@
         $('cart-total').textContent = money(total);
         if (count > lastCount) { $('open-cart').classList.remove('bump'); void $('open-cart').offsetWidth; $('open-cart').classList.add('bump'); }
         lastCount = count;
+        sessionStorage.setItem(cartKey, JSON.stringify([...cart]));
         renderCart(total, count);
     }
 
@@ -329,18 +341,46 @@
         live = states.some((o) => ['pending', 'validated'].includes(o.status));
     }
 
+    class Refused extends Error {}
+    // Position du téléphone, demandée seulement à l'envoi ; jamais gardée par le café
+    const locate = () => new Promise((resolve, reject) => {
+        if (!navigator.geolocation) return reject(new Refused('Ce téléphone ne donne pas sa position : appelez le serveur pour commander.'));
+        navigator.geolocation.getCurrentPosition(
+            (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude }),
+            (e) => reject(new Refused(e.code === 1
+                ? 'Autorisez la localisation pour ce site (la commande se fait seulement sur place), puis réessayez. Sinon, appelez le serveur.'
+                : 'Position introuvable : activez la localisation du téléphone et réessayez. Sinon, appelez le serveur.')),
+            { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+        );
+    });
+    $('reload').addEventListener('click', () => location.reload());
+
     $('send').addEventListener('click', async () => {
         const send = $('send'), error = $('error');
         send.disabled = true;
         error.hidden = true;
+        $('reload').hidden = true;
         try {
+            if (Date.now() > scanDeadline) {
+                $('reload').hidden = false;
+                throw new Refused('Plus de {{ scanMinutes }} minutes depuis le scan : rechargez la carte (ou rescannez le QR code de la table) pour commander.');
+            }
+            let position = null;
+            if (onSite) {
+                send.textContent = 'Vérification de votre position…';
+                position = await locate();
+            }
             const r = await fetch(base + '/orders', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-                body: JSON.stringify({ lines: [...cart].map(([id, q]) => ({ articleId: Number(id), quantity: q })), note: $('note').value }),
+                body: JSON.stringify({ lines: [...cart].map(([id, q]) => ({ articleId: Number(id), quantity: q })), note: $('note').value, session, position }),
             });
             const data = await r.json().catch(() => ({}));
-            if (!r.ok) throw new Error((data.errors || ['La commande n\'est pas partie : réessayez ou appelez le serveur.']).join(' '));
+            if (!r.ok) {
+                const text = (data.errors || ['La commande n\'est pas partie : réessayez ou appelez le serveur.']).join(' ');
+                if (text.includes('rescannez')) $('reload').hidden = false;
+                throw new Refused(text);
+            }
             save([...saved(), data.tracking]);
             cart.clear();
             $('note').value = '';
@@ -349,10 +389,11 @@
             await track();
             window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch (e) {
-            error.textContent = e.message.startsWith('Failed') ? 'Pas de connexion : réessayez dans un instant.' : e.message;
+            error.textContent = e instanceof Refused ? e.message : 'Pas de connexion : réessayez dans un instant.';
             error.hidden = false;
         } finally {
             send.disabled = cart.size === 0;
+            refresh();
         }
     });
 

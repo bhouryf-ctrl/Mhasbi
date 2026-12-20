@@ -224,6 +224,12 @@ class TableOrder
         $this->close(OrderStatus::Rejected, $reason, $by);
     }
 
+    /** Pas validée à temps : le client doit appeler le serveur */
+    public function markExpired(): void
+    {
+        $this->close(OrderStatus::Expired, 'Pas validée dans les 15 minutes : appelez le serveur.', null);
+    }
+
     /** Annulée après validation : la vente est retirée, le numéro de ticket reste (ticket d'annulation) */
     public function markCancelled(?string $reason, ?User $by): void
     {

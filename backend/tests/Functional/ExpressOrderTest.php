@@ -29,13 +29,23 @@ final class ExpressOrderTest extends ApiTestCase
         return parse_url($tables['tables'][1]['url'], \PHP_URL_PATH);
     }
 
-    /** Commande envoyée par le client, sans compte : renvoie la réponse JSON */
-    private function order(string $path, array $lines, ?string $note = null): array
+    /** Commande envoyée par le client, sans compte, juste après le scan : renvoie la réponse JSON */
+    private function order(string $path, array $lines, ?string $note = null, ?array $position = null, ?string $session = null): array
     {
         $this->logout();
-        $this->client->request('POST', $path.'/orders', server: ['CONTENT_TYPE' => 'application/json'], content: json_encode(['lines' => $lines, 'note' => $note]));
+        $session ??= $this->scan($path);
+        $this->client->request('POST', $path.'/orders', server: ['CONTENT_TYPE' => 'application/json'], content: json_encode(['lines' => $lines, 'note' => $note, 'session' => $session, 'position' => $position]));
 
         return json_decode((string) $this->client->getResponse()->getContent(), true) ?? [];
+    }
+
+    /** Scan du QR code : la carte donne le jeton de session (heure du scan, signée) */
+    private function scan(string $path): string
+    {
+        $this->client->request('GET', $path);
+        self::assertSame(1, preg_match('/const session = "([^"]+)"/', (string) $this->client->getResponse()->getContent(), $m));
+
+        return $m[1];
     }
 
     public function testCustomerOrdersFromTableThenTeamValidatesAndStockDrops(): void
@@ -204,13 +214,96 @@ final class ExpressOrderTest extends ApiTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
+    public function testOrderOnlyOnSiteOnceTheCafeLocationIsSet(): void
+    {
+        $path = $this->setUpCafe();
+        $line = [['articleId' => $this->articles['Expresso'], 'quantity' => 1]];
+        $tables = $this->api('PUT', '/api/tables', ['location' => ['latitude' => 36.8065, 'longitude' => 10.1815]]);
+        self::assertSame([['latitude' => 36.8065, 'longitude' => 10.1815], 50], [$tables['location'], $tables['orderRadius']]);
+        $page = $this->client->request('GET', $path);
+        self::assertStringContainsString('Commande sur place uniquement', $page->filter('#cart')->text());
+
+        // Sans position : refusée ; à 900 m : refusée ; à 25 m (dans la salle) : acceptée
+        self::assertStringContainsString('Activez la localisation', $this->order($path, $line)['errors'][0]);
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('hors de l\'établissement', $this->order($path, $line, null, ['latitude' => 36.8130, 'longitude' => 10.1860])['errors'][0]);
+        self::assertResponseStatusCodeSame(422);
+        $this->order($path, $line, null, ['latitude' => 36.8067, 'longitude' => 10.1816]);
+        self::assertResponseStatusCodeSame(201);
+        $this->order($path, $line, null, ['latitude' => 120, 'longitude' => 10.1816]);
+        self::assertResponseStatusCodeSame(422);
+
+        // Emplacement retiré : la commande se fait de partout
+        $this->loginAs($this->ownerUser);
+        self::assertNull($this->api('PUT', '/api/tables', ['location' => null])['location']);
+        $this->order($path, $line);
+        self::assertResponseStatusCodeSame(201);
+    }
+
+    public function testOrderMustLeaveWithinFifteenMinutesOfTheScan(): void
+    {
+        $path = $this->setUpCafe();
+        $line = [['articleId' => $this->articles['Expresso'], 'quantity' => 1]];
+        $token = basename($path);
+        $sign = fn (int $time) => $time.'.'.substr(hash_hmac('sha256', $token.'|'.$time, (string) self::getContainer()->getParameter('kernel.secret')), 0, 32);
+
+        self::assertStringContainsString('rescannez le QR code', $this->order($path, $line, null, null, $sign(time() - 16 * 60))['errors'][0]);
+        self::assertResponseStatusCodeSame(422);
+        // Jeton rajeuni à la main ou absent : refusé
+        $this->order($path, $line, null, null, (time() - 60).'.'.str_repeat('0', 32));
+        self::assertResponseStatusCodeSame(422);
+        $this->order($path, $line, null, null, '');
+        self::assertResponseStatusCodeSame(422);
+        $this->order($path, $line, null, null, $sign(time() - 14 * 60));
+        self::assertResponseStatusCodeSame(201);
+    }
+
+    public function testOrderNotValidatedWithinFifteenMinutesExpires(): void
+    {
+        $path = $this->setUpCafe();
+        $sent = $this->order($path, [['articleId' => $this->articles['Expresso'], 'quantity' => 1]]);
+        self::assertResponseStatusCodeSame(201);
+        self::getContainer()->get(\Doctrine\ORM\EntityManagerInterface::class)->getConnection()
+            ->executeStatement("UPDATE table_order SET created_at = created_at - INTERVAL '16 minutes'");
+
+        // Le client voit sa commande expirée
+        $this->client->request('GET', $path.'/orders/'.$sent['tracking']);
+        $state = json_decode((string) $this->client->getResponse()->getContent(), true);
+        self::assertSame(['expired', 'Expirée'], [$state['status'], $state['statusLabel']]);
+        self::assertStringContainsString('appelez le serveur', $state['reason']);
+
+        // L'équipe ne la voit plus à valider, et ne peut plus la valider : rien n'est vendu
+        $this->loginAs($this->ownerUser);
+        self::assertSame([], $this->api('GET', '/api/orders?status=pending'));
+        self::assertSame([0, 0, 0, 0], array_column($this->api('GET', '/api/tables')['tables'], 'pendingOrders'));
+        $today = $this->api('GET', '/api/orders');
+        self::assertSame('expired', $today[0]['status']);
+        $this->api('POST', '/api/orders/'.$today[0]['id'].'/validate');
+        self::assertResponseStatusCodeSame(422);
+        self::assertNull($this->api('GET', '/api/orders/'.$today[0]['id'])['ticketNumber']);
+    }
+
+    public function testExpiredOrderCannotBeValidatedEvenIfStillShownPending(): void
+    {
+        $path = $this->setUpCafe();
+        $this->order($path, [['articleId' => $this->articles['Expresso'], 'quantity' => 1]]);
+        $this->loginAs($this->ownerUser);
+        $id = $this->api('GET', '/api/orders?status=pending')[0]['id'];
+        // L'écran du gérant n'est pas encore rafraîchi quand le délai passe
+        self::getContainer()->get(\Doctrine\ORM\EntityManagerInterface::class)->getConnection()
+            ->executeStatement("UPDATE table_order SET created_at = created_at - INTERVAL '16 minutes'");
+        self::assertStringContainsString('Commande expirée', $this->api('POST', "/api/orders/$id/validate")['errors'][0]);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame('expired', $this->api('GET', "/api/orders/$id")['status']);
+    }
+
     public function testRemovedTableOrRegeneratedQrNoLongerTakesOrders(): void
     {
         $path = $this->setUpCafe();
         $this->loginAs($this->ownerUser);
         $tables = $this->api('PUT', '/api/tables', ['count' => 1]);
         self::assertSame(1, $tables['count']);
-        $this->order($path, [['articleId' => $this->articles['Expresso'], 'quantity' => 1]]);
+        $this->order($path, [['articleId' => $this->articles['Expresso'], 'quantity' => 1]], null, null, '');
         self::assertResponseStatusCodeSame(422);
 
         // La table revient avec le même QR code

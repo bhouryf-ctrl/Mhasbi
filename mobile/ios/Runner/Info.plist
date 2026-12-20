@@ -14,6 +14,8 @@
 	<string>Mhasbi photographie vos factures fournisseurs et vos tickets de caisse.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Mhasbi importe les photos de vos factures et tickets de caisse.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Mhasbi enregistre l'emplacement du café, pour que les clients ne commandent que sur place.</string>
 	<key>CFBundleDisplayName</key>
 	<string>Mhasbi</string>
 	<key>CFBundleExecutable</key>

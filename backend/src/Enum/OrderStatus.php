@@ -4,7 +4,8 @@ namespace App\Enum;
 
 /**
  * Commande express passée depuis une table :
- * envoyée → validée (ticket, vente, stock) → servie ; ou refusée ; une commande validée peut être annulée.
+ * envoyée → validée (ticket, vente, stock) → servie ; ou refusée, ou expirée (pas validée dans les 15 minutes) ;
+ * une commande validée peut être annulée.
  */
 enum OrderStatus: string
 {
@@ -13,6 +14,7 @@ enum OrderStatus: string
     case Served = 'served';
     case Rejected = 'rejected';
     case Cancelled = 'cancelled';
+    case Expired = 'expired';
 
     public function label(): string
     {
@@ -22,6 +24,7 @@ enum OrderStatus: string
             self::Served => 'Servie',
             self::Rejected => 'Refusée',
             self::Cancelled => 'Annulée',
+            self::Expired => 'Expirée',
         };
     }
 }

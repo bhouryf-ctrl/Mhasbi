@@ -15,6 +15,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -23,6 +24,13 @@ use Symfony\Component\Routing\Attribute\Route;
  */
 final class TableMenuController extends AbstractController
 {
+    /** Minutes pour envoyer la commande après le scan du QR code : au-delà, il faut le rescanner */
+    public const SCAN_MINUTES = 15;
+
+    public function __construct(#[Autowire('%kernel.secret%')] private readonly string $secret)
+    {
+    }
+
     #[Route('/menu/t/{token}', name: 'table_menu', requirements: ['token' => '[0-9a-f]{32}'], methods: ['GET'])]
     public function show(string $token, DiningTableRepository $tables, ArticleRepository $articles): Response
     {
@@ -45,6 +53,11 @@ final class TableMenuController extends AbstractController
             'ordering' => $ordering,
             'maxQuantity' => ExpressOrders::MAX_QUANTITY,
             'photos' => $photos,
+            // Heure du scan, signée : la commande doit partir dans les SCAN_MINUTES
+            'session' => $this->session($token, time()),
+            'scanMinutes' => self::SCAN_MINUTES,
+            'onSite' => $cafe->hasLocation(),
+            'radius' => ExpressOrders::ORDER_RADIUS,
         ]);
         // Le panier et le suivi sont propres au téléphone : pas de cache partagé
         $response->setPrivate();
@@ -117,7 +130,10 @@ final class TableMenuController extends AbstractController
             if (\count($lines) > ExpressOrders::MAX_LINES * 2) {
                 throw new BusinessRuleException(['Commande trop longue.']);
             }
-            $order = $orders->place($table, $lines, $in->string('note', null, 500));
+            if (!$this->sessionIsFresh($token, (string) $in->string('session', ''))) {
+                throw new BusinessRuleException([sprintf('Plus de %d minutes depuis le scan : rescannez le QR code de la table pour commander.', self::SCAN_MINUTES)]);
+            }
+            $order = $orders->place($table, $lines, $in->string('note', null, 500), $in->position('position'));
         } catch (BusinessRuleException $e) {
             return new JsonResponse(['errors' => $e->getErrors()], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
@@ -127,16 +143,31 @@ final class TableMenuController extends AbstractController
 
     /** Suivi par le client : l'état de sa commande, et seulement de la sienne. */
     #[Route('/menu/t/{token}/orders/{tracking}', requirements: ['token' => '[0-9a-f]{32}', 'tracking' => '[0-9a-f]{32}'], methods: ['GET'])]
-    public function track(string $token, string $tracking, TableOrderRepository $orders): JsonResponse
+    public function track(string $token, string $tracking, TableOrderRepository $orders, ExpressOrders $service): JsonResponse
     {
         $order = $orders->findOneBy(['trackingToken' => $tracking]);
         if (null === $order || !hash_equals($order->getDiningTable()->getToken(), $token)) {
             throw $this->createNotFoundException();
         }
+        $service->expireIfOverdue($order);
         $response = new JsonResponse(self::status($order));
         $response->headers->set('Cache-Control', 'no-store');
 
         return $response;
+    }
+
+    /** Jeton « heure du scan.signature » : le client ne peut pas le rajeunir. */
+    private function session(string $token, int $time): string
+    {
+        return $time.'.'.substr(hash_hmac('sha256', $token.'|'.$time, $this->secret), 0, 32);
+    }
+
+    private function sessionIsFresh(string $token, string $session): bool
+    {
+        $time = (int) strstr($session, '.', true);
+        $age = time() - $time;
+
+        return hash_equals($this->session($token, $time), $session) && $age >= -60 && $age <= self::SCAN_MINUTES * 60;
     }
 
     /** @return array<string, mixed> */
