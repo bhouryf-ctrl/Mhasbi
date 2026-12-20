@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/format.dart';
 import '../core/i18n.dart';
@@ -60,14 +61,14 @@ class _CatalogScreenState extends State<CatalogScreen> {
         final q = _search.text.trim().toLowerCase();
         return Scaffold(
           appBar: AppBar(title: Text(me?.transformsProducts ?? true ? tr('Carte et prix') : tr('Articles et prix'))),
-          floatingActionButton: _products ? null : FloatingActionButton.extended(onPressed: () => _edit(null, articles, products), icon: const Icon(Icons.add), label: Text(tr('Nouvel article'))),
+          floatingActionButton: _products ? null : FloatingActionButton.extended(onPressed: () => _edit(null, articles, products), icon: const Icon(Symbols.add_rounded), label: Text(tr('Nouvel article'))),
           body: ScreenList(
             bottom: 96,
             children: [
               SegmentedButton<bool>(
                 segments: [
-                  ButtonSegment(value: false, icon: const Icon(Icons.restaurant_menu), label: Text(tr('Articles vendus'))),
-                  ButtonSegment(value: true, icon: const Icon(Icons.inventory_2_outlined), label: Text(tr('Seuils du stock'))),
+                  ButtonSegment(value: false, icon: const Icon(Symbols.restaurant_menu_rounded), label: Text(tr('Articles vendus'))),
+                  ButtonSegment(value: true, icon: const Icon(Symbols.inventory_2_rounded), label: Text(tr('Seuils du stock'))),
                 ],
                 selected: {_products},
                 onSelectionChanged: (s) => setState(() => _products = s.first),
@@ -76,7 +77,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
               TextField(
                 controller: _search,
                 onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(prefixIcon: const Icon(Icons.search), labelText: tr('Rechercher')),
+                decoration: InputDecoration(prefixIcon: const Icon(Symbols.search_rounded), labelText: tr('Rechercher')),
               ),
               if (_products)
                 ..._productList(products.where((p) => p.name.toLowerCase().contains(q)).toList())
@@ -91,7 +92,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   List<Widget> _articleList(List<Article> shown, List<Article> all, List<Product> products) {
     if (all.isEmpty) {
-      return [const SizedBox(height: 12), Notice(tr('Aucun article pour l\'instant. Ajoutez ce que vous vendez : nom, prix et, si besoin, la recette.'), tone: Tone.info, icon: Icons.info_outline)];
+      return [const SizedBox(height: 12), Notice(tr('Aucun article pour l\'instant. Ajoutez ce que vous vendez : nom, prix et, si besoin, la recette.'), tone: Tone.info, icon: Symbols.info_rounded)];
     }
     final byCategory = <String, List<Article>>{};
     for (final a in shown) {
@@ -130,7 +131,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   List<Widget> _productList(List<Product> products) => [
     const SizedBox(height: 12),
-    Notice(tr('Une alerte « Stock bas » apparaît sur l\'accueil quand un produit passe sous son seuil.'), tone: Tone.info, icon: Icons.notifications_none),
+    Notice(tr('Une alerte « Stock bas » apparaît sur l\'accueil quand un produit passe sous son seuil.'), tone: Tone.info, icon: Symbols.notifications_none_rounded),
     RowsCard(
       empty: tr('Aucun produit trouvé.'),
       children: [
@@ -356,7 +357,7 @@ class _ArticleEditorState extends State<ArticleEditor> {
             SwitchListTile(contentPadding: EdgeInsets.zero, value: _visible, onChanged: (v) => setState(() => _visible = v), title: Text(tr('Visible sur le menu public'))),
             if (transforms) ...[
               SectionTitle(tr('Recette (pour une portion)')),
-              Text(tr('Ces quantités sortent du stock à chaque vente de l\'article.'), style: const TextStyle(color: AppColors.muted)),
+              Text(tr('Ces quantités sortent du stock à chaque vente de l\'article.'), style: TextStyle(color: AppColors.muted)),
               const SizedBox(height: 8),
               for (final (i, l) in _recipe.indexed)
                 Padding(
@@ -390,11 +391,11 @@ class _ArticleEditorState extends State<ArticleEditor> {
                           decoration: InputDecoration(labelText: tr('Quantité'), suffixText: unitLabels[_product(l.productId)?.unit]),
                         ),
                       ),
-                      IconButton(tooltip: tr('Retirer'), icon: const Icon(Icons.close), onPressed: () => setState(() => _recipe.removeAt(i).quantity.dispose())),
+                      IconButton(tooltip: tr('Retirer'), icon: const Icon(Symbols.close_rounded), onPressed: () => setState(() => _recipe.removeAt(i).quantity.dispose())),
                     ],
                   ),
                 ),
-              OutlinedButton.icon(onPressed: () => setState(() => _recipe.add(_RecipeLine(null, 0))), icon: const Icon(Icons.add), label: Text(tr('Ajouter un ingrédient'))),
+              OutlinedButton.icon(onPressed: () => setState(() => _recipe.add(_RecipeLine(null, 0))), icon: const Icon(Symbols.add_rounded), label: Text(tr('Ajouter un ingrédient'))),
               if (_recipe.isNotEmpty && price > 0) ...[
                 const SizedBox(height: 10),
                 RowsCard(
@@ -412,7 +413,7 @@ class _ArticleEditorState extends State<ArticleEditor> {
               ],
             ],
             const SizedBox(height: 20),
-            ActionButton(label: a == null ? tr('Créer l\'article') : tr('Enregistrer'), icon: Icons.check, onPressed: _save),
+            ActionButton(label: a == null ? tr('Créer l\'article') : tr('Enregistrer'), icon: Symbols.check_rounded, onPressed: _save),
           ],
         ),
       ),

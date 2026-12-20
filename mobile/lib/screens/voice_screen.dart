@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
 import '../core/api.dart';
@@ -165,7 +166,7 @@ class _VoiceEntryScreenState extends State<VoiceEntryScreen> {
             key: _form,
             child: ScreenList(
               children: [
-                Text(tr('Exemples : « 2 litres de lait renversés », « une bouteille de sirop cassée », « payé la bouteille de gaz 25 dinars ».'), style: const TextStyle(color: AppColors.muted)),
+                Text(tr('Exemples : « 2 litres de lait renversés », « une bouteille de sirop cassée », « payé la bouteille de gaz 25 dinars ».'), style: TextStyle(color: AppColors.muted)),
                 const SizedBox(height: 16),
                 Center(
                   child: SizedBox.square(
@@ -173,17 +174,17 @@ class _VoiceEntryScreenState extends State<VoiceEntryScreen> {
                     child: FilledButton(
                       style: FilledButton.styleFrom(shape: const CircleBorder(), backgroundColor: _listening ? AppColors.danger : null),
                       onPressed: _listen,
-                      child: Icon(_listening ? Icons.stop : Icons.mic, size: 40),
+                      child: Icon(_listening ? Symbols.stop_rounded : Symbols.mic_rounded, size: 40),
                     ),
                   ),
                 ),
                 const SizedBox(height: 8),
                 Center(
-                  child: Text(_listening ? tr('Je vous écoute… touchez pour arrêter') : tr('Touchez le micro et parlez'), style: const TextStyle(color: AppColors.muted)),
+                  child: Text(_listening ? tr('Je vous écoute… touchez pour arrêter') : tr('Touchez le micro et parlez'), style: TextStyle(color: AppColors.muted)),
                 ),
                 if (_speechReady == false) ...[
                   const SizedBox(height: 12),
-                  Notice(tr('Dictée indisponible sur cet appareil : écrivez la phrase ci-dessous.'), tone: Tone.info, icon: Icons.keyboard_outlined),
+                  Notice(tr('Dictée indisponible sur cet appareil : écrivez la phrase ci-dessous.'), tone: Tone.info, icon: Symbols.keyboard_rounded),
                 ],
                 const SizedBox(height: 16),
                 TextField(
@@ -194,7 +195,7 @@ class _VoiceEntryScreenState extends State<VoiceEntryScreen> {
                   onSubmitted: (_) => _understand(),
                   decoration: InputDecoration(
                     labelText: tr('Phrase'),
-                    suffixIcon: IconButton(tooltip: tr('Comprendre'), icon: const Icon(Icons.arrow_forward), onPressed: _understand),
+                    suffixIcon: IconButton(tooltip: tr('Comprendre'), icon: const Icon(Symbols.arrow_forward_rounded), onPressed: _understand),
                   ),
                 ),
                 if (_entry != null) ..._proposal(),
@@ -209,8 +210,8 @@ class _VoiceEntryScreenState extends State<VoiceEntryScreen> {
     SectionTitle(tr('À vérifier')),
     SegmentedButton<_Kind>(
       segments: [
-        ButtonSegment(value: _Kind.loss, icon: const Icon(Icons.delete_outline), label: Text(tr('Perte'))),
-        ButtonSegment(value: _Kind.expense, icon: const Icon(Icons.payments_outlined), label: Text(tr('Dépense'))),
+        ButtonSegment(value: _Kind.loss, icon: const Icon(Symbols.delete_rounded), label: Text(tr('Perte'))),
+        ButtonSegment(value: _Kind.expense, icon: const Icon(Symbols.payments_rounded), label: Text(tr('Dépense'))),
       ],
       selected: {_kind},
       onSelectionChanged: (s) => setState(() => _kind = s.first),

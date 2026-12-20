@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
 import '../core/api.dart';
@@ -38,7 +39,7 @@ class AccountsScreen extends StatelessWidget {
     Future<void> reload() async => loader.currentState?.reload();
     return Scaffold(
       appBar: AppBar(title: Text(tr('Comptes et accès'))),
-      floatingActionButton: !owner ? null : FloatingActionButton.extended(onPressed: () => _edit(context, reload), icon: const Icon(Icons.person_add_alt), label: Text(tr('Ajouter un compte'))),
+      floatingActionButton: !owner ? null : FloatingActionButton.extended(onPressed: () => _edit(context, reload), icon: const Icon(Symbols.person_add_alt_rounded), label: Text(tr('Ajouter un compte'))),
       body: Loader<List<Json>>(
         key: loader,
         load: () async => (await api.get('/api/accounts') as List).cast<Json>(),
@@ -51,7 +52,7 @@ class AccountsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             if (!owner) ...[
-              Notice(tr('Vous pouvez activer ou désactiver l\'accès des employés. Le propriétaire crée les comptes et choisit les rôles.'), tone: Tone.info, icon: Icons.info_outline),
+              Notice(tr('Vous pouvez activer ou désactiver l\'accès des employés. Le propriétaire crée les comptes et choisit les rôles.'), tone: Tone.info, icon: Symbols.info_rounded),
               const SizedBox(height: 12),
             ],
             RowsCard(
@@ -130,7 +131,7 @@ Future<void> showTemporaryPassword(BuildContext context, String password) => sho
     ),
     actions: [
       TextButton.icon(
-        icon: const Icon(Icons.copy, size: 18),
+        icon: const Icon(Symbols.content_copy_rounded, size: 20),
         label: Text(tr('Copier')),
         onPressed: () {
           Clipboard.setData(ClipboardData(text: password));
@@ -212,14 +213,14 @@ class _AccountEditorState extends State<_AccountEditor> {
           const SizedBox(height: 12),
           SegmentedButton<String>(
             segments: [
-              ButtonSegment(value: 'manager', label: Text(tr('Gérant')), icon: Icon(Icons.manage_accounts_outlined)),
-              ButtonSegment(value: 'employee', label: Text(tr('Employé')), icon: Icon(Icons.badge_outlined)),
+              ButtonSegment(value: 'manager', label: Text(tr('Gérant')), icon: Icon(Symbols.manage_accounts_rounded)),
+              ButtonSegment(value: 'employee', label: Text(tr('Employé')), icon: Icon(Symbols.badge_rounded)),
             ],
             selected: {_role},
             onSelectionChanged: (s) => setState(() => _role = s.first),
           ),
           const SizedBox(height: 6),
-          Text(_roleHelp[_role]!, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+          Text(_roleHelp[_role]!, style: TextStyle(color: AppColors.muted, fontSize: 13)),
           const SizedBox(height: 12),
           DropdownButtonFormField<int?>(
             initialValue: _employee,
@@ -240,7 +241,7 @@ class _AccountEditorState extends State<_AccountEditor> {
             ),
           const SizedBox(height: 16),
           ActionButton(label: _isNew ? tr('Créer le compte') : tr('Enregistrer'), onPressed: _save),
-          if (!_isNew) ...[const SizedBox(height: 10), ActionButton(label: tr('Nouveau mot de passe provisoire'), icon: Icons.key_outlined, secondary: true, onPressed: _reset)],
+          if (!_isNew) ...[const SizedBox(height: 10), ActionButton(label: tr('Nouveau mot de passe provisoire'), icon: Symbols.key_rounded, secondary: true, onPressed: _reset)],
         ],
       ),
     ),
@@ -327,7 +328,7 @@ class _MyAccountScreenState extends State<MyAccountScreen> {
           const SizedBox(height: 12),
           ActionButton(
             label: tr('Changer le mot de passe'),
-            icon: Icons.lock_outline,
+            icon: Symbols.lock_rounded,
             onPressed: () async {
               await _update({'currentPassword': _current.text, 'newPassword': _new.text}, tr('Mot de passe changé.'));
               _current.clear();

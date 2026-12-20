@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/format.dart';
 import '../core/i18n.dart';
@@ -59,7 +60,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
     final api = SessionScope.api(context);
     return Scaffold(
       appBar: AppBar(title: Text(tr('Fournisseurs'))),
-      floatingActionButton: FloatingActionButton.extended(onPressed: () => _edit(null), icon: const Icon(Icons.add), label: Text(tr('Nouveau fournisseur'))),
+      floatingActionButton: FloatingActionButton.extended(onPressed: () => _edit(null), icon: const Icon(Symbols.add_rounded), label: Text(tr('Nouveau fournisseur'))),
       body: Loader<(List<Supplier>, List<Invoice>)>(
         key: _loader,
         load: () async {
@@ -102,7 +103,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                         backgroundColor: AppColors.accentSoft,
                         child: Text(
                           s.name.substring(0, 1).toUpperCase(),
-                          style: const TextStyle(color: AppColors.accent, fontWeight: FontWeight.w700),
+                          style: TextStyle(color: AppColors.accent, fontWeight: FontWeight.w700),
                         ),
                       ),
                       label: s.name,
@@ -156,7 +157,7 @@ class _SupplierScreenState extends State<_SupplierScreen> {
         actions: [
           IconButton(
             tooltip: tr('Modifier'),
-            icon: const Icon(Icons.edit_outlined),
+            icon: const Icon(Symbols.edit_rounded),
             onPressed: () async {
               final changed = await showSupplierForm(context, _supplier);
               if (!changed || !context.mounted) return;

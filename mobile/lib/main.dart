@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'core/api.dart';
+import 'core/appearance.dart';
 import 'core/i18n.dart';
 import 'core/session.dart';
 import 'screens/admin_screen.dart';
@@ -12,6 +13,7 @@ import 'ui/widgets.dart';
 void main() {
   final session = Session(Api(baseUrl: Api.defaultBaseUrl()))..restore();
   lang.restore();
+  appearance.restore();
   runApp(MhasbiApp(session: session));
 }
 
@@ -23,14 +25,16 @@ class MhasbiApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SessionScope(
     session: session,
-    // Changer de langue reconstruit toute l'application (textes, sens de lecture)
+    // Changer de langue ou d'apparence reconstruit toute l'application (textes, sens de lecture, couleurs)
     child: ListenableBuilder(
-      listenable: lang,
+      listenable: Listenable.merge([lang, appearance]),
       builder: (context, _) => MaterialApp(
-        key: ValueKey(lang.code),
+        key: ValueKey('${lang.code}-${appearance.isDark}'),
         title: 'Mhasbi',
         debugShowCheckedModeBanner: false,
-        theme: buildTheme(),
+        theme: (appearance..apply()).isDark ? null : buildTheme(),
+        darkTheme: appearance.isDark ? buildTheme() : null,
+        themeMode: appearance.isDark ? ThemeMode.dark : ThemeMode.light,
         locale: lang.locale,
         supportedLocales: const [Locale('fr'), Locale('ar'), Locale('en')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,

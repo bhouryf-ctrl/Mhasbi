@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
 import '../core/api.dart';
@@ -11,12 +12,12 @@ class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
 
   static const icons = {
-    'cafe': Icons.local_cafe_outlined,
-    'restaurant': Icons.restaurant_outlined,
-    'bakery': Icons.bakery_dining_outlined,
-    'grocery': Icons.local_grocery_store_outlined,
-    'shop': Icons.storefront_outlined,
-    'other': Icons.category_outlined,
+    'cafe': Symbols.local_cafe_rounded,
+    'restaurant': Symbols.restaurant_rounded,
+    'bakery': Symbols.bakery_dining_rounded,
+    'grocery': Symbols.local_grocery_store_rounded,
+    'shop': Symbols.storefront_rounded,
+    'other': Symbols.category_rounded,
   };
 
   /// Ce que l'application prépare au départ, selon l'activité.
@@ -77,14 +78,14 @@ class _SignupScreenState extends State<SignupScreen> {
                 children: [
                   for (final t in types)
                     _TypeCard(
-                      icon: SignupScreen.icons[t['value']] ?? Icons.category_outlined,
+                      icon: SignupScreen.icons[t['value']] ?? Symbols.category_rounded,
                       label: t['label'] as String,
                       selected: _type == t['value'],
                       onTap: () => setState(() => _type = t['value'] as String),
                     ),
                 ],
               ),
-              if (_type != null) ...[const SizedBox(height: 10), Notice(SignupScreen.starters[_type] ?? '', tone: Tone.info, icon: Icons.auto_awesome_outlined)],
+              if (_type != null) ...[const SizedBox(height: 10), Notice(SignupScreen.starters[_type] ?? '', tone: Tone.info, icon: Symbols.auto_awesome_rounded)],
               SectionTitle(tr('Votre établissement')),
               TextFormField(
                 controller: _name,
@@ -97,7 +98,7 @@ class _SignupScreenState extends State<SignupScreen> {
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.email],
-                decoration: InputDecoration(labelText: tr('Adresse e-mail'), prefixIcon: Icon(Icons.mail_outline)),
+                decoration: InputDecoration(labelText: tr('Adresse e-mail'), prefixIcon: Icon(Symbols.mail_rounded)),
                 validator: (v) => (v ?? '').contains('@') ? null : tr('Adresse e-mail attendue'),
               ),
               const SizedBox(height: 12),
@@ -108,10 +109,10 @@ class _SignupScreenState extends State<SignupScreen> {
                 decoration: InputDecoration(
                   labelText: tr('Mot de passe'),
                   helperText: tr('12 caractères minimum'),
-                  prefixIcon: const Icon(Icons.lock_outline),
+                  prefixIcon: const Icon(Symbols.lock_rounded),
                   suffixIcon: IconButton(
                     tooltip: _hidden ? tr('Afficher') : tr('Masquer'),
-                    icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                    icon: Icon(_hidden ? Symbols.visibility_rounded : Symbols.visibility_off_rounded),
                     onPressed: () => setState(() => _hidden = !_hidden),
                   ),
                 ),

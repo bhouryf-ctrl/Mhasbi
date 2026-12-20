@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
 import '../core/models.dart';
@@ -94,10 +95,10 @@ class ResetSection extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       SectionTitle(tr('Remise à zéro')),
-      Notice(tr('Pour repartir d\'une base propre après les essais, ou annuler une journée saisie par erreur.'), tone: Tone.info, icon: Icons.info_outline),
-      ActionButton(label: tr('Effacer la journée'), icon: Icons.today_outlined, secondary: true, onPressed: () => _reset(context, all: false)),
+      Notice(tr('Pour repartir d\'une base propre après les essais, ou annuler une journée saisie par erreur.'), tone: Tone.info, icon: Symbols.info_rounded),
+      ActionButton(label: tr('Effacer la journée'), icon: Symbols.today_rounded, secondary: true, onPressed: () => _reset(context, all: false)),
       const SizedBox(height: 8),
-      ActionButton(label: tr('Réinitialiser toute la base'), icon: Icons.delete_forever_outlined, secondary: true, onPressed: () => _reset(context, all: true)),
+      ActionButton(label: tr('Réinitialiser toute la base'), icon: Symbols.delete_forever_rounded, secondary: true, onPressed: () => _reset(context, all: true)),
     ],
   );
 }

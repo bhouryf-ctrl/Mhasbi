@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/api.dart';
 import '../core/i18n.dart';
@@ -240,7 +241,7 @@ class _MoreButton extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 8),
     child: Center(
-      child: OutlinedButton.icon(icon: const Icon(Icons.history), label: Text(tr('Afficher les plus anciens')), onPressed: onTap),
+      child: OutlinedButton.icon(icon: const Icon(Symbols.history_rounded), label: Text(tr('Afficher les plus anciens')), onPressed: onTap),
     ),
   );
 }

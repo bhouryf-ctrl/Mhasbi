@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core/i18n.dart';
@@ -155,16 +156,16 @@ class _PlanningScreenState extends State<PlanningScreen> {
       appBar: AppBar(
         title: Text(tr('Planning')),
         actions: [
-          IconButton(tooltip: tr('Générer le mois'), icon: const Icon(Icons.auto_awesome_outlined), onPressed: _generate),
-          IconButton(tooltip: tr('Règles du planning'), icon: const Icon(Icons.tune), onPressed: _openRules),
-          IconButton(tooltip: tr('Mon équipe'), icon: const Icon(Icons.groups_outlined), onPressed: _openTeam),
+          IconButton(tooltip: tr('Générer le mois'), icon: const Icon(Symbols.auto_awesome_rounded), onPressed: _generate),
+          IconButton(tooltip: tr('Règles du planning'), icon: const Icon(Symbols.tune_rounded), onPressed: _openRules),
+          IconButton(tooltip: tr('Mon équipe'), icon: const Icon(Symbols.groups_rounded), onPressed: _openTeam),
         ],
       ),
       body: Column(
         children: [
           PeriodBar(
             children: [
-              IconButton(tooltip: tr('Semaine précédente'), icon: const Icon(Icons.chevron_left), onPressed: () => _shiftWeek(-1)),
+              IconButton(tooltip: tr('Semaine précédente'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => _shiftWeek(-1)),
               Expanded(
                 child: Column(
                   children: [
@@ -173,15 +174,15 @@ class _PlanningScreenState extends State<PlanningScreen> {
                   ],
                 ),
               ),
-              IconButton(tooltip: tr('Semaine suivante'), icon: const Icon(Icons.chevron_right), onPressed: () => _shiftWeek(1)),
+              IconButton(tooltip: tr('Semaine suivante'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: () => _shiftWeek(1)),
             ],
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
             child: SegmentedButton<bool>(
               segments: [
-                ButtonSegment(value: false, icon: const Icon(Icons.person_outline, size: 18), label: Text(tr('Par personne'))),
-                ButtonSegment(value: true, icon: const Icon(Icons.grid_view_outlined, size: 18), label: Text(tr('Par poste'))),
+                ButtonSegment(value: false, icon: const Icon(Symbols.person_rounded, size: 20), label: Text(tr('Par personne'))),
+                ButtonSegment(value: true, icon: const Icon(Symbols.grid_view_rounded, size: 20), label: Text(tr('Par poste'))),
               ],
               selected: {_byPost},
               onSelectionChanged: (v) => setState(() => _byPost = v.first),
@@ -243,9 +244,9 @@ class _Week extends StatelessWidget {
       return ScreenList(
         children: [
           const SizedBox(height: 8),
-          Notice(tr('Ajoutez d\'abord les membres de votre équipe, puis placez leurs services dans la semaine.'), tone: Tone.info, icon: Icons.groups_outlined),
+          Notice(tr('Ajoutez d\'abord les membres de votre équipe, puis placez leurs services dans la semaine.'), tone: Tone.info, icon: Symbols.groups_rounded),
           const SizedBox(height: 16),
-          ActionButton(label: tr('Ajouter mon équipe'), icon: Icons.person_add_alt, onPressed: () async => onTeam()),
+          ActionButton(label: tr('Ajouter mon équipe'), icon: Symbols.person_add_alt_rounded, onPressed: () async => onTeam()),
         ],
       );
     }
@@ -254,7 +255,7 @@ class _Week extends StatelessWidget {
 
     return ScreenList(
       children: [
-        for (final w in (week['warnings'] as List).cast<String>().map(trServer)) ...[Notice(w, icon: Icons.schedule), const SizedBox(height: 8)],
+        for (final w in (week['warnings'] as List).cast<String>().map(trServer)) ...[Notice(w, icon: Symbols.schedule_rounded), const SizedBox(height: 8)],
         Row(
           children: [
             Expanded(
@@ -276,7 +277,7 @@ class _Week extends StatelessWidget {
                 trailing: IconButton(
                   tooltip: tr('Ajouter un service'),
                   visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.add_circle_outline, color: AppColors.accent),
+                  icon: Icon(Symbols.add_circle_rounded, color: AppColors.accent),
                   onPressed: () => onAdd(day),
                 ),
               ),
@@ -309,11 +310,11 @@ class _Week extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 16),
-        ActionButton(label: tr('Partager à l\'équipe'), icon: Icons.share_outlined, onPressed: shifts.isEmpty ? null : onShare),
+        ActionButton(label: tr('Partager à l\'équipe'), icon: Symbols.share_rounded, onPressed: shifts.isEmpty ? null : onShare),
         const SizedBox(height: 10),
-        ActionButton(label: tr('Recopier la semaine précédente'), icon: Icons.content_copy, secondary: true, onPressed: onCopy),
+        ActionButton(label: tr('Recopier la semaine précédente'), icon: Symbols.content_copy_rounded, secondary: true, onPressed: onCopy),
         const SizedBox(height: 10),
-        ActionButton(label: tr('Générer le mois selon les règles'), icon: Icons.auto_awesome_outlined, secondary: true, onPressed: onGenerate),
+        ActionButton(label: tr('Générer le mois selon les règles'), icon: Symbols.auto_awesome_rounded, secondary: true, onPressed: onGenerate),
       ],
     );
   }
@@ -367,27 +368,27 @@ class _WeekGrid extends StatelessWidget {
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
               onPressed: onGenerate,
-              icon: const Icon(Icons.auto_awesome_outlined),
+              icon: const Icon(Symbols.auto_awesome_rounded),
               label: Text(tr('Générer le mois')),
             ),
             const SizedBox(width: 10),
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
               onPressed: onCopy,
-              icon: const Icon(Icons.content_copy),
+              icon: const Icon(Symbols.content_copy_rounded),
               label: Text(tr('Recopier la semaine précédente')),
             ),
             const SizedBox(width: 10),
             FilledButton.icon(
               style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
               onPressed: shifts.isEmpty ? null : onShare,
-              icon: const Icon(Icons.share_outlined),
+              icon: const Icon(Symbols.share_rounded),
               label: Text(tr('Partager à l\'équipe')),
             ),
           ],
         ),
         const SizedBox(height: 12),
-        for (final w in (week['warnings'] as List).cast<String>().map(trServer)) ...[Notice(w, icon: Icons.schedule), const SizedBox(height: 8)],
+        for (final w in (week['warnings'] as List).cast<String>().map(trServer)) ...[Notice(w, icon: Symbols.schedule_rounded), const SizedBox(height: 8)],
         Card(
           clipBehavior: Clip.antiAlias,
           child: Table(
@@ -472,7 +473,7 @@ class _GridCell extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(6),
           onTap: onAdd,
-          child: onAdd == null ? const SizedBox.expand() : const Center(child: Icon(Icons.add, size: 18, color: Color(0x33000000))),
+          child: onAdd == null ? const SizedBox.expand() : const Center(child: Icon(Symbols.add_rounded, size: 20, color: Color(0x33000000))),
         ),
       );
     }
@@ -501,14 +502,14 @@ class _GridCell extends StatelessWidget {
                             s['post'] as String,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.navySoft),
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.navySoft),
                           ),
                         if (s['note'] != null)
                           Text(
                             s['note'] as String,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                            style: TextStyle(fontSize: 11, color: AppColors.muted),
                           ),
                       ],
                     ),
@@ -606,7 +607,7 @@ class _ShiftEditorState extends State<ShiftEditor> {
       child: InkWell(
         onTap: () => _pick(start),
         child: InputDecorator(
-          decoration: InputDecoration(labelText: label, suffixIcon: const Icon(Icons.schedule, size: 20)),
+          decoration: InputDecoration(labelText: label, suffixIcon: const Icon(Symbols.schedule_rounded, size: 20)),
           child: Text(value, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
         ),
       ),
@@ -622,7 +623,7 @@ class _ShiftEditorState extends State<ShiftEditor> {
             const SizedBox(height: 12),
             DropdownButtonFormField<int>(
               initialValue: _employee,
-              decoration: InputDecoration(labelText: tr('Qui ?'), prefixIcon: Icon(Icons.person_outline)),
+              decoration: InputDecoration(labelText: tr('Qui ?'), prefixIcon: Icon(Symbols.person_rounded)),
               items: [for (final e in widget.employees) DropdownMenuItem(value: e['id'] as int, child: Text(e['role'] == null ? e['name'] as String : '${e['name']} · ${e['role']}'))],
               onChanged: (v) => setState(() => _employee = v),
             ),
@@ -641,13 +642,13 @@ class _ShiftEditorState extends State<ShiftEditor> {
             Row(children: [timeBox(tr('Début'), _start, true), const SizedBox(width: 12), timeBox(tr('Fin'), _end, false)]),
             Padding(
               padding: const EdgeInsets.only(top: 6, left: 4),
-              child: Text(tr('Durée : {0}{1}', [hours(_minutes), _end.compareTo(_start) <= 0 ? tr(' · se termine le lendemain') : '']), style: const TextStyle(color: AppColors.muted)),
+              child: Text(tr('Durée : {0}{1}', [hours(_minutes), _end.compareTo(_start) <= 0 ? tr(' · se termine le lendemain') : '']), style: TextStyle(color: AppColors.muted)),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _post,
               textCapitalization: TextCapitalization.sentences,
-              decoration: InputDecoration(labelText: tr('Poste (facultatif)'), prefixIcon: const Icon(Icons.badge_outlined)),
+              decoration: InputDecoration(labelText: tr('Poste (facultatif)'), prefixIcon: const Icon(Symbols.badge_rounded)),
             ),
             if (widget.posts.isNotEmpty) ...[
               const SizedBox(height: 6),
@@ -668,7 +669,7 @@ class _ShiftEditorState extends State<ShiftEditor> {
               const SizedBox(height: 8),
               TextButton.icon(
                 onPressed: _delete,
-                icon: const Icon(Icons.delete_outline, color: AppColors.danger),
+                icon: Icon(Symbols.delete_rounded, color: AppColors.danger),
                 label: Text(tr('Supprimer ce service'), style: TextStyle(color: AppColors.danger)),
               ),
             ],
@@ -711,7 +712,7 @@ class TeamScreen extends StatelessWidget {
       appBar: AppBar(title: Text(tr('Mon équipe'))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _edit(context, () async => loader.currentState?.reload()),
-        icon: const Icon(Icons.person_add_alt),
+        icon: const Icon(Symbols.person_add_alt_rounded),
         label: Text(tr('Ajouter')),
       ),
       body: Loader<List<Json>>(
@@ -854,7 +855,7 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
               isDense: true,
               suffixIcon: IconButton(
                 tooltip: tr('Ajouter ce poste'),
-                icon: const Icon(Icons.add),
+                icon: const Icon(Symbols.add_rounded),
                 onPressed: () => setState(() {
                   final p = _otherPost.text.trim();
                   if (p.isNotEmpty && !_has(p)) _posts.add(p);
@@ -867,7 +868,7 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
           TextField(
             controller: _phone,
             keyboardType: TextInputType.phone,
-            decoration: InputDecoration(labelText: tr('Téléphone (facultatif)'), prefixIcon: Icon(Icons.phone_outlined)),
+            decoration: InputDecoration(labelText: tr('Téléphone (facultatif)'), prefixIcon: Icon(Symbols.phone_rounded)),
           ),
           const SizedBox(height: 12),
           TextField(
@@ -888,7 +889,7 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
           Row(
             children: [
               Expanded(child: Text(tr('Enfants à charge'))),
-              IconButton(tooltip: tr('Moins'), onPressed: _children == 0 ? null : () => setState(() => _children--), icon: const Icon(Icons.remove_circle_outline)),
+              IconButton(tooltip: tr('Moins'), onPressed: _children == 0 ? null : () => setState(() => _children--), icon: const Icon(Symbols.remove_circle_rounded)),
               SizedBox(
                 width: 28,
                 child: Text(
@@ -897,7 +898,7 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
                   style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                 ),
               ),
-              IconButton(tooltip: tr('Plus'), onPressed: _children >= 20 ? null : () => setState(() => _children++), icon: const Icon(Icons.add_circle_outline)),
+              IconButton(tooltip: tr('Plus'), onPressed: _children >= 20 ? null : () => setState(() => _children++), icon: const Icon(Symbols.add_circle_rounded)),
             ],
           ),
           SwitchListTile(
@@ -1081,7 +1082,7 @@ class _PostGrid extends StatelessWidget {
             onTap: onEmpty,
             child: const SizedBox(
               height: 34,
-              child: Center(child: Icon(Icons.add, size: 16, color: Color(0x33000000))),
+              child: Center(child: Icon(Symbols.add_rounded, size: 16, color: Color(0x33000000))),
             ),
           )
         : Wrap(
@@ -1108,7 +1109,7 @@ class _PostGrid extends StatelessWidget {
                             if (s['start'] != g.start || s['end'] != g.end)
                               TextSpan(
                                 text: '  ${ltr('${s['start']}–${s['end']}')}',
-                                style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                                style: TextStyle(fontSize: 11, color: AppColors.muted),
                               ),
                           ],
                         ),
@@ -1185,7 +1186,7 @@ class _PostGrid extends StatelessWidget {
                 ),
                 for (final d in days)
                   cell(
-                    Text(restingOn(week, d).join(', '), style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+                    Text(restingOn(week, d).join(', '), style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
                     color: AppColors.warnSoft.withValues(alpha: .4),
                   ),
               ],
@@ -1200,14 +1201,14 @@ class _PostGrid extends StatelessWidget {
       children: [
         SingleChildScrollView(scrollDirection: Axis.horizontal, child: table),
         const SizedBox(height: 10),
-        Text(tr('Touchez une case vide pour placer quelqu\'un à ce poste, un nom pour le modifier.'), style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+        Text(tr('Touchez une case vide pour placer quelqu\'un à ce poste, un nom pour le modifier.'), style: TextStyle(color: AppColors.muted, fontSize: 12)),
         const SizedBox(height: 14),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: FilledButton.icon(
             style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
             onPressed: (week['shifts'] as List).isEmpty ? null : onShare,
-            icon: const Icon(Icons.share_outlined),
+            icon: const Icon(Symbols.share_rounded),
             label: Text(tr('Partager à l\'équipe')),
           ),
         ),

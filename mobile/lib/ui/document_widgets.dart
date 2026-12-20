@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
 import '../core/format.dart';
@@ -87,7 +88,7 @@ class _PageImageState extends State<PageImage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(isPdf ? Icons.picture_as_pdf_outlined : Icons.description_outlined, size: 40, color: color),
+              Icon(isPdf ? Symbols.picture_as_pdf_rounded : Symbols.description_rounded, size: 40, color: color),
               if (widget.dark) ...[const SizedBox(height: 8), Text(isPdf ? tr('Document PDF : pas d\'aperçu à l\'écran') : tr('Page indisponible'), style: TextStyle(color: color))],
             ],
           ),
@@ -97,7 +98,7 @@ class _PageImageState extends State<PageImage> {
         bytes,
         fit: widget.fit,
         semanticLabel: widget.label,
-        errorBuilder: (_, _, _) => Center(child: Icon(Icons.broken_image_outlined, color: color)),
+        errorBuilder: (_, _, _) => Center(child: Icon(Symbols.broken_image_rounded, color: color)),
       );
     },
   );
@@ -184,7 +185,7 @@ class IssuesBox extends StatelessWidget {
           children: [
             Text(
               tr('{0} point{1} à vérifier', [issues.length, issues.length > 1 ? 's' : '']),
-              style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.warn),
+              style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.warn),
             ),
             const SizedBox(height: 6),
             for (final issue in issues)
@@ -193,9 +194,9 @@ class IssuesBox extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('•  ', style: TextStyle(color: AppColors.warn)),
+                    Text('•  ', style: TextStyle(color: AppColors.warn)),
                     Expanded(
-                      child: Text(issue.message, style: const TextStyle(color: AppColors.warn)),
+                      child: Text(issue.message, style: TextStyle(color: AppColors.warn)),
                     ),
                   ],
                 ),
@@ -253,7 +254,7 @@ Future<bool> showPaymentSheet(BuildContext context, {required String title, requ
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(title, style: AppText.h2),
-            Text(dt(amount), style: const TextStyle(color: AppColors.muted)),
+            Text(dt(amount), style: TextStyle(color: AppColors.muted)),
             const SizedBox(height: 12),
             if (paid)
               ActionButton(
@@ -304,7 +305,7 @@ class DeleteDocumentButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: validated ? tr('Annuler ce document') : tr('Supprimer ce document'),
-    icon: const Icon(Icons.delete_outline),
+    icon: const Icon(Symbols.delete_rounded),
     onPressed: () async {
       final confirmed = await showDialog<bool>(
         context: context,
@@ -351,7 +352,7 @@ class ReopenDocumentButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: tr('Corriger ce document'),
-    icon: const Icon(Icons.edit_note),
+    icon: const Icon(Symbols.edit_note_rounded),
     onPressed: () async {
       final confirmed = await showDialog<bool>(
         context: context,

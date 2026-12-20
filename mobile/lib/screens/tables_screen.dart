@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core/download.dart';
@@ -118,7 +119,7 @@ class _TablesScreenState extends State<TablesScreen> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialog) => AlertDialog(
-          icon: const Icon(Icons.location_on_outlined, size: 36),
+          icon: const Icon(Symbols.location_on_rounded, size: 36),
           title: Text(tr('Autoriser la localisation')),
           content: SizedBox(
             width: 400,
@@ -136,7 +137,7 @@ class _TablesScreenState extends State<TablesScreen> {
                   Text(
                     problem!,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: AppColors.danger),
+                    style: TextStyle(color: AppColors.danger),
                   ),
                 ],
               ],
@@ -152,7 +153,7 @@ class _TablesScreenState extends State<TablesScreen> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: FilledButton.icon(
-                    icon: busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.my_location),
+                    icon: busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Symbols.my_location_rounded),
                     label: Text(busy ? tr('Localisation…') : tr('Autoriser')),
                     onPressed: busy
                         ? null
@@ -225,12 +226,12 @@ class _TablesScreenState extends State<TablesScreen> {
             ListTile(
               title: Text(t['name'] as String, style: const TextStyle(fontWeight: FontWeight.w800)),
             ),
-            ListTile(leading: const Icon(Icons.edit_outlined), title: Text(tr('Renommer (Terrasse 3…)')), onTap: () => Navigator.pop(context, 'rename')),
-            if (_editing) ListTile(leading: const Icon(Icons.open_with), title: Text(tr('Déplacer sur le plan')), onTap: () => Navigator.pop(context, 'move')),
-            if (_editing && t['x'] != null) ListTile(leading: const Icon(Icons.remove_circle_outline), title: Text(tr('Retirer du plan')), onTap: () => Navigator.pop(context, 'unplace')),
-            ListTile(leading: const Icon(Icons.copy), title: Text(tr('Copier le lien du QR code')), onTap: () => Navigator.pop(context, 'copy')),
+            ListTile(leading: const Icon(Symbols.edit_rounded), title: Text(tr('Renommer (Terrasse 3…)')), onTap: () => Navigator.pop(context, 'rename')),
+            if (_editing) ListTile(leading: const Icon(Symbols.open_with_rounded), title: Text(tr('Déplacer sur le plan')), onTap: () => Navigator.pop(context, 'move')),
+            if (_editing && t['x'] != null) ListTile(leading: const Icon(Symbols.remove_circle_rounded), title: Text(tr('Retirer du plan')), onTap: () => Navigator.pop(context, 'unplace')),
+            ListTile(leading: const Icon(Symbols.content_copy_rounded), title: Text(tr('Copier le lien du QR code')), onTap: () => Navigator.pop(context, 'copy')),
             ListTile(
-              leading: const Icon(Icons.qr_code_2, color: AppColors.danger),
+              leading: Icon(Symbols.qr_code_2_rounded, color: AppColors.danger),
               title: Text(tr('Nouveau QR code (perdu ou copié)')),
               subtitle: Text(tr('L\'ancien QR code de cette table ne marchera plus.')),
               onTap: () => Navigator.pop(context, 'regenerate'),
@@ -337,7 +338,7 @@ class _TablesScreenState extends State<TablesScreen> {
                     'Un QR code par table : le client scanne, commande depuis son téléphone et paie au serveur. La commande arrive dans « Commandes », avec le numéro de la table. Il a 15 minutes après le scan pour l\'envoyer, et une commande pas validée en 15 minutes expire.',
                   ),
                   tone: Tone.info,
-                  icon: Icons.info_outline,
+                  icon: Symbols.info_rounded,
                 ),
                 RowsCard(
                   children: [
@@ -353,11 +354,11 @@ class _TablesScreenState extends State<TablesScreen> {
                 ),
                 Notice(
                   tr('Les tickets de Mhasbi portent la mention « Ticket non fiscal – bon de commande » : ils ne remplacent pas le ticket de la caisse homologuée.'),
-                  icon: Icons.receipt_long_outlined,
+                  icon: Symbols.receipt_long_rounded,
                 ),
                 if (_tables.isNotEmpty) ...[
                   const SizedBox(height: 4),
-                  ActionButton(label: tr('Imprimer les QR codes des tables'), icon: Icons.print_outlined, onPressed: _sheet),
+                  ActionButton(label: tr('Imprimer les QR codes des tables'), icon: Symbols.print_rounded, onPressed: _sheet),
                   SectionTitle(tr('Plan de salle')),
                   if (_editing)
                     Notice(
@@ -365,13 +366,13 @@ class _TablesScreenState extends State<TablesScreen> {
                           ? tr('Appuyez sur une table pour la déplacer, ou sur une case vide pour y poser la prochaine table.')
                           : tr('Appuyez sur une case vide pour y poser « {0} ».', [_shown.firstWhere((t) => t['id'] == _selected)['name']]),
                       tone: Tone.info,
-                      icon: Icons.touch_app_outlined,
+                      icon: Symbols.touch_app_rounded,
                     )
                   else if (!_tables.any((t) => t['x'] != null))
                     Notice(
                       tr('Dessinez votre salle à l\'identique : placez chaque table à sa vraie place. L\'écran Commandes allumera les tables qui attendent.'),
                       tone: Tone.info,
-                      icon: Icons.grid_on,
+                      icon: Symbols.grid_on_rounded,
                     ),
                   if (_editing || _tables.any((t) => t['x'] != null))
                     FloorPlan(
@@ -397,7 +398,7 @@ class _TablesScreenState extends State<TablesScreen> {
                     const SizedBox(height: 12),
                     if (_selected != null && _shown.firstWhere((t) => t['id'] == _selected)['x'] != null)
                       OutlinedButton.icon(
-                        icon: const Icon(Icons.remove_circle_outline),
+                        icon: const Icon(Symbols.remove_circle_rounded),
                         label: Text(tr('Retirer du plan')),
                         onPressed: () => setState(() => (_moves[_selected!] = null, _selected = null)),
                       ),
@@ -416,13 +417,13 @@ class _TablesScreenState extends State<TablesScreen> {
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: ActionButton(label: tr('Enregistrer le plan'), icon: Icons.check, onPressed: _saveLayout),
+                          child: ActionButton(label: tr('Enregistrer le plan'), icon: Symbols.check_rounded, onPressed: _saveLayout),
                         ),
                       ],
                     ),
                   ] else
                     OutlinedButton.icon(
-                      icon: const Icon(Icons.edit_outlined),
+                      icon: const Icon(Symbols.edit_rounded),
                       label: Text(_tables.any((t) => t['x'] != null) ? tr('Modifier le plan') : tr('Dessiner le plan de salle')),
                       onPressed: () => setState(() {
                         _editing = true;

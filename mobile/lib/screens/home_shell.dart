@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
 import '../core/models.dart';
@@ -146,18 +147,18 @@ class _HomeShellState extends State<HomeShell> {
               onDestinationSelected: (i) => select(tabs[i]),
               labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
               destinations: [
-                NavigationDestination(icon: const Icon(Icons.home_outlined), selectedIcon: const Icon(Icons.home), label: tr('Accueil')),
+                NavigationDestination(icon: const Icon(Symbols.home_rounded), selectedIcon: const Icon(Symbols.home_rounded), label: tr('Accueil')),
                 if (ordersTab)
                   NavigationDestination(
-                    icon: Badge(isLabelVisible: pending > 0, label: Text('$pending'), child: const Icon(Icons.room_service_outlined)),
-                    selectedIcon: Badge(isLabelVisible: pending > 0, label: Text('$pending'), child: const Icon(Icons.room_service)),
+                    icon: Badge(isLabelVisible: pending > 0, label: Text('$pending'), child: const Icon(Symbols.room_service_rounded)),
+                    selectedIcon: Badge(isLabelVisible: pending > 0, label: Text('$pending'), child: const Icon(Symbols.room_service_rounded)),
                     label: tr('Commandes'),
                   )
                 else
-                  NavigationDestination(icon: const Icon(Icons.receipt_long_outlined), selectedIcon: const Icon(Icons.receipt_long), label: tr('Documents')),
-                NavigationDestination(icon: const Icon(Icons.document_scanner_outlined), selectedIcon: const Icon(Icons.document_scanner), label: tr('Scanner')),
-                NavigationDestination(icon: const Icon(Icons.inventory_2_outlined), selectedIcon: const Icon(Icons.inventory_2), label: tr('Stock')),
-                NavigationDestination(icon: const Icon(Icons.menu), label: tr('Plus')),
+                  NavigationDestination(icon: const Icon(Symbols.receipt_long_rounded), selectedIcon: const Icon(Symbols.receipt_long_rounded), label: tr('Documents')),
+                NavigationDestination(icon: const Icon(Symbols.document_scanner_rounded), selectedIcon: const Icon(Symbols.document_scanner_rounded), label: tr('Scanner')),
+                NavigationDestination(icon: const Icon(Symbols.inventory_2_rounded), selectedIcon: const Icon(Symbols.inventory_2_rounded), label: tr('Stock')),
+                NavigationDestination(icon: const Icon(Symbols.menu_rounded), label: tr('Plus')),
               ],
             );
           },
@@ -187,59 +188,59 @@ typedef _Group = ({IconData icon, String title, List<_Entry> entries});
   final money = me?.canSeeMoney ?? true;
 
   final top = <_Entry>[
-    tab(Icons.home_outlined, tr('Accueil'), HomeShell.home),
-    if (shows('express_order')) tab(Icons.room_service_outlined, tr('Commandes des tables'), HomeShell.orders, sub: tr('Valider, servir, encaisser'), badge: true),
-    page(Icons.today_outlined, tr('Ma journée'), () => const DayScreen(), sub: tr('Ventes, dépenses et résumé du jour')),
+    tab(Symbols.home_rounded, tr('Accueil'), HomeShell.home),
+    if (shows('express_order')) tab(Symbols.room_service_rounded, tr('Commandes des tables'), HomeShell.orders, sub: tr('Valider, servir, encaisser'), badge: true),
+    page(Symbols.today_rounded, tr('Ma journée'), () => const DayScreen(), sub: tr('Ventes, dépenses et résumé du jour')),
   ];
   final groups = <_Group>[
     (
-      icon: Icons.point_of_sale_outlined,
+      icon: Symbols.point_of_sale_rounded,
       title: tr('Caisse et ventes'),
       entries: [
         if ((me?.canCountSales ?? false) || locked('sales_count'))
-          feature('sales_count', Icons.calculate_outlined, tr('Compter les ventes'), () => const CountScreen(), sub: tr('Sans caisse, service par service')),
-        if (shows('handover')) feature('handover', Icons.swap_horiz, tr('Fin de service'), () => const HandoverScreen(), sub: tr('Ce qui reste et la casse')),
-        tab(Icons.point_of_sale_outlined, tr('Fermer la caisse'), HomeShell.scan, argument: DocKind.closure, sub: tr('Photo du ticket de fin de journée')),
-        if (shows('treasury')) feature('treasury', Icons.payments_outlined, tr('Sorties d\'argent'), () => const ExpensesScreen(), sub: tr('Dépenses, loyer, frais fixes')),
+          feature('sales_count', Symbols.calculate_rounded, tr('Compter les ventes'), () => const CountScreen(), sub: tr('Sans caisse, service par service')),
+        if (shows('handover')) feature('handover', Symbols.swap_horiz_rounded, tr('Fin de service'), () => const HandoverScreen(), sub: tr('Ce qui reste et la casse')),
+        tab(Symbols.point_of_sale_rounded, tr('Fermer la caisse'), HomeShell.scan, argument: DocKind.closure, sub: tr('Photo du ticket de fin de journée')),
+        if (shows('treasury')) feature('treasury', Symbols.payments_rounded, tr('Sorties d\'argent'), () => const ExpensesScreen(), sub: tr('Dépenses, loyer, frais fixes')),
       ],
     ),
     (
-      icon: Icons.inventory_2_outlined,
+      icon: Symbols.inventory_2_rounded,
       title: tr('Stock'),
       entries: [
-        tab(Icons.inventory_2_outlined, tr('Stock et pertes'), HomeShell.stock, sub: tr('Ce qu\'il reste, casse, inventaire')),
-        if (shows('purchase_order')) feature('purchase_order', Icons.shopping_cart_outlined, tr('Commander aux fournisseurs'), () => const PurchaseOrderScreen(), sub: tr('Ce qu\'il faut racheter')),
-        tab(Icons.local_shipping_outlined, tr('Recevoir une livraison'), HomeShell.scan, argument: DocKind.invoice, sub: tr('Photo de la facture')),
-        page(Icons.contacts_outlined, tr('Fournisseurs'), () => const SuppliersScreen(), sub: tr('Contacts et achats')),
+        tab(Symbols.inventory_2_rounded, tr('Stock et pertes'), HomeShell.stock, sub: tr('Ce qu\'il reste, casse, inventaire')),
+        if (shows('purchase_order')) feature('purchase_order', Symbols.shopping_cart_rounded, tr('Commander aux fournisseurs'), () => const PurchaseOrderScreen(), sub: tr('Ce qu\'il faut racheter')),
+        tab(Symbols.local_shipping_rounded, tr('Recevoir une livraison'), HomeShell.scan, argument: DocKind.invoice, sub: tr('Photo de la facture')),
+        page(Symbols.contacts_rounded, tr('Fournisseurs'), () => const SuppliersScreen(), sub: tr('Contacts et achats')),
       ],
     ),
     (
-      icon: Icons.restaurant_menu,
+      icon: Symbols.restaurant_menu_rounded,
       title: tr('Carte et salle'),
       entries: [
-        page(Icons.restaurant_menu, tr('Articles et prix'), () => const CatalogScreen(), sub: tr('La carte, les recettes, les marges')),
-        if (shows('express_order')) feature('express_order', Icons.table_restaurant_outlined, tr('Tables et QR codes'), () => const TablesScreen(), sub: tr('Plan de salle, QR codes à imprimer')),
+        page(Symbols.restaurant_menu_rounded, tr('Articles et prix'), () => const CatalogScreen(), sub: tr('La carte, les recettes, les marges')),
+        if (shows('express_order')) feature('express_order', Symbols.table_restaurant_rounded, tr('Tables et QR codes'), () => const TablesScreen(), sub: tr('Plan de salle, QR codes à imprimer')),
       ],
     ),
     (
-      icon: Icons.account_balance_outlined,
+      icon: Symbols.account_balance_rounded,
       title: tr('Argent'),
       entries: [
-        if (money) tab(Icons.insights_outlined, tr('Bilan du mois'), HomeShell.management, sub: tr('Gagné ou perdu ce mois-ci')),
-        if (money && shows('treasury')) feature('treasury', Icons.account_balance_wallet_outlined, tr('Banque et caisse'), () => const TreasuryScreen(), sub: tr('Soldes et paiements à venir')),
-        tab(Icons.receipt_long_outlined, tr('Factures et documents'), HomeShell.documents, sub: tr('Factures, tickets de caisse, à vérifier')),
+        if (money) tab(Symbols.insights_rounded, tr('Bilan du mois'), HomeShell.management, sub: tr('Gagné ou perdu ce mois-ci')),
+        if (money && shows('treasury')) feature('treasury', Symbols.account_balance_wallet_rounded, tr('Banque et caisse'), () => const TreasuryScreen(), sub: tr('Soldes et paiements à venir')),
+        tab(Symbols.receipt_long_rounded, tr('Factures et documents'), HomeShell.documents, sub: tr('Factures, tickets de caisse, à vérifier')),
       ],
     ),
     (
-      icon: Icons.groups_outlined,
+      icon: Symbols.groups_rounded,
       title: tr('Équipe'),
       entries: [
         if (locked('planning'))
-          feature('planning', Icons.calendar_month_outlined, tr('Planning'), () => const PlanningScreen())
+          feature('planning', Symbols.calendar_month_rounded, tr('Planning'), () => const PlanningScreen())
         else if (shows('planning'))
-          tab(Icons.calendar_month_outlined, tr('Planning'), HomeShell.planning, sub: tr('Qui travaille quand')),
-        if (shows('planning')) feature('planning', Icons.how_to_reg_outlined, tr('Pointage'), () => const AttendanceScreen(), sub: tr('Présents, absents, retards')),
-        if (shows('payroll')) feature('payroll', Icons.badge_outlined, tr('Salaires'), () => const PayrollScreen(), sub: tr('Salaires et avances du mois')),
+          tab(Symbols.calendar_month_rounded, tr('Planning'), HomeShell.planning, sub: tr('Qui travaille quand')),
+        if (shows('planning')) feature('planning', Symbols.how_to_reg_rounded, tr('Pointage'), () => const AttendanceScreen(), sub: tr('Présents, absents, retards')),
+        if (shows('payroll')) feature('payroll', Symbols.badge_rounded, tr('Salaires'), () => const PayrollScreen(), sub: tr('Salaires et avances du mois')),
       ],
     ),
   ].where((g) => g.entries.isNotEmpty).toList();
@@ -262,7 +263,7 @@ class _MoreScreen extends StatelessWidget {
       leading: e.badge && pending > 0 ? Badge(label: Text('$pending'), child: Icon(e.icon)) : Icon(e.icon),
       title: Text(e.label, style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: e.sub == null ? null : Text(e.sub!),
-      trailing: e.locked ? const LockMark() : const Icon(Icons.chevron_right),
+      trailing: e.locked ? const LockMark() : const Icon(Symbols.chevron_right_rounded),
       onTap: () => go(e),
     );
     return Scaffold(
@@ -279,13 +280,13 @@ class _MoreScreen extends StatelessWidget {
           RowsCard(
             children: [
               ListTile(
-                leading: const Icon(Icons.settings_outlined),
+                leading: const Icon(Symbols.settings_rounded),
                 title: Text(tr('Réglages'), style: const TextStyle(fontWeight: FontWeight.w600)),
                 subtitle: Text(tr('Mon compte, équipe et accès, langue')),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: const Icon(Symbols.chevron_right_rounded),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
               ),
-              ListTile(leading: const Icon(Icons.logout), title: Text(tr('Se déconnecter')), onTap: session.logout),
+              ListTile(leading: const Icon(Symbols.logout_rounded), title: Text(tr('Se déconnecter')), onTap: session.logout),
             ],
           ),
         ],
@@ -354,7 +355,7 @@ class _SideMenuState extends State<_SideMenu> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Row(
+                          Row(
                             children: [
                               Text(
                                 'Mhasbi',
@@ -408,7 +409,7 @@ class _SideMenuState extends State<_SideMenu> {
                           backgroundColor: AppColors.gold,
                           child: Text(
                             _initials(me?.displayName ?? ''),
-                            style: const TextStyle(color: AppColors.slateDark, fontWeight: FontWeight.w800, fontSize: 13),
+                            style: TextStyle(color: AppColors.slateDark, fontWeight: FontWeight.w800, fontSize: 13),
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -433,12 +434,12 @@ class _SideMenuState extends State<_SideMenu> {
                         ),
                         IconButton(
                           tooltip: tr('Réglages'),
-                          icon: const Icon(Icons.settings_outlined, color: Color(0xD9FFFFFF), size: 20),
+                          icon: const Icon(Symbols.settings_rounded, color: Color(0xD9FFFFFF), size: 20),
                           onPressed: settings,
                         ),
                         IconButton(
                           tooltip: tr('Se déconnecter'),
-                          icon: const Icon(Icons.logout, color: Color(0xD9FFFFFF), size: 20),
+                          icon: const Icon(Symbols.logout_rounded, color: Color(0xD9FFFFFF), size: 20),
                           onPressed: session.logout,
                         ),
                       ],
@@ -447,12 +448,12 @@ class _SideMenuState extends State<_SideMenu> {
                       children: [
                         IconButton(
                           tooltip: tr('Réglages'),
-                          icon: const Icon(Icons.settings_outlined, color: Color(0xD9FFFFFF)),
+                          icon: const Icon(Symbols.settings_rounded, color: Color(0xD9FFFFFF)),
                           onPressed: settings,
                         ),
                         IconButton(
                           tooltip: tr('Se déconnecter'),
-                          icon: const Icon(Icons.logout, color: Color(0xD9FFFFFF)),
+                          icon: const Icon(Symbols.logout_rounded, color: Color(0xD9FFFFFF)),
                           onPressed: session.logout,
                         ),
                       ],
@@ -505,7 +506,7 @@ class _MenuItem extends StatelessWidget {
                   style: TextStyle(color: fg, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, fontSize: 13.5),
                 ),
               ),
-              if (locked) const LockMark(color: AppColors.gold),
+              if (locked) LockMark(color: AppColors.gold),
               if (badge > 0) Badge(label: Text('$badge'), backgroundColor: AppColors.danger),
             ],
           )
@@ -518,9 +519,9 @@ class _MenuItem extends StatelessWidget {
                     isLabelVisible: badge > 0,
                     label: Text('$badge'),
                     backgroundColor: AppColors.danger,
-                    child: Icon(icon, color: fg, size: 22),
+                    child: Icon(icon, color: fg, size: 24),
                   ),
-                  if (locked) const PositionedDirectional(end: -10, top: -4, child: LockMark(color: AppColors.gold)),
+                  if (locked) PositionedDirectional(end: -10, top: -4, child: LockMark(color: AppColors.gold)),
                 ],
               ),
               const SizedBox(height: 4),
@@ -571,7 +572,7 @@ class _GroupHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fg = active ? AppColors.gold : const Color(0xD9FFFFFF);
-    final chevron = Icon(open ? Icons.expand_less : Icons.expand_more, color: const Color(0x99FFFFFF), size: extended ? 20 : 16);
+    final chevron = Icon(open ? Symbols.expand_less_rounded : Symbols.expand_more_rounded, color: const Color(0x99FFFFFF), size: extended ? 20 : 16);
     return Semantics(
       button: true,
       expanded: open,
@@ -598,7 +599,7 @@ class _GroupHeader extends StatelessWidget {
                 )
               : Column(
                   children: [
-                    Icon(icon, color: fg, size: 22),
+                    Icon(icon, color: fg, size: 24),
                     const SizedBox(height: 4),
                     Text(
                       title,

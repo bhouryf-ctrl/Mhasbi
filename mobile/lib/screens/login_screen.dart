@@ -1,12 +1,13 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
 import 'signup_screen.dart';
 
-const _navy = AppColors.navy;
-const _gold = AppColors.gold;
+final _navy = AppColors.navy;
+final _gold = AppColors.gold;
 
 /// Connexion : à gauche (ou en haut sur téléphone) l'accroche et ce que fait Mhasbi,
 /// à droite le formulaire.
@@ -133,7 +134,7 @@ class _LoginScreenState extends State<LoginScreen> {
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(
         text,
-        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: AppColors.text),
+        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: AppColors.text),
       ),
     );
     return Padding(
@@ -152,7 +153,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ],
               ),
               const SizedBox(height: 8),
-              Text(tr('Connectez-vous pour retrouver votre établissement.'), style: const TextStyle(color: AppColors.muted, fontSize: 14.5, height: 1.45)),
+              Text(tr('Connectez-vous pour retrouver votre établissement.'), style: TextStyle(color: AppColors.muted, fontSize: 14.5, height: 1.45)),
               const SizedBox(height: 24),
               label(tr('Adresse e-mail')),
               TextFormField(
@@ -160,7 +161,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.email],
                 textInputAction: TextInputAction.next,
-                decoration: field('vous@moncafe.tn', Icons.mail_outline),
+                decoration: field('vous@moncafe.tn', Symbols.mail_rounded),
                 validator: (v) => (v ?? '').contains('@') ? null : tr('Adresse e-mail attendue'),
               ),
               const SizedBox(height: 18),
@@ -173,7 +174,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       onTap: _forgot,
                       child: Text(
                         tr('Mot de passe oublié ?'),
-                        style: const TextStyle(color: AppColors.navySoft, fontWeight: FontWeight.w600, fontSize: 13.5),
+                        style: TextStyle(color: AppColors.navySoft, fontWeight: FontWeight.w600, fontSize: 13.5),
                       ),
                     ),
                   ),
@@ -186,10 +187,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 onFieldSubmitted: (_) => _submit(),
                 decoration: field(
                   tr('Votre mot de passe'),
-                  Icons.lock_outline,
+                  Symbols.lock_rounded,
                   suffix: IconButton(
                     tooltip: _hidden ? tr('Afficher') : tr('Masquer'),
-                    icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                    icon: Icon(_hidden ? Symbols.visibility_rounded : Symbols.visibility_off_rounded),
                     onPressed: () => setState(() => _hidden = !_hidden),
                   ),
                 ),
@@ -206,12 +207,12 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               if (_waiting) const SlowHint(),
               const SizedBox(height: 20),
-              const Divider(height: 1, color: AppColors.line),
+              Divider(height: 1, color: AppColors.line),
               const SizedBox(height: 16),
               Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text(tr('Nouveau sur Mhasbi ?'), style: const TextStyle(color: AppColors.text, fontSize: 14)),
+                  Text(tr('Nouveau sur Mhasbi ?'), style: TextStyle(color: AppColors.text, fontSize: 14)),
                   const SizedBox(width: 4),
                   InkWell(
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SignupScreen())),
@@ -219,16 +220,16 @@ class _LoginScreenState extends State<LoginScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: Text(
                         tr('Créer un compte'),
-                        style: const TextStyle(color: AppColors.navySoft, fontWeight: FontWeight.w700, fontSize: 14, decoration: TextDecoration.underline, decorationColor: AppColors.navySoft),
+                        style: TextStyle(color: AppColors.navySoft, fontWeight: FontWeight.w700, fontSize: 14, decoration: TextDecoration.underline, decorationColor: AppColors.navySoft),
                       ),
                     ),
                   ),
                 ],
               ),
-              Text(tr('Gérant ou salarié ? Utilisez l\'e-mail donné par le propriétaire.'), style: const TextStyle(color: AppColors.muted, fontSize: 13.5)),
+              Text(tr('Gérant ou salarié ? Utilisez l\'e-mail donné par le propriétaire.'), style: TextStyle(color: AppColors.muted, fontSize: 13.5)),
               if (_demo) ...[
                 const SizedBox(height: 16),
-                Text(tr('Essayer avec un autre rôle :'), style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+                Text(tr('Essayer avec un autre rôle :'), style: TextStyle(color: AppColors.muted, fontSize: 13)),
                 const SizedBox(height: 6),
                 Wrap(
                   spacing: 8,
@@ -253,7 +254,7 @@ Widget _tagline({required Color color, required double size, bool oneLine = fals
       TextSpan(text: '${tr('Café, salon de thé, restaurant :')}${oneLine ? ' ' : '\n'}'),
       TextSpan(
         text: tr('Mhasbi tient les comptes.'),
-        style: const TextStyle(color: _gold),
+        style: TextStyle(color: _gold),
       ),
     ],
   ),
@@ -267,7 +268,7 @@ class _Showcase extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(
+    decoration: BoxDecoration(
       gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [AppColors.slate, AppColors.slateDark]),
     ),
     child: Padding(
@@ -298,9 +299,9 @@ class _Benefits extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = [
-      (Icons.photo_camera_outlined, tr('Factures lues en photo'), tr('Prenez la facture en photo : Mhasbi la lit et la range.')),
-      (Icons.point_of_sale_outlined, tr('Stock et caisse à jour'), tr('Les ventes sortent du stock, la caisse est comptée chaque soir.')),
-      (Icons.schedule_outlined, tr('Matin, soir : tout est compté'), tr('Planning par poste, présence et ventes de chaque service.')),
+      (Symbols.photo_camera_rounded, tr('Factures lues en photo'), tr('Prenez la facture en photo : Mhasbi la lit et la range.')),
+      (Symbols.point_of_sale_rounded, tr('Stock et caisse à jour'), tr('Les ventes sortent du stock, la caisse est comptée chaque soir.')),
+      (Symbols.schedule_rounded, tr('Matin, soir : tout est compté'), tr('Planning par poste, présence et ventes de chaque service.')),
     ];
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: dark ? 420 : 460),
@@ -317,7 +318,7 @@ class _Benefits extends StatelessWidget {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(color: dark ? const Color(0x22FFC432) : AppColors.accentSoft, borderRadius: BorderRadius.circular(8)),
-                    child: Icon(icon, size: 21, color: dark ? _gold : AppColors.accent),
+                    child: Icon(icon, size: 20, color: dark ? _gold : AppColors.accent),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -390,7 +391,7 @@ class _BigBrand extends StatelessWidget {
         'Mhasbi',
         style: TextStyle(fontFamily: 'Audiowide', fontSize: 38, height: 1.1, color: Colors.white, letterSpacing: 1),
       ),
-      const Text(
+      Text(
         'محاسبي',
         textDirection: TextDirection.rtl,
         style: TextStyle(fontFamily: 'NotoSansArabic', fontWeight: FontWeight.w700, fontSize: 30, height: 1.3, color: _gold),
@@ -420,10 +421,10 @@ class _LanguageMenu extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.language, size: 17, color: AppColors.muted),
+            Icon(Symbols.language_rounded, size: 16, color: AppColors.muted),
             const SizedBox(width: 6),
             Text(Lang.supported[lang.code] ?? lang.code, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-            const Icon(Icons.arrow_drop_down, size: 18, color: AppColors.muted),
+            Icon(Symbols.arrow_drop_down_rounded, size: 20, color: AppColors.muted),
           ],
         ),
       ),
@@ -438,6 +439,6 @@ class _Footer extends StatelessWidget {
   Widget build(BuildContext context) => Text(
     tr('Mhasbi · le comptable de poche des cafés et restaurants'),
     textAlign: TextAlign.center,
-    style: const TextStyle(color: AppColors.muted, fontSize: 12),
+    style: TextStyle(color: AppColors.muted, fontSize: 12),
   );
 }

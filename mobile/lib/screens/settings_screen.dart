@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
 import '../core/models.dart';
@@ -72,7 +73,7 @@ class SettingsScreen extends StatelessWidget {
                   SwitchListTile(
                     value: me.managerSeesMoney,
                     onChanged: (v) => _patch(context, {'managerSeesMoney': v}),
-                    secondary: const Icon(Icons.account_balance_outlined),
+                    secondary: const Icon(Symbols.account_balance_rounded),
                     title: Text(tr('Le gérant voit l\'argent')),
                     subtitle: Text(tr('Bilan du mois, banque et caisse, export pour le comptable.')),
                   ),
@@ -81,7 +82,7 @@ class SettingsScreen extends StatelessWidget {
                     SwitchListTile(
                       value: me.staffHandover,
                       onChanged: (v) => _patch(context, {'staffHandover': v}),
-                      secondary: const Icon(Icons.swap_horiz),
+                      secondary: const Icon(Symbols.swap_horiz_rounded),
                       title: Text(tr('Les employés font la fin de service')),
                       subtitle: Text(tr('Ils comptent ce qui reste et la casse, sans voir le stock.')),
                     ),
@@ -113,7 +114,7 @@ class SettingsScreen extends StatelessWidget {
                     Text(tr('À afficher en salle, en vitrine ou au comptoir : vos clients voient vos articles et vos prix à jour.'), style: TextStyle(color: AppColors.muted)),
                     const SizedBox(height: 8),
                     OutlinedButton.icon(
-                      icon: const Icon(Icons.edit_outlined),
+                      icon: const Icon(Symbols.edit_rounded),
                       label: Text(tr('Modifier les articles et les prix')),
                       onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CatalogScreen())),
                     ),
@@ -127,7 +128,7 @@ class SettingsScreen extends StatelessWidget {
                       const SizedBox(height: 8),
                       SelectableText(me.menuUrl!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13)),
                       TextButton.icon(
-                        icon: const Icon(Icons.copy, size: 18),
+                        icon: const Icon(Symbols.content_copy_rounded, size: 20),
                         label: Text(tr('Copier le lien')),
                         onPressed: () {
                           Clipboard.setData(ClipboardData(text: me.menuUrl!));
@@ -146,7 +147,7 @@ class SettingsScreen extends StatelessWidget {
             // Réglages rares : repliés, pour ne pas encombrer
             Card(
               child: ExpansionTile(
-                leading: const Icon(Icons.tune),
+                leading: const Icon(Symbols.tune_rounded),
                 title: Text(tr('Avancé')),
                 subtitle: Text(tr('Calcul de la valeur du stock, remise à zéro')),
                 childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
@@ -171,7 +172,7 @@ class SettingsScreen extends StatelessWidget {
           const SizedBox(height: 12),
           ActionButton(
             label: tr('Se déconnecter'),
-            icon: Icons.logout,
+            icon: Symbols.logout_rounded,
             secondary: true,
             onPressed: () async {
               Navigator.of(context).popUntil((r) => r.isFirst);
@@ -234,7 +235,7 @@ class _SalesCountSectionState extends State<_SalesCountSection> {
             SwitchListTile(
               value: me.salesCountEnabled,
               onChanged: (v) => _save(enabled: v),
-              secondary: const Icon(Icons.calculate_outlined),
+              secondary: const Icon(Symbols.calculate_rounded),
               title: Text(tr('Comptage des ventes')),
               subtitle: Text(tr('Feuille de comptage par service : le nombre d\'articles vendus, catégorie par catégorie.')),
             ),
@@ -249,7 +250,7 @@ class _SalesCountSectionState extends State<_SalesCountSection> {
               else if (_accounts!.isEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                  child: Text(tr('Créez d\'abord le compte du gérant ou des employés (Comptes et accès).'), style: const TextStyle(color: AppColors.muted)),
+                  child: Text(tr('Créez d\'abord le compte du gérant ou des employés (Comptes et accès).'), style: TextStyle(color: AppColors.muted)),
                 )
               else
                 for (final a in _accounts!)

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
 import '../core/api.dart';
@@ -281,19 +282,19 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
               ? InfoRow(
                   label: tr('Payée le {0}', [date(invoice.paidOn, long: true)]),
                   sub: paymentMethods[invoice.paymentMethod],
-                  leading: const Icon(Icons.check_circle, color: AppColors.ok),
+                  leading: Icon(Symbols.check_circle_rounded, color: AppColors.ok),
                 )
               : InfoRow(
                   label: tr('À payer'),
                   sub: invoice.dueDate == null ? tr('Sans échéance') : tr('Échéance : {0}', [date(invoice.dueDate, long: true)]),
-                  leading: const Icon(Icons.schedule, color: AppColors.warn),
+                  leading: Icon(Symbols.schedule_rounded, color: AppColors.warn),
                 ),
         ],
       ),
       ActionButton(
         label: invoice.paid ? tr('Modifier le paiement') : tr('Enregistrer le paiement'),
         secondary: invoice.paid,
-        icon: Icons.payments_outlined,
+        icon: Symbols.payments_rounded,
         onPressed: () async {
           await showPaymentSheet(
             context,
@@ -352,7 +353,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                 onChanged: (v) => setState(() => _supplierId = v),
               ),
             ),
-            IconButton(tooltip: tr('Nouveau fournisseur'), icon: const Icon(Icons.add_business_outlined), onPressed: _newSupplier),
+            IconButton(tooltip: tr('Nouveau fournisseur'), icon: const Icon(Symbols.add_business_rounded), onPressed: _newSupplier),
           ],
         ),
         const SizedBox(height: 12),
@@ -382,7 +383,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         const SizedBox(height: 6),
         Text(
           _kind == 'goods' ? tr('Produits revendus ou transformés : ils entrent en stock.') : tr('Électricité, loyer, entretien… : enregistré en charge, sans effet sur le stock.'),
-          style: const TextStyle(color: AppColors.muted, fontSize: 13),
+          style: TextStyle(color: AppColors.muted, fontSize: 13),
         ),
         if (_kind == 'overhead') ...[
           const SizedBox(height: 10),
@@ -398,7 +399,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         SectionTitle(
           tr('Lignes ({0})', [_lines.length]),
           trailing: TextButton.icon(
-            icon: const Icon(Icons.add, size: 18),
+            icon: const Icon(Symbols.add_rounded, size: 20),
             label: Text(tr('Ajouter')),
             onPressed: () => setState(() => _lines = [..._lines, InvoiceLine(designation: '')]),
           ),
@@ -471,7 +472,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           },
         ),
         const SizedBox(height: 10),
-        ActionButton(label: _kind == 'goods' ? tr('Valider et entrer en stock') : tr('Valider la facture'), icon: Icons.check, onPressed: _validate),
+        ActionButton(label: _kind == 'goods' ? tr('Valider et entrer en stock') : tr('Valider la facture'), icon: Symbols.check_rounded, onPressed: _validate),
       ],
     ),
   );
@@ -585,13 +586,13 @@ class _LineEditorState extends State<_LineEditor> {
                     validator: (v) => (v ?? '').trim().isEmpty ? tr('Désignation obligatoire') : null,
                   ),
                 ),
-                IconButton(tooltip: tr('Supprimer la ligne'), icon: const Icon(Icons.delete_outline), onPressed: widget.onRemove),
+                IconButton(tooltip: tr('Supprimer la ligne'), icon: const Icon(Symbols.delete_rounded), onPressed: widget.onRemove),
               ],
             ),
             for (final issue in widget.issues)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6, right: 8),
-                child: Text(issue.message, style: const TextStyle(color: AppColors.warn, fontSize: 13)),
+                child: Text(issue.message, style: TextStyle(color: AppColors.warn, fontSize: 13)),
               ),
             Padding(
               padding: const EdgeInsets.only(right: 8),

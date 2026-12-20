@@ -16,6 +16,7 @@ dependencies:
   http: ^1.6.0
   http_parser: ^4.1.2
   image_picker: ^1.2.4
+  material_symbols_icons: ^4.2960.0
   material_ui: ^1.1.0
   share_plus: ^13.3.1
   shared_preferences: ^2.5.6
@@ -33,9 +34,7 @@ flutter:
     - assets/logo.png
     - assets/login_phone.png
   fonts:
-    # Police de l'interface : IBM Plex Sans (texte, sous-titres) et
-    # IBM Plex Sans Condensed (grands titres). SIL Open Font License,
-    # voir assets/fonts/IBMPlex-OFL.txt
+    # Police de l'interface : IBM Plex Sans (SIL Open Font License, voir assets/fonts/IBMPlex-OFL.txt)
     - family: IBMPlexSans
       fonts:
         - asset: assets/fonts/IBMPlexSans-400.ttf
@@ -45,10 +44,11 @@ flutter:
           weight: 600
         - asset: assets/fonts/IBMPlexSans-700.ttf
           weight: 700
-    - family: IBMPlexSansCondensed
+    # Titres et gros chiffres : Bricolage Grotesque (police variable, SIL Open Font License,
+    # voir assets/fonts/BricolageGrotesque-OFL.txt)
+    - family: BricolageGrotesque
       fonts:
-        - asset: assets/fonts/IBMPlexSansCondensed-600.ttf
-          weight: 600
+        - asset: assets/fonts/BricolageGrotesque-Variable.ttf
     # Lettres arabes de l'interface (même licence)
     - family: IBMPlexSansArabic
       fonts:

@@ -74,7 +74,7 @@ class _ChoosePasswordScreenState extends State<ChoosePasswordScreen> {
                         const SizedBox(height: 16),
                         Text(tr('Choisissez votre mot de passe'), style: AppText.h1),
                         const SizedBox(height: 6),
-                        Text(tr('Vous vous êtes connecté avec un mot de passe provisoire. Choisissez le vôtre : vous seul le connaîtrez.'), style: const TextStyle(color: AppColors.muted)),
+                        Text(tr('Vous vous êtes connecté avec un mot de passe provisoire. Choisissez le vôtre : vous seul le connaîtrez.'), style: TextStyle(color: AppColors.muted)),
                         const SizedBox(height: 20),
                         TextField(
                           controller: _current,

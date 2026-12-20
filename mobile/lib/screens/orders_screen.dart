@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core/download.dart';
@@ -113,7 +114,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(tr('Article épuisé ? Baissez sa quantité avant de valider.'), style: const TextStyle(color: AppColors.muted)),
+                Text(tr('Article épuisé ? Baissez sa quantité avant de valider.'), style: TextStyle(color: AppColors.muted)),
                 const SizedBox(height: 8),
                 for (final l in lines)
                   Row(
@@ -121,13 +122,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
                       Expanded(child: Text(l['label'] as String)),
                       IconButton(
                         tooltip: tr('Moins'),
-                        icon: const Icon(Icons.remove_circle_outline),
+                        icon: const Icon(Symbols.remove_circle_rounded),
                         onPressed: quantities[l['id']]! == 0 ? null : () => setDialog(() => quantities[l['id'] as int] = quantities[l['id']]! - 1),
                       ),
                       Text('${quantities[l['id']]}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                       IconButton(
                         tooltip: tr('Plus'),
-                        icon: const Icon(Icons.add_circle_outline),
+                        icon: const Icon(Symbols.add_circle_rounded),
                         onPressed: quantities[l['id']]! >= (l['quantity'] as int) ? null : () => setDialog(() => quantities[l['id'] as int] = quantities[l['id']]! + 1),
                       ),
                     ],
@@ -231,7 +232,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
           if (manager)
             IconButton(
               tooltip: tr('Tables et QR codes'),
-              icon: const Icon(Icons.table_restaurant_outlined),
+              icon: const Icon(Symbols.table_restaurant_rounded),
               onPressed: () async {
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => const TablesScreen()));
                 await _load();
@@ -277,7 +278,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
             Notice(
               manager ? tr('Aucune table : indiquez le nombre de tables pour imprimer un QR code par table.') : tr('Aucune table : le gérant indique d\'abord le nombre de tables.'),
               tone: Tone.info,
-              icon: Icons.table_restaurant_outlined,
+              icon: Symbols.table_restaurant_rounded,
               onTap: manager
                   ? () async {
                       await Navigator.push(context, MaterialPageRoute(builder: (_) => const TablesScreen()));
@@ -316,17 +317,17 @@ class _OrdersScreenState extends State<OrdersScreen> {
             if (_tableFilter != null)
               Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(icon: const Icon(Icons.close, size: 18), label: Text(tr('Toutes les tables')), onPressed: () => setState(() => _tableFilter = null)),
+                child: TextButton.icon(icon: const Icon(Symbols.close_rounded, size: 20), label: Text(tr('Toutes les tables')), onPressed: () => setState(() => _tableFilter = null)),
               ),
           ],
           SectionTitle(tr('À valider ({0})', [pending.length])),
-          if (pending.isEmpty) Notice(tr('Aucune commande en attente.'), tone: Tone.ok, icon: Icons.check_circle_outline),
+          if (pending.isEmpty) Notice(tr('Aucune commande en attente.'), tone: Tone.ok, icon: Symbols.check_circle_rounded),
           for (final o in pending)
             _OrderCard(
               order: o,
               actions: [
-                ActionButton(label: tr('Valider'), icon: Icons.check, onPressed: () => _validate(o)),
-                ActionButton(label: tr('Refuser'), icon: Icons.close, secondary: true, onPressed: () => _reject(o)),
+                ActionButton(label: tr('Valider'), icon: Symbols.check_rounded, onPressed: () => _validate(o)),
+                ActionButton(label: tr('Refuser'), icon: Symbols.close_rounded, secondary: true, onPressed: () => _reject(o)),
               ],
             ),
           if (preparing.isNotEmpty) ...[
@@ -335,10 +336,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
               _OrderCard(
                 order: o,
                 actions: [
-                  ActionButton(label: tr('Servie · espèces'), icon: Icons.payments_outlined, onPressed: () => _served(o, 'cash')),
-                  ActionButton(label: tr('Servie · carte'), icon: Icons.credit_card, onPressed: () => _served(o, 'card')),
-                  ActionButton(label: tr('Ticket'), icon: Icons.print_outlined, secondary: true, onPressed: () => _ticket(o)),
-                  if (manager) ActionButton(label: tr('Annuler'), icon: Icons.undo, secondary: true, onPressed: () => _cancel(o)),
+                  ActionButton(label: tr('Servie · espèces'), icon: Symbols.payments_rounded, onPressed: () => _served(o, 'cash')),
+                  ActionButton(label: tr('Servie · carte'), icon: Symbols.credit_card_rounded, onPressed: () => _served(o, 'card')),
+                  ActionButton(label: tr('Ticket'), icon: Symbols.print_rounded, secondary: true, onPressed: () => _ticket(o)),
+                  if (manager) ActionButton(label: tr('Annuler'), icon: Symbols.undo_rounded, secondary: true, onPressed: () => _cancel(o)),
                 ],
               ),
           ],
@@ -351,18 +352,18 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 _OrderCard(
                   order: o,
                   actions: [
-                    if (o['ticketNumber'] != null) ActionButton(label: tr('Ticket'), icon: Icons.print_outlined, secondary: true, onPressed: () => _ticket(o)),
+                    if (o['ticketNumber'] != null) ActionButton(label: tr('Ticket'), icon: Symbols.print_rounded, secondary: true, onPressed: () => _ticket(o)),
                     if (o['status'] == 'served')
                       ActionButton(
                         label: o['paymentMethod'] == 'card' ? tr('Payée en espèces ?') : tr('Payée par carte ?'),
-                        icon: Icons.swap_horiz,
+                        icon: Symbols.swap_horiz_rounded,
                         secondary: true,
                         onPressed: () => _run(
                           () => SessionScope.api(context).post('/api/orders/${o['id']}/payment', {'payment': o['paymentMethod'] == 'card' ? 'cash' : 'card'}),
                           done: tr('Moyen de paiement corrigé.'),
                         ),
                       ),
-                    if (manager && o['status'] == 'served') ActionButton(label: tr('Annuler'), icon: Icons.undo, secondary: true, onPressed: () => _cancel(o)),
+                    if (manager && o['status'] == 'served') ActionButton(label: tr('Annuler'), icon: Symbols.undo_rounded, secondary: true, onPressed: () => _cancel(o)),
                   ],
                 ),
           ],
@@ -401,7 +402,7 @@ class _OrderCard extends StatelessWidget {
                 Expanded(
                   child: Text(order['table'] as String, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
                 ),
-                if (created != null) Text(ltr('${created.hour.toString().padLeft(2, '0')}:${created.minute.toString().padLeft(2, '0')}'), style: const TextStyle(color: AppColors.muted)),
+                if (created != null) Text(ltr('${created.hour.toString().padLeft(2, '0')}:${created.minute.toString().padLeft(2, '0')}'), style: TextStyle(color: AppColors.muted)),
                 const SizedBox(width: 8),
                 Badge2(trServer(order['statusLabel'] as String?), tone: _tone(order['status'] as String)),
               ],
@@ -414,7 +415,7 @@ class _OrderCard extends StatelessWidget {
                   children: [
                     Text('${l['quantity']} ×  ', style: const TextStyle(fontWeight: FontWeight.w800)),
                     Expanded(child: Text(l['label'] as String)),
-                    Text(dt(l['amount'] as int), style: const TextStyle(color: AppColors.muted)),
+                    Text(dt(l['amount'] as int), style: TextStyle(color: AppColors.muted)),
                   ],
                 ),
               ),
@@ -432,13 +433,13 @@ class _OrderCard extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
                   trServer(a),
-                  style: const TextStyle(color: AppColors.warn, fontWeight: FontWeight.w600),
+                  style: TextStyle(color: AppColors.warn, fontWeight: FontWeight.w600),
                 ),
               ),
             if (order['reason'] != null)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: Text(tr('Motif : {0}', [order['reason']]), style: const TextStyle(color: AppColors.danger)),
+                child: Text(tr('Motif : {0}', [order['reason']]), style: TextStyle(color: AppColors.danger)),
               ),
             const SizedBox(height: 6),
             Row(
@@ -450,7 +451,7 @@ class _OrderCard extends StatelessWidget {
                       if (order['validatedBy'] != null) tr('validée par {0}', [order['validatedBy']]),
                       if (order['status'] == 'served') order['paymentMethod'] == 'card' ? tr('payée par carte') : tr('payée en espèces'),
                     ].join(' · '),
-                    style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                    style: TextStyle(color: AppColors.muted, fontSize: 13),
                   ),
                 ),
                 Text(dt(order['total'] as int), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),

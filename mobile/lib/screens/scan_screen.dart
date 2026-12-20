@@ -4,6 +4,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
 import '../core/api.dart';
@@ -192,7 +193,7 @@ class _ScanScreenState extends State<ScanScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.cloud_upload_outlined, size: 44, color: AppColors.accent),
+              Icon(Symbols.cloud_upload_rounded, size: 44, color: AppColors.accent),
               SizedBox(height: 10),
               Text(tr('Glissez ici les photos ou PDF du document'), style: TextStyle(fontWeight: FontWeight.w600)),
               SizedBox(height: 4),
@@ -211,8 +212,8 @@ class _ScanScreenState extends State<ScanScreen> {
       children: [
         SegmentedButton<DocKind>(
           segments: [
-            ButtonSegment(value: DocKind.invoice, icon: Icon(Icons.receipt_outlined), label: Text(tr('Facture'))),
-            ButtonSegment(value: DocKind.closure, icon: Icon(Icons.point_of_sale_outlined), label: Text(tr('Clôture de caisse'))),
+            ButtonSegment(value: DocKind.invoice, icon: Icon(Symbols.receipt_rounded), label: Text(tr('Facture'))),
+            ButtonSegment(value: DocKind.closure, icon: Icon(Symbols.point_of_sale_rounded), label: Text(tr('Clôture de caisse'))),
           ],
           selected: {_kind},
           onSelectionChanged: (s) => setState(() => _kind = s.first),
@@ -225,9 +226,9 @@ class _ScanScreenState extends State<ScanScreen> {
           ),
           (DocKind.invoice, false) => tr('Photographiez chaque page de la facture à plat et bien éclairée. Le gérant la vérifiera avant qu\'elle soit prise en compte.'),
           (DocKind.closure, false) => tr('Scannez le bordereau imprimé par la caisse à la clôture. Le gérant le vérifiera avant qu\'il soit pris en compte.'),
-        }, style: const TextStyle(color: AppColors.muted)),
+        }, style: TextStyle(color: AppColors.muted)),
         if (SessionScope.of(context).me?.autoReading == false)
-          Notice(tr('Lecture automatique indisponible : après l\'envoi, saisissez vous-même les informations du document.'), tone: Tone.warn, icon: Icons.edit_note),
+          Notice(tr('Lecture automatique indisponible : après l\'envoi, saisissez vous-même les informations du document.'), tone: Tone.warn, icon: Symbols.edit_note_rounded),
         if (_kind == DocKind.closure) ...[
           const SizedBox(height: 16),
           Row(
@@ -257,7 +258,7 @@ class _ScanScreenState extends State<ScanScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.photo_camera_outlined, size: 40, color: AppColors.muted),
+                    Icon(Symbols.photo_camera_rounded, size: 40, color: AppColors.muted),
                     SizedBox(height: 8),
                     Text(tr('Aucune page pour l\'instant'), style: TextStyle(color: AppColors.muted)),
                   ],
@@ -277,14 +278,14 @@ class _ScanScreenState extends State<ScanScreen> {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(10),
                     child: _pages[i].mimeType == 'application/pdf'
-                        ? Container(width: 110, height: 160, color: AppColors.card, child: const Icon(Icons.picture_as_pdf, size: 40))
+                        ? Container(width: 110, height: 160, color: AppColors.card, child: const Icon(Symbols.picture_as_pdf_rounded, size: 40))
                         : Image.memory(_pages[i].bytes, width: 110, height: 160, fit: BoxFit.cover),
                   ),
                   Positioned(left: 6, bottom: 6, child: Badge2(tr('Page {0}', [i + 1]))),
                   Positioned(
                     right: 0,
                     top: 0,
-                    child: IconButton.filledTonal(tooltip: tr('Retirer la page {0}', [i + 1]), icon: const Icon(Icons.close, size: 18), onPressed: () => setState(() => _pages.removeAt(i))),
+                    child: IconButton.filledTonal(tooltip: tr('Retirer la page {0}', [i + 1]), icon: const Icon(Symbols.close_rounded, size: 20), onPressed: () => setState(() => _pages.removeAt(i))),
                   ),
                 ],
               ),
@@ -295,7 +296,7 @@ class _ScanScreenState extends State<ScanScreen> {
           Row(
             children: [
               Expanded(
-                child: OutlinedButton.icon(icon: const Icon(Icons.upload_file_outlined), label: Text(_pages.isEmpty ? tr('Choisir des fichiers') : tr('Ajouter des fichiers')), onPressed: _pickFiles),
+                child: OutlinedButton.icon(icon: const Icon(Symbols.upload_file_rounded), label: Text(_pages.isEmpty ? tr('Choisir des fichiers') : tr('Ajouter des fichiers')), onPressed: _pickFiles),
               ),
               if (_pages.isNotEmpty) ...[
                 const SizedBox(width: 10),
@@ -317,20 +318,20 @@ class _ScanScreenState extends State<ScanScreen> {
           Row(
             children: [
               Expanded(
-                child: OutlinedButton.icon(icon: const Icon(Icons.photo_camera_outlined), label: Text(_pages.isEmpty ? tr('Photo') : tr('Page +')), onPressed: () => _add(ImageSource.camera)),
+                child: OutlinedButton.icon(icon: const Icon(Symbols.photo_camera_rounded), label: Text(_pages.isEmpty ? tr('Photo') : tr('Page +')), onPressed: () => _add(ImageSource.camera)),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: OutlinedButton.icon(icon: const Icon(Icons.photo_library_outlined), label: Text(tr('Galerie')), onPressed: () => _add(ImageSource.gallery)),
+                child: OutlinedButton.icon(icon: const Icon(Symbols.photo_library_rounded), label: Text(tr('Galerie')), onPressed: () => _add(ImageSource.gallery)),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: OutlinedButton.icon(icon: const Icon(Icons.picture_as_pdf_outlined), label: Text(tr('Fichier')), onPressed: _pickFiles),
+                child: OutlinedButton.icon(icon: const Icon(Symbols.picture_as_pdf_rounded), label: Text(tr('Fichier')), onPressed: _pickFiles),
               ),
             ],
           ),
         const SizedBox(height: 20),
-        ActionButton(label: _pages.isEmpty ? tr('Envoyer') : tr('Envoyer {0} page{1}', [_pages.length, _pages.length > 1 ? 's' : '']), icon: Icons.send, onPressed: _pages.isEmpty ? null : _send),
+        ActionButton(label: _pages.isEmpty ? tr('Envoyer') : tr('Envoyer {0} page{1}', [_pages.length, _pages.length > 1 ? 's' : '']), icon: Symbols.send_rounded, onPressed: _pages.isEmpty ? null : _send),
       ],
     ),
   );

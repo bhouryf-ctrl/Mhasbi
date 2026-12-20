@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
 import '../core/api.dart';
@@ -105,7 +106,7 @@ class _RulesFormState extends State<_RulesForm> {
         ),
         SectionTitle(
           tr('Services'),
-          trailing: Text(tr('{0} services · {1} / semaine', [perWeek, hours(hoursPerWeek)]), style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+          trailing: Text(tr('{0} services · {1} / semaine', [perWeek, hours(hoursPerWeek)]), style: TextStyle(color: AppColors.muted, fontSize: 13)),
         ),
         for (final (i, s) in _shifts.indexed)
           Card(
@@ -125,7 +126,7 @@ class _RulesFormState extends State<_RulesForm> {
                       ),
                       IconButton(
                         tooltip: tr('Supprimer ce service'),
-                        icon: const Icon(Icons.delete_outline, color: AppColors.danger),
+                        icon: Icon(Symbols.delete_rounded, color: AppColors.danger),
                         onPressed: _shifts.length == 1 ? null : () => setState(() => _shifts.removeAt(i)),
                       ),
                     ],
@@ -138,14 +139,14 @@ class _RulesFormState extends State<_RulesForm> {
                           child: InkWell(
                             onTap: () => _pickTime(s, key),
                             child: InputDecorator(
-                              decoration: InputDecoration(labelText: label, isDense: true, suffixIcon: const Icon(Icons.schedule, size: 18)),
+                              decoration: InputDecoration(labelText: label, isDense: true, suffixIcon: const Icon(Symbols.schedule_rounded, size: 20)),
                               child: Text(s[key] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
                             ),
                           ),
                         ),
                         const SizedBox(width: 10),
                       ],
-                      Text(hours(_minutes(s)), style: const TextStyle(color: AppColors.muted)),
+                      Text(hours(_minutes(s)), style: TextStyle(color: AppColors.muted)),
                       const SizedBox(width: 8),
                     ],
                   ),
@@ -171,7 +172,7 @@ class _RulesFormState extends State<_RulesForm> {
                       const Divider(height: 18),
                       Row(
                         children: [
-                          const Icon(Icons.badge_outlined, size: 18, color: AppColors.muted),
+                          Icon(Symbols.badge_rounded, size: 20, color: AppColors.muted),
                           const SizedBox(width: 8),
                           Expanded(
                             child: TextFormField(
@@ -181,7 +182,7 @@ class _RulesFormState extends State<_RulesForm> {
                               onChanged: (v) => p['name'] = v,
                             ),
                           ),
-                          IconButton(tooltip: tr('Retirer ce poste'), icon: const Icon(Icons.close, size: 20), onPressed: () => setState(() => _posts(s).removeAt(j))),
+                          IconButton(tooltip: tr('Retirer ce poste'), icon: const Icon(Symbols.close_rounded, size: 20), onPressed: () => setState(() => _posts(s).removeAt(j))),
                         ],
                       ),
                       const SizedBox(height: 4),
@@ -203,7 +204,7 @@ class _RulesFormState extends State<_RulesForm> {
                     children: [
                       for (final name in commonPosts.where((n) => !_posts(s).any((p) => (p['name'] as String).toLowerCase() == n.toLowerCase())))
                         ActionChip(
-                          avatar: const Icon(Icons.add, size: 16),
+                          avatar: const Icon(Symbols.add_rounded, size: 16),
                           label: Text(name),
                           onPressed: () => setState(
                             () => _posts(s).add({
@@ -213,7 +214,7 @@ class _RulesFormState extends State<_RulesForm> {
                           ),
                         ),
                       ActionChip(
-                        avatar: const Icon(Icons.edit_outlined, size: 16),
+                        avatar: const Icon(Symbols.edit_rounded, size: 16),
                         label: Text(tr('Autre poste')),
                         onPressed: () => setState(() => _posts(s).add({'name': '', 'staff': List<int>.filled(7, 1)})),
                       ),
@@ -235,7 +236,7 @@ class _RulesFormState extends State<_RulesForm> {
               'posts': <Json>[],
             }),
           ),
-          icon: const Icon(Icons.add),
+          icon: const Icon(Symbols.add_rounded),
           label: Text(tr('Ajouter un service')),
         ),
         SectionTitle(tr('Règles pour chacun')),
@@ -272,7 +273,7 @@ class _StaffCounter extends StatelessWidget {
     children: [
       Text(
         day,
-        style: const TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w600),
+        style: TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w600),
       ),
       InkWell(
         borderRadius: BorderRadius.circular(8),
@@ -290,7 +291,7 @@ class _StaffCounter extends StatelessWidget {
       ),
       SizedBox(
         height: 28,
-        child: IconButton(tooltip: tr('Une personne de moins'), padding: EdgeInsets.zero, iconSize: 18, onPressed: value == 0 ? null : () => onChanged(value - 1), icon: const Icon(Icons.remove)),
+        child: IconButton(tooltip: tr('Une personne de moins'), padding: EdgeInsets.zero, iconSize: 18, onPressed: value == 0 ? null : () => onChanged(value - 1), icon: const Icon(Symbols.remove_rounded)),
       ),
     ],
   );
@@ -313,11 +314,11 @@ class _Stepper extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(label),
-              Text(unit, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+              Text(unit, style: TextStyle(color: AppColors.muted, fontSize: 12)),
             ],
           ),
         ),
-        IconButton(tooltip: tr('Moins'), onPressed: value <= min ? null : () => onChanged(value - 1), icon: const Icon(Icons.remove_circle_outline)),
+        IconButton(tooltip: tr('Moins'), onPressed: value <= min ? null : () => onChanged(value - 1), icon: const Icon(Symbols.remove_circle_rounded)),
         SizedBox(
           width: 30,
           child: Text(
@@ -326,7 +327,7 @@ class _Stepper extends StatelessWidget {
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
           ),
         ),
-        IconButton(tooltip: tr('Plus'), onPressed: value >= max ? null : () => onChanged(value + 1), icon: const Icon(Icons.add_circle_outline)),
+        IconButton(tooltip: tr('Plus'), onPressed: value >= max ? null : () => onChanged(value + 1), icon: const Icon(Symbols.add_circle_rounded)),
       ],
     ),
   );
@@ -392,7 +393,7 @@ class _GenerateMonthScreenState extends State<GenerateMonthScreen> {
         children: [
           PeriodBar(
             children: [
-              IconButton(tooltip: tr('Mois précédent'), icon: const Icon(Icons.chevron_left), onPressed: () => _setMonth(-1)),
+              IconButton(tooltip: tr('Mois précédent'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => _setMonth(-1)),
               Expanded(
                 child: Text(
                   monthLabel(_month)[0].toUpperCase() + monthLabel(_month).substring(1),
@@ -400,7 +401,7 @@ class _GenerateMonthScreenState extends State<GenerateMonthScreen> {
                   style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                 ),
               ),
-              IconButton(tooltip: tr('Mois suivant'), icon: const Icon(Icons.chevron_right), onPressed: () => _setMonth(1)),
+              IconButton(tooltip: tr('Mois suivant'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: () => _setMonth(1)),
             ],
           ),
           Expanded(
@@ -414,11 +415,11 @@ class _GenerateMonthScreenState extends State<GenerateMonthScreen> {
                     style: TextStyle(color: AppColors.muted),
                   ),
                   const SizedBox(height: 16),
-                  ActionButton(label: tr('Préparer le planning'), icon: Icons.auto_awesome_outlined, onPressed: _run),
+                  ActionButton(label: tr('Préparer le planning'), icon: Symbols.auto_awesome_rounded, onPressed: _run),
                   const SizedBox(height: 10),
                   ActionButton(
                     label: tr('Voir les règles'),
-                    icon: Icons.tune,
+                    icon: Symbols.tune_rounded,
                     secondary: true,
                     onPressed: () async => Navigator.push(context, MaterialPageRoute(builder: (_) => const PlanningRulesScreen())),
                   ),
@@ -441,7 +442,7 @@ class _GenerateMonthScreenState extends State<GenerateMonthScreen> {
     final from = r['from'] as String?;
     return [
       if (from != null && !from.endsWith('-01')) ...[
-        Notice(tr('Mois en cours : planning préparé à partir du {0}, les jours passés ne changent pas.', [date(from, weekday: true)]), tone: Tone.info, icon: Icons.info_outline),
+        Notice(tr('Mois en cours : planning préparé à partir du {0}, les jours passés ne changent pas.', [date(from, weekday: true)]), tone: Tone.info, icon: Symbols.info_rounded),
         const SizedBox(height: 10),
       ],
       Row(
@@ -499,9 +500,9 @@ class _GenerateMonthScreenState extends State<GenerateMonthScreen> {
         ),
       ],
       const SizedBox(height: 16),
-      ActionButton(label: tr('Enregistrer dans le planning'), icon: Icons.check, onPressed: _save),
+      ActionButton(label: tr('Enregistrer dans le planning'), icon: Symbols.check_rounded, onPressed: _save),
       const SizedBox(height: 10),
-      ActionButton(label: tr('Recommencer'), icon: Icons.refresh, secondary: true, onPressed: _run),
+      ActionButton(label: tr('Recommencer'), icon: Symbols.refresh_rounded, secondary: true, onPressed: _run),
     ];
   }
 }

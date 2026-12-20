@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
 import '../core/api.dart';
@@ -91,7 +92,7 @@ class _HandoverScreenState extends State<HandoverScreen> {
           final services = [for (final s in (data['services'] as List).cast<Json>()) s['label'] as String];
           if (tracked.isEmpty && !manager) {
             return ScreenList(
-              children: [Notice(tr('Aucun produit à compter pour le moment. Le gérant choisit les produits à compter à chaque service.'), tone: Tone.info, icon: Icons.swap_horiz)],
+              children: [Notice(tr('Aucun produit à compter pour le moment. Le gérant choisit les produits à compter à chaque service.'), tone: Tone.info, icon: Symbols.swap_horiz_rounded)],
             );
           }
           if (tracked.isEmpty) {
@@ -100,10 +101,10 @@ class _HandoverScreenState extends State<HandoverScreen> {
                 Notice(
                   tr('Choisissez les produits à compter à chaque fin de service : verres, 3al, aluminium, moatter, maassel, charbon… Ceux qui se cassent ou se perdent facilement.'),
                   tone: Tone.info,
-                  icon: Icons.swap_horiz,
+                  icon: Symbols.swap_horiz_rounded,
                 ),
                 const SizedBox(height: 12),
-                ActionButton(label: tr('Choisir les produits'), icon: Icons.checklist, onPressed: () => _choose(all)),
+                ActionButton(label: tr('Choisir les produits'), icon: Symbols.checklist_rounded, onPressed: () => _choose(all)),
               ],
             );
           }
@@ -177,7 +178,7 @@ class _HandoverFormState extends State<_HandoverForm> {
     final services = widget.services.isEmpty ? [tr('Journée')] : widget.services;
     return ScreenList(
       children: [
-        Text(tr('Fin de quel service ?'), style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+        Text(tr('Fin de quel service ?'), style: TextStyle(color: AppColors.muted, fontSize: 13)),
         const SizedBox(height: 6),
         Wrap(
           spacing: 6,
@@ -185,7 +186,7 @@ class _HandoverFormState extends State<_HandoverForm> {
         ),
         SectionTitle(
           tr('Comptez ce qui reste'),
-          trailing: widget.onChoose == null ? null : TextButton.icon(onPressed: widget.onChoose, icon: const Icon(Icons.tune, size: 18), label: Text(tr('Produits'))),
+          trailing: widget.onChoose == null ? null : TextButton.icon(onPressed: widget.onChoose, icon: const Icon(Symbols.tune_rounded, size: 20), label: Text(tr('Produits'))),
         ),
         RowsCard(
           children: [
@@ -222,9 +223,9 @@ class _HandoverFormState extends State<_HandoverForm> {
           ],
         ),
         const SizedBox(height: 6),
-        Text(tr('Les produits laissés vides ne sont pas comptés.'), style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+        Text(tr('Les produits laissés vides ne sont pas comptés.'), style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
         const SizedBox(height: 14),
-        ActionButton(label: tr('Valider la fin de service'), icon: Icons.check, onPressed: _save),
+        ActionButton(label: tr('Valider la fin de service'), icon: Symbols.check_rounded, onPressed: _save),
       ],
     );
   }
@@ -266,7 +267,7 @@ class _HandoverResult extends StatelessWidget {
             Notice(
               tr('Il manque : {0}. À vérifier avec l\'équipe du service.', [missing.map((r) => '${r['product']} (${quantity(-(r['gap'] as int), r['unit'] as String)})').join(', ')]),
               tone: Tone.danger,
-              icon: Icons.report_outlined,
+              icon: Symbols.report_rounded,
             ),
           RowsCard(
             children: [

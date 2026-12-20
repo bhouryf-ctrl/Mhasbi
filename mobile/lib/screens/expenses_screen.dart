@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
 import '../core/api.dart';
@@ -31,7 +32,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         actions: [
           IconButton(
             tooltip: tr('Dire une dépense'),
-            icon: const Icon(Icons.mic_none),
+            icon: const Icon(Symbols.mic_none_rounded),
             onPressed: () async {
               final done = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const VoiceEntryScreen()));
               if (done == true) _loader.currentState?.reload();
@@ -40,7 +41,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        icon: const Icon(Icons.add),
+        icon: const Icon(Symbols.add_rounded),
         label: Text(tr('Ajouter')),
         onPressed: () async {
           final categories = (await api.get('/api/expense-categories') as List).cast<Json>().map(Category.fromJson).where((c) => !c.goods).toList();
@@ -57,7 +58,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         children: [
           PeriodBar(
             children: [
-              IconButton(tooltip: tr('Mois précédent'), icon: const Icon(Icons.chevron_left), onPressed: () => setState(() => _month = shiftMonth(_month, -1))),
+              IconButton(tooltip: tr('Mois précédent'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => setState(() => _month = shiftMonth(_month, -1))),
               Expanded(
                 child: Text(
                   monthLabel(_month),
@@ -65,7 +66,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                   style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                 ),
               ),
-              IconButton(tooltip: tr('Mois suivant'), icon: const Icon(Icons.chevron_right), onPressed: _month == currentMonth() ? null : () => setState(() => _month = shiftMonth(_month, 1))),
+              IconButton(tooltip: tr('Mois suivant'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: _month == currentMonth() ? null : () => setState(() => _month = shiftMonth(_month, 1))),
             ],
           ),
           Expanded(
@@ -128,7 +129,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     SectionTitle(
                       tr('Charges récurrentes'),
                       trailing: TextButton.icon(
-                        icon: const Icon(Icons.add, size: 18),
+                        icon: const Icon(Symbols.add_rounded, size: 20),
                         label: Text(tr('Nouvelle')),
                         onPressed: () async {
                           final done = await showModalBottomSheet<bool>(
@@ -196,12 +197,12 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             ),
             const Divider(),
             ListTile(
-              leading: const Icon(Icons.payments_outlined),
+              leading: const Icon(Symbols.payments_rounded),
               title: Text(e.paidOn == null ? tr('Enregistrer le paiement') : tr('Payée le {0} · modifier', [date(e.paidOn)])),
               onTap: () => Navigator.pop(context, 'pay'),
             ),
             ListTile(
-              leading: const Icon(Icons.delete_outline, color: AppColors.danger),
+              leading: Icon(Symbols.delete_rounded, color: AppColors.danger),
               title: Text(tr('Supprimer'), style: TextStyle(color: AppColors.danger)),
               onTap: () => Navigator.pop(context, 'delete'),
             ),

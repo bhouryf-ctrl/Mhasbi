@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/format.dart';
 import '../core/i18n.dart';
@@ -26,7 +27,7 @@ class LockMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Tooltip(
     message: tr('Dans une autre formule'),
-    child: Icon(Icons.lock_outline, size: 15, color: color ?? AppColors.goldDark),
+    child: Icon(Symbols.lock_rounded, size: 16, color: color ?? AppColors.goldDark),
   );
 }
 
@@ -58,7 +59,7 @@ class SubscriptionBanner extends StatelessWidget {
     return Notice(
       text,
       tone: tone,
-      icon: Icons.workspace_premium_outlined,
+      icon: Symbols.workspace_premium_rounded,
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SubscriptionScreen())),
     );
   }
@@ -150,7 +151,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       body: !owner
           ? ScreenList(
               children: [
-                Notice(tr('Cette fonctionnalité n\'est pas comprise dans la formule de l\'établissement. Le propriétaire peut changer de formule.'), tone: Tone.info, icon: Icons.lock_outline),
+                Notice(tr('Cette fonctionnalité n\'est pas comprise dans la formule de l\'établissement. Le propriétaire peut changer de formule.'), tone: Tone.info, icon: Symbols.lock_rounded),
               ],
             )
           : Loader<Json>(key: _loader, load: () async => await api.get('/api/subscription') as Json, builder: (context, data, reload) => _page(context, data)),
@@ -192,7 +193,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
     final top = <Widget>[
       if (lockedIn != null && labels[widget.feature] != null)
-        Notice(tr('« {0} » est comprise dans la formule {1}.', [labels[widget.feature]!, lockedIn]), tone: Tone.info, icon: Icons.lock_open_outlined),
+        Notice(tr('« {0} » est comprise dans la formule {1}.', [labels[widget.feature]!, lockedIn]), tone: Tone.info, icon: Symbols.lock_open_rounded),
       _CurrentBanner(current: current, phone: layout == _Layout.phone),
       if (pending != null) _PendingCard(request: pending, instructions: data['paymentInstructions'] as String? ?? '', onCancel: () => _cancel(pending)),
       const SizedBox(height: _S.unit * 4),
@@ -205,7 +206,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       Text(
         tr('Stock, factures, clôtures et tableau de bord sont compris dans toutes les formules.'),
         textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: _S.small, color: AppColors.muted),
+        style: TextStyle(fontSize: _S.small, color: AppColors.muted),
       ),
       const SizedBox(height: _S.unit * 2),
     ];
@@ -337,7 +338,7 @@ class _CurrentBanner extends StatelessWidget {
       width: 36,
       height: 36,
       decoration: BoxDecoration(color: AppColors.gold, borderRadius: BorderRadius.circular(_S.button)),
-      child: const Icon(Icons.workspace_premium_outlined, color: AppColors.navy, size: 20),
+      child: Icon(Symbols.workspace_premium_rounded, color: AppColors.navy, size: 20),
     );
     final texts = phone
         ? Column(
@@ -375,7 +376,7 @@ class _CurrentBanner extends StatelessWidget {
               padding: const EdgeInsetsDirectional.only(start: 48, top: _S.unit / 2),
               child: Text(
                 current.nextText!,
-                style: const TextStyle(color: AppColors.gold, fontSize: _S.small, fontWeight: FontWeight.w600),
+                style: TextStyle(color: AppColors.gold, fontSize: _S.small, fontWeight: FontWeight.w600),
               ),
             ),
           if (progress != null) ...[
@@ -414,7 +415,7 @@ class _Header extends StatelessWidget {
       Text(
         tr('Changez ou annulez à tout moment.'),
         textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: _S.text, color: AppColors.muted),
+        style: TextStyle(fontSize: _S.text, color: AppColors.muted),
       ),
       const SizedBox(height: _S.unit * 3),
       _PeriodSwitch(yearly: yearly, expand: phone, onChanged: onChanged),
@@ -545,7 +546,7 @@ class _PlanCard extends StatelessWidget {
     );
     final perMonth = Text(
       tr('soit {0} / mois', [_price((yearlyPrice / 12 / 1000).round() * 1000)]),
-      style: const TextStyle(fontSize: _S.small, color: AppColors.muted),
+      style: TextStyle(fontSize: _S.small, color: AppColors.muted),
     );
     return Container(
       padding: const EdgeInsets.all(_S.unit * 3),
@@ -577,7 +578,7 @@ class _PlanCard extends StatelessWidget {
               trServer(plan['tagline'] as String),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: _S.text, color: AppColors.muted, height: 1.4),
+              style: TextStyle(fontSize: _S.text, color: AppColors.muted, height: 1.4),
             ),
           ),
           const SizedBox(height: _S.unit * 2),
@@ -590,12 +591,12 @@ class _PlanCard extends StatelessWidget {
               children: [
                 Text(
                   _price(price),
-                  style: const TextStyle(fontSize: _S.price, fontWeight: FontWeight.w700, color: AppColors.text, height: 1.1),
+                  style: TextStyle(fontSize: _S.price, fontWeight: FontWeight.w700, color: AppColors.text, height: 1.1),
                 ),
                 const SizedBox(width: 6),
                 Text(
                   yearly ? tr('/ an') : tr('/ mois'),
-                  style: const TextStyle(fontSize: _S.text, color: AppColors.muted),
+                  style: TextStyle(fontSize: _S.text, color: AppColors.muted),
                 ),
               ],
             ),
@@ -606,15 +607,15 @@ class _PlanCard extends StatelessWidget {
               ? FilledButton(onPressed: onChoose, style: buttonStyle, child: Text(label))
               : OutlinedButton(
                   onPressed: onChoose,
-                  style: buttonStyle.copyWith(side: const WidgetStatePropertyAll(BorderSide(color: AppColors.navy, width: 1.2))),
+                  style: buttonStyle.copyWith(side: WidgetStatePropertyAll(BorderSide(color: AppColors.navy, width: 1.2))),
                   child: Text(label),
                 ),
           const SizedBox(height: _S.unit * 3),
-          const Divider(height: 1, color: AppColors.line),
+          Divider(height: 1, color: AppColors.line),
           const SizedBox(height: _S.unit * 2),
           Text(
             intro,
-            style: const TextStyle(fontSize: _S.small, fontWeight: FontWeight.w600, color: AppColors.text),
+            style: TextStyle(fontSize: _S.small, fontWeight: FontWeight.w600, color: AppColors.text),
           ),
           const SizedBox(height: _S.unit),
           for (final item in items) _CheckLine(text: item),
@@ -657,11 +658,11 @@ class _Check extends StatelessWidget {
   Widget build(BuildContext context) => yes
       ? Semantics(
           label: tr('Compris'),
-          child: const Icon(Icons.check_circle, size: 20, color: AppColors.ok),
+          child: Icon(Symbols.check_circle_rounded, size: 20, color: AppColors.ok),
         )
       : Semantics(
           label: tr('Non compris'),
-          child: const Icon(Icons.remove, size: 20, color: _S.dash),
+          child: const Icon(Symbols.remove_rounded, size: 20, color: _S.dash),
         );
 }
 
@@ -681,7 +682,7 @@ class _CheckLine extends StatelessWidget {
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(fontSize: _S.text, color: AppColors.text, height: 1.35),
+            style: TextStyle(fontSize: _S.text, color: AppColors.text, height: 1.35),
           ),
         ),
       ],
@@ -709,7 +710,7 @@ class _TableHead extends SliverPersistentHeaderDelegate {
     decoration: BoxDecoration(
       color: AppColors.card,
       borderRadius: overlapsContent || shrinkOffset > 0 ? null : const BorderRadius.vertical(top: Radius.circular(_S.radius)),
-      border: const Border(bottom: BorderSide(color: AppColors.line)),
+      border: Border(bottom: BorderSide(color: AppColors.line)),
       boxShadow: overlapsContent || shrinkOffset > 0 ? const [BoxShadow(color: Color(0x14000000), blurRadius: 8, offset: Offset(0, 2))] : null,
     ),
     child: Row(
@@ -719,7 +720,7 @@ class _TableHead extends SliverPersistentHeaderDelegate {
             padding: const EdgeInsetsDirectional.only(start: _S.unit * 2),
             child: Text(
               tr('Fonction'),
-              style: const TextStyle(fontSize: _S.small, fontWeight: FontWeight.w600, color: AppColors.muted),
+              style: TextStyle(fontSize: _S.small, fontWeight: FontWeight.w600, color: AppColors.muted),
             ),
           ),
         ),
@@ -753,7 +754,7 @@ class _TableRow extends StatelessWidget {
     decoration: BoxDecoration(
       color: AppColors.card,
       borderRadius: last ? const BorderRadius.vertical(bottom: Radius.circular(_S.radius)) : null,
-      border: last ? null : const Border(bottom: BorderSide(color: AppColors.line)),
+      border: last ? null : Border(bottom: BorderSide(color: AppColors.line)),
     ),
     clipBehavior: last ? Clip.antiAlias : Clip.none,
     child: IntrinsicHeight(
@@ -767,7 +768,7 @@ class _TableRow extends StatelessWidget {
                 alignment: AlignmentDirectional.centerStart,
                 child: Text(
                   label,
-                  style: const TextStyle(fontSize: _S.text, color: AppColors.text),
+                  style: TextStyle(fontSize: _S.text, color: AppColors.text),
                 ),
               ),
             ),
@@ -856,7 +857,7 @@ class _FeatureList extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 48),
             padding: const EdgeInsets.symmetric(horizontal: _S.unit * 2, vertical: _S.unit),
             decoration: BoxDecoration(
-              border: i == rows.length - 1 ? null : const Border(bottom: BorderSide(color: AppColors.line)),
+              border: i == rows.length - 1 ? null : Border(bottom: BorderSide(color: AppColors.line)),
             ),
             child: Row(
               children: [
@@ -890,7 +891,7 @@ class _PaymentNote extends StatelessWidget {
     ),
     child: Row(
       children: [
-        for (final icon in const [Icons.account_balance_outlined, Icons.phone_iphone, Icons.payments_outlined])
+        for (final icon in const [Symbols.account_balance_rounded, Symbols.phone_iphone_rounded, Symbols.payments_rounded])
           Padding(
             padding: const EdgeInsetsDirectional.only(end: 6),
             child: Icon(icon, size: 20, color: AppColors.navySoft),
@@ -899,7 +900,7 @@ class _PaymentNote extends StatelessWidget {
         Expanded(
           child: Text(
             tr('Paiement par virement, D17 ou en espèces : la formule est activée dès réception.'),
-            style: const TextStyle(fontSize: _S.small, color: AppColors.muted, height: 1.4),
+            style: TextStyle(fontSize: _S.small, color: AppColors.muted, height: 1.4),
           ),
         ),
       ],
@@ -924,12 +925,12 @@ class _PendingCard extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Icon(Icons.hourglass_top, color: AppColors.accent, size: 20),
+            Icon(Symbols.hourglass_top_rounded, color: AppColors.accent, size: 20),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 tr('Demande en attente du paiement'),
-                style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.accent),
+                style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.accent),
               ),
             ),
           ],
@@ -974,7 +975,7 @@ class _Instructions extends StatelessWidget {
         Expanded(child: SelectableText(text, style: const TextStyle(height: 1.4))),
         IconButton(
           tooltip: tr('Copier'),
-          icon: const Icon(Icons.copy, size: 18),
+          icon: const Icon(Symbols.content_copy_rounded, size: 20),
           onPressed: () {
             Clipboard.setData(ClipboardData(text: text));
             showDone(context, tr('Copié.'));
@@ -1092,7 +1093,7 @@ class _RequestSheetState extends State<_RequestSheet> {
               decoration: InputDecoration(labelText: tr('Référence du paiement (facultatif)'), helperText: tr('Numéro du virement ou de la transaction D17, si vous avez déjà payé')),
             ),
             const SizedBox(height: 12),
-            ActionButton(label: tr('Envoyer la demande'), icon: Icons.send, onPressed: _send),
+            ActionButton(label: tr('Envoyer la demande'), icon: Symbols.send_rounded, onPressed: _send),
             const SizedBox(height: 8),
             Text(tr('La formule est activée dès réception du paiement. Vous gardez l\'accès actuel en attendant.'), style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
           ],

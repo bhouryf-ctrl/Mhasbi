@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core/i18n.dart';
@@ -49,7 +50,7 @@ class _ManagementScreenState extends State<ManagementScreen> {
         children: [
           PeriodBar(
             children: [
-              IconButton(tooltip: tr('Mois précédent'), icon: const Icon(Icons.chevron_left), onPressed: () => setState(() => _month = shiftMonth(_month, -1))),
+              IconButton(tooltip: tr('Mois précédent'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => setState(() => _month = shiftMonth(_month, -1))),
               Expanded(
                 child: Text(
                   monthLabel(_month)[0].toUpperCase() + monthLabel(_month).substring(1),
@@ -57,7 +58,7 @@ class _ManagementScreenState extends State<ManagementScreen> {
                   style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                 ),
               ),
-              IconButton(tooltip: tr('Mois suivant'), icon: const Icon(Icons.chevron_right), onPressed: isCurrent ? null : () => setState(() => _month = shiftMonth(_month, 1))),
+              IconButton(tooltip: tr('Mois suivant'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: isCurrent ? null : () => setState(() => _month = shiftMonth(_month, 1))),
             ],
           ),
           Expanded(
@@ -148,14 +149,14 @@ class _Report extends StatelessWidget {
           ],
         ),
         SectionTitle(tr('Pour le comptable')),
-        ActionButton(label: tr('Activité du mois (Excel)'), icon: Icons.table_chart_outlined, secondary: true, onPressed: onExcel),
+        ActionButton(label: tr('Activité du mois (Excel)'), icon: Symbols.table_chart_rounded, secondary: true, onPressed: onExcel),
         const SizedBox(height: 8),
         if (SessionScope.of(context).me?.has('exports') ?? true)
-          ActionButton(label: tr('Exporter le mois (ZIP)'), icon: Icons.ios_share, secondary: true, onPressed: onExport)
+          ActionButton(label: tr('Exporter le mois (ZIP)'), icon: Symbols.ios_share_rounded, secondary: true, onPressed: onExport)
         else if (SessionScope.of(context).me?.locked('exports') ?? false)
-          ActionButton(label: tr('Exporter le mois (ZIP)'), icon: Icons.lock_outline, secondary: true, onPressed: () async => openFeature(context, 'exports', const SizedBox())),
+          ActionButton(label: tr('Exporter le mois (ZIP)'), icon: Symbols.lock_rounded, secondary: true, onPressed: () async => openFeature(context, 'exports', const SizedBox())),
         const SizedBox(height: 12),
-        Text(report['notice'] as String, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+        Text(report['notice'] as String, style: TextStyle(color: AppColors.muted, fontSize: 13)),
       ],
     );
   }

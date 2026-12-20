@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
 import '../core/api.dart';
@@ -250,7 +251,7 @@ class _CounterState extends State<_Counter> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(tr('{0} · {1}', [_service, date(_day, weekday: true)]), style: const TextStyle(color: AppColors.muted)),
+              Text(tr('{0} · {1}', [_service, date(_day, weekday: true)]), style: TextStyle(color: AppColors.muted)),
               const SizedBox(height: 10),
               // Détail article par article, pour relire avant d'envoyer
               Flexible(
@@ -271,12 +272,12 @@ class _CounterState extends State<_Counter> {
                               Expanded(
                                 child: Text(
                                   c.key,
-                                  style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+                                  style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
                                 ),
                               ),
                               Text(
                                 dt(c.value.amount),
-                                style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy),
+                                style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy),
                               ),
                             ],
                           ),
@@ -291,7 +292,7 @@ class _CounterState extends State<_Counter> {
                                   Text(
                                     '× ${_counts[a['id']]}',
                                     textDirection: TextDirection.ltr,
-                                    style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                                    style: TextStyle(color: AppColors.muted, fontSize: 13),
                                   ),
                                   SizedBox(
                                     width: 96,
@@ -367,7 +368,7 @@ class _CounterState extends State<_Counter> {
       return Padding(
         padding: const EdgeInsets.all(24),
         child: Center(
-          child: Text(_query.isNotEmpty ? tr('Aucun article ne correspond.') : tr('Aucun article compté pour le moment.'), style: const TextStyle(color: AppColors.muted)),
+          child: Text(_query.isNotEmpty ? tr('Aucun article ne correspond.') : tr('Aucun article compté pour le moment.'), style: TextStyle(color: AppColors.muted)),
         ),
       );
     }
@@ -404,7 +405,7 @@ class _CounterState extends State<_Counter> {
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.fromLTRB(6, 6, 10, 4),
                   children: [
-                    IconButton(tooltip: tr('Rechercher un article'), icon: const Icon(Icons.search), onPressed: () => setState(() => _searching = true)),
+                    IconButton(tooltip: tr('Rechercher un article'), icon: const Icon(Symbols.search_rounded), onPressed: () => setState(() => _searching = true)),
                     for (final n in names)
                       Padding(
                         padding: const EdgeInsetsDirectional.only(end: 6),
@@ -412,7 +413,7 @@ class _CounterState extends State<_Counter> {
                       ),
                     if (_counts.isNotEmpty)
                       ChoiceChip(
-                        avatar: const Icon(Icons.checklist, size: 18),
+                        avatar: const Icon(Symbols.checklist_rounded, size: 20),
                         label: Text(tr('Comptés · {0}', [_items])),
                         selected: current == _sold,
                         onSelected: (_) => setState(() => _category = _sold),
@@ -448,11 +449,11 @@ class _CounterState extends State<_Counter> {
     decoration: InputDecoration(
       isDense: true,
       hintText: tr('Rechercher un article'),
-      prefixIcon: const Icon(Icons.search, size: 20),
+      prefixIcon: const Icon(Symbols.search_rounded, size: 20),
       suffixIcon: _searching || _query.isNotEmpty
           ? IconButton(
               tooltip: tr('Effacer'),
-              icon: const Icon(Icons.close, size: 20),
+              icon: const Icon(Symbols.close_rounded, size: 20),
               onPressed: () => setState(() {
                 _search.clear();
                 _query = '';
@@ -488,7 +489,7 @@ class _CounterState extends State<_Counter> {
             ),
           ),
         TextButton.icon(
-          icon: const Icon(Icons.event_outlined, size: 18),
+          icon: const Icon(Symbols.event_rounded, size: 20),
           label: Text(_day == isoDate(DateTime.now()) ? tr('Aujourd\'hui') : date(_day)),
           onPressed: () async {
             final now = DateTime.now();
@@ -510,20 +511,20 @@ class _CounterState extends State<_Counter> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(_items == 1 ? tr('1 article') : tr('{0} articles', [_items]), style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+        Text(_items == 1 ? tr('1 article') : tr('{0} articles', [_items]), style: TextStyle(color: AppColors.muted, fontSize: 12)),
         Text(
           dt(_total),
-          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: AppColors.navy),
+          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: AppColors.navy),
         ),
       ],
     );
     final undo = IconButton.outlined(
       tooltip: _undo.isEmpty ? tr('Annuler la dernière action') : tr('Annuler : {0}', [_byId[_undo.last.$1]!['name']]),
-      icon: const Icon(Icons.undo),
+      icon: const Icon(Symbols.undo_rounded),
       onPressed: _undo.isEmpty ? null : _undoLast,
     );
-    final restart = IconButton(tooltip: tr('Recommencer le comptage'), icon: const Icon(Icons.restart_alt), onPressed: _counts.isEmpty ? null : _restart);
-    final validate = ActionButton(label: narrow ? tr('Valider') : tr('Valider le service'), icon: Icons.check, onPressed: _counts.isEmpty ? null : _validate);
+    final restart = IconButton(tooltip: tr('Recommencer le comptage'), icon: const Icon(Symbols.restart_alt_rounded), onPressed: _counts.isEmpty ? null : _restart);
+    final validate = ActionButton(label: narrow ? tr('Valider') : tr('Valider le service'), icon: Symbols.check_rounded, onPressed: _counts.isEmpty ? null : _validate);
 
     final body = widget.articles.isEmpty
         ? Padding(
@@ -540,7 +541,7 @@ class _CounterState extends State<_Counter> {
             child: Notice(
               tr('Déjà compté par les commandes à table : {0}. Ne les recomptez pas.', [widget.tableOrders.map((o) => '${o['quantity']} × ${o['article']}').join(', ')]),
               tone: Tone.info,
-              icon: Icons.qr_code_2,
+              icon: Symbols.qr_code_2_rounded,
             ),
           );
 
@@ -642,13 +643,13 @@ class _CategoryHeader extends StatelessWidget {
             name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy, fontSize: 15),
+            style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy, fontSize: 15),
           ),
         ),
         if (sold != null)
           Text(
             sold!.items == 1 ? tr('{0} vendu · {1}', [1, dt(sold!.amount)]) : tr('{0} vendus · {1}', [sold!.items, dt(sold!.amount)]),
-            style: const TextStyle(color: AppColors.accent, fontWeight: FontWeight.w700, fontSize: 13),
+            style: TextStyle(color: AppColors.accent, fontWeight: FontWeight.w700, fontSize: 13),
           ),
       ],
     ),
@@ -731,7 +732,7 @@ class _Tile extends StatelessWidget {
                               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, height: 1.2),
                             ),
                             const SizedBox(height: 2),
-                            Text(price, style: const TextStyle(color: AppColors.muted, fontSize: 11.5)),
+                            Text(price, style: TextStyle(color: AppColors.muted, fontSize: 11.5)),
                           ],
                         ),
                       ),
@@ -748,7 +749,7 @@ class _Tile extends StatelessWidget {
                     // « −1 » et « +5 » restent ainsi en arabe (de droite à gauche, ils deviendraient « 1− », « 5+ »)
                     small(const Text('−1', textDirection: TextDirection.ltr), count == 0 ? null : () => onAdd(-1)),
                     const SizedBox(width: 5),
-                    small(const Icon(Icons.edit_outlined), onType, tooltip: tr('Saisir la quantité')),
+                    small(const Icon(Symbols.edit_rounded), onType, tooltip: tr('Saisir la quantité')),
                     const SizedBox(width: 5),
                     small(const Text('+5', textDirection: TextDirection.ltr), () => onAdd(5), filled: true),
                   ],

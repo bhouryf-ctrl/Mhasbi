@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
 import '../core/format.dart';
@@ -48,7 +49,7 @@ class DashboardScreen extends StatelessWidget {
         actions: [
           IconButton(
             tooltip: tr('Réglages'),
-            icon: const Icon(Icons.settings_outlined),
+            icon: const Icon(Symbols.settings_rounded),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
           ),
         ],
@@ -67,7 +68,7 @@ class _WebHeader extends StatelessWidget {
     final me = SessionScope.of(context).me;
     const size = Size(0, 42);
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.card,
         border: Border(bottom: BorderSide(color: AppColors.line)),
       ),
@@ -86,21 +87,21 @@ class _WebHeader extends StatelessWidget {
                     if (me?.displayName != null) tr('Bonjour {0}', [me!.displayName]),
                     date(isoDate(DateTime.now()), long: true, weekday: true),
                   ].join(' · '),
-                  style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                  style: TextStyle(color: AppColors.muted, fontSize: 13),
                 ),
               ],
             ),
           ),
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(minimumSize: size),
-            icon: const Icon(Icons.point_of_sale_outlined, size: 19),
+            icon: const Icon(Symbols.point_of_sale_rounded, size: 20),
             label: Text(tr('Fermer la caisse')),
             onPressed: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure),
           ),
           const SizedBox(width: 10),
           FilledButton.icon(
             style: FilledButton.styleFrom(minimumSize: size),
-            icon: const Icon(Icons.receipt_long_outlined, size: 19),
+            icon: const Icon(Symbols.receipt_long_rounded, size: 20),
             label: Text(tr('Recevoir une facture')),
             onPressed: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.invoice),
           ),
@@ -110,7 +111,7 @@ class _WebHeader extends StatelessWidget {
   }
 }
 
-const _pieColors = [AppColors.gaugeBlue, AppColors.gaugeGreen, AppColors.gaugeOrange, Color(0xFF8E5BD9), Color(0xFFE84A6F), Color(0xFF9AA5B1)];
+final _pieColors = [AppColors.gaugeBlue, AppColors.gaugeGreen, AppColors.gaugeOrange, Color(0xFF8E5BD9), Color(0xFFE84A6F), Color(0xFF9AA5B1)];
 
 /// Tableau de bord en tuiles : jauges, ventes de la semaine, répartition par article et listes de suivi.
 class _Body extends StatelessWidget {
@@ -147,28 +148,28 @@ class _Body extends StatelessWidget {
     final todo = <Widget>[
       if (pendingOrders > 0)
         _Todo(
-          icon: Icons.room_service_outlined,
+          icon: Symbols.room_service_rounded,
           tone: Tone.danger,
           text: pendingOrders == 1 ? tr('1 commande de table à valider') : tr('{0} commandes de table à valider', [pendingOrders]),
           onTap: () => HomeShell.goTo(context, HomeShell.orders),
         ),
       if (toVerify > 0)
         _Todo(
-          icon: Icons.fact_check_outlined,
+          icon: Symbols.fact_check_rounded,
           tone: Tone.warn,
           text: toVerify == 1 ? tr('1 document à vérifier') : tr('{0} documents à vérifier', [toVerify]),
           onTap: () => open(const DocumentsScreen(onlyToVerify: true)),
         ),
       if (dashboard['dayComplete'] == false && DateTime.now().hour >= 18)
         _Todo(
-          icon: Icons.point_of_sale_outlined,
+          icon: Symbols.point_of_sale_rounded,
           tone: Tone.info,
           text: tr('Fermer la caisse du jour'),
           onTap: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure),
         ),
       if (overdue.isNotEmpty && (session.me?.canSeeMoney ?? true))
         _Todo(
-          icon: Icons.timer_outlined,
+          icon: Symbols.timer_rounded,
           tone: Tone.danger,
           text: tr('{0} paiement(s) en retard : {1}', [overdue.length, dt(overdue.fold<int>(0, (s, d) => s + d.amount))]),
           onTap: () => openFeature(context, 'treasury', const TreasuryScreen()),
@@ -187,7 +188,7 @@ class _Body extends StatelessWidget {
         value: dt(todayRevenue),
         ratio: average == 0 ? 0 : todayRevenue / average,
         color: AppColors.gaugeGreen,
-        icon: Icons.trending_up,
+        icon: Symbols.trending_up_rounded,
         caption: pendingToday > 0
             ? tr('+ {0} à vérifier', [dt(pendingToday)])
             : average == 0
@@ -200,7 +201,7 @@ class _Body extends StatelessWidget {
         value: '$toVerify',
         ratio: toVerify / 5,
         color: AppColors.gaugeBlue,
-        icon: Icons.fact_check_outlined,
+        icon: Symbols.fact_check_rounded,
         caption: toVerify == 0
             ? tr('Tout est vérifié')
             : [
@@ -214,7 +215,7 @@ class _Body extends StatelessWidget {
         value: '${overdue.length}',
         ratio: overdue.length / 5,
         color: AppColors.gaugeRed,
-        icon: Icons.timer_outlined,
+        icon: Symbols.timer_rounded,
         caption: overdue.isEmpty ? tr('Aucun retard') : dt(overdue.fold<int>(0, (s, d) => s + d.amount)),
         onTap: () => openFeature(context, 'treasury', const TreasuryScreen()),
       ),
@@ -223,7 +224,7 @@ class _Body extends StatelessWidget {
         value: '${lowStock.length}',
         ratio: lowStock.length / 5,
         color: AppColors.gaugeOrange,
-        icon: Icons.inventory_2_outlined,
+        icon: Symbols.inventory_2_rounded,
         caption: lowStock.isEmpty ? tr('Stock suffisant') : tr('Préparer la commande'),
         onTap: () => lowStock.isEmpty || !(session.me?.has('purchase_order') ?? true) ? open(const StockScreen()) : open(const PurchaseOrderScreen()),
       ),
@@ -234,25 +235,25 @@ class _Body extends StatelessWidget {
       child: Column(
         children: [
           _ActionRow(
-            icon: Icons.receipt_long_outlined,
+            icon: Symbols.receipt_long_rounded,
             label: tr('Recevoir une facture'),
             onTap: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.invoice),
           ),
           _ActionRow(
-            icon: Icons.point_of_sale_outlined,
+            icon: Symbols.point_of_sale_rounded,
             label: tr('Fermer la caisse'),
             onTap: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure),
           ),
           _ActionRow(
-            icon: Icons.today_outlined,
+            icon: Symbols.today_rounded,
             label: tr('Ma journée'),
             onTap: () async {
               final next = await Navigator.push<DocKind>(context, MaterialPageRoute(builder: (_) => const DayScreen()));
               if (next != null && context.mounted) HomeShell.goTo(context, HomeShell.scan, argument: next);
             },
           ),
-          if (SessionScope.of(context).me?.canCountSales ?? false) _ActionRow(icon: Icons.calculate_outlined, label: tr('Compter les ventes du service'), onTap: () => open(const CountScreen())),
-          _ActionRow(icon: Icons.summarize_outlined, label: tr('Résumé de la journée, à partager'), onTap: () => open(const SummaryScreen()), last: true),
+          if (SessionScope.of(context).me?.canCountSales ?? false) _ActionRow(icon: Symbols.calculate_rounded, label: tr('Compter les ventes du service'), onTap: () => open(const CountScreen())),
+          _ActionRow(icon: Symbols.summarize_rounded, label: tr('Résumé de la journée, à partager'), onTap: () => open(const SummaryScreen()), last: true),
         ],
       ),
     );
@@ -273,7 +274,7 @@ class _Body extends StatelessWidget {
       child: top.isEmpty
           ? Padding(
               padding: const EdgeInsets.all(16),
-              child: Text(tr('Aucune vente validée cette semaine.'), style: const TextStyle(color: AppColors.muted)),
+              child: Text(tr('Aucune vente validée cette semaine.'), style: TextStyle(color: AppColors.muted)),
             )
           : _SalesPie(articles: top),
     );
@@ -283,7 +284,7 @@ class _Body extends StatelessWidget {
       child: soon.isEmpty
           ? Padding(
               padding: const EdgeInsets.all(14),
-              child: Text(tr('Rien à payer dans les 3 jours.'), style: const TextStyle(color: AppColors.muted)),
+              child: Text(tr('Rien à payer dans les 3 jours.'), style: TextStyle(color: AppColors.muted)),
             )
           : Column(
               children: [
@@ -297,7 +298,7 @@ class _Body extends StatelessWidget {
       child: lowStock.isEmpty
           ? Padding(
               padding: const EdgeInsets.all(14),
-              child: Text(tr('Stock suffisant'), style: const TextStyle(color: AppColors.muted)),
+              child: Text(tr('Stock suffisant'), style: TextStyle(color: AppColors.muted)),
             )
           : Column(
               children: [
@@ -327,7 +328,7 @@ class _Body extends StatelessWidget {
               if (session.me?.displayName != null) tr('Bonjour {0}', [session.me!.displayName]),
               date(today, long: true, weekday: true),
             ].join(' · '),
-            style: const TextStyle(color: AppColors.muted, fontSize: 13),
+            style: TextStyle(color: AppColors.muted, fontSize: 13),
           ),
         ],
       ),
@@ -341,7 +342,7 @@ class _Body extends StatelessWidget {
         child: Column(
           children: [
             _ActionRow(
-              icon: Icons.today_outlined,
+              icon: Symbols.today_rounded,
               label: tr('Ma journée'),
               dense: true,
               onTap: () async {
@@ -349,11 +350,11 @@ class _Body extends StatelessWidget {
                 if (next != null && context.mounted) HomeShell.goTo(context, HomeShell.scan, argument: next);
               },
             ),
-            _ActionRow(icon: Icons.summarize_outlined, label: tr('Résumé de la journée, à partager'), dense: true, onTap: () => open(const SummaryScreen())),
+            _ActionRow(icon: Symbols.summarize_rounded, label: tr('Résumé de la journée, à partager'), dense: true, onTap: () => open(const SummaryScreen())),
             if (SessionScope.of(context).me?.has('purchase_order') ?? true)
-              _ActionRow(icon: Icons.shopping_cart_outlined, label: tr('Commander aux fournisseurs'), dense: true, onTap: () => open(const PurchaseOrderScreen())),
+              _ActionRow(icon: Symbols.shopping_cart_rounded, label: tr('Commander aux fournisseurs'), dense: true, onTap: () => open(const PurchaseOrderScreen())),
             if ((SessionScope.of(context).me?.has('treasury') ?? true) && (SessionScope.of(context).me?.canSeeMoney ?? true))
-              _ActionRow(icon: Icons.account_balance_wallet_outlined, label: tr('Banque et caisse'), dense: true, onTap: () => open(const TreasuryScreen()), last: true),
+              _ActionRow(icon: Symbols.account_balance_wallet_rounded, label: tr('Banque et caisse'), dense: true, onTap: () => open(const TreasuryScreen()), last: true),
           ],
         ),
       );
@@ -457,12 +458,12 @@ class _Todo extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         child: Row(
           children: [
-            Icon(icon, color: color, size: 22),
+            Icon(icon, color: color, size: 24),
             const SizedBox(width: 12),
             Expanded(
               child: Text(text, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
             ),
-            Icon(Directionality.of(context) == TextDirection.rtl ? Icons.chevron_left : Icons.chevron_right, color: AppColors.muted),
+            Icon(Directionality.of(context) == TextDirection.rtl ? Symbols.chevron_left_rounded : Symbols.chevron_right_rounded, color: AppColors.muted),
           ],
         ),
       ),
@@ -504,7 +505,7 @@ class _Tile extends StatelessWidget {
                   header: true,
                   child: Text(
                     title,
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.navy),
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.navy),
                   ),
                 ),
               ),
@@ -546,7 +547,7 @@ class _Gauge extends StatelessWidget {
     color: AppColors.card,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(8),
-      side: const BorderSide(color: AppColors.line),
+      side: BorderSide(color: AppColors.line),
     ),
     child: InkWell(
       borderRadius: BorderRadius.circular(8),
@@ -558,7 +559,7 @@ class _Gauge extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, box) {
               // Taille de l'arc : selon la place, entre 120 et 200 px de large
-              final byHeight = box.hasBoundedHeight ? (box.maxHeight - 64) / .62 : 150.0;
+              final byHeight = box.hasBoundedHeight ? (box.maxHeight - 80) / .62 : 150.0;
               final w = byHeight.clamp(110.0, 200.0).clamp(110.0, box.maxWidth - 24);
               final gauge = SizedBox(
                 width: w,
@@ -576,7 +577,7 @@ class _Gauge extends StatelessWidget {
                           child: FittedBox(
                             child: Text(
                               value,
-                              style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: AppColors.navy, fontFeatures: [FontFeature.tabularFigures()]),
+                              style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: AppColors.navy, fontFeatures: [FontFeature.tabularFigures()]),
                             ),
                           ),
                         ),
@@ -598,7 +599,7 @@ class _Gauge extends StatelessWidget {
                         textAlign: TextAlign.center,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.text),
+                        style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.text),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -606,7 +607,7 @@ class _Gauge extends StatelessWidget {
                         textAlign: TextAlign.center,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: AppColors.muted, fontSize: 12.5),
+                        style: TextStyle(color: AppColors.muted, fontSize: 12.5),
                       ),
                     ],
                   ),
@@ -670,13 +671,13 @@ class _ActionRow extends StatelessWidget {
                 width: dense ? 30 : 34,
                 height: dense ? 30 : 34,
                 decoration: BoxDecoration(color: AppColors.accentSoft, borderRadius: BorderRadius.circular(6)),
-                child: Icon(icon, color: AppColors.navy, size: 19),
+                child: Icon(icon, color: AppColors.navy, size: 20),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
               ),
-              Icon(Directionality.of(context) == TextDirection.rtl ? Icons.chevron_left : Icons.chevron_right, color: AppColors.muted),
+              Icon(Directionality.of(context) == TextDirection.rtl ? Symbols.chevron_left_rounded : Symbols.chevron_right_rounded, color: AppColors.muted),
             ],
           ),
         ),
@@ -712,7 +713,7 @@ class _ListLine extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
-                Text(sub, style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+                Text(sub, style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
               ],
             ),
           ),
@@ -757,14 +758,14 @@ class _SalesPie extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(tr('Total'), style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+                        Text(tr('Total'), style: TextStyle(color: AppColors.muted, fontSize: 11)),
                         FittedBox(
                           child: Text(
                             decimal(total / 1000, digits: 0),
                             style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy, fontSize: size * .13),
                           ),
                         ),
-                        Text(currency, style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+                        Text(currency, style: TextStyle(color: AppColors.muted, fontSize: 11)),
                       ],
                     ),
                   ),
@@ -791,7 +792,7 @@ class _SalesPie extends StatelessWidget {
                             ),
                             Text(
                               total == 0 ? '—' : percent(100 * p.$2 / total),
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.navy),
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.navy),
                             ),
                           ],
                         ),
@@ -870,7 +871,7 @@ class _RevenueBars extends StatelessWidget {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      Text(decimal((d['revenue'] as int) / 1000, digits: 0), style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+                      Text(decimal((d['revenue'] as int) / 1000, digits: 0), style: TextStyle(fontSize: 11, color: AppColors.muted)),
                       const SizedBox(height: 4),
                       FractionallySizedBox(
                         widthFactor: .55,
@@ -885,7 +886,7 @@ class _RevenueBars extends StatelessWidget {
                       const SizedBox(height: 6),
                       SizedBox(
                         height: 16,
-                        child: Text(shortDays()[DateTime.parse(d['date'] as String).weekday - 1].replaceAll('.', ''), style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                        child: Text(shortDays()[DateTime.parse(d['date'] as String).weekday - 1].replaceAll('.', ''), style: TextStyle(fontSize: 12, color: AppColors.muted)),
                       ),
                     ],
                   ),
@@ -898,10 +899,10 @@ class _RevenueBars extends StatelessWidget {
     final header = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(tr('Chiffre d\'affaires TTC'), style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+        Text(tr('Chiffre d\'affaires TTC'), style: TextStyle(color: AppColors.muted, fontSize: 13)),
         Text(
           dt(total),
-          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.navy, fontFeatures: [FontFeature.tabularFigures()]),
+          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.navy, fontFeatures: [FontFeature.tabularFigures()]),
         ),
         const SizedBox(height: 10),
       ],

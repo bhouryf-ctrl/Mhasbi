@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
 import '../core/api.dart';
@@ -302,7 +303,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
       if (gap != 0 && c.lines.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: Notice(tr('Écart de {0} entre le total des lignes et le total encaissé.', [dt(gap.abs())]), tone: Tone.warn, icon: Icons.info_outline),
+          child: Notice(tr('Écart de {0} entre le total des lignes et le total encaissé.', [dt(gap.abs())]), tone: Tone.warn, icon: Symbols.info_rounded),
         ),
     ];
 
@@ -427,7 +428,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
         SectionTitle(
           tr('Ventes ({0})', [_lines.length]),
           trailing: TextButton.icon(
-            icon: const Icon(Icons.add, size: 18),
+            icon: const Icon(Symbols.add_rounded, size: 20),
             label: Text(tr('Ajouter')),
             onPressed: () => setState(() => _lines = [..._lines, SaleLine(label: '')]),
           ),
@@ -452,7 +453,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
           },
         ),
         const SizedBox(height: 10),
-        ActionButton(label: tr('Valider et sortir du stock'), icon: Icons.check, onPressed: _validate),
+        ActionButton(label: tr('Valider et sortir du stock'), icon: Symbols.check_rounded, onPressed: _validate),
       ],
     ),
   );
@@ -509,13 +510,13 @@ class _SaleLineEditorState extends State<_SaleLineEditor> {
                     validator: (v) => (v ?? '').trim().isEmpty ? tr('Libellé obligatoire') : null,
                   ),
                 ),
-                IconButton(tooltip: tr('Supprimer la ligne'), icon: const Icon(Icons.delete_outline), onPressed: widget.onRemove),
+                IconButton(tooltip: tr('Supprimer la ligne'), icon: const Icon(Symbols.delete_rounded), onPressed: widget.onRemove),
               ],
             ),
             for (final issue in widget.issues)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6, right: 8),
-                child: Text(issue.message, style: const TextStyle(color: AppColors.warn, fontSize: 13)),
+                child: Text(issue.message, style: TextStyle(color: AppColors.warn, fontSize: 13)),
               ),
             Padding(
               padding: const EdgeInsets.only(right: 8),
@@ -552,7 +553,7 @@ class _SaleLineEditorState extends State<_SaleLineEditor> {
                           ),
                         DropdownMenuItem(
                           value: _SaleLineEditor.newArticle,
-                          child: Text(tr('+ Nouvel article…'), style: const TextStyle(color: AppColors.accent)),
+                          child: Text(tr('+ Nouvel article…'), style: TextStyle(color: AppColors.accent)),
                         ),
                       ],
                       onChanged: (v) async {

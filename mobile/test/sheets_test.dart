@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mhasbi/core/api.dart';
 import 'package:mhasbi/core/session.dart';
@@ -91,7 +92,7 @@ void main() {
     // Erreur de doigt, aussitôt annulée
     await tester.tap(find.text('+5').last);
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.undo));
+    await tester.tap(find.byIcon(Symbols.undo_rounded));
     await tester.pump();
     expect(find.text('6'), findsOneWidget);
     expect(find.text('11,000 DT'), findsOneWidget);

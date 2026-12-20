@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
 import '../core/api.dart';
@@ -53,7 +54,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         children: [
           PeriodBar(
             children: [
-              IconButton(tooltip: tr('Jour précédent'), icon: const Icon(Icons.chevron_left), onPressed: () => _shift(-1)),
+              IconButton(tooltip: tr('Jour précédent'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => _shift(-1)),
               Expanded(
                 child: Column(
                   children: [
@@ -62,7 +63,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                   ],
                 ),
               ),
-              IconButton(tooltip: tr('Jour suivant'), icon: const Icon(Icons.chevron_right), onPressed: _isToday ? null : () => _shift(1)),
+              IconButton(tooltip: tr('Jour suivant'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: _isToday ? null : () => _shift(1)),
             ],
           ),
           Expanded(
@@ -118,9 +119,9 @@ class _SheetState extends State<_Sheet> {
     if (_shifts.isEmpty) {
       return ScreenList(
         children: [
-          Notice(tr('Personne n\'est prévu au planning ce jour-là.'), tone: Tone.info, icon: Icons.event_available_outlined),
+          Notice(tr('Personne n\'est prévu au planning ce jour-là.'), tone: Tone.info, icon: Symbols.event_available_rounded),
           const SizedBox(height: 12),
-          ActionButton(label: tr('Ajouter une personne présente'), icon: Icons.person_add_alt, secondary: true, onPressed: widget.onAdd),
+          ActionButton(label: tr('Ajouter une personne présente'), icon: Symbols.person_add_alt_rounded, secondary: true, onPressed: widget.onAdd),
         ],
       );
     }
@@ -150,10 +151,10 @@ class _SheetState extends State<_Sheet> {
           ),
         ],
         const SizedBox(height: 14),
-        if (count(null) > 0) ...[ActionButton(label: tr('Tous les autres sont présents'), icon: Icons.done_all, onPressed: _everyonePresent), const SizedBox(height: 10)],
-        ActionButton(label: tr('Ajouter un remplaçant'), icon: Icons.person_add_alt, secondary: true, onPressed: widget.onAdd),
+        if (count(null) > 0) ...[ActionButton(label: tr('Tous les autres sont présents'), icon: Symbols.done_all_rounded, onPressed: _everyonePresent), const SizedBox(height: 10)],
+        ActionButton(label: tr('Ajouter un remplaçant'), icon: Symbols.person_add_alt_rounded, secondary: true, onPressed: widget.onAdd),
         const SizedBox(height: 8),
-        Text(tr('Les absences et retards du mois sont repris dans la paie.'), style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+        Text(tr('Les absences et retards du mois sont repris dans la paie.'), style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
       ],
     );
   }
@@ -193,7 +194,7 @@ class _AttendanceRow extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(icon, size: 18, color: on ? Colors.white : color),
+                    Icon(icon, size: 20, color: on ? Colors.white : color),
                     if (isWide(context)) ...[
                       const SizedBox(width: 6),
                       Text(
@@ -219,13 +220,13 @@ class _AttendanceRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(shift['employee'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
-                Text([if (shift['post'] != null) shift['post'] as String, ltr('${shift['start']}–${shift['end']}')].join(' · '), style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+                Text([if (shift['post'] != null) shift['post'] as String, ltr('${shift['start']}–${shift['end']}')].join(' · '), style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
               ],
             ),
           ),
-          choice('present', tr('Présent'), Icons.check, AppColors.ok),
-          choice('late', tr('En retard'), Icons.schedule, AppColors.warn),
-          choice('absent', tr('Absent'), Icons.close, AppColors.danger),
+          choice('present', tr('Présent'), Symbols.check_rounded, AppColors.ok),
+          choice('late', tr('En retard'), Symbols.schedule_rounded, AppColors.warn),
+          choice('absent', tr('Absent'), Symbols.close_rounded, AppColors.danger),
         ],
       ),
     );

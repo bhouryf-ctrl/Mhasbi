@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
 import '../core/api.dart';
@@ -24,10 +25,10 @@ class StockScreen extends StatelessWidget {
         title: Text(tr('Stock')),
         actions: [
           if (SessionScope.of(context).me?.shows('purchase_order') ?? true)
-            IconButton(tooltip: tr('Commande fournisseurs'), icon: const Icon(Icons.shopping_cart_outlined), onPressed: () => openFeature(context, 'purchase_order', const PurchaseOrderScreen())),
+            IconButton(tooltip: tr('Commande fournisseurs'), icon: const Icon(Symbols.shopping_cart_rounded), onPressed: () => openFeature(context, 'purchase_order', const PurchaseOrderScreen())),
           IconButton(
             tooltip: tr('Carte, prix et seuils'),
-            icon: const Icon(Icons.restaurant_menu),
+            icon: const Icon(Symbols.restaurant_menu_rounded),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CatalogScreen())),
           ),
         ],
@@ -40,7 +41,7 @@ class StockScreen extends StatelessWidget {
             children: [
               StatCard(label: tr('Valeur du stock'), value: dt(data['totalValue'] as int), note: _methodNote(data['valuationMethod'] as String)),
               FilledButton.icon(
-                icon: const Icon(Icons.checklist),
+                icon: const Icon(Symbols.checklist_rounded),
                 label: Text(tr('Faire un inventaire')),
                 onPressed: () async {
                   await Navigator.push(context, MaterialPageRoute(builder: (_) => InventoryScreen(products: products)));
@@ -50,7 +51,7 @@ class StockScreen extends StatelessWidget {
               if (SessionScope.of(context).me?.shows('handover') ?? true) ...[
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
-                  icon: Icon((SessionScope.of(context).me?.locked('handover') ?? false) ? Icons.lock_outline : Icons.swap_horiz),
+                  icon: Icon((SessionScope.of(context).me?.locked('handover') ?? false) ? Symbols.lock_rounded : Symbols.swap_horiz_rounded),
                   label: Text(tr('Fin de service')),
                   onPressed: () async {
                     await openFeature(context, 'handover', const HandoverScreen());
@@ -60,7 +61,7 @@ class StockScreen extends StatelessWidget {
               ],
               const SizedBox(height: 8),
               OutlinedButton.icon(
-                icon: const Icon(Icons.delete_outline),
+                icon: const Icon(Symbols.delete_rounded),
                 label: Text(tr('Déclarer une perte ou une casse')),
                 onPressed: () async {
                   final product = await showModalBottomSheet<Product>(
@@ -79,7 +80,7 @@ class StockScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               OutlinedButton.icon(
-                icon: const Icon(Icons.mic_none),
+                icon: const Icon(Symbols.mic_none_rounded),
                 label: Text(tr('Déclarer une perte à la voix')),
                 onPressed: () async {
                   final done = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const VoiceEntryScreen()));
@@ -98,7 +99,7 @@ class StockScreen extends StatelessWidget {
                       valueSub: dt(p.value),
                       valueColor: p.quantity < 0 ? AppColors.danger : (p.belowThreshold ? AppColors.warn : null),
                       leading: Icon(
-                        p.belowThreshold || p.quantity < 0 ? Icons.warning_amber_rounded : Icons.inventory_2_outlined,
+                        p.belowThreshold || p.quantity < 0 ? Symbols.warning_amber_rounded : Symbols.inventory_2_rounded,
                         color: p.belowThreshold || p.quantity < 0 ? AppColors.warn : AppColors.muted,
                       ),
                       onTap: () async {
@@ -149,7 +150,7 @@ class _ProductPickerState extends State<_ProductPicker> {
             child: TextField(
               autofocus: true,
               onChanged: (v) => setState(() => _query = v.trim()),
-              decoration: InputDecoration(isDense: true, labelText: tr('Quel produit ?'), prefixIcon: const Icon(Icons.search)),
+              decoration: InputDecoration(isDense: true, labelText: tr('Quel produit ?'), prefixIcon: const Icon(Symbols.search_rounded)),
             ),
           ),
           Expanded(
@@ -220,7 +221,7 @@ class _ProductScreenState extends State<ProductScreen> {
               ),
               if (product.quantity < 0) Notice(tr('Stock négatif : une facture d\'achat manque probablement. Scannez-la pour corriger.'), tone: Tone.danger),
               OutlinedButton.icon(
-                icon: const Icon(Icons.delete_outline),
+                icon: const Icon(Symbols.delete_rounded),
                 label: Text(tr('Déclarer une perte ou une casse')),
                 onPressed: () async {
                   final done = await showModalBottomSheet<bool>(
@@ -394,14 +395,14 @@ class _InventoryScreenState extends State<InventoryScreen> {
       body: ScreenList(
         bottom: 100,
         children: [
-          Notice(tr('Comptez ce qui est réellement en réserve. Laissez vide un produit non compté.'), tone: Tone.info, icon: Icons.info_outline),
+          Notice(tr('Comptez ce qui est réellement en réserve. Laissez vide un produit non compté.'), tone: Tone.info, icon: Symbols.info_rounded),
           TextField(
             controller: _search,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
+              prefixIcon: const Icon(Symbols.search_rounded),
               labelText: tr('Rechercher un produit'),
-              suffixIcon: _search.text.isEmpty ? null : IconButton(icon: const Icon(Icons.close), onPressed: () => setState(_search.clear)),
+              suffixIcon: _search.text.isEmpty ? null : IconButton(icon: const Icon(Symbols.close_rounded), onPressed: () => setState(_search.clear)),
             ),
           ),
           Wrap(
@@ -421,7 +422,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
             Padding(
               padding: const EdgeInsets.all(24),
               child: Center(
-                child: Text(tr('Aucun produit ne correspond.'), style: const TextStyle(color: AppColors.muted)),
+                child: Text(tr('Aucun produit ne correspond.'), style: TextStyle(color: AppColors.muted)),
               ),
             ),
           for (final p in _shown)
@@ -436,11 +437,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                          Text(tr('Théorique : {0}', [p.display]), style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+                          Text(tr('Théorique : {0}', [p.display]), style: TextStyle(color: AppColors.muted, fontSize: 13)),
                           if (p.belowThreshold)
                             Text(
                               tr('Sous le seuil'),
-                              style: const TextStyle(color: AppColors.danger, fontSize: 12, fontWeight: FontWeight.w600),
+                              style: TextStyle(color: AppColors.danger, fontSize: 12, fontWeight: FontWeight.w600),
                             ),
                         ],
                       ),
@@ -467,7 +468,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
       bottomSheet: Container(
         color: AppColors.bg,
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        child: ActionButton(label: tr('Valider l\'inventaire'), icon: Icons.check, onPressed: _submit),
+        child: ActionButton(label: tr('Valider l\'inventaire'), icon: Symbols.check_rounded, onPressed: _submit),
       ),
     );
   }

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
 import '../core/format.dart';
@@ -38,11 +39,11 @@ class _EmployeeHomeState extends State<EmployeeHome> {
         onDestinationSelected: (i) => setState(() => _tab = i),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         destinations: [
-          if (orders) NavigationDestination(icon: const Icon(Icons.room_service_outlined), selectedIcon: const Icon(Icons.room_service), label: tr('Commandes')),
-          if (counts) NavigationDestination(icon: const Icon(Icons.calculate_outlined), selectedIcon: const Icon(Icons.calculate), label: tr('Compter')),
-          if (handover) NavigationDestination(icon: const Icon(Icons.swap_horiz), label: tr('Fin de service')),
-          NavigationDestination(icon: const Icon(Icons.photo_camera_outlined), selectedIcon: const Icon(Icons.photo_camera), label: tr('Photo')),
-          NavigationDestination(icon: const Icon(Icons.person_outline), selectedIcon: const Icon(Icons.person), label: tr('Moi')),
+          if (orders) NavigationDestination(icon: const Icon(Symbols.room_service_rounded), selectedIcon: const Icon(Symbols.room_service_rounded), label: tr('Commandes')),
+          if (counts) NavigationDestination(icon: const Icon(Symbols.calculate_rounded), selectedIcon: const Icon(Symbols.calculate_rounded), label: tr('Compter')),
+          if (handover) NavigationDestination(icon: const Icon(Symbols.swap_horiz_rounded), label: tr('Fin de service')),
+          NavigationDestination(icon: const Icon(Symbols.photo_camera_rounded), selectedIcon: const Icon(Symbols.photo_camera_rounded), label: tr('Photo')),
+          NavigationDestination(icon: const Icon(Symbols.person_rounded), selectedIcon: const Icon(Symbols.person_rounded), label: tr('Moi')),
         ],
       ),
     );
@@ -64,20 +65,20 @@ class _Me extends StatelessWidget {
             children: [
               if (me?.has('planning') ?? true)
                 ListTile(
-                  leading: const Icon(Icons.calendar_month_outlined),
+                  leading: const Icon(Symbols.calendar_month_rounded),
                   title: Text(tr('Mon planning')),
                   subtitle: Text(tr('Mes services de la semaine')),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: const Icon(Symbols.chevron_right_rounded),
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyPlanningScreen())),
                 ),
               ListTile(
-                leading: const Icon(Icons.manage_accounts_outlined),
+                leading: const Icon(Symbols.manage_accounts_rounded),
                 title: Text(tr('Mon compte')),
                 subtitle: Text(tr('Nom, mot de passe, langue')),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: const Icon(Symbols.chevron_right_rounded),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyAccountScreen())),
               ),
-              ListTile(leading: const Icon(Icons.logout), title: Text(tr('Se déconnecter')), onTap: () => SessionScope.of(context).logout()),
+              ListTile(leading: const Icon(Symbols.logout_rounded), title: Text(tr('Se déconnecter')), onTap: () => SessionScope.of(context).logout()),
             ],
           ),
         ],
@@ -113,7 +114,7 @@ class _MyPlanningScreenState extends State<MyPlanningScreen> {
         children: [
           PeriodBar(
             children: [
-              IconButton(tooltip: tr('Semaine précédente'), icon: const Icon(Icons.chevron_left), onPressed: () => _shiftWeek(-1)),
+              IconButton(tooltip: tr('Semaine précédente'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => _shiftWeek(-1)),
               Expanded(
                 child: Text(
                   tr('Semaine du {0}', [date(week)]),
@@ -121,7 +122,7 @@ class _MyPlanningScreenState extends State<MyPlanningScreen> {
                   style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                 ),
               ),
-              IconButton(tooltip: tr('Semaine suivante'), icon: const Icon(Icons.chevron_right), onPressed: () => _shiftWeek(1)),
+              IconButton(tooltip: tr('Semaine suivante'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: () => _shiftWeek(1)),
             ],
           ),
           Expanded(
@@ -132,7 +133,7 @@ class _MyPlanningScreenState extends State<MyPlanningScreen> {
                 if (w['linked'] != true) {
                   return ScreenList(
                     children: [
-                      Notice(tr('Votre compte n\'est pas encore relié au planning. Demandez au propriétaire de vous associer dans « Comptes et accès ».'), tone: Tone.info, icon: Icons.link_off),
+                      Notice(tr('Votre compte n\'est pas encore relié au planning. Demandez au propriétaire de vous associer dans « Comptes et accès ».'), tone: Tone.info, icon: Symbols.link_off_rounded),
                     ],
                   );
                 }

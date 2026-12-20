@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
 import '../core/api.dart';
@@ -38,7 +39,7 @@ class TreasuryScreen extends StatelessWidget {
                 Notice(
                   tr('Saisissez vos soldes de départ (caisse et banque) pour des soldes justes.'),
                   tone: Tone.info,
-                  icon: Icons.tune,
+                  icon: Symbols.tune_rounded,
                   onTap: () async {
                     if (await _openingSheet(context, opening)) reload();
                   },
@@ -59,7 +60,7 @@ class TreasuryScreen extends StatelessWidget {
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      icon: const Icon(Icons.swap_horiz),
+                      icon: const Icon(Symbols.swap_horiz_rounded),
                       label: Text(tr('Mouvement')),
                       onPressed: () async {
                         if (await _transferSheet(context)) reload();
@@ -70,7 +71,7 @@ class TreasuryScreen extends StatelessWidget {
                   if (owner)
                     Expanded(
                       child: OutlinedButton.icon(
-                        icon: const Icon(Icons.tune),
+                        icon: const Icon(Symbols.tune_rounded),
                         label: Text(tr('Soldes de départ')),
                         onPressed: () async {
                           if (await _openingSheet(context, opening)) reload();
@@ -80,7 +81,7 @@ class TreasuryScreen extends StatelessWidget {
                 ],
               ),
               SectionTitle(tr('À payer · 30 jours · {0}', [dt(data['dueWithin30Days'] as int)])),
-              if (overdue > 0) Notice(tr('Dont {0} en retard', [dt(overdue)]), tone: Tone.danger, icon: Icons.schedule),
+              if (overdue > 0) Notice(tr('Dont {0} en retard', [dt(overdue)]), tone: Tone.danger, icon: Symbols.schedule_rounded),
               RowsCard(
                 empty: tr('Rien à payer dans les 30 jours.'),
                 children: [

@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core/i18n.dart';
@@ -37,7 +38,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
         children: [
           PeriodBar(
             children: [
-              IconButton(tooltip: tr('Jour précédent'), icon: const Icon(Icons.chevron_left), onPressed: () => _shift(-1)),
+              IconButton(tooltip: tr('Jour précédent'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => _shift(-1)),
               Expanded(
                 child: Column(
                   children: [
@@ -46,7 +47,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
                   ],
                 ),
               ),
-              IconButton(tooltip: tr('Jour suivant'), icon: const Icon(Icons.chevron_right), onPressed: day == today ? null : () => _shift(1)),
+              IconButton(tooltip: tr('Jour suivant'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: day == today ? null : () => _shift(1)),
             ],
           ),
           Expanded(
@@ -97,7 +98,7 @@ class _Body extends StatelessWidget {
         ),
         if ((summary['toVerify'] as int) > 0) ...[
           const SizedBox(height: 10),
-          Notice(tr('{0} document(s) à vérifier', [summary['toVerify']]), tone: Tone.info, icon: Icons.fact_check_outlined),
+          Notice(tr('{0} document(s) à vérifier', [summary['toVerify']]), tone: Tone.info, icon: Symbols.fact_check_rounded),
         ],
         SectionTitle(tr('Caisse')),
         RowsCard(
@@ -143,13 +144,13 @@ class _Body extends StatelessWidget {
         const SizedBox(height: 12),
         ActionButton(
           label: tr('Partager (WhatsApp, SMS…)'),
-          icon: Icons.share_outlined,
+          icon: Symbols.share_rounded,
           onPressed: () async => SharePlus.instance.share(ShareParams(text: text, subject: tr('Résumé de la journée'))),
         ),
         const SizedBox(height: 10),
         ActionButton(
           label: tr('Copier le message'),
-          icon: Icons.copy,
+          icon: Symbols.content_copy_rounded,
           secondary: true,
           onPressed: () async {
             await Clipboard.setData(ClipboardData(text: text));

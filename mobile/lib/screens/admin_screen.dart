@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/api.dart';
 import '../core/format.dart';
@@ -186,8 +187,8 @@ class _AdminScreenState extends State<AdminScreen> {
             ],
           ),
           actions: [
-            IconButton(tooltip: tr('Actualiser'), onPressed: _load, icon: const Icon(Icons.refresh)),
-            IconButton(tooltip: tr('Se déconnecter'), onPressed: session.logout, icon: const Icon(Icons.logout)),
+            IconButton(tooltip: tr('Actualiser'), onPressed: _load, icon: const Icon(Symbols.refresh_rounded)),
+            IconButton(tooltip: tr('Se déconnecter'), onPressed: session.logout, icon: const Icon(Symbols.logout_rounded)),
           ],
           bottom: TabBar(
             isScrollable: true,
@@ -244,11 +245,11 @@ class _AdminScreenState extends State<AdminScreen> {
       children: [
         Text(
           tr('Formule de chaque établissement, et fonctionnalités à fermer quelle que soit la formule. Une fonction fermée disparaît de son application.'),
-          style: const TextStyle(color: AppColors.muted),
+          style: TextStyle(color: AppColors.muted),
         ),
         const SizedBox(height: 12),
         TextField(
-          decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: tr('Rechercher un établissement ou un e-mail')),
+          decoration: InputDecoration(prefixIcon: const Icon(Symbols.search_rounded), hintText: tr('Rechercher un établissement ou un e-mail')),
           onChanged: (v) => setState(() => _search = v),
         ),
         const SizedBox(height: 12),
@@ -266,7 +267,7 @@ class _AdminScreenState extends State<AdminScreen> {
     return ScreenList(
       maxWidth: 980,
       children: [
-        Text(tr('Quand le paiement est reçu, confirmez la demande : la formule est activée pour la durée payée.'), style: const TextStyle(color: AppColors.muted)),
+        Text(tr('Quand le paiement est reçu, confirmez la demande : la formule est activée pour la durée payée.'), style: TextStyle(color: AppColors.muted)),
         SectionTitle(tr('À traiter')),
         if (pending.isEmpty) Notice(tr('Aucune demande en attente.'), tone: Tone.ok),
         for (final r in pending) _RequestCard(request: r, onConfirm: () => _decide(r, true), onReject: () => _decide(r, false)),
@@ -306,7 +307,7 @@ class _CafeCard extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: ExpansionTile(
-        leading: const Icon(Icons.storefront_outlined),
+        leading: const Icon(Symbols.storefront_rounded),
         title: Text(cafe['name'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -330,7 +331,7 @@ class _CafeCard extends StatelessWidget {
         childrenPadding: const EdgeInsets.only(bottom: 8),
         children: [
           ListTile(
-            leading: const Icon(Icons.workspace_premium_outlined),
+            leading: const Icon(Symbols.workspace_premium_rounded),
             title: Text(tr('Formule')),
             subtitle: Text(status),
             // Taille fixe : le thème donne aux boutons toute la largeur, ce qui écraserait le texte
@@ -341,7 +342,7 @@ class _CafeCard extends StatelessWidget {
             ),
           ),
           ListTile(
-            leading: const Icon(Icons.support_agent_outlined),
+            leading: const Icon(Symbols.support_agent_rounded),
             title: Text(tr('Aide client')),
             subtitle: Text(tr('Le propriétaire a oublié son mot de passe')),
             trailing: OutlinedButton(
@@ -407,9 +408,9 @@ class _RequestCard extends StatelessWidget {
             ),
             Text(
               '${date((request['createdAt'] as String).substring(0, 10))} · ${breakableEmail(request['requestedBy'] as String)}${reference == null ? '' : ' · ${tr('Réf. {0}', [reference])}'}',
-              style: const TextStyle(color: AppColors.muted, fontSize: 12.5),
+              style: TextStyle(color: AppColors.muted, fontSize: 12.5),
             ),
-            if (request['note'] != null) Text(request['note'] as String, style: const TextStyle(color: AppColors.danger, fontSize: 12.5)),
+            if (request['note'] != null) Text(request['note'] as String, style: TextStyle(color: AppColors.danger, fontSize: 12.5)),
             if (onConfirm != null) ...[
               const SizedBox(height: 10),
               Wrap(
@@ -417,7 +418,7 @@ class _RequestCard extends StatelessWidget {
                 runSpacing: 8,
                 children: [
                   // Bouton grisé pendant l'envoi : un double appui ne relance pas l'activation
-                  ActionButton(label: tr('Paiement reçu : activer'), icon: Icons.check, onPressed: onConfirm),
+                  ActionButton(label: tr('Paiement reçu : activer'), icon: Symbols.check_rounded, onPressed: onConfirm),
                   OutlinedButton(onPressed: onReject, child: Text(tr('Refuser'))),
                 ],
               ),
@@ -464,12 +465,12 @@ class _PlansTabState extends State<_PlansTab> {
     maxWidth: 980,
     children: [
       SectionTitle(tr('Coordonnées de paiement')),
-      Text(tr('Montrées au propriétaire quand il choisit une formule : RIB, numéro D17, adresse pour les espèces.'), style: const TextStyle(color: AppColors.muted)),
+      Text(tr('Montrées au propriétaire quand il choisit une formule : RIB, numéro D17, adresse pour les espèces.'), style: TextStyle(color: AppColors.muted)),
       const SizedBox(height: 8),
       TextField(controller: _instructions, minLines: 4, maxLines: 10, maxLength: 2000),
       ActionButton(
         label: tr('Enregistrer les coordonnées'),
-        icon: Icons.save_outlined,
+        icon: Symbols.save_rounded,
         onPressed: () async {
           await SessionScope.api(context).put('/api/admin/settings', {'paymentInstructions': _instructions.text.trim()});
           if (context.mounted) showDone(context, tr('Enregistré.'));
@@ -498,11 +499,11 @@ class _PlanCard extends StatelessWidget {
         children: [
           TextSpan(
             text: dt(amount),
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: AppColors.navy),
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: AppColors.navy),
           ),
           TextSpan(
             text: ' $per',
-            style: const TextStyle(color: AppColors.muted, fontSize: 13),
+            style: TextStyle(color: AppColors.muted, fontSize: 13),
           ),
         ],
       ),
@@ -523,12 +524,12 @@ class _PlanCard extends StatelessWidget {
                     children: [
                       Text(
                         trServer(plan['name'] as String),
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: AppColors.navy),
+                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: AppColors.navy),
                       ),
                       if (tagline.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 2),
-                          child: Text(trServer(tagline), style: const TextStyle(color: AppColors.muted)),
+                          child: Text(trServer(tagline), style: TextStyle(color: AppColors.muted)),
                         ),
                     ],
                   ),
@@ -536,7 +537,7 @@ class _PlanCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 12)),
-                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  icon: const Icon(Symbols.edit_rounded, size: 20),
                   label: Text(tr('Modifier')),
                   onPressed: onEdit,
                 ),
@@ -547,7 +548,7 @@ class _PlanCard extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               tr('{0} fonctionnalité(s) sur {1}', [included.length, features.length]),
-              style: const TextStyle(color: AppColors.muted, fontSize: 12.5, fontWeight: FontWeight.w600),
+              style: TextStyle(color: AppColors.muted, fontSize: 12.5, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 6),
             Wrap(

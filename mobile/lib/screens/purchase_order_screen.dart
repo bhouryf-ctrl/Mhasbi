@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core/format.dart';
@@ -63,16 +64,16 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
           return ScreenList(
             children: [
               if (groups.isEmpty)
-                Notice(tr('Aucun produit sous le seuil : rien à commander.'), tone: Tone.ok, icon: Icons.check_circle_outline)
+                Notice(tr('Aucun produit sous le seuil : rien à commander.'), tone: Tone.ok, icon: Symbols.check_circle_rounded)
               else
-                Notice(tr('Quantités proposées pour remonter au double du seuil. Ajustez-les, puis envoyez le message au fournisseur.'), tone: Tone.info, icon: Icons.info_outline),
+                Notice(tr('Quantités proposées pour remonter au double du seuil. Ajustez-les, puis envoyez le message au fournisseur.'), tone: Tone.info, icon: Symbols.info_rounded),
               for (final g in groups) ...[
                 SectionTitle((g['supplier'] as Json?)?['name'] as String? ?? tr('Fournisseur inconnu')),
                 RowsCard(children: [for (final l in (g['lines'] as List).cast<Json>()) _line(l)]),
                 const SizedBox(height: 8),
                 ActionButton(
                   label: tr('Envoyer la commande'),
-                  icon: Icons.send_outlined,
+                  icon: Symbols.send_rounded,
                   onPressed: () async {
                     if (!(g['lines'] as List).cast<Json>().any((l) => (_quantities[l['productId']] ?? 0) > 0)) {
                       showDone(context, tr('Indiquez au moins une quantité.'));
@@ -152,11 +153,11 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text((l['designation'] as String?) ?? (l['product'] as String), style: const TextStyle(fontWeight: FontWeight.w600)),
-                Text(sub, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+                Text(sub, style: TextStyle(color: AppColors.muted, fontSize: 13)),
               ],
             ),
           ),
-          IconButton(tooltip: tr('Moins'), icon: const Icon(Icons.remove_circle_outline), onPressed: q == 0 ? null : () => setState(() => _quantities[id] = q - 1)),
+          IconButton(tooltip: tr('Moins'), icon: const Icon(Symbols.remove_circle_rounded), onPressed: q == 0 ? null : () => setState(() => _quantities[id] = q - 1)),
           // Un appui sur le nombre permet de le saisir (utile au gramme ou au millilitre)
           Tooltip(
             message: tr('Saisir la quantité'),
@@ -173,7 +174,7 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
               ),
             ),
           ),
-          IconButton(tooltip: tr('Plus'), icon: const Icon(Icons.add_circle_outline), onPressed: () => setState(() => _quantities[id] = q + 1)),
+          IconButton(tooltip: tr('Plus'), icon: const Icon(Symbols.add_circle_rounded), onPressed: () => setState(() => _quantities[id] = q + 1)),
         ],
       ),
     );

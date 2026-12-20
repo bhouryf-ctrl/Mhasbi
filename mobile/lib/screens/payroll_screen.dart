@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
 import '../core/api.dart';
@@ -47,7 +48,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
         actions: [
           IconButton(
             tooltip: tr('Mon équipe (salaires convenus)'),
-            icon: const Icon(Icons.groups_outlined),
+            icon: const Icon(Symbols.groups_rounded),
             onPressed: () async {
               await Navigator.push(context, MaterialPageRoute(builder: (_) => const TeamScreen()));
               await _loader.currentState?.reload();
@@ -59,7 +60,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
         children: [
           PeriodBar(
             children: [
-              IconButton(tooltip: tr('Mois précédent'), icon: const Icon(Icons.chevron_left), onPressed: () => _shift(-1)),
+              IconButton(tooltip: tr('Mois précédent'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => _shift(-1)),
               Expanded(
                 child: Text(
                   label[0].toUpperCase() + label.substring(1),
@@ -67,7 +68,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                   style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                 ),
               ),
-              IconButton(tooltip: tr('Mois suivant'), icon: const Icon(Icons.chevron_right), onPressed: _month == currentMonth() ? null : () => _shift(1)),
+              IconButton(tooltip: tr('Mois suivant'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: _month == currentMonth() ? null : () => _shift(1)),
             ],
           ),
           Expanded(
@@ -78,7 +79,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 final rows = (p['employees'] as List).cast<Json>();
                 if (rows.isEmpty) {
                   return ScreenList(
-                    children: [Notice(tr('Ajoutez votre équipe et le salaire convenu de chacun (bouton en haut à droite).'), tone: Tone.info, icon: Icons.groups_outlined)],
+                    children: [Notice(tr('Ajoutez votre équipe et le salaire convenu de chacun (bouton en haut à droite).'), tone: Tone.info, icon: Symbols.groups_rounded)],
                   );
                 }
                 final toConfirm = p['toConfirm'] as int;
@@ -97,7 +98,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                     ),
                     if (toConfirm > 0) ...[
                       const SizedBox(height: 10),
-                      Notice(tr('{0} salaire{1} à confirmer pour ce mois : touchez une personne pour vérifier son salaire.', [toConfirm, toConfirm > 1 ? 's' : '']), icon: Icons.edit_note),
+                      Notice(tr('{0} salaire{1} à confirmer pour ce mois : touchez une personne pour vérifier son salaire.', [toConfirm, toConfirm > 1 ? 's' : '']), icon: Symbols.edit_note_rounded),
                     ],
                     SectionTitle(tr('Équipe')),
                     RowsCard(
@@ -227,7 +228,7 @@ class _EmployeePayState extends State<_EmployeePay> {
               const SizedBox(height: 4),
               Text(
                 _row['monthlySalary'] == null ? tr('Pas de salaire convenu sur sa fiche.') : tr('Salaire convenu : {0}', [dt(_row['monthlySalary'] as int)]),
-                style: const TextStyle(color: AppColors.muted),
+                style: TextStyle(color: AppColors.muted),
               ),
               if ((_row['absences'] as int? ?? 0) > 0 || (_row['lates'] as int? ?? 0) > 0) ...[
                 const SizedBox(height: 10),
@@ -237,13 +238,13 @@ class _EmployeePayState extends State<_EmployeePay> {
                     if ((_row['absenceDeduction'] as int? ?? 0) > 0) tr('Retenue proposée : {0} (un jour = salaire / 26).', [dt(_row['absenceDeduction'] as int)]),
                   ].join(' '),
                   tone: Tone.warn,
-                  icon: Icons.event_busy_outlined,
+                  icon: Symbols.event_busy_rounded,
                 ),
                 if ((_row['absenceDeduction'] as int? ?? 0) > 0 && _row['monthlySalary'] != null)
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: TextButton.icon(
-                      icon: const Icon(Icons.remove_circle_outline),
+                      icon: const Icon(Symbols.remove_circle_rounded),
                       label: Text(tr('Appliquer la retenue')),
                       onPressed: () => setState(() {
                         _salary.text = decimal(((_row['monthlySalary'] as int) - (_row['absenceDeduction'] as int)) / 1000, digits: 3);
@@ -287,17 +288,17 @@ class _EmployeePayState extends State<_EmployeePay> {
               Row(
                 children: [
                   Expanded(
-                    child: ActionButton(label: tr('Avance'), icon: Icons.payments_outlined, secondary: true, onPressed: () async => unawaited(_pay('advance'))),
+                    child: ActionButton(label: tr('Avance'), icon: Symbols.payments_rounded, secondary: true, onPressed: () async => unawaited(_pay('advance'))),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: ActionButton(label: tr('Payer le solde'), icon: Icons.check, onPressed: remaining == null || remaining <= 0 ? null : () async => unawaited(_pay('balance'))),
+                    child: ActionButton(label: tr('Payer le solde'), icon: Symbols.check_rounded, onPressed: remaining == null || remaining <= 0 ? null : () async => unawaited(_pay('balance'))),
                   ),
                 ],
               ),
               const SizedBox(height: 8),
               TextButton.icon(
-                icon: const Icon(Icons.history, size: 18),
+                icon: const Icon(Symbols.history_rounded, size: 20),
                 label: Text(tr('Historique des 12 derniers mois')),
                 onPressed: () => Navigator.push(
                   context,

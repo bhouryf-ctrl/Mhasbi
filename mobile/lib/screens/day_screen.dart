@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core/download.dart';
@@ -55,11 +56,11 @@ class _DayScreenState extends State<DayScreen> {
         title: Text(tr('Ma journée')),
         actions: [
           if (_day != _today) TextButton(onPressed: () => _go(_today), child: Text(tr('Aujourd\'hui'))),
-          IconButton(tooltip: tr('Choisir un jour'), icon: const Icon(Icons.calendar_month_outlined), onPressed: _pick),
+          IconButton(tooltip: tr('Choisir un jour'), icon: const Icon(Symbols.calendar_month_rounded), onPressed: _pick),
           // Résumé du jour, à envoyer au propriétaire (WhatsApp…)
           IconButton(
             tooltip: tr('Résumé à partager'),
-            icon: const Icon(Icons.share_outlined),
+            icon: const Icon(Symbols.share_rounded),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SummaryScreen())),
           ),
         ],
@@ -98,7 +99,7 @@ class _DayBar extends StatelessWidget {
       color: AppColors.bg,
       child: PeriodBar(
         children: [
-          IconButton(tooltip: tr('Jour précédent'), icon: const Icon(Icons.chevron_left), onPressed: onPrevious),
+          IconButton(tooltip: tr('Jour précédent'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: onPrevious),
           Expanded(
             child: InkWell(
               borderRadius: BorderRadius.circular(8),
@@ -115,14 +116,14 @@ class _DayBar extends StatelessWidget {
                     if (tag != null)
                       Text(
                         tag,
-                        style: const TextStyle(color: AppColors.accent, fontSize: 13, fontWeight: FontWeight.w600),
+                        style: TextStyle(color: AppColors.accent, fontSize: 13, fontWeight: FontWeight.w600),
                       ),
                   ],
                 ),
               ),
             ),
           ),
-          IconButton(tooltip: tr('Jour suivant'), icon: const Icon(Icons.chevron_right), onPressed: onNext),
+          IconButton(tooltip: tr('Jour suivant'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: onNext),
         ],
       ),
     );
@@ -180,20 +181,20 @@ class _DayBody extends StatelessWidget {
         Notice(
           tr('Achats reçus sur facture : {0}. Pas comptés dans le solde : ils se paient souvent plus tard (voir « Banque et caisse »).', [dt(data['purchases'] as int)]),
           tone: Tone.info,
-          icon: Icons.local_shipping_outlined,
+          icon: Symbols.local_shipping_rounded,
         ),
-      if (((data['tableOrders'] as int?) ?? 0) > 0) Notice(tr('Dont commandes à table : {0}.', [dt(data['tableOrders'] as int)]), tone: Tone.info, icon: Icons.table_restaurant_outlined),
+      if (((data['tableOrders'] as int?) ?? 0) > 0) Notice(tr('Dont commandes à table : {0}.', [dt(data['tableOrders'] as int)]), tone: Tone.info, icon: Symbols.table_restaurant_rounded),
       if (closures == 0)
         Notice(
           day == today ? tr('Caisse pas encore fermée aujourd\'hui : touchez ici pour la fermer et envoyer le ticket de caisse.') : tr('Caisse pas fermée ce jour-là.'),
           tone: Tone.info,
-          icon: Icons.point_of_sale_outlined,
+          icon: Symbols.point_of_sale_rounded,
           // L'accueil ouvre alors l'envoi d'une clôture
           onTap: () => Navigator.pop(context, DocKind.closure),
         )
       else if (toVerify > 0)
-        Notice(tr('Clôture à vérifier : les chiffres peuvent encore changer.'), tone: Tone.warn, icon: Icons.fact_check_outlined),
-      if (pending > 0) Notice(tr('{0} de factures à vérifier, pas encore comptés dans les dépenses.', [dt(pending)]), tone: Tone.warn, icon: Icons.receipt_long_outlined),
+        Notice(tr('Clôture à vérifier : les chiffres peuvent encore changer.'), tone: Tone.warn, icon: Symbols.fact_check_rounded),
+      if (pending > 0) Notice(tr('{0} de factures à vérifier, pas encore comptés dans les dépenses.', [dt(pending)]), tone: Tone.warn, icon: Symbols.receipt_long_rounded),
     ];
 
     final sales = <Widget>[
@@ -204,7 +205,7 @@ class _DayBody extends StatelessWidget {
             : TextButton.icon(
                 style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
                 onPressed: () => exportDay(context, data),
-                icon: const Icon(Icons.table_view_outlined, size: 18),
+                icon: const Icon(Symbols.table_view_rounded, size: 20),
                 label: Text(tr('Export Excel')),
               ),
       ),
@@ -232,7 +233,7 @@ class _DayBody extends StatelessWidget {
                 leading: CircleAvatar(
                   radius: 18,
                   backgroundColor: AppColors.accentSoft,
-                  child: Icon(e['type'] == 'invoice' ? Icons.receipt_long_outlined : Icons.payments_outlined, size: 19, color: AppColors.accent),
+                  child: Icon(e['type'] == 'invoice' ? Symbols.receipt_long_rounded : Symbols.payments_rounded, size: 20, color: AppColors.accent),
                 ),
                 label: e['label'] as String,
                 sub: [
@@ -421,7 +422,7 @@ class _ProductCard extends StatelessWidget {
                     tr('{0} l\'unité', [dt(article['salePrice'] as int)]),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                    style: TextStyle(color: AppColors.muted, fontSize: 12),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -438,7 +439,7 @@ class _ProductCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      Text(percent(share * 100), style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                      Text(percent(share * 100), style: TextStyle(fontSize: 12, color: AppColors.muted)),
                     ],
                   ),
                 ],
@@ -494,7 +495,7 @@ class _ArticleSheetState extends State<_ArticleSheet> {
             ),
             const SizedBox(height: 12),
             Text(a['name'] as String, style: AppText.h2.copyWith(fontSize: 22)),
-            if (a['category'] != null) Text(trServer(a['category'] as String), style: const TextStyle(color: AppColors.muted)),
+            if (a['category'] != null) Text(trServer(a['category'] as String), style: TextStyle(color: AppColors.muted)),
             const SizedBox(height: 8),
             RowsCard(
               children: [
