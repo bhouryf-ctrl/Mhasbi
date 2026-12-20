@@ -112,65 +112,55 @@ class _TablesScreenState extends State<TablesScreen> {
   Future<void> _setLocation() async {
     final loc = _data?['location'] as Json?;
     final radius = _data?['orderRadius'] ?? 50;
-    final c = TextEditingController(text: loc == null ? '' : '${loc['latitude']}, ${loc['longitude']}');
     var busy = false;
     String? problem;
     final result = await showDialog<Object>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialog) => AlertDialog(
-          title: Text(tr('Emplacement du café')),
+          icon: const Icon(Icons.location_on_outlined, size: 36),
+          title: Text(tr('Autoriser la localisation')),
           content: SizedBox(
-            width: 420,
+            width: 400,
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(tr('Placez-vous dans le café, puis enregistrez votre position. Le client ne pourra commander que s\'il est à moins de {0} mètres.', [radius])),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  icon: busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.my_location),
-                  label: Text(tr('Utiliser ma position actuelle')),
-                  onPressed: busy
-                      ? null
-                      : () async {
-                          setDialog(() => (busy = true, problem = null));
-                          try {
-                            final p = await _position();
-                            c.text = '${p.latitude.toStringAsFixed(6)}, ${p.longitude.toStringAsFixed(6)}';
-                          } catch (e) {
-                            problem = e is String ? e : tr('Position introuvable : vérifiez que la localisation est activée, ou tapez-la à la main.');
-                          }
-                          if (context.mounted) setDialog(() => busy = false);
-                        },
+                Text(
+                  tr('Placez-vous dans le café et autorisez la localisation : l\'emplacement est enregistré automatiquement. Le client ne pourra commander que s\'il est à moins de {0} mètres.', [
+                    radius,
+                  ]),
+                  textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: c,
-                  decoration: InputDecoration(
-                    labelText: tr('Latitude, longitude'),
-                    hintText: '36.806500, 10.181500',
-                    helperText: tr('Ou copiez-la depuis Google Maps (appui long sur le café).'),
-                    errorText: problem,
-                    errorMaxLines: 3,
+                if (problem != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    problem!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: AppColors.danger),
                   ),
-                ),
+                ],
               ],
             ),
           ),
           actions: [
-            if (loc != null) TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Retirer'))),
-            TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Annuler'))),
-            FilledButton(
-              onPressed: () {
-                final parts = c.text.split(RegExp(r'[,;\s]+')).where((p) => p.isNotEmpty).map((p) => double.tryParse(p)).toList();
-                if (parts.length != 2 || parts.contains(null)) {
-                  setDialog(() => problem = tr('Écrivez deux nombres : latitude, longitude.'));
-                  return;
-                }
-                Navigator.pop(context, {'latitude': parts[0], 'longitude': parts[1]});
-              },
-              child: Text(tr('Enregistrer')),
+            if (loc != null) TextButton(onPressed: busy ? null : () => Navigator.pop(context, false), child: Text(tr('Retirer'))),
+            TextButton(onPressed: busy ? null : () => Navigator.pop(context), child: Text(tr('Annuler'))),
+            FilledButton.icon(
+              icon: busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.my_location),
+              label: Text(busy ? tr('Localisation…') : tr('Autoriser')),
+              onPressed: busy
+                  ? null
+                  : () async {
+                      setDialog(() => (busy = true, problem = null));
+                      try {
+                        final p = await _position();
+                        if (context.mounted) Navigator.pop(context, {'latitude': p.latitude, 'longitude': p.longitude});
+                      } catch (e) {
+                        if (context.mounted) {
+                          setDialog(() => (busy = false, problem = e is String ? e : tr('Position introuvable : vérifiez que la localisation est activée, puis réessayez.')));
+                        }
+                      }
+                    },
             ),
           ],
         ),
@@ -188,11 +178,11 @@ class _TablesScreenState extends State<TablesScreen> {
   }
 
   Future<Position> _position() async {
-    if (!await Geolocator.isLocationServiceEnabled()) throw tr('La localisation est coupée sur cet appareil : activez-la, ou tapez la position à la main.');
+    if (!await Geolocator.isLocationServiceEnabled()) throw tr('La localisation est coupée sur cet appareil : activez-la, puis réessayez.');
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
     if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
-      throw tr('Localisation refusée : autorisez-la pour Mhasbi, ou tapez la position à la main.');
+      throw tr('Localisation refusée : autorisez-la pour Mhasbi dans les réglages du téléphone ou du navigateur.');
     }
     return Geolocator.getCurrentPosition(
       locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 20)),
