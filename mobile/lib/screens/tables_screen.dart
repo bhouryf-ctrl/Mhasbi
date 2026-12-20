@@ -143,24 +143,33 @@ class _TablesScreenState extends State<TablesScreen> {
             ),
           ),
           actions: [
-            if (loc != null) TextButton(onPressed: busy ? null : () => Navigator.pop(context, false), child: Text(tr('Retirer'))),
-            TextButton(onPressed: busy ? null : () => Navigator.pop(context), child: Text(tr('Annuler'))),
-            FilledButton.icon(
-              icon: busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.my_location),
-              label: Text(busy ? tr('Localisation…') : tr('Autoriser')),
-              onPressed: busy
-                  ? null
-                  : () async {
-                      setDialog(() => (busy = true, problem = null));
-                      try {
-                        final p = await _position();
-                        if (context.mounted) Navigator.pop(context, {'latitude': p.latitude, 'longitude': p.longitude});
-                      } catch (e) {
-                        if (context.mounted) {
-                          setDialog(() => (busy = false, problem = e is String ? e : tr('Position introuvable : vérifiez que la localisation est activée, puis réessayez.')));
-                        }
-                      }
-                    },
+            Row(
+              children: [
+                // Refuser : pas de vérification de position (un emplacement déjà enregistré est retiré)
+                Expanded(
+                  child: OutlinedButton(onPressed: busy ? null : () => Navigator.pop(context, loc == null ? null : false), child: Text(tr('Refuser'))),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton.icon(
+                    icon: busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.my_location),
+                    label: Text(busy ? tr('Localisation…') : tr('Autoriser')),
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            setDialog(() => (busy = true, problem = null));
+                            try {
+                              final p = await _position();
+                              if (context.mounted) Navigator.pop(context, {'latitude': p.latitude, 'longitude': p.longitude});
+                            } catch (e) {
+                              if (context.mounted) {
+                                setDialog(() => (busy = false, problem = e is String ? e : tr('Position introuvable : vérifiez que la localisation est activée, puis réessayez.')));
+                              }
+                            }
+                          },
+                  ),
+                ),
+              ],
             ),
           ],
         ),
