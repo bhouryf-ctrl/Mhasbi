@@ -8,16 +8,17 @@ namespace App\Enum;
  */
 enum Feature: string
 {
+    // Ordre du tableau comparatif des formules (page « Abonnement » et back-office)
+    case PublicMenu = 'public_menu';
+    case PurchaseOrder = 'purchase_order';
+    case Exports = 'exports';
     case PhotoReading = 'photo_reading';
     case SalesCount = 'sales_count';
-    case Planning = 'planning';
     case Handover = 'handover';
-    case PurchaseOrder = 'purchase_order';
     case Treasury = 'treasury';
-    case Payroll = 'payroll';
-    case Exports = 'exports';
-    case PublicMenu = 'public_menu';
     case ExpressOrder = 'express_order';
+    case Planning = 'planning';
+    case Payroll = 'payroll';
 
     public function label(): string
     {

@@ -43,8 +43,8 @@ abstract final class AppColors {
 /// - titres H1 / H2 : IBM Plex Sans Condensed, SemiBold 600 ;
 /// - titres H3 : IBM Plex Sans, Medium 500 ;
 /// - texte courant : IBM Plex Sans, Regular 400.
-/// Les lettres arabes viennent de Noto Sans Arabic.
-const _fonts = ['NotoSansArabic'];
+/// Les lettres arabes viennent d'IBM Plex Sans Arabic (Noto Sans Arabic en secours).
+const _fonts = ['IBMPlexSansArabic', 'NotoSansArabic'];
 const _body = 'IBMPlexSans';
 const _condensed = 'IBMPlexSansCondensed';
 
@@ -76,7 +76,7 @@ ThemeData buildTheme() {
   return ThemeData(
     colorScheme: scheme,
     // IBM Plex Sans pour l'interface, IBM Plex Sans Condensed pour les grands titres ;
-    // les lettres arabes viennent de Noto Sans Arabic. Toutes sont embarquées dans l'application.
+    // les lettres arabes viennent d'IBM Plex Sans Arabic. Toutes sont embarquées dans l'application.
     fontFamily: _body,
     fontFamilyFallback: _fonts,
     textTheme: TextTheme(

@@ -35,6 +35,18 @@ final class SubscriptionTest extends ApiTestCase
 
         $page = $this->api('GET', '/api/subscription');
         self::assertSame(['essentiel', 'pro', 'complet'], array_column($page['plans'], 'code'));
+        // Le tableau des formules : noms, phrases « pour qui », prix et fonctions de chacune, dans l'ordre de la page
+        self::assertSame(['Essentiel', 'Pro', 'Premium'], array_column($page['plans'], 'name'));
+        self::assertSame([
+            'Pour le gérant qui veut maîtriser son stock et ses achats.',
+            'Pour le café avec une équipe en service.',
+            "Pour gérer toute l'équipe, jusqu'à la paie.",
+        ], array_column($page['plans'], 'tagline'));
+        self::assertSame([[29000, 290000], [59000, 590000], [89000, 890000]], array_map(static fn (array $p) => [$p['monthlyPrice'], $p['yearlyPrice']], $page['plans']));
+        self::assertSame(['public_menu', 'purchase_order', 'exports', 'photo_reading', 'sales_count', 'handover', 'treasury', 'express_order', 'planning', 'payroll'], array_column($page['features'], 'key'));
+        self::assertSame(['public_menu', 'purchase_order', 'exports'], $page['plans'][0]['features']);
+        self::assertSame(['public_menu', 'purchase_order', 'exports', 'photo_reading', 'sales_count', 'handover', 'treasury', 'express_order'], $page['plans'][1]['features']);
+        self::assertSame(array_column($page['features'], 'key'), $page['plans'][2]['features']);
         self::assertSame(['transfer', 'd17', 'cash'], array_column($page['methods'], 'key'));
         self::assertNotSame('', $page['paymentInstructions']);
     }
@@ -61,7 +73,7 @@ final class SubscriptionTest extends ApiTestCase
         $pending = array_values(array_filter($this->api('GET', '/api/admin/requests?status=pending'), static fn (array $r) => $r['cafeId'] === $cafeId));
         self::assertCount(1, $pending);
         $confirmed = $this->api('POST', '/api/admin/requests/'.$pending[0]['id'].'/confirm');
-        // Payé pendant l'essai : l'essai Complet continue, la formule Pro prend le relais à sa fin
+        // Payé pendant l'essai : l'essai Premium continue, la formule Pro prend le relais à sa fin
         $trialEnd = new \DateTimeImmutable('today +29 days');
         self::assertSame(['confirmed', 'complet', true], [$confirmed['status'], $confirmed['subscription']['plan'], $confirmed['subscription']['trial']]);
         self::assertSame(['pro', $trialEnd->modify('+1 day')->format('Y-m-d'), $trialEnd->modify('+1 year')->format('Y-m-d')],
@@ -79,7 +91,7 @@ final class SubscriptionTest extends ApiTestCase
         self::assertTrue($me['features']['treasury']);
         $refused = $this->api('GET', '/api/payroll');
         self::assertResponseStatusCodeSame(403);
-        self::assertStringContainsString('formule Complet', $refused['errors'][0]);
+        self::assertStringContainsString('formule Premium', $refused['errors'][0]);
         // Paie fermée : le salaire n'est plus montré
         $employee = $this->api('POST', '/api/employees', ['name' => 'Sami', 'monthlySalary' => 900_000]);
         self::assertNull($employee['monthlySalary']);
@@ -101,14 +113,14 @@ final class SubscriptionTest extends ApiTestCase
         // Pro payé, 10 jours restants
         $this->api('PATCH', '/api/admin/cafes/'.$cafeId, ['plan' => 'pro', 'planEndsOn' => (new \DateTimeImmutable('today +9 days'))->format('Y-m-d')]);
 
-        // Passage au Complet : commence aujourd'hui, les 10 jours à 59 DT valent 6 jours à 89 DT
+        // Passage au Premium : commence aujourd'hui, les 10 jours à 59 DT valent 6 jours à 89 DT
         $this->loginAs($owner);
         $up = $this->api('POST', '/api/subscription/requests', ['plan' => 'complet', 'period' => 'month', 'method' => 'd17']);
         $this->loginAs($admin);
         $done = $this->api('POST', '/api/admin/requests/'.$up['id'].'/confirm')['subscription'];
         self::assertSame(['complet', (new \DateTimeImmutable('today +1 month -1 day +6 days'))->format('Y-m-d'), null], [$done['plan'], $done['endsOn'], $done['next']]);
 
-        // Retour à l'Essentiel : il prend le relais à la fin du Complet déjà payé
+        // Retour à l'Essentiel : il prend le relais à la fin du Premium déjà payé
         $this->loginAs($owner);
         $down = $this->api('POST', '/api/subscription/requests', ['plan' => 'essentiel', 'period' => 'month', 'method' => 'cash']);
         $this->loginAs($admin);

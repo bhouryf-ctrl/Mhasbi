@@ -49,6 +49,16 @@ flutter:
       fonts:
         - asset: assets/fonts/IBMPlexSansCondensed-600.ttf
           weight: 600
+    # Lettres arabes de l'interface (même licence)
+    - family: IBMPlexSansArabic
+      fonts:
+        - asset: assets/fonts/IBMPlexSansArabic-400.ttf
+        - asset: assets/fonts/IBMPlexSansArabic-500.ttf
+          weight: 500
+        - asset: assets/fonts/IBMPlexSansArabic-600.ttf
+          weight: 600
+        - asset: assets/fonts/IBMPlexSansArabic-700.ttf
+          weight: 700
     # Nom de marque « Mhasbi » (SIL Open Font License, voir assets/fonts/Audiowide-OFL.txt)
     - family: Audiowide
       fonts:

@@ -6,7 +6,9 @@ use App\Enum\Feature;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * Formule d'abonnement (Essentiel, Pro, Complet) : prix et fonctionnalités ouvertes, modifiables dans le back-office.
+ * Formule d'abonnement (Essentiel, Pro, Premium ; code « complet » pour la dernière) : prix et fonctionnalités
+ * ouvertes, modifiables dans le back-office. Ce tableau est la seule source des formules : la page « Abonnement »
+ * l'affiche (GET /api/subscription) et le contrôle d'accès s'en sert (Cafe::hasFeature, FeatureGuardSubscriber).
  * Les écrans de base (stock, factures, clôtures, tableau de bord) sont inclus dans toutes les formules.
  */
 #[ORM\Entity]
