@@ -148,7 +148,7 @@ final class AccountsController extends ApiController
     }
 
     /** 12 caractères faciles à dicter (sans 0/O, 1/l/I), en trois groupes : « k7mp-x3cv-qr9t ». */
-    private static function temporaryPassword(): string
+    public static function temporaryPassword(): string
     {
         $alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
         $chars = '';

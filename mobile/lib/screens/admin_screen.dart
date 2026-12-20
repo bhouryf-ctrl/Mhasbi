@@ -52,6 +52,44 @@ class _AdminScreenState extends State<AdminScreen> {
     }
   }
 
+  /// Aide client : mot de passe provisoire pour un propriétaire qui a oublié le sien.
+  Future<void> _ownerPassword(Json cafe) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('Nouveau mot de passe pour {0} ?', [cafe['name']])),
+        content: Text(tr('Un mot de passe provisoire est créé, à dicter au propriétaire. Il en choisira un autre à la connexion. Ses appareils seront déconnectés.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Annuler'))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Créer'))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      final result = await SessionScope.api(context).post('/api/admin/cafes/${cafe['id']}/owner-password') as Json;
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(tr('Mot de passe provisoire')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(result['email'] as String),
+              const SizedBox(height: 12),
+              SelectableText(result['temporaryPassword'] as String, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: 1)),
+            ],
+          ),
+          actions: [FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Terminé')))],
+        ),
+      );
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
   Future<void> _toggle(Json cafe, String key, bool open) async {
     final closed = (cafe['closedFeatures'] as List).cast<String>().toList();
     setState(() => cafe['closedFeatures'] = open ? (closed..remove(key)) : [...closed, key]);
@@ -216,7 +254,8 @@ class _AdminScreenState extends State<AdminScreen> {
         const SizedBox(height: 12),
         Text(tr('{0} établissement(s)', [cafes.length]), style: const TextStyle(fontWeight: FontWeight.w600)),
         const SizedBox(height: 8),
-        for (final cafe in cafes) _CafeCard(cafe: cafe, features: _features, onToggle: (key, open) => _toggle(cafe, key, open), onEditPlan: () => _editPlan(cafe)),
+        for (final cafe in cafes)
+          _CafeCard(cafe: cafe, features: _features, onToggle: (key, open) => _toggle(cafe, key, open), onEditPlan: () => _editPlan(cafe), onOwnerPassword: () => _ownerPassword(cafe)),
       ],
     );
   }
@@ -249,12 +288,13 @@ class _AdminScreenState extends State<AdminScreen> {
 }
 
 class _CafeCard extends StatelessWidget {
-  const _CafeCard({required this.cafe, required this.features, required this.onToggle, required this.onEditPlan});
+  const _CafeCard({required this.cafe, required this.features, required this.onToggle, required this.onEditPlan, required this.onOwnerPassword});
 
   final Json cafe;
   final List<Json> features;
   final void Function(String key, bool open) onToggle;
   final VoidCallback onEditPlan;
+  final VoidCallback onOwnerPassword;
 
   @override
   Widget build(BuildContext context) {
@@ -286,7 +326,7 @@ class _CafeCard extends StatelessWidget {
             ),
           ],
         ),
-        trailing: Chip(label: Text('$count/${features.length}')),
+        trailing: Chip(label: Text(tr('{0} fonctions sur {1}', [count, features.length]))),
         childrenPadding: const EdgeInsets.only(bottom: 8),
         children: [
           ListTile(
@@ -298,6 +338,16 @@ class _CafeCard extends StatelessWidget {
               style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
               onPressed: onEditPlan,
               child: Text(tr('Modifier')),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.support_agent_outlined),
+            title: Text(tr('Aide client')),
+            subtitle: Text(tr('Le propriétaire a oublié son mot de passe')),
+            trailing: OutlinedButton(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
+              onPressed: cafe['owner'] == null ? null : onOwnerPassword,
+              child: Text(tr('Nouveau mot de passe')),
             ),
           ),
           const Divider(height: 1),

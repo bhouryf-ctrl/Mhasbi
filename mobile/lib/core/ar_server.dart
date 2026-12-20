@@ -116,6 +116,11 @@ const serverArabic = <String, String>{
   'Session expirée : reconnectez-vous.': 'الجلسة وفات: ادخل من جديد.',
   "Paramètre invalide dans l'adresse.": 'معلومة غالطة في العنوان.',
   'Action non disponible à cette adresse.': 'العملية هاذي موش متوفّرة هوني.',
+  // Journée réelle
+  'Le propriétaire n\'a pas ouvert l\'argent du mois au gérant (Réglages > Équipe et accès).': 'المولى ما حلّش فلوس الشهر للجيرون (الريغلاج > الفريق والصلاحيات).',
+  'Cette vente regroupe les commandes à table du jour : elle se met à jour toute seule. Pour la corriger, annulez la commande concernée dans « Commandes ».':
+      'البيعة هاذي تجمع كومندات الطاولات متاع اليوم : تتحيّن وحدها. باش تصلّح، بطّل الكومند في « الكومندات ».',
+  'Cet établissement n\'a pas de compte propriétaire.': 'المحل هذا ما عندوش حساب مولى.',
 };
 
 const _days = {'lun.': 'الاثنين', 'mar.': 'الثلاثاء', 'mer.': 'الأربعاء', 'jeu.': 'الخميس', 'ven.': 'الجمعة', 'sam.': 'السبت', 'dim.': 'الأحد'};
@@ -152,4 +157,6 @@ final serverPatterns = <(RegExp, String Function(RegExpMatch))>[
   (RegExp(r"^Il y a déjà (\d+) service\(s\) prévus à partir d'aujourd'hui\. Confirmez pour les remplacer\.$"), (m) => 'فمّا ديجا ${m[1]} سرفيس مبرمجين من اليوم. أكّد باش تبدّلهم.'),
   (RegExp(r'^(.+) travaille déjà de (\S+) à (\S+) ce jour-là\.$'), (m) => '${m[1]} يخدم ديجا من ${m[2]} لـ ${m[3]} في النهار هذاكا.'),
   (RegExp(r'^(\w+) : obligatoire$'), (m) => '${m[1]}: لازم'),
+  (RegExp(r'^(.+) : épuisé, retiré de la commande$'), (m) => '${m[1]} : كمّل، تنحّى من الكومند'),
+  (RegExp(r'^(.+) : (\d+) au lieu de (\d+)$'), (m) => '${m[1]} : ${m[2]} في بلاصة ${m[3]}'),
 ];

@@ -15,6 +15,7 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -93,6 +94,32 @@ final class AdminController extends AbstractController
     }
 
     /** Demandes d'abonnement : ?status=pending pour celles à traiter (les 200 plus récentes). */
+    /**
+     * Aide client : le propriétaire a oublié son mot de passe. Un mot de passe provisoire est créé,
+     * à lui dicter au téléphone ; il en choisira un autre à la connexion. Ses appareils sont déconnectés.
+     */
+    #[Route('/cafes/{id}/owner-password', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function resetOwnerPassword(int $id, UserPasswordHasherInterface $hasher): JsonResponse
+    {
+        $cafe = $this->em->find(Cafe::class, $id) ?? throw new NotFoundHttpException();
+        $owner = null;
+        foreach ($this->em->getRepository(User::class)->findBy(['cafe' => $cafe], ['id' => 'ASC']) as $user) {
+            if (AccountRole::Owner === $user->getRole()) {
+                $owner = $user;
+                break;
+            }
+        }
+        if (null === $owner) {
+            throw new BusinessRuleException(['Cet établissement n\'a pas de compte propriétaire.']);
+        }
+        $password = AccountsController::temporaryPassword();
+        $owner->setPassword($hasher->hashPassword($owner, $password))->setMustChangePassword(true);
+        $this->em->createQuery('DELETE FROM App\Entity\ApiToken t WHERE t.user = :user')->setParameter('user', $owner)->execute();
+        $this->em->flush();
+
+        return $this->json(['email' => $owner->getUserIdentifier(), 'temporaryPassword' => $password]);
+    }
+
     #[Route('/requests', methods: ['GET'])]
     public function requests(Request $request): JsonResponse
     {

@@ -312,10 +312,17 @@
         document.querySelectorAll('main section').forEach((s) => seen.observe(s));
     }
 
-    // Commandes de ce téléphone pour cette table, suivies jusqu'à ce qu'elles soient servies ou refusées
+    // Commandes de ce téléphone pour cette table, suivies jusqu'à ce qu'elles soient servies ou refusées.
+    // Gardées 2 heures, même si le client ferme la page ou rescanne le QR code.
     let live = false;
-    const saved = () => { try { return JSON.parse(sessionStorage.getItem(storageKey) || '[]'); } catch { return []; } };
-    const save = (list) => sessionStorage.setItem(storageKey, JSON.stringify(list.slice(-10)));
+    const keep = 2 * 3600 * 1000;
+    const saved = () => {
+        try {
+            const raw = JSON.parse(localStorage.getItem(storageKey) || '[]');
+            return raw.map((t) => typeof t === 'string' ? { t, at: Date.now() } : t).filter((o) => o && o.t && Date.now() - o.at < keep);
+        } catch { return []; }
+    };
+    const save = (list) => { try { localStorage.setItem(storageKey, JSON.stringify(list.slice(-10))); } catch { /* stockage plein : suivi limité à cette page */ } };
 
     function renderOrders(states) {
         $('orders').innerHTML = states.map((o) => `
@@ -323,6 +330,7 @@
                 <strong>${esc(o.statusLabel)}</strong>
                 <div class="lines">${o.lines.map((l) => esc(l.quantity + ' × ' + l.label)).join('<br>')}</div>
                 <div class="price">${money(o.total)}</div>
+                ${(o.adjustments || []).map((a) => `<div class="desc">⚠ ${esc(a)}</div>`).join('')}
                 ${o.reason ? `<div class="desc">${esc(o.reason)}</div>` : ''}
             </div>`).join('');
     }
@@ -331,7 +339,8 @@
         const list = saved();
         if (list.length === 0) { renderOrders([]); return; }
         const states = [];
-        for (const t of list) {
+        save(list);
+        for (const { t } of list) {
             try {
                 const r = await fetch(base + '/orders/' + t, { headers: { Accept: 'application/json' } });
                 if (r.ok) states.push(await r.json());
@@ -381,7 +390,7 @@
                 if (text.includes('rescannez')) $('reload').hidden = false;
                 throw new Refused(text);
             }
-            save([...saved(), data.tracking]);
+            save([...saved(), { t: data.tracking, at: Date.now() }]);
             cart.clear();
             $('note').value = '';
             refresh();

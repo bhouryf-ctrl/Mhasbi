@@ -234,15 +234,18 @@ Le client s'installe, scanne le QR code de sa table et passe sa commande depuis 
 ### Côté gérant et employés
 
 - Nouvel écran « Commandes » pour le propriétaire, le gérant et les employés choisis : commandes en attente en haut, avec la table, l'heure, les articles, la remarque et le total.
-- Alerte sonore et notification à l'arrivée d'une commande.
+- Alerte sonore, vibration et message à l'arrivée d'une commande, sur n'importe quel écran de l'application (pas seulement « Commandes ») ; le nombre de commandes à valider s'affiche en badge dans le menu et sur l'onglet « Commandes » du téléphone, et dans « À faire maintenant » sur l'accueil.
 - Le gérant (ou l'employé autorisé) valide la commande, ou la refuse avec un motif que le client voit. Il peut corriger une quantité avant de valider (article épuisé).
-- Une fois servie, la commande est marquée « servie ».
+- Le bouton « Valider et imprimer le ticket » valide et ouvre aussitôt l'impression du ticket (ordinateur) ou son partage (téléphone).
+- Une fois servie, la commande est marquée « Servie · espèces » ou « Servie · carte ». Le moyen de paiement peut être corrigé ensuite.
+- Une quantité baissée à la validation (article épuisé) est notée sur la commande et le client la voit sur sa page de suivi. Le suivi reste sur le téléphone du client pendant 2 heures, même s'il ferme la page.
 - Une commande qui n'est pas validée dans les 15 minutes expire d'elle-même : elle passe en « Expirée », ne peut plus être validée et rien n'est vendu ni sorti du stock. Le client le voit sur sa page de suivi, avec l'invitation à appeler le serveur.
 
 ### Validation : ticket, ventes et stock
 
 - À la validation, Mhasbi édite le ticket de caisse de la commande : nom et matricule fiscal de l'établissement, numéro de table, date et heure, numéro de ticket qui se suit sans trou, articles, quantités, prix TTC, TVA par taux et total.
-- La vente est enregistrée dans la journée comme une clôture déjà validée (caisse « Commande express ») : chiffre d'affaires, ventes par article et marges en tiennent compte.
+- Les commandes validées d'une journée forment une seule vente du jour (caisse « Commandes à table »), tenue à jour à chaque validation, annulation ou changement de moyen de paiement, avec le total en espèces et par carte. Chiffre d'affaires, ventes par article et marges en tiennent compte. Cette vente ne se modifie pas à la main : on annule la commande concernée.
+- Les commandes à table ne comptent pas comme « caisse fermée » : le rappel de fermer la caisse reste affiché tant que la vraie caisse du jour n'est pas fermée. L'écran « Compter les ventes » affiche ce qui est déjà compté par les commandes à table, pour ne pas le compter deux fois.
 - Le stock baisse aussitôt par les recettes, comme pour le comptage des ventes. Un produit qui passe sous zéro est signalé au gérant.
 - Une commande validée par erreur peut être annulée par le gérant : un ticket d'annulation est émis et la sortie de stock est défaite. Un ticket émis n'est jamais effacé.
 - Les commandes express qui sont aussi saisies sur une autre caisse seraient comptées deux fois : l'établissement choisit l'une ou l'autre pour ces ventes.
@@ -281,6 +284,7 @@ L'application prépare les chiffres ; elle ne remplace ni le comptable ni un log
 - Frais généraux : loyer, salaires, électricité, eau, internet, remboursements de crédit. Le gérant les saisit une fois comme charges récurrentes, ou scanne la facture et la classe en « frais généraux » au lieu de « marchandises ».
 - Catégories de charges simples, chacune reliée à un compte comptable que le comptable peut ajuster.
 - Suivi des factures fournisseurs : payée ou à payer, date d'échéance, mode de paiement, alerte avant l'échéance.
+- Une facture sans date d'échéance est attendue 30 jours après sa date : elle n'apparaît pas « en retard » le jour même.
 - TVA du mois : TVA collectée sur les ventes moins TVA déductible sur les achats, pour préparer la déclaration des cafés soumis à la TVA.
 - Export mensuel pour le comptable : journaux des achats, des ventes et des charges en Excel ou CSV, avec les images des factures.
 
@@ -333,13 +337,13 @@ Fonctionnalités identifiées en se mettant à la place d'un gérant. Elles s'aj
 | Rôle | Ce qu'il peut faire |
 | --- | --- |
 | Propriétaire | Tout : comptes des autres, rôles, réglages de l'établissement (méthode de valorisation), abonnement |
-| Gérant | Tout le travail quotidien : documents, stock, charges, trésorerie, planning, résumé du jour. Active ou désactive les comptes des employés |
-| Employé | Envoie les photos des factures et des tickets Z, compte la caisse, voit son propre planning |
+| Gérant | Tout le travail quotidien : documents, stock, dépenses, planning, résumé du jour. Active ou désactive les comptes des employés. Voit l'argent du mois (bilan, banque et caisse, export comptable) seulement si le propriétaire le veut (Réglages > Équipe et accès) ; il ne voit jamais les salaires |
+| Employé | Commandes des tables, comptage des ventes (si ouvert), fin de service (si le propriétaire l'ouvre : il compte ce qui reste et la casse, sans voir le stock ni le restant attendu), photo des tickets Z, son planning et son compte (« Moi ») |
 
 - Le créateur de l'établissement en est le propriétaire. Il ajoute un compte par son adresse e-mail et reçoit un mot de passe provisoire, affiché une seule fois, à transmettre à la personne. Celle-ci le change dans « Mon compte ».
 - Un compte employé peut être relié à une personne du planning : l'employé voit alors ses services de la semaine.
-- Retirer l'accès déconnecte la personne aussitôt ; son historique est conservé. Le propriétaire peut aussi générer un nouveau mot de passe provisoire en cas d'oubli.
-- Sur l'application, l'employé n'a que trois écrans : envoyer un document, son planning, son compte. Après l'envoi d'un ticket Z, l'application lui demande les espèces comptées dans le tiroir. Il ne peut pas recompter une caisse déjà comptée : seul un gérant corrige.
+- Retirer l'accès déconnecte la personne aussitôt ; son historique est conservé. Le propriétaire peut aussi générer un nouveau mot de passe provisoire en cas d'oubli. Si c'est le propriétaire qui a oublié le sien, Mhasbi lui en crée un depuis le back-office (« Aide client »), à lui dicter au téléphone.
+- Sur l'application, l'employé n'a que quelques onglets : Commandes, Compter, Fin de service, Photo, Moi (son planning et son compte). Après l'envoi d'un ticket Z, l'application lui demande les espèces comptées dans le tiroir. Il ne peut pas recompter une caisse déjà comptée : seul un gérant corrige.
 - Chaque comptage de caisse garde le nom de la personne qui l'a fait.
 - Résumé de la journée, consultable jour par jour dans l'application et partageable sur WhatsApp, SMS ou par copier-coller :
   - ventes de la journée et, par caisse, l'écart de caisse et qui a compté ;
@@ -397,7 +401,8 @@ Fonctionnalités identifiées en se mettant à la place d'un gérant. Elles s'aj
 - Avances sur salaire : montant, date, mode de paiement (espèces, virement, carte, chèque). Une avance ne peut pas dépasser le reste à payer du mois.
 - Solde de fin de mois : le reste à payer est proposé ; il est versé en une fois.
 - Reste à payer par personne et pour l'équipe ; salaires à confirmer signalés.
-- Chaque avance et chaque solde deviennent une charge payée (catégorie Salaires) : ils entrent dans les charges et le compte de résultat du mois et sortent de la caisse ou de la banque à leur date. Un versement saisi par erreur s'annule depuis la paie, ce qui supprime aussi la charge.
+- Chaque avance et chaque solde deviennent une charge payée (catégorie Salaires) : ils sortent de la caisse ou de la banque à leur date. Un versement saisi par erreur s'annule depuis la paie, ce qui supprime aussi la charge.
+- Le bilan du mois compte le salaire prévu de chaque salarié, même s'il n'est pas encore versé : les avances et soldes du mois ne s'y ajoutent pas (pas de double compte). Le bilan affiche la part pas encore versée.
 - Historique des 12 derniers mois pour chaque salarié : salaire, avances, versé, reste dû.
 - Heures prévues au planning du mois affichées à côté du salaire.
 - Plus tard : charges sociales (CNSS), bulletin de paie imprimable, heures pointées.
@@ -438,7 +443,10 @@ Le gérant renseigne une fois les règles et la situation de chaque salarié ; l
 
 La même application Flutter s'ouvre dans le navigateur. Au-delà de 900 points de large, la mise en page s'adapte au travail de bureau :
 
-- Menu latéral (Accueil, Ajouter un document, Documents, Stock, Planning, Gestion, Réglages) à la place des onglets du bas ; le contenu garde une largeur de lecture confortable.
+- Menu latéral toujours affiché, en mots simples, rangé comme la journée d'un café : Accueil, Commandes des tables (avec le nombre en attente), Ma journée, puis Caisse et ventes (Compter les ventes, Fin de service, Fermer la caisse, Sorties d'argent), Stock (Stock et pertes, Commander aux fournisseurs, Recevoir une livraison, Fournisseurs), Carte et salle (Articles et prix, Tables et QR codes), Argent (Bilan du mois, Banque et caisse, Factures et documents) et Équipe (Planning, Pointage, Salaires). Plusieurs domaines peuvent rester ouverts. Ce qu'un compte ne peut pas faire n'apparaît pas.
+- Sur téléphone, cinq onglets : Accueil, Commandes (avec le nombre en attente), Scanner, Stock, Plus. « Plus » reprend tout le menu, avec une ligne d'explication sous chaque entrée.
+- L'accueil commence par « À faire maintenant » : commandes à valider, documents à vérifier, caisse du jour à fermer, paiements en retard.
+- Réglages allégés : établissement, équipe et accès, tables, langue ; les réglages rares (calcul de la valeur du stock, remise à zéro) sont repliés dans « Avancé », sans sigles comptables.
 - Tableau de bord en deux colonnes : l'activité à gauche, les échéances, les meilleures ventes et le stock bas à droite.
 - Planning en tableau : une ligne par personne, une colonne par jour ; un clic sur une case vide ajoute un service pour cette personne, un clic sur un service le modifie.
 - Factures, clôtures et charges en tableaux triables (date, fournisseur, montant, état, paiement).
@@ -446,6 +454,8 @@ La même application Flutter s'ouvre dans le navigateur. Au-delà de 900 points 
 - Envoi de documents par glisser-déposer ou sélection de plusieurs fichiers, photos ou PDF (factures reçues par e-mail). Sur téléphone, un bouton « Fichier » permet aussi d'envoyer un PDF.
 - Export comptable téléchargé directement en ZIP, sans passer par le partage.
 
+![Nouveau menu sur ordinateur](nouveau-menu-ordinateur.png)
+![« Plus » sur téléphone](nouveau-menu-telephone.png)
 ![Tableau de bord sur ordinateur](ordinateur-accueil.png)
 ![Vérification d'une facture sur ordinateur](ordinateur-verification.png)
 ![Planning sur ordinateur](ordinateur-planning.png)

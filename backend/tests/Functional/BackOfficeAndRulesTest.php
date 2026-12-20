@@ -24,6 +24,21 @@ final class BackOfficeAndRulesTest extends ApiTestCase
         return $admin;
     }
 
+    public function testAdminGivesAForgetfulOwnerATemporaryPassword(): void
+    {
+        $owner = $this->createCafe('Café Oublieux');
+        $this->loginAs($this->createAdmin());
+        $reset = $this->api('POST', '/api/admin/cafes/'.$owner->getCafe()->getId().'/owner-password');
+        self::assertResponseIsSuccessful();
+        self::assertSame($owner->getEmail(), $reset['email']);
+
+        $this->logout();
+        $login = $this->api('POST', '/api/login', ['email' => $owner->getEmail(), 'password' => $reset['temporaryPassword']]);
+        self::assertResponseIsSuccessful();
+        $this->useToken($login['token']);
+        self::assertTrue($this->api('GET', '/api/me')['mustChangePassword']);
+    }
+
     public function testAdminOpensAndClosesFeaturesPerEstablishment(): void
     {
         $owner = $this->createCafe('Café du Back-office');

@@ -3,13 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import '../core/i18n.dart';
 import '../core/format.dart';
 import '../core/models.dart';
+import '../core/pending_orders.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
 import 'count_screen.dart';
 import 'day_screen.dart';
 import 'documents_screen.dart';
 import 'home_shell.dart';
-import 'planning_screen.dart';
 import 'purchase_order_screen.dart';
 import 'scan_screen.dart';
 import 'settings_screen.dart';
@@ -46,12 +46,6 @@ class DashboardScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(session.me?.cafe ?? 'Mhasbi'),
         actions: [
-          if (session.me?.has('planning') ?? true)
-            IconButton(
-              tooltip: tr('Planning'),
-              icon: const Icon(Icons.calendar_month_outlined),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PlanningScreen())),
-            ),
           IconButton(
             tooltip: tr('Réglages'),
             icon: const Icon(Icons.settings_outlined),
@@ -88,7 +82,7 @@ class _WebHeader extends StatelessWidget {
                 Semantics(
                   header: true,
                   child: Text(
-                    tr('Tableau de bord'),
+                    tr('Accueil'),
                     style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: AppColors.navy),
                   ),
                 ),
@@ -106,14 +100,14 @@ class _WebHeader extends StatelessWidget {
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(minimumSize: size),
             icon: const Icon(Icons.point_of_sale_outlined, size: 19),
-            label: Text(tr('Scanner le bordereau de clôture')),
+            label: Text(tr('Fermer la caisse')),
             onPressed: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure),
           ),
           const SizedBox(width: 10),
           FilledButton.icon(
             style: FilledButton.styleFrom(minimumSize: size),
             icon: const Icon(Icons.receipt_long_outlined, size: 19),
-            label: Text(tr('Scanner une facture')),
+            label: Text(tr('Recevoir une facture')),
             onPressed: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.invoice),
           ),
         ],
@@ -153,6 +147,45 @@ class _Body extends StatelessWidget {
     final wide = isWide(context);
 
     void open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+
+    // À faire maintenant : ce qui attend quelqu'un, le plus pressé d'abord ; rien si tout est fait
+    final pendingOrders = PendingOrders.of(context)?.count ?? 0;
+    final todo = <Widget>[
+      if (pendingOrders > 0)
+        _Todo(
+          icon: Icons.room_service_outlined,
+          tone: Tone.danger,
+          text: pendingOrders == 1 ? tr('1 commande de table à valider') : tr('{0} commandes de table à valider', [pendingOrders]),
+          onTap: () => HomeShell.goTo(context, HomeShell.orders),
+        ),
+      if (toVerify > 0)
+        _Todo(
+          icon: Icons.fact_check_outlined,
+          tone: Tone.warn,
+          text: toVerify == 1 ? tr('1 document à vérifier') : tr('{0} documents à vérifier', [toVerify]),
+          onTap: () => open(const DocumentsScreen(onlyToVerify: true)),
+        ),
+      if (dashboard['dayComplete'] == false && DateTime.now().hour >= 18)
+        _Todo(
+          icon: Icons.point_of_sale_outlined,
+          tone: Tone.info,
+          text: tr('Fermer la caisse du jour'),
+          onTap: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure),
+        ),
+      if (overdue.isNotEmpty && (session.me?.canSeeMoney ?? true))
+        _Todo(
+          icon: Icons.timer_outlined,
+          tone: Tone.danger,
+          text: tr('{0} paiement(s) en retard : {1}', [overdue.length, dt(overdue.fold<int>(0, (s, d) => s + d.amount))]),
+          onTap: () => openFeature(context, 'treasury', const TreasuryScreen()),
+        ),
+    ];
+    final todoTile = todo.isEmpty
+        ? null
+        : _Tile(
+            title: tr('À faire maintenant'),
+            child: Column(children: todo),
+          );
 
     final gauges = [
       _Gauge(
@@ -208,12 +241,12 @@ class _Body extends StatelessWidget {
         children: [
           _ActionRow(
             icon: Icons.receipt_long_outlined,
-            label: tr('Scanner une facture'),
+            label: tr('Recevoir une facture'),
             onTap: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.invoice),
           ),
           _ActionRow(
             icon: Icons.point_of_sale_outlined,
-            label: tr('Scanner le bordereau de clôture'),
+            label: tr('Fermer la caisse'),
             onTap: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure),
           ),
           _ActionRow(
@@ -295,7 +328,7 @@ class _Body extends StatelessWidget {
         runSpacing: 2,
         children: [
           Text(
-            tr('Tableau de bord'),
+            tr('Accueil'),
             style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.navy),
           ),
           Text(
@@ -327,9 +360,9 @@ class _Body extends StatelessWidget {
             ),
             _ActionRow(icon: Icons.summarize_outlined, label: tr('Résumé de la journée, à partager'), dense: true, onTap: () => open(const SummaryScreen())),
             if (SessionScope.of(context).me?.has('purchase_order') ?? true)
-              _ActionRow(icon: Icons.shopping_cart_outlined, label: tr('Bon de commande'), dense: true, onTap: () => open(const PurchaseOrderScreen())),
-            if (SessionScope.of(context).me?.has('treasury') ?? true)
-              _ActionRow(icon: Icons.account_balance_wallet_outlined, label: tr('Trésorerie'), dense: true, onTap: () => open(const TreasuryScreen()), last: true),
+              _ActionRow(icon: Icons.shopping_cart_outlined, label: tr('Commander aux fournisseurs'), dense: true, onTap: () => open(const PurchaseOrderScreen())),
+            if ((SessionScope.of(context).me?.has('treasury') ?? true) && (SessionScope.of(context).me?.canSeeMoney ?? true))
+              _ActionRow(icon: Icons.account_balance_wallet_outlined, label: tr('Banque et caisse'), dense: true, onTap: () => open(const TreasuryScreen()), last: true),
           ],
         ),
       );
@@ -352,6 +385,7 @@ class _Body extends StatelessWidget {
                 child: Column(
                   children: [
                     const SubscriptionBanner(),
+                    if (todoTile != null) ...[todoTile, gap],
                     Expanded(flex: 26, child: row(gauges, [1, 1, 1, 1])),
                     gap,
                     Expanded(flex: 40, child: row([sales.copyWith(expand: true), pie.copyWith(expand: true)], [3, 2])),
@@ -370,6 +404,7 @@ class _Body extends StatelessWidget {
       children: [
         heading,
         const SubscriptionBanner(),
+        if (todoTile != null) ...[todoTile, gap],
         SizedBox(
           height: 176,
           child: Row(
@@ -404,6 +439,42 @@ class _Body extends StatelessWidget {
         gap,
         stockTile,
       ],
+    );
+  }
+}
+
+/// Une ligne de « À faire maintenant » : une pastille colorée, la tâche, une flèche.
+class _Todo extends StatelessWidget {
+  const _Todo({required this.icon, required this.tone, required this.text, required this.onTap});
+
+  final IconData icon;
+  final Tone tone;
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (tone) {
+      Tone.danger => AppColors.danger,
+      Tone.warn => AppColors.warn,
+      Tone.ok => AppColors.ok,
+      _ => AppColors.navy,
+    };
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            Icon(icon, color: color, size: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(text, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
+            ),
+            Icon(Directionality.of(context) == TextDirection.rtl ? Icons.chevron_left : Icons.chevron_right, color: AppColors.muted),
+          ],
+        ),
+      ),
     );
   }
 }
