@@ -190,7 +190,7 @@ class _ProductScreenState extends State<ProductScreen> {
           final movements = (data['movements'] as List).cast<Json>().map(Movement.fromJson).toList();
           return ScreenList(
             children: [
-              Text(product.name, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+              Text(product.name, style: AppText.h1.copyWith(fontSize: 24)),
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -278,7 +278,7 @@ class _LossSheetState extends State<_LossSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(tr('Perte : {0}', [widget.product.name]), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            Text(tr('Perte : {0}', [widget.product.name]), style: AppText.h2),
             const SizedBox(height: 16),
             TextFormField(
               controller: _quantity,

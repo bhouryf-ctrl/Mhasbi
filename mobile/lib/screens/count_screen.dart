@@ -685,7 +685,7 @@ class _Tile extends StatelessWidget {
               child: Center(
                 child: DefaultTextStyle.merge(
                   // Police intégrée : sans elle, la version web va chercher Roboto en ligne (boutons vides hors ligne)
-                  style: TextStyle(fontFamily: 'PlusJakartaSans', fontSize: 14, fontWeight: FontWeight.w800, color: filled ? Colors.white : (onTap == null ? AppColors.line : AppColors.navy)),
+                  style: TextStyle(fontFamily: 'IBMPlexSans', fontSize: 14, fontWeight: FontWeight.w700, color: filled ? Colors.white : (onTap == null ? AppColors.line : AppColors.navy)),
                   child: IconTheme.merge(
                     data: IconThemeData(size: 17, color: onTap == null ? AppColors.line : AppColors.muted),
                     child: child,

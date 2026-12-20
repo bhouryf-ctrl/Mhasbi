@@ -295,7 +295,7 @@ class _ExpenseFormState extends State<_ExpenseForm> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(widget.recurring ? tr('Nouvelle charge récurrente') : tr('Nouvelle charge'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            Text(widget.recurring ? tr('Nouvelle charge récurrente') : tr('Nouvelle charge'), style: AppText.h2),
             const SizedBox(height: 16),
             DropdownButtonFormField<int>(
               initialValue: _categoryId,

@@ -223,7 +223,7 @@ class _EmployeePayState extends State<_EmployeePay> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('${_row['name']} · ${monthLabel(widget.month)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+              Text('${_row['name']} · ${monthLabel(widget.month)}', style: AppText.h2),
               const SizedBox(height: 4),
               Text(
                 _row['monthlySalary'] == null ? tr('Pas de salaire convenu sur sa fiche.') : tr('Salaire convenu : {0}', [dt(_row['monthlySalary'] as int)]),
@@ -396,7 +396,7 @@ class PayHistoryScreen extends StatelessWidget {
         load: () async => await api.get('/api/employees/$employeeId/payroll', {'month': month}) as Json,
         builder: (context, h, _) => ScreenList(
           children: [
-            Text(h['employee'] as String, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            Text(h['employee'] as String, style: AppText.h2),
             const SizedBox(height: 12),
             RowsCard(
               empty: tr('Aucune paie enregistrée.'),

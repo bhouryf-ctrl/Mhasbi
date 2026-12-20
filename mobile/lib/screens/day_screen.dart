@@ -493,7 +493,7 @@ class _ArticleSheetState extends State<_ArticleSheet> {
               ),
             ),
             const SizedBox(height: 12),
-            Text(a['name'] as String, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+            Text(a['name'] as String, style: AppText.h2.copyWith(fontSize: 22)),
             if (a['category'] != null) Text(trServer(a['category'] as String), style: const TextStyle(color: AppColors.muted)),
             const SizedBox(height: 8),
             RowsCard(

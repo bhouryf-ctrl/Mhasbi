@@ -618,7 +618,7 @@ class _ShiftEditorState extends State<ShiftEditor> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(widget.shift == null ? tr('Nouveau service') : tr('Modifier le service'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            Text(widget.shift == null ? tr('Nouveau service') : tr('Modifier le service'), style: AppText.h2),
             const SizedBox(height: 12),
             DropdownButtonFormField<int>(
               initialValue: _employee,
@@ -816,7 +816,7 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(widget.employee == null ? tr('Nouveau membre') : tr('Modifier'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+          Text(widget.employee == null ? tr('Nouveau membre') : tr('Modifier'), style: AppText.h2),
           const SizedBox(height: 12),
           TextField(
             controller: _name,

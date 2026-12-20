@@ -148,12 +148,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 children: [
                   // Sur téléphone, le logo est déjà dans l'en-tête
                   if (MediaQuery.sizeOf(context).width >= 900) ...[Image.asset('assets/logo.png', width: 40, height: 40, semanticLabel: 'Logo Mhasbi'), const SizedBox(width: 12)],
-                  Expanded(
-                    child: Text(
-                      tr('Bon retour'),
-                      style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: _navy),
-                    ),
-                  ),
+                  Expanded(child: Text(tr('Bon retour'), style: AppText.h1.copyWith(fontSize: 30))),
                 ],
               ),
               const SizedBox(height: 8),

@@ -79,13 +79,7 @@ class _WebHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    tr('Accueil'),
-                    style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: AppColors.navy),
-                  ),
-                ),
+                Semantics(header: true, child: Text(tr('Accueil'), style: AppText.h1.copyWith(fontSize: 24))),
                 Text(
                   [
                     if (me?.cafe != null) me!.cafe,
@@ -327,10 +321,7 @@ class _Body extends StatelessWidget {
         spacing: 12,
         runSpacing: 2,
         children: [
-          Text(
-            tr('Accueil'),
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.navy),
-          ),
+          Text(tr('Accueil'), style: AppText.h1),
           Text(
             [
               if (session.me?.displayName != null) tr('Bonjour {0}', [session.me!.displayName]),

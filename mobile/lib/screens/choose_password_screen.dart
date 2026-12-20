@@ -72,10 +72,7 @@ class _ChoosePasswordScreenState extends State<ChoosePasswordScreen> {
                       children: [
                         Image.asset('assets/logo.png', width: 56, height: 56, semanticLabel: 'Logo Mhasbi'),
                         const SizedBox(height: 16),
-                        Text(
-                          tr('Choisissez votre mot de passe'),
-                          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.navy),
-                        ),
+                        Text(tr('Choisissez votre mot de passe'), style: AppText.h1),
                         const SizedBox(height: 6),
                         Text(tr('Vous vous êtes connecté avec un mot de passe provisoire. Choisissez le vôtre : vous seul le connaîtrez.'), style: const TextStyle(color: AppColors.muted)),
                         const SizedBox(height: 20),

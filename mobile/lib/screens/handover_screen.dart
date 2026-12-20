@@ -34,7 +34,7 @@ class _HandoverScreenState extends State<HandoverScreen> {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                child: Text(tr('Produits comptés à chaque service'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                child: Text(tr('Produits comptés à chaque service'), style: AppText.h2),
               ),
               Expanded(
                 child: ListView(

@@ -193,7 +193,7 @@ class _AccountEditorState extends State<_AccountEditor> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(_isNew ? tr('Nouveau compte') : widget.account!['email'] as String, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+          Text(_isNew ? tr('Nouveau compte') : widget.account!['email'] as String, style: AppText.h2),
           const SizedBox(height: 12),
           if (_isNew) ...[
             TextField(

@@ -33,18 +33,22 @@ flutter:
     - assets/logo.png
     - assets/login_phone.png
   fonts:
-    # Police de l'interface (SIL Open Font License, voir assets/fonts/PlusJakartaSans-OFL.txt)
-    - family: PlusJakartaSans
+    # Police de l'interface : IBM Plex Sans (texte, sous-titres) et
+    # IBM Plex Sans Condensed (grands titres). SIL Open Font License,
+    # voir assets/fonts/IBMPlex-OFL.txt
+    - family: IBMPlexSans
       fonts:
-        - asset: assets/fonts/PlusJakartaSans-400.ttf
-        - asset: assets/fonts/PlusJakartaSans-500.ttf
+        - asset: assets/fonts/IBMPlexSans-400.ttf
+        - asset: assets/fonts/IBMPlexSans-500.ttf
           weight: 500
-        - asset: assets/fonts/PlusJakartaSans-600.ttf
+        - asset: assets/fonts/IBMPlexSans-600.ttf
           weight: 600
-        - asset: assets/fonts/PlusJakartaSans-700.ttf
+        - asset: assets/fonts/IBMPlexSans-700.ttf
           weight: 700
-        - asset: assets/fonts/PlusJakartaSans-800.ttf
-          weight: 800
+    - family: IBMPlexSansCondensed
+      fonts:
+        - asset: assets/fonts/IBMPlexSansCondensed-600.ttf
+          weight: 600
     # Nom de marque « Mhasbi » (SIL Open Font License, voir assets/fonts/Audiowide-OFL.txt)
     - family: Audiowide
       fonts:

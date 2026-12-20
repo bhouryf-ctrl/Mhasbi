@@ -39,10 +39,32 @@ abstract final class AppColors {
   static const gaugeTrack = Color(0xFFE6E9EE);
 }
 
-/// Style des grands titres (écrans et sections), à la manière d'une page de présentation.
-const _headline = TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy);
+/// Typographie de Mhasbi :
+/// - titres H1 / H2 : IBM Plex Sans Condensed, SemiBold 600 ;
+/// - titres H3 : IBM Plex Sans, Medium 500 ;
+/// - texte courant : IBM Plex Sans, Regular 400.
+/// Les lettres arabes viennent de Noto Sans Arabic.
 const _fonts = ['NotoSansArabic'];
-TextStyle _ui(double size, FontWeight weight) => TextStyle(fontFamily: 'PlusJakartaSans', fontFamilyFallback: _fonts, fontSize: size, fontWeight: weight);
+const _body = 'IBMPlexSans';
+const _condensed = 'IBMPlexSansCondensed';
+
+class AppText {
+  /// Grand titre d'écran (H1).
+  static const h1 = TextStyle(fontFamily: _condensed, fontFamilyFallback: _fonts, fontSize: 26, fontWeight: FontWeight.w600, height: 1.15, color: AppColors.navy);
+
+  /// Titre de section ou de fenêtre (H2).
+  static const h2 = TextStyle(fontFamily: _condensed, fontFamilyFallback: _fonts, fontSize: 20, fontWeight: FontWeight.w600, height: 1.2, color: AppColors.navy);
+
+  /// Sous-titre (H3).
+  static const h3 = TextStyle(fontFamily: _body, fontFamilyFallback: _fonts, fontSize: 16, fontWeight: FontWeight.w500, height: 1.3, color: AppColors.navy);
+
+  /// Texte courant (paragraphe).
+  static const p = TextStyle(fontFamily: _body, fontFamilyFallback: _fonts, fontSize: 14, fontWeight: FontWeight.w400, height: 1.4);
+}
+
+const _headline = TextStyle(fontFamily: _condensed, fontFamilyFallback: _fonts, fontWeight: FontWeight.w600, color: AppColors.navy);
+TextStyle _ui(double size, FontWeight weight) => TextStyle(fontFamily: _body, fontFamilyFallback: _fonts, fontSize: size, fontWeight: weight);
+TextStyle _title(double size) => TextStyle(fontFamily: _condensed, fontFamilyFallback: _fonts, fontSize: size, fontWeight: FontWeight.w600);
 
 ThemeData buildTheme() {
   final scheme = ColorScheme.fromSeed(seedColor: AppColors.navy, primary: AppColors.navy, secondary: AppColors.accent, surface: AppColors.bg);
@@ -53,10 +75,24 @@ ThemeData buildTheme() {
   final box = RoundedRectangleBorder(borderRadius: BorderRadius.circular(6));
   return ThemeData(
     colorScheme: scheme,
-    // Plus Jakarta Sans pour l'interface ; les lettres arabes viennent de Noto Sans Arabic.
-    // Les deux polices sont embarquées dans l'application.
-    fontFamily: 'PlusJakartaSans',
+    // IBM Plex Sans pour l'interface, IBM Plex Sans Condensed pour les grands titres ;
+    // les lettres arabes viennent de Noto Sans Arabic. Toutes sont embarquées dans l'application.
+    fontFamily: _body,
     fontFamilyFallback: _fonts,
+    textTheme: TextTheme(
+      displayLarge: _title(48),
+      displayMedium: _title(40),
+      displaySmall: _title(32),
+      headlineLarge: _title(28),
+      headlineMedium: _title(26),
+      headlineSmall: _title(22),
+      titleLarge: _title(20),
+      titleMedium: _ui(16, FontWeight.w500),
+      titleSmall: _ui(14, FontWeight.w500),
+      bodyLarge: _ui(16, FontWeight.w400),
+      bodyMedium: _ui(14, FontWeight.w400),
+      bodySmall: _ui(12, FontWeight.w400),
+    ),
     scaffoldBackgroundColor: AppColors.bg,
     appBarTheme: AppBarTheme(
       backgroundColor: AppColors.card,
@@ -68,7 +104,7 @@ ThemeData buildTheme() {
       centerTitle: false,
       toolbarHeight: 58,
       shape: const Border(bottom: BorderSide(color: AppColors.line)),
-      titleTextStyle: _ui(20, FontWeight.w700).copyWith(color: AppColors.navy),
+      titleTextStyle: _title(21).copyWith(color: AppColors.navy),
     ),
     cardTheme: CardThemeData(
       color: AppColors.card,
@@ -179,7 +215,7 @@ ThemeData buildTheme() {
       backgroundColor: AppColors.card,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      titleTextStyle: _ui(18, FontWeight.w700).copyWith(color: AppColors.navy),
+      titleTextStyle: _title(20).copyWith(color: AppColors.navy),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: AppColors.card,
@@ -223,7 +259,11 @@ Future<void> showStockWarnings(BuildContext context, Object? warnings) async {
     builder: (context) => AlertDialog(
       icon: const Icon(Icons.warning_amber_rounded, color: AppColors.warn),
       title: Text(tr('Stock insuffisant')),
-      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [for (final w in list) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(trServer(w)))]),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [for (final w in list) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(trServer(w)))],
+      ),
       actions: [FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Compris')))],
     ),
   );
@@ -323,7 +363,7 @@ class SectionTitle extends StatelessWidget {
     child: Row(
       children: [
         Expanded(
-          child: Semantics(header: true, child: Text(text, style: _headline.copyWith(fontSize: 16))),
+          child: Semantics(header: true, child: Text(text, style: _headline.copyWith(fontSize: 18))),
         ),
         ?trailing,
       ],
@@ -485,7 +525,7 @@ class StatCard extends StatelessWidget {
             child: Text(
               value,
               maxLines: 1,
-              style: _headline.copyWith(fontSize: compact ? 21 : 26, fontWeight: FontWeight.w800, fontFeatures: const [FontFeature.tabularFigures()]),
+              style: _headline.copyWith(fontSize: compact ? 22 : 28, fontFeatures: const [FontFeature.tabularFigures()]),
             ),
           ),
           if (note != null) Text(note!, style: TextStyle(color: noteColor ?? AppColors.muted)),

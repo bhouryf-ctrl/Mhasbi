@@ -285,12 +285,7 @@ class _PlanCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(
-                child: Text(
-                  trServer(plan['name'] as String),
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy),
-                ),
-              ),
+              Expanded(child: Text(trServer(plan['name'] as String), style: AppText.h2)),
               if (current) Badge2(tr('Formule actuelle'), tone: Tone.ok) else if (highlighted) Badge2(tr('Recommandée'), tone: Tone.warn),
             ],
           ),
@@ -505,10 +500,7 @@ class _RequestSheetState extends State<_RequestSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              tr('Formule {0}', [trServer(widget.plan['name'] as String)]),
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy),
-            ),
+            Text(tr('Formule {0}', [trServer(widget.plan['name'] as String)]), style: AppText.h1.copyWith(fontSize: 24)),
             const SizedBox(height: 4),
             Text(tr('{0} pour {1}', [dt(price), widget.yearly ? tr('un an') : tr('un mois')]), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             SectionTitle(tr('Moyen de paiement')),
