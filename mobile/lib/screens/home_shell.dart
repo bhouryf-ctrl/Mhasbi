@@ -494,7 +494,7 @@ typedef _Group = ({IconData icon, String title, List<_Entry> entries});
       title: tr('Stock'),
       entries: [
         tab(Symbols.inventory_2_rounded, tr('Stock et pertes'), HomeShell.stock, sub: tr('Ce qu\'il reste, casse, inventaire')),
-        if (shows('purchase_order')) feature('purchase_order', Symbols.shopping_cart_rounded, tr('Commander aux fournisseurs'), () => const PurchaseOrderScreen(), sub: tr('Ce qu\'il faut racheter')),
+        if (shows('purchase_order')) feature('purchase_order', Symbols.shopping_cart_rounded, tr('Commandes fournisseurs'), () => const PurchaseOrderScreen(), sub: tr('Ce qu\'il faut racheter')),
         tab(Symbols.local_shipping_rounded, tr('Recevoir une livraison'), HomeShell.scan, argument: DocKind.invoice, sub: tr('Photo de la facture')),
         page(Symbols.contacts_rounded, tr('Fournisseurs'), () => const SuppliersScreen(), sub: tr('Contacts et achats')),
       ],
@@ -599,7 +599,10 @@ class _SideMenu extends StatefulWidget {
 }
 
 /// Couleurs du texte sur le fond bleu nuit du menu.
-const _onSide = Color(0xFFFFFFFF), _onSideSoft = Color(0xCCFFFFFF), _onSideFaint = Color(0x8CFFFFFF), _sideHover = Color(0x14FFFFFF);
+const _onSide = Color(0xFFFFFFFF), _onSideSoft = Color(0xCCFFFFFF), _onSideFaint = Color(0x8CFFFFFF), _sideHover = Color(0x0DFFFFFF);
+
+/// Titres des domaines : gris chaud clair, discrets.
+const _groupTitle = Color(0xB3B8B0A4);
 
 class _SideMenuState extends State<_SideMenu> {
   /// Domaines repliés par l'utilisateur ; les autres restent ouverts, plusieurs à la fois.
@@ -632,12 +635,22 @@ class _SideMenuState extends State<_SideMenu> {
       icon: Icon(extended ? Symbols.left_panel_close_rounded : Symbols.left_panel_open_rounded, color: _onSideFaint, size: 20),
     );
 
+    // Fond uni bleu nuit, léger dégradé vers le bas, lueur safran floue derrière le logo, filet à droite
+    final bottom = p.isDark ? const Color(0xFF141E38) : const Color(0xFF1B2848);
     return Container(
       width: extended ? 256 : 84,
-      color: p.sidebar,
-      child: Zellige(
-        color: _onSide,
-        opacity: 0.05,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [p.sidebar, bottom]),
+        border: const BorderDirectional(end: BorderSide(color: Color(0x0FFFFFFF))),
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: AlignmentDirectional.topStart.resolve(Directionality.of(context)),
+            radius: extended ? 1.1 : 2.4,
+            colors: [p.accent.withValues(alpha: 0.07), p.accent.withValues(alpha: 0)],
+          ),
+        ),
         child: SafeArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -852,8 +865,7 @@ class _MenuItem extends StatelessWidget {
               Expanded(
                 child: Text(
                   label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  maxLines: 2,
                   style: TypeScale.small.copyWith(color: fg, fontWeight: selected ? FontWeight.w600 : FontWeight.w500, fontSize: 13.5, height: 1.3),
                 ),
               ),
@@ -861,9 +873,11 @@ class _MenuItem extends StatelessWidget {
               if (badge > 0) Badge(label: Text('$badge'), backgroundColor: p.danger),
             ],
           )
-        : Column(
-            children: [
-              Stack(
+        : Tooltip(
+            message: label,
+            preferBelow: false,
+            child: Center(
+              child: Stack(
                 clipBehavior: Clip.none,
                 children: [
                   Badge(
@@ -875,14 +889,7 @@ class _MenuItem extends StatelessWidget {
                   if (locked) PositionedDirectional(end: -10, top: -4, child: LockMark(color: p.accent)),
                 ],
               ),
-              const SizedBox(height: Space.xxs),
-              Text(
-                label,
-                maxLines: 2,
-                textAlign: TextAlign.center,
-                style: TypeScale.small.copyWith(color: fg, fontSize: 10.5, height: 1.2, fontWeight: selected ? FontWeight.w600 : FontWeight.w500),
-              ),
-            ],
+            ),
           );
     final radius = BorderRadius.circular(Radii.field + 2);
     return Semantics(
@@ -891,7 +898,7 @@ class _MenuItem extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: extended ? Space.s : Space.xs, vertical: 1),
         child: Material(
-          color: selected ? p.accent.withValues(alpha: 0.16) : Colors.transparent,
+          color: selected ? const Color(0x14FFFFFF) : Colors.transparent,
           borderRadius: radius,
           child: InkWell(
             onTap: onTap,
@@ -925,7 +932,7 @@ class _MenuItem extends StatelessWidget {
 }
 
 /// Hauteur des lignes : resserrée sur un écran peu haut (portable 1366×800), pour que tout reste visible.
-double vPad(BuildContext context, bool extended) => extended ? (MediaQuery.sizeOf(context).height < 950 ? 7 : 10) : 8;
+double vPad(BuildContext context, bool extended) => extended ? (MediaQuery.sizeOf(context).height < 950 ? 7 : 10) : 10;
 
 /// Titre d'un domaine du menu : l'ouvre ou le ferme. Safran quand la page en cours en fait partie.
 class _GroupHeader extends StatelessWidget {
@@ -940,8 +947,7 @@ class _GroupHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.current;
-    final fg = active ? p.accent : _onSideFaint;
+    final fg = active ? const Color(0xFFB8B0A4) : _groupTitle;
     final chevron = AnimatedRotation(
       turns: open ? 0 : -0.25,
       duration: Motion.of(context, Motion.open),
@@ -955,17 +961,12 @@ class _GroupHeader extends StatelessWidget {
         onTap: onTap,
         hoverColor: _sideHover,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(extended ? Space.l : Space.xxs, Space.s, extended ? Space.m : Space.xxs, Space.xxs),
+          padding: EdgeInsets.fromLTRB(extended ? Space.l : Space.xxs, Space.l, extended ? Space.m : Space.xxs, Space.xs),
           child: extended
               ? Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        title.toUpperCase(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TypeScale.label.copyWith(color: fg, fontSize: 11),
-                      ),
+                      child: Text(title.toUpperCase(), maxLines: 2, style: TypeScale.label.copyWith(color: fg, fontSize: 11)),
                     ),
                     chevron,
                   ],

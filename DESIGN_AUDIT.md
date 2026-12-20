@@ -6,6 +6,7 @@ Les fichiers de l'application mobile sont dans `mobile/lib/`. Les pages web serv
 
 ## 0. Socle (tokens, composants, structure)
 
+- [x] Motif zellige retiré de l'interface ; gardé (4 % max) pour les documents générés à partager
 - [x] Tokens couleurs clair / sombre, espacements, rayons, ombres chaudes, durées (`ui/tokens.dart`)
 - [x] Polices : Bricolage Grotesque (titres, chiffres), IBM Plex Sans, IBM Plex Sans Arabic, chiffres tabulaires
 - [x] Thème Material entièrement dérivé des tokens (`ui/widgets.dart` › `buildTheme`)
@@ -13,12 +14,12 @@ Les fichiers de l'application mobile sont dans `mobile/lib/`. Les pages web serv
 - [x] Boutons 44 px, effet d'appui 0,98, spinner intégré
 - [x] Pilules de statut, pilule de variation, sparkline, carte KPI (`ui/kit.dart`)
 - [x] Montant « display » avec un « DT » plus petit (`Amount`)
-- [x] États vides illustrés + zellige (`EmptyState`)
+- [x] États vides illustrés (`EmptyState`), sans motif
 - [x] Squelettes chauds (`Shimmer`, `PageSkeleton`) à la place des spinners du `Loader`
 - [x] Erreur de chargement humaine + « Réessayer »
 - [x] Toasts avec « Annuler » (`showDone(onUndo:)`), coche animée (`showSuccess`)
 - [x] Transitions de page : fondu + glissement de 8 px, coupées si « réduire les animations »
-- [x] Menu latéral ordinateur : zellige, pilule active avec barre safran, sous-menus animés, repliable, bloc profil
+- [x] Menu latéral ordinateur : fond bleu nuit dégradé + lueur safran (sans motif), élément actif blanc 8 % + barre safran, sous-menus animés, repliable (icônes seules), bloc profil, libellés jamais coupés
 - [x] Barre du bas sur téléphone (Accueil, Ventes, Stock, Finances, Plus) + bouton central « + »
 - [x] Recherche rapide Ctrl / ⌘ + K (pages et actions)
 - [ ] Recherche rapide : articles, fournisseurs, employés, factures, actions récentes
@@ -42,7 +43,7 @@ Les fichiers de l'application mobile sont dans `mobile/lib/`. Les pages web serv
 
 ## 2. Accueil et journée
 
-- [ ] Accueil : en-tête selon l'heure, grille bento, cartes KPI, courbe 7 jours, barres par article, cartes d'analyse (`dashboard_screen.dart`)
+- [x] Accueil : en-tête selon l'heure, grille bento, cartes KPI, courbe 7 jours, barres par article, cartes d'analyse (`dashboard_screen.dart`) — sans réorganisation par glisser-déposer
 - [ ] Ma journée : ruban de jours, carte héros « Solde », sélecteur de date (`day_screen.dart`)
 - [ ] Fiche article vendu (`_ArticleSheet`)
 - [ ] Résumé du jour en ticket + partage WhatsApp (`summary_screen.dart`)

@@ -86,12 +86,12 @@ void main() {
     await tester.tap(find.text('Se connecter'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Café Test'), findsOneWidget);
+    expect(find.textContaining('Café Test'), findsOneWidget);
     expect(find.text('1 facture'), findsOneWidget);
-    expect(find.text('Préparer la commande'), findsOneWidget);
-    expect(find.text('Lait'), findsWidgets);
+    expect(find.text('Sous le seuil, à racheter :'), findsOneWidget);
+    expect(find.textContaining('Lait'), findsWidgets);
     expect(find.text('1 144,300 DT'), findsOneWidget);
-    expect(find.textContaining('+14,4 %'), findsOneWidget);
+    expect(find.textContaining('14,4 %'), findsOneWidget);
   });
 
   testWidgets('mauvais mot de passe : message de l\'API affiché', (tester) async {
@@ -109,7 +109,7 @@ void main() {
   testWidgets('session reprise au lancement avec le jeton enregistré', (tester) async {
     FlutterSecureStorage.setMockInitialValues({'mhasbi_token': 'jeton'});
     await startApp(tester, fakeServer());
-    expect(find.text('Café Test'), findsOneWidget);
+    expect(find.textContaining('Café Test'), findsOneWidget);
     expect(find.text('Se connecter'), findsNothing);
   });
 
@@ -136,7 +136,7 @@ void main() {
     await tester.tap(find.text('Créer mon compte'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Café Test'), findsOneWidget); // tableau de bord du compte connecté
+    expect(find.textContaining('Café Test'), findsOneWidget); // tableau de bord du compte connecté
     expect(find.text('Créer mon compte'), findsNothing);
   });
 

@@ -382,9 +382,7 @@ class KpiCard extends StatelessWidget {
                 ),
                 const SizedBox(width: Space.xs),
               ],
-              Expanded(
-                child: Text(label.toUpperCase(), style: TypeScale.label, maxLines: 1, overflow: TextOverflow.ellipsis),
-              ),
+              Expanded(child: Text(label.toUpperCase(), style: TypeScale.label, maxLines: 2)),
               if (delta != null) DeltaPill(delta!, upIsGood: upIsGood),
             ],
           ),
@@ -433,7 +431,7 @@ class KpiCard extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Motif zellige
+// Motif zellige — réservé aux documents générés à partager (4 % au plus)
 // ---------------------------------------------------------------------------------------------
 
 /// Motif géométrique inspiré des carreaux tunisiens (étoiles à huit branches), très discret.
@@ -505,7 +503,7 @@ class _ZelligePainter extends CustomPainter {
 
 enum EmptyArt { cup, notebook, register }
 
-/// État vide : illustration au trait (tasse, carnet, caisse), motif zellige léger, phrase utile, action.
+/// État vide : illustration au trait (tasse, carnet, caisse), phrase utile, action.
 class EmptyState extends StatelessWidget {
   const EmptyState({super.key, required this.title, this.message, this.art = EmptyArt.notebook, this.action, this.onAction, this.compact = false});
 
@@ -527,27 +525,24 @@ class EmptyState extends StatelessWidget {
           borderRadius: BorderRadius.circular(Radii.card),
           border: Border.all(color: p.border),
         ),
-        child: Zellige(
-          opacity: 0.045,
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: Space.l, vertical: compact ? Space.l : Space.xl),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  width: compact ? 56 : 80,
-                  height: compact ? 56 : 80,
-                  child: CustomPaint(painter: _ArtPainter(art, p.isDark ? p.primary : p.primary, p.accent)),
-                ),
-                SizedBox(height: compact ? Space.s : Space.m),
-                Text(title, textAlign: TextAlign.center, style: TypeScale.h3),
-                if (message != null) ...[const SizedBox(height: Space.xxs), Text(message!, textAlign: TextAlign.center, style: TypeScale.small)],
-                if (action != null && onAction != null) ...[
-                  const SizedBox(height: Space.m),
-                  FilledButton.icon(onPressed: onAction, icon: const Icon(Symbols.add_rounded, size: 20), label: Text(action!)),
-                ],
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: Space.l, vertical: compact ? Space.l : Space.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: compact ? 56 : 80,
+                height: compact ? 56 : 80,
+                child: CustomPaint(painter: _ArtPainter(art, p.isDark ? p.primary : p.primary, p.accent)),
+              ),
+              SizedBox(height: compact ? Space.s : Space.m),
+              Text(title, textAlign: TextAlign.center, style: TypeScale.h3),
+              if (message != null) ...[const SizedBox(height: Space.xxs), Text(message!, textAlign: TextAlign.center, style: TypeScale.small)],
+              if (action != null && onAction != null) ...[
+                const SizedBox(height: Space.m),
+                FilledButton.icon(onPressed: onAction, icon: const Icon(Symbols.add_rounded, size: 20), label: Text(action!)),
               ],
-            ),
+            ],
           ),
         ),
       ),
