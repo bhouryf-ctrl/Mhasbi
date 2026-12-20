@@ -12,6 +12,7 @@ import '../core/xlsx.dart';
 import '../ui/article_image.dart';
 import '../ui/widgets.dart';
 import 'summary_screen.dart';
+import 'home_shell.dart';
 import 'scan_screen.dart';
 
 /// « Ma journée » : tout ce qui a été vendu (avec l'image de chaque article) et dépensé
@@ -190,7 +191,7 @@ class _DayBody extends StatelessWidget {
           tone: Tone.info,
           icon: Symbols.point_of_sale_rounded,
           // L'accueil ouvre alors l'envoi d'une clôture
-          onTap: () => Navigator.pop(context, DocKind.closure),
+          onTap: () => Navigator.of(context).canPop() ? Navigator.pop(context, DocKind.closure) : HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure),
         )
       else if (toVerify > 0)
         Notice(tr('Clôture à vérifier : les chiffres peuvent encore changer.'), tone: Tone.warn, icon: Symbols.fact_check_rounded),

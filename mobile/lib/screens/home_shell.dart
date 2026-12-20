@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -28,16 +29,17 @@ import 'suppliers_screen.dart';
 import 'tables_screen.dart';
 import 'treasury_screen.dart';
 
-/// Navigation principale, avec des mots simples, rangée comme la journée d'un café :
-/// les commandes, la journée, la caisse, le stock, la carte, l'argent, l'équipe.
-/// Téléphone : cinq onglets en bas (Accueil · Commandes · Scanner · Stock · Plus), le scanner au centre.
-/// Ordinateur : menu latéral toujours affiché ; les pages s'ouvrent à côté de lui, dans la zone de contenu.
+/// Navigation principale, avec des mots simples, rangée comme la journée d'un café.
+/// Téléphone : barre du bas (Accueil · Ventes · + · Stock · Finances · Plus), le bouton « + » au centre
+/// ouvre les gestes rapides (scanner, perte, dépense, comptage).
+/// Ordinateur : menu latéral repliable ; les pages s'ouvrent à côté de lui, dans la zone de contenu.
+/// Partout : Ctrl+K (⌘K) ouvre la recherche rapide de toutes les pages.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
   static void goTo(BuildContext context, int tab, {Object? argument}) => context.findAncestorStateOfType<_HomeShellState>()?.select(tab, argument: argument);
 
-  static const home = 0, stock = 1, scan = 2, documents = 3, management = 4, planning = 5, orders = 6, more = 7;
+  static const home = 0, stock = 1, scan = 2, documents = 3, management = 4, planning = 5, orders = 6, more = 7, day = 8;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -83,12 +85,99 @@ class _HomeShellState extends State<HomeShell> {
     if (next is DocKind) select(HomeShell.scan, argument: next);
   }
 
+  void _go(_Entry e) => e.tab != null ? select(e.tab!, argument: e.argument) : openPage(e.label, e.screen!);
+
+  /// Recherche rapide : toutes les pages du menu, filtrées au fil de la frappe.
+  Future<void> _palette() async {
+    final me = SessionScope.of(context).me;
+    final menu = _menu(me);
+    final entries = [
+      ...menu.top,
+      for (final g in menu.groups) ...g.entries,
+      (
+        icon: Symbols.settings_rounded,
+        label: tr('Réglages'),
+        sub: tr('Mon compte, équipe et accès, langue'),
+        tab: null,
+        argument: null,
+        screen: () => const SettingsScreen(),
+        locked: false,
+        badge: false,
+      ),
+    ];
+    final chosen = await showDialog<_Entry>(
+      context: context,
+      builder: (_) => _CommandPalette(entries: entries),
+    );
+    if (chosen != null && mounted) _go(chosen);
+  }
+
+  /// Gestes rapides du bouton « + » (téléphone).
+  void _quick() {
+    final me = SessionScope.of(context).me;
+    bool shows(String f) => me?.shows(f) ?? true;
+    bool locked(String f) => me?.locked(f) ?? false;
+    void push(Widget Function() screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen()));
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheet) {
+        Widget tile(IconData icon, String label, String sub, VoidCallback onTap, {bool highlight = false}) => Padding(
+          padding: const EdgeInsets.only(bottom: Space.xs),
+          child: ActionTile(
+            icon: icon,
+            label: label,
+            sub: sub,
+            highlight: highlight,
+            onTap: () {
+              Navigator.pop(sheet);
+              onTap();
+            },
+          ),
+        );
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(Space.m, 0, Space.m, Space.m),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: Space.s),
+                  child: Text(tr('Que voulez-vous faire ?'), style: AppText.h2),
+                ),
+                tile(Symbols.document_scanner_rounded, tr('Scanner une facture'), tr('Photo de la facture du fournisseur'), () => select(HomeShell.scan, argument: DocKind.invoice), highlight: true),
+                tile(Symbols.heart_broken_rounded, tr('Déclarer une perte'), tr('Casse, produit jeté ou périmé'), () => push(() => const StockScreen())),
+                if (shows('treasury'))
+                  tile(
+                    Symbols.payments_rounded,
+                    tr('Ajouter une dépense'),
+                    tr('Loyer, courses, frais du jour'),
+                    () => push(() => locked('treasury') ? const SubscriptionScreen(feature: 'treasury') : const ExpensesScreen()),
+                  ),
+                if ((me?.canCountSales ?? false) || locked('sales_count'))
+                  tile(
+                    Symbols.calculate_rounded,
+                    tr('Compter les ventes'),
+                    tr('Sans caisse, service par service'),
+                    () => push(() => locked('sales_count') ? const SubscriptionScreen(feature: 'sales_count') : const CountScreen()),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final me = SessionScope.of(context).me;
     if (!(me?.canManage ?? true)) return PendingOrdersWatcher(child: const EmployeeHome());
     final wide = isWide(context);
     final ordersTab = me?.shows('express_order') ?? false;
+    final money = me?.canSeeMoney ?? true;
     // Onglets réservés à l'ordinateur ou au téléphone : ramenés à l'accueil quand l'écran change
     var tab = _tab;
     if (wide && tab == HomeShell.more) tab = HomeShell.home;
@@ -98,70 +187,266 @@ class _HomeShellState extends State<HomeShell> {
       HomeShell.documents => const DocumentsScreen(),
       HomeShell.management => const ManagementScreen(),
       HomeShell.planning => const PlanningScreen(),
+      HomeShell.day => const DayScreen(),
       HomeShell.orders => (me?.locked('express_order') ?? false) ? const SubscriptionScreen(feature: 'express_order') : const OrdersScreen(),
       HomeShell.more => _MoreScreen(onSelected: select),
       _ => const DashboardScreen(),
     };
     final key = ValueKey('$tab-$_generation');
 
+    Widget shortcuts(Widget child) => CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.keyK, control: true): _palette, const SingleActivator(LogicalKeyboardKey.keyK, meta: true): _palette},
+      child: Focus(autofocus: true, child: child),
+    );
+
     if (wide) {
       return PendingOrdersWatcher(
         onOpen: () => select(HomeShell.orders),
-        child: Scaffold(
-          body: Row(
-            children: [
-              _SideMenu(selected: tab, argument: _argument, current: _page, onSelected: select, onOpen: openPage),
-              // Zone à part pour l'accessibilité : sans elle, les pages de la zone masqueraient le menu aux lecteurs d'écran
-              Expanded(
-                child: Semantics(
-                  container: true,
-                  explicitChildNodes: true,
-                  child: NavigatorPopHandler<Object?>(
-                    onPopWithResult: (_) => _content.currentState?.maybePop(),
-                    child: Navigator(
-                      key: _content,
-                      pages: [MaterialPage<void>(key: key, child: screen(tab))],
-                      onDidRemovePage: (_) {},
+        child: shortcuts(
+          Scaffold(
+            body: Row(
+              children: [
+                _SideMenu(selected: tab, argument: _argument, current: _page, onSelected: select, onOpen: openPage, onSearch: _palette),
+                // Zone à part pour l'accessibilité : sans elle, les pages de la zone masqueraient le menu aux lecteurs d'écran
+                Expanded(
+                  child: Semantics(
+                    container: true,
+                    explicitChildNodes: true,
+                    child: NavigatorPopHandler<Object?>(
+                      onPopWithResult: (_) => _content.currentState?.maybePop(),
+                      child: Navigator(
+                        key: _content,
+                        pages: [MaterialPage<void>(key: key, child: screen(tab))],
+                        onDidRemovePage: (_) {},
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       );
     }
-    // Téléphone : les onglets du bas, dans l'ordre affiché
-    final tabs = [HomeShell.home, if (ordersTab) HomeShell.orders else HomeShell.documents, HomeShell.scan, HomeShell.stock, HomeShell.more];
-    final index = tabs.indexOf(tab);
+    // Téléphone : les onglets du bas, dans l'ordre affiché (le « + » entre Ventes et Stock)
+    final sales = ordersTab ? HomeShell.orders : HomeShell.day;
+    final finances = money ? HomeShell.management : HomeShell.documents;
     return PendingOrdersWatcher(
       onOpen: () => select(HomeShell.orders),
-      child: Scaffold(
-        body: KeyedSubtree(key: key, child: screen(tab)),
-        bottomNavigationBar: Builder(
-          builder: (context) {
-            final pending = PendingOrders.of(context)?.count ?? 0;
-            return NavigationBar(
-              // Page ouverte depuis « Plus » (Bilan du mois, Planning…) : « Plus » reste allumé
-              selectedIndex: index < 0 ? tabs.length - 1 : index,
-              onDestinationSelected: (i) => select(tabs[i]),
-              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-              destinations: [
-                NavigationDestination(icon: const Icon(Symbols.home_rounded), selectedIcon: const Icon(Symbols.home_rounded), label: tr('Accueil')),
-                if (ordersTab)
-                  NavigationDestination(
-                    icon: Badge(isLabelVisible: pending > 0, label: Text('$pending'), child: const Icon(Symbols.room_service_rounded)),
-                    selectedIcon: Badge(isLabelVisible: pending > 0, label: Text('$pending'), child: const Icon(Symbols.room_service_rounded)),
-                    label: tr('Commandes'),
-                  )
-                else
-                  NavigationDestination(icon: const Icon(Symbols.receipt_long_rounded), selectedIcon: const Icon(Symbols.receipt_long_rounded), label: tr('Documents')),
-                NavigationDestination(icon: const Icon(Symbols.document_scanner_rounded), selectedIcon: const Icon(Symbols.document_scanner_rounded), label: tr('Scanner')),
-                NavigationDestination(icon: const Icon(Symbols.inventory_2_rounded), selectedIcon: const Icon(Symbols.inventory_2_rounded), label: tr('Stock')),
-                NavigationDestination(icon: const Icon(Symbols.menu_rounded), label: tr('Plus')),
+      child: shortcuts(
+        Scaffold(
+          body: KeyedSubtree(key: key, child: screen(tab)),
+          bottomNavigationBar: Builder(
+            builder: (context) {
+              final pending = PendingOrders.of(context)?.count ?? 0;
+              final items = [
+                (tab: HomeShell.home, icon: Symbols.home_rounded, label: tr('Accueil'), badge: 0),
+                (tab: sales, icon: ordersTab ? Symbols.room_service_rounded : Symbols.today_rounded, label: tr('Ventes'), badge: ordersTab ? pending : 0),
+                (tab: HomeShell.stock, icon: Symbols.inventory_2_rounded, label: tr('Stock'), badge: 0),
+                (tab: finances, icon: money ? Symbols.account_balance_wallet_rounded : Symbols.receipt_long_rounded, label: money ? tr('Finances') : tr('Documents'), badge: 0),
+                (tab: HomeShell.more, icon: Symbols.menu_rounded, label: tr('Plus'), badge: 0),
+              ];
+              final index = items.indexWhere((i) => i.tab == tab);
+              // Page ouverte depuis « Plus » (Planning, scanner…) : « Plus » reste allumé
+              return _BottomBar(items: items, selected: index < 0 ? items.length - 1 : index, onSelected: (i) => select(items[i].tab), onPlus: _quick);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Barre du bas (téléphone) : quatre onglets et « Plus », avec le bouton « + » au centre.
+class _BottomBar extends StatelessWidget {
+  const _BottomBar({required this.items, required this.selected, required this.onSelected, required this.onPlus});
+
+  final List<({int tab, IconData icon, String label, int badge})> items;
+  final int selected;
+  final ValueChanged<int> onSelected;
+  final VoidCallback onPlus;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    Widget item(int i) {
+      final it = items[i];
+      final on = i == selected;
+      final fg = on ? p.primary : p.inkSecondary;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: on,
+          label: it.label,
+          excludeSemantics: true,
+          child: InkResponse(
+            onTap: () => onSelected(i),
+            radius: 32,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                AnimatedContainer(
+                  duration: Motion.of(context, Motion.open),
+                  curve: Motion.curve,
+                  width: on ? 52 : 36,
+                  height: 30,
+                  decoration: BoxDecoration(color: on ? p.primarySoft : Colors.transparent, borderRadius: BorderRadius.circular(Radii.pill)),
+                  child: Badge(
+                    isLabelVisible: it.badge > 0,
+                    label: Text('${it.badge}'),
+                    backgroundColor: p.danger,
+                    child: Icon(it.icon, size: 24, color: fg, fill: on ? 1 : 0),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  it.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TypeScale.small.copyWith(fontSize: 11.5, height: 1.2, color: on ? p.ink : p.inkSecondary, fontWeight: on ? FontWeight.w600 : FontWeight.w500),
+                ),
               ],
-            );
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: p.surface,
+        border: Border(top: BorderSide(color: p.border)),
+        boxShadow: Shadows.md,
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 66,
+          child: Row(
+            children: [
+              item(0),
+              item(1),
+              Expanded(
+                child: Center(
+                  child: Tooltip(
+                    message: tr('Ajouter'),
+                    child: PressScale(
+                      child: Material(
+                        color: p.primary,
+                        shape: const CircleBorder(),
+                        elevation: 0,
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: onPlus,
+                          child: Container(
+                            width: 52,
+                            height: 52,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(color: p.accent, width: 2),
+                            ),
+                            child: Icon(Symbols.add_rounded, size: 28, color: p.onPrimary, weight: 600),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              item(2),
+              item(3),
+              item(4),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Recherche rapide (Ctrl+K) : un champ, la liste des pages filtrée, Entrée ouvre la première.
+class _CommandPalette extends StatefulWidget {
+  const _CommandPalette({required this.entries});
+
+  final List<_Entry> entries;
+
+  @override
+  State<_CommandPalette> createState() => _CommandPaletteState();
+}
+
+class _CommandPaletteState extends State<_CommandPalette> {
+  String _q = '';
+  int _index = 0;
+
+  static String _fold(String s) => s
+      .toLowerCase()
+      .replaceAll(RegExp('[éèêë]'), 'e')
+      .replaceAll(RegExp('[àâä]'), 'a')
+      .replaceAll(RegExp('[îï]'), 'i')
+      .replaceAll(RegExp('[ôö]'), 'o')
+      .replaceAll(RegExp('[ùûü]'), 'u')
+      .replaceAll('ç', 'c');
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    final q = _fold(_q.trim());
+    final seen = <String>{};
+    final found = [
+      for (final e in widget.entries)
+        if (seen.add(e.label) && (q.isEmpty || _fold('${e.label} ${e.sub ?? ''}').contains(q))) e,
+    ];
+    final index = found.isEmpty ? 0 : _index.clamp(0, found.length - 1);
+    return Dialog(
+      alignment: const Alignment(0, -0.6),
+      insetPadding: const EdgeInsets.all(Space.m),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560, maxHeight: 480),
+        child: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.arrowDown): () => setState(() => _index = (index + 1).clamp(0, found.length - 1)),
+            const SingleActivator(LogicalKeyboardKey.arrowUp): () => setState(() => _index = (index - 1).clamp(0, found.length - 1)),
           },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(Space.s),
+                child: TextField(
+                  autofocus: true,
+                  decoration: InputDecoration(hintText: tr('Aller à une page…'), prefixIcon: const Icon(Symbols.search_rounded), floatingLabelBehavior: FloatingLabelBehavior.never),
+                  onChanged: (v) => setState(() => (_q = v, _index = 0)),
+                  onSubmitted: (_) => found.isEmpty ? null : Navigator.pop(context, found[index]),
+                ),
+              ),
+              Divider(height: 1, color: p.border),
+              Flexible(
+                child: found.isEmpty
+                    ? EmptyState(title: tr('Aucune page trouvée'), compact: true)
+                    : ListView.builder(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.symmetric(vertical: Space.xs),
+                        itemCount: found.length,
+                        itemBuilder: (_, i) {
+                          final e = found[i];
+                          return ListTile(
+                            selected: i == index,
+                            selectedTileColor: p.primarySoft,
+                            leading: Icon(e.icon, size: 20),
+                            title: Text(e.label, style: AppText.p.copyWith(fontWeight: FontWeight.w600)),
+                            subtitle: e.sub == null ? null : Text(e.sub!, style: AppText.small),
+                            trailing: e.locked ? const LockMark() : null,
+                            onTap: () => Navigator.pop(context, e),
+                          );
+                        },
+                      ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(Space.xs),
+                child: Text(tr('↑ ↓ pour choisir · Entrée pour ouvrir · Échap pour fermer'), style: AppText.small.copyWith(color: p.inkMuted)),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -296,7 +581,7 @@ class _MoreScreen extends StatelessWidget {
 }
 
 class _SideMenu extends StatefulWidget {
-  const _SideMenu({required this.selected, required this.argument, required this.current, required this.onSelected, required this.onOpen});
+  const _SideMenu({required this.selected, required this.argument, required this.current, required this.onSelected, required this.onOpen, required this.onSearch});
 
   final int selected;
 
@@ -307,21 +592,29 @@ class _SideMenu extends StatefulWidget {
   final String? current;
   final void Function(int tab, {Object? argument}) onSelected;
   final Future<void> Function(String label, Widget Function() screen) onOpen;
+  final VoidCallback onSearch;
 
   @override
   State<_SideMenu> createState() => _SideMenuState();
 }
 
+/// Couleurs du texte sur le fond bleu nuit du menu.
+const _onSide = Color(0xFFFFFFFF), _onSideSoft = Color(0xCCFFFFFF), _onSideFaint = Color(0x8CFFFFFF), _sideHover = Color(0x14FFFFFF);
+
 class _SideMenuState extends State<_SideMenu> {
   /// Domaines repliés par l'utilisateur ; les autres restent ouverts, plusieurs à la fois.
   final _closed = <String>{};
+
+  /// Menu réduit aux icônes, choisi par l'utilisateur ; null : selon la largeur de l'écran.
+  bool? _compact;
 
   @override
   Widget build(BuildContext context) {
     final selected = widget.selected, current = widget.current;
     final session = SessionScope.of(context);
     final me = session.me;
-    final extended = MediaQuery.sizeOf(context).width >= 1100;
+    final p = Palette.current;
+    final extended = !(_compact ?? MediaQuery.sizeOf(context).width < 1100);
     final menu = _menu(me);
     final pending = PendingOrders.of(context)?.count ?? 0;
 
@@ -333,133 +626,190 @@ class _SideMenuState extends State<_SideMenu> {
     void settings() => widget.onOpen(tr('Réglages'), () => const SettingsScreen());
     Widget item(_Entry e, {bool nested = false}) =>
         _MenuItem(icon: e.icon, label: e.label, locked: e.locked, badge: e.badge ? pending : 0, selected: isSelected(e), extended: extended, nested: nested, onTap: () => go(e));
+    final collapse = IconButton(
+      tooltip: extended ? tr('Réduire le menu') : tr('Agrandir le menu'),
+      onPressed: () => setState(() => _compact = extended),
+      icon: Icon(extended ? Symbols.left_panel_close_rounded : Symbols.left_panel_open_rounded, color: _onSideFaint, size: 20),
+    );
 
     return Container(
-      width: extended ? 248 : 88,
-      color: AppColors.slate,
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // En-tête : logo et nom de l'établissement
-            Container(
-              color: AppColors.slateDark,
-              padding: EdgeInsets.symmetric(horizontal: extended ? 16 : 8, vertical: 14),
-              child: Row(
-                mainAxisAlignment: extended ? MainAxisAlignment.start : MainAxisAlignment.center,
-                children: [
-                  Image.asset('assets/logo.png', width: 36, height: 36, semanticLabel: 'Logo Mhasbi'),
-                  if (extended) ...[
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+      width: extended ? 256 : 84,
+      color: p.sidebar,
+      child: Zellige(
+        color: _onSide,
+        opacity: 0.05,
+        child: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // En-tête : logo et nom de l'établissement
+              Padding(
+                padding: EdgeInsets.fromLTRB(extended ? Space.m : Space.xs, Space.m, extended ? Space.xs : Space.xs, Space.xs),
+                child: extended
+                    ? Row(
                         children: [
-                          Row(
-                            children: [
-                              Text(
-                                'Mhasbi',
-                                style: TextStyle(fontFamily: 'Audiowide', fontSize: 18, color: Colors.white),
-                              ),
-                              SizedBox(width: 8),
-                              Text(
-                                'محاسبي',
-                                textDirection: TextDirection.rtl,
-                                style: TextStyle(fontFamily: 'NotoSansArabic', fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.gold),
-                              ),
-                            ],
-                          ),
-                          if (me != null)
-                            Text(
-                              me.cafe,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 12.5),
+                          Image.asset('assets/logo.png', width: 36, height: 36, semanticLabel: 'Logo Mhasbi'),
+                          const SizedBox(width: Space.s),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    const Text(
+                                      'Mhasbi',
+                                      style: TextStyle(fontFamily: 'Audiowide', fontSize: 18, color: _onSide),
+                                    ),
+                                    const SizedBox(width: Space.xs),
+                                    Text(
+                                      'محاسبي',
+                                      textDirection: TextDirection.rtl,
+                                      style: TextStyle(fontFamily: 'IBMPlexSansArabic', fontWeight: FontWeight.w700, fontSize: 15, color: p.accent),
+                                    ),
+                                  ],
+                                ),
+                                if (me != null)
+                                  Text(
+                                    me.cafe,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TypeScale.small.copyWith(color: _onSideSoft, fontSize: 12.5, height: 1.3),
+                                  ),
+                              ],
                             ),
+                          ),
+                          collapse,
+                        ],
+                      )
+                    : Column(
+                        children: [
+                          Image.asset('assets/logo.png', width: 36, height: 36, semanticLabel: 'Logo Mhasbi'),
+                          collapse,
                         ],
                       ),
-                    ),
-                  ],
-                ],
               ),
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.only(bottom: 8),
-                children: [
-                  for (final e in menu.top) item(e),
-                  for (final g in menu.groups) ...[
-                    // Le domaine de la page en cours reste ouvert, même replié
-                    _GroupHeader(icon: g.icon, title: g.title, open: !_closed.contains(g.title) || g.title == active, active: g.title == active, extended: extended, onTap: () => toggle(g.title)),
-                    if (!_closed.contains(g.title) || g.title == active)
-                      for (final e in g.entries) item(e, nested: true),
-                  ],
-                ],
-              ),
-            ),
-            // Pied : utilisateur connecté, réglages et déconnexion
-            Container(
-              color: AppColors.slateDark,
-              padding: EdgeInsets.symmetric(horizontal: extended ? 12 : 6, vertical: 10),
-              child: extended
-                  ? Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 17,
-                          backgroundColor: AppColors.gold,
-                          child: Text(
-                            _initials(me?.displayName ?? ''),
-                            style: TextStyle(color: AppColors.slateDark, fontWeight: FontWeight.w800, fontSize: 13),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                me?.displayName ?? '',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13.5),
+              // Recherche rapide
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: extended ? Space.s : Space.xs, vertical: Space.xs),
+                child: Tooltip(
+                  message: tr('Rechercher une page (Ctrl+K)'),
+                  child: Material(
+                    color: const Color(0x14FFFFFF),
+                    borderRadius: BorderRadius.circular(Radii.field + 2),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(Radii.field + 2),
+                      onTap: widget.onSearch,
+                      hoverColor: _sideHover,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: 10),
+                        child: Row(
+                          mainAxisAlignment: extended ? MainAxisAlignment.start : MainAxisAlignment.center,
+                          children: [
+                            const Icon(Symbols.search_rounded, size: 20, color: _onSideSoft),
+                            if (extended) ...[
+                              const SizedBox(width: Space.xs),
+                              Expanded(
+                                child: Text(tr('Rechercher…'), style: TypeScale.small.copyWith(color: _onSideFaint, height: 1.2)),
                               ),
-                              Text(
-                                me?.roleLabel ?? '',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 12),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  border: Border.all(color: const Color(0x33FFFFFF)),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text('Ctrl K', style: TypeScale.label.copyWith(color: _onSideFaint, fontSize: 10.5)),
                               ),
                             ],
-                          ),
+                          ],
                         ),
-                        IconButton(
-                          tooltip: tr('Réglages'),
-                          icon: const Icon(Symbols.settings_rounded, color: Color(0xD9FFFFFF), size: 20),
-                          onPressed: settings,
-                        ),
-                        IconButton(
-                          tooltip: tr('Se déconnecter'),
-                          icon: const Icon(Symbols.logout_rounded, color: Color(0xD9FFFFFF), size: 20),
-                          onPressed: session.logout,
-                        ),
-                      ],
-                    )
-                  : Column(
-                      children: [
-                        IconButton(
-                          tooltip: tr('Réglages'),
-                          icon: const Icon(Symbols.settings_rounded, color: Color(0xD9FFFFFF)),
-                          onPressed: settings,
-                        ),
-                        IconButton(
-                          tooltip: tr('Se déconnecter'),
-                          icon: const Icon(Symbols.logout_rounded, color: Color(0xD9FFFFFF)),
-                          onPressed: session.logout,
-                        ),
-                      ],
+                      ),
                     ),
-            ),
-          ],
+                  ),
+                ),
+              ),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.only(bottom: Space.xs, top: Space.xxs),
+                  children: [
+                    for (final e in menu.top) item(e),
+                    for (final g in menu.groups) ...[
+                      // Le domaine de la page en cours reste ouvert, même replié
+                      _GroupHeader(icon: g.icon, title: g.title, open: !_closed.contains(g.title) || g.title == active, active: g.title == active, extended: extended, onTap: () => toggle(g.title)),
+                      AnimatedSize(
+                        duration: Motion.of(context, Motion.open),
+                        curve: Motion.curve,
+                        alignment: AlignmentDirectional.topStart,
+                        child: !_closed.contains(g.title) || g.title == active ? Column(children: [for (final e in g.entries) item(e, nested: true)]) : const SizedBox(width: double.infinity),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              // Pied : utilisateur connecté, réglages et déconnexion
+              Container(
+                margin: const EdgeInsets.all(Space.xs),
+                padding: EdgeInsets.symmetric(horizontal: extended ? Space.xs : 0, vertical: Space.xs),
+                decoration: BoxDecoration(color: p.sidebarDeep.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(Radii.card)),
+                child: extended
+                    ? Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 17,
+                            backgroundColor: p.accent,
+                            child: Text(
+                              _initials(me?.displayName ?? ''),
+                              style: TextStyle(color: p.sidebarDeep, fontWeight: FontWeight.w700, fontSize: 13, fontFamily: Fonts.body),
+                            ),
+                          ),
+                          const SizedBox(width: Space.xs),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  me?.displayName ?? '',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TypeScale.small.copyWith(color: _onSide, fontWeight: FontWeight.w600, height: 1.3),
+                                ),
+                                Text(
+                                  me?.roleLabel ?? '',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TypeScale.small.copyWith(color: _onSideFaint, fontSize: 12, height: 1.3),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: tr('Réglages'),
+                            icon: const Icon(Symbols.settings_rounded, color: _onSideSoft, size: 20),
+                            onPressed: settings,
+                          ),
+                          IconButton(
+                            tooltip: tr('Se déconnecter'),
+                            icon: const Icon(Symbols.logout_rounded, color: _onSideSoft, size: 20),
+                            onPressed: session.logout,
+                          ),
+                        ],
+                      )
+                    : Column(
+                        children: [
+                          IconButton(
+                            tooltip: tr('Réglages'),
+                            icon: const Icon(Symbols.settings_rounded, color: _onSideSoft),
+                            onPressed: settings,
+                          ),
+                          IconButton(
+                            tooltip: tr('Se déconnecter'),
+                            icon: const Icon(Symbols.logout_rounded, color: _onSideSoft),
+                            onPressed: session.logout,
+                          ),
+                        ],
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -491,23 +841,24 @@ class _MenuItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = selected ? Colors.white : const Color(0xD9FFFFFF);
-    final color = !extended && nested && !selected ? const Color(0x14FFFFFF) : null;
+    final p = Palette.current;
+    final fg = selected ? _onSide : _onSideSoft;
+    final iconColor = selected ? p.accent : _onSideSoft;
     final content = extended
         ? Row(
             children: [
-              Icon(icon, color: fg, size: 20),
-              const SizedBox(width: 14),
+              Icon(icon, color: iconColor, size: 20, fill: selected ? 1 : 0),
+              const SizedBox(width: Space.s),
               Expanded(
                 child: Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: fg, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, fontSize: 13.5),
+                  style: TypeScale.small.copyWith(color: fg, fontWeight: selected ? FontWeight.w600 : FontWeight.w500, fontSize: 13.5, height: 1.3),
                 ),
               ),
-              if (locked) LockMark(color: AppColors.gold),
-              if (badge > 0) Badge(label: Text('$badge'), backgroundColor: AppColors.danger),
+              if (locked) LockMark(color: p.accent),
+              if (badge > 0) Badge(label: Text('$badge'), backgroundColor: p.danger),
             ],
           )
         : Column(
@@ -518,36 +869,54 @@ class _MenuItem extends StatelessWidget {
                   Badge(
                     isLabelVisible: badge > 0,
                     label: Text('$badge'),
-                    backgroundColor: AppColors.danger,
-                    child: Icon(icon, color: fg, size: 24),
+                    backgroundColor: p.danger,
+                    child: Icon(icon, color: iconColor, size: 24, fill: selected ? 1 : 0),
                   ),
-                  if (locked) PositionedDirectional(end: -10, top: -4, child: LockMark(color: AppColors.gold)),
+                  if (locked) PositionedDirectional(end: -10, top: -4, child: LockMark(color: p.accent)),
                 ],
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: Space.xxs),
               Text(
                 label,
                 maxLines: 2,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: fg, fontSize: 11, fontWeight: selected ? FontWeight.w700 : FontWeight.w500),
+                style: TypeScale.small.copyWith(color: fg, fontSize: 10.5, height: 1.2, fontWeight: selected ? FontWeight.w600 : FontWeight.w500),
               ),
             ],
           );
+    final radius = BorderRadius.circular(Radii.field + 2);
     return Semantics(
       button: true,
       selected: selected,
-      child: Material(
-        color: selected ? AppColors.slateDark : (color ?? Colors.transparent),
-        child: InkWell(
-          onTap: onTap,
-          hoverColor: const Color(0x14FFFFFF),
-          child: Container(
-            decoration: BoxDecoration(
-              border: BorderDirectional(start: BorderSide(color: selected ? AppColors.gold : Colors.transparent, width: 3)),
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: extended ? Space.s : Space.xs, vertical: 1),
+        child: Material(
+          color: selected ? p.accent.withValues(alpha: 0.16) : Colors.transparent,
+          borderRadius: radius,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: radius,
+            hoverColor: _sideHover,
+            child: Stack(
+              children: [
+                // Barre safran de l'entrée active
+                PositionedDirectional(
+                  start: 0,
+                  top: 8,
+                  bottom: 8,
+                  child: AnimatedContainer(
+                    duration: Motion.of(context, Motion.open),
+                    width: selected ? 3 : 0,
+                    decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(Radii.pill)),
+                  ),
+                ),
+                Padding(
+                  // Écran peu haut (portable 1366×800) : lignes resserrées, tout le menu reste visible
+                  padding: EdgeInsetsDirectional.fromSTEB(extended ? (nested ? 24 : Space.s) : Space.xxs, vPad(context, extended), extended ? Space.s : Space.xxs, vPad(context, extended)),
+                  child: content,
+                ),
+              ],
             ),
-            // Écran peu haut (portable 1366×800) : lignes resserrées, tout le menu reste visible
-            padding: EdgeInsetsDirectional.fromSTEB(extended ? (nested ? 30 : 16) : 6, vPad(context, extended), extended ? 16 : 6, vPad(context, extended)),
-            child: content,
           ),
         ),
       ),
@@ -556,9 +925,9 @@ class _MenuItem extends StatelessWidget {
 }
 
 /// Hauteur des lignes : resserrée sur un écran peu haut (portable 1366×800), pour que tout reste visible.
-double vPad(BuildContext context, bool extended) => extended ? (MediaQuery.sizeOf(context).height < 950 ? 6 : 9) : 8;
+double vPad(BuildContext context, bool extended) => extended ? (MediaQuery.sizeOf(context).height < 950 ? 7 : 10) : 8;
 
-/// Titre d'un domaine du menu : l'ouvre ou le ferme. Doré quand la page en cours en fait partie.
+/// Titre d'un domaine du menu : l'ouvre ou le ferme. Safran quand la page en cours en fait partie.
 class _GroupHeader extends StatelessWidget {
   const _GroupHeader({required this.icon, required this.title, required this.open, required this.active, required this.extended, required this.onTap});
 
@@ -571,27 +940,31 @@ class _GroupHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = active ? AppColors.gold : const Color(0xD9FFFFFF);
-    final chevron = Icon(open ? Symbols.expand_less_rounded : Symbols.expand_more_rounded, color: const Color(0x99FFFFFF), size: extended ? 20 : 16);
+    final p = Palette.current;
+    final fg = active ? p.accent : _onSideFaint;
+    final chevron = AnimatedRotation(
+      turns: open ? 0 : -0.25,
+      duration: Motion.of(context, Motion.open),
+      curve: Motion.curve,
+      child: Icon(Symbols.expand_more_rounded, color: _onSideFaint, size: extended ? 18 : 16),
+    );
     return Semantics(
       button: true,
       expanded: open,
       child: InkWell(
         onTap: onTap,
-        hoverColor: const Color(0x14FFFFFF),
+        hoverColor: _sideHover,
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: extended ? 16 : 6, vertical: vPad(context, extended) + 1),
+          padding: EdgeInsets.fromLTRB(extended ? Space.l : Space.xxs, Space.s, extended ? Space.m : Space.xxs, Space.xxs),
           child: extended
               ? Row(
                   children: [
-                    Icon(icon, color: fg, size: 20),
-                    const SizedBox(width: 14),
                     Expanded(
                       child: Text(
-                        title,
+                        title.toUpperCase(),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 13.5),
+                        style: TypeScale.label.copyWith(color: fg, fontSize: 11),
                       ),
                     ),
                     chevron,
@@ -599,14 +972,12 @@ class _GroupHeader extends StatelessWidget {
                 )
               : Column(
                   children: [
-                    Icon(icon, color: fg, size: 24),
-                    const SizedBox(height: 4),
-                    Text(
-                      title,
-                      maxLines: 2,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.w700),
+                    Container(
+                      height: 1,
+                      margin: const EdgeInsets.only(bottom: Space.xxs),
+                      color: const Color(0x1FFFFFFF),
                     ),
+                    Icon(icon, color: fg, size: 18),
                     chevron,
                   ],
                 ),
