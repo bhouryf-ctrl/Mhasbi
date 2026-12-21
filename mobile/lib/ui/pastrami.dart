@@ -163,12 +163,12 @@ class _PastramiHostState extends State<PastramiHost> {
     _loading = true;
     try {
       status = await _api!.get('/api/pastrami') as Json;
-      final history = (status!['history'] as List).cast<Json>().map(PastramiMessage.fromJson).toList();
-      if (history.isEmpty) {
-        final w = (lang.isArabic ? status!['welcomeAr'] : status!['welcome']) as Json;
-        history.add(PastramiMessage(fromUser: false, text: w['text'] as String, actions: (w['actions'] as List).cast<Json>()));
-      }
-      messages.value = history;
+      // La conversation commence toujours par l'accueil et les réponses rapides, puis les échanges du jour
+      final w = (lang.isArabic ? status!['welcomeAr'] : status!['welcome']) as Json;
+      messages.value = [
+        PastramiMessage(fromUser: false, text: w['text'] as String, actions: (w['actions'] as List).cast<Json>()),
+        ...(status!['history'] as List).cast<Json>().map(PastramiMessage.fromJson),
+      ];
     } catch (_) {
       // Pastrami se tait : l'application continue normalement
     } finally {
@@ -659,8 +659,8 @@ class _ChatState extends State<_Chat> {
             padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, 0),
             child: InfoHint(
               ar
-                  ? 'Pastrami يرقد شوية… نجاوبك بالخريطة متاع التطبيقة. للمعاونة: البحث السريع (Ctrl+K).'
-                  : 'Pastrami yer9od chwaya… Njawbek b la carte mta3 el app. Pour l\'aide : recherche rapide (Ctrl+K).',
+                  ? 'Pastrami يرقد شوية… عاود بعد شوية. توة نجاوبك بالخريطة متاع التطبيقة، وتنجم تلوج بـ Ctrl+K.'
+                  : 'Pastrami yer9od chwaya… 3awed ba3d chwaya. Tawa njawbek b la carte mta3 el app, w tnajjem tlawwej b Ctrl+K.',
               icon: Symbols.bedtime_rounded,
             ),
           ),

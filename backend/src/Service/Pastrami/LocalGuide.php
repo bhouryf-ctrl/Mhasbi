@@ -84,9 +84,9 @@ final class LocalGuide
      *
      * @return array{text: string, actions: list<array<string, mixed>>, matched: ?string}
      */
-    public static function answer(string $question, array $screens, string $lang = 'fr'): array
+    public static function answer(string $question, array $screens, string $lang = 'fr', ?string $script = null): array
     {
-        $script = self::script($question);
+        $script ??= self::script($question);
         $screen = self::match($question, $screens);
         if (null === $screen) {
             return ['text' => self::say($script, 'unknown'), 'actions' => self::starters($script), 'matched' => null];
@@ -137,7 +137,7 @@ final class LocalGuide
                 'found' => "Hedhi fi « $name ». Nwasslek ghadi ?",
                 'locked' => "« $name » mouch fi el formule mta3ek. Tnajjem tchouf el formules bech ta3ref chnouwa tzid.",
                 'unknown' => 'Ma fhemtekch belgdé. Chnouwa t7eb ta3mel ?',
-                'off' => 'Pastrami yer9od chwaya… 3awed ba3d. Ama hedha elli na3rfou :',
+                'off' => 'Pastrami yer9od chwaya… 3awed ba3d chwaya. Ama hedha elli na3rfou :',
                 'quota' => 'Lyoum 7kina barcha ! El quota mta3 lyoum wfé, 3awed ghodwa. Ama hedha elli na3rfou :',
             ],
             self::ARABIC => [
@@ -145,7 +145,7 @@ final class LocalGuide
                 'found' => "هذي في « $name ». نوصلك غادي؟",
                 'locked' => "« $name » موش في الفورمول متاعك. تنجم تشوف الفورمولات باش تعرف شنوة تزيد.",
                 'unknown' => 'ما فهمتكش بالقدا. شنوة تحب تعمل؟',
-                'off' => 'Pastrami يرقد شوية… عاود بعد. أما هذا اللي نعرفو:',
+                'off' => 'Pastrami يرقد شوية… عاود بعد شوية. أما هذا اللي نعرفو:',
                 'quota' => 'اليوم حكينا برشا! الكوطا متاع اليوم وفات، عاود غدوة. أما هذا اللي نعرفو:',
             ],
             self::FRENCH => [

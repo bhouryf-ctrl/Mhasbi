@@ -32,7 +32,7 @@ final class PastramiController extends ApiController
         return $this->json([
             'enabled' => $pastrami->enabled(),
             'remaining' => $pastrami->remaining($cafe),
-            'history' => array_map(self::message(...), $pastrami->history($user)),
+            'history' => array_map(self::message(...), $pastrami->conversation($user)),
             'welcome' => LocalGuide::welcome('fr'),
             'welcomeAr' => LocalGuide::welcome('ar'),
             'tours' => $map->toursForUser($user, $cafe),

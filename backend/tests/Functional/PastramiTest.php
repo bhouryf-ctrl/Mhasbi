@@ -90,6 +90,42 @@ final class PastramiTest extends ApiTestCase
         self::assertSame([], $this->api('GET', '/api/pastrami')['history']);
     }
 
+    public function testOutOfServiceFallbackStaysInDerjaEvenForAFrenchQuestion(): void
+    {
+        $this->loginAs($this->createCafe());
+        $reply = $this->api('POST', '/api/pastrami/chat', ['message' => 'Comment je fais pour voir le stock ?']);
+        self::assertTrue($reply['local']);
+        self::assertStringStartsWith('Pastrami yer9od chwaya… 3awed ba3d chwaya', $reply['text']);
+        self::assertStringNotContainsString('sieste', $reply['text']);
+        $reply = $this->api('POST', '/api/pastrami/chat', ['message' => 'وين نشوف الستوك؟']);
+        self::assertStringStartsWith('Pastrami يرقد شوية', $reply['text']);
+    }
+
+    public function testANewConversationNeverStartsWithAnAnswerWithoutItsQuestion(): void
+    {
+        $owner = $this->createCafe();
+        $this->loginAs($owner);
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $user = $em->getRepository(User::class)->find($owner->getId());
+        $at = new \ReflectionProperty(PastramiMessage::class, 'createdAt');
+        // Hier : une question et sa réponse sur le planning ; aujourd'hui : une réponse orpheline puis un vrai échange
+        foreach ([
+            [PastramiMessage::USER, 'win el planning ?', '-1 day'],
+            [PastramiMessage::ASSISTANT, 'Hedhi fi « Planning ».', '-1 day'],
+            [PastramiMessage::ASSISTANT, 'Réponse orpheline sur le planning', 'now'],
+            [PastramiMessage::USER, 'win el stock ?', 'now'],
+            [PastramiMessage::ASSISTANT, 'Hedhi fi « Stock ».', 'now'],
+        ] as [$role, $content, $when]) {
+            $m = new PastramiMessage($user->getCafe(), $user, $role, $content);
+            $at->setValue($m, new \DateTimeImmutable($when, new \DateTimeZone('Africa/Tunis')));
+            $em->persist($m);
+        }
+        $em->flush();
+
+        $history = $this->api('GET', '/api/pastrami')['history'];
+        self::assertSame(['win el stock ?', 'Hedhi fi « Stock ».'], array_column($history, 'text'));
+    }
+
     public function testFrequentQuickRepliesDoNotCallTheModel(): void
     {
         $this->loginAs($this->createCafe());

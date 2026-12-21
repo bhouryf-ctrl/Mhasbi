@@ -76,6 +76,24 @@ final class Pastrami
         return array_reverse($rows);
     }
 
+    /**
+     * Conversation affichée à l'ouverture : les messages du jour (heure de Tunis) seulement, sans réponse
+     * orpheline en tête (une réponse dont la question a été coupée). Une journée neuve commence par l'accueil.
+     *
+     * @return list<PastramiMessage>
+     */
+    public function conversation(User $user, ?\DateTimeImmutable $now = null): array
+    {
+        $tz = new \DateTimeZone('Africa/Tunis');
+        $start = ($now ?? new \DateTimeImmutable('now', $tz))->setTimezone($tz)->setTime(0, 0);
+        $rows = array_values(array_filter($this->history($user), static fn (PastramiMessage $m) => $m->getCreatedAt() >= $start));
+        while ([] !== $rows && PastramiMessage::USER !== $rows[0]->getRole()) {
+            array_shift($rows);
+        }
+
+        return $rows;
+    }
+
     public function clear(User $user): void
     {
         $this->em->createQuery('DELETE FROM '.PastramiMessage::class.' m WHERE m.user = :user')->setParameter('user', $user)->execute();
@@ -140,7 +158,11 @@ final class Pastrami
     /** @return array{text: string, actions: list<array<string, mixed>>, local: bool} */
     private function local(string $message, array $screens, string $script, ?string $prefix): array
     {
-        $answer = LocalGuide::answer($message, $screens);
+        // Hors service ou quota atteint : Pastrami reste en derja, en lettres latines ou arabes comme l'utilisateur
+        if (null !== $prefix && LocalGuide::FRENCH === $script) {
+            $script = LocalGuide::DERJA;
+        }
+        $answer = LocalGuide::answer($message, $screens, 'fr', null === $prefix ? null : $script);
         $text = null === $prefix ? $answer['text'] : LocalGuide::say($script, $prefix)."\n".$answer['text'];
 
         return ['text' => $text, 'actions' => $answer['actions'], 'local' => true];

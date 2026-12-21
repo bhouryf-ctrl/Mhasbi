@@ -225,6 +225,23 @@ final class StockLoopTest extends ApiTestCase
         self::assertTrue($this->api('GET', '/api/dashboard')['dayComplete']);
     }
 
+    public function testNoPercentageWithoutAValidComparisonPeriod(): void
+    {
+        $day = static fn (int $n) => (new \DateTimeImmutable('today'))->modify("$n days")->format('Y-m-d');
+        $line = [['label' => 'EXPRESSO', 'quantity' => 10, 'amount' => 15_000]];
+        // Ventes la semaine d'avant et ce matin seulement : aucune journée complète à comparer, donc pas de « −100 % »
+        $this->validateClosure('Matin', $day(-9), 15_000, $line);
+        $this->validateClosure('Matin', $day(0), 47_700, [['label' => 'EXPRESSO', 'quantity' => 30, 'amount' => 47_700]]);
+        $dashboard = $this->api('GET', '/api/dashboard');
+        self::assertFalse($dashboard['dayComplete']);
+        self::assertNull($dashboard['revenueChange']);
+
+        // Une journée complète hier : la comparaison redevient valable (30 000 contre 15 000 : +100 %)
+        $this->validateClosure('Matin', $day(-1), 15_000, $line);
+        $this->validateClosure('Soir', $day(-1), 15_000, $line);
+        self::assertSame(100.0, (float) $this->api('GET', '/api/dashboard')['revenueChange']);
+    }
+
     public function testScannedDocumentCanBeCancelledEvenOnceValidated(): void
     {
         $invoice = $this->upload('/api/invoices');

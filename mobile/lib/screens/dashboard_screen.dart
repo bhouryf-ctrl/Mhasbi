@@ -486,22 +486,28 @@ class _Hero extends StatelessWidget {
       spacing: Space.xs,
       runSpacing: Space.xs,
       children: [
-        GuideTarget('home.receive', child: FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: p.accent, foregroundColor: const Color(0xFF1F1B16)),
-          icon: const Icon(Symbols.receipt_long_rounded, size: 20),
-          label: Text(tr('Recevoir une facture')),
-          onPressed: onInvoice,
-        )),
-        GuideTarget('home.close', child: OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: onHero,
-            backgroundColor: Colors.transparent,
-            side: const BorderSide(color: Color(0x66FFFFFF)),
+        GuideTarget(
+          'home.receive',
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: p.accent, foregroundColor: const Color(0xFF1F1B16)),
+            icon: const Icon(Symbols.receipt_long_rounded, size: 20),
+            label: Text(tr('Recevoir une facture')),
+            onPressed: onInvoice,
           ),
-          icon: const Icon(Symbols.point_of_sale_rounded, size: 20),
-          label: Text(tr('Fermer la caisse')),
-          onPressed: onClosure,
-        )),
+        ),
+        GuideTarget(
+          'home.close',
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: onHero,
+              backgroundColor: Colors.transparent,
+              side: const BorderSide(color: Color(0x66FFFFFF)),
+            ),
+            icon: const Icon(Symbols.point_of_sale_rounded, size: 20),
+            label: Text(tr('Fermer la caisse')),
+            onPressed: onClosure,
+          ),
+        ),
       ],
     );
     final texts = Column(
@@ -679,7 +685,10 @@ class _SalesHero extends StatelessWidget {
               ),
               const SizedBox(width: Space.xs),
               Expanded(child: Text(tr('Ventes du jour').toUpperCase(), style: TypeScale.label)),
-              if (change != null) Tooltip(message: tr('7 derniers jours, par rapport à la semaine précédente'), child: DeltaPill(change!)),
+              if (change != null)
+                Tooltip(message: tr('7 derniers jours, par rapport à la semaine précédente'), child: DeltaPill(change!))
+              else
+                Text(tr('Pas encore de comparaison'), style: TypeScale.small),
             ],
           ),
           const SizedBox(height: Space.s),

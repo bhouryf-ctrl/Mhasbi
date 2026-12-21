@@ -104,12 +104,15 @@ final class DashboardStats
         $previousTo = $compareFrom->modify('-1 day');
         $previousFrom = $previousTo->modify(sprintf('-%d days', $days - 1));
         $previous = $this->revenue($cafe, $previousFrom, $previousTo);
+        // Comparaison valable seulement si les deux périodes ont des ventes validées : sinon pas de pourcentage
+        // (évite un « −100 % » à côté des ventes du jour quand aucune journée complète n'est encore clôturée)
+        $comparable = $previous > 0 && [] !== array_filter($this->revenueByDay($cafe, $compareFrom, $compareTo), static fn (array $d) => $d['revenue'] > 0);
 
         return [
             'period' => ['from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')],
             'revenue' => $revenue,
             'previousRevenue' => $previous,
-            'revenueChange' => $previous > 0 ? round(($current - $previous) / $previous * 100, 1) : null,
+            'revenueChange' => $comparable ? round(($current - $previous) / $previous * 100, 1) : null,
             'dayComplete' => $complete,
             // Clôtures et comptages encore à vérifier ce jour-là : hors chiffre d'affaires tant que le gérant n'a pas validé
             'revenueToVerifyToday' => $this->revenueToVerify($cafe, $to),
