@@ -23,161 +23,291 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   String _month = currentMonth();
   final _loader = GlobalKey<LoaderState<(List<Expense>, List<RecurringExpense>, List<Category>)>>();
 
+  String _filter = 'all';
+  String _query = '';
+
+  Future<void> _add({bool recurring = false}) async {
+    final api = SessionScope.api(context);
+    try {
+      final categories = (await api.get('/api/expense-categories') as List).cast<Json>().map(Category.fromJson).where((c) => !c.goods).toList();
+      if (!mounted) return;
+      final done = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => _ExpenseForm(categories: categories, recurring: recurring),
+      );
+      if (done == true) _loader.currentState?.reload();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  void _setMonth(int delta) {
+    setState(() => _month = shiftMonth(_month, delta));
+    _loader.currentState?.reload();
+  }
+
+  Future<void> _voice() async {
+    final done = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const VoiceEntryScreen()));
+    if (done == true) _loader.currentState?.reload();
+  }
+
+  /// Couleurs des catégories, dans l'ordre des montants.
+  static List<Color> _colors(Palette p) => [p.primary, p.accent, p.terracotta, p.success, p.inkMuted, p.danger, p.warning];
+
   @override
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr('Charges')),
-        actions: [
-          IconButton(
-            tooltip: tr('Dire une dépense'),
-            icon: const Icon(Symbols.mic_none_rounded),
-            onPressed: () async {
-              final done = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const VoiceEntryScreen()));
-              if (done == true) _loader.currentState?.reload();
-            },
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        icon: const Icon(Symbols.add_rounded),
-        label: Text(tr('Ajouter')),
-        onPressed: () async {
-          final categories = (await api.get('/api/expense-categories') as List).cast<Json>().map(Category.fromJson).where((c) => !c.goods).toList();
-          if (!context.mounted) return;
-          final done = await showModalBottomSheet<bool>(
-            context: context,
-            isScrollControlled: true,
-            builder: (_) => _ExpenseForm(categories: categories),
+      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      body: Loader<(List<Expense>, List<RecurringExpense>, List<Category>)>(
+        key: _loader,
+        load: () async {
+          final r = await Future.wait([
+            api.get('/api/expenses', {'month': _month}),
+            api.get('/api/recurring-expenses'),
+            api.get('/api/expense-categories'),
+          ]);
+          return (
+            (r[0] as List).cast<Json>().map(Expense.fromJson).toList(),
+            (r[1] as List).cast<Json>().map(RecurringExpense.fromJson).toList(),
+            (r[2] as List).cast<Json>().map(Category.fromJson).where((c) => !c.goods).toList(),
           );
-          if (done == true) _loader.currentState?.reload();
         },
-      ),
-      body: Column(
-        children: [
-          PeriodBar(
-            children: [
-              IconButton(tooltip: tr('Mois précédent'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => setState(() => _month = shiftMonth(_month, -1))),
-              Expanded(
-                child: Text(
-                  monthLabel(_month),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-                ),
-              ),
-              IconButton(tooltip: tr('Mois suivant'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: _month == currentMonth() ? null : () => setState(() => _month = shiftMonth(_month, 1))),
-            ],
-          ),
-          Expanded(
-            child: Loader<(List<Expense>, List<RecurringExpense>, List<Category>)>(
-              key: _loader,
-              load: () async {
-                final r = await Future.wait([
-                  api.get('/api/expenses', {'month': _month}),
-                  api.get('/api/recurring-expenses'),
-                  api.get('/api/expense-categories'),
-                ]);
-                return (
-                  (r[0] as List).cast<Json>().map(Expense.fromJson).toList(),
-                  (r[1] as List).cast<Json>().map(RecurringExpense.fromJson).toList(),
-                  (r[2] as List).cast<Json>().map(Category.fromJson).where((c) => !c.goods).toList(),
-                );
-              },
-              builder: (context, data, reload) {
-                final (expenses, recurring, categories) = data;
-                final total = expenses.fold<int>(0, (s, e) => s + e.amountInclTax);
-                return ScreenList(
-                  bottom: 96,
-                  children: [
-                    StatCard(label: tr('Charges du mois TTC'), value: dt(total), note: tr('{0} charge{1}', [expenses.length, expenses.length > 1 ? 's' : ''])),
-                    if (isWide(context))
-                      SortableTable<Expense>(
-                        rows: expenses,
-                        empty: tr('Aucune charge ce mois-ci.'),
-                        onTap: (e) async {
-                          if (await _actions(context, e)) reload();
-                        },
-                        columns: [
-                          TableCol(tr('Date'), cell: (e) => Text(date(e.date)), sortKey: (e) => e.date),
-                          TableCol(tr('Libellé'), cell: (e) => Text(e.label), sortKey: (e) => e.label.toLowerCase()),
-                          TableCol(tr('Catégorie'), cell: (e) => Text(e.category.name), sortKey: (e) => e.category.name),
-                          TableCol(tr('Montant TTC'), numeric: true, cell: (e) => Text(dt(e.amountInclTax)), sortKey: (e) => e.amountInclTax),
-                          TableCol(
-                            tr('Paiement'),
-                            cell: (e) => Text(e.paidOn != null ? tr('Payée') : (e.dueDate == null ? tr('À payer') : tr('Échéance {0}', [date(e.dueDate)]))),
-                            sortKey: (e) => e.paidOn != null ? 1 : 0,
-                          ),
-                        ],
-                      )
-                    else
-                      RowsCard(
-                        empty: tr('Aucune charge ce mois-ci.'),
-                        children: [
-                          for (final e in expenses)
-                            InfoRow(
-                              label: e.label,
-                              sub: '${e.category.name} · ${date(e.date)}${e.recurringId != null ? tr(' · récurrente') : ''}',
-                              value: dt(e.amountInclTax),
-                              valueSub: e.paidOn != null ? tr('Payée') : (e.dueDate == null ? tr('À payer') : tr('Échéance {0}', [date(e.dueDate)])),
-                              onTap: () async {
-                                if (await _actions(context, e)) reload();
-                              },
-                            ),
-                        ],
-                      ),
-                    SectionTitle(
-                      tr('Charges récurrentes'),
-                      trailing: TextButton.icon(
-                        icon: const Icon(Symbols.add_rounded, size: 20),
-                        label: Text(tr('Nouvelle')),
-                        onPressed: () async {
-                          final done = await showModalBottomSheet<bool>(
-                            context: context,
-                            isScrollControlled: true,
-                            builder: (_) => _ExpenseForm(categories: categories, recurring: true),
-                          );
-                          if (done == true) reload();
-                        },
-                      ),
-                    ),
-                    RowsCard(
-                      empty: tr('Loyer, salaires, abonnements : créez-les une fois, ils s\'ajoutent chaque mois.'),
+        builder: (context, data, reload) {
+          final (expenses, recurring, categories) = data;
+          final p = Palette.current;
+          final total = expenses.fold<int>(0, (s, e) => s + e.amountInclTax);
+          final paid = expenses.where((e) => e.paidOn != null).toList();
+          final unpaid = expenses.where((e) => e.paidOn == null).toList();
+          final unpaidTotal = unpaid.fold<int>(0, (s, e) => s + e.amountInclTax);
+          final active = recurring.where((r) => r.active).toList();
+          final monthly = active.fold<int>(0, (s, r) => s + r.amountExclTax + r.vat);
+          // Par catégorie, du plus gros au plus petit
+          final byCat = <String, int>{};
+          for (final e in expenses) {
+            byCat.update(e.category.name, (v) => v + e.amountInclTax, ifAbsent: () => e.amountInclTax);
+          }
+          final cats = byCat.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+          final palette = _colors(p);
+          final colorOf = {for (var i = 0; i < cats.length; i++) cats[i].key: palette[i % palette.length]};
+          final q = _query.toLowerCase();
+          final shown = expenses.where((e) {
+            if (q.isNotEmpty && !e.label.toLowerCase().contains(q) && !e.category.name.toLowerCase().contains(q)) return false;
+            return switch (_filter) {
+              'unpaid' => e.paidOn == null,
+              'paid' => e.paidOn != null,
+              'recurring' => e.recurringId != null,
+              _ => true,
+            };
+          }).toList()..sort((a, b) => b.date.compareTo(a.date));
+          final current = _month == currentMonth();
+
+          Widget expenseRow(Expense e) => InkWell(
+            borderRadius: BorderRadius.circular(Radii.field),
+            onTap: () async {
+              if (await _actions(context, e)) reload();
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: Space.s),
+              child: Row(
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(color: colorOf[e.category.name], shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: Space.s),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        for (final r in recurring)
-                          Row(
-                            children: [
-                              Expanded(
-                                child: InfoRow(
-                                  label: r.label,
-                                  sub: tr('Le {0} du mois · {1}', [
-                                    r.dayOfMonth,
-                                    r.paidAutomatically ? tr('payée automatiquement ({0})', [paymentMethods[r.paymentMethod] ?? '']) : tr('à régler'),
-                                  ]),
-                                  value: dt(r.amountExclTax + r.vat),
-                                ),
-                              ),
-                              Switch(
-                                value: r.active,
-                                onChanged: (active) async {
-                                  try {
-                                    await api.patch('/api/recurring-expenses/${r.id}', {'active': active});
-                                    reload();
-                                  } catch (e) {
-                                    if (context.mounted) showError(context, e);
-                                  }
-                                },
-                              ),
-                            ],
-                          ),
+                        Text(
+                          e.label,
+                          style: TypeScale.plex(15, weight: FontWeight.w600),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text('${e.category.name} · ${date(e.date)}${e.recurringId != null ? tr(' · récurrente') : ''}', style: TypeScale.small, maxLines: 1, overflow: TextOverflow.ellipsis),
                       ],
                     ),
-                  ],
-                );
-              },
+                  ),
+                  const SizedBox(width: Space.s),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Amount(e.amountInclTax, size: 15),
+                      const SizedBox(height: 2),
+                      e.paidOn != null
+                          ? StatusPill(tr('Payée'), tone: PillTone.success, dense: true)
+                          : StatusPill(e.dueDate == null ? tr('À payer') : tr('Échéance {0}', [date(e.dueDate)]), tone: PillTone.warning, dense: true),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          );
+
+          return PageBody(
+            children: [
+              PageHeader(
+                title: tr('Sorties d\'argent'),
+                subtitle: tr('Dépenses, loyer, frais fixes · {0}', [monthLabel(_month)]),
+                actions: [
+                  IconButton.outlined(tooltip: tr('Mois précédent'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => _setMonth(-1)),
+                  IconButton.outlined(tooltip: tr('Mois suivant'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: current ? null : () => _setMonth(1)),
+                  FilledButton.icon(onPressed: _add, icon: const Icon(Symbols.add_rounded, size: 20), label: Text(tr('Ajouter'))),
+                  MoreMenu(
+                    items: [
+                      MoreItem(Symbols.mic_rounded, tr('Dire une dépense'), _voice),
+                      MoreItem(Symbols.event_repeat_rounded, tr('Nouvelle charge récurrente'), () => _add(recurring: true)),
+                      MoreItem(Symbols.refresh_rounded, tr('Actualiser'), () => _loader.currentState?.reload()),
+                    ],
+                  ),
+                ],
+              ),
+              KpiStrip(
+                items: [
+                  Kpi(label: tr('Total du mois'), money: total, icon: Symbols.payments_rounded, big: true, note: tr('{0} charge{1}', [expenses.length, expenses.length > 1 ? 's' : ''])),
+                  Kpi(
+                    label: tr('À payer'),
+                    money: unpaidTotal,
+                    icon: Symbols.schedule_rounded,
+                    tone: unpaid.isEmpty ? PillTone.success : PillTone.warning,
+                    note: unpaid.isEmpty ? tr('Tout est réglé') : tr('{0} en attente · touchez pour voir', [unpaid.length]),
+                    selected: _filter == 'unpaid',
+                    onTap: () => setState(() => _filter = _filter == 'unpaid' ? 'all' : 'unpaid'),
+                  ),
+                  Kpi(
+                    label: tr('Déjà payé'),
+                    money: total - unpaidTotal,
+                    icon: Symbols.check_circle_rounded,
+                    tone: PillTone.success,
+                    note: tr('{0} charge{1}', [paid.length, paid.length > 1 ? 's' : '']),
+                  ),
+                  Kpi(label: tr('Frais fixes / mois'), money: monthly, icon: Symbols.event_repeat_rounded, note: tr('{0} charge(s) récurrente(s)', [active.length])),
+                ],
+              ),
+              ActionGrid(
+                children: [
+                  ActionCard(guideId: 'expenses.add', icon: Symbols.add_card_rounded, title: tr('Ajouter une dépense'), sub: tr('Montant, catégorie, paiement'), onTap: _add),
+                  ActionCard(guideId: 'expenses.voice', icon: Symbols.mic_rounded, title: tr('Dire une dépense'), sub: tr('Dites-le, on l\'écrit'), voice: true, onTap: _voice),
+                  ActionCard(
+                    guideId: 'expenses.recurring',
+                    icon: Symbols.event_repeat_rounded,
+                    title: tr('Charge récurrente'),
+                    sub: tr('Loyer, salaires, abonnements'),
+                    tone: PillTone.accent,
+                    onTap: () => _add(recurring: true),
+                  ),
+                ],
+              ),
+              const SizedBox(height: Space.l),
+              TwoPane(
+                main: [
+                  Text(tr('Dépenses du mois'), style: TypeScale.h2),
+                  const SizedBox(height: Space.s),
+                  ListToolbar(
+                    hint: tr('Rechercher une dépense'),
+                    onSearch: (v) => setState(() => _query = v.trim()),
+                    filters: [
+                      FilterPill(label: tr('Toutes'), count: expenses.length, selected: _filter == 'all', onTap: () => setState(() => _filter = 'all')),
+                      FilterPill(label: tr('À payer'), icon: Symbols.schedule_rounded, count: unpaid.length, selected: _filter == 'unpaid', onTap: () => setState(() => _filter = 'unpaid')),
+                      FilterPill(label: tr('Payées'), icon: Symbols.check_rounded, count: paid.length, selected: _filter == 'paid', onTap: () => setState(() => _filter = 'paid')),
+                      FilterPill(
+                        label: tr('Récurrentes'),
+                        icon: Symbols.event_repeat_rounded,
+                        count: expenses.where((e) => e.recurringId != null).length,
+                        selected: _filter == 'recurring',
+                        onTap: () => setState(() => _filter = 'recurring'),
+                      ),
+                    ],
+                  ),
+                  if (shown.isEmpty)
+                    EmptyState(title: expenses.isEmpty ? tr('Aucune charge ce mois-ci.') : tr('Aucune dépense ne correspond.'), art: EmptyArt.notebook, compact: true)
+                  else
+                    Surface(
+                      padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: Space.xxs),
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < shown.length; i++) ...[if (i > 0) const Divider(height: 1), expenseRow(shown[i])],
+                        ],
+                      ),
+                    ),
+                ],
+                side: [
+                  SideCard(
+                    title: tr('Par catégorie'),
+                    icon: Symbols.donut_large_rounded,
+                    children: [
+                      if (cats.isEmpty)
+                        Text(tr('Rien ce mois-ci.'), style: TypeScale.small)
+                      else
+                        Center(
+                          child: DonutChart(
+                            slices: [for (final c in cats) Slice(c.key, c.value, colorOf[c.key]!)],
+                            center: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Amount(total, size: 16),
+                                Text(tr('ce mois'), style: TypeScale.small),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  SideCard(
+                    title: tr('Charges récurrentes'),
+                    icon: Symbols.event_repeat_rounded,
+                    tone: PillTone.accent,
+                    action: OutlinedButton.icon(onPressed: () => _add(recurring: true), icon: const Icon(Symbols.add_rounded, size: 18), label: Text(tr('Nouvelle'))),
+                    children: [
+                      if (recurring.isEmpty) Text(tr('Loyer, salaires, abonnements : créez-les une fois, ils s\'ajoutent chaque mois.'), style: TypeScale.small),
+                      for (final r in recurring)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    r.label,
+                                    style: TypeScale.plex(14, weight: FontWeight.w600),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  Text(
+                                    '${dt(r.amountExclTax + r.vat)} · ${tr('Le {0} du mois · {1}', [
+                                      r.dayOfMonth,
+                                      r.paidAutomatically ? tr('payée automatiquement ({0})', [paymentMethods[r.paymentMethod] ?? '']) : tr('à régler'),
+                                    ])}',
+                                    style: TypeScale.small,
+                                    maxLines: 2,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Switch(
+                              value: r.active,
+                              onChanged: (active) async {
+                                try {
+                                  await api.patch('/api/recurring-expenses/${r.id}', {'active': active});
+                                  reload();
+                                } catch (e) {
+                                  if (context.mounted) showError(context, e);
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }
