@@ -205,33 +205,217 @@ class _ScanScreenState extends State<ScanScreen> {
     ),
   );
 
+  /// Étape : 0 type, 1 pages, 2 infos, 3 vérifier. Depuis le menu, le type est déjà choisi.
+  int _step = 1;
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(isWide(context) ? tr('Ajouter un document') : tr('Scanner'))),
-    body: ScreenList(
-      children: [
-        SegmentedButton<DocKind>(
-          segments: [
-            ButtonSegment(value: DocKind.invoice, icon: Icon(Symbols.receipt_rounded), label: Text(tr('Facture'))),
-            ButtonSegment(value: DocKind.closure, icon: Icon(Symbols.point_of_sale_rounded), label: Text(tr('Clôture de caisse'))),
-          ],
-          selected: {_kind},
-          onSelectionChanged: (s) => setState(() => _kind = s.first),
-        ),
-        const SizedBox(height: 12),
-        Text(switch ((_kind, SessionScope.of(context).me?.canManage ?? true)) {
-          (DocKind.invoice, true) => tr('Photographiez chaque page de la facture à plat et bien éclairée, ou ajoutez le PDF reçu par e-mail. Les achats entreront en stock après votre vérification.'),
-          (DocKind.closure, true) => tr(
-            'Scannez le bordereau imprimé par la caisse à la clôture. Il est lu automatiquement : les produits vendus sont reconnus et sortent du stock après votre vérification.',
+  void didUpdateWidget(ScanScreen old) {
+    super.didUpdateWidget(old);
+    if (old.initialKind != widget.initialKind) {
+      setState(() {
+        _kind = widget.initialKind;
+        _step = 1;
+      });
+    }
+  }
+
+  void _go(int step) => setState(() => _step = step);
+
+  bool get _manager => SessionScope.of(context).me?.canManage ?? true;
+
+  String get _title => _kind == DocKind.closure ? tr('Fermer la caisse') : tr('Recevoir une livraison');
+
+  @override
+  Widget build(BuildContext context) {
+    final steps = [tr('Type'), tr('Photos'), tr('Infos'), tr('Vérifier')];
+    final body = switch (_step) {
+      0 => _typeStep(),
+      1 => _pagesStep(),
+      2 => _infoStep(),
+      _ => _checkStep(),
+    };
+    final canNext = _step != 1 || _pages.isNotEmpty;
+    return Scaffold(
+      appBar: AppBar(title: Text(_title)),
+      body: Column(
+        children: [
+          Expanded(
+            child: PageBody(
+              children: [
+                StepHeader(steps: steps, current: _step, onTap: _go),
+                const SizedBox(height: Space.s),
+                AnimatedSwitcher(
+                  duration: Motion.of(context, Motion.open),
+                  child: KeyedSubtree(key: ValueKey(_step), child: body),
+                ),
+              ],
+            ),
           ),
-          (DocKind.invoice, false) => tr('Photographiez chaque page de la facture à plat et bien éclairée. Le gérant la vérifiera avant qu\'elle soit prise en compte.'),
-          (DocKind.closure, false) => tr('Scannez le bordereau imprimé par la caisse à la clôture. Le gérant le vérifiera avant qu\'il soit pris en compte.'),
-        }, style: TextStyle(color: AppColors.muted)),
-        if (SessionScope.of(context).me?.autoReading == false)
-          Notice(tr('Lecture automatique indisponible : après l\'envoi, saisissez vous-même les informations du document.'), tone: Tone.warn, icon: Symbols.edit_note_rounded),
-        if (_kind == DocKind.closure) ...[
-          const SizedBox(height: 16),
-          Row(
+          StickyBar(
+            child: Row(
+              children: [
+                if (_step > 0) OutlinedButton.icon(onPressed: () => _go(_step - 1), icon: const Icon(Symbols.arrow_back_rounded, size: 18), label: Text(tr('Retour'))),
+                const SizedBox(width: Space.s),
+                Expanded(
+                  child: Text(_pages.isEmpty ? tr('Aucune page') : tr('{0} page(s)', [_pages.length]), style: TypeScale.small, overflow: TextOverflow.ellipsis),
+                ),
+                if (_step < 3)
+                  FilledButton.icon(onPressed: canNext ? () => _go(_step + 1) : null, icon: const Icon(Symbols.arrow_forward_rounded, size: 18), label: Text(tr('Suivant')))
+                else
+                  Flexible(
+                    flex: 2,
+                    child: ActionButton(
+                      label: _pages.isEmpty ? tr('Envoyer') : tr('Envoyer {0} page{1}', [_pages.length, _pages.length > 1 ? 's' : '']),
+                      icon: Symbols.send_rounded,
+                      onPressed: _pages.isEmpty ? null : _send,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stepTitle(String title, String sub) => Padding(
+    padding: const EdgeInsets.only(bottom: Space.m),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: TypeScale.h2),
+        const SizedBox(height: Space.xxs),
+        Text(sub, style: TypeScale.small),
+      ],
+    ),
+  );
+
+  Widget _typeStep() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _stepTitle(tr('Quel document ?'), tr('Choisissez ce que vous envoyez.')),
+      ResponsiveGrid(
+        phone: 2,
+        tablet: 2,
+        desktop: 2,
+        children: [
+          ChoiceCard(
+            icon: Symbols.point_of_sale_rounded,
+            title: tr('Clôture de caisse'),
+            sub: tr('Ticket de fin de journée'),
+            selected: _kind == DocKind.closure,
+            tone: PillTone.accent,
+            onTap: () => setState(() {
+              _kind = DocKind.closure;
+              _step = 1;
+            }),
+          ),
+          ChoiceCard(
+            icon: Symbols.local_shipping_rounded,
+            title: tr('Facture'),
+            sub: tr('Livraison d\'un fournisseur'),
+            selected: _kind == DocKind.invoice,
+            tone: PillTone.accent,
+            onTap: () => setState(() {
+              _kind = DocKind.invoice;
+              _step = 1;
+            }),
+          ),
+        ],
+      ),
+    ],
+  );
+
+  Widget _pagesStep() {
+    final wide = isWide(context);
+    final hint = switch ((_kind, _manager)) {
+      (DocKind.invoice, true) => tr('Photographiez chaque page de la facture à plat et bien éclairée, ou ajoutez le PDF reçu par e-mail. Les achats entreront en stock après votre vérification.'),
+      (DocKind.closure, true) => tr(
+        'Scannez le bordereau imprimé par la caisse à la clôture. Il est lu automatiquement : les produits vendus sont reconnus et sortent du stock après votre vérification.',
+      ),
+      (DocKind.invoice, false) => tr('Photographiez chaque page de la facture à plat et bien éclairée. Le gérant la vérifiera avant qu\'elle soit prise en compte.'),
+      (DocKind.closure, false) => tr('Scannez le bordereau imprimé par la caisse à la clôture. Le gérant le vérifiera avant qu\'il soit pris en compte.'),
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _stepTitle(_kind == DocKind.closure ? tr('Photo du ticket de caisse') : tr('Photo de la facture'), hint),
+        if (_pages.isEmpty && wide) _dropZone(),
+        if (_pages.isEmpty && !wide)
+          Surface(
+            onTap: () => _add(ImageSource.camera),
+            padding: const EdgeInsets.symmetric(vertical: Space.xl),
+            child: Column(
+              children: [
+                Icon(Symbols.photo_camera_rounded, size: 44, color: Palette.current.accent),
+                const SizedBox(height: Space.xs),
+                Text(tr('Prendre une photo'), style: TypeScale.h3),
+                Text(tr('Plusieurs pages possibles'), style: TypeScale.small),
+              ],
+            ),
+          ),
+        if (_pages.isNotEmpty) _thumbs(),
+        const SizedBox(height: Space.m),
+        ResponsiveGrid(
+          phone: wide ? 2 : 3,
+          tablet: 3,
+          desktop: 3,
+          children: [
+            if (!wide) ActionCard(icon: Symbols.photo_camera_rounded, title: _pages.isEmpty ? tr('Photo') : tr('Page +'), onTap: () => _add(ImageSource.camera)),
+            if (!wide) ActionCard(icon: Symbols.photo_library_rounded, title: tr('Galerie'), onTap: () => _add(ImageSource.gallery)),
+            if (!wide || _pages.isNotEmpty)
+              ActionCard(
+                icon: Symbols.upload_file_rounded,
+                title: wide ? (_pages.isEmpty ? tr('Choisir des fichiers') : tr('Ajouter des fichiers')) : tr('Fichier'),
+                sub: wide ? tr('JPEG, PNG, WebP, PDF') : null,
+                onTap: _pickFiles,
+              ),
+          ],
+        ),
+        if (_pages.isNotEmpty && wide)
+          SizedBox(
+            height: 48,
+            child: DropTarget(
+              onDragDone: _drop,
+              child: Center(child: Text(tr('… ou déposez-les ici'), style: TypeScale.small)),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _thumbs() => SizedBox(
+    height: 160,
+    child: ListView.separated(
+      scrollDirection: Axis.horizontal,
+      itemCount: _pages.length,
+      separatorBuilder: (_, _) => const SizedBox(width: 10),
+      itemBuilder: (context, i) => Stack(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(Radii.card),
+            child: _pages[i].mimeType == 'application/pdf'
+                ? Container(width: 110, height: 160, color: Palette.current.surfaceAlt, child: const Icon(Symbols.picture_as_pdf_rounded, size: 40))
+                : Image.memory(_pages[i].bytes, width: 110, height: 160, fit: BoxFit.cover),
+          ),
+          PositionedDirectional(start: 6, bottom: 6, child: StatusPill(tr('Page {0}', [i + 1]), dense: true)),
+          PositionedDirectional(
+            end: 0,
+            top: 0,
+            child: IconButton.filledTonal(tooltip: tr('Retirer la page {0}', [i + 1]), icon: const Icon(Symbols.close_rounded, size: 20), onPressed: () => setState(() => _pages.removeAt(i))),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _infoStep() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (_kind == DocKind.closure) ...[
+        _stepTitle(tr('Infos de la clôture'), tr('La caisse et la journée du ticket.')),
+        Surface(
+          child: Row(
             children: [
               SizedBox(
                 width: 110,
@@ -240,99 +424,60 @@ class _ScanScreenState extends State<ScanScreen> {
                   decoration: InputDecoration(labelText: tr('Caisse n°')),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: Space.s),
               Expanded(
                 child: DateField(label: tr('Journée'), value: _businessDate, onChanged: (v) => setState(() => _businessDate = v!)),
               ),
             ],
           ),
+        ),
+      ] else ...[
+        _stepTitle(tr('Infos de la facture'), tr('Fournisseur, date et montants sont repris de la facture.')),
+        InfoHint(
+          _manager ? tr('Vous pourrez corriger chaque ligne avant que les achats entrent en stock.') : tr('Le gérant vérifiera la facture avant qu\'elle soit prise en compte.'),
+          icon: Symbols.fact_check_rounded,
+        ),
+      ],
+      if (SessionScope.of(context).me?.autoReading == false) ...[
+        const SizedBox(height: Space.s),
+        InfoHint(tr('Lecture automatique indisponible : après l\'envoi, saisissez vous-même les informations du document.'), icon: Symbols.edit_note_rounded),
+      ],
+    ],
+  );
+
+  Widget _checkStep() {
+    final p = Palette.current;
+    Widget row(String label, String value) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.xs),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: TypeScale.small)),
+          Text(value, style: TypeScale.number),
         ],
-        SectionTitle(tr('Pages')),
-        if (isWide(context) && _pages.isEmpty)
-          _dropZone()
-        else if (_pages.isEmpty)
-          Card(
-            child: SizedBox(
-              height: 140,
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Symbols.photo_camera_rounded, size: 40, color: AppColors.muted),
-                    SizedBox(height: 8),
-                    Text(tr('Aucune page pour l\'instant'), style: TextStyle(color: AppColors.muted)),
-                  ],
-                ),
-              ),
-            ),
-          )
-        else
-          SizedBox(
-            height: 160,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _pages.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (context, i) => Stack(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: _pages[i].mimeType == 'application/pdf'
-                        ? Container(width: 110, height: 160, color: AppColors.card, child: const Icon(Symbols.picture_as_pdf_rounded, size: 40))
-                        : Image.memory(_pages[i].bytes, width: 110, height: 160, fit: BoxFit.cover),
-                  ),
-                  Positioned(left: 6, bottom: 6, child: Badge2(tr('Page {0}', [i + 1]))),
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    child: IconButton.filledTonal(tooltip: tr('Retirer la page {0}', [i + 1]), icon: const Icon(Symbols.close_rounded, size: 20), onPressed: () => setState(() => _pages.removeAt(i))),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        const SizedBox(height: 12),
-        if (isWide(context))
-          Row(
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _stepTitle(tr('Vérifiez avant d\'envoyer'), tr('Touchez une étape en haut pour la modifier.')),
+        Surface(
+          child: Column(
             children: [
-              Expanded(
-                child: OutlinedButton.icon(icon: const Icon(Symbols.upload_file_rounded), label: Text(_pages.isEmpty ? tr('Choisir des fichiers') : tr('Ajouter des fichiers')), onPressed: _pickFiles),
-              ),
-              if (_pages.isNotEmpty) ...[
-                const SizedBox(width: 10),
-                Expanded(
-                  child: SizedBox(
-                    height: 48,
-                    child: DropTarget(
-                      onDragDone: _drop,
-                      child: Center(
-                        child: Text(tr('… ou déposez-les ici'), style: TextStyle(color: AppColors.muted)),
-                      ),
-                    ),
-                  ),
-                ),
+              row(tr('Document'), _kind == DocKind.closure ? tr('Clôture de caisse') : tr('Facture')),
+              Divider(height: 1, color: p.border),
+              row(tr('Pages'), '${_pages.length}'),
+              if (_kind == DocKind.closure) ...[
+                Divider(height: 1, color: p.border),
+                row(tr('Caisse n°'), _register.text.trim().isEmpty ? '1' : _register.text.trim()),
+                Divider(height: 1, color: p.border),
+                row(tr('Journée'), date(_businessDate, long: true)),
               ],
             ],
-          )
-        else
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(icon: const Icon(Symbols.photo_camera_rounded), label: Text(_pages.isEmpty ? tr('Photo') : tr('Page +')), onPressed: () => _add(ImageSource.camera)),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(icon: const Icon(Symbols.photo_library_rounded), label: Text(tr('Galerie')), onPressed: () => _add(ImageSource.gallery)),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(icon: const Icon(Symbols.picture_as_pdf_rounded), label: Text(tr('Fichier')), onPressed: _pickFiles),
-              ),
-            ],
           ),
-        const SizedBox(height: 20),
-        ActionButton(label: _pages.isEmpty ? tr('Envoyer') : tr('Envoyer {0} page{1}', [_pages.length, _pages.length > 1 ? 's' : '']), icon: Symbols.send_rounded, onPressed: _pages.isEmpty ? null : _send),
+        ),
+        if (_pages.isNotEmpty) ...[const SizedBox(height: Space.m), _thumbs()],
+        if (_pages.isEmpty) ...[const SizedBox(height: Space.s), InfoHint(tr('Ajoutez au moins une page à l\'étape « Photos ».'))],
       ],
-    ),
-  );
+    );
+  }
 }
