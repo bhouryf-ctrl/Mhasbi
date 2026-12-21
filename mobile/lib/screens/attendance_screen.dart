@@ -48,46 +48,49 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final api = SessionScope.api(context);
     final day = isoDate(_day);
     final label = date(day, weekday: true);
-    return Scaffold(
-      appBar: AppBar(title: Text(tr('Feuille de présence'))),
-      body: Column(
-        children: [
-          PeriodBar(
+    final header = PageHeader(
+      title: tr('Pointage'),
+      subtitle: tr('Qui est venu, qui est en retard, qui est absent'),
+      actions: [
+        // Choix du jour
+        Container(
+          decoration: BoxDecoration(
+            color: Palette.current.surface,
+            border: Border.all(color: Palette.current.border),
+            borderRadius: BorderRadius.circular(Radii.pill),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
               IconButton(tooltip: tr('Jour précédent'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => _shift(-1)),
-              Expanded(
-                child: Column(
-                  children: [
-                    Text(label[0].toUpperCase() + label.substring(1), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                    if (_isToday) Text(tr('Aujourd\'hui'), style: TextStyle(color: AppColors.muted, fontSize: 12)),
-                  ],
-                ),
-              ),
+              Text((label[0].toUpperCase() + label.substring(1)) + (_isToday ? ' · ${tr('Aujourd\'hui')}' : ''), style: TypeScale.plex(14, weight: FontWeight.w600)),
               IconButton(tooltip: tr('Jour suivant'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: _isToday ? null : () => _shift(1)),
             ],
           ),
-          Expanded(
-            child: Loader<Json>(
-              key: _loader,
-              load: () async {
-                final week = await api.get('/api/planning', {'week': day}) as Json;
-                final rules = await api.get('/api/planning/rules') as Json;
-                return {...week, 'rules': rules, 'shifts': (week['shifts'] as List).cast<Json>().where((s) => s['date'] == day).toList()};
-              },
-              builder: (context, week, reload) => _Sheet(week: week, api: api, onAdd: () => _addReplacement(week)),
-            ),
-          ),
-        ],
+        ),
+      ],
+    );
+    return Scaffold(
+      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      body: Loader<Json>(
+        key: _loader,
+        load: () async {
+          final week = await api.get('/api/planning', {'week': day}) as Json;
+          final rules = await api.get('/api/planning/rules') as Json;
+          return {...week, 'rules': rules, 'shifts': (week['shifts'] as List).cast<Json>().where((s) => s['date'] == day).toList()};
+        },
+        builder: (context, week, reload) => _Sheet(week: week, api: api, header: header, onAdd: () => _addReplacement(week)),
       ),
     );
   }
 }
 
 class _Sheet extends StatefulWidget {
-  const _Sheet({required this.week, required this.api, required this.onAdd});
+  const _Sheet({required this.week, required this.api, required this.header, required this.onAdd});
 
   final Json week;
   final Api api;
+  final Widget header;
   final Future<void> Function() onAdd;
 
   @override
@@ -116,45 +119,111 @@ class _SheetState extends State<_Sheet> {
 
   @override
   Widget build(BuildContext context) {
+    final p = Palette.current;
+    final add = OutlinedButton.icon(icon: const Icon(Symbols.person_add_alt_rounded, size: 18), label: Text(tr('Ajouter un remplaçant')), onPressed: widget.onAdd);
     if (_shifts.isEmpty) {
-      return ScreenList(
+      return PageBody(
         children: [
-          Notice(tr('Personne n\'est prévu au planning ce jour-là.'), tone: Tone.info, icon: Symbols.event_available_rounded),
-          const SizedBox(height: 12),
-          ActionButton(label: tr('Ajouter une personne présente'), icon: Symbols.person_add_alt_rounded, secondary: true, onPressed: widget.onAdd),
+          widget.header,
+          EmptyState(
+            title: tr('Personne n\'est prévu au planning ce jour-là.'),
+            message: tr('Ajoutez une personne venue travailler pour la compter dans la paie.'),
+            art: EmptyArt.notebook,
+            action: tr('Ajouter une personne présente'),
+            onAction: widget.onAdd,
+          ),
         ],
       );
     }
     int count(String? status) => _shifts.where((s) => s['attendance'] == status).length;
+    final total = _shifts.length;
+    final todo = count(null);
     final groups = serviceGroups({...widget.week, 'shifts': _shifts});
-    return ScreenList(
+    return PageBody(
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: StatCard(label: tr('Présents'), value: '${count('present') + count('late')}', compact: true),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: StatCard(label: tr('Absents'), value: '${count('absent')}', compact: true),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: StatCard(label: tr('À pointer'), value: '${count(null)}', compact: true),
+        widget.header,
+        KpiStrip(
+          items: [
+            Kpi(label: tr('Présents'), value: '${count('present') + count('late')} / $total', icon: Symbols.how_to_reg_rounded, tone: PillTone.success, note: tr('personnes venues')),
+            Kpi(label: tr('En retard'), value: '${count('late')}', icon: Symbols.schedule_rounded, tone: count('late') > 0 ? PillTone.warning : PillTone.neutral, note: tr('compté dans la paie')),
+            Kpi(label: tr('Absents'), value: '${count('absent')}', icon: Symbols.person_off_rounded, tone: count('absent') > 0 ? PillTone.danger : PillTone.neutral, note: tr('compté dans la paie')),
+            Kpi(
+              label: tr('À pointer'),
+              value: '$todo',
+              icon: Symbols.pending_actions_rounded,
+              tone: todo > 0 ? PillTone.warning : PillTone.success,
+              note: todo > 0 ? tr('pas encore cochés') : tr('Tout le monde est pointé'),
             ),
           ],
         ),
-        for (final g in groups) ...[
-          SectionTitle('${g.label} · ${ltr('${g.start}–${g.end}')}'),
-          RowsCard(
-            children: [for (final s in g.shifts) _AttendanceRow(shift: s, onSet: (status) => _set(s, status))],
-          ),
-        ],
-        const SizedBox(height: 14),
-        if (count(null) > 0) ...[ActionButton(label: tr('Tous les autres sont présents'), icon: Symbols.done_all_rounded, onPressed: _everyonePresent), const SizedBox(height: 10)],
-        ActionButton(label: tr('Ajouter un remplaçant'), icon: Symbols.person_add_alt_rounded, secondary: true, onPressed: widget.onAdd),
-        const SizedBox(height: 8),
-        Text(tr('Les absences et retards du mois sont repris dans la paie.'), style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
+        TwoPane(
+          main: [
+            Surface(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(tr('{0} sur {1} pointés', [total - todo, total]), style: TypeScale.plex(14, weight: FontWeight.w600)),
+                  const SizedBox(height: Space.s),
+                  LevelGauge(value: total == 0 ? 0 : (total - todo) / total, color: todo == 0 ? p.success : p.primary, height: 8),
+                  if (todo > 0) ...[
+                    const SizedBox(height: Space.s),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: FilledButton.icon(icon: const Icon(Symbols.done_all_rounded, size: 18), label: Text(tr('Tous les autres sont présents')), onPressed: _everyonePresent),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            for (final g in groups) ...[
+              const SizedBox(height: Space.m),
+              Row(
+                children: [
+                  Expanded(child: Text(g.label, style: TypeScale.h3)),
+                  StatusPill(ltr('${g.start}–${g.end}'), icon: Symbols.schedule_rounded, dense: true),
+                ],
+              ),
+              const SizedBox(height: Space.xs),
+              Surface(
+                padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: Space.xxs),
+                child: Column(
+                  children: [
+                    for (var i = 0; i < g.shifts.length; i++) ...[if (i > 0) const Divider(height: 1), _AttendanceRow(shift: g.shifts[i], onSet: (status) => _set(g.shifts[i], status))],
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: Space.m),
+            Align(alignment: AlignmentDirectional.centerStart, child: add),
+          ],
+          side: [
+            SideCard(
+              title: tr('Comment pointer'),
+              icon: Symbols.touch_app_rounded,
+              children: [
+                for (final (icon, color, text) in [
+                  (Symbols.check_rounded, p.success, tr('Présent : la personne est venue à l\'heure.')),
+                  (Symbols.schedule_rounded, p.warning, tr('En retard : venue, mais après l\'heure prévue.')),
+                  (Symbols.close_rounded, p.danger, tr('Absent : pas venue.')),
+                ])
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: Space.xxs),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(icon, size: 18, color: color),
+                        const SizedBox(width: Space.s),
+                        Expanded(child: Text(text, style: TypeScale.small)),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: Space.xs),
+                Text(tr('Touchez à nouveau un choix pour l\'effacer.'), style: TypeScale.small),
+              ],
+            ),
+            InfoHint(tr('Les absences et retards du mois sont repris dans la paie.'), icon: Symbols.payments_rounded),
+          ],
+        ),
       ],
     );
   }
@@ -168,8 +237,11 @@ class _AttendanceRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = Palette.current;
+    final wide = MediaQuery.sizeOf(context).width >= Breakpoints.tablet;
     final current = shift['attendance'] as String?;
-    Widget choice(String status, String label, IconData icon, Color color) {
+    final name = shift['employee'] as String;
+    Widget choice(String status, String label, IconData icon, Color color, Color soft) {
       final on = current == status;
       return Padding(
         padding: const EdgeInsetsDirectional.only(start: 6),
@@ -180,26 +252,27 @@ class _AttendanceRow extends StatelessWidget {
             selected: on,
             label: label,
             child: InkWell(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(Radii.pill),
               // Toucher à nouveau le choix fait l'efface
               onTap: () => onSet(on ? null : status),
-              child: Container(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
                 height: 38,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                padding: EdgeInsets.symmetric(horizontal: wide ? 12 : 9),
                 decoration: BoxDecoration(
-                  color: on ? color : Colors.transparent,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: on ? color : AppColors.line),
+                  color: on ? color : soft.withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(Radii.pill),
+                  border: Border.all(color: on ? color : p.border),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(icon, size: 20, color: on ? Colors.white : color),
-                    if (isWide(context)) ...[
+                    if (wide) ...[
                       const SizedBox(width: 6),
                       Text(
                         label,
-                        style: TextStyle(color: on ? Colors.white : AppColors.text, fontWeight: FontWeight.w600, fontSize: 13),
+                        style: TypeScale.plex(13, weight: FontWeight.w600).copyWith(color: on ? Colors.white : p.ink),
                       ),
                     ],
                   ],
@@ -212,21 +285,41 @@ class _AttendanceRow extends StatelessWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
+      padding: const EdgeInsets.symmetric(vertical: Space.s),
       child: Row(
         children: [
+          CircleAvatar(
+            radius: 18,
+            backgroundColor: p.primarySoft,
+            child: Text(
+              name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+              style: TypeScale.plex(14, weight: FontWeight.w700).copyWith(color: p.primary),
+            ),
+          ),
+          const SizedBox(width: Space.s),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(shift['employee'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
-                Text([if (shift['post'] != null) shift['post'] as String, ltr('${shift['start']}–${shift['end']}')].join(' · '), style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
+                Text(
+                  name,
+                  style: TypeScale.plex(15, weight: FontWeight.w600),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                // Sur téléphone : le poste puis l'horaire sur deux lignes
+                if (wide)
+                  Text([if (shift['post'] != null) shift['post'] as String, ltr('${shift['start']}–${shift['end']}')].join(' · '), style: TypeScale.small, maxLines: 1, overflow: TextOverflow.ellipsis)
+                else ...[
+                  if (shift['post'] != null) Text(shift['post'] as String, style: TypeScale.small, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(ltr('${shift['start']}–${shift['end']}'), style: TypeScale.small),
+                ],
               ],
             ),
           ),
-          choice('present', tr('Présent'), Symbols.check_rounded, AppColors.ok),
-          choice('late', tr('En retard'), Symbols.schedule_rounded, AppColors.warn),
-          choice('absent', tr('Absent'), Symbols.close_rounded, AppColors.danger),
+          choice('present', tr('Présent'), Symbols.check_rounded, p.success, p.successSoft),
+          choice('late', tr('En retard'), Symbols.schedule_rounded, p.warning, p.warningSoft),
+          choice('absent', tr('Absent'), Symbols.close_rounded, p.danger, p.dangerSoft),
         ],
       ),
     );
