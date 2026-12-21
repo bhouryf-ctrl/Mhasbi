@@ -88,6 +88,13 @@
         .line .amount { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 76px; text-align: right; }
         label.note { display: block; margin: 12px 0 4px; font-weight: 600; font-size: .92rem; }
         textarea { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: inherit; resize: none; }
+        .partner-toggle { display: flex; gap: 8px; align-items: center; margin: 14px 0 0; font-weight: 600; font-size: .95rem; }
+        .partner-toggle input { width: 20px; height: 20px; }
+        .partner-row { display: flex; gap: 8px; }
+        .partner-row input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid #cfc7bb; font: inherit; text-transform: uppercase; }
+        .partner-row button { padding: 10px 14px; border-radius: 10px; border: 0; background: #2f2a24; color: #fff; font-weight: 700; }
+        .partner-msg { margin: 6px 0 0; font-size: .9rem; }
+        .partner-msg.ok { color: #1f7a45; } .partner-msg.ko { color: #b3261e; }
         .total { display: flex; justify-content: space-between; font-size: 1.15rem; font-weight: 800; margin: 16px 0 4px; }
         .pay { color: var(--muted); font-size: .88rem; margin: 0 0 12px; }
         .clear { border: 0; background: none; color: var(--bad); font-size: .9rem; padding: 4px 0; }
@@ -177,6 +184,14 @@
             <button type="button" class="clear" id="clear">Vider le panier</button>
             <label class="note" for="note">Une remarque pour le serveur ?</label>
             <textarea id="note" rows="2" maxlength="200" placeholder="Sans sucre, bien frais, une paille…"></textarea>
+            {% if partners %}
+            <label class="partner-toggle"><input type="checkbox" id="partner-on"> J'ai une remise partenaire</label>
+            <div class="partner" id="partner-box" hidden>
+                <label class="note" for="partner-code">Code, n° de carte membre ou téléphone</label>
+                <div class="partner-row"><input id="partner-code" maxlength="40" autocomplete="off" placeholder="Ex. ORANGE20"><button type="button" id="partner-check">Vérifier</button></div>
+                <p class="partner-msg" id="partner-msg" role="status" hidden></p>
+            </div>
+            {% endif %}
             <div class="total"><span>Total</span><span id="sum"></span></div>
             <p class="pay">Vous payez au serveur, quand il apporte la commande.</p>
             {% if onSite %}<p class="where">📍 <span>Commande sur place uniquement : votre téléphone donne sa position à l'envoi, pour vérifier que vous êtes au café (à {{ radius }} m au plus). Elle n'est pas enregistrée.</span></p>{% endif %}
@@ -198,6 +213,14 @@
     // 15 minutes après le scan, la commande ne part plus : il faut recharger la carte (rescanner)
     const scanDeadline = Date.now() + {{ scanMinutes }} * 60000;
     const storageKey = 'mhasbi-orders-' + base.split('/').pop();
+    // Remise partenaire : vérifiée ici pour information ; le serveur la confirme à la validation
+    let partnerOk = false;
+    const partnerOn = () => !!(document.getElementById('partner-on') && document.getElementById('partner-on').checked);
+    function partnerShow(text, ok) {
+        const m = document.getElementById('partner-msg');
+        if (!m) return;
+        m.textContent = text; m.className = 'partner-msg ' + (ok ? 'ok' : 'ko'); m.hidden = false;
+    }
     const cartKey = 'mhasbi-cart-' + base.split('/').pop();
     const cart = new Map();
     const $ = (id) => document.getElementById(id);
@@ -254,8 +277,30 @@
         }).join('');
         $('sum').textContent = money(total);
         $('send').textContent = 'Envoyer la commande · ' + money(total);
+        if (partnerOk) { partnerOk = false; partnerShow('Panier modifié : vérifiez à nouveau la remise.', false); }
         $('send').disabled = count === 0;
         if (count === 0 && $('cart').open) close($('cart'));
+    }
+
+    if (document.getElementById('partner-on')) {
+        $('partner-on').addEventListener('change', () => { $('partner-box').hidden = !partnerOn(); if (partnerOn()) $('partner-code').focus(); });
+        $('partner-check').addEventListener('click', async () => {
+            const code = $('partner-code').value.trim();
+            if (!code) { partnerShow('Saisissez votre code, n° de carte ou téléphone.', false); return; }
+            $('partner-check').disabled = true;
+            try {
+                const r = await fetch(base + '/partner', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                    body: JSON.stringify({ code, lines: [...cart].map(([id, q]) => ({ articleId: Number(id), quantity: q })) }) });
+                const d = await r.json().catch(() => ({}));
+                partnerOk = r.ok && d.ok;
+                if (partnerOk) {
+                    partnerShow(`✓ ${d.partner} (${d.label}) : remise de ${money(d.discount)}. ` + (d.payment === 'monthly' ? 'Rien à payer : facturé à votre organisme.' : `Vous paierez ${money(d.paid)} au lieu de ${money(d.normal)}.`) + ' Le serveur confirme à la validation.', true);
+                } else {
+                    partnerShow((d.errors || ['Vérification impossible : réessayez.']).join(' '), false);
+                }
+            } catch { partnerShow('Pas de connexion : réessayez dans un instant.', false); }
+            finally { $('partner-check').disabled = false; }
+        });
     }
 
     $('cart-lines').addEventListener('click', (e) => {
@@ -380,10 +425,12 @@
                 send.textContent = 'Vérification de votre position…';
                 position = await locate();
             }
+            const partner = partnerOn() ? $('partner-code').value.trim() : '';
+            if (partnerOn() && !partner) throw new Refused('Saisissez le code de remise, ou décochez « J\'ai une remise partenaire ».');
             const r = await fetch(base + '/orders', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-                body: JSON.stringify({ lines: [...cart].map(([id, q]) => ({ articleId: Number(id), quantity: q })), note: $('note').value, session, position }),
+                body: JSON.stringify({ lines: [...cart].map(([id, q]) => ({ articleId: Number(id), quantity: q })), note: $('note').value, session, position, partner: partner || null }),
             });
             const data = await r.json().catch(() => ({}));
             if (!r.ok) {
@@ -394,6 +441,7 @@
             save([...saved(), { t: data.tracking, at: Date.now() }]);
             cart.clear();
             $('note').value = '';
+            if ($('partner-on')) { $('partner-on').checked = false; $('partner-box').hidden = true; $('partner-code').value = ''; $('partner-msg').hidden = true; }
             refresh();
             close($('cart'));
             await track();

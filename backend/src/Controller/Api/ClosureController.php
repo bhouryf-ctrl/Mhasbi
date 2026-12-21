@@ -16,6 +16,7 @@ use App\Service\Document\DocumentChecker;
 use App\Service\Document\MappingSuggester;
 use App\Service\Storage\DocumentStorage;
 use Doctrine\DBAL\LockMode;
+use App\Service\Partners\Partners;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -105,7 +106,7 @@ final class ClosureController extends ApiController
     private const COUNT_DAYS_BACK = 3;
 
     #[Route('/count', methods: ['POST'])]
-    public function count(Request $request, ClosureValidator $validator, CashClosureRepository $closures): JsonResponse
+    public function count(Request $request, ClosureValidator $validator, CashClosureRepository $closures, Partners $partners): JsonResponse
     {
         $this->denyUnlessCounter();
         $in = Payload::fromRequest($request);
@@ -156,6 +157,7 @@ final class ClosureController extends ApiController
             $closure->setCountedCash($counted, $user instanceof \App\Entity\User ? $user : null);
         }
         $closure->setStatus(DocumentStatus::ToVerify);
+        $partners->syncClosure($closure);
         $this->em->wrapInTransaction(function () use ($closure, $validator, $closures): void {
             // Verrou sur l'établissement : deux envois simultanés (double appui) passent l'un après l'autre
             $this->em->lock($this->cafe(), LockMode::PESSIMISTIC_WRITE);
@@ -194,7 +196,7 @@ final class ClosureController extends ApiController
     }
 
     #[Route('/{id}', methods: ['PUT'], requirements: ['id' => '\d+'])]
-    public function update(int $id, Request $request, MappingSuggester $suggester): JsonResponse
+    public function update(int $id, Request $request, MappingSuggester $suggester, Partners $partners): JsonResponse
     {
         $closure = $this->own(CashClosure::class, $id);
         self::assertNotTableOrders($closure);
@@ -245,6 +247,7 @@ final class ClosureController extends ApiController
             }
         }
         $suggester->suggestForClosure($closure);
+        $partners->syncClosure($closure);
         $this->em->flush();
 
         return $this->json($this->presenter->closure($closure));

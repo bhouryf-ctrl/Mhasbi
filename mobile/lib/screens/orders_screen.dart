@@ -342,7 +342,15 @@ class _OrdersScreenState extends State<OrdersScreen> {
             style: TypeScale.small,
           )
         else if (placed)
-          GuideTarget('orders.plan', child: FloorPlan(tables: tables, size: tablesInfo['planSize'] as int? ?? 40, selectedId: _tableFilter, onTap: (t) => setState(() => _tableFilter = _tableFilter == t['id'] ? null : t['id'] as int)))
+          GuideTarget(
+            'orders.plan',
+            child: FloorPlan(
+              tables: tables,
+              size: tablesInfo['planSize'] as int? ?? 40,
+              selectedId: _tableFilter,
+              onTap: (t) => setState(() => _tableFilter = _tableFilter == t['id'] ? null : t['id'] as int),
+            ),
+          )
         else
           Wrap(
             spacing: Space.xs,

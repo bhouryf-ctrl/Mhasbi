@@ -29,8 +29,10 @@ const arabic = <String, String>{
   'Envoie les photos des factures et des tickets, compte la caisse, voit son planning.': 'يبعث تصاور الفواتير والتيكيات، يحسب الكاسة، ويشوف البلانينغ متاعو.',
   'Comptes et accès': 'الحسابات والدخول',
   'Ajouter un compte': 'زيد حساب',
-  'Chaque personne a son propre accès. Vous voyez qui a envoyé un ticket ou compté la caisse, et vous retirez un accès d\'un geste quand quelqu\'un part.': 'كل واحد عندو الدخول متاعو. تعرف شكون بعث تيكي ولا حسب الكاسة، وتنحّي الدخول بحركة وحدة كيف حدّ يمشي.',
-  'Vous pouvez activer ou désactiver l\'accès des employés. Le propriétaire crée les comptes et choisit les rôles.': 'تنجم تشعّل ولا تطفّي دخول الخدّامة. مولى المحلّ هو اللي يعمل الحسابات ويختار الأدوار.',
+  'Chaque personne a son propre accès. Vous voyez qui a envoyé un ticket ou compté la caisse, et vous retirez un accès d\'un geste quand quelqu\'un part.':
+      'كل واحد عندو الدخول متاعو. تعرف شكون بعث تيكي ولا حسب الكاسة، وتنحّي الدخول بحركة وحدة كيف حدّ يمشي.',
+  'Vous pouvez activer ou désactiver l\'accès des employés. Le propriétaire crée les comptes et choisit les rôles.':
+      'تنجم تشعّل ولا تطفّي دخول الخدّامة. مولى المحلّ هو اللي يعمل الحسابات ويختار الأدوار.',
   'accès autorisé': 'الدخول مسموح',
   'accès retiré': 'الدخول متنحّي',
   'Accès de {0} rétabli.': 'رجع الدخول متاع {0}.',
@@ -91,7 +93,8 @@ const arabic = <String, String>{
   'Formules et paiement': 'العروض والخلاص',
   'Impossible de charger les établissements.': 'ما نجّمناش نحمّلو المحلات.',
   'Réessayer': 'عاود جرّب',
-  'Formule de chaque établissement, et fonctionnalités à fermer quelle que soit la formule. Une fonction fermée disparaît de son application.': 'العرض متاع كل محلّ، والخاصيات اللي تتسكّر مهما كان العرض. الخاصية المسكّرة تختفي من التطبيقة متاعو.',
+  'Formule de chaque établissement, et fonctionnalités à fermer quelle que soit la formule. Une fonction fermée disparaît de son application.':
+      'العرض متاع كل محلّ، والخاصيات اللي تتسكّر مهما كان العرض. الخاصية المسكّرة تختفي من التطبيقة متاعو.',
   'Rechercher un établissement ou un e-mail': 'لوّج على محل ولا إيمايل',
   '{0} établissement(s)': '{0} محل',
   'Quand le paiement est reçu, confirmez la demande : la formule est activée pour la durée payée.': 'كيف يوصل الخلاص، أكّد الطلب: العرض يتفعّل للمدّة المخلّصة.',
@@ -386,7 +389,8 @@ const arabic = <String, String>{
   'Semaine précédente': 'الجمعة اللي فاتت',
   'Semaine du {0}': 'جمعة {0}',
   'Semaine suivante': 'الجمعة الجاية',
-  'Votre compte n\'est pas encore relié au planning. Demandez au propriétaire de vous associer dans « Comptes et accès ».': 'الحساب متاعك مازال موش مربوط بالبلانينغ. اطلب من مولى المحلّ يربطك في « الحسابات والدخول ».',
+  'Votre compte n\'est pas encore relié au planning. Demandez au propriétaire de vous associer dans « Comptes et accès ».':
+      'الحساب متاعك مازال موش مربوط بالبلانينغ. اطلب من مولى المحلّ يربطك في « الحسابات والدخول ».',
   'Heures prévues cette semaine': 'السوايع المبرمجة هالجمعة',
   'Heures prévues la semaine du {0}': 'الساعات المبرمجة في جمعة {0}',
   'Aucun service prévu cette semaine.': 'ما فمّا حتّى سرفيس مبرمج هالجمعة.',
@@ -427,7 +431,8 @@ const arabic = <String, String>{
   'Échéance': 'الأجل',
   'Produits comptés à chaque service': 'السلع اللي تتحسب في كل خدمة',
   'Passation de fin de service': 'التسليم في آخر الخدمة',
-  'Choisissez les produits à compter à chaque fin de service : verres, 3al, aluminium, moatter, maassel, charbon… Ceux qui se cassent ou se perdent facilement.': 'اختار السلع اللي تتحسب في آخر كل خدمة : الكيسان، العال، الألومينيوم، المعطّر، المعسّل، الفحم… اللي تتكسّر ولا تضيع بالساهل.',
+  'Choisissez les produits à compter à chaque fin de service : verres, 3al, aluminium, moatter, maassel, charbon… Ceux qui se cassent ou se perdent facilement.':
+      'اختار السلع اللي تتحسب في آخر كل خدمة : الكيسان، العال، الألومينيوم، المعطّر، المعسّل، الفحم… اللي تتكسّر ولا تضيع بالساهل.',
   'Choisir les produits': 'اختار السلع',
   '« {0} » : quantité illisible.': '« {0} » : الكمية ما تتقراش.',
   '« {0} » : casse illisible.': '« {0} » : المكسور ما يتقراش.',
@@ -523,7 +528,8 @@ const arabic = <String, String>{
   'Entrée en stock : {0}': 'دخل للستوك : {0}',
   'Indiquez le contenu (g, ml ou unités)': 'حطّ قدّاش فيها (غ، مل ولا وحدات)',
   'Mot de passe oublié': 'نسيت كلمة السر',
-  'Gérant ou employé : demandez au propriétaire un mot de passe provisoire (Réglages > Comptes et accès).\n\nPropriétaire : contactez l\'assistance Mhasbi, nous vous aidons à retrouver l\'accès.': 'المسيّر أو العامل: اطلب من صاحب المحل كلمة سر مؤقتة (الإعدادات > الحسابات والدخول).\n\nصاحب المحل: اتصل بمساعدة محاسبي، نعاونوك ترجع تدخل.',
+  'Gérant ou employé : demandez au propriétaire un mot de passe provisoire (Réglages > Comptes et accès).\n\nPropriétaire : contactez l\'assistance Mhasbi, nous vous aidons à retrouver l\'accès.':
+      'المسيّر أو العامل: اطلب من صاحب المحل كلمة سر مؤقتة (الإعدادات > الحسابات والدخول).\n\nصاحب المحل: اتصل بمساعدة محاسبي، نعاونوك ترجع تدخل.',
   'Compris': 'فهمت',
   'Bon retour': 'مرحبا بيك من جديد',
   'Connectez-vous pour retrouver votre établissement.': 'ادخل باش تلقى محلّك.',
@@ -614,7 +620,8 @@ const arabic = <String, String>{
   '{0} retard(s)': '{0} تأخير',
   'payé': 'خالص',
   'reste à payer': 'الباقي للخلاص',
-  'Les avances et les salaires versés sont enregistrés dans les charges (catégorie Salaires) et sortent de la caisse ou de la banque à leur date.': 'التسبقات والشهريات اللي تخلّصت يتسجّلو في المصاريف (نوع الشهريات) ويخرجو من الكاسة ولا البنكة في التاريخ متاعهم.',
+  'Les avances et les salaires versés sont enregistrés dans les charges (catégorie Salaires) et sortent de la caisse ou de la banque à leur date.':
+      'التسبقات والشهريات اللي تخلّصت يتسجّلو في المصاريف (نوع الشهريات) ويخرجو من الكاسة ولا البنكة في التاريخ متاعهم.',
   'Salaire du mois : montant illisible.': 'شهرية الشهر : المبلغ ما يتقراش.',
   'Salaire du mois enregistré.': 'شهرية الشهر تسجّلت.',
   'Annuler {0} ?': 'تبطّل {0} ؟',
@@ -658,7 +665,8 @@ const arabic = <String, String>{
   'Cuisinier': 'كوجينيي',
   'Plongeur': 'بلونجور',
   'Règles enregistrées': 'القواعد تسجّلت',
-  'Décrivez les services de la journée et le nombre de personnes nécessaires chaque jour, au besoin poste par poste (caissier, serveur, chicha…). Le planning du mois est ensuite généré en respectant ces règles et la situation de chacun.': 'حدّد خدمات النهار وعدد الأشخاص اللازمين كل يوم، وإذا لزم حسب كل مركز (كاسة، سرفور، شيشة…). بعد ذلك يتولّد بلانينغ الشهر حسب هذه القواعد ووضعية كل واحد.',
+  'Décrivez les services de la journée et le nombre de personnes nécessaires chaque jour, au besoin poste par poste (caissier, serveur, chicha…). Le planning du mois est ensuite généré en respectant ces règles et la situation de chacun.':
+      'حدّد خدمات النهار وعدد الأشخاص اللازمين كل يوم، وإذا لزم حسب كل مركز (كاسة، سرفور، شيشة…). بعد ذلك يتولّد بلانينغ الشهر حسب هذه القواعد ووضعية كل واحد.',
   'Services': 'السرفيسات',
   '{0} services · {1} / semaine': '{0} سرفيس · {1} / جمعة',
   'Nom du service': 'إسم السرفيس',
@@ -680,7 +688,8 @@ const arabic = <String, String>{
   'h par semaine': 'س في الجمعة',
   'Jours de repos': 'أيّام الراحة',
   'par semaine': 'في الجمعة',
-  'Sont aussi pris en compte : les heures du contrat, les préférences (matin, soir), les jours de repos souhaités, les enfants à charge (moins de soirs et de dimanches) et l\'éloignement (pas d\'ouverture avant 7 h ni de fermeture après 22 h). Soirées et week-ends sont répartis équitablement.': 'يتحسبو زادة: ساعات العقد، التفضيلات (صباح، عشية)، أيام الراحة المطلوبة، الصغار (أقل سهريات وأحاد) والبعد (لا حلّان قبل 7 ولا تسكير بعد 22). السهريات والويكاندات يتقسمو بالعدل.',
+  'Sont aussi pris en compte : les heures du contrat, les préférences (matin, soir), les jours de repos souhaités, les enfants à charge (moins de soirs et de dimanches) et l\'éloignement (pas d\'ouverture avant 7 h ni de fermeture après 22 h). Soirées et week-ends sont répartis équitablement.':
+      'يتحسبو زادة: ساعات العقد، التفضيلات (صباح، عشية)، أيام الراحة المطلوبة، الصغار (أقل سهريات وأحاد) والبعد (لا حلّان قبل 7 ولا تسكير بعد 22). السهريات والويكاندات يتقسمو بالعدل.',
   'Enregistrer les règles': 'سجّل القواعد',
   'Une personne de moins': 'واحد أقل',
   'Moins': 'نقّص',
@@ -690,7 +699,8 @@ const arabic = <String, String>{
   'Remplacer': 'بدّل',
   '{0} services ajoutés au planning de {1}': '{0} سرفيس تزادو في البلانينغ متاع {1}',
   'Générer le planning': 'اعمل البلانينغ',
-  'Le planning de tout le mois est préparé à partir des règles de gestion et de la situation de chaque salarié (préférences, jours de repos, enfants, éloignement, heures du contrat). Vous voyez le résultat avant de l\'enregistrer.': 'بلانينغ الشهر الكل يتحضّر حسب قواعد التسيير ووضعية كل عامل (التفضيلات، أيام الراحة، الصغار، البعد، ساعات العقد). تشوف النتيجة قبل ما تسجّلها.',
+  'Le planning de tout le mois est préparé à partir des règles de gestion et de la situation de chaque salarié (préférences, jours de repos, enfants, éloignement, heures du contrat). Vous voyez le résultat avant de l\'enregistrer.':
+      'بلانينغ الشهر الكل يتحضّر حسب قواعد التسيير ووضعية كل عامل (التفضيلات، أيام الراحة، الصغار، البعد، ساعات العقد). تشوف النتيجة قبل ما تسجّلها.',
   'Préparer le planning': 'حضّر البلانينغ',
   'Voir les règles': 'شوف القواعد',
   'Mois en cours : planning préparé à partir du {0}, les jours passés ne changent pas.': 'الشهر هذا : البلانينغ تحضّر من {0}، الأيّام اللي فاتو ما يتبدّلوش.',
@@ -705,7 +715,8 @@ const arabic = <String, String>{
   'préférences respectées': 'اللي يحبّوه تحترم',
   '{0} exception(s)': '{0} استثناء',
   'Il manque du monde': 'ناقص ناس',
-  'Pas assez de personnes disponibles en respectant les règles. Ajoutez quelqu\'un à l\'équipe, réduisez l\'effectif demandé ou complétez à la main après l\'enregistrement.': 'ما فمّاش برشا ناس متوفّرين مع احترام القواعد. زيد حدّ للفريق، نقّص العدد المطلوب ولا كمّل بيدك بعد التسجيل.',
+  'Pas assez de personnes disponibles en respectant les règles. Ajoutez quelqu\'un à l\'équipe, réduisez l\'effectif demandé ou complétez à la main après l\'enregistrement.':
+      'ما فمّاش برشا ناس متوفّرين مع احترام القواعد. زيد حدّ للفريق، نقّص العدد المطلوب ولا كمّل بيدك بعد التسجيل.',
   'Préférences non respectées': 'حاجات يحبّها ما تحترمتش',
   'Enregistrer dans le planning': 'سجّل في البلانينغ',
   'Recommencer': 'عاود من الأوّل',
@@ -796,7 +807,8 @@ const arabic = <String, String>{
   'Message copié : collez-le dans WhatsApp.': 'الميساج تنسخ : حطّو في الواتساب.',
   'Commande fournisseurs': 'كوموند الفورنيسورات',
   'Aucun produit sous le seuil : rien à commander.': 'ما فمّا حتّى منتوج تحت الحدّ : ما فمّا شي باش تكوموندي.',
-  'Quantités proposées pour remonter au double du seuil. Ajustez-les, puis envoyez le message au fournisseur.': 'كميات مقترحة باش يرجع الستوك لضعف الحدّ. بدّلهم كان تحب، ومن بعد ابعث الميساج للفورنيسور.',
+  'Quantités proposées pour remonter au double du seuil. Ajustez-les, puis envoyez le message au fournisseur.':
+      'كميات مقترحة باش يرجع الستوك لضعف الحدّ. بدّلهم كان تحب، ومن بعد ابعث الميساج للفورنيسور.',
   'Envoyer la commande': 'ابعث الكوموند',
   'Indiquez au moins une quantité.': 'حطّ على الأقل كمية وحدة.',
   'Quantité à commander': 'الكمية اللي باش تطلبها',
@@ -809,8 +821,10 @@ const arabic = <String, String>{
   '≈ {0}': '≈ {0}',
   'Réinitialiser toute la base ?': 'نفسخو القاعدة الكل ؟',
   'Effacer la journée ?': 'نفسخو النهار ؟',
-  'Factures, clôtures, stock, pertes, dépenses, trésorerie, planning et paie sont effacés. Les comptes de connexion et les réglages restent.': 'الفواتير، التسكيرات، الستوك، الخسائر، المصاريف، الخزينة، البلانينغ والشهريات الكل يتفسخو. الحسابات والريغلاج يقعدو.',
-  'Tout ce qui a été saisi aujourd\'hui est annulé : clôtures du jour, factures envoyées aujourd\'hui, pertes, inventaire, dépenses et mouvements de trésorerie. Le stock revient à son état d\'hier.': 'كل شي تسجّل اليوم يتلغى: سكيرات النهار، الفاتورات المبعوثة اليوم، الخسائر، الجرد، المصاريف وحركات الخزينة. الستوك يرجع كيف البارح.',
+  'Factures, clôtures, stock, pertes, dépenses, trésorerie, planning et paie sont effacés. Les comptes de connexion et les réglages restent.':
+      'الفواتير، التسكيرات، الستوك، الخسائر، المصاريف، الخزينة، البلانينغ والشهريات الكل يتفسخو. الحسابات والريغلاج يقعدو.',
+  'Tout ce qui a été saisi aujourd\'hui est annulé : clôtures du jour, factures envoyées aujourd\'hui, pertes, inventaire, dépenses et mouvements de trésorerie. Le stock revient à son état d\'hier.':
+      'كل شي تسجّل اليوم يتلغى: سكيرات النهار، الفاتورات المبعوثة اليوم، الخسائر، الجرد، المصاريف وحركات الخزينة. الستوك يرجع كيف البارح.',
   'Garder la carte, les produits, les fournisseurs et l\'équipe': 'خلّي الكارت، المنتوجات، الفورنيسورات والفريق',
   'Le stock de chaque produit repart de zéro.': 'الستوك متاع كل منتوج يرجع للصفر.',
   'Tout est effacé : vous repartez d\'une base vide.': 'كل شي يتفسخ : تبدا من قاعدة فارغة.',
@@ -834,9 +848,12 @@ const arabic = <String, String>{
   'Merci ! Ticket et caisse enregistrés.': 'يعيشك ! التيكي والكاسة تسجّلو.',
   'Glissez ici les photos ou PDF du document': 'حطّ هنا تصاور ولا PDF متاع الوثيقة',
   'ou cliquez pour choisir des fichiers · JPEG, PNG, WebP, PDF · plusieurs pages possibles': 'ولا انزل باش تختار فيشيات · JPEG، PNG، WebP، PDF · تنجم برشا صفحات',
-  'Photographiez chaque page de la facture à plat et bien éclairée, ou ajoutez le PDF reçu par e-mail. Les achats entreront en stock après votre vérification.': 'صوّر كل صفحة من الفاتورة وهي مبسوطة وفي الضو، ولا زيد الـPDF اللي جاك في الإيميل. المشتريات تدخل للستوك بعد ما تراجعها.',
-  'Scannez le bordereau imprimé par la caisse à la clôture. Il est lu automatiquement : les produits vendus sont reconnus et sortent du stock après votre vérification.': 'صوّر الورقة اللي تطبعها الكاسة وقت السكير. تتقرا وحدها: المنتوجات المبيوعة تتعرف وتخرج من الستوك بعد ما تثبّت.',
-  'Photographiez chaque page de la facture à plat et bien éclairée. Le gérant la vérifiera avant qu\'elle soit prise en compte.': 'صوّر كل صفحة من الفاتورة وهي مبسوطة وفي الضو. المسيّر باش يراجعها قبل ما تتحسب.',
+  'Photographiez chaque page de la facture à plat et bien éclairée, ou ajoutez le PDF reçu par e-mail. Les achats entreront en stock après votre vérification.':
+      'صوّر كل صفحة من الفاتورة وهي مبسوطة وفي الضو، ولا زيد الـPDF اللي جاك في الإيميل. المشتريات تدخل للستوك بعد ما تراجعها.',
+  'Scannez le bordereau imprimé par la caisse à la clôture. Il est lu automatiquement : les produits vendus sont reconnus et sortent du stock après votre vérification.':
+      'صوّر الورقة اللي تطبعها الكاسة وقت السكير. تتقرا وحدها: المنتوجات المبيوعة تتعرف وتخرج من الستوك بعد ما تثبّت.',
+  'Photographiez chaque page de la facture à plat et bien éclairée. Le gérant la vérifiera avant qu\'elle soit prise en compte.':
+      'صوّر كل صفحة من الفاتورة وهي مبسوطة وفي الضو. المسيّر باش يراجعها قبل ما تتحسب.',
   'Scannez le bordereau imprimé par la caisse à la clôture. Le gérant le vérifiera avant qu\'il soit pris en compte.': 'صوّر البوردورو اللي تطلّعو الكاسة كي تسكّر. المسيّر باش يراجعو قبل ما يتحسب.',
   'Lecture automatique indisponible : après l\'envoi, saisissez vous-même les informations du document.': 'القراية الأوتوماتيكية مش متوفّرة : بعد ما تبعث، اكتب انت المعلومات متاع الوثيقة.',
   'Caisse n°': 'كاسة رقم',
@@ -938,7 +955,8 @@ const arabic = <String, String>{
   'Au mois': 'بالشهر',
   'À l\'année': 'بالعام',
   'À l\'année : deux mois offerts.': 'بالعام: شهرين هدية.',
-  'Stock, factures, clôtures et tableau de bord sont compris dans toutes les formules. Paiement par virement, D17 ou en espèces : la formule est activée dès réception.': 'الستوك، الفاتورات، السكيرات ولوحة القيادة موجودين في العروض الكل. الخلاص بفيرمون، D17 ولا كاش: العرض يتفعّل كيف يوصل.',
+  'Stock, factures, clôtures et tableau de bord sont compris dans toutes les formules. Paiement par virement, D17 ou en espèces : la formule est activée dès réception.':
+      'الستوك، الفاتورات، السكيرات ولوحة القيادة موجودين في العروض الكل. الخلاص بفيرمون، D17 ولا كاش: العرض يتفعّل كيف يوصل.',
   'Essai gratuit terminé': 'التجربة البلاش وفات',
   'Aucune formule en cours': 'ما فمّا حتى عرض شغّال',
   'Seuls le stock, les factures, les clôtures et le tableau de bord restent ouverts.': 'كان الستوك، الفاتورات، السكيرات ولوحة القيادة يبقاو محلولين.',
@@ -1029,7 +1047,8 @@ const arabic = <String, String>{
   'Perte enregistrée.': 'الخسارة تسجّلت.',
   'Charge enregistrée.': 'المصروف تسجّل.',
   'Dire une perte ou une dépense': 'قول خسارة ولا مصروف',
-  'Exemples : « 2 litres de lait renversés », « une bouteille de sirop cassée », « payé la bouteille de gaz 25 dinars ».': 'أمثلة : « تكبّو 2 لتر حليب »، « تكسّرت دبوزة سيرو »، « خلّصت دبوزة الغاز 25 دينار ».',
+  'Exemples : « 2 litres de lait renversés », « une bouteille de sirop cassée », « payé la bouteille de gaz 25 dinars ».':
+      'أمثلة : « تكبّو 2 لتر حليب »، « تكسّرت دبوزة سيرو »، « خلّصت دبوزة الغاز 25 دينار ».',
   'Je vous écoute… touchez pour arrêter': 'نسمع فيك… انزل باش توقّف',
   'Touchez le micro et parlez': 'انزل على الميكرو واحكي',
   'Dictée indisponible sur cet appareil : écrivez la phrase ci-dessous.': 'الإملاء ما يخدمش على هالتليفون : اكتب الجملة لوطة.',
@@ -1058,7 +1077,8 @@ const arabic = <String, String>{
   'Marquer comme non payée': 'رجّعها موش خالصة',
   'Annuler ce document': 'بطّل الوثيقة هاذي',
   'Supprimer ce document': 'فسّخ الوثيقة هاذي',
-  'Le document et ses photos seront supprimés, et tout ce qu\'il avait mis à jour (stock, ventes, achats) sera annulé.': 'الوثيقة والتصاور متاعها باش يتفسخو، وكل شي بدّلتو (ستوك، مبيعات، مشتريات) باش يتبطّل.',
+  'Le document et ses photos seront supprimés, et tout ce qu\'il avait mis à jour (stock, ventes, achats) sera annulé.':
+      'الوثيقة والتصاور متاعها باش يتفسخو، وكل شي بدّلتو (ستوك، مبيعات، مشتريات) باش يتبطّل.',
   'Le document et ses photos seront supprimés. Le stock n\'a pas encore été modifié.': 'الوثيقة والتصاور متاعها باش يتفسخو. الستوك مازال ما تبدّلش.',
   'Annuler le document': 'بطّل الوثيقة',
   'Corriger ce document': 'صلّح الوثيقة هاذي',
@@ -1081,7 +1101,8 @@ const arabic = <String, String>{
   // Journée réelle : nouveau menu, commandes à table, accès, fin de service
   '1 commande de table à valider': 'كومند وحدة متاع طاولة تستنّى التأكيد',
   '1 document à vérifier': 'وثيقة وحدة باش تتراجع',
-  'Achats reçus sur facture : {0}. Pas comptés dans le solde : ils se paient souvent plus tard (voir « Banque et caisse »).': 'شريّات بالفاتورة : {0}. موش محسوبة في الرصيد : عادة تتخلّص من بعد (شوف « البنكة والكاسة »).',
+  'Achats reçus sur facture : {0}. Pas comptés dans le solde : ils se paient souvent plus tard (voir « Banque et caisse »).':
+      'شريّات بالفاتورة : {0}. موش محسوبة في الرصيد : عادة تتخلّص من بعد (شوف « البنكة والكاسة »).',
   'Aide client': 'مساعدة الحريف',
   'Annuler la commande validée · ticket n°{0}': 'بطّل الكومند المأكّدة · تيكي رقم {0}',
   'Appuyez sur une case vide pour y poser « {0} ».': 'انزل على خانة فارغة باش تحطّ فيها « {0} ».',
@@ -1125,7 +1146,8 @@ const arabic = <String, String>{
   'Copier le lien du QR code': 'انسخ رابط QR code',
   'Dernier acheté, premier vendu (pour la gestion seulement)': 'آخر حاجة تشرات، أوّل حاجة تتباع (للتسيير برك)',
   'Dessiner le plan de salle': 'ارسم بلان الصالة',
-  'Dessinez votre salle à l\'identique : placez chaque table à sa vraie place. L\'écran Commandes allumera les tables qui attendent.': 'ارسم الصالة متاعك كيف ما هي : حطّ كل طاولة في بلاصتها. شاشة الكومندات تشعّل الطاولات اللي تستنّى.',
+  'Dessinez votre salle à l\'identique : placez chaque table à sa vraie place. L\'écran Commandes allumera les tables qui attendent.':
+      'ارسم الصالة متاعك كيف ما هي : حطّ كل طاولة في بلاصتها. شاشة الكومندات تشعّل الطاولات اللي تستنّى.',
   'Dont commandes à table : {0}.': 'منها كومندات الطاولات : {0}.',
   'Déjà compté par les commandes à table : {0}. Ne les recomptez pas.': 'محسوب من قبل في كومندات الطاولات : {0}. ما تعاودش تحسبهم.',
   'Dépenses et achats': 'المصاريف والشريّات',
@@ -1158,7 +1180,8 @@ const arabic = <String, String>{
   'Le gérant voit l\'argent': 'الجيرون يشوف الفلوس',
   'Le propriétaire a oublié son mot de passe': 'المولى نسى كلمة السر متاعو',
   'Les employés font la fin de service': 'الخدّامة يعملو آخر الخدمة',
-  'Les tickets de Mhasbi portent la mention « Ticket non fiscal – bon de commande » : ils ne remplacent pas le ticket de la caisse homologuée.': 'تيكيات Mhasbi مكتوب عليها « تيكي موش جبائي – وصل كومند » : ما يعوّضوش تيكي الكاسة المصادق عليها.',
+  'Les tickets de Mhasbi portent la mention « Ticket non fiscal – bon de commande » : ils ne remplacent pas le ticket de la caisse homologuée.':
+      'تيكيات Mhasbi مكتوب عليها « تيكي موش جبائي – وصل كومند » : ما يعوّضوش تيكي الكاسة المصادق عليها.',
   'Lien copié': 'الرابط تنسخ',
   'Localisation refusée : autorisez-la pour Mhasbi dans les réglages du téléphone ou du navigateur.': 'الموقع مرفوض : اسمح بيه لـ Mhasbi في ريغلاج التليفون ولا المتصفّح.',
   'Localisation…': 'قاعد نلوّج على الموقع…',
@@ -1185,7 +1208,8 @@ const arabic = <String, String>{
   'Payée par carte ?': 'تخلّصت بالكارت ؟',
   'Photo de la facture': 'تصويرة الفاتورة',
   'Photo du ticket de fin de journée': 'تصويرة تيكي آخر النهار',
-  'Placez-vous dans le café et autorisez la localisation : l\'emplacement est enregistré automatiquement. Le client ne pourra commander que s\'il est à moins de {0} mètres.': 'اوقف في القهوة واسمح بالموقع : البلاصة تتسجّل وحدها. الحريف ما ينجمش يكومندي كان إذا كان على أقل من {0} متر.',
+  'Placez-vous dans le café et autorisez la localisation : l\'emplacement est enregistré automatiquement. Le client ne pourra commander que s\'il est à moins de {0} mètres.':
+      'اوقف في القهوة واسمح بالموقع : البلاصة تتسجّل وحدها. الحريف ما ينجمش يكومندي كان إذا كان على أقل من {0} متر.',
   'Plan de salle': 'بلان الصالة',
   'Plan de salle enregistré': 'بلان الصالة تسجّل',
   'Plan de salle, QR codes à imprimer': 'بلان الصالة، QR codes للطباعة',
@@ -1226,7 +1250,8 @@ const arabic = <String, String>{
   'Toutes les tables': 'الطاولات الكل',
   'Toutes les tables sont placées. Appuyez sur une table pour la déplacer.': 'الطاولات الكل في بلاصتها. انزل على طاولة باش تبدّل بلاصتها.',
   'Un QR code par table : le client scanne, commande depuis son téléphone et paie au serveur. La commande arrive dans « Commandes », avec le numéro de la table. Il a 15 minutes après le scan pour l\'envoyer, et une commande pas validée en 15 minutes expire.': 'QR code لكل طاولة : الحريف يسكاني، يكومندي من التليفون متاعو ويخلّص للسرفور. الكومند توصل في « الكومندات » بنمرة الطاولة. عندو 15 دقيقة من بعد السكان باش يبعثها، والكومند اللي ما تتأكّدش في 15 دقيقة تفوت.',
-  'Un mot de passe provisoire est créé, à dicter au propriétaire. Il en choisira un autre à la connexion. Ses appareils seront déconnectés.': 'تتعمل كلمة سر مؤقتة، تقولها للمولى. يختار وحدة أخرى كي يدخل. الأجهزة متاعو تخرج.',
+  'Un mot de passe provisoire est créé, à dicter au propriétaire. Il en choisira un autre à la connexion. Ses appareils seront déconnectés.':
+      'تتعمل كلمة سر مؤقتة، تقولها للمولى. يختار وحدة أخرى كي يدخل. الأجهزة متاعو تخرج.',
   'Valider et imprimer le ticket': 'أكّد واطبع التيكي',
   'Valider la commande · {0}': 'أكّد الكومند · {0}',
   'Valider la fin de service': 'أكّد آخر الخدمة',

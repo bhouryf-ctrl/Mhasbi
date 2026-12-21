@@ -171,6 +171,8 @@ class _DayBody extends StatelessWidget {
           tr('Achats reçus sur facture : {0}. Pas comptés dans le solde : ils se paient souvent plus tard (voir « Banque et caisse »).', [dt(data['purchases'] as int)]),
           icon: Symbols.local_shipping_rounded,
         ),
+      if (((data['partnerDiscounts'] as int?) ?? 0) > 0)
+        InfoHint(tr('Remises partenaires : {0}, déjà retirées des ventes et de la caisse attendue.', [dt(data['partnerDiscounts'] as int)]), icon: Symbols.handshake_rounded),
       if (((data['tableOrders'] as int?) ?? 0) > 0) InfoHint(tr('Dont commandes à table : {0}.', [dt(data['tableOrders'] as int)]), icon: Symbols.table_restaurant_rounded),
       if (pending > 0) InfoHint(tr('{0} de factures à vérifier, pas encore comptés dans les dépenses.', [dt(pending)]), icon: Symbols.receipt_long_rounded),
     ];
@@ -574,6 +576,9 @@ Uint8List dayWorkbook(Json data, String cafe) {
     ..add([head(tr('Total')), null, null, XCell.number(data['itemsSold'] as num, bold: true), XCell.money(soldTotal, bold: true), if (soldTotal > 0) XCell.percent(1, bold: true)])
     ..blank()
     ..add([XCell.text(tr('Encaissé (clôtures de caisse)')), null, null, null, XCell.money(data['revenue'] as int, bold: true)])
+    ..add([
+      if (((data['partnerDiscounts'] as int?) ?? 0) > 0) ...[XCell.text(tr('Dont remises partenaires déduites')), null, null, null, XCell.money(data['partnerDiscounts'] as int)],
+    ])
     ..add([XCell.text(tr('Dépenses')), null, null, null, XCell.money(data['spent'] as int, bold: true)])
     ..add([XCell.text(tr('Solde de la journée')), null, null, null, XCell.money(data['balance'] as int, bold: true)]);
   if (data['covers'] != null) {

@@ -40,9 +40,7 @@ class UploadPage {
 
 /// Client de l'API Mhasbi : JSON, jeton Bearer, erreurs { errors: [...] }.
 class Api {
-  Api({required this.baseUrl, http.Client? client, OfflineStorage? storage})
-      : _client = client ?? http.Client(),
-        storage = storage ?? PrefsStorage();
+  Api({required this.baseUrl, http.Client? client, OfflineStorage? storage}) : _client = client ?? http.Client(), storage = storage ?? PrefsStorage();
 
   /// Adresse du serveur : --dart-define=API_URL=..., sinon le serveur qui sert l'appli web,
   /// sinon l'hôte de l'émulateur Android.
@@ -98,14 +96,11 @@ class Api {
     }
   }
 
-  Future<dynamic> post(String path, [Object? body]) =>
-      _send(() => _client.post(uri(path), headers: _headers, body: jsonEncode(body ?? {})));
+  Future<dynamic> post(String path, [Object? body]) => _send(() => _client.post(uri(path), headers: _headers, body: jsonEncode(body ?? {})));
 
-  Future<dynamic> put(String path, Object body) =>
-      _send(() => _client.put(uri(path), headers: _headers, body: jsonEncode(body)));
+  Future<dynamic> put(String path, Object body) => _send(() => _client.put(uri(path), headers: _headers, body: jsonEncode(body)));
 
-  Future<dynamic> patch(String path, Object body) =>
-      _send(() => _client.patch(uri(path), headers: _headers, body: jsonEncode(body)));
+  Future<dynamic> patch(String path, Object body) => _send(() => _client.patch(uri(path), headers: _headers, body: jsonEncode(body)));
 
   Future<dynamic> delete(String path) => _send(() => _client.delete(uri(path), headers: _headers));
 
@@ -121,8 +116,7 @@ class Api {
       ..fields.addAll(fields);
     for (final page in pages) {
       final type = page.mimeType.split('/');
-      request.files.add(http.MultipartFile.fromBytes(field, page.bytes,
-          filename: page.name, contentType: MediaType(type[0], type.length > 1 ? type[1] : 'octet-stream')));
+      request.files.add(http.MultipartFile.fromBytes(field, page.bytes, filename: page.name, contentType: MediaType(type[0], type.length > 1 ? type[1] : 'octet-stream')));
     }
     return _send(() async => http.Response.fromStream(await _client.send(request)));
   }
@@ -144,8 +138,7 @@ class Api {
       return await upload(path, pages, fields);
     } on ApiException catch (e) {
       if (!e.offline) rethrow;
-      await _enqueue(PendingSend(
-          id: _newId(), method: 'UPLOAD', path: path, fields: fields, label: label, token: token, pages: [for (final p in pages) (p.name, p.bytes, p.mimeType)]));
+      await _enqueue(PendingSend(id: _newId(), method: 'UPLOAD', path: path, fields: fields, label: label, token: token, pages: [for (final p in pages) (p.name, p.bytes, p.mimeType)]));
       return null;
     }
   }
@@ -217,8 +210,7 @@ class Api {
         ..fields.addAll(item.fields);
       for (final (name, bytes, mimeType) in item.pages) {
         final type = mimeType.split('/');
-        request.files.add(http.MultipartFile.fromBytes('pages[]', bytes,
-            filename: name, contentType: MediaType(type[0], type.length > 1 ? type[1] : 'octet-stream')));
+        request.files.add(http.MultipartFile.fromBytes('pages[]', bytes, filename: name, contentType: MediaType(type[0], type.length > 1 ? type[1] : 'octet-stream')));
       }
       await _request(() async => http.Response.fromStream(await _client.send(request)), replay: true);
     } else {
@@ -241,8 +233,7 @@ class Api {
   static int _seq = 0;
   String _newId() => '${DateTime.now().microsecondsSinceEpoch}-${_seq++}';
 
-  Map<String, String> get _headers =>
-      {...authHeaders, 'Content-Type': 'application/json', 'Accept': 'application/json'};
+  Map<String, String> get _headers => {...authHeaders, 'Content-Type': 'application/json', 'Accept': 'application/json'};
 
   Future<http.Response> _guard(Future<http.Response> Function() call) async {
     try {
@@ -293,7 +284,7 @@ class Api {
           404 => tr('Élément introuvable.'),
           429 => tr('Trop de tentatives : patientez quelques minutes.'),
           _ => tr('Erreur du serveur ({0}). Réessayez dans un instant.', [response.statusCode]),
-        }
+        },
       ];
     }
     if (response.statusCode == 401 && token != null && !replay) onUnauthorized?.call();

@@ -1165,22 +1165,24 @@ class StickyBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    return BottomBarPresence(child: Container(
-      decoration: BoxDecoration(
-        color: p.surface,
-        border: Border(top: BorderSide(color: p.border)),
-        boxShadow: Shadows.md,
-      ),
-      child: SafeArea(
-        top: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: Breakpoints.content),
-            child: Padding(padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, Space.s), child: child),
+    return BottomBarPresence(
+      child: Container(
+        decoration: BoxDecoration(
+          color: p.surface,
+          border: Border(top: BorderSide(color: p.border)),
+          boxShadow: Shadows.md,
+        ),
+        child: SafeArea(
+          top: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: Breakpoints.content),
+              child: Padding(padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, Space.s), child: child),
+            ),
           ),
         ),
       ),
-    ));
+    );
   }
 }
 

@@ -20,6 +20,7 @@ import 'employee_home.dart';
 import 'expenses_screen.dart';
 import 'handover_screen.dart';
 import 'leak_screen.dart';
+import 'partners_screen.dart';
 import 'staff_screen.dart';
 import 'management_screen.dart';
 import 'orders_screen.dart';
@@ -590,6 +591,19 @@ _Entry _settingsEntry() => (
         page('catalog', Symbols.restaurant_menu_rounded, tr('Articles et prix'), () => const CatalogScreen(), sub: tr('La carte, les prix, les recettes')),
         if (shows('express_order'))
           feature('tables', 'express_order', Symbols.table_restaurant_rounded, tr('Tables et QR codes'), () => const TablesScreen(), sub: tr('Plan de salle, QR codes à imprimer')),
+        // Hors formule, l'écran montre lui-même un aperçu flouté et la formule qui l'ouvre
+        if (shows('partners'))
+          (
+            id: 'partners',
+            icon: Symbols.handshake_rounded,
+            label: tr('Partenaires et remises'),
+            sub: tr('Conventions, cartes membres, remises'),
+            tab: null,
+            argument: null,
+            screen: () => const PartnersScreen(),
+            locked: locked('partners'),
+            badge: false,
+          ),
       ],
     ),
     (

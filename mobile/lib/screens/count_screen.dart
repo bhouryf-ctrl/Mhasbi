@@ -11,6 +11,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/article_image.dart';
 import '../ui/widgets.dart';
+import 'partners_screen.dart' show showPartnerSale;
 
 /// Comptage des ventes d'un service, pour un établissement sans caisse :
 /// remplace la feuille où l'on coche les consommations de 5 en 5.
@@ -331,7 +332,8 @@ class _CounterState extends State<_Counter> {
       'countedCash': counted,
     }) as Json;
     if (!mounted) return;
-    final gap = counted == null ? null : counted - (closure['totalCollected'] as int);
+    // Caisse attendue : déjà sans les remises partenaires du service
+    final gap = counted == null ? null : counted - ((closure['expectedCash'] ?? closure['totalCollected']) as int);
     showDone(
       context,
       // Compté par un employé : envoyé au gérant, qui vérifie avant validation
@@ -349,6 +351,22 @@ class _CounterState extends State<_Counter> {
     });
     _save();
     await showStockWarnings(context, closure['stockWarnings']);
+  }
+
+  /// « Vente partenaire » : seulement pour le service du jour (la remise est notée aujourd'hui).
+  bool get _partners => (SessionScope.of(context).me?.has('partners') ?? false) && _day == isoDate(DateTime.now());
+
+  Future<void> _partnerSale() async {
+    final sold = await showPartnerSale(context, articles: widget.articles, register: _service);
+    if (sold == null || sold.isEmpty || !mounted) return;
+    // Les articles du client partenaire font partie des ventes du service : ajoutés au comptage, au prix normal
+    setState(() {
+      for (final e in sold.entries) {
+        _counts[e.key] = (_counts[e.key] ?? 0) + e.value;
+      }
+      _undo.clear();
+    });
+    _save();
   }
 
   bool _matches(Json a) {
@@ -474,40 +492,48 @@ class _CounterState extends State<_Counter> {
     final services = widget.services.isEmpty ? [tr('Journée')] : [for (final s in widget.services) s['label'] as String];
     final narrow = MediaQuery.sizeOf(context).width < 640;
 
-    final choices = GuideTarget('count.services', child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final s in services)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: 6),
-            child: ChoiceChip(
-              label: Text(s),
-              selected: _service == s,
-              onSelected: (_) {
-                setState(() => _service = s);
-                _save();
-              },
+    final choices = GuideTarget(
+      'count.services',
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final s in services)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: ChoiceChip(
+                label: Text(s),
+                selected: _service == s,
+                onSelected: (_) {
+                  setState(() => _service = s);
+                  _save();
+                },
+              ),
             ),
+          TextButton.icon(
+            icon: const Icon(Symbols.event_rounded, size: 20),
+            label: Text(_day == isoDate(DateTime.now()) ? tr('Aujourd\'hui') : date(_day)),
+            onPressed: () async {
+              final now = DateTime.now();
+              final picked = await showDatePicker(
+                context: context,
+                initialDate: DateTime.parse(_day),
+                firstDate: now.subtract(Duration(days: SessionScope.of(context).me?.isEmployee ?? false ? 3 : 60)),
+                lastDate: now,
+              );
+              if (picked != null) {
+                setState(() => _day = isoDate(picked));
+                _save();
+              }
+            },
           ),
-        TextButton.icon(
-          icon: const Icon(Symbols.event_rounded, size: 20),
-          label: Text(_day == isoDate(DateTime.now()) ? tr('Aujourd\'hui') : date(_day)),
-          onPressed: () async {
-            final now = DateTime.now();
-            final picked = await showDatePicker(
-              context: context,
-              initialDate: DateTime.parse(_day),
-              firstDate: now.subtract(Duration(days: SessionScope.of(context).me?.isEmployee ?? false ? 3 : 60)),
-              lastDate: now,
-            );
-            if (picked != null) {
-              setState(() => _day = isoDate(picked));
-              _save();
-            }
-          },
-        ),
-      ],
-    ));
+          if (_partners)
+            GuideTarget(
+              'count.partner',
+              child: TextButton.icon(icon: const Icon(Symbols.handshake_rounded, size: 20), label: Text(tr('Vente partenaire')), onPressed: _partnerSale),
+            ),
+        ],
+      ),
+    );
     final total = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -525,7 +551,10 @@ class _CounterState extends State<_Counter> {
       onPressed: _undo.isEmpty ? null : _undoLast,
     );
     final restart = IconButton(tooltip: tr('Recommencer le comptage'), icon: const Icon(Symbols.restart_alt_rounded), onPressed: _counts.isEmpty ? null : _restart);
-    final validate = GuideTarget('count.validate', child: ActionButton(label: narrow ? tr('Valider') : tr('Valider le service'), icon: Symbols.check_rounded, onPressed: _counts.isEmpty ? null : _validate));
+    final validate = GuideTarget(
+      'count.validate',
+      child: ActionButton(label: narrow ? tr('Valider') : tr('Valider le service'), icon: Symbols.check_rounded, onPressed: _counts.isEmpty ? null : _validate),
+    );
 
     final body = widget.articles.isEmpty
         ? Padding(
@@ -563,25 +592,27 @@ class _CounterState extends State<_Counter> {
           ?qr,
           Expanded(child: body),
           // En bas, sous le pouce : annuler, total, validation
-          BottomBarPresence(child: Material(
-            color: Colors.white,
-            elevation: 6,
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
-                child: Row(
-                  children: [
-                    undo,
-                    restart,
-                    const SizedBox(width: 4),
-                    Expanded(child: total),
-                    SizedBox(width: 140, child: validate),
-                  ],
+          BottomBarPresence(
+            child: Material(
+              color: Colors.white,
+              elevation: 6,
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
+                  child: Row(
+                    children: [
+                      undo,
+                      restart,
+                      const SizedBox(width: 4),
+                      Expanded(child: total),
+                      SizedBox(width: 140, child: validate),
+                    ],
+                  ),
                 ),
               ),
             ),
-          )),
+          ),
         ],
       );
     }

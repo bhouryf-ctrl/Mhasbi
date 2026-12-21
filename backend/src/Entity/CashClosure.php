@@ -52,6 +52,14 @@ class CashClosure
     #[ORM\Column(nullable: true)]
     private ?int $countedCash = null;
 
+    /** Remises partenaires de cette caisse ce jour-là (le chiffre d'affaires net les retire) */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $partnerDiscount = 0;
+
+    /** Ce qui n'entre pas dans le tiroir à cause des partenaires : remises, et passages facturés au mois */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $partnerDeduction = 0;
+
     /** Qui a compté la caisse : base des écarts par personne. */
     #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
@@ -200,7 +208,34 @@ class CashClosure
      */
     public function getExpectedCash(): ?int
     {
-        return $this->cashAmount ?? (null === $this->cardAmount ? $this->totalCollected : null);
+        $base = $this->cashAmount ?? (null === $this->cardAmount ? $this->totalCollected : null);
+
+        // Remises partenaires : de l'argent qui n'est jamais entré, pas une fuite
+        return null === $base ? null : $base - $this->partnerDeduction;
+    }
+
+    /** Chiffre d'affaires net des remises partenaires */
+    public function getNetCollected(): ?int
+    {
+        return null === $this->totalCollected ? null : $this->totalCollected - $this->partnerDiscount;
+    }
+
+    public function getPartnerDiscount(): int
+    {
+        return $this->partnerDiscount;
+    }
+
+    public function getPartnerDeduction(): int
+    {
+        return $this->partnerDeduction;
+    }
+
+    public function setPartnerAmounts(int $discount, int $deduction): static
+    {
+        $this->partnerDiscount = $discount;
+        $this->partnerDeduction = $deduction;
+
+        return $this;
     }
 
     /** Écart de caisse : positif si le tiroir contient plus que prévu. */

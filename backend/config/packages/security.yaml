@@ -52,6 +52,8 @@ security:
         - { path: ^/api/pastrami(/(chat|history|briefing))?$, roles: ROLE_EMPLOYEE }
         # Demandes de l'équipe (congé, arrêt maladie, document) : chacun envoie les siennes (contrôles dans StaffRequestController)
         - { path: ^/api/staff-requests(/|$), roles: ROLE_EMPLOYEE }
+        # Remises partenaires : l'équipe reconnaît le client et applique la remise ; le reste est pour le gérant
+        - { path: ^/api/partners/(lookup|apply|uses(/\d+)?)$, roles: ROLE_EMPLOYEE }
         - { path: ^/api/(invoices|closures)$, methods: [POST], roles: ROLE_EMPLOYEE }
         - { path: ^/api/closures/\d+/cash-count$, methods: [POST], roles: ROLE_EMPLOYEE }
         # Comptage des ventes : comptes choisis par le propriétaire (contrôle dans ClosureController)

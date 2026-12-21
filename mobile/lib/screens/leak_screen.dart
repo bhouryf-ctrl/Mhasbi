@@ -1091,7 +1091,9 @@ class LockedPreview extends StatelessWidget {
                     Text(tr('Disponible dans la formule {0}', [plan]), style: TypeScale.h2, textAlign: TextAlign.center),
                     const SizedBox(height: Space.xs),
                     Text(
-                      feature == 'evening_summary'
+                      feature == 'partners'
+                          ? tr('Proposez des remises aux entreprises, clubs et écoles voisins : cartes membres, codes, rapport du mois et facturation, sans jamais fausser la caisse.')
+                          : feature == 'evening_summary'
                           ? tr('Chaque soir, vos ventes, vos sorties d\'argent, la caisse et la fuite estimée arrivent sur votre WhatsApp.')
                           : feature == 'leak_team'
                           ? tr('Voyez les écarts selon la composition de l\'équipe et recevez une alerte dès qu\'une fuite probable apparaît.')

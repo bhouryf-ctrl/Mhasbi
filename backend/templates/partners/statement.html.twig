@@ -1,0 +1,96 @@
+{% macro dt(v) %}{{ (v / 1000)|number_format(3, ',', ' ') }} DT{% endmacro %}
+{% import _self as m %}
+{% set p = r.partner %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Relevé {{ p.name }} – {{ monthLabel }}</title>
+    <style>
+        @page { size: A4; margin: 14mm; }
+        body { margin: 0 auto; max-width: 180mm; font: 12px/1.45 "Helvetica Neue", Arial, sans-serif; color: #111; }
+        h1 { font-size: 18px; margin: 0 0 2px; }
+        h2 { font-size: 13px; margin: 14px 0 6px; text-transform: uppercase; letter-spacing: .04em; color: #1B2A4A; }
+        .head { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid #1B2A4A; padding-bottom: 8px; margin-bottom: 10px; }
+        .head img { max-height: 48px; max-width: 120px; }
+        .muted { color: #555; }
+        .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+        .kpis div { border: 1px solid #ccc; border-radius: 4px; padding: 6px 8px; }
+        .kpis b { display: block; font-size: 15px; }
+        .sentence { background: #F7F3EC; padding: 8px 10px; border-radius: 4px; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+        th { text-align: left; background: #EEF0F4; padding: 5px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .03em; }
+        td { padding: 4px 6px; border-bottom: 1px solid #e3e3e3; vertical-align: top; }
+        td.n, th.n { text-align: right; white-space: nowrap; }
+        tr.total td { font-weight: bold; border-top: 1.5px solid #111; border-bottom: 0; }
+        .due { font-size: 16px; font-weight: bold; background: #1B2A4A; color: #fff; padding: 8px 10px; border-radius: 4px; display: flex; justify-content: space-between; margin-top: 10px; }
+        .sign { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 24px; }
+        .sign div { border-top: 1px solid #999; padding-top: 4px; height: 50px; }
+        .print { display: block; margin: 16px auto; padding: 10px 20px; font: inherit; }
+        @media print { .print { display: none; } }
+    </style>
+</head>
+<body>
+    <div class="head">
+        <div>
+            <h1>{{ cafe.name }}</h1>
+            {% if cafe.taxId %}<div class="muted">Matricule fiscal : {{ cafe.taxId }}</div>{% endif %}
+            <div style="margin-top:6px"><b>Relevé mensuel – {{ monthLabel }}</b></div>
+        </div>
+        <div style="text-align:right">
+            {% if p.logo %}<img src="{{ p.logo }}" alt=""><br>{% endif %}
+            <b>{{ p.name }}</b>
+            {% if p.contactName %}<div>{{ p.contactName }}</div>{% endif %}
+            {% if p.phone %}<div class="muted">{{ p.phone }}</div>{% endif %}
+            <div class="muted">Remise {{ p.label }} · code {{ p.code }}</div>
+        </div>
+    </div>
+
+    <p class="sentence">{{ r.sentence }}</p>
+
+    <div class="kpis">
+        <div>Passages<b>{{ r.uses }}</b></div>
+        <div>Personnes<b>{{ r.people }}</b></div>
+        <div>Prix normal<b>{{ m.dt(r.normal) }}</b></div>
+        <div>Remise<b>{{ m.dt(r.discount) }}</b></div>
+    </div>
+
+    <h2>Détail des passages</h2>
+    <table>
+        <thead><tr><th>Date</th><th>Membre</th><th>Articles</th><th class="n">Prix normal</th><th class="n">Remise</th><th class="n">{{ p.payment == 'monthly' ? 'À facturer' : 'Payé' }}</th></tr></thead>
+        <tbody>
+        {% for u in r.rows %}
+            <tr>
+                <td>{{ u.date|date('d/m/Y') }}</td>
+                <td>{{ u.member ?? '—' }}</td>
+                <td>{% for l in u.lines %}{{ l.quantity }} × {{ l.label }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+                <td class="n">{{ m.dt(u.normal) }}</td>
+                <td class="n">{{ m.dt(u.discount) }}</td>
+                <td class="n">{{ m.dt(u.paid) }}</td>
+            </tr>
+        {% else %}
+            <tr><td colspan="6" class="muted">Aucun passage ce mois-ci.</td></tr>
+        {% endfor %}
+        </tbody>
+        {% if r.rows is not empty %}
+        <tfoot><tr class="total"><td colspan="3">Total</td><td class="n">{{ m.dt(r.normal) }}</td><td class="n">{{ m.dt(r.discount) }}</td><td class="n">{{ m.dt(r.paid) }}</td></tr></tfoot>
+        {% endif %}
+    </table>
+
+    {% if r.articles is not empty %}
+    <h2>Articles les plus pris</h2>
+    <table>
+        <thead><tr><th>Article</th><th class="n">Quantité</th><th class="n">Remise</th></tr></thead>
+        <tbody>{% for a in r.articles %}<tr><td>{{ a.label }}</td><td class="n">{{ a.quantity }}</td><td class="n">{{ m.dt(a.discount) }}</td></tr>{% endfor %}</tbody>
+    </table>
+    {% endif %}
+
+    {% if p.payment == 'monthly' %}
+        <div class="due"><span>Montant à régler par {{ p.name }}</span><span>{{ m.dt(r.toBill) }}</span></div>
+        <div class="sign"><div>{{ cafe.name }}</div><div>{{ p.name }} (bon pour accord)</div></div>
+    {% endif %}
+
+    <button class="print" onclick="window.print()">Imprimer / enregistrer en PDF</button>
+</body>
+</html>

@@ -199,7 +199,10 @@ class _HandoverFormState extends State<_HandoverForm> {
               const SizedBox(height: Space.s),
               AnimatedSwitcher(
                 duration: Motion.of(context, Motion.open),
-                child: KeyedSubtree(key: ValueKey(_step), child: _step == 1 ? GuideTarget('handover.count', child: body) : body),
+                child: KeyedSubtree(
+                  key: ValueKey(_step),
+                  child: _step == 1 ? GuideTarget('handover.count', child: body) : body,
+                ),
               ),
             ],
           ),
@@ -217,7 +220,10 @@ class _HandoverFormState extends State<_HandoverForm> {
               else
                 Flexible(
                   flex: 2,
-                  child: GuideTarget('handover.validate', child: ActionButton(label: tr('Valider la fin de service'), icon: Symbols.check_rounded, onPressed: _save)),
+                  child: GuideTarget(
+                    'handover.validate',
+                    child: ActionButton(label: tr('Valider la fin de service'), icon: Symbols.check_rounded, onPressed: _save),
+                  ),
                 ),
             ],
           ),
@@ -235,24 +241,27 @@ class _HandoverFormState extends State<_HandoverForm> {
         const SizedBox(height: Space.xxs),
         Text(tr('Choisissez le service qui se termine.'), style: TypeScale.small),
         const SizedBox(height: Space.m),
-        GuideTarget('handover.service', child: ResponsiveGrid(
-          phone: 2,
-          tablet: 3,
-          desktop: 4,
-          children: [
-            for (final s in services)
-              ChoiceCard(
-                icon: services.indexOf(s) == 0 && services.length > 1 ? Symbols.wb_sunny_rounded : Symbols.dark_mode_rounded,
-                title: s,
-                selected: _service == s,
-                tone: PillTone.accent,
-                onTap: () => setState(() {
-                  _service = s;
-                  _step = 1;
-                }),
-              ),
-          ],
-        )),
+        GuideTarget(
+          'handover.service',
+          child: ResponsiveGrid(
+            phone: 2,
+            tablet: 3,
+            desktop: 4,
+            children: [
+              for (final s in services)
+                ChoiceCard(
+                  icon: services.indexOf(s) == 0 && services.length > 1 ? Symbols.wb_sunny_rounded : Symbols.dark_mode_rounded,
+                  title: s,
+                  selected: _service == s,
+                  tone: PillTone.accent,
+                  onTap: () => setState(() {
+                    _service = s;
+                    _step = 1;
+                  }),
+                ),
+            ],
+          ),
+        ),
       ],
     );
   }

@@ -77,7 +77,7 @@ final class DailySummary
         $summary = [
             'date' => $day->format('Y-m-d'),
             'cafe' => $cafe->getName(),
-            'revenue' => array_sum(array_map(static fn (CashClosure $c) => $c->getTotalCollected() ?? 0, $closures)),
+            'revenue' => array_sum(array_map(static fn (CashClosure $c) => $c->getNetCollected() ?? 0, $closures)),
             'closures' => $closureRows,
             'cashGap' => [] === $gaps ? null : array_sum($gaps),
             'losses' => array_map(static fn (StockMovement $m) => [

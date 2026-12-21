@@ -258,6 +258,25 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
                   ],
                 ],
                 side: [
+                  if (data['partners'] is Json)
+                    SideCard(
+                      title: tr('Remises partenaires'),
+                      icon: Symbols.handshake_rounded,
+                      tone: PillTone.accent,
+                      children: [
+                        Text(
+                          tr('Ce mois : {0} de remises sur {1} passages. Retirées de la caisse attendue : pas comptées comme un écart.', [
+                            dt((data['partners'] as Json)['discount'] as int),
+                            (data['partners'] as Json)['count'],
+                          ]),
+                          style: TypeScale.small,
+                        ),
+                        if (((data['partners'] as Json)['toCollect'] as int) > 0) ...[
+                          const SizedBox(height: Space.xs),
+                          Text(tr('À encaisser auprès des partenaires : {0}', [dt((data['partners'] as Json)['toCollect'] as int)]), style: TypeScale.plex(14, weight: FontWeight.w600)),
+                        ],
+                      ],
+                    ),
                   if (cash > 0 && bank > 0)
                     SideCard(
                       title: tr('Répartition'),

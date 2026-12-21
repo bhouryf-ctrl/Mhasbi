@@ -26,6 +26,7 @@ final class ClosureValidator
         private readonly RecipeExploder $exploder,
         private readonly StockLedger $ledger,
         private readonly EntityManagerInterface $em,
+        private readonly \App\Service\Partners\Partners $partners,
     ) {
     }
 
@@ -34,6 +35,8 @@ final class ClosureValidator
         $this->createMissingArticles($closure);
         $this->assertValidatable($closure);
 
+        // Remises partenaires du même jour et de la même caisse : la caisse attendue en tient compte
+        $this->partners->syncClosure($closure);
         $this->em->wrapInTransaction(function () use ($closure): void {
             $date = $closure->getBusinessDate();
             foreach ($this->exploder->explode($closure->getLines()) as $consumption) {

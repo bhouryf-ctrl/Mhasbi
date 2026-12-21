@@ -291,7 +291,13 @@ class _StaffCounter extends StatelessWidget {
       ),
       SizedBox(
         height: 28,
-        child: IconButton(tooltip: tr('Une personne de moins'), padding: EdgeInsets.zero, iconSize: 18, onPressed: value == 0 ? null : () => onChanged(value - 1), icon: const Icon(Symbols.remove_rounded)),
+        child: IconButton(
+          tooltip: tr('Une personne de moins'),
+          padding: EdgeInsets.zero,
+          iconSize: 18,
+          onPressed: value == 0 ? null : () => onChanged(value - 1),
+          icon: const Icon(Symbols.remove_rounded),
+        ),
       ),
     ],
   );

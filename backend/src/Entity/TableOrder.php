@@ -91,6 +91,10 @@ class TableOrder
     #[ORM\Column(type: 'json')]
     private array $adjustments = [];
 
+    /** Remise partenaire demandée sur la carte en ligne : code, téléphone ou carte membre */
+    #[ORM\Column(length: 30, nullable: true)]
+    private ?string $partnerIdentifier = null;
+
     public function __construct(DiningTable $table, ?string $note = null)
     {
         $this->cafe = $table->getCafe();
@@ -277,4 +281,7 @@ class TableOrder
         $this->closedAt = new \DateTimeImmutable();
         $this->closedBy = $by;
     }
+
+    public function getPartnerIdentifier(): ?string { return $this->partnerIdentifier; }
+    public function setPartnerIdentifier(?string $v): static { $this->partnerIdentifier = $v; return $this; }
 }

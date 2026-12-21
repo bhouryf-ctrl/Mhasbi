@@ -77,14 +77,14 @@ class PendingSend {
   PendingSend({required this.id, required this.method, required this.path, required this.label, this.token, this.body, this.fields = const {}, this.pages = const []});
 
   PendingSend.fromJson(Map<String, dynamic> j)
-      : id = j['id'] as String,
-        method = j['method'] as String,
-        path = j['path'] as String,
-        label = j['label'] as String,
-        token = j['token'] as String?,
-        body = j['body'],
-        fields = (j['fields'] as Map? ?? const {}).cast<String, String>(),
-        pages = [for (final p in (j['pages'] as List? ?? const [])) (p['name'] as String, base64Decode(p['data'] as String), p['type'] as String)];
+    : id = j['id'] as String,
+      method = j['method'] as String,
+      path = j['path'] as String,
+      label = j['label'] as String,
+      token = j['token'] as String?,
+      body = j['body'],
+      fields = (j['fields'] as Map? ?? const {}).cast<String, String>(),
+      pages = [for (final p in (j['pages'] as List? ?? const [])) (p['name'] as String, base64Decode(p['data'] as String), p['type'] as String)];
 
   final String id;
 
@@ -102,15 +102,17 @@ class PendingSend {
   final List<(String, Uint8List, String)> pages;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'method': method,
-        'path': path,
-        'label': label,
-        'token': token,
-        'body': body,
-        'fields': fields,
-        'pages': [for (final (name, bytes, type) in pages) {'name': name, 'data': base64Encode(bytes), 'type': type}],
-      };
+    'id': id,
+    'method': method,
+    'path': path,
+    'label': label,
+    'token': token,
+    'body': body,
+    'fields': fields,
+    'pages': [
+      for (final (name, bytes, type) in pages) {'name': name, 'data': base64Encode(bytes), 'type': type},
+    ],
+  };
 }
 
 /// État du réseau et des envois en attente, affiché dans le bandeau.

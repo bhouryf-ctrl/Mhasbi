@@ -47,12 +47,7 @@ String normalize(String s) {
     final i = from.indexOf(ch);
     out.write(i >= 0 ? to[i] : ch);
   }
-  return out
-      .toString()
-      .replaceAll(RegExp(r'[’`]'), "'")
-      .replaceAll(RegExp(r"[^a-z0-9؀-ۿ,.'\s]"), ' ')
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
+  return out.toString().replaceAll(RegExp(r'[’`]'), "'").replaceAll(RegExp(r"[^a-z0-9؀-ۿ,.'\s]"), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 
 /// Mot au singulier, pour comparer « bouteilles » et « bouteille ».
@@ -68,24 +63,70 @@ const _words = {
 
 /// Unités dites → (unité de base du produit, facteur), ou « container » pour bouteille, paquet…
 const _units = <String, (String, num)>{
-  'litre': ('ml', 1000), 'l': ('ml', 1000), 'لتر': ('ml', 1000), 'ليترة': ('ml', 1000),
-  'cl': ('ml', 10), 'centilitre': ('ml', 10), 'ml': ('ml', 1), 'millilitre': ('ml', 1),
-  'kilo': ('g', 1000), 'kg': ('g', 1000), 'kilogramme': ('g', 1000), 'كيلو': ('g', 1000),
-  'gramme': ('g', 1), 'g': ('g', 1), 'gr': ('g', 1), 'غرام': ('g', 1),
-  'bouteille': ('container', 1), 'paquet': ('container', 1), 'pack': ('container', 1), 'boite': ('container', 1),
-  'carton': ('container', 1), 'sac': ('container', 1), 'sachet': ('container', 1), 'pot': ('container', 1),
-  'canette': ('u', 1), 'piece': ('u', 1), 'unite': ('u', 1), 'verre': ('u', 1), 'tasse': ('u', 1),
-  'دبوزة': ('container', 1), 'باكو': ('container', 1), 'حبة': ('u', 1), 'كاس': ('u', 1),
+  'litre': ('ml', 1000),
+  'l': ('ml', 1000),
+  'لتر': ('ml', 1000),
+  'ليترة': ('ml', 1000),
+  'cl': ('ml', 10),
+  'centilitre': ('ml', 10),
+  'ml': ('ml', 1),
+  'millilitre': ('ml', 1),
+  'kilo': ('g', 1000),
+  'kg': ('g', 1000),
+  'kilogramme': ('g', 1000),
+  'كيلو': ('g', 1000),
+  'gramme': ('g', 1),
+  'g': ('g', 1),
+  'gr': ('g', 1),
+  'غرام': ('g', 1),
+  'bouteille': ('container', 1),
+  'paquet': ('container', 1),
+  'pack': ('container', 1),
+  'boite': ('container', 1),
+  'carton': ('container', 1),
+  'sac': ('container', 1),
+  'sachet': ('container', 1),
+  'pot': ('container', 1),
+  'canette': ('u', 1),
+  'piece': ('u', 1),
+  'unite': ('u', 1),
+  'verre': ('u', 1),
+  'tasse': ('u', 1),
+  'دبوزة': ('container', 1),
+  'باكو': ('container', 1),
+  'حبة': ('u', 1),
+  'كاس': ('u', 1),
 };
 
 /// Motifs de perte : début de mot → motif (mêmes libellés que les puces de l'écran).
 const _reasons = <String, String>{
-  'renvers': 'Renversé', 'tomb': 'Renversé', 'coul': 'Renversé', 'تكب': 'Renversé', 'طاح': 'Renversé',
-  'cass': 'Casse', 'brise': 'Casse', 'تكسر': 'Casse', 'مكسور': 'Casse',
-  'perim': 'Périmé', 'expir': 'Périmé', 'pourri': 'Périmé', 'moisi': 'Périmé', 'tourne': 'Périmé', 'jete': 'Périmé',
-  'فسد': 'Périmé', 'خامج': 'Périmé', 'تلف': 'Périmé',
-  'offert': 'Offert', 'offre': 'Offert', 'gratuit': 'Offert', 'cadeau': 'Offert', 'هدية': 'Offert',
-  'perdu': 'Perte', 'perte': 'Perte', 'gaspill': 'Perte', 'ضاع': 'Perte',
+  'renvers': 'Renversé',
+  'tomb': 'Renversé',
+  'coul': 'Renversé',
+  'تكب': 'Renversé',
+  'طاح': 'Renversé',
+  'cass': 'Casse',
+  'brise': 'Casse',
+  'تكسر': 'Casse',
+  'مكسور': 'Casse',
+  'perim': 'Périmé',
+  'expir': 'Périmé',
+  'pourri': 'Périmé',
+  'moisi': 'Périmé',
+  'tourne': 'Périmé',
+  'jete': 'Périmé',
+  'فسد': 'Périmé',
+  'خامج': 'Périmé',
+  'تلف': 'Périmé',
+  'offert': 'Offert',
+  'offre': 'Offert',
+  'gratuit': 'Offert',
+  'cadeau': 'Offert',
+  'هدية': 'Offert',
+  'perdu': 'Perte',
+  'perte': 'Perte',
+  'gaspill': 'Perte',
+  'ضاع': 'Perte',
 };
 
 /// Mots qui annoncent une dépense.
@@ -216,7 +257,10 @@ class VoiceParser {
       }
     }
     // Un seul nombre dans une phrase de dépense : on le prend en dinars
-    final numbers = [for (var i = 0; i < tokens.length; i++) if (num.tryParse(tokens[i].replaceAll(',', '.')) != null) num.parse(tokens[i].replaceAll(',', '.'))];
+    final numbers = [
+      for (var i = 0; i < tokens.length; i++)
+        if (num.tryParse(tokens[i].replaceAll(',', '.')) != null) num.parse(tokens[i].replaceAll(',', '.')),
+    ];
     if (numbers.length == 1 && tokens.any((t) => _expenseWords.any(normalize(t).startsWith))) return (numbers.single * 1000).round();
     return null;
   }

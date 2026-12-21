@@ -69,6 +69,17 @@ final class TreasuryService
             }
         }
 
+        // Partenaires facturés au mois : l'argent arrive en banque le jour où le gérant le marque encaissé
+        $settled = $this->em->createQueryBuilder()->select('p.name', 'u.settledOn', 'SUM(u.paid) AS amount')
+            ->from(\App\Entity\PartnerUse::class, 'u')->join('u.partner', 'p')
+            ->where('u.cafe = :cafe AND u.settledOn > :from AND u.settledOn <= :to')
+            ->setParameters(QueryParams::of($params))->groupBy('p.name, u.settledOn')->getQuery()->getArrayResult();
+        foreach ($settled as $r) {
+            if ((int) $r['amount'] > 0) {
+                $out[] = ['date' => $r['settledOn']->format('Y-m-d'), 'account' => 'bank', 'amount' => (int) $r['amount'], 'label' => sprintf('Partenaire %s (facture du mois)', $r['name'])];
+            }
+        }
+
         /** @var list<Invoice> $invoices */
         $invoices = $this->em->createQueryBuilder()->select('i')->from(Invoice::class, 'i')
             ->where('i.cafe = :cafe AND i.status = :v AND i.paidOn > :from AND i.paidOn <= :to')

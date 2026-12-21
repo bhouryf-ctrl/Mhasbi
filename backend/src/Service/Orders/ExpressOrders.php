@@ -41,6 +41,7 @@ final class ExpressOrders
         private readonly ArticleRepository $articles,
         private readonly TableOrderRepository $orders,
         private readonly ClosureValidator $validator,
+        private readonly \App\Service\Partners\Partners $partners,
     ) {
     }
 
@@ -53,7 +54,7 @@ final class ExpressOrders
      * @param list<array{articleId: int, quantity: int}>  $lines
      * @param array{latitude: float, longitude: float}|null $position
      */
-    public function place(DiningTable $table, array $lines, ?string $note, ?array $position = null): TableOrder
+    public function place(DiningTable $table, array $lines, ?string $note, ?array $position = null, ?string $partner = null): TableOrder
     {
         $cafe = $table->getCafe();
         if (!$table->isActive() || !$cafe->hasFeature(Feature::ExpressOrder)) {
@@ -94,6 +95,15 @@ final class ExpressOrders
         }
         if ([] === $seen) {
             throw new BusinessRuleException(['Ajoutez au moins un article à votre commande.']);
+        }
+        // Remise partenaire demandée : vérifiée tout de suite pour prévenir le client, appliquée à la validation
+        $partner = null === $partner ? '' : trim($partner);
+        if ('' !== $partner && $cafe->hasFeature(Feature::Partners)) {
+            $check = $this->partners->preview($cafe, $partner, self::partnerLines($order), new \DateTimeImmutable());
+            if (!$check['ok']) {
+                throw new BusinessRuleException(array_merge(['Remise partenaire :'], $check['errors'], ['Corrigez le code ou décochez la remise.']));
+            }
+            $order->setPartnerIdentifier(mb_substr($partner, 0, 30));
         }
         if (\count($seen) > self::MAX_LINES) {
             throw new BusinessRuleException([sprintf('%d articles différents au plus par commande.', self::MAX_LINES)]);
@@ -154,8 +164,35 @@ final class ExpressOrders
             $closure = $this->todaysSale($order->getCafe());
             $order->markValidated($ticket, $by, $closure);
             $this->em->flush();
+            $this->applyPartner($order, $by);
             $this->refreshSale($closure);
         });
+    }
+
+    /** Remise partenaire demandée par le client sur le menu : vérifiée à la validation, sinon notée sur la commande. */
+    private function applyPartner(TableOrder $order, ?User $by): void
+    {
+        $identifier = $order->getPartnerIdentifier();
+        if (null === $identifier || '' === $identifier || !$order->getCafe()->hasFeature(Feature::Partners)) {
+            return;
+        }
+        try {
+            $this->partners->record($order->getCafe(), $identifier, self::partnerLines($order), self::REGISTER, \App\Entity\PartnerUse::SOURCE_MENU, new \DateTimeImmutable(), $by, $order);
+        } catch (BusinessRuleException $e) {
+            $order->addAdjustment('Remise partenaire non appliquée : '.implode(' ', $e->getErrors()));
+            $this->em->flush();
+        }
+    }
+
+    /** @return list<array{article: ?\App\Entity\Article, label: string, quantity: int, unitPrice: int}> */
+    public static function partnerLines(TableOrder $order): array
+    {
+        $lines = [];
+        foreach ($order->getLines() as $line) {
+            $lines[] = ['article' => $line->getArticle(), 'label' => $line->getLabel(), 'quantity' => $line->getQuantity(), 'unitPrice' => $line->getUnitPrice()];
+        }
+
+        return $lines;
     }
 
     /** Vente du jour « Commandes à table » de l'établissement, créée à la première commande validée. */
@@ -185,6 +222,18 @@ final class ExpressOrders
             $this->orders->findBy(['closure' => $closure]),
             static fn (TableOrder $o) => \in_array($o->getStatus(), [OrderStatus::Validated, OrderStatus::Served], true),
         );
+        // Passages partenaires des commandes annulées ou refusées : retirés
+        $uses = [];
+        $kept = array_flip(array_map(static fn (TableOrder $o) => $o->getId(), $orders));
+        foreach ($this->em->getRepository(\App\Entity\PartnerUse::class)->findBy(['cafe' => $closure->getCafe(), 'usedOn' => $closure->getBusinessDate(), 'register' => self::REGISTER]) as $use) {
+            $id = $use->getOrder()?->getId();
+            if (null === $id || !isset($kept[$id])) {
+                $this->em->remove($use);
+            } else {
+                $uses[$id] = $use;
+            }
+        }
+        $this->em->flush();
         if ([] === $orders) {
             $this->em->remove($closure);
             $this->em->flush();
@@ -194,7 +243,10 @@ final class ExpressOrders
         $sales = [];
         $cash = $card = 0;
         foreach ($orders as $o) {
-            'card' === $o->getPaymentMethod() ? $card += $o->getTotal() : $cash += $o->getTotal();
+            // Remise partenaire : la carte n'a pris que le prix remisé ; l'écart reste côté espèces,
+            // où la caisse attendue le retire (CashClosure::getExpectedCash), sans le compter en fuite
+            $deduction = isset($uses[$o->getId()]) ? $uses[$o->getId()]->getCashDeduction() : 0;
+            'card' === $o->getPaymentMethod() ? [$card += $o->getTotal() - $deduction, $cash += $deduction] : $cash += $o->getTotal();
             foreach ($o->getLines() as $line) {
                 $key = $line->getArticle()?->getId() ?? 'l:'.$line->getLabel();
                 $sales[$key] ??= ['label' => $line->getLabel(), 'article' => $line->getArticle(), 'quantity' => 0, 'amount' => 0];

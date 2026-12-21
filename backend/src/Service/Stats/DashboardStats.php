@@ -21,7 +21,7 @@ final class DashboardStats
     public function revenueByDay(Cafe $cafe, \DateTimeImmutable $from, \DateTimeImmutable $to): array
     {
         $rows = $this->db->fetchAllAssociative(
-            'SELECT business_date AS date, SUM(COALESCE(total_collected, 0)) AS revenue
+            'SELECT business_date AS date, SUM(COALESCE(total_collected, 0) - partner_discount) AS revenue
                FROM cash_closure
               WHERE cafe_id = :cafe AND status = :status AND business_date BETWEEN :from AND :to
               GROUP BY business_date ORDER BY business_date',
@@ -34,7 +34,7 @@ final class DashboardStats
     public function revenue(Cafe $cafe, \DateTimeImmutable $from, \DateTimeImmutable $to): int
     {
         return (int) $this->db->fetchOne(
-            'SELECT COALESCE(SUM(total_collected), 0) FROM cash_closure
+            'SELECT COALESCE(SUM(total_collected - partner_discount), 0) FROM cash_closure
               WHERE cafe_id = :cafe AND status = :status AND business_date BETWEEN :from AND :to',
             $this->params($cafe, $from, $to),
         );
@@ -43,7 +43,7 @@ final class DashboardStats
     public function revenueToVerify(Cafe $cafe, \DateTimeImmutable $day): int
     {
         return (int) $this->db->fetchOne(
-            'SELECT COALESCE(SUM(total_collected), 0) FROM cash_closure WHERE cafe_id = :cafe AND status = :status AND business_date = :day',
+            'SELECT COALESCE(SUM(total_collected - partner_discount), 0) FROM cash_closure WHERE cafe_id = :cafe AND status = :status AND business_date = :day',
             ['cafe' => $cafe->getId(), 'status' => DocumentStatus::ToVerify->value, 'day' => $day->format('Y-m-d')],
         );
     }

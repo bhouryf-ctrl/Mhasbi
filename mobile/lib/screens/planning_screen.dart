@@ -186,7 +186,10 @@ class _PlanningScreenState extends State<PlanningScreen> {
                       }),
                       child: Text(tr('Cette semaine')),
                     ),
-                  GuideTarget('planning.share', child: FilledButton.icon(onPressed: shifts.isEmpty ? null : () => _share(week), icon: const Icon(Symbols.share_rounded, size: 20), label: Text(tr('Partager à l\'équipe')))),
+                  GuideTarget(
+                    'planning.share',
+                    child: FilledButton.icon(onPressed: shifts.isEmpty ? null : () => _share(week), icon: const Icon(Symbols.share_rounded, size: 20), label: Text(tr('Partager à l\'équipe'))),
+                  ),
                   MoreMenu(
                     items: [
                       MoreItem(Symbols.auto_awesome_rounded, tr('Générer le mois selon les règles'), _generate),

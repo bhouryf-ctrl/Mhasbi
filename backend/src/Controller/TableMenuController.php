@@ -9,6 +9,7 @@ use App\Repository\ArticleRepository;
 use App\Repository\DiningTableRepository;
 use App\Repository\TableOrderRepository;
 use App\Service\Orders\ExpressOrders;
+use App\Service\Partners\Partners;
 use App\Service\Menu\MenuIllustrations;
 use App\Service\Storage\MenuPhotos;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -63,6 +64,7 @@ final class TableMenuController extends AbstractController
             'scanMinutes' => self::SCAN_MINUTES,
             'onSite' => $cafe->hasLocation(),
             'radius' => ExpressOrders::ORDER_RADIUS,
+            'partners' => $ordering && $cafe->hasFeature(Feature::Partners),
         ]);
         // Le panier et le suivi sont propres au téléphone : pas de cache partagé
         $response->setPrivate();
@@ -138,12 +140,49 @@ final class TableMenuController extends AbstractController
             if (!$this->sessionIsFresh($token, (string) $in->string('session', ''))) {
                 throw new BusinessRuleException([sprintf('Plus de %d minutes depuis le scan : rescannez le QR code de la table pour commander.', self::SCAN_MINUTES)]);
             }
-            $order = $orders->place($table, $lines, $in->string('note', null, 500), $in->position('position'));
+            $order = $orders->place($table, $lines, $in->string('note', null, 500), $in->position('position'), $in->string('partner', null, 40));
         } catch (BusinessRuleException $e) {
             return new JsonResponse(['errors' => $e->getErrors()], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
         return new JsonResponse(self::status($order), Response::HTTP_CREATED);
+    }
+
+    /**
+     * « J'ai une remise partenaire » : { code, lines } → la remise qui s'appliquerait, sans rien enregistrer.
+     * Ne montre que le nom du partenaire et les montants (jamais le nom d'un membre).
+     */
+    #[Route('/menu/t/{token}/partner', requirements: ['token' => '[0-9a-f]{32}'], methods: ['POST'])]
+    public function partner(string $token, Request $request, DiningTableRepository $tables, ArticleRepository $articles, Partners $partners, RateLimiterFactory $partnerCheckLimiter): JsonResponse
+    {
+        $table = $tables->findOneBy(['token' => $token]) ?? throw $this->createNotFoundException();
+        $cafe = $table->getCafe();
+        if (!$cafe->hasFeature(Feature::Partners) || !$cafe->hasFeature(Feature::ExpressOrder)) {
+            throw $this->createNotFoundException();
+        }
+        if ('json' !== $request->getContentTypeFormat()) {
+            return new JsonResponse(['errors' => ['Requête attendue au format JSON.']], Response::HTTP_UNSUPPORTED_MEDIA_TYPE);
+        }
+        if (!$partnerCheckLimiter->create($request->getClientIp() ?? 'inconnu')->consume()->isAccepted()) {
+            return new JsonResponse(['errors' => ['Trop d\'essais : patientez quelques minutes ou demandez au serveur.']], Response::HTTP_TOO_MANY_REQUESTS);
+        }
+        try {
+            $in = Payload::fromRequest($request);
+            $lines = [];
+            foreach (\array_slice($in->list('lines'), 0, ExpressOrders::MAX_LINES) as $l) {
+                $article = $articles->findOneBy(['id' => (int) $l->int('articleId'), 'cafe' => $cafe]);
+                $quantity = max(0, min(ExpressOrders::MAX_QUANTITY, (int) $l->int('quantity', 0)));
+                if (null !== $article && $article->isVisibleOnMenu() && $quantity > 0) {
+                    $lines[] = ['article' => $article, 'label' => $article->getName(), 'quantity' => $quantity, 'unitPrice' => $article->getSalePrice()];
+                }
+            }
+            $r = $partners->preview($cafe, (string) $in->string('code', '', 40), $lines, new \DateTimeImmutable());
+        } catch (BusinessRuleException $e) {
+            return new JsonResponse(['errors' => $e->getErrors()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+        unset($r['member']);
+
+        return new JsonResponse($r);
     }
 
     /** Suivi par le client : l'état de sa commande, et seulement de la sienne. */
@@ -186,6 +225,7 @@ final class TableMenuController extends AbstractController
             'adjustments' => $order->getAdjustments(),
             'table' => $order->getTableName(),
             'total' => $order->getTotal(),
+            'partner' => null !== $order->getPartnerIdentifier(),
             'lines' => array_map(static fn ($l) => ['label' => $l->getLabel(), 'quantity' => $l->getQuantity(), 'amount' => $l->getAmount()], $order->getLines()->toArray()),
         ];
     }

@@ -146,7 +146,7 @@
         "employee"
       ],
       "feature": "sales_count",
-      "purpose": "Saisir les ventes article par article pour un service (Matin ou Soir), quand il n'y a pas de caisse enregistreuse, puis Valider le service.",
+      "purpose": "Saisir les ventes article par article pour un service (Matin ou Soir), quand il n'y a pas de caisse enregistreuse, puis Valider le service. Mode « Vente partenaire » : reconnaître un client partenaire et appliquer sa remise.",
       "actions": [
         {
           "guide_id": "count.services",
@@ -702,6 +702,84 @@
         "plan de salle",
         "carte en ligne",
         "كود"
+      ]
+    },
+    {
+      "id": "partners",
+      "name": "Partenaires et remises",
+      "group": "Carte et salle",
+      "roles": [
+        "owner",
+        "manager"
+      ],
+      "feature": "partners",
+      "purpose": "Conventions avec des entreprises, clubs ou écoles : remise en % ou en montant, sur toute la carte ou certains articles, jours et heures, plafond, passages par jour, dates ; paiement au prix remisé ou facture au partenaire chaque mois. Le client se fait reconnaître par sa carte membre (QR), un code (ex. ORANGE20) ou son téléphone. Les remises sont retirées de la caisse attendue : jamais comptées comme une fuite.",
+      "actions": [
+        {
+          "guide_id": "partners.new",
+          "label": "Nouveau partenaire",
+          "what": "créer une convention, étape par étape"
+        },
+        {
+          "guide_id": "partners.cards",
+          "label": "Cartes membres",
+          "what": "importer les membres et imprimer leurs cartes QR"
+        },
+        {
+          "guide_id": "partners.report",
+          "label": "Rapport du mois",
+          "what": "passages, remises, relevé PDF et Excel, à encaisser"
+        }
+      ],
+      "tasks": [
+        {
+          "name": "Créer un partenaire",
+          "steps": [
+            "Ouvre Partenaires et remises puis Nouveau partenaire.",
+            "Donne le nom, le contact et le code (ex. ORANGE20).",
+            "Choisis la remise (% ou montant) et sur quoi elle porte.",
+            "Règle jours, heures, plafond et dates, puis le paiement."
+          ]
+        },
+        {
+          "name": "Appliquer une remise",
+          "steps": [
+            "Ouvre Compter les ventes puis Vente partenaire.",
+            "Scanne la carte membre, ou tape le code ou le téléphone.",
+            "Ajoute les articles : la remise est calculée et vérifiée toute seule."
+          ]
+        },
+        {
+          "name": "Facturer un partenaire",
+          "steps": [
+            "Ouvre le partenaire puis Rapport du mois.",
+            "Imprime le relevé PDF et envoie-le.",
+            "Quand il paie, touche Marquer encaissé."
+          ]
+        }
+      ],
+      "limits": [
+        "L'équipe applique les remises, seuls le propriétaire et le gérant créent les partenaires.",
+        "Formules Pro et Premium."
+      ],
+      "words": [
+        "remise",
+        "réduction",
+        "reduction",
+        "convention",
+        "partenaire",
+        "partenaires",
+        "carte membre",
+        "code promo",
+        "code",
+        "remise partenaire",
+        "tkhfidh",
+        "takhfidh",
+        "تخفيض",
+        "تخفيضات",
+        "خصم",
+        "شريك",
+        "convention entreprise"
       ]
     },
     {

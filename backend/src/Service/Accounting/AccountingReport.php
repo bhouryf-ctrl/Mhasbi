@@ -83,8 +83,10 @@ final class AccountingReport
     public function salesJournal(Cafe $cafe, Period $p): array
     {
         return array_map(function (CashClosure $c): array {
-            $total = $c->getTotalCollected() ?? 0;
-            $vat = $this->closureVat($c);
+            // Chiffre d'affaires net des remises partenaires ; la TVA suit la même proportion
+            $gross = $c->getTotalCollected() ?? 0;
+            $total = $c->getNetCollected() ?? 0;
+            $vat = $gross > 0 ? intdiv($this->closureVat($c) * $total + intdiv($gross, 2), $gross) : $this->closureVat($c);
 
             return [
                 'date' => $c->getBusinessDate()->format('Y-m-d'),
@@ -94,6 +96,7 @@ final class AccountingReport
                 'totalExclTax' => $total - $vat,
                 'cash' => $c->getCashAmount(),
                 'card' => $c->getCardAmount(),
+                'partnerDiscount' => $c->getPartnerDiscount(),
             ];
         }, $this->closures($cafe, $p));
     }
@@ -211,6 +214,7 @@ final class AccountingReport
         return [
             'period' => $p->label(),
             'revenueExclTax' => $revenue,
+            'partnerDiscounts' => array_sum(array_column($sales, 'partnerDiscount')),
             'costOfGoodsSold' => $cogs,
             'grossMargin' => $gross,
             'grossMarginRate' => $revenue > 0 ? round($gross / $revenue * 100, 1) : null,

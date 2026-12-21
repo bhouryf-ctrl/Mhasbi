@@ -20,6 +20,11 @@ framework:
             policy: sliding_window
             limit: 20
             interval: '15 minutes'
+        # « J'ai une remise partenaire » sur le menu : freine les essais de codes au hasard
+        partner_check:
+            policy: sliding_window
+            limit: 10
+            interval: '15 minutes'
         # Pastrami : quelques messages par minute et par compte (le quota du jour est compté à part)
         pastrami:
             policy: sliding_window

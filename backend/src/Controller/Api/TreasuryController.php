@@ -19,7 +19,7 @@ use Symfony\Component\Routing\Attribute\Route;
 final class TreasuryController extends ApiController
 {
     #[Route('', methods: ['GET'])]
-    public function overview(TreasuryService $treasury, RecurringExpenseGenerator $generator): JsonResponse
+    public function overview(TreasuryService $treasury, RecurringExpenseGenerator $generator, \App\Service\Partners\Partners $partners): JsonResponse
     {
         $cafe = $this->cafe();
         $today = new \DateTimeImmutable('today');
@@ -38,7 +38,21 @@ final class TreasuryController extends ApiController
             'overdue' => array_sum(array_map(static fn ($i) => $i['overdue'] ? $i['amount'] : 0, $schedule)),
             'cashGaps' => $treasury->cashGaps($cafe, $today->modify('-30 days'), $today),
             'movements' => \array_slice($treasury->movements($cafe, $today), 0, 50),
+            // Remises partenaires du mois (argent jamais entré, pas une fuite) et factures mensuelles à encaisser
+            'partners' => $this->partnersLine($cafe, $today, $partners),
         ]);
+    }
+
+    /** @return array{discount: int, count: int, toCollect: int}|null */
+    private function partnersLine(\App\Entity\Cafe $cafe, \DateTimeImmutable $today, \App\Service\Partners\Partners $partners): ?array
+    {
+        if (!$cafe->hasFeature(\App\Enum\Feature::Partners)) {
+            return null;
+        }
+        $month = $partners->totals($cafe, $today->modify('first day of this month'), $today);
+        $collect = array_sum(array_column($partners->toCollect($cafe), 'amount'));
+
+        return 0 === $month['count'] && 0 === $collect ? null : ['discount' => $month['discount'], 'count' => $month['count'], 'toCollect' => $collect];
     }
 
     /** Soldes de départ : { cash, bank, startsOn } — les mouvements comptent à partir du lendemain. */

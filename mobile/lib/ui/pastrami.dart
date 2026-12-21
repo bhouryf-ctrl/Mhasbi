@@ -761,6 +761,7 @@ class _ChatState extends State<_Chat> {
       'leak' => ar ? ['كيفاش نقرا الـ fuite؟', 'علاش الـ fiabilité 0 %؟'] : ['Kifech na9ra el fuite ?', '3lech el fiabilité 0 % ?'],
       'stock' => ar ? ['كيفاش نعمل inventaire؟', 'تكسرت حاجة، شنوة نعمل؟'] : ['Kifech na3mel inventaire ?', 'Tkassret 7aja, chnouwa na3mel ?'],
       'handover' => ar ? ['شنوة نحط في Restant؟'] : ['Chnouwa n7ott fi Restant ?'],
+      'partners' => ar ? ['كيفاش نزيد partenaire؟', 'كيفاش نطبع الكارتات؟'] : ['Kifech nzid partenaire ?', 'Kifech ntba3 les cartes membres ?'],
       'count' => ar ? ['كيفاش نسجل البيع متاع الصباح؟'] : ['Kifech nsajjel el bi3 mta3 sbe7 ?'],
       'closure' || 'delivery' => ar ? ['علاش القراءة الأوتوماتيكية ما تمشيش؟'] : ['3lech el lecture automatique ma temchich ?'],
       'summary' => ar ? ['شنوة معناها marge brute؟'] : ['Chnouwa ma3neha marge brute ?'],

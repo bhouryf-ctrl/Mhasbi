@@ -50,11 +50,11 @@ final class DayReport
         }
         $articles = array_values($articles);
         usort($articles, static fn ($a, $b) => [$b['amount'], $b['quantity']] <=> [$a['amount'], $a['quantity']]);
-        $revenue = array_sum(array_map(static fn (CashClosure $c) => $c->getTotalCollected() ?? 0, $closures));
+        $revenue = array_sum(array_map(static fn (CashClosure $c) => $c->getNetCollected() ?? 0, $closures));
         // Couverts : seulement les caisses où ils sont indiqués, et le ticket moyen sur ces caisses-là
         $covered = array_filter($closures, static fn (CashClosure $c) => null !== $c->getCovers());
         $covers = [] === $covered ? null : array_sum(array_map(static fn (CashClosure $c) => $c->getCovers(), $covered));
-        $coveredRevenue = array_sum(array_map(static fn (CashClosure $c) => $c->getTotalCollected() ?? 0, $covered));
+        $coveredRevenue = array_sum(array_map(static fn (CashClosure $c) => $c->getNetCollected() ?? 0, $covered));
         $soldTotal = array_sum(array_column($articles, 'amount')) + array_sum(array_column($unmatched, 'amount'));
         foreach ($articles as &$a) {
             $a['share'] = $soldTotal > 0 ? round($a['amount'] / $soldTotal, 3) : 0;
@@ -104,13 +104,14 @@ final class DayReport
         return [
             'date' => $day->format('Y-m-d'),
             'revenue' => $revenue,
+            'partnerDiscounts' => array_sum(array_map(static fn (CashClosure $c) => $c->getPartnerDiscount(), $closures)),
             'spent' => $spent,
             'pendingSpent' => $pending,
             'cashOut' => $cashOut,
             'cashOutCount' => \count(array_filter($checked, static fn ($e) => 'expense' === $e['type'])),
             'purchases' => $purchases,
             'balance' => $revenue - $cashOut,
-            'tableOrders' => array_sum(array_map(static fn (CashClosure $c) => $c->getTotalCollected() ?? 0, $tableOrders)),
+            'tableOrders' => array_sum(array_map(static fn (CashClosure $c) => $c->getNetCollected() ?? 0, $tableOrders)),
             'covers' => $covers,
             'averageTicket' => null === $covers ? null : intdiv($coveredRevenue, $covers),
             'itemsSold' => array_sum(array_column($articles, 'quantity')) + array_sum(array_column($unmatched, 'quantity')),
@@ -152,7 +153,7 @@ final class DayReport
             $days[$d->format('Y-m-d')] = ['date' => $d->format('Y-m-d'), 'revenue' => 0, 'spent' => 0];
         }
         foreach ($this->closures($cafe, $monday, $sunday) as $c) {
-            $days[$c->getBusinessDate()->format('Y-m-d')]['revenue'] += $c->getTotalCollected() ?? 0;
+            $days[$c->getBusinessDate()->format('Y-m-d')]['revenue'] += $c->getNetCollected() ?? 0;
         }
         foreach ($this->expenses($cafe, $monday, $sunday) as $e) {
             $days[$e->getIncurredOn()->format('Y-m-d')]['spent'] += $e->getAmountInclTax();

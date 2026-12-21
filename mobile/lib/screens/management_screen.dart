@@ -124,7 +124,8 @@ class _Report extends StatelessWidget {
 
     // Du chiffre d'affaires au résultat : chaque ligne avec une barre à l'échelle des ventes
     final steps = <(String, String?, int, bool)>[
-      (tr('Ventes HT'), null, revenue, true),
+      // Ventes nettes des remises partenaires (argent jamais encaissé)
+      (tr('Ventes HT'), ((income['partnerDiscounts'] as int?) ?? 0) > 0 ? tr('après remises partenaires {0} TTC', [dt(income['partnerDiscounts'] as int)]) : null, revenue, true),
       (
         tr('Marchandises utilisées'),
         [

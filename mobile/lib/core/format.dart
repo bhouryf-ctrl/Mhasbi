@@ -4,10 +4,7 @@ library;
 
 import 'i18n.dart';
 
-const _frMonths = [
-  'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
-  'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre',
-];
+const _frMonths = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const _frShortMonths = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 const _frDays = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
 // Noms des mois en usage en Tunisie
@@ -86,8 +83,7 @@ String quantity(num q, String unit) {
 
 DateTime? parseDate(String? iso) => iso == null ? null : DateTime.tryParse(iso);
 
-String isoDate(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+String isoDate(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 /// « 2026-12-05 » → « 5 déc. » (ou « 5 décembre 2026 » en version longue).
 String date(String? iso, {bool long = false, bool weekday = false}) {
@@ -114,7 +110,11 @@ String shiftMonth(String period, int delta) {
 String currentMonth() => isoDate(DateTime.now()).substring(0, 7);
 
 /// Saisie des quantités comptées ou perdues : kg et l pour les produits suivis en g et ml.
-String countUnit(String unit) => switch (unit) { 'g' => tr('kg'), 'ml' => tr('l'), _ => tr('unités') };
+String countUnit(String unit) => switch (unit) {
+  'g' => tr('kg'),
+  'ml' => tr('l'),
+  _ => tr('unités'),
+};
 
 int _countFactor(String unit) => unit == 'u' ? 1 : 1000;
 

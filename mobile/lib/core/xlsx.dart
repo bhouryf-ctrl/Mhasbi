@@ -28,11 +28,11 @@ class XCell {
 
   /// Index du style dans styles.xml.
   int get _style => switch (_kind) {
-        _Kind.text => bold ? 1 : 0,
-        _Kind.money => bold ? 3 : 2,
-        _Kind.number => bold ? 1 : 0,
-        _Kind.percent => bold ? 5 : 4,
-      };
+    _Kind.text => bold ? 1 : 0,
+    _Kind.money => bold ? 3 : 2,
+    _Kind.number => bold ? 1 : 0,
+    _Kind.percent => bold ? 5 : 4,
+  };
 
   String _xml(String ref) {
     if (_kind == _Kind.text) return '<c r="$ref" t="inlineStr" s="$_style"><is><t xml:space="preserve">${_escape(_value as String)}</t></is></c>';
@@ -54,10 +54,12 @@ class XSheet {
   void blank() => rows.add(const []);
 
   String _xml() {
-    final out = StringBuffer('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-        // Impression : toutes les colonnes sur la largeur d'une page
-        '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
+    final out = StringBuffer(
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+      // Impression : toutes les colonnes sur la largeur d'une page
+      '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>',
+    );
     if (widths.isNotEmpty) {
       out.write('<cols>');
       for (var i = 0; i < widths.length; i++) {
@@ -74,8 +76,10 @@ class XSheet {
       }
       out.write('</row>');
     }
-    out.write('</sheetData><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>'
-        '<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>');
+    out.write(
+      '</sheetData><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>'
+      '<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>',
+    );
     return out.toString();
   }
 }
@@ -83,7 +87,8 @@ class XSheet {
 /// Assemble les feuilles en un fichier .xlsx.
 Uint8List buildXlsx(List<XSheet> sheets) {
   final files = <String, String>{
-    '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '[Content_Types].xml':
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
         '<Default Extension="xml" ContentType="application/xml"/>'
@@ -91,21 +96,25 @@ Uint8List buildXlsx(List<XSheet> sheets) {
         '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
         '${[for (var i = 1; i <= sheets.length; i++) '<Override PartName="/xl/worksheets/sheet$i.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'].join()}'
         '</Types>',
-    '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '_rels/.rels':
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
         '</Relationships>',
-    'xl/workbook.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    'xl/workbook.xml':
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
         '${[for (var i = 0; i < sheets.length; i++) '<sheet name="${_escape(_sheetName(sheets[i].name))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>'].join()}'
         '</sheets></workbook>',
-    'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    'xl/_rels/workbook.xml.rels':
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
         '${[for (var i = 1; i <= sheets.length; i++) '<Relationship Id="rId$i" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet$i.xml"/>'].join()}'
         '<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
         '</Relationships>',
     // Styles : 0 normal, 1 gras, 2 dinars, 3 dinars gras, 4 pourcentage, 5 pourcentage gras
-    'xl/styles.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    'xl/styles.xml':
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
         '<numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.000"/><numFmt numFmtId="165" formatCode="0.0%"/></numFmts>'
         '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
@@ -218,9 +227,4 @@ String _sheetName(String name) {
   return clean.length > 31 ? clean.substring(0, 31) : clean;
 }
 
-String _escape(String s) => s
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'), '');
+String _escape(String s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'), '');
