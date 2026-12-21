@@ -277,7 +277,7 @@ class _AccountEditorState extends State<_AccountEditor> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(tr('Envoyer l\'invitation par e-mail')),
-              subtitle: Text(tr('Le nom du café, le lien de l\'appli (web et Android), l\'identifiant et le mot de passe provisoire.')),
+              subtitle: Text(tr('Le nom du café, le lien de l\'appli, l\'identifiant et le mot de passe provisoire.')),
               value: _invite,
               onChanged: (v) => setState(() => _invite = v),
             ),

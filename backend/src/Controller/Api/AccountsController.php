@@ -147,8 +147,6 @@ final class AccountsController extends ApiController
         return $this->json(['account' => $this->account($user), 'temporaryPassword' => $password]);
     }
 
-    public const APK_URL = 'https://github.com/bhouryf-ctrl/mhasbi/releases/download/apk-latest/mhasbi.apk';
-
     /**
      * Message d'invitation (le même par e-mail et à partager), envoyé par e-mail si demandé.
      *
@@ -169,7 +167,7 @@ final class AccountsController extends ApiController
             sprintf('%s vous a ouvert un compte Mhasbi pour %s (%s).', $owner, $cafe, mb_strtolower((string) $user->getRole()?->label())),
             '',
             'Ouvrir l\'appli : '.$host.'/app/?email='.rawurlencode($user->getEmail()),
-            'Appli Android : '.self::APK_URL,
+            'Sur le téléphone : ouvrez ce lien, puis « Ajouter à l\'écran d\'accueil » pour l\'avoir comme une appli.',
             '',
             'Identifiant : '.$user->getEmail(),
             'Mot de passe provisoire : '.$password,

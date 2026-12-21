@@ -32,7 +32,7 @@ final class StaffRequestTest extends ApiTestCase
         $created = $this->api('POST', '/api/accounts', ['email' => 'sami@example.test', 'name' => 'Sami', 'role' => 'employee', 'employeeId' => $sami, 'invite' => true]);
         self::assertResponseStatusCodeSame(201);
         self::assertSame('Café RH : votre accès à Mhasbi', $created['invitationSubject']);
-        foreach (['Café RH', 'Identifiant : sami@example.test', 'Mot de passe provisoire : '.$created['temporaryPassword'], '/app/?email=sami%40example.test', 'mhasbi.apk'] as $part) {
+        foreach (['Café RH', 'Identifiant : sami@example.test', 'Mot de passe provisoire : '.$created['temporaryPassword'], '/app/?email=sami%40example.test', 'Ajouter à l\'écran d\'accueil'] as $part) {
             self::assertStringContainsString($part, $created['invitation']);
         }
         // Pas de serveur d'envoi dans les tests : l'appli proposera de partager le message
