@@ -18,6 +18,7 @@ import 'purchase_order_screen.dart';
 import 'scan_screen.dart';
 import 'settings_screen.dart';
 import 'staff_screen.dart';
+import 'reservations_screen.dart';
 import 'hr_screen.dart';
 import 'stock_screen.dart';
 import 'subscription_screen.dart';
@@ -180,6 +181,8 @@ class _Body extends StatelessWidget {
           onTap: () => open(const StaffRequestsScreen()),
         ),
       // Contrats à durée déterminée qui se terminent bientôt (propriétaire)
+      if ((alerts['reservationsToConfirm'] as int? ?? 0) > 0)
+        _Todo(icon: Symbols.event_seat_rounded, color: p.warning, text: tr('{0} réservation(s) à confirmer', [alerts['reservationsToConfirm']]), onTap: () => open(const ReservationsScreen())),
       for (final c in (alerts['contractsEnding'] as List? ?? const []).cast<Json>())
         _Todo(
           icon: Symbols.event_busy_rounded,

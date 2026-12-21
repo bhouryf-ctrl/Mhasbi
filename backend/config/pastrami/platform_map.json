@@ -667,6 +667,57 @@
       ]
     },
     {
+      "id": "reservations",
+      "name": "Réservations",
+      "group": "Carte et salle",
+      "roles": [
+        "owner",
+        "manager",
+        "employee"
+      ],
+      "feature": "reservations",
+      "purpose": "Carnet des réservations jour par jour. Le client réserve depuis la carte en ligne (bouton « Réserver une table ») : date, heure, nombre de personnes, nom et téléphone ; la demande arrive « À confirmer » et un courriel part au propriétaire et au gérant. On la confirme en choisissant une table, ou on la refuse. L'équipe peut aussi saisir une réservation reçue au téléphone. Une table réservée est bloquée : pas deux réservations au même moment sur la même table, et elle apparaît réservée 30 minutes avant l'heure. Le client suit sa réservation et peut l'annuler avec son lien. Réglages : réservation en ligne ouverte ou non, heures, nombre de personnes au plus, durée gardée, délai minimum, jours à l'avance.",
+      "actions": [],
+      "tasks": [
+        {
+          "name": "Confirmer une demande de réservation",
+          "steps": [
+            "Ouvre Réservations.",
+            "Dans « À confirmer », touche la demande.",
+            "Choisis une table puis touche « Confirmer »."
+          ]
+        },
+        {
+          "name": "Ajouter une réservation reçue au téléphone",
+          "steps": [
+            "Ouvre Réservations.",
+            "Touche « Nouvelle réservation ».",
+            "Remplis le nom, le téléphone, le nombre de personnes, la date et l'heure, puis choisis la table."
+          ]
+        },
+        {
+          "name": "Fermer la réservation en ligne",
+          "steps": [
+            "Ouvre Réservations.",
+            "Touche « Réglages des réservations ».",
+            "Désactive « Réservation en ligne »."
+          ]
+        }
+      ],
+      "limits": [
+        "Les employés voient le carnet et notent l'arrivée du client ; le gérant et le propriétaire confirment, refusent et modifient.",
+        "Le client n'est pas prévenu par SMS : il voit la réponse sur son lien de suivi."
+      ],
+      "words": [
+        "réservation",
+        "réserver",
+        "table réservée",
+        "booking",
+        "حجز",
+        "ريزرفاسيون"
+      ]
+    },
+    {
       "id": "tables",
       "name": "Tables et QR codes",
       "group": "Carte et salle",

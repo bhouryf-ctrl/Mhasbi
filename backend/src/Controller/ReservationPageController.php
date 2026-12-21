@@ -1,0 +1,131 @@
+<?php
+
+namespace App\Controller;
+
+use App\Api\Payload;
+use App\Entity\Cafe;
+use App\Entity\Reservation;
+use App\Enum\Feature;
+use App\Exception\BusinessRuleException;
+use App\Repository\CafeRepository;
+use App\Service\Reservations\Reservations;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\Routing\Attribute\Route;
+
+/**
+ * Réservation en ligne, depuis la carte publique : le client envoie sa demande sans compte,
+ * puis suit sa réservation (et peut l'annuler) avec le lien qu'on lui donne.
+ */
+final class ReservationPageController extends AbstractController
+{
+    #[Route('/menu/{token}/reserver', name: 'reservation_form', requirements: ['token' => '[0-9a-f]{32}'], methods: ['GET'])]
+    public function form(string $token, CafeRepository $cafes): Response
+    {
+        $cafe = $this->open($token, $cafes);
+        $settings = $cafe->getReservationSettings();
+        $now = Reservations::now();
+
+        return $this->render('reservations/form.html.twig', [
+            'cafe' => $cafe, 'token' => $token, 'settings' => $settings,
+            'times' => self::times($settings['openFrom'], $settings['openTo']),
+            'minDate' => $now->format('Y-m-d'), 'maxDate' => $now->modify(sprintf('+%d days', $settings['daysAhead']))->format('Y-m-d'),
+        ]);
+    }
+
+    /** { name, phone, partySize, startsAt: "AAAA-MM-JJTHH:MM", note? } */
+    #[Route('/menu/{token}/reservations', requirements: ['token' => '[0-9a-f]{32}'], methods: ['POST'])]
+    public function request(string $token, Request $request, CafeRepository $cafes, Reservations $reservations, RateLimiterFactory $reservationRequestLimiter): JsonResponse
+    {
+        $cafe = $this->open($token, $cafes);
+        // JSON seulement : un formulaire d'un autre site ne peut pas envoyer de demande à la place du client
+        if ('json' !== $request->getContentTypeFormat()) {
+            return new JsonResponse(['errors' => ['Requête attendue au format JSON.']], Response::HTTP_UNSUPPORTED_MEDIA_TYPE);
+        }
+        if (!$reservationRequestLimiter->create($request->getClientIp() ?? 'inconnu')->consume()->isAccepted()) {
+            return new JsonResponse(['errors' => ['Trop de demandes envoyées : réessayez plus tard ou appelez l\'établissement.']], Response::HTTP_TOO_MANY_REQUESTS);
+        }
+        try {
+            $in = Payload::fromRequest($request);
+            $r = $reservations->request($cafe, (string) $in->string('name', '', 120), (string) $in->string('phone', '', 30), (int) $in->int('partySize', 0),
+                Reservations::parse((string) $in->string('startsAt', '', 30)), $in->string('note', null, 400));
+        } catch (BusinessRuleException $e) {
+            return new JsonResponse(['errors' => $e->getErrors()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        return new JsonResponse(['tracking' => $r->getTrackingToken(), 'url' => sprintf('/menu/%s/reservations/%s', $token, $r->getTrackingToken())], Response::HTTP_CREATED);
+    }
+
+    /** Suivi de la réservation par le client */
+    #[Route('/menu/{token}/reservations/{tracking}', requirements: ['token' => '[0-9a-f]{32}', 'tracking' => '[0-9a-f]{32}'], methods: ['GET'])]
+    public function track(string $token, string $tracking, CafeRepository $cafes, EntityManagerInterface $em): Response
+    {
+        $cafe = $cafes->findOneBy(['menuToken' => $token]) ?? throw $this->createNotFoundException();
+        $r = $this->find($cafe, $tracking, $em);
+        $response = $this->render('reservations/track.html.twig', [
+            'cafe' => $cafe, 'r' => $r, 'token' => $token,
+            'canCancel' => \in_array($r->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true) && $r->getStartsAt() > Reservations::now(),
+        ]);
+        $response->headers->set('Cache-Control', 'no-store');
+
+        return $response;
+    }
+
+    #[Route('/menu/{token}/reservations/{tracking}/cancel', requirements: ['token' => '[0-9a-f]{32}', 'tracking' => '[0-9a-f]{32}'], methods: ['POST'])]
+    public function cancel(string $token, string $tracking, Request $request, CafeRepository $cafes, EntityManagerInterface $em, Reservations $reservations): JsonResponse
+    {
+        $cafe = $cafes->findOneBy(['menuToken' => $token]) ?? throw $this->createNotFoundException();
+        if ('json' !== $request->getContentTypeFormat()) {
+            return new JsonResponse(['errors' => ['Requête attendue au format JSON.']], Response::HTTP_UNSUPPORTED_MEDIA_TYPE);
+        }
+        try {
+            $reservations->cancelByCustomer($this->find($cafe, $tracking, $em));
+        } catch (BusinessRuleException $e) {
+            return new JsonResponse(['errors' => $e->getErrors()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        return new JsonResponse(['status' => 'cancelled']);
+    }
+
+    /** @return list<string> heures proposées, de quart d'heure en quart d'heure */
+    private static function times(string $from, string $to): array
+    {
+        [$h, $m] = array_map('intval', explode(':', $from));
+        $start = $h * 60 + $m;
+        [$h, $m] = array_map('intval', explode(':', $to));
+        $end = $h * 60 + $m;
+        if ($end <= $start) {
+            $end += 24 * 60;
+        }
+        $times = [];
+        for ($t = (int) (ceil($start / 15) * 15); $t <= $end; $t += 15) {
+            $times[] = sprintf('%02d:%02d', intdiv($t % 1440, 60), $t % 60);
+        }
+
+        return $times;
+    }
+
+    private function open(string $token, CafeRepository $cafes): Cafe
+    {
+        $cafe = $cafes->findOneBy(['menuToken' => $token]) ?? throw $this->createNotFoundException();
+        if (!$cafe->hasFeature(Feature::Reservations) || !$cafe->hasFeature(Feature::PublicMenu) || !$cafe->getReservationSettings()['online']) {
+            throw $this->createNotFoundException();
+        }
+
+        return $cafe;
+    }
+
+    private function find(Cafe $cafe, string $tracking, EntityManagerInterface $em): Reservation
+    {
+        $r = $em->getRepository(Reservation::class)->findOneBy(['trackingToken' => $tracking]);
+        if (null === $r || $r->getCafe() !== $cafe) {
+            throw $this->createNotFoundException();
+        }
+
+        return $r;
+    }
+}

@@ -69,6 +69,13 @@ class Cafe
     #[ORM\Column(length: 10, nullable: true)]
     private ?string $salesMode = null;
 
+    /** Réglages des réservations (voir RESERVATION_DEFAULTS) ; vide = réglages par défaut */
+    #[ORM\Column(type: 'json', options: ['default' => '{}'])]
+    private array $reservationSettings = [];
+
+    /** Réservations : carte en ligne ouverte aux demandes, taille de groupe, durée gardée, heures, jours à l'avance, délai minimum */
+    public const RESERVATION_DEFAULTS = ['online' => true, 'maxPartySize' => 12, 'durationMinutes' => 90, 'openFrom' => '12:00', 'openTo' => '23:00', 'daysAhead' => 30, 'noticeMinutes' => 60];
+
     /** Version des réglages par défaut déjà appliqués (voir CafeDefaults) : ne les réapplique pas à chaque démarrage. */
     #[ORM\Column(options: ['default' => 0])]
     private int $defaultsVersion = 0;
@@ -285,6 +292,20 @@ class Cafe
     }
 
     public const SALES_MODES = ['count', 'tables', 'register'];
+
+    /** @return array{online: bool, maxPartySize: int, durationMinutes: int, openFrom: string, openTo: string, daysAhead: int, noticeMinutes: int} */
+    public function getReservationSettings(): array
+    {
+        return array_intersect_key($this->reservationSettings, self::RESERVATION_DEFAULTS) + self::RESERVATION_DEFAULTS;
+    }
+
+    /** @param array<string, mixed> $settings */
+    public function setReservationSettings(array $settings): static
+    {
+        $this->reservationSettings = array_intersect_key($settings, self::RESERVATION_DEFAULTS) + $this->getReservationSettings();
+
+        return $this;
+    }
 
     public function getSalesMode(): ?string
     {

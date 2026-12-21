@@ -18,6 +18,7 @@ enum Feature: string
     case Treasury = 'treasury';
     case ExpressOrder = 'express_order';
     case Register = 'register';
+    case Reservations = 'reservations';
     case LeakControl = 'leak_control';
     case EveningSummary = 'evening_summary';
     case Partners = 'partners';
@@ -39,6 +40,7 @@ enum Feature: string
             self::PublicMenu => 'Carte en ligne (QR code)',
             self::ExpressOrder => 'Commande express à table',
             self::Register => 'Caisse (tickets)',
+            self::Reservations => 'Réservations',
             self::LeakControl => 'Contrôle anti-fuite',
             self::LeakTeam => 'Anti-fuite par équipe et alertes',
             self::EveningSummary => 'Résumé du soir sur WhatsApp',
@@ -59,6 +61,7 @@ enum Feature: string
             self::Exports => 'Export comptable ZIP pour le comptable.',
             self::PublicMenu => 'Page publique de la carte et son QR code.',
             self::Register => 'Le serveur saisit chaque vente à la caisse : ticket numéroté, espèces ou carte, monnaie à rendre ; le stock baisse aussitôt.',
+            self::Reservations => 'Le client réserve une table depuis la carte en ligne (date, heure, nombre de personnes) ; l\'équipe confirme et la table est bloquée sur le plan de salle.',
             self::ExpressOrder => 'Un QR code par table : le client commande depuis sa table, l\'équipe valide, le stock baisse.',
             self::LeakControl => 'Consommation attendue d\'après les ventes et les recettes, comparée aux comptages : écarts par produit et par service.',
             self::LeakTeam => 'Écarts selon l\'équipe présente au service, et alerte quand un service dépasse nettement la tolérance.',
@@ -95,6 +98,7 @@ enum Feature: string
             str_starts_with($path, '/api/exports/') => self::Exports,
             1 === preg_match('#^/api/(orders|tables)(/|$)#', $path) => self::ExpressOrder,
             1 === preg_match('#^/api/till(/|$)#', $path) => self::Register,
+            1 === preg_match('#^/api/reservations(/|$)#', $path) => self::Reservations,
             '/api/menu/qr' === $path || str_starts_with($path, '/menu/') => self::PublicMenu,
             default => null,
         };

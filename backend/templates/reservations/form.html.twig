@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Réserver une table – {{ cafe.name }}</title>
+    {% include 'reservations/_style.html.twig' %}
+</head>
+<body>
+<header>
+    <h1>{{ cafe.name }}</h1>
+    <a href="/menu/{{ token }}">← Voir la carte</a>
+</header>
+<main>
+    <section>
+        <h2>Réserver une table</h2>
+        <form id="f" novalidate>
+            <div class="row">
+                <div>
+                    <label for="date">Date</label>
+                    <input id="date" type="date" min="{{ minDate }}" max="{{ maxDate }}" value="{{ minDate }}" required>
+                </div>
+                <div>
+                    <label for="time">Heure</label>
+                    <select id="time" required>
+                        {% for t in times %}<option value="{{ t }}"{% if t == '20:00' %} selected{% endif %}>{{ t }}</option>{% endfor %}
+                    </select>
+                </div>
+            </div>
+            <label for="size">Nombre de personnes</label>
+            <select id="size">
+                {% for n in 1..settings.maxPartySize %}<option value="{{ n }}"{% if n == 2 %} selected{% endif %}>{{ n }}</option>{% endfor %}
+            </select>
+            <label for="name">Votre nom</label>
+            <input id="name" autocomplete="name" maxlength="80" required>
+            <label for="phone">Votre téléphone</label>
+            <input id="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="20 123 456" required>
+            <label for="note">Remarque (facultatif)</label>
+            <textarea id="note" rows="2" maxlength="200" placeholder="Anniversaire, chaise bébé, terrasse…"></textarea>
+            <p class="hint">Votre demande est envoyée à l'établissement, qui la confirme. Gardez le lien de suivi qui s'affiche ensuite.</p>
+            <div class="errors" id="errors" role="alert"></div>
+            <button id="send" type="submit">Envoyer la demande</button>
+        </form>
+    </section>
+</main>
+<script>
+document.getElementById('f').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('send'), errors = document.getElementById('errors');
+    errors.textContent = '';
+    btn.disabled = true;
+    try {
+        const res = await fetch('/menu/{{ token }}/reservations', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                startsAt: document.getElementById('date').value + 'T' + document.getElementById('time').value,
+                partySize: Number(document.getElementById('size').value),
+                name: document.getElementById('name').value,
+                phone: document.getElementById('phone').value,
+                note: document.getElementById('note').value,
+            }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) { location.href = data.url; return; }
+        errors.textContent = (data.errors || ['Une erreur est survenue. Réessayez ou appelez l\'établissement.']).join(' ');
+    } catch (_) {
+        errors.textContent = 'Pas de connexion. Réessayez.';
+    }
+    btn.disabled = false;
+});
+</script>
+</body>
+</html>

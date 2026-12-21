@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Ma réservation – {{ cafe.name }}</title>
+    {% include 'reservations/_style.html.twig' %}
+</head>
+<body>
+<header>
+    <h1>{{ cafe.name }}</h1>
+    <a href="/menu/{{ token }}">← Voir la carte</a>
+</header>
+<main>
+    <section>
+        <h2>Ma réservation</h2>
+        <div class="status {{ r.status }}">
+            {% if r.status == 'pending' %}Demande envoyée : en attente de confirmation
+            {% elseif r.status == 'confirmed' %}Réservation confirmée
+            {% elseif r.status == 'refused' %}Réservation refusée
+            {% elseif r.status == 'cancelled' %}Réservation annulée
+            {% elseif r.status == 'arrived' %}Bienvenue !
+            {% else %}Réservation passée{% endif %}
+        </div>
+        {% if r.reason and r.status in ['refused', 'cancelled'] %}<p>{{ r.reason }}</p>{% endif %}
+        <dl>
+            <dt>Date</dt><dd>{{ r.startsAt|date('d/m/Y') }} à {{ r.startsAt|date('H:i') }}</dd>
+            <dt>Personnes</dt><dd>{{ r.partySize }}</dd>
+            <dt>Nom</dt><dd>{{ r.customerName }}</dd>
+            {% if r.diningTable and r.status == 'confirmed' %}<dt>Table</dt><dd>{{ r.diningTable.displayName }}</dd>{% endif %}
+        </dl>
+        {% if r.status == 'pending' %}<p class="hint">Rechargez cette page pour voir la réponse. Gardez ce lien.</p>{% endif %}
+        {% if canCancel %}
+            <div class="errors" id="errors" role="alert"></div>
+            <button class="secondary" id="cancel" type="button">Annuler ma réservation</button>
+            <script>
+            document.getElementById('cancel').addEventListener('click', async () => {
+                if (!confirm('Annuler cette réservation ?')) return;
+                const res = await fetch(location.pathname + '/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+                if (res.ok) { location.reload(); return; }
+                const data = await res.json().catch(() => ({}));
+                document.getElementById('errors').textContent = (data.errors || ['Une erreur est survenue.']).join(' ');
+            });
+            </script>
+        {% endif %}
+    </section>
+</main>
+</body>
+</html>

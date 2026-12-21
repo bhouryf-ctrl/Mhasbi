@@ -35,7 +35,8 @@ final class MenuController extends AbstractController
                 : MenuIllustrations::url(MenuIllustrations::article($article->getName(), $article->getCategory()));
         }
 
-        $response = $this->render('menu/show.html.twig', ['cafe' => $cafe, 'categories' => $categories, 'pictures' => $pictures]);
+        $response = $this->render('menu/show.html.twig', ['cafe' => $cafe, 'categories' => $categories, 'pictures' => $pictures,
+            'reservations' => $cafe->hasFeature(\App\Enum\Feature::Reservations) && $cafe->getReservationSettings()['online']]);
         // Court cache partagé : les prix modifiés apparaissent en moins d'une minute.
         $response->setPublic();
         $response->setMaxAge(60);

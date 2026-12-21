@@ -273,7 +273,7 @@ final class StockController extends ApiController
     }
 
     #[Route('/alerts', methods: ['GET'])]
-    public function alerts(ProductRepository $products, InvoiceRepository $invoices, CashClosureRepository $closures, \App\Service\Treasury\TreasuryService $treasury, \App\Service\Leak\LeakAnalyzer $leaks, \App\Service\Payroll\StaffRequestAccess $staff, \App\Service\Hr\ContractAlerts $contracts): JsonResponse
+    public function alerts(ProductRepository $products, InvoiceRepository $invoices, CashClosureRepository $closures, \App\Service\Treasury\TreasuryService $treasury, \App\Service\Leak\LeakAnalyzer $leaks, \App\Service\Payroll\StaffRequestAccess $staff, \App\Service\Hr\ContractAlerts $contracts, \App\Service\Reservations\Reservations $reservations): JsonResponse
     {
         $cafe = $this->cafe();
         // Échéances dans les 3 jours ou en retard
@@ -294,6 +294,8 @@ final class StockController extends ApiController
             'staffRequests' => $this->getUser() instanceof \App\Entity\User ? $staff->toDecide($this->getUser(), $cafe) : 0,
             // Contrats à durée déterminée qui se terminent dans le mois : le propriétaire décide de les prolonger
             'contractsEnding' => $this->getUser() instanceof \App\Entity\User && \App\Enum\AccountRole::Owner === $this->getUser()->getRole() ? $contracts->ending($cafe) : [],
+            // Demandes de réservation en ligne à confirmer (gérant et propriétaire)
+            'reservationsToConfirm' => $cafe->hasFeature(\App\Enum\Feature::Reservations) && $this->isGranted('ROLE_MANAGER') ? \count($reservations->pending($cafe)) : 0,
         ]);
     }
 }

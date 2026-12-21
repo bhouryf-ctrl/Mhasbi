@@ -53,6 +53,10 @@ final class FeatureGuardSubscriber implements EventSubscriberInterface
         if (null === $feature || null === $cafe || $cafe->hasFeature($feature)) {
             return;
         }
+        // Les tables servent aussi aux réservations, même sans commande à table
+        if (Feature::ExpressOrder === $feature && 1 === preg_match('#^/api/tables(/|$)#', $path) && $cafe->hasFeature(Feature::Reservations)) {
+            return;
+        }
         // Hors formule : le propriétaire peut changer de formule ; fermée par l'éditeur : seul Mhasbi peut l'ouvrir
         $plan = $cafe->isClosedByEditor($feature) ? null : $this->subscriptions->cheapestPlanFor($feature);
         $message = null === $plan

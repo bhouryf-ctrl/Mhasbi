@@ -26,11 +26,15 @@
         .desc { color: var(--muted); font-size: .9rem; }
         .price { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 700; margin-top: auto; padding-top: 6px; }
         .empty { color: var(--muted); text-align: center; padding: 40px 0; }
+        .book { display: inline-block; margin-top: 12px; padding: 8px 16px; border-radius: 999px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; }
         footer { color: var(--muted); font-size: .8rem; text-align: center; margin-top: 24px; }
     </style>
 </head>
 <body>
-<header><h1>{{ cafe.name }}</h1></header>
+<header>
+    <h1>{{ cafe.name }}</h1>
+    {% if reservations %}<a class="book" href="/menu/{{ cafe.menuToken }}/reserver">Réserver une table</a>{% endif %}
+</header>
 <main>
     {% if categories is empty %}
         <p class="empty">Le menu est en cours de préparation.</p>

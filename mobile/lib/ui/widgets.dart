@@ -428,6 +428,7 @@ class Loader<T> extends StatefulWidget {
 
 class LoaderState<T> extends State<Loader<T>> {
   T? _data;
+  T? get data => _data;
   Object? _error;
   bool _loading = true;
 

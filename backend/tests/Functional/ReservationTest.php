@@ -1,0 +1,140 @@
+<?php
+
+namespace App\Tests\Functional;
+
+use App\Service\Reservations\Reservations;
+
+final class ReservationTest extends ApiTestCase
+{
+    private function at(string $modify, string $time): string
+    {
+        return Reservations::now()->modify($modify)->format('Y-m-d').'T'.$time;
+    }
+
+    /** Requête publique en JSON, sans compte */
+    private function publicPost(string $uri, array $body): array
+    {
+        $this->logout();
+        $this->client->request('POST', $uri, server: ['CONTENT_TYPE' => 'application/json'], content: json_encode($body));
+
+        return json_decode((string) $this->client->getResponse()->getContent(), true) ?? [];
+    }
+
+    public function testOnlineRequestThenTeamConfirmsWithTableAndCustomerFollowsIt(): void
+    {
+        $owner = $this->createCafe('Restaurant La Marsa');
+        $this->loginAs($owner);
+        $this->api('PUT', '/api/tables', ['count' => 3]);
+        $book = $this->api('GET', '/api/reservations');
+        self::assertResponseIsSuccessful();
+        self::assertCount(3, $book['tables']);
+        self::assertTrue($book['settings']['online']);
+        $path = parse_url((string) $book['onlineUrl'], \PHP_URL_PATH);
+        $token = explode('/', $path)[2];
+
+        // La carte en ligne propose de réserver ; le formulaire s'ouvre
+        $this->logout();
+        $this->client->request('GET', '/menu/'.$token);
+        self::assertStringContainsString('Réserver une table', (string) $this->client->getResponse()->getContent());
+        $this->client->request('GET', $path);
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('Envoyer la demande', (string) $this->client->getResponse()->getContent());
+
+        // Refus : trop de personnes, heure fermée, téléphone illisible, date passée
+        $this->publicPost('/menu/'.$token.'/reservations', ['name' => 'Amel', 'phone' => '20123456', 'partySize' => 40, 'startsAt' => $this->at('+2 days', '20:00')]);
+        self::assertResponseStatusCodeSame(422);
+        $this->publicPost('/menu/'.$token.'/reservations', ['name' => 'Amel', 'phone' => '20123456', 'partySize' => 4, 'startsAt' => $this->at('+2 days', '08:00')]);
+        self::assertResponseStatusCodeSame(422);
+        $this->publicPost('/menu/'.$token.'/reservations', ['name' => 'Amel', 'phone' => 'abc', 'partySize' => 4, 'startsAt' => $this->at('+2 days', '20:00')]);
+        self::assertResponseStatusCodeSame(422);
+        $this->publicPost('/menu/'.$token.'/reservations', ['name' => 'Amel', 'phone' => '20123456', 'partySize' => 4, 'startsAt' => $this->at('-1 day', '20:00')]);
+        self::assertResponseStatusCodeSame(422);
+
+        $sent = $this->publicPost('/menu/'.$token.'/reservations', ['name' => 'Amel B.', 'phone' => '20 123 456', 'partySize' => 4, 'startsAt' => $this->at('+2 days', '20:00'), 'note' => 'Anniversaire']);
+        self::assertResponseStatusCodeSame(201);
+        $this->client->request('GET', $sent['url']);
+        self::assertStringContainsString('en attente de confirmation', (string) $this->client->getResponse()->getContent());
+
+        // L'équipe voit la demande et la confirme sur la table 2
+        $this->loginAs($owner);
+        $book = $this->api('GET', '/api/reservations?date='.substr($this->at('+2 days', '20:00'), 0, 10));
+        self::assertCount(1, $book['pending']);
+        $r = $book['pending'][0];
+        self::assertSame(['Amel B.', '20123456', 4, 'pending', 'online', 'Anniversaire'], [$r['name'], $r['phone'], $r['partySize'], $r['status'], $r['source'], $r['note']]);
+        self::assertSame(['count' => 1, 'people' => 4], $book['totals']);
+        $table2 = $book['tables'][1]['id'];
+        $confirmed = $this->api('POST', '/api/reservations/'.$r['id'].'/confirm', ['tableId' => $table2]);
+        self::assertSame(['confirmed', 'Table 2'], [$confirmed['status'], $confirmed['table']]);
+
+        // Le client voit la confirmation et sa table
+        $this->logout();
+        $this->client->request('GET', $sent['url']);
+        $page = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('Réservation confirmée', $page);
+        self::assertStringContainsString('Table 2', $page);
+
+        // La même table au même moment : refusée ; une heure plus tard que la fin : acceptée
+        $this->loginAs($owner);
+        $this->api('POST', '/api/reservations', ['name' => 'Karim', 'phone' => '98765432', 'partySize' => 2, 'startsAt' => $this->at('+2 days', '20:30'), 'tableId' => $table2]);
+        self::assertResponseStatusCodeSame(422);
+        $other = $this->api('POST', '/api/reservations', ['name' => 'Karim', 'phone' => '98765432', 'partySize' => 2, 'startsAt' => $this->at('+2 days', '21:30'), 'tableId' => $table2]);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame('confirmed', $other['status']);
+
+        // Le client annule depuis son lien : la table se libère
+        $this->publicPost($sent['url'].'/cancel', []);
+        self::assertResponseIsSuccessful();
+        $this->loginAs($owner);
+        $moved = $this->api('PUT', '/api/reservations/'.$other['id'], ['name' => 'Karim', 'phone' => '98765432', 'partySize' => 3, 'startsAt' => $this->at('+2 days', '20:00'), 'tableId' => $table2]);
+        self::assertResponseIsSuccessful();
+        self::assertSame(3, $moved['partySize']);
+
+        // Arrivée, puis plus rien à faire dessus
+        self::assertSame('arrived', $this->api('POST', '/api/reservations/'.$other['id'].'/arrived')['status']);
+        $this->api('POST', '/api/reservations/'.$other['id'].'/refuse');
+        self::assertResponseStatusCodeSame(422);
+
+        // Réglages : réservation en ligne fermée → le formulaire public disparaît
+        $this->api('PUT', '/api/reservations/settings', ['online' => false, 'openFrom' => '18:00', 'openTo' => '01:00']);
+        self::assertResponseIsSuccessful();
+        $this->api('PUT', '/api/reservations/settings', ['openFrom' => '25:00']);
+        self::assertResponseStatusCodeSame(422);
+        $this->logout();
+        $this->client->request('GET', $path);
+        self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testTodayHeldTableAndEmployeeRights(): void
+    {
+        $owner = $this->createCafe('Resto du Port');
+        $this->loginAs($owner);
+        $this->api('PUT', '/api/tables', ['count' => 2]);
+        $tables = $this->api('GET', '/api/reservations')['tables'];
+        $now = Reservations::now();
+        $r = $this->api('POST', '/api/reservations', ['name' => 'Salma', 'phone' => '+21622333444', 'partySize' => 2, 'startsAt' => $now->modify('+10 minutes')->format('Y-m-d\TH:i'), 'tableId' => $tables[0]['id']]);
+        self::assertResponseStatusCodeSame(201);
+        // Table gardée sur le carnet (bientôt l'heure)
+        $book = $this->api('GET', '/api/reservations?date='.$now->modify('+10 minutes')->format('Y-m-d'));
+        self::assertSame('Salma', $book['tables'][0]['heldBy']);
+        self::assertNull($book['tables'][1]['heldBy']);
+
+        $created = $this->api('POST', '/api/accounts', ['email' => 'serveur@example.test', 'name' => 'Ali', 'role' => 'employee']);
+        $this->logout();
+        $token = $this->api('POST', '/api/login', ['email' => 'serveur@example.test', 'password' => $created['temporaryPassword']])['token'];
+        $this->useToken($token);
+        $this->api('PATCH', '/api/me', ['currentPassword' => $created['temporaryPassword'], 'newPassword' => $created['temporaryPassword'].'-perso']);
+        $this->api('GET', '/api/reservations');
+        self::assertResponseIsSuccessful();
+        $this->api('POST', '/api/reservations/'.$r['id'].'/cancel');
+        self::assertResponseStatusCodeSame(403);
+        $this->api('POST', '/api/reservations', ['name' => 'X', 'phone' => '22333444', 'partySize' => 2, 'startsAt' => $now->format('Y-m-d\TH:i')]);
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame('arrived', $this->api('POST', '/api/reservations/'.$r['id'].'/arrived')['status']);
+
+        // Autre établissement : rien n'est visible
+        $other = $this->createCafe('Autre', 'autre@example.test');
+        $this->loginAs($other);
+        $this->api('POST', '/api/reservations/'.$r['id'].'/cancel');
+        self::assertResponseStatusCodeSame(404);
+    }
+}

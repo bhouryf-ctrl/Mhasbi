@@ -1,0 +1,574 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../core/format.dart';
+import '../core/i18n.dart';
+import '../core/models.dart';
+import '../core/session.dart';
+import '../ui/widgets.dart';
+
+/// Réservations : carnet du jour, demandes de la carte en ligne à confirmer, saisie d'une réservation
+/// reçue au téléphone, table attribuée (bloquée sur le créneau) et réglages de la réservation en ligne.
+class ReservationsScreen extends StatefulWidget {
+  const ReservationsScreen({super.key});
+
+  @override
+  State<ReservationsScreen> createState() => _ReservationsScreenState();
+}
+
+class _ReservationsScreenState extends State<ReservationsScreen> {
+  DateTime _day = DateTime.now();
+  var _loader = GlobalKey<LoaderState<Json>>();
+
+  bool get _isToday => isoDate(_day) == isoDate(DateTime.now());
+
+  void _shift(int days) => setState(() {
+    _day = _day.add(Duration(days: days));
+    _loader = GlobalKey();
+  });
+
+  Future<void> _reload() async => _loader.currentState?.reload();
+
+  Future<void> _run(Future<void> Function() action, {String? done}) async {
+    try {
+      await action();
+      await _reload();
+      if (mounted && done != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final api = SessionScope.api(context);
+    final day = isoDate(_day);
+    final label = date(day, weekday: true);
+    return Scaffold(
+      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      body: Loader<Json>(
+        key: _loader,
+        load: () async => await api.get('/api/reservations', {'date': day}) as Json,
+        builder: (context, data, reload) {
+          final manage = data['canManage'] == true;
+          final tables = (data['tables'] as List).cast<Json>();
+          final list = (data['reservations'] as List).cast<Json>();
+          final pending = (data['pending'] as List).cast<Json>();
+          final totals = data['totals'] as Json;
+          return PageBody(
+            children: [
+              PageHeader(
+                title: tr('Réservations'),
+                subtitle: tr('Le carnet du jour, les demandes de la carte en ligne et les tables réservées'),
+                actions: [
+                  if (manage) FilledButton.icon(onPressed: () => _edit(data, null), icon: const Icon(Symbols.add_rounded), label: Text(tr('Nouvelle réservation'))),
+                  if (manage) OutlinedButton.icon(onPressed: () => _settings(data), icon: const Icon(Symbols.tune_rounded), label: Text(tr('Réglages des réservations'))),
+                ],
+              ),
+              if (pending.isNotEmpty) ...[
+                SectionTitle(tr('À confirmer ({0})', [pending.length])),
+                RowsCard(children: [for (final r in pending) _row(r, tables, manage, showDate: true)]),
+                const SizedBox(height: Space.l),
+              ],
+              PeriodSwitcher(
+                label: label[0].toUpperCase() + label.substring(1),
+                prevLabel: tr('Jour précédent'),
+                nextLabel: tr('Jour suivant'),
+                onPrev: () => _shift(-1),
+                onNext: () => _shift(1),
+                current: _isToday,
+                currentLabel: tr('Aujourd\'hui'),
+                backLabel: tr('Revenir à aujourd\'hui'),
+                onCurrent: () => setState(() {
+                  _day = DateTime.now();
+                  _loader = GlobalKey();
+                }),
+                onTapLabel: () async {
+                  final picked = await pickDate(context, day);
+                  if (picked != null) {
+                    setState(() {
+                      _day = parseDate(picked)!;
+                      _loader = GlobalKey();
+                    });
+                  }
+                },
+              ),
+              const SizedBox(height: Space.s),
+              KpiStrip(
+                items: [
+                  Kpi(label: tr('Réservations'), value: '${totals['count']}', icon: Symbols.event_seat_rounded),
+                  Kpi(label: tr('Personnes'), value: '${totals['people']}', icon: Symbols.groups_rounded),
+                ],
+              ),
+              const SizedBox(height: Space.m),
+              SectionTitle(tr('Carnet du jour')),
+              RowsCard(empty: tr('Aucune réservation ce jour-là.'), children: [for (final r in list) _row(r, tables, manage)]),
+              if (_isToday && tables.isNotEmpty) ...[
+                const SizedBox(height: Space.l),
+                SectionTitle(tr('Tables maintenant')),
+                Wrap(
+                  spacing: Space.s,
+                  runSpacing: Space.s,
+                  children: [
+                    for (final t in tables)
+                      Chip(
+                        avatar: Icon(t['heldBy'] == null ? Symbols.table_restaurant_rounded : Symbols.lock_rounded, size: 18),
+                        label: Text(t['heldBy'] == null ? '${t['name']} · ${tr('libre')}' : '${t['name']} · ${t['heldAt']} ${t['heldBy']}'),
+                        backgroundColor: t['heldBy'] == null ? null : AppColors.warnSoft,
+                      ),
+                  ],
+                ),
+              ],
+              if (tables.isEmpty && manage) ...[
+                const SizedBox(height: Space.m),
+                Notice(tr('Aucune table enregistrée : les réservations se font sans table. Créez vos tables dans « Tables et QR codes ».'), tone: Tone.info),
+              ],
+              if (data['onlineUrl'] != null) ...[
+                const SizedBox(height: Space.l),
+                Notice(
+                  tr('Réservation en ligne ouverte : le bouton « Réserver une table » est sur votre carte en ligne. Toucher pour copier le lien.'),
+                  tone: Tone.ok,
+                  icon: Symbols.link_rounded,
+                  onTap: () async {
+                    await Clipboard.setData(ClipboardData(text: data['onlineUrl'] as String));
+                    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Lien copié.'))));
+                  },
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _row(Json r, List<Json> tables, bool manage, {bool showDate = false}) {
+    final starts = r['startsAt'] as String;
+    final time = starts.substring(11, 16);
+    final tone = switch (r['status']) {
+      'pending' => Tone.warn,
+      'confirmed' => Tone.info,
+      'arrived' => Tone.ok,
+      _ => Tone.danger,
+    };
+    final when = showDate ? '${date(starts.substring(0, 10), weekday: true)} · $time' : time;
+    return InfoRow(
+      leading: CircleAvatar(
+        backgroundColor: AppColors.accentSoft,
+        child: Text(
+          '${r['partySize']}',
+          style: TextStyle(color: AppColors.accent, fontWeight: FontWeight.w700),
+        ),
+      ),
+      label: '$when · ${r['name']}',
+      sub: [
+        tr('{0} pers.', [r['partySize']]),
+        r['table'] ?? tr('sans table'),
+        if (r['source'] == 'online') tr('en ligne'),
+        if (r['note'] != null) r['note'],
+      ].join(' · '),
+      value: trServer(r['statusLabel'] as String),
+      valueColor: switch (tone) {
+        Tone.warn => AppColors.warn,
+        Tone.ok => AppColors.ok,
+        Tone.danger => AppColors.danger,
+        _ => AppColors.accent,
+      },
+      onTap: () => _open(r, tables, manage),
+    );
+  }
+
+  Future<void> _open(Json r, List<Json> tables, bool manage) async {
+    final status = r['status'] as String;
+    final open = status == 'pending' || status == 'confirmed';
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.l),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('${r['name']} · ${tr('{0} pers.', [r['partySize']])}', style: AppText.h2),
+              const SizedBox(height: 4),
+              Text(
+                '${date((r['startsAt'] as String).substring(0, 10), long: true, weekday: true)} · ${(r['startsAt'] as String).substring(11, 16)} – ${(r['endsAt'] as String).substring(11, 16)}',
+                style: TypeScale.small,
+              ),
+              Text('${r['table'] ?? tr('Sans table')} · ${trServer(r['statusLabel'] as String)}', style: TypeScale.small),
+              if (r['note'] != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(r['note'] as String)),
+              if (r['reason'] != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(r['reason'] as String, style: TextStyle(color: AppColors.muted)),
+                ),
+              const SizedBox(height: Space.m),
+              Wrap(
+                spacing: Space.s,
+                runSpacing: Space.s,
+                children: [
+                  OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'call'), icon: const Icon(Symbols.call_rounded), label: Text(r['phone'] as String)),
+                  if (manage && status == 'pending') FilledButton.icon(onPressed: () => Navigator.pop(ctx, 'confirm'), icon: const Icon(Symbols.check_rounded), label: Text(tr('Confirmer'))),
+                  if (open) FilledButton.tonalIcon(onPressed: () => Navigator.pop(ctx, 'arrived'), icon: const Icon(Symbols.how_to_reg_rounded), label: Text(tr('Client arrivé'))),
+                  if (manage && open) OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'table'), icon: const Icon(Symbols.table_restaurant_rounded), label: Text(tr('Choisir la table'))),
+                  if (manage && (open || status == 'arrived')) OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'edit'), icon: const Icon(Symbols.edit_rounded), label: Text(tr('Modifier'))),
+                  if (manage && status == 'confirmed') OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'no-show'), icon: const Icon(Symbols.person_off_rounded), label: Text(tr('Pas venu'))),
+                  if (manage && status == 'pending')
+                    TextButton.icon(
+                      onPressed: () => Navigator.pop(ctx, 'refuse'),
+                      icon: const Icon(Symbols.block_rounded),
+                      label: Text(tr('Refuser')),
+                      style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+                    ),
+                  if (manage && open)
+                    TextButton.icon(
+                      onPressed: () => Navigator.pop(ctx, 'cancel'),
+                      icon: const Icon(Symbols.cancel_rounded),
+                      label: Text(tr('Annuler la réservation')),
+                      style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    final api = SessionScope.api(context);
+    final id = r['id'];
+    switch (action) {
+      case 'call':
+        await launchUrl(Uri(scheme: 'tel', path: r['phone'] as String));
+      case 'confirm':
+        final table = await _pickTable(tables, r['tableId'] as int?, allowNone: true);
+        if (table == null) return;
+        await _run(() => api.post('/api/reservations/$id/confirm', {'tableId': table == 0 ? null : table}), done: tr('Réservation confirmée.'));
+      case 'table':
+        final table = await _pickTable(tables, r['tableId'] as int?, allowNone: true);
+        if (table == null) return;
+        await _run(() => api.post('/api/reservations/$id/table', {'tableId': table == 0 ? null : table}), done: tr('Table enregistrée.'));
+      case 'edit':
+        final data = _loader.currentState?.data;
+        if (data != null) await _edit(data, r);
+      case 'arrived' || 'no-show':
+        await _run(() => api.post('/api/reservations/$id/$action', {}));
+      case 'refuse' || 'cancel':
+        final reason = await _askReason(action == 'refuse' ? tr('Refuser la demande') : tr('Annuler la réservation'), action == 'refuse' ? tr('Complet à cette heure-là') : '');
+        if (reason == null) return;
+        await _run(() => api.post('/api/reservations/$id/$action', {'reason': reason}), done: action == 'refuse' ? tr('Demande refusée.') : tr('Réservation annulée.'));
+    }
+  }
+
+  /// Table choisie : son id, 0 pour « sans table », null si abandon.
+  Future<int?> _pickTable(List<Json> tables, int? current, {bool allowNone = false}) {
+    if (tables.isEmpty) return Future.value(0);
+    return showDialog<int>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text(tr('Quelle table ?')),
+        children: [
+          if (allowNone) SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 0), child: Text(tr('Sans table pour l\'instant'))),
+          for (final t in tables)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, t['id'] as int),
+              child: Row(
+                children: [Icon(t['id'] == current ? Symbols.radio_button_checked_rounded : Symbols.radio_button_unchecked_rounded, size: 20), const SizedBox(width: 8), Text(t['name'] as String)],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<String?> _askReason(String title, String initial) {
+    final controller = TextEditingController(text: initial);
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          decoration: InputDecoration(labelText: tr('Motif (montré au client)')),
+          maxLength: 200,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Retour'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, controller.text), child: Text(tr('Valider'))),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _edit(Json data, Json? r) async {
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _ReservationForm(reservation: r, tables: (data['tables'] as List).cast<Json>(), day: isoDate(_day), durationMinutes: (data['settings'] as Json)['durationMinutes'] as int),
+    );
+    if (saved == true) await _reload();
+  }
+
+  Future<void> _settings(Json data) async {
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _SettingsForm(settings: data['settings'] as Json),
+    );
+    if (saved == true) await _reload();
+  }
+}
+
+class _ReservationForm extends StatefulWidget {
+  const _ReservationForm({required this.reservation, required this.tables, required this.day, required this.durationMinutes});
+
+  final Json? reservation;
+  final List<Json> tables;
+  final String day;
+  final int durationMinutes;
+
+  @override
+  State<_ReservationForm> createState() => _ReservationFormState();
+}
+
+class _ReservationFormState extends State<_ReservationForm> {
+  late final _name = TextEditingController(text: widget.reservation?['name'] as String? ?? '');
+  late final _phone = TextEditingController(text: widget.reservation?['phone'] as String? ?? '');
+  late final _note = TextEditingController(text: widget.reservation?['note'] as String? ?? '');
+  late int _size = widget.reservation?['partySize'] as int? ?? 2;
+  late String _date = (widget.reservation?['startsAt'] as String?)?.substring(0, 10) ?? widget.day;
+  late TimeOfDay _time = _parseTime((widget.reservation?['startsAt'] as String?)?.substring(11, 16) ?? '20:00');
+  late int _duration = widget.reservation?['durationMinutes'] as int? ?? widget.durationMinutes;
+  late int? _table = widget.reservation?['tableId'] as int?;
+  bool _busy = false;
+
+  static TimeOfDay _parseTime(String hhmm) => TimeOfDay(hour: int.parse(hhmm.substring(0, 2)), minute: int.parse(hhmm.substring(3, 5)));
+  String get _hhmm => '${_time.hour.toString().padLeft(2, '0')}:${_time.minute.toString().padLeft(2, '0')}';
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _busy = true);
+    final api = SessionScope.api(context);
+    final body = {'name': _name.text, 'phone': _phone.text, 'partySize': _size, 'startsAt': '${_date}T$_hhmm', 'durationMinutes': _duration, 'note': _note.text, 'tableId': _table};
+    try {
+      if (widget.reservation == null) {
+        await api.post('/api/reservations', body);
+      } else {
+        await api.put('/api/reservations/${widget.reservation!['id']}', body);
+      }
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.l),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(widget.reservation == null ? tr('Nouvelle réservation') : tr('Modifier la réservation'), style: AppText.h2),
+            const SizedBox(height: Space.m),
+            TextField(
+              controller: _name,
+              decoration: InputDecoration(labelText: tr('Nom du client')),
+              textCapitalization: TextCapitalization.words,
+            ),
+            const SizedBox(height: Space.s),
+            TextField(
+              controller: _phone,
+              decoration: InputDecoration(labelText: tr('Téléphone')),
+              keyboardType: TextInputType.phone,
+            ),
+            const SizedBox(height: Space.m),
+            Row(
+              children: [
+                Expanded(child: Text(tr('Nombre de personnes'))),
+                IconButton(onPressed: _size > 1 ? () => setState(() => _size--) : null, icon: const Icon(Symbols.remove_circle_rounded)),
+                SizedBox(
+                  width: 32,
+                  child: Text('$_size', textAlign: TextAlign.center, style: AppText.h2),
+                ),
+                IconButton(onPressed: _size < 60 ? () => setState(() => _size++) : null, icon: const Icon(Symbols.add_circle_rounded)),
+              ],
+            ),
+            const SizedBox(height: Space.s),
+            Row(
+              children: [
+                Expanded(
+                  child: DateField(label: tr('Date'), value: _date, onChanged: (v) => setState(() => _date = v ?? _date)),
+                ),
+                const SizedBox(width: Space.s),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                    onPressed: () async {
+                      final t = await showTimePicker(context: context, initialTime: _time);
+                      if (t != null) setState(() => _time = t);
+                    },
+                    icon: const Icon(Symbols.schedule_rounded),
+                    label: Text(_hhmm),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: Space.s),
+            DropdownButtonFormField<int>(
+              initialValue: _duration,
+              decoration: InputDecoration(labelText: tr('Table gardée pendant')),
+              items: [
+                for (final m in {60, 90, 120, 150, 180, 240, _duration}.toList()..sort())
+                  DropdownMenuItem(value: m, child: Text(m % 60 == 0 ? tr('{0} h', [m ~/ 60]) : tr('{0} h {1}', [m ~/ 60, (m % 60).toString().padLeft(2, '0')]))),
+              ],
+              onChanged: (v) => setState(() => _duration = v ?? _duration),
+            ),
+            if (widget.tables.isNotEmpty) ...[
+              const SizedBox(height: Space.s),
+              DropdownButtonFormField<int?>(
+                initialValue: _table,
+                decoration: InputDecoration(labelText: tr('Table')),
+                items: [
+                  DropdownMenuItem<int?>(value: null, child: Text(tr('Sans table pour l\'instant'))),
+                  for (final t in widget.tables) DropdownMenuItem<int?>(value: t['id'] as int, child: Text(t['name'] as String)),
+                ],
+                onChanged: (v) => setState(() => _table = v),
+              ),
+            ],
+            const SizedBox(height: Space.s),
+            TextField(
+              controller: _note,
+              decoration: InputDecoration(labelText: tr('Remarque (facultatif)')),
+              maxLength: 200,
+            ),
+            const SizedBox(height: Space.s),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+              onPressed: _busy ? null : _save,
+              icon: const Icon(Symbols.check_rounded),
+              label: Text(tr('Enregistrer')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsForm extends StatefulWidget {
+  const _SettingsForm({required this.settings});
+
+  final Json settings;
+
+  @override
+  State<_SettingsForm> createState() => _SettingsFormState();
+}
+
+class _SettingsFormState extends State<_SettingsForm> {
+  late bool _online = widget.settings['online'] as bool;
+  late int _max = widget.settings['maxPartySize'] as int;
+  late int _duration = widget.settings['durationMinutes'] as int;
+  late int _days = widget.settings['daysAhead'] as int;
+  late int _notice = widget.settings['noticeMinutes'] as int;
+  late String _from = widget.settings['openFrom'] as String;
+  late String _to = widget.settings['openTo'] as String;
+  bool _busy = false;
+
+  Future<void> _save() async {
+    setState(() => _busy = true);
+    try {
+      await SessionScope.api(context)
+          .put('/api/reservations/settings', {'online': _online, 'maxPartySize': _max, 'durationMinutes': _duration, 'daysAhead': _days, 'noticeMinutes': _notice, 'openFrom': _from, 'openTo': _to});
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _pick(bool from) async {
+    final current = from ? _from : _to;
+    final t = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: int.parse(current.substring(0, 2)), minute: int.parse(current.substring(3))),
+    );
+    if (t == null) return;
+    final v = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    setState(() => from ? _from = v : _to = v);
+  }
+
+  Widget _stepper(String label, int value, int min, int max, int step, ValueChanged<int> onChanged, String Function(int) text) => Row(
+    children: [
+      Expanded(child: Text(label)),
+      IconButton(onPressed: value - step >= min ? () => onChanged(value - step) : null, icon: const Icon(Symbols.remove_circle_rounded)),
+      SizedBox(
+        width: 84,
+        child: Text(
+          text(value),
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
+      IconButton(onPressed: value + step <= max ? () => onChanged(value + step) : null, icon: const Icon(Symbols.add_circle_rounded)),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    String hours(int m) => m < 60 ? tr('{0} min', [m]) : (m % 60 == 0 ? tr('{0} h', [m ~/ 60]) : tr('{0} h {1}', [m ~/ 60, (m % 60).toString().padLeft(2, '0')]));
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.l),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(tr('Réglages des réservations'), style: AppText.h2),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _online,
+            onChanged: (v) => setState(() => _online = v),
+            title: Text(tr('Réservation en ligne')),
+            subtitle: Text(tr('Le bouton « Réserver une table » apparaît sur la carte en ligne.')),
+          ),
+          Row(
+            children: [
+              Expanded(child: Text(tr('Heures des réservations'))),
+              TextButton(onPressed: () => _pick(true), child: Text(_from)),
+              const Text('→'),
+              TextButton(onPressed: () => _pick(false), child: Text(_to)),
+            ],
+          ),
+          _stepper(tr('Personnes au plus (en ligne)'), _max, 1, 60, 1, (v) => setState(() => _max = v), (v) => '$v'),
+          _stepper(tr('Table gardée pendant'), _duration, 30, 300, 15, (v) => setState(() => _duration = v), hours),
+          _stepper(tr('Au moins … à l\'avance'), _notice, 0, 1440, 30, (v) => setState(() => _notice = v), hours),
+          _stepper(tr('Jusqu\'à … jours à l\'avance'), _days, 1, 120, 1, (v) => setState(() => _days = v), (v) => tr('{0} j', [v])),
+          const SizedBox(height: Space.m),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+            onPressed: _busy ? null : _save,
+            icon: const Icon(Symbols.check_rounded),
+            label: Text(tr('Enregistrer')),
+          ),
+        ],
+      ),
+    );
+  }
+}

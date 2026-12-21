@@ -1,0 +1,286 @@
+<?php
+
+namespace App\Service\Reservations;
+
+use App\Entity\Cafe;
+use App\Entity\DiningTable;
+use App\Entity\Reservation;
+use App\Entity\User;
+use App\Enum\AccountRole;
+use App\Enum\Feature;
+use App\Exception\BusinessRuleException;
+use App\Service\Mail\Mails;
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\EntityManagerInterface;
+
+/**
+ * Réservations de tables. Les heures sont l'heure de Tunisie, enregistrées telles quelles (sans fuseau) :
+ * « 20:00 » reste « 20:00 » pour le client, l'équipe et le serveur.
+ */
+final class Reservations
+{
+    /** Minutes avant l'heure de la réservation où la table apparaît comme réservée sur le plan */
+    public const HOLD_BEFORE = 30;
+    /** Demandes en attente au plus, par numéro de téléphone */
+    public const MAX_PENDING_PER_PHONE = 3;
+    public const STAFF_MAX_PARTY = 60;
+
+    public function __construct(
+        private readonly EntityManagerInterface $em,
+        private readonly Mails $mails,
+    ) {
+    }
+
+    /** Heure de Tunisie, sans fuseau (comme les heures enregistrées) */
+    public static function now(): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable((new \DateTimeImmutable('now', new \DateTimeZone('Africa/Tunis')))->format('Y-m-d H:i:s'));
+    }
+
+    /** « 2026-12-24T20:00 » → date et heure ; null si illisible */
+    public static function parse(string $value): ?\DateTimeImmutable
+    {
+        $d = \DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', mb_substr(trim($value), 0, 16));
+
+        return false === $d ? null : $d;
+    }
+
+    /** Demande du client sur la carte en ligne : à confirmer par l'équipe. */
+    public function request(Cafe $cafe, string $name, string $phone, int $partySize, ?\DateTimeImmutable $startsAt, ?string $note): Reservation
+    {
+        $settings = $cafe->getReservationSettings();
+        if (!$cafe->hasFeature(Feature::Reservations) || !$settings['online']) {
+            throw new BusinessRuleException(['La réservation en ligne n\'est pas ouverte : appelez l\'établissement.']);
+        }
+        [$name, $phone] = $this->checkPerson($name, $phone);
+        if ($partySize < 1 || $partySize > $settings['maxPartySize']) {
+            throw new BusinessRuleException([sprintf('Nombre de personnes : de 1 à %d. Pour un groupe plus grand, appelez l\'établissement.', $settings['maxPartySize'])]);
+        }
+        if (null === $startsAt) {
+            throw new BusinessRuleException(['Choisissez la date et l\'heure.']);
+        }
+        $now = self::now();
+        if ($startsAt < $now->modify(sprintf('+%d minutes', $settings['noticeMinutes']))) {
+            throw new BusinessRuleException([sprintf('Réservez au moins %s à l\'avance, ou appelez l\'établissement.', self::duration($settings['noticeMinutes']))]);
+        }
+        if ($startsAt > $now->setTime(23, 59)->modify(sprintf('+%d days', $settings['daysAhead']))) {
+            throw new BusinessRuleException([sprintf('Réservation possible jusqu\'à %d jours à l\'avance.', $settings['daysAhead'])]);
+        }
+        if (!self::isOpenAt($settings['openFrom'], $settings['openTo'], $startsAt)) {
+            throw new BusinessRuleException([sprintf('Réservations de %s à %s.', $settings['openFrom'], $settings['openTo'])]);
+        }
+        if (null !== $note && mb_strlen($note) > 200) {
+            throw new BusinessRuleException(['Remarque trop longue : 200 caractères au plus.']);
+        }
+        $pending = (int) $this->em->createQuery('SELECT COUNT(r.id) FROM App\Entity\Reservation r WHERE r.cafe = :cafe AND r.phone = :phone AND r.status = :status AND r.startsAt >= :now')
+            ->setParameters(['cafe' => $cafe, 'phone' => $phone, 'status' => Reservation::PENDING, 'now' => $now])->getSingleScalarResult();
+        if ($pending >= self::MAX_PENDING_PER_PHONE) {
+            throw new BusinessRuleException(['Plusieurs demandes à ce numéro attendent déjà une réponse : patientez ou appelez l\'établissement.']);
+        }
+        $reservation = new Reservation($cafe, $name, $phone, $partySize, $startsAt, $settings['durationMinutes'], $note, 'online');
+        $this->em->persist($reservation);
+        $this->em->flush();
+        $this->notifyTeam($reservation);
+
+        return $reservation;
+    }
+
+    /** Saisie par l'équipe (téléphone, sur place) : confirmée aussitôt, avec ou sans table. */
+    public function create(Cafe $cafe, User $by, string $name, string $phone, int $partySize, ?\DateTimeImmutable $startsAt, ?string $note, ?DiningTable $table, ?int $duration = null): Reservation
+    {
+        [$name, $phone, $partySize, $startsAt, $duration] = $this->checkStaff($cafe, $name, $phone, $partySize, $startsAt, $note, $duration);
+        $reservation = new Reservation($cafe, $name, $phone, $partySize, $startsAt, $duration, $note, 'staff');
+        $this->em->wrapInTransaction(function () use ($reservation, $by, $table): void {
+            $this->em->persist($reservation);
+            $reservation->setStatus(Reservation::CONFIRMED, $by);
+            $this->assign($reservation, $table);
+            $this->em->flush();
+        });
+
+        return $reservation;
+    }
+
+    /** Modification par l'équipe (nom, téléphone, groupe, heure, durée, remarque, table) */
+    public function update(Reservation $reservation, string $name, string $phone, int $partySize, ?\DateTimeImmutable $startsAt, ?string $note, ?DiningTable $table, ?int $duration = null): void
+    {
+        if (!$reservation->holdsTable()) {
+            throw new BusinessRuleException(['Cette réservation est terminée : elle ne se modifie plus.']);
+        }
+        [$name, $phone, $partySize, $startsAt, $duration] = $this->checkStaff($reservation->getCafe(), $name, $phone, $partySize, $startsAt, $note, $duration, $reservation);
+        $this->em->wrapInTransaction(function () use ($reservation, $name, $phone, $partySize, $startsAt, $duration, $note, $table): void {
+            $reservation->update($name, $phone, $partySize, $startsAt, $duration, $note);
+            $this->assign($reservation, $table);
+            $this->em->flush();
+        });
+    }
+
+    public function confirm(Reservation $reservation, User $by, ?DiningTable $table): void
+    {
+        if (Reservation::PENDING !== $reservation->getStatus()) {
+            throw new BusinessRuleException([sprintf('Cette réservation n\'est plus à confirmer (%s).', mb_strtolower($reservation->getStatusLabel()))]);
+        }
+        $this->em->wrapInTransaction(function () use ($reservation, $by, $table): void {
+            $reservation->setStatus(Reservation::CONFIRMED, $by);
+            $this->assign($reservation, $table);
+            $this->em->flush();
+        });
+    }
+
+    /** Table attribuée ou changée (null : sans table) */
+    public function setTable(Reservation $reservation, ?DiningTable $table): void
+    {
+        if (!$reservation->holdsTable()) {
+            throw new BusinessRuleException(['Cette réservation est terminée.']);
+        }
+        $this->em->wrapInTransaction(function () use ($reservation, $table): void {
+            $this->assign($reservation, $table);
+            $this->em->flush();
+        });
+    }
+
+    /** refused, cancelled, arrived ou no_show */
+    public function close(Reservation $reservation, ?User $by, string $status, ?string $reason = null): void
+    {
+        $allowed = match ($status) {
+            Reservation::REFUSED => [Reservation::PENDING],
+            Reservation::CANCELLED => [Reservation::PENDING, Reservation::CONFIRMED],
+            Reservation::ARRIVED, Reservation::NO_SHOW => [Reservation::CONFIRMED, Reservation::PENDING],
+            default => throw new BusinessRuleException(['Action inconnue.']),
+        };
+        if (!\in_array($reservation->getStatus(), $allowed, true)) {
+            throw new BusinessRuleException([sprintf('Impossible : cette réservation est « %s ».', mb_strtolower($reservation->getStatusLabel()))]);
+        }
+        $reservation->setStatus($status, $by, $reason ?? '');
+        $this->em->flush();
+    }
+
+    /** Annulation par le client, depuis son lien de suivi, avant l'heure */
+    public function cancelByCustomer(Reservation $reservation): void
+    {
+        if (!\in_array($reservation->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true) || $reservation->getStartsAt() <= self::now()) {
+            throw new BusinessRuleException(['Cette réservation ne peut plus être annulée en ligne : appelez l\'établissement.']);
+        }
+        $reservation->setStatus(Reservation::CANCELLED, null, 'Annulée par le client');
+        $this->em->flush();
+    }
+
+    /** @return list<Reservation> réservations du jour, par heure */
+    public function forDay(Cafe $cafe, \DateTimeImmutable $day): array
+    {
+        return $this->em->createQuery('SELECT r FROM App\Entity\Reservation r WHERE r.cafe = :cafe AND r.startsAt >= :from AND r.startsAt < :to ORDER BY r.startsAt ASC, r.id ASC')
+            ->setParameters(['cafe' => $cafe, 'from' => $day->setTime(0, 0), 'to' => $day->setTime(0, 0)->modify('+1 day')])->getResult();
+    }
+
+    /** @return list<Reservation> demandes à confirmer, à venir */
+    public function pending(Cafe $cafe): array
+    {
+        return $this->em->createQuery('SELECT r FROM App\Entity\Reservation r WHERE r.cafe = :cafe AND r.status = :status AND r.startsAt >= :from ORDER BY r.startsAt ASC')
+            ->setParameters(['cafe' => $cafe, 'status' => Reservation::PENDING, 'from' => self::now()->modify('-2 hours')])->getResult();
+    }
+
+    /** @return array<int, Reservation> table => réservation qui la garde maintenant (ou dans HOLD_BEFORE minutes) */
+    public function heldTables(Cafe $cafe): array
+    {
+        $now = self::now();
+        $held = [];
+        $candidates = $this->em->createQuery('SELECT r FROM App\Entity\Reservation r WHERE r.cafe = :cafe AND r.diningTable IS NOT NULL AND r.status IN (:statuses) AND r.startsAt <= :soon AND r.startsAt >= :since ORDER BY r.startsAt ASC')
+            ->setParameters(['cafe' => $cafe, 'statuses' => [Reservation::CONFIRMED, Reservation::ARRIVED], 'soon' => $now->modify(sprintf('+%d minutes', self::HOLD_BEFORE)), 'since' => $now->modify('-1 day')])->getResult();
+        foreach ($candidates as $r) {
+            if ($r->getEndsAt() > $now && !isset($held[$r->getDiningTable()->getId()])) {
+                $held[$r->getDiningTable()->getId()] = $r;
+            }
+        }
+
+        return $held;
+    }
+
+    private function assign(Reservation $reservation, ?DiningTable $table): void
+    {
+        if (null !== $table) {
+            if ($table->getCafe() !== $reservation->getCafe() || !$table->isActive()) {
+                throw new BusinessRuleException(['Table introuvable.']);
+            }
+            // Verrou sur la table : deux réservations simultanées ne prennent pas le même créneau
+            $this->em->lock($table, LockMode::PESSIMISTIC_WRITE);
+            $others = $this->em->getRepository(Reservation::class)->findBy(['diningTable' => $table]);
+            foreach ($others as $other) {
+                if ($other !== $reservation && $other->holdsTable() && $other->overlaps($reservation->getStartsAt(), $reservation->getEndsAt())) {
+                    throw new BusinessRuleException([sprintf('%s est déjà réservée de %s à %s (%s).', $table->getDisplayName(), $other->getStartsAt()->format('H:i'), $other->getEndsAt()->format('H:i'), $other->getCustomerName())]);
+                }
+            }
+        }
+        $reservation->setDiningTable($table);
+    }
+
+    /** @return array{string, string, int, \DateTimeImmutable, int} */
+    private function checkStaff(Cafe $cafe, string $name, string $phone, int $partySize, ?\DateTimeImmutable $startsAt, ?string $note, ?int $duration, ?Reservation $current = null): array
+    {
+        [$name, $phone] = $this->checkPerson($name, $phone);
+        if ($partySize < 1 || $partySize > self::STAFF_MAX_PARTY) {
+            throw new BusinessRuleException([sprintf('Nombre de personnes : de 1 à %d.', self::STAFF_MAX_PARTY)]);
+        }
+        if (null === $startsAt) {
+            throw new BusinessRuleException(['Choisissez la date et l\'heure.']);
+        }
+        $earliest = self::now()->setTime(0, 0);
+        if ($startsAt < $earliest && (null === $current || $current->getStartsAt() != $startsAt)) {
+            throw new BusinessRuleException(['La date est déjà passée.']);
+        }
+        if ($startsAt > self::now()->modify('+1 year')) {
+            throw new BusinessRuleException(['Date trop lointaine : un an au plus.']);
+        }
+        $duration ??= $current?->getDurationMinutes() ?? $cafe->getReservationSettings()['durationMinutes'];
+        if ($duration < 15 || $duration > 600) {
+            throw new BusinessRuleException(['Durée : de 15 minutes à 10 heures.']);
+        }
+        if (null !== $note && mb_strlen($note) > 200) {
+            throw new BusinessRuleException(['Remarque trop longue : 200 caractères au plus.']);
+        }
+
+        return [$name, $phone, $partySize, $startsAt, $duration];
+    }
+
+    /** @return array{string, string} */
+    private function checkPerson(string $name, string $phone): array
+    {
+        $name = trim(preg_replace('/\s+/u', ' ', $name) ?? '');
+        if (mb_strlen($name) < 2 || mb_strlen($name) > 80) {
+            throw new BusinessRuleException(['Indiquez le nom (2 à 80 caractères).']);
+        }
+        $phone = preg_replace('/[\s.\-()]/', '', $phone) ?? '';
+        if (1 !== preg_match('/^\+?\d{8,15}$/', $phone)) {
+            throw new BusinessRuleException(['Numéro de téléphone attendu : 8 chiffres (ou +216 suivi de 8 chiffres).']);
+        }
+
+        return [$name, $phone];
+    }
+
+    /** Heures d'ouverture « 12:00 » à « 23:00 » ; « 18:00 » à « 01:00 » passe minuit */
+    public static function isOpenAt(string $from, string $to, \DateTimeImmutable $at): bool
+    {
+        $t = $at->format('H:i');
+
+        return $from <= $to ? ($t >= $from && $t <= $to) : ($t >= $from || $t <= $to);
+    }
+
+    private static function duration(int $minutes): string
+    {
+        return $minutes < 60 ? sprintf('%d minutes', $minutes) : (0 === $minutes % 60 ? sprintf('%d heure%s', $minutes / 60, $minutes >= 120 ? 's' : '') : sprintf('%d minutes', $minutes));
+    }
+
+    /** Nouvelle demande en ligne : courriel au propriétaire et au gérant */
+    private function notifyTeam(Reservation $r): void
+    {
+        $cafe = $r->getCafe();
+        $text = sprintf(
+            "Nouvelle demande de réservation :\n\n%s, %d personne(s)\nLe %s à %s\nTéléphone : %s%s\n\nOuvrez Mhasbi → Réservations pour la confirmer ou la refuser.",
+            $r->getCustomerName(), $r->getPartySize(), $r->getStartsAt()->format('d/m/Y'), $r->getStartsAt()->format('H:i'), $r->getPhone(),
+            null === $r->getNote() ? '' : "\nRemarque : ".$r->getNote(),
+        );
+        foreach ($this->em->getRepository(User::class)->findBy(['cafe' => $cafe]) as $user) {
+            if (\in_array($user->getRole(), [AccountRole::Owner, AccountRole::Manager], true) && $user->isActive()) {
+                $this->mails->send($user->getEmail(), sprintf('%s – demande de réservation', $cafe->getName()), $text);
+            }
+        }
+    }
+}

@@ -14,6 +14,7 @@ import 'attendance_screen.dart';
 import 'catalog_screen.dart';
 import 'count_screen.dart';
 import 'till_screen.dart';
+import 'reservations_screen.dart';
 import 'dashboard_screen.dart';
 import 'day_screen.dart';
 import 'documents_screen.dart';
@@ -592,8 +593,17 @@ _Entry _settingsEntry() => (
       title: tr('Carte et salle'),
       entries: [
         page('catalog', Symbols.restaurant_menu_rounded, tr('Articles et prix'), () => const CatalogScreen(), sub: tr('La carte, les prix, les recettes')),
-        if (shows('express_order'))
-          feature('tables', 'express_order', Symbols.table_restaurant_rounded, tr('Tables et QR codes'), () => const TablesScreen(), sub: tr('Plan de salle, QR codes à imprimer')),
+        if (shows('reservations'))
+          feature('reservations', 'reservations', Symbols.event_seat_rounded, tr('Réservations'), () => const ReservationsScreen(), sub: tr('Carnet, demandes en ligne, tables réservées')),
+        if (shows('express_order') || (me?.has('reservations') ?? false))
+          feature(
+            'tables',
+            (me?.has('express_order') ?? true) || !(me?.has('reservations') ?? false) ? 'express_order' : 'reservations',
+            Symbols.table_restaurant_rounded,
+            tr('Tables et QR codes'),
+            () => const TablesScreen(),
+            sub: tr('Plan de salle, QR codes à imprimer'),
+          ),
         // Hors formule, l'écran montre lui-même un aperçu flouté et la formule qui l'ouvre
         if (shows('partners'))
           (

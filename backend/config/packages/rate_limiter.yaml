@@ -25,6 +25,11 @@ framework:
             policy: sliding_window
             limit: 10
             interval: '15 minutes'
+        # Demandes de réservation depuis la carte en ligne : plafond par adresse IP
+        reservation_request:
+            policy: sliding_window
+            limit: 6
+            interval: '1 hour'
         # Pastrami : quelques messages par minute et par compte (le quota du jour est compté à part)
         pastrami:
             policy: sliding_window
