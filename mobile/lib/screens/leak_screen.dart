@@ -79,24 +79,7 @@ class _LeakScreenState extends State<LeakScreen> {
     final api = SessionScope.api(context);
     final locked = !(me?.has('leak_control') ?? true);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr('Contrôle anti-fuite')),
-        actions: [
-          if (!locked && (me?.shows('leak_team') ?? false))
-            MediaQuery.sizeOf(context).width < Breakpoints.tablet
-                ? IconButton(
-                    tooltip: tr('Par équipe'),
-                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LeakTeamScreen())),
-                    icon: Icon(me?.locked('leak_team') ?? false ? Symbols.lock_rounded : Symbols.groups_rounded),
-                  )
-                : TextButton.icon(
-                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LeakTeamScreen())),
-                    icon: Icon(me?.locked('leak_team') ?? false ? Symbols.lock_rounded : Symbols.groups_rounded, size: 20),
-                    label: Text(tr('Par équipe')),
-                  ),
-          const SizedBox(width: Space.xs),
-        ],
-      ),
+      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
       body: locked
           ? LockedPreview(plan: 'Pro', feature: 'leak_control', child: _content(context, _sample, () async {}))
           : Loader<Json>(key: ValueKey('$_period|$_service'), load: () async => (await api.get('/api/leaks', {'period': _period, 'date': _date, 'service': ?_service})) as Json, builder: _content),
@@ -110,33 +93,31 @@ class _LeakScreenState extends State<LeakScreen> {
     final insights = (data['insights'] as List).cast<String>();
     final reliability = data['reliability'] as Json;
     final heat = data['heatmap'] as Json;
-    final wide = MediaQuery.sizeOf(context).width >= 1000;
 
+    final me = SessionScope.of(context).me;
+    final periods = [('service', tr('Service')), ('day', tr('Jour')), ('week', tr('Semaine')), ('month', tr('Mois'))];
     final filters = Wrap(
-      spacing: Space.s,
+      spacing: Space.xs,
       runSpacing: Space.xs,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        SegmentedButton<String>(
-          showSelectedIcon: false,
-          segments: [
-            ButtonSegment(value: 'service', label: Text(tr('Service'))),
-            ButtonSegment(value: 'day', label: Text(tr('Jour'))),
-            ButtonSegment(value: 'week', label: Text(tr('Semaine'))),
-            ButtonSegment(value: 'month', label: Text(tr('Mois'))),
-          ],
-          selected: {_period},
-          onSelectionChanged: (s) => setState(() => _period = s.first),
-        ),
-        if (services.isNotEmpty)
-          Wrap(
-            spacing: Space.xs,
-            children: [
-              if (_period != 'service') ChoiceChip(label: Text(tr('Tous')), selected: _service == null, onSelected: (_) => setState(() => _service = null)),
-              for (final s in services)
-                ChoiceChip(label: Text(trServer(s)), selected: _service == s || (_period == 'service' && _service == null && data['service'] == s), onSelected: (_) => setState(() => _service = s)),
-            ],
+        for (final (key, label) in periods) FilterPill(label: label, selected: _period == key, onTap: () => setState(() => _period = key)),
+        if (services.isNotEmpty) ...[
+          Container(
+            width: 1,
+            height: 24,
+            margin: const EdgeInsets.symmetric(horizontal: Space.xs),
+            color: Palette.current.border,
           ),
+          if (_period != 'service') FilterPill(label: tr('Tous les services'), selected: _service == null, onTap: () => setState(() => _service = null)),
+          for (final s in services)
+            FilterPill(
+              label: trServer(s),
+              icon: Symbols.schedule_rounded,
+              selected: _service == s || (_period == 'service' && _service == null && data['service'] == s),
+              onTap: () => setState(() => _service = s),
+            ),
+        ],
       ],
     );
 
@@ -176,44 +157,38 @@ class _LeakScreenState extends State<LeakScreen> {
       ),
     );
 
-    return ScreenList(
-      maxWidth: 1240,
+    return PageBody(
       children: [
-        Text(tr('Ce que les ventes auraient dû consommer, comparé à ce qui est vraiment sorti du stock.'), style: TypeScale.small.copyWith(fontSize: 14)),
-        const SizedBox(height: Space.m),
+        PageHeader(
+          title: tr('Contrôle anti-fuite'),
+          subtitle: tr('Ce que les ventes auraient dû consommer, comparé à ce qui est vraiment sorti du stock.'),
+          actions: [
+            if ((me?.has('leak_control') ?? false) && (me?.shows('leak_team') ?? false))
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LeakTeamScreen())),
+                icon: Icon(me?.locked('leak_team') ?? false ? Symbols.lock_rounded : Symbols.groups_rounded, size: 20),
+                label: Text(tr('Par équipe')),
+              ),
+          ],
+        ),
+        const SizedBox(height: Space.s),
         filters,
         const SizedBox(height: Space.m),
-        _Reliability(reliability),
-        const SizedBox(height: Space.m),
-        if (wide) ...[
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(flex: 5, child: heroCard),
-                const SizedBox(width: Space.m),
-                Expanded(flex: 4, child: insightCard),
-              ],
-            ),
-          ),
-          const SizedBox(height: Space.m),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(flex: 6, child: topCard),
-              const SizedBox(width: Space.m),
-              Expanded(flex: 5, child: heatCard),
-            ],
-          ),
-        ] else ...[
-          heroCard,
-          const SizedBox(height: Space.m),
-          topCard,
-          const SizedBox(height: Space.m),
-          heatCard,
-          const SizedBox(height: Space.m),
-          insightCard,
-        ],
+        TwoPane(
+          main: [
+            heroCard,
+            const SizedBox(height: Space.m),
+            heatCard,
+            const SizedBox(height: Space.m),
+            topCard,
+          ],
+          side: [
+            _Reliability(reliability),
+            const SizedBox(height: Space.m),
+            insightCard,
+          ],
+          sideFirstOnPhone: false,
+        ),
       ],
     );
   }
@@ -318,18 +293,56 @@ class _Reliability extends StatelessWidget {
   Widget build(BuildContext context) {
     final level = data['level'] as String;
     final reasons = (data['reasons'] as List).cast<Json>();
-    final tone = switch (level) {
-      'good' => Tone.ok,
-      'partial' => Tone.info,
-      _ => Tone.warn,
+    final score = (data['score'] as num?)?.toDouble() ?? 0;
+    final (label, tone) = switch (level) {
+      'good' => (tr('Fiables'), PillTone.success),
+      'partial' => (tr('En partie fiables'), PillTone.accent),
+      _ => (tr('Peu fiables'), PillTone.warning),
     };
-    return Notice(
-      [
-        '${tr('Fiabilité des données')} : ${level == 'none' ? '—' : '${data['score']} %'}. ${trServer(data['message'] as String)}',
-        for (final r in reasons.take(3)) '• ${r['product']} : ${trServer(r['reason'] as String)}',
-      ].join('\n'),
-      tone: tone,
-      icon: level == 'good' ? Symbols.verified_rounded : Symbols.fact_check_rounded,
+    return _Panel(
+      title: tr('Fiabilité des données'),
+      trailing: StatusPill(label, tone: tone, dense: true),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              level == 'none'
+                  ? Container(
+                      width: 92,
+                      height: 92,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Palette.current.border, width: 9),
+                      ),
+                      child: Text('—', style: TypeScale.bricolage(22)),
+                    )
+                  : RingGauge(value: score / 100, size: 92),
+              const SizedBox(width: Space.m),
+              Expanded(child: Text(trServer(data['message'] as String), style: TypeScale.small)),
+            ],
+          ),
+          if (reasons.isNotEmpty) ...[
+            const SizedBox(height: Space.s),
+            for (final r in reasons.take(3))
+              Padding(
+                padding: const EdgeInsets.only(top: Space.xxs),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Icon(Symbols.fact_check_rounded, size: 16, color: Palette.current.inkMuted),
+                    ),
+                    const SizedBox(width: Space.xs),
+                    Expanded(child: Text('${r['product']} : ${trServer(r['reason'] as String)}', style: TypeScale.small)),
+                  ],
+                ),
+              ),
+          ],
+        ],
+      ),
     );
   }
 }
