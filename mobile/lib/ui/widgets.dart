@@ -934,17 +934,28 @@ class AppearanceSwitch extends StatelessWidget {
   const AppearanceSwitch({super.key});
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: SegmentedButton<String>(
-      showSelectedIcon: false,
-      segments: [
-        ButtonSegment(value: 'system', icon: const Icon(Symbols.brightness_auto_rounded, size: 20), label: Text(tr('Comme le téléphone'))),
-        ButtonSegment(value: 'light', icon: const Icon(Symbols.light_mode_rounded, size: 20), label: Text(tr('Clair'))),
-        ButtonSegment(value: 'dark', icon: const Icon(Symbols.dark_mode_rounded, size: 20), label: Text(tr('Sombre'))),
-      ],
-      selected: {appearance.mode},
-      onSelectionChanged: (s) => appearance.set(s.first),
-    ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      // Place étroite (téléphone) : sans icônes, pour que les mots tiennent
+      final icons = box.maxWidth >= 400;
+      Widget? icon(IconData i) => icons ? Icon(i, size: 20) : null;
+      return Center(
+        child: SegmentedButton<String>(
+          showSelectedIcon: false,
+          segments: [
+            ButtonSegment(
+              value: 'system',
+              icon: icon(Symbols.brightness_auto_rounded),
+              label: Text(tr('Comme le téléphone'), textAlign: TextAlign.center),
+            ),
+            ButtonSegment(value: 'light', icon: icon(Symbols.light_mode_rounded), label: Text(tr('Clair'))),
+            ButtonSegment(value: 'dark', icon: icon(Symbols.dark_mode_rounded), label: Text(tr('Sombre'))),
+          ],
+          selected: {appearance.mode},
+          onSelectionChanged: (s) => appearance.set(s.first),
+        ),
+      );
+    },
   );
 }
 

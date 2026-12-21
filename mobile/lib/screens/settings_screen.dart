@@ -38,155 +38,325 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final session = SessionScope.of(context);
     final me = session.me!;
-    return Scaffold(
-      appBar: AppBar(title: Text(tr('Réglages'))),
-      body: ScreenList(
+    final p = Palette.current;
+    void push(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+
+    final account = Surface(
+      child: Row(
         children: [
-          SectionTitle(tr('Établissement')),
-          RowsCard(
-            children: [
-              InfoRow(label: me.cafe, sub: me.businessTypeLabel),
-              InfoRow(
-                label: tr('Mon compte'),
-                // Compte sans nom : le serveur renvoie le rôle comme nom, on ne l'écrit qu'une fois
-                sub: {me.displayName, me.roleLabel, me.email}.join(' · '),
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyAccountScreen())),
-              ),
-              if (me.canManage)
-                GuideTarget(
-                  'settings.team',
-                  child: InfoRow(
-                    label: tr('Comptes et accès'),
-                    sub: me.isOwner ? tr('Gérant, employés : qui peut faire quoi') : tr('Activer ou désactiver les comptes des employés'),
-                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountsScreen())),
-                  ),
-                ),
-              if (me.isOwner)
-                InfoRow(
-                  label: tr('Abonnement'),
-                  sub: _subscriptionText(me.subscription),
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SubscriptionScreen())),
-                ),
-            ],
+          CircleAvatar(
+            radius: 26,
+            backgroundColor: p.accentSoft,
+            child: Text(me.cafe.isEmpty ? '?' : me.cafe.characters.first.toUpperCase(), style: TypeScale.bricolage(22, weight: 700).copyWith(color: p.accentInk)),
           ),
-          if (me.isOwner) ...[
-            SectionTitle(tr('Équipe et accès')),
-            Card(
-              child: Column(
-                children: [
-                  SwitchListTile(
-                    value: me.managerSeesMoney,
-                    onChanged: (v) => _patch(context, {'managerSeesMoney': v}),
-                    secondary: const Icon(Symbols.account_balance_rounded),
-                    title: Text(tr('Le gérant voit l\'argent')),
-                    subtitle: Text(tr('Bilan du mois, banque et caisse, export pour le comptable.')),
-                  ),
-                  if (me.has('handover')) ...[
-                    const Divider(height: 1),
-                    SwitchListTile(
-                      value: me.staffHandover,
-                      onChanged: (v) => _patch(context, {'staffHandover': v}),
-                      secondary: const Icon(Symbols.swap_horiz_rounded),
-                      title: Text(tr('Les employés font la fin de service')),
-                      subtitle: Text(tr('Ils comptent ce qui reste et la casse, sans voir le stock.')),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (me.has('sales_count')) const _SalesCountSection(),
-          ],
-          if (me.canManage && me.has('express_order')) ...[
-            SectionTitle(tr('Carte et salle')),
-            RowsCard(
+          const SizedBox(width: Space.m),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                InfoRow(
-                  label: tr('Tables et QR codes'),
-                  sub: tr('Nombre de tables, plan de salle, QR codes à imprimer'),
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TablesScreen())),
+                Text(me.cafe, style: TypeScale.h3, maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(me.businessTypeLabel, style: TypeScale.small),
+                const SizedBox(height: Space.xs),
+                Wrap(
+                  spacing: Space.xs,
+                  runSpacing: Space.xxs,
+                  children: [
+                    StatusPill(me.roleLabel, tone: PillTone.primary, icon: Symbols.badge_rounded, dense: true),
+                    if (me.isOwner && me.subscription != null)
+                      StatusPill(
+                        me.subscription!.active ? (me.subscription!.trial ? tr('Essai gratuit') : trServer(me.subscription!.planName)) : tr('Aucune formule'),
+                        tone: me.subscription!.active ? PillTone.success : PillTone.warning,
+                        dense: true,
+                      ),
+                  ],
                 ),
               ],
             ),
-          ],
-          if (me.has('public_menu')) SectionTitle(me.transformsProducts ? tr('Carte et prix · QR code') : tr('Articles et prix · QR code')),
-          if (me.has('public_menu'))
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    Text(tr('À afficher en salle, en vitrine ou au comptoir : vos clients voient vos articles et vos prix à jour.'), style: TextStyle(color: AppColors.muted)),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      icon: const Icon(Symbols.edit_rounded),
-                      label: Text(tr('Modifier les articles et les prix')),
-                      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CatalogScreen())),
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: 200,
-                      height: 200,
-                      child: PageImage(path: '/api/menu/qr', fit: BoxFit.contain, label: tr('QR code du menu')),
-                    ),
-                    if (me.menuUrl != null) ...[
-                      const SizedBox(height: 8),
-                      SelectableText(me.menuUrl!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13)),
-                      TextButton.icon(
-                        icon: const Icon(Symbols.content_copy_rounded, size: 20),
-                        label: Text(tr('Copier le lien')),
-                        onPressed: () {
-                          Clipboard.setData(ClipboardData(text: me.menuUrl!));
-                          showDone(context, tr('Lien du menu copié'));
-                        },
-                      ),
-                    ],
-                  ],
-                ),
+          ),
+        ],
+      ),
+    );
+
+    return Scaffold(
+      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      body: PageBody(
+        children: [
+          PageHeader(
+            title: tr('Réglages'),
+            subtitle: tr('Votre café, votre compte et vos préférences'),
+            actions: [
+              OutlinedButton.icon(
+                icon: const Icon(Symbols.logout_rounded, size: 18),
+                label: Text(tr('Se déconnecter')),
+                onPressed: () async {
+                  Navigator.of(context).popUntil((r) => r.isFirst);
+                  await session.logout();
+                },
               ),
-            ),
-          SectionTitle(tr('Langue')),
-          const GuideTarget('settings.language', child: LanguageSwitch()),
-          SectionTitle(tr('Apparence')),
-          const GuideTarget('settings.theme', child: AppearanceSwitch()),
-          SectionTitle('Pastrami'),
-          _PastramiSection(owner: me.isOwner),
-          if (me.isOwner) ...[
-            const SizedBox(height: 12),
-            // Réglages rares : repliés, pour ne pas encombrer
-            Card(
-              child: ExpansionTile(
-                leading: const Icon(Symbols.tune_rounded),
-                title: Text(tr('Avancé')),
-                subtitle: Text(tr('Calcul de la valeur du stock, remise à zéro')),
-                childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+            ],
+          ),
+          TwoPane(
+            main: [
+              account,
+              _Group(
+                title: tr('Établissement'),
                 children: [
-                  ListTile(title: Text(tr('Calcul de la valeur du stock')), subtitle: Text(tr('Laissez « Premier acheté, premier vendu » si vous ne savez pas.'))),
-                  RadioGroup<String>(
-                    groupValue: me.valuationMethod,
-                    onChanged: (method) {
-                      if (method != null) _patch(context, {'valuationMethod': method});
-                    },
-                    child: Column(
-                      children: [for (final entry in _methods.entries) RadioListTile<String>(value: entry.key, title: Text(entry.value))],
-                    ),
+                  _LinkRow(
+                    icon: Symbols.person_rounded,
+                    label: tr('Mon compte'),
+                    // Compte sans nom : le serveur renvoie le rôle comme nom, on ne l'écrit qu'une fois
+                    sub: {me.displayName, me.roleLabel, me.email}.join(' · '),
+                    onTap: () => push(const MyAccountScreen()),
                   ),
-                  if (me.valuationWarning != null) Notice(me.valuationWarning!),
-                  const SizedBox(height: 8),
-                  const ResetSection(),
+                  if (me.canManage)
+                    GuideTarget(
+                      'settings.team',
+                      child: _LinkRow(
+                        icon: Symbols.group_rounded,
+                        label: tr('Comptes et accès'),
+                        sub: me.isOwner ? tr('Gérant, employés : qui peut faire quoi') : tr('Activer ou désactiver les comptes des employés'),
+                        onTap: () => push(const AccountsScreen()),
+                      ),
+                    ),
+                  if (me.isOwner) _LinkRow(icon: Symbols.workspace_premium_rounded, label: tr('Abonnement'), sub: _subscriptionText(me.subscription), onTap: () => push(const SubscriptionScreen())),
+                  if (me.canManage && me.has('express_order'))
+                    _LinkRow(
+                      icon: Symbols.table_restaurant_rounded,
+                      label: tr('Tables et QR codes'),
+                      sub: tr('Nombre de tables, plan de salle, QR codes à imprimer'),
+                      onTap: () => push(const TablesScreen()),
+                    ),
                 ],
               ),
-            ),
-          ],
-          const SizedBox(height: 12),
-          ActionButton(
-            label: tr('Se déconnecter'),
-            icon: Symbols.logout_rounded,
-            secondary: true,
-            onPressed: () async {
-              Navigator.of(context).popUntil((r) => r.isFirst);
-              await session.logout();
-            },
+              if (me.isOwner)
+                _Group(
+                  title: tr('Équipe et accès'),
+                  children: [
+                    SwitchListTile(
+                      value: me.managerSeesMoney,
+                      onChanged: (v) => _patch(context, {'managerSeesMoney': v}),
+                      secondary: const _IconBox(Symbols.account_balance_rounded),
+                      title: Text(tr('Le gérant voit l\'argent'), style: TypeScale.plex(15, weight: FontWeight.w600)),
+                      subtitle: Text(tr('Bilan du mois, banque et caisse, export pour le comptable.'), style: TypeScale.small),
+                    ),
+                    if (me.has('handover'))
+                      SwitchListTile(
+                        value: me.staffHandover,
+                        onChanged: (v) => _patch(context, {'staffHandover': v}),
+                        secondary: const _IconBox(Symbols.swap_horiz_rounded),
+                        title: Text(tr('Les employés font la fin de service'), style: TypeScale.plex(15, weight: FontWeight.w600)),
+                        subtitle: Text(tr('Ils comptent ce qui reste et la casse, sans voir le stock.'), style: TypeScale.small),
+                      ),
+                  ],
+                ),
+              if (me.isOwner && me.has('sales_count')) ...[const SizedBox(height: Space.m), const _SalesCountSection()],
+              _Group(
+                title: tr('Préférences'),
+                padded: true,
+                children: [
+                  _PrefRow(
+                    icon: Symbols.translate_rounded,
+                    label: tr('Langue'),
+                    child: const GuideTarget('settings.language', child: LanguageSwitch()),
+                  ),
+                  _PrefRow(
+                    icon: Symbols.contrast_rounded,
+                    label: tr('Apparence'),
+                    child: const GuideTarget('settings.theme', child: AppearanceSwitch()),
+                  ),
+                ],
+              ),
+              const SizedBox(height: Space.m),
+              Text('Pastrami', style: TypeScale.h3),
+              const SizedBox(height: Space.xs),
+              _PastramiSection(owner: me.isOwner),
+              if (me.isOwner) ...[
+                const SizedBox(height: Space.m),
+                // Réglages rares : repliés, pour ne pas encombrer
+                Surface(
+                  padding: EdgeInsets.zero,
+                  child: ExpansionTile(
+                    shape: const Border(),
+                    collapsedShape: const Border(),
+                    leading: const _IconBox(Symbols.tune_rounded),
+                    title: Text(tr('Avancé'), style: TypeScale.plex(15, weight: FontWeight.w600)),
+                    subtitle: Text(tr('Calcul de la valeur du stock, remise à zéro'), style: TypeScale.small),
+                    childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                    children: [
+                      ListTile(title: Text(tr('Calcul de la valeur du stock')), subtitle: Text(tr('Laissez « Premier acheté, premier vendu » si vous ne savez pas.'))),
+                      RadioGroup<String>(
+                        groupValue: me.valuationMethod,
+                        onChanged: (method) {
+                          if (method != null) _patch(context, {'valuationMethod': method});
+                        },
+                        child: Column(
+                          children: [for (final entry in _methods.entries) RadioListTile<String>(value: entry.key, title: Text(entry.value))],
+                        ),
+                      ),
+                      if (me.valuationWarning != null) Notice(me.valuationWarning!),
+                      const SizedBox(height: 8),
+                      const ResetSection(),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+            side: [
+              if (me.has('public_menu'))
+                SideCard(
+                  title: me.transformsProducts ? tr('Carte et prix · QR code') : tr('Articles et prix · QR code'),
+                  icon: Symbols.qr_code_2_rounded,
+                  children: [
+                    Text(tr('À afficher en salle, en vitrine ou au comptoir : vos clients voient vos articles et vos prix à jour.'), style: TypeScale.small),
+                    const SizedBox(height: Space.s),
+                    Center(
+                      child: Container(
+                        width: 180,
+                        height: 180,
+                        padding: const EdgeInsets.all(Space.xs),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(Radii.field),
+                          border: Border.all(color: p.border),
+                        ),
+                        child: PageImage(path: '/api/menu/qr', fit: BoxFit.contain, label: tr('QR code du menu')),
+                      ),
+                    ),
+                    if (me.menuUrl != null) ...[
+                      const SizedBox(height: Space.xs),
+                      SelectableText(me.menuUrl!, textAlign: TextAlign.center, style: TypeScale.small),
+                      Center(
+                        child: TextButton.icon(
+                          icon: const Icon(Symbols.content_copy_rounded, size: 18),
+                          label: Text(tr('Copier le lien')),
+                          onPressed: () {
+                            Clipboard.setData(ClipboardData(text: me.menuUrl!));
+                            showDone(context, tr('Lien du menu copié'));
+                          },
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: Space.xs),
+                    OutlinedButton.icon(icon: const Icon(Symbols.edit_rounded, size: 18), label: Text(tr('Modifier les articles et les prix')), onPressed: () => push(const CatalogScreen())),
+                  ],
+                ),
+              InfoHint(tr('Les changements sont enregistrés tout de suite, sans bouton à valider.'), icon: Symbols.check_circle_rounded),
+            ],
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Petit carré d'icône des lignes de réglages.
+class _IconBox extends StatelessWidget {
+  const _IconBox(this.icon);
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    return Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(color: p.primarySoft, borderRadius: BorderRadius.circular(Radii.field)),
+      child: Icon(icon, size: 20, color: p.primary),
+    );
+  }
+}
+
+/// Un groupe de réglages : un titre puis une carte, lignes séparées par un trait.
+class _Group extends StatelessWidget {
+  const _Group({required this.title, required this.children, this.padded = false});
+
+  final String title;
+  final List<Widget> children;
+  final bool padded;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: Space.m),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(title, style: TypeScale.h3),
+        const SizedBox(height: Space.xs),
+        Surface(
+          padding: EdgeInsets.symmetric(horizontal: padded ? Space.m : Space.xs, vertical: padded ? Space.s : Space.xxs),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < children.length; i++) ...[if (i > 0) const Divider(height: 1), children[i]],
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Ligne qui ouvre un autre écran.
+class _LinkRow extends StatelessWidget {
+  const _LinkRow({required this.icon, required this.label, required this.sub, required this.onTap});
+
+  final IconData icon;
+  final String label;
+  final String sub;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(Radii.field),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: Space.s),
+      child: Row(
+        children: [
+          _IconBox(icon),
+          const SizedBox(width: Space.s),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: TypeScale.plex(15, weight: FontWeight.w600)),
+                Text(sub, style: TypeScale.small, maxLines: 2, overflow: TextOverflow.ellipsis),
+              ],
+            ),
+          ),
+          Icon(Symbols.chevron_right_rounded, size: 20, color: Palette.current.inkMuted),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Préférence : libellé puis son choix en dessous.
+class _PrefRow extends StatelessWidget {
+  const _PrefRow({required this.icon, required this.label, required this.child});
+
+  final IconData icon;
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = Row(
+      children: [
+        _IconBox(icon),
+        const SizedBox(width: Space.s),
+        Text(label, style: TypeScale.plex(15, weight: FontWeight.w600)),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.s),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          title,
+          const SizedBox(height: Space.s),
+          child,
         ],
       ),
     );
@@ -234,7 +404,8 @@ class _SalesCountSectionState extends State<_SalesCountSection> {
   Widget build(BuildContext context) {
     final me = SessionScope.of(context).me!;
     final chosen = me.salesCountAccountIds.toSet();
-    return Card(
+    return Surface(
+      padding: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Column(
@@ -334,7 +505,8 @@ class _PastramiSectionState extends State<_PastramiSection> {
   }
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => Surface(
+    padding: const EdgeInsets.symmetric(vertical: Space.xxs),
     child: Column(
       children: [
         SwitchListTile(
