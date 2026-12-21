@@ -14,99 +14,286 @@ import 'purchase_order_screen.dart';
 import 'subscription_screen.dart';
 import 'voice_screen.dart';
 
-class StockScreen extends StatelessWidget {
+/// Écran « Stock et pertes » : en-tête, indicateurs, tuiles d'action, produits filtrables
+/// (liste ou grille, jauge de niveau) et panneau « À commander ».
+class StockScreen extends StatefulWidget {
   const StockScreen({super.key});
+
+  static String _methodNote(String method) => switch (method) {
+    'wavg' => tr('Au prix moyen d\'achat'),
+    'lifo' => tr('Au prix du dernier achat'),
+    _ => tr('Au prix d\'achat'),
+  };
+
+  @override
+  State<StockScreen> createState() => _StockScreenState();
+}
+
+class _StockScreenState extends State<StockScreen> {
+  var _loader = GlobalKey<LoaderState<Json>>();
+  String _query = '';
+
+  /// all, low, ou la clé d'une catégorie
+  String _filter = 'all';
+  String _sort = 'level';
+  bool _grid = false;
+  String _updated = nowTime();
+
+  void _reload() => setState(() {
+    _loader = GlobalKey();
+    _updated = nowTime();
+  });
+
+  /// Niveau par rapport au seuil : 1 = deux fois le seuil ou plus.
+  static double level(Product p) {
+    if (p.quantity <= 0) return 0;
+    if (p.minThreshold <= 0) return 1;
+    return (p.quantity / (p.minThreshold * 2)).clamp(0, 1).toDouble();
+  }
+
+  static Color levelColor(Product p) {
+    final c = Palette.current;
+    if (p.quantity <= 0) return c.danger;
+    if (p.belowThreshold) return c.terracotta;
+    if (p.minThreshold > 0 && p.quantity < p.minThreshold * 1.5) return c.accent;
+    return c.success;
+  }
+
+  Future<void> _inventory(List<Product> products) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => InventoryScreen(products: products)));
+    _reload();
+  }
+
+  Future<void> _loss(List<Product> products) async {
+    final product = await showModalBottomSheet<Product>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _ProductPicker(products: products),
+    );
+    if (product == null || !mounted) return;
+    final done = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _LossSheet(product: product),
+    );
+    if (done == true) _reload();
+  }
+
+  Future<void> _voice() async {
+    final done = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const VoiceEntryScreen()));
+    if (done == true) _reload();
+  }
+
+  Future<void> _handover() async {
+    await openFeature(context, 'handover', const HandoverScreen());
+    _reload();
+  }
+
+  Future<void> _order() => openFeature(context, 'purchase_order', const PurchaseOrderScreen());
+
+  Future<void> _open(Product p) async {
+    final changed = await showSidePanel<bool>(
+      context,
+      title: p.name,
+      subtitle: productKind(p.name).label,
+      builder: (_) => _ProductPanel(productId: p.id),
+    );
+    if (changed == true) _reload();
+  }
 
   @override
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
+    final me = SessionScope.of(context).me;
+    final canHandover = me?.shows('handover') ?? true;
+    final canOrder = me?.shows('purchase_order') ?? true;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr('Stock')),
-        actions: [
-          if (SessionScope.of(context).me?.shows('purchase_order') ?? true)
-            IconButton(tooltip: tr('Commande fournisseurs'), icon: const Icon(Symbols.shopping_cart_rounded), onPressed: () => openFeature(context, 'purchase_order', const PurchaseOrderScreen())),
-          IconButton(
-            tooltip: tr('Carte, prix et seuils'),
-            icon: const Icon(Symbols.restaurant_menu_rounded),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CatalogScreen())),
-          ),
-        ],
-      ),
+      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
       body: Loader<Json>(
+        key: _loader,
         load: () async => await api.get('/api/stock') as Json,
         builder: (context, data, reload) {
           final products = (data['products'] as List).cast<Json>().map(Product.fromJson).toList();
-          return ScreenList(
+          final low = products.where((p) => p.belowThreshold || p.quantity < 0).toList();
+          final kinds = <String, Kind>{for (final p in products) productKind(p.name).key: productKind(p.name)};
+          final counts = <String, int>{};
+          for (final p in products) {
+            counts.update(productKind(p.name).key, (v) => v + 1, ifAbsent: () => 1);
+          }
+          final q = _query.toLowerCase();
+          final shown = products.where((p) {
+            if (q.isNotEmpty && !p.name.toLowerCase().contains(q)) return false;
+            return switch (_filter) {
+              'all' => true,
+              'low' => p.belowThreshold || p.quantity < 0,
+              _ => productKind(p.name).key == _filter,
+            };
+          }).toList();
+          shown.sort(
+            (a, b) => switch (_sort) {
+              'name' => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+              'quantity' => b.quantity.compareTo(a.quantity),
+              'value' => b.value.compareTo(a.value),
+              _ => level(a).compareTo(level(b)),
+            },
+          );
+          final last = data['lastInventory'] as String?;
+          return PageBody(
             children: [
-              StatCard(label: tr('Valeur du stock'), value: dt(data['totalValue'] as int), note: _methodNote(data['valuationMethod'] as String)),
-              FilledButton.icon(
-                icon: const Icon(Symbols.checklist_rounded),
-                label: Text(tr('Faire un inventaire')),
-                onPressed: () async {
-                  await Navigator.push(context, MaterialPageRoute(builder: (_) => InventoryScreen(products: products)));
-                  reload();
-                },
+              PageHeader(
+                title: tr('Stock'),
+                subtitle: '${tr('Mis à jour aujourd\'hui à {0}', [_updated])} · ${StockScreen._methodNote(data['valuationMethod'] as String)}',
+                actions: [
+                  GuideTarget(
+                    'stock.inventory_button',
+                    child: FilledButton.icon(onPressed: () => _inventory(products), icon: const Icon(Symbols.checklist_rounded, size: 20), label: Text(tr('Faire un inventaire'))),
+                  ),
+                  MoreMenu(
+                    items: [
+                      if (canOrder) MoreItem(Symbols.shopping_cart_rounded, tr('Commandes fournisseurs'), _order),
+                      MoreItem(Symbols.restaurant_menu_rounded, tr('Carte, prix et seuils'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CatalogScreen()))),
+                      MoreItem(Symbols.refresh_rounded, tr('Actualiser'), _reload),
+                    ],
+                  ),
+                ],
               ),
-              if (SessionScope.of(context).me?.shows('handover') ?? true) ...[
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  icon: Icon((SessionScope.of(context).me?.locked('handover') ?? false) ? Symbols.lock_rounded : Symbols.swap_horiz_rounded),
-                  label: Text(tr('Fin de service')),
-                  onPressed: () async {
-                    await openFeature(context, 'handover', const HandoverScreen());
-                    reload();
-                  },
-                ),
-              ],
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                icon: const Icon(Symbols.delete_rounded),
-                label: Text(tr('Déclarer une perte ou une casse')),
-                onPressed: () async {
-                  final product = await showModalBottomSheet<Product>(
-                    context: context,
-                    isScrollControlled: true,
-                    builder: (_) => _ProductPicker(products: products),
-                  );
-                  if (product == null || !context.mounted) return;
-                  final done = await showModalBottomSheet<bool>(
-                    context: context,
-                    isScrollControlled: true,
-                    builder: (_) => _LossSheet(product: product),
-                  );
-                  if (done == true) reload();
-                },
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                icon: const Icon(Symbols.mic_none_rounded),
-                label: Text(tr('Déclarer une perte à la voix')),
-                onPressed: () async {
-                  final done = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const VoiceEntryScreen()));
-                  if (done == true) reload();
-                },
-              ),
-              SectionTitle(tr('Produits')),
-              RowsCard(
-                empty: tr('Aucun produit.'),
-                children: [
-                  for (final p in products)
-                    InfoRow(
-                      label: p.name,
-                      sub: p.minThreshold > 0 ? tr('Seuil : {0}', [quantity(p.minThreshold, p.unit)]) : null,
-                      value: p.display,
-                      valueSub: dt(p.value),
-                      valueColor: p.quantity < 0 ? AppColors.danger : (p.belowThreshold ? AppColors.warn : null),
-                      leading: Icon(
-                        p.belowThreshold || p.quantity < 0 ? Symbols.warning_amber_rounded : Symbols.inventory_2_rounded,
-                        color: p.belowThreshold || p.quantity < 0 ? AppColors.warn : AppColors.muted,
-                      ),
-                      onTap: () async {
-                        await Navigator.push(context, MaterialPageRoute(builder: (_) => ProductScreen(productId: p.id)));
-                        reload();
-                      },
+              GuideTarget(
+                'stock.kpis',
+                child: KpiStrip(
+                  items: [
+                    Kpi(label: tr('Valeur du stock'), money: data['totalValue'] as int, icon: Symbols.inventory_2_rounded, big: true, note: tr('au prix d\'achat')),
+                    Kpi(
+                      label: tr('Articles sous le seuil'),
+                      value: ltr('${low.length}'),
+                      icon: Symbols.warning_amber_rounded,
+                      tone: low.isEmpty ? PillTone.success : PillTone.accent,
+                      note: low.isEmpty ? tr('Tout est au-dessus du seuil') : tr('Touchez pour les voir'),
+                      selected: _filter == 'low',
+                      onTap: () => setState(() => _filter = _filter == 'low' ? 'all' : 'low'),
                     ),
+                    Kpi(label: tr('Pertes du mois'), money: data['monthLosses'] as int? ?? 0, icon: Symbols.heart_broken_rounded, tone: PillTone.terracotta, note: tr('casse, périmé, offert')),
+                    Kpi(
+                      label: tr('Dernier inventaire'),
+                      value: last == null ? tr('Jamais') : date(last),
+                      icon: Symbols.event_available_rounded,
+                      note: last == null ? tr('Faites-en un pour partir juste') : sinceDays(last),
+                    ),
+                  ],
+                ),
+              ),
+              ActionGrid(
+                children: [
+                  ActionCard(guideId: 'stock.inventory', icon: Symbols.checklist_rounded, title: tr('Faire un inventaire'), sub: tr('Compter tout le stock'), onTap: () => _inventory(products)),
+                  if (canHandover)
+                    ActionCard(
+                      guideId: 'stock.handover',
+                      icon: Symbols.swap_horiz_rounded,
+                      title: tr('Fin de service'),
+                      sub: tr('Compter ce qui reste'),
+                      tone: PillTone.success,
+                      locked: me?.locked('handover') ?? false,
+                      onTap: _handover,
+                    ),
+                  ActionCard(
+                    guideId: 'stock.loss',
+                    icon: Symbols.heart_broken_rounded,
+                    title: tr('Déclarer une perte ou une casse'),
+                    sub: tr('Verre cassé, produit jeté'),
+                    tone: PillTone.terracotta,
+                    onTap: () => _loss(products),
+                  ),
+                  ActionCard(guideId: 'stock.voice', icon: Symbols.mic_rounded, title: tr('Perte à la voix'), sub: tr('Dites-le, on l\'écrit'), voice: true, onTap: _voice),
+                ],
+              ),
+              const SizedBox(height: Space.l),
+              TwoPane(
+                main: [
+                  Text(tr('Produits'), style: TypeScale.h2),
+                  const SizedBox(height: Space.s),
+                  GuideTarget(
+                    'stock.search',
+                    child: ListToolbar(
+                      hint: tr('Rechercher un produit'),
+                      onSearch: (v) => setState(() => _query = v.trim()),
+                      filters: [
+                        FilterPill(label: tr('Tous'), count: products.length, selected: _filter == 'all', onTap: () => setState(() => _filter = 'all')),
+                        FilterPill(label: tr('Sous le seuil'), icon: Symbols.warning_amber_rounded, count: low.length, selected: _filter == 'low', onTap: () => setState(() => _filter = 'low')),
+                        for (final k in kinds.values) FilterPill(label: k.label, icon: k.icon, count: counts[k.key], selected: _filter == k.key, onTap: () => setState(() => _filter = k.key)),
+                      ],
+                      sorts: [('level', tr('Niveau (le plus bas d\'abord)')), ('name', tr('Nom')), ('quantity', tr('Quantité')), ('value', tr('Valeur'))],
+                      sort: _sort,
+                      onSort: (v) => setState(() => _sort = v),
+                      grid: _grid,
+                      onGrid: (v) => setState(() => _grid = v),
+                    ),
+                  ),
+                  if (shown.isEmpty)
+                    EmptyState(title: products.isEmpty ? tr('Aucun produit.') : tr('Aucun produit ne correspond.'), art: EmptyArt.notebook, compact: true)
+                  else if (_grid)
+                    ResponsiveGrid(phone: 2, tablet: 3, desktop: 3, children: [for (final p in shown) _ProductCard(p, onTap: () => _open(p))])
+                  else
+                    Surface(
+                      padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: Space.xxs),
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < shown.length; i++) ...[if (i > 0) const Divider(height: 1), _ProductRow(shown[i], onTap: () => _open(shown[i]))],
+                        ],
+                      ),
+                    ),
+                ],
+                side: [
+                  GuideTarget(
+                    'stock.to_order',
+                    child: SideCard(
+                      title: tr('À commander'),
+                      icon: Symbols.shopping_cart_rounded,
+                      tone: low.isEmpty ? PillTone.success : PillTone.accent,
+                      action: canOrder && low.isNotEmpty ? FilledButton.icon(onPressed: _order, icon: const Icon(Symbols.send_rounded, size: 18), label: Text(tr('Préparer la commande'))) : null,
+                      children: [
+                        if (low.isEmpty) Text(tr('Rien à commander : tout est au-dessus du seuil.'), style: TypeScale.small),
+                        for (final p in low.take(6))
+                          InkWell(
+                            onTap: () => _open(p),
+                            borderRadius: BorderRadius.circular(Radii.field),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: Space.xs),
+                              child: Row(
+                                children: [
+                                  KindDot(productKind(p.name), size: 30),
+                                  const SizedBox(width: Space.s),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          p.name,
+                                          style: TypeScale.plex(14, weight: FontWeight.w600),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        Text(tr('{0} · seuil {1}', [p.display, quantity(p.minThreshold, p.unit)]), style: TypeScale.small),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        if (low.length > 6) Text(tr('et {0} autres', [low.length - 6]), style: TypeScale.small),
+                      ],
+                    ),
+                  ),
+                  SideCard(
+                    title: tr('Pertes du mois'),
+                    icon: Symbols.heart_broken_rounded,
+                    tone: PillTone.terracotta,
+                    action: OutlinedButton.icon(onPressed: () => _loss(products), icon: const Icon(Symbols.add_rounded, size: 18), label: Text(tr('Déclarer une perte'))),
+                    children: [
+                      Amount(data['monthLosses'] as int? ?? 0, size: 24),
+                      const SizedBox(height: Space.xxs),
+                      Text(tr('Casse, produits jetés, périmés ou offerts depuis le 1er du mois. Le détail est dans la fiche de chaque produit.'), style: TypeScale.small),
+                    ],
+                  ),
                 ],
               ),
             ],
@@ -115,11 +302,362 @@ class StockScreen extends StatelessWidget {
       ),
     );
   }
+}
 
-  static String _methodNote(String method) => switch (method) {
-    'wavg' => tr('Au prix moyen d\'achat'),
-    'lifo' => tr('Au prix du dernier achat'),
-    _ => tr('Au prix d\'achat'),
+/// Ligne produit : pastille de catégorie, nom, jauge de niveau, quantité et valeur.
+class _ProductRow extends StatelessWidget {
+  const _ProductRow(this.p, {required this.onTap});
+
+  final Product p;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Palette.current;
+    final color = _StockScreenState.levelColor(p);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(Radii.field),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: Space.s),
+        child: Row(
+          children: [
+            KindDot(productKind(p.name)),
+            const SizedBox(width: Space.s),
+            Expanded(
+              flex: 3,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          p.name,
+                          style: TypeScale.plex(15, weight: FontWeight.w600),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (p.belowThreshold || p.quantity < 0) ...[
+                        const SizedBox(width: Space.xs),
+                        StatusPill(p.quantity < 0 ? tr('Négatif') : tr('Sous le seuil'), tone: p.quantity < 0 ? PillTone.danger : PillTone.accent, dense: true),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: Space.xxs),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: LevelGauge(value: _StockScreenState.level(p), color: color, marker: p.minThreshold > 0 ? 0.5 : null),
+                      ),
+                      const SizedBox(width: Space.xs),
+                      Text(p.minThreshold > 0 ? tr('seuil {0}', [quantity(p.minThreshold, p.unit)]) : tr('sans seuil'), style: TypeScale.small.copyWith(fontSize: 12)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: Space.m),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  p.display,
+                  style: TypeScale.number.copyWith(fontWeight: FontWeight.w700, color: p.quantity < 0 ? c.dangerInk : null),
+                ),
+                Text(dt(p.value), style: TypeScale.small),
+              ],
+            ),
+            const SizedBox(width: Space.xxs),
+            Icon(rtl ? Symbols.chevron_left_rounded : Symbols.chevron_right_rounded, color: c.inkMuted),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Carte produit (vue grille).
+class _ProductCard extends StatelessWidget {
+  const _ProductCard(this.p, {required this.onTap});
+
+  final Product p;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final kind = productKind(p.name);
+    return Surface(
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              KindDot(kind, size: 44),
+              const Spacer(),
+              if (p.belowThreshold || p.quantity < 0) StatusPill(tr('Sous le seuil'), tone: PillTone.accent, dense: true),
+            ],
+          ),
+          const SizedBox(height: Space.s),
+          Text(p.name, style: TypeScale.h3, maxLines: 2, overflow: TextOverflow.ellipsis),
+          Text(kind.label, style: TypeScale.small),
+          const SizedBox(height: Space.s),
+          Text(p.display, style: TypeScale.bricolage(22, weight: 700)),
+          Text(dt(p.value), style: TypeScale.small),
+          const SizedBox(height: Space.xs),
+          LevelGauge(value: _StockScreenState.level(p), color: _StockScreenState.levelColor(p), marker: p.minThreshold > 0 ? 0.5 : null),
+        ],
+      ),
+    );
+  }
+}
+
+/// Détail d'un produit dans le panneau latéral : niveau, entrées / sorties / pertes, articles qui l'utilisent,
+/// seuil modifiable, comptage en fin de service, mouvements.
+class _ProductPanel extends StatefulWidget {
+  const _ProductPanel({required this.productId});
+
+  final int productId;
+
+  @override
+  State<_ProductPanel> createState() => _ProductPanelState();
+}
+
+class _ProductPanelState extends State<_ProductPanel> {
+  var _loader = GlobalKey<LoaderState<(Json, List<Article>)>>();
+  bool _changed = false;
+
+  void _reload() => setState(() {
+    _loader = GlobalKey();
+    _changed = true;
+  });
+
+  Future<void> _threshold(Product p) async {
+    final input = TextEditingController(text: p.minThreshold == 0 ? '' : countText(p.minThreshold, p.unit));
+    final value = await showDialog<int>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(tr('Seuil d\'alerte : {0}', [p.name])),
+        content: TextField(
+          controller: input,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))],
+          decoration: InputDecoration(labelText: tr('Alerter sous'), suffixText: countUnit(p.unit), helperText: tr('Laissez vide pour ne pas être alerté.')),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Annuler'))),
+          FilledButton(
+            onPressed: () {
+              final v = input.text.trim().isEmpty ? 0 : parseCount(input.text, p.unit);
+              if (v != null) Navigator.pop(c, v);
+            },
+            child: Text(tr('Enregistrer')),
+          ),
+        ],
+      ),
+    );
+    if (value == null || !mounted) return;
+    try {
+      await SessionScope.api(context).patch('/api/products/${p.id}', {'minThreshold': value});
+      if (!mounted) return;
+      showDone(context, tr('Seuil enregistré.'));
+      _reload();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final api = SessionScope.api(context);
+    final c = Palette.current;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) Navigator.pop(context, _changed);
+      },
+      child: Loader<(Json, List<Article>)>(
+        key: _loader,
+        load: () async {
+          final r = await Future.wait([api.get('/api/stock/${widget.productId}/movements'), api.get('/api/articles').catchError((_) => <dynamic>[])]);
+          return (r[0] as Json, (r[1] as List).cast<Json>().map(Article.fromJson).toList());
+        },
+        builder: (context, data, reload) {
+          final (json, articles) = data;
+          final product = Product.fromJson(json['product'] as Json);
+          final movements = (json['movements'] as List).cast<Json>().map(Movement.fromJson).toList();
+          int sum(String type) => movements.where((m) => m.type == type).fold(0, (a, m) => a + m.quantity.abs());
+          final users = articles.where((a) => a.recipe.any((r) => r['productId'] == product.id)).toList();
+          final me = SessionScope.of(context).me;
+          return ListView(
+            controller: PrimaryScrollController.maybeOf(context),
+            padding: const EdgeInsets.fromLTRB(Space.l, Space.m, Space.l, Space.xl),
+            children: [
+              Row(
+                children: [
+                  KindDot(productKind(product.name), size: 52),
+                  const SizedBox(width: Space.m),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(product.display, style: TypeScale.bricolage(28, weight: 700)),
+                        Text(tr('Valeur : {0}', [dt(product.value)]), style: TypeScale.small),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: Space.s),
+              LevelGauge(value: _StockScreenState.level(product), color: _StockScreenState.levelColor(product), height: 10, marker: product.minThreshold > 0 ? 0.5 : null),
+              const SizedBox(height: Space.xs),
+              Row(
+                children: [
+                  Expanded(child: Text(product.minThreshold > 0 ? tr('Seuil d\'alerte : {0}', [quantity(product.minThreshold, product.unit)]) : tr('Pas de seuil d\'alerte'), style: TypeScale.small)),
+                  TextButton.icon(onPressed: () => _threshold(product), icon: const Icon(Symbols.edit_rounded, size: 18), label: Text(tr('Modifier'))),
+                ],
+              ),
+              if (product.quantity < 0) Notice(tr('Stock négatif : une facture d\'achat manque probablement. Scannez-la pour corriger.'), tone: Tone.danger),
+              const SizedBox(height: Space.s),
+              Row(
+                children: [
+                  for (final (label, type, tone) in [(tr('Entrées'), 'purchase', PillTone.success), (tr('Sorties'), 'sale', PillTone.primary), (tr('Pertes'), 'loss', PillTone.terracotta)]) ...[
+                    if (type != 'purchase') const SizedBox(width: Space.xs),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.all(Space.s),
+                        decoration: BoxDecoration(color: StatusPill.colors(tone).$1, borderRadius: BorderRadius.circular(Radii.card)),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(label.toUpperCase(), style: TypeScale.label.copyWith(color: StatusPill.colors(tone).$2)),
+                            const SizedBox(height: Space.xxs),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(quantity(sum(type), product.unit), style: TypeScale.number.copyWith(fontWeight: FontWeight.w700)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: Space.m),
+              Wrap(
+                spacing: Space.xs,
+                runSpacing: Space.xs,
+                children: [
+                  if (me?.shows('purchase_order') ?? true)
+                    FilledButton.icon(
+                      onPressed: () => openFeature(context, 'purchase_order', const PurchaseOrderScreen()),
+                      icon: const Icon(Symbols.shopping_cart_rounded, size: 18),
+                      label: Text(tr('Commander')),
+                    ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Symbols.heart_broken_rounded, size: 18),
+                    label: Text(tr('Déclarer une perte')),
+                    onPressed: () async {
+                      final done = await showModalBottomSheet<bool>(
+                        context: context,
+                        isScrollControlled: true,
+                        builder: (_) => _LossSheet(product: product),
+                      );
+                      if (done == true) _reload();
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: Space.s),
+              Surface(
+                padding: EdgeInsets.zero,
+                child: SwitchListTile(
+                  value: product.shiftCheck,
+                  title: Text(tr('Compter à chaque fin de service')),
+                  subtitle: Text(tr('Verres, chicha, charbon… : restant et casse notés à la fin de service.')),
+                  onChanged: (v) async {
+                    try {
+                      await api.patch('/api/products/${product.id}', {'shiftCheck': v});
+                      _reload();
+                    } catch (e) {
+                      if (context.mounted) showError(context, e);
+                    }
+                  },
+                ),
+              ),
+              SectionTitle(tr('Articles qui l\'utilisent')),
+              if (users.isEmpty)
+                Text(tr('Aucun article de la carte n\'utilise ce produit.'), style: TypeScale.small)
+              else
+                Wrap(
+                  spacing: Space.xs,
+                  runSpacing: Space.xs,
+                  children: [
+                    for (final a in users)
+                      StatusPill(
+                        '${a.name} · ${quantity(a.recipe.firstWhere((r) => r['productId'] == product.id)['quantity'] as int, product.unit)}',
+                        tone: PillTone.neutral,
+                        icon: Symbols.restaurant_menu_rounded,
+                      ),
+                  ],
+                ),
+              SectionTitle(tr('Mouvements')),
+              if (movements.isEmpty) Text(tr('Aucun mouvement.'), style: TypeScale.small),
+              for (final m in movements.take(60))
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: Space.xs),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(color: StatusPill.colors(_tone(m.type)).$1, shape: BoxShape.circle),
+                        child: Icon(_icon(m.type), size: 18, color: StatusPill.colors(_tone(m.type)).$2),
+                      ),
+                      const SizedBox(width: Space.s),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(Movement.typeLabels[m.type] ?? m.type, style: TypeScale.plex(14, weight: FontWeight.w600)),
+                            Text([date(m.date, weekday: true), if (m.reason != null) m.reason!].join(' · '), style: TypeScale.small, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ],
+                        ),
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text('${m.quantity > 0 ? '+' : ''}${quantity(m.quantity, product.unit)}', style: TypeScale.number.copyWith(color: m.quantity >= 0 ? c.successInk : null)),
+                          Text(dt(m.value), style: TypeScale.small),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  static PillTone _tone(String type) => switch (type) {
+    'purchase' => PillTone.success,
+    'loss' => PillTone.terracotta,
+    'inventory' => PillTone.accent,
+    _ => PillTone.primary,
+  };
+
+  static IconData _icon(String type) => switch (type) {
+    'purchase' => Symbols.local_shipping_rounded,
+    'loss' => Symbols.heart_broken_rounded,
+    'inventory' => Symbols.checklist_rounded,
+    _ => Symbols.point_of_sale_rounded,
   };
 }
 

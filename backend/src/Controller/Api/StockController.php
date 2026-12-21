@@ -8,6 +8,7 @@ use App\Entity\PlanningRules;
 use App\Entity\Product;
 use App\Entity\StockCount;
 use App\Enum\DocumentStatus;
+use App\Enum\MovementType;
 use App\Exception\BusinessRuleException;
 use App\Repository\CashClosureRepository;
 use App\Repository\InvoiceRepository;
@@ -30,9 +31,19 @@ final class StockController extends ApiController
     {
         $items = array_map($this->presenter->product(...), $products->forCafe($this->cafe()));
 
+        // Repères en lecture seule pour l'en-tête de l'écran : pertes du mois et dernier inventaire
+        $month = new \DateTimeImmutable('first day of this month');
+        $q = $this->em->createQueryBuilder()->from(\App\Entity\StockMovement::class, 'm')->join('m.product', 'p')
+            ->where('p.cafe = :cafe AND m.type = :type')->setParameter('cafe', $this->cafe());
+        $losses = (int) (clone $q)->select('COALESCE(SUM(ABS(m.value)), 0)')->andWhere('m.occurredOn >= :from')
+            ->setParameter('type', MovementType::Loss)->setParameter('from', $month)->getQuery()->getSingleScalarResult();
+        $last = (clone $q)->select('MAX(m.occurredOn)')->setParameter('type', MovementType::Inventory)->getQuery()->getSingleScalarResult();
+
         return $this->json([
             'valuationMethod' => $this->cafe()->getValuationMethod()->value,
             'totalValue' => array_sum(array_column($items, 'value')),
+            'monthLosses' => $losses,
+            'lastInventory' => null === $last ? null : substr((string) $last, 0, 10),
             'products' => $items,
         ]);
     }

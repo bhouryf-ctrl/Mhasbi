@@ -12,6 +12,7 @@ import 'tokens.dart';
 
 export 'kit.dart';
 export 'tokens.dart';
+export 'layout.dart';
 
 /// Couleurs de l'application, lues dans la palette en cours (claire ou sombre, voir tokens.dart).
 /// Les anciens noms restent pour les écrans ; ils pointent vers les tokens.
