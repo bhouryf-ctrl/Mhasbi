@@ -148,7 +148,7 @@ class KpiStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: Space.m),
+    padding: const EdgeInsets.only(top: Space.m, bottom: Space.m),
     child: ResponsiveGrid(phone: 2, tablet: items.length > 3 ? 2 : 3, desktop: items.length, children: items),
   );
 }
@@ -355,7 +355,7 @@ class ActionGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: Space.m),
+    padding: const EdgeInsets.only(top: Space.m, bottom: Space.m),
     child: ResponsiveGrid(phone: 2, tablet: children.length >= 4 ? 4 : children.length, desktop: math.min(4, children.length), children: children),
   );
 }

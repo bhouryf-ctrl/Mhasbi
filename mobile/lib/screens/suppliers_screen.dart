@@ -55,12 +55,31 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
     if (changed) _reload();
   }
 
+  String _query = '';
+  String _filter = 'all';
+  String _sort = 'bought';
+
+  Future<void> _open(Supplier s, _Totals t) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _SupplierScreen(supplier: s, totals: t),
+      ),
+    );
+    _reload();
+  }
+
+  Widget _status(_Totals t) {
+    if (t.overdue > 0) return StatusPill(tr('En retard'), tone: PillTone.danger, dense: true);
+    if (t.due > 0) return StatusPill(tr('{0} à payer', [dt(t.due)]), tone: PillTone.warning, dense: true);
+    return StatusPill(tr('À jour'), tone: PillTone.success, dense: true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Fournisseurs'))),
-      floatingActionButton: FloatingActionButton.extended(onPressed: () => _edit(null), icon: const Icon(Symbols.add_rounded), label: Text(tr('Nouveau fournisseur'))),
+      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
       body: Loader<(List<Supplier>, List<Invoice>)>(
         key: _loader,
         load: () async {
@@ -70,60 +89,172 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
         builder: (context, data, reload) {
           final (suppliers, invoices) = data;
           final totals = _totals(invoices);
+          _Totals of(Supplier s) => totals[s.id] ?? _Totals();
           final due = totals.values.fold(0, (sum, t) => sum + t.due);
           final overdue = totals.values.fold(0, (sum, t) => sum + t.overdue);
-          return ScreenList(
-            bottom: 96,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: StatCard(compact: true, label: tr('Reste à payer'), value: dt(due), note: tr('{0} fournisseur(s)', [suppliers.length])),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: StatCard(
-                      compact: true,
-                      label: tr('En retard'),
-                      value: dt(overdue),
-                      note: overdue > 0 ? tr('échéance dépassée') : tr('rien en retard'),
-                      noteColor: overdue > 0 ? AppColors.danger : AppColors.ok,
+          final bought = totals.values.fold(0, (sum, t) => sum + t.bought);
+          final q = _query.toLowerCase();
+          final shown = suppliers.where((s) {
+            if (q.isNotEmpty && !s.name.toLowerCase().contains(q)) return false;
+            return switch (_filter) {
+              'due' => of(s).due > 0,
+              'late' => of(s).overdue > 0,
+              _ => true,
+            };
+          }).toList();
+          shown.sort(
+            (a, b) => switch (_sort) {
+              'name' => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+              'due' => of(b).due.compareTo(of(a).due),
+              _ => of(b).bought.compareTo(of(a).bought),
+            },
+          );
+          final toPay = suppliers.where((s) => of(s).due > 0).toList()..sort((a, b) => (of(b).overdue * 10 + of(b).due).compareTo(of(a).overdue * 10 + of(a).due));
+
+          Widget row(Supplier s) {
+            final t = of(s);
+            return InkWell(
+              borderRadius: BorderRadius.circular(Radii.field),
+              onTap: () => _open(s, t),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: Space.s),
+                child: Row(
+                  children: [
+                    InitialsAvatar(s.name, size: 40),
+                    const SizedBox(width: Space.s),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            s.name,
+                            style: TypeScale.plex(15, weight: FontWeight.w600),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            [
+                              tr('{0} facture(s)', [t.invoices.length]),
+                              if (t.last != null) tr('dernière le {0}', [date(t.last!)]),
+                            ].join(' · '),
+                            style: TypeScale.small,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: Space.s),
+                    Column(crossAxisAlignment: CrossAxisAlignment.end, children: [Amount(t.bought, size: 15), const SizedBox(height: 2), _status(t)]),
+                    const SizedBox(width: Space.xxs),
+                    Icon(Symbols.chevron_right_rounded, size: 20, color: Palette.current.inkMuted),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          return PageBody(
+            children: [
+              PageHeader(
+                title: tr('Fournisseurs'),
+                subtitle: tr('Achats, factures et reste à payer de chacun'),
+                actions: [FilledButton.icon(onPressed: () => _edit(null), icon: const Icon(Symbols.add_rounded, size: 20), label: Text(tr('Nouveau fournisseur')))],
+              ),
+              KpiStrip(
+                items: [
+                  Kpi(
+                    label: tr('Reste à payer'),
+                    money: due,
+                    icon: Symbols.schedule_rounded,
+                    big: true,
+                    tone: due > 0 ? PillTone.warning : PillTone.success,
+                    note: tr('{0} fournisseur(s) concerné(s)', [toPay.length]),
+                    selected: _filter == 'due',
+                    onTap: () => setState(() => _filter = _filter == 'due' ? 'all' : 'due'),
                   ),
+                  Kpi(
+                    label: tr('En retard'),
+                    money: overdue,
+                    icon: Symbols.warning_amber_rounded,
+                    tone: overdue > 0 ? PillTone.danger : PillTone.success,
+                    note: overdue > 0 ? tr('échéance dépassée') : tr('rien en retard'),
+                    selected: _filter == 'late',
+                    onTap: () => setState(() => _filter = _filter == 'late' ? 'all' : 'late'),
+                  ),
+                  Kpi(label: tr('Acheté au total'), money: bought, icon: Symbols.local_shipping_rounded, note: tr('factures validées')),
+                  Kpi(label: tr('Fournisseurs'), value: ltr('${suppliers.length}'), icon: Symbols.storefront_rounded, note: tr('{0} facture(s)', [invoices.length])),
                 ],
               ),
-              SectionTitle(tr('Vos fournisseurs')),
-              RowsCard(
-                empty: tr('Aucun fournisseur. Ils se créent aussi en vérifiant une facture.'),
-                children: [
-                  for (final s in suppliers)
-                    InfoRow(
-                      leading: CircleAvatar(
-                        radius: 18,
-                        backgroundColor: AppColors.accentSoft,
-                        child: Text(
-                          s.name.substring(0, 1).toUpperCase(),
-                          style: TextStyle(color: AppColors.accent, fontWeight: FontWeight.w700),
-                        ),
+              TwoPane(
+                main: [
+                  Text(tr('Vos fournisseurs'), style: TypeScale.h2),
+                  const SizedBox(height: Space.s),
+                  ListToolbar(
+                    hint: tr('Rechercher un fournisseur'),
+                    onSearch: (v) => setState(() => _query = v.trim()),
+                    filters: [
+                      FilterPill(label: tr('Tous'), count: suppliers.length, selected: _filter == 'all', onTap: () => setState(() => _filter = 'all')),
+                      FilterPill(label: tr('À payer'), icon: Symbols.schedule_rounded, count: toPay.length, selected: _filter == 'due', onTap: () => setState(() => _filter = 'due')),
+                      FilterPill(
+                        label: tr('En retard'),
+                        icon: Symbols.warning_amber_rounded,
+                        count: suppliers.where((s) => of(s).overdue > 0).length,
+                        selected: _filter == 'late',
+                        onTap: () => setState(() => _filter = 'late'),
                       ),
-                      label: s.name,
-                      sub: [
-                        tr('{0} facture(s)', [totals[s.id]?.invoices.length ?? 0]),
-                        if (totals[s.id]?.last != null) tr('dernière le {0}', [date(totals[s.id]!.last!)]),
-                      ].join(' · '),
-                      value: dt(totals[s.id]?.bought ?? 0),
-                      valueSub: (totals[s.id]?.due ?? 0) > 0 ? tr('{0} à payer', [dt(totals[s.id]!.due)]) : tr('acheté'),
-                      valueColor: (totals[s.id]?.overdue ?? 0) > 0 ? AppColors.danger : null,
-                      onTap: () async {
-                        await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => _SupplierScreen(supplier: s, totals: totals[s.id] ?? _Totals()),
-                          ),
-                        );
-                        _reload();
-                      },
+                    ],
+                    sorts: [('bought', tr('Montant acheté')), ('due', tr('Reste à payer')), ('name', tr('Nom'))],
+                    sort: _sort,
+                    onSort: (v) => setState(() => _sort = v),
+                  ),
+                  if (shown.isEmpty)
+                    EmptyState(
+                      title: suppliers.isEmpty ? tr('Aucun fournisseur') : tr('Aucun fournisseur ne correspond.'),
+                      message: suppliers.isEmpty ? tr('Ils se créent aussi en vérifiant une facture.') : null,
+                      art: EmptyArt.notebook,
+                      compact: true,
+                    )
+                  else
+                    Surface(
+                      padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: Space.xxs),
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < shown.length; i++) ...[if (i > 0) const Divider(height: 1), row(shown[i])],
+                        ],
+                      ),
                     ),
+                ],
+                side: [
+                  SideCard(
+                    title: tr('À payer en premier'),
+                    icon: Symbols.schedule_rounded,
+                    tone: toPay.isEmpty ? PillTone.success : PillTone.warning,
+                    children: [
+                      if (toPay.isEmpty) Text(tr('Tout est réglé.'), style: TypeScale.small),
+                      for (final s in toPay.take(5))
+                        InkWell(
+                          onTap: () => _open(s, of(s)),
+                          borderRadius: BorderRadius.circular(Radii.field),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: Space.xs),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    s.name,
+                                    style: TypeScale.plex(14, weight: FontWeight.w600),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                Amount(of(s).due, size: 14, color: of(s).overdue > 0 ? Palette.current.dangerInk : null),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ],

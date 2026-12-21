@@ -47,12 +47,90 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
     }
   }
 
+  int _estimate(Json g) {
+    var total = 0;
+    for (final l in (g['lines'] as List).cast<Json>()) {
+      final price = l['unitPrice'] as int?;
+      if (price != null) total += price * (_quantities[l['productId']] ?? 0);
+    }
+    return total;
+  }
+
+  Future<void> _sendGroup(Json g, String cafe) async {
+    if (!(g['lines'] as List).cast<Json>().any((l) => (_quantities[l['productId']] ?? 0) > 0)) {
+      showDone(context, tr('Indiquez au moins une quantité.'));
+      return;
+    }
+    await _send(g, cafe);
+  }
+
+  Future<void> _copy(Json g, String cafe) async {
+    await Clipboard.setData(ClipboardData(text: _message(g, cafe)));
+    if (mounted) showDone(context, tr('Message copié : collez-le dans WhatsApp.'));
+  }
+
+  Widget _group(Json g, String cafe) {
+    final p = Palette.current;
+    final name = (g['supplier'] as Json?)?['name'] as String? ?? tr('Fournisseur inconnu');
+    final lines = (g['lines'] as List).cast<Json>();
+    final estimate = _estimate(g);
+    final kept = lines.where((l) => (_quantities[l['productId']] ?? 0) > 0).length;
+    return Surface(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, Space.xs),
+            child: Row(
+              children: [
+                InitialsAvatar(name, size: 40),
+                const SizedBox(width: Space.s),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(name, style: TypeScale.h3, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      Text(tr('{0} produit(s) à commander', [kept]), style: TypeScale.small),
+                    ],
+                  ),
+                ),
+                if (estimate > 0)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(tr('Estimation'), style: TypeScale.small),
+                      Amount(estimate, size: 17),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          for (var i = 0; i < lines.length; i++) ...[if (i > 0) Divider(height: 1, color: p.border), _line(lines[i])],
+          Divider(height: 1, color: p.border),
+          Padding(
+            padding: const EdgeInsets.all(Space.s),
+            child: Row(
+              children: [
+                OutlinedButton.icon(onPressed: () => _copy(g, cafe), icon: const Icon(Symbols.content_copy_rounded, size: 18), label: Text(tr('Copier'))),
+                const SizedBox(width: Space.xs),
+                Expanded(
+                  child: FilledButton.icon(onPressed: () => _sendGroup(g, cafe), icon: const Icon(Symbols.send_rounded, size: 18), label: Text(tr('Envoyer la commande'))),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     final cafe = SessionScope.of(context).me?.cafe ?? '';
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Commande fournisseurs'))),
+      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
       body: Loader<List<Json>>(
         load: () async => (await api.get('/api/purchase-order') as List).cast<Json>(),
         builder: (context, groups, reload) {
@@ -61,27 +139,34 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
               _quantities.putIfAbsent(l['productId'] as int, () => l['suggested'] as int);
             }
           }
-          return ScreenList(
+          final products = groups.fold<int>(0, (n, g) => n + (g['lines'] as List).length);
+          final estimate = groups.fold<int>(0, (n, g) => n + _estimate(g));
+          return PageBody(
             children: [
+              PageHeader(
+                title: tr('Commandes fournisseurs'),
+                subtitle: tr('Ce qu\'il faut racheter, regroupé par fournisseur'),
+                actions: [OutlinedButton.icon(onPressed: reload, icon: const Icon(Symbols.refresh_rounded, size: 18), label: Text(tr('Actualiser')))],
+              ),
+              KpiStrip(
+                items: [
+                  Kpi(
+                    label: tr('Produits à commander'),
+                    value: ltr('$products'),
+                    icon: Symbols.shopping_cart_rounded,
+                    big: true,
+                    tone: products == 0 ? PillTone.success : PillTone.accent,
+                    note: products == 0 ? tr('Tout est au-dessus du seuil') : tr('sous le seuil'),
+                  ),
+                  Kpi(label: tr('Fournisseurs'), value: ltr('${groups.length}'), icon: Symbols.local_shipping_rounded, note: tr('à contacter')),
+                  Kpi(label: tr('Montant estimé'), money: estimate, icon: Symbols.payments_rounded, note: tr('au dernier prix d\'achat')),
+                ],
+              ),
               if (groups.isEmpty)
-                Notice(tr('Aucun produit sous le seuil : rien à commander.'), tone: Tone.ok, icon: Symbols.check_circle_rounded)
-              else
-                Notice(tr('Quantités proposées pour remonter au double du seuil. Ajustez-les, puis envoyez le message au fournisseur.'), tone: Tone.info, icon: Symbols.info_rounded),
-              for (final g in groups) ...[
-                SectionTitle((g['supplier'] as Json?)?['name'] as String? ?? tr('Fournisseur inconnu')),
-                RowsCard(children: [for (final l in (g['lines'] as List).cast<Json>()) _line(l)]),
-                const SizedBox(height: 8),
-                ActionButton(
-                  label: tr('Envoyer la commande'),
-                  icon: Symbols.send_rounded,
-                  onPressed: () async {
-                    if (!(g['lines'] as List).cast<Json>().any((l) => (_quantities[l['productId']] ?? 0) > 0)) {
-                      showDone(context, tr('Indiquez au moins une quantité.'));
-                      return;
-                    }
-                    await _send(g, cafe);
-                  },
-                ),
+                EmptyState(title: tr('Rien à commander'), message: tr('Aucun produit sous le seuil. Les seuils se règlent dans la fiche de chaque produit du stock.'), art: EmptyArt.notebook)
+              else ...[
+                InfoHint(tr('Quantités proposées pour remonter au double du seuil. Ajustez-les, puis envoyez le message au fournisseur.')),
+                ResponsiveGrid(phone: 1, tablet: 1, desktop: 2, children: [for (final g in groups) _group(g, cafe)]),
               ],
             ],
           );
@@ -145,7 +230,7 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
       if (price != null && q > 0) tr('≈ {0}', [dt(price * q)]),
     ].join(' · ');
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
+      padding: const EdgeInsets.fromLTRB(Space.m, Space.xs, Space.xxs, Space.xs),
       child: Row(
         children: [
           Expanded(
@@ -169,7 +254,7 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
                 height: 36,
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 alignment: Alignment.center,
-                decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(6)),
+                decoration: BoxDecoration(color: Palette.current.surfaceAlt, borderRadius: BorderRadius.circular(Radii.field)),
                 child: Text('$q', maxLines: 1, softWrap: false, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
               ),
             ),
