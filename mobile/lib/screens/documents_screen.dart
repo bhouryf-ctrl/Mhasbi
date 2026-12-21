@@ -9,205 +9,376 @@ import '../core/session.dart';
 import '../ui/widgets.dart';
 import 'closure_screen.dart';
 import 'invoice_screen.dart';
+import 'scan_screen.dart';
 
 export 'closure_screen.dart';
 export 'invoice_screen.dart';
 
 /// Factures et clôtures, les documents à vérifier en premier.
-class DocumentsScreen extends StatelessWidget {
+class DocumentsScreen extends StatefulWidget {
   const DocumentsScreen({super.key, this.onlyToVerify = false});
 
   final bool onlyToVerify;
 
   @override
-  Widget build(BuildContext context) => DefaultTabController(
-    length: 2,
-    child: Scaffold(
-      appBar: AppBar(
-        title: Text(onlyToVerify ? tr('À vérifier') : tr('Documents')),
-        bottom: TabBar(
-          tabs: [
-            Tab(text: tr('Factures')),
-            Tab(text: tr('Clôtures')),
+  State<DocumentsScreen> createState() => _DocumentsScreenState();
+}
+
+StatusPill _statusPill(String status) => switch (status) {
+  'reading' => StatusPill(tr('Lecture…'), dense: true),
+  'to_verify' => StatusPill(tr('À vérifier'), tone: PillTone.warning, dense: true),
+  _ => StatusPill(tr('Validée'), tone: PillTone.success, dense: true),
+};
+
+class _DocumentsScreenState extends State<DocumentsScreen> {
+  bool _closures = false;
+  late String _filter = widget.onlyToVerify ? 'to_verify' : 'all';
+  String _sort = 'date';
+  String _query = '';
+  int _invoicePages = 1;
+  int _closurePages = 1;
+  bool _moreInvoices = false;
+  bool _moreClosures = false;
+
+  String get _today {
+    final n = DateTime.now();
+    return '${n.year}-${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}';
+  }
+
+  bool _overdue(Invoice i) => i.validated && !i.paid && i.dueDate != null && i.dueDate!.compareTo(_today) < 0;
+
+  void _show({required bool closures, required String filter}) => setState(() {
+    _closures = closures;
+    _filter = filter;
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final api = SessionScope.api(context);
+    final status = widget.onlyToVerify ? {'status': 'to_verify'} : null;
+    return Scaffold(
+      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      body: Loader<(List<Invoice>, List<Closure>)>(
+        key: ValueKey('$_invoicePages-$_closurePages'),
+        load: () async {
+          final (invoices, moreInvoices) = await fetchPages(api, '/api/invoices', status, _invoicePages);
+          final (closures, moreClosures) = await fetchPages(api, '/api/closures', status, _closurePages);
+          _moreInvoices = moreInvoices;
+          _moreClosures = moreClosures;
+          return (invoices.map(Invoice.fromJson).toList(), closures.map(Closure.fromJson).toList());
+        },
+        builder: (context, data, reload) => _build(context, data.$1, data.$2, reload),
+      ),
+    );
+  }
+
+  Widget _build(BuildContext context, List<Invoice> invoices, List<Closure> closures, VoidCallback reload) {
+    final p = Palette.current;
+    final narrow = MediaQuery.sizeOf(context).width < Breakpoints.tablet;
+    final toVerifyInvoices = invoices.where((i) => i.toVerify).toList();
+    final toVerifyClosures = closures.where((c) => c.status == 'to_verify').toList();
+    final unpaid = invoices.where((i) => i.validated && !i.paid).toList();
+    final unpaidTotal = unpaid.fold(0, (sum, i) => sum + (i.totalInclTax ?? 0));
+    final overdue = invoices.where(_overdue).toList();
+    final withGap = closures.where((c) => (c.cashGap ?? 0) != 0).toList();
+    final gapTotal = withGap.fold(0, (sum, c) => sum + (c.cashGap ?? 0));
+    final q = _query.trim().toLowerCase();
+
+    Future<void> openInvoice(Invoice i) async {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => InvoiceScreen(invoiceId: i.id)));
+      reload();
+    }
+
+    Future<void> openClosure(Closure c) async {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => ClosureScreen(closureId: c.id)));
+      reload();
+    }
+
+    Future<void> scan(DocKind kind) async {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => ScanScreen(initialKind: kind)));
+      reload();
+    }
+
+    // Factures filtrées, cherchées et triées
+    final shownInvoices = invoices.where((i) {
+      final keep = switch (_filter) {
+        'to_verify' => i.toVerify,
+        'unpaid' => i.validated && !i.paid,
+        'overdue' => _overdue(i),
+        'paid' => i.paid,
+        _ => true,
+      };
+      return keep && (q.isEmpty || i.supplierName.toLowerCase().contains(q) || (i.number ?? '').toLowerCase().contains(q));
+    }).toList();
+    shownInvoices.sort(
+      (a, b) => switch (_sort) {
+        'amount' => (b.totalInclTax ?? 0).compareTo(a.totalInclTax ?? 0),
+        'supplier' => a.supplierName.toLowerCase().compareTo(b.supplierName.toLowerCase()),
+        _ => _rank(a.status) != _rank(b.status) ? _rank(a.status).compareTo(_rank(b.status)) : (b.issuedOn ?? '').compareTo(a.issuedOn ?? ''),
+      },
+    );
+    final shownClosures = closures.where((c) {
+      final keep = switch (_filter) {
+        'to_verify' => c.status == 'to_verify',
+        'gap' => (c.cashGap ?? 0) != 0,
+        _ => true,
+      };
+      return keep && (q.isEmpty || c.register.toLowerCase().contains(q) || date(c.businessDate, weekday: true).toLowerCase().contains(q));
+    }).toList();
+    shownClosures.sort(
+      (a, b) => switch (_sort) {
+        'amount' => (b.totalCollected ?? 0).compareTo(a.totalCollected ?? 0),
+        _ => _rank(a.status) != _rank(b.status) ? _rank(a.status).compareTo(_rank(b.status)) : (b.businessDate ?? '').compareTo(a.businessDate ?? ''),
+      },
+    );
+
+    Widget iconBox(IconData icon, PillTone tone) {
+      final (bg, fg) = switch (tone) {
+        PillTone.warning => (p.warningSoft, p.warningInk),
+        PillTone.danger => (p.dangerSoft, p.dangerInk),
+        _ => (p.primarySoft, p.primary),
+      };
+      return Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(Radii.field)),
+        child: Icon(icon, size: 20, color: fg),
+      );
+    }
+
+    String payment(Invoice i) => !i.validated ? '' : (i.paid ? tr('Payée') : (i.dueDate == null ? tr('À payer') : tr('Échéance {0}', [date(i.dueDate)])));
+
+    Widget row({required Widget leading, required String title, required String sub, required List<Widget> pills, required Widget amount, required VoidCallback onTap}) => InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(Radii.field),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: Space.s),
+        child: Row(
+          children: [
+            leading,
+            const SizedBox(width: Space.s),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TypeScale.plex(15, weight: FontWeight.w600),
+                    maxLines: narrow ? 2 : 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(sub, style: TypeScale.small, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  if (narrow && pills.isNotEmpty) ...[const SizedBox(height: Space.xxs), Wrap(spacing: Space.xs, runSpacing: Space.xxs, children: pills)],
+                ],
+              ),
+            ),
+            if (!narrow)
+              for (final pill in pills) ...[const SizedBox(width: Space.xs), pill],
+            const SizedBox(width: Space.s),
+            SizedBox(
+              width: narrow ? 96 : 120,
+              child: Align(alignment: AlignmentDirectional.centerEnd, child: amount),
+            ),
+            if (!narrow) ...[const SizedBox(width: Space.xs), Icon(Symbols.chevron_right_rounded, size: 20, color: p.inkMuted)],
           ],
         ),
       ),
-      body: TabBarView(
+    );
+
+    Widget invoiceRow(Invoice i) {
+      final late = _overdue(i);
+      return row(
+        leading: iconBox(i.kind == 'overhead' ? Symbols.payments_rounded : Symbols.receipt_long_rounded, i.toVerify ? PillTone.warning : (late ? PillTone.danger : PillTone.primary)),
+        title: i.supplierName,
+        sub: [if (i.number != null) 'n° ${i.number}', date(i.issuedOn), if (i.kind == 'overhead') tr('frais généraux')].join(' · '),
+        pills: [
+          // Sur téléphone : une seule étiquette (le paiement une fois validée)
+          if (!narrow || !i.validated) _statusPill(i.status),
+          if (i.validated) StatusPill(late ? tr('En retard') : payment(i), tone: late ? PillTone.danger : (i.paid ? PillTone.neutral : PillTone.accent), dense: true),
+        ],
+        amount: Amount(i.totalInclTax ?? 0, size: 15),
+        onTap: () => openInvoice(i),
+      );
+    }
+
+    Widget closureRow(Closure c) {
+      final gap = c.cashGap ?? 0;
+      return row(
+        leading: iconBox(Symbols.point_of_sale_rounded, c.status == 'to_verify' ? PillTone.warning : (gap < 0 ? PillTone.danger : PillTone.primary)),
+        title: date(c.businessDate, weekday: true),
+        sub: tr('Caisse {0}', [c.register]),
+        pills: [
+          if (!narrow || c.status != 'validated' || c.cashGap == null) _statusPill(c.status),
+          if (c.cashGap != null)
+            StatusPill(gap == 0 ? tr('Caisse juste') : tr('Écart {0}', [dt(gap, sign: true)]), tone: gap == 0 ? PillTone.success : (gap < 0 ? PillTone.danger : PillTone.warning), dense: true),
+        ],
+        amount: Amount(c.totalCollected ?? 0, size: 15),
+        onTap: () => openClosure(c),
+      );
+    }
+
+    Widget list(List<Widget> rows) => Surface(
+      padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: Space.xxs),
+      child: Column(
         children: [
-          _InvoiceList(onlyToVerify: onlyToVerify),
-          _ClosureList(onlyToVerify: onlyToVerify),
+          for (var i = 0; i < rows.length; i++) ...[if (i > 0) const Divider(height: 1), rows[i]],
         ],
       ),
-    ),
-  );
-}
-
-Widget statusBadge(String status) => switch (status) {
-  'reading' => Badge2(tr('Lecture…')),
-  'to_verify' => Badge2(tr('À vérifier'), tone: Tone.warn),
-  _ => Badge2(tr('Validée'), tone: Tone.ok),
-};
-
-class _InvoiceList extends StatefulWidget {
-  const _InvoiceList({required this.onlyToVerify});
-
-  final bool onlyToVerify;
-
-  @override
-  State<_InvoiceList> createState() => _InvoiceListState();
-}
-
-class _InvoiceListState extends State<_InvoiceList> {
-  int _pages = 1;
-  bool _hasMore = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final api = SessionScope.api(context);
-    final onlyToVerify = widget.onlyToVerify;
-    return Loader<List<Invoice>>(
-      key: ValueKey(_pages),
-      load: () async {
-        final (items, more) = await fetchPages(api, '/api/invoices', onlyToVerify ? {'status': 'to_verify'} : null, _pages);
-        _hasMore = more;
-        return items.map(Invoice.fromJson).toList();
-      },
-      builder: (context, invoices, reload) {
-        invoices.sort((a, b) => _rank(a.status) != _rank(b.status) ? _rank(a.status).compareTo(_rank(b.status)) : (b.issuedOn ?? '').compareTo(a.issuedOn ?? ''));
-        Future<void> open(Invoice i) async {
-          await Navigator.push(context, MaterialPageRoute(builder: (_) => InvoiceScreen(invoiceId: i.id)));
-          reload();
-        }
-
-        if (isWide(context)) {
-          return ScreenList(
-            children: [
-              SortableTable<Invoice>(
-                rows: invoices,
-                empty: onlyToVerify ? tr('Aucune facture à vérifier.') : tr('Aucune facture. Ajoutez votre première facture fournisseur.'),
-                onTap: open,
-                columns: [
-                  TableCol(tr('État'), cell: (i) => statusBadge(i.status), sortKey: (i) => _rank(i.status)),
-                  TableCol(tr('Date'), cell: (i) => Text(date(i.issuedOn)), sortKey: (i) => i.issuedOn ?? ''),
-                  TableCol(tr('Fournisseur'), cell: (i) => Text(i.supplierName), sortKey: (i) => i.supplierName.toLowerCase()),
-                  TableCol(tr('Numéro'), cell: (i) => Text(i.number ?? '—'), sortKey: (i) => i.number ?? ''),
-                  TableCol(tr('Montant TTC'), numeric: true, cell: (i) => Text(dt(i.totalInclTax)), sortKey: (i) => i.totalInclTax ?? 0),
-                  TableCol(
-                    tr('Paiement'),
-                    cell: (i) => Text(!i.validated ? '—' : (i.paid ? tr('Payée') : (i.dueDate == null ? tr('À payer') : tr('Échéance {0}', [date(i.dueDate)])))),
-                    sortKey: (i) => !i.validated ? 2 : (i.paid ? 1 : 0),
-                  ),
-                ],
-              ),
-              if (_hasMore) _MoreButton(onTap: () => setState(() => _pages++)),
-            ],
-          );
-        }
-        return ScreenList(
-          children: [
-            RowsCard(
-              empty: onlyToVerify ? tr('Aucune facture à vérifier.') : tr('Aucune facture. Scannez votre première facture fournisseur.'),
-              children: [
-                for (final i in invoices)
-                  InfoRow(
-                    label: i.supplierName,
-                    sub: [if (i.number != null) 'n° ${i.number}', date(i.issuedOn), if (i.kind == 'overhead') tr('frais généraux')].join(' · '),
-                    value: dt(i.totalInclTax),
-                    leading: statusBadge(i.status),
-                    valueSub: i.validated ? (i.paid ? tr('Payée') : (i.dueDate == null ? tr('À payer') : tr('Échéance {0}', [date(i.dueDate)]))) : null,
-                    onTap: () async {
-                      await Navigator.push(context, MaterialPageRoute(builder: (_) => InvoiceScreen(invoiceId: i.id)));
-                      reload();
-                    },
-                  ),
-              ],
-            ),
-            if (_hasMore) _MoreButton(onTap: () => setState(() => _pages++)),
-          ],
-        );
-      },
     );
-  }
-}
 
-class _ClosureList extends StatefulWidget {
-  const _ClosureList({required this.onlyToVerify});
+    final filters = _closures
+        ? [('all', tr('Toutes'), closures.length), ('to_verify', tr('À vérifier'), toVerifyClosures.length), ('gap', tr('Avec écart'), withGap.length)]
+        : [
+            ('all', tr('Toutes'), invoices.length),
+            ('to_verify', tr('À vérifier'), toVerifyInvoices.length),
+            ('unpaid', tr('À payer'), unpaid.length),
+            ('overdue', tr('En retard'), overdue.length),
+            ('paid', tr('Payées'), invoices.where((i) => i.paid).length),
+          ];
 
-  final bool onlyToVerify;
+    final toCheck = [
+      for (final i in toVerifyInvoices) (i.supplierName, date(i.issuedOn), Symbols.receipt_long_rounded, () => openInvoice(i)),
+      for (final c in toVerifyClosures) (date(c.businessDate, weekday: true), tr('Caisse {0}', [c.register]), Symbols.point_of_sale_rounded, () => openClosure(c)),
+    ];
 
-  @override
-  State<_ClosureList> createState() => _ClosureListState();
-}
-
-class _ClosureListState extends State<_ClosureList> {
-  int _pages = 1;
-  bool _hasMore = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final api = SessionScope.api(context);
-    final onlyToVerify = widget.onlyToVerify;
-    return Loader<List<Closure>>(
-      key: ValueKey(_pages),
-      load: () async {
-        final (items, more) = await fetchPages(api, '/api/closures', onlyToVerify ? {'status': 'to_verify'} : null, _pages);
-        _hasMore = more;
-        return items.map(Closure.fromJson).toList();
-      },
-      builder: (context, closures, reload) {
-        closures.sort((a, b) => _rank(a.status) != _rank(b.status) ? _rank(a.status).compareTo(_rank(b.status)) : (b.businessDate ?? '').compareTo(a.businessDate ?? ''));
-        Future<void> open(Closure c) async {
-          await Navigator.push(context, MaterialPageRoute(builder: (_) => ClosureScreen(closureId: c.id)));
-          reload();
-        }
-
-        if (isWide(context)) {
-          return ScreenList(
-            children: [
-              SortableTable<Closure>(
-                rows: closures,
-                empty: onlyToVerify ? tr('Aucune clôture à vérifier.') : tr('Aucune clôture. Ajoutez le bordereau de clôture de ce soir.'),
-                onTap: open,
-                columns: [
-                  TableCol(tr('État'), cell: (c) => statusBadge(c.status), sortKey: (c) => _rank(c.status)),
-                  TableCol(tr('Journée'), cell: (c) => Text(date(c.businessDate, weekday: true)), sortKey: (c) => c.businessDate ?? ''),
-                  TableCol(tr('Caisse'), cell: (c) => Text(c.register), sortKey: (c) => c.register),
-                  TableCol(tr('Encaissé'), numeric: true, cell: (c) => Text(dt(c.totalCollected)), sortKey: (c) => c.totalCollected ?? 0),
-                  TableCol(
-                    tr('Écart de caisse'),
-                    numeric: true,
-                    cell: (c) => Text(c.cashGap == null ? '—' : dt(c.cashGap, sign: true), style: TextStyle(color: (c.cashGap ?? 0) < 0 ? AppColors.danger : null)),
-                    sortKey: (c) => c.cashGap ?? 0,
-                  ),
-                ],
-              ),
-              if (_hasMore) _MoreButton(onTap: () => setState(() => _pages++)),
-            ],
-          );
-        }
-        return ScreenList(
-          children: [
-            RowsCard(
-              empty: onlyToVerify ? tr('Aucune clôture à vérifier.') : tr('Aucune clôture. Scannez le bordereau de clôture de ce soir.'),
+    return PageBody(
+      children: [
+        PageHeader(
+          title: widget.onlyToVerify ? tr('À vérifier') : tr('Factures et documents'),
+          subtitle: tr('Factures des fournisseurs et clôtures de caisse, à vérifier puis valider'),
+          actions: [
+            OutlinedButton.icon(icon: const Icon(Symbols.point_of_sale_rounded, size: 18), label: Text(tr('Clôture de caisse')), onPressed: () => scan(DocKind.closure)),
+            FilledButton.icon(icon: const Icon(Symbols.add_a_photo_rounded, size: 20), label: Text(tr('Ajouter une facture')), onPressed: () => scan(DocKind.invoice)),
+          ],
+        ),
+        KpiStrip(
+          items: [
+            Kpi(
+              label: tr('À vérifier'),
+              value: '${toVerifyInvoices.length + toVerifyClosures.length}',
+              icon: Symbols.fact_check_rounded,
+              tone: toVerifyInvoices.isEmpty && toVerifyClosures.isEmpty ? PillTone.success : PillTone.warning,
+              note: tr('Factures {0} · Clôtures {1}', [toVerifyInvoices.length, toVerifyClosures.length]),
+              selected: _filter == 'to_verify',
+              onTap: () => _show(closures: toVerifyInvoices.isEmpty && toVerifyClosures.isNotEmpty, filter: 'to_verify'),
+            ),
+            Kpi(
+              label: tr('Factures à payer'),
+              money: unpaidTotal,
+              icon: Symbols.payments_rounded,
+              note: tr('{0} factures', [unpaid.length]),
+              selected: !_closures && _filter == 'unpaid',
+              onTap: () => _show(closures: false, filter: 'unpaid'),
+            ),
+            Kpi(
+              label: tr('En retard'),
+              value: '${overdue.length}',
+              icon: Symbols.schedule_rounded,
+              tone: overdue.isEmpty ? PillTone.neutral : PillTone.danger,
+              note: overdue.isEmpty ? tr('Aucun retard') : tr('factures à payer'),
+              selected: !_closures && _filter == 'overdue',
+              onTap: () => _show(closures: false, filter: 'overdue'),
+            ),
+            Kpi(
+              label: tr('Écarts de caisse'),
+              money: gapTotal,
+              icon: Symbols.point_of_sale_rounded,
+              tone: gapTotal < 0 ? PillTone.danger : PillTone.neutral,
+              note: tr('{0} clôtures', [withGap.length]),
+              selected: _closures && _filter == 'gap',
+              onTap: () => _show(closures: true, filter: 'gap'),
+            ),
+          ],
+        ),
+        TwoPane(
+          main: [
+            Wrap(
+              spacing: Space.xs,
+              runSpacing: Space.xs,
               children: [
-                for (final c in closures)
-                  InfoRow(
-                    label: date(c.businessDate, weekday: true),
-                    sub: tr('Caisse {0}', [c.register]),
-                    value: dt(c.totalCollected),
-                    valueSub: c.cashGap != null && c.cashGap != 0 ? tr('Écart {0}', [dt(c.cashGap, sign: true)]) : null,
-                    leading: statusBadge(c.status),
-                    onTap: () async {
-                      await Navigator.push(context, MaterialPageRoute(builder: (_) => ClosureScreen(closureId: c.id)));
-                      reload();
-                    },
-                  ),
+                FilterPill(
+                  label: tr('Factures'),
+                  icon: Symbols.receipt_long_rounded,
+                  count: invoices.length,
+                  selected: !_closures,
+                  onTap: () => _show(closures: false, filter: 'all'),
+                ),
+                FilterPill(
+                  label: tr('Clôtures'),
+                  icon: Symbols.point_of_sale_rounded,
+                  count: closures.length,
+                  selected: _closures,
+                  onTap: () => _show(closures: true, filter: 'all'),
+                ),
               ],
             ),
-            if (_hasMore) _MoreButton(onTap: () => setState(() => _pages++)),
+            const SizedBox(height: Space.s),
+            ListToolbar(
+              hint: _closures ? tr('Rechercher une caisse ou un jour') : tr('Rechercher un fournisseur ou un numéro'),
+              onSearch: (v) => setState(() => _query = v),
+              filters: [for (final (key, label, count) in filters) FilterPill(label: label, count: count, selected: _filter == key, onTap: () => setState(() => _filter = key))],
+              sorts: [('date', tr('À vérifier, puis les plus récents')), ('amount', tr('Montant')), if (!_closures) ('supplier', tr('Fournisseur'))],
+              sort: _sort,
+              onSort: (v) => setState(() => _sort = v),
+            ),
+            const SizedBox(height: Space.s),
+            if (_closures ? shownClosures.isEmpty : shownInvoices.isEmpty)
+              EmptyState(
+                title: _closures
+                    ? (closures.isEmpty ? tr('Aucune clôture. Ajoutez le bordereau de clôture de ce soir.') : tr('Aucune clôture ici.'))
+                    : (invoices.isEmpty ? tr('Aucune facture. Ajoutez votre première facture fournisseur.') : tr('Aucune facture ici.')),
+                art: EmptyArt.notebook,
+                compact: true,
+              )
+            else
+              list(_closures ? [for (final c in shownClosures) closureRow(c)] : [for (final i in shownInvoices) invoiceRow(i)]),
+            if (_closures ? _moreClosures : _moreInvoices) _MoreButton(onTap: () => setState(() => _closures ? _closurePages++ : _invoicePages++)),
           ],
-        );
-      },
+          side: [
+            SideCard(
+              title: tr('À vérifier en premier'),
+              icon: Symbols.fact_check_rounded,
+              tone: toCheck.isEmpty ? PillTone.success : PillTone.warning,
+              children: [
+                if (toCheck.isEmpty)
+                  Text(tr('Tout est vérifié.'), style: TypeScale.small)
+                else
+                  for (final (title, sub, icon, onTap) in toCheck.take(6))
+                    InkWell(
+                      onTap: onTap,
+                      borderRadius: BorderRadius.circular(Radii.field),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: Space.xs, horizontal: Space.xxs),
+                        child: Row(
+                          children: [
+                            Icon(icon, size: 18, color: p.warningInk),
+                            const SizedBox(width: Space.s),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    title,
+                                    style: TypeScale.plex(14, weight: FontWeight.w500),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  Text(sub, style: TypeScale.small),
+                                ],
+                              ),
+                            ),
+                            Icon(Symbols.chevron_right_rounded, size: 18, color: p.inkMuted),
+                          ],
+                        ),
+                      ),
+                    ),
+                if (toCheck.length > 6) Text(tr('et {0} autres', [toCheck.length - 6]), style: TypeScale.small),
+              ],
+            ),
+            InfoHint(tr('Une facture validée met le stock à jour et apparaît dans Banque et caisse. Une clôture validée compte les ventes du jour.'), icon: Symbols.lightbulb_rounded),
+          ],
+        ),
+      ],
     );
   }
 }
