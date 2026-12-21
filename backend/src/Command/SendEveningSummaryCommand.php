@@ -15,9 +15,10 @@ use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
 
 /**
- * Envoie le résumé de la journée par e-mail aux propriétaires et gérants qui l'ont demandé.
- * À lancer chaque soir après la fermeture, par exemple à 23 h 30 :
- *   30 23 * * * php bin/console app:summary:send
+ * Résumé du soir.
+ *  --due : envoie aux établissements dont l'heure réglée est atteinte (WhatsApp, e-mail, app), une fois par jour ;
+ *          lancé chaque minute par deploy/start.sh (ou par une tâche planifiée : * * * * * php bin/console app:summary:send --due).
+ *  sans --due : envoie tout de suite par e-mail aux comptes qui l'ont demandé (ancien fonctionnement).
  */
 #[AsCommand(name: 'app:summary:send', description: 'Envoie le résumé du soir par e-mail')]
 final class SendEveningSummaryCommand extends Command
@@ -26,6 +27,7 @@ final class SendEveningSummaryCommand extends Command
         private readonly EntityManagerInterface $em,
         private readonly DailySummary $summary,
         private readonly MailerInterface $mailer,
+        private readonly \App\Service\Summary\EveningSender $sender,
     ) {
         parent::__construct();
     }
@@ -33,12 +35,20 @@ final class SendEveningSummaryCommand extends Command
     protected function configure(): void
     {
         $this->addOption('date', null, InputOption::VALUE_REQUIRED, 'Journée résumée (AAAA-MM-JJ), aujourd\'hui par défaut')
-            ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Affiche les résumés sans les envoyer');
+            ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Affiche les résumés sans les envoyer')
+            ->addOption('due', null, InputOption::VALUE_NONE, 'Envoie aux établissements dont l\'heure du résumé est atteinte, une fois par jour');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
+        if ($input->getOption('due')) {
+            foreach ($this->sender->sendDue(new \DateTimeImmutable()) as $done) {
+                $io->writeln(sprintf('%s : %s', $done['cafe'], implode(', ', array_map(static fn ($c) => $c['channel'].' '.$c['status'], $done['channels']))));
+            }
+
+            return Command::SUCCESS;
+        }
         $date = $input->getOption('date');
         $day = null === $date ? new \DateTimeImmutable('today') : \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
         if (false === $day) {

@@ -12,6 +12,7 @@ import 'accounts_screen.dart';
 import 'catalog_screen.dart';
 import 'reset_section.dart';
 import 'subscription_screen.dart';
+import 'evening_summary.dart';
 import 'tables_screen.dart';
 import '../core/format.dart';
 
@@ -117,6 +118,13 @@ class SettingsScreen extends StatelessWidget {
                         sub: me.isOwner ? tr('Gérant, employés : qui peut faire quoi') : tr('Activer ou désactiver les comptes des employés'),
                         onTap: () => push(const AccountsScreen()),
                       ),
+                    ),
+                  if (me.isOwner)
+                    _LinkRow(
+                      icon: Symbols.nights_stay_rounded,
+                      label: tr('Résumé du soir'),
+                      sub: me.has('evening_summary') ? tr('Sur WhatsApp, chaque soir à l\'heure choisie') : tr('Disponible dans la formule {0}', ['Pro']),
+                      onTap: () => push(const EveningSummarySettingsScreen()),
                     ),
                   if (me.isOwner) _LinkRow(icon: Symbols.workspace_premium_rounded, label: tr('Abonnement'), sub: _subscriptionText(me.subscription), onTap: () => push(const SubscriptionScreen())),
                   if (me.canManage && me.has('express_order'))

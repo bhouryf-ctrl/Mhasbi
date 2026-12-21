@@ -15,6 +15,7 @@ import 'summary_screen.dart';
 import 'home_shell.dart';
 import 'scan_screen.dart';
 import 'leak_screen.dart';
+import 'evening_summary.dart';
 
 /// « Ma journée » : tout ce qui a été vendu (avec l'image de chaque article) et dépensé
 /// un jour donné, avec les chiffres clés. On passe d'un jour à l'autre avec les flèches,
@@ -147,12 +148,20 @@ class _DayBody extends StatelessWidget {
       _WeekStrip(days: (data['week'] as List).cast<Json>(), selected: day, today: today, onDay: onDay),
       const SizedBox(height: Space.s),
       LeakDayLine(data['leak'] as Json?),
+      EveningSummaryCard(day: day),
       if (closures == 0 && isToday)
         Padding(
           padding: const EdgeInsets.only(bottom: Space.s),
           child: ActionGrid(
             children: [
-              ActionCard(guideId: 'day.close', icon: Symbols.point_of_sale_rounded, title: tr('Fermer la caisse'), sub: tr('Photo du ticket de fin de journée'), tone: PillTone.accent, onTap: () => _closeRegister(context)),
+              ActionCard(
+                guideId: 'day.close',
+                icon: Symbols.point_of_sale_rounded,
+                title: tr('Fermer la caisse'),
+                sub: tr('Photo du ticket de fin de journée'),
+                tone: PillTone.accent,
+                onTap: () => _closeRegister(context),
+              ),
               ActionCard(guideId: 'day.summary', icon: Symbols.share_rounded, title: tr('Résumé à partager'), sub: tr('WhatsApp, e-mail…'), onTap: () => _summary(context)),
             ],
           ),

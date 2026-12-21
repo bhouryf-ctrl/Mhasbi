@@ -50,11 +50,12 @@ php bin/console app:cafes:defaults --no-interaction || true
   done
 ) &
 
-# Résumé du soir, envoyé par e-mail aux propriétaires et gérants qui l'ont demandé
+# Résumé du soir (WhatsApp, e-mail, app) : chaque minute, envoi aux établissements dont l'heure réglée
+# est atteinte ; une seule fois par jour et par établissement (journal des envois)
 (
   while true; do
-    if [ "$(date +%H:%M)" = "23:30" ]; then php bin/console app:summary:send || true; sleep 60; fi
-    sleep 30
+    php bin/console app:summary:send --due --quiet || true
+    sleep 60
   done
 ) &
 

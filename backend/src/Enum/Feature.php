@@ -18,6 +18,7 @@ enum Feature: string
     case Treasury = 'treasury';
     case ExpressOrder = 'express_order';
     case LeakControl = 'leak_control';
+    case EveningSummary = 'evening_summary';
     case Planning = 'planning';
     case Payroll = 'payroll';
     case LeakTeam = 'leak_team';
@@ -37,6 +38,7 @@ enum Feature: string
             self::ExpressOrder => 'Commande express à table',
             self::LeakControl => 'Contrôle anti-fuite',
             self::LeakTeam => 'Anti-fuite par équipe et alertes',
+            self::EveningSummary => 'Résumé du soir sur WhatsApp',
         };
     }
 
@@ -55,6 +57,7 @@ enum Feature: string
             self::ExpressOrder => 'Un QR code par table : le client commande depuis sa table, l\'équipe valide, le stock baisse.',
             self::LeakControl => 'Consommation attendue d\'après les ventes et les recettes, comparée aux comptages : écarts par produit et par service.',
             self::LeakTeam => 'Écarts selon l\'équipe présente au service, et alerte quand un service dépasse nettement la tolérance.',
+            self::EveningSummary => 'Chaque soir, le résumé de la journée (ventes, sorties d\'argent, caisse, fuite) envoyé sur WhatsApp au propriétaire.',
         };
     }
 
@@ -63,6 +66,7 @@ enum Feature: string
     {
         return match (true) {
             1 === preg_match('#^/api/leaks/team(/|$)#', $path) => self::LeakTeam,
+            1 === preg_match('#^/api/evening-summary/(settings|preview)$#', $path) => self::EveningSummary,
             1 === preg_match('#^/api/leaks(/|$)#', $path) => self::LeakControl,
             1 === preg_match('#^/api/closures/count(-sheet)?$#', $path) => self::SalesCount,
             1 === preg_match('#^/api/(planning|shifts|my-planning)(/|$)#', $path) => self::Planning,

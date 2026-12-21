@@ -164,11 +164,14 @@ class _LeakScreenState extends State<LeakScreen> {
           subtitle: tr('Ce que les ventes auraient dû consommer, comparé à ce qui est vraiment sorti du stock.'),
           actions: [
             if ((me?.has('leak_control') ?? false) && (me?.shows('leak_team') ?? false))
-              GuideTarget('leak.team', child: OutlinedButton.icon(
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LeakTeamScreen())),
-                icon: Icon(me?.locked('leak_team') ?? false ? Symbols.lock_rounded : Symbols.groups_rounded, size: 20),
-                label: Text(tr('Par équipe')),
-              )),
+              GuideTarget(
+                'leak.team',
+                child: OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LeakTeamScreen())),
+                  icon: Icon(me?.locked('leak_team') ?? false ? Symbols.lock_rounded : Symbols.groups_rounded, size: 20),
+                  label: Text(tr('Par équipe')),
+                ),
+              ),
           ],
         ),
         const SizedBox(height: Space.s),
@@ -1088,7 +1091,9 @@ class LockedPreview extends StatelessWidget {
                     Text(tr('Disponible dans la formule {0}', [plan]), style: TypeScale.h2, textAlign: TextAlign.center),
                     const SizedBox(height: Space.xs),
                     Text(
-                      feature == 'leak_team'
+                      feature == 'evening_summary'
+                          ? tr('Chaque soir, vos ventes, vos sorties d\'argent, la caisse et la fuite estimée arrivent sur votre WhatsApp.')
+                          : feature == 'leak_team'
                           ? tr('Voyez les écarts selon la composition de l\'équipe et recevez une alerte dès qu\'une fuite probable apparaît.')
                           : tr('Mhasbi compare ce que vos ventes auraient dû consommer à ce qui est vraiment sorti du stock, et vous montre où part l\'argent.'),
                       style: TypeScale.body.copyWith(color: p.inkSecondary),

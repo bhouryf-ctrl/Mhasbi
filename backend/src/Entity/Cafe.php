@@ -107,6 +107,10 @@ class Cafe
     #[ORM\Column(nullable: true)]
     private ?float $longitude = null;
 
+    /** Résumé du soir sur WhatsApp : activé, heure, numéros, langue, éléments, seulement en cas d'alerte */
+    #[ORM\Column(type: 'json', options: ['default' => '{}'])]
+    private array $eveningSummary = [];
+
     public function __construct(string $name, BusinessType $businessType = BusinessType::Cafe)
     {
         $this->name = $name;
@@ -431,6 +435,41 @@ class Cafe
         } else {
             [$this->latitude, $this->longitude] = [round($latitude, 6), round($longitude, 6)];
         }
+
+        return $this;
+    }
+
+    public const SUMMARY_ITEMS = ['sales', 'outflows', 'balance', 'cash', 'leak', 'partners', 'attention'];
+
+    /**
+     * Réglages du résumé du soir, complétés par les valeurs par défaut.
+     *
+     * @return array{enabled: bool, time: string, phones: list<string>, language: string, items: array<string, bool>, onlyAlerts: bool, email: bool}
+     */
+    public function getEveningSummarySettings(): array
+    {
+        $s = $this->eveningSummary;
+        $items = [];
+        foreach (self::SUMMARY_ITEMS as $item) {
+            $items[$item] = (bool) ($s['items'][$item] ?? true);
+        }
+        $time = \is_string($s['time'] ?? null) && 1 === preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $s['time']) ? $s['time'] : '23:30';
+
+        return [
+            'enabled' => (bool) ($s['enabled'] ?? false),
+            'time' => $time,
+            'phones' => array_values(array_filter(array_map('strval', (array) ($s['phones'] ?? [])))),
+            'language' => \in_array($s['language'] ?? null, ['derja', 'fr', 'ar'], true) ? $s['language'] : 'derja',
+            'items' => $items,
+            'onlyAlerts' => (bool) ($s['onlyAlerts'] ?? false),
+            'email' => (bool) ($s['email'] ?? true),
+        ];
+    }
+
+    /** @param array<string, mixed> $settings */
+    public function setEveningSummarySettings(array $settings): static
+    {
+        $this->eveningSummary = $settings;
 
         return $this;
     }
