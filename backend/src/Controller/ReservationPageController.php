@@ -62,12 +62,18 @@ final class ReservationPageController extends AbstractController
 
     /** Suivi de la réservation par le client */
     #[Route('/menu/{token}/reservations/{tracking}', requirements: ['token' => '[0-9a-f]{32}', 'tracking' => '[0-9a-f]{32}'], methods: ['GET'])]
-    public function track(string $token, string $tracking, CafeRepository $cafes, EntityManagerInterface $em): Response
+    public function track(string $token, string $tracking, CafeRepository $cafes, EntityManagerInterface $em, #[\Symfony\Component\DependencyInjection\Attribute\Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): Response
     {
         $cafe = $cafes->findOneBy(['menuToken' => $token]) ?? throw $this->createNotFoundException();
         $r = $this->find($cafe, $tracking, $em);
+        // QR code d'arrivée : il contient le lien de cette page, scanné par l'accueil dans Mhasbi
+        $qr = null;
+        if (\in_array($r->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true)) {
+            $png = (new \Endroid\QrCode\Builder\Builder(writer: new \Endroid\QrCode\Writer\PngWriter(), data: rtrim($baseUrl, '/').'/menu/'.$token.'/reservations/'.$tracking, size: 320, margin: 12))->build()->getString();
+            $qr = 'data:image/png;base64,'.base64_encode($png);
+        }
         $response = $this->render('reservations/track.html.twig', [
-            'cafe' => $cafe, 'r' => $r, 'token' => $token,
+            'cafe' => $cafe, 'r' => $r, 'token' => $token, 'qr' => $qr,
             'canCancel' => \in_array($r->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true) && $r->getStartsAt() > Reservations::now(),
         ]);
         $response->headers->set('Cache-Control', 'no-store');

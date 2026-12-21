@@ -30,6 +30,13 @@
             <dt>Nom</dt><dd>{{ r.customerName }}</dd>
             {% if r.diningTable and r.status == 'confirmed' %}<dt>Table</dt><dd>{{ r.diningTable.displayName }}</dd>{% endif %}
         </dl>
+        {% if qr %}
+            <div class="arrival">
+                <img src="{{ qr }}" alt="QR code de la réservation" width="220" height="220">
+                <p class="code">Code : <strong>{{ r.arrivalCode }}</strong></p>
+                <p class="hint">{% if r.status == 'confirmed' %}À votre arrivée, montrez ce QR code à l'accueil : on vous conduit à votre table.{% else %}Une fois la réservation confirmée, montrez ce QR code à l'accueil en arrivant.{% endif %}</p>
+            </div>
+        {% endif %}
         {% if r.status == 'pending' %}<p class="hint">Rechargez cette page pour voir la réponse. Gardez ce lien.</p>{% endif %}
         {% if canCancel %}
             <div class="errors" id="errors" role="alert"></div>

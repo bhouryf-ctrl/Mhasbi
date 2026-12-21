@@ -198,6 +198,12 @@ class Reservation
         return $this->source;
     }
 
+    /** Code d'arrivée lisible (8 caractères), imprimé sous le QR code du client */
+    public function getArrivalCode(): string
+    {
+        return strtoupper(substr($this->trackingToken, 0, 4).' '.substr($this->trackingToken, 4, 4));
+    }
+
     public function getTrackingToken(): string
     {
         return $this->trackingToken;

@@ -129,7 +129,24 @@ final class ReservationTest extends ApiTestCase
         self::assertResponseStatusCodeSame(403);
         $this->api('POST', '/api/reservations', ['name' => 'X', 'phone' => '22333444', 'partySize' => 2, 'startsAt' => $now->format('Y-m-d\TH:i')]);
         self::assertResponseStatusCodeSame(403);
+        // Arrivée : le serveur scanne le QR code du client (lien de suivi) ou tape le code d'arrivée
+        self::assertStringContainsString('montrez ce QR code', $r['message']);
+        self::assertSame('21622333444', $r['whatsappPhone']);
+        self::assertMatchesRegularExpression('/^[0-9A-F]{4} [0-9A-F]{4}$/', $r['code']);
+        $scan = $this->api('GET', '/api/reservations/check-in?code='.rawurlencode($r['ticketUrl']));
+        self::assertSame(['Salma', $tables[0]['name'], true, []], [$scan['reservation']['name'], $scan['reservation']['table'], $scan['canArrive'], $scan['warnings']]);
+        self::assertSame($r['id'], $this->api('GET', '/api/reservations/check-in?code='.rawurlencode(strtolower($r['code'])))['reservation']['id']);
+        $this->api('GET', '/api/reservations/check-in?code=ZZZZ');
+        self::assertResponseStatusCodeSame(422);
         self::assertSame('arrived', $this->api('POST', '/api/reservations/'.$r['id'].'/arrived')['status']);
+        $again = $this->api('GET', '/api/reservations/check-in?code='.rawurlencode($r['ticketUrl']));
+        self::assertSame([false, ['Ce client a déjà été noté arrivé.']], [$again['canArrive'], $again['warnings']]);
+
+        // La page du client montre le QR code tant que la réservation est à venir
+        $this->logout();
+        $this->client->request('GET', parse_url($r['ticketUrl'], \PHP_URL_PATH));
+        self::assertResponseIsSuccessful();
+        self::assertStringNotContainsString('data:image/png', (string) $this->client->getResponse()->getContent());
 
         // Autre établissement : rien n'est visible
         $other = $this->createCafe('Autre', 'autre@example.test');

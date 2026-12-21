@@ -33,8 +33,8 @@ final class ReservationController extends ApiController
 
         return $this->json([
             'date' => $date->format('Y-m-d'),
-            'reservations' => array_map($this->view(...), $day),
-            'pending' => array_map($this->view(...), $reservations->pending($cafe)),
+            'reservations' => array_map(fn (Reservation $r) => $this->view($r, $baseUrl), $day),
+            'pending' => array_map(fn (Reservation $r) => $this->view($r, $baseUrl), $reservations->pending($cafe)),
             'totals' => [
                 'count' => \count(array_filter($day, static fn (Reservation $r) => $r->holdsTable())),
                 'people' => array_sum(array_map(static fn (Reservation $r) => $r->holdsTable() ? $r->getPartySize() : 0, $day)),
@@ -52,49 +52,49 @@ final class ReservationController extends ApiController
 
     /** Saisie par l'équipe : { name, phone, partySize, startsAt: "AAAA-MM-JJTHH:MM", note?, tableId?, durationMinutes? } */
     #[Route('', methods: ['POST'])]
-    public function create(Request $request, Reservations $reservations): JsonResponse
+    public function create(Request $request, Reservations $reservations, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
     {
         $in = Payload::fromRequest($request);
         $r = $reservations->create($this->cafe(), $this->me(), (string) $in->string('name', '', 120), (string) $in->string('phone', '', 30), (int) $in->int('partySize', 0),
             Reservations::parse((string) $in->string('startsAt', '', 30)), $in->string('note', null, 400), $this->table($in), $in->has('durationMinutes') ? $in->int('durationMinutes') : null);
 
-        return $this->json($this->view($r), 201);
+        return $this->json($this->view($r, $baseUrl), 201);
     }
 
     #[Route('/{id}', methods: ['PUT'], requirements: ['id' => '\d+'])]
-    public function update(int $id, Request $request, Reservations $reservations): JsonResponse
+    public function update(int $id, Request $request, Reservations $reservations, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
     {
         $r = $this->own(Reservation::class, $id);
         $in = Payload::fromRequest($request);
         $reservations->update($r, (string) $in->string('name', '', 120), (string) $in->string('phone', '', 30), (int) $in->int('partySize', 0),
             Reservations::parse((string) $in->string('startsAt', '', 30)), $in->string('note', null, 400), $this->table($in), $in->has('durationMinutes') ? $in->int('durationMinutes') : null);
 
-        return $this->json($this->view($r));
+        return $this->json($this->view($r, $baseUrl));
     }
 
     /** Confirmation d'une demande en ligne : { tableId? } */
     #[Route('/{id}/confirm', methods: ['POST'], requirements: ['id' => '\d+'])]
-    public function confirm(int $id, Request $request, Reservations $reservations): JsonResponse
+    public function confirm(int $id, Request $request, Reservations $reservations, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
     {
         $r = $this->own(Reservation::class, $id);
         $reservations->confirm($r, $this->me(), $this->table(Payload::fromRequest($request)));
 
-        return $this->json($this->view($r));
+        return $this->json($this->view($r, $baseUrl));
     }
 
     /** Table attribuée ou retirée : { tableId: id | null } */
     #[Route('/{id}/table', methods: ['POST'], requirements: ['id' => '\d+'])]
-    public function setTable(int $id, Request $request, Reservations $reservations): JsonResponse
+    public function setTable(int $id, Request $request, Reservations $reservations, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
     {
         $r = $this->own(Reservation::class, $id);
         $reservations->setTable($r, $this->table(Payload::fromRequest($request)));
 
-        return $this->json($this->view($r));
+        return $this->json($this->view($r, $baseUrl));
     }
 
     /** refuse | cancel | arrived | no-show : { reason? } */
     #[Route('/{id}/{action}', methods: ['POST'], requirements: ['id' => '\d+', 'action' => 'refuse|cancel|arrived|no-show'])]
-    public function close(int $id, string $action, Request $request, Reservations $reservations): JsonResponse
+    public function close(int $id, string $action, Request $request, Reservations $reservations, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
     {
         if ('arrived' !== $action) {
             $this->denyAccessUnlessGranted('ROLE_MANAGER');
@@ -103,10 +103,31 @@ final class ReservationController extends ApiController
         $status = ['refuse' => Reservation::REFUSED, 'cancel' => Reservation::CANCELLED, 'arrived' => Reservation::ARRIVED, 'no-show' => Reservation::NO_SHOW][$action];
         $reservations->close($r, $this->me(), $status, Payload::fromRequest($request)->string('reason', null, 200));
 
-        return $this->json($this->view($r));
+        return $this->json($this->view($r, $baseUrl));
     }
 
     /** Réglages : { online?, maxPartySize?, durationMinutes?, openFrom?, openTo?, daysAhead?, noticeMinutes? } */
+    /**
+     * Arrivée du client : il montre son QR code (ou dit son code), l'accueil le scanne et voit sa réservation.
+     * ?code= le contenu du QR code (lien de suivi) ou le code d'arrivée à 8 caractères.
+     */
+    #[Route('/check-in', methods: ['GET'])]
+    public function checkIn(Request $request, Reservations $reservations, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
+    {
+        $cafe = $this->cafe();
+        $r = $reservations->findByCode($cafe, (string) $request->query->get('code', ''))
+            ?? throw new BusinessRuleException(['Aucune réservation de cet établissement ne correspond à ce code. Vérifiez le nom du client dans le carnet du jour.']);
+        $tables = $this->em->getRepository(DiningTable::class)->findBy(['cafe' => $cafe, 'active' => true], ['number' => 'ASC']);
+
+        return $this->json([
+            'reservation' => $this->view($r, $baseUrl),
+            'warnings' => $reservations->checkInWarnings($r),
+            'canArrive' => \in_array($r->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true),
+            'canManage' => $this->isGranted('ROLE_MANAGER'),
+            'tables' => array_map(static fn (DiningTable $t) => ['id' => $t->getId(), 'name' => $t->getDisplayName()], $tables),
+        ]);
+    }
+
     #[Route('/settings', methods: ['PUT'])]
     public function settings(Request $request): JsonResponse
     {
@@ -161,9 +182,15 @@ final class ReservationController extends ApiController
     }
 
     /** @return array<string, mixed> */
-    private function view(Reservation $r): array
+    private function view(Reservation $r, ?string $baseUrl = null): array
     {
+        $ticket = null === $baseUrl ? null : rtrim($baseUrl, '/').'/menu/'.$r->getCafe()->getMenuToken().'/reservations/'.$r->getTrackingToken();
+
         return [
+            'code' => $r->getArrivalCode(),
+            'ticketUrl' => $ticket,
+            'message' => null === $ticket ? null : self::message($r, $ticket),
+            'whatsappPhone' => self::internationalPhone($r->getPhone()),
             'id' => $r->getId(),
             'name' => $r->getCustomerName(),
             'phone' => $r->getPhone(),
@@ -180,5 +207,26 @@ final class ReservationController extends ApiController
             'reason' => $r->getReason(),
             'handledBy' => $r->getHandledBy()?->getDisplayName(),
         ];
+    }
+
+    /** Message de confirmation envoyé au client (WhatsApp ou SMS) : le lien ouvre son QR code d'arrivée */
+    private static function message(Reservation $r, string $ticket): string
+    {
+        return sprintf(
+            "Bonjour %s, votre réservation chez %s est confirmée : %s à %s, %d pers.%s\nÀ votre arrivée, montrez ce QR code à l'accueil : %s\nCode : %s",
+            $r->getCustomerName(), $r->getCafe()->getName(), $r->getStartsAt()->format('d/m/Y'), $r->getStartsAt()->format('H:i'), $r->getPartySize(),
+            null === $r->getDiningTable() ? '' : ', '.$r->getDiningTable()->getDisplayName(), $ticket, $r->getArrivalCode(),
+        );
+    }
+
+    /** Numéro au format international sans « + » (wa.me) : 8 chiffres tunisiens → 216… */
+    private static function internationalPhone(string $phone): string
+    {
+        $digits = (string) preg_replace('/\D/', '', $phone);
+        if (str_starts_with($digits, '00')) {
+            $digits = substr($digits, 2);
+        }
+
+        return 8 === \strlen($digits) ? '216'.$digits : $digits;
     }
 }

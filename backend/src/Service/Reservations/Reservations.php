@@ -172,6 +172,59 @@ final class Reservations
     }
 
     /** @return list<Reservation> demandes à confirmer, à venir */
+    /**
+     * Réservation retrouvée par le QR code du client (lien de suivi) ou par son code d'arrivée tapé à la main.
+     */
+    public function findByCode(Cafe $cafe, string $input): ?Reservation
+    {
+        $repository = $this->em->getRepository(Reservation::class);
+        // Le lien de suivi contient aussi le code de la carte du café : le code de la réservation est le dernier
+        if (preg_match_all('/[0-9a-f]{32}/i', $input, $m)) {
+            $r = $repository->findOneBy(['trackingToken' => strtolower(end($m[0]))]);
+
+            return null !== $r && $r->getCafe() === $cafe ? $r : null;
+        }
+        $code = strtolower((string) preg_replace('/[^0-9a-z]/i', '', $input));
+        if (!preg_match('/^[0-9a-f]{8}$/', $code)) {
+            return null;
+        }
+        $found = $repository->createQueryBuilder('r')
+            ->andWhere('r.cafe = :cafe')->andWhere('r.trackingToken LIKE :code')
+            ->setParameter('cafe', $cafe)->setParameter('code', $code.'%')
+            ->orderBy('r.startsAt', 'DESC')->setMaxResults(2)->getQuery()->getResult();
+
+        return 1 === \count($found) ? $found[0] : null;
+    }
+
+    /**
+     * Ce que l'accueil doit savoir avant d'installer le client : mauvais jour, réservation annulée…
+     *
+     * @return list<string>
+     */
+    public function checkInWarnings(Reservation $r): array
+    {
+        $now = self::now();
+        $warnings = [];
+        $status = $r->getStatus();
+        if (Reservation::PENDING === $status) {
+            $warnings[] = 'Cette demande n\'a pas encore été confirmée.';
+        } elseif (Reservation::ARRIVED === $status) {
+            $warnings[] = 'Ce client a déjà été noté arrivé.';
+        } elseif (!\in_array($status, Reservation::HOLDING, true)) {
+            $warnings[] = sprintf('Attention : réservation %s.', mb_strtolower($r->getStatusLabel()));
+        }
+        $minutes = (int) round(($r->getStartsAt()->getTimestamp() - $now->getTimestamp()) / 60);
+        if ($r->getStartsAt()->format('Y-m-d') !== $now->format('Y-m-d') && abs($minutes) > 6 * 60) {
+            $warnings[] = sprintf('Cette réservation est pour le %s à %s, pas pour aujourd\'hui.', $r->getStartsAt()->format('d/m/Y'), $r->getStartsAt()->format('H:i'));
+        } elseif ($minutes > 60) {
+            $warnings[] = sprintf('Le client est en avance : réservation à %s.', $r->getStartsAt()->format('H:i'));
+        } elseif ($minutes < -45) {
+            $warnings[] = sprintf('Le client est en retard : réservation à %s.', $r->getStartsAt()->format('H:i'));
+        }
+
+        return $warnings;
+    }
+
     public function pending(Cafe $cafe): array
     {
         return $this->em->createQuery('SELECT r FROM App\Entity\Reservation r WHERE r.cafe = :cafe AND r.status = :status AND r.startsAt >= :from ORDER BY r.startsAt ASC')

@@ -8,6 +8,7 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
+import 'reservation_checkin.dart';
 
 /// Réservations : carnet du jour, demandes de la carte en ligne à confirmer, saisie d'une réservation
 /// reçue au téléphone, table attribuée (bloquée sur le créneau) et réglages de la réservation en ligne.
@@ -63,6 +64,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
                 title: tr('Réservations'),
                 subtitle: tr('Le carnet du jour, les demandes de la carte en ligne et les tables réservées'),
                 actions: [
+                  FilledButton.tonalIcon(onPressed: _scanArrival, icon: const Icon(Symbols.qr_code_scanner_rounded), label: Text(tr('Scanner une arrivée'))),
                   if (manage) FilledButton.icon(onPressed: () => _edit(data, null), icon: const Icon(Symbols.add_rounded), label: Text(tr('Nouvelle réservation'))),
                   if (manage) OutlinedButton.icon(onPressed: () => _settings(data), icon: const Icon(Symbols.tune_rounded), label: Text(tr('Réglages des réservations'))),
                 ],
@@ -180,6 +182,11 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
     );
   }
 
+  Future<void> _scanArrival() async {
+    final done = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const ReservationCheckInScreen()));
+    if (done == true) await _reload();
+  }
+
   Future<void> _open(Json r, List<Json> tables, bool manage) async {
     final status = r['status'] as String;
     final open = status == 'pending' || status == 'confirmed';
@@ -212,6 +219,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
                 runSpacing: Space.s,
                 children: [
                   OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'call'), icon: const Icon(Symbols.call_rounded), label: Text(r['phone'] as String)),
+                  if (manage && status == 'confirmed' && r['message'] != null)
+                    FilledButton.icon(onPressed: () => Navigator.pop(ctx, 'send'), icon: const Icon(Symbols.send_rounded), label: Text(tr('Envoyer la confirmation'))),
                   if (manage && status == 'pending') FilledButton.icon(onPressed: () => Navigator.pop(ctx, 'confirm'), icon: const Icon(Symbols.check_rounded), label: Text(tr('Confirmer'))),
                   if (open) FilledButton.tonalIcon(onPressed: () => Navigator.pop(ctx, 'arrived'), icon: const Icon(Symbols.how_to_reg_rounded), label: Text(tr('Client arrivé'))),
                   if (manage && open) OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'table'), icon: const Icon(Symbols.table_restaurant_rounded), label: Text(tr('Choisir la table'))),
@@ -247,7 +256,11 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
       case 'confirm':
         final table = await _pickTable(tables, r['tableId'] as int?, allowNone: true);
         if (table == null) return;
-        await _run(() => api.post('/api/reservations/$id/confirm', {'tableId': table == 0 ? null : table}), done: tr('Réservation confirmée.'));
+        Json? confirmed;
+        await _run(() async => confirmed = await api.post('/api/reservations/$id/confirm', {'tableId': table == 0 ? null : table}) as Json, done: tr('Réservation confirmée.'));
+        if (confirmed != null && mounted) await sendReservationConfirmation(context, confirmed!);
+      case 'send':
+        await sendReservationConfirmation(context, r);
       case 'table':
         final table = await _pickTable(tables, r['tableId'] as int?, allowNone: true);
         if (table == null) return;
@@ -305,13 +318,16 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
   }
 
   Future<void> _edit(Json data, Json? r) async {
-    final saved = await showModalBottomSheet<bool>(
+    final saved = await showModalBottomSheet<Object>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (_) => _ReservationForm(reservation: r, tables: (data['tables'] as List).cast<Json>(), day: isoDate(_day), durationMinutes: (data['settings'] as Json)['durationMinutes'] as int),
     );
-    if (saved == true) await _reload();
+    if (saved == null) return;
+    await _reload();
+    // Réservation prise au téléphone : on propose d'envoyer tout de suite la confirmation et le QR code
+    if (saved is Json && mounted) await sendReservationConfirmation(context, saved);
   }
 
   Future<void> _settings(Json data) async {
@@ -365,11 +381,12 @@ class _ReservationFormState extends State<_ReservationForm> {
     final body = {'name': _name.text, 'phone': _phone.text, 'partySize': _size, 'startsAt': '${_date}T$_hhmm', 'durationMinutes': _duration, 'note': _note.text, 'tableId': _table};
     try {
       if (widget.reservation == null) {
-        await api.post('/api/reservations', body);
+        final created = await api.post('/api/reservations', body) as Json;
+        if (mounted) Navigator.pop(context, created);
       } else {
         await api.put('/api/reservations/${widget.reservation!['id']}', body);
+        if (mounted) Navigator.pop(context, true);
       }
-      if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {

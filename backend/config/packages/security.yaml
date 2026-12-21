@@ -65,7 +65,7 @@ security:
         # Caisse : toute l'équipe saisit les ventes ; l'annulation d'un ticket reste au gérant
         - { path: ^/api/till(/(sell|tickets/\d+(/(payment|ticket))?))?$, roles: ROLE_EMPLOYEE }
         # Réservations : toute l'équipe voit le carnet et note l'arrivée du client (le reste : gérant)
-        - { path: ^/api/reservations$, methods: [GET], roles: ROLE_EMPLOYEE }
+        - { path: ^/api/reservations(/check-in)?$, methods: [GET], roles: ROLE_EMPLOYEE }
         - { path: ^/api/reservations/\d+/arrived$, roles: ROLE_EMPLOYEE }
         # Fin de service : les employés si le propriétaire l'ouvre (contrôle dans StockController)
         - { path: ^/api/handover$, roles: ROLE_EMPLOYEE }
