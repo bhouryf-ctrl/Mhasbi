@@ -26,6 +26,7 @@ final class DailySummary
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly \App\Service\Leak\LeakAnalyzer $leaks,
+        private readonly ?\App\Service\Hr\ContractAlerts $contracts = null,
     ) {
     }
 
@@ -113,6 +114,7 @@ final class DailySummary
                 'counted' => \count(array_filter($e['analysis']['rows'], static fn ($r) => null === $r['incomplete'])),
             ];
         }
+        $summary['contractsEnding'] = null === $this->contracts ? [] : $this->contracts->ending($cafe, $next);
         $summary['text'] = self::text($summary, $day);
 
         return $summary;
@@ -160,6 +162,13 @@ final class DailySummary
         if ([] !== $s['tomorrow']) {
             $lines[] = '';
             $lines[] = '👥 Demain : '.implode(', ', array_map(static fn ($t) => sprintf('%s %s–%s', $t['employee'], $t['start'], $t['end']), $s['tomorrow']));
+        }
+
+        // Rappel à 30, 15 et 7 jours, puis chaque jour la dernière semaine et après la fin
+        foreach (array_filter($s['contractsEnding'] ?? [], static fn ($c) => $c['daysLeft'] <= 7 || \in_array($c['daysLeft'], [15, 30], true)) as $c) {
+            $lines[] = $c['daysLeft'] >= 0
+                ? sprintf('📝 Contrat de %s : fin le %s (dans %d jour%s). À prolonger ?', $c['name'], (new \DateTimeImmutable($c['contractEnd']))->format('d/m'), $c['daysLeft'], $c['daysLeft'] > 1 ? 's' : '')
+                : sprintf('📝 Contrat de %s terminé le %s : à prolonger ou à clôturer.', $c['name'], (new \DateTimeImmutable($c['contractEnd']))->format('d/m'));
         }
 
         return implode("\n", $lines);

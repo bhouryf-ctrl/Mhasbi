@@ -94,7 +94,7 @@ abstract class ApiTestCase extends WebTestCase
         return $this->headers();
     }
 
-    private function headers(array $extra = []): array
+    protected function headers(array $extra = []): array
     {
         return null === $this->token ? $extra : [...$extra, 'HTTP_AUTHORIZATION' => 'Bearer '.$this->token];
     }

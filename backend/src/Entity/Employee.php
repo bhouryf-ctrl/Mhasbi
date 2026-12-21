@@ -75,6 +75,25 @@ class Employee
     #[ORM\Column(length: 20, nullable: true)]
     private ?string $cnssNumber = null;
 
+    /** Catégorie / qualification portée sur le bulletin (ex. « Serveur – catégorie 3 »). */
+    #[ORM\Column(length: 80, nullable: true)]
+    private ?string $category = null;
+
+    /** Type de contrat : cdi, cdd, sivp, karama, other. */
+    #[ORM\Column(length: 10, options: ['default' => 'cdi'])]
+    private string $contractType = 'cdi';
+
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $contractEnd = null;
+
+    /** Indemnité de transport mensuelle (millimes), réduite au prorata des jours non payés. */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $transportAllowance = 0;
+
+    /** Prime de présence mensuelle (millimes), perdue s'il y a une absence non justifiée dans le mois. */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $attendanceBonus = 0;
+
     public function __construct(Cafe $cafe, string $name)
     {
         $this->cafe = $cafe;
@@ -163,5 +182,22 @@ class Employee
         $this->phone = $phone;
         $this->weeklyHours = $weeklyHours;
         $this->active = $active;
+    }
+
+    public const CONTRACTS = ['cdi' => 'CDI', 'cdd' => 'CDD', 'sivp' => 'SIVP (stage)', 'karama' => 'Contrat Karama', 'other' => 'Autre'];
+
+    public function getCategory(): ?string { return $this->category; }
+    public function getContractType(): string { return $this->contractType; }
+    public function getContractEnd(): ?\DateTimeImmutable { return $this->contractEnd; }
+    public function getTransportAllowance(): int { return $this->transportAllowance; }
+    public function getAttendanceBonus(): int { return $this->attendanceBonus; }
+
+    public function setHrDetails(?string $category, string $contractType, ?\DateTimeImmutable $contractEnd, int $transportAllowance, int $attendanceBonus): void
+    {
+        $this->category = null === $category || '' === trim($category) ? null : trim($category);
+        $this->contractType = isset(self::CONTRACTS[$contractType]) ? $contractType : 'cdi';
+        $this->contractEnd = 'cdi' === $this->contractType ? null : $contractEnd;
+        $this->transportAllowance = max(0, $transportAllowance);
+        $this->attendanceBonus = max(0, $attendanceBonus);
     }
 }

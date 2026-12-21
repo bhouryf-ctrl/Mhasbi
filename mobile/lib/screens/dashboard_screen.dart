@@ -17,6 +17,7 @@ import 'purchase_order_screen.dart';
 import 'scan_screen.dart';
 import 'settings_screen.dart';
 import 'staff_screen.dart';
+import 'hr_screen.dart';
 import 'stock_screen.dart';
 import 'subscription_screen.dart';
 import 'summary_screen.dart';
@@ -175,6 +176,14 @@ class _Body extends StatelessWidget {
           color: p.primary,
           text: alerts['staffRequests'] == 1 ? tr('1 demande de l\'équipe à traiter') : tr('{0} demandes de l\'équipe à traiter', [alerts['staffRequests']]),
           onTap: () => open(const StaffRequestsScreen()),
+        ),
+      // Contrats à durée déterminée qui se terminent bientôt (propriétaire)
+      for (final c in (alerts['contractsEnding'] as List? ?? const []).cast<Json>())
+        _Todo(
+          icon: Symbols.event_busy_rounded,
+          color: p.warning,
+          text: contractNotice(c),
+          onTap: () => open(EmployeeHrScreen(employeeId: c['employeeId'] as int, name: c['name'] as String)),
         ),
       if (overdue.isNotEmpty && money)
         _Todo(

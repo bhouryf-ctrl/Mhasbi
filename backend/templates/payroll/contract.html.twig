@@ -1,0 +1,77 @@
+{% macro who(p) %}{{ p.name }}{% if p.nationality %}، {{ p.nationality }} الجنسية{% endif %}{% if p.birthDate %}، مولود في {{ p.birthDate|date('d/m/Y') }}{% endif %}{% if p.cin %}، صاحب بطاقة التعريف الوطنية عدد {{ p.cin }}{% if p.cinPlace %} المسلمة ب{{ p.cinPlace }}{% endif %}{% if p.cinDate %} بتاريخ {{ p.cinDate|date('d/m/Y') }}{% endif %}{% endif %}{% if p.address %}، القاطن ب{{ p.address }}{% endif %}{% endmacro %}
+{% import _self as m %}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>عقد شغل – {{ worker.name }}</title>
+    <style>
+        @page { size: A4; margin: 18mm; }
+        body { margin: 0 auto; max-width: 175mm; font: 15px/1.9 "Noto Naskh Arabic", "Amiri", "Traditional Arabic", Tahoma, Arial, sans-serif; color: #111; }
+        h1 { text-align: center; font-size: 22px; margin: 10px 0 24px; letter-spacing: .02em; }
+        p { text-align: justify; margin: 0 0 10px; }
+        .party { margin: 4px 0 14px; }
+        .role { text-align: left; font-weight: bold; margin-bottom: 10px; }
+        .art b { white-space: nowrap; }
+        .sign { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 40px; text-align: center; }
+        .sign div { min-height: 90px; font-weight: bold; }
+        .print { display: block; margin: 30px auto; padding: 10px 20px; font: inherit; }
+        @media print { .print { display: none; } }
+    </style>
+</head>
+<body>
+    <h1>{{ type == 'cdd' ? 'عـقـد شـغـل محدد المدة' : 'عـقـد شـغـل غير محدد المدة' }}</h1>
+
+    <p>بين الممضين أسفله :</p>
+    <p class="party">
+        السيد(ة) {{ m.who(employer) }}، بصفته صاحب {{ cafe.name }}{% if cafe.category %} صنف {{ cafe.category }}{% endif %}{% if cafe.address %}، الكائن ب{{ cafe.address }}{% endif %}{% if representative.name %}، يمثله السيد(ة) {{ m.who(representative) }} بموجب توكيل{% endif %}.
+    </p>
+    <p class="role">بوصفه المؤجر من جهة أولى</p>
+    <p style="text-align:center">و</p>
+    <p class="party">السيد(ة) {{ m.who(worker) }}.</p>
+    <p class="role">بوصفه الأجير من جهة ثانية</p>
+
+    <p>وقع الاتفاق والتعاقد بين الطرفين على النحو التالي :</p>
+
+    <p class="art"><b>الفصل الأول :</b> يحدد هذا العقد العلاقة الشغلية الرابطة بين المؤجر والأجير وذلك في إطار القانون وطبقا للنصوص الترتيبية الجاري بها العمل.</p>
+
+    <p class="art"><b>الفصل الثاني :</b> يعمل الأجير بخطة {{ job }} ب{{ cafe.name }} طبقا للقوانين الجاري بها العمل وحسب مقتضيات مجلة الشغل{% if duties %}، وتشمل مهمته، على سبيل الذكر لا الحصر : {{ duties }}{% endif %}.</p>
+
+    <p class="art"><b>الفصل الثالث :</b>
+    {% if type == 'cdd' %}
+        يكون عقد الشغل لمدة {{ monthsText }} ({{ '%02d'|format(months) }}) {{ months >= 3 and months <= 10 ? 'أشهر' : 'شهرا' }} تمتد من {{ startText }} إلى {{ endText }}{% if renewable %}، ويمكن تجديد العقد لنفس المدة طالما أن المهمة التي انتدب من أجلها الأجير تستوجب ذلك وطبقا للشروط المحددة بمجلة الشغل{% endif %}.
+    {% else %}
+        يبرم هذا العقد لمدة غير محددة ابتداء من {{ startText }}.
+    {% endif %}
+    {% if trialMonths > 0 %}ويخضع الأجير لفترة تجربة مدتها {% if trialMonths == 1 %}شهر واحد{% elseif trialMonths == 2 %}شهران{% elseif trialMonths <= 10 %}{{ trialMonths }} أشهر{% else %}{{ trialMonths }} شهرا{% endif %}.{% endif %}
+    </p>
+
+    <p class="art"><b>الفصل الرابع :</b> تمتد مدة عمل الأجير أسبوعيا {{ hours }} ساعة ({{ hoursText }})، يتم تحديد توقيتها باتفاق بين المؤجر والأجير، مما يخول له أن يتقاضى أجرا شهريا قدره {{ salaryText }} ({{ salaryAmount }} د) {{ salaryBasis }}{% if grid %}، وذلك طبقا {{ grid }}{% endif %}. كما يتمتع الأجير ب{{ restDays == 1 ? 'يوم راحة' : restDays ~ ' أيام راحة' }} في الأسبوع يقع ضبطه بالاتفاق مع المؤجر، ويتمتع كذلك بالانخراط الفوري لدى الصندوق الوطني للضمان الاجتماعي.</p>
+
+    <p class="art"><b>الفصل الخامس :</b> يلتزم الأجير باحترام توقيت العمل لدى المؤجر وباحترام واجباته المهنية.</p>
+
+    <p class="art"><b>الفصل السادس :</b> يستوجب على الأجير القيام بالساعات الزائدة حسب ما تتطلبه الحاجة في إطار هذا العقد وفي حدود ما هو منصوص عليه بالتشاريع الجاري بها العمل، ويقع خلاصه في هذه الساعات اعتمادا على التشريع الجاري به العمل.</p>
+
+    <p class="art"><b>الفصل السابع :</b> إذا تعذر على الأجير الالتحاق بعمله، فعليه إعلام المؤجر بذلك قبل الوقت المحدد لابتداء مهمته مع بيان المدة المحتملة لغيابه، باستثناء صورة القوة القاهرة. وفي حالة المرض فعلى الأجير تقديم شهادة طبية في أجل لا يتعدى 48 ساعة. وفي صورة إصابة الأجير بمرض من أمراض الشغل عليه إعلام المؤجر بذلك في أجل لا يتعدى خمسة أيام إثر إجراء أول كشف طبي للمرض.</p>
+
+    <p class="art"><b>الفصل الثامن :</b> على الأجير في حالة تعرضه لحادث أن يصرح بذلك فورا لمؤجره إما في مكان العمل أو بواسطة رسالة مضمونة الوصول.</p>
+
+    <p class="art"><b>الفصل التاسع :</b> إن كل تقصير من طرف الأجير أو أي إخلال بالتزاماته يمثل خطأ قد يؤدي إلى فسخ عقد الشغل الرابط بينه وبين المؤجر، وذلك دون الإخلال بالتراتيب التشريعية الجاري بها العمل. وإذا كان فسخ العقد ناتجا عن إرادة الأجير فعلى هذا الأخير إعلام المؤجر بذلك قبل {{ notice }} {{ notice >= 3 and notice <= 10 ? 'أيام' : 'يوما' }} على الأقل يتولى خلالها تسليم المهام الموكولة له.</p>
+
+    <p class="art"><b>الفصل العاشر :</b> يصرح الأجير بأنه خال من كل روابط شغلية مع الغير وبموافقته على جميع المهام الموكولة له من طرف المؤجر وعلى جميع الشروط المنصوص عليها بهذا العقد.</p>
+
+    <p class="art"><b>الفصل الحادي عشر :</b> تكون المحاكم المنتصبة بمدينة {{ court }} مرجع النظر في جميع الخلافات التي قد تنشب بين الطرفين بخصوص تأويل أو تنفيذ هذا العقد، ولا يقع اللجوء إلى المحاكم إلا إثر فشل كل المحاولات الصلحية بين الطرفين.</p>
+
+    <p class="art"><b>الفصل الثاني عشر :</b> لتنفيذ هذا العقد اختار الطرفان محل مخابرتهما بعنوانيهما المذكورين أعلاه.</p>
+
+    <p style="margin-top:24px">حرر ب{{ place }} في {{ signDateShort }}، في نظيرين.</p>
+
+    <div class="sign">
+        <div>المؤجر</div>
+        <div>الأجير</div>
+    </div>
+
+    <button class="print" onclick="window.print()">طباعة</button>
+</body>
+</html>

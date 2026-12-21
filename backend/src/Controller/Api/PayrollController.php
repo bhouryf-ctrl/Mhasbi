@@ -7,10 +7,13 @@ use App\Entity\Employee;
 use App\Entity\Expense;
 use App\Entity\ExpenseCategory;
 use App\Entity\Payroll;
+use App\Entity\PayrollExtra;
+use App\Entity\StaffRequest;
 use App\Entity\SalaryPayment;
 use App\Entity\Shift;
 use App\Enum\PaymentMethod;
 use App\Exception\BusinessRuleException;
+use App\Service\Hr\ArabicWords;
 use App\Service\Money;
 use App\Service\Payroll\StaffDays;
 use App\Service\Payroll\TunisianPayroll;
@@ -174,18 +177,33 @@ final class PayrollController extends ApiController
         if ($days['absences'] > 0) {
             $notes[] = sprintf('Absences notées au planning sans demande acceptée : %s.', implode(', ', array_map(static fn (string $d) => (new \DateTimeImmutable($d))->format('d/m'), $days['absenceDates'])));
         }
+        if ($days['presenceLost']) {
+            $notes[] = 'Prime de présence non versée ce mois : absence non justifiée.';
+        }
+        $smig = TunisianPayroll::smig($month, $employee->getWeeklyHours());
+        if ((int) $slip['baseGross'] < $smig) {
+            $notes[] = sprintf('Attention : le salaire de base brut (%s DT) est sous le SMIG de référence (%s DT pour %d h par semaine). Vérifiez le contrat.',
+                Money::format((int) $slip['baseGross']), Money::format($smig), min(48, $employee->getWeeklyHours() ?: 48));
+        }
+        if (null === $this->cafe()->getEmployerCnss() || null === $this->cafe()->getAddress()) {
+            $notes[] = 'Complétez l\'adresse du café et le n° CNSS employeur (Ressources humaines › Employeur) pour qu\'ils figurent sur le bulletin.';
+        }
         $notes[] = 'Calcul indicatif selon le barème 2025 (CNSS 9,18 %, IRPP, CSS 0,5 %) : à faire valider par votre comptable.';
 
         $data = [
             'month' => $month,
             'monthLabel' => self::label($month),
-            'cafe' => ['name' => $this->cafe()->getName(), 'taxId' => $this->cafe()->getTaxId()],
+            'cafe' => ['name' => $this->cafe()->getName(), 'taxId' => $this->cafe()->getTaxId(), 'address' => $this->cafe()->getAddress(), 'employerCnss' => $this->cafe()->getEmployerCnss()],
             'employee' => [
                 'id' => $employee->getId(), 'name' => $employee->getName(), 'role' => $employee->getRole(),
                 'hiredOn' => $employee->getHiredOn()?->format('Y-m-d'), 'cnssNumber' => $employee->getCnssNumber(),
                 'headOfFamily' => $employee->isHeadOfFamily(), 'children' => $employee->getChildren(),
                 'salaryBasis' => $employee->getSalaryBasis(), 'contractSalary' => $contract,
+                'category' => $employee->getCategory(), 'contractType' => $employee->getContractType(),
+                'contractLabel' => Employee::CONTRACTS[$employee->getContractType()], 'contractEnd' => $employee->getContractEnd()?->format('Y-m-d'),
             ],
+            'extra' => self::extraView($this->extra($employee, $month)),
+            'smig' => $smig,
             'hours' => intdiv($this->plannedMinutes($month)[$employee->getId()] ?? 0, 60),
             'days' => [
                 'working' => TunisianPayroll::WORKING_DAYS,
@@ -258,7 +276,293 @@ final class PayrollController extends ApiController
         ]);
     }
 
+    /**
+     * Fiche RH d'un salarié : contrat, primes, congés, demandes et les 12 derniers bulletins (net calculé, salaire confirmé, versé).
+     * ?month=AAAA-MM : dernier mois de la liste.
+     */
+    #[Route('/payroll/{employeeId}/hr', methods: ['GET'], requirements: ['employeeId' => '\d+'])]
+    public function hr(int $employeeId, Request $request, StaffDays $staffDays): JsonResponse
+    {
+        $employee = $this->own(Employee::class, $employeeId);
+        $last = self::monthOf(Payload::fromArray($request->query->all())->string('month'));
+        $months = [];
+        for ($k = 0; $k < 12; ++$k) {
+            $month = (new \DateTimeImmutable($last.'-01'))->modify("-$k months")->format('Y-m');
+            if (null !== $employee->getHiredOn() && $month < $employee->getHiredOn()->format('Y-m')) {
+                break;
+            }
+            $slip = null === $employee->getMonthlySalary() ? null : $this->computeSlip($employee, $month, $staffDays)[0];
+            $payroll = $this->payrolls($month)[$employee->getId()] ?? null;
+            $paid = array_sum(array_map(static fn (SalaryPayment $p) => $p->getAmount(), $this->payments($month, $employee)));
+            $months[] = [
+                'month' => $month, 'label' => self::label($month),
+                'gross' => null === $slip ? null : (int) $slip['gross'], 'net' => null === $slip ? null : (int) $slip['net'],
+                'employerCost' => null === $slip ? null : (int) $slip['employerCost'], 'unpaidDays' => null === $slip ? 0 : (int) $slip['unpaidDays'],
+                'extrasTotal' => null === $slip ? 0 : (int) $slip['extrasTotal'],
+                'confirmed' => null !== $payroll, 'salary' => $payroll?->getSalary(), 'paid' => $paid,
+            ];
+        }
+        $requests = $this->em->getRepository(StaffRequest::class)->findBy(['employee' => $employee], ['createdAt' => 'DESC'], 30);
+        $today = new \DateTimeImmutable('today');
+        $year = array_filter($months, static fn (array $m) => str_starts_with($m['month'], substr($last, 0, 4)));
+
+        return $this->json([
+            'employee' => [
+                'id' => $employee->getId(), 'name' => $employee->getName(), 'role' => $employee->getRole(), 'phone' => $employee->getPhone(),
+                'active' => $employee->isActive(), 'weeklyHours' => $employee->getWeeklyHours(), 'monthlySalary' => $employee->getMonthlySalary(),
+                'salaryBasis' => $employee->getSalaryBasis(), 'hiredOn' => $employee->getHiredOn()?->format('Y-m-d'),
+                'cnssNumber' => $employee->getCnssNumber(), 'headOfFamily' => $employee->isHeadOfFamily(), 'children' => $employee->getChildren(),
+                'category' => $employee->getCategory(), 'contractType' => $employee->getContractType(),
+                'contractLabel' => Employee::CONTRACTS[$employee->getContractType()], 'contractEnd' => $employee->getContractEnd()?->format('Y-m-d'),
+                'transportAllowance' => $employee->getTransportAllowance(), 'attendanceBonus' => $employee->getAttendanceBonus(),
+                'seniorityMonths' => null === $employee->getHiredOn() ? null : (int) $employee->getHiredOn()->diff($today)->y * 12 + $employee->getHiredOn()->diff($today)->m,
+            ],
+            'contracts' => array_map(static fn ($k, $l) => ['value' => $k, 'label' => $l], array_keys(Employee::CONTRACTS), Employee::CONTRACTS),
+            'contractEndsSoon' => null !== $employee->getContractEnd() && $employee->getContractEnd() <= $today->modify('+30 days'),
+            'leaveBalance' => $staffDays->leaveBalance($employee, $today),
+            'requests' => array_map(static fn (StaffRequest $r) => [
+                'id' => $r->getId(), 'kind' => $r->getKind(), 'kindLabel' => StaffRequest::KINDS[$r->getKind()], 'status' => $r->getStatus(),
+                'statusLabel' => StaffRequest::STATUSES[$r->getStatus()], 'startDate' => $r->getStartDate()?->format('Y-m-d'), 'endDate' => $r->getEndDate()?->format('Y-m-d'),
+                'createdAt' => $r->getCreatedAt()->format(\DATE_ATOM),
+            ], $requests),
+            'months' => $months,
+            'yearTotals' => [
+                'year' => (int) substr($last, 0, 4),
+                'gross' => array_sum(array_map(static fn (array $m) => $m['gross'] ?? 0, $year)),
+                'net' => array_sum(array_map(static fn (array $m) => $m['net'] ?? 0, $year)),
+                'employerCost' => array_sum(array_map(static fn (array $m) => $m['employerCost'] ?? 0, $year)),
+                'paid' => array_sum(array_column($year, 'paid')),
+            ],
+            'smig' => TunisianPayroll::smig($last, $employee->getWeeklyHours()),
+            'employer' => $this->employerView(),
+        ]);
+    }
+
+    /** Contrat et primes fixes : { category?, contractType, contractEnd?, transportAllowance, attendanceBonus } (montants en DT). */
+    #[Route('/payroll/{employeeId}/details', methods: ['PUT'], requirements: ['employeeId' => '\d+'])]
+    public function details(int $employeeId, Request $request): JsonResponse
+    {
+        $employee = $this->own(Employee::class, $employeeId);
+        $in = Payload::fromRequest($request);
+        $employee->setHrDetails(
+            $in->string('category', null, 80),
+            (string) $in->string('contractType', $employee->getContractType()),
+            $in->date('contractEnd'),
+            self::millimes($in, 'transportAllowance', $employee->getTransportAllowance()),
+            self::millimes($in, 'attendanceBonus', $employee->getAttendanceBonus()),
+        );
+        $this->em->flush();
+
+        return $this->json(['ok' => true]);
+    }
+
+    /** Éléments variables du mois : { month, overtimeHours, bonus (DT), bonusLabel? }. */
+    #[Route('/payroll/{employeeId}/extras', methods: ['PUT'], requirements: ['employeeId' => '\d+'])]
+    public function saveExtras(int $employeeId, Request $request): JsonResponse
+    {
+        $employee = $this->own(Employee::class, $employeeId);
+        $in = Payload::fromRequest($request);
+        $month = self::monthOf($in->string('month'));
+        $extra = $this->extra($employee, $month);
+        if (null === $extra) {
+            $this->em->persist($extra = new PayrollExtra($employee, $month));
+        }
+        $hours = $in->float('overtimeHours', 0.0) ?? 0.0;
+        $extra->update((int) round($hours * 60), self::millimes($in, 'bonus', 0), $in->string('bonusLabel', null, 80));
+        $this->em->flush();
+
+        return $this->json(self::extraView($extra));
+    }
+
+    /** Coordonnées employeur portées sur les bulletins : adresse, n° CNSS employeur, taux accident du travail (en %). */
+    #[Route('/payroll/employer', methods: ['GET'])]
+    public function employer(): JsonResponse
+    {
+        return $this->json($this->employerView());
+    }
+
+    #[Route('/payroll/employer', methods: ['PUT'])]
+    public function saveEmployer(Request $request): JsonResponse
+    {
+        $in = Payload::fromRequest($request);
+        $rate = $in->float('workAccidentRate');
+        $rate = null === $rate ? null : $rate / 100;
+        if (null !== $rate && ($rate < 0 || $rate > 0.1)) {
+            throw new BusinessRuleException(['Le taux accident du travail doit être entre 0 et 10 %.']);
+        }
+        $this->cafe()->setEmployerDetails($in->string('address', null, 200), $in->string('employerCnss', null, 30), $rate);
+        if ($in->has('taxId')) {
+            $this->cafe()->setTaxId($in->string('taxId', null, 40));
+        }
+        $this->em->flush();
+
+        return $this->json($this->employerView());
+    }
+
+    /** Attestation de travail à imprimer (HTML). */
+    #[Route('/payroll/{employeeId}/certificate', methods: ['GET'], requirements: ['employeeId' => '\d+'])]
+    public function certificate(int $employeeId): Response
+    {
+        $employee = $this->own(Employee::class, $employeeId);
+
+        return $this->render('payroll/certificate.html.twig', [
+            'cafe' => $this->cafe(), 'employee' => $employee, 'contract' => Employee::CONTRACTS[$employee->getContractType()],
+            'today' => new \DateTimeImmutable('today'), 'owner' => $this->getUser() instanceof \App\Entity\User ? $this->getUser()->getDisplayName() : '',
+        ]);
+    }
+
+    /**
+     * Prolonger un contrat à durée déterminée : { months } (par défaut la durée du contrat précédent).
+     * La nouvelle fin part de l'ancienne fin (ou d'aujourd'hui si elle est déjà passée).
+     */
+    #[Route('/payroll/{employeeId}/extend', methods: ['POST'], requirements: ['employeeId' => '\d+'])]
+    public function extend(int $employeeId, Request $request): JsonResponse
+    {
+        $employee = $this->own(Employee::class, $employeeId);
+        $end = $employee->getContractEnd() ?? throw new BusinessRuleException([sprintf('Le contrat de %s n\'a pas de date de fin.', $employee->getName())]);
+        $months = Payload::fromRequest($request)->positiveInt('months') ?? self::contractMonths($employee);
+        if ($months > 60) {
+            throw new BusinessRuleException(['Une prolongation dure au plus 60 mois.']);
+        }
+        $from = max($end, new \DateTimeImmutable('today'));
+        $newEnd = $from->modify('+1 day')->modify("+$months months")->modify('-1 day');
+        $employee->setHrDetails($employee->getCategory(), $employee->getContractType(), $newEnd, $employee->getTransportAllowance(), $employee->getAttendanceBonus());
+        $this->em->flush();
+
+        return $this->json(['contractEnd' => $newEnd->format('Y-m-d'), 'months' => $months]);
+    }
+
+    /**
+     * Contrat de travail en arabe, prêt à imprimer et à signer, rempli depuis le formulaire.
+     * Les numéros de carte d'identité servent seulement au document : ils ne sont pas enregistrés.
+     * Le type de contrat, les dates, l'horaire et le salaire sont reportés sur la fiche du salarié.
+     */
+    #[Route('/payroll/{employeeId}/contract', methods: ['POST'], requirements: ['employeeId' => '\d+'])]
+    public function contract(int $employeeId, Request $request): Response
+    {
+        $employee = $this->own(Employee::class, $employeeId);
+        $in = Payload::fromRequest($request);
+        $type = 'cdi' === $in->string('contractType') ? 'cdi' : 'cdd';
+        $start = $in->date('startDate') ?? throw new BusinessRuleException(['Indiquez la date de début du contrat.']);
+        $end = 'cdd' === $type ? ($in->date('endDate') ?? throw new BusinessRuleException(['Indiquez la date de fin du contrat à durée déterminée.'])) : null;
+        if (null !== $end && $end <= $start) {
+            throw new BusinessRuleException(['La fin du contrat doit venir après son début.']);
+        }
+        $salary = (int) round(($in->float('salary') ?? 0) * 1000);
+        if ($salary <= 0) {
+            throw new BusinessRuleException(['Indiquez le salaire mensuel.']);
+        }
+        $hours = $in->positiveInt('weeklyHours') ?? 48;
+        $person = static fn (string $prefix) => [
+            'name' => $in->string($prefix.'Name', null, 120), 'cin' => $in->string($prefix.'Cin', null, 20),
+            'cinDate' => self::pastDate($in, $prefix.'CinDate'), 'cinPlace' => $in->string($prefix.'CinPlace', null, 60),
+            'address' => $in->string($prefix.'Address', null, 200), 'birthDate' => self::pastDate($in, $prefix.'BirthDate'),
+            'nationality' => $in->string($prefix.'Nationality', null, 40),
+        ];
+        $employer = $person('employer');
+        $worker = $person('employee');
+        if (null === $employer['name'] || null === $worker['name']) {
+            throw new BusinessRuleException(['Indiquez le nom de l\'employeur et celui du salarié.']);
+        }
+        $months = null === $end ? null : (int) $start->diff($end->modify('+1 day'))->y * 12 + $start->diff($end->modify('+1 day'))->m;
+
+        // La fiche du salarié suit le contrat signé : l'alerte de fin de contrat en dépend
+        $employee->setHrDetails($employee->getCategory(), $type, $end, $employee->getTransportAllowance(), $employee->getAttendanceBonus());
+        $employee->setContract($employee->getMonthlySalary() ?? $salary, $employee->getHiredOn() ?? $start);
+        $this->em->flush();
+
+        return $this->render('payroll/contract.html.twig', [
+            'type' => $type, 'start' => $start, 'end' => $end, 'months' => $months,
+            'startText' => ArabicWords::date($start), 'endText' => null === $end ? null : ArabicWords::date($end),
+            'monthsText' => null === $months ? null : ArabicWords::number($months),
+            'renewable' => (bool) $in->bool('renewable', true),
+            'employer' => $employer, 'worker' => $worker,
+            'representative' => $person('representative'),
+            'cafe' => [
+                'name' => $in->string('cafeName', $this->cafe()->getName(), 120), 'category' => $in->string('cafeCategory', null, 60),
+                'address' => $in->string('cafeAddress', $this->cafe()->getAddress(), 200),
+            ],
+            'job' => $in->string('job', null, 80) ?? 'عامل', 'duties' => $in->string('duties', null, 600),
+            'hours' => $hours, 'hoursText' => ArabicWords::number($hours),
+            'salary' => $salary, 'salaryText' => ArabicWords::money($salary), 'salaryAmount' => number_format($salary / 1000, 3, '،', ''),
+            'salaryBasis' => 'gross' === $in->string('salaryBasis') ? 'خام' : 'صافية',
+            'grid' => $in->string('salaryGrid', null, 300),
+            'restDays' => $in->positiveInt('restDays') ?? 1,
+            'notice' => $in->positiveInt('noticeDays') ?? 3,
+            'trialMonths' => $in->int('trialMonths', 0) ?? 0,
+            'court' => $in->string('court', null, 60) ?? 'تونس',
+            'place' => $in->string('signPlace', null, 60) ?? 'تونس',
+            'signDate' => ArabicWords::date($in->date('signDate') ?? new \DateTimeImmutable('today')),
+            'signDateShort' => ($in->date('signDate') ?? new \DateTimeImmutable('today'))->format('d/m/Y'),
+        ]);
+    }
+
+    /** Date passée, ancienne possible (naissance, carte d'identité) : AAAA-MM-JJ entre 1900 et aujourd'hui. */
+    private static function pastDate(Payload $in, string $key): ?\DateTimeImmutable
+    {
+        $value = $in->string($key, null, 10);
+        if (null === $value || '' === $value) {
+            return null;
+        }
+        $date = 1 === preg_match('/^\d{4}-\d{2}-\d{2}$/D', $value) ? \DateTimeImmutable::createFromFormat('!Y-m-d', $value) : false;
+        if (false === $date || $date->format('Y-m-d') !== $value || (int) $date->format('Y') < 1900 || $date > new \DateTimeImmutable('today')) {
+            throw new BusinessRuleException([sprintf('Champ « %s » : date passée au format AAAA-MM-JJ attendue.', $key)]);
+        }
+
+        return $date;
+    }
+
+    /** Durée en mois du contrat en cours (embauche → fin), 3 mois si on ne sait pas. */
+    private static function contractMonths(Employee $employee): int
+    {
+        $hired = $employee->getHiredOn();
+        $end = $employee->getContractEnd();
+        if (null === $hired || null === $end || $end <= $hired) {
+            return 3;
+        }
+        $d = $hired->diff($end->modify('+1 day'));
+        $months = $d->y * 12 + $d->m;
+
+        return max(1, min(24, $months));
+    }
+
     // ---
+
+    private function extra(Employee $employee, string $month): ?PayrollExtra
+    {
+        return $this->em->getRepository(PayrollExtra::class)->findOneBy(['employee' => $employee, 'month' => $month]);
+    }
+
+    private static function extraView(?PayrollExtra $e): array
+    {
+        return [
+            'overtimeMinutes' => $e?->getOvertimeMinutes() ?? 0,
+            'bonus' => $e?->getBonus() ?? 0,
+            'bonusLabel' => $e?->getBonusLabel(),
+        ];
+    }
+
+    private function employerView(): array
+    {
+        $cafe = $this->cafe();
+
+        return [
+            'name' => $cafe->getName(), 'address' => $cafe->getAddress(), 'taxId' => $cafe->getTaxId(), 'employerCnss' => $cafe->getEmployerCnss(),
+            'workAccidentRate' => null === $cafe->getWorkAccidentRate() ? null : round($cafe->getWorkAccidentRate() * 100, 3),
+            'defaultWorkAccidentRate' => TunisianPayroll::WORK_ACCIDENT * 100,
+        ];
+    }
+
+    /** Montant saisi en dinars (« 36,112 ») → millimes. */
+    private static function millimes(Payload $in, string $key, int $default): int
+    {
+        if (!$in->has($key)) {
+            return $default;
+        }
+        $v = $in->float($key);
+
+        return null === $v ? 0 : max(0, (int) round($v * 1000));
+    }
 
     /**
      * Bulletin d'un salarié pour un mois (le salaire convenu doit être connu).
@@ -270,9 +574,31 @@ final class PayrollController extends ApiController
         $contract = (int) $employee->getMonthlySalary();
         $days = $staffDays->month($employee, $month);
         $unpaid = $days['unpaid'] + $days['sick'] + $days['absences'];
+        $at = $this->cafe()->getWorkAccidentRate();
+        [$hof, $children] = [$employee->isHeadOfFamily(), $employee->getChildren()];
         $slip = 'gross' === $employee->getSalaryBasis()
-            ? TunisianPayroll::fromGross($contract, $unpaid, $employee->isHeadOfFamily(), $employee->getChildren())
-            : TunisianPayroll::fromNet($contract, $unpaid, $employee->isHeadOfFamily(), $employee->getChildren());
+            ? TunisianPayroll::fromGross($contract, $unpaid, $hof, $children, $at)
+            : TunisianPayroll::fromNet($contract, $unpaid, $hof, $children, $at);
+
+        // Éléments variables : indemnité de transport (au prorata des jours payés), prime de présence
+        // (perdue en cas d'absence non justifiée), heures supplémentaires et prime exceptionnelle du mois
+        $paidDays = TunisianPayroll::WORKING_DAYS - (int) $slip['unpaidDays'];
+        $extra = $this->extra($employee, $month);
+        $monthlyHours = ($employee->getWeeklyHours() ?: 48) * 52 / 12;
+        $overtimeRate = ($employee->getWeeklyHours() ?: 48) >= 48 ? 1.75 : 1.25;
+        $hourly = (int) $slip['baseGross'] / $monthlyHours;
+        $minutes = $extra?->getOvertimeMinutes() ?? 0;
+        $extras = [
+            ['code' => 'transport', 'label' => 'Indemnité de transport', 'amount' => (int) round($employee->getTransportAllowance() * $paidDays / TunisianPayroll::WORKING_DAYS),
+                'base' => $paidDays, 'unit' => 'days'],
+            ['code' => 'presence', 'label' => 'Prime de présence', 'amount' => $days['absences'] > 0 ? 0 : $employee->getAttendanceBonus()],
+            ['code' => 'overtime', 'label' => sprintf('Heures supplémentaires (majorées de %d %%)', (int) round(($overtimeRate - 1) * 100)),
+                'amount' => (int) round($hourly * $overtimeRate * $minutes / 60), 'base' => $minutes, 'unit' => 'minutes',
+                'rate' => Money::format((int) round($hourly * $overtimeRate)).' / h'],
+            ['code' => 'bonus', 'label' => $extra?->getBonusLabel() ?? 'Prime exceptionnelle', 'amount' => $extra?->getBonus() ?? 0],
+        ];
+        $slip = TunisianPayroll::withExtras($slip, $extras, $hof, $children, $at);
+        $days['presenceLost'] = $days['absences'] > 0 && $employee->getAttendanceBonus() > 0;
 
         return [$slip, $days];
     }
@@ -290,6 +616,9 @@ final class PayrollController extends ApiController
             'role' => $employee->getRole(),
             'active' => $employee->isActive(),
             'monthlySalary' => $employee->getMonthlySalary(),
+            'contractType' => $employee->getContractType(),
+            'contractLabel' => Employee::CONTRACTS[$employee->getContractType()],
+            'contractEnd' => $employee->getContractEnd()?->format('Y-m-d'),
             'salary' => $salary,
             'confirmed' => null !== $payroll,
             'note' => $payroll?->getNote(),

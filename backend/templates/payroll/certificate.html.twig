@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Attestation de travail – {{ employee.name }}</title>
+    <style>
+        @page { size: A4; margin: 22mm; }
+        body { margin: 0 auto; max-width: 170mm; font: 14px/1.7 "Helvetica Neue", Arial, sans-serif; color: #111; }
+        .head { border-bottom: 2px solid #1B2A4A; padding-bottom: 10px; margin-bottom: 40px; }
+        .head h2 { margin: 0; font-size: 18px; }
+        .muted { color: #555; font-size: 12px; line-height: 1.5; }
+        h1 { text-align: center; font-size: 22px; letter-spacing: .06em; text-transform: uppercase; margin: 30px 0 40px; }
+        p { text-align: justify; }
+        .sign { margin-top: 60px; text-align: right; }
+        .sign div { display: inline-block; text-align: center; min-width: 220px; }
+        .print { display: block; margin: 30px auto; padding: 10px 20px; font: inherit; }
+        @media print { .print { display: none; } }
+    </style>
+</head>
+<body>
+    <div class="head">
+        <h2>{{ cafe.name }}</h2>
+        <div class="muted">
+            {% if cafe.address %}{{ cafe.address }}<br>{% endif %}
+            {% if cafe.taxId %}Matricule fiscal : {{ cafe.taxId }}<br>{% endif %}
+            {% if cafe.employerCnss %}N° CNSS employeur : {{ cafe.employerCnss }}{% endif %}
+        </div>
+    </div>
+
+    <h1>Attestation de travail</h1>
+
+    <p>
+        Je soussigné(e), {{ owner }}, agissant pour le compte de <strong>{{ cafe.name }}</strong>{% if cafe.address %}, sis {{ cafe.address }}{% endif %},
+        atteste que <strong>{{ employee.name }}</strong>{% if employee.cnssNumber %}, immatriculé(e) à la CNSS sous le n° {{ employee.cnssNumber }}{% endif %},
+        {% if employee.active %}est employé(e){% else %}a été employé(e){% endif %} au sein de notre établissement
+        {% if employee.hiredOn %}depuis le {{ employee.hiredOn|date('d/m/Y') }}{% endif %}
+        en qualité de <strong>{{ employee.category ?: (employee.role ?: 'employé(e)') }}</strong>,
+        sous contrat {{ contract }}{% if employee.contractEnd %} jusqu'au {{ employee.contractEnd|date('d/m/Y') }}{% endif %}.
+    </p>
+    <p>Cette attestation est délivrée à l'intéressé(e), à sa demande, pour servir et valoir ce que de droit.</p>
+
+    <div class="sign">
+        <div>
+            Fait le {{ today|date('d/m/Y') }}<br><br>
+            Signature et cachet de l'employeur<br><br><br>
+        </div>
+    </div>
+
+    <button class="print" onclick="window.print()">Imprimer</button>
+</body>
+</html>

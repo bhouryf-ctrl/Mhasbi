@@ -104,6 +104,12 @@ class Api {
 
   Future<dynamic> delete(String path) => _send(() => _client.delete(uri(path), headers: _headers));
 
+  /// Envoi JSON dont la réponse est un document (HTML, PDF…).
+  Future<Uint8List> postBytes(String path, Object body) async {
+    final response = await _request(() => _client.post(uri(path), headers: _headers, body: jsonEncode(body)));
+    return response.bodyBytes;
+  }
+
   Future<Uint8List> bytes(String path, [Map<String, String>? query]) async {
     final response = await _request(() => _client.get(uri(path, query), headers: authHeaders));
     return response.bodyBytes;

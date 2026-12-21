@@ -25,6 +25,7 @@ import 'staff_screen.dart';
 import 'management_screen.dart';
 import 'orders_screen.dart';
 import 'payroll_screen.dart';
+import 'hr_screen.dart';
 import 'planning_screen.dart';
 import 'purchase_order_screen.dart';
 import 'scan_screen.dart';
@@ -625,6 +626,7 @@ _Entry _settingsEntry() => (
         else if (shows('planning'))
           tab('planning', Symbols.calendar_month_rounded, tr('Planning'), HomeShell.planning, sub: tr('Qui travaille quand')),
         if (shows('planning')) feature('attendance', 'planning', Symbols.how_to_reg_rounded, tr('Pointage'), () => const AttendanceScreen(), sub: tr('Présents, absents, retards')),
+        if (shows('payroll')) feature('hr', 'payroll', Symbols.diversity_3_rounded, tr('Ressources humaines'), () => const HrScreen(), sub: tr('Contrats, bulletins, congés, attestations')),
         if (shows('payroll')) feature('payroll', 'payroll', Symbols.badge_rounded, tr('Salaires'), () => const PayrollScreen(), sub: tr('Salaires, avances et bulletins de paie')),
         page('staff_requests', Symbols.inbox_rounded, tr('Demandes de l\'équipe'), () => const StaffRequestsScreen(), sub: tr('Congés, arrêts maladie, documents')),
       ],

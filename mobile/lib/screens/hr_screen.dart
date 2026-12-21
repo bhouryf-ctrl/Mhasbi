@@ -1,0 +1,915 @@
+import 'dart:typed_data';
+
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../core/api.dart';
+import '../core/download.dart';
+import '../core/format.dart';
+import '../core/i18n.dart';
+import '../core/models.dart';
+import '../core/session.dart';
+import '../ui/widgets.dart';
+import 'payroll_screen.dart';
+import 'staff_screen.dart';
+
+/// Ressources humaines : l'équipe, ses contrats, ses bulletins, ses congés et ses demandes, au même endroit.
+class HrScreen extends StatefulWidget {
+  const HrScreen({super.key});
+
+  @override
+  State<HrScreen> createState() => _HrScreenState();
+}
+
+class _HrScreenState extends State<HrScreen> {
+  var _loader = GlobalKey<LoaderState<Json>>();
+
+  void _reload() => setState(() => _loader = GlobalKey());
+
+  Future<void> _open(Widget screen) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+    _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final api = SessionScope.api(context);
+    return Scaffold(
+      appBar: AppBar(),
+      body: Loader<Json>(
+        key: _loader,
+        load: () async {
+          final pay = await api.get('/api/payroll', {'month': currentMonth()}) as Json;
+          final alerts = await api.get('/api/alerts') as Json;
+          final requests = await api.get('/api/staff-requests') as Json;
+          return {...pay, 'contractsEnding': alerts['contractsEnding'] ?? const [], 'toDecide': requests['toDecide'] ?? 0};
+        },
+        builder: (context, data, reload) {
+          final rows = (data['employees'] as List).cast<Json>();
+          final ending = (data['contractsEnding'] as List).cast<Json>();
+          final cdd = rows.where((r) => r['contractType'] != 'cdi').length;
+          return PageBody(
+            children: [
+              PageHeader(title: tr('Ressources humaines'), subtitle: tr('Contrats, bulletins de paie, congés et demandes de chaque salarié')),
+              KpiStrip(
+                items: [
+                  Kpi(label: tr('Équipe'), value: ltr('${rows.length}'), icon: Symbols.groups_rounded, big: true, note: tr('{0} en CDD ou stage', [cdd])),
+                  Kpi(label: tr('Salaires du mois'), money: data['totalSalary'] as int? ?? 0, icon: Symbols.payments_rounded, note: tr('reste à payer {0}', [dt(data['totalRemaining'] as int? ?? 0)])),
+                  Kpi(
+                    label: tr('Contrats à renouveler'),
+                    value: ltr('${ending.length}'),
+                    icon: Symbols.event_busy_rounded,
+                    tone: ending.isEmpty ? PillTone.success : PillTone.warning,
+                    note: ending.isEmpty ? tr('aucun dans les 30 jours') : tr('dans les 30 jours'),
+                  ),
+                  Kpi(
+                    label: tr('Demandes à traiter'),
+                    value: ltr('${data['toDecide']}'),
+                    icon: Symbols.inbox_rounded,
+                    tone: (data['toDecide'] as int) > 0 ? PillTone.accent : PillTone.neutral,
+                    onTap: () => _open(const StaffRequestsScreen()),
+                  ),
+                ],
+              ),
+              for (final c in ending) ...[
+                Notice(
+                  contractNotice(c),
+                  tone: Tone.warn,
+                  icon: Symbols.event_busy_rounded,
+                  onTap: () => _open(EmployeeHrScreen(employeeId: c['employeeId'] as int, name: c['name'] as String)),
+                ),
+                const SizedBox(height: Space.s),
+              ],
+              ActionGrid(
+                children: [
+                  ActionCard(
+                    icon: Symbols.calculate_rounded,
+                    title: tr('Calculer la paie'),
+                    sub: tr('Bulletins du mois pour toute l\'équipe'),
+                    tone: PillTone.accent,
+                    onTap: () => _open(const PayrollScreen()),
+                  ),
+                  ActionCard(icon: Symbols.inbox_rounded, title: tr('Demandes de l\'équipe'), sub: tr('Congés, arrêts maladie, documents'), onTap: () => _open(const StaffRequestsScreen())),
+                  ActionCard(icon: Symbols.storefront_rounded, title: tr('Informations employeur'), sub: tr('Adresse, n° CNSS, accident du travail'), onTap: () => showEmployerSheet(context)),
+                ],
+              ),
+              SectionTitle(tr('Salariés')),
+              if (rows.isEmpty) Notice(tr('Ajoutez votre équipe depuis le Planning (Mon équipe).'), tone: Tone.info, icon: Symbols.groups_rounded),
+              ResponsiveGrid(
+                phone: 1,
+                tablet: 2,
+                desktop: 3,
+                children: [
+                  for (final r in rows)
+                    _EmployeeCard(
+                      row: r,
+                      onTap: () => _open(EmployeeHrScreen(employeeId: r['employeeId'] as int, name: r['name'] as String)),
+                    ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+String contractNotice(Json c) {
+  final days = c['daysLeft'] as int;
+  final end = date(c['contractEnd'] as String);
+  if (days < 0) return tr('Le contrat de {0} est terminé depuis le {1} : prolongez-le ou clôturez-le.', [c['name'], end]);
+  if (days == 0) return tr('Le contrat de {0} se termine aujourd\'hui : prolongez-le si la personne continue.', [c['name']]);
+  return tr('Le contrat de {0} se termine le {1} (dans {2} jour(s)) : pensez à le prolonger.', [c['name'], end, days]);
+}
+
+class _EmployeeCard extends StatelessWidget {
+  const _EmployeeCard({required this.row, required this.onTap});
+
+  final Json row;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final end = row['contractEnd'] as String?;
+    final soon = end != null && DateTime.parse(end).difference(DateTime.now()).inDays <= 30;
+    final name = row['name'] as String;
+    return Surface(
+      onTap: onTap,
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 22,
+            backgroundColor: AppColors.accentSoft,
+            child: Text(
+              name.isEmpty ? '?' : name[0].toUpperCase(),
+              style: TypeScale.plex(17, weight: FontWeight.w700).copyWith(color: AppColors.navy),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, style: TypeScale.plex(16, weight: FontWeight.w600)),
+                Text(
+                  [
+                    if (row['role'] != null) row['role'] as String,
+                    trServer(row['contractLabel'] as String?),
+                    if (end != null) tr('jusqu\'au {0}', [date(end)]),
+                  ].join(' · '),
+                  style: TypeScale.small,
+                ),
+                const SizedBox(height: 4),
+                Text(row['salary'] == null ? tr('Salaire à renseigner') : tr('Salaire {0}', [dt(row['salary'] as int)]), style: TypeScale.small),
+              ],
+            ),
+          ),
+          if (soon) Badge2(tr('À renouveler'), tone: Tone.warn) else const Icon(Symbols.chevron_right_rounded),
+        ],
+      ),
+    );
+  }
+}
+
+/// Fiche RH d'un salarié : bulletins des 12 derniers mois, congés et demandes, contrat et primes.
+class EmployeeHrScreen extends StatefulWidget {
+  const EmployeeHrScreen({super.key, required this.employeeId, required this.name});
+
+  final int employeeId;
+  final String name;
+
+  @override
+  State<EmployeeHrScreen> createState() => _EmployeeHrScreenState();
+}
+
+class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
+  var _loader = GlobalKey<LoaderState<Json>>();
+  var _tab = 0;
+
+  void _reload() => setState(() => _loader = GlobalKey());
+
+  Future<void> _printHtml(Uint8List bytes, String name) async {
+    if (printHtml(bytes)) return;
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile.fromData(bytes, mimeType: 'text/html', name: name)],
+        fileNameOverrides: [name],
+      ),
+    );
+  }
+
+  Future<void> _certificate() async {
+    final bytes = await SessionScope.api(context).bytes('/api/payroll/${widget.employeeId}/certificate');
+    await _printHtml(bytes, 'attestation-${widget.employeeId}.html');
+  }
+
+  Future<void> _extend(Json hr) async {
+    final months = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(tr('Prolonger le contrat de {0}', [widget.name])),
+        children: [
+          for (final m in const [1, 3, 6, 12])
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, m),
+              child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(tr('{0} mois de plus', [m]))),
+            ),
+        ],
+      ),
+    );
+    if (months == null || !mounted) return;
+    final r = await SessionScope.api(context).post('/api/payroll/${widget.employeeId}/extend', {'months': months}) as Json;
+    if (!mounted) return;
+    showDone(context, tr('Contrat prolongé jusqu\'au {0}. Pensez à faire signer l\'avenant.', [date(r['contractEnd'] as String)]));
+    _reload();
+  }
+
+  Future<void> _contract(Json hr) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ContractFormScreen(hr: hr)));
+    _reload();
+  }
+
+  Future<void> _openSlip(String month) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PayslipScreen(employeeId: widget.employeeId, name: widget.name, month: month),
+      ),
+    );
+    _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final api = SessionScope.api(context);
+    return Scaffold(
+      appBar: AppBar(),
+      body: Loader<Json>(
+        key: _loader,
+        load: () async => await api.get('/api/payroll/${widget.employeeId}/hr') as Json,
+        builder: (context, hr, reload) {
+          final e = hr['employee'] as Json;
+          final end = e['contractEnd'] as String?;
+          final daysLeft = end == null ? null : DateTime.parse(end).difference(DateTime.parse(isoDate(DateTime.now()))).inDays;
+          return PageBody(
+            children: [
+              PageHeader(
+                title: widget.name,
+                subtitle: [
+                  if (e['role'] != null) e['role'] as String,
+                  if (e['category'] != null) e['category'] as String,
+                  trServer(e['contractLabel'] as String?),
+                  if (e['hiredOn'] != null) tr('depuis le {0}', [date(e['hiredOn'] as String)]),
+                ].join(' · '),
+                actions: [
+                  FilledButton.icon(onPressed: () => _contract(hr), icon: const Icon(Symbols.contract_edit_rounded, size: 20), label: Text(tr('Contrat de travail'))),
+                  OutlinedButton.icon(onPressed: _certificate, icon: const Icon(Symbols.workspace_premium_rounded, size: 20), label: Text(tr('Attestation'))),
+                ],
+              ),
+              if (end != null && daysLeft != null && daysLeft <= 30) ...[
+                Surface(
+                  child: Row(
+                    children: [
+                      const Icon(Symbols.event_busy_rounded, color: Colors.orange),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          daysLeft < 0 ? tr('Contrat terminé depuis le {0}.', [date(end)]) : tr('Le contrat se termine le {0} (dans {1} jour(s)).', [date(end), daysLeft]),
+                          style: TypeScale.plex(15, weight: FontWeight.w600),
+                        ),
+                      ),
+                      FilledButton.icon(onPressed: () => _extend(hr), icon: const Icon(Symbols.update_rounded, size: 20), label: Text(tr('Prolonger'))),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: Space.s),
+              ],
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (i, label) in [tr('Bulletins de paie'), tr('Congés et demandes'), tr('Contrat et primes')].indexed)
+                    ChoiceChip(label: Text(label), selected: _tab == i, onSelected: (_) => setState(() => _tab = i)),
+                ],
+              ),
+              const SizedBox(height: Space.m),
+              if (_tab == 0) _slips(hr),
+              if (_tab == 1) _leave(hr),
+              if (_tab == 2) _details(hr),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _slips(Json hr) {
+    final e = hr['employee'] as Json;
+    final months = (hr['months'] as List).cast<Json>();
+    final totals = hr['yearTotals'] as Json;
+    if (e['monthlySalary'] == null) {
+      return Notice(tr('Renseignez le salaire convenu (onglet Contrat et primes, ou Planning › Mon équipe) pour calculer les bulletins.'), tone: Tone.warn, icon: Symbols.payments_rounded);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        KpiStrip(
+          items: [
+            Kpi(label: tr('Net {0}', [totals['year']]), money: totals['net'] as int, icon: Symbols.payments_rounded, big: true, note: tr('cumul de l\'année')),
+            Kpi(label: tr('Brut {0}', [totals['year']]), money: totals['gross'] as int, icon: Symbols.request_quote_rounded),
+            Kpi(label: tr('Coût employeur'), money: totals['employerCost'] as int, icon: Symbols.account_balance_rounded),
+            Kpi(label: tr('Déjà versé'), money: totals['paid'] as int, icon: Symbols.price_check_rounded),
+          ],
+        ),
+        Text(tr('Touchez un mois pour ouvrir son bulletin, l\'imprimer ou ajouter des heures supplémentaires et une prime.'), style: TypeScale.small),
+        const SizedBox(height: Space.s),
+        ResponsiveGrid(
+          phone: 2,
+          tablet: 3,
+          desktop: 4,
+          children: [
+            for (final m in months)
+              Surface(
+                onTap: () => _openSlip(m['month'] as String),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(capitalize(m['label'] as String), style: TypeScale.plex(15, weight: FontWeight.w600)),
+                        ),
+                        const Icon(Symbols.description_rounded, size: 18),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(m['net'] == null ? '—' : dt(m['net'] as int), style: TypeScale.plex(19, weight: FontWeight.w700)),
+                    Text(tr('net à payer'), style: TypeScale.small),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 4,
+                      runSpacing: 4,
+                      children: [
+                        if ((m['paid'] as int) > 0 && m['net'] != null && (m['paid'] as int) >= (m['net'] as int)) Badge2(tr('Payé'), tone: Tone.ok),
+                        if ((m['paid'] as int) > 0 && m['net'] != null && (m['paid'] as int) < (m['net'] as int)) Badge2(tr('Versé {0}', [dt(m['paid'] as int)]), tone: Tone.info),
+                        if ((m['unpaidDays'] as int) > 0) Badge2(tr('{0} j non payés', [m['unpaidDays']]), tone: Tone.warn),
+                        if ((m['extrasTotal'] as int) > 0) Badge2(tr('+ primes'), tone: Tone.info),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _leave(Json hr) {
+    final b = hr['leaveBalance'] as Json;
+    final requests = (hr['requests'] as List).cast<Json>();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        KpiStrip(
+          items: [
+            Kpi(label: tr('Congés restants'), value: tr('{0} j', [b['remaining']]), icon: Symbols.beach_access_rounded, big: true, note: tr('année {0}', [b['year']])),
+            Kpi(label: tr('Acquis'), value: tr('{0} j', [b['acquired']]), icon: Symbols.add_circle_rounded),
+            Kpi(label: tr('Pris'), value: tr('{0} j', [b['taken']]), icon: Symbols.remove_circle_rounded),
+            Kpi(label: tr('En attente'), value: tr('{0} j', [b['pending']]), icon: Symbols.hourglass_top_rounded),
+          ],
+        ),
+        SectionTitle(tr('Demandes')),
+        RowsCard(
+          empty: tr('Aucune demande pour l\'instant.'),
+          children: [
+            for (final r in requests)
+              InfoRow(
+                leading: Icon(staffKind(r['kind'] as String?).icon, color: AppColors.navy),
+                label: staffKind(r['kind'] as String?).label,
+                sub: [
+                  if (r['startDate'] != null)
+                    r['endDate'] == r['startDate'] || r['endDate'] == null ? date(r['startDate'] as String) : tr('du {0} au {1}', [date(r['startDate'] as String), date(r['endDate'] as String)]),
+                  tr('envoyée le {0}', [date((r['createdAt'] as String).substring(0, 10))]),
+                ].join(' · '),
+                value: trServer(r['statusLabel'] as String?),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const StaffRequestsScreen())),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _details(Json hr) {
+    final e = hr['employee'] as Json;
+    final smig = hr['smig'] as int;
+    final salary = e['monthlySalary'] as int?;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        RowsCard(
+          children: [
+            InfoRow(label: tr('Contrat'), value: trServer(e['contractLabel'] as String?), sub: e['contractEnd'] == null ? null : tr('jusqu\'au {0}', [date(e['contractEnd'] as String)])),
+            InfoRow(label: tr('Catégorie'), value: e['category'] as String? ?? '—'),
+            InfoRow(
+              label: tr('Entrée'),
+              value: e['hiredOn'] == null ? '—' : date(e['hiredOn'] as String),
+              sub: e['seniorityMonths'] == null ? null : tr('{0} mois d\'ancienneté', [e['seniorityMonths']]),
+            ),
+            InfoRow(label: tr('Salaire convenu'), value: salary == null ? '—' : dt(salary), sub: e['salaryBasis'] == 'gross' ? tr('en brut') : tr('en net')),
+            InfoRow(label: tr('Horaire'), value: e['weeklyHours'] == null ? '—' : tr('{0} h par semaine', [e['weeklyHours']])),
+            InfoRow(label: tr('Indemnité de transport'), value: dt(e['transportAllowance'] as int), sub: tr('par mois, au prorata des jours payés')),
+            InfoRow(label: tr('Prime de présence'), value: dt(e['attendanceBonus'] as int), sub: tr('perdue en cas d\'absence non justifiée')),
+            InfoRow(label: tr('N° CNSS'), value: e['cnssNumber'] as String? ?? '—'),
+            InfoRow(label: tr('Situation'), value: e['headOfFamily'] == true ? tr('Chef de famille') : tr('Non chef de famille'), sub: tr('{0} enfant(s) à charge', [e['children']])),
+          ],
+        ),
+        if (salary != null && e['salaryBasis'] == 'gross' && salary < smig) ...[
+          const SizedBox(height: Space.s),
+          Notice(tr('Le salaire brut est sous le SMIG de référence ({0}). Vérifiez le contrat.', [dt(smig)]), tone: Tone.warn, icon: Symbols.warning_rounded),
+        ],
+        const SizedBox(height: Space.m),
+        ActionButton(
+          label: tr('Modifier le contrat et les primes'),
+          icon: Symbols.edit_rounded,
+          onPressed: () async {
+            final saved = await showModalBottomSheet<bool>(
+              context: context,
+              isScrollControlled: true,
+              builder: (_) => _DetailsSheet(hr: hr, api: SessionScope.api(context)),
+            );
+            if (saved == true) _reload();
+          },
+        ),
+      ],
+    );
+  }
+}
+
+String capitalize(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+
+class _DetailsSheet extends StatefulWidget {
+  const _DetailsSheet({required this.hr, required this.api});
+
+  final Json hr;
+  final Api api;
+
+  @override
+  State<_DetailsSheet> createState() => _DetailsSheetState();
+}
+
+class _DetailsSheetState extends State<_DetailsSheet> {
+  late final Json _e = widget.hr['employee'] as Json;
+  late final _category = TextEditingController(text: _e['category'] as String? ?? '');
+  late final _transport = TextEditingController(text: dtInput(_e['transportAllowance'] as int));
+  late final _presence = TextEditingController(text: dtInput(_e['attendanceBonus'] as int));
+  late String _type = _e['contractType'] as String;
+  late String? _end = _e['contractEnd'] as String?;
+
+  @override
+  void dispose() {
+    _category.dispose();
+    _transport.dispose();
+    _presence.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    await widget.api.put('/api/payroll/${_e['id']}/details', {
+      'category': _category.text.trim(),
+      'contractType': _type,
+      'contractEnd': _type == 'cdi' ? null : _end,
+      'transportAllowance': double.tryParse(_transport.text.replaceAll(',', '.').replaceAll(' ', '')) ?? 0,
+      'attendanceBonus': double.tryParse(_presence.text.replaceAll(',', '.').replaceAll(' ', '')) ?? 0,
+    });
+    if (!mounted) return;
+    showDone(context, tr('Fiche enregistrée.'));
+    Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final contracts = (widget.hr['contracts'] as List).cast<Json>();
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(tr('Contrat et primes'), style: AppText.h2),
+            const SizedBox(height: 12),
+            Text(tr('Type de contrat'), style: TypeScale.small),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final c in contracts) ChoiceChip(label: Text(trServer(c['label'] as String?)), selected: _type == c['value'], onSelected: (_) => setState(() => _type = c['value'] as String)),
+              ],
+            ),
+            if (_type != 'cdi') ...[const SizedBox(height: 12), DateField(label: tr('Fin du contrat'), value: _end, onChanged: (v) => setState(() => _end = v), clearable: true)],
+            const SizedBox(height: 12),
+            TextField(
+              controller: _category,
+              decoration: InputDecoration(labelText: tr('Catégorie / qualification (sur le bulletin)'), hintText: tr('ex. Serveur – catégorie 3')),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _transport,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(labelText: tr('Indemnité de transport par mois (DT)'), helperText: tr('Grille des cafés : souvent 36,112 DT')),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _presence,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(labelText: tr('Prime de présence par mois (DT)')),
+            ),
+            const SizedBox(height: 16),
+            ActionButton(label: tr('Enregistrer'), icon: Symbols.check_rounded, onPressed: _save),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Informations de l'employeur portées sur les bulletins, les attestations et les contrats.
+Future<void> showEmployerSheet(BuildContext context) async {
+  final api = SessionScope.api(context);
+  final data = await api.get('/api/payroll/employer') as Json;
+  if (!context.mounted) return;
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (_) => _EmployerSheet(data: data, api: api),
+  );
+}
+
+class _EmployerSheet extends StatefulWidget {
+  const _EmployerSheet({required this.data, required this.api});
+
+  final Json data;
+  final Api api;
+
+  @override
+  State<_EmployerSheet> createState() => _EmployerSheetState();
+}
+
+class _EmployerSheetState extends State<_EmployerSheet> {
+  late final _address = TextEditingController(text: widget.data['address'] as String? ?? '');
+  late final _cnss = TextEditingController(text: widget.data['employerCnss'] as String? ?? '');
+  late final _tax = TextEditingController(text: widget.data['taxId'] as String? ?? '');
+  late final _at = TextEditingController(text: widget.data['workAccidentRate']?.toString().replaceAll('.', ',') ?? '');
+
+  @override
+  void dispose() {
+    for (final c in [_address, _cnss, _tax, _at]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final rate = _at.text.trim().isEmpty ? null : double.tryParse(_at.text.trim().replaceAll(',', '.'));
+    await widget.api.put('/api/payroll/employer', {'address': _address.text.trim(), 'employerCnss': _cnss.text.trim(), 'taxId': _tax.text.trim(), 'workAccidentRate': rate});
+    if (!mounted) return;
+    showDone(context, tr('Informations employeur enregistrées.'));
+    Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
+    child: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(tr('Informations employeur'), style: AppText.h2),
+          const SizedBox(height: 4),
+          Text(tr('Elles apparaissent sur les bulletins de paie, les attestations et les contrats.'), style: TypeScale.small),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _address,
+            decoration: InputDecoration(labelText: tr('Adresse du café')),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _tax,
+            decoration: InputDecoration(labelText: tr('Matricule fiscal')),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _cnss,
+            decoration: InputDecoration(labelText: tr('N° d\'affiliation CNSS employeur')),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _at,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: tr('Taux accident du travail (%)'),
+              helperText: tr('Laissez vide pour le taux moyen de {0} %. Votre taux figure sur vos déclarations CNSS.', [decimal(widget.data['defaultWorkAccidentRate'] as num)]),
+            ),
+          ),
+          const SizedBox(height: 16),
+          ActionButton(label: tr('Enregistrer'), icon: Symbols.check_rounded, onPressed: _save),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Formulaire du contrat de travail : employeur, salarié, durée, poste, horaire et salaire → document en arabe à signer.
+class ContractFormScreen extends StatefulWidget {
+  const ContractFormScreen({super.key, required this.hr});
+
+  final Json hr;
+
+  @override
+  State<ContractFormScreen> createState() => _ContractFormScreenState();
+}
+
+class _ContractFormScreenState extends State<ContractFormScreen> {
+  late final Json _e = widget.hr['employee'] as Json;
+  late final Json _employer = widget.hr['employer'] as Json;
+  final _c = <String, TextEditingController>{};
+  final _d = <String, String?>{};
+  String _type = 'cdd';
+  int _months = 3;
+  bool _renewable = true;
+  bool _representative = false;
+  int _hours = 48;
+  String _basis = 'net';
+
+  TextEditingController _field(String key, [String? initial]) => _c.putIfAbsent(key, () => TextEditingController(text: initial ?? ''));
+
+  @override
+  void initState() {
+    super.initState();
+    _field('cafeName', _employer['name'] as String? ?? '');
+    _field('cafeAddress', _employer['address'] as String? ?? '');
+    _field('employeeName', _e['name'] as String? ?? '');
+    _field('employeeNationality', 'تونسي');
+    _field('job', _e['role'] as String? ?? '');
+    _field('salary', _e['monthlySalary'] == null ? '' : dtInput(_e['monthlySalary'] as int));
+    _field('noticeDays', '3');
+    _field('restDays', '1');
+    _field('court', 'تونس');
+    _field('signPlace', 'تونس');
+    _hours = (_e['weeklyHours'] as int?) == 40 ? 40 : 48;
+    _basis = _e['salaryBasis'] as String? ?? 'net';
+    // Nouveau contrat : aujourd'hui ; renouvellement : le lendemain de la fin du contrat en cours
+    final end = parseDate(_e['contractEnd'] as String?);
+    final today = DateTime.now();
+    _d['startDate'] = isoDate(end != null && !end.isBefore(DateTime(today.year, today.month, today.day).subtract(const Duration(days: 31))) ? end.add(const Duration(days: 1)) : today);
+    if (_e['contractType'] == 'cdi') _type = 'cdi';
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final name = _field('employerName');
+    if (name.text.isEmpty) name.text = SessionScope.of(context).me?.displayName ?? '';
+  }
+
+  @override
+  void dispose() {
+    for (final c in _c.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  String? get _end {
+    final start = parseDate(_d['startDate']);
+    if (start == null) return null;
+    final end = DateTime(start.year, start.month + _months, start.day).subtract(const Duration(days: 1));
+    return isoDate(end);
+  }
+
+  Future<void> _pick(String key, {int firstYear = 1940}) async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: parseDate(_d[key]) ?? (key.contains('Birth') ? DateTime(now.year - 25) : now),
+      firstDate: DateTime(firstYear),
+      lastDate: DateTime(now.year + 3),
+      locale: const Locale('fr'),
+    );
+    if (picked != null) setState(() => _d[key] = isoDate(picked));
+  }
+
+  Future<void> _generate() async {
+    String? t(String k) => _c[k]?.text.trim().isEmpty ?? true ? null : _c[k]!.text.trim();
+    final body = <String, Object?>{
+      'contractType': _type,
+      'startDate': _d['startDate'],
+      'endDate': _type == 'cdd' ? _end : null,
+      'renewable': _renewable,
+      'weeklyHours': _hours,
+      'salary': double.tryParse((t('salary') ?? '').replaceAll(',', '.').replaceAll(' ', '')),
+      'salaryBasis': _basis,
+      'trialMonths': int.tryParse(t('trialMonths') ?? '') ?? 0,
+      'restDays': int.tryParse(t('restDays') ?? '') ?? 1,
+      'noticeDays': int.tryParse(t('noticeDays') ?? '') ?? 3,
+      'signDate': _d['signDate'] ?? isoDate(DateTime.now()),
+      for (final k in _c.keys) k: t(k),
+      for (final k in _d.keys) k: _d[k],
+    };
+    body['salary'] = double.tryParse((t('salary') ?? '').replaceAll(',', '.').replaceAll(' ', ''));
+    body['trialMonths'] = int.tryParse(t('trialMonths') ?? '') ?? 0;
+    body['restDays'] = int.tryParse(t('restDays') ?? '') ?? 1;
+    body['noticeDays'] = int.tryParse(t('noticeDays') ?? '') ?? 3;
+    body['endDate'] = _type == 'cdd' ? _end : null;
+    if (!_representative) {
+      body.removeWhere((k, _) => k.startsWith('representative'));
+    }
+    final bytes = await SessionScope.api(context).postBytes('/api/payroll/${_e['id']}/contract', body);
+    if (!mounted) return;
+    showDone(context, _type == 'cdd' ? tr('Contrat prêt. La fin du contrat ({0}) est notée : vous serez prévenu 30 jours avant.', [date(_end)]) : tr('Contrat prêt.'));
+    if (printHtml(bytes)) return;
+    final name = 'contrat-${_e['id']}.html';
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile.fromData(bytes, mimeType: 'text/html', name: name)],
+        fileNameOverrides: [name],
+      ),
+    );
+  }
+
+  Widget _text(String key, String label, {String? hint, bool rtl = false, TextInputType? keyboard}) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: TextField(
+      controller: _field(key),
+      keyboardType: keyboard,
+      textDirection: rtl ? TextDirection.rtl : null,
+      decoration: InputDecoration(labelText: label, hintText: hint),
+    ),
+  );
+
+  Widget _date(String key, String label) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: InkWell(
+      onTap: () => _pick(key),
+      child: InputDecorator(
+        decoration: InputDecoration(labelText: label, suffixIcon: const Icon(Symbols.calendar_month_rounded)),
+        child: Text(_d[key] == null ? '—' : date(_d[key], long: true)),
+      ),
+    ),
+  );
+
+  Widget _person(String prefix, {bool birth = false}) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _text('${prefix}Name', tr('Nom et prénom (comme sur la carte d\'identité)'), rtl: true),
+      if (birth) ...[_text('${prefix}Nationality', tr('Nationalité'), rtl: true), _date('${prefix}BirthDate', tr('Date de naissance'))],
+      Row(
+        children: [
+          Expanded(child: _text('${prefix}Cin', tr('N° carte d\'identité'), keyboard: TextInputType.number)),
+          const SizedBox(width: 12),
+          Expanded(child: _date('${prefix}CinDate', tr('Délivrée le'))),
+        ],
+      ),
+      _text('${prefix}CinPlace', tr('Délivrée à'), hint: 'تونس', rtl: true),
+      _text('${prefix}Address', tr('Adresse'), rtl: true),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(tr('Contrat de travail'))),
+    body: PageBody(
+      children: [
+        PageHeader(title: tr('Contrat de {0}', [_e['name']]), subtitle: tr('Remplissez le formulaire : Mhasbi prépare le contrat en arabe, prêt à imprimer et à signer.')),
+        Notice(
+          tr('Les numéros de carte d\'identité servent seulement à remplir le document : ils ne sont pas enregistrés. Écrivez les noms et adresses en arabe.'),
+          tone: Tone.info,
+          icon: Symbols.lock_rounded,
+        ),
+        SectionTitle(tr('1. Durée du contrat')),
+        Surface(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: 8,
+                children: [
+                  ChoiceChip(label: Text(tr('Durée déterminée (CDD)')), selected: _type == 'cdd', onSelected: (_) => setState(() => _type = 'cdd')),
+                  ChoiceChip(label: Text(tr('Durée indéterminée (CDI)')), selected: _type == 'cdi', onSelected: (_) => setState(() => _type = 'cdi')),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _date('startDate', tr('Début du contrat')),
+              if (_type == 'cdd') ...[
+                Text(tr('Durée'), style: TypeScale.small),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final m in const [1, 3, 6, 12, 24]) ChoiceChip(label: Text(tr('{0} mois', [m])), selected: _months == m, onSelected: (_) => setState(() => _months = m)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(tr('Fin du contrat : {0}. Vous serez prévenu 30 jours avant pour le prolonger.', [date(_end, long: true)]), style: TypeScale.plex(14, weight: FontWeight.w600)),
+                SwitchListTile(contentPadding: EdgeInsets.zero, value: _renewable, onChanged: (v) => setState(() => _renewable = v), title: Text(tr('Renouvelable pour la même durée'))),
+              ],
+              _text('trialMonths', tr('Période d\'essai (mois, facultatif)'), keyboard: TextInputType.number),
+            ],
+          ),
+        ),
+        SectionTitle(tr('2. L\'employeur')),
+        Surface(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _person('employer'),
+              _text('cafeName', tr('Nom du café (comme sur la patente)'), rtl: true),
+              Row(
+                children: [
+                  Expanded(child: _text('cafeCategory', tr('Catégorie du café'), hint: '1')),
+                  const SizedBox(width: 12),
+                  Expanded(flex: 2, child: _text('cafeAddress', tr('Adresse du café'), rtl: true)),
+                ],
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _representative,
+                onChanged: (v) => setState(() => _representative = v),
+                title: Text(tr('Représenté par une autre personne (procuration)')),
+              ),
+              if (_representative) _person('representative'),
+            ],
+          ),
+        ),
+        SectionTitle(tr('3. Le salarié')),
+        Surface(child: _person('employee', birth: true)),
+        SectionTitle(tr('4. Poste, horaire et salaire')),
+        Surface(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _text('job', tr('Poste (en arabe)'), hint: 'نادل، قهواجي، طباخ…', rtl: true),
+              _text('duties', tr('Tâches (facultatif, en arabe)'), hint: 'تحضير وتقديم المشروبات، تنظيف المحل…', rtl: true),
+              Text(tr('Heures par semaine'), style: TypeScale.small),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final h in const [48, 40]) ChoiceChip(label: Text(tr('{0} h', [h])), selected: _hours == h, onSelected: (_) => setState(() => _hours = h)),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(child: _text('salary', tr('Salaire mensuel (DT)'), keyboard: const TextInputType.numberWithOptions(decimal: true))),
+                  const SizedBox(width: 12),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      ChoiceChip(label: Text(tr('Net')), selected: _basis == 'net', onSelected: (_) => setState(() => _basis = 'net')),
+                      ChoiceChip(label: Text(tr('Brut')), selected: _basis == 'gross', onSelected: (_) => setState(() => _basis = 'gross')),
+                    ],
+                  ),
+                ],
+              ),
+              _text('salaryGrid', tr('Référence à la grille des salaires (facultatif, en arabe)'), hint: 'لجدول الأجور الملحق بالاتفاقية المشتركة القطاعية للمقاهي', rtl: true),
+              Row(
+                children: [
+                  Expanded(child: _text('restDays', tr('Jours de repos par semaine'), keyboard: TextInputType.number)),
+                  const SizedBox(width: 12),
+                  Expanded(child: _text('noticeDays', tr('Préavis de départ (jours)'), keyboard: TextInputType.number)),
+                ],
+              ),
+            ],
+          ),
+        ),
+        SectionTitle(tr('5. Signature')),
+        Surface(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: _text('signPlace', tr('Fait à'), rtl: true)),
+                  const SizedBox(width: 12),
+                  Expanded(child: _date('signDate', tr('Le'))),
+                ],
+              ),
+              _text('court', tr('Tribunal compétent (ville)'), rtl: true),
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.m),
+        ActionButton(label: tr('Préparer le contrat à imprimer'), icon: Symbols.print_rounded, onPressed: _generate),
+        const SizedBox(height: 6),
+        Text(tr('Imprimez-le en deux exemplaires, signés par les deux parties. Faites-le légaliser à la municipalité si besoin.'), style: TypeScale.small, textAlign: TextAlign.center),
+      ],
+    ),
+  );
+}

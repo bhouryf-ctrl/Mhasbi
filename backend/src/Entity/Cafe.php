@@ -100,6 +100,18 @@ class Cafe
     #[ORM\Column(length: 30, nullable: true)]
     private ?string $taxId = null;
 
+    /** Adresse du café, portée sur les bulletins et les attestations. */
+    #[ORM\Column(length: 200, nullable: true)]
+    private ?string $address = null;
+
+    /** Numéro d'affiliation employeur à la CNSS. */
+    #[ORM\Column(length: 30, nullable: true)]
+    private ?string $employerCnss = null;
+
+    /** Taux accident du travail propre au café (ex. 0.005 pour 0,5 %) ; vide = taux moyen. */
+    #[ORM\Column(nullable: true)]
+    private ?float $workAccidentRate = null;
+
     /** Emplacement de l'établissement (GPS) : la commande depuis la table n'est possible que sur place */
     #[ORM\Column(nullable: true)]
     private ?float $latitude = null;
@@ -472,5 +484,17 @@ class Cafe
         $this->eveningSummary = $settings;
 
         return $this;
+    }
+
+    public function getAddress(): ?string { return $this->address; }
+    public function getEmployerCnss(): ?string { return $this->employerCnss; }
+    public function getWorkAccidentRate(): ?float { return $this->workAccidentRate; }
+
+    public function setEmployerDetails(?string $address, ?string $employerCnss, ?float $workAccidentRate): void
+    {
+        $clean = static fn (?string $v) => null === $v || '' === trim($v) ? null : trim($v);
+        $this->address = $clean($address);
+        $this->employerCnss = $clean($employerCnss);
+        $this->workAccidentRate = null === $workAccidentRate ? null : max(0.0, min(0.1, $workAccidentRate));
     }
 }

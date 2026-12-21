@@ -22,6 +22,8 @@ final class TunisianPayroll
     public const TFP = 0.02;
     public const FOPROLOS = 0.01;
     public const WORKING_DAYS = 26;
+    /** SMIG mensuel brut, régime 48 h (non agricole), par année d'entrée en vigueur (1er janvier). Indicatif. */
+    public const SMIG_48 = [2025 => 528_320, 2026 => 554_736, 2027 => 582_400];
 
     /** Barème annuel de l'IRPP (LF 2025) : [plafond de la tranche en DT, taux]. */
     public const BRACKETS = [[5000, 0.0], [10000, 0.15], [20000, 0.25], [30000, 0.30], [40000, 0.33], [50000, 0.36], [70000, 0.38], [\PHP_INT_MAX, 0.40]];
@@ -38,8 +40,9 @@ final class TunisianPayroll
      *
      * @return array<string, int|float>
      */
-    public static function fromGross(int $monthlyGross, int $unpaidDays = 0, bool $headOfFamily = false, int $children = 0): array
+    public static function fromGross(int $monthlyGross, int $unpaidDays = 0, bool $headOfFamily = false, int $children = 0, ?float $workAccidentRate = null): array
     {
+        $atRate = $workAccidentRate ?? self::WORK_ACCIDENT;
         $unpaidDays = max(0, min(self::WORKING_DAYS, $unpaidDays));
         $deduction = (int) round($monthlyGross * $unpaidDays / self::WORKING_DAYS);
         $gross = $monthlyGross - $deduction;
@@ -56,7 +59,7 @@ final class TunisianPayroll
 
         $employer = [
             'cnssEmployer' => (int) round($gross * self::CNSS_EMPLOYER),
-            'workAccident' => (int) round($gross * self::WORK_ACCIDENT),
+            'workAccident' => (int) round($gross * $atRate),
             'tfp' => (int) round($gross * self::TFP),
             'foprolos' => (int) round($gross * self::FOPROLOS),
         ];
@@ -76,6 +79,9 @@ final class TunisianPayroll
             'irpp' => $irpp,
             'css' => $css,
             'net' => $net,
+            'workAccidentRate' => $atRate,
+            'extras' => [],
+            'extrasTotal' => 0,
         ] + $employer + ['employerCost' => $gross + array_sum($employer)];
     }
 
@@ -85,9 +91,43 @@ final class TunisianPayroll
      *
      * @return array<string, int|float>
      */
-    public static function fromNet(int $monthlyNet, int $unpaidDays = 0, bool $headOfFamily = false, int $children = 0): array
+    public static function fromNet(int $monthlyNet, int $unpaidDays = 0, bool $headOfFamily = false, int $children = 0, ?float $workAccidentRate = null): array
     {
-        return self::fromGross(self::grossForNet($monthlyNet, $headOfFamily, $children), $unpaidDays, $headOfFamily, $children);
+        return self::fromGross(self::grossForNet($monthlyNet, $headOfFamily, $children), $unpaidDays, $headOfFamily, $children, $workAccidentRate);
+    }
+
+    /**
+     * Ajoute au bulletin des gains bruts soumis à cotisations et à l'impôt (primes, indemnités, heures sup) :
+     * CNSS, IRPP et CSS sont recalculés sur le nouveau brut.
+     *
+     * @param array<string, mixed>                                                          $slip   résultat de fromGross()
+     * @param list<array{code: string, label: string, amount: int, base?: int|float|null, unit?: string|null, rate?: string|null}> $extras
+     *
+     * @return array<string, mixed>
+     */
+    public static function withExtras(array $slip, array $extras, bool $headOfFamily = false, int $children = 0, ?float $workAccidentRate = null): array
+    {
+        $extras = array_values(array_filter($extras, static fn (array $e) => $e['amount'] > 0));
+        if ([] === $extras) {
+            return $slip;
+        }
+        $total = array_sum(array_column($extras, 'amount'));
+        $new = self::fromGross((int) $slip['gross'] + $total, 0, $headOfFamily, $children, $workAccidentRate);
+
+        return array_merge($new, [
+            'baseGross' => $slip['baseGross'], 'unpaidDays' => $slip['unpaidDays'], 'dayRate' => $slip['dayRate'], 'unpaidDeduction' => $slip['unpaidDeduction'],
+            'extras' => $extras, 'extrasTotal' => $total,
+        ]);
+    }
+
+    /** SMIG mensuel (régime 48 h) applicable au mois AAAA-MM, ramené à l'horaire hebdomadaire du contrat. */
+    public static function smig(string $month, ?int $weeklyHours = null): int
+    {
+        $year = (int) substr($month, 0, 4);
+        $amount = self::SMIG_48[min(max($year, array_key_first(self::SMIG_48)), array_key_last(self::SMIG_48))];
+        $hours = null === $weeklyHours || $weeklyHours <= 0 ? 48 : min(48, $weeklyHours);
+
+        return (int) round($amount * $hours / 48);
     }
 
     /** Brut (au millime) dont le net d'un mois complet est le plus proche du net voulu, sans le dépasser. */
@@ -132,9 +172,12 @@ final class TunisianPayroll
         if ($s['unpaidDays'] > 0) {
             $lines[] = $line('unpaid', 'Retenue journées non payées (maladie, sans solde, absences)', 'gain', (int) $s['unpaidDays'], 'days', null, -(int) $s['unpaidDeduction'], null, null, self::money((int) $s['dayRate']).' / j');
         }
+        foreach ($s['extras'] ?? [] as $e) {
+            $lines[] = $line($e['code'], $e['label'], 'gain', isset($e['base']) ? (int) round((float) $e['base']) : null, $e['unit'] ?? null, null, (int) $e['amount'], null, null, $e['rate'] ?? null);
+        }
         $lines[] = $line('gross', 'Salaire brut', 'total', null, null, null, $gross);
         $lines[] = $line('cnss', 'CNSS – régime général', 'contribution', $gross, 'dt', self::CNSS_EMPLOYEE, -(int) $s['cnss'], self::CNSS_EMPLOYER, (int) $s['cnssEmployer']);
-        $lines[] = $line('at', 'Accident du travail (taux moyen)', 'contribution', $gross, 'dt', null, null, self::WORK_ACCIDENT, (int) $s['workAccident']);
+        $lines[] = $line('at', (abs(($s['workAccidentRate'] ?? self::WORK_ACCIDENT) - self::WORK_ACCIDENT) < 1e-9 ? 'Accident du travail (taux moyen)' : 'Accident du travail'), 'contribution', $gross, 'dt', null, null, (float) ($s['workAccidentRate'] ?? self::WORK_ACCIDENT), (int) $s['workAccident']);
         $lines[] = $line('tfp', 'TFP – taxe de formation professionnelle', 'contribution', $gross, 'dt', null, null, self::TFP, (int) $s['tfp']);
         $lines[] = $line('foprolos', 'FOPROLOS – logement social', 'contribution', $gross, 'dt', null, null, self::FOPROLOS, (int) $s['foprolos']);
         $lines[] = $line('taxable', 'Salaire imposable (brut − CNSS)', 'total', null, null, null, (int) $s['taxable']);

@@ -967,6 +967,61 @@
       ]
     },
     {
+      "id": "hr",
+      "name": "Ressources humaines",
+      "group": "Équipe",
+      "roles": [
+        "owner"
+      ],
+      "feature": "payroll",
+      "purpose": "Tout le personnel au même endroit : fiche de chaque salarié avec ses bulletins des 12 derniers mois (toucher un mois pour l'ouvrir), ses congés et demandes, son contrat et ses primes (transport, présence). Heures supplémentaires et prime exceptionnelle se saisissent sur le bulletin du mois. Contrat de travail en arabe rempli par formulaire (CDD par défaut), attestation de travail à imprimer, informations employeur (adresse, n° CNSS employeur, taux accident du travail). Alerte 30 jours avant la fin d'un CDD, avec un bouton « Prolonger ».",
+      "actions": [],
+      "tasks": [
+        {
+          "name": "Faire un contrat de travail",
+          "steps": [
+            "Ouvre Ressources humaines.",
+            "Touche le salarié.",
+            "Touche « Contrat de travail », remplis le formulaire, puis « Préparer le contrat à imprimer »."
+          ]
+        },
+        {
+          "name": "Prolonger un CDD",
+          "steps": [
+            "Ouvre Ressources humaines.",
+            "Touche le salarié dont le contrat se termine.",
+            "Touche « Prolonger » et choisis la durée."
+          ]
+        },
+        {
+          "name": "Ajouter des heures sup ou une prime",
+          "steps": [
+            "Ouvre la fiche du salarié.",
+            "Touche le mois dans « Bulletins de paie ».",
+            "Dans « Primes et heures supplémentaires », touche « Modifier »."
+          ]
+        }
+      ],
+      "limits": [
+        "Réservé au propriétaire.",
+        "Les numéros de carte d'identité saisis dans le contrat ne sont pas enregistrés.",
+        "Calculs indicatifs : à faire valider par le comptable."
+      ],
+      "words": [
+        "ressources humaines",
+        "RH",
+        "contrat",
+        "CDD",
+        "attestation",
+        "prolonger",
+        "prime",
+        "heures sup",
+        "عقد",
+        "كونترا",
+        "شهادة عمل"
+      ]
+    },
+    {
       "id": "payroll",
       "name": "Salaires",
       "group": "Équipe",

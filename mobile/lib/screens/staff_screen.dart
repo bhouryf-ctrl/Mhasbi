@@ -10,6 +10,7 @@ import '../core/api.dart';
 import '../core/download.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
+import 'planning_screen.dart' show hours;
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
@@ -746,6 +747,50 @@ class _PayslipScreenState extends State<PayslipScreen> {
     );
   }
 
+  Future<void> _editExtras(Json extra) async {
+    final hoursCtl = TextEditingController(text: (extra['overtimeMinutes'] as int) == 0 ? '' : decimal((extra['overtimeMinutes'] as int) / 60));
+    final bonusCtl = TextEditingController(text: (extra['bonus'] as int) == 0 ? '' : dtInput(extra['bonus'] as int));
+    final labelCtl = TextEditingController(text: extra['bonusLabel'] as String? ?? '');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('Éléments variables de {0}', [monthLabel(_month)])),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: hoursCtl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(labelText: tr('Heures supplémentaires (ex. 4,5)'), helperText: tr('Majorées de 75 % (régime 48 h) ou 25 % (40 h)')),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: bonusCtl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(labelText: tr('Prime exceptionnelle (DT brut)')),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: labelCtl,
+              decoration: InputDecoration(labelText: tr('Nom de la prime'), hintText: tr('ex. Prime de l\'Aïd')),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Annuler'))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Enregistrer'))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    double num(TextEditingController c) => double.tryParse(c.text.trim().replaceAll(',', '.').replaceAll(' ', '')) ?? 0;
+    await SessionScope.api(context).put('/api/payroll/${widget.employeeId}/extras', {'month': _month, 'overtimeHours': num(hoursCtl), 'bonus': num(bonusCtl), 'bonusLabel': labelCtl.text.trim()});
+    if (!mounted) return;
+    _changed = true;
+    showDone(context, tr('Bulletin recalculé.'));
+    setState(() => _loader = GlobalKey());
+  }
+
   Future<void> _useNet(int net) async {
     await SessionScope.api(context).put('/api/payroll/${widget.employeeId}', {'month': _month, 'salary': net, 'note': tr('Net du bulletin de paie')});
     if (!mounted) return;
@@ -766,18 +811,22 @@ class _PayslipScreenState extends State<PayslipScreen> {
         appBar: AppBar(title: Text(tr('Bulletin de paie'))),
         body: Column(
           children: [
-            PeriodBar(
-              children: [
-                IconButton(tooltip: tr('Mois précédent'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => _shift(-1)),
-                Expanded(
-                  child: Text(
-                    '${widget.name} · ${monthLabel(_month)}',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-                  ),
-                ),
-                IconButton(tooltip: tr('Mois suivant'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: () => _shift(1)),
-              ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, 0),
+              child: PeriodSwitcher(
+                label: '${widget.name} · ${monthLabel(_month)}',
+                prevLabel: tr('Mois précédent'),
+                nextLabel: tr('Mois suivant'),
+                onPrev: () => _shift(-1),
+                onNext: _month == currentMonth() ? null : () => _shift(1),
+                current: _month == currentMonth(),
+                currentLabel: tr('Mois en cours'),
+                backLabel: tr('Revenir au mois en cours'),
+                onCurrent: () => setState(() {
+                  _month = currentMonth();
+                  _loader = GlobalKey();
+                }),
+              ),
             ),
             Expanded(
               child: Loader<Json>(
@@ -815,6 +864,17 @@ class _PayslipScreenState extends State<PayslipScreen> {
                             ? tr('Salaire convenu : {0} brut.', [dt(e['contractSalary'] as int)])
                             : tr('Salaire convenu : {0} net, soit {1} brut.', [dt(e['contractSalary'] as int), dt(s['baseGross'] as int)]),
                         style: TypeScale.small,
+                      ),
+                      SectionTitle(
+                        tr('Primes et heures supplémentaires'),
+                        trailing: TextButton.icon(onPressed: () => _editExtras(p['extra'] as Json), icon: const Icon(Symbols.edit_rounded, size: 18), label: Text(tr('Modifier'))),
+                      ),
+                      RowsCard(
+                        empty: tr('Aucune prime ni heure supplémentaire ce mois-ci.'),
+                        children: [
+                          for (final x in (s['extras'] as List? ?? const []).cast<Json>())
+                            InfoRow(label: trServer(x['label'] as String?), value: dt(x['amount'] as int), sub: x['unit'] == 'minutes' ? hours(x['base'] as int) : null),
+                        ],
                       ),
                       SectionTitle(tr('Jours du mois')),
                       RowsCard(
@@ -930,7 +990,7 @@ class _SlipTable extends StatelessWidget {
     final p = Palette.current;
     String amount(int v) => dt(v).replaceAll(' $currency', '');
     String money(int? v) => v == null ? '' : (v < 0 ? '− ${amount(-v)}' : amount(v));
-    String base(Json l) => l['base'] == null ? '' : (l['baseUnit'] == 'days' ? tr('{0} j', [l['base']]) : amount(l['base'] as int));
+    String base(Json l) => l['base'] == null ? '' : (l['baseUnit'] == 'days' ? tr('{0} j', [l['base']]) : (l['baseUnit'] == 'minutes' ? hours(l['base'] as int) : amount(l['base'] as int)));
     final head = TypeScale.label;
     Widget cell(String text, {bool end = true, TextStyle? style, double w = 96}) => SizedBox(
       width: w,

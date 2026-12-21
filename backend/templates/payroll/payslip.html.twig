@@ -37,7 +37,9 @@
     <div class="head">
         <div>
             <h1>{{ p.cafe.name }}</h1>
+            {% if p.cafe.address %}<div class="muted">{{ p.cafe.address }}</div>{% endif %}
             {% if p.cafe.taxId %}<div class="muted">Matricule fiscal : {{ p.cafe.taxId }}</div>{% endif %}
+            {% if p.cafe.employerCnss %}<div class="muted">N° CNSS employeur : {{ p.cafe.employerCnss }}</div>{% endif %}
         </div>
         <div style="text-align:right">
             <h1>Bulletin de paie</h1>
@@ -48,6 +50,8 @@
     <div class="grid">
         <div class="box">
             <strong>{{ p.employee.name }}</strong>{% if p.employee.role %} · {{ p.employee.role }}{% endif %}<br>
+            {% if p.employee.category %}Catégorie : {{ p.employee.category }}<br>{% endif %}
+            Contrat : {{ p.employee.contractLabel }}{% if p.employee.contractEnd %} jusqu'au {{ p.employee.contractEnd|date('d/m/Y') }}{% endif %}<br>
             {% if p.employee.hiredOn %}Entré le {{ p.employee.hiredOn|date('d/m/Y') }}<br>{% endif %}
             N° CNSS : {{ p.employee.cnssNumber ?: '—' }}<br>
             Situation : {{ p.employee.headOfFamily ? 'chef de famille' : 'non chef de famille' }}, {{ p.employee.children }} enfant(s) à charge
@@ -83,7 +87,7 @@
         {% for l in p.lines %}
         <tr class="k-{{ l.kind }}">
             <td>{{ l.label }}</td>
-            <td class="n">{% if l.base is not null %}{{ l.baseUnit == 'days' ? l.base ~ ' j' : m.dt(l.base) }}{% endif %}</td>
+            <td class="n">{% if l.base is not null %}{% if l.baseUnit == 'days' %}{{ l.base }} j{% elseif l.baseUnit == 'minutes' %}{{ (l.base // 60) }} h{% if l.base % 60 %} {{ '%02d'|format(l.base % 60) }}{% endif %}{% else %}{{ m.dt(l.base) }}{% endif %}{% endif %}</td>
             <td class="n">{{ l.employeeRateLabel }}</td>
             <td class="n">{% if l.employee is not null %}{{ l.employee < 0 ? '− ' ~ m.dt(-l.employee) : m.dt(l.employee) }}{% endif %}</td>
             <td class="n">{{ l.employerRateLabel }}</td>
