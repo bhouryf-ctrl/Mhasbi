@@ -9,6 +9,7 @@ import '../core/api.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../ui/article_image.dart';
 import '../ui/widgets.dart';
 
 /// Comptage des ventes d'un service, pour un établissement sans caisse :
@@ -376,7 +377,7 @@ class _CounterState extends State<_Counter> {
       shrinkWrap: shrink,
       physics: shrink ? const NeverScrollableScrollPhysics() : null,
       padding: shrink ? EdgeInsets.zero : const EdgeInsets.fromLTRB(10, 4, 10, 16),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 210, mainAxisExtent: 112, crossAxisSpacing: 8, mainAxisSpacing: 8),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 210, mainAxisExtent: 204, crossAxisSpacing: 8, mainAxisSpacing: 8),
       itemCount: articles.length,
       itemBuilder: (context, i) {
         final a = articles[i];
@@ -712,14 +713,49 @@ class _Tile extends StatelessWidget {
         child: InkWell(
           onTap: () => onAdd(1),
           onLongPress: onType,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Photo de l'article (ou photo d'illustration), avec le nombre compté posé dessus
+              SizedBox(
+                height: 92,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ArticleImage(articleId: article['id'] as int, name: article['name'] as String, category: article['category'] as String?, hasPhoto: article['hasPhoto'] == true, iconSize: 36),
+                    if (!on) DecoratedBox(decoration: BoxDecoration(color: Colors.white.withValues(alpha: .08))),
+                    PositionedDirectional(
+                      top: 6,
+                      end: 6,
+                      child: Bump(
+                        value: count,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          constraints: const BoxConstraints(minWidth: 34),
+                          height: 34,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: on ? AppColors.accent : Colors.black.withValues(alpha: .45),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: Colors.white, width: 2),
+                          ),
+                          child: Text(
+                            '$count',
+                            textDirection: TextDirection.ltr,
+                            style: const TextStyle(fontFamily: 'IBMPlexSans', fontWeight: FontWeight.w800, fontSize: 16, height: 1, color: Colors.white),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 6, 8, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(
                         child: Column(
@@ -736,26 +772,21 @@ class _Tile extends StatelessWidget {
                           ],
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      Text(
-                        '$count',
-                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 24, height: 1.1, color: on ? AppColors.accent : AppColors.line),
+                      Row(
+                        children: [
+                          // « −1 » et « +5 » restent ainsi en arabe (de droite à gauche, ils deviendraient « 1− », « 5+ »)
+                          small(const Text('−1', textDirection: TextDirection.ltr), count == 0 ? null : () => onAdd(-1)),
+                          const SizedBox(width: 5),
+                          small(const Icon(Symbols.edit_rounded), onType, tooltip: tr('Saisir la quantité')),
+                          const SizedBox(width: 5),
+                          small(const Text('+5', textDirection: TextDirection.ltr), () => onAdd(5), filled: true),
+                        ],
                       ),
                     ],
                   ),
                 ),
-                Row(
-                  children: [
-                    // « −1 » et « +5 » restent ainsi en arabe (de droite à gauche, ils deviendraient « 1− », « 5+ »)
-                    small(const Text('−1', textDirection: TextDirection.ltr), count == 0 ? null : () => onAdd(-1)),
-                    const SizedBox(width: 5),
-                    small(const Icon(Symbols.edit_rounded), onType, tooltip: tr('Saisir la quantité')),
-                    const SizedBox(width: 5),
-                    small(const Text('+5', textDirection: TextDirection.ltr), () => onAdd(5), filled: true),
-                  ],
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

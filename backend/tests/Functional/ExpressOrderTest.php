@@ -224,7 +224,9 @@ final class ExpressOrderTest extends ApiTestCase
         $crawler = $this->client->request('GET', $path);
         $src = $crawler->filter('li[data-id="'.$id.'"] img.photo')->attr('src');
         self::assertStringStartsWith($path.'/articles/'.$id.'/photo?v=', $src);
-        self::assertCount(1, $crawler->filter('img.photo'));
+        // Les autres articles ont une vraie photo d'illustration
+        $other = $crawler->filter('li[data-id="'.$this->articles['Cappuccino'].'"] img.photo')->attr('src');
+        self::assertSame('/img/menu/cappuccino.webp', $other);
 
         // Photo publique, réduite pour le téléphone, gardée en cache
         $this->client->request('GET', $src);

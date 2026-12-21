@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
+import '../core/illustrations.dart';
 import '../core/api.dart';
 import '../core/format.dart';
 import '../core/models.dart';
@@ -259,7 +260,7 @@ class _StockScreenState extends State<StockScreen> {
                               padding: const EdgeInsets.symmetric(vertical: Space.xs),
                               child: Row(
                                 children: [
-                                  KindDot(productKind(p.name), size: 30),
+                                  ProductThumb(p.name, size: 30),
                                   const SizedBox(width: Space.s),
                                   Expanded(
                                     child: Column(
@@ -323,7 +324,7 @@ class _ProductRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: Space.s),
         child: Row(
           children: [
-            KindDot(productKind(p.name)),
+            ProductThumb(p.name),
             const SizedBox(width: Space.s),
             Expanded(
               flex: 3,
@@ -397,7 +398,7 @@ class _ProductCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              KindDot(kind, size: 44),
+              ProductThumb(p.name, size: 44),
               const Spacer(),
               if (p.belowThreshold || p.quantity < 0) StatusPill(tr('Sous le seuil'), tone: PillTone.accent, dense: true),
             ],
@@ -500,7 +501,7 @@ class _ProductPanelState extends State<_ProductPanel> {
             children: [
               Row(
                 children: [
-                  KindDot(productKind(product.name), size: 52),
+                  ProductThumb(product.name, size: 52),
                   const SizedBox(width: Space.m),
                   Expanded(
                     child: Column(
@@ -1045,6 +1046,29 @@ class _ResultView extends StatelessWidget {
           ),
           FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Terminer'))),
         ],
+      ),
+    );
+  }
+}
+
+/// Vignette d'un produit du stock : sa photo d'illustration quand il y en a une, sinon la pastille de sa catégorie.
+class ProductThumb extends StatelessWidget {
+  const ProductThumb(this.name, {super.key, this.size = 40});
+
+  final String name;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final key = Illustrations.product(name);
+    final dot = KindDot(productKind(name), size: size);
+    if (key == null) return dot;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(size * 0.3),
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: Image.network(Illustrations.url(SessionScope.api(context).baseUrl, key), fit: BoxFit.cover, errorBuilder: (_, _, _) => dot),
       ),
     );
   }

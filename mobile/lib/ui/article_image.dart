@@ -5,10 +5,11 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/api.dart';
 import '../core/i18n.dart';
+import '../core/illustrations.dart';
 import '../core/session.dart';
 import 'widgets.dart';
 
-/// Image d'un article : sa photo si elle existe, sinon une illustration selon le produit.
+/// Image d'un article : sa photo si elle existe, sinon une photo d'illustration selon l'article (ou un dessin hors ligne).
 class ArticleImage extends StatefulWidget {
   const ArticleImage({super.key, required this.articleId, required this.name, this.category, this.hasPhoto = false, this.iconSize = 44});
 
@@ -82,17 +83,27 @@ class _ArticleImageState extends State<ArticleImage> {
     _photo = ArticleImage._cache.putIfAbsent(widget.articleId, () => api.bytes('/api/articles/${widget.articleId}/photo'));
   }
 
+  /// Sans photo de l'établissement : photo d'illustration selon l'article (servie par le serveur), sinon un dessin.
   Widget _drawing() {
+    final key = Illustrations.article(widget.name, widget.category);
+    return Image.network(
+      Illustrations.url(SessionScope.api(context).baseUrl, key),
+      fit: BoxFit.cover,
+      gaplessPlayback: true,
+      frameBuilder: (context, child, frame, sync) => sync || frame != null ? child : ColoredBox(color: AppColors.line.withValues(alpha: .4)),
+      errorBuilder: (_, _, _) => _icon(),
+    );
+  }
+
+  Widget _icon() {
     final (icon, color) = ArticleImage.illustration(widget.name, widget.category);
     return DecoratedBox(
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [color.withValues(alpha: .10), color.withValues(alpha: .26)],
-        ),
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [color.withValues(alpha: .10), color.withValues(alpha: .26)]),
       ),
-      child: Center(child: Icon(icon, size: widget.iconSize, color: color)),
+      child: Center(
+        child: Icon(icon, size: widget.iconSize, color: color),
+      ),
     );
   }
 
@@ -147,7 +158,13 @@ class _ArticlePhotoActionsState extends State<ArticlePhotoActions> {
     setState(() => _busy = true);
     try {
       final name = file.name.toLowerCase();
-      final type = file.mimeType ?? (name.endsWith('.png') ? 'image/png' : name.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
+      final type =
+          file.mimeType ??
+          (name.endsWith('.png')
+              ? 'image/png'
+              : name.endsWith('.webp')
+              ? 'image/webp'
+              : 'image/jpeg');
       await api.upload('/api/articles/$_id/photo', [UploadPage(file.name, await file.readAsBytes(), type)], const {}, 'photo');
       ArticleImage.forget(_id);
       if (!mounted) return;
@@ -175,27 +192,36 @@ class _ArticlePhotoActionsState extends State<ArticlePhotoActions> {
 
   @override
   Widget build(BuildContext context) {
-    if (_busy) return const Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator()));
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Row(children: [
-        // Sur téléphone, le navigateur ouvre aussi l'appareil photo
-        Expanded(
-          child: FilledButton.icon(
-            onPressed: () => _upload(ImageSource.camera),
-            icon: const Icon(Symbols.photo_camera_rounded),
-            label: Text(widget.hasPhoto ? tr('Nouvelle photo') : tr('Prendre une photo')),
-          ),
+    if (_busy) {
+      return const Center(
+        child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator()),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            // Sur téléphone, le navigateur ouvre aussi l'appareil photo
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: () => _upload(ImageSource.camera),
+                icon: const Icon(Symbols.photo_camera_rounded),
+                label: Text(widget.hasPhoto ? tr('Nouvelle photo') : tr('Prendre une photo')),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(onPressed: () => _upload(ImageSource.gallery), icon: const Icon(Symbols.image_rounded), label: Text(tr('Choisir une image'))),
+            ),
+          ],
         ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: OutlinedButton.icon(
-            onPressed: () => _upload(ImageSource.gallery),
-            icon: const Icon(Symbols.image_rounded),
-            label: Text(tr('Choisir une image')),
+        if (widget.hasPhoto)
+          TextButton(
+            onPressed: _remove,
+            child: Text(tr('Retirer la photo'), style: TextStyle(color: AppColors.danger)),
           ),
-        ),
-      ]),
-      if (widget.hasPhoto) TextButton(onPressed: _remove, child: Text(tr('Retirer la photo'), style: TextStyle(color: AppColors.danger))),
-    ]);
+      ],
+    );
   }
 }

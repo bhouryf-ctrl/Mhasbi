@@ -9,6 +9,7 @@ use App\Repository\ArticleRepository;
 use App\Repository\DiningTableRepository;
 use App\Repository\TableOrderRepository;
 use App\Service\Orders\ExpressOrders;
+use App\Service\Menu\MenuIllustrations;
 use App\Service\Storage\MenuPhotos;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -39,8 +40,11 @@ final class TableMenuController extends AbstractController
 
         $categories = [];
         $photos = [];
+        $pictures = [];
         foreach ($articles->menuFor($cafe) as $article) {
             $categories[$article->getCategory() ?? 'Autres'][] = $article;
+            // Sans photo de l'établissement : une photo d'illustration selon l'article
+            $pictures[$article->getId()] = MenuIllustrations::url(MenuIllustrations::article($article->getName(), $article->getCategory()));
             if (null !== $version = MenuPhotos::version($article)) {
                 $photos[$article->getId()] = $version;
             }
@@ -53,6 +57,7 @@ final class TableMenuController extends AbstractController
             'ordering' => $ordering,
             'maxQuantity' => ExpressOrders::MAX_QUANTITY,
             'photos' => $photos,
+            'pictures' => $pictures,
             // Heure du scan, signée : la commande doit partir dans les SCAN_MINUTES
             'session' => $this->session($token, time()),
             'scanMinutes' => self::SCAN_MINUTES,

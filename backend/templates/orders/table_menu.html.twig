@@ -121,7 +121,7 @@
                 <h2>{{ name }}</h2>
                 <ul>
                     {% for article in items %}
-                        {% set photo = photos[article.id] is defined ? base ~ '/articles/' ~ article.id ~ '/photo?v=' ~ photos[article.id] : null %}
+                        {% set photo = photos[article.id] is defined ? base ~ '/articles/' ~ article.id ~ '/photo?v=' ~ photos[article.id] : (pictures[article.id] ?? null) %}
                         {% set orderable = ordering and article.salePrice > 0 %}
                         <li class="item"{% if orderable %} data-id="{{ article.id }}" data-price="{{ article.salePrice }}" data-name="{{ article.name }}" data-desc="{{ article.description }}"{% if photo %} data-photo="{{ photo }}"{% endif %}{% endif %}>
                             <div class="info">
