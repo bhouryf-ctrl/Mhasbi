@@ -73,4 +73,41 @@ final class AutomaticReadingTest extends ApiTestCase
         self::assertSame('to_verify', $closure['status']);
         self::assertSame([], $closure['lines']); // à saisir à la main
     }
+
+    public function testIdCardPhotoFillsTheContractFormWithoutBeingKept(): void
+    {
+        $this->loginAs($this->createCafe());
+        $karim = $this->api('POST', '/api/employees', ['name' => 'Karim'])['id'];
+        $this->useReader(new Response(200, ['content-type' => 'application/json'], json_encode([
+            'id' => 'msg_2', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-opus-5-5',
+            'stop_reason' => 'end_turn', 'stop_sequence' => null, 'usage' => ['input_tokens' => 1, 'output_tokens' => 1],
+            'content' => [['type' => 'text', 'text' => json_encode([
+                'readable' => true,
+                'name' => self::v('كريم بن صالح المثال'), 'cin' => self::v('0123456'), 'birthDate' => self::v('1999-04-12'),
+                'address' => self::v('نهج المثال تونس', 0.6), 'cinDate' => self::v('2020-01-15'), 'cinPlace' => self::v('تونس'),
+                'nationality' => self::v('تونسية'),
+            ])]],
+        ])));
+
+        $read = $this->upload('/api/payroll/'.$karim.'/contract/id-card', 2);
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(['كريم بن صالح المثال', '1999-04-12', '2020-01-15', 'تونس'], [$read['fields']['name'], $read['fields']['birthDate'], $read['fields']['cinDate'], $read['fields']['cinPlace']]);
+        // Numéro incomplet et adresse floue : signalés à vérifier
+        self::assertSame(['cin', 'address'], $read['uncertain']);
+
+        $this->upload('/api/payroll/'.$karim.'/contract/id-card', 3);
+        self::assertResponseStatusCodeSame(422);
+    }
+
+    public function testIdCardReadingWithoutServiceAsksToFillByHand(): void
+    {
+        $this->loginAs($this->createCafe());
+        $karim = $this->api('POST', '/api/employees', ['name' => 'Karim'])['id'];
+
+        $read = $this->upload('/api/payroll/'.$karim.'/contract/id-card');
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('à la main', json_encode($read, \JSON_UNESCAPED_UNICODE));
+    }
 }

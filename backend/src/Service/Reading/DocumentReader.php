@@ -14,4 +14,13 @@ interface DocumentReader
 
     /** @param list<string> $images */
     public function readClosure(array $images): ClosureReading;
+
+    /**
+     * Carte d'identité tunisienne (recto, et verso si fourni).
+     *
+     * @param list<string> $images
+     *
+     * @throws ReadingFailed si aucun service de lecture n'est branché
+     */
+    public function readIdCard(array $images): IdCardReading;
 }

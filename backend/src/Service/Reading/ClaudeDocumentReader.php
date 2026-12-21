@@ -96,6 +96,34 @@ final class ClaudeDocumentReader implements DocumentReader
         );
     }
 
+    public function readIdCard(array $images): IdCardReading
+    {
+        $data = $this->ask($images, <<<'TXT'
+            Voici la photo d'une carte d'identité nationale tunisienne (بطاقة التعريف الوطنية) : le recto,
+            et parfois le verso en seconde image. Relève, en recopiant l'écriture arabe telle qu'imprimée :
+            - name : le nom complet de la personne, prénom puis filiation (بن / بنت …) puis nom de famille (اللقب),
+              par exemple « محمد بن علي الطرابلسي » ;
+            - cin : le numéro de la carte, 8 chiffres ;
+            - birthDate : la date de naissance ;
+            - address : l'adresse (au verso) ;
+            - cinDate : la date de délivrance (au verso, après « في ») ; cinPlace : le lieu de délivrance (au verso, avant « في ») ;
+            - nationality : « تونسية » pour une carte tunisienne.
+            readable = false si ce n'est pas une carte d'identité ou si elle est inexploitable.
+            TXT, self::idCardSchema());
+        if (!$data['readable']) {
+            return new IdCardReading();
+        }
+        $fields = [];
+        foreach (IdCardReading::FIELDS as $key) {
+            $fields[$key] = \in_array($key, ['birthDate', 'cinDate'], true) ? self::date($data[$key]) : self::text($data[$key]);
+        }
+        if (null !== $fields['cin'] && !preg_match('/^\d{8}$/', (string) $fields['cin']->value)) {
+            $fields['cin'] = new ReadField(preg_replace('/\D/', '', (string) $fields['cin']->value), min(0.5, $fields['cin']->confidence));
+        }
+
+        return new IdCardReading(true, $fields);
+    }
+
     /**
      * @param list<string> $images contenus binaires des pages
      *
@@ -233,6 +261,20 @@ final class ClaudeDocumentReader implements DocumentReader
                 'unitPrice' => self::read('number', 'Prix unitaire HT en dinars'),
                 'total' => self::read('number', 'Total HT de la ligne en dinars'),
             ])],
+        ]);
+    }
+
+    public static function idCardSchema(): array
+    {
+        return self::object([
+            'readable' => ['type' => 'boolean'],
+            'name' => self::read('string', 'Nom complet en arabe : prénom, filiation, nom de famille'),
+            'cin' => self::read('string', 'Numéro de la carte (8 chiffres)'),
+            'birthDate' => self::read('string', 'Date de naissance, AAAA-MM-JJ'),
+            'address' => self::read('string', 'Adresse'),
+            'cinDate' => self::read('string', 'Date de délivrance, AAAA-MM-JJ'),
+            'cinPlace' => self::read('string', 'Lieu de délivrance'),
+            'nationality' => self::read('string', 'Nationalité'),
         ]);
     }
 

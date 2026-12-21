@@ -17,6 +17,9 @@ use App\Service\Hr\ArabicWords;
 use App\Service\Money;
 use App\Service\Payroll\StaffDays;
 use App\Service\Payroll\TunisianPayroll;
+use App\Service\Reading\DocumentReader;
+use App\Service\Reading\ReadingFailed;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -430,6 +433,46 @@ final class PayrollController extends ApiController
         $this->em->flush();
 
         return $this->json(['contractEnd' => $newEnd->format('Y-m-d'), 'months' => $months]);
+    }
+
+    /**
+     * Lecture de la photo de la carte d'identité du salarié (recto, et verso si besoin) pour remplir
+     * le formulaire du contrat. Les photos sont lues en mémoire puis oubliées : rien n'est enregistré.
+     */
+    #[Route('/payroll/{employeeId}/contract/id-card', methods: ['POST'], requirements: ['employeeId' => '\d+'])]
+    public function readIdCard(int $employeeId, Request $request, DocumentReader $reader): JsonResponse
+    {
+        $this->own(Employee::class, $employeeId);
+        $files = array_values($request->files->all('pages'));
+        if ([] === $files) {
+            throw new BusinessRuleException([(int) $request->server->get('CONTENT_LENGTH', 0) > 1024
+                ? 'Photo trop lourde : 15 Mo au plus. Reprenez-la en qualité normale.'
+                : 'Prenez en photo la carte d\'identité (recto, puis verso si besoin).']);
+        }
+        if (\count($files) > 2) {
+            throw new BusinessRuleException(['Deux photos au plus : le recto et le verso de la carte.']);
+        }
+        $images = [];
+        foreach ($files as $n => $file) {
+            if (!$file instanceof UploadedFile || !$file->isValid() || $file->getSize() > 15 * 1024 * 1024) {
+                throw new BusinessRuleException([sprintf('La photo %d n\'a pas pu être reçue (15 Mo au plus).', $n + 1)]);
+            }
+            if (!\in_array($file->getMimeType(), ['image/jpeg', 'image/png', 'image/webp'], true)) {
+                throw new BusinessRuleException([sprintf('Photo %d : format non accepté (JPEG, PNG ou WebP).', $n + 1)]);
+            }
+            $images[] = (string) file_get_contents($file->getPathname());
+        }
+
+        try {
+            $reading = $reader->readIdCard($images);
+        } catch (ReadingFailed $e) {
+            throw new BusinessRuleException([str_starts_with($e->getMessage(), 'La lecture des photos') ? $e->getMessage() : 'La carte n\'a pas pu être lue pour le moment. Réessayez ou remplissez le formulaire à la main.']);
+        }
+        if (!$reading->readable) {
+            throw new BusinessRuleException(['Cette photo ne ressemble pas à une carte d\'identité lisible. Reprenez-la bien à plat, sans reflet, la carte entière dans le cadre.']);
+        }
+
+        return $this->json($reading->toArray());
     }
 
     /**

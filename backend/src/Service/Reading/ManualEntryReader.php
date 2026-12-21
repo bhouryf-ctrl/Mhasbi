@@ -17,4 +17,9 @@ final class ManualEntryReader implements DocumentReader
     {
         return new ClosureReading();
     }
+
+    public function readIdCard(array $images): IdCardReading
+    {
+        throw new ReadingFailed('La lecture des photos n\'est pas activée sur ce serveur : remplissez le formulaire à la main.');
+    }
 }

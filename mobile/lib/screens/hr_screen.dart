@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:image_picker/image_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
@@ -645,6 +646,8 @@ class _ContractFormScreenState extends State<ContractFormScreen> {
   bool _representative = false;
   int _hours = 48;
   String _basis = 'net';
+  bool _reading = false;
+  List<String> _uncertain = const [];
 
   TextEditingController _field(String key, [String? initial]) => _c.putIfAbsent(key, () => TextEditingController(text: initial ?? ''));
 
@@ -741,6 +744,119 @@ class _ContractFormScreenState extends State<ContractFormScreen> {
       ),
     );
   }
+
+  /// Photo du recto (obligatoire) ou du verso (facultatif) : appareil photo ou image déjà prise.
+  Future<UploadPage?> _shoot(String title, {bool optional = false}) async {
+    final source = await showModalBottomSheet<Object>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(title, style: Theme.of(ctx).textTheme.titleMedium, textAlign: TextAlign.center),
+            ),
+            ListTile(leading: const Icon(Symbols.photo_camera_rounded), title: Text(tr('Prendre la photo')), onTap: () => Navigator.pop(ctx, ImageSource.camera)),
+            ListTile(leading: const Icon(Symbols.image_rounded), title: Text(tr('Choisir une photo déjà prise')), onTap: () => Navigator.pop(ctx, ImageSource.gallery)),
+            if (optional) ListTile(leading: const Icon(Symbols.arrow_forward_rounded), title: Text(tr('Pas de verso : lire seulement le recto')), onTap: () => Navigator.pop(ctx, 'skip')),
+          ],
+        ),
+      ),
+    );
+    if (source is! ImageSource) return null;
+    try {
+      final f = await ImagePicker().pickImage(source: source, imageQuality: 90, maxWidth: 2400);
+      if (f == null) return null;
+      final name = f.name.toLowerCase();
+      final type = f.mimeType ?? (name.endsWith('.png') ? 'image/png' : (name.endsWith('.webp') ? 'image/webp' : 'image/jpeg'));
+      return UploadPage(f.name, await f.readAsBytes(), type);
+    } catch (_) {
+      if (mounted) showError(context, ApiException(0, [tr('Impossible d\'ouvrir l\'appareil photo. Vérifiez l\'autorisation dans les réglages du téléphone.')]));
+      return null;
+    }
+  }
+
+  static const _cardLabels = {
+    'name': 'Nom et prénom',
+    'cin': 'N° carte d\'identité',
+    'cinDate': 'Délivrée le',
+    'cinPlace': 'Délivrée à',
+    'birthDate': 'Date de naissance',
+    'address': 'Adresse',
+    'nationality': 'Nationalité',
+  };
+
+  /// Lit la carte d'identité du salarié et remplit sa partie du formulaire. Les photos ne sont pas gardées.
+  Future<void> _readIdCard() async {
+    final api = SessionScope.api(context);
+    final front = await _shoot(tr('1/2 · Recto de la carte (le côté avec la photo)'));
+    if (front == null || !mounted) return;
+    final back = await _shoot(tr('2/2 · Verso de la carte (adresse et date de délivrance)'), optional: true);
+    if (!mounted) return;
+    setState(() => _reading = true);
+    try {
+      final r = await api.upload('/api/payroll/${_e['id']}/contract/id-card', [front, ?back]) as Json;
+      final f = r['fields'] as Json;
+      var filled = 0;
+      setState(() {
+        for (final entry in {'name': 'employeeName', 'cin': 'employeeCin', 'cinPlace': 'employeeCinPlace', 'address': 'employeeAddress'}.entries) {
+          final v = f[entry.key] as String?;
+          if (v != null && v.isNotEmpty) {
+            _field(entry.value).text = v;
+            filled++;
+          }
+        }
+        final nationality = f['nationality'] as String?;
+        if (nationality != null && !nationality.startsWith('تونس')) _field('employeeNationality').text = nationality;
+        for (final entry in {'birthDate': 'employeeBirthDate', 'cinDate': 'employeeCinDate'}.entries) {
+          final v = f[entry.key] as String?;
+          if (v != null) {
+            _d[entry.value] = v;
+            filled++;
+          }
+        }
+        _uncertain = [for (final k in (r['uncertain'] as List? ?? const [])) tr(_cardLabels[k] ?? k as String)];
+      });
+      if (!mounted) return;
+      showDone(
+        context,
+        filled == 0 ? tr('Rien n\'a pu être lu : remplissez le formulaire à la main.') : tr('Carte lue : {0} informations remplies. Vérifiez-les avant de préparer le contrat.', [filled]),
+      );
+    } on ApiException catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _reading = false);
+    }
+  }
+
+  Widget _idCardReader() => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OutlinedButton.icon(
+          onPressed: _reading ? null : _readIdCard,
+          icon: _reading ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Symbols.id_card_rounded),
+          label: Text(_reading ? tr('Lecture de la carte…') : tr('Prendre en photo la carte d\'identité du salarié')),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            tr('Mhasbi lit la carte et remplit les cases ci-dessous. La photo n\'est pas gardée.'),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.muted),
+            textAlign: TextAlign.center,
+          ),
+        ),
+        if (_uncertain.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Notice(tr('À vérifier, lu avec un doute : {0}.', [_uncertain.join(', ')]), tone: Tone.warn, icon: Symbols.visibility_rounded),
+          ),
+      ],
+    ),
+  );
 
   Widget _text(String key, String label, {String? hint, bool rtl = false, TextInputType? keyboard}) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
@@ -848,7 +964,9 @@ class _ContractFormScreenState extends State<ContractFormScreen> {
           ),
         ),
         SectionTitle(tr('3. Le salarié')),
-        Surface(child: _person('employee', birth: true)),
+        Surface(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_idCardReader(), _person('employee', birth: true)]),
+        ),
         SectionTitle(tr('4. Poste, horaire et salaire')),
         Surface(
           child: Column(
