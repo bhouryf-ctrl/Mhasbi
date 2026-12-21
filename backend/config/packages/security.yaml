@@ -62,6 +62,8 @@ security:
         # l'annulation d'une commande validée et le réglage des tables restent au gérant
         - { path: ^/api/tables$, methods: [GET], roles: ROLE_EMPLOYEE }
         - { path: ^/api/orders(/\d+(/(validate|reject|served|payment|ticket))?)?$, roles: ROLE_EMPLOYEE }
+        # Caisse : toute l'équipe saisit les ventes ; l'annulation d'un ticket reste au gérant
+        - { path: ^/api/till(/(sell|tickets/\d+(/(payment|ticket))?))?$, roles: ROLE_EMPLOYEE }
         # Fin de service : les employés si le propriétaire l'ouvre (contrôle dans StockController)
         - { path: ^/api/handover$, roles: ROLE_EMPLOYEE }
         # Comptes : le gérant active ou désactive les employés, le propriétaire gère tout (contrôles dans AccountsController)

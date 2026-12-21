@@ -967,6 +967,60 @@
       ]
     },
     {
+      "id": "till",
+      "name": "Caisse",
+      "group": "Caisse et ventes",
+      "roles": [
+        "owner",
+        "manager",
+        "employee"
+      ],
+      "feature": "register",
+      "purpose": "Écran de caisse : le serveur touche les articles vendus, choisit espèces ou carte (avec la somme reçue, la monnaie à rendre s'affiche), puis encaisse. Chaque ticket est numéroté et peut s'imprimer. Les tickets du jour forment la vente du jour « Caisse » : le stock baisse aussitôt et l'anti-fuite s'en sert. Le propriétaire choisit un seul mode de vente dans Réglages : comptage des ventes, tables et QR code, ou caisse ; les autres sont masqués.",
+      "actions": [],
+      "tasks": [
+        {
+          "name": "Encaisser une vente",
+          "steps": [
+            "Ouvre Caisse.",
+            "Touche chaque article vendu (encore une fois pour en ajouter un).",
+            "Choisis Espèces ou Carte, tape la somme reçue si besoin, puis touche « Encaisser »."
+          ]
+        },
+        {
+          "name": "Choisir le mode de vente",
+          "steps": [
+            "Ouvre Réglages.",
+            "Dans « Mode de vente », choisis Comptage des ventes, Tables et QR code, ou Caisse."
+          ]
+        },
+        {
+          "name": "Annuler un ticket",
+          "steps": [
+            "Ouvre Caisse.",
+            "Dans « Tickets du jour », touche le ticket.",
+            "Touche « Annuler le ticket » (gérant ou propriétaire)."
+          ]
+        }
+      ],
+      "limits": [
+        "Ticket non fiscal : Mhasbi n'est pas une caisse homologuée.",
+        "Seuls le gérant et le propriétaire annulent un ticket.",
+        "Un seul mode de vente à la fois."
+      ],
+      "words": [
+        "caisse",
+        "ticket",
+        "encaisser",
+        "monnaie",
+        "rendre la monnaie",
+        "mode de vente",
+        "كاسة",
+        "تيكي",
+        "فلوس"
+      ]
+    },
+    {
       "id": "hr",
       "name": "Ressources humaines",
       "group": "Équipe",

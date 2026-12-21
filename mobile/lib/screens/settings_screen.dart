@@ -157,6 +157,7 @@ class SettingsScreen extends StatelessWidget {
                       ),
                   ],
                 ),
+              if (me.isOwner) ...[const SizedBox(height: Space.m), const _SalesModeSection()],
               if (me.isOwner && me.has('sales_count')) ...[const SizedBox(height: Space.m), const _SalesCountSection()],
               _Group(
                 title: tr('Préférences'),
@@ -366,6 +367,92 @@ class _PrefRow extends StatelessWidget {
           const SizedBox(height: Space.s),
           child,
         ],
+      ),
+    );
+  }
+}
+
+/// Mode de vente : un seul à la fois (comptage, tables et QR code, ou caisse). Les autres sont masqués.
+class _SalesModeSection extends StatefulWidget {
+  const _SalesModeSection();
+
+  @override
+  State<_SalesModeSection> createState() => _SalesModeSectionState();
+}
+
+class _SalesModeSectionState extends State<_SalesModeSection> {
+  bool _busy = false;
+
+  Future<void> _choose(String mode) async {
+    final session = SessionScope.of(context);
+    setState(() => _busy = true);
+    try {
+      await session.api.patch('/api/settings', {'salesMode': mode});
+      await session.refreshMe();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final me = SessionScope.of(context).me!;
+    final current = me.salesMode ?? '';
+    final modes = [
+      ('count', Symbols.calculate_rounded, tr('Comptage des ventes'), tr('Sans caisse : on compte les articles vendus à la fin de chaque service.')),
+      ('tables', Symbols.qr_code_2_rounded, tr('Tables et QR code'), tr('Le client commande depuis sa table, l\'équipe valide et encaisse.')),
+      ('register', Symbols.point_of_sale_rounded, tr('Caisse'), tr('Le serveur saisit chaque vente : ticket, espèces ou carte, monnaie à rendre.')),
+    ];
+    return Surface(
+      padding: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+              child: Text(tr('Mode de vente'), style: TypeScale.plex(15, weight: FontWeight.w600)),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+              child: Text(tr('Comment les ventes sont enregistrées. Un seul mode à la fois : les autres sont masqués dans le menu.'), style: TypeScale.small),
+            ),
+            RadioGroup<String>(
+              groupValue: current,
+              onChanged: (v) {
+                if (!_busy && v != null && me.salesModes[v] != false) _choose(v);
+              },
+              child: Column(
+                children: [
+                  for (final (id, icon, label, sub) in modes)
+                    RadioListTile<String>(
+                      value: id,
+                      enabled: !_busy && me.salesModes[id] != false,
+                      secondary: Icon(icon),
+                      title: Text(label),
+                      subtitle: Text(me.salesModes[id] == false ? '$sub ${tr('(pas dans votre formule)')}' : sub),
+                    ),
+                ],
+              ),
+            ),
+            if (current.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                child: Notice(tr('Aucun mode choisi : tous les écrans de vente restent visibles.'), tone: Tone.info),
+              )
+            else
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+                  child: TextButton(onPressed: _busy ? null : () => _choose(''), child: Text(tr('Tout montrer (aucun mode choisi)'))),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

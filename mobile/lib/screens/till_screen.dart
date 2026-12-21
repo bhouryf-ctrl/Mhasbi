@@ -1,0 +1,594 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../core/api.dart';
+import '../core/download.dart';
+import '../core/format.dart';
+import '../core/i18n.dart';
+import '../core/models.dart';
+import '../core/session.dart';
+import '../ui/article_image.dart';
+import '../ui/widgets.dart';
+
+/// Caisse (mode de vente « Caisse ») : le serveur touche les articles vendus, choisit espèces
+/// ou carte, puis encaisse. Chaque ticket est numéroté ; les tickets du jour forment la vente
+/// du jour « Caisse » et le stock baisse aussitôt.
+class TillScreen extends StatefulWidget {
+  const TillScreen({super.key});
+
+  @override
+  State<TillScreen> createState() => _TillScreenState();
+}
+
+class _TillScreenState extends State<TillScreen> {
+  Json? _data;
+  Object? _error;
+  final _cart = <int, int>{};
+  String _payment = 'cash';
+  final _received = TextEditingController();
+  String _search = '';
+  String? _category;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _received.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final data = await SessionScope.api(context).get('/api/till') as Json;
+      if (mounted) {
+        setState(() {
+          _data = data;
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  List<Json> get _articles => ((_data?['articles'] as List?) ?? const []).cast<Json>();
+  Json? _article(int id) => _articles.where((a) => a['id'] == id).firstOrNull;
+  int get _total => _cart.entries.fold(0, (sum, e) => sum + e.value * ((_article(e.key)?['salePrice'] as int?) ?? 0));
+  int? get _receivedAmount => _payment == 'cash' ? parseDt(_received.text) : null;
+
+  void _add(int id, int delta) => setState(() {
+    final q = (_cart[id] ?? 0) + delta;
+    q <= 0 ? _cart.remove(id) : _cart[id] = q;
+  });
+
+  Future<void> _sell() async {
+    if (_cart.isEmpty || _busy) return;
+    final received = _receivedAmount;
+    if (received != null && received < _total) {
+      showError(context, tr('La somme reçue est plus petite que le total.'));
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final ticket = await SessionScope.api(context).post('/api/till/sell', {
+        'lines': [
+          for (final e in _cart.entries) {'articleId': e.key, 'quantity': e.value},
+        ],
+        'payment': _payment,
+        'received': ?received,
+      }) as Json;
+      setState(() {
+        _cart.clear();
+        _received.clear();
+        _payment = 'cash';
+      });
+      await _load();
+      if (!mounted) return;
+      final change = ticket['change'] as int?;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 6),
+          content: Text(
+            change != null && change > 0 ? tr('Ticket n°{0} encaissé · rendre {1}', [ticket['number'], dt(change)]) : tr('Ticket n°{0} encaissé · {1}', [ticket['number'], dt(ticket['total'] as int)]),
+          ),
+          action: SnackBarAction(label: tr('Imprimer'), onPressed: () => _print(ticket)),
+        ),
+      );
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _print(Json ticket) async {
+    final api = SessionScope.api(context);
+    try {
+      final bytes = await api.bytes('/api/till/tickets/${ticket['id']}/ticket');
+      final name = 'ticket-${ticket['number']}.html';
+      if (printHtml(bytes)) return;
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile.fromData(bytes, mimeType: 'text/html', name: name)],
+          fileNameOverrides: [name],
+          subject: tr('Ticket'),
+        ),
+      );
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  Future<void> _openTicket(Json ticket) async {
+    final canCancel = _data?['canCancel'] == true;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.l),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(tr('Ticket n°{0}', [ticket['number']]), style: AppText.h2),
+              const SizedBox(height: 4),
+              Text('${_time(ticket['createdAt'] as String)} · ${ticket['seller']} · ${ticket['payment'] == 'card' ? tr('Carte') : tr('Espèces')}', style: TypeScale.small),
+              const SizedBox(height: Space.m),
+              for (final l in (ticket['lines'] as List).cast<Json>())
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text('${l['quantity']} × ${l['label']}')),
+                      Text(dt(l['amount'] as int)),
+                    ],
+                  ),
+                ),
+              const Divider(),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(tr('Total'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                  Text(dt(ticket['total'] as int), style: const TextStyle(fontWeight: FontWeight.w700)),
+                ],
+              ),
+              if (ticket['cancelled'] == true) ...[
+                const SizedBox(height: Space.s),
+                Notice(tr('Ticket annulé{0}', [ticket['reason'] == null ? '' : ' : ${ticket['reason']}']), tone: Tone.danger),
+              ],
+              const SizedBox(height: Space.m),
+              Wrap(
+                spacing: Space.s,
+                runSpacing: Space.s,
+                children: [
+                  OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'print'), icon: const Icon(Symbols.print_rounded), label: Text(tr('Imprimer'))),
+                  if (ticket['cancelled'] != true)
+                    OutlinedButton.icon(
+                      onPressed: () => Navigator.pop(ctx, 'payment'),
+                      icon: const Icon(Symbols.sync_alt_rounded),
+                      label: Text(ticket['payment'] == 'card' ? tr('Payé en espèces') : tr('Payé par carte')),
+                    ),
+                  if (canCancel && ticket['cancelled'] != true)
+                    TextButton.icon(
+                      onPressed: () => Navigator.pop(ctx, 'cancel'),
+                      icon: const Icon(Symbols.cancel_rounded),
+                      label: Text(tr('Annuler le ticket')),
+                      style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    final api = SessionScope.api(context);
+    try {
+      switch (action) {
+        case 'print':
+          await _print(ticket);
+        case 'payment':
+          await api.post('/api/till/tickets/${ticket['id']}/payment', {'payment': ticket['payment'] == 'card' ? 'cash' : 'card'});
+          await _load();
+        case 'cancel':
+          final reason = await _askReason();
+          if (reason == null) return;
+          await api.post('/api/till/tickets/${ticket['id']}/cancel', {'reason': reason});
+          await _load();
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Ticket annulé : vente retirée, stock rendu.'))));
+      }
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  Future<String?> _askReason() {
+    final controller = TextEditingController(text: tr('Erreur de saisie'));
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Annuler le ticket')),
+        content: TextField(
+          controller: controller,
+          decoration: InputDecoration(labelText: tr('Motif')),
+          maxLength: 200,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Retour'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, controller.text), child: Text(tr('Annuler le ticket'))),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(tr('Caisse')),
+        actions: [IconButton(tooltip: tr('Actualiser'), onPressed: _load, icon: const Icon(Symbols.refresh_rounded))],
+      ),
+      body: _data == null
+          ? (_error == null ? const Center(child: CircularProgressIndicator()) : Center(child: Text(_error is ApiException ? _error.toString() : tr('Une erreur est survenue. Réessayez.'))))
+          : LayoutBuilder(
+              builder: (context, box) {
+                final wide = box.maxWidth >= 900;
+                final grid = _ArticleGrid(
+                  articles: _filtered(),
+                  categories: _categories(),
+                  category: _category,
+                  cart: _cart,
+                  onSearch: (v) => setState(() => _search = v),
+                  onCategory: (c) => setState(() => _category = c),
+                  onAdd: (id) => _add(id, 1),
+                );
+                if (wide) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: grid),
+                      SizedBox(width: 400, child: _ticketPanel()),
+                    ],
+                  );
+                }
+                return Column(
+                  children: [
+                    Expanded(child: grid),
+                    _phoneBar(),
+                  ],
+                );
+              },
+            ),
+    );
+  }
+
+  List<String> _categories() => {for (final a in _articles) (a['category'] as String?) ?? tr('Autres')}.toList();
+
+  List<Json> _filtered() {
+    final q = _search.trim().toLowerCase();
+    return _articles.where((a) {
+      final cat = (a['category'] as String?) ?? tr('Autres');
+      if (_category != null && cat != _category) return false;
+      return q.isEmpty || (a['name'] as String).toLowerCase().contains(q);
+    }).toList();
+  }
+
+  Widget _phoneBar() => Material(
+    elevation: 8,
+    color: AppColors.card,
+    child: SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, Space.s),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(tr('{0} article(s)', [_cart.values.fold<int>(0, (a, b) => a + b)]), style: TypeScale.small),
+                  Text(dt(_total), style: AppText.h2),
+                ],
+              ),
+            ),
+            FilledButton.icon(
+              onPressed: _cart.isEmpty
+                  ? null
+                  : () => showModalBottomSheet(
+                      context: context,
+                      isScrollControlled: true,
+                      showDragHandle: true,
+                      builder: (ctx) => StatefulBuilder(
+                        builder: (ctx, setSheet) => Padding(
+                          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+                          child: SizedBox(
+                            height: MediaQuery.of(ctx).size.height * .8,
+                            child: _ticketPanel(onChanged: () => setSheet(() {}), onDone: () => Navigator.pop(ctx)),
+                          ),
+                        ),
+                      ),
+                    ),
+              icon: const Icon(Symbols.receipt_long_rounded),
+              label: Text(tr('Voir le ticket')),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _ticketPanel({VoidCallback? onChanged, VoidCallback? onDone}) {
+    void changed(VoidCallback f) {
+      setState(f);
+      onChanged?.call();
+    }
+
+    final totals = (_data?['totals'] as Json?) ?? const {};
+    final tickets = ((_data?['tickets'] as List?) ?? const []).cast<Json>();
+    final received = _receivedAmount;
+    final change = received == null ? null : received - _total;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        border: BorderDirectional(start: BorderSide(color: AppColors.line)),
+      ),
+      child: ListView(
+        padding: const EdgeInsets.all(Space.m),
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(tr('Ticket en cours'), style: AppText.h2)),
+              if (_cart.isNotEmpty) TextButton(onPressed: () => changed(_cart.clear), child: Text(tr('Vider'))),
+            ],
+          ),
+          const SizedBox(height: Space.s),
+          if (_cart.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: Space.m),
+              child: Text(tr('Touchez un article pour l\'ajouter au ticket.'), style: TextStyle(color: AppColors.muted)),
+            )
+          else
+            for (final e in _cart.entries)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(_article(e.key)?['name'] as String? ?? '', style: const TextStyle(fontWeight: FontWeight.w600)),
+                          Text(dt(e.value * ((_article(e.key)?['salePrice'] as int?) ?? 0)), style: TypeScale.small),
+                        ],
+                      ),
+                    ),
+                    IconButton(tooltip: tr('Un de moins'), onPressed: () => changed(() => _add(e.key, -1)), icon: const Icon(Symbols.remove_circle_rounded)),
+                    SizedBox(
+                      width: 28,
+                      child: Text(
+                        '${e.value}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    IconButton(tooltip: tr('Un de plus'), onPressed: () => changed(() => _add(e.key, 1)), icon: const Icon(Symbols.add_circle_rounded)),
+                  ],
+                ),
+              ),
+          const Divider(height: Space.l),
+          Row(
+            children: [
+              Expanded(child: Text(tr('Total'), style: AppText.h2)),
+              Text(dt(_total), style: AppText.h2),
+            ],
+          ),
+          const SizedBox(height: Space.m),
+          SegmentedButton<String>(
+            segments: [
+              ButtonSegment(value: 'cash', icon: const Icon(Symbols.payments_rounded), label: Text(tr('Espèces'))),
+              ButtonSegment(value: 'card', icon: const Icon(Symbols.credit_card_rounded), label: Text(tr('Carte'))),
+            ],
+            selected: {_payment},
+            onSelectionChanged: (s) => changed(() => _payment = s.first),
+          ),
+          if (_payment == 'cash') ...[
+            const SizedBox(height: Space.m),
+            TextField(
+              controller: _received,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(labelText: tr('Somme reçue (facultatif)'), suffixText: 'DT'),
+              onChanged: (_) => changed(() {}),
+            ),
+            const SizedBox(height: Space.s),
+            Wrap(
+              spacing: Space.s,
+              runSpacing: Space.s,
+              children: [
+                if (_total > 0) ActionChip(label: Text(tr('Somme exacte')), onPressed: () => changed(() => _received.text = dtInput(_total))),
+                for (final note in [5000, 10000, 20000, 50000])
+                  if (note >= _total) ActionChip(label: Text(dt(note)), onPressed: () => changed(() => _received.text = dtInput(note))),
+              ],
+            ),
+            if (change != null && _cart.isNotEmpty) ...[
+              const SizedBox(height: Space.s),
+              Notice(change < 0 ? tr('Il manque {0}.', [dt(-change)]) : tr('Monnaie à rendre : {0}', [dt(change)]), tone: change < 0 ? Tone.danger : Tone.ok),
+            ],
+          ],
+          const SizedBox(height: Space.m),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            onPressed: _cart.isEmpty || _busy
+                ? null
+                : () async {
+                    await _sell();
+                    onDone?.call();
+                  },
+            icon: const Icon(Symbols.point_of_sale_rounded),
+            label: Text(_cart.isEmpty ? tr('Encaisser') : tr('Encaisser {0}', [dt(_total)])),
+          ),
+          const SizedBox(height: Space.l),
+          SectionTitle(tr('Aujourd\'hui')),
+          Text(
+            tr('{0} ticket(s) · {1} · espèces {2} · carte {3}', [totals['count'] ?? 0, dt(totals['total'] as int? ?? 0), dt(totals['cash'] as int? ?? 0), dt(totals['card'] as int? ?? 0)]),
+            style: TypeScale.small,
+          ),
+          const SizedBox(height: Space.s),
+          for (final t in tickets.take(30))
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              onTap: () => _openTicket(t),
+              leading: Icon(t['payment'] == 'card' ? Symbols.credit_card_rounded : Symbols.payments_rounded, color: t['cancelled'] == true ? AppColors.muted : null),
+              title: Text(tr('n°{0} · {1}', [t['number'], _time(t['createdAt'] as String)]), style: TextStyle(decoration: t['cancelled'] == true ? TextDecoration.lineThrough : null)),
+              subtitle: Text(t['cancelled'] == true ? tr('Annulé') : t['seller'] as String),
+              trailing: Text(dt(t['total'] as int), style: const TextStyle(fontWeight: FontWeight.w600)),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+String _time(String iso) {
+  final d = DateTime.parse(iso).toLocal();
+  return '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+}
+
+class _ArticleGrid extends StatelessWidget {
+  const _ArticleGrid({required this.articles, required this.categories, required this.category, required this.cart, required this.onSearch, required this.onCategory, required this.onAdd});
+
+  final List<Json> articles;
+  final List<String> categories;
+  final String? category;
+  final Map<int, int> cart;
+  final ValueChanged<String> onSearch;
+  final ValueChanged<String?> onCategory;
+  final ValueChanged<int> onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, Space.s),
+          child: TextField(
+            onChanged: onSearch,
+            decoration: InputDecoration(prefixIcon: const Icon(Symbols.search_rounded), hintText: tr('Chercher un article')),
+          ),
+        ),
+        SizedBox(
+          height: 44,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: Space.m),
+            children: [
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 6),
+                child: ChoiceChip(label: Text(tr('Tout')), selected: category == null, onSelected: (_) => onCategory(null)),
+              ),
+              for (final c in categories)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 6),
+                  child: ChoiceChip(label: Text(c), selected: category == c, onSelected: (_) => onCategory(c)),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: articles.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(Space.l),
+                    child: Text(tr('Aucun article avec un prix de vente. Ajoutez les prix dans « Articles et prix ».'), textAlign: TextAlign.center),
+                  ),
+                )
+              : GridView.builder(
+                  padding: const EdgeInsets.all(Space.m),
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 170, mainAxisExtent: 150, crossAxisSpacing: 10, mainAxisSpacing: 10),
+                  itemCount: articles.length,
+                  itemBuilder: (context, i) {
+                    final a = articles[i];
+                    final id = a['id'] as int;
+                    final count = cart[id] ?? 0;
+                    return Semantics(
+                      button: true,
+                      label: tr('{0}, {1}. Toucher pour ajouter 1.', [a['name'], dt(a['salePrice'] as int)]),
+                      child: Material(
+                        color: count > 0 ? AppColors.accentSoft : AppColors.card,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          side: BorderSide(color: count > 0 ? AppColors.accent.withValues(alpha: .45) : AppColors.line, width: count > 0 ? 1.4 : 1),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => onAdd(id),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              SizedBox(
+                                height: 84,
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    ArticleImage(articleId: id, name: a['name'] as String, category: a['category'] as String?, hasPhoto: a['hasPhoto'] == true, iconSize: 32),
+                                    if (count > 0)
+                                      PositionedDirectional(
+                                        top: 6,
+                                        end: 6,
+                                        child: Container(
+                                          constraints: const BoxConstraints(minWidth: 30),
+                                          height: 30,
+                                          alignment: Alignment.center,
+                                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.accent,
+                                            borderRadius: BorderRadius.circular(999),
+                                            border: Border.all(color: Colors.white, width: 2),
+                                          ),
+                                          child: Text(
+                                            '$count',
+                                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      a['name'] as String,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontWeight: FontWeight.w600),
+                                    ),
+                                    Text(dt(a['salePrice'] as int), style: TypeScale.small),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+}

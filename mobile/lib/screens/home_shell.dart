@@ -13,6 +13,7 @@ import '../ui/widgets.dart';
 import 'attendance_screen.dart';
 import 'catalog_screen.dart';
 import 'count_screen.dart';
+import 'till_screen.dart';
 import 'dashboard_screen.dart';
 import 'day_screen.dart';
 import 'documents_screen.dart';
@@ -546,6 +547,7 @@ _Entry _settingsEntry() => (
 
   final top = <_Entry>[
     tab('home', Symbols.home_rounded, tr('Accueil'), HomeShell.home),
+    if (shows('register')) feature('till', 'register', Symbols.point_of_sale_rounded, tr('Caisse'), () => const TillScreen(), sub: tr('Encaisser une vente, tickets du jour')),
     if (shows('express_order')) tab('orders', Symbols.room_service_rounded, tr('Commandes des tables'), HomeShell.orders, sub: tr('Valider, servir, encaisser'), badge: true),
     page('day', Symbols.today_rounded, tr('Ma journée'), () => const DayScreen(), sub: tr('Ventes, dépenses et résumé du jour')),
   ];

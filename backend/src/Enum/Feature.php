@@ -17,6 +17,7 @@ enum Feature: string
     case Handover = 'handover';
     case Treasury = 'treasury';
     case ExpressOrder = 'express_order';
+    case Register = 'register';
     case LeakControl = 'leak_control';
     case EveningSummary = 'evening_summary';
     case Partners = 'partners';
@@ -37,6 +38,7 @@ enum Feature: string
             self::Exports => 'Export comptable',
             self::PublicMenu => 'Carte en ligne (QR code)',
             self::ExpressOrder => 'Commande express à table',
+            self::Register => 'Caisse (tickets)',
             self::LeakControl => 'Contrôle anti-fuite',
             self::LeakTeam => 'Anti-fuite par équipe et alertes',
             self::EveningSummary => 'Résumé du soir sur WhatsApp',
@@ -56,11 +58,23 @@ enum Feature: string
             self::Payroll => 'Salaires et paiements des employés.',
             self::Exports => 'Export comptable ZIP pour le comptable.',
             self::PublicMenu => 'Page publique de la carte et son QR code.',
+            self::Register => 'Le serveur saisit chaque vente à la caisse : ticket numéroté, espèces ou carte, monnaie à rendre ; le stock baisse aussitôt.',
             self::ExpressOrder => 'Un QR code par table : le client commande depuis sa table, l\'équipe valide, le stock baisse.',
             self::LeakControl => 'Consommation attendue d\'après les ventes et les recettes, comparée aux comptages : écarts par produit et par service.',
             self::LeakTeam => 'Écarts selon l\'équipe présente au service, et alerte quand un service dépasse nettement la tolérance.',
             self::Partners => 'Remises pour les membres d\'entreprises ou de clubs partenaires, vérifiées automatiquement, avec relevé mensuel.',
             self::EveningSummary => 'Chaque soir, le résumé de la journée (ventes, sorties d\'argent, caisse, fuite) envoyé sur WhatsApp au propriétaire.',
+        };
+    }
+
+    /** Mode de vente dont dépend la fonctionnalité (un seul mode à la fois), ou null */
+    public function salesMode(): ?string
+    {
+        return match ($this) {
+            self::SalesCount => 'count',
+            self::ExpressOrder => 'tables',
+            self::Register => 'register',
+            default => null,
         };
     }
 
@@ -80,6 +94,7 @@ enum Feature: string
             1 === preg_match('#^/api/(payroll|salary-payments)(/|$)|^/api/employees/\d+/payroll$#', $path) => self::Payroll,
             str_starts_with($path, '/api/exports/') => self::Exports,
             1 === preg_match('#^/api/(orders|tables)(/|$)#', $path) => self::ExpressOrder,
+            1 === preg_match('#^/api/till(/|$)#', $path) => self::Register,
             '/api/menu/qr' === $path || str_starts_with($path, '/menu/') => self::PublicMenu,
             default => null,
         };

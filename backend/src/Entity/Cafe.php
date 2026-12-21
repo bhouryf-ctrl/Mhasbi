@@ -65,6 +65,10 @@ class Cafe
     #[ORM\Column(type: 'json', options: ['default' => '[]'])]
     private array $disabledFeatures = [];
 
+    /** Mode de vente choisi par le propriétaire : count (comptage), tables (tables et QR code) ou register (caisse) ; null = pas encore choisi, rien n'est masqué */
+    #[ORM\Column(length: 10, nullable: true)]
+    private ?string $salesMode = null;
+
     /** Version des réglages par défaut déjà appliqués (voir CafeDefaults) : ne les réapplique pas à chaque démarrage. */
     #[ORM\Column(options: ['default' => 0])]
     private int $defaultsVersion = 0;
@@ -277,7 +281,41 @@ class Cafe
     /** Ouverte : comprise dans la formule active, et pas fermée par l'éditeur. */
     public function hasFeature(\App\Enum\Feature $feature): bool
     {
-        return !$this->isClosedByEditor($feature) && $this->isPlanActive() && $this->getPlan()->includes($feature);
+        return !$this->isClosedByEditor($feature) && !$this->isHiddenBySalesMode($feature) && $this->isPlanActive() && $this->getPlan()->includes($feature);
+    }
+
+    public const SALES_MODES = ['count', 'tables', 'register'];
+
+    public function getSalesMode(): ?string
+    {
+        return $this->salesMode;
+    }
+
+    public function setSalesMode(?string $mode): static
+    {
+        $this->salesMode = \in_array($mode, self::SALES_MODES, true) ? $mode : null;
+
+        return $this;
+    }
+
+    /** Masquée parce que le propriétaire a choisi un autre mode de vente */
+    public function isHiddenBySalesMode(\App\Enum\Feature $feature): bool
+    {
+        $mode = $feature->salesMode();
+
+        return null !== $mode && null !== $this->salesMode && $mode !== $this->salesMode;
+    }
+
+    /** Mode de vente que la formule permet (sans tenir compte du mode choisi) */
+    public function allowsSalesMode(string $mode): bool
+    {
+        foreach (\App\Enum\Feature::cases() as $f) {
+            if ($f->salesMode() === $mode) {
+                return !$this->isClosedByEditor($f) && $this->isPlanActive() && $this->getPlan()->includes($f);
+            }
+        }
+
+        return false;
     }
 
     /** Fermée dans le back-office, quelle que soit la formule */
@@ -291,7 +329,7 @@ class Cafe
     {
         $locked = [];
         foreach (\App\Enum\Feature::cases() as $f) {
-            if (!$this->isClosedByEditor($f) && !$this->hasFeature($f)) {
+            if (!$this->isClosedByEditor($f) && !$this->isHiddenBySalesMode($f) && !$this->hasFeature($f)) {
                 $locked[] = $f->value;
             }
         }

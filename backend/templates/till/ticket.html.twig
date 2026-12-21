@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ticket {{ number }} – {{ cafe.name }}</title>
+    <style>
+        @page { size: 80mm auto; margin: 4mm; }
+        body { margin: 0 auto; max-width: 72mm; font: 13px/1.4 ui-monospace, "DejaVu Sans Mono", monospace; color: #000; }
+        h1 { font-size: 15px; text-align: center; margin: 8px 0 2px; }
+        .center { text-align: center; }
+        .mention { text-align: center; font-weight: bold; border: 1px dashed #000; padding: 4px; margin: 8px 0; }
+        .cancel { text-align: center; font-weight: bold; font-size: 15px; margin: 8px 0; }
+        table { width: 100%; border-collapse: collapse; }
+        td { padding: 2px 0; vertical-align: top; }
+        td.n { text-align: right; white-space: nowrap; }
+        hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
+        .total td { font-weight: bold; font-size: 15px; }
+        .print { display: block; margin: 16px auto; padding: 10px 20px; font: inherit; }
+        @media print { .print { display: none; } }
+    </style>
+</head>
+<body>
+    <h1>{{ cafe.name }}</h1>
+    {% if cafe.taxId %}<div class="center">MF : {{ cafe.taxId }}</div>{% endif %}
+    <div class="mention">Ticket non fiscal</div>
+    {% if not t.paid %}<div class="cancel">*** TICKET ANNULÉ ***</div>{% endif %}
+    <table>
+        <tr><td>Ticket n°</td><td class="n">{{ number }}</td></tr>
+        <tr><td>{{ t.sellerName }}</td><td class="n">{{ t.createdAt|date('d/m/Y H:i') }}</td></tr>
+    </table>
+    <hr>
+    <table>
+        {% for line in t.lines %}
+            <tr><td colspan="2">{{ line.label }}</td></tr>
+            <tr><td>{{ line.quantity }} × {{ (line.unitPrice / 1000)|number_format(3, ',', ' ') }}</td><td class="n">{{ (line.quantity * line.unitPrice / 1000)|number_format(3, ',', ' ') }}</td></tr>
+        {% endfor %}
+    </table>
+    <hr>
+    <table>
+        {% for v in vat %}
+            <tr><td>TVA {{ v.rate }} % sur {{ (v.base / 1000)|number_format(3, ',', ' ') }}</td><td class="n">{{ (v.tax / 1000)|number_format(3, ',', ' ') }}</td></tr>
+        {% endfor %}
+        <tr class="total"><td>TOTAL TTC</td><td class="n">{{ (t.total / 1000)|number_format(3, ',', ' ') }} DT</td></tr>
+        <tr><td>Paiement</td><td class="n">{{ t.paymentMethod == 'card' ? 'Carte' : 'Espèces' }}</td></tr>
+        {% if t.received is not null %}
+            <tr><td>Reçu</td><td class="n">{{ (t.received / 1000)|number_format(3, ',', ' ') }} DT</td></tr>
+            <tr><td>Rendu</td><td class="n">{{ (t.change / 1000)|number_format(3, ',', ' ') }} DT</td></tr>
+        {% endif %}
+    </table>
+    <hr>
+    <div class="center">Merci de votre visite</div>
+    <button class="print" onclick="window.print()">Imprimer</button>
+</body>
+</html>

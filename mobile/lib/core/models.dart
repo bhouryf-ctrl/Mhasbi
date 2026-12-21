@@ -57,6 +57,8 @@ class Me {
       canSeeMoney = j['canSeeMoney'] as bool? ?? true,
       canHandover = j['canHandover'] as bool? ?? false,
       salesCountEnabled = j['salesCountEnabled'] as bool? ?? false,
+      salesMode = j['salesMode'] as String?,
+      salesModes = (j['salesModes'] as Map? ?? const {}).cast<String, bool>(),
       managerSeesMoney = j['managerSeesMoney'] as bool? ?? true,
       staffHandover = j['staffHandover'] as bool? ?? false,
       salesCountAccountIds = (j['salesCountAccountIds'] as List? ?? const []).cast<int>(),
@@ -131,6 +133,12 @@ class Me {
   /// Fin de service (restant et casse) : les employés seulement si le propriétaire l'ouvre.
   final bool canHandover;
   final bool salesCountEnabled;
+
+  /// Mode de vente choisi : count (comptage), tables (tables et QR code), register (caisse) ; null = pas choisi.
+  final String? salesMode;
+
+  /// Modes de vente que la formule permet.
+  final Map<String, bool> salesModes;
 
   /// Réglages du propriétaire : le gérant voit l'argent du mois, les employés font la fin de service.
   final bool managerSeesMoney;

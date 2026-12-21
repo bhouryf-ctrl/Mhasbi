@@ -150,6 +150,16 @@ final class AccountController extends ApiController
             }
             $cafe->setSalesCount((bool) ($in->has('salesCountEnabled') ? $in->bool('salesCountEnabled') : $cafe->isSalesCountEnabled()), $ids);
         }
+        if ($in->has('salesMode')) {
+            $mode = (string) $in->string('salesMode', '', 10);
+            if ('' !== $mode && !\in_array($mode, \App\Entity\Cafe::SALES_MODES, true)) {
+                throw new BusinessRuleException(['Mode de vente attendu : comptage, tables et QR code, ou caisse.']);
+            }
+            if ('' !== $mode && !$this->cafe()->allowsSalesMode($mode)) {
+                throw new BusinessRuleException(['Ce mode de vente n\'est pas compris dans votre formule.']);
+            }
+            $this->cafe()->setSalesMode('' === $mode ? null : $mode);
+        }
         if ($in->has('managerSeesMoney')) {
             $this->cafe()->setManagerSeesMoney((bool) $in->bool('managerSeesMoney'));
         }
@@ -188,6 +198,8 @@ final class AccountController extends ApiController
             'salesCountAccountIds' => $this->cafe()->getSalesCountAccounts(),
             'managerSeesMoney' => $this->cafe()->managerSeesMoney(),
             'staffHandover' => $this->cafe()->isStaffHandover(),
+            'salesMode' => $this->cafe()->getSalesMode(),
+            'salesModes' => array_combine(\App\Entity\Cafe::SALES_MODES, array_map($this->cafe()->allowsSalesMode(...), \App\Entity\Cafe::SALES_MODES)),
         ];
     }
 
