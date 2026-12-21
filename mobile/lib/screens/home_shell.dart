@@ -587,7 +587,7 @@ _Entry _settingsEntry() => (
       icon: Symbols.restaurant_menu_rounded,
       title: tr('Carte et salle'),
       entries: [
-        page('catalog', Symbols.restaurant_menu_rounded, tr('Articles et prix'), () => const CatalogScreen(), sub: tr('La carte, les recettes, les marges')),
+        page('catalog', Symbols.restaurant_menu_rounded, tr('Articles et prix'), () => const CatalogScreen(), sub: tr('La carte, les prix, les recettes')),
         if (shows('express_order'))
           feature('tables', 'express_order', Symbols.table_restaurant_rounded, tr('Tables et QR codes'), () => const TablesScreen(), sub: tr('Plan de salle, QR codes à imprimer')),
       ],
