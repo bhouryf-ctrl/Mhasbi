@@ -166,7 +166,7 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
                 EmptyState(title: tr('Rien à commander'), message: tr('Aucun produit sous le seuil. Les seuils se règlent dans la fiche de chaque produit du stock.'), art: EmptyArt.notebook)
               else ...[
                 InfoHint(tr('Quantités proposées pour remonter au double du seuil. Ajustez-les, puis envoyez le message au fournisseur.')),
-                ResponsiveGrid(phone: 1, tablet: 1, desktop: 2, children: [for (final g in groups) _group(g, cafe)]),
+                ResponsiveGrid(phone: 1, tablet: 1, desktop: 2, children: [for (final g in groups) g == groups.first ? GuideTarget('purchase.send', child: _group(g, cafe)) : _group(g, cafe)]),
               ],
             ],
           );

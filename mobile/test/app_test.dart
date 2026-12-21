@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mhasbi/core/api.dart';
 import 'package:mhasbi/core/session.dart';
 import 'package:mhasbi/main.dart';
+import 'package:mhasbi/ui/pastrami.dart';
 
 /// Serveur simulé : réponses minimales de l'API Mhasbi.
 MockClient fakeServer({bool acceptLogin = true}) => MockClient((request) async {
@@ -70,6 +71,8 @@ Future<Session> startApp(WidgetTester tester, MockClient client) async {
 }
 
 void main() {
+  PastramiFace.animations = false;
+
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
   testWidgets('connexion puis tableau de bord avec alertes', (tester) async {

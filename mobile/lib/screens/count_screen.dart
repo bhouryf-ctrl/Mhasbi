@@ -474,7 +474,7 @@ class _CounterState extends State<_Counter> {
     final services = widget.services.isEmpty ? [tr('Journée')] : [for (final s in widget.services) s['label'] as String];
     final narrow = MediaQuery.sizeOf(context).width < 640;
 
-    final choices = Row(
+    final choices = GuideTarget('count.services', child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         for (final s in services)
@@ -507,7 +507,7 @@ class _CounterState extends State<_Counter> {
           },
         ),
       ],
-    );
+    ));
     final total = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -525,7 +525,7 @@ class _CounterState extends State<_Counter> {
       onPressed: _undo.isEmpty ? null : _undoLast,
     );
     final restart = IconButton(tooltip: tr('Recommencer le comptage'), icon: const Icon(Symbols.restart_alt_rounded), onPressed: _counts.isEmpty ? null : _restart);
-    final validate = ActionButton(label: narrow ? tr('Valider') : tr('Valider le service'), icon: Symbols.check_rounded, onPressed: _counts.isEmpty ? null : _validate);
+    final validate = GuideTarget('count.validate', child: ActionButton(label: narrow ? tr('Valider') : tr('Valider le service'), icon: Symbols.check_rounded, onPressed: _counts.isEmpty ? null : _validate));
 
     final body = widget.articles.isEmpty
         ? Padding(
@@ -563,7 +563,7 @@ class _CounterState extends State<_Counter> {
           ?qr,
           Expanded(child: body),
           // En bas, sous le pouce : annuler, total, validation
-          Material(
+          BottomBarPresence(child: Material(
             color: Colors.white,
             elevation: 6,
             child: SafeArea(
@@ -581,7 +581,7 @@ class _CounterState extends State<_Counter> {
                 ),
               ),
             ),
-          ),
+          )),
         ],
       );
     }

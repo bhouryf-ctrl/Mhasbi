@@ -59,13 +59,13 @@ class TreasuryScreen extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: OutlinedButton.icon(
+                    child: GuideTarget('treasury.movement', child: OutlinedButton.icon(
                       icon: const Icon(Symbols.swap_horiz_rounded),
                       label: Text(tr('Mouvement')),
                       onPressed: () async {
                         if (await _transferSheet(context)) reload();
                       },
-                    ),
+                    )),
                   ),
                   if (owner) const SizedBox(width: 10),
                   if (owner)

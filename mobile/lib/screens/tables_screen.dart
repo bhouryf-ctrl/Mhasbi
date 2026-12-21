@@ -358,7 +358,7 @@ class _TablesScreenState extends State<TablesScreen> {
                 ),
                 if (_tables.isNotEmpty) ...[
                   const SizedBox(height: 4),
-                  ActionButton(label: tr('Imprimer les QR codes des tables'), icon: Symbols.print_rounded, onPressed: _sheet),
+                  GuideTarget('tables.qr', child: ActionButton(label: tr('Imprimer les QR codes des tables'), icon: Symbols.print_rounded, onPressed: _sheet)),
                   SectionTitle(tr('Plan de salle')),
                   if (_editing)
                     Notice(

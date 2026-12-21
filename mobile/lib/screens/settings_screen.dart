@@ -6,6 +6,7 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/document_widgets.dart';
+import '../ui/pastrami.dart';
 import '../ui/widgets.dart';
 import 'accounts_screen.dart';
 import 'catalog_screen.dart';
@@ -52,10 +53,13 @@ class SettingsScreen extends StatelessWidget {
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyAccountScreen())),
               ),
               if (me.canManage)
-                InfoRow(
-                  label: tr('Comptes et accès'),
-                  sub: me.isOwner ? tr('Gérant, employés : qui peut faire quoi') : tr('Activer ou désactiver les comptes des employés'),
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountsScreen())),
+                GuideTarget(
+                  'settings.team',
+                  child: InfoRow(
+                    label: tr('Comptes et accès'),
+                    sub: me.isOwner ? tr('Gérant, employés : qui peut faire quoi') : tr('Activer ou désactiver les comptes des employés'),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountsScreen())),
+                  ),
                 ),
               if (me.isOwner)
                 InfoRow(
@@ -141,7 +145,11 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           SectionTitle(tr('Langue')),
-          const LanguageSwitch(),
+          const GuideTarget('settings.language', child: LanguageSwitch()),
+          SectionTitle(tr('Apparence')),
+          const GuideTarget('settings.theme', child: AppearanceSwitch()),
+          SectionTitle('Pastrami'),
+          _PastramiSection(owner: me.isOwner),
           if (me.isOwner) ...[
             const SizedBox(height: 12),
             // Réglages rares : repliés, pour ne pas encombrer
@@ -274,4 +282,84 @@ String _subscriptionText(Subscription? s) {
   if (!s.active) return tr('Aucune formule en cours · choisir une formule');
   final now = s.trial ? tr('Essai gratuit jusqu\'au {0}', [date(s.endsOn)]) : tr('Formule {0} jusqu\'au {1}', [trServer(s.planName), date(s.endsOn)]);
   return s.nextText == null ? now : '$now · ${s.nextText}';
+}
+
+/// Pastrami : l'aide qu'il propose de lui-même, et (propriétaire) les questions auxquelles il n'a pas su répondre.
+class _PastramiSection extends StatefulWidget {
+  const _PastramiSection({required this.owner});
+
+  final bool owner;
+
+  @override
+  State<_PastramiSection> createState() => _PastramiSectionState();
+}
+
+class _PastramiSectionState extends State<_PastramiSection> {
+  bool? _proactive;
+
+  @override
+  void initState() {
+    super.initState();
+    PastramiPrefs.proactive().then((v) => mounted ? setState(() => _proactive = v) : null);
+  }
+
+  Future<void> _questions() async {
+    final api = SessionScope.api(context);
+    List<Json> list;
+    try {
+      list = ((await api.get('/api/pastrami/questions')) as List).cast<Json>();
+    } catch (e) {
+      if (mounted) showError(context, e);
+      return;
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(tr('Questions sans réponse')),
+        content: SizedBox(
+          width: 420,
+          child: list.isEmpty
+              ? Text(tr('Pastrami a su répondre à toutes les questions pour l\'instant.'))
+              : ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final q in list) ListTile(dense: true, title: Text(q['question'] as String), subtitle: Text([date(q['at'] as String), if (q['screen'] != null) q['screen']].join(' · '))),
+                  ],
+                ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(d), child: Text(tr('Fermer')))],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Column(
+      children: [
+        SwitchListTile(
+          value: _proactive ?? true,
+          onChanged: _proactive == null
+              ? null
+              : (v) {
+                  setState(() => _proactive = v);
+                  PastramiPrefs.setProactive(v);
+                },
+          secondary: const PastramiFace(size: 30, still: true),
+          title: Text(tr('Pastrami propose de l\'aide')),
+          subtitle: Text(tr('Un petit point sur la boule quand une visite guidée existe pour l\'écran ouvert.')),
+        ),
+        if (widget.owner) ...[
+          const Divider(height: 1),
+          ListTile(
+            leading: const Icon(Symbols.help_rounded),
+            title: Text(tr('Questions sans réponse')),
+            subtitle: Text(tr('Ce que l\'équipe a demandé et que Pastrami n\'a pas su expliquer')),
+            trailing: const Icon(Symbols.chevron_right_rounded),
+            onTap: _questions,
+          ),
+        ],
+      ],
+    ),
+  );
 }

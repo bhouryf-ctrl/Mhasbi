@@ -242,11 +242,11 @@ class _ScanScreenState extends State<ScanScreen> {
           Expanded(
             child: PageBody(
               children: [
-                StepHeader(steps: steps, current: _step, onTap: _go),
+                GuideTarget('scan.kind', child: StepHeader(steps: steps, current: _step, onTap: _go)),
                 const SizedBox(height: Space.s),
                 AnimatedSwitcher(
                   duration: Motion.of(context, Motion.open),
-                  child: KeyedSubtree(key: ValueKey(_step), child: body),
+                  child: KeyedSubtree(key: ValueKey(_step), child: _step == 1 ? GuideTarget('scan.photos', child: body) : body),
                 ),
               ],
             ),
@@ -264,11 +264,11 @@ class _ScanScreenState extends State<ScanScreen> {
                 else
                   Flexible(
                     flex: 2,
-                    child: ActionButton(
+                    child: GuideTarget('scan.send', child: ActionButton(
                       label: _pages.isEmpty ? tr('Envoyer') : tr('Envoyer {0} page{1}', [_pages.length, _pages.length > 1 ? 's' : '']),
                       icon: Symbols.send_rounded,
                       onPressed: _pages.isEmpty ? null : _send,
-                    ),
+                    )),
                   ),
               ],
             ),

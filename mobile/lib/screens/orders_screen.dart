@@ -308,7 +308,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
     final board = LayoutBuilder(
       builder: (context, box) {
-        final a = column(tr('À valider'), pending.length, PillTone.warning, [for (final o in pending) pendingCard(o)], tr('Aucune commande en attente.'));
+        final a = GuideTarget('orders.pending', child: column(tr('À valider'), pending.length, PillTone.warning, [for (final o in pending) pendingCard(o)], tr('Aucune commande en attente.')));
         final b = column(tr('En préparation'), preparing.length, PillTone.primary, [for (final o in preparing) preparingCard(o)], tr('Rien en préparation.'));
         if (box.maxWidth < 560) {
           return Column(
@@ -342,7 +342,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
             style: TypeScale.small,
           )
         else if (placed)
-          FloorPlan(tables: tables, size: tablesInfo['planSize'] as int? ?? 40, selectedId: _tableFilter, onTap: (t) => setState(() => _tableFilter = _tableFilter == t['id'] ? null : t['id'] as int))
+          GuideTarget('orders.plan', child: FloorPlan(tables: tables, size: tablesInfo['planSize'] as int? ?? 40, selectedId: _tableFilter, onTap: (t) => setState(() => _tableFilter = _tableFilter == t['id'] ? null : t['id'] as int)))
         else
           Wrap(
             spacing: Space.xs,

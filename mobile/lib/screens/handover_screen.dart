@@ -199,7 +199,7 @@ class _HandoverFormState extends State<_HandoverForm> {
               const SizedBox(height: Space.s),
               AnimatedSwitcher(
                 duration: Motion.of(context, Motion.open),
-                child: KeyedSubtree(key: ValueKey(_step), child: body),
+                child: KeyedSubtree(key: ValueKey(_step), child: _step == 1 ? GuideTarget('handover.count', child: body) : body),
               ),
             ],
           ),
@@ -217,7 +217,7 @@ class _HandoverFormState extends State<_HandoverForm> {
               else
                 Flexible(
                   flex: 2,
-                  child: ActionButton(label: tr('Valider la fin de service'), icon: Symbols.check_rounded, onPressed: _save),
+                  child: GuideTarget('handover.validate', child: ActionButton(label: tr('Valider la fin de service'), icon: Symbols.check_rounded, onPressed: _save)),
                 ),
             ],
           ),
@@ -235,7 +235,7 @@ class _HandoverFormState extends State<_HandoverForm> {
         const SizedBox(height: Space.xxs),
         Text(tr('Choisissez le service qui se termine.'), style: TypeScale.small),
         const SizedBox(height: Space.m),
-        ResponsiveGrid(
+        GuideTarget('handover.service', child: ResponsiveGrid(
           phone: 2,
           tablet: 3,
           desktop: 4,
@@ -252,7 +252,7 @@ class _HandoverFormState extends State<_HandoverForm> {
                 }),
               ),
           ],
-        ),
+        )),
       ],
     );
   }

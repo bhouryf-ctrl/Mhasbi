@@ -1,0 +1,1229 @@
+{
+  "version": 1,
+  "about": "Carte de Mhasbi pour Pastrami. Les identifiants d'écran (id) sont ceux du menu de l'application (mobile/lib/screens/home_shell.dart, pastramiScreens) ; les guide_id sont posés dans le code Flutter avec GuideTarget ou ActionCard(guideId:). Un test Flutter vérifie que chaque identifiant existe bien dans le code.",
+  "screens": [
+    {
+      "id": "home",
+      "name": "Accueil",
+      "group": null,
+      "roles": [
+        "owner",
+        "manager"
+      ],
+      "feature": null,
+      "purpose": "Le résumé du jour : ventes validées, articles à commander, documents à vérifier, paiements en retard, anti-fuite du mois, ventes par article et phrases d'analyse.",
+      "actions": [
+        {
+          "guide_id": "home.receive",
+          "label": "Recevoir une facture",
+          "what": "ouvre l'ajout d'une facture fournisseur"
+        },
+        {
+          "guide_id": "home.close",
+          "label": "Fermer la caisse",
+          "what": "ouvre l'ajout du ticket de clôture"
+        }
+      ],
+      "tasks": [
+        {
+          "name": "Voir où on en est aujourd'hui",
+          "steps": [
+            "Ouvre Accueil.",
+            "Regarde les tuiles Ventes du jour, Stock bas, À vérifier.",
+            "Touche une tuile pour aller au détail."
+          ]
+        }
+      ],
+      "limits": [],
+      "words": [
+        "accueil",
+        "dashboard",
+        "el accueil",
+        "lyoum",
+        "ra2isiya",
+        "الرئيسية",
+        "tableau de bord"
+      ]
+    },
+    {
+      "id": "orders",
+      "name": "Commandes des tables",
+      "group": null,
+      "roles": [
+        "owner",
+        "manager",
+        "employee"
+      ],
+      "feature": "express_order",
+      "purpose": "Les commandes passées par les clients avec le QR code de la table : à valider, en préparation, servies. Plan de salle à côté.",
+      "actions": [
+        {
+          "guide_id": "orders.pending",
+          "label": "À valider",
+          "what": "les commandes qui attendent ta validation"
+        },
+        {
+          "guide_id": "orders.plan",
+          "label": "Plan de salle",
+          "what": "les tables et leurs commandes"
+        }
+      ],
+      "tasks": [
+        {
+          "name": "Valider une commande de table",
+          "steps": [
+            "Ouvre Commandes des tables.",
+            "Dans À valider, vérifie les articles.",
+            "Touche Valider, puis Servie quand c'est servi et payé."
+          ]
+        }
+      ],
+      "limits": [
+        "La commande arrive seulement si le client est dans le café (position vérifiée)."
+      ],
+      "words": [
+        "commande",
+        "commandes",
+        "tawla",
+        "tables",
+        "qr",
+        "el commande",
+        "talabiya",
+        "طلبية",
+        "طاولة"
+      ]
+    },
+    {
+      "id": "day",
+      "name": "Ma journée",
+      "group": null,
+      "roles": [
+        "owner",
+        "manager"
+      ],
+      "feature": null,
+      "purpose": "Jour par jour : ventes, sorties d'argent, solde et état de la caisse ; résumé du jour à partager.",
+      "actions": [
+        {
+          "guide_id": "day.close",
+          "label": "Fermer la caisse",
+          "what": "ajoute le ticket de clôture du jour"
+        },
+        {
+          "guide_id": "day.summary",
+          "label": "Résumé",
+          "what": "le résumé du jour à partager"
+        }
+      ],
+      "tasks": [
+        {
+          "name": "Voir le solde d'un jour",
+          "steps": [
+            "Ouvre Ma journée.",
+            "Choisis le jour avec les flèches ou Choisir un jour.",
+            "Lis Ventes, Sorties et Solde en haut."
+          ]
+        }
+      ],
+      "limits": [],
+      "words": [
+        "nhar",
+        "journée",
+        "lyoum",
+        "solde",
+        "résumé",
+        "يومي",
+        "النهار"
+      ]
+    },
+    {
+      "id": "count",
+      "name": "Compter les ventes",
+      "group": "Caisse et ventes",
+      "roles": [
+        "owner",
+        "manager",
+        "employee"
+      ],
+      "feature": "sales_count",
+      "purpose": "Saisir les ventes article par article pour un service (Matin ou Soir), quand il n'y a pas de caisse enregistreuse, puis Valider le service.",
+      "actions": [
+        {
+          "guide_id": "count.services",
+          "label": "Matin / Soir",
+          "what": "choisir le service compté"
+        },
+        {
+          "guide_id": "count.validate",
+          "label": "Valider le service",
+          "what": "enregistre les ventes du service"
+        }
+      ],
+      "tasks": [
+        {
+          "name": "Enregistrer les ventes du matin",
+          "steps": [
+            "Ouvre Compter les ventes.",
+            "Choisis Matin.",
+            "Touche chaque article vendu (ou tape la quantité), puis Valider le service."
+          ]
+        }
+      ],
+      "limits": [
+        "Un employé ne compte que si le propriétaire le lui a permis."
+      ],
+      "words": [
+        "bi3",
+        "el bi3",
+        "nsajjel el bi3",
+        "ventes",
+        "compter",
+        "service",
+        "sbe7",
+        "la3chiya",
+        "مبيعات",
+        "البيع",
+        "نسجل"
+      ]
+    },
+    {
+      "id": "handover",
+      "name": "Fin de service",
+      "group": "Caisse et ventes",
+      "roles": [
+        "owner",
+        "manager",
+        "employee"
+      ],
+      "feature": "handover",
+      "purpose": "À chaque fin de service, compter ce qui reste (Restant) et ce qui est cassé ou perdu pour les produits suivis (charbon, verres, chicha…). Sert aussi au contrôle anti-fuite.",
+      "actions": [
+        {
+          "guide_id": "handover.service",
+          "label": "Matin / Soir",
+          "what": "étape 1, choisir le service"
+        },
+        {
+          "guide_id": "handover.count",
+          "label": "Compter",
+          "what": "étape 2, Restant et Cassé / perdu par produit"
+        },
+        {
+          "guide_id": "handover.validate",
+          "label": "Valider la fin de service",
+          "what": "dernière étape, après vérification"
+        }
+      ],
+      "tasks": [
+        {
+          "name": "Faire la fin de service",
+          "steps": [
+            "Ouvre Fin de service et choisis le service.",
+            "Pour chaque produit, mets le Restant et, s'il y en a, le Cassé / perdu.",
+            "Vérifie les écarts puis Valider la fin de service."
+          ]
+        }
+      ],
+      "limits": [
+        "Un employé ne la fait que si le propriétaire l'a ouverte."
+      ],
+      "words": [
+        "fin de service",
+        "passation",
+        "b9a",
+        "chnouwa b9a",
+        "restant",
+        "tkassar",
+        "cassé",
+        "kas",
+        "fa7m",
+        "charbon",
+        "jirak",
+        "نهاية الخدمة",
+        "اللي بقى",
+        "تكسر"
+      ]
+    },
+    {
+      "id": "closure",
+      "name": "Fermer la caisse",
+      "group": "Caisse et ventes",
+      "roles": [
+        "owner",
+        "manager"
+      ],
+      "feature": null,
+      "purpose": "Ajouter le ticket ou bordereau de clôture de caisse (photos ou PDF) en 4 étapes : Type, Photos, Infos, Vérifier.",
+      "actions": [
+        {
+          "guide_id": "scan.kind",
+          "label": "Type de document",
+          "what": "Clôture de caisse ou Facture fournisseur"
+        },
+        {
+          "guide_id": "scan.photos",
+          "label": "Photos ou PDF",
+          "what": "ajouter les pages du ticket"
+        },
+        {
+          "guide_id": "scan.send",
+          "label": "Envoyer",
+          "what": "dernière étape"
+        }
+      ],
+      "tasks": [
+        {
+          "name": "Fermer la caisse du jour",
+          "steps": [
+            "Ouvre Fermer la caisse.",
+            "Prends en photo le ticket de clôture (ou ajoute le PDF).",
+            "Remplis les infos (journée, montant) puis envoie."
+          ]
+        }
+      ],
+      "limits": [
+        "La lecture automatique des photos est indisponible pour l'instant : les informations se saisissent à la main."
+      ],
+      "words": [
+        "caisse",
+        "el caisse",
+        "nsakker el caisse",
+        "sakker",
+        "clôture",
+        "ticket z",
+        "bordereau",
+        "الكاسة",
+        "نسكر"
+      ]
+    },
+    {
+      "id": "expenses",
+      "name": "Sorties d'argent",
+      "group": "Caisse et ventes",
+      "roles": [
+        "owner",
+        "manager"
+      ],
+      "feature": "treasury",
+      "purpose": "Les dépenses du mois et les charges récurrentes (loyer, salaires, abonnements), par catégorie, avec ajout à la voix.",
+      "actions": [
+        {
+          "guide_id": "expenses.add",
+          "label": "Ajouter une dépense",
+          "what": "montant, catégorie, paiement"
+        },
+        {
+          "guide_id": "expenses.voice",
+          "label": "Dire une dépense",
+          "what": "la dicter"
+        },
+        {
+          "guide_id": "expenses.recurring",
+          "label": "Charge récurrente",
+          "what": "loyer, abonnement chaque mois"
+        }
+      ],
+      "tasks": [
+        {
+          "name": "Ajouter une dépense",
+          "steps": [
+            "Ouvre Sorties d'argent.",
+            "Touche Ajouter une dépense.",
+            "Mets le montant, la catégorie et enregistre."
+          ]
+        }
+      ],
+      "limits": [],
+      "words": [
+        "masrouf",
+        "masarif",
+        "dépense",
+        "charges",
+        "kra",
+        "loyer",
+        "sorties",
+        "مصاريف",
+        "كراء"
+      ]
+    },
+    {
+      "id": "stock",
+      "name": "Stock et pertes",
+      "group": "Stock",
+      "roles": [
+        "owner",
+        "manager"
+      ],
+      "feature": null,
+      "purpose": "La valeur du stock, les produits avec leur niveau par rapport au seuil, l'inventaire, la fin de service et les pertes ou casses.",
+      "actions": [
+        {
+          "guide_id": "stock.inventory",
+          "label": "Faire un inventaire",
+          "what": "compter tout le stock"
+        },
+        {
+          "guide_id": "stock.handover",
+          "label": "Fin de service",
+          "what": "compter ce qui reste"
+        },
+        {
+          "guide_id": "stock.loss",
+          "label": "Déclarer une perte ou une casse",
+          "what": "produit jeté, cassé, périmé"
+        },
+        {
+          "guide_id": "stock.voice",
+          "label": "Perte à la voix",
+          "what": "dicter une perte"
+        }
+      ],
+      "tasks": [
+        {
+          "name": "Faire un inventaire",
+          "steps": [
+            "Ouvre Stock et pertes.",
+            "Touche Faire un inventaire.",
+            "Compte chaque produit et valide."
+          ]
+        },
+        {
+          "name": "Déclarer une casse",
+          "steps": [
+            "Ouvre Stock et pertes.",
+            "Touche Déclarer une perte ou une casse.",
+            "Choisis le produit, la quantité, la raison."
+          ]
+        }
+      ],
+      "limits": [],
+      "words": [
+        "stock",
+        "el stock",
+        "sel3a",
+        "inventaire",
+        "perte",
+        "casse",
+        "tkassret",
+        "na9es",
+        "seuil",
+        "مخزون",
+        "السلعة",
+        "ستوك",
+        "الستوك"
+      ]
+    },
+    {
+      "id": "purchase_order",
+      "name": "Commandes fournisseurs",
+      "group": "Stock",
+      "roles": [
+        "owner",
+        "manager"
+      ],
+      "feature": "purchase_order",
+      "purpose": "Les quantités à racheter, proposées automatiquement pour revenir au-dessus du seuil, regroupées par fournisseur, à envoyer.",
+      "actions": [
+        {
+          "guide_id": "purchase.send",
+          "label": "Envoyer la commande",
+          "what": "envoie la commande au fournisseur"
+        }
+      ],
+      "tasks": [
+        {
+          "name": "Commander chez un fournisseur",
+          "steps": [
+            "Ouvre Commandes fournisseurs.",
+            "Ajuste les quantités avec − et +.",
+            "Touche Envoyer la commande."
+          ]
+        }
+      ],
+      "limits": [],
+      "words": [
+        "commande fournisseur",
+        "nchri",
+        "chra",
+        "acheter",
+        "racheter",
+        "bon de commande",
+        "طلبية للمزود",
+        "نشري"
+      ]
+    },
+    {
+      "id": "delivery",
+      "name": "Recevoir une livraison",
+      "group": "Stock",
+      "roles": [
+        "owner",
+        "manager",
+        "employee"
+      ],
+      "feature": null,
+      "purpose": "Ajouter une facture fournisseur (photos ou PDF) ; les achats entrent en stock après vérification.",
+      "actions": [
+        {
+          "guide_id": "scan.kind",
+          "label": "Type de document",
+          "what": "Facture fournisseur"
+        },
+        {
+          "guide_id": "scan.photos",
+          "label": "Photos ou PDF",
+          "what": "les pages de la facture"
+        },
+        {
+          "guide_id": "scan.send",
+          "label": "Envoyer",
+          "what": "dernière étape"
+        }
+      ],
+      "tasks": [
+        {
+          "name": "Ajouter une facture fournisseur",
+          "steps": [
+            "Ouvre Recevoir une livraison.",
+            "Prends la facture en photo ou ajoute le PDF.",
+            "Remplis fournisseur, date, montant et lignes, puis envoie."
+          ]
+        }
+      ],
+      "limits": [
+        "La lecture automatique des factures est indisponible pour l'instant : saisie à la main."
+      ],
+      "words": [
+        "facture",
+        "el facture",
+        "fatoura",
+        "livraison",
+        "jebt facture",
+        "فاتورة",
+        "الفاتورة",
+        "facture fournisseur"
+      ]
+    },
+    {
+      "id": "leak",
+      "name": "Contrôle anti-fuite",
+      "group": "Stock",
+      "roles": [
+        "owner",
+        "manager"
+      ],
+      "feature": "leak_control",
+      "purpose": "Ce que les ventes auraient dû consommer comparé à ce qui est vraiment sorti du stock, et l'argent manquant en caisse : fuite estimée par service, jour, semaine ou mois, fiabilité des données, 5 plus gros écarts, carte jours × services.",
+      "actions": [
+        {
+          "guide_id": "leak.filters",
+          "label": "Service / Jour / Semaine / Mois",
+          "what": "choisir la période"
+        },
+        {
+          "guide_id": "leak.reliability",
+          "label": "Fiabilité des données",
+          "what": "à quel point les chiffres sont sûrs"
+        },
+        {
+          "guide_id": "leak.top",
+          "label": "Les 5 plus gros écarts",
+          "what": "attendu contre réel"
+        },
+        {
+          "guide_id": "leak.heatmap",
+          "label": "Jours et services",
+          "what": "toucher une case pour le détail"
+        },
+        {
+          "guide_id": "leak.team",
+          "label": "Par équipe",
+          "what": "écarts par équipe (formule Premium)"
+        }
+      ],
+      "tasks": [
+        {
+          "name": "Lire le contrôle anti-fuite",
+          "steps": [
+            "Regarde d'abord la fiabilité : sans comptage de fin de service, les chiffres sont peu fiables.",
+            "Lis la fuite estimée puis les 5 plus gros écarts.",
+            "Touche une case de Jours et services pour voir le détail."
+          ]
+        }
+      ],
+      "limits": [
+        "Fuite probable veut dire un écart anormal entre attendu et réel, pas forcément un vol.",
+        "La vue Par équipe n'est pas visible par les employés."
+      ],
+      "words": [
+        "fuite",
+        "anti-fuite",
+        "sar9a",
+        "ser9a",
+        "écart",
+        "fiabilité",
+        "na9es",
+        "تسريب",
+        "سرقة",
+        "فرق"
+      ]
+    },
+    {
+      "id": "suppliers",
+      "name": "Fournisseurs",
+      "group": "Stock",
+      "roles": [
+        "owner",
+        "manager"
+      ],
+      "feature": null,
+      "purpose": "La liste des fournisseurs avec ce qu'il reste à leur payer, ceux en retard, les achats.",
+      "actions": [
+        {
+          "guide_id": "suppliers.new",
+          "label": "Nouveau fournisseur",
+          "what": "ajouter un fournisseur"
+        }
+      ],
+      "tasks": [
+        {
+          "name": "Ajouter un fournisseur",
+          "steps": [
+            "Ouvre Fournisseurs.",
+            "Touche Nouveau fournisseur.",
+            "Mets le nom et le téléphone, puis enregistre."
+          ]
+        }
+      ],
+      "limits": [],
+      "words": [
+        "fournisseur",
+        "fournisseurs",
+        "kridi",
+        "el kridi",
+        "dyoun",
+        "crédit",
+        "مزود",
+        "كريدي",
+        "الديون",
+        "fournisseur jdid",
+        "nzid fournisseur",
+        "zid fournisseur",
+        "ajouter fournisseur",
+        "nouveau fournisseur",
+        "فورنيسور"
+      ]
+    },
+    {
+      "id": "catalog",
+      "name": "Articles et prix",
+      "group": "Carte et salle",
+      "roles": [
+        "owner",
+        "manager"
+      ],
+      "feature": null,
+      "purpose": "Les articles vendus (prix, TVA, recette avec ingrédients) et les produits du stock avec leur seuil.",
+      "actions": [
+        {
+          "guide_id": "catalog.new",
+          "label": "Nouvel article",
+          "what": "ajouter un article à la carte"
+        }
+      ],
+      "tasks": [
+        {
+          "name": "Changer le prix d'un article",
+          "steps": [
+            "Ouvre Articles et prix.",
+            "Touche l'article (par exemple Capucin).",
+            "Change le prix et enregistre."
+          ]
+        },
+        {
+          "name": "Ajouter un article",
+          "steps": [
+            "Ouvre Articles et prix.",
+            "Touche Nouvel article.",
+            "Mets le nom, le prix, la TVA et la recette."
+          ]
+        }
+      ],
+      "limits": [],
+      "words": [
+        "article",
+        "articles",
+        "prix",
+        "soum",
+        "nbaddel soum",
+        "carte",
+        "menu",
+        "recette",
+        "capucin",
+        "direct",
+        "سوم",
+        "الأسعار",
+        "الكارطة"
+      ]
+    },
+    {
+      "id": "tables",
+      "name": "Tables et QR codes",
+      "group": "Carte et salle",
+      "roles": [
+        "owner",
+        "manager"
+      ],
+      "feature": "express_order",
+      "purpose": "Le nombre et le plan des tables, les QR codes à imprimer pour la carte en ligne et la commande à table.",
+      "actions": [
+        {
+          "guide_id": "tables.qr",
+          "label": "QR codes",
+          "what": "les QR codes à imprimer"
+        }
+      ],
+      "tasks": [
+        {
+          "name": "Imprimer les QR codes",
+          "steps": [
+            "Ouvre Tables et QR codes.",
+            "Vérifie le nombre de tables.",
+            "Télécharge les QR codes et imprime-les."
+          ]
+        }
+      ],
+      "limits": [],
+      "words": [
+        "qr",
+        "qr code",
+        "tables",
+        "tawla",
+        "plan de salle",
+        "carte en ligne",
+        "كود"
+      ]
+    },
+    {
+      "id": "summary",
+      "name": "Bilan du mois",
+      "group": "Argent",
+      "roles": [
+        "owner",
+        "manager"
+      ],
+      "feature": null,
+      "money": true,
+      "purpose": "Le résultat du mois : ventes HT, marchandises utilisées, marge brute, salaires, TVA collectée, déductible et à payer, part des ingrédients.",
+      "actions": [],
+      "tasks": [
+        {
+          "name": "Comprendre le bilan du mois",
+          "steps": [
+            "Ouvre Bilan du mois.",
+            "Lis le résultat en haut : gagné ou perdu.",
+            "Regarde la TVA à payer (à vérifier avec ton comptable)."
+          ]
+        }
+      ],
+      "limits": [
+        "Le gérant ne le voit que si le propriétaire le permet.",
+        "Pour la TVA et les déclarations, vérifier avec le comptable."
+      ],
+      "words": [
+        "bilan",
+        "résultat",
+        "rbe7",
+        "marge",
+        "tva",
+        "chhar",
+        "الربح",
+        "الحصيلة",
+        "الشهر"
+      ]
+    },
+    {
+      "id": "treasury",
+      "name": "Banque et caisse",
+      "group": "Argent",
+      "roles": [
+        "owner",
+        "manager"
+      ],
+      "feature": "treasury",
+      "money": true,
+      "purpose": "L'argent disponible, la caisse et la banque, les mouvements, ce qu'il faut payer dans les 30 jours, le contrôle de caisse (juste ou écart).",
+      "actions": [
+        {
+          "guide_id": "treasury.movement",
+          "label": "Mouvement",
+          "what": "dépôt ou retrait entre caisse et banque"
+        }
+      ],
+      "tasks": [
+        {
+          "name": "Noter un dépôt en banque",
+          "steps": [
+            "Ouvre Banque et caisse.",
+            "Touche Mouvement.",
+            "Choisis de la caisse vers la banque, le montant, enregistre."
+          ]
+        }
+      ],
+      "limits": [
+        "Le gérant ne le voit que si le propriétaire le permet."
+      ],
+      "words": [
+        "banque",
+        "flous",
+        "caisse",
+        "trésorerie",
+        "disponible",
+        "البنك",
+        "الفلوس"
+      ]
+    },
+    {
+      "id": "documents",
+      "name": "Factures et documents",
+      "group": "Argent",
+      "roles": [
+        "owner",
+        "manager"
+      ],
+      "feature": null,
+      "purpose": "Les factures fournisseurs et les clôtures de caisse envoyées, avec ce qui reste à vérifier.",
+      "actions": [],
+      "tasks": [
+        {
+          "name": "Vérifier une facture",
+          "steps": [
+            "Ouvre Factures et documents.",
+            "Ouvre une facture À vérifier.",
+            "Corrige si besoin et valide : le stock est mis à jour."
+          ]
+        }
+      ],
+      "limits": [],
+      "words": [
+        "factures",
+        "documents",
+        "à vérifier",
+        "fatayer",
+        "الفواتير",
+        "وثائق"
+      ]
+    },
+    {
+      "id": "planning",
+      "name": "Planning",
+      "group": "Équipe",
+      "roles": [
+        "owner",
+        "manager",
+        "employee"
+      ],
+      "feature": "planning",
+      "purpose": "Les horaires de la semaine par personne ou par poste : générer, recopier la semaine précédente, partager à l'équipe. Un employé voit seulement son planning.",
+      "actions": [
+        {
+          "guide_id": "planning.share",
+          "label": "Partager à l'équipe",
+          "what": "envoie le planning"
+        }
+      ],
+      "tasks": [
+        {
+          "name": "Faire le planning de la semaine",
+          "steps": [
+            "Ouvre Planning.",
+            "Dans Plus, touche Générer le mois ou Recopier la semaine précédente.",
+            "Ajuste puis Partager à l'équipe."
+          ]
+        }
+      ],
+      "limits": [],
+      "words": [
+        "planning",
+        "el planning",
+        "horaires",
+        "chkoun yekhdem",
+        "wa9t",
+        "البلانينغ",
+        "التوقيت"
+      ]
+    },
+    {
+      "id": "attendance",
+      "name": "Pointage",
+      "group": "Équipe",
+      "roles": [
+        "owner",
+        "manager"
+      ],
+      "feature": "planning",
+      "purpose": "La feuille de présence du jour par service : Présent, En retard, Absent, Tous les autres sont présents, Ajouter un remplaçant.",
+      "actions": [],
+      "tasks": [
+        {
+          "name": "Pointer l'équipe",
+          "steps": [
+            "Ouvre Pointage.",
+            "Marque les absents et les retards.",
+            "Touche Tous les autres sont présents."
+          ]
+        }
+      ],
+      "limits": [],
+      "words": [
+        "pointage",
+        "pointer",
+        "absents",
+        "présence",
+        "chkoun 7adher",
+        "7adher",
+        "absent",
+        "retard",
+        "الحضور",
+        "شكون حاضر"
+      ]
+    },
+    {
+      "id": "payroll",
+      "name": "Salaires",
+      "group": "Équipe",
+      "roles": [
+        "owner"
+      ],
+      "feature": "payroll",
+      "purpose": "Salaires, avances et bulletins de paie tunisiens (CNSS, IRPP).",
+      "actions": [],
+      "tasks": [
+        {
+          "name": "Voir les salaires du mois",
+          "steps": [
+            "Ouvre Salaires.",
+            "Choisis le mois.",
+            "Ouvre un employé pour son bulletin."
+          ]
+        }
+      ],
+      "limits": [
+        "Réservé au propriétaire.",
+        "Pour les cotisations et l'impôt, vérifier avec le comptable."
+      ],
+      "words": [
+        "salaire",
+        "chhriya",
+        "paie",
+        "bulletin",
+        "avance",
+        "CNSS",
+        "الشهرية",
+        "الخلاص"
+      ]
+    },
+    {
+      "id": "staff_requests",
+      "name": "Demandes de l'équipe",
+      "group": "Équipe",
+      "roles": [
+        "owner",
+        "manager",
+        "employee"
+      ],
+      "feature": null,
+      "purpose": "Congés, arrêts maladie et documents demandés par l'équipe, acceptés ou refusés. Un employé y envoie ses demandes (Mes demandes).",
+      "actions": [],
+      "tasks": [
+        {
+          "name": "Demander un congé",
+          "steps": [
+            "Ouvre Mes demandes (employé) ou Demandes de l'équipe.",
+            "Ajoute une demande de congé avec les dates.",
+            "Attends la réponse du propriétaire ou du gérant."
+          ]
+        }
+      ],
+      "limits": [],
+      "words": [
+        "congé",
+        "conji",
+        "malade",
+        "arrêt maladie",
+        "demande",
+        "عطلة",
+        "مرض"
+      ]
+    },
+    {
+      "id": "settings",
+      "name": "Réglages",
+      "group": null,
+      "roles": [
+        "owner",
+        "manager",
+        "employee"
+      ],
+      "feature": null,
+      "purpose": "Établissement, mon compte, comptes et accès des employés, carte en ligne, langue, thème, formules, et l'aide de Pastrami.",
+      "actions": [
+        {
+          "guide_id": "settings.team",
+          "label": "Comptes et accès",
+          "what": "ajouter un employé et ses droits"
+        },
+        {
+          "guide_id": "settings.language",
+          "label": "Langue",
+          "what": "français ou arabe"
+        },
+        {
+          "guide_id": "settings.theme",
+          "label": "Thème",
+          "what": "clair ou sombre"
+        }
+      ],
+      "tasks": [
+        {
+          "name": "Ajouter un nouvel employé (compte)",
+          "steps": [
+            "Ouvre Réglages.",
+            "Va dans Comptes et accès.",
+            "Ajoute la personne avec son e-mail : elle reçoit ses accès."
+          ]
+        }
+      ],
+      "limits": [
+        "Comptes et accès : propriétaire seulement."
+      ],
+      "words": [
+        "réglages",
+        "paramètres",
+        "khadem jdid",
+        "nzid khadem",
+        "employé",
+        "compte",
+        "langue",
+        "thème",
+        "الإعدادات",
+        "خدام جديد"
+      ]
+    },
+    {
+      "id": "subscription",
+      "name": "Formules",
+      "group": null,
+      "roles": [
+        "owner"
+      ],
+      "feature": null,
+      "purpose": "Les formules Essentiel, Pro et Premium, leur prix et ce qu'elles ouvrent ; l'essai gratuit.",
+      "actions": [],
+      "tasks": [
+        {
+          "name": "Changer de formule",
+          "steps": [
+            "Ouvre Réglages puis Formules.",
+            "Compare ce que chaque formule ouvre.",
+            "Choisis et envoie la demande."
+          ]
+        }
+      ],
+      "limits": [
+        "Propriétaire seulement."
+      ],
+      "words": [
+        "formule",
+        "abonnement",
+        "prix",
+        "pro",
+        "premium",
+        "essentiel",
+        "essai",
+        "الاشتراك",
+        "الفرق"
+      ]
+    }
+  ],
+  "tours": [
+    {
+      "id": "first_day",
+      "title": "Première journée",
+      "title_ar": "أول نهار",
+      "steps": [
+        {
+          "screen": "home",
+          "guide_id": null,
+          "text": "Hedhi el Accueil : el bi3 mta3 lyoum w chnouwa lezmek tchouf.",
+          "text_ar": "هذي الرئيسية: البيع متاع اليوم وشنوة لازمك تشوف."
+        },
+        {
+          "screen": "stock",
+          "guide_id": "stock.inventory",
+          "text": "Ebda b inventaire bech el stock ykoun s7i7.",
+          "text_ar": "ابدا بـ inventaire باش الستوك يكون صحيح."
+        },
+        {
+          "screen": "catalog",
+          "guide_id": "catalog.new",
+          "text": "Hna tzid el articles w el soum.",
+          "text_ar": "هنا تزيد الأرتيكلات والسوم."
+        }
+      ]
+    },
+    {
+      "id": "count_sales",
+      "title": "Compter les ventes",
+      "title_ar": "نحسب البيع",
+      "steps": [
+        {
+          "screen": "count",
+          "guide_id": "count.services",
+          "text": "Ekhtar el service : sbe7 wala la3chiya.",
+          "text_ar": "اختار السرفيس: صباح ولا عشية."
+        },
+        {
+          "screen": "count",
+          "guide_id": "count.validate",
+          "text": "Ba3d ma t7ott el kmeyet, Valider le service.",
+          "text_ar": "بعد ما تحط الكميات، Valider le service."
+        }
+      ]
+    },
+    {
+      "id": "handover",
+      "title": "Fin de service",
+      "title_ar": "نهاية الخدمة",
+      "steps": [
+        {
+          "screen": "handover",
+          "guide_id": "handover.service",
+          "text": "Ekhtar el service elli kammel.",
+          "text_ar": "اختار السرفيس اللي كمل."
+        },
+        {
+          "screen": "handover",
+          "guide_id": "handover.count",
+          "text": "3add chnouwa b9a, w ken famma 7aja tkassret 7otha fi Cassé / perdu.",
+          "text_ar": "عد شنوة بقى، وكان فما حاجة تكسرت حطها في Cassé / perdu."
+        }
+      ]
+    },
+    {
+      "id": "close_register",
+      "title": "Fermer la caisse",
+      "title_ar": "نسكر الكاسة",
+      "steps": [
+        {
+          "screen": "closure",
+          "guide_id": "scan.kind",
+          "text": "Ekhtar Clôture de caisse.",
+          "text_ar": "اختار Clôture de caisse."
+        },
+        {
+          "screen": "closure",
+          "guide_id": "scan.photos",
+          "text": "Sawwer el ticket wala zid el PDF.",
+          "text_ar": "صور التيكي ولا زيد الـ PDF."
+        }
+      ]
+    },
+    {
+      "id": "delivery",
+      "title": "Recevoir une livraison",
+      "title_ar": "نستلم سلعة",
+      "steps": [
+        {
+          "screen": "delivery",
+          "guide_id": "scan.kind",
+          "text": "Ekhtar Facture fournisseur.",
+          "text_ar": "اختار Facture fournisseur."
+        },
+        {
+          "screen": "delivery",
+          "guide_id": "scan.photos",
+          "text": "Sawwer el facture. El lecture automatique ma temchich taw : t3abbi el ma3loumet b yeddek.",
+          "text_ar": "صور الفاتورة. القراءة الأوتوماتيكية ما تمشيش توا: تعبي المعلومات بيدك."
+        }
+      ]
+    },
+    {
+      "id": "inventory",
+      "title": "Faire un inventaire",
+      "title_ar": "نعمل inventaire",
+      "steps": [
+        {
+          "screen": "stock",
+          "guide_id": "stock.inventory",
+          "text": "Enzel 3al Faire un inventaire w 3add kol produit.",
+          "text_ar": "انزل على Faire un inventaire وعد كل برودوي."
+        }
+      ]
+    },
+    {
+      "id": "leak",
+      "title": "Lire le contrôle anti-fuite",
+      "title_ar": "نقرا contrôle anti-fuite",
+      "steps": [
+        {
+          "screen": "leak",
+          "guide_id": "leak.reliability",
+          "text": "Chouf el fiabilité loul : ken tal9aha 0 %, lezmek comptage fin de service.",
+          "text_ar": "شوف الـ fiabilité الأول: كان تلقاها 0 %، لازمك comptage fin de service."
+        },
+        {
+          "screen": "leak",
+          "guide_id": "leak.top",
+          "text": "Hna akbar 5 écarts : attendu w réel.",
+          "text_ar": "هنا أكبر 5 écarts: attendu و réel."
+        },
+        {
+          "screen": "leak",
+          "guide_id": "leak.heatmap",
+          "text": "Enzel 3la case bech tchouf el détail.",
+          "text_ar": "انزل على case باش تشوف التفاصيل."
+        }
+      ]
+    },
+    {
+      "id": "planning",
+      "title": "Faire le planning",
+      "title_ar": "نعمل البلانينغ",
+      "steps": [
+        {
+          "screen": "planning",
+          "guide_id": "planning.share",
+          "text": "Ba3d ma tkammel el planning, partagih m3a l'équipe.",
+          "text_ar": "بعد ما تكمل البلانينغ، بارتاجيه مع الإكيب."
+        }
+      ]
+    },
+    {
+      "id": "attendance",
+      "title": "Pointer l'équipe",
+      "title_ar": "نسجل الحضور",
+      "steps": [
+        {
+          "screen": "attendance",
+          "guide_id": null,
+          "text": "Marqui el absents w el retards, ba3d Tous les autres sont présents.",
+          "text_ar": "ماركي الغايبين والريتار، بعد Tous les autres sont présents."
+        }
+      ]
+    },
+    {
+      "id": "month_summary",
+      "title": "Comprendre le bilan du mois",
+      "title_ar": "نفهم حصيلة الشهر",
+      "steps": [
+        {
+          "screen": "summary",
+          "guide_id": null,
+          "text": "El fou9 : rbe7t wala khsart. Ba3d el TVA (thabbet m3a el comptable).",
+          "text_ar": "الفوق: ربحت ولا خسرت. بعد الـ TVA (ثبت مع الكونتابل)."
+        }
+      ]
+    }
+  ]
+}

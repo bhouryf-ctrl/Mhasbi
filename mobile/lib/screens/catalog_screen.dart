@@ -61,7 +61,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
         final q = _search.text.trim().toLowerCase();
         return Scaffold(
           appBar: AppBar(title: Text(me?.transformsProducts ?? true ? tr('Carte et prix') : tr('Articles et prix'))),
-          floatingActionButton: _products ? null : FloatingActionButton.extended(onPressed: () => _edit(null, articles, products), icon: const Icon(Symbols.add_rounded), label: Text(tr('Nouvel article'))),
+          floatingActionButton: _products ? null : GuideTarget('catalog.new', child: FloatingActionButton.extended(onPressed: () => _edit(null, articles, products), icon: const Icon(Symbols.add_rounded), label: Text(tr('Nouvel article')))),
           body: ScreenList(
             bottom: 96,
             children: [

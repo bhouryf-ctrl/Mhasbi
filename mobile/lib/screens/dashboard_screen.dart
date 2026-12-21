@@ -486,13 +486,13 @@ class _Hero extends StatelessWidget {
       spacing: Space.xs,
       runSpacing: Space.xs,
       children: [
-        FilledButton.icon(
+        GuideTarget('home.receive', child: FilledButton.icon(
           style: FilledButton.styleFrom(backgroundColor: p.accent, foregroundColor: const Color(0xFF1F1B16)),
           icon: const Icon(Symbols.receipt_long_rounded, size: 20),
           label: Text(tr('Recevoir une facture')),
           onPressed: onInvoice,
-        ),
-        OutlinedButton.icon(
+        )),
+        GuideTarget('home.close', child: OutlinedButton.icon(
           style: OutlinedButton.styleFrom(
             foregroundColor: onHero,
             backgroundColor: Colors.transparent,
@@ -501,7 +501,7 @@ class _Hero extends StatelessWidget {
           icon: const Icon(Symbols.point_of_sale_rounded, size: 20),
           label: Text(tr('Fermer la caisse')),
           onPressed: onClosure,
-        ),
+        )),
       ],
     );
     final texts = Column(

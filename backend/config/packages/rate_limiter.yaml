@@ -20,3 +20,8 @@ framework:
             policy: sliding_window
             limit: 20
             interval: '15 minutes'
+        # Pastrami : quelques messages par minute et par compte (le quota du jour est compté à part)
+        pastrami:
+            policy: sliding_window
+            limit: 8
+            interval: '1 minute'

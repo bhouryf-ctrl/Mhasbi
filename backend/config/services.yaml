@@ -4,6 +4,8 @@ parameters:
     # Relais de Render (adresses privées) : le client réel est lu dans X-Forwarded-For
     trusted_proxies_default: 'PRIVATE_SUBNETS'
     app.storage_dir: '%env(resolve:DOCUMENT_STORAGE_DIR)%'
+    # Pastrami : messages envoyés au modèle par établissement et par jour (variable PASTRAMI_DAILY_QUOTA)
+    pastrami_quota: 50
 
 services:
     _defaults:

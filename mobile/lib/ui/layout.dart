@@ -33,6 +33,35 @@ abstract final class GuideRegistry {
   static Iterable<String> get visible => _keys.entries.where((e) => e.value.currentContext != null).map((e) => e.key);
 }
 
+/// Barres collantes du bas à l'écran (validation, total…) : la boule de Pastrami se décale au-dessus.
+class BottomBarPresence extends StatefulWidget {
+  const BottomBarPresence({super.key, required this.child});
+
+  static final ValueNotifier<int> count = ValueNotifier(0);
+
+  final Widget child;
+
+  @override
+  State<BottomBarPresence> createState() => _BottomBarPresenceState();
+}
+
+class _BottomBarPresenceState extends State<BottomBarPresence> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => BottomBarPresence.count.value++);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.addPostFrameCallback((_) => BottomBarPresence.count.value--);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// Enveloppe un élément montrable par le guide : `GuideTarget('stock.inventory', child: …)`.
 class GuideTarget extends StatelessWidget {
   const GuideTarget(this.id, {super.key, required this.child});
@@ -1136,7 +1165,7 @@ class StickyBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    return Container(
+    return BottomBarPresence(child: Container(
       decoration: BoxDecoration(
         color: p.surface,
         border: Border(top: BorderSide(color: p.border)),
@@ -1151,7 +1180,7 @@ class StickyBar extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ));
   }
 }
 

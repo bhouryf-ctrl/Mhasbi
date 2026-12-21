@@ -164,26 +164,26 @@ class _LeakScreenState extends State<LeakScreen> {
           subtitle: tr('Ce que les ventes auraient dû consommer, comparé à ce qui est vraiment sorti du stock.'),
           actions: [
             if ((me?.has('leak_control') ?? false) && (me?.shows('leak_team') ?? false))
-              OutlinedButton.icon(
+              GuideTarget('leak.team', child: OutlinedButton.icon(
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LeakTeamScreen())),
                 icon: Icon(me?.locked('leak_team') ?? false ? Symbols.lock_rounded : Symbols.groups_rounded, size: 20),
                 label: Text(tr('Par équipe')),
-              ),
+              )),
           ],
         ),
         const SizedBox(height: Space.s),
-        filters,
+        GuideTarget('leak.filters', child: filters),
         const SizedBox(height: Space.m),
         TwoPane(
           main: [
             heroCard,
             const SizedBox(height: Space.m),
-            heatCard,
+            GuideTarget('leak.heatmap', child: heatCard),
             const SizedBox(height: Space.m),
-            topCard,
+            GuideTarget('leak.top', child: topCard),
           ],
           side: [
-            _Reliability(reliability),
+            GuideTarget('leak.reliability', child: _Reliability(reliability)),
             const SizedBox(height: Space.m),
             insightCard,
           ],

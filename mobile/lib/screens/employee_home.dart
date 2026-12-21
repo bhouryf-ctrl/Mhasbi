@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -5,6 +7,7 @@ import '../core/i18n.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../ui/pastrami.dart';
 import '../ui/widgets.dart';
 import 'accounts_screen.dart';
 import 'count_screen.dart';
@@ -24,6 +27,30 @@ class EmployeeHome extends StatefulWidget {
 
 class _EmployeeHomeState extends State<EmployeeHome> {
   int _tab = 0;
+  final _screen = ValueNotifier<String?>(null);
+  List<String> _ids = const [];
+
+  @override
+  void dispose() {
+    _screen.dispose();
+    super.dispose();
+  }
+
+  /// Ouvre un écran demandé par Pastrami (le guide) : un onglet, ou une page par-dessus.
+  Future<void> _open(String id) async {
+    final i = _ids.indexOf(id);
+    if (i >= 0) {
+      setState(() => _tab = i);
+    } else if (id == 'planning' || id == 'staff_requests') {
+      _screen.value = id;
+      unawaited(
+        Navigator.push(context, MaterialPageRoute(builder: (_) => id == 'planning' ? const MyPlanningScreen() : const StaffRequestsScreen())).then((_) {
+          if (mounted) _screen.value = _ids[_tab.clamp(0, _ids.length - 1)];
+        }),
+      );
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,19 +60,27 @@ class _EmployeeHomeState extends State<EmployeeHome> {
     final handover = (me?.canHandover ?? false) && (me?.has('handover') ?? false);
     final orders = me?.has('express_order') ?? false;
     final pages = [if (orders) const OrdersScreen(), if (counts) const CountScreen(), if (handover) const HandoverScreen(), const ScanScreen(initialKind: DocKind.closure), const _Me()];
-    return Scaffold(
-      body: pages[_tab.clamp(0, pages.length - 1)],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab.clamp(0, pages.length - 1),
-        onDestinationSelected: (i) => setState(() => _tab = i),
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        destinations: [
-          if (orders) NavigationDestination(icon: const Icon(Symbols.room_service_rounded), selectedIcon: const Icon(Symbols.room_service_rounded), label: tr('Commandes')),
-          if (counts) NavigationDestination(icon: const Icon(Symbols.calculate_rounded), selectedIcon: const Icon(Symbols.calculate_rounded), label: tr('Compter')),
-          if (handover) NavigationDestination(icon: const Icon(Symbols.swap_horiz_rounded), label: tr('Fin de service')),
-          NavigationDestination(icon: const Icon(Symbols.photo_camera_rounded), selectedIcon: const Icon(Symbols.photo_camera_rounded), label: tr('Photo')),
-          NavigationDestination(icon: const Icon(Symbols.person_rounded), selectedIcon: const Icon(Symbols.person_rounded), label: tr('Moi')),
-        ],
+    _ids = [if (orders) 'orders', if (counts) 'count', if (handover) 'handover', 'closure', 'me'];
+    final current = _ids[_tab.clamp(0, _ids.length - 1)];
+    if (_screen.value != current) WidgetsBinding.instance.addPostFrameCallback((_) => _screen.value = current);
+    return PastramiHost(
+      screen: _screen,
+      openScreen: _open,
+      bottomInset: 80,
+      child: Scaffold(
+        body: pages[_tab.clamp(0, pages.length - 1)],
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _tab.clamp(0, pages.length - 1),
+          onDestinationSelected: (i) => setState(() => _tab = i),
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          destinations: [
+            if (orders) NavigationDestination(icon: const Icon(Symbols.room_service_rounded), selectedIcon: const Icon(Symbols.room_service_rounded), label: tr('Commandes')),
+            if (counts) NavigationDestination(icon: const Icon(Symbols.calculate_rounded), selectedIcon: const Icon(Symbols.calculate_rounded), label: tr('Compter')),
+            if (handover) NavigationDestination(icon: const Icon(Symbols.swap_horiz_rounded), label: tr('Fin de service')),
+            NavigationDestination(icon: const Icon(Symbols.photo_camera_rounded), selectedIcon: const Icon(Symbols.photo_camera_rounded), label: tr('Photo')),
+            NavigationDestination(icon: const Icon(Symbols.person_rounded), selectedIcon: const Icon(Symbols.person_rounded), label: tr('Moi')),
+          ],
+        ),
       ),
     );
   }

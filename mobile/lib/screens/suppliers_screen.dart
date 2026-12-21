@@ -159,7 +159,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
               PageHeader(
                 title: tr('Fournisseurs'),
                 subtitle: tr('Achats, factures et reste à payer de chacun'),
-                actions: [FilledButton.icon(onPressed: () => _edit(null), icon: const Icon(Symbols.add_rounded, size: 20), label: Text(tr('Nouveau fournisseur')))],
+                actions: [GuideTarget('suppliers.new', child: FilledButton.icon(onPressed: () => _edit(null), icon: const Icon(Symbols.add_rounded, size: 20), label: Text(tr('Nouveau fournisseur'))))],
               ),
               KpiStrip(
                 items: [

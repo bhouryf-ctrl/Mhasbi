@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -6,6 +8,7 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/pending_orders.dart';
 import '../core/session.dart';
+import '../ui/pastrami.dart';
 import '../ui/widgets.dart';
 import 'attendance_screen.dart';
 import 'catalog_screen.dart';
@@ -61,16 +64,72 @@ class _HomeShellState extends State<HomeShell> {
   String? _page;
   int _pageId = 0;
 
+  /// Écran affiché, par son identifiant de la carte de Pastrami (le guide).
+  final _screen = ValueNotifier<String?>('home');
+
+  @override
+  void dispose() {
+    _screen.dispose();
+    super.dispose();
+  }
+
+  String? _tabId(int tab, Object? argument) => switch (tab) {
+    HomeShell.stock => 'stock',
+    HomeShell.scan => argument == DocKind.closure ? 'closure' : 'delivery',
+    HomeShell.documents => 'documents',
+    HomeShell.management => 'summary',
+    HomeShell.planning => 'planning',
+    HomeShell.orders => 'orders',
+    HomeShell.day => 'day',
+    HomeShell.more => null,
+    _ => 'home',
+  };
+
+  /// Toutes les entrées qu'on peut ouvrir (menu, réglages, formules).
+  List<_Entry> _all() {
+    final menu = _menu(SessionScope.of(context).me);
+    return [
+      ...menu.top,
+      for (final g in menu.groups) ...g.entries,
+      _settingsEntry(),
+      (
+        id: 'subscription',
+        icon: Symbols.workspace_premium_rounded,
+        label: tr('Mon abonnement'),
+        sub: null,
+        tab: null,
+        argument: null,
+        screen: () => const SubscriptionScreen(),
+        locked: false,
+        badge: false,
+      ),
+    ];
+  }
+
+  /// Ouvre un écran par son identifiant (demandé par Pastrami).
+  Future<void> openById(String id) async {
+    final e = _all().where((e) => e.id == id).firstOrNull;
+    if (e == null) return;
+    if (e.tab != null) {
+      select(e.tab!, argument: e.argument);
+    } else {
+      unawaited(openPage(e.label, e.screen!));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+  }
+
   void select(int tab, {Object? argument}) {
     // Sur ordinateur, un onglet referme la page ouverte par-dessus
     _content.currentState?.popUntil((r) => r.isFirst);
     setState(() => (_tab = tab, _generation++, _argument = argument, _page = null));
+    _screen.value = _tabId(tab, argument);
   }
 
   /// Ouvre une page du menu dans la zone de contenu, à la place de la page déjà ouverte.
   Future<void> openPage(String label, Widget Function() screen) async {
     final id = ++_pageId;
     setState(() => _page = label);
+    _screen.value = _all().where((e) => e.label == label).firstOrNull?.id;
     final content = _content.currentState;
     final route = MaterialPageRoute<Object>(builder: (_) => screen());
     final Future<Object?> closed;
@@ -82,7 +141,10 @@ class _HomeShellState extends State<HomeShell> {
     }
     final next = await closed;
     if (!mounted) return;
-    if (id == _pageId) setState(() => _page = null);
+    if (id == _pageId) {
+      setState(() => _page = null);
+      _screen.value = _tabId(_tab, _argument);
+    }
     // « Ma journée » peut renvoyer le type de document à scanner
     if (next is DocKind) select(HomeShell.scan, argument: next);
   }
@@ -93,20 +155,7 @@ class _HomeShellState extends State<HomeShell> {
   Future<void> _palette() async {
     final me = SessionScope.of(context).me;
     final menu = _menu(me);
-    final entries = [
-      ...menu.top,
-      for (final g in menu.groups) ...g.entries,
-      (
-        icon: Symbols.settings_rounded,
-        label: tr('Réglages'),
-        sub: tr('Mon compte, équipe et accès, langue'),
-        tab: null,
-        argument: null,
-        screen: () => const SettingsScreen(),
-        locked: false,
-        badge: false,
-      ),
-    ];
+    final entries = [...menu.top, for (final g in menu.groups) ...g.entries, _settingsEntry()];
     final chosen = await showDialog<_Entry>(
       context: context,
       builder: (_) => _CommandPalette(entries: entries),
@@ -201,30 +250,34 @@ class _HomeShellState extends State<HomeShell> {
       child: Focus(autofocus: true, child: child),
     );
 
+    Widget guide(Widget child) => PastramiHost(screen: _screen, openScreen: openById, bottomInset: wide ? 0 : 72, child: child);
+
     if (wide) {
-      return PendingOrdersWatcher(
-        onOpen: () => select(HomeShell.orders),
-        child: shortcuts(
-          Scaffold(
-            body: Row(
-              children: [
-                _SideMenu(selected: tab, argument: _argument, current: _page, onSelected: select, onOpen: openPage, onSearch: _palette),
-                // Zone à part pour l'accessibilité : sans elle, les pages de la zone masqueraient le menu aux lecteurs d'écran
-                Expanded(
-                  child: Semantics(
-                    container: true,
-                    explicitChildNodes: true,
-                    child: NavigatorPopHandler<Object?>(
-                      onPopWithResult: (_) => _content.currentState?.maybePop(),
-                      child: Navigator(
-                        key: _content,
-                        pages: [MaterialPage<void>(key: key, child: screen(tab))],
-                        onDidRemovePage: (_) {},
+      return guide(
+        PendingOrdersWatcher(
+          onOpen: () => select(HomeShell.orders),
+          child: shortcuts(
+            Scaffold(
+              body: Row(
+                children: [
+                  _SideMenu(selected: tab, argument: _argument, current: _page, onSelected: select, onOpen: openPage, onSearch: _palette),
+                  // Zone à part pour l'accessibilité : sans elle, les pages de la zone masqueraient le menu aux lecteurs d'écran
+                  Expanded(
+                    child: Semantics(
+                      container: true,
+                      explicitChildNodes: true,
+                      child: NavigatorPopHandler<Object?>(
+                        onPopWithResult: (_) => _content.currentState?.maybePop(),
+                        child: Navigator(
+                          key: _content,
+                          pages: [MaterialPage<void>(key: key, child: screen(tab))],
+                          onDidRemovePage: (_) {},
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -233,25 +286,27 @@ class _HomeShellState extends State<HomeShell> {
     // Téléphone : les onglets du bas, dans l'ordre affiché (le « + » entre Ventes et Stock)
     final sales = ordersTab ? HomeShell.orders : HomeShell.day;
     final finances = money ? HomeShell.management : HomeShell.documents;
-    return PendingOrdersWatcher(
-      onOpen: () => select(HomeShell.orders),
-      child: shortcuts(
-        Scaffold(
-          body: KeyedSubtree(key: key, child: screen(tab)),
-          bottomNavigationBar: Builder(
-            builder: (context) {
-              final pending = PendingOrders.of(context)?.count ?? 0;
-              final items = [
-                (tab: HomeShell.home, icon: Symbols.home_rounded, label: tr('Accueil'), badge: 0),
-                (tab: sales, icon: ordersTab ? Symbols.room_service_rounded : Symbols.today_rounded, label: tr('Ventes'), badge: ordersTab ? pending : 0),
-                (tab: HomeShell.stock, icon: Symbols.inventory_2_rounded, label: tr('Stock'), badge: 0),
-                (tab: finances, icon: money ? Symbols.account_balance_wallet_rounded : Symbols.receipt_long_rounded, label: money ? tr('Finances') : tr('Documents'), badge: 0),
-                (tab: HomeShell.more, icon: Symbols.menu_rounded, label: tr('Plus'), badge: 0),
-              ];
-              final index = items.indexWhere((i) => i.tab == tab);
-              // Page ouverte depuis « Plus » (Planning, scanner…) : « Plus » reste allumé
-              return _BottomBar(items: items, selected: index < 0 ? items.length - 1 : index, onSelected: (i) => select(items[i].tab), onPlus: _quick);
-            },
+    return guide(
+      PendingOrdersWatcher(
+        onOpen: () => select(HomeShell.orders),
+        child: shortcuts(
+          Scaffold(
+            body: KeyedSubtree(key: key, child: screen(tab)),
+            bottomNavigationBar: Builder(
+              builder: (context) {
+                final pending = PendingOrders.of(context)?.count ?? 0;
+                final items = [
+                  (tab: HomeShell.home, icon: Symbols.home_rounded, label: tr('Accueil'), badge: 0),
+                  (tab: sales, icon: ordersTab ? Symbols.room_service_rounded : Symbols.today_rounded, label: tr('Ventes'), badge: ordersTab ? pending : 0),
+                  (tab: HomeShell.stock, icon: Symbols.inventory_2_rounded, label: tr('Stock'), badge: 0),
+                  (tab: finances, icon: money ? Symbols.account_balance_wallet_rounded : Symbols.receipt_long_rounded, label: money ? tr('Finances') : tr('Documents'), badge: 0),
+                  (tab: HomeShell.more, icon: Symbols.menu_rounded, label: tr('Plus'), badge: 0),
+                ];
+                final index = items.indexWhere((i) => i.tab == tab);
+                // Page ouverte depuis « Plus » (Planning, scanner…) : « Plus » reste allumé
+                return _BottomBar(items: items, selected: index < 0 ? items.length - 1 : index, onSelected: (i) => select(items[i].tab), onPlus: _quick);
+              },
+            ),
           ),
         ),
       ),
@@ -456,28 +511,41 @@ class _CommandPaletteState extends State<_CommandPalette> {
 }
 
 /// Une entrée du menu : un onglet (avec, pour le scanner, le type de document) ou un écran ouvert par-dessus.
-typedef _Entry = ({IconData icon, String label, String? sub, int? tab, Object? argument, Widget Function()? screen, bool locked, bool badge});
+typedef _Entry = ({String id, IconData icon, String label, String? sub, int? tab, Object? argument, Widget Function()? screen, bool locked, bool badge});
 
 /// Un domaine du menu : un groupe d'entrées qui s'ouvre et se ferme.
 typedef _Group = ({IconData icon, String title, List<_Entry> entries});
+
+_Entry _settingsEntry() => (
+  id: 'settings',
+  icon: Symbols.settings_rounded,
+  label: tr('Réglages'),
+  sub: tr('Mon compte, équipe et accès, langue'),
+  tab: null,
+  argument: null,
+  screen: () => const SettingsScreen(),
+  locked: false,
+  badge: false,
+);
 
 /// Le menu, le même sur ordinateur (à gauche) et sur téléphone (« Plus ») : quelques entrées
 /// directes, puis les domaines. Ce qu'un compte ne peut pas faire n'y figure pas.
 ({List<_Entry> top, List<_Group> groups}) _menu(Me? me) {
   bool shows(String feature) => me?.shows(feature) ?? true;
   bool locked(String feature) => me?.locked(feature) ?? false;
-  _Entry tab(IconData icon, String label, int tab, {String? sub, Object? argument, bool badge = false}) =>
-      (icon: icon, label: label, sub: sub, tab: tab, argument: argument, screen: null, locked: false, badge: badge);
-  _Entry page(IconData icon, String label, Widget Function() screen, {String? sub}) => (icon: icon, label: label, sub: sub, tab: null, argument: null, screen: screen, locked: false, badge: false);
-  _Entry feature(String feature, IconData icon, String label, Widget Function() screen, {String? sub}) => locked(feature)
-      ? (icon: icon, label: label, sub: sub, tab: null, argument: null, screen: () => SubscriptionScreen(feature: feature), locked: true, badge: false)
-      : page(icon, label, screen, sub: sub);
+  _Entry tab(String id, IconData icon, String label, int tab, {String? sub, Object? argument, bool badge = false}) =>
+      (id: id, icon: icon, label: label, sub: sub, tab: tab, argument: argument, screen: null, locked: false, badge: badge);
+  _Entry page(String id, IconData icon, String label, Widget Function() screen, {String? sub}) =>
+      (id: id, icon: icon, label: label, sub: sub, tab: null, argument: null, screen: screen, locked: false, badge: false);
+  _Entry feature(String id, String feature, IconData icon, String label, Widget Function() screen, {String? sub}) => locked(feature)
+      ? (id: id, icon: icon, label: label, sub: sub, tab: null, argument: null, screen: () => SubscriptionScreen(feature: feature), locked: true, badge: false)
+      : page(id, icon, label, screen, sub: sub);
   final money = me?.canSeeMoney ?? true;
 
   final top = <_Entry>[
-    tab(Symbols.home_rounded, tr('Accueil'), HomeShell.home),
-    if (shows('express_order')) tab(Symbols.room_service_rounded, tr('Commandes des tables'), HomeShell.orders, sub: tr('Valider, servir, encaisser'), badge: true),
-    page(Symbols.today_rounded, tr('Ma journée'), () => const DayScreen(), sub: tr('Ventes, dépenses et résumé du jour')),
+    tab('home', Symbols.home_rounded, tr('Accueil'), HomeShell.home),
+    if (shows('express_order')) tab('orders', Symbols.room_service_rounded, tr('Commandes des tables'), HomeShell.orders, sub: tr('Valider, servir, encaisser'), badge: true),
+    page('day', Symbols.today_rounded, tr('Ma journée'), () => const DayScreen(), sub: tr('Ventes, dépenses et résumé du jour')),
   ];
   final groups = <_Group>[
     (
@@ -485,22 +553,24 @@ typedef _Group = ({IconData icon, String title, List<_Entry> entries});
       title: tr('Caisse et ventes'),
       entries: [
         if ((me?.canCountSales ?? false) || locked('sales_count'))
-          feature('sales_count', Symbols.calculate_rounded, tr('Compter les ventes'), () => const CountScreen(), sub: tr('Sans caisse, service par service')),
-        if (shows('handover')) feature('handover', Symbols.swap_horiz_rounded, tr('Fin de service'), () => const HandoverScreen(), sub: tr('Ce qui reste et la casse')),
-        tab(Symbols.point_of_sale_rounded, tr('Fermer la caisse'), HomeShell.scan, argument: DocKind.closure, sub: tr('Photo du ticket de fin de journée')),
-        if (shows('treasury')) feature('treasury', Symbols.payments_rounded, tr('Sorties d\'argent'), () => const ExpensesScreen(), sub: tr('Dépenses, loyer, frais fixes')),
+          feature('count', 'sales_count', Symbols.calculate_rounded, tr('Compter les ventes'), () => const CountScreen(), sub: tr('Sans caisse, service par service')),
+        if (shows('handover')) feature('handover', 'handover', Symbols.swap_horiz_rounded, tr('Fin de service'), () => const HandoverScreen(), sub: tr('Ce qui reste et la casse')),
+        tab('closure', Symbols.point_of_sale_rounded, tr('Fermer la caisse'), HomeShell.scan, argument: DocKind.closure, sub: tr('Photo du ticket de fin de journée')),
+        if (shows('treasury')) feature('expenses', 'treasury', Symbols.payments_rounded, tr('Sorties d\'argent'), () => const ExpensesScreen(), sub: tr('Dépenses, loyer, frais fixes')),
       ],
     ),
     (
       icon: Symbols.inventory_2_rounded,
       title: tr('Stock'),
       entries: [
-        tab(Symbols.inventory_2_rounded, tr('Stock et pertes'), HomeShell.stock, sub: tr('Ce qu\'il reste, casse, inventaire')),
-        if (shows('purchase_order')) feature('purchase_order', Symbols.shopping_cart_rounded, tr('Commandes fournisseurs'), () => const PurchaseOrderScreen(), sub: tr('Ce qu\'il faut racheter')),
-        tab(Symbols.local_shipping_rounded, tr('Recevoir une livraison'), HomeShell.scan, argument: DocKind.invoice, sub: tr('Photo de la facture')),
+        tab('stock', Symbols.inventory_2_rounded, tr('Stock et pertes'), HomeShell.stock, sub: tr('Ce qu\'il reste, casse, inventaire')),
+        if (shows('purchase_order'))
+          feature('purchase_order', 'purchase_order', Symbols.shopping_cart_rounded, tr('Commandes fournisseurs'), () => const PurchaseOrderScreen(), sub: tr('Ce qu\'il faut racheter')),
+        tab('delivery', Symbols.local_shipping_rounded, tr('Recevoir une livraison'), HomeShell.scan, argument: DocKind.invoice, sub: tr('Photo de la facture')),
         // Hors formule, l'écran montre lui-même un aperçu flouté et la formule qui l'ouvre
         if (shows('leak_control'))
           (
+            id: 'leak',
             icon: Symbols.shield_rounded,
             label: tr('Contrôle anti-fuite'),
             sub: tr('Ce qui sort du stock sans être vendu'),
@@ -510,24 +580,26 @@ typedef _Group = ({IconData icon, String title, List<_Entry> entries});
             locked: locked('leak_control'),
             badge: false,
           ),
-        page(Symbols.contacts_rounded, tr('Fournisseurs'), () => const SuppliersScreen(), sub: tr('Contacts et achats')),
+        page('suppliers', Symbols.contacts_rounded, tr('Fournisseurs'), () => const SuppliersScreen(), sub: tr('Contacts et achats')),
       ],
     ),
     (
       icon: Symbols.restaurant_menu_rounded,
       title: tr('Carte et salle'),
       entries: [
-        page(Symbols.restaurant_menu_rounded, tr('Articles et prix'), () => const CatalogScreen(), sub: tr('La carte, les recettes, les marges')),
-        if (shows('express_order')) feature('express_order', Symbols.table_restaurant_rounded, tr('Tables et QR codes'), () => const TablesScreen(), sub: tr('Plan de salle, QR codes à imprimer')),
+        page('catalog', Symbols.restaurant_menu_rounded, tr('Articles et prix'), () => const CatalogScreen(), sub: tr('La carte, les recettes, les marges')),
+        if (shows('express_order'))
+          feature('tables', 'express_order', Symbols.table_restaurant_rounded, tr('Tables et QR codes'), () => const TablesScreen(), sub: tr('Plan de salle, QR codes à imprimer')),
       ],
     ),
     (
       icon: Symbols.account_balance_rounded,
       title: tr('Argent'),
       entries: [
-        if (money) tab(Symbols.insights_rounded, tr('Bilan du mois'), HomeShell.management, sub: tr('Gagné ou perdu ce mois-ci')),
-        if (money && shows('treasury')) feature('treasury', Symbols.account_balance_wallet_rounded, tr('Banque et caisse'), () => const TreasuryScreen(), sub: tr('Soldes et paiements à venir')),
-        tab(Symbols.receipt_long_rounded, tr('Factures et documents'), HomeShell.documents, sub: tr('Factures, tickets de caisse, à vérifier')),
+        if (money) tab('summary', Symbols.insights_rounded, tr('Bilan du mois'), HomeShell.management, sub: tr('Gagné ou perdu ce mois-ci')),
+        if (money && shows('treasury'))
+          feature('treasury', 'treasury', Symbols.account_balance_wallet_rounded, tr('Banque et caisse'), () => const TreasuryScreen(), sub: tr('Soldes et paiements à venir')),
+        tab('documents', Symbols.receipt_long_rounded, tr('Factures et documents'), HomeShell.documents, sub: tr('Factures, tickets de caisse, à vérifier')),
       ],
     ),
     (
@@ -535,12 +607,12 @@ typedef _Group = ({IconData icon, String title, List<_Entry> entries});
       title: tr('Équipe'),
       entries: [
         if (locked('planning'))
-          feature('planning', Symbols.calendar_month_rounded, tr('Planning'), () => const PlanningScreen())
+          feature('planning', 'planning', Symbols.calendar_month_rounded, tr('Planning'), () => const PlanningScreen())
         else if (shows('planning'))
-          tab(Symbols.calendar_month_rounded, tr('Planning'), HomeShell.planning, sub: tr('Qui travaille quand')),
-        if (shows('planning')) feature('planning', Symbols.how_to_reg_rounded, tr('Pointage'), () => const AttendanceScreen(), sub: tr('Présents, absents, retards')),
-        if (shows('payroll')) feature('payroll', Symbols.badge_rounded, tr('Salaires'), () => const PayrollScreen(), sub: tr('Salaires, avances et bulletins de paie')),
-        page(Symbols.inbox_rounded, tr('Demandes de l\'équipe'), () => const StaffRequestsScreen(), sub: tr('Congés, arrêts maladie, documents')),
+          tab('planning', Symbols.calendar_month_rounded, tr('Planning'), HomeShell.planning, sub: tr('Qui travaille quand')),
+        if (shows('planning')) feature('attendance', 'planning', Symbols.how_to_reg_rounded, tr('Pointage'), () => const AttendanceScreen(), sub: tr('Présents, absents, retards')),
+        if (shows('payroll')) feature('payroll', 'payroll', Symbols.badge_rounded, tr('Salaires'), () => const PayrollScreen(), sub: tr('Salaires, avances et bulletins de paie')),
+        page('staff_requests', Symbols.inbox_rounded, tr('Demandes de l\'équipe'), () => const StaffRequestsScreen(), sub: tr('Congés, arrêts maladie, documents')),
       ],
     ),
   ].where((g) => g.entries.isNotEmpty).toList();

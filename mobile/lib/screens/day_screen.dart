@@ -152,8 +152,8 @@ class _DayBody extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: Space.s),
           child: ActionGrid(
             children: [
-              ActionCard(icon: Symbols.point_of_sale_rounded, title: tr('Fermer la caisse'), sub: tr('Photo du ticket de fin de journée'), tone: PillTone.accent, onTap: () => _closeRegister(context)),
-              ActionCard(icon: Symbols.share_rounded, title: tr('Résumé à partager'), sub: tr('WhatsApp, e-mail…'), onTap: () => _summary(context)),
+              ActionCard(guideId: 'day.close', icon: Symbols.point_of_sale_rounded, title: tr('Fermer la caisse'), sub: tr('Photo du ticket de fin de journée'), tone: PillTone.accent, onTap: () => _closeRegister(context)),
+              ActionCard(guideId: 'day.summary', icon: Symbols.share_rounded, title: tr('Résumé à partager'), sub: tr('WhatsApp, e-mail…'), onTap: () => _summary(context)),
             ],
           ),
         ),
