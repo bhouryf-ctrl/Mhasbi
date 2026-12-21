@@ -22,7 +22,8 @@ class _LoginScreenState extends State<LoginScreen> {
   final _form = GlobalKey<FormState>();
   // Démo en ligne (--dart-define=DEMO=true) : accès pré-rempli
   static const _demo = bool.fromEnvironment('DEMO');
-  final _email = TextEditingController(text: _demo ? 'demo@mhasbi.test' : null);
+  // Lien d'invitation (/app/?email=...) : l'identifiant est déjà rempli
+  final _email = TextEditingController(text: _demo ? 'demo@mhasbi.test' : Uri.base.queryParameters['email']);
   final _password = TextEditingController(text: _demo ? 'demo-mhasbi-2026' : null);
   bool _hidden = true;
   bool _waiting = false;

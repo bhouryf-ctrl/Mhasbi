@@ -239,6 +239,10 @@ final class TeamController extends ApiController
         // Paie fermée : le salaire n'est ni montré ni modifiable, on garde celui enregistré
         $salary = $this->seesPay() ? $in->positiveInt('monthlySalary') : $employee->getMonthlySalary();
         $employee->setContract($salary ?: null, $in->date('hiredOn'));
+        if ($this->seesPay() && ($in->has('salaryBasis') || $in->has('headOfFamily') || $in->has('cnssNumber'))) {
+            $employee->setPayslipDetails((string) $in->string('salaryBasis', $employee->getSalaryBasis()), (bool) $in->bool('headOfFamily', $employee->isHeadOfFamily()),
+                $in->has('cnssNumber') ? $in->string('cnssNumber', null, 20) : $employee->getCnssNumber());
+        }
         if ($in->has('children') || $in->has('livesFar') || $in->has('preferredShift') || $in->has('restDays')) {
             $children = $in->positiveInt('children', $employee->getChildren());
             if ($children < 0 || $children > 20) {
@@ -317,7 +321,8 @@ final class TeamController extends ApiController
 
         return ['id' => $e->getId(), 'name' => $e->getName(), 'role' => $e->getRole(), 'phone' => $e->getPhone(), 'weeklyHours' => $e->getWeeklyHours(), 'active' => $e->isActive(),
             'monthlySalary' => $payroll ? $e->getMonthlySalary() : null, 'hiredOn' => $e->getHiredOn()?->format('Y-m-d'),
-            'children' => $e->getChildren(), 'livesFar' => $e->livesFar(), 'preferredShift' => $e->getPreferredShift(), 'restDays' => $e->getRestDays(), 'posts' => $e->getPosts()];
+            'children' => $e->getChildren(), 'livesFar' => $e->livesFar(), 'preferredShift' => $e->getPreferredShift(), 'restDays' => $e->getRestDays(), 'posts' => $e->getPosts()]
+            + ($payroll ? ['salaryBasis' => $e->getSalaryBasis(), 'headOfFamily' => $e->isHeadOfFamily(), 'cnssNumber' => $e->getCnssNumber()] : []);
     }
 
     private static function shift(Shift $s): array

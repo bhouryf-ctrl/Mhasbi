@@ -768,6 +768,9 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
   late final _salary = TextEditingController(text: widget.employee?['monthlySalary'] == null ? null : decimal((widget.employee!['monthlySalary'] as int) / 1000, digits: 3));
   late bool _active = widget.employee?['active'] as bool? ?? true;
   late int _children = widget.employee?['children'] as int? ?? 0;
+  late String _basis = widget.employee?['salaryBasis'] as String? ?? 'net';
+  late bool _headOfFamily = widget.employee?['headOfFamily'] as bool? ?? false;
+  late final _cnss = TextEditingController(text: widget.employee?['cnssNumber'] as String?);
   late bool _livesFar = widget.employee?['livesFar'] as bool? ?? false;
   late String _preferred = widget.employee?['preferredShift'] as String? ?? 'any';
   late final Set<int> _restDays = {...(widget.employee?['restDays'] as List? ?? const []).cast<int>()};
@@ -783,7 +786,7 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
 
   @override
   void dispose() {
-    for (final c in [_name, _role, _phone, _hours, _salary, _otherPost]) {
+    for (final c in [_name, _role, _phone, _hours, _salary, _otherPost, _cnss]) {
       c.dispose();
     }
     super.dispose();
@@ -803,6 +806,9 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
       'preferredShift': _preferred,
       'restDays': (_restDays.toList()..sort()),
       'posts': _posts,
+      'salaryBasis': _basis,
+      'headOfFamily': _headOfFamily,
+      'cnssNumber': _cnss.text.trim(),
     };
     final e = widget.employee;
     e == null ? await widget.api.post('/api/employees', body) : await widget.api.put('/api/employees/${e['id']}', body);
@@ -883,6 +889,34 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(labelText: tr('Salaire mensuel convenu (facultatif)'), suffixText: currency, helperText: tr('Proposé chaque mois dans la paie, à confirmer ou ajuster')),
             ),
+          if (SessionScope.of(context).me?.has('payroll') ?? true) ...[
+            const SizedBox(height: 10),
+            Text(tr('Pour le bulletin de paie'), style: TextStyle(fontSize: 13, color: AppColors.muted)),
+            const SizedBox(height: 6),
+            SegmentedButton<String>(
+              segments: [
+                ButtonSegment(value: 'net', label: Text(tr('Salaire en net'))),
+                ButtonSegment(value: 'gross', label: Text(tr('Salaire en brut'))),
+              ],
+              selected: {_basis},
+              onSelectionChanged: (v) => setState(() => _basis = v.first),
+            ),
+            Text(
+              _basis == 'net' ? tr('Le salaire convenu est ce que la personne touche : le brut est calculé.') : tr('Le salaire convenu est le brut : la CNSS et l\'impôt sont retirés.'),
+              style: TextStyle(fontSize: 12, color: AppColors.muted),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(tr('Chef de famille')),
+              subtitle: Text(tr('Déduction de 300 DT par an sur l\'impôt')),
+              value: _headOfFamily,
+              onChanged: (v) => setState(() => _headOfFamily = v),
+            ),
+            TextField(
+              controller: _cnss,
+              decoration: InputDecoration(labelText: tr('N° CNSS (facultatif)'), prefixIcon: const Icon(Symbols.badge_rounded)),
+            ),
+          ],
           SectionTitle(tr('Situation et préférences')),
           Text(tr('Prises en compte pour générer le planning du mois.'), style: TextStyle(color: AppColors.muted, fontSize: 13)),
           const SizedBox(height: 8),

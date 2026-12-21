@@ -1,0 +1,634 @@
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../core/api.dart';
+import '../core/download.dart';
+import '../core/format.dart';
+import '../core/i18n.dart';
+import '../core/models.dart';
+import '../core/session.dart';
+import '../ui/widgets.dart';
+
+/// Libellé, ton et icône d'un type de demande.
+({String label, IconData icon}) staffKind(String? kind) => switch (kind) {
+  'leave' => (label: tr('Congé'), icon: Symbols.beach_access_rounded),
+  'unpaid' => (label: tr('Congé sans solde'), icon: Symbols.event_busy_rounded),
+  'sick' => (label: tr('Arrêt maladie'), icon: Symbols.medical_services_rounded),
+  _ => (label: tr('Document'), icon: Symbols.description_rounded),
+};
+
+Tone staffTone(String? status) => switch (status) {
+  'approved' => Tone.ok,
+  'refused' => Tone.danger,
+  'pending' => Tone.warn,
+  _ => Tone.info,
+};
+
+String _period(Json r) {
+  final start = r['startDate'] as String?;
+  final end = r['endDate'] as String?;
+  if (start == null) return '';
+  final days = r['days'] as int?;
+  final span = start == end ? date(start) : tr('du {0} au {1}', [date(start), date(end)]);
+  return days == null ? span : '$span · ${tr('{0} j', [days])}';
+}
+
+/// Demandes de l'équipe : chacun envoie ses congés, arrêts maladie et documents ; le gérant répond
+/// aux employés, le propriétaire à tout le monde.
+class StaffRequestsScreen extends StatefulWidget {
+  const StaffRequestsScreen({super.key});
+
+  @override
+  State<StaffRequestsScreen> createState() => _StaffRequestsScreenState();
+}
+
+class _StaffRequestsScreenState extends State<StaffRequestsScreen> {
+  var _loader = GlobalKey<LoaderState<Json>>();
+
+  void _reload() => setState(() => _loader = GlobalKey());
+
+  Future<void> _new(Json data) async {
+    final sent = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _NewRequest(api: SessionScope.api(context), canChooseEmployee: SessionScope.of(context).me?.canManage ?? false),
+    );
+    if (sent == true) _reload();
+  }
+
+  Future<void> _open(Json r) async {
+    final changed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _RequestDetail(request: r, api: SessionScope.api(context)),
+    );
+    if (changed == true) _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final me = SessionScope.of(context).me;
+    final manages = me?.canManage ?? false;
+    final api = SessionScope.api(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(manages ? tr('Demandes de l\'équipe') : tr('Mes demandes'))),
+      body: Loader<Json>(
+        key: _loader,
+        load: () async => await api.get('/api/staff-requests') as Json,
+        builder: (context, data, _) {
+          final all = (data['requests'] as List).cast<Json>();
+          final toDecide = all.where((r) => r['canDecide'] == true).toList();
+          final mine = all.where((r) => r['mine'] == true).toList();
+          final others = all.where((r) => r['mine'] != true && r['canDecide'] != true).toList();
+          final balance = data['balance'] as Json?;
+          return ScreenList(
+            children: [
+              Text(
+                manages
+                    ? tr('Congés, arrêts maladie et documents envoyés par l\'équipe. Les journées acceptées passent dans le bulletin de paie.')
+                    : tr('Envoyez une demande de congé, votre arrêt maladie (photo ou PDF) ou un document au responsable.'),
+                style: TypeScale.small,
+              ),
+              const SizedBox(height: Space.s),
+              if (balance != null) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: StatCard(label: tr('Congés restants'), value: tr('{0} j', [balance['remaining']])),
+                    ),
+                    const SizedBox(width: Space.s),
+                    Expanded(
+                      child: StatCard(label: tr('Acquis · pris'), value: '${balance['acquired']} · ${balance['taken']}'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: Space.s),
+              ],
+              ActionButton(label: tr('Nouvelle demande'), icon: Symbols.add_rounded, onPressed: () => _new(data)),
+              if (toDecide.isNotEmpty) ...[
+                SectionTitle(tr('À traiter ({0})', [toDecide.length])),
+                RowsCard(children: [for (final r in toDecide) _row(r, showPerson: true)]),
+              ],
+              if (manages && mine.isNotEmpty) ...[
+                SectionTitle(tr('Mes demandes')),
+                RowsCard(children: [for (final r in mine) _row(r)]),
+              ],
+              if (manages) ...[
+                SectionTitle(tr('Toutes les demandes')),
+                RowsCard(empty: tr('Aucune demande pour l\'instant.'), children: [for (final r in others) _row(r, showPerson: true)]),
+              ] else ...[
+                SectionTitle(tr('Mes demandes')),
+                RowsCard(empty: tr('Aucune demande pour l\'instant.'), children: [for (final r in mine) _row(r)]),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _row(Json r, {bool showPerson = false}) {
+    final kind = staffKind(r['kind'] as String?);
+    final period = _period(r);
+    final sub = [
+      if (period.isNotEmpty) period,
+      if ((r['files'] as int? ?? 0) > 0) tr('{0} pièce(s) jointe(s)', [r['files']]),
+    ].join(' · ');
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(kind.icon, color: AppColors.navy),
+      title: Text(showPerson ? '${r['person']} · ${kind.label}' : kind.label, style: TypeScale.plex(15, weight: FontWeight.w600)),
+      subtitle: sub.isEmpty ? null : Text(sub, style: TypeScale.small),
+      trailing: Badge2(trServer(r['statusLabel'] as String?), tone: staffTone(r['status'] as String?)),
+      onTap: () => _open(r),
+    );
+  }
+}
+
+/// Formulaire d'une nouvelle demande (pour soi, ou pour un salarié côté responsable).
+class _NewRequest extends StatefulWidget {
+  const _NewRequest({required this.api, required this.canChooseEmployee});
+
+  final Api api;
+  final bool canChooseEmployee;
+
+  @override
+  State<_NewRequest> createState() => _NewRequestState();
+}
+
+class _NewRequestState extends State<_NewRequest> {
+  String _kind = 'leave';
+  String? _start = isoDate(DateTime.now());
+  String? _end;
+  final _note = TextEditingController();
+  final _files = <UploadPage>[];
+  int? _employeeId;
+  List<Json>? _employees;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.canChooseEmployee) {
+      widget.api.get('/api/employees').then((e) {
+        if (mounted) setState(() => _employees = (e as List).cast<Json>().where((x) => x['active'] == true).toList());
+      }).ignore();
+    }
+  }
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  static const _accepted = {'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png', 'webp': 'image/webp', 'pdf': 'application/pdf'};
+
+  Future<void> _photo(ImageSource source) async {
+    try {
+      final f = await ImagePicker().pickImage(source: source, imageQuality: 85, maxWidth: 2400);
+      if (f == null) return;
+      final name = f.name.toLowerCase();
+      final type = f.mimeType ?? _accepted[name.split('.').last] ?? 'image/jpeg';
+      final bytes = await f.readAsBytes();
+      setState(() => _files.add(UploadPage(f.name, bytes, type)));
+    } catch (_) {
+      if (mounted) showError(context, ApiException(0, [tr('Impossible d\'ouvrir l\'appareil photo. Vérifiez l\'autorisation dans les réglages du téléphone.')]));
+    }
+  }
+
+  Future<void> _pickFile() async {
+    final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: _accepted.keys.toList());
+    for (final f in files) {
+      final type = _accepted[f.name.split('.').last.toLowerCase()];
+      if (type == null) continue;
+      final Uint8List bytes = await f.readAsBytes();
+      setState(() => _files.add(UploadPage(f.name, bytes, type)));
+    }
+  }
+
+  Future<void> _send() async {
+    final fields = <String, String>{
+      'kind': _kind,
+      if (_kind != 'document' && _start != null) 'startDate': _start!,
+      if (_kind != 'document' && (_end ?? _start) != null) 'endDate': (_end ?? _start)!,
+      if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
+      if (_employeeId != null) 'employeeId': '$_employeeId',
+    };
+    if (_files.isEmpty) {
+      await widget.api.post('/api/staff-requests', fields);
+    } else {
+      await widget.api.upload('/api/staff-requests', _files, fields);
+    }
+    if (!mounted) return;
+    showDone(context, _employeeId == null ? tr('Demande envoyée. Vous serez prévenu de la réponse.') : tr('Enregistré : la demande est acceptée.'));
+    Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final days = _kind != 'document';
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(tr('Nouvelle demande'), style: AppText.h2),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final k in ['leave', 'sick', 'unpaid', 'document'])
+                  ChoiceChip(avatar: Icon(staffKind(k).icon, size: 18), label: Text(staffKind(k).label), selected: _kind == k, onSelected: (_) => setState(() => _kind = k)),
+              ],
+            ),
+            if (_kind == 'sick') ...[
+              const SizedBox(height: 10),
+              Notice(tr('Joignez la photo du certificat médical. Les jours d\'arrêt ne sont pas payés par le café : la CNSS peut verser des indemnités.'), tone: Tone.info, icon: Symbols.info_rounded),
+            ],
+            if (widget.canChooseEmployee && _employees != null && _employees!.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              DropdownButtonFormField<int?>(
+                initialValue: _employeeId,
+                decoration: InputDecoration(labelText: tr('Pour qui ?')),
+                items: [
+                  DropdownMenuItem(value: null, child: Text(tr('Pour moi'))),
+                  for (final e in _employees!) DropdownMenuItem(value: e['id'] as int, child: Text(e['name'] as String)),
+                ],
+                onChanged: (v) => setState(() => _employeeId = v),
+              ),
+              if (_employeeId != null) Text(tr('Saisie pour un salarié (arrêt reçu sur papier…) : elle est acceptée d\'office.'), style: TypeScale.small),
+            ],
+            if (days) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: DateField(label: tr('Premier jour'), value: _start, onChanged: (v) => setState(() => _start = v)),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: DateField(label: tr('Dernier jour'), value: _end ?? _start, onChanged: (v) => setState(() => _end = v)),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 12),
+            TextField(
+              controller: _note,
+              maxLength: 500,
+              minLines: 1,
+              maxLines: 3,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(labelText: tr('Message (facultatif)')),
+            ),
+            Text(_kind == 'document' ? tr('Document à envoyer') : tr('Pièce jointe (facultatif)'), style: TypeScale.small),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                OutlinedButton.icon(onPressed: () => _photo(ImageSource.camera), icon: const Icon(Symbols.photo_camera_rounded), label: Text(tr('Photo'))),
+                OutlinedButton.icon(onPressed: () => _photo(ImageSource.gallery), icon: const Icon(Symbols.image_rounded), label: Text(tr('Galerie'))),
+                OutlinedButton.icon(onPressed: _pickFile, icon: const Icon(Symbols.attach_file_rounded), label: Text(tr('Fichier (PDF)'))),
+              ],
+            ),
+            for (final (i, f) in _files.indexed)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(f.mimeType == 'application/pdf' ? Symbols.picture_as_pdf_rounded : Symbols.image_rounded),
+                title: Text(f.name, overflow: TextOverflow.ellipsis),
+                trailing: IconButton(tooltip: tr('Retirer'), icon: const Icon(Symbols.close_rounded), onPressed: () => setState(() => _files.removeAt(i))),
+              ),
+            const SizedBox(height: 12),
+            ActionButton(label: _employeeId == null ? tr('Envoyer la demande') : tr('Enregistrer'), icon: Symbols.send_rounded, onPressed: _send),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Détail d'une demande : pièces jointes, réponse du responsable, annulation.
+class _RequestDetail extends StatefulWidget {
+  const _RequestDetail({required this.request, required this.api});
+
+  final Json request;
+  final Api api;
+
+  @override
+  State<_RequestDetail> createState() => _RequestDetailState();
+}
+
+class _RequestDetailState extends State<_RequestDetail> {
+  late Json _r = widget.request;
+  final _answer = TextEditingController();
+  final _images = <int, Uint8List>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadImages();
+  }
+
+  @override
+  void dispose() {
+    _answer.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadImages() async {
+    final types = (_r['fileTypes'] as List? ?? const []).cast<String>();
+    for (final (i, t) in types.indexed) {
+      if (t == 'pdf') continue;
+      try {
+        final bytes = await widget.api.bytes('/api/staff-requests/${_r['id']}/files/${i + 1}');
+        if (mounted) setState(() => _images[i] = bytes);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _pdf(int n) async {
+    final bytes = await widget.api.bytes('/api/staff-requests/${_r['id']}/files/$n');
+    final name = 'demande-${_r['id']}-$n.pdf';
+    if (downloadFile(bytes, name, 'application/pdf')) return;
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile.fromData(bytes, mimeType: 'application/pdf', name: name)],
+        fileNameOverrides: [name],
+      ),
+    );
+  }
+
+  Future<void> _decide(String status) async {
+    final r = await widget.api.put('/api/staff-requests/${_r['id']}/decision', {'status': status, 'answer': _answer.text.trim()}) as Json;
+    if (!mounted) return;
+    showDone(context, status == 'approved' ? tr('Demande acceptée.') : tr('Demande refusée.'));
+    setState(() => _r = r);
+    Navigator.pop(context, true);
+  }
+
+  Future<void> _cancel() async {
+    await widget.api.delete('/api/staff-requests/${_r['id']}');
+    if (!mounted) return;
+    showDone(context, tr('Demande annulée.'));
+    Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kind = staffKind(_r['kind'] as String?);
+    final balance = _r['balance'] as Json?;
+    final types = (_r['fileTypes'] as List? ?? const []).cast<String>();
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(kind.icon, color: AppColors.navy),
+                const SizedBox(width: 8),
+                Expanded(child: Text('${_r['person']} · ${kind.label}', style: AppText.h2)),
+                Badge2(trServer(_r['statusLabel'] as String?), tone: staffTone(_r['status'] as String?)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            RowsCard(
+              children: [
+                if (_r['startDate'] != null) InfoRow(label: tr('Période'), value: _period(_r)),
+                InfoRow(label: tr('Envoyée le'), value: date((_r['createdAt'] as String).substring(0, 10)), sub: _r['author'] == _r['person'] ? null : tr('par {0}', [_r['author'] ?? '—'])),
+                if (_r['note'] != null) InfoRow(label: tr('Message'), sub: _r['note'] as String),
+                if (_r['decidedBy'] != null) InfoRow(label: tr('Réponse de {0}', [_r['decidedBy']]), sub: _r['answer'] as String?, value: trServer(_r['statusLabel'] as String?)),
+              ],
+            ),
+            if (balance != null) ...[
+              const SizedBox(height: 8),
+              Notice(
+                tr('Congés {0} de {1} : {2} acquis, {3} pris, reste {4} jour(s).', [balance['year'], _r['person'], balance['acquired'], balance['taken'], balance['remaining']]),
+                tone: (balance['remaining'] as int) < (_r['days'] as int? ?? 0) ? Tone.warn : Tone.info,
+                icon: Symbols.beach_access_rounded,
+              ),
+            ],
+            if (types.isNotEmpty) ...[
+              SectionTitle(tr('Pièces jointes')),
+              for (final (i, t) in types.indexed)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: t == 'pdf'
+                      ? OutlinedButton.icon(onPressed: () => _pdf(i + 1), icon: const Icon(Symbols.picture_as_pdf_rounded), label: Text(tr('Ouvrir le PDF {0}', [i + 1])))
+                      : _images[i] == null
+                      ? const SizedBox(height: 80, child: Center(child: CircularProgressIndicator()))
+                      : ClipRRect(
+                          borderRadius: BorderRadius.circular(Radii.card),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxHeight: 360),
+                            child: Image.memory(_images[i]!, fit: BoxFit.contain),
+                          ),
+                        ),
+                ),
+            ],
+            if (_r['canDecide'] == true) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _answer,
+                maxLength: 300,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(labelText: tr('Réponse (facultatif)')),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: ActionButton(label: tr('Refuser'), icon: Symbols.close_rounded, secondary: true, onPressed: () => _decide('refused')),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ActionButton(label: tr('Accepter'), icon: Symbols.check_rounded, onPressed: () => _decide('approved')),
+                  ),
+                ],
+              ),
+            ],
+            if (_r['canCancel'] == true) ...[const SizedBox(height: 12), ActionButton(label: tr('Annuler ma demande'), secondary: true, icon: Symbols.undo_rounded, onPressed: _cancel)],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Bulletin de paie du mois (règles tunisiennes) : détail, impression, et report du net dans la paie.
+class PayslipScreen extends StatefulWidget {
+  const PayslipScreen({super.key, required this.employeeId, required this.name, required this.month});
+
+  final int employeeId;
+  final String name;
+  final String month;
+
+  @override
+  State<PayslipScreen> createState() => _PayslipScreenState();
+}
+
+class _PayslipScreenState extends State<PayslipScreen> {
+  late String _month = widget.month;
+  var _loader = GlobalKey<LoaderState<Json>>();
+  bool _changed = false;
+
+  void _shift(int delta) => setState(() {
+    _month = shiftMonth(_month, delta);
+    _loader = GlobalKey();
+  });
+
+  Future<void> _print() async {
+    final api = SessionScope.api(context);
+    final bytes = await api.bytes('/api/payroll/${widget.employeeId}/payslip', {'month': _month, 'format': 'html'});
+    if (printHtml(bytes)) return;
+    final name = 'bulletin-${widget.name.toLowerCase().replaceAll(' ', '-')}-$_month.html';
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile.fromData(bytes, mimeType: 'text/html', name: name)],
+        fileNameOverrides: [name],
+        subject: tr('Bulletin de paie {0}', [monthLabel(_month)]),
+      ),
+    );
+  }
+
+  Future<void> _useNet(int net) async {
+    await SessionScope.api(context).put('/api/payroll/${widget.employeeId}', {'month': _month, 'salary': net, 'note': tr('Net du bulletin de paie')});
+    if (!mounted) return;
+    _changed = true;
+    showDone(context, tr('Salaire du mois enregistré.'));
+    setState(() => _loader = GlobalKey());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final api = SessionScope.api(context);
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) Navigator.pop(context, _changed);
+      },
+      child: Scaffold(
+        appBar: AppBar(title: Text(tr('Bulletin de paie'))),
+        body: Column(
+          children: [
+            PeriodBar(
+              children: [
+                IconButton(tooltip: tr('Mois précédent'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => _shift(-1)),
+                Expanded(
+                  child: Text(
+                    '${widget.name} · ${monthLabel(_month)}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                  ),
+                ),
+                IconButton(tooltip: tr('Mois suivant'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: () => _shift(1)),
+              ],
+            ),
+            Expanded(
+              child: Loader<Json>(
+                key: _loader,
+                load: () async => await api.get('/api/payroll/${widget.employeeId}/payslip', {'month': _month}) as Json,
+                builder: (context, p, _) {
+                  final s = p['slip'] as Json;
+                  final d = p['days'] as Json;
+                  final e = p['employee'] as Json;
+                  final lb = p['leaveBalance'] as Json;
+                  final net = s['net'] as int;
+                  final confirmed = p['confirmedSalary'] as int?;
+                  return ScreenList(
+                    children: [
+                      Card(
+                        color: AppColors.navy,
+                        child: Padding(
+                          padding: const EdgeInsets.all(Space.m),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(tr('Net à payer'), style: TypeScale.small.copyWith(color: AppColors.onNavy)),
+                              Text(
+                                dt(net),
+                                style: TypeScale.number.copyWith(fontSize: 32, color: AppColors.onNavy, fontWeight: FontWeight.w800),
+                              ),
+                              Text(tr('Brut {0} · coût employeur {1}', [dt(s['gross'] as int), dt(s['employerCost'] as int)]), style: TypeScale.small.copyWith(color: AppColors.onNavy)),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: Space.s),
+                      Text(
+                        e['salaryBasis'] == 'gross'
+                            ? tr('Salaire convenu : {0} brut.', [dt(e['contractSalary'] as int)])
+                            : tr('Salaire convenu : {0} net, soit {1} brut.', [dt(e['contractSalary'] as int), dt(s['baseGross'] as int)]),
+                        style: TypeScale.small,
+                      ),
+                      SectionTitle(tr('Jours du mois')),
+                      RowsCard(
+                        children: [
+                          InfoRow(label: tr('Jours payés'), value: tr('{0} / {1}', [d['paid'], d['working']])),
+                          if ((d['leave'] as int) > 0) InfoRow(label: tr('Congé payé'), value: tr('{0} j', [d['leave']])),
+                          if ((d['sick'] as int) > 0) InfoRow(label: tr('Arrêt maladie (non payé)'), value: tr('{0} j', [d['sick']])),
+                          if ((d['unpaid'] as int) > 0) InfoRow(label: tr('Congé sans solde'), value: tr('{0} j', [d['unpaid']])),
+                          if ((d['absences'] as int) > 0) InfoRow(label: tr('Absences non justifiées'), value: tr('{0} j', [d['absences']])),
+                          InfoRow(label: tr('Congés {0}', [lb['year']]), value: tr('reste {0} j', [lb['remaining']]), sub: tr('{0} acquis, {1} pris', [lb['acquired'], lb['taken']])),
+                        ],
+                      ),
+                      SectionTitle(tr('Salaire')),
+                      RowsCard(
+                        children: [
+                          InfoRow(label: tr('Salaire de base'), value: dt(s['baseGross'] as int)),
+                          if ((s['unpaidDeduction'] as int) > 0)
+                            InfoRow(
+                              label: tr('Retenue {0} j non payé(s)', [s['unpaidDays']]),
+                              sub: tr('{0} par jour (salaire / 26)', [dt(s['dayRate'] as int)]),
+                              value: '− ${dt(s['unpaidDeduction'] as int)}',
+                            ),
+                          InfoRow(label: tr('Salaire brut'), value: dt(s['gross'] as int), bold: true),
+                          InfoRow(label: tr('CNSS (9,18 %)'), value: '− ${dt(s['cnss'] as int)}'),
+                          InfoRow(label: tr('Impôt sur le revenu (IRPP)'), value: '− ${dt(s['irpp'] as int)}'),
+                          InfoRow(label: tr('Contribution sociale de solidarité (0,5 %)'), value: '− ${dt(s['css'] as int)}'),
+                          InfoRow(label: tr('Net à payer'), value: dt(net), bold: true),
+                        ],
+                      ),
+                      SectionTitle(tr('Charges du café')),
+                      RowsCard(
+                        children: [
+                          InfoRow(label: tr('CNSS patronale (16,57 %)'), value: dt(s['cnssEmployer'] as int)),
+                          InfoRow(label: tr('Accident du travail (0,5 %)'), value: dt(s['workAccident'] as int)),
+                          InfoRow(label: tr('TFP (2 %) et FOPROLOS (1 %)'), value: dt((s['tfp'] as int) + (s['foprolos'] as int))),
+                          InfoRow(label: tr('Coût total'), value: dt(s['employerCost'] as int), bold: true),
+                        ],
+                      ),
+                      const SizedBox(height: Space.s),
+                      for (final n in (p['notes'] as List).cast<String>()) Notice(trServer(n), tone: Tone.info, icon: Symbols.info_rounded),
+                      ActionButton(label: tr('Imprimer ou partager le bulletin'), icon: Symbols.print_rounded, onPressed: _print),
+                      const SizedBox(height: 8),
+                      if (confirmed != net)
+                        ActionButton(
+                          label: tr('Mettre {0} comme salaire du mois', [dt(net)]),
+                          icon: Symbols.check_rounded,
+                          secondary: true,
+                          onPressed: (p['paid'] as int) > net ? null : () => _useNet(net),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

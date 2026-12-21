@@ -16,6 +16,7 @@ import 'leak_screen.dart';
 import 'purchase_order_screen.dart';
 import 'scan_screen.dart';
 import 'settings_screen.dart';
+import 'staff_screen.dart';
 import 'stock_screen.dart';
 import 'subscription_screen.dart';
 import 'summary_screen.dart';
@@ -168,6 +169,13 @@ class _Body extends StatelessWidget {
       // Alertes anti-fuite (formule Premium)
       for (final l in (alerts['leaks'] as List? ?? const []).cast<Json>().take(2))
         _Todo(icon: Symbols.shield_rounded, color: p.terracotta, text: tr('Fuite probable : {0} ({1})', [l['product'], dt(l['gapValue'] as int)]), onTap: () => open(const LeakScreen())),
+      if ((alerts['staffRequests'] as int? ?? 0) > 0)
+        _Todo(
+          icon: Symbols.inbox_rounded,
+          color: p.primary,
+          text: alerts['staffRequests'] == 1 ? tr('1 demande de l\'équipe à traiter') : tr('{0} demandes de l\'équipe à traiter', [alerts['staffRequests']]),
+          onTap: () => open(const StaffRequestsScreen()),
+        ),
       if (overdue.isNotEmpty && money)
         _Todo(
           icon: Symbols.timer_rounded,

@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../core/i18n.dart';
 import '../core/api.dart';
@@ -22,13 +23,13 @@ class AccountsScreen extends StatelessWidget {
     final api = SessionScope.api(context);
     final employees = (await api.get('/api/employees') as List).cast<Json>().where((e) => e['active'] == true || e['id'] == account?['employeeId']).toList();
     if (!context.mounted) return;
-    final password = await showModalBottomSheet<String?>(
+    final result = await showModalBottomSheet<Json?>(
       context: context,
       isScrollControlled: true,
       builder: (_) => _AccountEditor(account: account, employees: employees, api: api),
     );
     await reload();
-    if (password != null && context.mounted) await showTemporaryPassword(context, password);
+    if (result != null && context.mounted) await showTemporaryPassword(context, result);
   }
 
   @override
@@ -39,7 +40,9 @@ class AccountsScreen extends StatelessWidget {
     Future<void> reload() async => loader.currentState?.reload();
     return Scaffold(
       appBar: AppBar(title: Text(tr('Comptes et accès'))),
-      floatingActionButton: !owner ? null : FloatingActionButton.extended(onPressed: () => _edit(context, reload), icon: const Icon(Symbols.person_add_alt_rounded), label: Text(tr('Ajouter un compte'))),
+      floatingActionButton: !owner
+          ? null
+          : FloatingActionButton.extended(onPressed: () => _edit(context, reload), icon: const Icon(Symbols.person_add_alt_rounded), label: Text(tr('Ajouter un compte'))),
       body: Loader<List<Json>>(
         key: loader,
         load: () async => (await api.get('/api/accounts') as List).cast<Json>(),
@@ -110,38 +113,70 @@ class AccountsScreen extends StatelessWidget {
   }
 }
 
-/// Affiche le mot de passe provisoire, une seule fois, avec un bouton pour le copier.
-Future<void> showTemporaryPassword(BuildContext context, String password) => showDialog<void>(
-  context: context,
-  builder: (context) => AlertDialog(
-    title: Text(tr('Mot de passe provisoire')),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(tr('Transmettez-le à la personne. Il ne sera plus affiché : elle le changera dans « Mon compte ».')),
-        const SizedBox(height: 16),
-        Center(
-          child: SelectableText(
-            password,
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: 1.5, fontFamily: 'monospace'),
+/// Affiche le mot de passe provisoire, une seule fois. Avec une invitation : dit si l'e-mail est parti,
+/// sinon propose de partager le message (WhatsApp, SMS…) qui contient le café, les liens, l'identifiant et le mot de passe.
+Future<void> showTemporaryPassword(BuildContext context, Json result) {
+  final password = result['temporaryPassword'] as String;
+  final invitation = result['invitation'] as String?;
+  final sent = result['emailSent'] == true;
+  final email = (result['account'] as Json?)?['email'] as String? ?? '';
+  return showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(invitation == null ? tr('Mot de passe provisoire') : tr('Invitation')),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (invitation != null && sent)
+            Notice(tr('Invitation envoyée par e-mail à {0} : le nom du café, le lien de l\'appli, l\'identifiant et ce mot de passe.', [email]), tone: Tone.ok, icon: Symbols.mark_email_read_rounded)
+          else if (invitation != null)
+            Notice(
+              result['emailConfigured'] == true
+                  ? tr('L\'e-mail n\'a pas pu partir. Partagez l\'invitation autrement (WhatsApp, SMS) avec le bouton ci-dessous.')
+                  : tr('L\'envoi d\'e-mails n\'est pas encore réglé sur le serveur. Partagez l\'invitation (WhatsApp, SMS) avec le bouton ci-dessous.'),
+              tone: Tone.info,
+              icon: Symbols.share_rounded,
+            )
+          else
+            Text(tr('Transmettez-le à la personne. Il ne sera plus affiché : elle le changera dans « Mon compte ».')),
+          const SizedBox(height: 16),
+          Center(
+            child: SelectableText(
+              password,
+              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: 1.5, fontFamily: 'monospace'),
+            ),
           ),
+          if (invitation != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              tr('À la première connexion, la personne choisit son propre mot de passe.'),
+              style: TextStyle(color: AppColors.muted, fontSize: 13),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        if (invitation != null)
+          TextButton.icon(
+            icon: const Icon(Symbols.share_rounded, size: 20),
+            label: Text(tr('Partager l\'invitation')),
+            onPressed: () => SharePlus.instance.share(ShareParams(text: invitation, subject: result['invitationSubject'] as String?)),
+          ),
+        TextButton.icon(
+          icon: const Icon(Symbols.content_copy_rounded, size: 20),
+          label: Text(invitation == null ? tr('Copier') : tr('Copier le message')),
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: invitation ?? password));
+            showDone(context, invitation == null ? tr('Mot de passe copié') : tr('Invitation copiée'));
+          },
         ),
+        FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('C\'est noté'))),
       ],
     ),
-    actions: [
-      TextButton.icon(
-        icon: const Icon(Symbols.content_copy_rounded, size: 20),
-        label: Text(tr('Copier')),
-        onPressed: () {
-          Clipboard.setData(ClipboardData(text: password));
-          showDone(context, tr('Mot de passe copié'));
-        },
-      ),
-      FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('C\'est noté'))),
-    ],
-  ),
-);
+  );
+}
 
 class _AccountEditor extends StatefulWidget {
   const _AccountEditor({required this.account, required this.employees, required this.api});
@@ -160,6 +195,7 @@ class _AccountEditorState extends State<_AccountEditor> {
   late String _role = widget.account?['role'] as String? ?? 'employee';
   late int? _employee = widget.account?['employeeId'] as int?;
   late bool _active = widget.account?['active'] as bool? ?? true;
+  bool _invite = true;
 
   bool get _isNew => widget.account == null;
 
@@ -173,8 +209,9 @@ class _AccountEditorState extends State<_AccountEditor> {
   Future<void> _save() async {
     final body = {'name': _name.text.trim(), 'role': _role, 'employeeId': _employee};
     if (_isNew) {
-      final result = await widget.api.post('/api/accounts', {...body, 'email': _email.text.trim()}) as Json;
-      if (mounted) Navigator.pop(context, result['temporaryPassword'] as String);
+      final result = await widget.api.post('/api/accounts', {...body, 'email': _email.text.trim(), 'invite': _invite}) as Json;
+      if (!_invite) result.remove('invitation');
+      if (mounted) Navigator.pop(context, result);
     } else {
       await widget.api.put('/api/accounts/${widget.account!['id']}', {...body, 'active': _active});
       if (mounted) Navigator.pop(context);
@@ -183,7 +220,12 @@ class _AccountEditorState extends State<_AccountEditor> {
 
   Future<void> _reset() async {
     final result = await widget.api.post('/api/accounts/${widget.account!['id']}/reset-password') as Json;
-    if (mounted) Navigator.pop(context, result['temporaryPassword'] as String);
+    if (mounted) Navigator.pop(context, result);
+  }
+
+  Future<void> _sendInvitation() async {
+    final result = await widget.api.post('/api/accounts/${widget.account!['id']}/invite') as Json;
+    if (mounted) Navigator.pop(context, result);
   }
 
   @override
@@ -231,6 +273,14 @@ class _AccountEditorState extends State<_AccountEditor> {
             ],
             onChanged: (v) => setState(() => _employee = v),
           ),
+          if (_isNew)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(tr('Envoyer l\'invitation par e-mail')),
+              subtitle: Text(tr('Le nom du café, le lien de l\'appli (web et Android), l\'identifiant et le mot de passe provisoire.')),
+              value: _invite,
+              onChanged: (v) => setState(() => _invite = v),
+            ),
           if (!_isNew)
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -241,7 +291,12 @@ class _AccountEditorState extends State<_AccountEditor> {
             ),
           const SizedBox(height: 16),
           ActionButton(label: _isNew ? tr('Créer le compte') : tr('Enregistrer'), onPressed: _save),
-          if (!_isNew) ...[const SizedBox(height: 10), ActionButton(label: tr('Nouveau mot de passe provisoire'), icon: Symbols.key_rounded, secondary: true, onPressed: _reset)],
+          if (!_isNew) ...[
+            const SizedBox(height: 10),
+            ActionButton(label: tr('Renvoyer l\'invitation (nouveau mot de passe)'), icon: Symbols.forward_to_inbox_rounded, secondary: true, onPressed: _active ? _sendInvitation : null),
+            const SizedBox(height: 10),
+            ActionButton(label: tr('Nouveau mot de passe provisoire'), icon: Symbols.key_rounded, secondary: true, onPressed: _reset),
+          ],
         ],
       ),
     ),

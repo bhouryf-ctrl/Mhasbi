@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Enum\AccountRole;
 use App\Exception\BusinessRuleException;
 use App\Repository\UserRepository;
+use App\Service\Mail\Mails;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -17,8 +18,9 @@ use Symfony\Component\Routing\Attribute\Route;
  * Comptes de l'établissement, gérés par le propriétaire.
  * Le gérant voit la liste et peut activer ou désactiver les comptes des employés, rien d'autre.
  *
- * Pas d'e-mail d'invitation : le propriétaire reçoit un mot de passe provisoire, affiché une seule fois,
- * qu'il transmet à la personne (de vive voix, SMS, WhatsApp). Elle le change à sa première connexion.
+ * Le propriétaire reçoit un mot de passe provisoire, affiché une seule fois. Il peut l'envoyer par e-mail
+ * (invitation : nom du café, liens de l'appli, identifiant et mot de passe) ou le transmettre lui-même
+ * (SMS, WhatsApp). La personne le change à sa première connexion.
  */
 #[Route('/api/accounts')]
 final class AccountsController extends ApiController
@@ -36,7 +38,7 @@ final class AccountsController extends ApiController
 
     /** { email, name, role: manager | employee, employeeId? } → { account, temporaryPassword } */
     #[Route('', methods: ['POST'])]
-    public function create(Request $request, UserRepository $users, UserPasswordHasherInterface $hasher): JsonResponse
+    public function create(Request $request, UserRepository $users, UserPasswordHasherInterface $hasher, Mails $mails): JsonResponse
     {
         $this->denyAccessUnlessGranted('ROLE_OWNER');
         $in = Payload::fromRequest($request);
@@ -61,7 +63,8 @@ final class AccountsController extends ApiController
             $this->em->flush();
         }
 
-        return $this->json(['account' => $this->account($user), 'temporaryPassword' => $password], 201);
+        return $this->json(['account' => $this->account($user), 'temporaryPassword' => $password]
+            + $this->invitation($user, $password, $request, $mails, false !== $in->bool('invite', false)), 201);
     }
 
     /** { name?, role?, employeeId?, active? } */
@@ -101,6 +104,29 @@ final class AccountsController extends ApiController
         return $this->json($this->account($user));
     }
 
+    /**
+     * Renvoyer l'invitation : nouveau mot de passe provisoire, envoyé par e-mail à la personne
+     * (et rendu ici pour le partager autrement si l'e-mail ne part pas).
+     */
+    #[Route('/{id}/invite', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function invite(int $id, Request $request, UserPasswordHasherInterface $hasher, Mails $mails): JsonResponse
+    {
+        $this->denyAccessUnlessGranted('ROLE_OWNER');
+        $user = $this->own(User::class, $id);
+        if ($user === $this->getUser() || AccountRole::Owner === $user->getRole()) {
+            throw new BusinessRuleException(['On n\'invite que les comptes de l\'équipe (gérant, employés).']);
+        }
+        if (!$user->isActive()) {
+            throw new BusinessRuleException(['Ce compte est désactivé : réactivez-le avant d\'envoyer l\'invitation.']);
+        }
+        $password = self::temporaryPassword();
+        $user->setPassword($hasher->hashPassword($user, $password))->setMustChangePassword(true);
+        $this->revokeTokens($user);
+        $this->em->flush();
+
+        return $this->json(['account' => $this->account($user), 'temporaryPassword' => $password] + $this->invitation($user, $password, $request, $mails, true));
+    }
+
     /** Nouveau mot de passe provisoire (oubli) ; les connexions en cours sont fermées. */
     #[Route('/{id}/reset-password', methods: ['POST'], requirements: ['id' => '\d+'])]
     public function resetPassword(int $id, UserPasswordHasherInterface $hasher): JsonResponse
@@ -119,6 +145,45 @@ final class AccountsController extends ApiController
         $this->em->flush();
 
         return $this->json(['account' => $this->account($user), 'temporaryPassword' => $password]);
+    }
+
+    public const APK_URL = 'https://github.com/bhouryf-ctrl/mhasbi/releases/download/apk-latest/mhasbi.apk';
+
+    /**
+     * Message d'invitation (le même par e-mail et à partager), envoyé par e-mail si demandé.
+     *
+     * @return array{invitation: string, invitationSubject: string, emailSent: bool, emailConfigured: bool}
+     */
+    private function invitation(User $user, string $password, Request $request, Mails $mails, bool $send): array
+    {
+        $cafe = $this->cafe()->getName();
+        $host = $request->getSchemeAndHttpHost();
+        if (str_starts_with($host, 'http://') && !preg_match('#^http://(localhost|127\.|\[::1\])#', $host)) {
+            $host = 'https://'.substr($host, 7);
+        }
+        $owner = $this->getUser() instanceof User ? $this->getUser()->getDisplayName() : 'Le propriétaire';
+        $subject = sprintf('%s : votre accès à Mhasbi', $cafe);
+        $text = implode("\n", [
+            sprintf('Bonjour %s,', $user->getName() ?: ''),
+            '',
+            sprintf('%s vous a ouvert un compte Mhasbi pour %s (%s).', $owner, $cafe, mb_strtolower((string) $user->getRole()?->label())),
+            '',
+            'Ouvrir l\'appli : '.$host.'/app/?email='.rawurlencode($user->getEmail()),
+            'Appli Android : '.self::APK_URL,
+            '',
+            'Identifiant : '.$user->getEmail(),
+            'Mot de passe provisoire : '.$password,
+            '',
+            'À la première connexion, vous choisirez votre propre mot de passe.',
+            'Ne partagez pas ce message.',
+        ]);
+
+        return [
+            'invitation' => $text,
+            'invitationSubject' => $subject,
+            'emailSent' => $send && $mails->send($user->getEmail(), $subject, $text),
+            'emailConfigured' => $mails->configured(),
+        ];
     }
 
     private function apply(User $user, Payload $in): void

@@ -12,6 +12,9 @@ use App\Entity\Shift;
 use App\Enum\PaymentMethod;
 use App\Exception\BusinessRuleException;
 use App\Service\Money;
+use App\Service\Payroll\StaffDays;
+use App\Service\Payroll\TunisianPayroll;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
@@ -146,6 +149,68 @@ final class PayrollController extends ApiController
         }
 
         return $this->json(['employee' => $employee->getName(), 'monthlySalary' => $employee->getMonthlySalary(), 'months' => $months]);
+    }
+
+    /**
+     * Bulletin de paie du mois selon les règles tunisiennes (CNSS, IRPP, CSS), avec les journées non payées
+     * (arrêt maladie, congé sans solde, absence non justifiée) tirées des demandes acceptées et du planning.
+     * ?format=html : la page à imprimer.
+     */
+    #[Route('/payroll/{employeeId}/payslip', methods: ['GET'], requirements: ['employeeId' => '\d+'])]
+    public function payslip(int $employeeId, Request $request, StaffDays $staffDays): Response
+    {
+        $employee = $this->own(Employee::class, $employeeId);
+        $query = Payload::fromArray($request->query->all());
+        $month = self::monthOf($query->string('month'));
+        $contract = $employee->getMonthlySalary() ?? throw new BusinessRuleException([sprintf('Renseignez d\'abord le salaire mensuel de %s dans sa fiche (Équipe).', $employee->getName())]);
+
+        $days = $staffDays->month($employee, $month);
+        $unpaid = $days['unpaid'] + $days['sick'] + $days['absences'];
+        $slip = 'gross' === $employee->getSalaryBasis()
+            ? TunisianPayroll::fromGross($contract, $unpaid, $employee->isHeadOfFamily(), $employee->getChildren())
+            : TunisianPayroll::fromNet($contract, $unpaid, $employee->isHeadOfFamily(), $employee->getChildren());
+        $payroll = $this->payrolls($month)[$employee->getId()] ?? null;
+        $paid = array_sum(array_map(static fn (SalaryPayment $p) => $p->getAmount(), $this->payments($month, $employee)));
+
+        $notes = [];
+        if ($days['sick'] > 0) {
+            $notes[] = 'Arrêt maladie : ces journées ne sont pas payées par l\'employeur ; le salarié peut demander les indemnités journalières à la CNSS avec son certificat.';
+        }
+        if ($days['absences'] > 0) {
+            $notes[] = sprintf('Absences notées au planning sans demande acceptée : %s.', implode(', ', array_map(static fn (string $d) => (new \DateTimeImmutable($d))->format('d/m'), $days['absenceDates'])));
+        }
+        $notes[] = 'Calcul indicatif selon le barème 2025 (CNSS 9,18 %, IRPP, CSS 0,5 %) : à faire valider par votre comptable.';
+
+        $data = [
+            'month' => $month,
+            'monthLabel' => self::label($month),
+            'cafe' => ['name' => $this->cafe()->getName(), 'taxId' => $this->cafe()->getTaxId()],
+            'employee' => [
+                'id' => $employee->getId(), 'name' => $employee->getName(), 'role' => $employee->getRole(),
+                'hiredOn' => $employee->getHiredOn()?->format('Y-m-d'), 'cnssNumber' => $employee->getCnssNumber(),
+                'headOfFamily' => $employee->isHeadOfFamily(), 'children' => $employee->getChildren(),
+                'salaryBasis' => $employee->getSalaryBasis(), 'contractSalary' => $contract,
+            ],
+            'days' => [
+                'working' => TunisianPayroll::WORKING_DAYS,
+                'leave' => $days['leave'], 'unpaid' => $days['unpaid'], 'sick' => $days['sick'], 'absences' => $days['absences'],
+                'paid' => TunisianPayroll::WORKING_DAYS - $slip['unpaidDays'],
+            ],
+            'requests' => array_map(static fn ($r) => [
+                'id' => $r->getId(), 'kind' => $r->getKind(), 'start' => $r->getStartDate()->format('Y-m-d'), 'end' => $r->getEndDate()->format('Y-m-d'),
+            ], $days['requests']),
+            'slip' => $slip,
+            'leaveBalance' => $staffDays->leaveBalance($employee, (new \DateTimeImmutable($month.'-01'))->modify('last day of this month')),
+            'confirmedSalary' => $payroll?->getSalary(),
+            'paid' => $paid,
+            'notes' => $notes,
+        ];
+
+        if ('html' === $query->string('format')) {
+            return $this->render('payroll/payslip.html.twig', ['p' => $data]);
+        }
+
+        return $this->json($data);
     }
 
     // ---

@@ -62,6 +62,19 @@ class Employee
     #[ORM\Column(type: 'json', options: ['default' => '[]'])]
     private array $posts = [];
 
+    // --- Paie : bulletin selon les règles tunisiennes ---
+
+    /** Salaire convenu exprimé en net (ce que la personne touche) ou en brut. */
+    #[ORM\Column(length: 5, options: ['default' => 'net'])]
+    private string $salaryBasis = 'net';
+
+    /** Chef de famille : déduction de 300 DT par an sur l'impôt. */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $headOfFamily = false;
+
+    #[ORM\Column(length: 20, nullable: true)]
+    private ?string $cnssNumber = null;
+
     public function __construct(Cafe $cafe, string $name)
     {
         $this->cafe = $cafe;
@@ -124,6 +137,17 @@ class Employee
         }
 
         return \in_array(mb_strtolower($post), array_map('mb_strtolower', $this->posts), true);
+    }
+
+    public function getSalaryBasis(): string { return $this->salaryBasis; }
+    public function isHeadOfFamily(): bool { return $this->headOfFamily; }
+    public function getCnssNumber(): ?string { return $this->cnssNumber; }
+
+    public function setPayslipDetails(string $salaryBasis, bool $headOfFamily, ?string $cnssNumber): void
+    {
+        $this->salaryBasis = 'gross' === $salaryBasis ? 'gross' : 'net';
+        $this->headOfFamily = $headOfFamily;
+        $this->cnssNumber = null === $cnssNumber || '' === trim($cnssNumber) ? null : trim($cnssNumber);
     }
 
     public function setContract(?int $monthlySalary, ?\DateTimeImmutable $hiredOn): void

@@ -10,6 +10,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
 import 'planning_screen.dart';
+import 'staff_screen.dart';
 
 /// Paie du mois : salaire de chacun (à confirmer chaque mois), avances, solde et reste à payer.
 class PayrollScreen extends StatefulWidget {
@@ -297,6 +298,24 @@ class _EmployeePayState extends State<_EmployeePay> {
                 ],
               ),
               const SizedBox(height: 8),
+              TextButton.icon(
+                icon: const Icon(Symbols.request_page_rounded, size: 20),
+                label: Text(tr('Bulletin de paie (CNSS, impôt, congés, maladie)')),
+                onPressed: _row['monthlySalary'] == null
+                    ? null
+                    : () async {
+                        final changed = await Navigator.push<bool>(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => PayslipScreen(employeeId: _row['employeeId'] as int, name: _row['name'] as String, month: widget.month),
+                          ),
+                        );
+                        if (changed == true) {
+                          await _reload();
+                          _salary.text = _row['salary'] == null ? '' : decimal((_row['salary'] as int) / 1000, digits: 3);
+                        }
+                      },
+              ),
               TextButton.icon(
                 icon: const Icon(Symbols.history_rounded, size: 20),
                 label: Text(tr('Historique des 12 derniers mois')),

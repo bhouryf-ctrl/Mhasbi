@@ -48,6 +48,8 @@ security:
         # Employé : envoyer les photos, compter la caisse, voir son planning, gérer son compte
         - { path: ^/api/(me|logout)$, roles: [ROLE_EMPLOYEE, ROLE_ADMIN] }
         - { path: ^/api/my-planning$, roles: ROLE_EMPLOYEE }
+        # Demandes de l'équipe (congé, arrêt maladie, document) : chacun envoie les siennes (contrôles dans StaffRequestController)
+        - { path: ^/api/staff-requests(/|$), roles: ROLE_EMPLOYEE }
         - { path: ^/api/(invoices|closures)$, methods: [POST], roles: ROLE_EMPLOYEE }
         - { path: ^/api/closures/\d+/cash-count$, methods: [POST], roles: ROLE_EMPLOYEE }
         # Comptage des ventes : comptes choisis par le propriétaire (contrôle dans ClosureController)

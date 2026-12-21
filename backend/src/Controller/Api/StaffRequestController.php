@@ -1,0 +1,285 @@
+<?php
+
+namespace App\Controller\Api;
+
+use App\Api\Payload;
+use App\Entity\Employee;
+use App\Entity\StaffRequest;
+use App\Entity\User;
+use App\Enum\AccountRole;
+use App\Exception\BusinessRuleException;
+use App\Repository\UserRepository;
+use App\Service\Mail\Mails;
+use App\Service\Payroll\StaffDays;
+use App\Service\Payroll\StaffRequestAccess;
+use App\Service\Storage\DocumentStorage;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+/**
+ * Demandes de l'équipe : congé, congé sans solde, arrêt maladie, document.
+ * - Chacun envoie ses demandes (avec photo ou PDF) et suit leur réponse.
+ * - Le gérant voit et traite celles des employés ; le propriétaire voit et traite toutes les autres.
+ * - Le propriétaire ou le gérant peut aussi saisir une demande pour un salarié (arrêt reçu sur papier) : elle est acceptée d'office.
+ */
+#[Route('/api/staff-requests')]
+final class StaffRequestController extends ApiController
+{
+    use DocumentUploads;
+
+    public function __construct(\Doctrine\ORM\EntityManagerInterface $em, \App\Api\Presenter $presenter, private readonly StaffRequestAccess $access)
+    {
+        parent::__construct($em, $presenter);
+    }
+
+    #[Route('', methods: ['GET'])]
+    public function list(Request $request, StaffDays $days): JsonResponse
+    {
+        $status = Payload::fromArray($request->query->all())->string('status');
+        $criteria = ['cafe' => $this->cafe()] + (null !== $status && isset(StaffRequest::STATUSES[$status]) ? ['status' => $status] : []);
+        $all = $this->em->getRepository(StaffRequest::class)->findBy($criteria, ['createdAt' => 'DESC', 'id' => 'DESC'], 300);
+        $visible = array_values(array_filter($all, $this->canSee(...)));
+        $me = $this->me();
+
+        return $this->json([
+            'requests' => array_map(fn (StaffRequest $r) => $this->view($r, $days), $visible),
+            'toDecide' => \count(array_filter($visible, fn (StaffRequest $r) => StaffRequest::PENDING === $r->getStatus() && $this->canDecide($r))),
+            'balance' => null === $me->getEmployee() ? null : $days->leaveBalance($me->getEmployee(), new \DateTimeImmutable('today')),
+            'kinds' => array_map(static fn ($k, $l) => ['value' => $k, 'label' => $l], array_keys(StaffRequest::KINDS), StaffRequest::KINDS),
+        ]);
+    }
+
+    /**
+     * Nouvelle demande (JSON ou multipart avec « pages[] ») :
+     * { kind, startDate?, endDate?, note?, employeeId? (propriétaire ou gérant, pour un salarié) }
+     */
+    #[Route('', methods: ['POST'])]
+    public function create(Request $request, DocumentStorage $storage, StaffDays $days, Mails $mails, UserRepository $users): JsonResponse
+    {
+        $in = 'json' === $request->getContentTypeFormat() ? Payload::fromRequest($request) : Payload::fromArray($request->request->all());
+        $me = $this->me();
+        $kind = (string) $in->string('kind', '');
+        if (!isset(StaffRequest::KINDS[$kind])) {
+            throw new BusinessRuleException(['Type de demande attendu : congé, congé sans solde, arrêt maladie ou document.']);
+        }
+
+        // Pour qui ? Soi-même, ou un salarié choisi par le propriétaire ou le gérant
+        $employee = $me->getEmployee();
+        $onBehalf = false;
+        if (null !== $in->int('employeeId') && $in->int('employeeId') !== $employee?->getId()) {
+            if (!$this->isGranted('ROLE_MANAGER')) {
+                throw new BusinessRuleException(['Vous ne pouvez envoyer une demande que pour vous-même.']);
+            }
+            $employee = $this->own(Employee::class, $in->int('employeeId'));
+            $onBehalf = true;
+        }
+
+        [$start, $end] = [null, null];
+        if (StaffRequest::DOCUMENT !== $kind) {
+            $start = $in->date('startDate') ?? throw new BusinessRuleException(['Indiquez le premier jour.']);
+            $end = $in->date('endDate') ?? $start;
+            if ($end < $start) {
+                throw new BusinessRuleException(['Le dernier jour est avant le premier.']);
+            }
+            if ($start->diff($end)->days > 120) {
+                throw new BusinessRuleException(['Une demande couvre 120 jours au plus.']);
+            }
+            if (null !== $employee) {
+                foreach ($this->em->getRepository(StaffRequest::class)->findBy(['cafe' => $this->cafe(), 'employee' => $employee]) as $other) {
+                    if ($other->hasDays() && \in_array($other->getStatus(), [StaffRequest::PENDING, StaffRequest::APPROVED], true)
+                        && $other->getStartDate() <= $end && $other->getEndDate() >= $start) {
+                        throw new BusinessRuleException([sprintf('Ces jours sont déjà dans une demande (%s du %s au %s).', mb_strtolower(StaffRequest::KINDS[$other->getKind()]),
+                            $other->getStartDate()->format('d/m'), $other->getEndDate()->format('d/m'))]);
+                    }
+                }
+            }
+        }
+        $files = [] === $request->files->all('pages') && StaffRequest::DOCUMENT !== $kind ? [] : $this->storePages($request, $storage, $this->cafe()->getId());
+
+        $name = $employee?->getName() ?? $me->getDisplayName();
+        $staffRequest = new StaffRequest($this->cafe(), $me, $employee, $name, $kind, $start, $end, $in->string('note', null, 500) ?: null, $files);
+        if ($onBehalf) {
+            $staffRequest->decide(StaffRequest::APPROVED, $me, 'Saisie par '.$me->getDisplayName());
+        }
+        $this->em->persist($staffRequest);
+        $this->em->flush();
+
+        if (!$onBehalf) {
+            // Prévenir ceux qui décident (le propriétaire ; le gérant aussi pour un employé)
+            $subject = sprintf('%s – %s : %s', $this->cafe()->getName(), $name, mb_strtolower(StaffRequest::KINDS[$kind]));
+            $text = sprintf("%s a envoyé une demande : %s%s.\n%s\nOuvrez Mhasbi › Équipe › Demandes de l'équipe pour répondre.",
+                $name, mb_strtolower(StaffRequest::KINDS[$kind]), self::period($staffRequest), $staffRequest->getNote() ?? '');
+            foreach ($users->findBy(['cafe' => $this->cafe(), 'active' => true]) as $user) {
+                if ($user !== $me && ($this->deciderRole($user, $me))) {
+                    $mails->send($user->getEmail(), $subject, $text, $me->getEmail());
+                }
+            }
+        }
+
+        return $this->json($this->view($staffRequest, $days), 201);
+    }
+
+    /** Ajouter une photo ou un PDF après coup (l'arrêt arrive le lendemain). */
+    #[Route('/{id}/files', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function addFiles(int $id, Request $request, DocumentStorage $storage, StaffDays $days): JsonResponse
+    {
+        $staffRequest = $this->visible($id);
+        if ($staffRequest->getAuthor() !== $this->me() && !$this->canDecide($staffRequest)) {
+            throw new BusinessRuleException(['Seule la personne qui a envoyé la demande peut y ajouter un document.']);
+        }
+        if (StaffRequest::CANCELLED === $staffRequest->getStatus()) {
+            throw new BusinessRuleException(['Cette demande est annulée.']);
+        }
+        $staffRequest->addFiles($this->storePages($request, $storage, $this->cafe()->getId()));
+        $this->em->flush();
+
+        return $this->json($this->view($staffRequest, $days));
+    }
+
+    #[Route('/{id}/files/{n}', methods: ['GET'], requirements: ['id' => '\d+', 'n' => '\d+'])]
+    public function attachment(int $id, int $n, DocumentStorage $storage): Response
+    {
+        $key = $this->visible($id)->getFiles()[$n - 1] ?? throw $this->createNotFoundException();
+        $type = match (pathinfo($key, \PATHINFO_EXTENSION)) {
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            'pdf' => 'application/pdf',
+            default => 'image/jpeg',
+        };
+
+        return new Response($storage->read($key), 200, InvoiceController::pageHeaders($type));
+    }
+
+    /** { status: approved | refused, answer? } */
+    #[Route('/{id}/decision', methods: ['PUT'], requirements: ['id' => '\d+'])]
+    public function decide(int $id, Request $request, StaffDays $days, Mails $mails): JsonResponse
+    {
+        $staffRequest = $this->visible($id);
+        if (!$this->canDecide($staffRequest)) {
+            throw new BusinessRuleException([$staffRequest->getAuthor() === $this->me()
+                ? 'Vous ne pouvez pas répondre à votre propre demande.'
+                : 'Seul le propriétaire répond à cette demande.']);
+        }
+        if (StaffRequest::CANCELLED === $staffRequest->getStatus()) {
+            throw new BusinessRuleException(['Cette demande a été annulée par la personne.']);
+        }
+        $in = Payload::fromRequest($request);
+        $status = (string) $in->string('status', '');
+        if (!\in_array($status, [StaffRequest::APPROVED, StaffRequest::REFUSED], true)) {
+            throw new BusinessRuleException(['Réponse attendue : acceptée (approved) ou refusée (refused).']);
+        }
+        $staffRequest->decide($status, $this->me(), $in->string('answer', null, 300) ?: null);
+        $this->em->flush();
+
+        $author = $staffRequest->getAuthor();
+        if (null !== $author && $author !== $this->me()) {
+            $mails->send($author->getEmail(), sprintf('%s – votre demande : %s', $this->cafe()->getName(), mb_strtolower(StaffRequest::STATUSES[$status])),
+                sprintf("Votre demande (%s%s) est %s par %s.\n%s", mb_strtolower(StaffRequest::KINDS[$staffRequest->getKind()]), self::period($staffRequest),
+                    mb_strtolower(StaffRequest::STATUSES[$status]), $this->me()->getDisplayName(), $staffRequest->getAnswer() ?? ''));
+        }
+
+        return $this->json($this->view($staffRequest, $days));
+    }
+
+    /** La personne annule sa demande tant qu'elle n'a pas de réponse. */
+    #[Route('/{id}', methods: ['DELETE'], requirements: ['id' => '\d+'])]
+    public function cancel(int $id): JsonResponse
+    {
+        $staffRequest = $this->visible($id);
+        if ($staffRequest->getAuthor() !== $this->me()) {
+            throw new BusinessRuleException(['Seule la personne qui a envoyé la demande peut l\'annuler.']);
+        }
+        if (StaffRequest::PENDING !== $staffRequest->getStatus()) {
+            throw new BusinessRuleException(['Cette demande a déjà une réponse : demandez au responsable.']);
+        }
+        $staffRequest->cancel();
+        $this->em->flush();
+
+        return $this->json(null, 204);
+    }
+
+    // ---
+
+    private function me(): User
+    {
+        $user = $this->getUser();
+        if (!$user instanceof User) {
+            throw $this->createAccessDeniedException();
+        }
+
+        return $user;
+    }
+
+    private function visible(int $id): StaffRequest
+    {
+        $staffRequest = $this->own(StaffRequest::class, $id);
+        if (!$this->canSee($staffRequest)) {
+            throw $this->createNotFoundException();
+        }
+
+        return $staffRequest;
+    }
+
+    private function canSee(StaffRequest $r): bool
+    {
+        return $this->access->canSee($this->me(), $r);
+    }
+
+    private function canDecide(StaffRequest $r): bool
+    {
+        return $this->access->canDecide($this->me(), $r);
+    }
+
+    /** Ce compte doit-il être prévenu d'une demande envoyée par $author ? */
+    private function deciderRole(User $user, User $author): bool
+    {
+        return AccountRole::Owner === $user->getRole() || (AccountRole::Manager === $user->getRole() && AccountRole::Employee === $author->getRole());
+    }
+
+    private static function period(StaffRequest $r): string
+    {
+        if (!$r->hasDays()) {
+            return '';
+        }
+
+        return $r->getStartDate() == $r->getEndDate()
+            ? ' le '.$r->getStartDate()->format('d/m/Y')
+            : sprintf(' du %s au %s', $r->getStartDate()->format('d/m/Y'), $r->getEndDate()->format('d/m/Y'));
+    }
+
+    /** @return array<string, mixed> */
+    private function view(StaffRequest $r, StaffDays $days): array
+    {
+        $me = $this->me();
+        $mine = $this->access->isMine($me, $r);
+
+        return [
+            'id' => $r->getId(),
+            'kind' => $r->getKind(),
+            'kindLabel' => StaffRequest::KINDS[$r->getKind()],
+            'status' => $r->getStatus(),
+            'statusLabel' => StaffRequest::STATUSES[$r->getStatus()],
+            'person' => $r->getPersonName(),
+            'employeeId' => $r->getEmployee()?->getId(),
+            'author' => $r->getAuthor()?->getDisplayName(),
+            'mine' => $mine,
+            'startDate' => $r->getStartDate()?->format('Y-m-d'),
+            'endDate' => $r->getEndDate()?->format('Y-m-d'),
+            'days' => $r->hasDays() ? $days->requestDays($r) : null,
+            'note' => $r->getNote(),
+            'files' => \count($r->getFiles()),
+            'fileTypes' => array_map(static fn (string $k) => pathinfo($k, \PATHINFO_EXTENSION), $r->getFiles()),
+            'answer' => $r->getAnswer(),
+            'decidedBy' => $r->getDecidedBy()?->getDisplayName(),
+            'decidedAt' => $r->getDecidedAt()?->format(\DATE_ATOM),
+            'createdAt' => $r->getCreatedAt()->format(\DATE_ATOM),
+            'canDecide' => StaffRequest::PENDING === $r->getStatus() && $this->canDecide($r),
+            'canCancel' => StaffRequest::PENDING === $r->getStatus() && $r->getAuthor() === $me,
+            // Pour décider d'un congé : ce qu'il reste à la personne cette année
+            'balance' => StaffRequest::LEAVE === $r->getKind() && null !== $r->getEmployee() && !$mine
+                ? $days->leaveBalance($r->getEmployee(), $r->getStartDate() ?? new \DateTimeImmutable('today')) : null,
+        ];
+    }
+}

@@ -1,0 +1,97 @@
+{% macro dt(v) %}{{ (v / 1000)|number_format(3, ',', ' ') }}{% endmacro %}
+{% import _self as m %}
+{% set s = p.slip %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Bulletin de paie {{ p.monthLabel }} – {{ p.employee.name }}</title>
+    <style>
+        @page { size: A4; margin: 14mm; }
+        body { margin: 0 auto; max-width: 180mm; font: 12px/1.45 "Helvetica Neue", Arial, sans-serif; color: #111; }
+        h1 { font-size: 18px; margin: 0 0 2px; }
+        .head { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid #1B2A4A; padding-bottom: 8px; margin-bottom: 10px; }
+        .box { border: 1px solid #bbb; border-radius: 4px; padding: 8px 10px; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+        .muted { color: #555; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+        th { text-align: left; background: #EEF0F4; padding: 5px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .03em; }
+        td { padding: 4px 6px; border-bottom: 1px solid #e3e3e3; }
+        td.n, th.n { text-align: right; white-space: nowrap; }
+        tr.total td { font-weight: bold; border-top: 1.5px solid #111; border-bottom: 0; }
+        .net { font-size: 16px; font-weight: bold; background: #1B2A4A; color: #fff; padding: 8px 10px; border-radius: 4px; display: flex; justify-content: space-between; }
+        .notes { font-size: 11px; color: #444; margin-top: 10px; }
+        .sign { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 24px; }
+        .sign div { border-top: 1px solid #999; padding-top: 4px; height: 50px; }
+        .print { display: block; margin: 16px auto; padding: 10px 20px; font: inherit; }
+        @media print { .print { display: none; } }
+    </style>
+</head>
+<body>
+    <div class="head">
+        <div>
+            <h1>{{ p.cafe.name }}</h1>
+            {% if p.cafe.taxId %}<div class="muted">Matricule fiscal : {{ p.cafe.taxId }}</div>{% endif %}
+        </div>
+        <div style="text-align:right">
+            <h1>Bulletin de paie</h1>
+            <div>{{ p.monthLabel|capitalize }}</div>
+        </div>
+    </div>
+
+    <div class="grid">
+        <div class="box">
+            <strong>{{ p.employee.name }}</strong>{% if p.employee.role %} · {{ p.employee.role }}{% endif %}<br>
+            {% if p.employee.hiredOn %}Entré le {{ p.employee.hiredOn|date('d/m/Y') }}<br>{% endif %}
+            N° CNSS : {{ p.employee.cnssNumber ?: '—' }}<br>
+            Situation : {{ p.employee.headOfFamily ? 'chef de famille' : 'non chef de famille' }}, {{ p.employee.children }} enfant(s) à charge
+        </div>
+        <div class="box">
+            Jours du mois : {{ p.days.working }} jours ouvrables<br>
+            Jours payés : {{ p.days.paid }}{% if p.days.leave %} (dont {{ p.days.leave }} j de congé payé){% endif %}<br>
+            {% if p.days.sick %}Arrêt maladie : {{ p.days.sick }} j<br>{% endif %}
+            {% if p.days.unpaid %}Congé sans solde : {{ p.days.unpaid }} j<br>{% endif %}
+            {% if p.days.absences %}Absences non justifiées : {{ p.days.absences }} j<br>{% endif %}
+            Congés {{ p.leaveBalance.year }} : {{ p.leaveBalance.acquired }} acquis, {{ p.leaveBalance.taken }} pris, reste {{ p.leaveBalance.remaining }}
+        </div>
+    </div>
+
+    <table>
+        <tr><th>Éléments du salaire</th><th class="n">Base</th><th class="n">Taux</th><th class="n">Montant (DT)</th></tr>
+        <tr><td>Salaire de base</td><td class="n">{{ p.days.working }} j</td><td></td><td class="n">{{ m.dt(s.baseGross) }}</td></tr>
+        {% if s.unpaidDays %}
+        <tr><td>Retenue journées non payées</td><td class="n">{{ s.unpaidDays }} j</td><td class="n">{{ m.dt(s.dayRate) }} / j</td><td class="n">− {{ m.dt(s.unpaidDeduction) }}</td></tr>
+        {% endif %}
+        <tr class="total"><td colspan="3">Salaire brut</td><td class="n">{{ m.dt(s.gross) }}</td></tr>
+    </table>
+
+    <table>
+        <tr><th>Retenues salariales</th><th class="n">Base</th><th class="n">Taux</th><th class="n">Montant (DT)</th></tr>
+        <tr><td>CNSS (part salariale)</td><td class="n">{{ m.dt(s.gross) }}</td><td class="n">9,18 %</td><td class="n">{{ m.dt(s.cnss) }}</td></tr>
+        <tr><td>Salaire imposable</td><td></td><td></td><td class="n">{{ m.dt(s.taxable) }}</td></tr>
+        <tr><td>IRPP (retenue à la source)</td><td class="n">{{ m.dt(s.annualBase) }} / an</td><td class="n">barème</td><td class="n">{{ m.dt(s.irpp) }}</td></tr>
+        <tr><td>Contribution sociale de solidarité</td><td></td><td class="n">0,5 %</td><td class="n">{{ m.dt(s.css) }}</td></tr>
+        <tr class="total"><td colspan="3">Total des retenues</td><td class="n">{{ m.dt(s.cnss + s.irpp + s.css) }}</td></tr>
+    </table>
+
+    <div class="net"><span>Net à payer</span><span>{{ m.dt(s.net) }} DT</span></div>
+
+    <table style="margin-top:12px">
+        <tr><th>Charges patronales</th><th class="n">Taux</th><th class="n">Montant (DT)</th></tr>
+        <tr><td>CNSS (part patronale)</td><td class="n">16,57 %</td><td class="n">{{ m.dt(s.cnssEmployer) }}</td></tr>
+        <tr><td>Accident du travail (taux moyen)</td><td class="n">0,5 %</td><td class="n">{{ m.dt(s.workAccident) }}</td></tr>
+        <tr><td>TFP</td><td class="n">2 %</td><td class="n">{{ m.dt(s.tfp) }}</td></tr>
+        <tr><td>FOPROLOS</td><td class="n">1 %</td><td class="n">{{ m.dt(s.foprolos) }}</td></tr>
+        <tr class="total"><td colspan="2">Coût total pour l'employeur</td><td class="n">{{ m.dt(s.employerCost) }}</td></tr>
+    </table>
+
+    <div class="notes">
+        Abattement frais professionnels : {{ m.dt(s.professionalExpenses) }} DT / an · déductions familiales : {{ m.dt(s.familyDeductions) }} DT / an.<br>
+        {% for n in p.notes %}{{ n }}<br>{% endfor %}
+    </div>
+
+    <div class="sign"><div>Signature de l'employeur</div><div>Signature du salarié</div></div>
+    <button class="print" onclick="window.print()">Imprimer</button>
+</body>
+</html>

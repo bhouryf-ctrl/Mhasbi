@@ -262,7 +262,7 @@ final class StockController extends ApiController
     }
 
     #[Route('/alerts', methods: ['GET'])]
-    public function alerts(ProductRepository $products, InvoiceRepository $invoices, CashClosureRepository $closures, \App\Service\Treasury\TreasuryService $treasury, \App\Service\Leak\LeakAnalyzer $leaks): JsonResponse
+    public function alerts(ProductRepository $products, InvoiceRepository $invoices, CashClosureRepository $closures, \App\Service\Treasury\TreasuryService $treasury, \App\Service\Leak\LeakAnalyzer $leaks, \App\Service\Payroll\StaffRequestAccess $staff): JsonResponse
     {
         $cafe = $this->cafe();
         // Échéances dans les 3 jours ou en retard
@@ -279,6 +279,8 @@ final class StockController extends ApiController
                     // Moins d'un dinar : pas de quoi déranger le gérant
                     array_values(array_filter($leaks->estimate($cafe, new \DateTimeImmutable('yesterday'), new \DateTimeImmutable('today'))['leaks'], static fn ($p) => $p['gapValue'] >= 1000)))
                 : [],
+            // Demandes de l'équipe (congé, arrêt maladie, document) qui attendent une réponse de ce compte
+            'staffRequests' => $this->getUser() instanceof \App\Entity\User ? $staff->toDecide($this->getUser(), $cafe) : 0,
         ]);
     }
 }

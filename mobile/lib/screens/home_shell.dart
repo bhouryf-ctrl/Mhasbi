@@ -17,6 +17,7 @@ import 'employee_home.dart';
 import 'expenses_screen.dart';
 import 'handover_screen.dart';
 import 'leak_screen.dart';
+import 'staff_screen.dart';
 import 'management_screen.dart';
 import 'orders_screen.dart';
 import 'payroll_screen.dart';
@@ -538,7 +539,8 @@ typedef _Group = ({IconData icon, String title, List<_Entry> entries});
         else if (shows('planning'))
           tab(Symbols.calendar_month_rounded, tr('Planning'), HomeShell.planning, sub: tr('Qui travaille quand')),
         if (shows('planning')) feature('planning', Symbols.how_to_reg_rounded, tr('Pointage'), () => const AttendanceScreen(), sub: tr('Présents, absents, retards')),
-        if (shows('payroll')) feature('payroll', Symbols.badge_rounded, tr('Salaires'), () => const PayrollScreen(), sub: tr('Salaires et avances du mois')),
+        if (shows('payroll')) feature('payroll', Symbols.badge_rounded, tr('Salaires'), () => const PayrollScreen(), sub: tr('Salaires, avances et bulletins de paie')),
+        page(Symbols.inbox_rounded, tr('Demandes de l\'équipe'), () => const StaffRequestsScreen(), sub: tr('Congés, arrêts maladie, documents')),
       ],
     ),
   ].where((g) => g.entries.isNotEmpty).toList();

@@ -12,6 +12,7 @@ import 'handover_screen.dart';
 import 'orders_screen.dart';
 import 'planning_screen.dart';
 import 'scan_screen.dart';
+import 'staff_screen.dart';
 
 /// Application d'un employé : envoyer les tickets et factures, compter la caisse, voir son planning.
 class EmployeeHome extends StatefulWidget {
@@ -71,6 +72,13 @@ class _Me extends StatelessWidget {
                   trailing: const Icon(Symbols.chevron_right_rounded),
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyPlanningScreen())),
                 ),
+              ListTile(
+                leading: const Icon(Symbols.inbox_rounded),
+                title: Text(tr('Mes demandes')),
+                subtitle: Text(tr('Congé, arrêt maladie, document')),
+                trailing: const Icon(Symbols.chevron_right_rounded),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StaffRequestsScreen())),
+              ),
               ListTile(
                 leading: const Icon(Symbols.manage_accounts_rounded),
                 title: Text(tr('Mon compte')),
@@ -133,7 +141,11 @@ class _MyPlanningScreenState extends State<MyPlanningScreen> {
                 if (w['linked'] != true) {
                   return ScreenList(
                     children: [
-                      Notice(tr('Votre compte n\'est pas encore relié au planning. Demandez au propriétaire de vous associer dans « Comptes et accès ».'), tone: Tone.info, icon: Symbols.link_off_rounded),
+                      Notice(
+                        tr('Votre compte n\'est pas encore relié au planning. Demandez au propriétaire de vous associer dans « Comptes et accès ».'),
+                        tone: Tone.info,
+                        icon: Symbols.link_off_rounded,
+                      ),
                     ],
                   );
                 }
