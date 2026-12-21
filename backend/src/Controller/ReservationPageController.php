@@ -62,10 +62,11 @@ final class ReservationPageController extends AbstractController
 
     /** Suivi de la réservation par le client */
     #[Route('/menu/{token}/reservations/{tracking}', requirements: ['token' => '[0-9a-f]{32}', 'tracking' => '[0-9a-f]{32}'], methods: ['GET'])]
-    public function track(string $token, string $tracking, CafeRepository $cafes, EntityManagerInterface $em, #[\Symfony\Component\DependencyInjection\Attribute\Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): Response
+    public function track(string $token, string $tracking, CafeRepository $cafes, EntityManagerInterface $em, Reservations $reservations, #[\Symfony\Component\DependencyInjection\Attribute\Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): Response
     {
         $cafe = $cafes->findOneBy(['menuToken' => $token]) ?? throw $this->createNotFoundException();
         $r = $this->find($cafe, $tracking, $em);
+        $reservations->expireStale($cafe);
         // QR code d'arrivée : il contient le lien de cette page, scanné par l'accueil dans Mhasbi
         $qr = null;
         if (\in_array($r->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true)) {
@@ -97,16 +98,12 @@ final class ReservationPageController extends AbstractController
         return new JsonResponse(['status' => 'cancelled']);
     }
 
-    /** @return list<string> heures proposées, de quart d'heure en quart d'heure */
+    /** @return list<string> heures proposées, de quart d'heure en quart d'heure, jusqu'à la dernière arrivée */
     private static function times(string $from, string $to): array
     {
         [$h, $m] = array_map('intval', explode(':', $from));
         $start = $h * 60 + $m;
-        [$h, $m] = array_map('intval', explode(':', $to));
-        $end = $h * 60 + $m;
-        if ($end <= $start) {
-            $end += 24 * 60;
-        }
+        $end = $start + Reservations::lastArrivalOffset($from, $to);
         $times = [];
         for ($t = (int) (ceil($start / 15) * 15); $t <= $end; $t += 15) {
             $times[] = sprintf('%02d:%02d', intdiv($t % 1440, 60), $t % 60);

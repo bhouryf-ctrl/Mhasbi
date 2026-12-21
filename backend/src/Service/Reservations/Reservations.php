@@ -24,6 +24,8 @@ final class Reservations
     /** Demandes en attente au plus, par numéro de téléphone */
     public const MAX_PENDING_PER_PHONE = 3;
     public const STAFF_MAX_PARTY = 60;
+    /** Dernière arrivée possible en ligne : tant de minutes avant la fermeture */
+    public const LAST_ARRIVAL_BEFORE_CLOSING = 30;
 
     public function __construct(
         private readonly EntityManagerInterface $em,
@@ -59,6 +61,8 @@ final class Reservations
         if (null === $startsAt) {
             throw new BusinessRuleException(['Choisissez la date et l\'heure.']);
         }
+        // Le jour choisi est celui du service : après minuit, c'est le lendemain matin
+        $startsAt = self::serviceTime($settings['openFrom'], $settings['openTo'], $startsAt);
         $now = self::now();
         if ($startsAt < $now->modify(sprintf('+%d minutes', $settings['noticeMinutes']))) {
             throw new BusinessRuleException([sprintf('Réservez au moins %s à l\'avance, ou appelez l\'établissement.', self::duration($settings['noticeMinutes']))]);
@@ -67,13 +71,13 @@ final class Reservations
             throw new BusinessRuleException([sprintf('Réservation possible jusqu\'à %d jours à l\'avance.', $settings['daysAhead'])]);
         }
         if (!self::isOpenAt($settings['openFrom'], $settings['openTo'], $startsAt)) {
-            throw new BusinessRuleException([sprintf('Réservations de %s à %s.', $settings['openFrom'], $settings['openTo'])]);
+            throw new BusinessRuleException([sprintf('Réservations de %s à %s (dernière arrivée %s avant la fermeture).', $settings['openFrom'], $settings['openTo'], self::duration(self::LAST_ARRIVAL_BEFORE_CLOSING))]);
         }
         if (null !== $note && mb_strlen($note) > 200) {
             throw new BusinessRuleException(['Remarque trop longue : 200 caractères au plus.']);
         }
-        $pending = (int) $this->em->createQuery('SELECT COUNT(r.id) FROM App\Entity\Reservation r WHERE r.cafe = :cafe AND r.phone = :phone AND r.status = :status AND r.startsAt >= :now')
-            ->setParameters(['cafe' => $cafe, 'phone' => $phone, 'status' => Reservation::PENDING, 'now' => $now])->getSingleScalarResult();
+        $pending = (int) $this->em->createQuery('SELECT COUNT(r.id) FROM App\Entity\Reservation r WHERE r.cafe = :cafe AND r.phone IN (:phones) AND r.status = :status AND r.startsAt >= :now')
+            ->setParameters(['cafe' => $cafe, 'phones' => self::phoneVariants($phone), 'status' => Reservation::PENDING, 'now' => $now])->getSingleScalarResult();
         if ($pending >= self::MAX_PENDING_PER_PHONE) {
             throw new BusinessRuleException(['Plusieurs demandes à ce numéro attendent déjà une réponse : patientez ou appelez l\'établissement.']);
         }
@@ -138,13 +142,14 @@ final class Reservations
         });
     }
 
-    /** refused, cancelled, arrived ou no_show */
+    /** refused, cancelled, arrived, no_show ou left (client reparti, table libérée) */
     public function close(Reservation $reservation, ?User $by, string $status, ?string $reason = null): void
     {
         $allowed = match ($status) {
             Reservation::REFUSED => [Reservation::PENDING],
             Reservation::CANCELLED => [Reservation::PENDING, Reservation::CONFIRMED],
             Reservation::ARRIVED, Reservation::NO_SHOW => [Reservation::CONFIRMED, Reservation::PENDING],
+            Reservation::LEFT => [Reservation::ARRIVED],
             default => throw new BusinessRuleException(['Action inconnue.']),
         };
         if (!\in_array($reservation->getStatus(), $allowed, true)) {
@@ -225,10 +230,29 @@ final class Reservations
         return $warnings;
     }
 
+    /**
+     * Demandes en ligne jamais traitées dont l'heure est passée : refusées d'office,
+     * pour ne plus compter dans le carnet ; le client le voit sur sa page de suivi.
+     */
+    public function expireStale(Cafe $cafe): void
+    {
+        $stale = $this->em->createQuery('SELECT r FROM App\Entity\Reservation r WHERE r.cafe = :cafe AND r.status = :status AND r.startsAt < :now')
+            ->setParameters(['cafe' => $cafe, 'status' => Reservation::PENDING, 'now' => self::now()])->getResult();
+        foreach ($stale as $r) {
+            $r->setStatus(Reservation::REFUSED, null, self::EXPIRED_REASON);
+        }
+        if ([] !== $stale) {
+            $this->em->flush();
+        }
+    }
+
+    public const EXPIRED_REASON = 'Demande non confirmée à temps.';
+
     public function pending(Cafe $cafe): array
     {
+        $this->expireStale($cafe);
         return $this->em->createQuery('SELECT r FROM App\Entity\Reservation r WHERE r.cafe = :cafe AND r.status = :status AND r.startsAt >= :from ORDER BY r.startsAt ASC')
-            ->setParameters(['cafe' => $cafe, 'status' => Reservation::PENDING, 'from' => self::now()->modify('-2 hours')])->getResult();
+            ->setParameters(['cafe' => $cafe, 'status' => Reservation::PENDING, 'from' => self::now()])->getResult();
     }
 
     /** @return array<int, Reservation> table => réservation qui la garde maintenant (ou dans HOLD_BEFORE minutes) */
@@ -300,7 +324,7 @@ final class Reservations
         if (mb_strlen($name) < 2 || mb_strlen($name) > 80) {
             throw new BusinessRuleException(['Indiquez le nom (2 à 80 caractères).']);
         }
-        $phone = preg_replace('/[\s.\-()]/', '', $phone) ?? '';
+        $phone = self::normalizePhone($phone);
         if (1 !== preg_match('/^\+?\d{8,15}$/', $phone)) {
             throw new BusinessRuleException(['Numéro de téléphone attendu : 8 chiffres (ou +216 suivi de 8 chiffres).']);
         }
@@ -308,12 +332,59 @@ final class Reservations
         return [$name, $phone];
     }
 
-    /** Heures d'ouverture « 12:00 » à « 23:00 » ; « 18:00 » à « 01:00 » passe minuit */
+    /** Un même numéro tunisien s'écrit d'une seule façon : « +216 20 123 456 », « 0021620123456 » → « 20123456 » */
+    public static function normalizePhone(string $phone): string
+    {
+        $phone = preg_replace('/[\s.\-()\/]/', '', $phone) ?? '';
+        if (str_starts_with($phone, '00')) {
+            $phone = '+'.substr($phone, 2);
+        }
+        if (1 === preg_match('/^\+?216(\d{8})$/', $phone, $m)) {
+            return $m[1];
+        }
+
+        return $phone;
+    }
+
+    /** @return list<string> écritures d'un numéro tunisien, y compris celles enregistrées avant la normalisation */
+    private static function phoneVariants(string $phone): array
+    {
+        return 1 === preg_match('/^\d{8}$/', $phone) ? [$phone, '+216'.$phone, '216'.$phone, '00216'.$phone] : [$phone];
+    }
+
+    /**
+     * Heures d'ouverture « 12:00 » à « 23:00 » ; « 18:00 » à « 01:00 » passe minuit.
+     * Arrivée acceptée de l'ouverture jusqu'à LAST_ARRIVAL_BEFORE_CLOSING minutes avant la fermeture.
+     */
     public static function isOpenAt(string $from, string $to, \DateTimeImmutable $at): bool
     {
-        $t = $at->format('H:i');
+        $offset = (self::minutes($at->format('H:i')) - self::minutes($from) + 1440) % 1440;
 
-        return $from <= $to ? ($t >= $from && $t <= $to) : ($t >= $from || $t <= $to);
+        return $offset <= self::lastArrivalOffset($from, $to);
+    }
+
+    /** Minutes entre l'ouverture et la dernière arrivée possible */
+    public static function lastArrivalOffset(string $from, string $to): int
+    {
+        $length = (self::minutes($to) - self::minutes($from) + 1440) % 1440 ?: 1440;
+
+        return max(0, $length - self::LAST_ARRIVAL_BEFORE_CLOSING);
+    }
+
+    /**
+     * Date choisie = jour du service. Quand le service passe minuit, une heure d'après minuit
+     * (avant l'ouverture) tombe le lendemain : samedi 00:30 → dimanche 00:30.
+     */
+    public static function serviceTime(string $from, string $to, \DateTimeImmutable $at): \DateTimeImmutable
+    {
+        return $from > $to && $at->format('H:i') < $from ? $at->modify('+1 day') : $at;
+    }
+
+    private static function minutes(string $hhmm): int
+    {
+        [$h, $m] = array_map('intval', explode(':', $hhmm));
+
+        return $h * 60 + $m;
     }
 
     private static function duration(int $minutes): string

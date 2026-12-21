@@ -6,7 +6,8 @@ use Doctrine\ORM\Mapping as ORM;
 
 /**
  * Réservation d'une table : demandée par le client depuis la carte en ligne (à confirmer),
- * ou saisie par l'équipe (confirmée aussitôt). Une table attribuée est bloquée sur le plan de salle.
+ * ou saisie par l'équipe (confirmée aussitôt). Une table attribuée ne peut pas être réservée deux fois
+ * sur le même créneau ; elle apparaît comme réservée dans « Tables maintenant » de l'écran Réservations.
  */
 #[ORM\Entity]
 #[ORM\Index(name: 'reservation_day', columns: ['cafe_id', 'starts_at'])]
@@ -18,6 +19,8 @@ class Reservation
     public const CANCELLED = 'cancelled';
     public const ARRIVED = 'arrived';
     public const NO_SHOW = 'no_show';
+    /** Client reparti : la table est libérée avant la fin prévue */
+    public const LEFT = 'left';
 
     public const LABELS = [
         self::PENDING => 'À confirmer',
@@ -26,6 +29,7 @@ class Reservation
         self::CANCELLED => 'Annulée',
         self::ARRIVED => 'Client arrivé',
         self::NO_SHOW => 'Pas venu',
+        self::LEFT => 'Terminée',
     ];
 
     /** Statuts qui gardent la table */
@@ -186,8 +190,11 @@ class Reservation
     public function setStatus(string $status, ?User $by, ?string $reason = null): void
     {
         $this->status = $status;
-        $this->handledBy = $by;
-        $this->handledAt = new \DateTimeImmutable();
+        // L'arrivée et le départ du client ne remplacent pas la personne qui a confirmé ou refusé
+        if (!\in_array($status, [self::ARRIVED, self::LEFT], true)) {
+            $this->handledBy = $by;
+            $this->handledAt = new \DateTimeImmutable();
+        }
         if (null !== $reason) {
             $this->reason = '' === trim($reason) ? null : mb_substr(trim($reason), 0, 200);
         }

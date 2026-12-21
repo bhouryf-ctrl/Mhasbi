@@ -24,7 +24,7 @@
                 <div>
                     <label for="time">Heure</label>
                     <select id="time" required>
-                        {% for t in times %}<option value="{{ t }}"{% if t == '20:00' %} selected{% endif %}>{{ t }}</option>{% endfor %}
+                        {% for t in times %}<option value="{{ t }}"{% if t == '20:00' %} selected{% endif %}>{{ t }}{% if t < times|first %} (après minuit){% endif %}</option>{% endfor %}
                     </select>
                 </div>
             </div>

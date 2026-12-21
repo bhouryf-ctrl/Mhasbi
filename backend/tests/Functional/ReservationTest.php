@@ -138,9 +138,15 @@ final class ReservationTest extends ApiTestCase
         self::assertSame($r['id'], $this->api('GET', '/api/reservations/check-in?code='.rawurlencode(strtolower($r['code'])))['reservation']['id']);
         $this->api('GET', '/api/reservations/check-in?code=ZZZZ');
         self::assertResponseStatusCodeSame(422);
-        self::assertSame('arrived', $this->api('POST', '/api/reservations/'.$r['id'].'/arrived')['status']);
+        $arrived = $this->api('POST', '/api/reservations/'.$r['id'].'/arrived');
+        // L'arrivée garde le nom de la personne qui avait confirmé
+        self::assertSame(['arrived', $r['handledBy']], [$arrived['status'], $arrived['handledBy']]);
         $again = $this->api('GET', '/api/reservations/check-in?code='.rawurlencode($r['ticketUrl']));
         self::assertSame([false, ['Ce client a déjà été noté arrivé.']], [$again['canArrive'], $again['warnings']]);
+
+        // Client reparti : la table est libérée tout de suite
+        self::assertSame('left', $this->api('POST', '/api/reservations/'.$r['id'].'/left')['status']);
+        self::assertNull($this->api('GET', '/api/reservations')['tables'][0]['heldBy']);
 
         // La page du client montre le QR code tant que la réservation est à venir
         $this->logout();
@@ -153,5 +159,26 @@ final class ReservationTest extends ApiTestCase
         $this->loginAs($other);
         $this->api('POST', '/api/reservations/'.$r['id'].'/cancel');
         self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testForgottenRequestExpiresAndSameNumberIsRecognised(): void
+    {
+        $owner = $this->createCafe('Resto de nuit');
+        $this->loginAs($owner);
+        $em = static::getContainer()->get(\Doctrine\ORM\EntityManagerInterface::class);
+        $cafe = $em->find(\App\Entity\Cafe::class, $owner->getCafe()->getId());
+        $when = Reservations::now()->modify('-3 hours');
+        $old = new \App\Entity\Reservation($cafe, 'Oublié', '+21620123456', 2, $when, 90, null, 'online');
+        $em->persist($old);
+        $em->flush();
+
+        $book = $this->api('GET', '/api/reservations?date='.$when->format('Y-m-d'));
+        self::assertSame([], $book['pending']);
+        $view = self::byName($book['reservations'], 'Oublié');
+        self::assertSame(['refused', 'Demande non confirmée à temps.'], [$view['status'], $view['reason']]);
+        self::assertSame(0, $book['totals']['count']);
+
+        $created = $this->api('POST', '/api/reservations', ['name' => 'Rim', 'phone' => '+216 20 123 456', 'partySize' => 2, 'startsAt' => Reservations::now()->modify('+1 day')->format('Y-m-d\T20:00')]);
+        self::assertSame('20123456', $created['phone']);
     }
 }

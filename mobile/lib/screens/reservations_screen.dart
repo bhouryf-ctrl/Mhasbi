@@ -152,7 +152,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
     final tone = switch (r['status']) {
       'pending' => Tone.warn,
       'confirmed' => Tone.info,
-      'arrived' => Tone.ok,
+      'arrived' || 'left' => Tone.ok,
       _ => Tone.danger,
     };
     final when = showDate ? '${date(starts.substring(0, 10), weekday: true)} · $time' : time;
@@ -223,6 +223,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
                     FilledButton.icon(onPressed: () => Navigator.pop(ctx, 'send'), icon: const Icon(Symbols.send_rounded), label: Text(tr('Envoyer la confirmation'))),
                   if (manage && status == 'pending') FilledButton.icon(onPressed: () => Navigator.pop(ctx, 'confirm'), icon: const Icon(Symbols.check_rounded), label: Text(tr('Confirmer'))),
                   if (open) FilledButton.tonalIcon(onPressed: () => Navigator.pop(ctx, 'arrived'), icon: const Icon(Symbols.how_to_reg_rounded), label: Text(tr('Client arrivé'))),
+                  if (status == 'arrived')
+                    FilledButton.tonalIcon(onPressed: () => Navigator.pop(ctx, 'left'), icon: const Icon(Symbols.logout_rounded), label: Text(tr('Client parti : libérer la table'))),
                   if (manage && open) OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'table'), icon: const Icon(Symbols.table_restaurant_rounded), label: Text(tr('Choisir la table'))),
                   if (manage && (open || status == 'arrived')) OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'edit'), icon: const Icon(Symbols.edit_rounded), label: Text(tr('Modifier'))),
                   if (manage && status == 'confirmed') OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'no-show'), icon: const Icon(Symbols.person_off_rounded), label: Text(tr('Pas venu'))),
@@ -270,6 +272,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
         if (data != null) await _edit(data, r);
       case 'arrived' || 'no-show':
         await _run(() => api.post('/api/reservations/$id/$action', {}));
+      case 'left':
+        await _run(() => api.post('/api/reservations/$id/left', {}), done: tr('Table libérée.'));
       case 'refuse' || 'cancel':
         final reason = await _askReason(action == 'refuse' ? tr('Refuser la demande') : tr('Annuler la réservation'), action == 'refuse' ? tr('Complet à cette heure-là') : '');
         if (reason == null) return;
@@ -573,10 +577,12 @@ class _SettingsFormState extends State<_SettingsForm> {
               TextButton(onPressed: () => _pick(false), child: Text(_to)),
             ],
           ),
+          Text(tr('En ligne, dernière arrivée 30 minutes avant la fermeture. Si vous fermez après minuit, les heures de la nuit comptent pour la soirée choisie.'), style: TypeScale.small),
+          const SizedBox(height: 8),
           _stepper(tr('Personnes au plus (en ligne)'), _max, 1, 60, 1, (v) => setState(() => _max = v), (v) => '$v'),
-          _stepper(tr('Table gardée pendant'), _duration, 30, 300, 15, (v) => setState(() => _duration = v), hours),
-          _stepper(tr('Au moins … à l\'avance'), _notice, 0, 1440, 30, (v) => setState(() => _notice = v), hours),
-          _stepper(tr('Jusqu\'à … jours à l\'avance'), _days, 1, 120, 1, (v) => setState(() => _days = v), (v) => tr('{0} j', [v])),
+          _stepper(tr('Table gardée pendant'), _duration, 15, 600, 15, (v) => setState(() => _duration = v), hours),
+          _stepper(tr('Au moins … à l\'avance'), _notice, 0, 2880, 30, (v) => setState(() => _notice = v), hours),
+          _stepper(tr('Jusqu\'à … jours à l\'avance'), _days, 1, 365, 1, (v) => setState(() => _days = v), (v) => tr('{0} j', [v])),
           const SizedBox(height: Space.m),
           FilledButton.icon(
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),

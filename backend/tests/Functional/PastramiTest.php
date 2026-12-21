@@ -117,7 +117,8 @@ final class PastramiTest extends ApiTestCase
             [PastramiMessage::ASSISTANT, 'Hedhi fi « Stock ».', 'now'],
         ] as [$role, $content, $when]) {
             $m = new PastramiMessage($user->getCafe(), $user, $role, $content);
-            $at->setValue($m, new \DateTimeImmutable($when, new \DateTimeZone('Africa/Tunis')));
+            // Heure enregistrée comme dans l'appli (horloge du serveur), pas en heure de Tunis
+            $at->setValue($m, new \DateTimeImmutable($when));
             $em->persist($m);
         }
         $em->flush();

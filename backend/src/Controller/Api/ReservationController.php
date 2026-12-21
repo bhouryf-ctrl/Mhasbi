@@ -26,6 +26,7 @@ final class ReservationController extends ApiController
     {
         $date = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) $request->query->get('date', '')) ?: Reservations::now()->setTime(0, 0);
         $cafe = $this->cafe();
+        $reservations->expireStale($cafe);
         $day = $reservations->forDay($cafe, $date);
         $tables = $this->em->getRepository(DiningTable::class)->findBy(['cafe' => $cafe, 'active' => true], ['number' => 'ASC']);
         $held = $reservations->heldTables($cafe);
@@ -93,14 +94,14 @@ final class ReservationController extends ApiController
     }
 
     /** refuse | cancel | arrived | no-show : { reason? } */
-    #[Route('/{id}/{action}', methods: ['POST'], requirements: ['id' => '\d+', 'action' => 'refuse|cancel|arrived|no-show'])]
+    #[Route('/{id}/{action}', methods: ['POST'], requirements: ['id' => '\d+', 'action' => 'refuse|cancel|arrived|no-show|left'])]
     public function close(int $id, string $action, Request $request, Reservations $reservations, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
     {
-        if ('arrived' !== $action) {
+        if (!\in_array($action, ['arrived', 'left'], true)) {
             $this->denyAccessUnlessGranted('ROLE_MANAGER');
         }
         $r = $this->own(Reservation::class, $id);
-        $status = ['refuse' => Reservation::REFUSED, 'cancel' => Reservation::CANCELLED, 'arrived' => Reservation::ARRIVED, 'no-show' => Reservation::NO_SHOW][$action];
+        $status = ['refuse' => Reservation::REFUSED, 'cancel' => Reservation::CANCELLED, 'arrived' => Reservation::ARRIVED, 'no-show' => Reservation::NO_SHOW, 'left' => Reservation::LEFT][$action];
         $reservations->close($r, $this->me(), $status, Payload::fromRequest($request)->string('reason', null, 200));
 
         return $this->json($this->view($r, $baseUrl));

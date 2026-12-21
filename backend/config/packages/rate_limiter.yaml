@@ -25,10 +25,11 @@ framework:
             policy: sliding_window
             limit: 10
             interval: '15 minutes'
-        # Demandes de réservation depuis la carte en ligne : plafond par adresse IP
+        # Demandes de réservation depuis la carte en ligne : plafond par adresse IP, large car beaucoup
+        # de téléphones partagent la même adresse chez l'opérateur ; la limite par numéro (3 en attente) reste
         reservation_request:
             policy: sliding_window
-            limit: 6
+            limit: 30
             interval: '1 hour'
         # Pastrami : quelques messages par minute et par compte (le quota du jour est compté à part)
         pastrami:
