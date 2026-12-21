@@ -112,6 +112,94 @@ final class TunisianPayroll
         return abs($next - $net) < abs($current - $net) ? $low + 1 : $low;
     }
 
+    /**
+     * Lignes du bulletin, dans l'ordre d'un bulletin tunisien : rubrique, base, taux et montant pour le salarié,
+     * taux et montant pour l'employeur. Montants signés côté salarié (gain +, retenue −).
+     *
+     * @param array<string, int|float> $s résultat de fromGross()
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function lines(array $s): array
+    {
+        $line = static fn (string $code, string $label, string $kind, ?int $base = null, ?string $baseUnit = null, ?float $employeeRate = null, ?int $employee = null, ?float $employerRate = null, ?int $employer = null, ?string $rateLabel = null) => [
+            'code' => $code, 'label' => $label, 'kind' => $kind, 'base' => $base, 'baseUnit' => $baseUnit,
+            'employeeRate' => $employeeRate, 'employeeRateLabel' => $rateLabel ?? (null === $employeeRate ? null : self::percent($employeeRate)), 'employee' => $employee,
+            'employerRate' => $employerRate, 'employerRateLabel' => null === $employerRate ? null : self::percent($employerRate), 'employer' => $employer,
+        ];
+        $gross = (int) $s['gross'];
+        $lines = [$line('base', 'Salaire de base', 'gain', self::WORKING_DAYS, 'days', null, (int) $s['baseGross'])];
+        if ($s['unpaidDays'] > 0) {
+            $lines[] = $line('unpaid', 'Retenue journées non payées (maladie, sans solde, absences)', 'gain', (int) $s['unpaidDays'], 'days', null, -(int) $s['unpaidDeduction'], null, null, self::money((int) $s['dayRate']).' / j');
+        }
+        $lines[] = $line('gross', 'Salaire brut', 'total', null, null, null, $gross);
+        $lines[] = $line('cnss', 'CNSS – régime général', 'contribution', $gross, 'dt', self::CNSS_EMPLOYEE, -(int) $s['cnss'], self::CNSS_EMPLOYER, (int) $s['cnssEmployer']);
+        $lines[] = $line('at', 'Accident du travail (taux moyen)', 'contribution', $gross, 'dt', null, null, self::WORK_ACCIDENT, (int) $s['workAccident']);
+        $lines[] = $line('tfp', 'TFP – taxe de formation professionnelle', 'contribution', $gross, 'dt', null, null, self::TFP, (int) $s['tfp']);
+        $lines[] = $line('foprolos', 'FOPROLOS – logement social', 'contribution', $gross, 'dt', null, null, self::FOPROLOS, (int) $s['foprolos']);
+        $lines[] = $line('taxable', 'Salaire imposable (brut − CNSS)', 'total', null, null, null, (int) $s['taxable']);
+        $lines[] = $line('irpp', 'IRPP – retenue à la source', 'tax', (int) round($s['annualBase'] / 12), 'dt', null, -(int) $s['irpp'], null, null, 'barème');
+        $lines[] = $line('css', 'CSS – contribution sociale de solidarité', 'tax', (int) round(max(0, $s['annualBase'] - self::CSS_THRESHOLD) / 12), 'dt', self::CSS_RATE, -(int) $s['css']);
+        $lines[] = $line('deductions', 'Total des retenues', 'total', null, null, null, -(int) ($s['cnss'] + $s['irpp'] + $s['css']), null, (int) ($s['employerCost'] - $gross));
+        $lines[] = $line('net', 'Net à payer', 'net', null, null, null, (int) $s['net']);
+        $lines[] = $line('cost', 'Coût total employeur (brut + charges)', 'cost', null, null, null, null, null, (int) $s['employerCost']);
+
+        return $lines;
+    }
+
+    /**
+     * Détail de l'IRPP annuel tranche par tranche.
+     *
+     * @return list<array{from: int, to: int|null, rate: float, rateLabel: string, base: int, tax: int}>
+     */
+    public static function brackets(int $annualBase): array
+    {
+        $rows = [];
+        $floor = 0;
+        foreach (self::BRACKETS as [$ceiling, $rate]) {
+            $top = \PHP_INT_MAX === $ceiling ? null : $ceiling * 1000;
+            $inside = max(0, min($annualBase, $top ?? $annualBase) - $floor);
+            $rows[] = ['from' => $floor, 'to' => $top, 'rate' => $rate, 'rateLabel' => self::percent($rate), 'base' => $inside, 'tax' => (int) round($inside * $rate)];
+            if (null === $top || $annualBase <= $top) {
+                break;
+            }
+            $floor = $top;
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Paie « à l'envers » : du net convenu au brut, puis vérification.
+     *
+     * @return array<string, int>
+     */
+    public static function reverse(int $contractNet, bool $headOfFamily = false, int $children = 0): array
+    {
+        $gross = self::grossForNet($contractNet, $headOfFamily, $children);
+        $full = self::fromGross($gross, 0, $headOfFamily, $children);
+
+        return [
+            'contractNet' => $contractNet,
+            'gross' => $gross,
+            'cnss' => (int) $full['cnss'],
+            'irpp' => (int) $full['irpp'],
+            'css' => (int) $full['css'],
+            'net' => (int) $full['net'],
+            'rounding' => (int) $full['net'] - $contractNet,
+        ];
+    }
+
+    private static function percent(float $rate): string
+    {
+        return rtrim(rtrim(number_format($rate * 100, 2, ',', ''), '0'), ',').' %';
+    }
+
+    private static function money(int $millimes): string
+    {
+        return number_format($millimes / 1000, 3, ',', ' ');
+    }
+
     /** IRPP annuel (millimes) sur une base annuelle (millimes). */
     public static function annualTax(int $base): int
     {

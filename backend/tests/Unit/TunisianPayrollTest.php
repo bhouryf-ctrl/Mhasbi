@@ -69,4 +69,25 @@ final class TunisianPayrollTest extends TestCase
         // Seuls les jours du mois comptent
         self::assertSame(2, TunisianPayroll::workingDays(new \DateTimeImmutable('2026-11-28'), new \DateTimeImmutable('2026-12-02'), '2026-12'));
     }
+
+    public function testDetailedLinesAndReversePayroll(): void
+    {
+        $s = TunisianPayroll::fromGross(1_000_000);
+        $lines = array_column(TunisianPayroll::lines($s), null, 'code');
+        self::assertSame('9,18 %', $lines['cnss']['employeeRateLabel']);
+        self::assertSame('16,57 %', $lines['cnss']['employerRateLabel']);
+        self::assertSame(-91_800, $lines['cnss']['employee']);
+        self::assertSame(1_000_000, $lines['cnss']['base']);
+        self::assertSame($s['net'], $lines['net']['employee']);
+        self::assertSame($s['employerCost'], $lines['cost']['employer']);
+        self::assertSame($s['employerCost'] - $s['gross'], $lines['deductions']['employer']);
+
+        $brackets = TunisianPayroll::brackets((int) $s['annualBase']);
+        self::assertSame((int) $s['annualBase'], array_sum(array_column($brackets, 'base')));
+        self::assertEqualsWithDelta($s['irpp'] * 12, array_sum(array_column($brackets, 'tax')), 12);
+
+        $r = TunisianPayroll::reverse(846_089);
+        self::assertSame(1_000_000, $r['gross']);
+        self::assertSame(0, $r['rounding']);
+    }
 }

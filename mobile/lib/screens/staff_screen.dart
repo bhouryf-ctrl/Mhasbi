@@ -584,30 +584,23 @@ class _PayslipScreenState extends State<PayslipScreen> {
                           InfoRow(label: tr('Congés {0}', [lb['year']]), value: tr('reste {0} j', [lb['remaining']]), sub: tr('{0} acquis, {1} pris', [lb['acquired'], lb['taken']])),
                         ],
                       ),
-                      SectionTitle(tr('Salaire')),
+                      if (p['reverse'] != null) ...[SectionTitle(tr('Paie à l\'envers (salaire négocié en net)')), _ReverseCard(r: p['reverse'] as Json, unpaidDays: s['unpaidDays'] as int)],
+                      SectionTitle(tr('Détail du bulletin')),
+                      _SlipTable(lines: (p['lines'] as List).cast<Json>()),
+                      SectionTitle(tr('Calcul de l\'impôt (IRPP)')),
                       RowsCard(
                         children: [
-                          InfoRow(label: tr('Salaire de base'), value: dt(s['baseGross'] as int)),
-                          if ((s['unpaidDeduction'] as int) > 0)
+                          InfoRow(label: tr('Salaire imposable annuel (× 12)'), value: dt(s['annualTaxable'] as int)),
+                          InfoRow(label: tr('Frais professionnels (10 %, plafond 2 000 DT)'), value: '− ${dt(s['professionalExpenses'] as int)}'),
+                          InfoRow(label: tr('Déductions pour charges de famille'), value: '− ${dt(s['familyDeductions'] as int)}'),
+                          InfoRow(label: tr('Revenu net imposable annuel'), value: dt(s['annualBase'] as int), bold: true),
+                          for (final br in (p['brackets'] as List).cast<Json>())
                             InfoRow(
-                              label: tr('Retenue {0} j non payé(s)', [s['unpaidDays']]),
-                              sub: tr('{0} par jour (salaire / 26)', [dt(s['dayRate'] as int)]),
-                              value: '− ${dt(s['unpaidDeduction'] as int)}',
+                              label: br['to'] == null ? tr('Tranche au-delà de {0}', [dt(br['from'] as int)]) : tr('Tranche {0} – {1}', [dt(br['from'] as int), dt(br['to'] as int)]),
+                              sub: '${br['rateLabel']} × ${dt(br['base'] as int)}',
+                              value: dt(br['tax'] as int),
                             ),
-                          InfoRow(label: tr('Salaire brut'), value: dt(s['gross'] as int), bold: true),
-                          InfoRow(label: tr('CNSS (9,18 %)'), value: '− ${dt(s['cnss'] as int)}'),
-                          InfoRow(label: tr('Impôt sur le revenu (IRPP)'), value: '− ${dt(s['irpp'] as int)}'),
-                          InfoRow(label: tr('Contribution sociale de solidarité (0,5 %)'), value: '− ${dt(s['css'] as int)}'),
-                          InfoRow(label: tr('Net à payer'), value: dt(net), bold: true),
-                        ],
-                      ),
-                      SectionTitle(tr('Charges du café')),
-                      RowsCard(
-                        children: [
-                          InfoRow(label: tr('CNSS patronale (16,57 %)'), value: dt(s['cnssEmployer'] as int)),
-                          InfoRow(label: tr('Accident du travail (0,5 %)'), value: dt(s['workAccident'] as int)),
-                          InfoRow(label: tr('TFP (2 %) et FOPROLOS (1 %)'), value: dt((s['tfp'] as int) + (s['foprolos'] as int))),
-                          InfoRow(label: tr('Coût total'), value: dt(s['employerCost'] as int), bold: true),
+                          InfoRow(label: tr('IRPP du mois (annuel ÷ 12)'), value: dt(s['irpp'] as int), bold: true),
                         ],
                       ),
                       const SizedBox(height: Space.s),
@@ -627,6 +620,135 @@ class _PayslipScreenState extends State<PayslipScreen> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Paie à l'envers : du net négocié au brut reconstitué.
+class _ReverseCard extends StatelessWidget {
+  const _ReverseCard({required this.r, required this.unpaidDays});
+
+  final Json r;
+  final int unpaidDays;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    Widget step(String label, int value, {bool strong = false}) => Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label.toUpperCase(), style: TypeScale.label),
+          const SizedBox(height: Space.xxs),
+          Amount(value, size: strong ? 22 : 18),
+        ],
+      ),
+    );
+    return Surface(
+      color: p.accentSoft,
+      border: p.accent.withValues(alpha: 0.5),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              step(tr('Net négocié'), r['contractNet'] as int),
+              Icon(Directionality.of(context) == TextDirection.rtl ? Symbols.arrow_back_rounded : Symbols.arrow_forward_rounded, color: p.accentInk),
+              const SizedBox(width: Space.s),
+              step(tr('Brut reconstitué'), r['gross'] as int, strong: true),
+            ],
+          ),
+          const SizedBox(height: Space.s),
+          Text(
+            tr('Brut {0} − CNSS {1} − IRPP {2} − CSS {3} = net {4}', [dt(r['gross'] as int), dt(r['cnss'] as int), dt(r['irpp'] as int), dt(r['css'] as int), dt(r['net'] as int)]),
+            style: TypeScale.small,
+          ),
+          if (unpaidDays > 0) ...[
+            const SizedBox(height: Space.xxs),
+            Text(tr('Les {0} jour(s) non payé(s) sont retirés de ce brut, puis cotisations et impôt sont recalculés.', [unpaidDays]), style: TypeScale.small),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Tableau du bulletin : rubrique, base, part salariale (taux, montant), part patronale (taux, montant).
+class _SlipTable extends StatelessWidget {
+  const _SlipTable({required this.lines});
+
+  final List<Json> lines;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    String amount(int v) => dt(v).replaceAll(' $currency', '');
+    String money(int? v) => v == null ? '' : (v < 0 ? '− ${amount(-v)}' : amount(v));
+    String base(Json l) => l['base'] == null ? '' : (l['baseUnit'] == 'days' ? tr('{0} j', [l['base']]) : amount(l['base'] as int));
+    final head = TypeScale.label;
+    Widget cell(String text, {bool end = true, TextStyle? style, double w = 96}) => SizedBox(
+      width: w,
+      child: Text(
+        text,
+        textAlign: end ? TextAlign.end : TextAlign.start,
+        style: style ?? TypeScale.number.copyWith(fontSize: 13, fontWeight: FontWeight.w500),
+      ),
+    );
+    final rows = <Widget>[
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: Space.xs),
+        child: Row(
+          children: [
+            cell(tr('Rubrique').toUpperCase(), end: false, style: head, w: 250),
+            cell(tr('Base').toUpperCase(), style: head, w: 100),
+            cell(tr('Taux sal.').toUpperCase(), style: head, w: 80),
+            cell(tr('Part salariale').toUpperCase(), style: head, w: 110),
+            cell(tr('Taux pat.').toUpperCase(), style: head, w: 80),
+            cell(tr('Part patronale').toUpperCase(), style: head, w: 110),
+          ],
+        ),
+      ),
+    ];
+    for (final l in lines) {
+      final kind = l['kind'] as String;
+      final strong = kind == 'total' || kind == 'net' || kind == 'cost';
+      final net = kind == 'net';
+      final st = TypeScale.number.copyWith(fontSize: net ? 15 : 13, fontWeight: strong ? FontWeight.w700 : FontWeight.w500, color: net ? p.onPrimary : null);
+      rows.add(
+        Container(
+          decoration: BoxDecoration(
+            color: net ? p.hero : (strong ? p.surfaceAlt : null),
+            borderRadius: net ? BorderRadius.circular(Radii.field) : null,
+            border: strong || net ? null : Border(top: BorderSide(color: p.border)),
+          ),
+          padding: const EdgeInsets.symmetric(vertical: Space.xs),
+          child: Row(
+            children: [
+              cell(
+                trServer(l['label'] as String),
+                end: false,
+                w: 250,
+                style: TypeScale.plex(13, weight: strong ? FontWeight.w700 : FontWeight.w500).copyWith(color: net ? p.onPrimary : null),
+              ),
+              cell(base(l), w: 100, style: st),
+              cell(l['employeeRateLabel'] as String? ?? '', w: 80, style: st),
+              cell(money(l['employee'] as int?), w: 110, style: st.copyWith(color: net ? p.onPrimary : ((l['employee'] as int? ?? 0) < 0 ? p.dangerInk : null))),
+              cell(l['employerRateLabel'] as String? ?? '', w: 80, style: st),
+              cell(money(l['employer'] as int?), w: 110, style: st),
+            ],
+          ),
+        ),
+      );
+    }
+    return Surface(
+      padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: Space.xs),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: SizedBox(
+          width: 730,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: rows),
         ),
       ),
     );

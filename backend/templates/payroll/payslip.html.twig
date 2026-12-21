@@ -20,6 +20,11 @@
         td { padding: 4px 6px; border-bottom: 1px solid #e3e3e3; }
         td.n, th.n { text-align: right; white-space: nowrap; }
         tr.total td { font-weight: bold; border-top: 1.5px solid #111; border-bottom: 0; }
+        .rev { margin-bottom: 10px; background: #F7F3EC; }
+        th.c { text-align: center; border-left: 1px solid #fff; }
+        table.slip tr.k-total td, table.slip tr.k-net td, table.slip tr.k-cost td { font-weight: bold; border-top: 1.5px solid #111; }
+        table.slip tr.k-net td { background: #1B2A4A; color: #fff; font-size: 14px; }
+        table.slip tr.k-cost td { background: #EEF0F4; }
         .net { font-size: 16px; font-weight: bold; background: #1B2A4A; color: #fff; padding: 8px 10px; border-radius: 4px; display: flex; justify-content: space-between; }
         .notes { font-size: 11px; color: #444; margin-top: 10px; }
         .sign { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 24px; }
@@ -57,37 +62,48 @@
         </div>
     </div>
 
-    <table>
-        <tr><th>Éléments du salaire</th><th class="n">Base</th><th class="n">Taux</th><th class="n">Montant (DT)</th></tr>
-        <tr><td>Salaire de base</td><td class="n">{{ p.days.working }} j</td><td></td><td class="n">{{ m.dt(s.baseGross) }}</td></tr>
-        {% if s.unpaidDays %}
-        <tr><td>Retenue journées non payées</td><td class="n">{{ s.unpaidDays }} j</td><td class="n">{{ m.dt(s.dayRate) }} / j</td><td class="n">− {{ m.dt(s.unpaidDeduction) }}</td></tr>
-        {% endif %}
-        <tr class="total"><td colspan="3">Salaire brut</td><td class="n">{{ m.dt(s.gross) }}</td></tr>
+    {% if p.reverse %}
+    <div class="box rev">
+        <strong>Paie à l'envers (salaire négocié en net)</strong><br>
+        Net convenu pour un mois complet : <b>{{ m.dt(p.reverse.contractNet) }} DT</b>
+        → brut reconstitué : <b>{{ m.dt(p.reverse.gross) }} DT</b>
+        (CNSS {{ m.dt(p.reverse.cnss) }} · IRPP {{ m.dt(p.reverse.irpp) }} · CSS {{ m.dt(p.reverse.css) }})
+        {% if p.reverse.rounding %}<span class="muted"> · arrondi {{ m.dt(p.reverse.rounding) }} DT</span>{% endif %}
+        {% if s.unpaidDays %}<br><span class="muted">Les {{ s.unpaidDays }} journée(s) non payée(s) sont retirées de ce brut reconstitué, puis les cotisations et l'impôt sont recalculés.</span>{% endif %}
+    </div>
+    {% endif %}
+
+    <table class="slip">
+        <tr>
+            <th rowspan="2">Rubrique</th><th class="n" rowspan="2">Base</th>
+            <th class="n c" colspan="2">Part salariale</th><th class="n c" colspan="2">Part patronale</th>
+        </tr>
+        <tr><th class="n">Taux</th><th class="n">Gain / retenue</th><th class="n">Taux</th><th class="n">Montant</th></tr>
+        {% for l in p.lines %}
+        <tr class="k-{{ l.kind }}">
+            <td>{{ l.label }}</td>
+            <td class="n">{% if l.base is not null %}{{ l.baseUnit == 'days' ? l.base ~ ' j' : m.dt(l.base) }}{% endif %}</td>
+            <td class="n">{{ l.employeeRateLabel }}</td>
+            <td class="n">{% if l.employee is not null %}{{ l.employee < 0 ? '− ' ~ m.dt(-l.employee) : m.dt(l.employee) }}{% endif %}</td>
+            <td class="n">{{ l.employerRateLabel }}</td>
+            <td class="n">{% if l.employer is not null %}{{ m.dt(l.employer) }}{% endif %}</td>
+        </tr>
+        {% endfor %}
     </table>
 
     <table>
-        <tr><th>Retenues salariales</th><th class="n">Base</th><th class="n">Taux</th><th class="n">Montant (DT)</th></tr>
-        <tr><td>CNSS (part salariale)</td><td class="n">{{ m.dt(s.gross) }}</td><td class="n">9,18 %</td><td class="n">{{ m.dt(s.cnss) }}</td></tr>
-        <tr><td>Salaire imposable</td><td></td><td></td><td class="n">{{ m.dt(s.taxable) }}</td></tr>
-        <tr><td>IRPP (retenue à la source)</td><td class="n">{{ m.dt(s.annualBase) }} / an</td><td class="n">barème</td><td class="n">{{ m.dt(s.irpp) }}</td></tr>
-        <tr><td>Contribution sociale de solidarité</td><td></td><td class="n">0,5 %</td><td class="n">{{ m.dt(s.css) }}</td></tr>
-        <tr class="total"><td colspan="3">Total des retenues</td><td class="n">{{ m.dt(s.cnss + s.irpp + s.css) }}</td></tr>
-    </table>
-
-    <div class="net"><span>Net à payer</span><span>{{ m.dt(s.net) }} DT</span></div>
-
-    <table style="margin-top:12px">
-        <tr><th>Charges patronales</th><th class="n">Taux</th><th class="n">Montant (DT)</th></tr>
-        <tr><td>CNSS (part patronale)</td><td class="n">16,57 %</td><td class="n">{{ m.dt(s.cnssEmployer) }}</td></tr>
-        <tr><td>Accident du travail (taux moyen)</td><td class="n">0,5 %</td><td class="n">{{ m.dt(s.workAccident) }}</td></tr>
-        <tr><td>TFP</td><td class="n">2 %</td><td class="n">{{ m.dt(s.tfp) }}</td></tr>
-        <tr><td>FOPROLOS</td><td class="n">1 %</td><td class="n">{{ m.dt(s.foprolos) }}</td></tr>
-        <tr class="total"><td colspan="2">Coût total pour l'employeur</td><td class="n">{{ m.dt(s.employerCost) }}</td></tr>
+        <tr><th colspan="2">Calcul de l'IRPP (annuel)</th><th class="n">Montant (DT)</th></tr>
+        <tr><td colspan="2">Salaire imposable annuel (× 12)</td><td class="n">{{ m.dt(s.annualTaxable) }}</td></tr>
+        <tr><td colspan="2">Frais professionnels (10 %, plafond 2 000 DT)</td><td class="n">− {{ m.dt(s.professionalExpenses) }}</td></tr>
+        <tr><td colspan="2">Déductions pour charges de famille</td><td class="n">− {{ m.dt(s.familyDeductions) }}</td></tr>
+        <tr class="total"><td colspan="2">Revenu net imposable annuel</td><td class="n">{{ m.dt(s.annualBase) }}</td></tr>
+        {% for b in p.brackets %}
+        <tr><td>Tranche {{ m.dt(b.from) }} – {{ b.to is null ? 'plus' : m.dt(b.to) }}</td><td class="n">{{ b.rateLabel }} × {{ m.dt(b.base) }}</td><td class="n">{{ m.dt(b.tax) }}</td></tr>
+        {% endfor %}
+        <tr class="total"><td colspan="2">IRPP du mois (annuel ÷ 12)</td><td class="n">{{ m.dt(s.irpp) }}</td></tr>
     </table>
 
     <div class="notes">
-        Abattement frais professionnels : {{ m.dt(s.professionalExpenses) }} DT / an · déductions familiales : {{ m.dt(s.familyDeductions) }} DT / an.<br>
         {% for n in p.notes %}{{ n }}<br>{% endfor %}
     </div>
 
