@@ -53,41 +53,35 @@ class _ManagementScreenState extends State<ManagementScreen> {
         builder: (context, report, reload) => _Report(
           report: report,
           inProgress: isCurrent,
-          header: PageHeader(
-            title: tr('Bilan du mois'),
-            subtitle: tr('Gagné ou perdu, d\'après les documents validés'),
-            actions: [
-              Container(
-                decoration: BoxDecoration(
-                  color: Palette.current.surface,
-                  borderRadius: BorderRadius.circular(Radii.field),
-                  border: Border.all(color: Palette.current.borderStrong),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(tooltip: tr('Mois précédent'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => setState(() => _month = shiftMonth(_month, -1))),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(minWidth: 120),
-                      child: Text(
-                        label[0].toUpperCase() + label.substring(1),
-                        textAlign: TextAlign.center,
-                        style: TypeScale.plex(15, weight: FontWeight.w600),
-                      ),
-                    ),
-                    IconButton(tooltip: tr('Mois suivant'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: isCurrent ? null : () => setState(() => _month = shiftMonth(_month, 1))),
-                  ],
-                ),
-              ),
-              MoreMenu(
-                label: tr('Exporter'),
-                items: [
-                  MoreItem(Symbols.table_chart_rounded, tr('Activité du mois (Excel)'), () => exportMonth(context, _month, report)),
-                  if (SessionScope.of(context).me?.has('exports') ?? true)
-                    MoreItem(Symbols.ios_share_rounded, tr('Exporter le mois (ZIP)'), _export)
-                  else if (SessionScope.of(context).me?.locked('exports') ?? false)
-                    MoreItem(Symbols.lock_rounded, tr('Exporter le mois (ZIP)'), () => openFeature(context, 'exports', const SizedBox())),
+          header: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PageHeader(
+                title: tr('Bilan du mois'),
+                subtitle: tr('Gagné ou perdu, d\'après les documents validés'),
+                actions: [
+                  MoreMenu(
+                    label: tr('Exporter'),
+                    items: [
+                      MoreItem(Symbols.table_chart_rounded, tr('Activité du mois (Excel)'), () => exportMonth(context, _month, report)),
+                      if (SessionScope.of(context).me?.has('exports') ?? true)
+                        MoreItem(Symbols.ios_share_rounded, tr('Exporter le mois (ZIP)'), _export)
+                      else if (SessionScope.of(context).me?.locked('exports') ?? false)
+                        MoreItem(Symbols.lock_rounded, tr('Exporter le mois (ZIP)'), () => openFeature(context, 'exports', const SizedBox())),
+                    ],
+                  ),
                 ],
+              ),
+              PeriodSwitcher(
+                label: label[0].toUpperCase() + label.substring(1),
+                prevLabel: tr('Mois précédent'),
+                nextLabel: tr('Mois suivant'),
+                onPrev: () => setState(() => _month = shiftMonth(_month, -1)),
+                onNext: isCurrent ? null : () => setState(() => _month = shiftMonth(_month, 1)),
+                current: isCurrent,
+                currentLabel: tr('Mois en cours'),
+                backLabel: tr('Revenir au mois en cours'),
+                onCurrent: () => setState(() => _month = currentMonth()),
               ),
             ],
           ),

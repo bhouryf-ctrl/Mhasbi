@@ -6,7 +6,7 @@ use Doctrine\ORM\Mapping as ORM;
 
 /**
  * Demande d'un membre de l'équipe : congé, congé sans solde, arrêt maladie, ou simple document
- * (photo ou PDF joints). Le propriétaire, ou le gérant pour les employés, l'accepte ou la refuse.
+ * (photo ou PDF joints). Pour un employé, le gérant donne d'abord son avis ; le propriétaire décide ensuite.
  * Les journées acceptées passent dans le bulletin de paie du mois.
  */
 #[ORM\Entity]
@@ -80,6 +80,20 @@ class StaffRequest
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
 
+    /** Avis du gérant sur la demande d'un employé (approved | refused), avant la décision du propriétaire. */
+    #[ORM\Column(length: 10, nullable: true)]
+    private ?string $review = null;
+
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?User $reviewedBy = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $reviewedAt = null;
+
+    #[ORM\Column(length: 300, nullable: true)]
+    private ?string $reviewNote = null;
+
     /** @param list<string> $files */
     public function __construct(Cafe $cafe, ?User $author, ?Employee $employee, string $personName, string $kind, ?\DateTimeImmutable $startDate, ?\DateTimeImmutable $endDate, ?string $note, array $files = [])
     {
@@ -124,6 +138,20 @@ class StaffRequest
         $this->decidedBy = $by;
         $this->decidedAt = new \DateTimeImmutable();
         $this->answer = $answer;
+    }
+
+    public function getReview(): ?string { return $this->review; }
+    public function getReviewedBy(): ?User { return $this->reviewedBy; }
+    public function getReviewedAt(): ?\DateTimeImmutable { return $this->reviewedAt; }
+    public function getReviewNote(): ?string { return $this->reviewNote; }
+
+    /** Avis du gérant (étape 1) : la demande reste en attente du propriétaire. */
+    public function review(string $opinion, ?User $by, ?string $note): void
+    {
+        $this->review = $opinion;
+        $this->reviewedBy = $by;
+        $this->reviewedAt = new \DateTimeImmutable();
+        $this->reviewNote = $note;
     }
 
     /** Le propriétaire revient sur sa réponse : la demande attend de nouveau. */

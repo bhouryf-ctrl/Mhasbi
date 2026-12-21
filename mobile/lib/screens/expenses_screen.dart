@@ -152,10 +152,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             children: [
               PageHeader(
                 title: tr('Sorties d\'argent'),
-                subtitle: tr('Dépenses, loyer, frais fixes · {0}', [monthLabel(_month)]),
+                subtitle: tr('Dépenses, loyer, frais fixes'),
                 actions: [
-                  IconButton.outlined(tooltip: tr('Mois précédent'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => _setMonth(-1)),
-                  IconButton.outlined(tooltip: tr('Mois suivant'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: current ? null : () => _setMonth(1)),
                   FilledButton.icon(onPressed: _add, icon: const Icon(Symbols.add_rounded, size: 20), label: Text(tr('Ajouter'))),
                   MoreMenu(
                     items: [
@@ -165,6 +163,15 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     ],
                   ),
                 ],
+              ),
+              PeriodSwitcher(
+                label: monthLabel(_month)[0].toUpperCase() + monthLabel(_month).substring(1),
+                prevLabel: tr('Mois précédent'),
+                nextLabel: tr('Mois suivant'),
+                onPrev: () => _setMonth(-1),
+                onNext: current ? null : () => _setMonth(1),
+                current: current,
+                currentLabel: tr('Mois en cours'),
               ),
               KpiStrip(
                 items: [

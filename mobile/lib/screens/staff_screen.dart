@@ -85,21 +85,25 @@ class _StaffRequestsScreenState extends State<StaffRequestsScreen> {
         load: () async => await api.get('/api/staff-requests') as Json,
         builder: (context, data, _) {
           final all = (data['requests'] as List).cast<Json>();
-          final toDecide = all.where((r) => r['canDecide'] == true).toList();
+          // Parcours guidé : le gérant donne son avis, puis le propriétaire décide
+          final toDecide = all.where((r) => r['nextStep'] == true).toList();
+          final waitingReview = all.where((r) => r['canDecide'] == true && r['awaitsReview'] == true).toList();
           final mine = all.where((r) => r['mine'] == true).toList();
-          final others = all.where((r) => r['mine'] != true && r['canDecide'] != true).toList();
-          // Le propriétaire ne voit que ce qui compte : les demandes en attente et celles déjà validées
-          final validated = all.where((r) => r['status'] == 'approved').toList();
+          final waitingOwner = all.where((r) => r['mine'] != true && r['status'] == 'pending' && r['nextStep'] != true).toList();
+          // Le propriétaire et le gérant voient ce qui compte : les demandes en attente et celles déjà validées
+          final validated = all.where((r) => r['status'] == 'approved' && (owner || r['mine'] != true)).toList();
           final balance = data['balance'] as Json?;
           return ScreenList(
             children: [
               Text(
                 owner
                     ? tr(
-                        'Les serveurs et le gérant envoient leurs demandes ; vous seul les acceptez ou les refusez. Vous pouvez revenir en arrière à tout moment. Les journées acceptées passent dans le bulletin de paie.',
+                        'Les serveurs et le gérant envoient leurs demandes. Le gérant donne d\'abord son avis sur celles des employés, puis vous seul les acceptez ou les refusez. Vous pouvez revenir en arrière à tout moment. Les journées acceptées passent dans le bulletin de paie.',
                       )
                     : manages
-                    ? tr('Envoyez vos demandes, ou saisissez celle d\'un employé (arrêt reçu sur papier). Le propriétaire les valide.')
+                    ? tr(
+                        'Donnez votre avis sur les demandes des employés : elles partent ensuite au propriétaire, qui décide. Vous pouvez aussi envoyer vos demandes ou saisir celle d\'un employé (arrêt reçu sur papier).',
+                      )
                     : tr('Envoyez une demande de congé, votre arrêt maladie (photo ou PDF) ou un document. Le propriétaire vous répond.'),
                 style: TypeScale.small,
               ),
@@ -119,21 +123,24 @@ class _StaffRequestsScreenState extends State<StaffRequestsScreen> {
                 const SizedBox(height: Space.s),
               ],
               if (data['canRequest'] != false) ActionButton(label: tr('Nouvelle demande'), icon: Symbols.add_rounded, onPressed: () => _new(data)),
-              if (toDecide.isNotEmpty) ...[
-                SectionTitle(tr('À traiter ({0})', [toDecide.length])),
-                RowsCard(children: [for (final r in toDecide) _row(r, showPerson: true)]),
-              ],
-              if (manages && !owner && mine.isNotEmpty) ...[
-                SectionTitle(tr('Mes demandes')),
-                RowsCard(children: [for (final r in mine) _row(r)]),
-              ],
-              if (owner) ...[
-                if (toDecide.isEmpty) ...[SectionTitle(tr('À traiter')), RowsCard(empty: tr('Aucune demande en attente.'), children: const [])],
+              if (manages) ...[
+                _Steps(owner: owner),
+                SectionTitle(owner ? tr('À décider ({0})', [toDecide.length]) : tr('À donner mon avis ({0})', [toDecide.length])),
+                RowsCard(empty: owner ? tr('Aucune demande à décider.') : tr('Aucune demande n\'attend votre avis.'), children: [for (final r in toDecide) _row(r, showPerson: true)]),
+                if (owner && waitingReview.isNotEmpty) ...[
+                  SectionTitle(tr('En attente de l\'avis du gérant ({0})', [waitingReview.length])),
+                  RowsCard(children: [for (final r in waitingReview) _row(r, showPerson: true)]),
+                ],
+                if (!owner && waitingOwner.isNotEmpty) ...[
+                  SectionTitle(tr('En attente du propriétaire ({0})', [waitingOwner.length])),
+                  RowsCard(children: [for (final r in waitingOwner) _row(r, showPerson: true)]),
+                ],
+                if (!owner && mine.isNotEmpty) ...[
+                  SectionTitle(tr('Mes demandes')),
+                  RowsCard(children: [for (final r in mine) _row(r)]),
+                ],
                 SectionTitle(tr('Validées ({0})', [validated.length])),
                 RowsCard(empty: tr('Aucune demande validée pour l\'instant.'), children: [for (final r in validated) _row(r, showPerson: true)]),
-              ] else if (manages) ...[
-                SectionTitle(tr('Toutes les demandes')),
-                RowsCard(empty: tr('Aucune demande pour l\'instant.'), children: [for (final r in others) _row(r, showPerson: true)]),
               ] else ...[
                 SectionTitle(tr('Mes demandes')),
                 RowsCard(empty: tr('Aucune demande pour l\'instant.'), children: [for (final r in mine) _row(r)]),
@@ -151,6 +158,8 @@ class _StaffRequestsScreenState extends State<StaffRequestsScreen> {
     final sub = [
       if (period.isNotEmpty) period,
       if ((r['files'] as int? ?? 0) > 0) tr('{0} pièce(s) jointe(s)', [r['files']]),
+      if (r['status'] == 'pending' && r['reviewLabel'] != null) trServer(r['reviewLabel'] as String?),
+      if (r['status'] == 'pending' && r['awaitsReview'] == true) tr('avis du gérant attendu'),
     ].join(' · ');
     return ListTile(
       contentPadding: EdgeInsets.zero,
@@ -537,6 +546,14 @@ class _RequestDetailState extends State<_RequestDetail> {
     );
   }
 
+  Future<void> _review(String opinion) async {
+    final r = await widget.api.put('/api/staff-requests/${_r['id']}/review', {'opinion': opinion, 'note': _answer.text.trim()}) as Json;
+    if (!mounted) return;
+    showDone(context, tr('Avis envoyé au propriétaire.'));
+    setState(() => _r = r);
+    Navigator.pop(context, true);
+  }
+
   Future<void> _decide(String status) async {
     final r = await widget.api.put('/api/staff-requests/${_r['id']}/decision', {'status': status, 'answer': _answer.text.trim()}) as Json;
     if (!mounted) return;
@@ -597,6 +614,7 @@ class _RequestDetailState extends State<_RequestDetail> {
                 if (_r['startDate'] != null) InfoRow(label: tr('Période'), value: _period(_r)),
                 InfoRow(label: tr('Envoyée le'), value: date((_r['createdAt'] as String).substring(0, 10)), sub: _r['author'] == _r['person'] ? null : tr('par {0}', [_r['author'] ?? '—'])),
                 if (_r['note'] != null) InfoRow(label: tr('Message'), sub: _r['note'] as String),
+                if (_r['reviewedBy'] != null) InfoRow(label: tr('Avis de {0}', [_r['reviewedBy']]), sub: _r['reviewNote'] as String?, value: trServer(_r['reviewLabel'] as String?)),
                 if (_r['decidedBy'] != null) InfoRow(label: tr('Réponse de {0}', [_r['decidedBy']]), sub: _r['answer'] as String?, value: trServer(_r['statusLabel'] as String?)),
               ],
             ),
@@ -626,8 +644,40 @@ class _RequestDetailState extends State<_RequestDetail> {
                         ),
                 ),
             ],
+            if (_r['canReview'] == true) ...[
+              const SizedBox(height: 12),
+              Notice(
+                _r['review'] == null
+                    ? tr('Étape 1 sur 2 : donnez votre avis. Le propriétaire prendra ensuite la décision finale.')
+                    : tr('Vous avez déjà donné votre avis ; vous pouvez le changer tant que le propriétaire n\'a pas décidé.'),
+                tone: Tone.info,
+                icon: Symbols.how_to_reg_rounded,
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _answer,
+                maxLength: 300,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(labelText: tr('Commentaire pour le propriétaire (facultatif)')),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: ActionButton(label: tr('Avis défavorable'), icon: Symbols.thumb_down_rounded, secondary: true, onPressed: () => _review('refused')),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ActionButton(label: tr('Avis favorable'), icon: Symbols.thumb_up_rounded, onPressed: () => _review('approved')),
+                  ),
+                ],
+              ),
+            ],
             if (_r['canDecide'] == true) ...[
               const SizedBox(height: 12),
+              if (_r['awaitsReview'] == true) ...[
+                Notice(tr('Le gérant n\'a pas encore donné son avis. Vous pouvez quand même décider tout de suite.'), tone: Tone.warn, icon: Symbols.hourglass_top_rounded),
+                const SizedBox(height: 8),
+              ],
               TextField(
                 controller: _answer,
                 maxLength: 300,
@@ -943,6 +993,50 @@ class _SlipTable extends StatelessWidget {
         child: SizedBox(
           width: 730,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: rows),
+        ),
+      ),
+    );
+  }
+}
+
+/// Le parcours en deux étapes, rappelé en haut de la liste.
+class _Steps extends StatelessWidget {
+  const _Steps({required this.owner});
+  final bool owner;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget step(String n, String title, String sub, bool active) => Expanded(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CircleAvatar(
+            radius: 13,
+            backgroundColor: active ? AppColors.navy : AppColors.accentSoft,
+            child: Text(
+              n,
+              style: TypeScale.plex(13, weight: FontWeight.w700).copyWith(color: active ? AppColors.onNavy : AppColors.navy),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: TypeScale.plex(14, weight: FontWeight.w600)),
+                Text(sub, style: TypeScale.small),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: Space.s),
+      child: Surface(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [step('1', tr('Avis du gérant'), tr('Favorable ou défavorable'), !owner), const SizedBox(width: 12), step('2', tr('Décision du propriétaire'), tr('Acceptée ou refusée'), owner)],
         ),
       ),
     );

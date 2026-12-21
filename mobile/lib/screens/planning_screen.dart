@@ -171,21 +171,8 @@ class _PlanningScreenState extends State<PlanningScreen> {
             children: [
               PageHeader(
                 title: tr('Planning'),
-                subtitle: [
-                  tr('Du {0} au {1}', [date(_week), date(isoDate(sunday))]),
-                  if (isCurrent) tr('Cette semaine'),
-                ].join(' · '),
+                subtitle: tr('Qui travaille, à quel poste et à quelle heure'),
                 actions: [
-                  IconButton.outlined(tooltip: tr('Semaine précédente'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => _shiftWeek(-1)),
-                  IconButton.outlined(tooltip: tr('Semaine suivante'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: () => _shiftWeek(1)),
-                  if (!isCurrent)
-                    OutlinedButton(
-                      onPressed: () => setState(() {
-                        _monday = mondayOf(DateTime.now());
-                        _loader = GlobalKey();
-                      }),
-                      child: Text(tr('Cette semaine')),
-                    ),
                   GuideTarget(
                     'planning.share',
                     child: FilledButton.icon(onPressed: shifts.isEmpty ? null : () => _share(week), icon: const Icon(Symbols.share_rounded, size: 20), label: Text(tr('Partager à l\'équipe'))),
@@ -205,6 +192,20 @@ class _PlanningScreenState extends State<PlanningScreen> {
                     ],
                   ),
                 ],
+              ),
+              PeriodSwitcher(
+                label: tr('Semaine du {0} au {1}', [date(_week), date(isoDate(sunday))]),
+                prevLabel: tr('Semaine précédente'),
+                nextLabel: tr('Semaine suivante'),
+                onPrev: () => _shiftWeek(-1),
+                onNext: () => _shiftWeek(1),
+                current: isCurrent,
+                currentLabel: tr('Cette semaine'),
+                backLabel: tr('Revenir à cette semaine'),
+                onCurrent: () => setState(() {
+                  _monday = mondayOf(DateTime.now());
+                  _loader = GlobalKey();
+                }),
               ),
               KpiStrip(
                 items: [

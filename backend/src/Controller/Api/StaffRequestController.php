@@ -22,11 +22,14 @@ use Symfony\Component\Routing\Attribute\Route;
  * Demandes de l'équipe : congé, congé sans solde, arrêt maladie, document.
  * - Les serveurs et le gérant envoient leurs demandes (avec photo ou PDF) et suivent la réponse.
  * - Le gérant peut aussi saisir une demande pour un employé (arrêt reçu sur papier) ; il voit celles des employés.
+ * - Parcours guidé : pour un employé, le gérant donne d'abord son avis, puis le propriétaire décide.
  * - Seul le propriétaire valide ou refuse, et il peut revenir en arrière (la demande attend de nouveau).
  */
 #[Route('/api/staff-requests')]
 final class StaffRequestController extends ApiController
 {
+    private const OPINIONS = [StaffRequest::APPROVED => 'favorable', StaffRequest::REFUSED => 'défavorable'];
+
     use DocumentUploads;
 
     public function __construct(\Doctrine\ORM\EntityManagerInterface $em, \App\Api\Presenter $presenter, private readonly StaffRequestAccess $access)
@@ -46,7 +49,8 @@ final class StaffRequestController extends ApiController
         return $this->json([
             'requests' => array_map(fn (StaffRequest $r) => $this->view($r, $days), $visible),
             'canRequest' => $this->access->canRequest($me),
-            'toDecide' => \count(array_filter($visible, fn (StaffRequest $r) => StaffRequest::PENDING === $r->getStatus() && $this->canDecide($r))),
+            'toDecide' => \count(array_filter($visible, fn (StaffRequest $r) => $this->access->isNextStep($me, $r))),
+            'hasManager' => $this->access->hasManager($this->cafe()),
             'balance' => null === $me->getEmployee() ? null : $days->leaveBalance($me->getEmployee(), new \DateTimeImmutable('today')),
             'kinds' => array_map(static fn ($k, $l) => ['value' => $k, 'label' => $l], array_keys(StaffRequest::KINDS), StaffRequest::KINDS),
         ]);
@@ -104,15 +108,20 @@ final class StaffRequestController extends ApiController
 
         $name = $employee?->getName() ?? $me->getDisplayName();
         $staffRequest = new StaffRequest($this->cafe(), $me, $employee, $name, $kind, $start, $end, $in->string('note', null, 500) ?: null, $files);
+        if ($onBehalf) {
+            // Saisie par le gérant : son avis est donné d'office, la demande part au propriétaire
+            $staffRequest->review(StaffRequest::APPROVED, $me, 'Saisie par '.$me->getDisplayName());
+        }
         $this->em->persist($staffRequest);
         $this->em->flush();
 
-        // Prévenir le propriétaire, qui valide
+        // Prévenir celui qui agit maintenant : le gérant pour son avis, sinon le propriétaire
+        $toManagers = $this->access->awaitsReview($staffRequest);
         $subject = sprintf('%s – %s : %s', $this->cafe()->getName(), $name, mb_strtolower(StaffRequest::KINDS[$kind]));
         $text = sprintf("%s%s : %s%s.\n%s\nOuvrez Mhasbi › Équipe › Demandes de l'équipe pour répondre.",
             $name, $onBehalf ? ' (saisie par '.$me->getDisplayName().')' : ' a envoyé une demande', mb_strtolower(StaffRequest::KINDS[$kind]), self::period($staffRequest), $staffRequest->getNote() ?? '');
         foreach ($users->findBy(['cafe' => $this->cafe(), 'active' => true]) as $user) {
-            if ($user !== $me && AccountRole::Owner === $user->getRole()) {
+            if ($user !== $me && ($toManagers ? AccountRole::Manager : AccountRole::Owner) === $user->getRole()) {
                 $mails->send($user->getEmail(), $subject, $text, $me->getEmail());
             }
         }
@@ -149,6 +158,35 @@ final class StaffRequestController extends ApiController
         };
 
         return new Response($storage->read($key), 200, InvoiceController::pageHeaders($type));
+    }
+
+    /** Étape 1, le gérant : { opinion: approved | refused, note? }. La demande part ensuite au propriétaire. */
+    #[Route('/{id}/review', methods: ['PUT'], requirements: ['id' => '\d+'])]
+    public function review(int $id, Request $request, StaffDays $days, Mails $mails, UserRepository $users): JsonResponse
+    {
+        $staffRequest = $this->visible($id);
+        if (!$this->access->canReview($this->me(), $staffRequest)) {
+            throw new BusinessRuleException(['Seul le gérant donne son avis, sur la demande d\'un employé qui attend encore.']);
+        }
+        $in = Payload::fromRequest($request);
+        $opinion = (string) $in->string('opinion', '');
+        if (!\in_array($opinion, [StaffRequest::APPROVED, StaffRequest::REFUSED], true)) {
+            throw new BusinessRuleException(['Avis attendu : favorable (approved) ou défavorable (refused).']);
+        }
+        $staffRequest->review($opinion, $this->me(), $in->string('note', null, 300) ?: null);
+        $this->em->flush();
+
+        $text = sprintf("%s a donné un avis %s sur la demande de %s (%s%s).\n%s\nOuvrez Mhasbi › Équipe › Demandes de l'équipe pour décider.",
+            $this->me()->getDisplayName(), self::OPINIONS[$opinion], $staffRequest->getPersonName(), mb_strtolower(StaffRequest::KINDS[$staffRequest->getKind()]),
+            self::period($staffRequest), $staffRequest->getReviewNote() ?? '');
+        foreach ($users->findBy(['cafe' => $this->cafe(), 'active' => true]) as $owner) {
+            if (AccountRole::Owner !== $owner->getRole()) {
+                continue;
+            }
+            $mails->send($owner->getEmail(), sprintf('%s – demande de %s : avis du gérant', $this->cafe()->getName(), $staffRequest->getPersonName()), $text, $this->me()->getEmail());
+        }
+
+        return $this->json($this->view($staffRequest, $days));
     }
 
     /** { status: approved | refused, answer? } */
@@ -296,6 +334,13 @@ final class StaffRequestController extends ApiController
             'createdAt' => $r->getCreatedAt()->format(\DATE_ATOM),
             'canDecide' => StaffRequest::PENDING === $r->getStatus() && $this->canDecide($r),
             'canCancel' => StaffRequest::PENDING === $r->getStatus() && $r->getAuthor() === $me,
+            'review' => $r->getReview(),
+            'reviewLabel' => null === $r->getReview() ? null : 'Avis '.self::OPINIONS[$r->getReview()],
+            'reviewedBy' => $r->getReviewedBy()?->getDisplayName(),
+            'reviewNote' => $r->getReviewNote(),
+            'awaitsReview' => $this->access->awaitsReview($r),
+            'canReview' => $this->access->canReview($me, $r),
+            'nextStep' => $this->access->isNextStep($me, $r),
             'canReopen' => \in_array($r->getStatus(), [StaffRequest::APPROVED, StaffRequest::REFUSED], true) && $this->canDecide($r),
             // Pour décider d'un congé : ce qu'il reste à la personne cette année
             'balance' => StaffRequest::LEAVE === $r->getKind() && null !== $r->getEmployee() && !$mine

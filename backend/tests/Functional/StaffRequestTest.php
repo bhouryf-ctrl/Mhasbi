@@ -69,6 +69,9 @@ final class StaffRequestTest extends ApiTestCase
         self::assertSame(['year' => 2026, 'acquired' => 12, 'taken' => 0, 'pending' => 3, 'remaining' => 12], $mine['balance']);
         $this->api('PUT', '/api/staff-requests/'.$sick['id'].'/decision', ['status' => 'approved']);
         self::assertResponseStatusCodeSame(422);
+        $this->api('PUT', '/api/staff-requests/'.$sick['id'].'/review', ['opinion' => 'approved']);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame([true, false], [$sick['awaitsReview'], $sick['canReview']]);
         // L'employé ne voit pas la paie
         $this->api('GET', '/api/payroll/'.$sami.'/payslip?month=2026-11');
         self::assertResponseStatusCodeSame(403);
@@ -77,11 +80,19 @@ final class StaffRequestTest extends ApiTestCase
         $this->api('DELETE', '/api/staff-requests/'.$unpaid['id']);
         self::assertResponseStatusCodeSame(204);
 
-        // Le gérant voit les demandes de l'employé et l'arrêt joint, mais ne valide pas
+        // Le gérant voit les demandes de l'employé et l'arrêt joint : il donne son avis, mais ne valide pas
         $this->signIn('nadia@example.test', $managerPassword);
         $list = $this->api('GET', '/api/staff-requests?status=pending');
-        self::assertSame([0, 2, true], [$list['toDecide'], \count($list['requests']), $list['canRequest']]);
-        self::assertSame(0, $this->api('GET', '/api/alerts')['staffRequests']);
+        self::assertSame([2, 2, true, true], [$list['toDecide'], \count($list['requests']), $list['canRequest'], $list['hasManager']]);
+        self::assertSame(2, $this->api('GET', '/api/alerts')['staffRequests']);
+        self::assertSame([true, true, false], [$list['requests'][0]['canReview'], $list['requests'][0]['nextStep'], $list['requests'][0]['canDecide']]);
+        $this->api('PUT', '/api/staff-requests/'.$sick['id'].'/review', ['opinion' => 'maybe']);
+        self::assertResponseStatusCodeSame(422);
+        $reviewed = $this->api('PUT', '/api/staff-requests/'.$sick['id'].'/review', ['opinion' => 'approved', 'note' => 'Certificat reçu']);
+        self::assertSame(['approved', 'Avis favorable', 'Nadia', 'Certificat reçu', false, 'pending'], [$reviewed['review'], $reviewed['reviewLabel'], $reviewed['reviewedBy'], $reviewed['reviewNote'], $reviewed['awaitsReview'], $reviewed['status']]);
+        $this->api('PUT', '/api/staff-requests/'.$leave['id'].'/review', ['opinion' => 'refused', 'note' => 'Semaine chargée']);
+        self::assertResponseIsSuccessful();
+        self::assertSame(0, $this->api('GET', '/api/staff-requests')['toDecide']);
         $this->rawGet('/api/staff-requests/'.$sick['id'].'/files/1');
         self::assertResponseIsSuccessful();
         self::assertSame('image/png', $this->client->getResponse()->headers->get('Content-Type'));
@@ -92,7 +103,9 @@ final class StaffRequestTest extends ApiTestCase
         $own = $this->api('POST', '/api/staff-requests', ['kind' => 'leave', 'startDate' => '2026-12-29']);
         self::assertFalse($own['canDecide']);
         $paper = $this->api('POST', '/api/staff-requests', ['kind' => 'unpaid', 'startDate' => '2026-12-14', 'employeeId' => $sami]);
-        self::assertSame(['pending', 'Sami'], [$paper['status'], $paper['person']]);
+        self::assertSame(['pending', 'Sami', 'approved', false], [$paper['status'], $paper['person'], $paper['review'], $paper['canReview']]);
+        $this->api('PUT', '/api/staff-requests/'.$own['id'].'/review', ['opinion' => 'approved']);
+        self::assertResponseStatusCodeSame(422);
 
         // Le propriétaire ne fait pas de demande ; il voit tout et valide
         $this->loginAs($owner);
@@ -100,6 +113,8 @@ final class StaffRequestTest extends ApiTestCase
         self::assertResponseStatusCodeSame(422);
         $all = $this->api('GET', '/api/staff-requests');
         self::assertSame([4, false], [$all['toDecide'], $all['canRequest']]);
+        $byId = array_column($all['requests'], null, 'id');
+        self::assertSame(['Avis défavorable', 'Semaine chargée', true], [$byId[$leave['id']]['reviewLabel'], $byId[$leave['id']]['reviewNote'], $byId[$leave['id']]['canDecide']]);
         self::assertSame(4, $this->api('GET', '/api/alerts')['staffRequests']);
         $decided = $this->api('PUT', '/api/staff-requests/'.$sick['id'].'/decision', ['status' => 'approved', 'answer' => 'Bon rétablissement']);
         self::assertSame(['approved', $owner->getDisplayName(), true], [$decided['status'], $decided['decidedBy'], $decided['canReopen']]);

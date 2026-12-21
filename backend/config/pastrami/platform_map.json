@@ -1011,7 +1011,7 @@
         "employee"
       ],
       "feature": null,
-      "purpose": "Congés, arrêts maladie et documents : les serveurs et le gérant envoient leurs demandes ; seul le propriétaire les accepte ou les refuse, et peut revenir en arrière (remettre en attente).",
+      "purpose": "Congés, arrêts maladie et documents : les serveurs et le gérant envoient leurs demandes. Parcours guidé : le gérant donne d'abord son avis (favorable ou défavorable) sur celles des employés, puis seul le propriétaire les accepte ou les refuse (il peut décider sans attendre l'avis), et peut revenir en arrière (remettre en attente).",
       "actions": [],
       "tasks": [
         {

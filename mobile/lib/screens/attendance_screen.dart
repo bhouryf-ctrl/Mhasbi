@@ -48,26 +48,25 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final api = SessionScope.api(context);
     final day = isoDate(_day);
     final label = date(day, weekday: true);
-    final header = PageHeader(
-      title: tr('Pointage'),
-      subtitle: tr('Qui est venu, qui est en retard, qui est absent'),
-      actions: [
-        // Choix du jour
-        Container(
-          decoration: BoxDecoration(
-            color: Palette.current.surface,
-            border: Border.all(color: Palette.current.border),
-            borderRadius: BorderRadius.circular(Radii.pill),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(tooltip: tr('Jour précédent'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => _shift(-1)),
-              Text((label[0].toUpperCase() + label.substring(1)) + (_isToday ? ' · ${tr('Aujourd\'hui')}' : ''), style: TypeScale.plex(14, weight: FontWeight.w600)),
-              IconButton(tooltip: tr('Jour suivant'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: _isToday ? null : () => _shift(1)),
-            ],
-          ),
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PageHeader(title: tr('Pointage'), subtitle: tr('Qui est venu, qui est en retard, qui est absent')),
+        PeriodSwitcher(
+          label: label[0].toUpperCase() + label.substring(1),
+          prevLabel: tr('Jour précédent'),
+          nextLabel: tr('Jour suivant'),
+          onPrev: () => _shift(-1),
+          onNext: _isToday ? null : () => _shift(1),
+          current: _isToday,
+          currentLabel: tr('Aujourd\'hui'),
+          backLabel: tr('Revenir à aujourd\'hui'),
+          onCurrent: () => setState(() {
+            _day = DateTime.now();
+            _loader = GlobalKey();
+          }),
         ),
+        const SizedBox(height: Space.s),
       ],
     );
     return Scaffold(

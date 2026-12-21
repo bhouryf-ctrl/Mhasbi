@@ -465,10 +465,27 @@ class _CounterState extends State<_Counter> {
     controller: _search,
     autofocus: autofocus,
     onChanged: (v) => setState(() => _query = v.trim()),
+    style: TypeScale.plex(15, weight: FontWeight.w500),
     decoration: InputDecoration(
       isDense: true,
-      hintText: tr('Rechercher un article'),
-      prefixIcon: const Icon(Symbols.search_rounded, size: 20),
+      filled: true,
+      fillColor: AppColors.card,
+      hintText: tr('Rechercher un article (ex. café, thé…)'),
+      hintStyle: TypeScale.plex(15).copyWith(color: AppColors.muted),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(Radii.pill),
+        borderSide: BorderSide(color: AppColors.lineStrong),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(Radii.pill),
+        borderSide: BorderSide(color: AppColors.lineStrong),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(Radii.pill),
+        borderSide: BorderSide(color: AppColors.navy, width: 2),
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      prefixIcon: Icon(Symbols.search_rounded, size: 22, color: AppColors.navy),
       suffixIcon: _searching || _query.isNotEmpty
           ? IconButton(
               tooltip: tr('Effacer'),
@@ -626,18 +643,7 @@ class _CounterState extends State<_Counter> {
             child: Row(
               children: [
                 Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        choices,
-                        const SizedBox(width: 12),
-                        SizedBox(width: 240, child: _searchField()),
-                        const SizedBox(width: 8),
-                        if (_counts.isNotEmpty) FilterChip(label: Text(tr('Comptés · {0}', [_items])), selected: _onlySold, onSelected: (v) => setState(() => _onlySold = v)),
-                      ],
-                    ),
-                  ),
+                  child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: choices),
                 ),
                 const SizedBox(width: 8),
                 undo,
@@ -651,6 +657,24 @@ class _CounterState extends State<_Counter> {
           ),
         ),
         const Divider(height: 1),
+        // Recherche sur sa propre ligne, large et bien visible
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 2),
+          child: Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: _searchField()),
+                ),
+              ),
+              if (_counts.isNotEmpty) ...[
+                const SizedBox(width: 10),
+                FilterChip(label: Text(tr('Seulement les comptés · {0}', [_items])), selected: _onlySold, onSelected: (v) => setState(() => _onlySold = v)),
+              ],
+            ],
+          ),
+        ),
         ?qr,
         Expanded(child: body),
       ],

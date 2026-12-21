@@ -994,3 +994,131 @@ class _BumpState extends State<Bump> with SingleTickerProviderStateMixin {
     child: widget.child,
   );
 }
+
+/// Sélecteur de période (jour, semaine ou mois) : centré sous le titre de la page, avec des flèches
+/// légendées, la période en gros et un retour rapide à la période en cours.
+class PeriodSwitcher extends StatelessWidget {
+  const PeriodSwitcher({
+    super.key,
+    required this.label,
+    required this.onPrev,
+    required this.onNext,
+    this.current = false,
+    this.currentLabel,
+    this.onCurrent,
+    this.backLabel,
+    this.prevLabel,
+    this.nextLabel,
+    this.onTapLabel,
+  });
+
+  final String label;
+  final VoidCallback? onPrev;
+  final VoidCallback? onNext;
+
+  /// La période affichée est celle en cours (badge « Aujourd'hui », « Cette semaine »…).
+  final bool current;
+  final String? currentLabel;
+
+  /// Revenir à la période en cours (bouton affiché quand on n'y est pas).
+  final VoidCallback? onCurrent;
+  final String? backLabel;
+  final String? prevLabel;
+  final String? nextLabel;
+
+  /// Toucher la période (choisir une date, un mois…).
+  final VoidCallback? onTapLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    final wide = MediaQuery.sizeOf(context).width >= 700;
+    Widget arrow(IconData icon, String? text, VoidCallback? onTap, {bool after = false}) {
+      final style = TextButton.styleFrom(
+        foregroundColor: p.primary,
+        disabledForegroundColor: p.inkMuted.withValues(alpha: 0.5),
+        minimumSize: const Size(48, 48),
+        padding: EdgeInsets.symmetric(horizontal: wide && text != null ? 14 : 8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.pill)),
+        textStyle: TypeScale.plex(14, weight: FontWeight.w600),
+      );
+      final ic = Icon(icon, size: 22);
+      if (!wide || text == null) return TextButton(onPressed: onTap, style: style, child: ic);
+      return TextButton(
+        onPressed: onTap,
+        style: style,
+        child: Row(mainAxisSize: MainAxisSize.min, children: after ? [Text(text), const SizedBox(width: 4), ic] : [ic, const SizedBox(width: 4), Text(text)]),
+      );
+    }
+
+    final middle = InkWell(
+      borderRadius: BorderRadius.circular(Radii.field),
+      onTap: onTapLabel,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TypeScale.h3.copyWith(fontSize: 17, color: p.ink),
+                  ),
+                ),
+                if (onTapLabel != null) ...[const SizedBox(width: 6), Icon(Symbols.calendar_month_rounded, size: 18, color: p.inkSecondary)],
+              ],
+            ),
+            if (current && currentLabel != null)
+              Text(
+                currentLabel!,
+                style: TypeScale.small.copyWith(color: p.successInk, fontWeight: FontWeight.w600),
+              )
+            else if (!current && onCurrent != null && backLabel != null)
+              GestureDetector(
+                onTap: onCurrent,
+                child: Text(
+                  backLabel!,
+                  style: TypeScale.small.copyWith(color: p.primary, fontWeight: FontWeight.w600, decoration: TextDecoration.underline),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(top: Space.s, bottom: Space.xs),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: p.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(Radii.pill),
+                side: BorderSide(color: p.border),
+              ),
+              shadows: Shadows.sm,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Row(
+                children: [
+                  arrow(Symbols.chevron_left_rounded, prevLabel, onPrev),
+                  Expanded(child: Center(child: middle)),
+                  arrow(Symbols.chevron_right_rounded, nextLabel, onNext, after: true),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
