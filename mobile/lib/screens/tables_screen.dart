@@ -322,121 +322,290 @@ class _TablesScreenState extends State<TablesScreen> {
     }
   }
 
+  void _startEditing() => setState(() {
+    _editing = true;
+    _selected = _tables.where((t) => t['x'] == null).map((t) => t['id'] as int).firstOrNull;
+  });
+
+  void _cancelEditing() => setState(() {
+    _moves.clear();
+    _editing = false;
+    _selected = null;
+  });
+
+  Widget _settingRow(IconData icon, String label, String sub, String value, VoidCallback onTap, {bool todo = false}) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(Radii.field),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.xs),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: Palette.current.inkSecondary),
+          const SizedBox(width: Space.s),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: TypeScale.plex(14, weight: FontWeight.w600)),
+                Text(sub, style: TypeScale.small),
+              ],
+            ),
+          ),
+          const SizedBox(width: Space.xs),
+          todo ? StatusPill(value, tone: PillTone.warning, dense: true) : Text(value, style: TypeScale.plex(14, weight: FontWeight.w600)),
+          Icon(Symbols.chevron_right_rounded, size: 20, color: Palette.current.inkMuted),
+        ],
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final data = _data;
-    return Scaffold(
-      appBar: AppBar(title: Text(tr('Tables et QR codes'))),
-      body: data == null
-          ? Center(
-              child: _error == null ? const CircularProgressIndicator() : OutlinedButton(onPressed: _load, child: Text(tr('Réessayer'))),
-            )
-          : ScreenList(
+    if (data == null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(tr('Tables et QR codes'))),
+        body: Center(
+          child: _error == null ? const CircularProgressIndicator() : OutlinedButton(onPressed: _load, child: Text(tr('Réessayer'))),
+        ),
+      );
+    }
+    final placed = _tables.where((t) => t['x'] != null).length;
+    final hasPlan = placed > 0;
+    final located = data['location'] != null;
+    final taxId = data['taxId'] as String?;
+    final p = Palette.current;
+
+    final plan = <Widget>[
+      Wrap(
+        spacing: Space.s,
+        runSpacing: Space.s,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        alignment: WrapAlignment.spaceBetween,
+        children: [
+          Text(tr('Plan de salle'), style: TypeScale.h2),
+          if (_tables.isNotEmpty && !_editing)
+            OutlinedButton.icon(icon: const Icon(Symbols.edit_rounded, size: 18), label: Text(hasPlan ? tr('Modifier le plan') : tr('Dessiner le plan de salle')), onPressed: _startEditing),
+          if (_editing)
+            Wrap(
+              spacing: Space.s,
               children: [
-                Notice(
-                  tr(
-                    'Un QR code par table : le client scanne, commande depuis son téléphone et paie au serveur. La commande arrive dans « Commandes », avec le numéro de la table. Il a 15 minutes après le scan pour l\'envoyer, et une commande pas validée en 15 minutes expire.',
-                  ),
-                  tone: Tone.info,
-                  icon: Symbols.info_rounded,
-                ),
-                RowsCard(
-                  children: [
-                    InfoRow(label: tr('Nombre de tables'), value: '${data['count']}', onTap: _setCount),
-                    InfoRow(
-                      label: tr('Emplacement du café'),
-                      sub: data['location'] == null ? tr('Non enregistré : on peut commander de partout') : tr('Commande seulement à moins de {0} m du café', [data['orderRadius'] ?? 50]),
-                      value: data['location'] == null ? tr('À indiquer') : tr('Enregistré'),
-                      onTap: _setLocation,
-                    ),
-                    InfoRow(label: tr('Matricule fiscal'), sub: tr('Imprimé sur les tickets'), value: data['taxId'] as String? ?? tr('À indiquer'), onTap: _setTaxId),
-                  ],
-                ),
-                Notice(
-                  tr('Les tickets de Mhasbi portent la mention « Ticket non fiscal – bon de commande » : ils ne remplacent pas le ticket de la caisse homologuée.'),
-                  icon: Symbols.receipt_long_rounded,
-                ),
-                if (_tables.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  GuideTarget('tables.qr', child: ActionButton(label: tr('Imprimer les QR codes des tables'), icon: Symbols.print_rounded, onPressed: _sheet)),
-                  SectionTitle(tr('Plan de salle')),
-                  if (_editing)
-                    Notice(
-                      _selected == null
-                          ? tr('Appuyez sur une table pour la déplacer, ou sur une case vide pour y poser la prochaine table.')
-                          : tr('Appuyez sur une case vide pour y poser « {0} ».', [_shown.firstWhere((t) => t['id'] == _selected)['name']]),
-                      tone: Tone.info,
-                      icon: Symbols.touch_app_rounded,
-                    )
-                  else if (!_tables.any((t) => t['x'] != null))
-                    Notice(
-                      tr('Dessinez votre salle à l\'identique : placez chaque table à sa vraie place. L\'écran Commandes allumera les tables qui attendent.'),
-                      tone: Tone.info,
-                      icon: Symbols.grid_on_rounded,
-                    ),
-                  if (_editing || _tables.any((t) => t['x'] != null))
-                    FloorPlan(
-                      tables: _shown,
-                      size: data['planSize'] as int? ?? 40,
-                      editing: _editing,
-                      selectedId: _selected,
-                      onCellTap: _editing ? _placeAt : null,
-                      onTap: (t) => _editing ? setState(() => _selected = t['id'] as int) : _tableMenu(t),
-                    ),
-                  if (_editing) ...[
-                    if (_shown.any((t) => t['x'] == null)) ...[
-                      SectionTitle(tr('À placer')),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final t in _shown.where((t) => t['x'] == null))
-                            ChoiceChip(label: Text(t['name'] as String), selected: _selected == t['id'], onSelected: (_) => setState(() => _selected = t['id'] as int)),
-                        ],
-                      ),
-                    ],
-                    const SizedBox(height: 12),
-                    if (_selected != null && _shown.firstWhere((t) => t['id'] == _selected)['x'] != null)
-                      OutlinedButton.icon(
-                        icon: const Icon(Symbols.remove_circle_rounded),
-                        label: Text(tr('Retirer du plan')),
-                        onPressed: () => setState(() => (_moves[_selected!] = null, _selected = null)),
-                      ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => setState(() {
-                              _moves.clear();
-                              _editing = false;
-                              _selected = null;
-                            }),
-                            child: Text(tr('Annuler')),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: ActionButton(label: tr('Enregistrer le plan'), icon: Symbols.check_rounded, onPressed: _saveLayout),
-                        ),
-                      ],
-                    ),
-                  ] else
-                    OutlinedButton.icon(
-                      icon: const Icon(Symbols.edit_rounded),
-                      label: Text(_tables.any((t) => t['x'] != null) ? tr('Modifier le plan') : tr('Dessiner le plan de salle')),
-                      onPressed: () => setState(() {
-                        _editing = true;
-                        _selected = _tables.where((t) => t['x'] == null).map((t) => t['id'] as int).firstOrNull;
-                      }),
-                    ),
-                  SectionTitle(tr('Tables')),
-                  RowsCard(
-                    children: [for (final t in _tables) InfoRow(label: t['name'] as String, sub: t['x'] == null ? tr('Pas encore sur le plan') : null, onTap: () => _tableMenu(t))],
-                  ),
-                ],
+                OutlinedButton(onPressed: _cancelEditing, child: Text(tr('Annuler'))),
+                FilledButton.icon(onPressed: _saveLayout, icon: const Icon(Symbols.check_rounded, size: 18), label: Text(tr('Enregistrer le plan'))),
               ],
             ),
+        ],
+      ),
+      const SizedBox(height: Space.s),
+      if (_editing)
+        InfoHint(
+          _selected == null
+              ? tr('Appuyez sur une table pour la déplacer, ou sur une case vide pour y poser la prochaine table.')
+              : tr('Appuyez sur une case vide pour y poser « {0} ».', [_shown.firstWhere((t) => t['id'] == _selected)['name']]),
+          icon: Symbols.touch_app_rounded,
+        ),
+      if (_editing || hasPlan)
+        Surface(
+          padding: const EdgeInsets.all(Space.s),
+          child: FloorPlan(
+            tables: _shown,
+            size: data['planSize'] as int? ?? 40,
+            editing: _editing,
+            selectedId: _selected,
+            onCellTap: _editing ? _placeAt : null,
+            onTap: (t) => _editing ? setState(() => _selected = t['id'] as int) : _tableMenu(t),
+          ),
+        )
+      else if (_tables.isNotEmpty)
+        EmptyState(
+          title: tr('Pas encore de plan'),
+          message: tr('Dessinez votre salle à l\'identique : placez chaque table à sa vraie place. L\'écran Commandes allumera les tables qui attendent.'),
+          art: EmptyArt.notebook,
+          action: tr('Dessiner le plan de salle'),
+          onAction: _startEditing,
+          compact: true,
+        ),
+      if (_editing) ...[
+        if (_shown.any((t) => t['x'] == null)) ...[
+          const SizedBox(height: Space.s),
+          Text(tr('À placer'), style: TypeScale.h3),
+          const SizedBox(height: Space.xs),
+          Wrap(
+            children: [
+              for (final t in _shown.where((t) => t['x'] == null)) FilterPill(label: t['name'] as String, selected: _selected == t['id'], onTap: () => setState(() => _selected = t['id'] as int)),
+            ],
+          ),
+        ],
+        const SizedBox(height: Space.s),
+        Wrap(
+          spacing: Space.s,
+          runSpacing: Space.s,
+          alignment: WrapAlignment.end,
+          children: [
+            if (_selected != null && _shown.firstWhere((t) => t['id'] == _selected)['x'] != null)
+              OutlinedButton.icon(
+                icon: const Icon(Symbols.remove_circle_rounded, size: 18),
+                label: Text(tr('Retirer du plan')),
+                onPressed: () => setState(() => (_moves[_selected!] = null, _selected = null)),
+              ),
+          ],
+        ),
+      ],
+    ];
+
+    final list = <Widget>[
+      const SizedBox(height: Space.l),
+      Text(tr('Tables'), style: TypeScale.h2),
+      const SizedBox(height: Space.s),
+      ResponsiveGrid(
+        phone: 2,
+        tablet: 3,
+        desktop: 4,
+        children: [
+          for (final t in _tables)
+            Surface(
+              onTap: () => _tableMenu(t),
+              padding: const EdgeInsets.all(Space.s),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: p.primarySoft, borderRadius: BorderRadius.circular(Radii.field)),
+                    child: Text(ltr('${t['number']}'), style: TypeScale.bricolage(18, weight: 700).copyWith(color: p.isDark ? p.primary : p.primaryHover)),
+                  ),
+                  const SizedBox(width: Space.s),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          t['name'] as String,
+                          style: TypeScale.plex(14, weight: FontWeight.w600),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(t['x'] == null ? tr('Pas encore sur le plan') : tr('Sur le plan'), style: TypeScale.small, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ],
+                    ),
+                  ),
+                  if (MediaQuery.sizeOf(context).width >= Breakpoints.tablet) Icon(Symbols.qr_code_2_rounded, size: 20, color: p.inkMuted),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ];
+
+    return Scaffold(
+      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      body: PageBody(
+        children: [
+          PageHeader(
+            title: tr('Tables et QR codes'),
+            subtitle: tr('Le client scanne, commande, et la commande arrive chez vous'),
+            actions: [
+              if (_tables.isNotEmpty)
+                GuideTarget(
+                  'tables.qr',
+                  child: FilledButton.icon(onPressed: _sheet, icon: const Icon(Symbols.print_rounded, size: 20), label: Text(tr('Imprimer les QR codes'))),
+                ),
+            ],
+          ),
+          KpiStrip(
+            items: [
+              Kpi(label: tr('Tables'), value: ltr('${data['count']}'), icon: Symbols.table_restaurant_rounded, big: true, note: tr('modifier le nombre'), onTap: _setCount),
+              Kpi(
+                label: tr('Sur le plan'),
+                value: ltr('$placed / ${_tables.length}'),
+                icon: Symbols.grid_on_rounded,
+                tone: placed == _tables.length ? PillTone.success : PillTone.warning,
+                note: placed == _tables.length ? tr('toutes placées') : tr('{0} à placer', [_tables.length - placed]),
+                onTap: _tables.isEmpty || _editing ? null : _startEditing,
+              ),
+              Kpi(
+                label: tr('Lieu'),
+                value: located ? tr('Enregistré') : tr('À indiquer'),
+                icon: Symbols.location_on_rounded,
+                tone: located ? PillTone.success : PillTone.warning,
+                note: located ? tr('à moins de {0} m', [data['orderRadius'] ?? 50]) : tr('on peut commander de partout'),
+                onTap: _setLocation,
+              ),
+              Kpi(
+                label: tr('Matricule'),
+                value: taxId ?? tr('À indiquer'),
+                icon: Symbols.badge_rounded,
+                tone: taxId == null ? PillTone.warning : PillTone.neutral,
+                note: tr('imprimé sur les tickets'),
+                onTap: _setTaxId,
+              ),
+            ],
+          ),
+          TwoPane(
+            main: [
+              if (_tables.isEmpty)
+                EmptyState(title: tr('Aucune table'), message: tr('Indiquez le nombre de tables de votre salle.'), art: EmptyArt.cup, action: tr('Nombre de tables'), onAction: _setCount)
+              else ...[
+                ...plan,
+                ...list,
+              ],
+            ],
+            side: [
+              SideCard(
+                title: tr('Comment ça marche'),
+                icon: Symbols.qr_code_scanner_rounded,
+                children: [
+                  for (final (n, text) in [
+                    (1, tr('Le client scanne le QR code de sa table.')),
+                    (2, tr('Il commande depuis son téléphone, dans les 15 minutes après le scan.')),
+                    (3, tr('La commande arrive dans « Commandes » avec le numéro de la table.')),
+                    (4, tr('Vous la validez dans les 15 minutes, sinon elle expire. Le client paie au serveur.')),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: Space.xxs),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          CircleAvatar(
+                            radius: 11,
+                            backgroundColor: p.accentSoft,
+                            child: Text(
+                              ltr('$n'),
+                              style: TypeScale.plex(12, weight: FontWeight.w700).copyWith(color: p.accentInk),
+                            ),
+                          ),
+                          const SizedBox(width: Space.s),
+                          Expanded(child: Text(text, style: TypeScale.small)),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+              SideCard(
+                title: tr('Réglages'),
+                icon: Symbols.tune_rounded,
+                children: [
+                  _settingRow(Symbols.table_restaurant_rounded, tr('Nombre de tables'), tr('Une table = un QR code'), ltr('${data['count']}'), _setCount),
+                  _settingRow(
+                    Symbols.location_on_rounded,
+                    tr('Emplacement du café'),
+                    located ? tr('Commande seulement à moins de {0} m du café', [data['orderRadius'] ?? 50]) : tr('Non enregistré : on peut commander de partout'),
+                    located ? tr('Enregistré') : tr('À indiquer'),
+                    _setLocation,
+                    todo: !located,
+                  ),
+                  _settingRow(Symbols.badge_rounded, tr('Matricule fiscal'), tr('Imprimé sur les tickets'), taxId ?? tr('À indiquer'), _setTaxId, todo: taxId == null),
+                ],
+              ),
+              InfoHint(
+                tr('Les tickets de Mhasbi portent la mention « Ticket non fiscal – bon de commande » : ils ne remplacent pas le ticket de la caisse homologuée.'),
+                icon: Symbols.receipt_long_rounded,
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
