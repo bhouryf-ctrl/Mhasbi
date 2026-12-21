@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/i18n.dart';
 import '../core/format.dart';
@@ -30,6 +31,7 @@ class DashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    DashboardLayout.load();
     final api = SessionScope.of(context).api;
     return Scaffold(
       body: SafeArea(
@@ -319,105 +321,267 @@ class _Body extends StatelessWidget {
     const gap = SizedBox(width: Space.m, height: Space.m);
     final side = width >= 1100 ? Space.l : Space.m;
 
-    if (wide) {
-      Widget row(List<Widget> tiles, List<int> flex) => IntrinsicHeight(
-        child: Row(
+    // ---- Blocs que le propriétaire range lui-même (glisser-déposer), dans l'ordre enregistré sur l'appareil
+    final narrowFigures = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        sales,
+        gap,
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: verifyCard),
+              const SizedBox(width: Space.s),
+              Expanded(child: lateCard),
+            ],
+          ),
+        ),
+        gap,
+        stockCard,
+        if (leakCard != null) ...[gap, leakCard],
+      ],
+    );
+    Widget row(List<Widget> tiles, List<int> flex) => IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, t) in tiles.indexed) ...[if (i > 0) gap, Expanded(flex: flex[i], child: t)],
+        ],
+      ),
+    );
+    final wideFigures = row(
+      [
+        sales,
+        Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (i, t) in tiles.indexed) ...[if (i > 0) gap, Expanded(flex: flex[i], child: t)],
-          ],
-        ),
-      );
-      return ListView(
-        padding: EdgeInsets.fromLTRB(side, side, side, Space.xl),
-        children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1320),
-              child: Column(
+            Expanded(child: stockCard),
+            gap,
+            Expanded(
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SubscriptionBanner(),
-                  hero,
+                  Expanded(child: verifyCard),
                   gap,
-                  if (todoPanel != null) ...[todoPanel, gap],
-                  // Bento : la tuile héros des ventes, le stock bas en safran, deux petites tuiles
-                  row(
-                    [
-                      sales,
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(child: stockCard),
-                          gap,
-                          Expanded(
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Expanded(child: verifyCard),
-                                gap,
-                                Expanded(child: lateCard),
-                              ],
-                            ),
-                          ),
-                          if (leakCard != null) ...[gap, Expanded(child: leakCard)],
-                        ],
-                      ),
-                    ],
-                    [3, 2],
-                  ),
-                  gap,
-                  row([articles, ?insightPanel], insightPanel == null ? [1] : [3, 2]),
-                  gap,
-                  row([if (money) duesPanel, shortcutPanel], money ? [2, 3] : [1]),
+                  Expanded(child: lateCard),
                 ],
               ),
             ),
+            if (leakCard != null) ...[gap, Expanded(child: leakCard)],
+          ],
+        ),
+      ],
+      [3, 2],
+    );
+    final available = <String, Widget>{'figures': wide ? wideFigures : narrowFigures, 'shortcuts': shortcutPanel, 'articles': articles, 'insights': ?insightPanel, if (money) 'dues': duesPanel};
+
+    return ValueListenableBuilder<DashboardLayout>(
+      valueListenable: DashboardLayout.current,
+      builder: (context, layout, _) {
+        final order = layout.visible.where(available.containsKey).toList();
+        final blocks = <Widget>[];
+        if (wide) {
+          // Sur ordinateur, deux blocs simples qui se suivent partagent une ligne
+          String? pending;
+          void flush() {
+            if (pending != null) blocks.add(available[pending]!);
+            pending = null;
+          }
+
+          for (final id in order) {
+            if (id == 'figures') {
+              flush();
+              blocks.add(available[id]!);
+            } else if (pending == null) {
+              pending = id;
+            } else {
+              blocks.add(row([available[pending]!, available[id]!], [3, 2]));
+              pending = null;
+            }
+          }
+          flush();
+        } else {
+          blocks.addAll(order.map((id) => available[id]!));
+        }
+        final arrange = Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: TextButton.icon(
+            onPressed: () => showDashboardArranger(context, available.keys.toSet()),
+            icon: const Icon(Symbols.drag_indicator_rounded, size: 18),
+            label: Text(tr('Réorganiser l\'accueil')),
           ),
-        ],
-      );
-    }
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, Space.xl),
-      children: [
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+        );
+        final content = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SubscriptionBanner(),
+            hero,
+            gap,
+            if (todoPanel != null) ...[todoPanel, gap],
+            for (final (i, b) in blocks.indexed) ...[if (i > 0) gap, b],
+            const SizedBox(height: Space.s),
+            arrange,
+          ],
+        );
+        return ListView(
+          padding: wide ? EdgeInsets.fromLTRB(side, side, side, Space.xl) : const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, Space.xl),
+          children: [
+            Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: wide ? 1320 : 760),
+                child: content,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Ordre et blocs masqués de l'accueil, gardés sur l'appareil.
+class DashboardLayout {
+  const DashboardLayout(this.order, this.hidden);
+
+  final List<String> order;
+  final Set<String> hidden;
+
+  static const all = ['figures', 'shortcuts', 'articles', 'insights', 'dues'];
+  static const _key = 'dashboard.layout';
+  static final current = ValueNotifier<DashboardLayout>(const DashboardLayout(all, {}));
+  static bool _loaded = false;
+
+  static String label(String id) => switch (id) {
+    'figures' => tr('Chiffres du jour'),
+    'shortcuts' => tr('Raccourcis'),
+    'articles' => tr('Ventes par article'),
+    'insights' => tr('En une phrase'),
+    'dues' => tr('À payer sous 3 jours'),
+    _ => id,
+  };
+
+  static IconData icon(String id) => switch (id) {
+    'figures' => Symbols.monitoring_rounded,
+    'shortcuts' => Symbols.bolt_rounded,
+    'articles' => Symbols.bar_chart_rounded,
+    'insights' => Symbols.auto_awesome_rounded,
+    'dues' => Symbols.event_upcoming_rounded,
+    _ => Symbols.widgets_rounded,
+  };
+
+  /// Blocs visibles, dans l'ordre choisi.
+  List<String> get visible => order.where((id) => !hidden.contains(id)).toList();
+
+  static Future<void> load() async {
+    if (_loaded) return;
+    _loaded = true;
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getStringList(_key);
+    if (saved == null) return;
+    final order = saved.map((s) => s.replaceFirst('-', '')).where(all.contains).toList();
+    // Un bloc ajouté dans une version plus récente se place à la fin
+    order.addAll(all.where((id) => !order.contains(id)));
+    current.value = DashboardLayout(order, {
+      for (final s in saved)
+        if (s.startsWith('-')) s.substring(1),
+    });
+  }
+
+  static Future<void> save(DashboardLayout layout) async {
+    current.value = layout;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_key, [for (final id in layout.order) layout.hidden.contains(id) ? '-$id' : id]);
+  }
+}
+
+/// Glisser-déposer les blocs de l'accueil, et masquer ceux qui ne servent pas.
+Future<void> showDashboardArranger(BuildContext context, Set<String> available) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  builder: (context) => _Arranger(available: available),
+);
+
+class _Arranger extends StatefulWidget {
+  const _Arranger({required this.available});
+
+  final Set<String> available;
+
+  @override
+  State<_Arranger> createState() => _ArrangerState();
+}
+
+class _ArrangerState extends State<_Arranger> {
+  late List<String> _order = DashboardLayout.current.value.order.where(widget.available.contains).toList();
+  late final Set<String> _hidden = {...DashboardLayout.current.value.hidden};
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: Padding(
+      padding: const EdgeInsets.all(Space.m),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(tr('Réorganiser l\'accueil'), style: AppText.h2),
+          const SizedBox(height: 4),
+          Text(tr('Faites glisser un bloc avec la poignée pour changer sa place. Décochez ceux que vous ne voulez pas voir.'), style: TypeScale.small),
+          const SizedBox(height: Space.s),
+          Flexible(
+            child: ReorderableListView(
+              shrinkWrap: true,
+              buildDefaultDragHandles: false,
+              onReorderItem: (from, to) => setState(() => _order.insert(to, _order.removeAt(from))),
               children: [
-                const SubscriptionBanner(),
-                hero,
-                gap,
-                if (todoPanel != null) ...[todoPanel, gap],
-                sales,
-                gap,
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(child: verifyCard),
-                      const SizedBox(width: Space.s),
-                      Expanded(child: lateCard),
-                    ],
+                for (final (i, id) in _order.indexed)
+                  Card(
+                    key: ValueKey(id),
+                    margin: const EdgeInsets.only(bottom: 8),
+                    child: ListTile(
+                      leading: ReorderableDragStartListener(index: i, child: const Icon(Symbols.drag_indicator_rounded)),
+                      title: Text(
+                        DashboardLayout.label(id),
+                        style: TypeScale.plex(15, weight: FontWeight.w600).copyWith(color: _hidden.contains(id) ? AppColors.muted : null),
+                      ),
+                      subtitle: Text(_hidden.contains(id) ? tr('Masqué') : tr('Position {0}', [i + 1]), style: TypeScale.small),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(DashboardLayout.icon(id), color: AppColors.muted),
+                          Checkbox(value: !_hidden.contains(id), onChanged: (v) => setState(() => v == true ? _hidden.remove(id) : _hidden.add(id))),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-                gap,
-                stockCard,
-                if (leakCard != null) ...[gap, leakCard],
-                gap,
-                shortcutPanel,
-                if (insightPanel != null) ...[gap, insightPanel],
-                gap,
-                articles,
-                if (money) ...[gap, duesPanel],
               ],
             ),
           ),
-        ),
-      ],
-    );
-  }
+          const SizedBox(height: Space.s),
+          Row(
+            children: [
+              TextButton(
+                onPressed: () => setState(() {
+                  _order = DashboardLayout.all.where(widget.available.contains).toList();
+                  _hidden.clear();
+                }),
+                child: Text(tr('Ordre par défaut')),
+              ),
+              const Spacer(),
+              FilledButton.icon(
+                onPressed: () async {
+                  final rest = DashboardLayout.current.value.order.where((id) => !_order.contains(id));
+                  await DashboardLayout.save(DashboardLayout([..._order, ...rest], _hidden));
+                  if (context.mounted) Navigator.pop(context);
+                },
+                icon: const Icon(Symbols.check_rounded),
+                label: Text(tr('Enregistrer')),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Une à trois phrases qui expliquent les chiffres de la semaine.
