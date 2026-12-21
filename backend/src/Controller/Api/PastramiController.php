@@ -33,6 +33,7 @@ final class PastramiController extends ApiController
             'enabled' => $pastrami->enabled(),
             'remaining' => $pastrami->remaining($cafe),
             'history' => array_map(self::message(...), $pastrami->conversation($user)),
+            'briefing' => ['enabled' => $user->isBriefingEnabled(), 'from' => $user->getBriefingFrom()],
             'welcome' => LocalGuide::welcome('fr'),
             'welcomeAr' => LocalGuide::welcome('ar'),
             'tours' => $map->toursForUser($user, $cafe),
@@ -55,6 +56,40 @@ final class PastramiController extends ApiController
         $reply = $pastrami->chat($user, $cafe, $message, $payload->string('screen', null, 40), 'ar' === $payload->string('lang', 'fr', 2) ? 'ar' : 'fr');
 
         return $this->json($reply + ['remaining' => $pastrami->remaining($cafe)]);
+    }
+
+    /**
+     * Briefing du matin : renvoyé une seule fois par jour (puis gardé dans la conversation) ;
+     * ?preview=1 le calcule sans l'enregistrer (réglages).
+     */
+    #[Route('/briefing', methods: ['GET'])]
+    public function briefing(\Symfony\Component\HttpFoundation\Request $request, \App\Service\Pastrami\Briefing $briefing): JsonResponse
+    {
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('Africa/Tunis'));
+        if ($request->query->getBoolean('preview')) {
+            $b = $briefing->build($this->user(), $this->cafe(), $now->setTime(0, 0));
+
+            return $this->json(['briefing' => $b]);
+        }
+
+        return $this->json(['briefing' => $briefing->due($this->user(), $this->cafe(), $now)]);
+    }
+
+    /** Réglage du briefing, pour ce compte : { enabled?, from? (heure 0-23) } */
+    #[Route('/briefing', methods: ['PUT'])]
+    public function briefingSettings(\Symfony\Component\HttpFoundation\Request $request): JsonResponse
+    {
+        $user = $this->user();
+        $in = Payload::fromRequest($request);
+        if ($in->has('enabled')) {
+            $user->setBriefingEnabled((bool) $in->bool('enabled'));
+        }
+        if ($in->has('from')) {
+            $user->setBriefingFrom((int) $in->int('from', 0));
+        }
+        $this->em->flush();
+
+        return $this->json(['enabled' => $user->isBriefingEnabled(), 'from' => $user->getBriefingFrom()]);
     }
 
     /** Effacer la conversation (de ce compte seulement). */

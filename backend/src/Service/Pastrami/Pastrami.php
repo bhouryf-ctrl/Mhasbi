@@ -87,7 +87,7 @@ final class Pastrami
         $tz = new \DateTimeZone('Africa/Tunis');
         $start = ($now ?? new \DateTimeImmutable('now', $tz))->setTimezone($tz)->setTime(0, 0);
         $rows = array_values(array_filter($this->history($user), static fn (PastramiMessage $m) => $m->getCreatedAt() >= $start));
-        while ([] !== $rows && PastramiMessage::USER !== $rows[0]->getRole()) {
+        while ([] !== $rows && PastramiMessage::USER !== $rows[0]->getRole() && !$rows[0]->isBriefing()) {
             array_shift($rows);
         }
 

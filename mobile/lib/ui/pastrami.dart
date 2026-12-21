@@ -78,6 +78,9 @@ class _PastramiHostState extends State<PastramiHost> {
   final tip = ValueNotifier(false);
   final bubble = ValueNotifier<String?>(null);
 
+  /// Briefing du matin en attente d'être lu (la boule s'anime, la carte est ouverte).
+  final briefing = ValueNotifier<Json?>(null);
+
   /// Feuille de conversation ouverte (téléphone) : la boule se cache derrière.
   final sheet = ValueNotifier(false);
   Json? status;
@@ -129,9 +132,32 @@ class _PastramiHostState extends State<PastramiHost> {
   Future<void> _welcome() async {
     if (await PastramiPrefs.welcomed()) {
       _onScreen();
+      await _briefing();
       return;
     }
     bubble.value = lang.isArabic ? 'أهلا! أنا Pastrami، نعاونك تفهم Mhasbi.' : 'Ahla ! Ana Pastrami, n3awnek tfhem Mhasbi.';
+  }
+
+  /// Briefing du matin : une fois par jour, à la première ouverture (le serveur décide).
+  Future<void> _briefing() async {
+    if (_api == null) return;
+    try {
+      final b = (await _api!.get('/api/pastrami/briefing') as Json)['briefing'] as Json?;
+      if (b == null || !mounted) return;
+      briefing.value = b;
+      // Le briefing est gardé dans la conversation : elle sera rechargée à l'ouverture
+      status = null;
+    } catch (_) {
+      // Pas de briefing : l'application continue normalement
+    }
+  }
+
+  void dismissBriefing() => briefing.value = null;
+
+  /// « Ba3d » sur la bulle d'accueil : le briefing du jour arrive ensuite.
+  void later() {
+    dismissBubble();
+    _briefing();
   }
 
   void dismissBubble({bool forever = true}) {
@@ -349,6 +375,20 @@ class _Ball extends StatelessWidget {
                         ),
                       ),
               ),
+              // Briefing du matin
+              ValueListenableBuilder<Json?>(
+                valueListenable: host.briefing,
+                builder: (context, b, _) => b == null
+                    ? const SizedBox.shrink()
+                    : PositionedDirectional(
+                        end: side,
+                        bottom: bottom + 66,
+                        child: Directionality(
+                          textDirection: Directionality.of(host.context),
+                          child: _BriefingCard(briefing: b, host: host),
+                        ),
+                      ),
+              ),
               PositionedDirectional(
                 end: side,
                 bottom: bottom,
@@ -362,9 +402,13 @@ class _Ball extends StatelessWidget {
                       message: lang.isArabic ? 'Pastrami، دليلك في Mhasbi' : 'Pastrami, dalil mta3ek fi Mhasbi',
                       child: GestureDetector(
                         onTap: host.toggle,
-                        child: ValueListenableBuilder<bool>(
-                          valueListenable: host.tip,
-                          builder: (context, tip, _) => PastramiFace(size: 56, tip: tip),
+                        child: ValueListenableBuilder<Json?>(
+                          valueListenable: host.briefing,
+                          builder: (context, b, face) => b == null ? face! : _Bounce(child: face!),
+                          child: ValueListenableBuilder<bool>(
+                            valueListenable: host.tip,
+                            builder: (context, tip, _) => PastramiFace(size: 56, tip: tip || host.briefing.value != null),
+                          ),
                         ),
                       ),
                     ),
@@ -533,9 +577,127 @@ class _WelcomeBubble extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                TextButton(onPressed: () => host.dismissBubble(), child: Text(lang.isArabic ? 'بعد' : 'Ba3d')),
+                TextButton(onPressed: host.later, child: Text(lang.isArabic ? 'بعد' : 'Ba3d')),
                 const SizedBox(width: Space.xs),
                 FilledButton(onPressed: host.toggle, child: Text(lang.isArabic ? 'يالله' : 'Yalla')),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// La boule saute doucement tant que le briefing n'est pas lu.
+class _Bounce extends StatefulWidget {
+  const _Bounce({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_Bounce> createState() => _BounceState();
+}
+
+class _BounceState extends State<_Bounce> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context) || !PastramiFace.animations) {
+      _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _c,
+    builder: (context, child) => Transform.translate(offset: Offset(0, -6 * Curves.easeOut.transform(_c.value)), child: child),
+    child: widget.child,
+  );
+}
+
+/// Carte « Briefing » : 3 à 5 lignes en derja, 2 ou 3 boutons d'action, « Ba3d ».
+class _BriefingCard extends StatelessWidget {
+  const _BriefingCard({required this.briefing, required this.host});
+
+  final Json briefing;
+  final _PastramiHostState host;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    final lines = (briefing['lines'] as List).cast<Json>();
+    final actions = (briefing['actions'] as List).cast<Json>();
+    final width = math.min(340.0, MediaQuery.sizeOf(context).width - 2 * Space.m);
+    return Material(
+      elevation: 10,
+      color: p.surface,
+      borderRadius: BorderRadius.circular(Radii.card),
+      child: Container(
+        width: width,
+        padding: const EdgeInsets.all(Space.m),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(Radii.card),
+          border: Border.all(color: _saffron.withValues(alpha: 0.6)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Icon(Symbols.wb_sunny_rounded, color: _saffron, size: 22),
+                const SizedBox(width: Space.xs),
+                Text('Briefing', style: TypeScale.plex(16, weight: FontWeight.w700)),
+              ],
+            ),
+            const SizedBox(height: Space.xs),
+            Text(briefing['title'] as String, style: TypeScale.small.copyWith(color: p.inkSecondary)),
+            const SizedBox(height: Space.xs),
+            for (final l in lines)
+              Padding(
+                padding: const EdgeInsets.only(top: Space.xxs),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Container(
+                        width: 6,
+                        height: 6,
+                        decoration: const BoxDecoration(color: _saffron, shape: BoxShape.circle),
+                      ),
+                    ),
+                    const SizedBox(width: Space.xs),
+                    Expanded(child: Text(l['text'] as String, style: TypeScale.body)),
+                  ],
+                ),
+              ),
+            const SizedBox(height: Space.s),
+            Wrap(
+              spacing: Space.xs,
+              runSpacing: Space.xs,
+              children: [
+                for (final a in actions)
+                  FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: _saffron, foregroundColor: const Color(0xFF1F1B16), visualDensity: VisualDensity.compact),
+                    onPressed: () {
+                      host.dismissBriefing();
+                      host.act(a);
+                    },
+                    child: Text(a['label'] as String),
+                  ),
+                TextButton(onPressed: host.dismissBriefing, child: const Text('Ba3d')),
               ],
             ),
           ],
@@ -748,7 +910,7 @@ class _Bubble extends StatelessWidget {
     final p = Palette.current;
     final user = message.fromUser;
     final replies = [for (final a in message.actions.where((a) => a['type'] == 'replies')) ...(a['replies'] as List).cast<String>()];
-    final buttons = message.actions.where((a) => a['type'] != 'replies').toList();
+    final buttons = message.actions.where((a) => const ['open', 'show', 'tour'].contains(a['type'])).toList();
     final last = host.messages.value.isNotEmpty && identical(host.messages.value.last, message);
     return Padding(
       padding: const EdgeInsets.only(bottom: Space.s),

@@ -475,11 +475,28 @@ class _PastramiSection extends StatefulWidget {
 
 class _PastramiSectionState extends State<_PastramiSection> {
   bool? _proactive;
+  Json? _briefing;
 
   @override
   void initState() {
     super.initState();
     PastramiPrefs.proactive().then((v) => mounted ? setState(() => _proactive = v) : null);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        final s = await SessionScope.api(context).get('/api/pastrami') as Json;
+        if (mounted) setState(() => _briefing = s['briefing'] as Json?);
+      } catch (_) {}
+    });
+  }
+
+  Future<void> _saveBriefing(Json patch) async {
+    setState(() => _briefing = {...?_briefing, ...patch});
+    try {
+      final r = await SessionScope.api(context).put('/api/pastrami/briefing', patch) as Json;
+      if (mounted) setState(() => _briefing = r);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
   }
 
   Future<void> _questions() async {
@@ -529,6 +546,30 @@ class _PastramiSectionState extends State<_PastramiSection> {
           title: Text(tr('Pastrami propose de l\'aide')),
           subtitle: Text(tr('Un petit point sur la boule quand une visite guidée existe pour l\'écran ouvert.')),
         ),
+        if (_briefing != null) ...[
+          const Divider(height: 1),
+          SwitchListTile(
+            value: _briefing!['enabled'] == true,
+            onChanged: (v) => _saveBriefing({'enabled': v}),
+            secondary: const Icon(Symbols.wb_sunny_rounded),
+            title: Text(tr('Briefing du matin')),
+            subtitle: Text(tr('Chaque jour, à la première ouverture : ce qu\'il faut savoir en quelques lignes.')),
+          ),
+          if (_briefing!['enabled'] == true)
+            ListTile(
+              leading: const Icon(Symbols.schedule_rounded),
+              title: Text(tr('À partir de')),
+              trailing: DropdownButton<int>(
+                value: _briefing!['from'] as int,
+                underline: const SizedBox.shrink(),
+                items: [
+                  DropdownMenuItem(value: 0, child: Text(tr('Dès l\'ouverture'))),
+                  for (final h in [6, 7, 8, 9, 10, 11, 12]) DropdownMenuItem(value: h, child: Text('${h.toString().padLeft(2, '0')}:00')),
+                ],
+                onChanged: (v) => v == null ? null : _saveBriefing({'from': v}),
+              ),
+            ),
+        ],
         if (widget.owner) ...[
           const Divider(height: 1),
           ListTile(

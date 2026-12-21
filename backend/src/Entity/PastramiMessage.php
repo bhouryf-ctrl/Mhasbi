@@ -56,5 +56,7 @@ class PastramiMessage
     /** @return list<array<string, mixed>> */
     public function getActions(): array { return $this->actions; }
     public function isLocal(): bool { return $this->local; }
+    /** Briefing du matin : une réponse sans question, gardée dans l'historique. */
+    public function isBriefing(): bool { return [] !== array_filter($this->actions, static fn ($a) => 'briefing' === ($a['type'] ?? null)); }
     public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }
 }

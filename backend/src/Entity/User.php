@@ -56,6 +56,16 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(options: ['default' => false])]
     private bool $eveningSummary = false;
 
+    /** Briefing du matin de Pastrami : activé, heure à partir de laquelle il s'ouvre, dernier jour montré. */
+    #[ORM\Column(options: ['default' => true])]
+    private bool $briefingEnabled = true;
+
+    #[ORM\Column(type: 'smallint', options: ['default' => 0])]
+    private int $briefingFrom = 0;
+
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $briefingShownOn = null;
+
     /** Le créateur de l'établissement en est le propriétaire. */
     public function __construct(string $email, ?Cafe $cafe, AccountRole $role = AccountRole::Owner)
     {
@@ -183,4 +193,11 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
         return $this;
     }
+
+    public function isBriefingEnabled(): bool { return $this->briefingEnabled; }
+    public function setBriefingEnabled(bool $enabled): static { $this->briefingEnabled = $enabled; return $this; }
+    public function getBriefingFrom(): int { return $this->briefingFrom; }
+    public function setBriefingFrom(int $hour): static { $this->briefingFrom = max(0, min(23, $hour)); return $this; }
+    public function getBriefingShownOn(): ?\DateTimeImmutable { return $this->briefingShownOn; }
+    public function setBriefingShownOn(?\DateTimeImmutable $day): static { $this->briefingShownOn = $day; return $this; }
 }
