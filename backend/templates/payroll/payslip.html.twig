@@ -54,6 +54,7 @@
         </div>
         <div class="box">
             Jours du mois : {{ p.days.working }} jours ouvrables<br>
+            {% if p.hours %}Heures au planning : {{ p.hours }} h<br>{% endif %}
             Jours payés : {{ p.days.paid }}{% if p.days.leave %} (dont {{ p.days.leave }} j de congé payé){% endif %}<br>
             {% if p.days.sick %}Arrêt maladie : {{ p.days.sick }} j<br>{% endif %}
             {% if p.days.unpaid %}Congé sans solde : {{ p.days.unpaid }} j<br>{% endif %}

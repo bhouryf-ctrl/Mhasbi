@@ -163,12 +163,7 @@ final class PayrollController extends ApiController
         $query = Payload::fromArray($request->query->all());
         $month = self::monthOf($query->string('month'));
         $contract = $employee->getMonthlySalary() ?? throw new BusinessRuleException([sprintf('Renseignez d\'abord le salaire mensuel de %s dans sa fiche (Équipe).', $employee->getName())]);
-
-        $days = $staffDays->month($employee, $month);
-        $unpaid = $days['unpaid'] + $days['sick'] + $days['absences'];
-        $slip = 'gross' === $employee->getSalaryBasis()
-            ? TunisianPayroll::fromGross($contract, $unpaid, $employee->isHeadOfFamily(), $employee->getChildren())
-            : TunisianPayroll::fromNet($contract, $unpaid, $employee->isHeadOfFamily(), $employee->getChildren());
+        [$slip, $days] = $this->computeSlip($employee, $month, $staffDays);
         $payroll = $this->payrolls($month)[$employee->getId()] ?? null;
         $paid = array_sum(array_map(static fn (SalaryPayment $p) => $p->getAmount(), $this->payments($month, $employee)));
 
@@ -191,6 +186,7 @@ final class PayrollController extends ApiController
                 'headOfFamily' => $employee->isHeadOfFamily(), 'children' => $employee->getChildren(),
                 'salaryBasis' => $employee->getSalaryBasis(), 'contractSalary' => $contract,
             ],
+            'hours' => intdiv($this->plannedMinutes($month)[$employee->getId()] ?? 0, 60),
             'days' => [
                 'working' => TunisianPayroll::WORKING_DAYS,
                 'leave' => $days['leave'], 'unpaid' => $days['unpaid'], 'sick' => $days['sick'], 'absences' => $days['absences'],
@@ -216,7 +212,70 @@ final class PayrollController extends ApiController
         return $this->json($data);
     }
 
+    /**
+     * Calcul de la paie du mois pour toute l'équipe : { month }.
+     * Pour chaque salarié actif dont le salaire convenu est connu, le bulletin est calculé
+     * (jours non payés, CNSS, IRPP, CSS) et son net devient le salaire du mois.
+     */
+    #[Route('/payroll/compute', methods: ['POST'])]
+    public function compute(Request $request, StaffDays $staffDays): JsonResponse
+    {
+        $month = self::monthOf(Payload::fromRequest($request)->string('month'));
+        $payrolls = $this->payrolls($month);
+        $computed = [];
+        $missing = [];
+        foreach ($this->em->getRepository(Employee::class)->findBy(['cafe' => $this->cafe(), 'active' => true], ['name' => 'ASC']) as $employee) {
+            if (null === $employee->getMonthlySalary()) {
+                $missing[] = ['employeeId' => $employee->getId(), 'name' => $employee->getName()];
+                continue;
+            }
+            [$slip] = $this->computeSlip($employee, $month, $staffDays);
+            $net = (int) $slip['net'];
+            $paid = array_sum(array_map(static fn (SalaryPayment $p) => $p->getAmount(), $this->payments($month, $employee)));
+            $saved = $net >= $paid;
+            if ($saved) {
+                $payroll = $payrolls[$employee->getId()] ?? null;
+                if (null === $payroll) {
+                    $this->em->persist($payroll = new Payroll($employee, $month, $net));
+                }
+                $payroll->update($net, 'Net du bulletin de paie');
+            }
+            $computed[] = [
+                'employeeId' => $employee->getId(), 'name' => $employee->getName(),
+                'gross' => (int) $slip['gross'], 'net' => $net, 'unpaidDays' => (int) $slip['unpaidDays'],
+                'employerCost' => (int) $slip['employerCost'], 'paid' => $paid, 'saved' => $saved,
+            ];
+        }
+        $this->em->flush();
+
+        return $this->json([
+            'month' => $month,
+            'monthLabel' => self::label($month),
+            'employees' => $computed,
+            'missing' => $missing,
+            'totalNet' => array_sum(array_column($computed, 'net')),
+            'totalEmployerCost' => array_sum(array_column($computed, 'employerCost')),
+        ]);
+    }
+
     // ---
+
+    /**
+     * Bulletin d'un salarié pour un mois (le salaire convenu doit être connu).
+     *
+     * @return array{0: array<string, int|float>, 1: array<string, mixed>}
+     */
+    private function computeSlip(Employee $employee, string $month, StaffDays $staffDays): array
+    {
+        $contract = (int) $employee->getMonthlySalary();
+        $days = $staffDays->month($employee, $month);
+        $unpaid = $days['unpaid'] + $days['sick'] + $days['absences'];
+        $slip = 'gross' === $employee->getSalaryBasis()
+            ? TunisianPayroll::fromGross($contract, $unpaid, $employee->isHeadOfFamily(), $employee->getChildren())
+            : TunisianPayroll::fromNet($contract, $unpaid, $employee->isHeadOfFamily(), $employee->getChildren());
+
+        return [$slip, $days];
+    }
 
     /** @param list<SalaryPayment> $payments */
     private function row(Employee $employee, string $month, ?Payroll $payroll, array $payments, int $minutes): array

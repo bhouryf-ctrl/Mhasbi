@@ -77,29 +77,46 @@ final class StaffRequestTest extends ApiTestCase
         $this->api('DELETE', '/api/staff-requests/'.$unpaid['id']);
         self::assertResponseStatusCodeSame(204);
 
-        // Le gérant voit les demandes de l'employé, l'arrêt joint, et répond
+        // Le gérant voit les demandes de l'employé et l'arrêt joint, mais ne valide pas
         $this->signIn('nadia@example.test', $managerPassword);
         $list = $this->api('GET', '/api/staff-requests?status=pending');
-        self::assertSame(2, $list['toDecide']);
-        self::assertSame(2, $this->api('GET', '/api/alerts')['staffRequests']);
+        self::assertSame([0, 2, true], [$list['toDecide'], \count($list['requests']), $list['canRequest']]);
+        self::assertSame(0, $this->api('GET', '/api/alerts')['staffRequests']);
         $this->rawGet('/api/staff-requests/'.$sick['id'].'/files/1');
         self::assertResponseIsSuccessful();
         self::assertSame('image/png', $this->client->getResponse()->headers->get('Content-Type'));
-        $decided = $this->api('PUT', '/api/staff-requests/'.$sick['id'].'/decision', ['status' => 'approved', 'answer' => 'Bon rétablissement']);
-        self::assertSame(['approved', 'Nadia'], [$decided['status'], $decided['decidedBy']]);
-        $approvedLeave = $this->api('PUT', '/api/staff-requests/'.$leave['id'].'/decision', ['status' => 'approved']);
-        self::assertSame(['approved', 8], [$approvedLeave['status'], $approvedLeave['balance']['remaining']]);
-        // Le congé du gérant lui-même attend le propriétaire
+        $refused = $this->api('PUT', '/api/staff-requests/'.$sick['id'].'/decision', ['status' => 'approved']);
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('propriétaire', $refused['errors'][0]);
+        // Le gérant envoie son congé, et saisit pour Sami une absence reçue sur papier : tout attend le propriétaire
         $own = $this->api('POST', '/api/staff-requests', ['kind' => 'leave', 'startDate' => '2026-12-29']);
         self::assertFalse($own['canDecide']);
+        $paper = $this->api('POST', '/api/staff-requests', ['kind' => 'unpaid', 'startDate' => '2026-12-14', 'employeeId' => $sami]);
+        self::assertSame(['pending', 'Sami'], [$paper['status'], $paper['person']]);
 
-        // Le propriétaire répond au gérant et voit tout
+        // Le propriétaire ne fait pas de demande ; il voit tout et valide
         $this->loginAs($owner);
+        $this->api('POST', '/api/staff-requests', ['kind' => 'leave', 'startDate' => '2026-12-30']);
+        self::assertResponseStatusCodeSame(422);
         $all = $this->api('GET', '/api/staff-requests');
-        self::assertSame(1, $all['toDecide']);
-        self::assertCount(4, $all['requests']);
+        self::assertSame([4, false], [$all['toDecide'], $all['canRequest']]);
+        self::assertSame(4, $this->api('GET', '/api/alerts')['staffRequests']);
+        $decided = $this->api('PUT', '/api/staff-requests/'.$sick['id'].'/decision', ['status' => 'approved', 'answer' => 'Bon rétablissement']);
+        self::assertSame(['approved', $owner->getDisplayName(), true], [$decided['status'], $decided['decidedBy'], $decided['canReopen']]);
+        $approvedLeave = $this->api('PUT', '/api/staff-requests/'.$leave['id'].'/decision', ['status' => 'approved']);
+        self::assertSame(['approved', 8], [$approvedLeave['status'], $approvedLeave['balance']['remaining']]);
         $this->api('PUT', '/api/staff-requests/'.$own['id'].'/decision', ['status' => 'refused', 'answer' => 'Fin d\'année chargée']);
         self::assertResponseIsSuccessful();
+        // Une réponse donnée ne se change pas directement…
+        $this->api('PUT', '/api/staff-requests/'.$paper['id'].'/decision', ['status' => 'refused']);
+        $this->api('PUT', '/api/staff-requests/'.$paper['id'].'/decision', ['status' => 'approved']);
+        self::assertResponseStatusCodeSame(422);
+        // … mais le propriétaire revient en arrière : la demande attend de nouveau, puis il change d'avis
+        $back = $this->api('PUT', '/api/staff-requests/'.$paper['id'].'/reopen');
+        self::assertSame(['pending', null, null, true, false], [$back['status'], $back['decidedBy'], $back['answer'], $back['canDecide'], $back['canReopen']]);
+        $this->api('PUT', '/api/staff-requests/'.$paper['id'].'/reopen');
+        self::assertResponseStatusCodeSame(422);
+        $this->api('PUT', '/api/staff-requests/'.$paper['id'].'/decision', ['status' => 'refused']);
 
         // Bulletin de novembre : 2 jours d'arrêt + 1 absence non justifiée retenus, 3 jours de congé payés
         $slip = $this->api('GET', '/api/payroll/'.$sami.'/payslip?month=2026-11');
@@ -116,6 +133,18 @@ final class StaffRequestTest extends ApiTestCase
         self::assertStringContainsString('Bulletin de paie', $html);
         self::assertStringContainsString('12345678-01', $html);
         self::assertStringContainsString('1 150,000', $html);
+
+        // Calcul de la paie du mois pour l'équipe : le net du bulletin devient le salaire du mois
+        $run = $this->api('POST', '/api/payroll/compute', ['month' => '2026-11']);
+        self::assertResponseIsSuccessful();
+        $samiRow = array_values(array_filter($run['employees'], static fn ($e) => $e['employeeId'] === $sami))[0];
+        self::assertSame([$slip['slip']['net'], 3, true], [$samiRow['net'], $samiRow['unpaidDays'], $samiRow['saved']]);
+        self::assertContains('Nadia', array_column($run['missing'], 'name'));
+        $month = $this->api('GET', '/api/payroll?month=2026-11');
+        $row = array_values(array_filter($month['employees'], static fn ($e) => $e['employeeId'] === $sami))[0];
+        self::assertSame([$slip['slip']['net'], true], [$row['salary'], $row['confirmed']]);
+        $this->api('POST', '/api/payroll/compute', ['month' => 'novembre']);
+        self::assertResponseStatusCodeSame(422);
 
         // Sans salaire dans la fiche, pas de bulletin
         $this->api('GET', '/api/payroll/'.$nadia.'/payslip?month=2026-11');

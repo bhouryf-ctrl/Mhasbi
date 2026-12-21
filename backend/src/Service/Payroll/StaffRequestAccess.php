@@ -10,7 +10,8 @@ use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Qui voit et qui répond aux demandes de l'équipe :
- * chacun voit les siennes ; le gérant voit et traite celles des employés ; le propriétaire, toutes les autres.
+ * les serveurs et le gérant envoient des demandes et voient les leurs (le gérant voit aussi celles des employés) ;
+ * seul le propriétaire les valide, et il peut revenir sur sa réponse.
  */
 final class StaffRequestAccess
 {
@@ -25,26 +26,26 @@ final class StaffRequestAccess
 
     public function canSee(User $me, StaffRequest $r): bool
     {
-        return $this->isMine($me, $r) || $this->canDecide($me, $r);
+        return $this->isMine($me, $r) || AccountRole::Owner === $me->getRole()
+            || (AccountRole::Manager === $me->getRole() && $this->concernsEmployee($r));
     }
 
-    /** Le propriétaire répond à tout sauf à lui-même ; le gérant répond aux employés. */
+    /** Seul le propriétaire répond (jamais à une demande qui le concerne lui-même). */
     public function canDecide(User $me, StaffRequest $r): bool
     {
-        if ($this->isMine($me, $r)) {
-            return false;
-        }
-        if (AccountRole::Owner === $me->getRole()) {
-            return true;
-        }
+        return AccountRole::Owner === $me->getRole() && !$this->isMine($me, $r);
+    }
 
-        return AccountRole::Manager === $me->getRole() && $this->concernsEmployee($r);
+    /** Seuls les serveurs et le gérant envoient des demandes. */
+    public function canRequest(User $me): bool
+    {
+        return AccountRole::Owner !== $me->getRole();
     }
 
     /** Nombre de demandes qui attendent une réponse de ce compte. */
     public function toDecide(User $me, Cafe $cafe): int
     {
-        if (AccountRole::Employee === $me->getRole()) {
+        if (AccountRole::Owner !== $me->getRole()) {
             return 0;
         }
         $pending = $this->em->getRepository(StaffRequest::class)->findBy(['cafe' => $cafe, 'status' => StaffRequest::PENDING]);

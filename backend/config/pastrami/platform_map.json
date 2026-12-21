@@ -974,7 +974,7 @@
         "owner"
       ],
       "feature": "payroll",
-      "purpose": "Salaires, avances et bulletins de paie tunisiens (CNSS, IRPP).",
+      "purpose": "Salaires, avances et bulletins de paie tunisiens (CNSS, IRPP, CSS). Choisir le mois (toucher le mois), puis « Calculer la paie » : Mhasbi calcule le bulletin de chacun et met le net comme salaire du mois.",
       "actions": [],
       "tasks": [
         {
@@ -1011,7 +1011,7 @@
         "employee"
       ],
       "feature": null,
-      "purpose": "Congés, arrêts maladie et documents demandés par l'équipe, acceptés ou refusés. Un employé y envoie ses demandes (Mes demandes).",
+      "purpose": "Congés, arrêts maladie et documents : les serveurs et le gérant envoient leurs demandes ; seul le propriétaire les accepte ou les refuse, et peut revenir en arrière (remettre en attente).",
       "actions": [],
       "tasks": [
         {

@@ -29,6 +29,32 @@ class _PayrollScreenState extends State<PayrollScreen> {
     _loader = GlobalKey();
   });
 
+  Future<void> _pickMonth() async {
+    final picked = await pickMonth(context, _month);
+    if (picked == null || picked == _month) return;
+    setState(() {
+      _month = picked;
+      _loader = GlobalKey();
+    });
+  }
+
+  /// Calcule le bulletin de chaque salarié pour le mois choisi ; le net devient le salaire du mois.
+  Future<void> _compute() async {
+    final api = SessionScope.api(context);
+    final res = await api.post('/api/payroll/compute', {'month': _month}) as Json;
+    if (!mounted) return;
+    await _loader.currentState?.reload();
+    if (!mounted) return;
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (context) => _ComputeResult(result: res, month: _month),
+      ),
+    );
+  }
+
   Future<void> _open(Json row) async {
     final api = SessionScope.api(context);
     final changed = await showModalBottomSheet<bool>(
@@ -63,10 +89,26 @@ class _PayrollScreenState extends State<PayrollScreen> {
             children: [
               IconButton(tooltip: tr('Mois précédent'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => _shift(-1)),
               Expanded(
-                child: Text(
-                  label[0].toUpperCase() + label.substring(1),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: _pickMonth,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            label[0].toUpperCase() + label.substring(1),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const Icon(Symbols.calendar_month_rounded, size: 18),
+                      ],
+                    ),
+                  ),
                 ),
               ),
               IconButton(tooltip: tr('Mois suivant'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: _month == currentMonth() ? null : () => _shift(1)),
@@ -86,6 +128,15 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 final toConfirm = p['toConfirm'] as int;
                 return ScreenList(
                   children: [
+                    ActionButton(label: tr('Calculer la paie de {0}', [label]), icon: Symbols.calculate_rounded, onPressed: _compute),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4, bottom: 10),
+                      child: Text(
+                        tr('Mhasbi calcule le bulletin de chacun (jours non payés, CNSS, IRPP, CSS) et met le net comme salaire du mois. Touchez le mois pour en choisir un autre.'),
+                        style: TypeScale.small,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
                     Row(
                       children: [
                         Expanded(
@@ -435,6 +486,133 @@ class PayHistoryScreen extends StatelessWidget {
                   ),
               ],
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Choisir un mois de paie : l'année, puis le mois (les mois à venir ne sont pas proposés).
+Future<String?> pickMonth(BuildContext context, String current) {
+  var year = int.parse(current.substring(0, 4));
+  final now = currentMonth();
+  final maxYear = int.parse(now.substring(0, 4));
+  const names = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  return showDialog<String>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) => AlertDialog(
+        title: Text(tr('Mois de paie')),
+        content: SizedBox(
+          width: 320,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  IconButton(tooltip: tr('Année précédente'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => setState(() => year--)),
+                  Expanded(
+                    child: Text(
+                      '$year',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+                    ),
+                  ),
+                  IconButton(tooltip: tr('Année suivante'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: year >= maxYear ? null : () => setState(() => year++)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              GridView.count(
+                crossAxisCount: 3,
+                shrinkWrap: true,
+                mainAxisSpacing: 6,
+                crossAxisSpacing: 6,
+                childAspectRatio: 2.2,
+                physics: const NeverScrollableScrollPhysics(),
+                children: [
+                  for (var m = 1; m <= 12; m++)
+                    Builder(
+                      builder: (context) {
+                        final value = '$year-${m.toString().padLeft(2, '0')}';
+                        final future = value.compareTo(now) > 0;
+                        final selected = value == current;
+                        return selected
+                            ? FilledButton(onPressed: () => Navigator.pop(context, value), child: Text(tr(names[m - 1])))
+                            : OutlinedButton(onPressed: future ? null : () => Navigator.pop(context, value), child: Text(tr(names[m - 1])));
+                      },
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Annuler')))],
+      ),
+    ),
+  );
+}
+
+/// Résultat du calcul de la paie : net de chacun, et ceux dont le salaire manque.
+class _ComputeResult extends StatelessWidget {
+  const _ComputeResult({required this.result, required this.month});
+
+  final Json result;
+  final String month;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = (result['employees'] as List).cast<Json>();
+    final missing = (result['missing'] as List).cast<Json>();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(tr('Paie de {0} calculée', [result['monthLabel']]), style: AppText.h2),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: StatCard(label: tr('Nets à payer'), value: dt(result['totalNet'] as int), compact: true),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: StatCard(label: tr('Coût employeur'), value: dt(result['totalEmployerCost'] as int), compact: true),
+                ),
+              ],
+            ),
+            if (rows.isNotEmpty) ...[
+              SectionTitle(tr('Bulletins')),
+              RowsCard(
+                children: [
+                  for (final r in rows)
+                    InfoRow(
+                      label: r['name'] as String,
+                      sub: [
+                        tr('brut {0}', [dt(r['gross'] as int)]),
+                        if ((r['unpaidDays'] as int) > 0) tr('{0} j non payé(s)', [r['unpaidDays']]),
+                        if (r['saved'] != true) tr('déjà versé {0} : salaire non changé', [dt(r['paid'] as int)]),
+                      ].join(' · '),
+                      value: dt(r['net'] as int),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => PayslipScreen(employeeId: r['employeeId'] as int, name: r['name'] as String, month: month),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(tr('Touchez une personne pour voir, imprimer ou partager son bulletin.'), style: TypeScale.small),
+            ],
+            if (missing.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Notice(tr('Salaire convenu à renseigner (bouton Équipe en haut) pour : {0}.', [missing.map((m) => m['name']).join(', ')]), icon: Symbols.edit_note_rounded),
+            ],
           ],
         ),
       ),

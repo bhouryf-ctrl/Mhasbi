@@ -126,6 +126,15 @@ class StaffRequest
         $this->answer = $answer;
     }
 
+    /** Le propriétaire revient sur sa réponse : la demande attend de nouveau. */
+    public function reopen(): void
+    {
+        $this->status = self::PENDING;
+        $this->decidedBy = null;
+        $this->decidedAt = null;
+        $this->answer = null;
+    }
+
     public function cancel(): void
     {
         $this->status = self::CANCELLED;

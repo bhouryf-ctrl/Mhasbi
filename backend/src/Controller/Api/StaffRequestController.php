@@ -20,9 +20,9 @@ use Symfony\Component\Routing\Attribute\Route;
 
 /**
  * Demandes de l'équipe : congé, congé sans solde, arrêt maladie, document.
- * - Chacun envoie ses demandes (avec photo ou PDF) et suit leur réponse.
- * - Le gérant voit et traite celles des employés ; le propriétaire voit et traite toutes les autres.
- * - Le propriétaire ou le gérant peut aussi saisir une demande pour un salarié (arrêt reçu sur papier) : elle est acceptée d'office.
+ * - Les serveurs et le gérant envoient leurs demandes (avec photo ou PDF) et suivent la réponse.
+ * - Le gérant peut aussi saisir une demande pour un employé (arrêt reçu sur papier) ; il voit celles des employés.
+ * - Seul le propriétaire valide ou refuse, et il peut revenir en arrière (la demande attend de nouveau).
  */
 #[Route('/api/staff-requests')]
 final class StaffRequestController extends ApiController
@@ -45,6 +45,7 @@ final class StaffRequestController extends ApiController
 
         return $this->json([
             'requests' => array_map(fn (StaffRequest $r) => $this->view($r, $days), $visible),
+            'canRequest' => $this->access->canRequest($me),
             'toDecide' => \count(array_filter($visible, fn (StaffRequest $r) => StaffRequest::PENDING === $r->getStatus() && $this->canDecide($r))),
             'balance' => null === $me->getEmployee() ? null : $days->leaveBalance($me->getEmployee(), new \DateTimeImmutable('today')),
             'kinds' => array_map(static fn ($k, $l) => ['value' => $k, 'label' => $l], array_keys(StaffRequest::KINDS), StaffRequest::KINDS),
@@ -53,19 +54,22 @@ final class StaffRequestController extends ApiController
 
     /**
      * Nouvelle demande (JSON ou multipart avec « pages[] ») :
-     * { kind, startDate?, endDate?, note?, employeeId? (propriétaire ou gérant, pour un salarié) }
+     * { kind, startDate?, endDate?, note?, employeeId? (le gérant, pour un employé) }
      */
     #[Route('', methods: ['POST'])]
     public function create(Request $request, DocumentStorage $storage, StaffDays $days, Mails $mails, UserRepository $users): JsonResponse
     {
         $in = 'json' === $request->getContentTypeFormat() ? Payload::fromRequest($request) : Payload::fromArray($request->request->all());
         $me = $this->me();
+        if (!$this->access->canRequest($me)) {
+            throw new BusinessRuleException(['Le propriétaire valide les demandes : seuls les serveurs et le gérant en envoient.']);
+        }
         $kind = (string) $in->string('kind', '');
         if (!isset(StaffRequest::KINDS[$kind])) {
             throw new BusinessRuleException(['Type de demande attendu : congé, congé sans solde, arrêt maladie ou document.']);
         }
 
-        // Pour qui ? Soi-même, ou un salarié choisi par le propriétaire ou le gérant
+        // Pour qui ? Soi-même, ou un employé choisi par le gérant
         $employee = $me->getEmployee();
         $onBehalf = false;
         if (null !== $in->int('employeeId') && $in->int('employeeId') !== $employee?->getId()) {
@@ -100,21 +104,16 @@ final class StaffRequestController extends ApiController
 
         $name = $employee?->getName() ?? $me->getDisplayName();
         $staffRequest = new StaffRequest($this->cafe(), $me, $employee, $name, $kind, $start, $end, $in->string('note', null, 500) ?: null, $files);
-        if ($onBehalf) {
-            $staffRequest->decide(StaffRequest::APPROVED, $me, 'Saisie par '.$me->getDisplayName());
-        }
         $this->em->persist($staffRequest);
         $this->em->flush();
 
-        if (!$onBehalf) {
-            // Prévenir ceux qui décident (le propriétaire ; le gérant aussi pour un employé)
-            $subject = sprintf('%s – %s : %s', $this->cafe()->getName(), $name, mb_strtolower(StaffRequest::KINDS[$kind]));
-            $text = sprintf("%s a envoyé une demande : %s%s.\n%s\nOuvrez Mhasbi › Équipe › Demandes de l'équipe pour répondre.",
-                $name, mb_strtolower(StaffRequest::KINDS[$kind]), self::period($staffRequest), $staffRequest->getNote() ?? '');
-            foreach ($users->findBy(['cafe' => $this->cafe(), 'active' => true]) as $user) {
-                if ($user !== $me && ($this->deciderRole($user, $me))) {
-                    $mails->send($user->getEmail(), $subject, $text, $me->getEmail());
-                }
+        // Prévenir le propriétaire, qui valide
+        $subject = sprintf('%s – %s : %s', $this->cafe()->getName(), $name, mb_strtolower(StaffRequest::KINDS[$kind]));
+        $text = sprintf("%s%s : %s%s.\n%s\nOuvrez Mhasbi › Équipe › Demandes de l'équipe pour répondre.",
+            $name, $onBehalf ? ' (saisie par '.$me->getDisplayName().')' : ' a envoyé une demande', mb_strtolower(StaffRequest::KINDS[$kind]), self::period($staffRequest), $staffRequest->getNote() ?? '');
+        foreach ($users->findBy(['cafe' => $this->cafe(), 'active' => true]) as $user) {
+            if ($user !== $me && AccountRole::Owner === $user->getRole()) {
+                $mails->send($user->getEmail(), $subject, $text, $me->getEmail());
             }
         }
 
@@ -160,10 +159,13 @@ final class StaffRequestController extends ApiController
         if (!$this->canDecide($staffRequest)) {
             throw new BusinessRuleException([$staffRequest->getAuthor() === $this->me()
                 ? 'Vous ne pouvez pas répondre à votre propre demande.'
-                : 'Seul le propriétaire répond à cette demande.']);
+                : 'Seul le propriétaire valide les demandes.']);
         }
         if (StaffRequest::CANCELLED === $staffRequest->getStatus()) {
             throw new BusinessRuleException(['Cette demande a été annulée par la personne.']);
+        }
+        if (StaffRequest::PENDING !== $staffRequest->getStatus()) {
+            throw new BusinessRuleException(['Cette demande a déjà une réponse : revenez d\'abord en arrière pour la changer.']);
         }
         $in = Payload::fromRequest($request);
         $status = (string) $in->string('status', '');
@@ -172,15 +174,38 @@ final class StaffRequestController extends ApiController
         }
         $staffRequest->decide($status, $this->me(), $in->string('answer', null, 300) ?: null);
         $this->em->flush();
-
-        $author = $staffRequest->getAuthor();
-        if (null !== $author && $author !== $this->me()) {
-            $mails->send($author->getEmail(), sprintf('%s – votre demande : %s', $this->cafe()->getName(), mb_strtolower(StaffRequest::STATUSES[$status])),
-                sprintf("Votre demande (%s%s) est %s par %s.\n%s", mb_strtolower(StaffRequest::KINDS[$staffRequest->getKind()]), self::period($staffRequest),
-                    mb_strtolower(StaffRequest::STATUSES[$status]), $this->me()->getDisplayName(), $staffRequest->getAnswer() ?? ''));
-        }
+        $this->tell($staffRequest, $mails, mb_strtolower(StaffRequest::STATUSES[$status]), $staffRequest->getAnswer() ?? '');
 
         return $this->json($this->view($staffRequest, $days));
+    }
+
+    /** Le propriétaire revient sur sa réponse : la demande repasse « en attente » et sort de la paie. */
+    #[Route('/{id}/reopen', methods: ['PUT'], requirements: ['id' => '\d+'])]
+    public function reopen(int $id, StaffDays $days, Mails $mails): JsonResponse
+    {
+        $staffRequest = $this->visible($id);
+        if (!$this->canDecide($staffRequest)) {
+            throw new BusinessRuleException(['Seul le propriétaire peut revenir sur une réponse.']);
+        }
+        if (!\in_array($staffRequest->getStatus(), [StaffRequest::APPROVED, StaffRequest::REFUSED], true)) {
+            throw new BusinessRuleException(['Cette demande n\'a pas de réponse à annuler.']);
+        }
+        $staffRequest->reopen();
+        $this->em->flush();
+        $this->tell($staffRequest, $mails, 'remise en attente', 'Le responsable revoit sa réponse.');
+
+        return $this->json($this->view($staffRequest, $days));
+    }
+
+    /** Prévenir la personne qui a envoyé la demande. */
+    private function tell(StaffRequest $staffRequest, Mails $mails, string $what, string $more): void
+    {
+        $author = $staffRequest->getAuthor();
+        if (null !== $author && $author !== $this->me()) {
+            $mails->send($author->getEmail(), sprintf('%s – votre demande : %s', $this->cafe()->getName(), $what),
+                sprintf("Votre demande (%s%s) est %s par %s.\n%s", mb_strtolower(StaffRequest::KINDS[$staffRequest->getKind()]), self::period($staffRequest),
+                    $what, $this->me()->getDisplayName(), $more));
+        }
     }
 
     /** La personne annule sa demande tant qu'elle n'a pas de réponse. */
@@ -232,12 +257,6 @@ final class StaffRequestController extends ApiController
         return $this->access->canDecide($this->me(), $r);
     }
 
-    /** Ce compte doit-il être prévenu d'une demande envoyée par $author ? */
-    private function deciderRole(User $user, User $author): bool
-    {
-        return AccountRole::Owner === $user->getRole() || (AccountRole::Manager === $user->getRole() && AccountRole::Employee === $author->getRole());
-    }
-
     private static function period(StaffRequest $r): string
     {
         if (!$r->hasDays()) {
@@ -277,6 +296,7 @@ final class StaffRequestController extends ApiController
             'createdAt' => $r->getCreatedAt()->format(\DATE_ATOM),
             'canDecide' => StaffRequest::PENDING === $r->getStatus() && $this->canDecide($r),
             'canCancel' => StaffRequest::PENDING === $r->getStatus() && $r->getAuthor() === $me,
+            'canReopen' => \in_array($r->getStatus(), [StaffRequest::APPROVED, StaffRequest::REFUSED], true) && $this->canDecide($r),
             // Pour décider d'un congé : ce qu'il reste à la personne cette année
             'balance' => StaffRequest::LEAVE === $r->getKind() && null !== $r->getEmployee() && !$mine
                 ? $days->leaveBalance($r->getEmployee(), $r->getStartDate() ?? new \DateTimeImmutable('today')) : null,

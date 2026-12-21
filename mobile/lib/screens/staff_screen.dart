@@ -38,8 +38,8 @@ String _period(Json r) {
   return days == null ? span : '$span · ${tr('{0} j', [days])}';
 }
 
-/// Demandes de l'équipe : chacun envoie ses congés, arrêts maladie et documents ; le gérant répond
-/// aux employés, le propriétaire à tout le monde.
+/// Demandes de l'équipe : les serveurs et le gérant envoient leurs congés, arrêts maladie et documents ;
+/// seul le propriétaire les valide, et il peut revenir en arrière.
 class StaffRequestsScreen extends StatefulWidget {
   const StaffRequestsScreen({super.key});
 
@@ -57,7 +57,7 @@ class _StaffRequestsScreenState extends State<StaffRequestsScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => _NewRequest(api: SessionScope.api(context), canChooseEmployee: SessionScope.of(context).me?.canManage ?? false),
+      builder: (_) => _NewRequest(api: SessionScope.api(context), canChooseEmployee: SessionScope.of(context).me?.canManage ?? false, balance: data['balance'] as Json?),
     );
     if (sent == true) _reload();
   }
@@ -76,9 +76,10 @@ class _StaffRequestsScreenState extends State<StaffRequestsScreen> {
   Widget build(BuildContext context) {
     final me = SessionScope.of(context).me;
     final manages = me?.canManage ?? false;
+    final owner = me?.isOwner ?? false;
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(title: Text(manages ? tr('Demandes de l\'équipe') : tr('Mes demandes'))),
+      appBar: AppBar(title: Text(owner ? tr('Demandes à valider') : (manages ? tr('Demandes de l\'équipe') : tr('Mes demandes')))),
       body: Loader<Json>(
         key: _loader,
         load: () async => await api.get('/api/staff-requests') as Json,
@@ -87,13 +88,19 @@ class _StaffRequestsScreenState extends State<StaffRequestsScreen> {
           final toDecide = all.where((r) => r['canDecide'] == true).toList();
           final mine = all.where((r) => r['mine'] == true).toList();
           final others = all.where((r) => r['mine'] != true && r['canDecide'] != true).toList();
+          // Le propriétaire ne voit que ce qui compte : les demandes en attente et celles déjà validées
+          final validated = all.where((r) => r['status'] == 'approved').toList();
           final balance = data['balance'] as Json?;
           return ScreenList(
             children: [
               Text(
-                manages
-                    ? tr('Congés, arrêts maladie et documents envoyés par l\'équipe. Les journées acceptées passent dans le bulletin de paie.')
-                    : tr('Envoyez une demande de congé, votre arrêt maladie (photo ou PDF) ou un document au responsable.'),
+                owner
+                    ? tr(
+                        'Les serveurs et le gérant envoient leurs demandes ; vous seul les acceptez ou les refusez. Vous pouvez revenir en arrière à tout moment. Les journées acceptées passent dans le bulletin de paie.',
+                      )
+                    : manages
+                    ? tr('Envoyez vos demandes, ou saisissez celle d\'un employé (arrêt reçu sur papier). Le propriétaire les valide.')
+                    : tr('Envoyez une demande de congé, votre arrêt maladie (photo ou PDF) ou un document. Le propriétaire vous répond.'),
                 style: TypeScale.small,
               ),
               const SizedBox(height: Space.s),
@@ -111,16 +118,20 @@ class _StaffRequestsScreenState extends State<StaffRequestsScreen> {
                 ),
                 const SizedBox(height: Space.s),
               ],
-              ActionButton(label: tr('Nouvelle demande'), icon: Symbols.add_rounded, onPressed: () => _new(data)),
+              if (data['canRequest'] != false) ActionButton(label: tr('Nouvelle demande'), icon: Symbols.add_rounded, onPressed: () => _new(data)),
               if (toDecide.isNotEmpty) ...[
                 SectionTitle(tr('À traiter ({0})', [toDecide.length])),
                 RowsCard(children: [for (final r in toDecide) _row(r, showPerson: true)]),
               ],
-              if (manages && mine.isNotEmpty) ...[
+              if (manages && !owner && mine.isNotEmpty) ...[
                 SectionTitle(tr('Mes demandes')),
                 RowsCard(children: [for (final r in mine) _row(r)]),
               ],
-              if (manages) ...[
+              if (owner) ...[
+                if (toDecide.isEmpty) ...[SectionTitle(tr('À traiter')), RowsCard(empty: tr('Aucune demande en attente.'), children: const [])],
+                SectionTitle(tr('Validées ({0})', [validated.length])),
+                RowsCard(empty: tr('Aucune demande validée pour l\'instant.'), children: [for (final r in validated) _row(r, showPerson: true)]),
+              ] else if (manages) ...[
                 SectionTitle(tr('Toutes les demandes')),
                 RowsCard(empty: tr('Aucune demande pour l\'instant.'), children: [for (final r in others) _row(r, showPerson: true)]),
               ] else ...[
@@ -152,25 +163,36 @@ class _StaffRequestsScreenState extends State<StaffRequestsScreen> {
   }
 }
 
-/// Formulaire d'une nouvelle demande (pour soi, ou pour un salarié côté responsable).
+/// Formulaire d'une nouvelle demande, en trois questions : quoi, quand, avec quel papier.
+/// Le gérant peut aussi la saisir pour un employé ; elle part toujours au propriétaire.
 class _NewRequest extends StatefulWidget {
-  const _NewRequest({required this.api, required this.canChooseEmployee});
+  const _NewRequest({required this.api, required this.canChooseEmployee, this.balance});
 
   final Api api;
   final bool canChooseEmployee;
+  final Json? balance;
 
   @override
   State<_NewRequest> createState() => _NewRequestState();
 }
 
 class _NewRequestState extends State<_NewRequest> {
-  String _kind = 'leave';
-  String? _start = isoDate(DateTime.now());
-  String? _end;
+  String? _kind;
+  late String _start = isoDate(DateTime.now());
+  late String _end = _start;
   final _note = TextEditingController();
   final _files = <UploadPage>[];
   int? _employeeId;
   List<Json>? _employees;
+
+  static const _kinds = ['leave', 'sick', 'unpaid', 'document'];
+
+  static String _hint(String kind) => switch (kind) {
+    'leave' => tr('Jours payés, pris sur vos congés'),
+    'sick' => tr('Avec le certificat médical'),
+    'unpaid' => tr('Jours non payés'),
+    _ => tr('Envoyer un papier au patron'),
+  };
 
   @override
   void initState() {
@@ -213,11 +235,43 @@ class _NewRequestState extends State<_NewRequest> {
     }
   }
 
+  DateTime get _today => DateUtils.dateOnly(DateTime.now());
+
+  void _oneDay(DateTime d) => setState(() => _start = _end = isoDate(d));
+
+  Future<void> _pickRange() async {
+    final range = await showDateRangePicker(
+      context: context,
+      firstDate: _today.subtract(const Duration(days: 60)),
+      lastDate: _today.add(const Duration(days: 365)),
+      initialDateRange: DateTimeRange(start: parseDate(_start)!, end: parseDate(_end)!),
+      helpText: tr('Premier et dernier jour'),
+      saveText: tr('Valider'),
+    );
+    if (range == null) return;
+    setState(() {
+      _start = isoDate(range.start);
+      _end = isoDate(range.end);
+    });
+  }
+
+  int get _days => parseDate(_end)!.difference(parseDate(_start)!).inDays + 1;
+
+  String get _when => _start == _end ? date(_start, long: true, weekday: true) : tr('du {0} au {1}', [date(_start, weekday: true), date(_end, weekday: true)]);
+
+  /// Ce qui manque encore pour envoyer (null : tout est prêt).
+  String? get _missing {
+    if (_kind == null) return tr('Choisissez le type de demande.');
+    if (_kind == 'document' && _files.isEmpty) return tr('Ajoutez la photo ou le PDF du document.');
+    return null;
+  }
+
   Future<void> _send() async {
+    final kind = _kind!;
     final fields = <String, String>{
-      'kind': _kind,
-      if (_kind != 'document' && _start != null) 'startDate': _start!,
-      if (_kind != 'document' && (_end ?? _start) != null) 'endDate': (_end ?? _start)!,
+      'kind': kind,
+      if (kind != 'document') 'startDate': _start,
+      if (kind != 'document') 'endDate': _end,
       if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
       if (_employeeId != null) 'employeeId': '$_employeeId',
     };
@@ -227,13 +281,73 @@ class _NewRequestState extends State<_NewRequest> {
       await widget.api.upload('/api/staff-requests', _files, fields);
     }
     if (!mounted) return;
-    showDone(context, _employeeId == null ? tr('Demande envoyée. Vous serez prévenu de la réponse.') : tr('Enregistré : la demande est acceptée.'));
+    showDone(context, tr('Demande envoyée au propriétaire. Vous serez prévenu de sa réponse.'));
     Navigator.pop(context, true);
+  }
+
+  Widget _step(int n, String title) => Padding(
+    padding: const EdgeInsets.only(top: 16, bottom: 8),
+    child: Row(
+      children: [
+        CircleAvatar(
+          radius: 12,
+          backgroundColor: AppColors.navy,
+          child: Text(
+            '$n',
+            style: TypeScale.plex(12, weight: FontWeight.w700).copyWith(color: AppColors.onNavy),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(title, style: TypeScale.plex(15, weight: FontWeight.w600)),
+      ],
+    ),
+  );
+
+  Widget _kindTile(String k) {
+    final info = staffKind(k);
+    final selected = _kind == k;
+    return InkWell(
+      borderRadius: BorderRadius.circular(Radii.card),
+      onTap: () => setState(() => _kind = k),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.accentSoft : AppColors.card,
+          borderRadius: BorderRadius.circular(Radii.card),
+          border: Border.all(color: selected ? AppColors.navy : AppColors.line, width: selected ? 2 : 1),
+        ),
+        child: Row(
+          children: [
+            Icon(info.icon, color: AppColors.navy, size: 26),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(info.label, style: TypeScale.plex(14, weight: FontWeight.w600)),
+                  Text(_hint(k), style: TypeScale.small, maxLines: 2, overflow: TextOverflow.ellipsis),
+                ],
+              ),
+            ),
+            if (selected) Icon(Symbols.check_circle_rounded, color: AppColors.navy, size: 20),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final days = _kind != 'document';
+    final kind = _kind;
+    final days = kind != null && kind != 'document';
+    final today = isoDate(_today);
+    final tomorrow = isoDate(_today.add(const Duration(days: 1)));
+    final balance = _employeeId == null ? widget.balance : null;
+    final remaining = balance?['remaining'] as int?;
+    final missing = _missing;
+    var n = 1;
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
       child: SingleChildScrollView(
@@ -242,75 +356,129 @@ class _NewRequestState extends State<_NewRequest> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(tr('Nouvelle demande'), style: AppText.h2),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final k in ['leave', 'sick', 'unpaid', 'document'])
-                  ChoiceChip(avatar: Icon(staffKind(k).icon, size: 18), label: Text(staffKind(k).label), selected: _kind == k, onSelected: (_) => setState(() => _kind = k)),
-              ],
-            ),
-            if (_kind == 'sick') ...[
-              const SizedBox(height: 10),
-              Notice(tr('Joignez la photo du certificat médical. Les jours d\'arrêt ne sont pas payés par le café : la CNSS peut verser des indemnités.'), tone: Tone.info, icon: Symbols.info_rounded),
-            ],
+            Text(tr('Elle part au propriétaire, qui l\'accepte ou la refuse.'), style: TypeScale.small),
+
             if (widget.canChooseEmployee && _employees != null && _employees!.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              DropdownButtonFormField<int?>(
-                initialValue: _employeeId,
-                decoration: InputDecoration(labelText: tr('Pour qui ?')),
-                items: [
-                  DropdownMenuItem(value: null, child: Text(tr('Pour moi'))),
-                  for (final e in _employees!) DropdownMenuItem(value: e['id'] as int, child: Text(e['name'] as String)),
-                ],
-                onChanged: (v) => setState(() => _employeeId = v),
-              ),
-              if (_employeeId != null) Text(tr('Saisie pour un salarié (arrêt reçu sur papier…) : elle est acceptée d\'office.'), style: TypeScale.small),
-            ],
-            if (days) ...[
-              const SizedBox(height: 12),
-              Row(
+              _step(n++, tr('Pour qui ?')),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
                 children: [
-                  Expanded(
-                    child: DateField(label: tr('Premier jour'), value: _start, onChanged: (v) => setState(() => _start = v)),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: DateField(label: tr('Dernier jour'), value: _end ?? _start, onChanged: (v) => setState(() => _end = v)),
-                  ),
+                  ChoiceChip(label: Text(tr('Pour moi')), selected: _employeeId == null, onSelected: (_) => setState(() => _employeeId = null)),
+                  for (final e in _employees!) ChoiceChip(label: Text(e['name'] as String), selected: _employeeId == e['id'], onSelected: (_) => setState(() => _employeeId = e['id'] as int)),
                 ],
               ),
             ],
-            const SizedBox(height: 12),
-            TextField(
-              controller: _note,
-              maxLength: 500,
-              minLines: 1,
-              maxLines: 3,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: InputDecoration(labelText: tr('Message (facultatif)')),
+
+            _step(n++, tr('Que demandez-vous ?')),
+            LayoutBuilder(
+              builder: (context, c) {
+                final two = c.maxWidth >= 420;
+                final w = two ? (c.maxWidth - 8) / 2 : c.maxWidth;
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [for (final k in _kinds) SizedBox(width: w, child: _kindTile(k))],
+                );
+              },
             ),
-            Text(_kind == 'document' ? tr('Document à envoyer') : tr('Pièce jointe (facultatif)'), style: TypeScale.small),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                OutlinedButton.icon(onPressed: () => _photo(ImageSource.camera), icon: const Icon(Symbols.photo_camera_rounded), label: Text(tr('Photo'))),
-                OutlinedButton.icon(onPressed: () => _photo(ImageSource.gallery), icon: const Icon(Symbols.image_rounded), label: Text(tr('Galerie'))),
-                OutlinedButton.icon(onPressed: _pickFile, icon: const Icon(Symbols.attach_file_rounded), label: Text(tr('Fichier (PDF)'))),
-              ],
-            ),
-            for (final (i, f) in _files.indexed)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(f.mimeType == 'application/pdf' ? Symbols.picture_as_pdf_rounded : Symbols.image_rounded),
-                title: Text(f.name, overflow: TextOverflow.ellipsis),
-                trailing: IconButton(tooltip: tr('Retirer'), icon: const Icon(Symbols.close_rounded), onPressed: () => setState(() => _files.removeAt(i))),
+
+            if (days) ...[
+              _step(n++, tr('Quels jours ?')),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  ChoiceChip(label: Text(tr('Aujourd\'hui')), selected: _start == today && _end == today, onSelected: (_) => _oneDay(_today)),
+                  ChoiceChip(label: Text(tr('Demain')), selected: _start == tomorrow && _end == tomorrow, onSelected: (_) => _oneDay(_today.add(const Duration(days: 1)))),
+                  ActionChip(avatar: const Icon(Symbols.date_range_rounded, size: 18), label: Text(tr('Choisir les dates')), onPressed: _pickRange),
+                ],
               ),
-            const SizedBox(height: 12),
-            ActionButton(label: _employeeId == null ? tr('Envoyer la demande') : tr('Enregistrer'), icon: Symbols.send_rounded, onPressed: _send),
+              const SizedBox(height: 8),
+              Surface(
+                onTap: _pickRange,
+                child: Row(
+                  children: [
+                    Icon(Symbols.event_rounded, color: AppColors.navy),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(_when, style: TypeScale.plex(15, weight: FontWeight.w600)),
+                          Text(_days == 1 ? tr('1 jour') : tr('{0} jours', [_days]), style: TypeScale.small),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      tr('Changer'),
+                      style: TypeScale.plex(13, weight: FontWeight.w600).copyWith(color: AppColors.accent),
+                    ),
+                  ],
+                ),
+              ),
+              if (kind == 'leave' && remaining != null) ...[
+                const SizedBox(height: 8),
+                Notice(
+                  remaining >= _days ? tr('Il vous reste {0} jour(s) de congé cette année.', [remaining]) : tr('Attention : il ne vous reste que {0} jour(s) de congé cette année.', [remaining]),
+                  tone: remaining >= _days ? Tone.info : Tone.warn,
+                  icon: Symbols.beach_access_rounded,
+                ),
+              ],
+            ],
+
+            if (kind != null) ...[
+              _step(n++, kind == 'document' ? tr('Le document') : (kind == 'sick' ? tr('Le certificat médical') : tr('Un papier à joindre ? (facultatif)'))),
+              if (kind == 'sick') ...[
+                Notice(tr('Prenez en photo le certificat. Les jours d\'arrêt ne sont pas payés par le café : la CNSS peut verser des indemnités.'), tone: Tone.info, icon: Symbols.info_rounded),
+                const SizedBox(height: 8),
+              ],
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  OutlinedButton.icon(onPressed: () => _photo(ImageSource.camera), icon: const Icon(Symbols.photo_camera_rounded), label: Text(tr('Photo'))),
+                  OutlinedButton.icon(onPressed: () => _photo(ImageSource.gallery), icon: const Icon(Symbols.image_rounded), label: Text(tr('Galerie'))),
+                  OutlinedButton.icon(onPressed: _pickFile, icon: const Icon(Symbols.attach_file_rounded), label: Text(tr('Fichier (PDF)'))),
+                ],
+              ),
+              for (final (i, f) in _files.indexed)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  leading: Icon(f.mimeType == 'application/pdf' ? Symbols.picture_as_pdf_rounded : Symbols.image_rounded),
+                  title: Text(f.name, overflow: TextOverflow.ellipsis),
+                  trailing: IconButton(tooltip: tr('Retirer'), icon: const Icon(Symbols.close_rounded), onPressed: () => setState(() => _files.removeAt(i))),
+                ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _note,
+                maxLength: 500,
+                minLines: 1,
+                maxLines: 3,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(labelText: tr('Un mot pour le patron (facultatif)')),
+              ),
+            ],
+
+            const SizedBox(height: 8),
+            if (missing != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(missing, style: TypeScale.small, textAlign: TextAlign.center),
+              ),
+            ActionButton(
+              label: kind == null
+                  ? tr('Envoyer la demande')
+                  : (days
+                        ? tr('Envoyer : {0} · {1}', [
+                            staffKind(kind).label,
+                            _days == 1 ? tr('1 jour') : tr('{0} jours', [_days]),
+                          ])
+                        : tr('Envoyer le document')),
+              icon: Symbols.send_rounded,
+              onPressed: missing == null ? _send : null,
+            ),
           ],
         ),
       ),
@@ -375,6 +543,25 @@ class _RequestDetailState extends State<_RequestDetail> {
     showDone(context, status == 'approved' ? tr('Demande acceptée.') : tr('Demande refusée.'));
     setState(() => _r = r);
     Navigator.pop(context, true);
+  }
+
+  Future<void> _reopen() async {
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('Revenir en arrière ?')),
+        content: Text(tr('Votre réponse est retirée : la demande attend de nouveau et sort du bulletin de paie tant que vous n\'avez pas répondu. La personne est prévenue.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Annuler'))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Remettre en attente'))),
+        ],
+      ),
+    );
+    if (go != true) return;
+    final r = await widget.api.put('/api/staff-requests/${_r['id']}/reopen', const {}) as Json;
+    if (!mounted) return;
+    showDone(context, tr('La demande attend de nouveau votre réponse.'));
+    setState(() => _r = r);
   }
 
   Future<void> _cancel() async {
@@ -458,6 +645,12 @@ class _RequestDetailState extends State<_RequestDetail> {
                   ),
                 ],
               ),
+            ],
+            if (_r['canReopen'] == true) ...[
+              const SizedBox(height: 12),
+              ActionButton(label: tr('Revenir en arrière'), secondary: true, icon: Symbols.undo_rounded, onPressed: _reopen),
+              const SizedBox(height: 4),
+              Text(tr('Remet la demande en attente pour changer votre réponse.'), style: TypeScale.small, textAlign: TextAlign.center),
             ],
             if (_r['canCancel'] == true) ...[const SizedBox(height: 12), ActionButton(label: tr('Annuler ma demande'), secondary: true, icon: Symbols.undo_rounded, onPressed: _cancel)],
           ],
@@ -577,6 +770,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
                       RowsCard(
                         children: [
                           InfoRow(label: tr('Jours payés'), value: tr('{0} / {1}', [d['paid'], d['working']])),
+                          if ((p['hours'] as int? ?? 0) > 0) InfoRow(label: tr('Heures au planning'), value: tr('{0} h', [p['hours']])),
                           if ((d['leave'] as int) > 0) InfoRow(label: tr('Congé payé'), value: tr('{0} j', [d['leave']])),
                           if ((d['sick'] as int) > 0) InfoRow(label: tr('Arrêt maladie (non payé)'), value: tr('{0} j', [d['sick']])),
                           if ((d['unpaid'] as int) > 0) InfoRow(label: tr('Congé sans solde'), value: tr('{0} j', [d['unpaid']])),
