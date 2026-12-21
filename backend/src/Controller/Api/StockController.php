@@ -6,6 +6,7 @@ use App\Api\Payload;
 use App\Entity\InvoiceLine;
 use App\Entity\PlanningRules;
 use App\Entity\Product;
+use App\Entity\StockCount;
 use App\Enum\DocumentStatus;
 use App\Exception\BusinessRuleException;
 use App\Repository\CashClosureRepository;
@@ -85,6 +86,8 @@ final class StockController extends ApiController
                     throw new BusinessRuleException([sprintf('« %s » : la quantité comptée ne peut pas être négative.', $product->getName())]);
                 }
                 $theoretical = $product->getQuantity();
+                // Comptage gardé tel quel pour le contrôle anti-fuite (même sans écart)
+                $this->em->persist(new StockCount($product, $date, null, $counted, $theoretical));
                 $movement = $ledger->adjustTo($product, $counted, $date);
                 $gaps[] = [
                     'productId' => $product->getId(),
@@ -135,7 +138,7 @@ final class StockController extends ApiController
      * l'écart (restant compté – restant attendu après casse) est renvoyé pour chaque produit.
      */
     #[Route('/handover', methods: ['POST'])]
-    public function handover(Request $request, StockLedger $ledger): JsonResponse
+    public function handover(Request $request, StockLedger $ledger, \App\Service\Leak\LeakAnalyzer $leaks): JsonResponse
     {
         $this->assertHandover();
         $in = Payload::fromRequest($request);
@@ -173,6 +176,7 @@ final class StockController extends ApiController
                     $lossValue = $ledger->loss($product, $broken, $date, "Casse · $service")->getValue();
                 }
                 $expected = $product->getQuantity();
+                $this->em->persist(new StockCount($product, $date, $service, $remaining, $expected));
                 $movement = $ledger->adjustTo($product, $remaining, $date, "Passation · $service");
                 $rows[] = [
                     'productId' => $product->getId(),
@@ -190,6 +194,20 @@ final class StockController extends ApiController
         });
         if ([] === $rows) {
             throw new BusinessRuleException(['Indiquez le restant d\'au moins un produit.']);
+        }
+        // Contrôle anti-fuite : écart du service comparé à ce que les ventes auraient dû consommer
+        if ($this->cafe()->hasFeature(\App\Enum\Feature::LeakControl)) {
+            $periods = [];
+            foreach ($leaks->analyze($this->cafe(), $date, $date)['rows'] as $r) {
+                if (mb_strtolower((string) $r['service']) === mb_strtolower($service)) {
+                    $periods[$r['product']] = $r;
+                }
+            }
+            foreach ($rows as &$row) {
+                $r = $periods[$row['productId']] ?? null;
+                $row['leak'] = null === $r ? null : ['status' => $r['status'], 'expected' => $r['expected'], 'real' => $r['real'], 'gap' => $r['gap'], 'gapPct' => $r['gapPct'], 'gapValue' => $r['gapValue'], 'incomplete' => $r['incomplete']];
+            }
+            unset($row);
         }
 
         return $this->json([
@@ -244,7 +262,7 @@ final class StockController extends ApiController
     }
 
     #[Route('/alerts', methods: ['GET'])]
-    public function alerts(ProductRepository $products, InvoiceRepository $invoices, CashClosureRepository $closures, \App\Service\Treasury\TreasuryService $treasury): JsonResponse
+    public function alerts(ProductRepository $products, InvoiceRepository $invoices, CashClosureRepository $closures, \App\Service\Treasury\TreasuryService $treasury, \App\Service\Leak\LeakAnalyzer $leaks): JsonResponse
     {
         $cafe = $this->cafe();
         // Échéances dans les 3 jours ou en retard
@@ -255,6 +273,12 @@ final class StockController extends ApiController
             'invoicesToVerify' => \count($invoices->forCafe($cafe, DocumentStatus::ToVerify, 500)),
             'closuresToVerify' => \count($closures->forCafe($cafe, DocumentStatus::ToVerify, 500)),
             'paymentsDue' => $due,
+            // Alertes anti-fuite (formule Premium) : fuites probables d'hier et d'aujourd'hui
+            'leaks' => $cafe->hasFeature(\App\Enum\Feature::LeakTeam)
+                ? array_map(static fn ($p) => ['productId' => $p['productId'], 'product' => $p['product'], 'gapValue' => $p['gapValue'], 'gapPct' => $p['gapPct']],
+                    // Moins d'un dinar : pas de quoi déranger le gérant
+                    array_values(array_filter($leaks->estimate($cafe, new \DateTimeImmutable('yesterday'), new \DateTimeImmutable('today'))['leaks'], static fn ($p) => $p['gapValue'] >= 1000)))
+                : [],
         ]);
     }
 }

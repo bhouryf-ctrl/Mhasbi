@@ -58,6 +58,10 @@ class Product
     #[ORM\Column(options: ['default' => false])]
     private bool $shiftCheck = false;
 
+    /** Contrôle anti-fuite : écart toléré, en % de la consommation attendue (5 % par défaut). */
+    #[ORM\Column(type: 'smallint', options: ['default' => 5])]
+    private int $leakTolerance = 5;
+
     /** @var Collection<int, Lot> */
     #[ORM\OneToMany(targetEntity: Lot::class, mappedBy: 'product', cascade: ['persist'])]
     #[ORM\OrderBy(['receivedAt' => 'ASC', 'id' => 'ASC'])]
@@ -149,6 +153,18 @@ class Product
     public function getContainerSize(): ?int
     {
         return $this->containerSize;
+    }
+
+    public function getLeakTolerance(): int
+    {
+        return $this->leakTolerance;
+    }
+
+    public function setLeakTolerance(int $percent): static
+    {
+        $this->leakTolerance = max(1, min(50, $percent));
+
+        return $this;
     }
 
     public function isShiftCheck(): bool

@@ -14,6 +14,7 @@ import '../ui/widgets.dart';
 import 'summary_screen.dart';
 import 'home_shell.dart';
 import 'scan_screen.dart';
+import 'leak_screen.dart';
 
 /// « Ma journée » : tout ce qui a été vendu (avec l'image de chaque article) et dépensé
 /// un jour donné, avec les chiffres clés. On passe d'un jour à l'autre avec les flèches,
@@ -178,6 +179,7 @@ class _DayBody extends StatelessWidget {
       ),
       const SizedBox(height: 4),
       StatCard(label: tr('Solde de la journée'), value: dt(balance, sign: true), note: tr('Ventes moins sorties d\'argent'), noteColor: balance >= 0 ? AppColors.ok : AppColors.danger),
+      LeakDayLine(data['leak'] as Json?),
       if (((data['purchases'] as int?) ?? 0) > 0)
         Notice(
           tr('Achats reçus sur facture : {0}. Pas comptés dans le solde : ils se paient souvent plus tard (voir « Banque et caisse »).', [dt(data['purchases'] as int)]),

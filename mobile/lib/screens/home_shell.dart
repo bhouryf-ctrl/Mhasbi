@@ -16,6 +16,7 @@ import 'documents_screen.dart';
 import 'employee_home.dart';
 import 'expenses_screen.dart';
 import 'handover_screen.dart';
+import 'leak_screen.dart';
 import 'management_screen.dart';
 import 'orders_screen.dart';
 import 'payroll_screen.dart';
@@ -496,6 +497,18 @@ typedef _Group = ({IconData icon, String title, List<_Entry> entries});
         tab(Symbols.inventory_2_rounded, tr('Stock et pertes'), HomeShell.stock, sub: tr('Ce qu\'il reste, casse, inventaire')),
         if (shows('purchase_order')) feature('purchase_order', Symbols.shopping_cart_rounded, tr('Commandes fournisseurs'), () => const PurchaseOrderScreen(), sub: tr('Ce qu\'il faut racheter')),
         tab(Symbols.local_shipping_rounded, tr('Recevoir une livraison'), HomeShell.scan, argument: DocKind.invoice, sub: tr('Photo de la facture')),
+        // Hors formule, l'écran montre lui-même un aperçu flouté et la formule qui l'ouvre
+        if (shows('leak_control'))
+          (
+            icon: Symbols.shield_rounded,
+            label: tr('Contrôle anti-fuite'),
+            sub: tr('Ce qui sort du stock sans être vendu'),
+            tab: null,
+            argument: null,
+            screen: () => const LeakScreen(),
+            locked: locked('leak_control'),
+            badge: false,
+          ),
         page(Symbols.contacts_rounded, tr('Fournisseurs'), () => const SuppliersScreen(), sub: tr('Contacts et achats')),
       ],
     ),

@@ -43,9 +43,9 @@ final class SubscriptionTest extends ApiTestCase
             "Pour gérer toute l'équipe, jusqu'à la paie.",
         ], array_column($page['plans'], 'tagline'));
         self::assertSame([[29000, 290000], [59000, 590000], [89000, 890000]], array_map(static fn (array $p) => [$p['monthlyPrice'], $p['yearlyPrice']], $page['plans']));
-        self::assertSame(['public_menu', 'purchase_order', 'exports', 'photo_reading', 'sales_count', 'handover', 'treasury', 'express_order', 'planning', 'payroll'], array_column($page['features'], 'key'));
+        self::assertSame(['public_menu', 'purchase_order', 'exports', 'photo_reading', 'sales_count', 'handover', 'treasury', 'express_order', 'leak_control', 'planning', 'payroll', 'leak_team'], array_column($page['features'], 'key'));
         self::assertSame(['public_menu', 'purchase_order', 'exports'], $page['plans'][0]['features']);
-        self::assertSame(['public_menu', 'purchase_order', 'exports', 'photo_reading', 'sales_count', 'handover', 'treasury', 'express_order'], $page['plans'][1]['features']);
+        self::assertSame(['public_menu', 'purchase_order', 'exports', 'photo_reading', 'sales_count', 'handover', 'treasury', 'express_order', 'leak_control'], $page['plans'][1]['features']);
         self::assertSame(array_column($page['features'], 'key'), $page['plans'][2]['features']);
         self::assertSame(['transfer', 'd17', 'cash'], array_column($page['methods'], 'key'));
         self::assertNotSame('', $page['paymentInstructions']);
@@ -87,7 +87,7 @@ final class SubscriptionTest extends ApiTestCase
         // Formule Pro : planning et paie fermés, proposés avec un cadenas ; le refus nomme la formule
         $this->loginAs($owner);
         $me = $this->api('GET', '/api/me');
-        self::assertSame(['planning', 'payroll'], $me['lockedFeatures']);
+        self::assertSame(['planning', 'payroll', 'leak_team'], $me['lockedFeatures']);
         self::assertTrue($me['features']['treasury']);
         $refused = $this->api('GET', '/api/payroll');
         self::assertResponseStatusCodeSame(403);

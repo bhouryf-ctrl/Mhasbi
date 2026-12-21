@@ -17,8 +17,10 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 final class DayReport
 {
-    public function __construct(private readonly EntityManagerInterface $em)
-    {
+    public function __construct(
+        private readonly EntityManagerInterface $em,
+        private readonly \App\Service\Leak\LeakAnalyzer $leaks,
+    ) {
     }
 
     /** @return array<string, mixed> */
@@ -119,6 +121,24 @@ final class DayReport
             'expenses' => $expenses,
             'expensesByCategory' => array_map(static fn ($k, $v) => ['category' => $k, 'amount' => $v], array_keys($byCategory), $byCategory),
             'week' => $this->week($cafe, $day),
+            'leak' => $this->leak($cafe, $day),
+        ];
+    }
+
+    /** Fuite estimée du jour (contrôle anti-fuite, formule Pro et plus) ; null hors formule. */
+    private function leak(Cafe $cafe, \DateTimeImmutable $day): ?array
+    {
+        if (!$cafe->hasFeature(\App\Enum\Feature::LeakControl)) {
+            return null;
+        }
+        $e = $this->leaks->estimate($cafe, $day, $day);
+
+        return [
+            'total' => $e['total'],
+            'stock' => $e['stock'],
+            'money' => $e['money'],
+            'products' => array_map(static fn ($p) => ['productId' => $p['productId'], 'product' => $p['product'], 'gapValue' => $p['gapValue'], 'gapPct' => $p['gapPct']], array_slice($e['leaks'], 0, 3)),
+            'counted' => \count(array_filter($e['analysis']['rows'], static fn ($r) => null === $r['incomplete'])),
         ];
     }
 

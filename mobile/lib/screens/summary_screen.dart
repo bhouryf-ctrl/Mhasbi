@@ -8,6 +8,7 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
+import 'leak_screen.dart';
 
 /// Résumé d'une journée : ce que le propriétaire reçoit chaque soir, à partager sur WhatsApp.
 class SummaryScreen extends StatefulWidget {
@@ -96,6 +97,7 @@ class _Body extends StatelessWidget {
             ),
           ],
         ),
+        LeakDayLine(summary['leak'] as Json?),
         if ((summary['toVerify'] as int) > 0) ...[
           const SizedBox(height: 10),
           Notice(tr('{0} document(s) à vérifier', [summary['toVerify']]), tone: Tone.info, icon: Symbols.fact_check_rounded),

@@ -23,8 +23,10 @@ final class DailySummary
     private const DAYS = ['', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
     private const MONTHS = ['', 'janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 
-    public function __construct(private readonly EntityManagerInterface $em)
-    {
+    public function __construct(
+        private readonly EntityManagerInterface $em,
+        private readonly \App\Service\Leak\LeakAnalyzer $leaks,
+    ) {
     }
 
     /** @return array<string, mixed> */
@@ -99,6 +101,18 @@ final class DailySummary
                 'end' => sprintf('%02d:%02d', intdiv($s->getEndMinute(), 60), $s->getEndMinute() % 60),
             ], $tomorrow),
         ];
+        // Contrôle anti-fuite (formule Pro et plus) : stock non expliqué + argent manquant de la journée
+        $summary['leak'] = null;
+        if ($cafe->hasFeature(\App\Enum\Feature::LeakControl)) {
+            $e = $this->leaks->estimate($cafe, $day, $day);
+            $summary['leak'] = [
+                'total' => $e['total'],
+                'stock' => $e['stock'],
+                'money' => $e['money'],
+                'products' => array_map(static fn ($p) => ['productId' => $p['productId'], 'product' => $p['product'], 'gapValue' => $p['gapValue'], 'gapPct' => $p['gapPct']], array_slice($e['leaks'], 0, 3)),
+                'counted' => \count(array_filter($e['analysis']['rows'], static fn ($r) => null === $r['incomplete'])),
+            ];
+        }
         $summary['text'] = self::text($summary, $day);
 
         return $summary;
@@ -129,6 +143,11 @@ final class DailySummary
         $lines[] = [] === $s['losses']
             ? '🗑️ Pertes : aucune'
             : '🗑️ Pertes : '.Money::format($s['lossesValue']).' ('.implode(', ', array_map(static fn ($l) => $l['quantity'].' '.$l['product'], $s['losses'])).')';
+
+        if (null !== ($s['leak'] ?? null) && ($s['leak']['counted'] > 0 || $s['leak']['money'] > 0)) {
+            $lines[] = sprintf('🛡️ Fuite estimée du jour : %s (stock %s · argent %s)%s', Money::format($s['leak']['total']), Money::format($s['leak']['stock']), Money::format($s['leak']['money']),
+                [] === $s['leak']['products'] ? '' : ' – '.implode(', ', array_column($s['leak']['products'], 'product')));
+        }
 
         $lines[] = [] === $s['invoices']
             ? '🧾 Factures reçues : aucune'

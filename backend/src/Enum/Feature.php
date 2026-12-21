@@ -17,8 +17,10 @@ enum Feature: string
     case Handover = 'handover';
     case Treasury = 'treasury';
     case ExpressOrder = 'express_order';
+    case LeakControl = 'leak_control';
     case Planning = 'planning';
     case Payroll = 'payroll';
+    case LeakTeam = 'leak_team';
 
     public function label(): string
     {
@@ -33,6 +35,8 @@ enum Feature: string
             self::Exports => 'Export comptable',
             self::PublicMenu => 'Carte en ligne (QR code)',
             self::ExpressOrder => 'Commande express à table',
+            self::LeakControl => 'Contrôle anti-fuite',
+            self::LeakTeam => 'Anti-fuite par équipe et alertes',
         };
     }
 
@@ -49,6 +53,8 @@ enum Feature: string
             self::Exports => 'Export comptable ZIP pour le comptable.',
             self::PublicMenu => 'Page publique de la carte et son QR code.',
             self::ExpressOrder => 'Un QR code par table : le client commande depuis sa table, l\'équipe valide, le stock baisse.',
+            self::LeakControl => 'Consommation attendue d\'après les ventes et les recettes, comparée aux comptages : écarts par produit et par service.',
+            self::LeakTeam => 'Écarts selon l\'équipe présente au service, et alerte quand un service dépasse nettement la tolérance.',
         };
     }
 
@@ -56,6 +62,8 @@ enum Feature: string
     public static function forPath(string $path): ?self
     {
         return match (true) {
+            1 === preg_match('#^/api/leaks/team(/|$)#', $path) => self::LeakTeam,
+            1 === preg_match('#^/api/leaks(/|$)#', $path) => self::LeakControl,
             1 === preg_match('#^/api/closures/count(-sheet)?$#', $path) => self::SalesCount,
             1 === preg_match('#^/api/(planning|shifts|my-planning)(/|$)#', $path) => self::Planning,
             '/api/handover' === $path => self::Handover,

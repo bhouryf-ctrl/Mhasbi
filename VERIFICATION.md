@@ -17,3 +17,38 @@ Contrôle fait le 20 décembre 2026, en local et sur https://mhasbi-pjkj.onrende
 ## Décision
 
 Les points 1 à 4 représentent la majeure partie de la refonte, écran par écran. Ce travail continue après le service anti-fuite, qui est la mission prioritaire. Le nouveau service est construit directement avec les nouveaux composants : tokens, cartes KPI, pilules de statut, états vides et squelettes.
+
+# Service « Contrôle anti-fuite »
+
+## Le calcul
+
+Pour chaque produit, entre deux comptages (passation de fin de service ou inventaire) :
+
+- **consommation attendue** = ventes × composition des articles (les sorties de stock que la caisse enregistre déjà) ;
+- **consommation réelle** = stock compté au début + livraisons − stock compté à la fin ;
+- **pertes déclarées** (casse, périmé) : montrées à part et retirées de l'écart ;
+- **écart non expliqué** = réelle − attendue − pertes, en quantité, en % de l'attendu et en dinars (coût des lots consommés, sinon coût moyen).
+
+Statut selon la tolérance du produit (5 % par défaut, réglable de 1 à 50 %) : **Normal** jusqu'à la tolérance, **À surveiller** jusqu'au double, **Fuite probable** au-delà.
+Côté argent, les manques de caisse comptée (espèces attendues − comptées) s'additionnent en « Argent non expliqué » ; un surplus n'efface pas une fuite.
+
+**Données incomplètes**, avec la raison exacte, au lieu d'un chiffre faux : pas de comptage au début de la période, article vendu sans composition, produit vendu mais jamais compté.
+Ventes sans service connu (caisse unique du jour, commandes à table) : l'analyse passe à la journée entière pour ce produit et ce jour, pour ne pas inventer d'écart au service du matin.
+
+## Données réutilisées et ajoutées
+
+Réutilisé sans changement : mouvements de stock (ventes déjà converties par les compositions, livraisons, pertes, ajustements de passation et d'inventaire), clôtures de caisse et comptage des espèces, planning (équipe présente), formules.
+
+Ajouté (migration `Version20261224090000`, sans perte de données et réversible avec `doctrine:migrations:migrate prev`) :
+
+- table `stock_count` : chaque comptage tel quel (compté et attendu), même quand il n'y a pas d'écart ; enregistrée par la passation et l'inventaire ;
+- colonne `product.leak_tolerance` (5 par défaut) ;
+- fonctions `leak_control` (formules Pro et Premium) et `leak_team` (Premium) ajoutées aux formules.
+
+Adresses : `GET /api/leaks`, `GET /api/leaks/products/{id}`, `PUT /api/leaks/products/{id}/tolerance`, `GET /api/leaks/service`, `GET /api/leaks/team` (Premium). Ajouts : ligne « Fuite estimée du jour » dans `/api/summary` (et son texte à partager) et `/api/day`, alertes `leaks` dans `/api/alerts` (Premium, à partir de 1 DT), statut anti-fuite de chaque produit dans la réponse de la passation.
+
+## Tests
+
+- 11 tests du calcul (`tests/Unit/LeakCalculatorTest.php`) : expresso et café en grains, chicha et charbon, unités différentes (kg, cl, l), unité inconnue refusée, période sans comptage, article sans composition, perte déclarée, livraison au milieu du service, écart connu seulement par l'ajustement, ventes du jour sans service, seuils.
+- 2 tests de bout en bout (`tests/Functional/LeakTest.php`) : facture, passation du matin, caisse du soir avec 1 DT manquant, passation du soir ; page, détail produit, ticket, tolérance, vue équipe, résumé du jour ; formule Essentiel verrouillée, Pro sans la vue équipe ni les alertes.
+- Ensemble du serveur : 133 tests, tous réussis. Application : 26 tests, tous réussis, analyse sans remarque.

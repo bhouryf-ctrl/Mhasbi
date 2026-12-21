@@ -7,6 +7,7 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
+import 'leak_screen.dart';
 
 /// Passation de fin de service : pour les produits suivis à chaque service (verres, 3al, moatter,
 /// maassel, charbon…), on note ce qui reste et ce qui a été cassé. La casse devient une perte,
@@ -242,6 +243,7 @@ class _HandoverResult extends StatelessWidget {
     final gapValue = result['gapValue'] as int;
     final brokenValue = result['brokenValue'] as int;
     final missing = rows.where((r) => (r['gap'] as int) < 0).toList();
+    final leaks = rows.where((r) => r['leak'] is Json && ['leak', 'watch'].contains((r['leak'] as Json)['status'])).toList();
     return Scaffold(
       appBar: AppBar(title: Text(tr('Fin de service · {0}', [result['service']]))),
       body: ScreenList(
@@ -269,6 +271,42 @@ class _HandoverResult extends StatelessWidget {
               tone: Tone.danger,
               icon: Symbols.report_rounded,
             ),
+          // Contrôle anti-fuite : produits dont l'écart dépasse la tolérance, comparé aux ventes du service
+          if (leaks.isNotEmpty) ...[
+            SectionTitle(tr('Contrôle anti-fuite')),
+            Surface(
+              child: Column(
+                children: [
+                  for (final r in leaks)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: Space.xxs),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${r['product']} · ${tr('attendu {0}, sorti {1}', [quantity((r['leak'] as Json)['expected'] as int, r['unit'] as String), quantity((r['leak'] as Json)['real'] as int, r['unit'] as String)])}',
+                              style: TypeScale.body,
+                            ),
+                          ),
+                          const SizedBox(width: Space.xs),
+                          leakPill((r['leak'] as Json)['status'] as String?),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: Space.xs),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LeakScreen())),
+                      icon: const Icon(Symbols.shield_rounded, size: 18),
+                      label: Text(tr('Voir le contrôle anti-fuite')),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: Space.s),
+          ],
           RowsCard(
             children: [
               for (final r in rows)

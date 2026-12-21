@@ -12,6 +12,7 @@ import 'day_screen.dart';
 import 'documents_screen.dart';
 import 'handover_screen.dart';
 import 'home_shell.dart';
+import 'leak_screen.dart';
 import 'purchase_order_screen.dart';
 import 'scan_screen.dart';
 import 'settings_screen.dart';
@@ -31,12 +32,18 @@ class DashboardScreen extends StatelessWidget {
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: Loader<(Json, Json)>(
+        child: Loader<(Json, Json, Json?)>(
           load: () async {
-            final results = await Future.wait([api.get('/api/dashboard'), api.get('/api/alerts')]);
-            return (results[0] as Json, results[1] as Json);
+            final leaks = SessionScope.of(context).me?.has('leak_control') ?? false;
+            final results = await Future.wait([
+              api.get('/api/dashboard'),
+              api.get('/api/alerts'),
+              // La fuite du mois ne doit jamais empêcher l'accueil de s'afficher
+              if (leaks) api.get('/api/leaks', {'period': 'month'}).catchError((_) => null),
+            ]);
+            return (results[0] as Json, results[1] as Json, results.length > 2 ? results[2] as Json? : null);
           },
-          builder: (context, data, reload) => _Body(dashboard: data.$1, alerts: data.$2),
+          builder: (context, data, reload) => _Body(dashboard: data.$1, alerts: data.$2, leaks: data.$3),
         ),
       ),
     );
@@ -53,10 +60,11 @@ _Moment _moment(DateTime now) => now.hour < 12
     : _Moment.evening;
 
 class _Body extends StatelessWidget {
-  const _Body({required this.dashboard, required this.alerts});
+  const _Body({required this.dashboard, required this.alerts, this.leaks});
 
   final Json dashboard;
   final Json alerts;
+  final Json? leaks;
 
   @override
   Widget build(BuildContext context) {
@@ -157,6 +165,9 @@ class _Body extends StatelessWidget {
           text: tr('Fermer la caisse du jour'),
           onTap: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure),
         ),
+      // Alertes anti-fuite (formule Premium)
+      for (final l in (alerts['leaks'] as List? ?? const []).cast<Json>().take(2))
+        _Todo(icon: Symbols.shield_rounded, color: p.terracotta, text: tr('Fuite probable : {0} ({1})', [l['product'], dt(l['gapValue'] as int)]), onTap: () => open(const LeakScreen())),
       if (overdue.isNotEmpty && money)
         _Todo(
           icon: Symbols.timer_rounded,
@@ -217,6 +228,26 @@ class _Body extends StatelessWidget {
       items: [for (final s in lowStock.take(3)) '${s.name} · ${s.display}'],
       onTap: () => lowStock.isEmpty || !(me?.has('purchase_order') ?? true) ? open(const StockScreen()) : open(const PurchaseOrderScreen()),
     );
+
+    // Anti-fuite : la fuite estimée du mois ; hors formule, la tuile annonce la formule Pro
+    final leakHero = leaks?['hero'] as Json?;
+    final leakTop = (leaks?['top'] as List? ?? const []).cast<Json>();
+    final leakCard = leakHero != null
+        ? KpiCard(
+            label: tr('Anti-fuite · ce mois'),
+            value: leakHero['total'] as int,
+            money: true,
+            icon: Symbols.shield_rounded,
+            tone: (leakHero['total'] as int) > 0 ? p.terracottaInk : null,
+            delta: (leakHero['change'] as num?)?.toDouble(),
+            upIsGood: false,
+            note: tr('Stock {0} · Argent {1}', [dt(leakHero['stock'] as int), dt(leakHero['money'] as int)]),
+            items: [for (final t in leakTop.take(2)) '${t['product']} · ${dt(t['gapValue'] as int)}'],
+            onTap: () => open(const LeakScreen()),
+          )
+        : (me?.locked('leak_control') ?? false)
+        ? KpiCard(label: tr('Anti-fuite'), value: 0, icon: Symbols.shield_lock_rounded, note: tr('Disponible dans la formule {0}', ['Pro']), onTap: () => open(const LeakScreen()))
+        : null;
 
     // ---- Analyses en une phrase, calculées à partir des chiffres déjà là
     final insights = _insights(top: top, byDay: byDay, change: change, lowStock: lowStock, today: today);
@@ -312,6 +343,7 @@ class _Body extends StatelessWidget {
                               ],
                             ),
                           ),
+                          if (leakCard != null) ...[gap, Expanded(child: leakCard)],
                         ],
                       ),
                     ],
@@ -355,6 +387,7 @@ class _Body extends StatelessWidget {
                 ),
                 gap,
                 stockCard,
+                if (leakCard != null) ...[gap, leakCard],
                 gap,
                 shortcutPanel,
                 if (insightPanel != null) ...[gap, insightPanel],
