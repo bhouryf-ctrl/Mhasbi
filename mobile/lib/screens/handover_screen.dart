@@ -8,6 +8,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
 import 'leak_screen.dart';
+import 'stock_screen.dart' show ProductThumb;
 
 /// Passation de fin de service : pour les produits suivis à chaque service (verres, 3al, moatter,
 /// maassel, charbon…), on note ce qui reste et ce qui a été cassé. La casse devient une perte,
@@ -174,44 +175,135 @@ class _HandoverFormState extends State<_HandoverForm> {
     await Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => _HandoverResult(result: result)));
   }
 
+  int _step = 0;
+
+  /// Produits dont le restant a été saisi.
+  int get _filled => widget.products.where((p) => _remaining[p.id]!.text.trim().isNotEmpty).length;
+
+  void _go(int step) => setState(() => _step = step);
+
   @override
   Widget build(BuildContext context) {
-    final services = widget.services.isEmpty ? [tr('Journée')] : widget.services;
-    return ScreenList(
+    final steps = [tr('Service'), tr('Compter'), tr('Vérifier')];
+    final body = switch (_step) {
+      0 => _serviceStep(),
+      1 => _countStep(),
+      _ => _checkStep(),
+    };
+    return Column(
       children: [
-        Text(tr('Fin de quel service ?'), style: TextStyle(color: AppColors.muted, fontSize: 13)),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 6,
-          children: [for (final s in services) ChoiceChip(label: Text(s), selected: _service == s, onSelected: (_) => setState(() => _service = s))],
+        Expanded(
+          child: PageBody(
+            children: [
+              StepHeader(steps: steps, current: _step, onTap: _go),
+              const SizedBox(height: Space.s),
+              AnimatedSwitcher(
+                duration: Motion.of(context, Motion.open),
+                child: KeyedSubtree(key: ValueKey(_step), child: body),
+              ),
+            ],
+          ),
         ),
-        SectionTitle(
-          tr('Comptez ce qui reste'),
-          trailing: widget.onChoose == null ? null : TextButton.icon(onPressed: widget.onChoose, icon: const Icon(Symbols.tune_rounded, size: 20), label: Text(tr('Produits'))),
+        StickyBar(
+          child: Row(
+            children: [
+              if (_step > 0) OutlinedButton.icon(onPressed: () => _go(_step - 1), icon: const Icon(Symbols.arrow_back_rounded, size: 18), label: Text(tr('Retour'))),
+              const SizedBox(width: Space.s),
+              Expanded(
+                child: Text(_step == 1 ? tr('{0} / {1} produits comptés', [_filled, widget.products.length]) : _service, style: TypeScale.small, overflow: TextOverflow.ellipsis),
+              ),
+              if (_step < 2)
+                FilledButton.icon(onPressed: _step == 1 && _filled == 0 ? null : () => _go(_step + 1), icon: const Icon(Symbols.arrow_forward_rounded, size: 18), label: Text(tr('Suivant')))
+              else
+                Flexible(
+                  flex: 2,
+                  child: ActionButton(label: tr('Valider la fin de service'), icon: Symbols.check_rounded, onPressed: _save),
+                ),
+            ],
+          ),
         ),
-        RowsCard(
+      ],
+    );
+  }
+
+  Widget _serviceStep() {
+    final services = widget.services.isEmpty ? [tr('Journée')] : widget.services;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(tr('Fin de quel service ?'), style: TypeScale.h2),
+        const SizedBox(height: Space.xxs),
+        Text(tr('Choisissez le service qui se termine.'), style: TypeScale.small),
+        const SizedBox(height: Space.m),
+        ResponsiveGrid(
+          phone: 2,
+          tablet: 3,
+          desktop: 4,
+          children: [
+            for (final s in services)
+              ChoiceCard(
+                icon: services.indexOf(s) == 0 && services.length > 1 ? Symbols.wb_sunny_rounded : Symbols.dark_mode_rounded,
+                title: s,
+                selected: _service == s,
+                tone: PillTone.accent,
+                onTap: () => setState(() {
+                  _service = s;
+                  _step = 1;
+                }),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _countStep() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(tr('Comptez ce qui reste'), style: TypeScale.h2)),
+            if (widget.onChoose != null) TextButton.icon(onPressed: widget.onChoose, icon: const Icon(Symbols.tune_rounded, size: 20), label: Text(tr('Produits'))),
+          ],
+        ),
+        const SizedBox(height: Space.xxs),
+        Text(tr('Les produits laissés vides ne sont pas comptés.'), style: TypeScale.small),
+        const SizedBox(height: Space.m),
+        ResponsiveGrid(
+          phone: 1,
+          tablet: 2,
+          desktop: 2,
           children: [
             for (final p in widget.products)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
+              Surface(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        ProductThumb(p.name, size: 36),
+                        const SizedBox(width: Space.s),
+                        Expanded(child: Text(p.name, style: TypeScale.h3)),
+                        if (_remaining[p.id]!.text.trim().isNotEmpty) Icon(Symbols.check_circle_rounded, size: 20, fill: 1, color: Palette.current.success),
+                      ],
+                    ),
+                    const SizedBox(height: Space.s),
                     Row(
                       children: [
                         Expanded(
                           child: TextField(
                             controller: _remaining[p.id],
+                            onChanged: (_) => setState(() {}),
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
                             decoration: InputDecoration(isDense: true, labelText: tr('Restant'), suffixText: countUnit(p.unit)),
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: Space.s),
                         Expanded(
                           child: TextField(
                             controller: _broken[p.id],
+                            onChanged: (_) => setState(() {}),
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
                             decoration: InputDecoration(isDense: true, labelText: tr('Cassé / perdu'), suffixText: countUnit(p.unit)),
                           ),
@@ -223,10 +315,50 @@ class _HandoverFormState extends State<_HandoverForm> {
               ),
           ],
         ),
-        const SizedBox(height: 6),
-        Text(tr('Les produits laissés vides ne sont pas comptés.'), style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
-        const SizedBox(height: 14),
-        ActionButton(label: tr('Valider la fin de service'), icon: Symbols.check_rounded, onPressed: _save),
+      ],
+    );
+  }
+
+  Widget _checkStep() {
+    final p = Palette.current;
+    final filled = widget.products.where((x) => _remaining[x.id]!.text.trim().isNotEmpty).toList();
+    final skipped = widget.products.length - filled.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(tr('Vérifiez avant de valider'), style: TypeScale.h2),
+        const SizedBox(height: Space.xxs),
+        Text(tr('Service : {0}', [_service]), style: TypeScale.small),
+        const SizedBox(height: Space.m),
+        Surface(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              for (final x in filled) ...[
+                if (x != filled.first) Divider(height: 1, color: p.border),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.s),
+                  child: Row(
+                    children: [
+                      ProductThumb(x.name, size: 32),
+                      const SizedBox(width: Space.s),
+                      Expanded(child: Text(x.name, style: TypeScale.body)),
+                      Text('${_remaining[x.id]!.text.trim()} ${countUnit(x.unit)}', style: TypeScale.number),
+                      if (_broken[x.id]!.text.trim().isNotEmpty) ...[
+                        const SizedBox(width: Space.s),
+                        StatusPill(tr('cassé {0}', ['${_broken[x.id]!.text.trim()} ${countUnit(x.unit)}']), tone: PillTone.danger),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (skipped > 0) ...[
+          const SizedBox(height: Space.s),
+          InfoHint(tr('{0} produit(s) non compté(s) : ils ne seront pas pris en compte.', [skipped])),
+        ],
       ],
     );
   }
