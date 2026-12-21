@@ -54,91 +54,29 @@ class _DayScreenState extends State<DayScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr('Ma journée')),
-        actions: [
-          if (_day != _today) TextButton(onPressed: () => _go(_today), child: Text(tr('Aujourd\'hui'))),
-          IconButton(tooltip: tr('Choisir un jour'), icon: const Icon(Symbols.calendar_month_rounded), onPressed: _pick),
-          // Résumé du jour, à envoyer au propriétaire (WhatsApp…)
-          IconButton(
-            tooltip: tr('Résumé à partager'),
-            icon: const Icon(Symbols.share_rounded),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SummaryScreen())),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          _DayBar(day: _day, isToday: _day == _today, onPrevious: () => _shift(-1), onNext: _day == _today ? null : () => _shift(1), onPick: _pick),
-          Expanded(
-            child: Loader<Json>(
-              key: ValueKey(_day),
-              load: () async => await api.get('/api/day', {'date': _day}) as Json,
-              builder: (context, data, reload) => _DayBody(data: data, today: _today, onDay: _go, onPhotoChanged: reload),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// ◀  vendredi 5 décembre 2026  ▶
-class _DayBar extends StatelessWidget {
-  const _DayBar({required this.day, required this.isToday, required this.onPrevious, required this.onNext, required this.onPick});
-
-  final String day;
-  final bool isToday;
-  final VoidCallback onPrevious;
-  final VoidCallback? onNext;
-  final VoidCallback onPick;
-
-  @override
-  Widget build(BuildContext context) {
-    final yesterday = DateTime.now().subtract(const Duration(days: 1));
-    final tag = isToday ? tr('Aujourd\'hui') : (day == isoDate(yesterday) ? tr('Hier') : null);
-    return Material(
-      color: AppColors.bg,
-      child: PeriodBar(
-        children: [
-          IconButton(tooltip: tr('Jour précédent'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: onPrevious),
-          Expanded(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: onPick,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Column(
-                  children: [
-                    Text(
-                      date(day, long: true, weekday: true),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                    ),
-                    if (tag != null)
-                      Text(
-                        tag,
-                        style: TextStyle(color: AppColors.accent, fontSize: 13, fontWeight: FontWeight.w600),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          IconButton(tooltip: tr('Jour suivant'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: onNext),
-        ],
+      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      body: Loader<Json>(
+        key: ValueKey(_day),
+        load: () async => await api.get('/api/day', {'date': _day}) as Json,
+        builder: (context, data, reload) => _DayBody(data: data, today: _today, onDay: _go, onPhotoChanged: reload, onShift: _shift, onPick: _pick),
       ),
     );
   }
 }
 
 class _DayBody extends StatelessWidget {
-  const _DayBody({required this.data, required this.today, required this.onDay, required this.onPhotoChanged});
+  const _DayBody({required this.data, required this.today, required this.onDay, required this.onPhotoChanged, required this.onShift, required this.onPick});
 
   final Json data;
   final String today;
   final ValueChanged<String> onDay;
   final Future<void> Function() onPhotoChanged;
+  final ValueChanged<int> onShift;
+  final VoidCallback onPick;
+
+  void _closeRegister(BuildContext context) => Navigator.of(context).canPop() ? Navigator.pop(context, DocKind.closure) : HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure);
+
+  void _summary(BuildContext context) => Navigator.push(context, MaterialPageRoute(builder: (_) => const SummaryScreen()));
 
   @override
   Widget build(BuildContext context) {
@@ -151,53 +89,81 @@ class _DayBody extends StatelessWidget {
     final toVerify = data['closuresToVerify'] as int;
     final balance = data['balance'] as int;
     final pending = (data['pendingSpent'] as int?) ?? 0;
-    final wide = isWide(context);
+
+    final isToday = day == today;
+    final yesterday = isoDate(DateTime.now().subtract(const Duration(days: 1)));
+    final tag = isToday ? tr('Aujourd\'hui') : (day == yesterday ? tr('Hier') : null);
+    final hasSales = articles.isNotEmpty || unmatched.isNotEmpty;
+    final cash = switch ((closures, toVerify)) {
+      (0, _) => (isToday ? tr('À fermer') : tr('Pas fermée'), isToday ? tr('Touchez pour fermer la caisse') : tr('Aucun ticket ce jour-là'), PillTone.warning),
+      (_, > 0) => (tr('À vérifier'), tr('Les chiffres peuvent encore changer'), PillTone.warning),
+      _ => (tr('Fermée'), tr('{0} clôture(s) validée(s)', [closures]), PillTone.success),
+    };
 
     final summary = <Widget>[
-      _WeekStrip(days: (data['week'] as List).cast<Json>(), selected: day, today: today, onDay: onDay),
-      const SizedBox(height: 8),
-      Row(
-        children: [
-          Expanded(
-            child: StatCard(
-              compact: true,
-              label: tr('Ventes'),
-              value: dt(data['revenue'] as int),
-              note: data['covers'] == null ? tr('{0} articles vendus', [data['itemsSold']]) : tr('{0} couverts · ticket moyen {1}', [data['covers'], dt(data['averageTicket'] as int?)]),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: StatCard(
-              compact: true,
-              label: tr('Sorties d\'argent'),
-              value: dt((data['cashOut'] ?? data['spent']) as int),
-              note: tr('{0} dépense(s) payée(s)', [data['cashOutCount'] ?? expenses.length]),
-            ),
+      PageHeader(
+        title: tr('Ma journée'),
+        subtitle: [date(day, long: true, weekday: true), ?tag].join(' · '),
+        actions: [
+          IconButton.outlined(tooltip: tr('Jour précédent'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => onShift(-1)),
+          IconButton.outlined(tooltip: tr('Jour suivant'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: isToday ? null : () => onShift(1)),
+          if (!isToday) OutlinedButton(onPressed: () => onDay(today), child: Text(tr('Aujourd\'hui'))),
+          FilledButton.icon(onPressed: onPick, icon: const Icon(Symbols.calendar_month_rounded, size: 20), label: Text(tr('Choisir un jour'))),
+          MoreMenu(
+            items: [
+              MoreItem(Symbols.share_rounded, tr('Résumé à partager'), () => _summary(context)),
+              if (hasSales) MoreItem(Symbols.table_view_rounded, tr('Export Excel'), () => exportDay(context, data)),
+            ],
           ),
         ],
       ),
-      const SizedBox(height: 4),
-      StatCard(label: tr('Solde de la journée'), value: dt(balance, sign: true), note: tr('Ventes moins sorties d\'argent'), noteColor: balance >= 0 ? AppColors.ok : AppColors.danger),
+      KpiStrip(
+        items: [
+          Kpi(
+            label: tr('Ventes'),
+            money: data['revenue'] as int,
+            icon: Symbols.point_of_sale_rounded,
+            big: true,
+            note: data['covers'] == null ? tr('{0} articles vendus', [data['itemsSold']]) : tr('{0} couverts · ticket moyen {1}', [data['covers'], dt(data['averageTicket'] as int?)]),
+          ),
+          Kpi(
+            label: tr('Sorties d\'argent'),
+            money: (data['cashOut'] ?? data['spent']) as int,
+            icon: Symbols.payments_rounded,
+            tone: PillTone.terracotta,
+            note: tr('{0} dépense(s) payée(s)', [data['cashOutCount'] ?? expenses.length]),
+          ),
+          Kpi(
+            label: tr('Solde de la journée'),
+            money: balance,
+            icon: balance >= 0 ? Symbols.trending_up_rounded : Symbols.trending_down_rounded,
+            tone: balance >= 0 ? PillTone.success : PillTone.danger,
+            note: tr('Ventes moins sorties d\'argent'),
+          ),
+          Kpi(label: tr('Caisse'), value: cash.$1, icon: Symbols.receipt_long_rounded, tone: cash.$3, note: cash.$2, onTap: closures == 0 && isToday ? () => _closeRegister(context) : null),
+        ],
+      ),
+      const SizedBox(height: Space.s),
+      _WeekStrip(days: (data['week'] as List).cast<Json>(), selected: day, today: today, onDay: onDay),
+      const SizedBox(height: Space.s),
       LeakDayLine(data['leak'] as Json?),
+      if (closures == 0 && isToday)
+        Padding(
+          padding: const EdgeInsets.only(bottom: Space.s),
+          child: ActionGrid(
+            children: [
+              ActionCard(icon: Symbols.point_of_sale_rounded, title: tr('Fermer la caisse'), sub: tr('Photo du ticket de fin de journée'), tone: PillTone.accent, onTap: () => _closeRegister(context)),
+              ActionCard(icon: Symbols.share_rounded, title: tr('Résumé à partager'), sub: tr('WhatsApp, e-mail…'), onTap: () => _summary(context)),
+            ],
+          ),
+        ),
       if (((data['purchases'] as int?) ?? 0) > 0)
-        Notice(
+        InfoHint(
           tr('Achats reçus sur facture : {0}. Pas comptés dans le solde : ils se paient souvent plus tard (voir « Banque et caisse »).', [dt(data['purchases'] as int)]),
-          tone: Tone.info,
           icon: Symbols.local_shipping_rounded,
         ),
-      if (((data['tableOrders'] as int?) ?? 0) > 0) Notice(tr('Dont commandes à table : {0}.', [dt(data['tableOrders'] as int)]), tone: Tone.info, icon: Symbols.table_restaurant_rounded),
-      if (closures == 0)
-        Notice(
-          day == today ? tr('Caisse pas encore fermée aujourd\'hui : touchez ici pour la fermer et envoyer le ticket de caisse.') : tr('Caisse pas fermée ce jour-là.'),
-          tone: Tone.info,
-          icon: Symbols.point_of_sale_rounded,
-          // L'accueil ouvre alors l'envoi d'une clôture
-          onTap: () => Navigator.of(context).canPop() ? Navigator.pop(context, DocKind.closure) : HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure),
-        )
-      else if (toVerify > 0)
-        Notice(tr('Clôture à vérifier : les chiffres peuvent encore changer.'), tone: Tone.warn, icon: Symbols.fact_check_rounded),
-      if (pending > 0) Notice(tr('{0} de factures à vérifier, pas encore comptés dans les dépenses.', [dt(pending)]), tone: Tone.warn, icon: Symbols.receipt_long_rounded),
+      if (((data['tableOrders'] as int?) ?? 0) > 0) InfoHint(tr('Dont commandes à table : {0}.', [dt(data['tableOrders'] as int)]), icon: Symbols.table_restaurant_rounded),
+      if (pending > 0) InfoHint(tr('{0} de factures à vérifier, pas encore comptés dans les dépenses.', [dt(pending)]), icon: Symbols.receipt_long_rounded),
     ];
 
     final sales = <Widget>[
@@ -251,28 +217,13 @@ class _DayBody extends StatelessWidget {
       ],
     ];
 
-    if (wide) {
-      return ScreenList(
-        children: [
-          ...summary,
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                flex: 3,
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: sales),
-              ),
-              const SizedBox(width: 20),
-              Expanded(
-                flex: 2,
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spending),
-              ),
-            ],
-          ),
-        ],
-      );
-    }
-    return ScreenList(children: [...summary, ...sales, ...spending]);
+    return PageBody(
+      children: [
+        ...summary,
+        const SizedBox(height: Space.s),
+        TwoPane(main: sales, side: spending),
+      ],
+    );
   }
 }
 

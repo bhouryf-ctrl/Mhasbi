@@ -425,7 +425,6 @@ class _OrdersScreenState extends State<OrdersScreen> {
               ],
             ],
             side: [plan],
-            sideFirstOnPhone: true,
           ),
         ],
       ),
@@ -477,7 +476,7 @@ class _OrderCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(order['table'] as String, style: TypeScale.h3),
+                    Text(order['table'] as String, style: TypeScale.h3, maxLines: 1, overflow: TextOverflow.ellipsis),
                     if (created != null)
                       Text(
                         minutes! < 1
@@ -487,10 +486,11 @@ class _OrderCard extends StatelessWidget {
                             : ltr('${created.hour.toString().padLeft(2, '0')}:${created.minute.toString().padLeft(2, '0')}'),
                         style: TypeScale.small.copyWith(color: late ? p.warningInk : null, fontWeight: late ? FontWeight.w600 : null),
                       ),
+                    const SizedBox(height: 4),
+                    StatusPill(trServer(order['statusLabel'] as String?), tone: _tone(status), dense: true),
                   ],
                 ),
               ),
-              StatusPill(trServer(order['statusLabel'] as String?), tone: _tone(status), dense: true),
             ],
           ),
           const SizedBox(height: Space.s),
@@ -565,13 +565,24 @@ class _OrderCard extends StatelessWidget {
           ),
           if (primary != null || secondary.isNotEmpty || more.isNotEmpty) ...[
             const SizedBox(height: Space.s),
-            Row(
-              children: [
-                if (primary != null) Expanded(child: primary!),
-                for (final w in secondary) ...[const SizedBox(width: Space.xs), w],
-                if (more.isNotEmpty) ...[if (primary == null && secondary.isEmpty) const Spacer() else const SizedBox(width: Space.xxs), MoreMenu(items: more)],
-              ],
-            ),
+            // Plusieurs boutons : le principal sur sa propre ligne, les autres en dessous, côte à côte
+            if (primary != null && secondary.length + (more.isEmpty ? 0 : 1) >= 2) ...[
+              SizedBox(width: double.infinity, child: primary!),
+              const SizedBox(height: Space.xs),
+              Row(
+                children: [
+                  for (final w in secondary) ...[Expanded(child: w), const SizedBox(width: Space.xs)],
+                  if (more.isNotEmpty) MoreMenu(items: more),
+                ],
+              ),
+            ] else
+              Row(
+                children: [
+                  if (primary != null) Expanded(child: primary!),
+                  for (final w in secondary) ...[const SizedBox(width: Space.xs), w],
+                  if (more.isNotEmpty) ...[if (primary == null && secondary.isEmpty) const Spacer() else const SizedBox(width: Space.xxs), MoreMenu(items: more)],
+                ],
+              ),
           ],
         ],
       ),
@@ -603,7 +614,7 @@ class FloorPlan extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final cell = ((constraints.maxWidth - 16) / columns).clamp(editing ? 36.0 : 30.0, 72.0);
+        final cell = ((constraints.maxWidth - 16) / columns).clamp(editing ? 36.0 : 20.0, editing ? 72.0 : 52.0);
         final grid = SizedBox(
           width: cell * columns,
           height: cell * rows,

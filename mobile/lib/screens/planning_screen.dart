@@ -153,70 +153,119 @@ class _PlanningScreenState extends State<PlanningScreen> {
     final sunday = DateTime(_monday.year, _monday.month, _monday.day + 6);
     final isCurrent = _monday == mondayOf(DateTime.now());
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr('Planning')),
-        actions: [
-          IconButton(tooltip: tr('Générer le mois'), icon: const Icon(Symbols.auto_awesome_rounded), onPressed: _generate),
-          IconButton(tooltip: tr('Règles du planning'), icon: const Icon(Symbols.tune_rounded), onPressed: _openRules),
-          IconButton(tooltip: tr('Mon équipe'), icon: const Icon(Symbols.groups_rounded), onPressed: _openTeam),
-        ],
-      ),
-      body: Column(
-        children: [
-          PeriodBar(
+      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      body: Loader<Json>(
+        key: _loader,
+        load: () async {
+          final week = await api.get('/api/planning', {'week': _week}) as Json;
+          final rules = await api.get('/api/planning/rules') as Json;
+          return {...week, 'rules': rules};
+        },
+        builder: (context, week, reload) {
+          final shifts = (week['shifts'] as List).cast<Json>();
+          final employees = (week['employees'] as List).cast<Json>();
+          final working = employees.where((e) => (e['plannedMinutes'] as int) > 0).length;
+          final over = employees.where((e) => e['weeklyHours'] != null && (e['plannedMinutes'] as int) > (e['weeklyHours'] as int) * 60).toList();
+          final warnings = (week['warnings'] as List).cast<String>().map(trServer).toList();
+          return PageBody(
             children: [
-              IconButton(tooltip: tr('Semaine précédente'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => _shiftWeek(-1)),
-              Expanded(
-                child: Column(
+              PageHeader(
+                title: tr('Planning'),
+                subtitle: [
+                  tr('Du {0} au {1}', [date(_week), date(isoDate(sunday))]),
+                  if (isCurrent) tr('Cette semaine'),
+                ].join(' · '),
+                actions: [
+                  IconButton.outlined(tooltip: tr('Semaine précédente'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => _shiftWeek(-1)),
+                  IconButton.outlined(tooltip: tr('Semaine suivante'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: () => _shiftWeek(1)),
+                  if (!isCurrent)
+                    OutlinedButton(
+                      onPressed: () => setState(() {
+                        _monday = mondayOf(DateTime.now());
+                        _loader = GlobalKey();
+                      }),
+                      child: Text(tr('Cette semaine')),
+                    ),
+                  FilledButton.icon(onPressed: shifts.isEmpty ? null : () => _share(week), icon: const Icon(Symbols.share_rounded, size: 20), label: Text(tr('Partager à l\'équipe'))),
+                  MoreMenu(
+                    items: [
+                      MoreItem(Symbols.auto_awesome_rounded, tr('Générer le mois selon les règles'), _generate),
+                      MoreItem(Symbols.content_copy_rounded, tr('Recopier la semaine précédente'), () async {
+                        try {
+                          await _copyPrevious(week);
+                        } catch (e) {
+                          if (context.mounted) showError(context, e);
+                        }
+                      }),
+                      MoreItem(Symbols.tune_rounded, tr('Règles du planning'), _openRules),
+                      MoreItem(Symbols.groups_rounded, tr('Mon équipe'), _openTeam),
+                    ],
+                  ),
+                ],
+              ),
+              KpiStrip(
+                items: [
+                  Kpi(label: tr('Heures prévues'), value: hours(week['totalMinutes'] as int), icon: Symbols.schedule_rounded, big: true, note: tr('sur la semaine')),
+                  Kpi(label: tr('Services'), value: ltr('${shifts.length}'), icon: Symbols.event_rounded, note: tr('créneaux placés')),
+                  Kpi(
+                    label: tr('Équipe au planning'),
+                    value: ltr('$working / ${employees.where((e) => e['active'] == true).length}'),
+                    icon: Symbols.groups_rounded,
+                    tone: PillTone.primary,
+                    note: tr('personnes qui travaillent'),
+                  ),
+                  Kpi(
+                    label: tr('Au-delà du contrat'),
+                    value: ltr('${over.length}'),
+                    icon: Symbols.warning_amber_rounded,
+                    tone: over.isEmpty ? PillTone.success : PillTone.warning,
+                    note: over.isEmpty ? tr('Tout le monde dans ses heures') : over.map((e) => e['name']).join(', '),
+                  ),
+                ],
+              ),
+              if (shifts.isEmpty && employees.isNotEmpty)
+                ActionGrid(
                   children: [
-                    Text(tr('Du {0} au {1}', [date(_week), date(isoDate(sunday))]), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                    if (isCurrent) Text(tr('Cette semaine'), style: TextStyle(color: AppColors.muted, fontSize: 12)),
+                    ActionCard(icon: Symbols.auto_awesome_rounded, title: tr('Générer le mois'), sub: tr('Selon vos règles et l\'équipe'), tone: PillTone.accent, onTap: _generate),
+                    ActionCard(icon: Symbols.content_copy_rounded, title: tr('Recopier la semaine précédente'), sub: tr('Les mêmes services'), onTap: () => _copyPrevious(week)),
+                    ActionCard(icon: Symbols.tune_rounded, title: tr('Règles du planning'), sub: tr('Postes, horaires, repos'), onTap: _openRules),
                   ],
                 ),
-              ),
-              IconButton(tooltip: tr('Semaine suivante'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: () => _shiftWeek(1)),
+              const SizedBox(height: Space.s),
+              for (final w in warnings) InfoHint(w, icon: Symbols.schedule_rounded),
+              if (employees.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: Space.s),
+                  child: Wrap(
+                    spacing: Space.xs,
+                    children: [
+                      FilterPill(label: tr('Par personne'), icon: Symbols.person_rounded, selected: !_byPost, onTap: () => setState(() => _byPost = false)),
+                      FilterPill(label: tr('Par poste'), icon: Symbols.grid_view_rounded, selected: _byPost, onTap: () => setState(() => _byPost = true)),
+                    ],
+                  ),
+                ),
+              if (_byPost && employees.isNotEmpty)
+                _PostGrid(
+                  week: week,
+                  monday: _monday,
+                  onAdd: (day, preset) => _edit(week, day: day, preset: preset),
+                  onEdit: (shift) => _edit(week, shift: shift),
+                  onShare: () => _share(week),
+                )
+              else
+                _Week(
+                  week: week,
+                  monday: _monday,
+                  onAdd: (day, [employeeId]) => _edit(week, day: day, employeeId: employeeId),
+                  onEdit: (shift) => _edit(week, shift: shift),
+                  onCopy: () => _copyPrevious(week),
+                  onShare: () => _share(week),
+                  onTeam: _openTeam,
+                  onGenerate: _generate,
+                ),
             ],
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-            child: SegmentedButton<bool>(
-              segments: [
-                ButtonSegment(value: false, icon: const Icon(Symbols.person_rounded, size: 20), label: Text(tr('Par personne'))),
-                ButtonSegment(value: true, icon: const Icon(Symbols.grid_view_rounded, size: 20), label: Text(tr('Par poste'))),
-              ],
-              selected: {_byPost},
-              onSelectionChanged: (v) => setState(() => _byPost = v.first),
-            ),
-          ),
-          Expanded(
-            child: Loader<Json>(
-              key: _loader,
-              load: () async {
-                final week = await api.get('/api/planning', {'week': _week}) as Json;
-                final rules = await api.get('/api/planning/rules') as Json;
-                return {...week, 'rules': rules};
-              },
-              builder: (context, week, reload) => _byPost && (week['employees'] as List).isNotEmpty
-                  ? _PostGrid(
-                      week: week,
-                      monday: _monday,
-                      onAdd: (day, preset) => _edit(week, day: day, preset: preset),
-                      onEdit: (shift) => _edit(week, shift: shift),
-                      onShare: () => _share(week),
-                    )
-                  : _Week(
-                      week: week,
-                      monday: _monday,
-                      onAdd: (day, [employeeId]) => _edit(week, day: day, employeeId: employeeId),
-                      onEdit: (shift) => _edit(week, shift: shift),
-                      onCopy: () => _copyPrevious(week),
-                      onShare: () => _share(week),
-                      onTeam: _openTeam,
-                      onGenerate: _generate,
-                    ),
-            ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -241,32 +290,20 @@ class _Week extends StatelessWidget {
     final today = isoDate(DateTime.now());
 
     if (employees.isEmpty) {
-      return ScreenList(
-        children: [
-          const SizedBox(height: 8),
-          Notice(tr('Ajoutez d\'abord les membres de votre équipe, puis placez leurs services dans la semaine.'), tone: Tone.info, icon: Symbols.groups_rounded),
-          const SizedBox(height: 16),
-          ActionButton(label: tr('Ajouter mon équipe'), icon: Symbols.person_add_alt_rounded, onPressed: () async => onTeam()),
-        ],
+      return EmptyState(
+        title: tr('Pas encore d\'équipe'),
+        message: tr('Ajoutez d\'abord les membres de votre équipe, puis placez leurs services dans la semaine.'),
+        art: EmptyArt.notebook,
+        action: tr('Ajouter mon équipe'),
+        onAction: onTeam,
       );
     }
 
     if (isWide(context)) return _WeekGrid(week: week, monday: monday, onAdd: onAdd, onEdit: onEdit, onCopy: onCopy, onShare: onShare, onGenerate: onGenerate);
 
-    return ScreenList(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final w in (week['warnings'] as List).cast<String>().map(trServer)) ...[Notice(w, icon: Symbols.schedule_rounded), const SizedBox(height: 8)],
-        Row(
-          children: [
-            Expanded(
-              child: StatCard(label: tr('Heures prévues'), value: hours(week['totalMinutes'] as int), compact: true),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: StatCard(label: tr('Services'), value: '${shifts.length}', compact: true),
-            ),
-          ],
-        ),
         for (var i = 0; i < 7; i++)
           ...() {
             final day = isoDate(DateTime(monday.year, monday.month, monday.day + i));
@@ -309,12 +346,6 @@ class _Week extends StatelessWidget {
               ),
           ],
         ),
-        const SizedBox(height: 16),
-        ActionButton(label: tr('Partager à l\'équipe'), icon: Symbols.share_rounded, onPressed: shifts.isEmpty ? null : onShare),
-        const SizedBox(height: 10),
-        ActionButton(label: tr('Recopier la semaine précédente'), icon: Symbols.content_copy_rounded, secondary: true, onPressed: onCopy),
-        const SizedBox(height: 10),
-        ActionButton(label: tr('Générer le mois selon les règles'), icon: Symbols.auto_awesome_rounded, secondary: true, onPressed: onGenerate),
       ],
     );
   }
@@ -350,45 +381,9 @@ class _WeekGrid extends StatelessWidget {
       child: child,
     );
 
-    return ScreenList(
-      maxWidth: 1400,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            SizedBox(
-              width: 200,
-              child: StatCard(label: tr('Heures prévues'), value: hours(week['totalMinutes'] as int), compact: true),
-            ),
-            const SizedBox(width: 10),
-            SizedBox(
-              width: 200,
-              child: StatCard(label: tr('Services'), value: '${shifts.length}', compact: true),
-            ),
-            const Spacer(),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-              onPressed: onGenerate,
-              icon: const Icon(Symbols.auto_awesome_rounded),
-              label: Text(tr('Générer le mois')),
-            ),
-            const SizedBox(width: 10),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-              onPressed: onCopy,
-              icon: const Icon(Symbols.content_copy_rounded),
-              label: Text(tr('Recopier la semaine précédente')),
-            ),
-            const SizedBox(width: 10),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-              onPressed: shifts.isEmpty ? null : onShare,
-              icon: const Icon(Symbols.share_rounded),
-              label: Text(tr('Partager à l\'équipe')),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        for (final w in (week['warnings'] as List).cast<String>().map(trServer)) ...[Notice(w, icon: Symbols.schedule_rounded), const SizedBox(height: 8)],
         Card(
           clipBehavior: Clip.antiAlias,
           child: Table(
@@ -1230,22 +1225,12 @@ class _PostGrid extends StatelessWidget {
       ),
     );
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SingleChildScrollView(scrollDirection: Axis.horizontal, child: table),
         const SizedBox(height: 10),
-        Text(tr('Touchez une case vide pour placer quelqu\'un à ce poste, un nom pour le modifier.'), style: TextStyle(color: AppColors.muted, fontSize: 12)),
-        const SizedBox(height: 14),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: FilledButton.icon(
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-            onPressed: (week['shifts'] as List).isEmpty ? null : onShare,
-            icon: const Icon(Symbols.share_rounded),
-            label: Text(tr('Partager à l\'équipe')),
-          ),
-        ),
+        Text(tr('Touchez une case vide pour placer quelqu\'un à ce poste, un nom pour le modifier.'), style: TypeScale.small),
       ],
     );
   }
