@@ -37,6 +37,20 @@ final class ReservationPageController extends AbstractController
         ]);
     }
 
+    /** Heures pleines pour un jour et un groupe : ?date=AAAA-MM-JJ&size=N → { full: ["20:00", …] } */
+    #[Route('/menu/{token}/reservations/full', requirements: ['token' => '[0-9a-f]{32}'], methods: ['GET'])]
+    public function full(string $token, Request $request, CafeRepository $cafes, Reservations $reservations): JsonResponse
+    {
+        $cafe = $this->open($token, $cafes);
+        $day = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) $request->query->get('date', ''));
+        if (false === $day) {
+            return new JsonResponse(['full' => []]);
+        }
+        $settings = $cafe->getReservationSettings();
+
+        return new JsonResponse(['full' => $reservations->fullTimes($cafe, $day, self::times($settings['openFrom'], $settings['openTo']), $request->query->getInt('size', 2))]);
+    }
+
     /** { name, phone, partySize, startsAt: "AAAA-MM-JJTHH:MM", note? } */
     #[Route('/menu/{token}/reservations', requirements: ['token' => '[0-9a-f]{32}'], methods: ['POST'])]
     public function request(string $token, Request $request, CafeRepository $cafes, Reservations $reservations, RateLimiterFactory $reservationRequestLimiter): JsonResponse
@@ -75,11 +89,29 @@ final class ReservationPageController extends AbstractController
         }
         $response = $this->render('reservations/track.html.twig', [
             'cafe' => $cafe, 'r' => $r, 'token' => $token, 'qr' => $qr,
+            'canConfirm' => Reservation::CONFIRMED === $r->getStatus() && null === $r->getCustomerConfirmedAt() && $r->getStartsAt() > Reservations::now()->modify('-30 minutes'),
             'canCancel' => \in_array($r->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true) && $r->getStartsAt() > Reservations::now(),
         ]);
         $response->headers->set('Cache-Control', 'no-store');
 
         return $response;
+    }
+
+    /** Le client confirme sa venue (lien du rappel) */
+    #[Route('/menu/{token}/reservations/{tracking}/confirm', requirements: ['token' => '[0-9a-f]{32}', 'tracking' => '[0-9a-f]{32}'], methods: ['POST'])]
+    public function confirm(string $token, string $tracking, Request $request, CafeRepository $cafes, EntityManagerInterface $em, Reservations $reservations): JsonResponse
+    {
+        $cafe = $cafes->findOneBy(['menuToken' => $token]) ?? throw $this->createNotFoundException();
+        if ('json' !== $request->getContentTypeFormat()) {
+            return new JsonResponse(['errors' => ['Requête attendue au format JSON.']], Response::HTTP_UNSUPPORTED_MEDIA_TYPE);
+        }
+        try {
+            $reservations->confirmByCustomer($this->find($cafe, $tracking, $em));
+        } catch (BusinessRuleException $e) {
+            return new JsonResponse(['errors' => $e->getErrors()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        return new JsonResponse(['customerConfirmed' => true]);
     }
 
     #[Route('/menu/{token}/reservations/{tracking}/cancel', requirements: ['token' => '[0-9a-f]{32}', 'tracking' => '[0-9a-f]{32}'], methods: ['POST'])]

@@ -11,23 +11,32 @@ import '../core/session.dart';
 import '../ui/widgets.dart';
 
 /// Envoi de la confirmation au client : WhatsApp ou SMS avec le lien de son QR code d'arrivée.
-Future<void> sendReservationConfirmation(BuildContext context, Json r) async {
-  final message = r['message'] as String?;
-  if (message == null) return;
+Future<bool> sendReservationConfirmation(BuildContext context, Json r) => sendReservationMessage(
+  context,
+  r,
+  r['message'] as String?,
+  title: tr('Envoyer la confirmation à {0}', [r['name']]),
+  hint: tr('Le message contient le lien de son QR code : il le montre à l\'accueil en arrivant.'),
+);
+
+/// Message au client (confirmation, rappel, refus) par WhatsApp ou SMS, depuis le téléphone.
+/// Renvoie true si un envoi a été lancé (WhatsApp ou SMS ouvert).
+Future<bool> sendReservationMessage(BuildContext context, Json r, String? message, {required String title, String? hint}) async {
+  if (message == null) return false;
   final phone = r['whatsappPhone'] as String? ?? '';
   final choice = await showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
+    isScrollControlled: true,
     builder: (ctx) => SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.l),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(tr('Envoyer la confirmation à {0}', [r['name']]), style: AppText.h2),
-            const SizedBox(height: 4),
-            Text(tr('Le message contient le lien de son QR code : il le montre à l\'accueil en arrivant.'), style: TypeScale.small),
+            Text(title, style: AppText.h2),
+            if (hint != null) ...[const SizedBox(height: 4), Text(hint, style: TypeScale.small)],
             const SizedBox(height: Space.s),
             Surface(child: Text(message, style: TypeScale.small)),
             const SizedBox(height: Space.m),
@@ -40,7 +49,7 @@ Future<void> sendReservationConfirmation(BuildContext context, Json r) async {
       ),
     ),
   );
-  if (choice == null || !context.mounted) return;
+  if (choice == null || !context.mounted) return false;
   switch (choice) {
     case 'whatsapp':
       await launchUrl(Uri.https('wa.me', '/$phone', {'text': message}), mode: LaunchMode.externalApplication);
@@ -50,6 +59,76 @@ Future<void> sendReservationConfirmation(BuildContext context, Json r) async {
       await Clipboard.setData(ClipboardData(text: message));
       if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Message copié.'))));
   }
+  return true;
+}
+
+/// Ce que l'on sait du client (par son numéro) : habitué, ou client à risque (absences).
+String? customerNote(Json r) {
+  final c = r['customer'] as Json?;
+  if (c == null) return null;
+  final visits = c['visits'] as int? ?? 0;
+  final noShows = c['noShows'] as int? ?? 0;
+  return switch (c['tag']) {
+    'risk' => tr('Client à risque : {0} fois pas venu, {1} venue(s)', [noShows, visits]),
+    'regular' => tr('Habitué : {0} venues', [visits]),
+    _ => null,
+  };
+}
+
+/// Fiche du client : ses venues, ses absences et ses réservations dans l'établissement.
+Future<void> showCustomerRecord(BuildContext context, String phone) async {
+  await showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (ctx) => SafeArea(
+      child: SizedBox(
+        height: MediaQuery.of(ctx).size.height * 0.7,
+        child: Loader<Json>(
+          load: () async => await SessionScope.api(ctx).get('/api/reservations/customer', {'phone': phone}) as Json,
+          builder: (ctx, data, _) {
+            final list = (data['reservations'] as List).cast<Json>();
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.l),
+              children: [
+                Text(tr('Fiche de {0}', [data['name'] ?? phone]), style: AppText.h2),
+                Text(phone, style: TypeScale.small),
+                const SizedBox(height: Space.m),
+                KpiStrip(
+                  items: [
+                    Kpi(label: tr('Venues'), value: '${data['visits']}', icon: Symbols.how_to_reg_rounded),
+                    Kpi(label: tr('Pas venu'), value: '${data['noShows']}', icon: Symbols.person_off_rounded),
+                    Kpi(label: tr('Annulées'), value: '${data['cancelled']}', icon: Symbols.cancel_rounded),
+                  ],
+                ),
+                if (data['tag'] == 'risk') ...[
+                  const SizedBox(height: Space.s),
+                  Notice(tr('Client à risque : il n\'est pas venu plusieurs fois. Appelez-le pour confirmer, ou gardez la table moins longtemps.'), tone: Tone.warn, icon: Symbols.warning_rounded),
+                ],
+                if (data['tag'] == 'regular') ...[const SizedBox(height: Space.s), Notice(tr('Habitué : un client fidèle de la maison.'), tone: Tone.ok, icon: Symbols.favorite_rounded)],
+                const SizedBox(height: Space.m),
+                SectionTitle(tr('Ses réservations')),
+                RowsCard(
+                  empty: tr('Aucune réservation.'),
+                  children: [
+                    for (final r in list)
+                      InfoRow(
+                        label: '${date((r['startsAt'] as String).substring(0, 10), weekday: true)} · ${(r['startsAt'] as String).substring(11, 16)}',
+                        sub: [
+                          tr('{0} pers.', [r['partySize']]),
+                          r['table'] ?? tr('sans table'),
+                        ].join(' · '),
+                        value: trServer(r['statusLabel'] as String),
+                      ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    ),
+  );
 }
 
 /// Accueil du client : on scanne le QR code de sa réservation (ou on tape son code), on vérifie
@@ -216,7 +295,8 @@ class _ReservationCheckInScreenState extends State<ReservationCheckInScreen> {
 
   Widget _result() {
     final r = _found!['reservation'] as Json;
-    final warnings = (_found!['warnings'] as List).cast<String>();
+    final r0 = _found!['reservation'] as Json;
+    final warnings = [...(_found!['warnings'] as List).cast<String>(), if ((r0['customer'] as Json?)?['tag'] == 'risk') ?customerNote(r0)];
     final starts = r['startsAt'] as String;
     final ok = _found!['canArrive'] == true;
     return PageBody(

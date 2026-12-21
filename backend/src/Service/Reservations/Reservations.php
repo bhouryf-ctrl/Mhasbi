@@ -76,6 +76,9 @@ final class Reservations
         if (null !== $note && mb_strlen($note) > 200) {
             throw new BusinessRuleException(['Remarque trop longue : 200 caractères au plus.']);
         }
+        if (!$this->hasRoom($cafe, $startsAt, $partySize)) {
+            throw new BusinessRuleException(['Complet à cette heure-là : choisissez une autre heure ou appelez l\'établissement.']);
+        }
         $pending = (int) $this->em->createQuery('SELECT COUNT(r.id) FROM App\Entity\Reservation r WHERE r.cafe = :cafe AND r.phone IN (:phones) AND r.status = :status AND r.startsAt >= :now')
             ->setParameters(['cafe' => $cafe, 'phones' => self::phoneVariants($phone), 'status' => Reservation::PENDING, 'now' => $now])->getSingleScalarResult();
         if ($pending >= self::MAX_PENDING_PER_PHONE) {
@@ -231,6 +234,131 @@ final class Reservations
     }
 
     /**
+     * Places encore libres en ligne : couverts présents sur le créneau (réservations qui le chevauchent)
+     * + le nouveau groupe ≤ « couverts au plus en même temps » (0 : pas de limite).
+     */
+    public function hasRoom(Cafe $cafe, \DateTimeImmutable $startsAt, int $partySize, ?array $day = null): bool
+    {
+        $settings = $cafe->getReservationSettings();
+        $max = (int) $settings['maxCovers'];
+        if ($max <= 0) {
+            return true;
+        }
+        $end = $startsAt->modify(sprintf('+%d minutes', $settings['durationMinutes']));
+        $day ??= $this->around($cafe, $startsAt);
+        $covers = 0;
+        foreach ($day as $r) {
+            if ($r->holdsTable() && $r->overlaps($startsAt, $end)) {
+                $covers += $r->getPartySize();
+            }
+        }
+
+        return $covers + $partySize <= $max;
+    }
+
+    /**
+     * Heures pleines d'un jour de service pour un groupe (formulaire en ligne).
+     *
+     * @param list<string> $times heures proposées « HH:MM »
+     *
+     * @return list<string>
+     */
+    public function fullTimes(Cafe $cafe, \DateTimeImmutable $day, array $times, int $partySize): array
+    {
+        if ((int) $cafe->getReservationSettings()['maxCovers'] <= 0) {
+            return [];
+        }
+        $settings = $cafe->getReservationSettings();
+        $reservations = $this->around($cafe, $day->setTime(12, 0), 36);
+        $full = [];
+        foreach ($times as $t) {
+            [$h, $m] = array_map('intval', explode(':', $t));
+            $at = self::serviceTime($settings['openFrom'], $settings['openTo'], $day->setTime($h, $m));
+            if (!$this->hasRoom($cafe, $at, max(1, $partySize), $reservations)) {
+                $full[] = $t;
+            }
+        }
+
+        return $full;
+    }
+
+    /** @return list<Reservation> réservations autour d'une heure (± $hours heures) */
+    private function around(Cafe $cafe, \DateTimeImmutable $at, int $hours = 12): array
+    {
+        return $this->em->createQuery('SELECT r FROM App\Entity\Reservation r WHERE r.cafe = :cafe AND r.startsAt >= :from AND r.startsAt < :to')
+            ->setParameters(['cafe' => $cafe, 'from' => $at->modify(sprintf('-%d hours', $hours)), 'to' => $at->modify(sprintf('+%d hours', $hours))])->getResult();
+    }
+
+    /**
+     * Fiche du client, par numéro de téléphone : venues passées et « pas venu ».
+     *
+     * @param list<Reservation> $reservations
+     *
+     * @return array<string, array{visits: int, noShows: int, tag: ?string}> par numéro normalisé
+     */
+    public function customers(Cafe $cafe, array $reservations): array
+    {
+        $phones = [];
+        foreach ($reservations as $r) {
+            foreach (self::phoneVariants(self::normalizePhone($r->getPhone())) as $v) {
+                $phones[$v] = true;
+            }
+        }
+        if ([] === $phones) {
+            return [];
+        }
+        $rows = $this->em->createQuery('SELECT r.phone, r.status, COUNT(r.id) AS n FROM App\Entity\Reservation r WHERE r.cafe = :cafe AND r.phone IN (:phones) AND r.status IN (:statuses) GROUP BY r.phone, r.status')
+            ->setParameters(['cafe' => $cafe, 'phones' => array_keys($phones), 'statuses' => [Reservation::ARRIVED, Reservation::LEFT, Reservation::NO_SHOW]])->getArrayResult();
+        $out = [];
+        foreach ($rows as $row) {
+            $key = self::normalizePhone($row['phone']);
+            $out[$key] ??= ['visits' => 0, 'noShows' => 0, 'tag' => null];
+            $out[$key][Reservation::NO_SHOW === $row['status'] ? 'noShows' : 'visits'] += (int) $row['n'];
+        }
+        foreach ($out as &$c) {
+            $c['tag'] = self::customerTag($c['visits'], $c['noShows']);
+        }
+
+        return $out;
+    }
+
+    /** « À risque » : deux absences, ou une absence sans aucune venue ; « Habitué » : trois venues ou plus */
+    public static function customerTag(int $visits, int $noShows): ?string
+    {
+        if ($noShows >= 2 || ($noShows >= 1 && 0 === $visits)) {
+            return 'risk';
+        }
+
+        return $visits >= 3 ? 'regular' : null;
+    }
+
+    /** @return list<Reservation> réservations d'un même numéro, les plus récentes d'abord */
+    public function ofCustomer(Cafe $cafe, string $phone): array
+    {
+        return $this->em->createQuery('SELECT r FROM App\Entity\Reservation r WHERE r.cafe = :cafe AND r.phone IN (:phones) ORDER BY r.startsAt DESC')
+            ->setParameters(['cafe' => $cafe, 'phones' => self::phoneVariants(self::normalizePhone($phone))])->setMaxResults(50)->getResult();
+    }
+
+    /** @return list<Reservation> réservations confirmées des 3 prochaines heures, rappel pas encore envoyé */
+    public function remindersDue(Cafe $cafe): array
+    {
+        $now = self::now();
+
+        return $this->em->createQuery('SELECT r FROM App\Entity\Reservation r WHERE r.cafe = :cafe AND r.status = :status AND r.remindedAt IS NULL AND r.customerConfirmedAt IS NULL AND r.startsAt > :now AND r.startsAt <= :until ORDER BY r.startsAt ASC')
+            ->setParameters(['cafe' => $cafe, 'status' => Reservation::CONFIRMED, 'now' => $now, 'until' => $now->modify('+3 hours')])->getResult();
+    }
+
+    /** Le client confirme sa venue depuis sa page (bouton du rappel) */
+    public function confirmByCustomer(Reservation $reservation): void
+    {
+        if (Reservation::CONFIRMED !== $reservation->getStatus() || $reservation->getStartsAt() <= self::now()->modify('-30 minutes')) {
+            throw new BusinessRuleException(['Cette réservation ne peut plus être confirmée en ligne : appelez l\'établissement.']);
+        }
+        $reservation->confirmByCustomer();
+        $this->em->flush();
+    }
+
+    /**
      * Demandes en ligne jamais traitées dont l'heure est passée : refusées d'office,
      * pour ne plus compter dans le carnet ; le client le voit sur sa page de suivi.
      */
@@ -276,6 +404,9 @@ final class Reservations
         if (null !== $table) {
             if ($table->getCafe() !== $reservation->getCafe() || !$table->isActive()) {
                 throw new BusinessRuleException(['Table introuvable.']);
+            }
+            if (null !== $table->getSeats() && $reservation->getPartySize() > $table->getSeats()) {
+                throw new BusinessRuleException([sprintf('%s a %d places pour %d personnes : choisissez une plus grande table, ou laissez « sans table » pour réunir des tables.', $table->getDisplayName(), $table->getSeats(), $reservation->getPartySize())]);
             }
             // Verrou sur la table : deux réservations simultanées ne prennent pas le même créneau
             $this->em->lock($table, LockMode::PESSIMISTIC_WRITE);

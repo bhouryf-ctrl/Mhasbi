@@ -57,6 +57,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
           final tables = (data['tables'] as List).cast<Json>();
           final list = (data['reservations'] as List).cast<Json>();
           final pending = (data['pending'] as List).cast<Json>();
+          final reminders = ((data['reminders'] as List?) ?? const []).cast<Json>();
           final totals = data['totals'] as Json;
           return PageBody(
             children: [
@@ -69,6 +70,29 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
                   if (manage) OutlinedButton.icon(onPressed: () => _settings(data), icon: const Icon(Symbols.tune_rounded), label: Text(tr('Réglages des réservations'))),
                 ],
               ),
+              if (reminders.isNotEmpty) ...[
+                SectionTitle(tr('Rappels à envoyer ({0})', [reminders.length])),
+                Text(tr('Clients attendus dans les 3 prochaines heures : un message leur demande de confirmer leur venue ou d\'annuler.'), style: TypeScale.small),
+                const SizedBox(height: Space.xs),
+                RowsCard(
+                  children: [
+                    for (final r in reminders)
+                      InfoRow(
+                        leading: const Icon(Symbols.notifications_active_rounded),
+                        label: '${(r['startsAt'] as String).substring(11, 16)} · ${r['name']}',
+                        sub: [
+                          tr('{0} pers.', [r['partySize']]),
+                          r['table'] ?? tr('sans table'),
+                          ?customerNote(r),
+                        ].join(' · '),
+                        value: tr('Envoyer le rappel'),
+                        valueColor: AppColors.accent,
+                        onTap: () => _remind(r),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: Space.l),
+              ],
               if (pending.isNotEmpty) ...[
                 SectionTitle(tr('À confirmer ({0})', [pending.length])),
                 RowsCard(children: [for (final r in pending) _row(r, tables, manage, showDate: true)]),
@@ -169,6 +193,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
         tr('{0} pers.', [r['partySize']]),
         r['table'] ?? tr('sans table'),
         if (r['source'] == 'online') tr('en ligne'),
+        if (r['customerConfirmed'] == true) tr('venue confirmée par le client'),
+        ?customerNote(r),
         if (r['note'] != null) r['note'],
       ].join(' · '),
       value: trServer(r['statusLabel'] as String),
@@ -181,6 +207,22 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
       onTap: () => _open(r, tables, manage),
     );
   }
+
+  /// Rappel avant l'heure : le client confirme sa venue ou annule depuis sa page
+  Future<void> _remind(Json r) async {
+    final sent = await sendReservationMessage(
+      context,
+      r,
+      r['reminderMessage'] as String?,
+      title: tr('Rappel à {0}', [r['name']]),
+      hint: tr('Le client confirme sa venue ou annule en un appui, depuis le lien du message.'),
+    );
+    if (sent && mounted) await _run(() => SessionScope.api(context).post('/api/reservations/${r['id']}/reminded', {}), done: tr('Rappel noté comme envoyé.'));
+  }
+
+  /// Refus ou annulation : le client est prévenu, avec le motif
+  Future<void> _tell(Json r) =>
+      sendReservationMessage(context, r, r['refusalMessage'] as String?, title: tr('Prévenir {0}', [r['name']]), hint: tr('Le client reçoit le motif et peut vous rappeler.'));
 
   Future<void> _scanArrival() async {
     final done = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const ReservationCheckInScreen()));
@@ -208,6 +250,19 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
               ),
               Text('${r['table'] ?? tr('Sans table')} · ${trServer(r['statusLabel'] as String)}', style: TypeScale.small),
               if (r['note'] != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(r['note'] as String)),
+              if (customerNote(r) != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    customerNote(r)!,
+                    style: TextStyle(color: (r['customer'] as Json)['tag'] == 'risk' ? AppColors.danger : AppColors.ok, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              if (r['customerConfirmed'] == true)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(tr('✔ Le client a confirmé sa venue.'), style: TextStyle(color: AppColors.ok)),
+                ),
               if (r['reason'] != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
@@ -219,6 +274,11 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
                 runSpacing: Space.s,
                 children: [
                   OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'call'), icon: const Icon(Symbols.call_rounded), label: Text(r['phone'] as String)),
+                  if (manage) OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'record'), icon: const Icon(Symbols.person_search_rounded), label: Text(tr('Fiche du client'))),
+                  if (manage && status == 'confirmed' && r['reminderMessage'] != null)
+                    OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'remind'), icon: const Icon(Symbols.notifications_active_rounded), label: Text(tr('Envoyer un rappel'))),
+                  if (manage && (status == 'refused' || status == 'cancelled') && r['refusalMessage'] != null)
+                    OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'tell'), icon: const Icon(Symbols.send_rounded), label: Text(tr('Prévenir le client'))),
                   if (manage && status == 'confirmed' && r['message'] != null)
                     FilledButton.icon(onPressed: () => Navigator.pop(ctx, 'send'), icon: const Icon(Symbols.send_rounded), label: Text(tr('Envoyer la confirmation'))),
                   if (manage && status == 'pending') FilledButton.icon(onPressed: () => Navigator.pop(ctx, 'confirm'), icon: const Icon(Symbols.check_rounded), label: Text(tr('Confirmer'))),
@@ -256,15 +316,21 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
       case 'call':
         await launchUrl(Uri(scheme: 'tel', path: r['phone'] as String));
       case 'confirm':
-        final table = await _pickTable(tables, r['tableId'] as int?, allowNone: true);
+        final table = await _pickTable(tables, r['tableId'] as int?, allowNone: true, party: r['partySize'] as int?);
         if (table == null) return;
         Json? confirmed;
         await _run(() async => confirmed = await api.post('/api/reservations/$id/confirm', {'tableId': table == 0 ? null : table}) as Json, done: tr('Réservation confirmée.'));
         if (confirmed != null && mounted) await sendReservationConfirmation(context, confirmed!);
       case 'send':
         await sendReservationConfirmation(context, r);
+      case 'record':
+        await showCustomerRecord(context, r['phone'] as String);
+      case 'remind':
+        await _remind(r);
+      case 'tell':
+        await _tell(r);
       case 'table':
-        final table = await _pickTable(tables, r['tableId'] as int?, allowNone: true);
+        final table = await _pickTable(tables, r['tableId'] as int?, allowNone: true, party: r['partySize'] as int?);
         if (table == null) return;
         await _run(() => api.post('/api/reservations/$id/table', {'tableId': table == 0 ? null : table}), done: tr('Table enregistrée.'));
       case 'edit':
@@ -277,12 +343,14 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
       case 'refuse' || 'cancel':
         final reason = await _askReason(action == 'refuse' ? tr('Refuser la demande') : tr('Annuler la réservation'), action == 'refuse' ? tr('Complet à cette heure-là') : '');
         if (reason == null) return;
-        await _run(() => api.post('/api/reservations/$id/$action', {'reason': reason}), done: action == 'refuse' ? tr('Demande refusée.') : tr('Réservation annulée.'));
+        Json? closed;
+        await _run(() async => closed = await api.post('/api/reservations/$id/$action', {'reason': reason}) as Json, done: action == 'refuse' ? tr('Demande refusée.') : tr('Réservation annulée.'));
+        if (closed != null && mounted) await _tell(closed!);
     }
   }
 
   /// Table choisie : son id, 0 pour « sans table », null si abandon.
-  Future<int?> _pickTable(List<Json> tables, int? current, {bool allowNone = false}) {
+  Future<int?> _pickTable(List<Json> tables, int? current, {bool allowNone = false, int? party}) {
     if (tables.isEmpty) return Future.value(0);
     return showDialog<int>(
       context: context,
@@ -291,11 +359,25 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
         children: [
           if (allowNone) SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 0), child: Text(tr('Sans table pour l\'instant'))),
           for (final t in tables)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(ctx, t['id'] as int),
-              child: Row(
-                children: [Icon(t['id'] == current ? Symbols.radio_button_checked_rounded : Symbols.radio_button_unchecked_rounded, size: 20), const SizedBox(width: 8), Text(t['name'] as String)],
-              ),
+            Builder(
+              builder: (_) {
+                final seats = t['seats'] as int?;
+                final small = seats != null && party != null && party > seats;
+                return SimpleDialogOption(
+                  onPressed: small ? null : () => Navigator.pop(ctx, t['id'] as int),
+                  child: Opacity(
+                    opacity: small ? 0.45 : 1,
+                    child: Row(
+                      children: [
+                        Icon(t['id'] == current ? Symbols.radio_button_checked_rounded : Symbols.radio_button_unchecked_rounded, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(t['name'] as String)),
+                        if (seats != null) Text(small ? tr('{0} places : trop petite', [seats]) : tr('{0} places', [seats]), style: TypeScale.small),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
         ],
       ),
@@ -509,6 +591,7 @@ class _SettingsFormState extends State<_SettingsForm> {
   late int _duration = widget.settings['durationMinutes'] as int;
   late int _days = widget.settings['daysAhead'] as int;
   late int _notice = widget.settings['noticeMinutes'] as int;
+  late int _covers = widget.settings['maxCovers'] as int? ?? 0;
   late String _from = widget.settings['openFrom'] as String;
   late String _to = widget.settings['openTo'] as String;
   bool _busy = false;
@@ -516,8 +599,16 @@ class _SettingsFormState extends State<_SettingsForm> {
   Future<void> _save() async {
     setState(() => _busy = true);
     try {
-      await SessionScope.api(context)
-          .put('/api/reservations/settings', {'online': _online, 'maxPartySize': _max, 'durationMinutes': _duration, 'daysAhead': _days, 'noticeMinutes': _notice, 'openFrom': _from, 'openTo': _to});
+      await SessionScope.api(context).put('/api/reservations/settings', {
+        'online': _online,
+        'maxPartySize': _max,
+        'durationMinutes': _duration,
+        'daysAhead': _days,
+        'noticeMinutes': _notice,
+        'maxCovers': _covers,
+        'openFrom': _from,
+        'openTo': _to,
+      });
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) showError(context, e);
@@ -580,6 +671,8 @@ class _SettingsFormState extends State<_SettingsForm> {
           Text(tr('En ligne, dernière arrivée 30 minutes avant la fermeture. Si vous fermez après minuit, les heures de la nuit comptent pour la soirée choisie.'), style: TypeScale.small),
           const SizedBox(height: 8),
           _stepper(tr('Personnes au plus (en ligne)'), _max, 1, 60, 1, (v) => setState(() => _max = v), (v) => '$v'),
+          _stepper(tr('Couverts au plus en même temps (en ligne)'), _covers, 0, 500, 5, (v) => setState(() => _covers = v), (v) => v == 0 ? tr('sans limite') : '$v'),
+          Text(tr('Au-delà, l\'heure est affichée « complet » sur le formulaire en ligne. Les réservations prises par l\'équipe ne sont pas bloquées.'), style: TypeScale.small),
           _stepper(tr('Table gardée pendant'), _duration, 15, 600, 15, (v) => setState(() => _duration = v), hours),
           _stepper(tr('Au moins … à l\'avance'), _notice, 0, 2880, 30, (v) => setState(() => _notice = v), hours),
           _stepper(tr('Jusqu\'à … jours à l\'avance'), _days, 1, 365, 1, (v) => setState(() => _days = v), (v) => tr('{0} j', [v])),

@@ -45,6 +45,28 @@
     </section>
 </main>
 <script>
+// Heures pleines grisées selon le jour et le nombre de personnes
+async function refreshFull() {
+    const date = document.getElementById('date').value, size = document.getElementById('size').value;
+    if (!date) return;
+    try {
+        const res = await fetch('/menu/{{ token }}/reservations/full?date=' + encodeURIComponent(date) + '&size=' + encodeURIComponent(size));
+        const full = new Set(((await res.json()).full) || []);
+        const select = document.getElementById('time');
+        for (const o of select.options) {
+            o.disabled = full.has(o.value);
+            o.textContent = o.dataset.label + (o.disabled ? ' – complet' : '');
+        }
+        if (select.selectedOptions[0] && select.selectedOptions[0].disabled) {
+            const free = [...select.options].find(o => !o.disabled);
+            if (free) select.value = free.value;
+        }
+    } catch (_) {}
+}
+for (const o of document.getElementById('time').options) o.dataset.label = o.textContent;
+document.getElementById('date').addEventListener('change', refreshFull);
+document.getElementById('size').addEventListener('change', refreshFull);
+refreshFull();
 document.getElementById('f').addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = document.getElementById('send'), errors = document.getElementById('errors');

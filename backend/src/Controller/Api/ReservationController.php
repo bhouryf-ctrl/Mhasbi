@@ -28,20 +28,26 @@ final class ReservationController extends ApiController
         $cafe = $this->cafe();
         $reservations->expireStale($cafe);
         $day = $reservations->forDay($cafe, $date);
+        $pending = $reservations->pending($cafe);
+        $reminders = $this->isGranted('ROLE_MANAGER') ? $reservations->remindersDue($cafe) : [];
+        $customers = $reservations->customers($cafe, [...$day, ...$pending, ...$reminders]);
+        $view = fn (Reservation $r) => $this->view($r, $baseUrl, $customers);
         $tables = $this->em->getRepository(DiningTable::class)->findBy(['cafe' => $cafe, 'active' => true], ['number' => 'ASC']);
         $held = $reservations->heldTables($cafe);
         $settings = $cafe->getReservationSettings();
 
         return $this->json([
             'date' => $date->format('Y-m-d'),
-            'reservations' => array_map(fn (Reservation $r) => $this->view($r, $baseUrl), $day),
-            'pending' => array_map(fn (Reservation $r) => $this->view($r, $baseUrl), $reservations->pending($cafe)),
+            'reservations' => array_map($view, $day),
+            'pending' => array_map($view, $pending),
+            // Rappels à envoyer : réservations confirmées des 3 prochaines heures
+            'reminders' => array_map($view, $reminders),
             'totals' => [
                 'count' => \count(array_filter($day, static fn (Reservation $r) => $r->holdsTable())),
                 'people' => array_sum(array_map(static fn (Reservation $r) => $r->holdsTable() ? $r->getPartySize() : 0, $day)),
             ],
             'tables' => array_map(static fn (DiningTable $t) => [
-                'id' => $t->getId(), 'name' => $t->getDisplayName(),
+                'id' => $t->getId(), 'name' => $t->getDisplayName(), 'seats' => $t->getSeats(),
                 'heldBy' => isset($held[$t->getId()]) ? $held[$t->getId()]->getCustomerName() : null,
                 'heldAt' => isset($held[$t->getId()]) ? $held[$t->getId()]->getStartsAt()->format('H:i') : null,
             ], $tables),
@@ -121,11 +127,38 @@ final class ReservationController extends ApiController
         $tables = $this->em->getRepository(DiningTable::class)->findBy(['cafe' => $cafe, 'active' => true], ['number' => 'ASC']);
 
         return $this->json([
-            'reservation' => $this->view($r, $baseUrl),
+            'reservation' => $this->view($r, $baseUrl, $reservations->customers($cafe, [$r])),
             'warnings' => $reservations->checkInWarnings($r),
             'canArrive' => \in_array($r->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true),
             'canManage' => $this->isGranted('ROLE_MANAGER'),
-            'tables' => array_map(static fn (DiningTable $t) => ['id' => $t->getId(), 'name' => $t->getDisplayName()], $tables),
+            'tables' => array_map(static fn (DiningTable $t) => ['id' => $t->getId(), 'name' => $t->getDisplayName(), 'seats' => $t->getSeats()], $tables),
+        ]);
+    }
+
+    /** Rappel envoyé au client (par WhatsApp ou SMS depuis le téléphone) : il sort de la liste « Rappels à envoyer » */
+    #[Route('/{id}/reminded', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function reminded(int $id, Reservations $reservations, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
+    {
+        $r = $this->own(Reservation::class, $id);
+        $r->markReminded();
+        $this->em->flush();
+
+        return $this->json($this->view($r, $baseUrl, $reservations->customers($r->getCafe(), [$r])));
+    }
+
+    /** Fiche du client : ?phone= ; ses venues, ses absences et ses réservations dans l'établissement */
+    #[Route('/customer', methods: ['GET'])]
+    public function customer(Request $request, Reservations $reservations, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
+    {
+        $cafe = $this->cafe();
+        $list = $reservations->ofCustomer($cafe, (string) $request->query->get('phone', ''));
+        $customers = $reservations->customers($cafe, $list);
+        $summary = [] === $list ? ['visits' => 0, 'noShows' => 0, 'tag' => null] : ($customers[Reservations::normalizePhone($list[0]->getPhone())] ?? ['visits' => 0, 'noShows' => 0, 'tag' => null]);
+
+        return $this->json($summary + [
+            'name' => [] === $list ? null : $list[0]->getCustomerName(),
+            'cancelled' => \count(array_filter($list, static fn (Reservation $r) => Reservation::CANCELLED === $r->getStatus())),
+            'reservations' => array_map(fn (Reservation $r) => $this->view($r, $baseUrl, $customers), $list),
         ]);
     }
 
@@ -137,7 +170,7 @@ final class ReservationController extends ApiController
         if ($in->has('online')) {
             $s['online'] = (bool) $in->bool('online');
         }
-        foreach (['maxPartySize' => [1, 60], 'durationMinutes' => [15, 600], 'daysAhead' => [1, 365], 'noticeMinutes' => [0, 2880]] as $key => [$min, $max]) {
+        foreach (['maxPartySize' => [1, 60], 'durationMinutes' => [15, 600], 'daysAhead' => [1, 365], 'noticeMinutes' => [0, 2880], 'maxCovers' => [0, 1000]] as $key => [$min, $max]) {
             if ($in->has($key)) {
                 $v = (int) $in->int($key);
                 if ($v < $min || $v > $max) {
@@ -183,7 +216,8 @@ final class ReservationController extends ApiController
     }
 
     /** @return array<string, mixed> */
-    private function view(Reservation $r, ?string $baseUrl = null): array
+    /** @param array<string, array{visits: int, noShows: int, tag: ?string}> $customers fiche client par numéro */
+    private function view(Reservation $r, ?string $baseUrl = null, array $customers = []): array
     {
         $ticket = null === $baseUrl ? null : rtrim($baseUrl, '/').'/menu/'.$r->getCafe()->getMenuToken().'/reservations/'.$r->getTrackingToken();
 
@@ -191,6 +225,11 @@ final class ReservationController extends ApiController
             'code' => $r->getArrivalCode(),
             'ticketUrl' => $ticket,
             'message' => null === $ticket ? null : self::message($r, $ticket),
+            'reminderMessage' => null === $ticket ? null : self::reminder($r, $ticket),
+            'refusalMessage' => self::refusal($r),
+            'remindedAt' => $r->getRemindedAt()?->format(\DateTimeInterface::ATOM),
+            'customerConfirmed' => null !== $r->getCustomerConfirmedAt(),
+            'customer' => $customers[Reservations::normalizePhone($r->getPhone())] ?? ['visits' => 0, 'noShows' => 0, 'tag' => null],
             'whatsappPhone' => self::internationalPhone($r->getPhone()),
             'id' => $r->getId(),
             'name' => $r->getCustomerName(),
@@ -217,6 +256,31 @@ final class ReservationController extends ApiController
             "Bonjour %s, votre réservation chez %s est confirmée : %s à %s, %d pers.%s\nÀ votre arrivée, montrez ce QR code à l'accueil : %s\nCode : %s",
             $r->getCustomerName(), $r->getCafe()->getName(), $r->getStartsAt()->format('d/m/Y'), $r->getStartsAt()->format('H:i'), $r->getPartySize(),
             null === $r->getDiningTable() ? '' : ', '.$r->getDiningTable()->getDisplayName(), $ticket, $r->getArrivalCode(),
+        );
+    }
+
+    /** Rappel avant l'heure : le client confirme sa venue ou annule depuis sa page */
+    private static function reminder(Reservation $r, string $ticket): string
+    {
+        $today = Reservations::now()->format('Y-m-d') === $r->getStartsAt()->format('Y-m-d');
+
+        return sprintf(
+            "Bonjour %s, petit rappel : votre table chez %s vous attend %s à %s (%d pers.).\nMerci de confirmer votre venue, ou d'annuler si vous ne pouvez pas venir : %s",
+            $r->getCustomerName(), $r->getCafe()->getName(), $today ? 'aujourd\'hui' : 'le '.$r->getStartsAt()->format('d/m/Y'), $r->getStartsAt()->format('H:i'), $r->getPartySize(), $ticket,
+        );
+    }
+
+    /** Réponse au client quand sa demande est refusée ou sa réservation annulée par l'établissement */
+    private static function refusal(Reservation $r): ?string
+    {
+        if (!\in_array($r->getStatus(), [Reservation::REFUSED, Reservation::CANCELLED], true)) {
+            return null;
+        }
+
+        return sprintf(
+            "Bonjour %s, nous sommes désolés : %s ne peut pas vous recevoir le %s à %s%s.\nN'hésitez pas à nous appeler pour trouver un autre moment.",
+            $r->getCustomerName(), $r->getCafe()->getName(), $r->getStartsAt()->format('d/m/Y'), $r->getStartsAt()->format('H:i'),
+            null === $r->getReason() ? '' : ' ('.$r->getReason().')',
         );
     }
 

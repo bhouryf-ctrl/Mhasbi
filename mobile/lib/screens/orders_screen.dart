@@ -358,7 +358,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
             children: [
               for (final t in tables)
                 FilterPill(
-                  label: t['name'] as String,
+                  label: t['reservation'] == null ? t['name'] as String : '${t['name']} · ${tr('réservée {0}', [(t['reservation'] as Json)['at']])}',
                   count: (t['pendingOrders'] as int) > 0 ? t['pendingOrders'] as int : null,
                   icon: (t['pendingOrders'] as int) > 0 ? Symbols.notifications_active_rounded : null,
                   selected: _tableFilter == t['id'],
@@ -367,6 +367,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
             ],
           ),
         if (tables.isNotEmpty) Text(tr('Touchez une table pour ne voir que ses commandes.'), style: TypeScale.small),
+        if (tables.any((t) => t['reservation'] != null))
+          Text(tr('Heure sous une table : réservée à cette heure-là (en rouge : client installé ou attendu dans moins de 30 minutes, ne pas donner la table).'), style: TypeScale.small),
       ],
     );
 
@@ -660,15 +662,33 @@ class FloorPlan extends StatelessWidget {
     }
     final pending = table['pendingOrders'] as int? ?? 0;
     final selected = table['id'] == selectedId;
-    final color = pending > 0 ? AppColors.warn : AppColors.navySoft;
+    final booking = table['reservation'] as Json?;
+    final bookedNow = booking?['now'] == true;
+    // Table réservée : couleur terre cuite (rouge si le client est installé ou attendu sous 30 minutes)
+    final color = pending > 0
+        ? AppColors.warn
+        : booking == null
+        ? AppColors.navySoft
+        : bookedNow
+        ? AppColors.danger
+        : AppColors.terracotta;
     final label = table['label'] as String? ?? '${table['number']}';
     return Padding(
       padding: const EdgeInsets.all(3),
       child: Semantics(
         button: true,
-        label: pending > 0 ? tr('{0} : {1} commande(s) en attente', [table['name'], pending]) : table['name'] as String,
+        label: [
+          pending > 0 ? tr('{0} : {1} commande(s) en attente', [table['name'], pending]) : table['name'] as String,
+          if (booking != null) tr('réservée à {0} pour {1}', [booking['at'], booking['name']]),
+        ].join(', '),
         child: Material(
-          color: pending > 0 ? AppColors.warnSoft : AppColors.accentSoft,
+          color: pending > 0
+              ? AppColors.warnSoft
+              : booking == null
+              ? AppColors.accentSoft
+              : bookedNow
+              ? AppColors.dangerSoft
+              : AppColors.terracottaSoft,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(8),
             side: BorderSide(color: selected ? AppColors.gold : color, width: selected ? 3 : 1.5),
@@ -678,17 +698,39 @@ class FloorPlan extends StatelessWidget {
             onTap: onTap == null ? null : () => onTap!(table),
             child: Stack(
               children: [
-                Center(
+                Positioned.fill(
                   child: Padding(
                     padding: const EdgeInsets.all(2),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        label,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        style: TextStyle(fontWeight: FontWeight.w800, color: color),
-                      ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              label,
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              style: TextStyle(fontWeight: FontWeight.w800, color: color),
+                            ),
+                          ),
+                        ),
+                        if (booking != null)
+                          Tooltip(
+                            message: tr('Réservée à {0} : {1}, {2} pers.', [booking['at'], booking['name'], booking['partySize']]),
+                            child: Container(
+                              width: double.infinity,
+                              decoration: BoxDecoration(color: bookedNow ? AppColors.danger : AppColors.terracotta, borderRadius: BorderRadius.circular(3)),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  '${booking['at']}',
+                                  style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),

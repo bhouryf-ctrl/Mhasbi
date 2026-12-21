@@ -38,9 +38,21 @@
             </div>
         {% endif %}
         {% if r.status == 'pending' %}<p class="hint">Rechargez cette page pour voir la réponse. Gardez ce lien.</p>{% endif %}
+        {% if r.customerConfirmedAt and r.status == 'confirmed' %}<p class="done">✔ Vous avez confirmé votre venue. À tout à l'heure !</p>{% endif %}
+        <div class="errors" id="errors" role="alert"></div>
+        {% if canConfirm %}
+            <button id="confirm" type="button">Je confirme ma venue</button>
+            <script>
+            document.getElementById('confirm').addEventListener('click', async () => {
+                const res = await fetch(location.pathname + '/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+                if (res.ok) { location.reload(); return; }
+                const data = await res.json().catch(() => ({}));
+                document.getElementById('errors').textContent = (data.errors || ['Une erreur est survenue.']).join(' ');
+            });
+            </script>
+        {% endif %}
         {% if canCancel %}
-            <div class="errors" id="errors" role="alert"></div>
-            <button class="secondary" id="cancel" type="button">Annuler ma réservation</button>
+            <button class="secondary" id="cancel" type="button">{% if r.status == 'confirmed' %}Je ne peux pas venir : annuler{% else %}Annuler ma réservation{% endif %}</button>
             <script>
             document.getElementById('cancel').addEventListener('click', async () => {
                 if (!confirm('Annuler cette réservation ?')) return;

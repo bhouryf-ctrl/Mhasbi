@@ -42,6 +42,10 @@ class DiningTable
     #[ORM\Column(nullable: true)]
     private ?int $planY = null;
 
+    /** Nombre de places (null : non renseigné, pas de contrôle à la réservation) */
+    #[ORM\Column(type: 'smallint', nullable: true)]
+    private ?int $seats = null;
+
     /** Table retirée (nombre de tables réduit) : son QR code ne prend plus de commande */
     #[ORM\Column(options: ['default' => true])]
     private bool $active = true;
@@ -113,6 +117,18 @@ class DiningTable
     {
         $this->planX = null === $x || null === $y ? null : $x;
         $this->planY = null === $x || null === $y ? null : $y;
+
+        return $this;
+    }
+
+    public function getSeats(): ?int
+    {
+        return $this->seats;
+    }
+
+    public function setSeats(?int $seats): static
+    {
+        $this->seats = null === $seats || $seats < 1 ? null : min($seats, 99);
 
         return $this;
     }

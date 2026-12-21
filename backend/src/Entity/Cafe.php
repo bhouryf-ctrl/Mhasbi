@@ -74,7 +74,7 @@ class Cafe
     private array $reservationSettings = [];
 
     /** Réservations : carte en ligne ouverte aux demandes, taille de groupe, durée gardée, heures, jours à l'avance, délai minimum */
-    public const RESERVATION_DEFAULTS = ['online' => true, 'maxPartySize' => 12, 'durationMinutes' => 90, 'openFrom' => '12:00', 'openTo' => '23:00', 'daysAhead' => 30, 'noticeMinutes' => 60];
+    public const RESERVATION_DEFAULTS = ['online' => true, 'maxPartySize' => 12, 'durationMinutes' => 90, 'openFrom' => '12:00', 'openTo' => '23:00', 'daysAhead' => 30, 'noticeMinutes' => 60, 'maxCovers' => 0];
 
     /** Version des réglages par défaut déjà appliqués (voir CafeDefaults) : ne les réapplique pas à chaque démarrage. */
     #[ORM\Column(options: ['default' => 0])]

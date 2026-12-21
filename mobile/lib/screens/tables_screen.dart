@@ -227,6 +227,12 @@ class _TablesScreenState extends State<TablesScreen> {
               title: Text(t['name'] as String, style: const TextStyle(fontWeight: FontWeight.w800)),
             ),
             ListTile(leading: const Icon(Symbols.edit_rounded), title: Text(tr('Renommer (Terrasse 3…)')), onTap: () => Navigator.pop(context, 'rename')),
+            ListTile(
+              leading: const Icon(Symbols.chair_rounded),
+              title: Text(tr('Nombre de places')),
+              subtitle: Text(t['seats'] == null ? tr('non indiqué') : tr('{0} places', [t['seats']])),
+              onTap: () => Navigator.pop(context, 'seats'),
+            ),
             if (_editing) ListTile(leading: const Icon(Symbols.open_with_rounded), title: Text(tr('Déplacer sur le plan')), onTap: () => Navigator.pop(context, 'move')),
             if (_editing && t['x'] != null) ListTile(leading: const Icon(Symbols.remove_circle_rounded), title: Text(tr('Retirer du plan')), onTap: () => Navigator.pop(context, 'unplace')),
             ListTile(leading: const Icon(Symbols.content_copy_rounded), title: Text(tr('Copier le lien du QR code')), onTap: () => Navigator.pop(context, 'copy')),
@@ -258,6 +264,32 @@ class _TablesScreenState extends State<TablesScreen> {
             setState(() => _data = data);
             showDone(context, tr('Nouveau QR code créé : réimprimez celui de {0}.', [t['name']]));
           }
+        case 'seats':
+          final c = TextEditingController(text: t['seats'] == null ? '' : '${t['seats']}');
+          final value = await showDialog<String>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: Text(tr('Places de {0}', [t['name']])),
+              content: TextField(
+                controller: c,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(hintText: '4', helperText: tr('Utilisé pour les réservations : un groupe trop grand ne peut pas être mis à cette table. Vide : non indiqué.')),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Annuler'))),
+                FilledButton(onPressed: () => Navigator.pop(context, c.text), child: Text(tr('Enregistrer'))),
+              ],
+            ),
+          );
+          if (value == null || !mounted) return;
+          final data = await api.put('/api/tables/layout', {
+            'tables': [
+              {'id': id, 'x': t['x'], 'y': t['y'], 'seats': int.tryParse(value) ?? 0},
+            ],
+          }) as Json;
+          if (mounted) setState(() => _data = data);
         case 'rename':
           final c = TextEditingController(text: t['label'] as String? ?? '');
           final label = await showDialog<String>(

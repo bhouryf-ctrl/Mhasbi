@@ -117,6 +117,10 @@ final class ReservationTest extends ApiTestCase
         $book = $this->api('GET', '/api/reservations?date='.$now->modify('+10 minutes')->format('Y-m-d'));
         self::assertSame('Salma', $book['tables'][0]['heldBy']);
         self::assertNull($book['tables'][1]['heldBy']);
+        // Le plan de salle des commandes montre la table réservée
+        $plan = $this->api('GET', '/api/tables')['tables'];
+        self::assertSame(['Salma', true], [$plan[0]['reservation']['name'], $plan[0]['reservation']['now']]);
+        self::assertNull($plan[1]['reservation']);
 
         $created = $this->api('POST', '/api/accounts', ['email' => 'serveur@example.test', 'name' => 'Ali', 'role' => 'employee']);
         $this->logout();
@@ -180,5 +184,70 @@ final class ReservationTest extends ApiTestCase
 
         $created = $this->api('POST', '/api/reservations', ['name' => 'Rim', 'phone' => '+216 20 123 456', 'partySize' => 2, 'startsAt' => Reservations::now()->modify('+1 day')->format('Y-m-d\T20:00')]);
         self::assertSame('20123456', $created['phone']);
+    }
+
+    public function testSeatsCoversRemindersAndCustomerRecord(): void
+    {
+        $owner = $this->createCafe('Resto des Pins');
+        $this->loginAs($owner);
+        $this->api('PUT', '/api/tables', ['count' => 2]);
+        $book = $this->api('GET', '/api/reservations');
+        [$t1, $t2] = $book['tables'];
+        $token = explode('/', (string) parse_url((string) $book['onlineUrl'], \PHP_URL_PATH))[2];
+
+        // Places de la table : 4 personnes sur une table de 2 refusées
+        $this->api('PUT', '/api/tables/layout', ['tables' => [['id' => $t1['id'], 'x' => null, 'y' => null, 'seats' => 2]]]);
+        self::assertSame(2, $this->api('GET', '/api/reservations')['tables'][0]['seats']);
+        $err = $this->api('POST', '/api/reservations', ['name' => 'Groupe', 'phone' => '22111222', 'partySize' => 4, 'startsAt' => $this->at('+1 day', '20:00'), 'tableId' => $t1['id']]);
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('2 places pour 4 personnes', json_encode($err, \JSON_UNESCAPED_UNICODE));
+        $this->api('POST', '/api/reservations', ['name' => 'Groupe', 'phone' => '22111222', 'partySize' => 4, 'startsAt' => $this->at('+1 day', '20:00'), 'tableId' => $t2['id']]);
+        self::assertResponseStatusCodeSame(201);
+
+        // Couverts au plus en même temps (en ligne) : 6 ; 4 déjà réservés à 20:00
+        $this->api('PUT', '/api/reservations/settings', ['maxCovers' => 6]);
+        $this->logout();
+        $this->client->request('GET', '/menu/'.$token.'/reservations/full?date='.substr($this->at('+1 day', '20:00'), 0, 10).'&size=4');
+        $full = json_decode((string) $this->client->getResponse()->getContent(), true)['full'];
+        self::assertContains('20:00', $full);
+        self::assertNotContains('12:00', $full);
+        $this->publicPost('/menu/'.$token.'/reservations', ['name' => 'Nour', 'phone' => '55666777', 'partySize' => 4, 'startsAt' => $this->at('+1 day', '20:00')]);
+        self::assertResponseStatusCodeSame(422);
+        $this->publicPost('/menu/'.$token.'/reservations', ['name' => 'Nour', 'phone' => '55666777', 'partySize' => 2, 'startsAt' => $this->at('+1 day', '20:00')]);
+        self::assertResponseStatusCodeSame(201);
+
+        // Rappel : réservation confirmée dans 2 heures, à envoyer ; le client confirme depuis sa page
+        $this->loginAs($owner);
+        $soon = $this->api('POST', '/api/reservations', ['name' => 'Walid', 'phone' => '98000111', 'partySize' => 2, 'startsAt' => Reservations::now()->modify('+2 hours')->format('Y-m-d\TH:i')]);
+        self::assertStringContainsString('confirmer votre venue', $soon['reminderMessage']);
+        self::assertSame([$soon['id']], array_column($this->api('GET', '/api/reservations')['reminders'], 'id'));
+        $this->api('POST', '/api/reservations/'.$soon['id'].'/reminded');
+        self::assertSame([], $this->api('GET', '/api/reservations')['reminders']);
+        $this->publicPost(parse_url($soon['ticketUrl'], \PHP_URL_PATH).'/confirm', []);
+        self::assertResponseIsSuccessful();
+        $this->client->request('GET', parse_url($soon['ticketUrl'], \PHP_URL_PATH));
+        self::assertStringContainsString('Vous avez confirmé votre venue', (string) $this->client->getResponse()->getContent());
+
+        // Fiche client : deux « pas venu » au même numéro → client à risque ; message de refus prêt à envoyer
+        $this->loginAs($owner);
+        foreach (['-10 days', '-3 days'] as $when) {
+            $r = $this->api('POST', '/api/reservations', ['name' => 'Walid', 'phone' => '+216 98 000 111', 'partySize' => 2, 'startsAt' => $this->at('+1 day', '13:00')]);
+            $em = static::getContainer()->get(\Doctrine\ORM\EntityManagerInterface::class);
+            $entity = $em->find(\App\Entity\Reservation::class, $r['id']);
+            $entity->update('Walid', '98000111', 2, Reservations::now()->modify($when), 90, null);
+            $entity->setStatus(\App\Entity\Reservation::NO_SHOW, null);
+            $em->flush();
+        }
+        $record = $this->api('GET', '/api/reservations/customer?phone=98000111');
+        self::assertSame([0, 2, 'risk'], [$record['visits'], $record['noShows'], $record['tag']]);
+        self::assertCount(3, $record['reservations']);
+        $view = self::byName($this->api('GET', '/api/reservations')['reminders'] ?: $record['reservations'], 'Walid');
+        self::assertSame('risk', $view['customer']['tag']);
+        $refused = $this->api('POST', '/api/reservations/'.$soon['id'].'/cancel', ['reason' => 'Fermeture exceptionnelle']);
+        self::assertStringContainsString('Fermeture exceptionnelle', $refused['refusalMessage']);
+
+        // Plan de salle des commandes : la table 2 est réservée demain soir, pas encore ce soir
+        $tables = $this->api('GET', '/api/tables')['tables'];
+        self::assertSame(2, $tables[0]['seats']);
     }
 }

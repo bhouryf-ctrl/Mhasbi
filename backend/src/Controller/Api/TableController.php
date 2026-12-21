@@ -100,6 +100,13 @@ final class TableController extends ApiController
             if ($t->has('label')) {
                 $table->setLabel($t->string('label', null, 40));
             }
+            if ($t->has('seats')) {
+                $seats = $t->int('seats');
+                if (null !== $seats && ($seats < 0 || $seats > 99)) {
+                    throw new BusinessRuleException(['Nombre de places : de 1 à 99 (0 pour ne pas l\'indiquer).']);
+                }
+                $table->setSeats($seats);
+            }
         }
         if (\count($taken) !== \count(array_unique($taken))) {
             throw new BusinessRuleException(['Deux tables sont sur la même case du plan.']);
@@ -157,6 +164,7 @@ final class TableController extends ApiController
     {
         $cafe = $this->cafe();
         $pending = $orders->pendingCountByTable($cafe);
+        $booked = $this->nextReservations($cafe);
         $list = [];
         foreach ($tables->activeFor($cafe) as $table) {
             $list[] = [
@@ -168,11 +176,44 @@ final class TableController extends ApiController
                 'y' => $table->getPlanY(),
                 'url' => $this->tableUrl($table, $baseUrl),
                 'pendingOrders' => $pending[$table->getId()] ?? 0,
+                'seats' => $table->getSeats(),
+                // Prochaine réservation du jour sur cette table : « réservée à 20:00 » sur le plan de salle
+                'reservation' => $booked[$table->getId()] ?? null,
             ];
         }
 
         return ['count' => \count($list), 'planSize' => DiningTable::PLAN_SIZE, 'taxId' => $cafe->getTaxId(),
             'location' => $cafe->hasLocation() ? ['latitude' => $cafe->getLatitude(), 'longitude' => $cafe->getLongitude()] : null,
             'orderRadius' => \App\Service\Orders\ExpressOrders::ORDER_RADIUS, 'tables' => $list];
+    }
+
+    /**
+     * Prochaine réservation (confirmée ou client arrivé) de chaque table, d'ici la fin de la nuit.
+     *
+     * @return array<int, array{name: string, at: string, partySize: int, now: bool}>
+     */
+    private function nextReservations(\App\Entity\Cafe $cafe): array
+    {
+        if (!$cafe->hasFeature(\App\Enum\Feature::Reservations)) {
+            return [];
+        }
+        $now = \App\Service\Reservations\Reservations::now();
+        $until = $now->setTime(6, 0)->modify($now->format('H') < '06' ? '+0 day' : '+1 day');
+        $rows = $this->em->createQuery('SELECT r FROM App\Entity\Reservation r WHERE r.cafe = :cafe AND r.diningTable IS NOT NULL AND r.status IN (:statuses) AND r.startsAt >= :since AND r.startsAt < :until ORDER BY r.startsAt ASC')
+            ->setParameters(['cafe' => $cafe, 'statuses' => [\App\Entity\Reservation::CONFIRMED, \App\Entity\Reservation::ARRIVED], 'since' => $now->modify('-12 hours'), 'until' => $until])->getResult();
+        $out = [];
+        foreach ($rows as $r) {
+            $id = $r->getDiningTable()->getId();
+            if (isset($out[$id]) || $r->getEndsAt() <= $now) {
+                continue;
+            }
+            $out[$id] = [
+                'name' => $r->getCustomerName(), 'at' => $r->getStartsAt()->format('H:i'), 'partySize' => $r->getPartySize(),
+                // Table à garder libre maintenant : client installé, ou arrivée dans moins de 30 minutes
+                'now' => \App\Entity\Reservation::ARRIVED === $r->getStatus() || $r->getStartsAt() <= $now->modify(sprintf('+%d minutes', \App\Service\Reservations\Reservations::HOLD_BEFORE)),
+            ];
+        }
+
+        return $out;
     }
 }

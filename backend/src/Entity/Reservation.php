@@ -92,6 +92,14 @@ class Reservation
     #[ORM\Column(length: 200, nullable: true)]
     private ?string $reason = null;
 
+    /** Rappel envoyé au client (WhatsApp ou SMS) avant l'heure */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $remindedAt = null;
+
+    /** Le client a confirmé sa venue depuis sa page (après le rappel) */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $customerConfirmedAt = null;
+
     public function __construct(Cafe $cafe, string $customerName, string $phone, int $partySize, \DateTimeImmutable $startsAt, int $durationMinutes, ?string $note, string $source)
     {
         $this->cafe = $cafe;
@@ -209,6 +217,26 @@ class Reservation
     public function getArrivalCode(): string
     {
         return strtoupper(substr($this->trackingToken, 0, 4).' '.substr($this->trackingToken, 4, 4));
+    }
+
+    public function getRemindedAt(): ?\DateTimeImmutable
+    {
+        return $this->remindedAt;
+    }
+
+    public function markReminded(): void
+    {
+        $this->remindedAt = new \DateTimeImmutable();
+    }
+
+    public function getCustomerConfirmedAt(): ?\DateTimeImmutable
+    {
+        return $this->customerConfirmedAt;
+    }
+
+    public function confirmByCustomer(): void
+    {
+        $this->customerConfirmedAt ??= new \DateTimeImmutable();
     }
 
     public function getTrackingToken(): string
