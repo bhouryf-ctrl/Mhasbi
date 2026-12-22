@@ -114,15 +114,17 @@ final class PayrollController extends ApiController
         $in = Payload::fromRequest($request);
         $employee = $this->own(Employee::class, $in->int('employeeId'));
         $kind = $in->string('kind', SalaryPayment::ADVANCE);
-        if (!\in_array($kind, [SalaryPayment::ADVANCE, SalaryPayment::BALANCE], true)) {
-            throw new BusinessRuleException(['Type de versement attendu : avance (advance) ou solde (balance).']);
+        if (!\in_array($kind, [SalaryPayment::ADVANCE, SalaryPayment::BALANCE, SalaryPayment::WEEK], true)) {
+            throw new BusinessRuleException(['Type de versement attendu : avance (advance), semaine (week) ou solde (balance).']);
         }
         $date = $in->date('date') ?? new \DateTimeImmutable('today');
         $month = self::monthOf($in->string('month') ?? $date->format('Y-m'));
         $method = PaymentMethod::tryFrom((string) $in->string('paymentMethod', 'cash'))
             ?? throw new BusinessRuleException(['Mode de paiement inconnu.']);
 
-        $payment = $salaryPayments->pay($employee, $month, $kind, $in->positiveInt('amount'), $date, $method, self::label($month));
+        $payment = SalaryPayment::WEEK === $kind
+            ? $salaryPayments->payWeek($employee, $month, ($in->date('weekStart') ?? throw new BusinessRuleException(['Indiquez la semaine à payer.']))->modify('monday this week'), $date, $method)
+            : $salaryPayments->pay($employee, $month, $kind, $in->positiveInt('amount'), $date, $method, self::label($month));
 
         return $this->json(self::payment($payment), 201);
     }
@@ -1200,6 +1202,16 @@ final class PayrollController extends ApiController
         return $this->json(['employees' => $people]);
     }
 
+    /** Payé chaque semaine : les semaines du mois, ce qui est gagné et ce qui reste à verser. ?month=AAAA-MM */
+    #[Route('/payroll/{employeeId}/weeks', methods: ['GET'], requirements: ['employeeId' => '\d+'])]
+    public function weeks(int $employeeId, Request $request, \App\Service\Payroll\SalaryPayments $salaryPayments): JsonResponse
+    {
+        $employee = $this->own(Employee::class, $employeeId);
+        $month = self::monthOf($request->query->getString('month', (new \DateTimeImmutable('today'))->format('Y-m')));
+
+        return $this->json(['month' => $month, 'payFrequency' => $employee->getPayFrequency(), 'weeks' => $salaryPayments->weeks($employee, $month)]);
+    }
+
     /** Barème de la convention collective, tel que saisi par le propriétaire (montants en millimes). */
     #[Route('/payroll/salary-grid', methods: ['GET'])]
     public function salaryGrid(): JsonResponse
@@ -1463,9 +1475,14 @@ final class PayrollController extends ApiController
             // Absences : le salaire proposé est le net du bulletin, calculé comme lui (un jour = brut / 26, puis CNSS et impôt)
             'payslipNet' => $payslipNet = (null === $employee->getMonthlySalary() || (0 === $absences && !$employee->isPaidByDay()) || null === $this->staffDays ? null : (int) $this->computeSlip($employee, $month, $this->staffDays)[0]['net']),
             'dailyRate' => $employee->getDailyRate(),
+            'payFrequency' => $employee->getPayFrequency(),
             'workedDays' => $employee->isPaidByDay() && null !== $this->staffDays ? $this->staffDays->month($employee, $month)['worked'] : null,
             'absenceDeduction' => null === $payslipNet ? 0 : max(0, (int) $salary - $payslipNet),
             'payments' => array_map(self::payment(...), $payments),
+            // À donner aujourd'hui : payé à la journée, seulement les jours déjà travaillés
+            'dueNow' => null === $salary ? null : (null === $payroll && $employee->isPaidByDay() && null !== $this->staffDays
+                ? max(0, (int) $employee->getDailyRate() * ($this->staffDays->month($employee, $month)['workedToDate'] + $this->staffDays->month($employee, $month)['leave']) - $paid)
+                : max(0, $salary - $paid)),
         ];
     }
 
@@ -1476,7 +1493,12 @@ final class PayrollController extends ApiController
             'employeeId' => $p->getEmployee()->getId(),
             'month' => $p->getMonth(),
             'kind' => $p->getKind(),
-            'kindLabel' => SalaryPayment::ADVANCE === $p->getKind() ? 'Avance' : 'Solde',
+            'kindLabel' => match ($p->getKind()) {
+                SalaryPayment::ADVANCE => 'Avance',
+                SalaryPayment::WEEK => 'Semaine du '.max($p->getWeekStart() ?? new \DateTimeImmutable($p->getMonth().'-01'), new \DateTimeImmutable($p->getMonth().'-01'))->format('d/m'),
+                default => 'Solde',
+            },
+            'weekStart' => $p->getWeekStart()?->format('Y-m-d'),
             'amount' => $p->getAmount(),
             'date' => $p->getPaidOn()->format('Y-m-d'),
             'paymentMethod' => $p->getExpense()->getPaymentMethod()?->value,

@@ -175,4 +175,31 @@ class HrDailyToolsTest extends ApiTestCase
         $this->api('POST', '/api/salary-payments', ['employeeId' => $id, 'month' => substr($today, 0, 7), 'kind' => 'advance', 'amount' => 30_000]);
         self::assertResponseIsSuccessful();
     }
+
+    public function testWeeklyPaidWaiterGetsEachWeekMinusAdvances(): void
+    {
+        $this->loginAs($this->createCafe());
+        $id = $this->api('POST', '/api/employees', ['name' => 'Hamza', 'role' => 'Chicha', 'dailyRate' => 35_000, 'payFrequency' => 'week'])['id'];
+        self::assertSame('week', $this->api('GET', '/api/employees')[0]['payFrequency'] ?? null);
+        $month = (new \DateTimeImmutable('first day of last month'))->format('Y-m');
+        // Une semaine entière du mois (celle du 8) : 3 jours au planning
+        $monday = (new \DateTimeImmutable($month.'-08'))->modify('monday this week');
+        foreach ([0, 1, 2] as $d) {
+            $this->api('POST', '/api/shifts', ['employeeId' => $id, 'date' => $monday->modify("+$d days")->format('Y-m-d'), 'start' => '08:00', 'end' => '16:00']);
+            self::assertResponseIsSuccessful();
+        }
+        $this->api('POST', '/api/salary-payments', ['employeeId' => $id, 'month' => $month, 'kind' => 'advance', 'amount' => 20_000, 'paymentMethod' => 'cash']);
+        self::assertResponseIsSuccessful();
+
+        $pick = static fn (array $r) => array_values(array_filter($r['weeks'], static fn ($w) => $w['start'] === $monday->format('Y-m-d')))[0];
+        $week = $pick($this->api('GET', "/api/payroll/$id/weeks?month=$month"));
+        self::assertSame([3, 105_000, 20_000, 85_000], [$week['workedDays'], $week['earned'], $week['advanceDeducted'], $week['due']]);
+
+        $this->api('POST', '/api/salary-payments', ['employeeId' => $id, 'month' => $month, 'kind' => 'week', 'weekStart' => $week['start'], 'paymentMethod' => 'cash']);
+        self::assertResponseIsSuccessful();
+        self::assertSame(0, $pick($this->api('GET', "/api/payroll/$id/weeks?month=$month"))['due']);
+        // Payer deux fois la même semaine : refusé
+        $this->api('POST', '/api/salary-payments', ['employeeId' => $id, 'month' => $month, 'kind' => 'week', 'weekStart' => $week['start'], 'paymentMethod' => 'cash']);
+        self::assertResponseStatusCodeSame(422);
+    }
 }

@@ -80,6 +80,20 @@ class _PayrollScreenState extends State<PayrollScreen> {
     setState(() => _loader = GlobalKey());
   }
 
+  /// Une phrase simple par personne : comment elle est payée et ce qu'elle a déjà reçu.
+  static String _sentence(Json r) {
+    final parts = <String>[];
+    if (r['salary'] == null && r['dailyRate'] == null) return tr('Salaire à indiquer dans sa fiche (Mon équipe)');
+    if (r['dailyRate'] != null) {
+      parts.add(tr('{0} jour(s) × {1}', [r['workedDays'] ?? 0, dt(r['dailyRate'] as int)]));
+    } else {
+      parts.add(tr('salaire {0}', [dt(r['salary'] as int)]));
+    }
+    if (r['payFrequency'] == 'week') parts.add(tr('payé chaque semaine'));
+    if ((r['paid'] as int? ?? 0) > 0) parts.add(tr('déjà donné {0}', [dt(r['paid'] as int)]));
+    return parts.join(' · ');
+  }
+
   Future<void> _open(Json row) async {
     final api = SessionScope.api(context);
     final changed = await showModalBottomSheet<bool>(
@@ -152,67 +166,54 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 }
                 final toConfirm = p['toConfirm'] as int;
                 final closed = p['closed'] == true;
+                final toPay = rows.fold<int>(0, (t, r) => t + (r['dueNow'] as int? ?? 0));
                 return ScreenList(
                   children: [
-                    if (closed)
-                      Notice(tr('Paie de {0} clôturée : les bulletins sont figés. Une correction se fait sur le mois suivant.', [label]), tone: Tone.ok, icon: Symbols.lock_rounded)
-                    else ...[
-                      ActionButton(label: tr('Calculer la paie de {0}', [label]), icon: Symbols.calculate_rounded, onPressed: _compute),
-                      if (_month.compareTo(currentMonth()) <= 0)
-                        Align(
-                          child: TextButton.icon(onPressed: _close, icon: const Icon(Symbols.lock_rounded, size: 18), label: Text(tr('Clôturer le mois (figer les bulletins)'))),
-                        ),
-                    ],
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4, bottom: 10),
-                      child: Text(
-                        tr('Mhasbi calcule le bulletin de chacun (jours non payés, CNSS, IRPP, CSS) et met le net comme salaire du mois. Touchez le mois pour en choisir un autre.'),
-                        style: TypeScale.small,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: StatCard(label: tr('Salaires du mois'), value: dt(p['totalSalary'] as int), note: tr('{0} personne{1}', [rows.length, rows.length > 1 ? 's' : '']), compact: true),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: StatCard(label: tr('Reste à payer'), value: dt(p['totalRemaining'] as int), note: tr('déjà versé {0}', [dt(p['totalPaid'] as int)]), compact: true),
-                        ),
-                      ],
-                    ),
-                    if (toConfirm > 0) ...[
-                      const SizedBox(height: 10),
-                      Notice(tr('{0} salaire{1} à confirmer pour ce mois : touchez une personne pour vérifier son salaire.', [toConfirm, toConfirm > 1 ? 's' : '']), icon: Symbols.edit_note_rounded),
-                    ],
-                    SectionTitle(tr('Équipe')),
+                    StatCard(label: tr('À payer en tout'), value: dt(toPay), note: tr('déjà donné ce mois : {0}', [dt(p['totalPaid'] as int)])),
+                    SectionTitle(tr('Touchez une personne pour la payer')),
                     RowsCard(
                       children: [
                         for (final r in rows)
                           InfoRow(
-                            label: r['name'] as String,
-                            sub: [
-                              if (r['salary'] == null)
-                                tr('salaire à renseigner')
-                              else
-                                (r['confirmed'] == true ? tr('salaire {0}', [dt(r['salary'] as int)]) : tr('à confirmer : {0}', [dt(r['salary'] as int)])),
-                              if ((r['advances'] as int) > 0) tr('avances {0}', [dt(r['advances'] as int)]),
-                              if ((r['plannedMinutes'] as int) > 0) tr('{0} au planning', [hours(r['plannedMinutes'] as int)]),
-                              if ((r['absences'] as int? ?? 0) > 0) tr('{0} absence(s)', [r['absences']]),
-                              if ((r['lates'] as int? ?? 0) > 0) tr('{0} retard(s)', [r['lates']]),
-                            ].join(' · '),
-                            value: r['remaining'] == null ? '—' : dt(r['remaining'] as int),
-                            valueSub: r['remaining'] == null ? null : ((r['remaining'] as int) <= 0 ? tr('payé') : tr('reste à payer')),
-                            valueColor: r['remaining'] != null && (r['remaining'] as int) <= 0 ? AppColors.ok : null,
+                            label: [r['name'] as String, if ((r['role'] as String?)?.isNotEmpty ?? false) r['role'] as String].join(' · '),
+                            sub: _sentence(r),
+                            value: r['dueNow'] == null ? '—' : ((r['dueNow'] as int) <= 0 ? tr('✓ Payé') : dt(r['dueNow'] as int)),
+                            valueSub: r['dueNow'] == null || (r['dueNow'] as int) <= 0 ? null : tr('à payer'),
+                            valueColor: r['dueNow'] != null && (r['dueNow'] as int) <= 0 ? AppColors.ok : null,
                             onTap: () => _open(r),
                           ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      tr('Les avances et les salaires versés sont enregistrés dans les charges (catégorie Salaires) et sortent de la caisse ou de la banque à leur date.'),
-                      style: TextStyle(color: AppColors.muted, fontSize: 12),
+                    const SizedBox(height: 16),
+                    Card(
+                      clipBehavior: Clip.antiAlias,
+                      child: ExpansionTile(
+                        leading: const Icon(Symbols.calculate_rounded),
+                        title: Text(tr('Pour le comptable')),
+                        subtitle: Text(tr('Bulletins de paie, CNSS, impôt, fin du mois'), style: TypeScale.small),
+                        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        children: [
+                          if (closed)
+                            Notice(tr('Paie de {0} clôturée : les bulletins sont figés. Une correction se fait sur le mois suivant.', [label]), tone: Tone.ok, icon: Symbols.lock_rounded)
+                          else ...[
+                            if (toConfirm > 0)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Text(tr('{0} salaire(s) pas encore vérifié(s) par le comptable.', [toConfirm]), style: TypeScale.small),
+                              ),
+                            ActionButton(label: tr('Calculer les bulletins de {0}', [label]), icon: Symbols.calculate_rounded, secondary: true, onPressed: _compute),
+                            const SizedBox(height: 6),
+                            Text(tr('Calcule la CNSS et l\'impôt de chacun. Le montant à payer peut alors changer un peu.'), style: TypeScale.small),
+                            if (_month.compareTo(currentMonth()) <= 0)
+                              Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: TextButton.icon(onPressed: _close, icon: const Icon(Symbols.lock_rounded, size: 18), label: Text(tr('Clôturer le mois (figer les bulletins)'))),
+                              ),
+                          ],
+                          const SizedBox(height: 6),
+                          Text(tr('L\'argent donné (avances, semaines, salaires) est noté dans les dépenses « Salaires ».'), style: TypeScale.small),
+                        ],
+                      ),
                     ),
                   ],
                 );
@@ -243,6 +244,23 @@ class _EmployeePayState extends State<_EmployeePay> {
   late final _note = TextEditingController(text: _row['note'] as String?);
   bool _changed = false;
 
+  /// Payé chaque semaine : les semaines du mois (jours, gagné, donné, reste)
+  List<Json>? _weeks;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadWeeks());
+  }
+
+  Future<void> _loadWeeks() async {
+    if (_row['payFrequency'] != 'week') return;
+    try {
+      final w = await widget.api.get('/api/payroll/${_row['employeeId']}/weeks', {'month': widget.month}) as Json;
+      if (mounted) setState(() => _weeks = (w['weeks'] as List).cast<Json>());
+    } catch (_) {}
+  }
+
   @override
   void dispose() {
     _salary.dispose();
@@ -254,6 +272,7 @@ class _EmployeePayState extends State<_EmployeePay> {
     final p = await widget.api.get('/api/payroll', {'month': widget.month}) as Json;
     final row = (p['employees'] as List).cast<Json>().firstWhere((r) => r['employeeId'] == _row['employeeId']);
     setState(() => (_row = row, _changed = true));
+    await _loadWeeks();
   }
 
   Future<void> _saveSalary() async {
@@ -263,12 +282,58 @@ class _EmployeePayState extends State<_EmployeePay> {
     if (mounted) showDone(context, tr('Salaire du mois enregistré.'));
   }
 
-  Future<void> _pay(String kind) async {
-    final done = await showDialog<bool>(
+  Future<void> _pay(String kind, {Json? week}) async {
+    final payment = await showDialog<Json>(
       context: context,
-      builder: (_) => _PaymentDialog(row: _row, month: widget.month, kind: kind, api: widget.api),
+      builder: (_) => _PaymentDialog(row: _row, month: widget.month, kind: kind, week: week, api: widget.api),
     );
-    if (done == true) await _reload();
+    if (payment == null) return;
+    await _reload();
+    if (!mounted) return;
+    final name = _row['name'];
+    final left = _row['dueNow'] as int? ?? 0;
+    final amount = dt(payment['amount'] as int);
+    final how = paymentMethods[payment['paymentMethod']] ?? '';
+    showDone(
+      context,
+      switch (kind) {
+        'advance' => tr('✓ Avance de {0} donnée à {1} ({2}). Elle sera retirée de son salaire. Il lui reste {3} à toucher.', [amount, name, how.toLowerCase(), dt(left)]),
+        'week' => tr('✓ {0} donnés à {1} ({2}) pour la semaine. La semaine est payée.', [amount, name, how.toLowerCase()]),
+        _ => left <= 0 ? tr('✓ {0} est payé pour {1}. Il ne reste rien à lui donner.', [name, monthLabel(widget.month)]) : tr('✓ {0} donnés à {1}. Il reste {2}.', [amount, name, dt(left)]),
+      },
+      onUndo: () async {
+        await widget.api.delete('/api/salary-payments/${payment['id']}');
+        await _reload();
+      },
+    );
+  }
+
+  /// Toucher un paiement : ses détails, et un bouton rouge à part pour le supprimer.
+  Future<void> _details(Json payment) async {
+    final remove = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(trServer(payment['kindLabel'] as String?), style: AppText.h2),
+            const SizedBox(height: 8),
+            Text(tr('{0} donnés le {1} · {2}', [dt(payment['amount'] as int), date(payment['date'] as String), trServer(payment['paymentMethodLabel'] as String?)])),
+            const SizedBox(height: 20),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(foregroundColor: Palette.current.danger),
+              icon: const Icon(Symbols.delete_rounded),
+              label: Text(tr('Supprimer ce paiement')),
+              onPressed: () => Navigator.pop(ctx, true),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (remove == true) await _cancel(payment);
   }
 
   Future<void> _cancel(Json payment) async {
@@ -276,11 +341,15 @@ class _EmployeePayState extends State<_EmployeePay> {
         await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            title: Text(tr('Annuler {0} ?', [payment['kindLabel'].toString().toLowerCase() == 'avance' ? tr('cette avance') : tr('ce versement')])),
-            content: Text(tr('{0} du {1}. La charge correspondante sera supprimée.', [dt(payment['amount'] as int), date(payment['date'] as String)])),
+            title: Text(tr('Vous êtes sûr ?')),
+            content: Text(tr('Ce paiement de {0} du {1} sera effacé, comme si l\'argent n\'avait pas été donné.', [dt(payment['amount'] as int), date(payment['date'] as String)])),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Garder'))),
-              FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Annuler le versement'))),
+              TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Non, garder'))),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: Palette.current.danger),
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(tr('Oui, supprimer')),
+              ),
             ],
           ),
         ) ??
@@ -297,7 +366,15 @@ class _EmployeePayState extends State<_EmployeePay> {
   @override
   Widget build(BuildContext context) {
     final payments = (_row['payments'] as List).cast<Json>();
-    final remaining = _row['remaining'] as int?;
+    final due = _row['dueNow'] as int?;
+    final paid = _row['paid'] as int? ?? 0;
+    final weekly = _row['payFrequency'] == 'week';
+    final nextWeek = _weeks?.where((w) => (w['due'] as int) > 0).firstOrNull;
+    final explain = _row['dailyRate'] != null
+        ? tr('{0} a travaillé {1} jour(s) × {2} ce mois-ci.', [_row['name'], _row['workedDays'] ?? 0, dt(_row['dailyRate'] as int)])
+        : _row['salary'] == null
+        ? tr('Pas de salaire sur sa fiche : indiquez-le dans « Mon équipe ».')
+        : tr('Salaire du mois : {0}.', [dt(_row['salary'] as int)]);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -311,108 +388,133 @@ class _EmployeePayState extends State<_EmployeePay> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text('${_row['name']} · ${monthLabel(widget.month)}', style: AppText.h2),
-              const SizedBox(height: 4),
-              Text(
-                _row['dailyRate'] != null
-                    ? tr('Payé à la journée : {0} / jour × {1} jour(s) travaillé(s) au planning ce mois-ci.', [dt(_row['dailyRate'] as int), _row['workedDays'] ?? 0])
-                    : _row['monthlySalary'] == null
-                    ? tr('Pas de salaire convenu sur sa fiche.')
-                    : tr('Salaire convenu : {0}', [dt(_row['monthlySalary'] as int)]),
-                style: TextStyle(color: AppColors.muted),
-              ),
-              if (_row['dailyRate'] == null && ((_row['absences'] as int? ?? 0) > 0 || (_row['lates'] as int? ?? 0) > 0)) ...[
-                const SizedBox(height: 10),
-                Notice(
-                  [
-                    tr('Feuille de présence : {0} absence(s), {1} retard(s) ce mois-ci.', [_row['absences'] ?? 0, _row['lates'] ?? 0]),
-                    if (_row['payslipNet'] != null) tr('Net du bulletin, absences retenues : {0} (un jour = salaire brut / 26, comme sur le bulletin).', [dt(_row['payslipNet'] as int)]),
-                  ].join(' '),
-                  tone: Tone.warn,
-                  icon: Symbols.event_busy_rounded,
-                ),
-                if (_row['payslipNet'] != null)
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TextButton.icon(
-                      icon: const Icon(Symbols.remove_circle_rounded),
-                      label: Text(tr('Appliquer la retenue')),
-                      onPressed: () => setState(() {
-                        _salary.text = decimal((_row['payslipNet'] as int) / 1000, digits: 3);
-                        _note.text = tr('Absences : {0} jour(s)', [_row['absences']]);
-                      }),
+              const SizedBox(height: 6),
+              Text('$explain ${tr('Déjà donné : {0}.', [dt(paid)])}', style: TextStyle(color: AppColors.muted)),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(color: (due ?? 0) <= 0 ? AppColors.ok.withValues(alpha: .1) : Palette.current.surfaceAlt, borderRadius: BorderRadius.circular(12)),
+                child: Column(
+                  children: [
+                    Text(due != null && due <= 0 ? tr('Tout est payé') : tr('Il reste à lui donner'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 4),
+                    Text(
+                      due == null ? '—' : dt(due),
+                      style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: due != null && due <= 0 ? AppColors.ok : null),
                     ),
-                  ),
-              ],
-              const SizedBox(height: 12),
-              MoneyField(controller: _salary, label: tr('Salaire du mois'), highlight: _row['confirmed'] != true),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _note,
-                decoration: InputDecoration(labelText: tr('Motif (heures en plus, absence, prime…)')),
+                  ],
+                ),
               ),
+              const SizedBox(height: 14),
+              if (weekly && nextWeek != null)
+                ActionButton(
+                  label: tr('Payer la semaine du {0} ({1})', [dayMonth(nextWeek['from'] as String), dt(nextWeek['due'] as int)]),
+                  icon: Symbols.check_rounded,
+                  onPressed: () async => unawaited(_pay('week', week: nextWeek)),
+                )
+              else if (!weekly && due != null && due > 0)
+                ActionButton(
+                  label: _row['dailyRate'] != null ? tr('Payer les jours travaillés ({0})', [dt(due)]) : tr('Payer le reste du mois ({0})', [dt(due)]),
+                  icon: Symbols.check_rounded,
+                  onPressed: () async => unawaited(_pay('balance')),
+                ),
               const SizedBox(height: 10),
-              ActionButton(label: _row['confirmed'] == true ? tr('Modifier le salaire du mois') : tr('Confirmer le salaire du mois'), secondary: _row['confirmed'] == true, onPressed: _saveSalary),
-              SectionTitle(tr('Versements du mois')),
+              ActionButton(label: tr('Donner une avance'), icon: Symbols.payments_rounded, secondary: true, onPressed: () async => unawaited(_pay('advance'))),
+              if (weekly && _weeks != null) ...[
+                SectionTitle(tr('Les semaines')),
+                RowsCard(
+                  children: [
+                    for (final w in _weeks!)
+                      InfoRow(
+                        label: tr('Du {0} au {1}', [dayMonth(w['from'] as String), dayMonth(w['end'] as String)]),
+                        sub: [
+                          tr('{0} jour(s) travaillé(s)', [w['workedDays']]),
+                          if ((w['advanceDeducted'] as int) > 0) tr('avance retirée {0}', [dt(w['advanceDeducted'] as int)]),
+                        ].join(' · '),
+                        value: (w['due'] as int) > 0 ? dt(w['due'] as int) : ((w['earned'] as int) > 0 ? tr('✓ payé') : '—'),
+                        valueSub: (w['due'] as int) > 0 ? tr('à payer') : null,
+                        valueColor: (w['due'] as int) <= 0 && (w['earned'] as int) > 0 ? AppColors.ok : null,
+                        onTap: (w['due'] as int) > 0 ? () => _pay('week', week: w) : null,
+                      ),
+                  ],
+                ),
+              ],
+              SectionTitle(tr('Argent déjà donné')),
               RowsCard(
-                empty: tr('Aucun versement ce mois-ci.'),
+                empty: tr('Rien de donné pour l\'instant ce mois-ci.'),
                 children: [
                   for (final p in payments)
                     InfoRow(
                       label: '${trServer(p['kindLabel'] as String?)} · ${date(p['date'] as String)}',
                       sub: trServer(p['paymentMethodLabel'] as String?),
                       value: dt(p['amount'] as int),
-                      onTap: () => _cancel(p),
+                      onTap: () => _details(p),
                     ),
                 ],
               ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(tr('Reste à payer'), style: TextStyle(fontWeight: FontWeight.w600)),
-                  ),
-                  Text(remaining == null ? '—' : dt(remaining), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: ActionButton(label: tr('Avance'), icon: Symbols.payments_rounded, secondary: true, onPressed: () async => unawaited(_pay('advance'))),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ActionButton(label: tr('Payer le solde'), icon: Symbols.check_rounded, onPressed: remaining == null || remaining <= 0 ? null : () async => unawaited(_pay('balance'))),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              TextButton.icon(
-                icon: const Icon(Symbols.request_page_rounded, size: 20),
-                label: Text(tr('Bulletin de paie (CNSS, impôt, congés, maladie)')),
-                onPressed: _row['monthlySalary'] == null
-                    ? null
-                    : () async {
-                        final changed = await Navigator.push<bool>(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => PayslipScreen(employeeId: _row['employeeId'] as int, name: _row['name'] as String, month: widget.month),
-                          ),
-                        );
-                        if (changed == true) {
-                          await _reload();
-                          _salary.text = _row['salary'] == null ? '' : decimal((_row['salary'] as int) / 1000, digits: 3);
-                        }
-                      },
-              ),
-              TextButton.icon(
-                icon: const Icon(Symbols.history_rounded, size: 20),
-                label: Text(tr('Historique des 12 derniers mois')),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => PayHistoryScreen(employeeId: _row['employeeId'] as int, month: widget.month),
-                  ),
+              const SizedBox(height: 12),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: ExpansionTile(
+                  title: Text(tr('Détails')),
+                  subtitle: Text(tr('Changer le montant du mois, absences, bulletin de paie, historique'), style: TypeScale.small),
+                  childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  children: [
+                    if ((_row['absences'] as int? ?? 0) > 0 || (_row['lates'] as int? ?? 0) > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Notice(tr('{0} absence(s) et {1} retard(s) ce mois-ci.', [_row['absences'] ?? 0, _row['lates'] ?? 0]), tone: Tone.warn, icon: Symbols.event_busy_rounded),
+                      ),
+                    if (_row['dailyRate'] == null && (_row['absences'] as int? ?? 0) > 0 && _row['payslipNet'] != null)
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton.icon(
+                          icon: const Icon(Symbols.remove_circle_rounded),
+                          label: Text(tr('Retirer les jours d\'absence ({0})', [dt(_row['payslipNet'] as int)])),
+                          onPressed: () => setState(() {
+                            _salary.text = decimal((_row['payslipNet'] as int) / 1000, digits: 3);
+                            _note.text = tr('Absences : {0} jour(s)', [_row['absences']]);
+                          }),
+                        ),
+                      ),
+                    MoneyField(controller: _salary, label: tr('Montant du mois')),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _note,
+                      decoration: InputDecoration(labelText: tr('Pourquoi (heures en plus, absence, prime…)')),
+                    ),
+                    const SizedBox(height: 10),
+                    ActionButton(label: tr('Changer le montant du mois'), secondary: true, onPressed: _saveSalary),
+                    const SizedBox(height: 4),
+                    TextButton.icon(
+                      icon: const Icon(Symbols.request_page_rounded, size: 20),
+                      label: Text(tr('Bulletin de paie')),
+                      onPressed: _row['monthlySalary'] == null
+                          ? null
+                          : () async {
+                              final changed = await Navigator.push<bool>(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => PayslipScreen(employeeId: _row['employeeId'] as int, name: _row['name'] as String, month: widget.month),
+                                ),
+                              );
+                              if (changed == true) {
+                                await _reload();
+                                _salary.text = _row['salary'] == null ? '' : decimal((_row['salary'] as int) / 1000, digits: 3);
+                              }
+                            },
+                    ),
+                    TextButton.icon(
+                      icon: const Icon(Symbols.history_rounded, size: 20),
+                      label: Text(tr('Les 12 derniers mois')),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => PayHistoryScreen(employeeId: _row['employeeId'] as int, month: widget.month),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -423,12 +525,14 @@ class _EmployeePayState extends State<_EmployeePay> {
   }
 }
 
+/// Donner de l'argent : montant déjà rempli, espèces par défaut, date du jour ; un seul appui sur « Valider ».
 class _PaymentDialog extends StatefulWidget {
-  const _PaymentDialog({required this.row, required this.month, required this.kind, required this.api});
+  const _PaymentDialog({required this.row, required this.month, required this.kind, required this.api, this.week});
 
   final Json row;
   final String month;
   final String kind;
+  final Json? week;
   final Api api;
 
   @override
@@ -436,9 +540,10 @@ class _PaymentDialog extends StatefulWidget {
 }
 
 class _PaymentDialogState extends State<_PaymentDialog> {
-  late final _amount = TextEditingController(text: widget.kind == 'balance' && widget.row['remaining'] != null ? decimal((widget.row['remaining'] as int) / 1000, digits: 3) : '');
+  late final int? _max = widget.kind == 'week' ? widget.week!['due'] as int : widget.row['dueNow'] as int?;
+  late final _amount = TextEditingController(text: widget.kind != 'advance' && _max != null ? decimal(_max / 1000, digits: 3) : '');
   String _date = isoDate(DateTime.now());
-  late String _method = widget.kind == 'advance' ? 'cash' : 'transfer';
+  String _method = 'cash';
   bool _busy = false;
 
   @override
@@ -450,9 +555,17 @@ class _PaymentDialogState extends State<_PaymentDialog> {
   Future<void> _save() async {
     setState(() => _busy = true);
     try {
-      final amount = parseDt(_amount.text) ?? (throw ApiException(0, [tr('Montant illisible.')]));
-      await widget.api.post('/api/salary-payments', {'employeeId': widget.row['employeeId'], 'kind': widget.kind, 'month': widget.month, 'amount': amount, 'date': _date, 'paymentMethod': _method});
-      if (mounted) Navigator.pop(context, true);
+      final amount = widget.kind == 'week' ? null : parseDt(_amount.text) ?? (throw ApiException(0, [tr('Montant illisible.')]));
+      final payment = await widget.api.post('/api/salary-payments', {
+        'employeeId': widget.row['employeeId'],
+        'kind': widget.kind,
+        'month': widget.month,
+        'amount': ?amount,
+        if (widget.week != null) 'weekStart': widget.week!['start'],
+        'date': _date,
+        'paymentMethod': _method,
+      }) as Json;
+      if (mounted) Navigator.pop(context, payment);
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {
@@ -462,29 +575,68 @@ class _PaymentDialogState extends State<_PaymentDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.kind == 'advance' ? tr('Avance à {0}', [widget.row['name']]) : tr('Solde de {0}', [widget.row['name']])),
+    title: Text(switch (widget.kind) {
+      'advance' => tr('Avance à {0}', [widget.row['name']]),
+      'week' => tr('Semaine de {0}', [widget.row['name']]),
+      _ => tr('Payer {0}', [widget.row['name']]),
+    }),
     content: SizedBox(
       width: 360,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          MoneyField(controller: _amount, label: tr('Montant')),
-          const SizedBox(height: 12),
-          DateField(label: tr('Date du versement'), value: _date, onChanged: (v) => setState(() => _date = v ?? _date)),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            initialValue: _method,
-            decoration: InputDecoration(labelText: tr('Payé par')),
-            items: [for (final m in paymentMethods.entries) DropdownMenuItem(value: m.key, child: Text(m.value))],
-            onChanged: (v) => setState(() => _method = v ?? _method),
+          if (widget.kind == 'week') ...[
+            Text(tr('Du {0} au {1} : {2} jour(s) travaillé(s).', [dayMonth(widget.week!['from'] as String), dayMonth(widget.week!['end'] as String), widget.week!['workedDays']])),
+            if ((widget.week!['advanceDeducted'] as int) > 0) Text(tr('Avance déjà donnée, retirée : {0}', [dt(widget.week!['advanceDeducted'] as int)]), style: TypeScale.small),
+            const SizedBox(height: 8),
+            Text(
+              dt(_max ?? 0),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+            ),
+          ] else ...[
+            MoneyField(controller: _amount, label: tr('Combien ?')),
+            if (widget.kind == 'advance') ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final v in [20, 50, 100]) ActionChip(label: Text('$v'), onPressed: () => setState(() => _amount.text = '$v')),
+                ],
+              ),
+              if (_max != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(tr('Au plus {0} (ce qu\'il a déjà gagné).', [dt(_max)]), style: TypeScale.small),
+                ),
+            ],
+          ],
+          const SizedBox(height: 14),
+          Text(tr('Donné en'), style: TypeScale.small),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 8,
+            children: [for (final m in paymentMethods.entries) ChoiceChip(label: Text(m.value), selected: _method == m.key, onSelected: (_) => setState(() => _method = m.key))],
+          ),
+          const SizedBox(height: 6),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              icon: const Icon(Symbols.calendar_today_rounded, size: 18),
+              label: Text(_date == isoDate(DateTime.now()) ? tr('Aujourd\'hui (changer)') : date(_date)),
+              onPressed: () async {
+                final d = await showDatePicker(context: context, initialDate: DateTime.parse(_date), firstDate: DateTime(2020), lastDate: DateTime.now());
+                if (d != null) setState(() => _date = isoDate(d));
+              },
+            ),
           ),
         ],
       ),
     ),
     actions: [
-      TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Annuler'))),
-      FilledButton(onPressed: _busy ? null : _save, child: Text(tr('Enregistrer'))),
+      TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Retour'))),
+      FilledButton(onPressed: _busy ? null : _save, child: Text(tr('Valider'))),
     ],
   );
 }
@@ -656,4 +808,11 @@ class _ComputeResult extends StatelessWidget {
       ),
     );
   }
+}
+
+/// « 8 déc. » à partir de AAAA-MM-JJ
+String dayMonth(String iso) {
+  final d = DateTime.parse(iso);
+  const months = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  return '${d.day} ${tr(months[d.month - 1])}';
 }

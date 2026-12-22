@@ -15,6 +15,8 @@ class SalaryPayment
 {
     public const ADVANCE = 'advance';
     public const BALANCE = 'balance';
+    /** Paie de la semaine (payé chaque semaine) */
+    public const WEEK = 'week';
 
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -36,12 +38,17 @@ class SalaryPayment
     #[ORM\Column(length: 10)]
     private string $kind;
 
+    /** Lundi de la semaine payée (versement de la semaine) */
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $weekStart = null;
+
     #[ORM\OneToOne(cascade: ['persist', 'remove'])]
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
     private Expense $expense;
 
-    public function __construct(Employee $employee, string $month, string $kind, Expense $expense)
+    public function __construct(Employee $employee, string $month, string $kind, Expense $expense, ?\DateTimeImmutable $weekStart = null)
     {
+        $this->weekStart = $weekStart;
         $this->cafe = $employee->getCafe();
         $this->employee = $employee;
         $this->month = $month;
@@ -53,6 +60,7 @@ class SalaryPayment
     public function getEmployee(): Employee { return $this->employee; }
     public function getMonth(): string { return $this->month; }
     public function getKind(): string { return $this->kind; }
+    public function getWeekStart(): ?\DateTimeImmutable { return $this->weekStart; }
     public function getExpense(): Expense { return $this->expense; }
     public function getAmount(): int { return $this->expense->getAmountInclTax(); }
     public function getPaidOn(): \DateTimeImmutable { return $this->expense->getPaidOn() ?? $this->expense->getIncurredOn(); }

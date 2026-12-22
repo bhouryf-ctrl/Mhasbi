@@ -777,6 +777,9 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
 
   /// Payé à la journée (l'usage dans les cafés) ou au mois
   late bool _byDay = widget.employee == null || widget.employee!['dailyRate'] != null;
+
+  /// Payé chaque semaine (sinon en fin de mois)
+  late bool _weekly = widget.employee?['payFrequency'] == 'week';
   late bool _active = widget.employee?['active'] as bool? ?? true;
   late int _children = widget.employee?['children'] as int? ?? 0;
   late String _basis = widget.employee?['salaryBasis'] as String? ?? 'net';
@@ -811,6 +814,7 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
       'weeklyHours': _hours.text.trim().isEmpty ? null : int.tryParse(_hours.text.trim()) ?? (throw ApiException(0, [tr('Heures par semaine : nombre entier attendu.')])),
       'active': _active,
       'monthlySalary': _byDay || _salary.text.trim().isEmpty ? null : parseDt(_salary.text) ?? (throw ApiException(0, [tr('Salaire mensuel : montant illisible.')])),
+      'payFrequency': _weekly ? 'week' : 'month',
       'dailyRate': !_byDay || _daily.text.trim().isEmpty ? null : parseDt(_daily.text) ?? (throw ApiException(0, [tr('Salaire à la journée : montant illisible.')])),
       'hiredOn': widget.employee?['hiredOn'],
       'children': _children,
@@ -922,34 +926,46 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(labelText: tr('Salaire mensuel convenu (facultatif)'), suffixText: currency, helperText: tr('Proposé chaque mois dans la paie, à confirmer ou ajuster')),
             ),
-          if (SessionScope.of(context).me?.has('payroll') ?? true) ...[
-            const SizedBox(height: 10),
-            Text(tr('Pour le bulletin de paie'), style: TextStyle(fontSize: 13, color: AppColors.muted)),
-            const SizedBox(height: 6),
-            SegmentedButton<String>(
-              segments: [
-                ButtonSegment(value: 'net', label: Text(tr('Salaire en net'))),
-                ButtonSegment(value: 'gross', label: Text(tr('Salaire en brut'))),
-              ],
-              selected: {_basis},
-              onSelectionChanged: (v) => setState(() => _basis = v.first),
-            ),
-            Text(
-              _basis == 'net' ? tr('Le salaire convenu est ce que la personne touche : le brut est calculé.') : tr('Le salaire convenu est le brut : la CNSS et l\'impôt sont retirés.'),
-              style: TextStyle(fontSize: 12, color: AppColors.muted),
-            ),
+          if (SessionScope.of(context).me?.has('payroll') ?? true)
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(tr('Chef de famille')),
-              subtitle: Text(tr('Déduction de 300 DT par an sur l\'impôt')),
-              value: _headOfFamily,
-              onChanged: (v) => setState(() => _headOfFamily = v),
+              title: Text(tr('Payé chaque semaine')),
+              subtitle: Text(_weekly ? tr('Vous lui donnez sa paie à la fin de chaque semaine.') : tr('Vous lui donnez sa paie à la fin du mois.')),
+              value: _weekly,
+              onChanged: (v) => setState(() => _weekly = v),
             ),
-            TextField(
-              controller: _cnss,
-              decoration: InputDecoration(labelText: tr('N° CNSS (facultatif)'), prefixIcon: const Icon(Symbols.badge_rounded)),
+          if (SessionScope.of(context).me?.has('payroll') ?? true)
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 8),
+              title: Text(tr('Pour le comptable')),
+              subtitle: Text(tr('Net ou brut, chef de famille, N° CNSS'), style: TextStyle(fontSize: 12, color: AppColors.muted)),
+              children: [
+                SegmentedButton<String>(
+                  segments: [
+                    ButtonSegment(value: 'net', label: Text(tr('Salaire en net'))),
+                    ButtonSegment(value: 'gross', label: Text(tr('Salaire en brut'))),
+                  ],
+                  selected: {_basis},
+                  onSelectionChanged: (v) => setState(() => _basis = v.first),
+                ),
+                Text(
+                  _basis == 'net' ? tr('Le salaire convenu est ce que la personne touche : le brut est calculé.') : tr('Le salaire convenu est le brut : la CNSS et l\'impôt sont retirés.'),
+                  style: TextStyle(fontSize: 12, color: AppColors.muted),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(tr('Chef de famille')),
+                  subtitle: Text(tr('Déduction de 300 DT par an sur l\'impôt')),
+                  value: _headOfFamily,
+                  onChanged: (v) => setState(() => _headOfFamily = v),
+                ),
+                TextField(
+                  controller: _cnss,
+                  decoration: InputDecoration(labelText: tr('N° CNSS (facultatif)'), prefixIcon: const Icon(Symbols.badge_rounded)),
+                ),
+              ],
             ),
-          ],
           SectionTitle(tr('Situation et préférences')),
           Text(tr('Prises en compte pour générer le planning du mois.'), style: TextStyle(color: AppColors.muted, fontSize: 13)),
           const SizedBox(height: 8),

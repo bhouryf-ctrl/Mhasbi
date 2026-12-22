@@ -72,6 +72,10 @@ class Employee
     #[ORM\Column(nullable: true)]
     private ?int $dailyRate = null;
 
+    /** Versement du salaire : chaque mois (month) ou chaque semaine (week), l'usage dans beaucoup de cafés. */
+    #[ORM\Column(length: 5, options: ['default' => 'month'])]
+    private string $payFrequency = 'month';
+
     /** Salaire convenu exprimé en net (ce que la personne touche) ou en brut. */
     #[ORM\Column(length: 5, options: ['default' => 'net'])]
     private string $salaryBasis = 'net';
@@ -196,6 +200,15 @@ class Employee
     public function getDailyRate(): ?int { return $this->dailyRate; }
 
     public function isPaidByDay(): bool { return null !== $this->dailyRate; }
+
+    public function getPayFrequency(): string { return $this->payFrequency; }
+
+    public function isPaidWeekly(): bool { return 'week' === $this->payFrequency; }
+
+    public function setPayFrequency(string $frequency): void
+    {
+        $this->payFrequency = 'week' === $frequency ? 'week' : 'month';
+    }
 
     /** Payé à la journée : le salaire mensuel de référence suit (× 26 jours). Null : payé au mois. */
     public function setDailyRate(?int $dailyRate): void
