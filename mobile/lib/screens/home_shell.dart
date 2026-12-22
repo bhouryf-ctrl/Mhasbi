@@ -36,6 +36,7 @@ import 'purchase_order_screen.dart';
 import 'hr_extra_screens.dart';
 import 'scan_screen.dart';
 import 'settings_screen.dart';
+import 'space_dashboards.dart';
 import 'stock_screen.dart';
 import 'subscription_screen.dart';
 import 'suppliers_screen.dart';
@@ -52,6 +53,9 @@ class HomeShell extends StatefulWidget {
 
   static void goTo(BuildContext context, int tab, {Object? argument}) => context.findAncestorStateOfType<_HomeShellState>()?.select(tab, argument: argument);
 
+  /// Ouvre une page du menu par son identifiant (« payroll », « reservations »…), en changeant d'espace s'il le faut.
+  static void open(BuildContext context, String id) => context.findAncestorStateOfType<_HomeShellState>()?.openById(id);
+
   static const home = 0, stock = 1, scan = 2, documents = 3, management = 4, planning = 5, orders = 6, more = 7, day = 8;
 
   @override
@@ -60,6 +64,25 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
+
+  /// Espace du propriétaire : service (le quotidien), hr, reservations, config
+  String _space = 'service';
+
+  void _setSpace(String space) {
+    if (space == _space) return;
+    setState(() => _space = space);
+    select(HomeShell.home);
+  }
+
+  /// Passe dans l'espace d'une page (propriétaire), avant de l'ouvrir
+  void _followSpace(String id) {
+    if (!(SessionScope.of(context).me?.isOwner ?? false) || id == 'home') return;
+    // Une page déjà dans le menu de l'espace en cours (les tables, depuis les réservations) n'en fait pas changer
+    final here = _menu(SessionScope.of(context).me, _space);
+    if ([...here.top, for (final g in here.groups) ...g.entries].any((e) => e.id == id)) return;
+    final space = _spaceOf(id);
+    if (space != _space) setState(() => _space = space);
+  }
 
   /// Les onglets sont recréés à chaque visite pour afficher des chiffres à jour.
   int _generation = 0;
@@ -139,6 +162,7 @@ class _HomeShellState extends State<HomeShell> {
   Future<void> openById(String id) async {
     final e = _all().where((e) => e.id == id).firstOrNull;
     if (e == null) return;
+    _followSpace(id);
     if (e.tab != null) {
       select(e.tab!, argument: e.argument);
     } else {
@@ -178,7 +202,10 @@ class _HomeShellState extends State<HomeShell> {
     if (next is DocKind) select(HomeShell.scan, argument: next);
   }
 
-  void _go(_Entry e) => e.tab != null ? select(e.tab!, argument: e.argument) : openPage(e.label, e.screen!);
+  void _go(_Entry e) {
+    _followSpace(e.id);
+    e.tab != null ? select(e.tab!, argument: e.argument) : openPage(e.label, e.screen!);
+  }
 
   /// Recherche rapide : toutes les pages du menu, filtrées au fil de la frappe.
   Future<void> _palette() async {
@@ -268,8 +295,14 @@ class _HomeShellState extends State<HomeShell> {
       HomeShell.planning => const PlanningScreen(),
       HomeShell.day => const DayScreen(),
       HomeShell.orders => (me?.locked('express_order') ?? false) ? const SubscriptionScreen(feature: 'express_order') : const OrdersScreen(),
-      HomeShell.more => _MoreScreen(onSelected: select),
-      _ => const DashboardScreen(),
+      HomeShell.more => _MoreScreen(onSelected: select, onOpen: openPage, space: _space, onSpace: _setSpace),
+      // Chaque espace du propriétaire a son tableau de bord, sauf la configuration
+      _ => switch ((me?.isOwner ?? false) ? _space : 'service') {
+        'hr' => const HrDashboardScreen(),
+        'reservations' => const ReservationsDashboardScreen(),
+        'config' => const SettingsScreen(),
+        _ => const DashboardScreen(),
+      },
     };
     final key = ValueKey('$tab-$_generation');
 
@@ -288,7 +321,8 @@ class _HomeShellState extends State<HomeShell> {
             Scaffold(
               body: Row(
                 children: [
-                  _SideMenu(selected: tab, argument: _argument, current: _page, onSelected: select, onOpen: openPage, onSearch: _palette),
+                  if (me?.isOwner ?? false) _SpaceRail(space: _space, onSpace: _setSpace),
+                  _SideMenu(selected: tab, argument: _argument, current: _page, onSelected: select, onOpen: openPage, onSearch: _palette, space: _space, onSpace: _setSpace),
                   // Zone à part pour l'accessibilité : sans elle, les pages de la zone masqueraient le menu aux lecteurs d'écran
                   Expanded(
                     child: Semantics(
@@ -558,7 +592,97 @@ _Entry _settingsEntry() => (
 
 /// Le menu, le même sur ordinateur (à gauche) et sur téléphone (« Plus ») : quelques entrées
 /// directes, puis les domaines. Ce qu'un compte ne peut pas faire n'y figure pas.
-({List<_Entry> top, List<_Group> groups}) _menu(Me? me) {
+/// Les espaces du propriétaire : le quotidien, les RH, les réservations, la configuration.
+List<({String id, IconData icon, String label, String sub})> _spaces() => [
+  (id: 'service', icon: Symbols.storefront_rounded, label: tr('Service'), sub: tr('Ventes, caisse, stock, finances, pointage')),
+  (id: 'hr', icon: Symbols.diversity_3_rounded, label: tr('RH'), sub: tr('Planning, demandes, contrats, paie')),
+  (id: 'reservations', icon: Symbols.event_seat_rounded, label: tr('Réservations'), sub: tr('Carnet, demandes en ligne, tables')),
+  (id: 'config', icon: Symbols.tune_rounded, label: tr('Config'), sub: tr('Comptes et accès, réglages, abonnement')),
+];
+
+const _hrPages = {'planning', 'staff_requests', 'hr', 'team_hr', 'payroll'};
+const _reservationPages = {'reservations'};
+const _configPages = {'accounts', 'settings', 'subscription'};
+
+String _spaceOf(String id) => _hrPages.contains(id)
+    ? 'hr'
+    : _reservationPages.contains(id)
+    ? 'reservations'
+    : _configPages.contains(id)
+    ? 'config'
+    : 'service';
+
+/// Menu d'un espace du propriétaire ; sans espace (ou pour le gérant) : tout le menu.
+({List<_Entry> top, List<_Group> groups}) _menu(Me? me, [String? space]) {
+  final all = _fullMenu(me);
+  if (space == null || !(me?.isOwner ?? false)) return all;
+  final entries = {
+    for (final e in [...all.top, for (final g in all.groups) ...g.entries]) e.id: e,
+  };
+  List<_Entry> pick(Iterable<String> ids) => [for (final id in ids) ?entries[id]];
+  _Entry board(String label) => (id: 'home', icon: Symbols.dashboard_rounded, label: label, sub: null, tab: HomeShell.home, argument: null, screen: null, locked: false, badge: false);
+  switch (space) {
+    case 'hr':
+      return (
+        top: [board(tr('Tableau de bord RH'))],
+        groups: [
+          (icon: Symbols.diversity_3_rounded, title: tr('Ressources humaines'), entries: pick(['planning', 'staff_requests', 'hr', 'team_hr', 'payroll'])),
+        ],
+      );
+    case 'reservations':
+      return (
+        top: [board(tr('Tableau de bord des réservations'))],
+        groups: [
+          (icon: Symbols.event_seat_rounded, title: tr('Réservations'), entries: pick(['reservations', 'tables'])),
+        ],
+      );
+    case 'config':
+      return (
+        top: <_Entry>[],
+        groups: [
+          (
+            icon: Symbols.tune_rounded,
+            title: tr('Configuration'),
+            entries: [
+              ...pick(['accounts']),
+              _settingsEntry(),
+              (
+                id: 'subscription',
+                icon: Symbols.workspace_premium_rounded,
+                label: tr('Mon abonnement'),
+                sub: null,
+                tab: null,
+                argument: null,
+                screen: () => const SubscriptionScreen(),
+                locked: false,
+                badge: false,
+              ),
+            ],
+          ),
+        ],
+      );
+    default:
+      // Service : tout le quotidien ; de l'équipe, seulement le pointage (fait avec le gérant à l'ouverture et à la fermeture)
+      return (
+        top: all.top,
+        groups: [
+          for (final g in all.groups)
+            if (g.entries.any((e) => _spaceOf(e.id) == 'service' && !const {'attendance', 'lateness'}.contains(e.id)))
+              (
+                icon: g.icon,
+                title: g.title,
+                entries: [
+                  for (final e in g.entries)
+                    if (_spaceOf(e.id) == 'service' && !const {'attendance', 'lateness'}.contains(e.id)) e,
+                ],
+              ),
+          if (entries.containsKey('attendance')) (icon: Symbols.how_to_reg_rounded, title: tr('Pointage'), entries: pick(['attendance', 'lateness'])),
+        ],
+      );
+  }
+}
+
+({List<_Entry> top, List<_Group> groups}) _fullMenu(Me? me) {
   bool shows(String feature) => me?.shows(feature) ?? true;
   bool locked(String feature) => me?.locked(feature) ?? false;
   _Entry tab(String id, IconData icon, String label, int tab, {String? sub, Object? argument, bool badge = false}) =>
@@ -677,14 +801,17 @@ _Entry _settingsEntry() => (
 
 /// « Plus » (téléphone) : tout le menu, rangé par domaine, avec une ligne d'explication par entrée.
 class _MoreScreen extends StatelessWidget {
-  const _MoreScreen({required this.onSelected});
+  const _MoreScreen({required this.onSelected, required this.onOpen, required this.space, required this.onSpace});
 
   final void Function(int tab, {Object? argument}) onSelected;
+  final Future<void> Function(String label, Widget Function() screen) onOpen;
+  final String space;
+  final ValueChanged<String> onSpace;
 
   @override
   Widget build(BuildContext context) {
     final session = SessionScope.of(context);
-    final menu = _menu(session.me);
+    final menu = _menu(session.me, space);
     final pending = PendingOrders.of(context)?.count ?? 0;
     void go(_Entry e) => e.tab != null ? onSelected(e.tab!, argument: e.argument) : Navigator.push(context, MaterialPageRoute(builder: (_) => e.screen!()));
     Widget tile(_Entry e) => ListTile(
@@ -698,8 +825,23 @@ class _MoreScreen extends StatelessWidget {
       appBar: AppBar(title: Text(session.me?.cafe ?? 'Mhasbi')),
       body: ScreenList(
         children: [
-          // L'accueil et les commandes ont leur onglet en bas
-          RowsCard(children: [for (final e in menu.top.where((e) => e.tab == null)) tile(e)]),
+          if (session.me?.isOwner ?? false) ...[
+            SectionTitle(tr('Mon espace')),
+            RowsCard(
+              children: [
+                for (final s in _spaces())
+                  ListTile(
+                    leading: Icon(s.icon, fill: s.id == space ? 1 : 0, color: s.id == space ? Palette.current.primary : null),
+                    title: Text(s.label, style: TextStyle(fontWeight: s.id == space ? FontWeight.w700 : FontWeight.w600)),
+                    subtitle: Text(s.sub),
+                    trailing: s.id == space ? Icon(Symbols.check_circle_rounded, fill: 1, color: Palette.current.primary) : const Icon(Symbols.chevron_right_rounded),
+                    onTap: () => onSpace(s.id),
+                  ),
+              ],
+            ),
+          ],
+          // L'accueil et les commandes ont leur onglet en bas ; le tableau de bord de l'espace aussi
+          RowsCard(children: [for (final e in menu.top.where((e) => e.tab == null || (space != 'service' && e.id == 'home'))) tile(e)]),
           for (final g in menu.groups) ...[
             SectionTitle(g.title),
             RowsCard(children: [for (final e in g.entries) tile(e)]),
@@ -724,7 +866,20 @@ class _MoreScreen extends StatelessWidget {
 }
 
 class _SideMenu extends StatefulWidget {
-  const _SideMenu({required this.selected, required this.argument, required this.current, required this.onSelected, required this.onOpen, required this.onSearch});
+  const _SideMenu({
+    required this.selected,
+    required this.argument,
+    required this.current,
+    required this.onSelected,
+    required this.onOpen,
+    required this.onSearch,
+    required this.space,
+    required this.onSpace,
+  });
+
+  /// Espace du propriétaire en cours et son changement
+  final String space;
+  final ValueChanged<String> onSpace;
 
   final int selected;
 
@@ -761,7 +916,7 @@ class _SideMenuState extends State<_SideMenu> {
     final me = session.me;
     final p = Palette.current;
     final extended = !(_compact ?? MediaQuery.sizeOf(context).width < 1100);
-    final menu = _menu(me);
+    final menu = _menu(me, widget.space);
     final pending = PendingOrders.of(context)?.count ?? 0;
 
     bool isSelected(_Entry e) => e.tab != null ? current == null && e.tab == selected && (e.argument == null || e.argument == (widget.argument ?? DocKind.invoice)) : e.label == current;
@@ -1125,6 +1280,78 @@ class _GroupHeader extends StatelessWidget {
                     chevron,
                   ],
                 ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Barre des espaces du propriétaire (ordinateur) : fine, tout à gauche, une icône et un nom par espace.
+class _SpaceRail extends StatelessWidget {
+  const _SpaceRail({required this.space, required this.onSpace});
+
+  final String space;
+  final ValueChanged<String> onSpace;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    return Container(
+      width: 76,
+      color: p.sidebarDeep,
+      child: SafeArea(
+        child: Column(
+          children: [
+            const SizedBox(height: Space.m),
+            for (final s in _spaces())
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Semantics(
+                  button: true,
+                  selected: s.id == space,
+                  label: tr('Espace {0}', [s.label]),
+                  excludeSemantics: true,
+                  child: Tooltip(
+                    message: s.sub,
+                    waitDuration: const Duration(milliseconds: 600),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(Radii.card),
+                      hoverColor: _sideHover,
+                      onTap: () => onSpace(s.id),
+                      child: SizedBox(
+                        width: 68,
+                        child: Column(
+                          children: [
+                            AnimatedContainer(
+                              duration: Motion.of(context, Motion.open),
+                              width: 48,
+                              height: 34,
+                              decoration: BoxDecoration(color: s.id == space ? p.accent : Colors.transparent, borderRadius: BorderRadius.circular(Radii.pill)),
+                              child: Icon(s.icon, size: 22, fill: s.id == space ? 1 : 0, color: s.id == space ? p.sidebarDeep : _onSideSoft),
+                            ),
+                            const SizedBox(height: 4),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                s.label,
+                                maxLines: 1,
+                                style: TypeScale.small.copyWith(
+                                  fontSize: 11.5,
+                                  height: 1.2,
+                                  color: s.id == space ? _onSide : _onSideFaint,
+                                  fontWeight: s.id == space ? FontWeight.w700 : FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
