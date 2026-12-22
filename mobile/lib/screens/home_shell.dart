@@ -381,8 +381,14 @@ class _HomeShellState extends State<HomeShell> {
                       more,
                     ];
                   case 'reservations':
-                    pages = ['reservations', 'tables'];
-                    items = [board, (tab: -1, icon: Symbols.event_seat_rounded, label: tr('Carnet'), badge: 0), (tab: -2, icon: Symbols.table_restaurant_rounded, label: tr('Tables'), badge: 0), more];
+                    pages = ['reservations', 'reservations_all', 'tables'];
+                    items = [
+                      board,
+                      (tab: -1, icon: Symbols.event_seat_rounded, label: tr('Carnet'), badge: 0),
+                      (tab: -2, icon: Symbols.list_alt_rounded, label: tr('Toutes'), badge: 0),
+                      (tab: -3, icon: Symbols.table_restaurant_rounded, label: tr('Tables'), badge: 0),
+                      more,
+                    ];
                   case 'config':
                     pages = ['accounts'];
                     items = [
@@ -647,7 +653,7 @@ List<({String id, IconData icon, String label, String sub})> _spaces() => [
 ];
 
 const _hrPages = {'planning', 'staff_requests', 'hr', 'team_hr', 'payroll'};
-const _reservationPages = {'reservations'};
+const _reservationPages = {'reservations', 'reservations_all'};
 const _configPages = {'accounts', 'settings', 'subscription'};
 
 String _spaceOf(String id) => _hrPages.contains(id)
@@ -679,7 +685,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
       return (
         top: [board(tr('Tableau de bord des réservations'))],
         groups: [
-          (icon: Symbols.event_seat_rounded, title: tr('Réservations'), entries: pick(['reservations', 'tables'])),
+          (icon: Symbols.event_seat_rounded, title: tr('Réservations'), entries: pick(['reservations', 'reservations_all', 'tables'])),
         ],
       );
     case 'config':
@@ -757,6 +763,8 @@ String _spaceOf(String id) => _hrPages.contains(id)
         tab('closure', Symbols.lock_clock_rounded, tr('Fermer la caisse'), HomeShell.scan, argument: DocKind.closure, sub: tr('Photo du ticket de fin de journée')),
         if (shows('reservations'))
           feature('reservations', 'reservations', Symbols.event_seat_rounded, tr('Réservations'), () => const ReservationsScreen(), sub: tr('Carnet, demandes en ligne, tables réservées')),
+        if (shows('reservations'))
+          feature('reservations_all', 'reservations', Symbols.list_alt_rounded, tr('Toutes les réservations'), () => const AllReservationsScreen(), sub: tr('Toutes les demandes reçues, recherche')),
       ],
     ),
     (

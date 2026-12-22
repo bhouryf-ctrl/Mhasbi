@@ -293,4 +293,30 @@ final class ReservationTest extends ApiTestCase
         $tables = $this->api('GET', '/api/tables')['tables'];
         self::assertSame(2, $tables[0]['seats']);
     }
+
+    public function testAllReceivedReservationsAndStatistics(): void
+    {
+        $owner = $this->createCafe('Resto Stats');
+        $this->loginAs($owner);
+        $now = Reservations::now();
+        $today = $this->api('POST', '/api/reservations', ['name' => 'Salma', 'phone' => '22333444', 'partySize' => 2, 'startsAt' => $now->modify('+10 minutes')->format('Y-m-d\TH:i')]);
+        $this->api('POST', '/api/reservations', ['name' => 'Karim', 'phone' => '22555666', 'partySize' => 6, 'startsAt' => $this->at('+2 days', '20:00')]);
+        $gone = $this->api('POST', '/api/reservations', ['name' => 'Nour', 'phone' => '22777888', 'partySize' => 3, 'startsAt' => $this->at('+3 days', '13:00')]);
+        $this->api('POST', '/api/reservations/'.$gone['id'].'/cancel');
+
+        $all = $this->api('GET', '/api/reservations/all');
+        self::assertResponseIsSuccessful();
+        self::assertSame(['Nour', 'Karim', 'Salma'], array_column($all['reservations'], 'name'));
+        self::assertSame(['Karim'], array_column($this->api('GET', '/api/reservations/all?q=kar')['reservations'], 'name'));
+        self::assertSame(['Nour'], array_column($this->api('GET', '/api/reservations/all?status=cancelled')['reservations'], 'name'));
+
+        $this->api('POST', '/api/reservations/'.$today['id'].'/arrived');
+        $stats = $this->api('GET', '/api/reservations/stats?days=7');
+        self::assertResponseIsSuccessful();
+        self::assertSame(1, $stats['total']);
+        self::assertSame(2, $stats['people']);
+        self::assertSame(0, $stats['noShowRate']);
+        self::assertCount(7, $stats['perDay']);
+        self::assertSame(['count' => 1, 'people' => 6], $stats['next7Days']);
+    }
 }

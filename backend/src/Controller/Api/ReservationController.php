@@ -57,6 +57,114 @@ final class ReservationController extends ApiController
         ]);
     }
 
+    /**
+     * Toutes les réservations reçues, les plus récentes d'abord :
+     * ?from=AAAA-MM-JJ&to=AAAA-MM-JJ (jour de la réservation ; 60 jours en arrière à 60 jours devant par défaut), ?status=, ?q= (nom ou téléphone)
+     */
+    #[Route('/all', methods: ['GET'])]
+    public function all(Request $request, Reservations $reservations, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
+    {
+        $cafe = $this->cafe();
+        $reservations->expireStale($cafe);
+        $today = Reservations::now()->setTime(0, 0);
+        $from = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) $request->query->get('from', '')) ?: $today->modify('-60 days');
+        $to = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) $request->query->get('to', '')) ?: $today->modify('+60 days');
+        $qb = $this->em->createQueryBuilder()->select('r')->from(Reservation::class, 'r')
+            ->where('r.cafe = :cafe AND r.startsAt >= :from AND r.startsAt < :to')
+            ->setParameter('cafe', $cafe)->setParameter('from', $from)->setParameter('to', $to->modify('+1 day'))
+            ->orderBy('r.createdAt', 'DESC')->addOrderBy('r.id', 'DESC')->setMaxResults(500);
+        $status = (string) $request->query->get('status', '');
+        if (isset(Reservation::LABELS[$status])) {
+            $qb->andWhere('r.status = :status')->setParameter('status', $status);
+        }
+        $q = trim((string) $request->query->get('q', ''));
+        if ('' !== $q) {
+            $qb->andWhere('LOWER(r.customerName) LIKE :q OR r.phone LIKE :q')->setParameter('q', '%'.mb_strtolower($q).'%');
+        }
+        /** @var list<Reservation> $list */
+        $list = $qb->getQuery()->getResult();
+        $customers = $reservations->customers($cafe, $list);
+
+        return $this->json([
+            'from' => $from->format('Y-m-d'),
+            'to' => $to->format('Y-m-d'),
+            'reservations' => array_map(fn (Reservation $r) => $this->view($r, $baseUrl, $customers) + ['createdAt' => $r->getCreatedAt()->format('Y-m-d\TH:i')], $list),
+            'statuses' => array_map(static fn ($k, $l) => ['value' => $k, 'label' => $l], array_keys(Reservation::LABELS), Reservation::LABELS),
+        ]);
+    }
+
+    /** Statistiques des réservations : ?days=30 (7 à 365) jours passés, plus les 7 jours à venir */
+    #[Route('/stats', methods: ['GET'])]
+    public function stats(Request $request, Reservations $reservations): JsonResponse
+    {
+        $cafe = $this->cafe();
+        $reservations->expireStale($cafe);
+        $days = max(7, min(365, (int) $request->query->get('days', 30)));
+        $now = Reservations::now();
+        $today = $now->setTime(0, 0);
+        $from = $today->modify(sprintf('-%d days', $days - 1));
+        /** @var list<Reservation> $past */
+        $past = $this->em->createQuery('SELECT r FROM App\Entity\Reservation r WHERE r.cafe = :cafe AND r.startsAt >= :from AND r.startsAt < :to')
+            ->setParameters(['cafe' => $cafe, 'from' => $from, 'to' => $today->modify('+1 day')])->getResult();
+        /** @var list<Reservation> $coming */
+        $coming = $this->em->createQuery('SELECT r FROM App\Entity\Reservation r WHERE r.cafe = :cafe AND r.startsAt >= :from AND r.startsAt < :to')
+            ->setParameters(['cafe' => $cafe, 'from' => $today->modify('+1 day'), 'to' => $today->modify('+8 days')])->getResult();
+
+        $byStatus = array_fill_keys(array_keys(Reservation::LABELS), 0);
+        $perDay = [];
+        for ($d = $from; $d <= $today; $d = $d->modify('+1 day')) {
+            $perDay[$d->format('Y-m-d')] = ['date' => $d->format('Y-m-d'), 'count' => 0, 'people' => 0];
+        }
+        $weekdays = array_fill(1, 7, 0);
+        $hours = [];
+        $online = 0;
+        $people = 0;
+        $served = 0;
+        foreach ($past as $r) {
+            ++$byStatus[$r->getStatus()];
+            if ('online' === $r->getSource()) {
+                ++$online;
+            }
+            $kept = !\in_array($r->getStatus(), [Reservation::REFUSED, Reservation::CANCELLED], true);
+            if (!$kept) {
+                continue;
+            }
+            $key = $r->getStartsAt()->format('Y-m-d');
+            ++$perDay[$key]['count'];
+            $perDay[$key]['people'] += $r->getPartySize();
+            ++$weekdays[(int) $r->getStartsAt()->format('N')];
+            $h = (int) $r->getStartsAt()->format('G');
+            $hours[$h] = ($hours[$h] ?? 0) + 1;
+            $people += $r->getPartySize();
+            if (\in_array($r->getStatus(), [Reservation::ARRIVED, Reservation::LEFT], true)) {
+                $served += max($r->getArrivedGuests(), 1);
+            }
+        }
+        ksort($hours);
+        $total = \count($past);
+        $came = $byStatus[Reservation::ARRIVED] + $byStatus[Reservation::LEFT];
+        $expected = $came + $byStatus[Reservation::NO_SHOW];
+        $names = [1 => 'Lundi', 2 => 'Mardi', 3 => 'Mercredi', 4 => 'Jeudi', 5 => 'Vendredi', 6 => 'Samedi', 7 => 'Dimanche'];
+        $kept = array_filter($coming, static fn (Reservation $r) => $r->holdsTable());
+
+        return $this->json([
+            'days' => $days,
+            'from' => $from->format('Y-m-d'),
+            'total' => $total,
+            'online' => $online,
+            'people' => $people,
+            'served' => $served,
+            'averageParty' => $total > 0 && $people > 0 ? round($people / max(1, $total - $byStatus[Reservation::REFUSED] - $byStatus[Reservation::CANCELLED]), 1) : 0,
+            // Part des clients attendus (venus ou pas venus) qui ne sont pas venus
+            'noShowRate' => $expected > 0 ? (int) round(100 * $byStatus[Reservation::NO_SHOW] / $expected) : 0,
+            'byStatus' => array_map(static fn ($k, $n) => ['status' => $k, 'label' => Reservation::LABELS[$k], 'count' => $n], array_keys($byStatus), $byStatus),
+            'perDay' => array_values($perDay),
+            'weekdays' => array_map(static fn ($d, $n) => ['day' => $names[$d], 'count' => $n], array_keys($weekdays), $weekdays),
+            'hours' => array_map(static fn ($h, $n) => ['hour' => sprintf('%02dh', $h), 'count' => $n], array_keys($hours), $hours),
+            'next7Days' => ['count' => \count($kept), 'people' => array_sum(array_map(static fn (Reservation $r) => $r->getPartySize(), $kept))],
+        ]);
+    }
+
     /** Saisie par l'équipe : { name, phone, partySize, startsAt: "AAAA-MM-JJTHH:MM", note?, tableId?, durationMinutes? } */
     #[Route('', methods: ['POST'])]
     public function create(Request $request, Reservations $reservations, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
