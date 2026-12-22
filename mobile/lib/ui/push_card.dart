@@ -8,7 +8,10 @@ import 'widgets.dart';
 
 /// Activer les notifications push sur ce téléphone ou cet ordinateur (demandes de l'équipe reçues).
 class PushCard extends StatefulWidget {
-  const PushCard({super.key});
+  const PushCard({super.key, this.forEmployee = false});
+
+  /// Employé : prévenu de la réponse à ses demandes ; responsable : des demandes reçues.
+  final bool forEmployee;
 
   @override
   State<PushCard> createState() => _PushCardState();
@@ -52,7 +55,9 @@ class _PushCardState extends State<PushCard> {
       return Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Notice(
-          tr('Les notifications sont bloquées pour Mhasbi dans ce navigateur. Autorisez-les dans les réglages du site (le cadenas à côté de l\'adresse) pour être prévenu des nouvelles demandes.'),
+          tr(
+            'Les notifications sont bloquées pour Mhasbi dans ce navigateur. Autorisez-les dans les réglages du site (le cadenas à côté de l\'adresse) pour être prévenu des demandes et des réponses.',
+          ),
           tone: Tone.info,
           icon: Symbols.notifications_off_rounded,
         ),
@@ -67,7 +72,11 @@ class _PushCardState extends State<PushCard> {
           onChanged: _busy ? null : _toggle,
           secondary: const Icon(Symbols.notifications_active_rounded),
           title: Text(tr('Notifications sur cet appareil')),
-          subtitle: Text(tr('Être prévenu dès qu\'une demande de l\'équipe arrive (congé, arrêt maladie, document).')),
+          subtitle: Text(
+            widget.forEmployee
+                ? tr('Être prévenu dès que votre demande reçoit une réponse (acceptée ou refusée).')
+                : tr('Être prévenu dès qu\'une demande de l\'équipe arrive (congé, arrêt maladie, document).'),
+          ),
         ),
       ),
     );

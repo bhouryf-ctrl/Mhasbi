@@ -110,7 +110,7 @@ class _StaffRequestsScreenState extends State<StaffRequestsScreen> {
                 style: TypeScale.small,
               ),
               const SizedBox(height: Space.s),
-              if (manages) const PushCard(),
+              PushCard(forEmployee: !manages),
               if (balance != null) ...[
                 Row(
                   children: [

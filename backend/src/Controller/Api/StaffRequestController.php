@@ -254,6 +254,9 @@ final class StaffRequestController extends ApiController
             $mails->send($author->getEmail(), sprintf('%s – votre demande : %s', $this->cafe()->getName(), $what),
                 sprintf("Votre demande (%s%s) est %s par %s.\n%s", mb_strtolower(StaffRequest::KINDS[$staffRequest->getKind()]), self::period($staffRequest),
                     $what, $this->me()->getDisplayName(), $more));
+            // Notification sur le téléphone de la personne
+            $this->push->notify([$author], sprintf('Votre demande est %s', $what),
+                trim(sprintf('%s%s. %s', StaffRequest::KINDS[$staffRequest->getKind()], self::period($staffRequest), $more)), '/app/', 'my-request-'.$staffRequest->getId());
         }
     }
 

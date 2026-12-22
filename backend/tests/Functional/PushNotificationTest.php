@@ -75,7 +75,7 @@ class PushNotificationTest extends ApiTestCase
         $this->logout();
         $this->useToken($this->api('POST', '/api/login', ['email' => 'sami.p@example.test', 'password' => $password])['token']);
         $this->api('PATCH', '/api/me', ['currentPassword' => $password, 'newPassword' => $password.'-perso']);
-        $this->api('POST', '/api/staff-requests', ['kind' => 'leave', 'startDate' => '2026-12-28', 'endDate' => '2026-12-29']);
+        $requestId = $this->api('POST', '/api/staff-requests', ['kind' => 'leave', 'startDate' => '2026-12-28', 'endDate' => '2026-12-29'])['id'];
         self::assertResponseStatusCodeSame(201);
 
         $sent = static::getContainer()->get(WebPush::class)->sent;
@@ -83,5 +83,18 @@ class PushNotificationTest extends ApiTestCase
         self::assertSame('https://fcm.googleapis.com/fcm/send/owner-1', $sent[0]['endpoint']);
         self::assertSame('Nouvelle demande de Sami', $sent[0]['title']);
         self::assertStringContainsString('du 28/12/2026 au 29/12/2026', $sent[0]['body']);
+
+        // L'employé s'abonne ; le propriétaire accepte : l'employé est prévenu
+        $this->api('POST', '/api/push', ['endpoint' => 'https://fcm.googleapis.com/fcm/send/sami-1', 'keys' => $keys]);
+        self::assertResponseStatusCodeSame(201);
+        $this->logout();
+        $this->loginAs($owner);
+        $this->api('PUT', '/api/staff-requests/'.$requestId.'/decision', ['status' => 'approved', 'answer' => 'Bonnes vacances']);
+        self::assertResponseIsSuccessful();
+        $sent = static::getContainer()->get(WebPush::class)->sent;
+        $last = end($sent);
+        self::assertSame('https://fcm.googleapis.com/fcm/send/sami-1', $last['endpoint']);
+        self::assertSame('Votre demande est acceptée', $last['title']);
+        self::assertStringContainsString('Bonnes vacances', $last['body']);
     }
 }
