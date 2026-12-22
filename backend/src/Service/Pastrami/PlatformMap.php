@@ -15,7 +15,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  */
 final class PlatformMap
 {
-    /** @var array{screens: list<array<string, mixed>>, tours: list<array<string, mixed>>}|null */
+    /** @var array{screens: list<array<string, mixed>>, tours: list<array<string, mixed>>, navigation?: string}|null */
     private ?array $map = null;
 
     public function __construct(
@@ -27,6 +27,12 @@ final class PlatformMap
     public function screens(): array
     {
         return $this->load()['screens'];
+    }
+
+    /** Comment l'application est rangée : les espaces du dock et le menu de chaque espace. */
+    public function navigation(): string
+    {
+        return (string) ($this->load()['navigation'] ?? '');
     }
 
     /** @return list<array<string, mixed>> */

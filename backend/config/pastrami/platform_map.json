@@ -1,6 +1,7 @@
 {
   "version": 1,
   "about": "Carte de Mhasbi pour Pastrami. Les identifiants d'écran (id) sont ceux du menu de l'application (mobile/lib/screens/home_shell.dart, pastramiScreens) ; les guide_id sont posés dans le code Flutter avec GuideTarget ou ActionCard(guideId:). Un test Flutter vérifie que chaque identifiant existe bien dans le code.",
+  "navigation": "L'application est rangée en 4 espaces, dans un dock flottant en bas de l'écran : Service (ventes, caisse, stock, finances, pointage), Ressources humaines (planning, demandes, contrats, paie), Réservations (carnet, demandes en ligne, tables) et Configuration (comptes et accès, réglages, abonnement). Le menu de gauche (dans un tiroir sur téléphone et tablette, ouvert par le bouton ☰ du dock) ne montre que les pages de l'espace choisi. Chaque espace a son tableau de bord, sauf Configuration. Ctrl+K cherche dans tous les espaces ; Alt+1 à Alt+4 change d'espace. Quand Pastrami ouvre une page, l'application passe d'elle-même dans le bon espace. Pour dire où est une page, nomme son espace puis la page.",
   "screens": [
     {
       "id": "home",
@@ -43,7 +44,8 @@
         "ra2isiya",
         "الرئيسية",
         "tableau de bord"
-      ]
+      ],
+      "space": "Service"
     },
     {
       "id": "orders",
@@ -91,7 +93,8 @@
         "talabiya",
         "طلبية",
         "طاولة"
-      ]
+      ],
+      "space": "Service"
     },
     {
       "id": "day",
@@ -134,7 +137,8 @@
         "résumé",
         "يومي",
         "النهار"
-      ]
+      ],
+      "space": "Service"
     },
     {
       "id": "count",
@@ -184,7 +188,8 @@
         "مبيعات",
         "البيع",
         "نسجل"
-      ]
+      ],
+      "space": "Service"
     },
     {
       "id": "handover",
@@ -242,7 +247,8 @@
         "نهاية الخدمة",
         "اللي بقى",
         "تكسر"
-      ]
+      ],
+      "space": "Service"
     },
     {
       "id": "closure",
@@ -294,7 +300,8 @@
         "bordereau",
         "الكاسة",
         "نسكر"
-      ]
+      ],
+      "space": "Service"
     },
     {
       "id": "expenses",
@@ -344,7 +351,8 @@
         "sorties",
         "مصاريف",
         "كراء"
-      ]
+      ],
+      "space": "Service"
     },
     {
       "id": "stock",
@@ -411,7 +419,8 @@
         "السلعة",
         "ستوك",
         "الستوك"
-      ]
+      ],
+      "space": "Service"
     },
     {
       "id": "purchase_order",
@@ -450,7 +459,8 @@
         "bon de commande",
         "طلبية للمزود",
         "نشري"
-      ]
+      ],
+      "space": "Service"
     },
     {
       "id": "delivery",
@@ -502,7 +512,8 @@
         "فاتورة",
         "الفاتورة",
         "facture fournisseur"
-      ]
+      ],
+      "space": "Service"
     },
     {
       "id": "leak",
@@ -566,7 +577,8 @@
         "تسريب",
         "سرقة",
         "فرق"
-      ]
+      ],
+      "space": "Service"
     },
     {
       "id": "suppliers",
@@ -612,7 +624,8 @@
         "ajouter fournisseur",
         "nouveau fournisseur",
         "فورنيسور"
-      ]
+      ],
+      "space": "Service"
     },
     {
       "id": "catalog",
@@ -664,7 +677,8 @@
         "سوم",
         "الأسعار",
         "الكارطة"
-      ]
+      ],
+      "space": "Service"
     },
     {
       "id": "reservations",
@@ -715,7 +729,8 @@
         "booking",
         "حجز",
         "ريزرفاسيون"
-      ]
+      ],
+      "space": "Réservations"
     },
     {
       "id": "tables",
@@ -753,7 +768,8 @@
         "plan de salle",
         "carte en ligne",
         "كود"
-      ]
+      ],
+      "space": "Service (aussi dans Réservations)"
     },
     {
       "id": "partners",
@@ -831,7 +847,8 @@
         "خصم",
         "شريك",
         "convention entreprise"
-      ]
+      ],
+      "space": "Service"
     },
     {
       "id": "summary",
@@ -869,7 +886,8 @@
         "الربح",
         "الحصيلة",
         "الشهر"
-      ]
+      ],
+      "space": "Service"
     },
     {
       "id": "treasury",
@@ -910,7 +928,8 @@
         "disponible",
         "البنك",
         "الفلوس"
-      ]
+      ],
+      "space": "Service"
     },
     {
       "id": "documents",
@@ -941,7 +960,8 @@
         "fatayer",
         "الفواتير",
         "وثائق"
-      ]
+      ],
+      "space": "Service"
     },
     {
       "id": "planning",
@@ -980,7 +1000,8 @@
         "wa9t",
         "البلانينغ",
         "التوقيت"
-      ]
+      ],
+      "space": "Ressources humaines"
     },
     {
       "id": "attendance",
@@ -1015,7 +1036,8 @@
         "retard",
         "الحضور",
         "شكون حاضر"
-      ]
+      ],
+      "space": "Service"
     },
     {
       "id": "till",
@@ -1069,7 +1091,8 @@
         "كاسة",
         "تيكي",
         "فلوس"
-      ]
+      ],
+      "space": "Service"
     },
     {
       "id": "hr",
@@ -1124,7 +1147,8 @@
         "عقد",
         "كونترا",
         "شهادة عمل"
-      ]
+      ],
+      "space": "Ressources humaines"
     },
     {
       "id": "payroll",
@@ -1159,7 +1183,8 @@
         "CNSS",
         "الشهرية",
         "الخلاص"
-      ]
+      ],
+      "space": "Ressources humaines"
     },
     {
       "id": "staff_requests",
@@ -1192,7 +1217,8 @@
         "demande",
         "عطلة",
         "مرض"
-      ]
+      ],
+      "space": "Ressources humaines"
     },
     {
       "id": "settings",
@@ -1246,7 +1272,8 @@
         "thème",
         "الإعدادات",
         "خدام جديد"
-      ]
+      ],
+      "space": "Configuration"
     },
     {
       "id": "subscription",
@@ -1281,7 +1308,8 @@
         "essai",
         "الاشتراك",
         "الفرق"
-      ]
+      ],
+      "space": "Configuration"
     }
   ],
   "tours": [

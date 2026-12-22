@@ -7,13 +7,25 @@ import 'package:mhasbi/screens/day_screen.dart';
 
 void main() {
   final day = {
-    'date': '2026-12-05', 'revenue': 197300, 'spent': 50000, 'balance': 147300, 'itemsSold': 47, 'closures': 1, 'closuresToVerify': 0,
+    'date': '2026-12-05',
+    'revenue': 197300,
+    'spent': 50000,
+    'balance': 147300,
+    'itemsSold': 47,
+    'closures': 1,
+    'closuresToVerify': 0,
     'articles': [
       {'articleId': 1, 'name': 'Expresso', 'category': 'Boissons chaudes', 'salePrice': 1500, 'hasPhoto': false, 'quantity': 44, 'amount': 66000, 'share': 0.943},
     ],
-    'unmatched': [{'label': 'Gaufre <maison> & co', 'quantity': 3, 'amount': 4000}],
-    'expenses': [{'type': 'expense', 'id': 1, 'label': 'Avance sur salaire', 'category': 'Salaires', 'amount': 50000}],
-    'expensesByCategory': [{'category': 'Salaires', 'amount': 50000}],
+    'unmatched': [
+      {'label': 'Gaufre <maison> & co', 'quantity': 3, 'amount': 4000},
+    ],
+    'expenses': [
+      {'type': 'expense', 'id': 1, 'label': 'Avance sur salaire', 'category': 'Salaires', 'amount': 50000},
+    ],
+    'expensesByCategory': [
+      {'category': 'Salaires', 'amount': 50000},
+    ],
     'week': [],
   };
 

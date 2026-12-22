@@ -21,63 +21,93 @@ void main() {
   final day = '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
 
   MockClient server() => MockClient((request) async {
-        http.Response json(Object? body, [int status = 200]) =>
-            http.Response.bytes(utf8.encode(jsonEncode(body)), status, headers: {'content-type': 'application/json'});
-        if (request.method != 'GET') sent[request.url.path] = jsonDecode(request.body);
-        switch (request.url.path) {
-          case '/api/articles':
-            return json([
-              {'id': 1, 'name': 'Express', 'category': 'Cafés', 'salePrice': 1500},
-              {'id': 2, 'name': 'Thé menthe', 'category': 'Thés', 'salePrice': 2000},
-            ]);
-          case '/api/planning/rules':
-            return json({
-              'shifts': [
-                {'label': 'Matin', 'start': '07:00', 'end': '15:00', 'kind': 'morning', 'staff': [2, 2, 2, 2, 2, 2, 2], 'posts': []},
-                {'label': 'Soir', 'start': '15:00', 'end': '23:00', 'kind': 'evening', 'staff': [2, 2, 2, 2, 2, 2, 2], 'posts': []},
-              ],
-            });
-          case '/api/closures/count-sheet':
-            return json({
-              'articles': [
-                {'id': 1, 'name': 'Express', 'category': 'Cafés', 'salePrice': 1500},
-                {'id': 2, 'name': 'Thé menthe', 'category': 'Thés', 'salePrice': 2000},
-              ],
-              'services': [
-                {'label': 'Matin', 'start': '07:00', 'end': '15:00'},
-                {'label': 'Soir', 'start': '15:00', 'end': '23:00'},
-              ],
-            });
-          case '/api/closures/count':
-            return json({'id': 9, 'status': 'validated', 'totalCollected': 9500}, 201);
-          case '/api/planning':
-            return json({
-              'weekStart': day,
-              'weekEnd': day,
-              'employees': [
-                {'id': 1, 'name': 'Saber', 'active': true, 'posts': ['Caissier']},
-                {'id': 2, 'name': 'Imed', 'active': true, 'posts': ['Chicha']},
-              ],
-              'shifts': [
-                {'id': 11, 'employeeId': 1, 'employee': 'Saber', 'date': day, 'start': '07:00', 'end': '15:00', 'post': 'Caissier', 'attendance': null},
-                {'id': 12, 'employeeId': 2, 'employee': 'Imed', 'date': day, 'start': '07:00', 'end': '15:00', 'post': 'Chicha', 'attendance': null},
-              ],
-              'totalMinutes': 960,
-              'warnings': [],
-            });
-          case '/api/shifts/11/attendance':
-          case '/api/shifts/12/attendance':
-            return json({'id': 11});
-        }
-        return json({'errors': ['Introuvable.']}, 404);
-      });
+    http.Response json(Object? body, [int status = 200]) => http.Response.bytes(utf8.encode(jsonEncode(body)), status, headers: {'content-type': 'application/json'});
+    if (request.method != 'GET') sent[request.url.path] = jsonDecode(request.body);
+    switch (request.url.path) {
+      case '/api/articles':
+        return json([
+          {'id': 1, 'name': 'Express', 'category': 'Cafés', 'salePrice': 1500},
+          {'id': 2, 'name': 'Thé menthe', 'category': 'Thés', 'salePrice': 2000},
+        ]);
+      case '/api/planning/rules':
+        return json({
+          'shifts': [
+            {
+              'label': 'Matin',
+              'start': '07:00',
+              'end': '15:00',
+              'kind': 'morning',
+              'staff': [2, 2, 2, 2, 2, 2, 2],
+              'posts': [],
+            },
+            {
+              'label': 'Soir',
+              'start': '15:00',
+              'end': '23:00',
+              'kind': 'evening',
+              'staff': [2, 2, 2, 2, 2, 2, 2],
+              'posts': [],
+            },
+          ],
+        });
+      case '/api/closures/count-sheet':
+        return json({
+          'articles': [
+            {'id': 1, 'name': 'Express', 'category': 'Cafés', 'salePrice': 1500},
+            {'id': 2, 'name': 'Thé menthe', 'category': 'Thés', 'salePrice': 2000},
+          ],
+          'services': [
+            {'label': 'Matin', 'start': '07:00', 'end': '15:00'},
+            {'label': 'Soir', 'start': '15:00', 'end': '23:00'},
+          ],
+        });
+      case '/api/closures/count':
+        return json({'id': 9, 'status': 'validated', 'totalCollected': 9500}, 201);
+      case '/api/planning':
+        return json({
+          'weekStart': day,
+          'weekEnd': day,
+          'employees': [
+            {
+              'id': 1,
+              'name': 'Saber',
+              'active': true,
+              'posts': ['Caissier'],
+            },
+            {
+              'id': 2,
+              'name': 'Imed',
+              'active': true,
+              'posts': ['Chicha'],
+            },
+          ],
+          'shifts': [
+            {'id': 11, 'employeeId': 1, 'employee': 'Saber', 'date': day, 'start': '07:00', 'end': '15:00', 'post': 'Caissier', 'attendance': null},
+            {'id': 12, 'employeeId': 2, 'employee': 'Imed', 'date': day, 'start': '07:00', 'end': '15:00', 'post': 'Chicha', 'attendance': null},
+          ],
+          'totalMinutes': 960,
+          'warnings': [],
+        });
+      case '/api/shifts/11/attendance':
+      case '/api/shifts/12/attendance':
+        return json({'id': 11});
+    }
+    return json({
+      'errors': ['Introuvable.'],
+    }, 404);
+  });
 
   Future<void> open(WidgetTester tester, Widget screen) async {
     tester.view.physicalSize = const Size(900, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final session = Session(Api(baseUrl: 'http://api.test', client: server()));
-    await tester.pumpWidget(SessionScope(session: session, child: MaterialApp(theme: buildTheme(), home: screen)));
+    await tester.pumpWidget(
+      SessionScope(
+        session: session,
+        child: MaterialApp(theme: buildTheme(), home: screen),
+      ),
+    );
     await tester.pumpAndSettle();
   }
 

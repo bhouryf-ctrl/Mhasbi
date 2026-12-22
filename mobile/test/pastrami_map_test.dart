@@ -17,7 +17,10 @@ void main() {
         for (final st in (t['steps'] as List).cast<Map<String, dynamic>>())
           if (st['guide_id'] != null) st['guide_id'] as String,
     };
-    final missing = [for (final id in ids) if (!RegExp("(GuideTarget\\(\\s*|guideId: )'${RegExp.escape(id)}'").hasMatch(code)) id];
+    final missing = [
+      for (final id in ids)
+        if (!RegExp("(GuideTarget\\(\\s*|guideId: )'${RegExp.escape(id)}'").hasMatch(code)) id,
+    ];
     expect(missing, isEmpty);
   });
 

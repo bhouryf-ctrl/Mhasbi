@@ -10,6 +10,7 @@ import '../core/pending_orders.dart';
 import '../core/session.dart';
 import '../core/web_address.dart';
 import '../ui/pastrami.dart';
+import '../ui/space_dock.dart';
 import '../ui/widgets.dart';
 import 'attendance_screen.dart';
 import 'hr_daily_screens.dart';
@@ -44,10 +45,10 @@ import 'tables_screen.dart';
 import 'treasury_screen.dart';
 
 /// Navigation principale, avec des mots simples, rangée comme la journée d'un café.
-/// Téléphone : barre du bas (Accueil · Ventes · + · Stock · Finances · Plus), le bouton « + » au centre
-/// ouvre les gestes rapides (scanner, perte, dépense, comptage).
-/// Ordinateur : menu latéral repliable ; les pages s'ouvrent à côté de lui, dans la zone de contenu.
-/// Partout : Ctrl+K (⌘K) ouvre la recherche rapide de toutes les pages.
+/// Les espaces (Service, Ressources humaines, Réservations, Configuration) sont dans un dock flottant
+/// en bas ; le menu latéral ne montre que les pages de l'espace choisi.
+/// Ordinateur : menu latéral repliable ; tablette et téléphone : le même menu dans un tiroir.
+/// Partout : Ctrl+K (⌘K) cherche dans tous les espaces ; Alt+1 à Alt+4 change d'espace.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -65,36 +66,91 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
 
-  /// Espace du propriétaire : service (le quotidien), hr, reservations, config
+  /// Espace en cours : service (le quotidien), hr, reservations, config
   String _space = 'service';
 
-  /// Propriétaire : la page de choix des espaces s'affiche à la connexion, jusqu'à ce qu'il en choisisse un
-  bool _chosen = false;
+  /// Dernier écran ouvert dans chaque espace (identifiant de la carte de Pastrami)
+  final _lastBySpace = <String, String>{};
 
-  void _setSpace(String space) {
-    if (space == _space && _chosen) return;
-    setState(() => (_space = space, _chosen = true));
-    select(HomeShell.home);
+  /// Tiroir du menu (tablette, téléphone)
+  final _scaffold = GlobalKey<ScaffoldState>();
+
+  /// Une fenêtre ou un volet est ouvert dans la zone de contenu : le dock se cache
+  final _popup = ValueNotifier(false);
+  late final _observer = _PopupObserver(_popup);
+
+  /// Pastilles du dock : ce qui attend dans chaque espace
+  final _badges = ValueNotifier<Map<String, int>>(const {});
+  Timer? _badgeTimer;
+
+  String get _storeKey => 'space:${SessionScope.of(context).me?.email ?? ''}';
+
+  /// Les espaces de ce compte : ceux dont le menu a au moins une page
+  List<_Space> _available(Me? me) => [
+    for (final s in _spaces())
+      if (_hasPages(me, s.id)) s,
+  ];
+
+  bool _hasPages(Me? me, String space) {
+    final m = _menu(me, space);
+    return m.groups.any((g) => g.entries.isNotEmpty);
   }
 
-  /// Retour à la page de choix des espaces
-  void _chooseSpace() => setState(() => _chosen = false);
+  /// Plusieurs espaces : le dock et le menu par espace ; sinon tout le menu, sans dock
+  bool _spaced(Me? me) => (me?.canManage ?? false) && _available(me).length > 1;
 
-  /// Passe dans l'espace d'une page (propriétaire), avant de l'ouvrir
+  String _spaceFor(Me? me) {
+    if (!_spaced(me)) return 'all';
+    final all = _available(me);
+    return all.any((s) => s.id == _space) ? _space : all.first.id;
+  }
+
+  void _setSpace(String space, {bool fromDock = true}) {
+    final me = SessionScope.of(context).me;
+    if (!_spaced(me) || !_available(me).any((s) => s.id == space)) return;
+    if (space == _spaceFor(me)) {
+      // Espace déjà ouvert : sur tablette et téléphone, le dock ouvre son menu
+      if (fromDock && !_desktop) _scaffold.currentState?.openDrawer();
+      return;
+    }
+    HapticFeedback.selectionClick();
+    setState(() => _space = space);
+    unawaited(SessionScope.api(context).storage.write(_storeKey, space));
+    final last = _lastBySpace[space] ?? _homeOf(me, space);
+    if (last == 'home') {
+      select(HomeShell.home);
+    } else {
+      unawaited(openById(last));
+    }
+  }
+
+  /// Première page d'un espace : son tableau de bord, ou sa première page s'il n'en a pas
+  String _homeOf(Me? me, String space) {
+    final m = _menu(me, space);
+    return m.top.isNotEmpty ? m.top.first.id : m.groups.first.entries.first.id;
+  }
+
+  /// Passe dans l'espace d'une page, avant de l'ouvrir (lien direct, recherche, Pastrami)
   void _followSpace(String id) {
-    if (!(SessionScope.of(context).me?.isOwner ?? false) || id == 'home') return;
+    final me = SessionScope.of(context).me;
+    if (!_spaced(me) || id == 'home') return;
     // Une page déjà dans le menu de l'espace en cours (les tables, depuis les réservations) n'en fait pas changer
-    final here = _menu(SessionScope.of(context).me, _space);
+    final here = _menu(me, _spaceFor(me));
     if ([...here.top, for (final g in here.groups) ...g.entries].any((e) => e.id == id)) return;
     final space = _spaceOf(id);
-    if (space != _space) setState(() => _space = space);
+    if (space != _space && _available(me).any((s) => s.id == space)) {
+      setState(() => _space = space);
+      unawaited(SessionScope.api(context).storage.write(_storeKey, space));
+    }
   }
+
+  bool get _desktop => MediaQuery.sizeOf(context).width >= Breakpoints.desktop;
 
   /// Les onglets sont recréés à chaque visite pour afficher des chiffres à jour.
   int _generation = 0;
   Object? _argument;
 
-  /// Navigation de la zone de contenu (ordinateur) : les pages s'y ouvrent, le menu reste à côté.
+  /// Navigation de la zone de contenu : les pages s'y ouvrent, le menu et le dock restent autour.
   final _content = GlobalKey<NavigatorState>();
 
   /// Libellé de la page ouverte depuis le menu, pour la mettre en avant ; null : un onglet.
@@ -109,13 +165,28 @@ class _HomeShellState extends State<HomeShell> {
     super.initState();
     // Adresse du navigateur : /app/<page> suit la page ouverte, et l'inverse
     _screen.addListener(_showAddress);
+    _screen.addListener(_remember);
+    HardwareKeyboard.instance.addHandler(_onKey);
     WebAddress.onOpen = openById;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
+      final me = SessionScope.of(context).me;
+      if (!(me?.canManage ?? false)) return;
       final id = WebAddress.takeInitial();
-      if (!(SessionScope.of(context).me?.canManage ?? false)) return;
       WebAddress.useHistory();
-      if (id != null) unawaited(openById(id));
+      _refreshBadges();
+      _badgeTimer = Timer.periodic(const Duration(seconds: 90), (_) => _refreshBadges());
+      // Lien direct : il choisit l'espace ; sinon le dernier espace utilisé (Service la première fois)
+      if (id != null && id != 'espaces') {
+        unawaited(openById(id));
+        return;
+      }
+      final saved = await SessionScope.api(context).storage.read(_storeKey);
+      if (!mounted || saved == null || saved == _space) return;
+      if (_available(SessionScope.of(context).me).any((s) => s.id == saved)) {
+        setState(() => _space = saved);
+        select(HomeShell.home);
+      }
     });
   }
 
@@ -123,11 +194,63 @@ class _HomeShellState extends State<HomeShell> {
     if (SessionScope.of(context).me?.canManage ?? false) WebAddress.show(_screen.value);
   }
 
+  void _remember() {
+    final id = _screen.value;
+    if (id != null) _lastBySpace[_space] = id;
+  }
+
+  /// Ce qui attend dans chaque espace : demandes des salariés à décider, réservations à confirmer, commandes des tables
+  Future<void> _refreshBadges() async {
+    final me = SessionScope.of(context).me;
+    if (!_spaced(me)) return;
+    final api = SessionScope.api(context);
+    final next = <String, int>{};
+    if (_available(me).any((s) => s.id == 'hr')) {
+      try {
+        next['hr'] = (((await api.get('/api/staff-requests', {'status': 'pending'})) as Json)['requests'] as List?)?.length ?? 0;
+      } catch (_) {}
+    }
+    if (_available(me).any((s) => s.id == 'reservations') && (me?.has('reservations') ?? false)) {
+      try {
+        next['reservations'] = (((await api.get('/api/reservations')) as Json)['pending'] as List?)?.length ?? 0;
+      } catch (_) {}
+    }
+    if (mounted) _badges.value = next;
+  }
+
+  bool _paletteOpen = false;
+
+  /// Ctrl/⌘+K : recherche ; Alt+1 à Alt+4 : changer d'espace.
+  bool _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent || !mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    final keys = HardwareKeyboard.instance;
+    if (event.logicalKey == LogicalKeyboardKey.keyK && (keys.isControlPressed || keys.isMetaPressed)) {
+      if (!_paletteOpen) _palette();
+      return true;
+    }
+    const digits = [LogicalKeyboardKey.digit1, LogicalKeyboardKey.digit2, LogicalKeyboardKey.digit3, LogicalKeyboardKey.digit4];
+    final i = digits.indexOf(event.logicalKey);
+    if (i >= 0 && keys.isAltPressed && !_paletteOpen) {
+      final me = SessionScope.of(context).me;
+      final spaces = _spaced(me) ? _available(me) : const <_Space>[];
+      if (i < spaces.length) {
+        _setSpace(spaces[i].id, fromDock: false);
+        return true;
+      }
+    }
+    return false;
+  }
+
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    _badgeTimer?.cancel();
     _screen.removeListener(_showAddress);
+    _screen.removeListener(_remember);
     if (WebAddress.onOpen == openById) WebAddress.onOpen = null;
     _screen.dispose();
+    _popup.dispose();
+    _badges.dispose();
     super.dispose();
   }
 
@@ -146,29 +269,15 @@ class _HomeShellState extends State<HomeShell> {
   /// Toutes les entrées qu'on peut ouvrir (menu, réglages, formules).
   List<_Entry> _all() {
     final menu = _menu(SessionScope.of(context).me);
-    return [
-      ...menu.top,
-      for (final g in menu.groups) ...g.entries,
-      _settingsEntry(),
-      (
-        id: 'subscription',
-        icon: Symbols.workspace_premium_rounded,
-        label: tr('Mon abonnement'),
-        sub: null,
-        tab: null,
-        argument: null,
-        screen: () => const SubscriptionScreen(),
-        locked: false,
-        badge: false,
-      ),
-    ];
+    return [...menu.top, for (final g in menu.groups) ...g.entries, _settingsEntry(), _subscriptionEntry()];
   }
 
-  /// Ouvre un écran par son identifiant (demandé par Pastrami).
+  /// Ouvre un écran par son identifiant (demandé par Pastrami, un lien, une notification).
   Future<void> openById(String id) async {
+    // Ancienne page de choix des espaces : on reste sur l'espace en cours
+    if (id == 'espaces') id = 'home';
     final e = _all().where((e) => e.id == id).firstOrNull;
     if (e == null) return;
-    if (!_chosen) setState(() => _chosen = true);
     _followSpace(id);
     if (e.tab != null) {
       select(e.tab!, argument: e.argument);
@@ -179,7 +288,11 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void select(int tab, {Object? argument}) {
-    // Sur ordinateur, un onglet referme la page ouverte par-dessus
+    if (tab == HomeShell.more) {
+      _scaffold.currentState?.openDrawer();
+      return;
+    }
+    // Un onglet referme la page ouverte par-dessus
     _content.currentState?.popUntil((r) => r.isFirst);
     setState(() => (_tab = tab, _generation++, _argument = argument, _page = null));
     _screen.value = _tabId(tab, argument);
@@ -214,73 +327,44 @@ class _HomeShellState extends State<HomeShell> {
     e.tab != null ? select(e.tab!, argument: e.argument) : openPage(e.label, e.screen!);
   }
 
-  /// Recherche rapide : toutes les pages du menu, filtrées au fil de la frappe.
+  /// Recherche rapide : les pages de tous les espaces, filtrées au fil de la frappe, avec leur espace.
   Future<void> _palette() async {
     final me = SessionScope.of(context).me;
-    final menu = _menu(me);
-    final entries = [...menu.top, for (final g in menu.groups) ...g.entries, _settingsEntry()];
+    final spaced = _spaced(me);
+    final names = {for (final s in _spaces()) s.id: _spaceTitle(s)};
+    _paletteOpen = true;
     final chosen = await showDialog<_Entry>(
       context: context,
-      builder: (_) => _CommandPalette(entries: entries),
+      builder: (_) => _CommandPalette(entries: _all(), spaceOf: spaced ? (e) => names[_spaceOf(e.id)] : null),
     );
+    _paletteOpen = false;
     if (chosen != null && mounted) _go(chosen);
   }
 
-  /// Gestes rapides du bouton « + » (téléphone).
-  void _quick() {
-    final me = SessionScope.of(context).me;
-    bool shows(String f) => me?.shows(f) ?? true;
-    bool locked(String f) => me?.locked(f) ?? false;
-    void push(Widget Function() screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen()));
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheet) {
-        Widget tile(IconData icon, String label, String sub, VoidCallback onTap, {bool highlight = false}) => Padding(
-          padding: const EdgeInsets.only(bottom: Space.xs),
-          child: ActionTile(
-            icon: icon,
-            label: label,
-            sub: sub,
-            highlight: highlight,
-            onTap: () {
-              Navigator.pop(sheet);
-              onTap();
-            },
-          ),
-        );
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(Space.m, 0, Space.m, Space.m),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(bottom: Space.s),
-                  child: Text(tr('Que voulez-vous faire ?'), style: AppText.h2),
-                ),
-                tile(Symbols.document_scanner_rounded, tr('Photo d\'une facture'), tr('Facture du fournisseur'), () => select(HomeShell.scan, argument: DocKind.invoice), highlight: true),
-                if (shows('treasury'))
-                  tile(
-                    Symbols.payments_rounded,
-                    tr('Ajouter une dépense'),
-                    tr('Loyer, courses, frais du jour'),
-                    () => push(() => locked('treasury') ? const SubscriptionScreen(feature: 'treasury') : const ExpensesScreen()),
-                  ),
-                if ((me?.canCountSales ?? false) || locked('sales_count'))
-                  tile(
-                    Symbols.calculate_rounded,
-                    tr('Compter les ventes'),
-                    tr('Sans caisse, service par service'),
-                    () => push(() => locked('sales_count') ? const SubscriptionScreen(feature: 'sales_count') : const CountScreen()),
-                  ),
-              ],
-            ),
-          ),
-        );
+  /// Menu latéral : il referme le tiroir avant d'ouvrir la page (tablette, téléphone)
+  Widget _side(Me? me, int tab, {required bool drawer}) {
+    void close() {
+      if (drawer) _scaffold.currentState?.closeDrawer();
+    }
+
+    return _SideMenu(
+      selected: tab,
+      argument: _argument,
+      current: _page,
+      onSelected: (t, {Object? argument}) {
+        close();
+        select(t, argument: argument);
       },
+      onOpen: (label, screen) {
+        close();
+        return openPage(label, screen);
+      },
+      onSearch: () {
+        close();
+        _palette();
+      },
+      space: _spaceFor(me),
+      inDrawer: drawer,
     );
   }
 
@@ -288,13 +372,12 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final me = SessionScope.of(context).me;
     if (!(me?.canManage ?? true)) return PendingOrdersWatcher(child: const EmployeeHome());
-    if ((me?.isOwner ?? false) && !_chosen) return SpaceChooser(name: me!.displayName, cafe: me.cafe, onPick: _setSpace, onLogout: SessionScope.of(context).logout);
-    final wide = isWide(context);
-    final ordersTab = me?.shows('express_order') ?? false;
-    final money = me?.canSeeMoney ?? true;
-    // Onglets réservés à l'ordinateur ou au téléphone : ramenés à l'accueil quand l'écran change
-    var tab = _tab;
-    if (wide && tab == HomeShell.more) tab = HomeShell.home;
+    final width = MediaQuery.sizeOf(context).width;
+    final desktop = width >= Breakpoints.desktop;
+    final phone = width < Breakpoints.tablet;
+    final space = _spaceFor(me);
+    final spaces = _spaced(me) ? _available(me) : const <_Space>[];
+    final tab = _tab == HomeShell.more ? HomeShell.home : _tab;
     Widget screen(int tab) => switch (tab) {
       HomeShell.stock => const StockScreen(),
       HomeShell.scan => ScanScreen(initialKind: _argument is DocKind ? _argument as DocKind : DocKind.invoice),
@@ -303,9 +386,8 @@ class _HomeShellState extends State<HomeShell> {
       HomeShell.planning => const PlanningScreen(),
       HomeShell.day => const DayScreen(),
       HomeShell.orders => (me?.locked('express_order') ?? false) ? const SubscriptionScreen(feature: 'express_order') : const OrdersScreen(),
-      HomeShell.more => _MoreScreen(onSelected: select, onOpen: openPage, space: _space, onSpace: _setSpace, onChoose: _chooseSpace),
-      // Chaque espace du propriétaire a son tableau de bord, sauf la configuration
-      _ => switch ((me?.isOwner ?? false) ? _space : 'service') {
+      // Chaque espace a son tableau de bord, sauf la configuration (ses réglages)
+      _ => switch (space) {
         'hr' => const HrDashboardScreen(),
         'reservations' => const ReservationsDashboardScreen(),
         'config' => const SettingsScreen(),
@@ -314,107 +396,54 @@ class _HomeShellState extends State<HomeShell> {
     };
     final key = ValueKey('$tab-$_generation');
 
-    Widget shortcuts(Widget child) => CallbackShortcuts(
-      bindings: {const SingleActivator(LogicalKeyboardKey.keyK, control: true): _palette, const SingleActivator(LogicalKeyboardKey.keyK, meta: true): _palette},
-      child: Focus(autofocus: true, child: child),
+    // Raccourcis lus au niveau du clavier : ils marchent où que soit le curseur
+    Widget shortcuts(Widget child) => Focus(autofocus: true, child: child);
+
+    // Zone à part pour l'accessibilité : sans elle, les pages de la zone masqueraient le menu aux lecteurs d'écran
+    final content = Semantics(
+      container: true,
+      explicitChildNodes: true,
+      child: NavigatorPopHandler<Object?>(
+        onPopWithResult: (_) => _content.currentState?.maybePop(),
+        child: Navigator(
+          key: _content,
+          observers: [_observer],
+          pages: [MaterialPage<void>(key: key, child: screen(tab))],
+          onDidRemovePage: (_) {},
+        ),
+      ),
     );
 
-    Widget guide(Widget child) => PastramiHost(screen: _screen, openScreen: openById, bottomInset: wide ? 0 : 72, child: child);
+    final body = spaces.isEmpty
+        ? content
+        : _DockedArea(
+            popup: _popup,
+            badges: _badges,
+            spaces: spaces,
+            space: space,
+            phone: phone,
+            onSpace: _setSpace,
+            onMenu: desktop ? null : () => _scaffold.currentState?.openDrawer(),
+            child: content,
+          );
 
-    if (wide) {
-      return guide(
-        PendingOrdersWatcher(
-          onOpen: () => select(HomeShell.orders),
-          child: shortcuts(
-            Scaffold(
-              body: Row(
-                children: [
-                  _SideMenu(selected: tab, argument: _argument, current: _page, onSelected: select, onOpen: openPage, onSearch: _palette, space: _space, onSpace: _setSpace, onChoose: _chooseSpace),
-                  // Zone à part pour l'accessibilité : sans elle, les pages de la zone masqueraient le menu aux lecteurs d'écran
-                  Expanded(
-                    child: Semantics(
-                      container: true,
-                      explicitChildNodes: true,
-                      child: NavigatorPopHandler<Object?>(
-                        onPopWithResult: (_) => _content.currentState?.maybePop(),
-                        child: Navigator(
-                          key: _content,
-                          pages: [MaterialPage<void>(key: key, child: screen(tab))],
-                          onDidRemovePage: (_) {},
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-    // Téléphone : les onglets du bas, dans l'ordre affiché (le « + » entre Ventes et Stock)
-    final sales = ordersTab ? HomeShell.orders : HomeShell.day;
-    final finances = money ? HomeShell.management : HomeShell.documents;
-    return guide(
-      PendingOrdersWatcher(
+    return PastramiHost(
+      screen: _screen,
+      openScreen: openById,
+      child: PendingOrdersWatcher(
         onOpen: () => select(HomeShell.orders),
         child: shortcuts(
           Scaffold(
-            body: KeyedSubtree(key: key, child: screen(tab)),
-            bottomNavigationBar: Builder(
-              builder: (context) {
-                final pending = PendingOrders.of(context)?.count ?? 0;
-                // Pages ouvertes par la barre : onglet négatif, -1 pour la première de [pages]
-                var pages = <String>[];
-                final space = (me?.isOwner ?? false) ? _space : 'service';
-                final more = (tab: HomeShell.more, icon: Symbols.menu_rounded, label: tr('Plus'), badge: 0);
-                final board = (tab: HomeShell.home, icon: Symbols.dashboard_rounded, label: tr('Tableau'), badge: 0);
-                final List<({int tab, IconData icon, String label, int badge})> items;
-                switch (space) {
-                  case 'hr':
-                    pages = ['staff_requests', 'payroll'];
-                    items = [
-                      board,
-                      (tab: HomeShell.planning, icon: Symbols.calendar_month_rounded, label: tr('Planning'), badge: 0),
-                      (tab: -1, icon: Symbols.inbox_rounded, label: tr('Demandes'), badge: 0),
-                      (tab: -2, icon: Symbols.badge_rounded, label: tr('Paie'), badge: 0),
-                      more,
-                    ];
-                  case 'reservations':
-                    pages = ['reservations', 'reservations_all', 'tables'];
-                    items = [
-                      board,
-                      (tab: -1, icon: Symbols.event_seat_rounded, label: tr('Carnet'), badge: 0),
-                      (tab: -2, icon: Symbols.list_alt_rounded, label: tr('Toutes'), badge: 0),
-                      (tab: -3, icon: Symbols.table_restaurant_rounded, label: tr('Tables'), badge: 0),
-                      more,
-                    ];
-                  case 'config':
-                    pages = ['accounts'];
-                    items = [
-                      (tab: HomeShell.home, icon: Symbols.settings_rounded, label: tr('Réglages'), badge: 0),
-                      (tab: -1, icon: Symbols.manage_accounts_rounded, label: tr('Comptes'), badge: 0),
-                      more,
-                    ];
-                  default:
-                    items = [
-                      (tab: HomeShell.home, icon: Symbols.home_rounded, label: tr('Accueil'), badge: 0),
-                      (tab: sales, icon: ordersTab ? Symbols.room_service_rounded : Symbols.today_rounded, label: tr('Ventes'), badge: ordersTab ? pending : 0),
-                      (tab: HomeShell.stock, icon: Symbols.inventory_2_rounded, label: tr('Stock'), badge: 0),
-                      (tab: finances, icon: money ? Symbols.account_balance_wallet_rounded : Symbols.receipt_long_rounded, label: money ? tr('Finances') : tr('Factures'), badge: 0),
-                      more,
-                    ];
-                }
-                final index = items.indexWhere((i) => i.tab == tab);
-                // Page ouverte depuis « Plus » (Planning, scanner…) : « Plus » reste allumé
-                return _BottomBar(
-                  items: items,
-                  selected: index < 0 ? items.length - 1 : index,
-                  onSelected: (i) => items[i].tab < 0 ? openById(pages[-items[i].tab - 1]) : select(items[i].tab),
-                  onPlus: space == 'service' ? _quick : null,
-                );
-              },
-            ),
+            key: _scaffold,
+            drawer: desktop ? null : Drawer(width: 288, backgroundColor: Palette.current.sidebar, child: _side(me, tab, drawer: true)),
+            body: desktop
+                ? Row(
+                    children: [
+                      _side(me, tab, drawer: false),
+                      Expanded(child: body),
+                    ],
+                  )
+                : body,
           ),
         ),
       ),
@@ -422,124 +451,128 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
-/// Barre du bas (téléphone) : quatre onglets et « Plus », avec le bouton « + » au centre.
-class _BottomBar extends StatelessWidget {
-  const _BottomBar({required this.items, required this.selected, required this.onSelected, required this.onPlus});
+/// Suit les fenêtres et volets ouverts dans la zone de contenu, pour y cacher le dock.
+class _PopupObserver extends NavigatorObserver {
+  _PopupObserver(this.open);
 
-  final List<({int tab, IconData icon, String label, int badge})> items;
-  final int selected;
-  final ValueChanged<int> onSelected;
+  final ValueNotifier<bool> open;
+  final _stack = <Route<dynamic>>[];
 
-  /// Le bouton « + » au centre ; null : pas de bouton (espaces RH, réservations, config)
-  final VoidCallback? onPlus;
+  void _update() => open.value = _stack.isNotEmpty && _stack.last is PopupRoute;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _stack.add(route);
+    _update();
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _stack.remove(route);
+    _update();
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _stack.remove(route);
+    _update();
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final i = oldRoute == null ? -1 : _stack.indexOf(oldRoute);
+    if (i >= 0 && newRoute != null) {
+      _stack[i] = newRoute;
+    } else if (newRoute != null) {
+      _stack.add(newRoute);
+    }
+    _update();
+  }
+}
+
+/// La zone de contenu avec le dock des espaces posé en bas, et une marge pour qu'il ne cache rien.
+/// Le dock se cache pendant une saisie (clavier, barre de validation collante, fenêtre ouverte).
+class _DockedArea extends StatelessWidget {
+  const _DockedArea({required this.child, required this.popup, required this.badges, required this.spaces, required this.space, required this.phone, required this.onSpace, required this.onMenu});
+
+  final Widget child;
+  final ValueNotifier<bool> popup;
+  final ValueNotifier<Map<String, int>> badges;
+  final List<_Space> spaces;
+  final String space;
+  final bool phone;
+  final void Function(String id, {bool fromDock}) onSpace;
+  final VoidCallback? onMenu;
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.current;
-    Widget item(int i) {
-      final it = items[i];
-      final on = i == selected;
-      final fg = on ? p.primary : p.inkSecondary;
-      return Expanded(
-        child: Semantics(
-          button: true,
-          selected: on,
-          label: it.label,
-          excludeSemantics: true,
-          child: InkResponse(
-            onTap: () => onSelected(i),
-            radius: 32,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AnimatedContainer(
-                  duration: Motion.of(context, Motion.open),
-                  curve: Motion.curve,
-                  width: on ? 52 : 36,
-                  height: 30,
-                  decoration: BoxDecoration(color: on ? p.primarySoft : Colors.transparent, borderRadius: BorderRadius.circular(Radii.pill)),
-                  child: Badge(
-                    isLabelVisible: it.badge > 0,
-                    label: Text('${it.badge}'),
-                    backgroundColor: p.danger,
-                    child: Icon(it.icon, size: 24, color: fg, fill: on ? 1 : 0),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  it.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TypeScale.small.copyWith(fontSize: 11.5, height: 1.2, color: on ? p.ink : p.inkSecondary, fontWeight: on ? FontWeight.w600 : FontWeight.w500),
-                ),
-              ],
+    final safe = MediaQuery.paddingOf(context).bottom;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final pending = PendingOrders.of(context)?.count ?? 0;
+    return ListenableBuilder(
+      listenable: Listenable.merge([popup, badges, BottomBarPresence.count]),
+      builder: (context, _) {
+        final on = !keyboard && !popup.value && BottomBarPresence.count.value == 0;
+        final band = SpaceDock.height + Space.m + (phone ? Space.xs : Space.m) + safe;
+        final dock = SpaceDock(
+          visible: on,
+          fullWidth: phone,
+          compact: MediaQuery.sizeOf(context).width < Breakpoints.desktop,
+          current: space,
+          onSelect: (id) => onSpace(id),
+          onMenu: onMenu,
+          spaces: [
+            for (final s in spaces)
+              (
+                id: s.id,
+                icon: s.icon,
+                label: _spaceTitle(s),
+                short: phone && s.id == 'reservations' ? tr('Résas') : s.label,
+                description: s.sub,
+                badge: s.id == 'service' ? pending : (badges.value[s.id] ?? 0),
+              ),
+          ],
+        );
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: AnimatedPadding(
+                duration: Motion.of(context, Motion.page),
+                curve: Motion.curve,
+                padding: EdgeInsets.only(bottom: on ? band : 0),
+                child: child,
+              ),
             ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      decoration: BoxDecoration(
-        color: p.surface,
-        border: Border(top: BorderSide(color: p.border)),
-        boxShadow: Shadows.md,
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 66,
-          child: Row(
-            children: [
-              if (onPlus == null)
-                for (var i = 0; i < items.length; i++) item(i)
-              else ...[
-                item(0),
-                item(1),
-                Expanded(
-                  child: Center(
-                    child: Tooltip(
-                      message: tr('Ajouter'),
-                      child: PressScale(
-                        child: Material(
-                          color: p.primary,
-                          shape: const CircleBorder(),
-                          elevation: 0,
-                          child: InkWell(
-                            customBorder: const CircleBorder(),
-                            onTap: onPlus,
-                            child: Container(
-                              width: 52,
-                              height: 52,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(color: p.accent, width: 2),
-                              ),
-                              child: Icon(Symbols.add_rounded, size: 28, color: p.onPrimary, weight: 600),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+            Positioned(
+              left: phone ? Space.s : 0,
+              right: phone ? Space.s : 0,
+              bottom: (phone ? Space.xs : Space.m) + safe,
+              child: Center(
+                child: IgnorePointer(
+                  ignoring: !on,
+                  child: AnimatedSlide(
+                    offset: on ? Offset.zero : const Offset(0, 1.6),
+                    duration: Motion.of(context, Motion.page),
+                    curve: Motion.curve,
+                    child: AnimatedOpacity(opacity: on ? 1 : 0, duration: Motion.of(context, Motion.open), child: dock),
                   ),
                 ),
-                item(2),
-                item(3),
-                item(4),
-              ],
-            ],
-          ),
-        ),
-      ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
 
-/// Recherche rapide (Ctrl+K) : un champ, la liste des pages filtrée, Entrée ouvre la première.
 class _CommandPalette extends StatefulWidget {
-  const _CommandPalette({required this.entries});
+  const _CommandPalette({required this.entries, this.spaceOf});
 
   final List<_Entry> entries;
+
+  /// Nom de l'espace de chaque page, montré à côté du résultat
+  final String? Function(_Entry e)? spaceOf;
 
   @override
   State<_CommandPalette> createState() => _CommandPaletteState();
@@ -606,7 +639,22 @@ class _CommandPaletteState extends State<_CommandPalette> {
                             leading: Icon(e.icon, size: 20),
                             title: Text(e.label, style: AppText.p.copyWith(fontWeight: FontWeight.w600)),
                             subtitle: e.sub == null ? null : Text(e.sub!, style: AppText.small),
-                            trailing: e.locked ? const LockMark() : null,
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (widget.spaceOf?.call(e) case final space?)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: p.surfaceAlt,
+                                      borderRadius: BorderRadius.circular(Radii.pill),
+                                      border: Border.all(color: p.border),
+                                    ),
+                                    child: Text(space, style: AppText.small.copyWith(fontSize: 11.5, color: p.inkSecondary)),
+                                  ),
+                                if (e.locked) ...[const SizedBox(width: Space.xs), const LockMark()],
+                              ],
+                            ),
                             onTap: () => Navigator.pop(context, e),
                           );
                         },
@@ -642,10 +690,24 @@ _Entry _settingsEntry() => (
   badge: false,
 );
 
-/// Le menu, le même sur ordinateur (à gauche) et sur téléphone (« Plus ») : quelques entrées
+_Entry _subscriptionEntry() => (
+  id: 'subscription',
+  icon: Symbols.workspace_premium_rounded,
+  label: tr('Mon abonnement'),
+  sub: null,
+  tab: null,
+  argument: null,
+  screen: () => const SubscriptionScreen(),
+  locked: false,
+  badge: false,
+);
+
+/// Le menu, le même sur ordinateur (à gauche) et dans le tiroir (tablette, téléphone) : quelques entrées
 /// directes, puis les domaines. Ce qu'un compte ne peut pas faire n'y figure pas.
 /// Les espaces du propriétaire : le quotidien, les RH, les réservations, la configuration.
-List<({String id, IconData icon, String label, String sub})> _spaces() => [
+typedef _Space = ({String id, IconData icon, String label, String sub});
+
+List<_Space> _spaces() => [
   (id: 'service', icon: Symbols.storefront_rounded, label: tr('Service'), sub: tr('Ventes, caisse, stock, finances, pointage')),
   (id: 'hr', icon: Symbols.diversity_3_rounded, label: tr('RH'), sub: tr('Planning, demandes, contrats, paie')),
   (id: 'reservations', icon: Symbols.event_seat_rounded, label: tr('Réservations'), sub: tr('Carnet, demandes en ligne, tables')),
@@ -667,7 +729,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
 /// Menu d'un espace du propriétaire ; sans espace (ou pour le gérant) : tout le menu.
 ({List<_Entry> top, List<_Group> groups}) _menu(Me? me, [String? space]) {
   final all = _fullMenu(me);
-  if (space == null || !(me?.isOwner ?? false)) return all;
+  if (space == null || space == 'all' || !(me?.canManage ?? false)) return all;
   final entries = {
     for (final e in [...all.top, for (final g in all.groups) ...g.entries]) e.id: e,
   };
@@ -676,7 +738,8 @@ String _spaceOf(String id) => _hrPages.contains(id)
   switch (space) {
     case 'hr':
       return (
-        top: [board(tr('Tableau de bord RH'))],
+        // Le tableau de bord RH montre la paie : le propriétaire seulement
+        top: [if (me?.isOwner ?? false) board(tr('Tableau de bord RH'))],
         groups: [
           (icon: Symbols.diversity_3_rounded, title: tr('Ressources humaines'), entries: pick(['planning', 'staff_requests', 'hr', 'team_hr', 'payroll'])),
         ],
@@ -698,17 +761,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
             entries: [
               ...pick(['accounts']),
               _settingsEntry(),
-              (
-                id: 'subscription',
-                icon: Symbols.workspace_premium_rounded,
-                label: tr('Mon abonnement'),
-                sub: null,
-                tab: null,
-                argument: null,
-                screen: () => const SubscriptionScreen(),
-                locked: false,
-                badge: false,
-              ),
+              _subscriptionEntry(),
             ],
           ),
         ],
@@ -853,77 +906,6 @@ String _spaceOf(String id) => _hrPages.contains(id)
   return (top: top, groups: groups);
 }
 
-/// « Plus » (téléphone) : tout le menu, rangé par domaine, avec une ligne d'explication par entrée.
-class _MoreScreen extends StatelessWidget {
-  const _MoreScreen({required this.onSelected, required this.onOpen, required this.space, required this.onSpace, required this.onChoose});
-
-  final VoidCallback onChoose;
-
-  final void Function(int tab, {Object? argument}) onSelected;
-  final Future<void> Function(String label, Widget Function() screen) onOpen;
-  final String space;
-  final ValueChanged<String> onSpace;
-
-  @override
-  Widget build(BuildContext context) {
-    final session = SessionScope.of(context);
-    final menu = _menu(session.me, space);
-    final pending = PendingOrders.of(context)?.count ?? 0;
-    void go(_Entry e) => e.tab != null ? onSelected(e.tab!, argument: e.argument) : Navigator.push(context, MaterialPageRoute(builder: (_) => e.screen!()));
-    Widget tile(_Entry e) => ListTile(
-      leading: e.badge && pending > 0 ? Badge(label: Text('$pending'), child: Icon(e.icon)) : Icon(e.icon),
-      title: Text(e.label, style: const TextStyle(fontWeight: FontWeight.w600)),
-      subtitle: e.sub == null ? null : Text(e.sub!),
-      trailing: e.locked ? const LockMark() : const Icon(Symbols.chevron_right_rounded),
-      onTap: () => go(e),
-    );
-    return Scaffold(
-      appBar: AppBar(title: Text(session.me?.cafe ?? 'Mhasbi')),
-      body: ScreenList(
-        children: [
-          if (session.me?.isOwner ?? false) ...[
-            SectionTitle(
-              tr('Mon espace'),
-              trailing: TextButton.icon(onPressed: onChoose, icon: const Icon(Symbols.apps_rounded, size: 18), label: Text(tr('Tous les espaces'))),
-            ),
-            RowsCard(
-              children: [
-                for (final s in _spaces())
-                  ListTile(
-                    leading: Icon(s.icon, fill: s.id == space ? 1 : 0, color: s.id == space ? Palette.current.primary : null),
-                    title: Text(s.label, style: TextStyle(fontWeight: s.id == space ? FontWeight.w700 : FontWeight.w600)),
-                    subtitle: Text(s.sub),
-                    trailing: s.id == space ? Icon(Symbols.check_circle_rounded, fill: 1, color: Palette.current.primary) : const Icon(Symbols.chevron_right_rounded),
-                    onTap: () => onSpace(s.id),
-                  ),
-              ],
-            ),
-          ],
-          // L'accueil et les commandes ont leur onglet en bas ; le tableau de bord de l'espace aussi
-          RowsCard(children: [for (final e in menu.top.where((e) => e.tab == null || (space != 'service' && e.id == 'home'))) tile(e)]),
-          for (final g in menu.groups) ...[
-            SectionTitle(g.title),
-            RowsCard(children: [for (final e in g.entries) tile(e)]),
-          ],
-          SectionTitle(tr('Compte')),
-          RowsCard(
-            children: [
-              ListTile(
-                leading: const Icon(Symbols.settings_rounded),
-                title: Text(tr('Réglages'), style: const TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: Text(tr('Mon compte, équipe et accès, langue')),
-                trailing: const Icon(Symbols.chevron_right_rounded),
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
-              ),
-              ListTile(leading: const Icon(Symbols.logout_rounded), title: Text(tr('Se déconnecter')), onTap: session.logout),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _SideMenu extends StatefulWidget {
   const _SideMenu({
     required this.selected,
@@ -933,15 +915,14 @@ class _SideMenu extends StatefulWidget {
     required this.onOpen,
     required this.onSearch,
     required this.space,
-    required this.onSpace,
-    required this.onChoose,
+    this.inDrawer = false,
   });
 
-  final VoidCallback onChoose;
-
-  /// Espace du propriétaire en cours et son changement
+  /// Espace en cours ('all' : tout le menu, sans espaces)
   final String space;
-  final ValueChanged<String> onSpace;
+
+  /// Dans le tiroir (tablette, téléphone) : toujours déplié
+  final bool inDrawer;
 
   final int selected;
 
@@ -977,7 +958,7 @@ class _SideMenuState extends State<_SideMenu> {
     final session = SessionScope.of(context);
     final me = session.me;
     final p = Palette.current;
-    final extended = !(_compact ?? MediaQuery.sizeOf(context).width < 1100);
+    final extended = widget.inDrawer || !(_compact ?? MediaQuery.sizeOf(context).width < 1100);
     final menu = _menu(me, widget.space);
     final pending = PendingOrders.of(context)?.count ?? 0;
 
@@ -997,8 +978,9 @@ class _SideMenuState extends State<_SideMenu> {
 
     // Fond uni bleu nuit, léger dégradé vers le bas, lueur safran floue derrière le logo, filet à droite
     final bottom = p.isDark ? const Color(0xFF141E38) : const Color(0xFF1B2848);
+    final spaceInfo = _spaces().where((s) => s.id == widget.space).firstOrNull;
     return Container(
-      width: extended ? 256 : 84,
+      width: widget.inDrawer ? null : (extended ? 256 : 84),
       decoration: BoxDecoration(
         gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [p.sidebar, bottom]),
         border: const BorderDirectional(end: BorderSide(color: Color(0x0FFFFFFF))),
@@ -1051,7 +1033,7 @@ class _SideMenuState extends State<_SideMenu> {
                               ],
                             ),
                           ),
-                          collapse,
+                          if (!widget.inDrawer) collapse,
                         ],
                       )
                     : Column(
@@ -1100,23 +1082,37 @@ class _SideMenuState extends State<_SideMenu> {
                   ),
                 ),
               ),
+              // Espace en cours : son nom, en titre discret
+              if (spaceInfo != null) _SpaceTitle(space: spaceInfo, extended: extended),
               Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.only(bottom: Space.xs, top: Space.xxs),
-                  children: [
-                    if (me?.isOwner ?? false) _SpaceSelect(space: widget.space, onSpace: widget.onSpace, onChoose: widget.onChoose, extended: extended),
-                    for (final e in menu.top) item(e),
-                    for (final g in menu.groups) ...[
-                      // Le domaine de la page en cours reste ouvert, même replié
-                      _GroupHeader(icon: g.icon, title: g.title, open: !_closed.contains(g.title) || g.title == active, active: g.title == active, extended: extended, onTap: () => toggle(g.title)),
-                      AnimatedSize(
-                        duration: Motion.of(context, Motion.open),
-                        curve: Motion.curve,
-                        alignment: AlignmentDirectional.topStart,
-                        child: !_closed.contains(g.title) || g.title == active ? Column(children: [for (final e in g.entries) item(e, nested: true)]) : const SizedBox(width: double.infinity),
-                      ),
+                // Changement d'espace : le menu change en fondu, avec un léger glissement
+                child: AnimatedSwitcher(
+                  duration: Motion.of(context, Motion.page),
+                  switchInCurve: Motion.curve,
+                  transitionBuilder: (child, a) => FadeTransition(
+                    opacity: a,
+                    child: SlideTransition(
+                      position: Tween(begin: const Offset(0, 0.03), end: Offset.zero).animate(a),
+                      child: child,
+                    ),
+                  ),
+                  child: ListView(
+                    key: ValueKey(widget.space),
+                    padding: const EdgeInsets.only(bottom: Space.xs, top: Space.xxs),
+                    children: [
+                      for (final e in menu.top) item(e),
+                      for (final g in menu.groups) ...[
+                        // Le domaine de la page en cours reste ouvert, même replié
+                        _GroupHeader(icon: g.icon, title: g.title, open: !_closed.contains(g.title) || g.title == active, active: g.title == active, extended: extended, onTap: () => toggle(g.title)),
+                        AnimatedSize(
+                          duration: Motion.of(context, Motion.open),
+                          curve: Motion.curve,
+                          alignment: AlignmentDirectional.topStart,
+                          child: !_closed.contains(g.title) || g.title == active ? Column(children: [for (final e in g.entries) item(e, nested: true)]) : const SizedBox(width: double.infinity),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
               // Pied : utilisateur connecté, réglages et déconnexion
@@ -1350,201 +1346,54 @@ class _GroupHeader extends StatelessWidget {
 }
 
 /// En tête du menu (ordinateur) : l'espace en cours ; un clic ouvre la liste des espaces et « Tous les espaces ».
-class _SpaceSelect extends StatelessWidget {
-  const _SpaceSelect({required this.space, required this.onSpace, required this.onChoose, required this.extended});
+/// Nom de l'espace en cours, sous le logo et l'établissement.
+class _SpaceTitle extends StatelessWidget {
+  const _SpaceTitle({required this.space, required this.extended});
 
-  final String space;
-  final ValueChanged<String> onSpace;
-  final VoidCallback onChoose;
+  final _Space space;
   final bool extended;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    final spaces = _spaces();
-    final current = spaces.firstWhere((s) => s.id == space, orElse: () => spaces.first);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(extended ? Space.s : Space.xs, Space.xxs, extended ? Space.s : Space.xs, Space.s),
-      child: PopupMenuButton<String>(
-        tooltip: tr('Changer d\'espace'),
-        position: PopupMenuPosition.under,
-        onSelected: (v) => v == '*' ? onChoose() : onSpace(v),
-        itemBuilder: (_) => [
-          for (final s in spaces)
-            PopupMenuItem(
-              value: s.id,
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(s.icon, fill: s.id == space ? 1 : 0, color: s.id == space ? p.primary : null),
-                title: Text(_spaceTitle(s), style: TextStyle(fontWeight: s.id == space ? FontWeight.w700 : FontWeight.w500)),
-                subtitle: Text(s.sub, style: AppText.small),
-                trailing: s.id == space ? Icon(Symbols.check_rounded, color: p.primary) : null,
-              ),
-            ),
-          const PopupMenuDivider(),
-          PopupMenuItem(
-            value: '*',
-            child: ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Symbols.apps_rounded), title: Text(tr('Tous les espaces'))),
-          ),
-        ],
-        child: Container(
-          padding: EdgeInsets.symmetric(horizontal: extended ? Space.s : 0, vertical: 10),
-          decoration: BoxDecoration(
-            color: p.accent.withValues(alpha: 0.14),
-            border: Border.all(color: p.accent.withValues(alpha: 0.45)),
-            borderRadius: BorderRadius.circular(Radii.field + 2),
-          ),
-          child: Row(
-            mainAxisAlignment: extended ? MainAxisAlignment.start : MainAxisAlignment.center,
-            children: [
-              Icon(current.icon, size: 22, color: p.accent, fill: 1),
-              if (extended) ...[
-                const SizedBox(width: Space.xs),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(tr('Espace'), style: TypeScale.small.copyWith(fontSize: 11, height: 1.2, color: _onSideFaint)),
-                      Text(
-                        _spaceTitle(current),
+    return AnimatedSwitcher(
+      duration: Motion.of(context, Motion.page),
+      child: Padding(
+        key: ValueKey(space.id),
+        padding: EdgeInsets.fromLTRB(extended ? Space.m : Space.xs, Space.xs, extended ? Space.m : Space.xs, Space.xxs),
+        child: Semantics(
+          header: true,
+          label: tr('Espace {0}', [_spaceTitle(space)]),
+          excludeSemantics: true,
+          child: extended
+              ? Row(
+                  children: [
+                    Icon(space.icon, size: 16, color: p.accent, fill: 1),
+                    const SizedBox(width: Space.xs),
+                    Expanded(
+                      child: Text(
+                        _spaceTitle(space).toUpperCase(),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TypeScale.small.copyWith(fontSize: 14.5, height: 1.25, color: _onSide, fontWeight: FontWeight.w700),
+                        style: TypeScale.label.copyWith(color: _onSideFaint, fontSize: 11, letterSpacing: 1.1, fontWeight: FontWeight.w700),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
+                )
+              : Tooltip(
+                  message: _spaceTitle(space),
+                  child: Icon(space.icon, size: 18, color: p.accent, fill: 1),
                 ),
-                const Icon(Symbols.unfold_more_rounded, size: 20, color: _onSideSoft),
-              ],
-            ],
-          ),
         ),
       ),
     );
   }
 }
 
-String _spaceTitle(({String id, IconData icon, String label, String sub}) s) => switch (s.id) {
+String _spaceTitle(_Space s) => switch (s.id) {
   'hr' => tr('Ressources humaines'),
   'config' => tr('Configuration'),
   _ => s.label,
 };
 
 /// Page affichée au propriétaire à la connexion : un grand bouton par espace.
-class SpaceChooser extends StatelessWidget {
-  const SpaceChooser({super.key, required this.name, required this.cafe, required this.onPick, required this.onLogout});
-
-  final String name;
-  final String cafe;
-  final ValueChanged<String> onPick;
-  final VoidCallback onLogout;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.current;
-    final wide = MediaQuery.sizeOf(context).width >= 760;
-    final spaces = _spaces();
-    Widget card(({String id, IconData icon, String label, String sub}) s) => Semantics(
-      button: true,
-      label: tr('Espace {0}', [s.label]),
-      excludeSemantics: true,
-      child: PressScale(
-        child: Material(
-          color: p.surface,
-          borderRadius: BorderRadius.circular(Radii.card + 4),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => onPick(s.id),
-            child: Container(
-              padding: const EdgeInsets.all(Space.l),
-              decoration: BoxDecoration(
-                border: Border.all(color: p.border),
-                borderRadius: BorderRadius.circular(Radii.card + 4),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 60,
-                    height: 60,
-                    decoration: BoxDecoration(color: p.primarySoft, borderRadius: BorderRadius.circular(Radii.card)),
-                    child: Icon(s.icon, size: 32, color: p.primary, fill: 1),
-                  ),
-                  const SizedBox(width: Space.m),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(_spaceTitle(s), style: AppText.h2),
-                        const SizedBox(height: 4),
-                        Text(s.sub, style: AppText.small.copyWith(color: p.inkSecondary)),
-                      ],
-                    ),
-                  ),
-                  Icon(Symbols.arrow_forward_rounded, color: p.inkSecondary),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(Space.l),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 880),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Image.asset('assets/logo.png', width: 44, height: 44, semanticLabel: 'Logo Mhasbi'),
-                      const SizedBox(width: Space.s),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(tr('Bonjour {0}', [name]), style: AppText.h1),
-                            Text(cafe, style: AppText.small.copyWith(color: p.inkSecondary)),
-                          ],
-                        ),
-                      ),
-                      IconButton(tooltip: tr('Se déconnecter'), onPressed: onLogout, icon: const Icon(Symbols.logout_rounded)),
-                    ],
-                  ),
-                  const SizedBox(height: Space.l),
-                  Text(tr('Où voulez-vous aller ?'), style: AppText.h2),
-                  const SizedBox(height: Space.m),
-                  if (wide)
-                    for (var r = 0; r < spaces.length; r += 2)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: Space.m),
-                        child: IntrinsicHeight(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(child: card(spaces[r])),
-                              const SizedBox(width: Space.m),
-                              Expanded(child: card(spaces[r + 1])),
-                            ],
-                          ),
-                        ),
-                      )
-                  else
-                    for (final s in spaces)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: Space.s),
-                        child: card(s),
-                      ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}

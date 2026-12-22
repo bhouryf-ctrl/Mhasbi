@@ -12,55 +12,62 @@ import 'package:mhasbi/ui/pastrami.dart';
 
 /// Serveur simulé : réponses minimales de l'API Mhasbi.
 MockClient fakeServer({bool acceptLogin = true}) => MockClient((request) async {
-      http.Response json(Object body, [int status = 200]) =>
-          http.Response.bytes(utf8.encode(jsonEncode(body)), status, headers: {'content-type': 'application/json'});
-      final authorized = request.headers['Authorization'] == 'Bearer jeton';
-      switch (request.url.path) {
-        case '/api/login':
-          final body = jsonDecode(request.body) as Map;
-          return acceptLogin && body['password'] == 'secret'
-              ? json({'token': 'jeton', 'cafe': 'Café Test'})
-              : json({'errors': ['Identifiants incorrects.']}, 401);
-        case '/api/business-types':
-          return json([
-            {'value': 'cafe', 'label': 'Café, salon de thé', 'transformsProducts': true},
-            {'value': 'grocery', 'label': 'Épicerie, supérette', 'transformsProducts': false},
-          ]);
-        case '/api/register':
-          final body = jsonDecode(request.body) as Map;
-          return body['businessType'] == 'grocery' && (body['password'] as String).length >= 12
-              ? json({'token': 'jeton', 'cafe': body['name']}, 201)
-              : json({'errors': ['Inscription refusée.']}, 422);
-        case '/api/me':
-          return authorized
-              ? json({'email': 'gerant@cafe.tn', 'cafe': 'Café Test', 'menuUrl': null, 'valuationMethod': 'fifo', 'valuationMethodLabel': 'PEPS', 'valuationWarning': null})
-              : json({'errors': ['Session expirée.']}, 401);
-        case '/api/dashboard':
-          return json({
-            'revenue': 1144300,
-            'previousRevenue': 1000000,
-            'revenueChange': 14.4,
-            'revenueByDay': [
-              {'date': '2026-12-04', 'revenue': 192800},
-              {'date': '2026-12-05', 'revenue': 150000},
-            ],
-            'salesByArticle': [
-              {'article': 'Expresso', 'quantity': 252, 'amount': 378000},
-            ],
-            'consumption': [],
-          });
-        case '/api/alerts':
-          return json({
-            'lowStock': [
-              {'id': 1, 'name': 'Lait', 'unit': 'ml', 'quantity': 4000, 'display': '4 l', 'value': 6000, 'minThreshold': 6000, 'belowThreshold': true, 'containerSize': null},
-            ],
-            'invoicesToVerify': 1,
-            'closuresToVerify': 0,
-            'paymentsDue': [],
-          });
-      }
-      return json({'errors': ['Introuvable.']}, 404);
-    });
+  http.Response json(Object body, [int status = 200]) => http.Response.bytes(utf8.encode(jsonEncode(body)), status, headers: {'content-type': 'application/json'});
+  final authorized = request.headers['Authorization'] == 'Bearer jeton';
+  switch (request.url.path) {
+    case '/api/login':
+      final body = jsonDecode(request.body) as Map;
+      return acceptLogin && body['password'] == 'secret'
+          ? json({'token': 'jeton', 'cafe': 'Café Test'})
+          : json({
+              'errors': ['Identifiants incorrects.'],
+            }, 401);
+    case '/api/business-types':
+      return json([
+        {'value': 'cafe', 'label': 'Café, salon de thé', 'transformsProducts': true},
+        {'value': 'grocery', 'label': 'Épicerie, supérette', 'transformsProducts': false},
+      ]);
+    case '/api/register':
+      final body = jsonDecode(request.body) as Map;
+      return body['businessType'] == 'grocery' && (body['password'] as String).length >= 12
+          ? json({'token': 'jeton', 'cafe': body['name']}, 201)
+          : json({
+              'errors': ['Inscription refusée.'],
+            }, 422);
+    case '/api/me':
+      return authorized
+          ? json({'email': 'gerant@cafe.tn', 'cafe': 'Café Test', 'menuUrl': null, 'valuationMethod': 'fifo', 'valuationMethodLabel': 'PEPS', 'valuationWarning': null})
+          : json({
+              'errors': ['Session expirée.'],
+            }, 401);
+    case '/api/dashboard':
+      return json({
+        'revenue': 1144300,
+        'previousRevenue': 1000000,
+        'revenueChange': 14.4,
+        'revenueByDay': [
+          {'date': '2026-12-04', 'revenue': 192800},
+          {'date': '2026-12-05', 'revenue': 150000},
+        ],
+        'salesByArticle': [
+          {'article': 'Expresso', 'quantity': 252, 'amount': 378000},
+        ],
+        'consumption': [],
+      });
+    case '/api/alerts':
+      return json({
+        'lowStock': [
+          {'id': 1, 'name': 'Lait', 'unit': 'ml', 'quantity': 4000, 'display': '4 l', 'value': 6000, 'minThreshold': 6000, 'belowThreshold': true, 'containerSize': null},
+        ],
+        'invoicesToVerify': 1,
+        'closuresToVerify': 0,
+        'paymentsDue': [],
+      });
+  }
+  return json({
+    'errors': ['Introuvable.'],
+  }, 404);
+});
 
 Future<Session> startApp(WidgetTester tester, MockClient client) async {
   final session = Session(Api(baseUrl: 'http://api.test', client: client));
@@ -89,10 +96,9 @@ void main() {
     await tester.tap(find.text('Se connecter'));
     await tester.pumpAndSettle();
 
-    // Le propriétaire choisit d'abord son espace
-    expect(find.text('Où voulez-vous aller ?'), findsOneWidget);
-    await tester.tap(find.text('Service'));
-    await tester.pumpAndSettle();
+    // Plus de page de choix : l'espace Service s'ouvre, avec le dock des espaces
+    expect(find.text('Où voulez-vous aller ?'), findsNothing);
+    expect(find.bySemanticsLabel('Espace Ressources humaines'), findsOneWidget);
 
     expect(find.textContaining('Café Test'), findsOneWidget);
     expect(find.text('1 facture'), findsOneWidget);

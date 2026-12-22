@@ -2,25 +2,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mhasbi/core/models.dart';
 import 'package:mhasbi/core/voice_parser.dart';
 
-Product product(int id, String name, String unit, {int? container}) => Product.fromJson(
-    {'id': id, 'name': name, 'unit': unit, 'quantity': 0, 'display': '', 'value': 0, 'containerSize': container});
+Product product(int id, String name, String unit, {int? container}) => Product.fromJson({'id': id, 'name': name, 'unit': unit, 'quantity': 0, 'display': '', 'value': 0, 'containerSize': container});
 
 Category category(int id, String name) => Category.fromJson({'id': id, 'name': name});
 
 void main() {
-  final parser = VoiceParser(products: [
-    product(1, 'Lait demi-écrémé', 'ml'),
-    product(2, 'Lait concentré sucré', 'g'),
-    product(3, 'Sirop de fraise', 'ml', container: 700),
-    product(4, 'Canette de soda', 'u'),
-    product(5, 'Café grain', 'g'),
-    product(6, 'Croissant', 'u'),
-  ], categories: [
-    category(10, 'Électricité, eau, gaz'),
-    category(11, 'Fournitures et emballages'),
-    category(12, 'Autres charges'),
-    category(13, 'Internet et téléphone'),
-  ]);
+  final parser = VoiceParser(
+    products: [
+      product(1, 'Lait demi-écrémé', 'ml'),
+      product(2, 'Lait concentré sucré', 'g'),
+      product(3, 'Sirop de fraise', 'ml', container: 700),
+      product(4, 'Canette de soda', 'u'),
+      product(5, 'Café grain', 'g'),
+      product(6, 'Croissant', 'u'),
+    ],
+    categories: [category(10, 'Électricité, eau, gaz'), category(11, 'Fournitures et emballages'), category(12, 'Autres charges'), category(13, 'Internet et téléphone')],
+  );
 
   VoiceLoss loss(String s) => parser.parse(s) as VoiceLoss;
   VoiceExpense expense(String s) => parser.parse(s) as VoiceExpense;

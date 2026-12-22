@@ -54,6 +54,13 @@ class PastramiMessage {
 
 /// Place Pastrami au-dessus de l'application. [openScreen] ouvre un écran par son identifiant
 /// (celui de la carte du serveur) ; [screen] dit sur quel écran est l'utilisateur.
+/// Place du dock des espaces à l'écran : la boule de Pastrami se range juste à côté
+/// (au-dessus à droite sur téléphone). null : pas de dock visible.
+abstract final class PastramiDock {
+  static final rect = ValueNotifier<Rect?>(null);
+  static final phone = ValueNotifier(false);
+}
+
 class PastramiHost extends StatefulWidget {
   const PastramiHost({super.key, required this.child, required this.openScreen, required this.screen, this.bottomInset = 0});
 
@@ -311,14 +318,28 @@ class _Ball extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rtl = Directionality.of(host.context) == TextDirection.rtl;
-    return ValueListenableBuilder<int>(
-      valueListenable: BottomBarPresence.count,
-      builder: (context, bars, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([BottomBarPresence.count, PastramiDock.rect]),
+      builder: (context, _) {
+        final bars = BottomBarPresence.count.value;
         final phone = _phone(context);
         final safe = MediaQuery.paddingOf(context).bottom;
+        final size = MediaQuery.sizeOf(context);
+        final dock = PastramiDock.rect.value;
         // Au-dessus de la barre du bas (téléphone) et des barres collantes (validation, total)
-        final bottom = (phone ? host.bottomInset + safe : 0) + (bars > 0 ? 76.0 : 0) + Space.m;
-        final side = phone ? Space.m : Space.l;
+        var bottom = (phone ? host.bottomInset + safe : 0) + (bars > 0 ? 76.0 : 0) + Space.m;
+        var side = phone ? Space.m : Space.l;
+        if (dock != null) {
+          if (phone || PastramiDock.phone.value) {
+            // Téléphone : juste au-dessus du dock, à droite (à gauche en arabe)
+            bottom = size.height - dock.top + Space.xs;
+            side = Space.s + 2;
+          } else {
+            // Ordinateur, tablette : à côté du dock, alignée avec lui, comme un élément de la même barre
+            bottom = size.height - dock.bottom + (dock.height - 56) / 2;
+            side = rtl ? dock.left - Space.s - 56 : size.width - dock.right - Space.s - 56;
+          }
+        }
         return Directionality(
           textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
           child: Stack(

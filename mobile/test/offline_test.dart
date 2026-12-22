@@ -88,7 +88,16 @@ void main() {
 
     server.up = true;
     server.reply = (r) => r.url.path == '/api/stock/1/losses'
-        ? http.Response.bytes(utf8.encode(jsonEncode({'errors': [{'field': 'quantity', 'message': 'La quantité perdue doit être positive.'}]})), 422)
+        ? http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'errors': [
+                  {'field': 'quantity', 'message': 'La quantité perdue doit être positive.'},
+                ],
+              }),
+            ),
+            422,
+          )
         : http.Response('{}', 201);
     await api.flush();
 
@@ -98,7 +107,16 @@ void main() {
   });
 
   test('une erreur du serveur n\'est pas mise en attente', () async {
-    server.reply = (_) => http.Response.bytes(utf8.encode(jsonEncode({'errors': [{'message': 'Le montant doit être positif.'}]})), 422);
+    server.reply = (_) => http.Response.bytes(
+      utf8.encode(
+        jsonEncode({
+          'errors': [
+            {'message': 'Le montant doit être positif.'},
+          ],
+        }),
+      ),
+      422,
+    );
     expect(() => api.postOrQueue('/api/expenses', {'amountExclTax': -1}, label: 'Charge'), throwsA(isA<ApiException>()));
     expect(api.status.pending, isEmpty);
   });
