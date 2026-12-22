@@ -335,10 +335,11 @@ final class ClosureController extends ApiController
 
     /** Contrôle de caisse, possible aussi après validation : { countedCash } en millimes. */
     #[Route('/{id}/cash-count', methods: ['POST'], requirements: ['id' => '\d+'])]
-    public function cashCount(int $id, Request $request): JsonResponse
+    public function cashCount(int $id, Request $request, \App\Service\Hr\Tips $tips): JsonResponse
     {
         $closure = $this->own(CashClosure::class, $id);
-        $counted = Payload::fromRequest($request)->positiveInt('countedCash');
+        $in = Payload::fromRequest($request);
+        $counted = $in->positiveInt('countedCash');
         if (null !== $counted && $counted < 0) {
             throw new BusinessRuleException(['Le montant compté ne peut pas être négatif.']);
         }
@@ -348,9 +349,16 @@ final class ClosureController extends ApiController
         }
         $user = $this->getUser();
         $closure->setCountedCash($counted, $user instanceof \App\Entity\User ? $user : null);
+        // Pourboires de la boîte (à part des espèces de la caisse)
+        $pool = null;
+        if ($in->has('tips')) {
+            $pool = $tips->recordForClosure($closure, (int) $in->positiveInt('tips'), $user instanceof \App\Entity\User ? $user : null);
+        }
         $this->em->flush();
 
-        return $this->json($this->presenter->closure($closure));
+        return $this->json($this->presenter->closure($closure) + ['tips' => null === $pool ? null : [
+            'amount' => $pool->getAmount(), 'payout' => $pool->getPayout(), 'shares' => $pool->getShares(),
+        ]]);
     }
 
     #[Route('/{id}/pages/{page}', methods: ['GET'], requirements: ['id' => '\d+', 'page' => '\d+'])]

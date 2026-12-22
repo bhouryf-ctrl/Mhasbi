@@ -163,6 +163,9 @@ final class AccountController extends ApiController
         if ($in->has('managerSeesMoney')) {
             $this->cafe()->setManagerSeesMoney((bool) $in->bool('managerSeesMoney'));
         }
+        if ($in->has('tipsTo') || $in->has('tipsPayout')) {
+            $this->cafe()->setTips($in->string('tipsTo', null, 10), $in->string('tipsPayout', null, 10));
+        }
         if ($in->has('staffHandover')) {
             $this->cafe()->setStaffHandover((bool) $in->bool('staffHandover'));
         }
@@ -198,6 +201,8 @@ final class AccountController extends ApiController
             'salesCountAccountIds' => $this->cafe()->getSalesCountAccounts(),
             'managerSeesMoney' => $this->cafe()->managerSeesMoney(),
             'staffHandover' => $this->cafe()->isStaffHandover(),
+            'tipsTo' => $this->cafe()->getTipsTo(),
+            'tipsPayout' => $this->cafe()->getTipsPayout(),
             'salesMode' => $this->cafe()->getSalesMode(),
             'salesModes' => array_combine(\App\Entity\Cafe::SALES_MODES, array_map($this->cafe()->allowsSalesMode(...), \App\Entity\Cafe::SALES_MODES)),
         ];

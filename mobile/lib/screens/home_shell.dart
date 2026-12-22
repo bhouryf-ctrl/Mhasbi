@@ -663,7 +663,6 @@ _Entry _settingsEntry() => (
           tab('planning', Symbols.calendar_month_rounded, tr('Planning'), HomeShell.planning, sub: tr('Qui travaille quand')),
         if (shows('planning')) feature('attendance', 'planning', Symbols.how_to_reg_rounded, tr('Pointage'), () => const AttendanceScreen(), sub: tr('Présents, absents, retards')),
         if (shows('planning')) feature('lateness', 'planning', Symbols.more_time_rounded, tr('Retards et heures en plus'), () => const LatenessScreen(), sub: tr('Pointage des employés sur le mois')),
-        page('tips', Symbols.volunteer_activism_rounded, tr('Pourboires'), () => const TipsScreen(), sub: tr('Partager le pot entre l\'équipe')),
         page('staff_requests', Symbols.inbox_rounded, tr('Demandes'), () => const StaffRequestsScreen(), sub: tr('Congés, arrêts maladie, avances, documents')),
         if (shows('payroll')) feature('hr', 'payroll', Symbols.diversity_3_rounded, tr('Salariés et contrats'), () => const HrScreen(), sub: tr('Contrats, bulletins, congés, départ, attestations')),
         // Le gérant : son équipe sans les salaires

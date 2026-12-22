@@ -218,4 +218,40 @@ final class AccountsTest extends ApiTestCase
         self::assertStringContainsString('écart −1,500 DT', $summary['text']);
         self::assertStringContainsString('Demain : Sami 07:00–15:00', $summary['text']);
     }
+
+    public function testTipsAreNotedAtTheCashClosingAsTheOwnerChose(): void
+    {
+        $owner = $this->createCafe();
+        $this->loginAs($owner);
+        $sami = $this->api('POST', '/api/employees', ['name' => 'Sami', 'monthlySalary' => 900_000])['id'];
+        $amira = $this->api('POST', '/api/employees', ['name' => 'Amira'])['id'];
+        $this->api('POST', '/api/shifts', ['employeeId' => $sami, 'date' => '2026-12-07', 'start' => '07:00', 'end' => '15:00']);
+        $this->api('POST', '/api/shifts', ['employeeId' => $amira, 'date' => '2026-12-07', 'start' => '15:00', 'end' => '23:00']);
+        $settings = $this->api('PATCH', '/api/settings', ['tipsTo' => 'server', 'tipsPayout' => 'payslip']);
+        self::assertSame(['server', 'payslip'], [$settings['tipsTo'], $settings['tipsPayout']]);
+        $password = $this->api('POST', '/api/accounts', ['email' => 'sami@example.test', 'role' => 'employee', 'employeeId' => $sami])['temporaryPassword'];
+
+        // Le serveur ferme la caisse : les pourboires sont pour lui, ajoutés à sa paie
+        $this->signIn('sami@example.test', $password);
+        $closure = $this->upload('/api/closures', 1, ['register' => '1', 'businessDate' => '2026-12-07']);
+        $counted = $this->api('POST', '/api/closures/'.$closure['id'].'/cash-count', ['countedCash' => 150_000, 'tips' => 12_000]);
+        self::assertResponseIsSuccessful();
+        self::assertSame('payslip', $counted['tips']['payout']);
+        self::assertSame([[$sami, 12_000]], array_map(static fn ($s) => [$s['employeeId'], $s['amount']], $counted['tips']['shares']));
+
+        $this->logout();
+        $this->loginAs($owner);
+        $row = array_values(array_filter($this->api('GET', '/api/payroll?month=2026-12')['employees'], static fn ($r) => $r['employeeId'] === $sami))[0];
+        self::assertSame(12_000, $row['tips']);
+        self::assertSame(912_000, $row['remaining']);
+
+        // Partagés entre l'équipe du jour, en espèces : le nouveau montant remplace l'ancien
+        $this->api('PATCH', '/api/settings', ['tipsTo' => 'team', 'tipsPayout' => 'cash']);
+        $counted = $this->api('POST', '/api/closures/'.$closure['id'].'/cash-count', ['countedCash' => 150_000, 'tips' => 20_000]);
+        self::assertSame('cash', $counted['tips']['payout']);
+        self::assertEqualsCanonicalizing([10_000, 10_000], array_column($counted['tips']['shares'], 'amount'));
+        self::assertSame(1, \count($this->api('GET', '/api/tips?month=2026-12')['pools']));
+        $row = array_values(array_filter($this->api('GET', '/api/payroll?month=2026-12')['employees'], static fn ($r) => $r['employeeId'] === $sami))[0];
+        self::assertSame(0, $row['tips']);
+    }
 }

@@ -61,6 +61,8 @@ class Me {
       salesModes = (j['salesModes'] as Map? ?? const {}).cast<String, bool>(),
       managerSeesMoney = j['managerSeesMoney'] as bool? ?? true,
       staffHandover = j['staffHandover'] as bool? ?? false,
+      tipsTo = j['tipsTo'] as String? ?? 'team',
+      tipsPayout = j['tipsPayout'] as String? ?? 'cash',
       salesCountAccountIds = (j['salesCountAccountIds'] as List? ?? const []).cast<int>(),
       mustChangePassword = j['mustChangePassword'] as bool? ?? false,
       _features = (j['features'] as Map? ?? const {}).cast<String, bool>(),
@@ -143,6 +145,10 @@ class Me {
   /// Réglages du propriétaire : le gérant voit l'argent du mois, les employés font la fin de service.
   final bool managerSeesMoney;
   final bool staffHandover;
+
+  /// Pourboires de la caisse : au serveur (server) ou à l'équipe (team) ; en espèces (cash) ou sur la paie (payslip).
+  final String tipsTo;
+  final String tipsPayout;
 
   /// Comptes (gérant, employés) à qui le propriétaire a ouvert le comptage.
   final List<int> salesCountAccountIds;

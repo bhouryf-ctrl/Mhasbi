@@ -285,7 +285,8 @@ final class PayrollController extends ApiController
             'extra' => self::extraView($this->extra($employee, $month)),
             // Avances déjà versées sur le mois : retirées de ce qu'il reste à payer
             'advances' => $advances = array_sum(array_map(static fn (SalaryPayment $p) => SalaryPayment::ADVANCE === $p->getKind() ? $p->getAmount() : 0, $this->payments($month, $employee))),
-            'netToPay' => max(0, (int) $slip['net'] - $advances),
+            'tips' => $tipsOnSlip = (new \App\Service\Hr\Tips($this->em))->forPayslip($employee, $month),
+            'netToPay' => max(0, (int) $slip['net'] + $tipsOnSlip - $advances),
             // Heures en plus de l'horaire du contrat, semaine par semaine, d'après le planning (sans les absences notées)
             'overtimeFromPlanning' => $this->overtimeFromPlanning($employee, $month),
             'smig' => $smig,
@@ -1451,6 +1452,8 @@ final class PayrollController extends ApiController
     private function row(Employee $employee, string $month, ?Payroll $payroll, array $payments, int $minutes): array
     {
         $salary = $payroll?->getSalary() ?? $this->defaultSalary($employee, $month);
+        // Pourboires ajoutés à la paie (choix du propriétaire) : en plus du salaire
+        $tips = (new \App\Service\Hr\Tips($this->em))->forPayslip($employee, $month);
         $advances = array_sum(array_map(static fn (SalaryPayment $p) => SalaryPayment::ADVANCE === $p->getKind() ? $p->getAmount() : 0, $payments));
         $paid = array_sum(array_map(static fn (SalaryPayment $p) => $p->getAmount(), $payments));
 
@@ -1468,7 +1471,8 @@ final class PayrollController extends ApiController
             'note' => $payroll?->getNote(),
             'advances' => $advances,
             'paid' => $paid,
-            'remaining' => null === $salary ? null : $salary - $paid,
+            'tips' => $tips,
+            'remaining' => null === $salary ? null : $salary + $tips - $paid,
             'plannedMinutes' => $minutes,
             'absences' => $absences = $this->attendance[$employee->getId()]['absences'] ?? 0,
             'lates' => $this->attendance[$employee->getId()]['lates'] ?? 0,
@@ -1481,8 +1485,8 @@ final class PayrollController extends ApiController
             'payments' => array_map(self::payment(...), $payments),
             // À donner aujourd'hui : payé à la journée, seulement les jours déjà travaillés
             'dueNow' => null === $salary ? null : (null === $payroll && $employee->isPaidByDay() && null !== $this->staffDays
-                ? max(0, (int) $employee->getDailyRate() * ($this->staffDays->month($employee, $month)['workedToDate'] + $this->staffDays->month($employee, $month)['leave']) - $paid)
-                : max(0, $salary - $paid)),
+                ? max(0, (int) $employee->getDailyRate() * ($this->staffDays->month($employee, $month)['workedToDate'] + $this->staffDays->month($employee, $month)['leave']) + $tips - $paid)
+                : max(0, $salary + $tips - $paid)),
         ];
     }
 

@@ -57,6 +57,19 @@ class Cafe
     #[ORM\Column(options: ['default' => true])]
     private bool $managerSeesMoney = true;
 
+    public const TIPS_TO_SERVER = 'server';
+    public const TIPS_TO_TEAM = 'team';
+    public const TIPS_CASH = 'cash';
+    public const TIPS_PAYSLIP = 'payslip';
+
+    /** Pourboires de la caisse : au serveur qui ferme la caisse, ou partagés entre l'équipe du jour */
+    #[ORM\Column(length: 10, options: ['default' => 'team'])]
+    private string $tipsTo = self::TIPS_TO_TEAM;
+
+    /** Pourboires donnés en espèces à la clôture, ou ajoutés à la paie du mois */
+    #[ORM\Column(length: 10, options: ['default' => 'cash'])]
+    private string $tipsPayout = self::TIPS_CASH;
+
     /** Les employés font la fin de service (restant et casse) : choix du propriétaire. */
     #[ORM\Column(options: ['default' => false])]
     private bool $staffHandover = false;
@@ -256,6 +269,20 @@ class Cafe
         $this->managerSeesMoney = $sees;
 
         return $this;
+    }
+
+    public function getTipsTo(): string { return $this->tipsTo; }
+
+    public function getTipsPayout(): string { return $this->tipsPayout; }
+
+    public function setTips(?string $to, ?string $payout): void
+    {
+        if (null !== $to) {
+            $this->tipsTo = self::TIPS_TO_SERVER === $to ? self::TIPS_TO_SERVER : self::TIPS_TO_TEAM;
+        }
+        if (null !== $payout) {
+            $this->tipsPayout = self::TIPS_PAYSLIP === $payout ? self::TIPS_PAYSLIP : self::TIPS_CASH;
+        }
     }
 
     public function isStaffHandover(): bool

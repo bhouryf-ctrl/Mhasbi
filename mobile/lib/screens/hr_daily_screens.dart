@@ -654,3 +654,11 @@ class _LatenessScreenState extends State<LatenessScreen> {
     );
   }
 }
+
+/// Après la clôture : à qui vont les pourboires (espèces à donner maintenant, ou ajoutés à la paie).
+String? tipsMessage(Object? tips) {
+  if (tips is! Map || (tips['shares'] as List).isEmpty) return null;
+  final shares = (tips['shares'] as List).cast<Map>();
+  final who = shares.map((s) => '${s['name']} ${dt(s['amount'] as int)}').join(', ');
+  return tips['payout'] == 'payslip' ? tr('Pourboires ajoutés à la paie : {0}.', [who]) : tr('Pourboires à donner maintenant en espèces : {0}.', [who]);
+}

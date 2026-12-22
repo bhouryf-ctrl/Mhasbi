@@ -159,6 +159,36 @@ class SettingsScreen extends StatelessWidget {
                       ),
                   ],
                 ),
+              if (me.isOwner)
+                _Group(
+                  title: tr('Pourboires'),
+                  padded: true,
+                  children: [
+                    Text(tr('Notés à la fermeture de la caisse.'), style: TypeScale.small),
+                    const SizedBox(height: 10),
+                    Text(tr('Pour qui ?'), style: TypeScale.plex(14, weight: FontWeight.w600)),
+                    const SizedBox(height: 6),
+                    SegmentedButton<String>(
+                      segments: [
+                        ButtonSegment(value: 'server', label: Text(tr('Le serveur qui ferme la caisse'))),
+                        ButtonSegment(value: 'team', label: Text(tr('Partagés entre l\'équipe du jour'))),
+                      ],
+                      selected: {me.tipsTo},
+                      onSelectionChanged: (v) => _patch(context, {'tipsTo': v.first}),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(tr('Donnés comment ?'), style: TypeScale.plex(14, weight: FontWeight.w600)),
+                    const SizedBox(height: 6),
+                    SegmentedButton<String>(
+                      segments: [
+                        ButtonSegment(value: 'cash', label: Text(tr('En espèces, à la fermeture'))),
+                        ButtonSegment(value: 'payslip', label: Text(tr('Ajoutés à la paie du mois'))),
+                      ],
+                      selected: {me.tipsPayout},
+                      onSelectionChanged: (v) => _patch(context, {'tipsPayout': v.first}),
+                    ),
+                  ],
+                ),
               if (me.isOwner) ...[const SizedBox(height: Space.m), const _SalesModeSection()],
               if (me.isOwner && me.has('sales_count')) ...[const SizedBox(height: Space.m), const _SalesCountSection()],
               _Group(

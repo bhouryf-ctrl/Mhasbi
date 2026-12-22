@@ -15,7 +15,7 @@ use Doctrine\ORM\EntityManagerInterface;
 /** Versements de salaire (avance ou solde) : une sortie d'argent « Salaires » liée au mois du salarié. */
 final class SalaryPayments
 {
-    public function __construct(private readonly EntityManagerInterface $em, private readonly StaffDays $staffDays)
+    public function __construct(private readonly EntityManagerInterface $em, private readonly StaffDays $staffDays, private readonly \App\Service\Hr\Tips $tips)
     {
     }
 
@@ -24,12 +24,15 @@ final class SalaryPayments
     {
         $confirmed = $this->em->getRepository(Payroll::class)->findOneBy(['employee' => $employee, 'month' => $month])?->getSalary();
         if (null !== $confirmed || !$employee->isPaidByDay()) {
-            return $confirmed ?? $employee->getMonthlySalary();
+            $salary = $confirmed ?? $employee->getMonthlySalary();
+        } else {
+            // Payé à la journée : ce qui est gagné à ce jour (jours travaillés au planning et congés payés)
+            $days = $this->staffDays->month($employee, $month);
+            $salary = (int) $employee->getDailyRate() * ($days['workedToDate'] + $days['leave']);
         }
-        // Payé à la journée : ce qui est gagné à ce jour (jours travaillés au planning et congés payés)
-        $days = $this->staffDays->month($employee, $month);
 
-        return (int) $employee->getDailyRate() * ($days['workedToDate'] + $days['leave']);
+        // Pourboires ajoutés à la paie (choix du propriétaire)
+        return null === $salary ? null : $salary + $this->tips->forPayslip($employee, $month);
     }
 
     /** @return list<SalaryPayment> */

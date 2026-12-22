@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'hr_daily_screens.dart' show tipsMessage;
+
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
@@ -37,6 +40,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
   final _card = TextEditingController();
   final _covers = TextEditingController();
   final _counted = TextEditingController();
+  final _tips = TextEditingController();
   String? _businessDate;
   List<SaleLine> _lines = [];
 
@@ -52,7 +56,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
   @override
   void dispose() {
     _poll?.cancel();
-    for (final c in [_register, _total, _cash, _card, _counted, _covers]) {
+    for (final c in [_register, _total, _cash, _card, _counted, _tips, _covers]) {
       c.dispose();
     }
     super.dispose();
@@ -217,18 +221,20 @@ class _ClosureScreenState extends State<ClosureScreen> {
                     style: TextStyle(fontWeight: FontWeight.w600, color: gap == 0 ? AppColors.ok : AppColors.danger),
                   ),
                 ],
-                if (c.validated) ...[
-                  const SizedBox(height: 10),
-                  ActionButton(
-                    label: tr('Enregistrer le comptage'),
-                    secondary: true,
-                    onPressed: () async {
-                      final counted = parseDt(_counted.text);
-                      _apply(Closure.fromJson(await _api.post('$_path/cash-count', {'countedCash': counted}) as Json));
-                      if (mounted) showDone(context, tr('Comptage enregistré.'));
-                    },
-                  ),
-                ],
+                const SizedBox(height: 10),
+                MoneyField(controller: _tips, label: tr('Pourboires (la boîte, à part de la caisse)'), required: false),
+                const SizedBox(height: 10),
+                ActionButton(
+                  label: tr('Enregistrer le comptage et les pourboires'),
+                  secondary: true,
+                  onPressed: () async {
+                    final counted = parseDt(_counted.text);
+                    final tips = parseDt(_tips.text);
+                    final res = await _api.post('$_path/cash-count', {'countedCash': counted, 'tips': ?tips}) as Json;
+                    _apply(Closure.fromJson(res));
+                    if (mounted) showDone(context, [tr('Comptage enregistré.'), ?tipsMessage(res['tips'])].join(' '));
+                  },
+                ),
               ],
             ),
           ),

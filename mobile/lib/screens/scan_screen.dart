@@ -4,6 +4,9 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'hr_daily_screens.dart' show tipsMessage;
+
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../core/i18n.dart';
@@ -132,6 +135,7 @@ class _ScanScreenState extends State<ScanScreen> {
   /// Employé : après le bordereau de clôture, compter les espèces du tiroir (le gérant voit l'écart).
   Future<void> _countCash(int closureId) async {
     final amount = TextEditingController();
+    final tipsField = TextEditingController();
     final counted = await showDialog<int>(
       context: context,
       builder: (context) => AlertDialog(
@@ -147,6 +151,12 @@ class _ScanScreenState extends State<ScanScreen> {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(labelText: tr('Espèces comptées'), suffixText: currency),
             ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: tipsField,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(labelText: tr('Pourboires (facultatif)'), suffixText: currency, helperText: tr('La boîte à pourboires, à part de la caisse')),
+            ),
           ],
         ),
         actions: [
@@ -161,15 +171,17 @@ class _ScanScreenState extends State<ScanScreen> {
         ],
       ),
     );
+    final tips = parseDt(tipsField.text);
     amount.dispose();
+    tipsField.dispose();
     if (!mounted) return;
     if (counted == null) {
       showDone(context, tr('Ticket envoyé. Le gérant comptera la caisse.'));
       return;
     }
     try {
-      await SessionScope.api(context).post('/api/closures/$closureId/cash-count', {'countedCash': counted});
-      if (mounted) showDone(context, tr('Merci ! Ticket et caisse enregistrés.'));
+      final res = await SessionScope.api(context).post('/api/closures/$closureId/cash-count', {'countedCash': counted, 'tips': ?tips}) as Map;
+      if (mounted) showDone(context, [tr('Merci ! Ticket et caisse enregistrés.'), ?tipsMessage(res['tips'])].join(' '));
     } catch (e) {
       if (mounted) showError(context, e);
     }

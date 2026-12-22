@@ -45,6 +45,15 @@ class TipPool
     #[ORM\Column(length: 120, nullable: true)]
     private ?string $createdBy;
 
+    /** Pourboires notés à la clôture de caisse */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(onDelete: 'CASCADE')]
+    private ?CashClosure $closure = null;
+
+    /** Donnés en espèces (cash) ou ajoutés à la paie (payslip) */
+    #[ORM\Column(length: 10, options: ['default' => 'cash'])]
+    private string $payout = 'cash';
+
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
 
@@ -70,5 +79,13 @@ class TipPool
     /** @return list<array{employeeId: int, name: string, minutes: int, amount: int}> */
     public function getShares(): array { return $this->shares; }
     public function getCreatedBy(): ?string { return $this->createdBy; }
+    public function getClosure(): ?CashClosure { return $this->closure; }
+    public function getPayout(): string { return $this->payout; }
+
+    public function setClosure(CashClosure $closure, string $payout): void
+    {
+        $this->closure = $closure;
+        $this->payout = 'payslip' === $payout ? 'payslip' : 'cash';
+    }
     public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }
 }
