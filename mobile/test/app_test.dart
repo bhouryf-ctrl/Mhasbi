@@ -101,10 +101,13 @@ void main() {
     expect(find.bySemanticsLabel('Espace Ressources humaines'), findsOneWidget);
 
     expect(find.textContaining('Café Test'), findsOneWidget);
-    expect(find.text('1 facture'), findsOneWidget);
-    expect(find.text('Sous le seuil, à racheter :'), findsOneWidget);
+    expect(find.text('1 document à vérifier'), findsOneWidget);
+    expect(find.text('Stock à surveiller'), findsOneWidget);
     expect(find.textContaining('Lait'), findsWidgets);
-    expect(find.text('1 144,300 DT'), findsOneWidget);
+    // Les 7 derniers jours : total et variation honnête par rapport à la semaine d'avant
+    await tester.tap(find.descendant(of: find.byType(SegmentedButton<String>), matching: find.text('7 jours')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('144,300 DT'), findsOneWidget);
     expect(find.textContaining('14,4 %'), findsOneWidget);
   });
 

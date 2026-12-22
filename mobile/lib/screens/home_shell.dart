@@ -386,11 +386,11 @@ class _HomeShellState extends State<HomeShell> {
       HomeShell.planning => const PlanningScreen(),
       HomeShell.day => const DayScreen(),
       HomeShell.orders => (me?.locked('express_order') ?? false) ? const SubscriptionScreen(feature: 'express_order') : const OrdersScreen(),
-      // Chaque espace a son tableau de bord, sauf la configuration (ses réglages)
+      // Chaque espace a son tableau de bord
       _ => switch (space) {
         'hr' => const HrDashboardScreen(),
         'reservations' => const ReservationsDashboardScreen(),
-        'config' => const SettingsScreen(),
+        'config' => const ConfigDashboardScreen(),
         _ => const DashboardScreen(),
       },
     };
@@ -753,7 +753,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
       );
     case 'config':
       return (
-        top: <_Entry>[],
+        top: [board(tr('Vue d\'ensemble'))],
         groups: [
           (
             icon: Symbols.tune_rounded,

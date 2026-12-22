@@ -417,8 +417,10 @@ Future<void> showStockWarnings(BuildContext context, Object? warnings) async {
 
 /// Charge des données et gère attente, erreur et actualisation par glissement.
 class Loader<T> extends StatefulWidget {
-  const Loader({super.key, required this.load, required this.builder});
+  const Loader({super.key, required this.load, required this.builder, this.skeleton});
 
+  /// Squelette à la forme de l'écran pendant le premier chargement (sinon le squelette standard).
+  final Widget? skeleton;
   final Future<T> Function() load;
   final Widget Function(BuildContext context, T data, Future<void> Function() reload) builder;
 
@@ -450,7 +452,7 @@ class LoaderState<T> extends State<Loader<T>> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const PageSkeleton();
+    if (_loading) return widget.skeleton ?? const PageSkeleton();
     if (_data == null) {
       return Center(
         child: ConstrainedBox(

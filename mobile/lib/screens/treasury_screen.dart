@@ -7,6 +7,7 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/document_widgets.dart';
+import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'closure_screen.dart';
 
@@ -221,6 +222,10 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
               ),
               TwoPane(
                 main: [
+                  if (_BalanceCurve.points(balances['total'] as int, movements).$1.length > 1) ...[
+                    _BalanceCurve(total: balances['total'] as int, movements: movements),
+                    const SizedBox(height: Space.l),
+                  ],
                   Text(tr('À payer dans les 30 jours'), style: TypeScale.h2),
                   const SizedBox(height: Space.s),
                   if (schedule.isEmpty) EmptyState(title: tr('Rien à payer dans les 30 jours.'), art: EmptyArt.register, compact: true) else list([for (final d in schedule) dueRow(d)]),
@@ -425,5 +430,57 @@ abstract final class _TreasurySheets {
       ),
     );
     return done == true;
+  }
+}
+
+/// Courbe du solde (caisse + banque) à la fin de chaque jour, sur les 30 derniers jours couverts par les mouvements.
+class _BalanceCurve extends StatelessWidget {
+  const _BalanceCurve({required this.total, required this.movements});
+
+  final int total;
+  final List<Json> movements;
+
+  /// Solde d'un jour = solde d'aujourd'hui moins les mouvements arrivés après ce jour.
+  static (List<double>, List<String>) points(int total, List<Json> movements) {
+    if (movements.isEmpty) return (const [], const []);
+    final oldest = movements.map((m) => m['date'] as String).reduce((a, c) => a.compareTo(c) < 0 ? a : c);
+    final now = DateTime.now();
+    final values = <double>[];
+    final days = <String>[];
+    for (var k = 29; k >= 0; k--) {
+      final day = isoDate(now.subtract(Duration(days: k)));
+      if (day.compareTo(oldest) < 0) continue;
+      final after = movements.where((m) => (m['date'] as String).compareTo(day) > 0).fold<int>(0, (s, m) => s + (m['amount'] as int));
+      values.add((total - after).toDouble());
+      days.add(day);
+    }
+    return (values, days);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (values, days) = points(total, movements);
+    final step = (days.length / 5).ceil().clamp(1, 30);
+    return Surface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(tr('Évolution du solde'), style: TypeScale.h3),
+          Text(tr('Caisse et banque, à la fin de chaque jour, depuis le {0}', [date(days.first)]), style: TypeScale.small),
+          const SizedBox(height: Space.s),
+          TrendChart(
+            values: values,
+            labels: [for (final d in days) date(d)],
+            labelEvery: step,
+            tips: [for (final d in days) date(d, weekday: true)],
+            format: (v) => dt(v.round()),
+            valueLabel: tr('Solde'),
+            annotations: {values.length - 1: tr('Aujourd\'hui')},
+            height: 170,
+            semantics: tr('Solde passé de {0} à {1} depuis le {2}.', [dt(values.first.round()), dt(values.last.round()), date(days.first)]),
+          ),
+        ],
+      ),
+    );
   }
 }

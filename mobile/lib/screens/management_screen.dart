@@ -7,6 +7,7 @@ import '../core/download.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'month_export.dart';
 import 'subscription_screen.dart';
@@ -291,6 +292,19 @@ class _Report extends StatelessWidget {
               title: tr('Comparaison'),
               icon: Symbols.compare_arrows_rounded,
               children: [
+                BarChart(
+                  values: [
+                    if (lastYear != null && (lastYear['revenueExclTax'] as int) != 0) (lastYear['revenueExclTax'] as int).toDouble(),
+                    (previous['revenueExclTax'] as int).toDouble(),
+                    revenue.toDouble(),
+                  ],
+                  labels: [if (lastYear != null && (lastYear['revenueExclTax'] as int) != 0) tr('Il y a 1 an'), tr('Mois préc.'), inProgress ? tr('En cours') : tr('Ce mois')],
+                  highlight: lastYear != null && (lastYear['revenueExclTax'] as int) != 0 ? 2 : 1,
+                  format: (v) => dt(v.round()),
+                  height: 110,
+                  semantics: tr('Ventes HT : {0} ce mois, {1} le mois précédent.', [dt(revenue), dt(previous['revenueExclTax'] as int)]),
+                ),
+                const SizedBox(height: Space.s),
                 Text(tr('Mois précédent'), style: TypeScale.plex(13, weight: FontWeight.w600)),
                 line(tr('Ventes HT'), Amount(previous['revenueExclTax'] as int, size: 14)),
                 line(tr('Résultat'), Amount(previous['result'] as int, size: 14)),

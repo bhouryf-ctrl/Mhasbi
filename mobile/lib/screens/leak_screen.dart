@@ -8,6 +8,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'subscription_screen.dart';
 
@@ -577,14 +578,26 @@ class LeakProductView extends StatelessWidget {
                 children: [
                   Text(tr('Attendu et réel, jour par jour'), style: TypeScale.h3),
                   const SizedBox(height: Space.s),
-                  SizedBox(
-                    height: 180,
-                    child: series.length < 2
-                        ? Center(
-                            child: Text(tr('Il faut au moins deux jours comptés pour tracer la courbe.'), style: TypeScale.small, textAlign: TextAlign.center),
-                          )
-                        : _GapChart(series),
-                  ),
+                  if (series.length < 2)
+                    SizedBox(
+                      height: 120,
+                      child: Center(
+                        child: Text(tr('Il faut au moins deux jours comptés pour tracer la courbe.'), style: TypeScale.small, textAlign: TextAlign.center),
+                      ),
+                    )
+                  else
+                    TrendChart(
+                      // Attendu = ventes × composition + pertes déclarées ; l'écart avec le réel est la fuite non expliquée
+                      values: [for (final s in series) (s['real'] as int).toDouble()],
+                      compare: [for (final s in series) ((s['expected'] as int) + (s['losses'] as int)).toDouble()],
+                      labels: [for (final s in series) date(s['day'] as String)],
+                      labelEvery: (series.length / 5).ceil().clamp(1, 31),
+                      color: p.terracotta,
+                      valueLabel: tr('Réel'),
+                      compareLabel: tr('Attendu'),
+                      height: 180,
+                      semantics: tr('Attendu et réel sur {0} jours.', [series.length]),
+                    ),
                   const SizedBox(height: Space.xs),
                   Wrap(spacing: Space.m, children: [_Legend(p.primary, tr('Attendu (ventes × composition + pertes déclarées)')), _Legend(p.terracotta, tr('Réel (sorti du stock)'))]),
                 ],
@@ -678,95 +691,6 @@ class _Legend extends StatelessWidget {
       Text(label, style: TypeScale.small.copyWith(fontSize: 12)),
     ],
   );
-}
-
-class _GapChart extends StatelessWidget {
-  const _GapChart(this.series);
-
-  final List<Json> series;
-
-  @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(begin: 0, end: 1),
-    duration: Motion.of(context, Motion.page),
-    curve: Motion.curve,
-    builder: (context, t, _) => CustomPaint(
-      size: Size.infinite,
-      painter: _GapPainter(
-        // Attendu = ventes × composition + pertes déclarées : l'aire entre les deux courbes est l'écart non expliqué
-        expected: [for (final s in series) ((s['expected'] as int) + (s['losses'] as int)).toDouble()],
-        real: [for (final s in series) (s['real'] as int).toDouble()],
-        progress: t,
-        rtl: Directionality.of(context) == TextDirection.rtl,
-      ),
-    ),
-  );
-}
-
-class _GapPainter extends CustomPainter {
-  _GapPainter({required this.expected, required this.real, required this.progress, required this.rtl});
-
-  final List<double> expected;
-  final List<double> real;
-  final double progress;
-  final bool rtl;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Palette.current;
-    final top = [...expected, ...real].fold<double>(1, math.max) * 1.1;
-    final n = expected.length;
-    Offset at(int i, double v) {
-      final x = n == 1 ? size.width / 2 : size.width * i / (n - 1);
-      return Offset(rtl ? size.width - x : x, size.height - size.height * (v / top) * progress);
-    }
-
-    final grid = Paint()
-      ..color = p.border
-      ..strokeWidth = 1;
-    for (var k = 0; k <= 3; k++) {
-      final y = size.height * k / 3;
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
-    }
-    // Aire de l'écart : là où le réel dépasse l'attendu, en terracotta
-    final gap = Path();
-    for (var i = 0; i < n; i++) {
-      final o = at(i, math.max(real[i], expected[i]));
-      i == 0 ? gap.moveTo(o.dx, o.dy) : gap.lineTo(o.dx, o.dy);
-    }
-    for (var i = n - 1; i >= 0; i--) {
-      final o = at(i, expected[i]);
-      gap.lineTo(o.dx, o.dy);
-    }
-    gap.close();
-    canvas.drawPath(gap, Paint()..color = p.terracotta.withValues(alpha: .28));
-
-    void line(List<double> values, Color color) {
-      final path = Path();
-      for (var i = 0; i < n; i++) {
-        final o = at(i, values[i]);
-        i == 0 ? path.moveTo(o.dx, o.dy) : path.lineTo(o.dx, o.dy);
-      }
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = color
-          ..strokeWidth = 2.5
-          ..style = PaintingStyle.stroke
-          ..strokeJoin = StrokeJoin.round
-          ..strokeCap = StrokeCap.round,
-      );
-      for (var i = 0; i < n; i++) {
-        canvas.drawCircle(at(i, values[i]), 3, Paint()..color = color);
-      }
-    }
-
-    line(expected, p.primary);
-    line(real, p.terracotta);
-  }
-
-  @override
-  bool shouldRepaint(_GapPainter old) => old.progress != progress || old.expected != expected || old.real != real;
 }
 
 class _ToleranceEditor extends StatefulWidget {
