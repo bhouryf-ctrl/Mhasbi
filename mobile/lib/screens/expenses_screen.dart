@@ -151,8 +151,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           return PageBody(
             children: [
               PageHeader(
-                title: tr('Sorties d\'argent'),
-                subtitle: tr('Dépenses, loyer, frais fixes'),
+                title: tr('Dépenses'),
+                subtitle: tr('Loyer, frais fixes, achats payés'),
                 actions: [
                   FilledButton.icon(onPressed: _add, icon: const Icon(Symbols.add_rounded, size: 20), label: Text(tr('Ajouter'))),
                   MoreMenu(

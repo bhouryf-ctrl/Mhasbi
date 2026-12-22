@@ -53,7 +53,7 @@ class _HrScreenState extends State<HrScreen> {
           final cdd = rows.where((r) => r['contractType'] != 'cdi').length;
           return PageBody(
             children: [
-              PageHeader(title: tr('Ressources humaines'), subtitle: tr('Contrats, bulletins de paie, congés et demandes de chaque salarié')),
+              PageHeader(title: tr('Salariés et contrats'), subtitle: tr('Contrats, bulletins de paie, congés et demandes de chaque salarié')),
               KpiStrip(
                 items: [
                   Kpi(label: tr('Équipe'), value: ltr('${rows.length}'), icon: Symbols.groups_rounded, big: true, note: tr('{0} en CDD ou stage', [cdd])),

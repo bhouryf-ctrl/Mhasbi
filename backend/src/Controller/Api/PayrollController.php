@@ -224,7 +224,7 @@ final class PayrollController extends ApiController
                 Money::format((int) $slip['baseGross']), Money::format($smig), min(48, $employee->getWeeklyHours() ?: 48));
         }
         if (null === $this->cafe()->getEmployerCnss() || null === $this->cafe()->getAddress()) {
-            $notes[] = 'Complétez l\'adresse du café et le n° CNSS employeur (Ressources humaines › Employeur) pour qu\'ils figurent sur le bulletin.';
+            $notes[] = 'Complétez l\'adresse du café et le n° CNSS employeur (Salariés et contrats › Informations employeur) pour qu\'ils figurent sur le bulletin.';
         }
         $notes[] = 'Calcul indicatif selon le barème 2025 (CNSS 9,18 %, IRPP, CSS 0,5 %) : à faire valider par votre comptable.';
 

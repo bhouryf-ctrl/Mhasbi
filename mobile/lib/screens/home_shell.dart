@@ -11,6 +11,7 @@ import '../core/session.dart';
 import '../ui/pastrami.dart';
 import '../ui/widgets.dart';
 import 'attendance_screen.dart';
+import 'accounts_screen.dart';
 import 'catalog_screen.dart';
 import 'count_screen.dart';
 import 'till_screen.dart';
@@ -202,8 +203,7 @@ class _HomeShellState extends State<HomeShell> {
                   padding: const EdgeInsets.only(bottom: Space.s),
                   child: Text(tr('Que voulez-vous faire ?'), style: AppText.h2),
                 ),
-                tile(Symbols.document_scanner_rounded, tr('Scanner une facture'), tr('Photo de la facture du fournisseur'), () => select(HomeShell.scan, argument: DocKind.invoice), highlight: true),
-                tile(Symbols.heart_broken_rounded, tr('Déclarer une perte'), tr('Casse, produit jeté ou périmé'), () => push(() => const StockScreen())),
+                tile(Symbols.document_scanner_rounded, tr('Photo d\'une facture'), tr('Facture du fournisseur'), () => select(HomeShell.scan, argument: DocKind.invoice), highlight: true),
                 if (shows('treasury'))
                   tile(
                     Symbols.payments_rounded,
@@ -303,7 +303,7 @@ class _HomeShellState extends State<HomeShell> {
                   (tab: HomeShell.home, icon: Symbols.home_rounded, label: tr('Accueil'), badge: 0),
                   (tab: sales, icon: ordersTab ? Symbols.room_service_rounded : Symbols.today_rounded, label: tr('Ventes'), badge: ordersTab ? pending : 0),
                   (tab: HomeShell.stock, icon: Symbols.inventory_2_rounded, label: tr('Stock'), badge: 0),
-                  (tab: finances, icon: money ? Symbols.account_balance_wallet_rounded : Symbols.receipt_long_rounded, label: money ? tr('Finances') : tr('Documents'), badge: 0),
+                  (tab: finances, icon: money ? Symbols.account_balance_wallet_rounded : Symbols.receipt_long_rounded, label: money ? tr('Finances') : tr('Factures'), badge: 0),
                   (tab: HomeShell.more, icon: Symbols.menu_rounded, label: tr('Plus'), badge: 0),
                 ];
                 final index = items.indexWhere((i) => i.tab == tab);
@@ -548,30 +548,32 @@ _Entry _settingsEntry() => (
 
   final top = <_Entry>[
     tab('home', Symbols.home_rounded, tr('Accueil'), HomeShell.home),
+    page('day', Symbols.today_rounded, tr('Ma journée'), () => const DayScreen(), sub: tr('Ventes, dépenses et résumé du jour')),
     if (shows('register')) feature('till', 'register', Symbols.point_of_sale_rounded, tr('Caisse'), () => const TillScreen(), sub: tr('Encaisser une vente, tickets du jour')),
     if (shows('express_order')) tab('orders', Symbols.room_service_rounded, tr('Commandes des tables'), HomeShell.orders, sub: tr('Valider, servir, encaisser'), badge: true),
-    page('day', Symbols.today_rounded, tr('Ma journée'), () => const DayScreen(), sub: tr('Ventes, dépenses et résumé du jour')),
   ];
   final groups = <_Group>[
     (
-      icon: Symbols.point_of_sale_rounded,
-      title: tr('Caisse et ventes'),
+      icon: Symbols.storefront_rounded,
+      title: tr('Ventes'),
       entries: [
         if ((me?.canCountSales ?? false) || locked('sales_count'))
           feature('count', 'sales_count', Symbols.calculate_rounded, tr('Compter les ventes'), () => const CountScreen(), sub: tr('Sans caisse, service par service')),
         if (shows('handover')) feature('handover', 'handover', Symbols.swap_horiz_rounded, tr('Fin de service'), () => const HandoverScreen(), sub: tr('Ce qui reste et la casse')),
-        tab('closure', Symbols.point_of_sale_rounded, tr('Fermer la caisse'), HomeShell.scan, argument: DocKind.closure, sub: tr('Photo du ticket de fin de journée')),
-        if (shows('treasury')) feature('expenses', 'treasury', Symbols.payments_rounded, tr('Sorties d\'argent'), () => const ExpensesScreen(), sub: tr('Dépenses, loyer, frais fixes')),
+        tab('closure', Symbols.lock_clock_rounded, tr('Fermer la caisse'), HomeShell.scan, argument: DocKind.closure, sub: tr('Photo du ticket de fin de journée')),
+        if (shows('reservations'))
+          feature('reservations', 'reservations', Symbols.event_seat_rounded, tr('Réservations'), () => const ReservationsScreen(), sub: tr('Carnet, demandes en ligne, tables réservées')),
       ],
     ),
     (
       icon: Symbols.inventory_2_rounded,
-      title: tr('Stock'),
+      title: tr('Achats et stock'),
       entries: [
         tab('stock', Symbols.inventory_2_rounded, tr('Stock et pertes'), HomeShell.stock, sub: tr('Ce qu\'il reste, casse, inventaire')),
+        tab('delivery', Symbols.local_shipping_rounded, tr('Recevoir une facture'), HomeShell.scan, argument: DocKind.invoice, sub: tr('Photo de la facture du fournisseur')),
         if (shows('purchase_order'))
           feature('purchase_order', 'purchase_order', Symbols.shopping_cart_rounded, tr('Commandes fournisseurs'), () => const PurchaseOrderScreen(), sub: tr('Ce qu\'il faut racheter')),
-        tab('delivery', Symbols.local_shipping_rounded, tr('Recevoir une livraison'), HomeShell.scan, argument: DocKind.invoice, sub: tr('Photo de la facture')),
+        page('suppliers', Symbols.contacts_rounded, tr('Fournisseurs'), () => const SuppliersScreen(), sub: tr('Contacts et achats')),
         // Hors formule, l'écran montre lui-même un aperçu flouté et la formule qui l'ouvre
         if (shows('leak_control'))
           (
@@ -585,7 +587,6 @@ _Entry _settingsEntry() => (
             locked: locked('leak_control'),
             badge: false,
           ),
-        page('suppliers', Symbols.contacts_rounded, tr('Fournisseurs'), () => const SuppliersScreen(), sub: tr('Contacts et achats')),
       ],
     ),
     (
@@ -593,8 +594,6 @@ _Entry _settingsEntry() => (
       title: tr('Carte et salle'),
       entries: [
         page('catalog', Symbols.restaurant_menu_rounded, tr('Articles et prix'), () => const CatalogScreen(), sub: tr('La carte, les prix, les recettes')),
-        if (shows('reservations'))
-          feature('reservations', 'reservations', Symbols.event_seat_rounded, tr('Réservations'), () => const ReservationsScreen(), sub: tr('Carnet, demandes en ligne, tables réservées')),
         if (shows('express_order') || (me?.has('reservations') ?? false))
           feature(
             'tables',
@@ -621,12 +620,13 @@ _Entry _settingsEntry() => (
     ),
     (
       icon: Symbols.account_balance_rounded,
-      title: tr('Argent'),
+      title: tr('Finances'),
       entries: [
         if (money) tab('summary', Symbols.insights_rounded, tr('Bilan du mois'), HomeShell.management, sub: tr('Gagné ou perdu ce mois-ci')),
+        if (shows('treasury')) feature('expenses', 'treasury', Symbols.payments_rounded, tr('Dépenses'), () => const ExpensesScreen(), sub: tr('Loyer, frais fixes, achats payés')),
         if (money && shows('treasury'))
           feature('treasury', 'treasury', Symbols.account_balance_wallet_rounded, tr('Banque et caisse'), () => const TreasuryScreen(), sub: tr('Soldes et paiements à venir')),
-        tab('documents', Symbols.receipt_long_rounded, tr('Factures et documents'), HomeShell.documents, sub: tr('Factures, tickets de caisse, à vérifier')),
+        tab('documents', Symbols.receipt_long_rounded, tr('Factures et papiers'), HomeShell.documents, sub: tr('Factures, tickets de caisse, à vérifier')),
       ],
     ),
     (
@@ -638,9 +638,10 @@ _Entry _settingsEntry() => (
         else if (shows('planning'))
           tab('planning', Symbols.calendar_month_rounded, tr('Planning'), HomeShell.planning, sub: tr('Qui travaille quand')),
         if (shows('planning')) feature('attendance', 'planning', Symbols.how_to_reg_rounded, tr('Pointage'), () => const AttendanceScreen(), sub: tr('Présents, absents, retards')),
-        if (shows('payroll')) feature('hr', 'payroll', Symbols.diversity_3_rounded, tr('Ressources humaines'), () => const HrScreen(), sub: tr('Contrats, bulletins, congés, attestations')),
-        if (shows('payroll')) feature('payroll', 'payroll', Symbols.badge_rounded, tr('Salaires'), () => const PayrollScreen(), sub: tr('Salaires, avances et bulletins de paie')),
-        page('staff_requests', Symbols.inbox_rounded, tr('Demandes de l\'équipe'), () => const StaffRequestsScreen(), sub: tr('Congés, arrêts maladie, documents')),
+        page('staff_requests', Symbols.inbox_rounded, tr('Demandes'), () => const StaffRequestsScreen(), sub: tr('Congés, arrêts maladie, documents')),
+        if (shows('payroll')) feature('hr', 'payroll', Symbols.diversity_3_rounded, tr('Salariés et contrats'), () => const HrScreen(), sub: tr('Contrats, bulletins, congés, départ, attestations')),
+        if (shows('payroll')) feature('payroll', 'payroll', Symbols.badge_rounded, tr('Paie du mois'), () => const PayrollScreen(), sub: tr('Calcul, avances, versements, clôture')),
+        if (me?.canManage ?? true) page('accounts', Symbols.manage_accounts_rounded, tr('Comptes et accès'), () => const AccountsScreen(), sub: tr('Qui peut se connecter et faire quoi')),
       ],
     ),
   ].where((g) => g.entries.isNotEmpty).toList();
@@ -700,7 +701,7 @@ class _SideMenu extends StatefulWidget {
 
   final int selected;
 
-  /// Type de document du scanner ouvert : « Fermer la caisse » ou « Recevoir une livraison ».
+  /// Type de document du scanner ouvert : « Fermer la caisse » ou « Recevoir une facture ».
   final Object? argument;
 
   /// Page ouverte depuis le menu (son libellé), mise en avant à la place de l'onglet.

@@ -275,7 +275,7 @@ class _Hero extends StatelessWidget {
               ],
             ),
             const SizedBox(height: Space.s),
-            Text('${tr('Stock')} : ${dt(hero['stock'] as int)}  ·  ${tr('Argent')} : ${dt(hero['money'] as int)}', style: TypeScale.body.copyWith(color: soft)),
+            Text('${tr('Stock')} : ${dt(hero['stock'] as int)}  ·  ${tr('Caisse')} : ${dt(hero['money'] as int)}', style: TypeScale.body.copyWith(color: soft)),
             if (hero['previous'] != null && (hero['previous'] as int) > 0) ...[
               const SizedBox(height: Space.xxs),
               Text(tr('Période précédente : {0}', [dt(hero['previous'] as int)]), style: TypeScale.small.copyWith(color: const Color(0x99FFFFFF))),
@@ -1201,7 +1201,7 @@ class LeakDayLine extends StatelessWidget {
                   Text(tr('Fuite estimée du jour'), style: TypeScale.label),
                   Text(
                     [
-                      tr('Stock {0} · Argent {1}', [dt(l['stock'] as int), dt(l['money'] as int)]),
+                      tr('Stock {0} · Caisse {1}', [dt(l['stock'] as int), dt(l['money'] as int)]),
                       if (products.isNotEmpty) products.map((p) => p['product']).join(', '),
                     ].join(' · '),
                     style: TypeScale.small,

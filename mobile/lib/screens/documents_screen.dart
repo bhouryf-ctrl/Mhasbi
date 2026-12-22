@@ -244,7 +244,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     return PageBody(
       children: [
         PageHeader(
-          title: widget.onlyToVerify ? tr('À vérifier') : tr('Factures et documents'),
+          title: widget.onlyToVerify ? tr('À vérifier') : tr('Factures et papiers'),
           subtitle: tr('Factures des fournisseurs et clôtures de caisse, à vérifier puis valider'),
           actions: [
             OutlinedButton.icon(icon: const Icon(Symbols.point_of_sale_rounded, size: 18), label: Text(tr('Clôture de caisse')), onPressed: () => scan(DocKind.closure)),

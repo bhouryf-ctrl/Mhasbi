@@ -223,7 +223,7 @@ class _ScanScreenState extends State<ScanScreen> {
 
   bool get _manager => SessionScope.of(context).me?.canManage ?? true;
 
-  String get _title => _kind == DocKind.closure ? tr('Fermer la caisse') : tr('Recevoir une livraison');
+  String get _title => _kind == DocKind.closure ? tr('Fermer la caisse') : tr('Recevoir une facture');
 
   @override
   Widget build(BuildContext context) {

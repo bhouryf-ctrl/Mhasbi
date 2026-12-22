@@ -263,7 +263,7 @@ class _Body extends StatelessWidget {
             tone: (leakHero['total'] as int) > 0 ? p.terracottaInk : null,
             delta: (leakHero['change'] as num?)?.toDouble(),
             upIsGood: false,
-            note: tr('Stock {0} · Argent {1}', [dt(leakHero['stock'] as int), dt(leakHero['money'] as int)]),
+            note: tr('Stock {0} · Caisse {1}', [dt(leakHero['stock'] as int), dt(leakHero['money'] as int)]),
             items: [for (final t in leakTop.take(2)) '${t['product']} · ${dt(t['gapValue'] as int)}'],
             onTap: () => open(const LeakScreen()),
           )
