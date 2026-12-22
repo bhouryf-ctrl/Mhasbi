@@ -159,6 +159,33 @@ final class Reservations
             throw new BusinessRuleException([sprintf('Impossible : cette réservation est « %s ».', mb_strtolower($reservation->getStatusLabel()))]);
         }
         $reservation->setStatus($status, $by, $reason ?? '');
+        if (Reservation::ARRIVED === $status) {
+            // Noté arrivé depuis le carnet (sans scan) : tout le groupe est entré
+            $reservation->admitGuests($reservation->getRemainingGuests());
+        }
+        $this->em->flush();
+    }
+
+    /**
+     * Entrée avec le QR code : un scan par personne. Le groupe peut arriver en plusieurs fois
+     * (le client transfère son QR code), jamais au-delà du nombre de places réservées.
+     */
+    public function admit(Reservation $reservation, ?User $by, int $count = 1): void
+    {
+        if (!\in_array($reservation->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED, Reservation::ARRIVED], true)) {
+            throw new BusinessRuleException([sprintf('Impossible : cette réservation est « %s ».', mb_strtolower($reservation->getStatusLabel()))]);
+        }
+        $remaining = $reservation->getRemainingGuests();
+        if (0 === $remaining) {
+            throw new BusinessRuleException([sprintf('Complet : les %d personnes de cette réservation sont déjà entrées. Personne d\'autre ne peut entrer avec ce QR code.', $reservation->getPartySize())]);
+        }
+        if ($count < 1 || $count > $remaining) {
+            throw new BusinessRuleException([sprintf('Il ne reste que %d place(s) sur cette réservation (%d/%d déjà entrées).', $remaining, $reservation->getArrivedGuests(), $reservation->getPartySize())]);
+        }
+        if (Reservation::ARRIVED !== $reservation->getStatus()) {
+            $reservation->setStatus(Reservation::ARRIVED, $by);
+        }
+        $reservation->admitGuests($count);
         $this->em->flush();
     }
 
@@ -217,7 +244,9 @@ final class Reservations
         if (Reservation::PENDING === $status) {
             $warnings[] = 'Cette demande n\'a pas encore été confirmée.';
         } elseif (Reservation::ARRIVED === $status) {
-            $warnings[] = 'Ce client a déjà été noté arrivé.';
+            $warnings[] = 0 === $r->getRemainingGuests()
+                ? sprintf('Complet : les %d personnes de cette réservation sont déjà entrées. Personne d\'autre ne peut entrer avec ce QR code.', $r->getPartySize())
+                : sprintf('Déjà %d personne(s) entrée(s) sur %d : il reste %d place(s).', $r->getArrivedGuests(), $r->getPartySize(), $r->getRemainingGuests());
         } elseif (!\in_array($status, Reservation::HOLDING, true)) {
             $warnings[] = sprintf('Attention : réservation %s.', mb_strtolower($r->getStatusLabel()));
         }

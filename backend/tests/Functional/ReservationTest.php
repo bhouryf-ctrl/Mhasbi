@@ -104,6 +104,34 @@ final class ReservationTest extends ApiTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
+    public function testQrCodeLetsInOnePersonPerScanUpToTheSeatsBooked(): void
+    {
+        $owner = $this->createCafe('Resto du Groupe');
+        $this->loginAs($owner);
+        $now = Reservations::now();
+        $r = $this->api('POST', '/api/reservations', ['name' => 'Yassine', 'phone' => '22111222', 'partySize' => 6, 'startsAt' => $now->modify('+5 minutes')->format('Y-m-d\TH:i')]);
+        self::assertResponseStatusCodeSame(201);
+        self::assertStringContainsString('valable pour 6 personnes', $r['message']);
+        $code = rawurlencode($r['ticketUrl']);
+
+        // Le client arrive avec 3 personnes : 1 scan pour lui, puis 2 d'un coup
+        self::assertSame([1, 5, 'arrived'], [($a = $this->api('POST', '/api/reservations/'.$r['id'].'/admit'))['arrivedGuests'], $a['remainingGuests'], $a['status']]);
+        self::assertSame(3, $this->api('POST', '/api/reservations/'.$r['id'].'/admit', ['count' => 2])['arrivedGuests']);
+        $scan = $this->api('GET', '/api/reservations/check-in?code='.$code);
+        self::assertSame([true, 'Déjà 3 personne(s) entrée(s) sur 6 : il reste 3 place(s).'], [$scan['canArrive'], $scan['warnings'][0]]);
+
+        // Les invités arrivent plus tard avec le QR code transféré
+        $this->api('POST', '/api/reservations/'.$r['id'].'/admit', ['count' => 4]);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame(6, $this->api('POST', '/api/reservations/'.$r['id'].'/admit', ['count' => 3])['arrivedGuests']);
+
+        // Au-delà des 6 places : refusé
+        $full = $this->api('POST', '/api/reservations/'.$r['id'].'/admit');
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('Complet', json_encode($full, \JSON_UNESCAPED_UNICODE));
+        self::assertFalse($this->api('GET', '/api/reservations/check-in?code='.$code)['canArrive']);
+    }
+
     public function testTodayHeldTableAndEmployeeRights(): void
     {
         $owner = $this->createCafe('Resto du Port');
@@ -146,7 +174,7 @@ final class ReservationTest extends ApiTestCase
         // L'arrivée garde le nom de la personne qui avait confirmé
         self::assertSame(['arrived', $r['handledBy']], [$arrived['status'], $arrived['handledBy']]);
         $again = $this->api('GET', '/api/reservations/check-in?code='.rawurlencode($r['ticketUrl']));
-        self::assertSame([false, ['Ce client a déjà été noté arrivé.']], [$again['canArrive'], $again['warnings']]);
+        self::assertSame([false, ['Complet : les 2 personnes de cette réservation sont déjà entrées. Personne d\'autre ne peut entrer avec ce QR code.']], [$again['canArrive'], $again['warnings']]);
 
         // Client reparti : la table est libérée tout de suite
         self::assertSame('left', $this->api('POST', '/api/reservations/'.$r['id'].'/left')['status']);

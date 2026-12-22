@@ -26,7 +26,7 @@
         {% if r.reason and r.status in ['refused', 'cancelled'] %}<p>{{ r.reason }}</p>{% endif %}
         <dl>
             <dt>Date</dt><dd>{{ r.startsAt|date('d/m/Y') }} à {{ r.startsAt|date('H:i') }}</dd>
-            <dt>Personnes</dt><dd>{{ r.partySize }}</dd>
+            <dt>Personnes</dt><dd>{{ r.partySize }}{% if r.arrivedGuests > 0 %} · {{ r.arrivedGuests }} déjà entrée(s){% endif %}</dd>
             <dt>Nom</dt><dd>{{ r.customerName }}</dd>
             {% if r.diningTable and r.status == 'confirmed' %}<dt>Table</dt><dd>{{ r.diningTable.displayName }}</dd>{% endif %}
         </dl>
@@ -34,7 +34,7 @@
             <div class="arrival">
                 <img src="{{ qr }}" alt="QR code de la réservation" width="220" height="220">
                 <p class="code">Code : <strong>{{ r.arrivalCode }}</strong></p>
-                <p class="hint">{% if r.status == 'confirmed' %}À votre arrivée, montrez ce QR code à l'accueil : on vous conduit à votre table.{% else %}Une fois la réservation confirmée, montrez ce QR code à l'accueil en arrivant.{% endif %}</p>
+                <p class="hint">{% if r.status == 'arrived' %}Il reste {{ r.remainingGuests }} place(s) : vos invités montrent ce QR code à l'accueil en arrivant.{% elseif r.status == 'confirmed' %}À votre arrivée, montrez ce QR code à l'accueil : on vous conduit à votre table. Il est valable pour {{ r.partySize }} personnes : envoyez ce lien à vos invités qui arrivent séparément.{% else %}Une fois la réservation confirmée, montrez ce QR code à l'accueil en arrivant.{% endif %}</p>
             </div>
         {% endif %}
         {% if r.status == 'pending' %}<p class="hint">Rechargez cette page pour voir la réponse. Gardez ce lien.</p>{% endif %}

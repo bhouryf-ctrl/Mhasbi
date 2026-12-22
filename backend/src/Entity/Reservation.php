@@ -100,6 +100,10 @@ class Reservation
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $customerConfirmedAt = null;
 
+    /** Personnes déjà entrées avec le QR code (un scan par personne, au plus le nombre de places) */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $arrivedGuests = 0;
+
     public function __construct(Cafe $cafe, string $customerName, string $phone, int $partySize, \DateTimeImmutable $startsAt, int $durationMinutes, ?string $note, string $source)
     {
         $this->cafe = $cafe;
@@ -217,6 +221,22 @@ class Reservation
     public function getArrivalCode(): string
     {
         return strtoupper(substr($this->trackingToken, 0, 4).' '.substr($this->trackingToken, 4, 4));
+    }
+
+    public function getArrivedGuests(): int
+    {
+        return $this->arrivedGuests;
+    }
+
+    /** Places encore libres pour entrer avec ce QR code */
+    public function getRemainingGuests(): int
+    {
+        return max(0, $this->partySize - $this->arrivedGuests);
+    }
+
+    public function admitGuests(int $count): void
+    {
+        $this->arrivedGuests = min($this->partySize, $this->arrivedGuests + $count);
     }
 
     public function getRemindedAt(): ?\DateTimeImmutable

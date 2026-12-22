@@ -113,6 +113,16 @@ final class ReservationController extends ApiController
         return $this->json($this->view($r, $baseUrl));
     }
 
+    /** Entrée de personnes avec le QR code : { count? = 1 }, au plus les places restantes */
+    #[Route('/{id}/admit', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function admit(int $id, Request $request, Reservations $reservations, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
+    {
+        $r = $this->own(Reservation::class, $id);
+        $reservations->admit($r, $this->me(), (int) Payload::fromRequest($request)->int('count', 1));
+
+        return $this->json($this->view($r, $baseUrl));
+    }
+
     /** Réglages : { online?, maxPartySize?, durationMinutes?, openFrom?, openTo?, daysAhead?, noticeMinutes? } */
     /**
      * Arrivée du client : il montre son QR code (ou dit son code), l'accueil le scanne et voit sa réservation.
@@ -129,7 +139,8 @@ final class ReservationController extends ApiController
         return $this->json([
             'reservation' => $this->view($r, $baseUrl, $reservations->customers($cafe, [$r])),
             'warnings' => $reservations->checkInWarnings($r),
-            'canArrive' => \in_array($r->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true),
+            'canArrive' => \in_array($r->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true)
+                || (Reservation::ARRIVED === $r->getStatus() && $r->getRemainingGuests() > 0),
             'canManage' => $this->isGranted('ROLE_MANAGER'),
             'tables' => array_map(static fn (DiningTable $t) => ['id' => $t->getId(), 'name' => $t->getDisplayName(), 'seats' => $t->getSeats()], $tables),
         ]);
@@ -235,6 +246,8 @@ final class ReservationController extends ApiController
             'name' => $r->getCustomerName(),
             'phone' => $r->getPhone(),
             'partySize' => $r->getPartySize(),
+            'arrivedGuests' => $r->getArrivedGuests(),
+            'remainingGuests' => $r->getRemainingGuests(),
             'startsAt' => $r->getStartsAt()->format('Y-m-d\TH:i'),
             'endsAt' => $r->getEndsAt()->format('Y-m-d\TH:i'),
             'durationMinutes' => $r->getDurationMinutes(),
@@ -253,9 +266,9 @@ final class ReservationController extends ApiController
     private static function message(Reservation $r, string $ticket): string
     {
         return sprintf(
-            "Bonjour %s, votre réservation chez %s est confirmée : %s à %s, %d pers.%s\nÀ votre arrivée, montrez ce QR code à l'accueil : %s\nCode : %s",
+            "Bonjour %s, votre réservation chez %s est confirmée : %s à %s, %d pers.%s\nÀ votre arrivée, montrez ce QR code à l'accueil : %s\nCode : %s\nIl est valable pour %d personnes : vos invités qui arrivent après vous peuvent montrer ce même message.",
             $r->getCustomerName(), $r->getCafe()->getName(), $r->getStartsAt()->format('d/m/Y'), $r->getStartsAt()->format('H:i'), $r->getPartySize(),
-            null === $r->getDiningTable() ? '' : ', '.$r->getDiningTable()->getDisplayName(), $ticket, $r->getArrivalCode(),
+            null === $r->getDiningTable() ? '' : ', '.$r->getDiningTable()->getDisplayName(), $ticket, $r->getArrivalCode(), $r->getPartySize(),
         );
     }
 

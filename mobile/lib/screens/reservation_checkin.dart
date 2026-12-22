@@ -146,6 +146,7 @@ class _ReservationCheckInScreenState extends State<ReservationCheckInScreen> {
   Json? _found;
   bool _busy = false;
   String? _lastScan;
+  int _count = 1;
 
   @override
   void dispose() {
@@ -180,6 +181,7 @@ class _ReservationCheckInScreenState extends State<ReservationCheckInScreen> {
     setState(() {
       _found = null;
       _lastScan = null;
+      _count = 1;
       _code.clear();
     });
     await _scanner.start();
@@ -192,7 +194,7 @@ class _ReservationCheckInScreenState extends State<ReservationCheckInScreen> {
     try {
       setState(() => _busy = true);
       final tables = (_found!['tables'] as List).cast<Json>();
-      if (r['tableId'] == null && _found!['canManage'] == true && tables.isNotEmpty) {
+      if (r['tableId'] == null && r['status'] != 'arrived' && _found!['canManage'] == true && tables.isNotEmpty) {
         final picked = await showDialog<Json>(
           context: context,
           builder: (ctx) => SimpleDialog(
@@ -204,10 +206,13 @@ class _ReservationCheckInScreenState extends State<ReservationCheckInScreen> {
         await api.post('/api/reservations/${r['id']}/table', {'tableId': picked['id']});
         table = picked['name'] as String;
       }
-      await api.post('/api/reservations/${r['id']}/arrived', {});
+      final done = await api.post('/api/reservations/${r['id']}/admit', {'count': _count}) as Json;
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(table == null ? tr('{0} est arrivé.', [r['name']]) : tr('{0} est arrivé : installez-le à {1}.', [r['name'], table]))));
-      Navigator.pop(context, true);
+      final entered = tr('{0}/{1} entrée(s)', [done['arrivedGuests'], done['partySize']]);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(table == null ? tr('Groupe de {0} : {1}.', [r['name'], entered]) : tr('Groupe de {0} : {1}. Table : {2}.', [r['name'], entered, table]))));
+      // Prêt pour la personne suivante (un scan par personne)
+      await _again();
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {
@@ -299,6 +304,9 @@ class _ReservationCheckInScreenState extends State<ReservationCheckInScreen> {
     final warnings = [...(_found!['warnings'] as List).cast<String>(), if ((r0['customer'] as Json?)?['tag'] == 'risk') ?customerNote(r0)];
     final starts = r['startsAt'] as String;
     final ok = _found!['canArrive'] == true;
+    final party = r['partySize'] as int? ?? 0;
+    final arrived = r['arrivedGuests'] as int? ?? 0;
+    final remaining = r['remainingGuests'] as int? ?? party;
     return PageBody(
       children: [
         Notice(
@@ -327,18 +335,38 @@ class _ReservationCheckInScreenState extends State<ReservationCheckInScreen> {
                 ),
               ),
               if (r['note'] != null) ...[const SizedBox(height: Space.m), InfoRow(label: tr('Remarque du client'), sub: r['note'] as String, leading: const Icon(Symbols.sticky_note_2_rounded))],
+              InfoRow(
+                label: tr('Personnes entrées'),
+                sub: remaining == 0 ? tr('Complet : personne d\'autre ne peut entrer avec ce QR code.') : tr('Il reste {0} place(s) sur ce QR code.', [remaining]),
+                value: '$arrived / $party',
+                leading: const Icon(Symbols.groups_rounded),
+              ),
               InfoRow(label: tr('Téléphone'), value: r['phone'] as String, leading: const Icon(Symbols.call_rounded)),
               InfoRow(label: tr('Code de la réservation'), value: r['code'] as String, leading: const Icon(Symbols.qr_code_2_rounded)),
             ],
           ),
         ),
         const SizedBox(height: Space.l),
-        if (ok)
+        if (ok) ...[
+          if (remaining > 1)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconButton.outlined(onPressed: _count > 1 ? () => setState(() => _count--) : null, icon: const Icon(Symbols.remove_rounded)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Space.l),
+                  child: Text('$_count', style: AppText.h1),
+                ),
+                IconButton.outlined(onPressed: _count < remaining ? () => setState(() => _count++) : null, icon: const Icon(Symbols.add_rounded)),
+              ],
+            ),
+          const SizedBox(height: Space.s),
           FilledButton.icon(
             onPressed: _busy ? null : _arrived,
             icon: const Icon(Symbols.how_to_reg_rounded),
-            label: Text(r['table'] == null ? tr('Client arrivé') : tr('Client arrivé : l\'installer à {0}', [r['table']])),
+            label: Text(_count == 1 ? tr('Faire entrer 1 personne') : tr('Faire entrer {0} personnes', [_count])),
           ),
+        ],
         const SizedBox(height: Space.s),
         OutlinedButton.icon(onPressed: _busy ? null : _again, icon: const Icon(Symbols.qr_code_scanner_rounded), label: Text(tr('Scanner un autre client'))),
       ],

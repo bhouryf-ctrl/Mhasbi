@@ -191,6 +191,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
       label: '$when · ${r['name']}',
       sub: [
         tr('{0} pers.', [r['partySize']]),
+        if (r['status'] == 'arrived' && (r['remainingGuests'] as int? ?? 0) > 0) tr('{0}/{1} entrées', [r['arrivedGuests'], r['partySize']]),
         r['table'] ?? tr('sans table'),
         if (r['source'] == 'online') tr('en ligne'),
         if (r['customerConfirmed'] == true) tr('venue confirmée par le client'),

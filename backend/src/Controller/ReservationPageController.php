@@ -83,7 +83,7 @@ final class ReservationPageController extends AbstractController
         $reservations->expireStale($cafe);
         // QR code d'arrivée : il contient le lien de cette page, scanné par l'accueil dans Mhasbi
         $qr = null;
-        if (\in_array($r->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true)) {
+        if (\in_array($r->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true) || (Reservation::ARRIVED === $r->getStatus() && $r->getRemainingGuests() > 0)) {
             $png = (new \Endroid\QrCode\Builder\Builder(writer: new \Endroid\QrCode\Writer\PngWriter(), data: rtrim($baseUrl, '/').'/menu/'.$token.'/reservations/'.$tracking, size: 320, margin: 12))->build()->getString();
             $qr = 'data:image/png;base64,'.base64_encode($png);
         }
