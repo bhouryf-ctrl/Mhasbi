@@ -5,6 +5,7 @@ namespace App\Controller\Api;
 use App\Api\Payload;
 use App\Entity\Employee;
 use App\Entity\Shift;
+use App\Service\Payroll\TunisianHolidays;
 use App\Enum\Feature;
 use App\Exception\BusinessRuleException;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -73,8 +74,11 @@ final class TeamController extends ApiController
             $contract = $employee->getWeeklyHours();
             if (null !== $contract && $planned > $contract * 60) {
                 $warnings[] = sprintf('%s : %s prévues pour %d h au contrat.', $employee->getName(), self::hours($planned), $contract);
+            } elseif (null === $contract && $planned > 48 * 60) {
+                $warnings[] = sprintf('%s : %s prévues, plus que les 48 h par semaine du régime général.', $employee->getName(), self::hours($planned));
             }
         }
+        $holidays = TunisianHolidays::between($monday, $monday->modify('+6 days'));
 
         return $this->json([
             'weekStart' => $monday->format('Y-m-d'),
@@ -83,6 +87,7 @@ final class TeamController extends ApiController
             'shifts' => array_map(self::shift(...), $shifts),
             'totalMinutes' => array_sum($minutes),
             'warnings' => $warnings,
+            'holidays' => array_map(static fn (string $d, string $n) => ['date' => $d, 'name' => $n], array_keys($holidays), $holidays),
         ]);
     }
 
@@ -121,6 +126,7 @@ final class TeamController extends ApiController
             throw new BusinessRuleException([$e->getMessage()]);
         }
         $this->checkOverlap($shift);
+        $this->checkWeeklyRest($shift);
         $this->em->persist($shift);
         $this->em->flush();
 
@@ -147,6 +153,7 @@ final class TeamController extends ApiController
             throw new BusinessRuleException([$e->getMessage()]);
         }
         $this->checkOverlap($shift);
+        $this->checkWeeklyRest($shift);
         $this->em->flush();
 
         return $this->json(self::shift($shift));
@@ -250,6 +257,21 @@ final class TeamController extends ApiController
             }
             $employee->setSituation($children, $in->bool('livesFar', $employee->livesFar()), (string) $in->string('preferredShift', $employee->getPreferredShift()),
                 $in->has('restDays') ? $in->ints('restDays') : $employee->getRestDays());
+        }
+    }
+
+    /** Repos hebdomadaire obligatoire : au moins un jour sans service par semaine (lundi à dimanche). */
+    private function checkWeeklyRest(Shift $shift): void
+    {
+        $monday = self::monday($shift->getDate());
+        $days = [$shift->getDate()->format('Y-m-d') => true];
+        foreach ($this->shifts($monday) as $other) {
+            if ($other !== $shift && $other->getEmployee() === $shift->getEmployee()) {
+                $days[$other->getDate()->format('Y-m-d')] = true;
+            }
+        }
+        if (\count($days) >= 7) {
+            throw new BusinessRuleException([sprintf('%s travaillerait les 7 jours de la semaine : un jour de repos par semaine est obligatoire (24 heures de suite).', $shift->getEmployee()->getName())]);
         }
     }
 

@@ -228,6 +228,25 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
     _reload();
   }
 
+  Future<void> _toCdi() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Passer {0} en CDI ?', [widget.name])),
+        content: Text(tr('Le contrat n\'aura plus de date de fin. Faites ensuite le nouveau contrat de travail (bouton « Contrat de travail ») et faites-le signer.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Annuler'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Passer en CDI'))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await SessionScope.api(context).post('/api/payroll/${widget.employeeId}/to-cdi', {});
+    if (!mounted) return;
+    showDone(context, tr('{0} est maintenant en CDI.', [widget.name]));
+    _reload();
+  }
+
   Future<void> _departure() async {
     final done = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -352,7 +371,28 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
                           style: TypeScale.plex(15, weight: FontWeight.w600),
                         ),
                       ),
-                      FilledButton.icon(onPressed: () => _extend(hr), icon: const Icon(Symbols.update_rounded, size: 20), label: Text(tr('Prolonger'))),
+                      if (e['cdiRequired'] != true) FilledButton.icon(onPressed: () => _extend(hr), icon: const Icon(Symbols.update_rounded, size: 20), label: Text(tr('Prolonger'))),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: Space.s),
+              ],
+              if (e['cdiRequired'] == true) ...[
+                Surface(
+                  child: Row(
+                    children: [
+                      const Icon(Symbols.gavel_rounded, color: Colors.orange),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          tr('Un CDD ne peut pas dépasser 4 ans, renouvellements compris (au plus jusqu\'au {0}). Pour continuer, {1} doit passer en CDI.', [
+                            date(e['cddLimit'] as String),
+                            widget.name,
+                          ]),
+                          style: TypeScale.plex(15, weight: FontWeight.w600),
+                        ),
+                      ),
+                      FilledButton.icon(onPressed: _toCdi, icon: const Icon(Symbols.verified_rounded, size: 20), label: Text(tr('Passer en CDI'))),
                     ],
                   ),
                 ),
@@ -863,13 +903,30 @@ class _ContractFormScreenState extends State<ContractFormScreen> {
   /// Lit la carte d'identité du salarié et remplit sa partie du formulaire. Les photos ne sont pas gardées.
   Future<void> _readIdCard() async {
     final api = SessionScope.api(context);
+    // Loi 2004-63 sur les données personnelles : le salarié est prévenu et donne son accord avant l'envoi de la photo
+    final agreed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Accord du salarié')),
+        content: Text(
+          tr(
+            'Les photos de la carte d\'identité sont envoyées à un service de lecture automatique situé hors de Tunisie, puis oubliées : rien n\'est gardé dans Mhasbi. Montrez ce message au salarié et demandez-lui son accord. Sans accord, remplissez le formulaire à la main.',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Pas d\'accord : saisie à la main'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Le salarié est d\'accord'))),
+        ],
+      ),
+    );
+    if (agreed != true || !mounted) return;
     final front = await _shoot(tr('1/2 · Recto de la carte (le côté avec la photo)'));
     if (front == null || !mounted) return;
     final back = await _shoot(tr('2/2 · Verso de la carte (adresse et date de délivrance)'), optional: true);
     if (!mounted) return;
     setState(() => _reading = true);
     try {
-      final r = await api.upload('/api/payroll/${_e['id']}/contract/id-card', [front, ?back]) as Json;
+      final r = await api.upload('/api/payroll/${_e['id']}/contract/id-card', [front, ?back], {'consent': '1'}) as Json;
       final f = r['fields'] as Json;
       var filled = 0;
       setState(() {

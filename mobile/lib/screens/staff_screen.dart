@@ -839,8 +839,13 @@ class _PayslipScreenState extends State<PayslipScreen> {
                   final lb = p['leaveBalance'] as Json;
                   final net = s['net'] as int;
                   final confirmed = p['confirmedSalary'] as int?;
+                  final closed = p['closed'] as Json?;
                   return ScreenList(
                     children: [
+                      if (closed != null) ...[
+                        Notice(tr('Bulletin figé le {0} à la clôture du mois : il ne change plus.', [date((closed['at'] as String).substring(0, 10))]), tone: Tone.ok, icon: Symbols.lock_rounded),
+                        const SizedBox(height: Space.s),
+                      ],
                       Card(
                         color: AppColors.navy,
                         child: Padding(
@@ -867,7 +872,9 @@ class _PayslipScreenState extends State<PayslipScreen> {
                       ),
                       SectionTitle(
                         tr('Primes et heures supplémentaires'),
-                        trailing: TextButton.icon(onPressed: () => _editExtras(p['extra'] as Json), icon: const Icon(Symbols.edit_rounded, size: 18), label: Text(tr('Modifier'))),
+                        trailing: closed != null
+                            ? null
+                            : TextButton.icon(onPressed: () => _editExtras(p['extra'] as Json), icon: const Icon(Symbols.edit_rounded, size: 18), label: Text(tr('Modifier'))),
                       ),
                       RowsCard(
                         empty: tr('Aucune prime ni heure supplémentaire ce mois-ci.'),

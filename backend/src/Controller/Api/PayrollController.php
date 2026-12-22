@@ -3,6 +3,7 @@
 namespace App\Controller\Api;
 
 use App\Api\Payload;
+use App\Entity\ClosedPayslip;
 use App\Entity\Employee;
 use App\Entity\Expense;
 use App\Entity\ExpenseCategory;
@@ -16,6 +17,7 @@ use App\Exception\BusinessRuleException;
 use App\Service\Hr\ArabicWords;
 use App\Service\Money;
 use App\Service\Payroll\StaffDays;
+use App\Service\Payroll\TunisianHolidays;
 use App\Service\Payroll\TunisianPayroll;
 use App\Service\Reading\DocumentReader;
 use App\Service\Reading\ReadingFailed;
@@ -60,6 +62,7 @@ final class PayrollController extends ApiController
             'totalPaid' => array_sum(array_column($rows, 'paid')),
             'totalRemaining' => array_sum(array_map(static fn ($r) => max(0, $r['remaining'] ?? 0), $rows)),
             'toConfirm' => \count(array_filter($rows, static fn ($r) => !$r['confirmed'] && null !== $r['salary'])),
+            'closed' => [] !== $this->closedSlips($month),
         ]);
     }
 
@@ -70,6 +73,7 @@ final class PayrollController extends ApiController
         $employee = $this->own(Employee::class, $employeeId);
         $in = Payload::fromRequest($request);
         $month = self::monthOf($in->string('month'));
+        $this->assertOpen($month);
         $salary = $in->positiveInt('salary') ?? throw new BusinessRuleException(['Indiquez le salaire du mois.']);
         if ($salary < 0) {
             throw new BusinessRuleException(['Le salaire ne peut pas être négatif.']);
@@ -168,6 +172,22 @@ final class PayrollController extends ApiController
         $employee = $this->own(Employee::class, $employeeId);
         $query = Payload::fromArray($request->query->all());
         $month = self::monthOf($query->string('month'));
+        // Mois clôturé : le bulletin remis est figé, il ne change plus
+        $closed = $this->closedSlip($employee, $month);
+        $data = null !== $closed
+            ? $closed->getData() + ['closed' => ['at' => $closed->getClosedAt()->format(\DATE_ATOM), 'by' => $closed->getClosedBy()]]
+            : $this->payslipData($employee, $month, $staffDays) + ['closed' => null];
+
+        if ('html' === $query->string('format')) {
+            return $this->render('payroll/payslip.html.twig', ['p' => $data]);
+        }
+
+        return $this->json($data);
+    }
+
+    /** @return array<string, mixed> le bulletin calculé, prêt à afficher ou à figer */
+    private function payslipData(Employee $employee, string $month, StaffDays $staffDays): array
+    {
         $contract = $employee->getMonthlySalary() ?? throw new BusinessRuleException([sprintf('Renseignez d\'abord le salaire mensuel de %s dans sa fiche (Équipe).', $employee->getName())]);
         [$slip, $days] = $this->computeSlip($employee, $month, $staffDays);
         $payroll = $this->payrolls($month)[$employee->getId()] ?? null;
@@ -183,6 +203,17 @@ final class PayrollController extends ApiController
         }
         if ($days['absences'] > 0) {
             $notes[] = sprintf('Absences notées au planning sans demande acceptée : %s.', implode(', ', array_map(static fn (string $d) => (new \DateTimeImmutable($d))->format('d/m'), $days['absenceDates'])));
+        }
+        if ([] !== $days['holidaysWorked']) {
+            $notes[] = sprintf('Jours fériés travaillés : %s. Ils sont payés en plus du salaire du mois (à vérifier avec votre convention collective).',
+                implode(', ', array_map(static fn (string $d) => (new \DateTimeImmutable($d))->format('d/m').' ('.TunisianHolidays::name(new \DateTimeImmutable($d)).')', $days['holidaysWorked'])));
+        } elseif ([] !== $days['holidays']) {
+            $notes[] = sprintf('Jours fériés du mois (payés, non décomptés des congés) : %s.', implode(', ', array_map(static fn (string $d, string $n) => (new \DateTimeImmutable($d))->format('d/m').' '.$n, array_keys($days['holidays']), $days['holidays'])));
+        }
+        if ('sivp' === $employee->getContractType()) {
+            $notes[] = 'Stage SIVP : indemnité de stage sans retenue CNSS ni impôt ; la couverture sociale est prise en charge par l\'État. À faire valider par votre comptable.';
+        } elseif ('karama' === $employee->getContractType()) {
+            $notes[] = 'Contrat Karama : la part patronale CNSS est prise en charge par l\'État pendant la durée prévue ; le salarié cotise normalement. À faire valider par votre comptable.';
         }
         if ($days['presenceLost']) {
             $notes[] = 'Prime de présence non versée ce mois : absence non justifiée.';
@@ -224,18 +255,91 @@ final class PayrollController extends ApiController
             'slip' => $slip,
             'lines' => TunisianPayroll::lines($slip),
             'brackets' => TunisianPayroll::brackets((int) $slip['annualBase']),
-            'reverse' => 'gross' === $employee->getSalaryBasis() ? null : TunisianPayroll::reverse($contract, $employee->isHeadOfFamily(), $employee->getChildren()),
+            'reverse' => 'gross' === $employee->getSalaryBasis() ? null : TunisianPayroll::reverse($contract, $employee->isHeadOfFamily(), $employee->getChildren(), self::regime($employee)),
             'leaveBalance' => $staffDays->leaveBalance($employee, (new \DateTimeImmutable($month.'-01'))->modify('last day of this month')),
             'confirmedSalary' => $payroll?->getSalary(),
             'paid' => $paid,
             'notes' => $notes,
         ];
 
-        if ('html' === $query->string('format')) {
-            return $this->render('payroll/payslip.html.twig', ['p' => $data]);
-        }
+        return $data;
+    }
 
-        return $this->json($data);
+    /**
+     * Clôturer le mois : { month }. Les bulletins de tous les salariés payés ce mois-là sont figés tels quels
+     * (preuve en cas de contrôle) ; ensuite, plus rien ne change pour ce mois : une correction passe sur le mois suivant.
+     */
+    #[Route('/payroll/close', methods: ['POST'])]
+    public function close(Request $request, StaffDays $staffDays): JsonResponse
+    {
+        $month = self::monthOf(Payload::fromRequest($request)->string('month'));
+        if ($month > (new \DateTimeImmutable('today'))->format('Y-m')) {
+            throw new BusinessRuleException(['On ne peut pas clôturer un mois qui n\'a pas encore commencé.']);
+        }
+        if ([] !== $this->closedSlips($month)) {
+            throw new BusinessRuleException([sprintf('La paie de %s est déjà clôturée.', self::label($month))]);
+        }
+        $user = $this->getUser();
+        $by = $user instanceof \App\Entity\User ? $user->getName() : null;
+        $closed = [];
+        foreach ($this->em->getRepository(Employee::class)->findBy(['cafe' => $this->cafe()], ['name' => 'ASC']) as $employee) {
+            $leftOn = $employee->getLeftOn();
+            if (null === $employee->getMonthlySalary() || (null !== $leftOn ? $leftOn->format('Y-m') < $month : !$employee->isActive())) {
+                continue;
+            }
+            $hired = $employee->getHiredOn();
+            if (null !== $hired && $hired->format('Y-m') > $month) {
+                continue;
+            }
+            $data = $this->payslipData($employee, $month, $staffDays);
+            $this->em->persist(new ClosedPayslip($employee, $month, $data, $by));
+            // Le net figé devient le salaire du mois (s'il n'est pas inférieur à ce qui est déjà versé)
+            $net = (int) $data['slip']['net'];
+            $payroll = $this->payrolls($month)[$employee->getId()] ?? null;
+            if (null === $payroll) {
+                $this->em->persist($payroll = new Payroll($employee, $month, $net));
+            }
+            if ($net >= (int) $data['paid']) {
+                $payroll->update($net, 'Bulletin clôturé');
+            }
+            $closed[] = ['employeeId' => $employee->getId(), 'name' => $employee->getName(), 'net' => $net];
+        }
+        if ([] === $closed) {
+            throw new BusinessRuleException(['Aucun bulletin à clôturer ce mois-ci : renseignez d\'abord les salaires dans les fiches.']);
+        }
+        $this->em->flush();
+
+        return $this->json(['month' => $month, 'monthLabel' => self::label($month), 'closed' => $closed, 'totalNet' => array_sum(array_column($closed, 'net'))], 201);
+    }
+
+    /** Le mois est-il clôturé ? { month, closed, closedAt, count } */
+    #[Route('/payroll/close', methods: ['GET'])]
+    public function closeStatus(Request $request): JsonResponse
+    {
+        $month = self::monthOf(Payload::fromArray($request->query->all())->string('month'));
+        $slips = $this->closedSlips($month);
+
+        return $this->json(['month' => $month, 'monthLabel' => self::label($month), 'closed' => [] !== $slips,
+            'closedAt' => [] === $slips ? null : $slips[0]->getClosedAt()->format(\DATE_ATOM), 'closedBy' => [] === $slips ? null : $slips[0]->getClosedBy(), 'count' => \count($slips)]);
+    }
+
+    private function closedSlip(Employee $employee, string $month): ?ClosedPayslip
+    {
+        return $this->em->getRepository(ClosedPayslip::class)->findOneBy(['employee' => $employee, 'month' => $month]);
+    }
+
+    /** @return list<ClosedPayslip> */
+    private function closedSlips(string $month): array
+    {
+        return $this->em->getRepository(ClosedPayslip::class)->findBy(['cafe' => $this->cafe(), 'month' => $month]);
+    }
+
+    /** Refuse toute modification d'un mois déjà clôturé. */
+    private function assertOpen(string $month): void
+    {
+        if ([] !== $this->closedSlips($month)) {
+            throw new BusinessRuleException([sprintf('La paie de %s est clôturée : les bulletins remis ne changent plus. Faites la correction sur le mois suivant.', self::label($month))]);
+        }
     }
 
     /**
@@ -247,6 +351,7 @@ final class PayrollController extends ApiController
     public function compute(Request $request, StaffDays $staffDays): JsonResponse
     {
         $month = self::monthOf(Payload::fromRequest($request)->string('month'));
+        $this->assertOpen($month);
         $payrolls = $this->payrolls($month);
         $computed = [];
         $missing = [];
@@ -334,6 +439,9 @@ final class PayrollController extends ApiController
                 'seniorityMonths' => null === $employee->getHiredOn() ? null : (int) $employee->getHiredOn()->diff($today)->y * 12 + $employee->getHiredOn()->diff($today)->m,
                 'leftOn' => $employee->getLeftOn()?->format('Y-m-d'), 'exitReason' => $employee->getExitReason(),
                 'exitReasonLabel' => null === $employee->getExitReason() ? null : Employee::EXIT_REASONS[$employee->getExitReason()] ?? null,
+                // CDD : jusqu'à quand il peut encore durer, et s'il faut passer en CDI (4 ans au plus)
+                'cddLimit' => self::cddLimit($employee, $employee->getContractType())?->format('Y-m-d'),
+                'cdiRequired' => null !== ($limit = self::cddLimit($employee, $employee->getContractType())) && null !== $employee->getContractEnd() && $employee->getContractEnd()->modify('+1 month') > $limit,
             ],
             'contracts' => array_map(static fn ($k, $l) => ['value' => $k, 'label' => $l], array_keys(Employee::CONTRACTS), Employee::CONTRACTS),
             'contractEndsSoon' => null !== $employee->getContractEnd() && $employee->getContractEnd() <= $today->modify('+30 days'),
@@ -362,6 +470,7 @@ final class PayrollController extends ApiController
     {
         $employee = $this->own(Employee::class, $employeeId);
         $in = Payload::fromRequest($request);
+        self::checkCddLimit($employee, (string) $in->string('contractType', $employee->getContractType()), $in->date('contractEnd'));
         $employee->setHrDetails(
             $in->string('category', null, 80),
             (string) $in->string('contractType', $employee->getContractType()),
@@ -381,6 +490,7 @@ final class PayrollController extends ApiController
         $employee = $this->own(Employee::class, $employeeId);
         $in = Payload::fromRequest($request);
         $month = self::monthOf($in->string('month'));
+        $this->assertOpen($month);
         $extra = $this->extra($employee, $month);
         if (null === $extra) {
             $this->em->persist($extra = new PayrollExtra($employee, $month));
@@ -439,6 +549,7 @@ final class PayrollController extends ApiController
         $employee = $this->own(Employee::class, $employeeId);
         $data = $this->departure($employee, Payload::fromRequest($request), $staffDays);
         $leftOn = new \DateTimeImmutable($data['leftOn']);
+        $this->assertOpen($leftOn->format('Y-m'));
         $employee->recordDeparture($leftOn, $data['reason'], $data['noticePay'], $data['severance']);
 
         $month = $leftOn->format('Y-m');
@@ -453,6 +564,49 @@ final class PayrollController extends ApiController
         return $this->json($data, Response::HTTP_CREATED);
     }
 
+    /** Passer un CDD (ou un stage) en CDI : la fiche n'a plus de date de fin de contrat. */
+    #[Route('/payroll/{employeeId}/to-cdi', methods: ['POST'], requirements: ['employeeId' => '\d+'])]
+    public function toCdi(int $employeeId): JsonResponse
+    {
+        $employee = $this->own(Employee::class, $employeeId);
+        if ('cdi' === $employee->getContractType()) {
+            throw new BusinessRuleException([sprintf('%s est déjà en CDI.', $employee->getName())]);
+        }
+        $employee->setHrDetails($employee->getCategory(), 'cdi', null, $employee->getTransportAllowance(), $employee->getAttendanceBonus());
+        $this->em->flush();
+
+        return $this->json(['contractType' => 'cdi', 'contractLabel' => Employee::CONTRACTS['cdi']]);
+    }
+
+    /**
+     * Un CDD dure au plus 4 ans, renouvellements compris, depuis l'embauche : au-delà, la loi le transforme en CDI
+     * (Code du travail, art. 6-4 ; à vérifier avec votre juriste pour les cas particuliers).
+     */
+    private static function checkCddLimit(Employee $employee, string $type, ?\DateTimeImmutable $end, ?\DateTimeImmutable $start = null): void
+    {
+        $limit = self::cddLimit($employee, $type, $start);
+        if (null === $limit || null === $end || $end <= $limit) {
+            return;
+        }
+        throw new BusinessRuleException([sprintf('Un CDD ne peut pas dépasser 4 ans au total, renouvellements compris : %s, embauché(e) le %s, peut rester en CDD au plus jusqu\'au %s. Au-delà, la loi le transforme en CDI : passez %s en CDI.',
+            $employee->getName(), self::firstDay($employee, $start)->format('d/m/Y'), $limit->format('d/m/Y'), $employee->getName())]);
+    }
+
+    private static function firstDay(Employee $employee, ?\DateTimeImmutable $start = null): ?\DateTimeImmutable
+    {
+        $hired = $employee->getHiredOn();
+
+        return null === $hired ? $start : (null === $start ? $hired : min($hired, $start));
+    }
+
+    /** Dernier jour possible en CDD (4 ans après l'embauche), ou null s'il ne s'agit pas d'un CDD. */
+    private static function cddLimit(Employee $employee, string $type, ?\DateTimeImmutable $start = null): ?\DateTimeImmutable
+    {
+        $first = 'cdd' === $type ? self::firstDay($employee, $start) : null;
+
+        return $first?->modify('+4 years')->modify('-1 day');
+    }
+
     /** Départ enregistré par erreur : le salarié revient dans l'équipe. */
     #[Route('/payroll/{employeeId}/departure', methods: ['DELETE'], requirements: ['employeeId' => '\d+'])]
     public function cancelDeparture(int $employeeId): JsonResponse
@@ -461,6 +615,7 @@ final class PayrollController extends ApiController
         if (null === $employee->getLeftOn()) {
             throw new BusinessRuleException([sprintf('%s n\'a pas de départ enregistré.', $employee->getName())]);
         }
+        $this->assertOpen($employee->getLeftOn()->format('Y-m'));
         $employee->cancelDeparture();
         $this->em->flush();
 
@@ -510,6 +665,7 @@ final class PayrollController extends ApiController
         }
         $from = max($end, new \DateTimeImmutable('today'));
         $newEnd = $from->modify('+1 day')->modify("+$months months")->modify('-1 day');
+        self::checkCddLimit($employee, $employee->getContractType(), $newEnd);
         $employee->setHrDetails($employee->getCategory(), $employee->getContractType(), $newEnd, $employee->getTransportAllowance(), $employee->getAttendanceBonus());
         $this->em->flush();
 
@@ -524,6 +680,10 @@ final class PayrollController extends ApiController
     public function readIdCard(int $employeeId, Request $request, DocumentReader $reader): JsonResponse
     {
         $this->own(Employee::class, $employeeId);
+        // Données personnelles (loi 2004-63) : la photo part vers un service de lecture à l'étranger, seulement avec l'accord du salarié
+        if ('1' !== $request->request->get('consent')) {
+            throw new BusinessRuleException(['Demandez d\'abord l\'accord du salarié : la photo de sa carte est envoyée à un service de lecture situé hors de Tunisie. Sans accord, remplissez le formulaire à la main.']);
+        }
         $files = array_values($request->files->all('pages'));
         if ([] === $files) {
             throw new BusinessRuleException([(int) $request->server->get('CONTENT_LENGTH', 0) > 1024
@@ -572,6 +732,7 @@ final class PayrollController extends ApiController
         if (null !== $end && $end <= $start) {
             throw new BusinessRuleException(['La fin du contrat doit venir après son début.']);
         }
+        self::checkCddLimit($employee, $type, $end, $start);
         $salary = (int) round(($in->float('salary') ?? 0) * 1000);
         if ($salary <= 0) {
             throw new BusinessRuleException(['Indiquez le salaire mensuel.']);
@@ -785,28 +946,37 @@ final class PayrollController extends ApiController
         $exit = null !== $departure && $departure['leftOn']->format('Y-m') === $month ? $departure : null;
         $outside = 0;
         if (null !== $exit) {
-            $worked = TunisianPayroll::workingDays(new \DateTimeImmutable($month.'-01'), $exit['leftOn'], $month, $employee->getRestDays());
+            $worked = TunisianPayroll::workingDays(new \DateTimeImmutable($month.'-01'), $exit['leftOn'], $month, $employee->getRestDays(), false);
             $outside = max(0, TunisianPayroll::WORKING_DAYS - $worked);
         }
+        $regime = self::regime($employee);
         $slip = 'gross' === $employee->getSalaryBasis()
-            ? TunisianPayroll::fromGross($contract, $unpaid, $hof, $children, $at, $outside)
-            : TunisianPayroll::fromNet($contract, $unpaid, $hof, $children, $at, $outside);
+            ? TunisianPayroll::fromGross($contract, $unpaid, $hof, $children, $at, $outside, $regime)
+            : TunisianPayroll::fromNet($contract, $unpaid, $hof, $children, $at, $outside, $regime);
 
         // Éléments variables : indemnité de transport (au prorata des jours payés), prime de présence
         // (perdue en cas d'absence non justifiée), heures supplémentaires et prime exceptionnelle du mois
         $paidDays = TunisianPayroll::WORKING_DAYS - (int) $slip['unpaidDays'] - (int) $slip['outsideDays'];
         $extra = $this->extra($employee, $month);
-        $monthlyHours = ($employee->getWeeklyHours() ?: 48) * 52 / 12;
-        $overtimeRate = ($employee->getWeeklyHours() ?: 48) >= 48 ? 1.75 : 1.25;
-        $hourly = (int) $slip['baseGross'] / $monthlyHours;
+        $weekly = min(48, $employee->getWeeklyHours() ?: 48);
+        $hourly = (int) $slip['baseGross'] / ($weekly * 52 / 12);
         $minutes = $extra?->getOvertimeMinutes() ?? 0;
+        // Heures supplémentaires : régime 48 h, majorées de 75 % ; contrat de moins de 48 h, les heures jusqu'à 48 h
+        // par semaine sont majorées de 25 % et celles au-delà de 48 h de 75 % (ramené au mois : 52 semaines / 12)
+        $at25 = $weekly >= 48 ? 0 : min($minutes, (int) round((48 - $weekly) * 60 * 52 / 12));
+        $at75 = $minutes - $at25;
+        $overtime = static fn (string $code, int $min, float $rate) => ['code' => $code, 'label' => sprintf('Heures supplémentaires (majorées de %d %%)', (int) round(($rate - 1) * 100)),
+            'amount' => (int) round($hourly * $rate * $min / 60), 'base' => $min, 'unit' => 'minutes', 'rate' => Money::format((int) round($hourly * $rate)).' / h'];
+        // Jours fériés travaillés : payés en plus (le salaire du mois couvre déjà le jour férié chômé)
+        $holidayDates = $this->holidaysWorked($employee, $month);
         $extras = [
             ['code' => 'transport', 'label' => 'Indemnité de transport', 'amount' => (int) round($employee->getTransportAllowance() * $paidDays / TunisianPayroll::WORKING_DAYS),
                 'base' => $paidDays, 'unit' => 'days'],
             ['code' => 'presence', 'label' => 'Prime de présence', 'amount' => $days['absences'] > 0 ? 0 : $employee->getAttendanceBonus()],
-            ['code' => 'overtime', 'label' => sprintf('Heures supplémentaires (majorées de %d %%)', (int) round(($overtimeRate - 1) * 100)),
-                'amount' => (int) round($hourly * $overtimeRate * $minutes / 60), 'base' => $minutes, 'unit' => 'minutes',
-                'rate' => Money::format((int) round($hourly * $overtimeRate)).' / h'],
+            $at25 > 0 ? $overtime('overtime', $at25, 1.25) : $overtime('overtime', $at75, 1.75),
+            ...($at25 > 0 && $at75 > 0 ? [$overtime('overtime_75', $at75, 1.75)] : []),
+            ['code' => 'holiday', 'label' => 'Jours fériés travaillés (payés en plus)', 'amount' => (int) round((int) $slip['dayRate'] * \count($holidayDates)),
+                'base' => \count($holidayDates), 'unit' => 'days', 'rate' => Money::format((int) $slip['dayRate']).' / j'],
             ['code' => 'bonus', 'label' => $extra?->getBonusLabel() ?? 'Prime exceptionnelle', 'amount' => $extra?->getBonus() ?? 0],
         ];
         $days['exit'] = null;
@@ -825,8 +995,44 @@ final class PayrollController extends ApiController
             $slip = TunisianPayroll::withSeverance($slip, $exit['severance']);
         }
         $days['presenceLost'] = $days['absences'] > 0 && $employee->getAttendanceBonus() > 0;
+        $days['holidaysWorked'] = $holidayDates;
+        $days['holidays'] = TunisianHolidays::between(new \DateTimeImmutable($month.'-01'), (new \DateTimeImmutable($month.'-01'))->modify('last day of this month'));
 
         return [$slip, $days];
+    }
+
+    /** Régime de paie selon le contrat : SIVP et Karama ont leurs propres règles. */
+    private static function regime(Employee $employee): string
+    {
+        return match ($employee->getContractType()) {
+            'sivp' => TunisianPayroll::REGIME_SIVP,
+            'karama' => TunisianPayroll::REGIME_KARAMA,
+            default => TunisianPayroll::REGIME_GENERAL,
+        };
+    }
+
+    /** @return list<string> jours fériés du mois où le salarié a un service au planning (sans absence notée) */
+    private function holidaysWorked(Employee $employee, string $month): array
+    {
+        $start = new \DateTimeImmutable($month.'-01');
+        $holidays = TunisianHolidays::between($start, $start->modify('last day of this month'));
+        if ([] === $holidays) {
+            return [];
+        }
+        $dates = [];
+        $shifts = $this->em->createQueryBuilder()->select('s')->from(Shift::class, 's')
+            ->where('s.employee = :e AND s.date >= :a AND s.date < :b')
+            ->setParameter('e', $employee)->setParameter('a', $start)->setParameter('b', $start->modify('+1 month'))
+            ->getQuery()->getResult();
+        foreach ($shifts as $shift) {
+            $d = $shift->getDate()->format('Y-m-d');
+            if (isset($holidays[$d]) && 'absent' !== $shift->getAttendance()) {
+                $dates[$d] = $d;
+            }
+        }
+        sort($dates);
+
+        return array_values($dates);
     }
 
     /** @param list<SalaryPayment> $payments */

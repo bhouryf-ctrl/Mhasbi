@@ -55,6 +55,31 @@ class _PayrollScreenState extends State<PayrollScreen> {
     );
   }
 
+  /// Clôture du mois : les bulletins sont figés et ne changent plus.
+  Future<void> _close() async {
+    final label = monthLabel(_month);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Clôturer la paie de {0} ?', [label])),
+        content: Text(
+          tr(
+            'Les bulletins du mois sont figés tels quels : c\'est la preuve en cas de contrôle ou de litige. Ensuite, plus rien ne change pour ce mois ; une correction se fait sur le mois suivant. Calculez la paie et vérifiez les bulletins avant.',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Annuler'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Clôturer'))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final res = await SessionScope.api(context).post('/api/payroll/close', {'month': _month}) as Json;
+    if (!mounted) return;
+    showDone(context, tr('Paie de {0} clôturée : {1} bulletin(s) figé(s).', [label, (res['closed'] as List).length]));
+    setState(() => _loader = GlobalKey());
+  }
+
   Future<void> _open(Json row) async {
     final api = SessionScope.api(context);
     final changed = await showModalBottomSheet<bool>(
@@ -126,9 +151,18 @@ class _PayrollScreenState extends State<PayrollScreen> {
                   );
                 }
                 final toConfirm = p['toConfirm'] as int;
+                final closed = p['closed'] == true;
                 return ScreenList(
                   children: [
-                    ActionButton(label: tr('Calculer la paie de {0}', [label]), icon: Symbols.calculate_rounded, onPressed: _compute),
+                    if (closed)
+                      Notice(tr('Paie de {0} clôturée : les bulletins sont figés. Une correction se fait sur le mois suivant.', [label]), tone: Tone.ok, icon: Symbols.lock_rounded)
+                    else ...[
+                      ActionButton(label: tr('Calculer la paie de {0}', [label]), icon: Symbols.calculate_rounded, onPressed: _compute),
+                      if (_month.compareTo(currentMonth()) <= 0)
+                        Align(
+                          child: TextButton.icon(onPressed: _close, icon: const Icon(Symbols.lock_rounded, size: 18), label: Text(tr('Clôturer le mois (figer les bulletins)'))),
+                        ),
+                    ],
                     Padding(
                       padding: const EdgeInsets.only(top: 4, bottom: 10),
                       child: Text(

@@ -34,6 +34,9 @@ final class ContractAlerts
             'contractEnd' => $e->getContractEnd()->format('Y-m-d'),
             'daysLeft' => (int) $today->diff($e->getContractEnd())->format('%r%a'),
             'contractLabel' => Employee::CONTRACTS[$e->getContractType()],
+            // CDD de près de 4 ans : on ne peut plus le prolonger, il doit passer en CDI
+            'cdiRequired' => 'cdd' === $e->getContractType() && null !== $e->getHiredOn()
+                && $e->getContractEnd()->modify('+1 month') > $e->getHiredOn()->modify('+4 years')->modify('-1 day'),
         ], $rows);
     }
 }

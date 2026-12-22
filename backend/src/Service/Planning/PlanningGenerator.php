@@ -213,11 +213,14 @@ final class PlanningGenerator
             }
         }
         $weekMinutes = $s['week'][$week] ?? 0;
-        if ($weekMinutes + $t['duration'] > $rules->getMaxWeeklyHours() * 60) {
+        // Horaire du contrat (sinon le plafond du café) : jamais dépassé par le planning automatique
+        $cap = min($rules->getMaxWeeklyHours(), $e->getWeeklyHours() ?? \PHP_INT_MAX) * 60;
+        if ($weekMinutes + $t['duration'] > $cap) {
             return null;
         }
+        // Repos hebdomadaire : au moins un jour par semaine, quel que soit le réglage
         $daysThisWeek = \count(array_filter(array_keys($s['days']), static fn ($d) => (new \DateTimeImmutable($d))->format('o-W') === $week));
-        if ($daysThisWeek >= 7 - $rules->getRestDaysPerWeek()) {
+        if ($daysThisWeek >= 7 - max(1, $rules->getRestDaysPerWeek())) {
             return null;
         }
 

@@ -81,8 +81,8 @@ final class PlanningController extends ApiController
         if ($max < 1 || $max > 84) {
             $errors[] = 'Heures maximales par semaine : entre 1 et 84.';
         }
-        if ($restDays < 0 || $restDays > 6) {
-            $errors[] = 'Jours de repos par semaine : entre 0 et 6.';
+        if ($restDays < 1 || $restDays > 6) {
+            $errors[] = 'Jours de repos par semaine : au moins 1 (repos hebdomadaire obligatoire de 24 heures), au plus 6.';
         }
         if ([] !== $errors) {
             throw new BusinessRuleException($errors);

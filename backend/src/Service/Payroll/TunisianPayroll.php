@@ -26,6 +26,18 @@ final class TunisianPayroll
     public const WORKING_DAYS = 26;
     /** SMIG mensuel brut, régime 48 h (non agricole), par année d'entrée en vigueur (1er janvier). Indicatif. */
     public const SMIG_48 = [2025 => 528_320, 2026 => 554_736, 2027 => 582_400];
+    /**
+     * SMIG mensuel brut, régime 40 h : son taux horaire est un peu plus élevé que celui du régime 48 h
+     * (rapport 390,692 / 459,264 des montants officiels de 2023, appliqué aux années suivantes). Indicatif, à vérifier.
+     */
+    public const SMIG_40 = [2025 => 449_447, 2026 => 471_920, 2027 => 495_453];
+
+    /** Régimes de paie selon le contrat */
+    public const REGIME_GENERAL = 'general';
+    /** Stage SIVP : indemnité de stage sans cotisations ni impôt, couverture sociale prise en charge par l'État (à faire valider) */
+    public const REGIME_SIVP = 'sivp';
+    /** Contrat Karama : part patronale CNSS prise en charge par l'État (à faire valider) */
+    public const REGIME_KARAMA = 'karama';
 
     /** Barème annuel de l'IRPP (LF 2025) : [plafond de la tranche en DT, taux]. */
     public const BRACKETS = [[5000, 0.0], [10000, 0.15], [20000, 0.25], [30000, 0.30], [40000, 0.33], [50000, 0.36], [70000, 0.38], [\PHP_INT_MAX, 0.40]];
@@ -42,31 +54,32 @@ final class TunisianPayroll
      *
      * @return array<string, int|float>
      */
-    public static function fromGross(int $monthlyGross, int $unpaidDays = 0, bool $headOfFamily = false, int $children = 0, ?float $workAccidentRate = null, int $outsideDays = 0): array
+    public static function fromGross(int $monthlyGross, int $unpaidDays = 0, bool $headOfFamily = false, int $children = 0, ?float $workAccidentRate = null, int $outsideDays = 0, string $regime = self::REGIME_GENERAL): array
     {
-        $atRate = $workAccidentRate ?? self::WORK_ACCIDENT;
+        $sivp = self::REGIME_SIVP === $regime;
+        $atRate = $sivp ? 0.0 : ($workAccidentRate ?? self::WORK_ACCIDENT);
         $unpaidDays = max(0, min(self::WORKING_DAYS, $unpaidDays));
         // Jours après le départ du salarié : non payés, comptés à part
         $outsideDays = max(0, min(self::WORKING_DAYS - $unpaidDays, $outsideDays));
         $deduction = (int) round($monthlyGross * $unpaidDays / self::WORKING_DAYS);
         $outsideDeduction = (int) round($monthlyGross * $outsideDays / self::WORKING_DAYS);
         $gross = $monthlyGross - $deduction - $outsideDeduction;
-        $cnss = (int) round($gross * self::CNSS_EMPLOYEE);
+        $cnss = $sivp ? 0 : (int) round($gross * self::CNSS_EMPLOYEE);
         $taxable = $gross - $cnss;
 
         $annual = $taxable * 12;
         $professional = (int) min(round($annual * self::PROFESSIONAL_RATE), self::PROFESSIONAL_CAP);
         $family = ($headOfFamily ? self::HEAD_OF_FAMILY : 0) + min(max(0, $children), self::MAX_CHILDREN) * self::PER_CHILD;
         $base = max(0, $annual - $professional - $family);
-        $irpp = (int) round(self::annualTax($base) / 12);
-        $css = (int) round(max(0, $base - self::CSS_THRESHOLD) * self::CSS_RATE / 12);
+        $irpp = $sivp ? 0 : (int) round(self::annualTax($base) / 12);
+        $css = $sivp ? 0 : (int) round(max(0, $base - self::CSS_THRESHOLD) * self::CSS_RATE / 12);
         $net = $gross - $cnss - $irpp - $css;
 
         $employer = [
-            'cnssEmployer' => (int) round($gross * self::CNSS_EMPLOYER),
+            'cnssEmployer' => self::REGIME_GENERAL === $regime ? (int) round($gross * self::CNSS_EMPLOYER) : 0,
             'workAccident' => (int) round($gross * $atRate),
-            'tfp' => (int) round($gross * self::TFP),
-            'foprolos' => (int) round($gross * self::FOPROLOS),
+            'tfp' => $sivp ? 0 : (int) round($gross * self::TFP),
+            'foprolos' => $sivp ? 0 : (int) round($gross * self::FOPROLOS),
         ];
 
         return [
@@ -88,6 +101,7 @@ final class TunisianPayroll
             'css' => $css,
             'net' => $net,
             'workAccidentRate' => $atRate,
+            'regime' => $regime,
             'extras' => [],
             'extrasTotal' => 0,
         ] + $employer + ['employerCost' => $gross + array_sum($employer)];
@@ -99,9 +113,9 @@ final class TunisianPayroll
      *
      * @return array<string, int|float>
      */
-    public static function fromNet(int $monthlyNet, int $unpaidDays = 0, bool $headOfFamily = false, int $children = 0, ?float $workAccidentRate = null, int $outsideDays = 0): array
+    public static function fromNet(int $monthlyNet, int $unpaidDays = 0, bool $headOfFamily = false, int $children = 0, ?float $workAccidentRate = null, int $outsideDays = 0, string $regime = self::REGIME_GENERAL): array
     {
-        return self::fromGross(self::grossForNet($monthlyNet, $headOfFamily, $children), $unpaidDays, $headOfFamily, $children, $workAccidentRate, $outsideDays);
+        return self::fromGross(self::grossForNet($monthlyNet, $headOfFamily, $children, $regime), $unpaidDays, $headOfFamily, $children, $workAccidentRate, $outsideDays, $regime);
     }
 
     /**
@@ -120,7 +134,7 @@ final class TunisianPayroll
             return $slip;
         }
         $total = array_sum(array_column($extras, 'amount'));
-        $new = self::fromGross((int) $slip['gross'] + $total, 0, $headOfFamily, $children, $workAccidentRate);
+        $new = self::fromGross((int) $slip['gross'] + $total, 0, $headOfFamily, $children, $workAccidentRate, 0, $slip['regime'] ?? self::REGIME_GENERAL);
 
         return array_merge($new, [
             'baseGross' => $slip['baseGross'], 'unpaidDays' => $slip['unpaidDays'], 'dayRate' => $slip['dayRate'], 'unpaidDeduction' => $slip['unpaidDeduction'],
@@ -155,34 +169,44 @@ final class TunisianPayroll
         return (int) min(round($monthlyGross / self::WORKING_DAYS * max(0, $seniorityMonths)), 3 * $monthlyGross);
     }
 
-    /** SMIG mensuel (régime 48 h) applicable au mois AAAA-MM, ramené à l'horaire hebdomadaire du contrat. */
+    /**
+     * SMIG mensuel applicable au mois AAAA-MM selon l'horaire du contrat : régime 48 h, régime 40 h,
+     * entre les deux au prorata, et au-dessous de 40 h au prorata du régime 40 h.
+     */
     public static function smig(string $month, ?int $weeklyHours = null): int
     {
         $year = (int) substr($month, 0, 4);
-        $amount = self::SMIG_48[min(max($year, array_key_first(self::SMIG_48)), array_key_last(self::SMIG_48))];
+        $year = min(max($year, array_key_first(self::SMIG_48)), array_key_last(self::SMIG_48));
+        [$s48, $s40] = [self::SMIG_48[$year], self::SMIG_40[$year]];
         $hours = null === $weeklyHours || $weeklyHours <= 0 ? 48 : min(48, $weeklyHours);
+        if ($hours <= 40) {
+            return (int) round($s40 * $hours / 40);
+        }
 
-        return (int) round($amount * $hours / 48);
+        return (int) round($s40 + ($s48 - $s40) * ($hours - 40) / 8);
     }
 
     /** Brut (au millime) dont le net d'un mois complet est le plus proche du net voulu, sans le dépasser. */
-    public static function grossForNet(int $net, bool $headOfFamily = false, int $children = 0): int
+    public static function grossForNet(int $net, bool $headOfFamily = false, int $children = 0, string $regime = self::REGIME_GENERAL): int
     {
         if ($net <= 0) {
             return 0;
         }
+        if (self::REGIME_SIVP === $regime) {
+            return $net;
+        }
         [$low, $high] = [$net, $net * 3];
         while ($low < $high) {
             $mid = intdiv($low + $high + 1, 2);
-            if (self::fromGross($mid, 0, $headOfFamily, $children)['net'] <= $net) {
+            if (self::fromGross($mid, 0, $headOfFamily, $children, null, 0, $regime)['net'] <= $net) {
                 $low = $mid;
             } else {
                 $high = $mid - 1;
             }
         }
         // Le net peut tomber un millime sous la cible (arrondis) : on garde le brut juste au-dessus s'il est plus proche
-        $next = self::fromGross($low + 1, 0, $headOfFamily, $children)['net'];
-        $current = self::fromGross($low, 0, $headOfFamily, $children)['net'];
+        $next = self::fromGross($low + 1, 0, $headOfFamily, $children, null, 0, $regime)['net'];
+        $current = self::fromGross($low, 0, $headOfFamily, $children, null, 0, $regime)['net'];
 
         return abs($next - $net) < abs($current - $net) ? $low + 1 : $low;
     }
@@ -203,7 +227,8 @@ final class TunisianPayroll
             'employerRate' => $employerRate, 'employerRateLabel' => null === $employerRate ? null : self::percent($employerRate), 'employer' => $employer,
         ];
         $gross = (int) $s['gross'];
-        $lines = [$line('base', 'Salaire de base', 'gain', self::WORKING_DAYS, 'days', null, (int) $s['baseGross'])];
+        $regime = $s['regime'] ?? self::REGIME_GENERAL;
+        $lines = [$line('base', self::REGIME_SIVP === $regime ? 'Indemnité de stage (SIVP)' : 'Salaire de base', 'gain', self::WORKING_DAYS, 'days', null, (int) $s['baseGross'])];
         if ($s['unpaidDays'] > 0) {
             $lines[] = $line('unpaid', 'Retenue journées non payées (maladie, sans solde, absences)', 'gain', (int) $s['unpaidDays'], 'days', null, -(int) $s['unpaidDeduction'], null, null, self::money((int) $s['dayRate']).' / j');
         }
@@ -214,7 +239,16 @@ final class TunisianPayroll
             $lines[] = $line($e['code'], $e['label'], 'gain', isset($e['base']) ? (int) round((float) $e['base']) : null, $e['unit'] ?? null, null, (int) $e['amount'], null, null, $e['rate'] ?? null);
         }
         $lines[] = $line('gross', 'Salaire brut', 'total', null, null, null, $gross);
-        $lines[] = $line('cnss', 'CNSS – régime général', 'contribution', $gross, 'dt', self::CNSS_EMPLOYEE, -(int) $s['cnss'], self::CNSS_EMPLOYER, (int) $s['cnssEmployer']);
+        if (self::REGIME_SIVP === $regime) {
+            $lines[] = $line('sivp', 'Stage SIVP : sans CNSS, sans IRPP ni CSS (couverture sociale prise en charge par l\'État)', 'total', null, null, null, null);
+            $lines[] = $line('net', 'Net à payer', 'net', null, null, null, (int) $s['net']);
+            $lines[] = $line('cost', 'Coût total employeur', 'cost', null, null, null, null, null, (int) $s['employerCost']);
+
+            return $lines;
+        }
+        $lines[] = self::REGIME_KARAMA === $regime
+            ? $line('cnss', 'CNSS – part patronale prise en charge par l\'État (contrat Karama)', 'contribution', $gross, 'dt', self::CNSS_EMPLOYEE, -(int) $s['cnss'], null, 0)
+            : $line('cnss', 'CNSS – régime général', 'contribution', $gross, 'dt', self::CNSS_EMPLOYEE, -(int) $s['cnss'], self::CNSS_EMPLOYER, (int) $s['cnssEmployer']);
         $lines[] = $line('at', (abs(($s['workAccidentRate'] ?? self::WORK_ACCIDENT) - self::WORK_ACCIDENT) < 1e-9 ? 'Accident du travail (taux moyen)' : 'Accident du travail'), 'contribution', $gross, 'dt', null, null, (float) ($s['workAccidentRate'] ?? self::WORK_ACCIDENT), (int) $s['workAccident']);
         $lines[] = $line('tfp', 'TFP – taxe de formation professionnelle', 'contribution', $gross, 'dt', null, null, self::TFP, (int) $s['tfp']);
         $lines[] = $line('foprolos', 'FOPROLOS – logement social', 'contribution', $gross, 'dt', null, null, self::FOPROLOS, (int) $s['foprolos']);
@@ -258,10 +292,10 @@ final class TunisianPayroll
      *
      * @return array<string, int>
      */
-    public static function reverse(int $contractNet, bool $headOfFamily = false, int $children = 0): array
+    public static function reverse(int $contractNet, bool $headOfFamily = false, int $children = 0, string $regime = self::REGIME_GENERAL): array
     {
-        $gross = self::grossForNet($contractNet, $headOfFamily, $children);
-        $full = self::fromGross($gross, 0, $headOfFamily, $children);
+        $gross = self::grossForNet($contractNet, $headOfFamily, $children, $regime);
+        $full = self::fromGross($gross, 0, $headOfFamily, $children, null, 0, $regime);
 
         return [
             'contractNet' => $contractNet,
@@ -303,20 +337,22 @@ final class TunisianPayroll
 
     /**
      * Jours ouvrables d'une période comptés dans un mois : les jours de repos du salarié ne comptent pas
-     * (le dimanche s'il n'en a pas).
+     * (le dimanche s'il n'en a pas), ni les jours fériés (sauf $skipHolidays = false).
      *
      * @param list<int> $restDays jours ISO 1 (lundi) à 7 (dimanche)
      */
-    public static function workingDays(\DateTimeImmutable $from, \DateTimeImmutable $to, string $month, array $restDays = []): int
+    public static function workingDays(\DateTimeImmutable $from, \DateTimeImmutable $to, string $month, array $restDays = [], bool $skipHolidays = true): int
     {
         $start = new \DateTimeImmutable($month.'-01');
         $end = $start->modify('last day of this month');
         $from = max($from, $start);
         $to = min($to, $end);
         $rest = [] === $restDays ? [7] : $restDays;
+        // Jours fériés : payés, ils ne comptent ni comme jours de congé ni comme jours non payés
+        $holidays = $skipHolidays && $from <= $to ? TunisianHolidays::between($from, $to) : [];
         $days = 0;
         for ($d = $from; $d <= $to; $d = $d->modify('+1 day')) {
-            if (!\in_array((int) $d->format('N'), $rest, true)) {
+            if (!\in_array((int) $d->format('N'), $rest, true) && !isset($holidays[$d->format('Y-m-d')])) {
                 ++$days;
             }
         }

@@ -109,7 +109,7 @@
     </table>
 
     <div class="notes">
-        {% for n in p.notes %}{{ n }}<br>{% endfor %}
+        {% for n in p.notes %}{{ n }}<br>{% endfor %}{% if p.closed %}Bulletin figé à la clôture du mois, le {{ p.closed.at|date("d/m/Y") }}.<br>{% endif %}
     </div>
 
     <div class="sign"><div>Signature de l'employeur</div><div>Signature du salarié</div></div>

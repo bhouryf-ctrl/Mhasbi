@@ -89,14 +89,19 @@ final class AutomaticReadingTest extends ApiTestCase
             ])]],
         ])));
 
-        $read = $this->upload('/api/payroll/'.$karim.'/contract/id-card', 2);
+        // Sans l'accord du salarié, rien n'est envoyé
+        $refused = $this->upload('/api/payroll/'.$karim.'/contract/id-card', 2);
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('accord du salarié', json_encode($refused, \JSON_UNESCAPED_UNICODE));
+
+        $read = $this->upload('/api/payroll/'.$karim.'/contract/id-card', 2, ['consent' => '1']);
 
         self::assertResponseIsSuccessful();
         self::assertSame(['كريم بن صالح المثال', '1999-04-12', '2020-01-15', 'تونس'], [$read['fields']['name'], $read['fields']['birthDate'], $read['fields']['cinDate'], $read['fields']['cinPlace']]);
         // Numéro incomplet et adresse floue : signalés à vérifier
         self::assertSame(['cin', 'address'], $read['uncertain']);
 
-        $this->upload('/api/payroll/'.$karim.'/contract/id-card', 3);
+        $this->upload('/api/payroll/'.$karim.'/contract/id-card', 3, ['consent' => '1']);
         self::assertResponseStatusCodeSame(422);
     }
 
@@ -105,7 +110,7 @@ final class AutomaticReadingTest extends ApiTestCase
         $this->loginAs($this->createCafe());
         $karim = $this->api('POST', '/api/employees', ['name' => 'Karim'])['id'];
 
-        $read = $this->upload('/api/payroll/'.$karim.'/contract/id-card');
+        $read = $this->upload('/api/payroll/'.$karim.'/contract/id-card', 1, ['consent' => '1']);
 
         self::assertResponseStatusCodeSame(422);
         self::assertStringContainsString('à la main', json_encode($read, \JSON_UNESCAPED_UNICODE));

@@ -237,6 +237,11 @@ class _PlanningScreenState extends State<PlanningScreen> {
                 ),
               const SizedBox(height: Space.s),
               for (final w in warnings) InfoHint(w, icon: Symbols.schedule_rounded),
+              for (final h in ((week['holidays'] as List?) ?? const []).cast<Json>())
+                InfoHint(
+                  tr('{0} : jour férié ({1}). Payé même sans travailler ; un service ce jour-là est payé en plus sur le bulletin.', [date(h['date'] as String), trServer(h['name'] as String?)]),
+                  icon: Symbols.celebration_rounded,
+                ),
               if (employees.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(bottom: Space.s),
