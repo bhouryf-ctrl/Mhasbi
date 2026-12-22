@@ -15,14 +15,21 @@ use Doctrine\ORM\EntityManagerInterface;
 /** Versements de salaire (avance ou solde) : une sortie d'argent « Salaires » liée au mois du salarié. */
 final class SalaryPayments
 {
-    public function __construct(private readonly EntityManagerInterface $em)
+    public function __construct(private readonly EntityManagerInterface $em, private readonly StaffDays $staffDays)
     {
     }
 
-    /** Salaire du mois : celui confirmé dans la paie, sinon le salaire de la fiche. */
+    /** Salaire du mois : celui confirmé dans la paie, sinon le salaire de la fiche (payé à la journée : les jours travaillés). */
     public function salaryFor(Employee $employee, string $month): ?int
     {
-        return $this->em->getRepository(Payroll::class)->findOneBy(['employee' => $employee, 'month' => $month])?->getSalary() ?? $employee->getMonthlySalary();
+        $confirmed = $this->em->getRepository(Payroll::class)->findOneBy(['employee' => $employee, 'month' => $month])?->getSalary();
+        if (null !== $confirmed || !$employee->isPaidByDay()) {
+            return $confirmed ?? $employee->getMonthlySalary();
+        }
+        // Payé à la journée : ce qui est gagné à ce jour (jours travaillés au planning et congés payés)
+        $days = $this->staffDays->month($employee, $month);
+
+        return (int) $employee->getDailyRate() * ($days['workedToDate'] + $days['leave']);
     }
 
     /** @return list<SalaryPayment> */

@@ -64,6 +64,14 @@ class Employee
 
     // --- Paie : bulletin selon les règles tunisiennes ---
 
+    /**
+     * Payé à la journée (millimes par jour, en net ou en brut comme le salaire) : l'usage dans les cafés.
+     * Le salaire du mois suit alors les jours travaillés au planning ; le salaire mensuel de référence
+     * (contrat, barème, CNSS) vaut ce montant × 26 jours.
+     */
+    #[ORM\Column(nullable: true)]
+    private ?int $dailyRate = null;
+
     /** Salaire convenu exprimé en net (ce que la personne touche) ou en brut. */
     #[ORM\Column(length: 5, options: ['default' => 'net'])]
     private string $salaryBasis = 'net';
@@ -183,6 +191,19 @@ class Employee
         $this->salaryBasis = 'gross' === $salaryBasis ? 'gross' : 'net';
         $this->headOfFamily = $headOfFamily;
         $this->cnssNumber = null === $cnssNumber || '' === trim($cnssNumber) ? null : trim($cnssNumber);
+    }
+
+    public function getDailyRate(): ?int { return $this->dailyRate; }
+
+    public function isPaidByDay(): bool { return null !== $this->dailyRate; }
+
+    /** Payé à la journée : le salaire mensuel de référence suit (× 26 jours). Null : payé au mois. */
+    public function setDailyRate(?int $dailyRate): void
+    {
+        $this->dailyRate = null === $dailyRate || $dailyRate <= 0 ? null : $dailyRate;
+        if (null !== $this->dailyRate) {
+            $this->monthlySalary = $this->dailyRate * \App\Service\Payroll\TunisianPayroll::WORKING_DAYS;
+        }
     }
 
     public function setContract(?int $monthlySalary, ?\DateTimeImmutable $hiredOn): void

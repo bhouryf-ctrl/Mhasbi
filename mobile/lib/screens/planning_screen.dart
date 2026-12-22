@@ -742,7 +742,10 @@ class TeamScreen extends StatelessWidget {
                       if (e['active'] != true) tr('ne fait plus partie de l\'équipe'),
                     ].whereType<String>().join(' · '),
                     value: e['weeklyHours'] == null ? null : '${e['weeklyHours']} h',
-                    valueSub: [if (e['weeklyHours'] != null) tr('par semaine'), if (e['monthlySalary'] != null) dt(e['monthlySalary'] as int)].join(' · '),
+                    valueSub: [
+                      if (e['weeklyHours'] != null) tr('par semaine'),
+                      if (e['dailyRate'] != null) tr('{0} / jour', [dt(e['dailyRate'] as int)]) else if (e['monthlySalary'] != null) dt(e['monthlySalary'] as int),
+                    ].join(' · '),
                     onTap: () => _edit(context, reload, e),
                   ),
               ],
@@ -770,6 +773,10 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
   late final _phone = TextEditingController(text: widget.employee?['phone'] as String?);
   late final _hours = TextEditingController(text: widget.employee?['weeklyHours']?.toString());
   late final _salary = TextEditingController(text: widget.employee?['monthlySalary'] == null ? null : decimal((widget.employee!['monthlySalary'] as int) / 1000, digits: 3));
+  late final _daily = TextEditingController(text: widget.employee?['dailyRate'] == null ? null : decimal((widget.employee!['dailyRate'] as int) / 1000, digits: 3));
+
+  /// Payé à la journée (l'usage dans les cafés) ou au mois
+  late bool _byDay = widget.employee == null || widget.employee!['dailyRate'] != null;
   late bool _active = widget.employee?['active'] as bool? ?? true;
   late int _children = widget.employee?['children'] as int? ?? 0;
   late String _basis = widget.employee?['salaryBasis'] as String? ?? 'net';
@@ -790,7 +797,7 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
 
   @override
   void dispose() {
-    for (final c in [_name, _role, _phone, _hours, _salary, _otherPost, _cnss]) {
+    for (final c in [_name, _role, _phone, _hours, _salary, _daily, _otherPost, _cnss]) {
       c.dispose();
     }
     super.dispose();
@@ -803,7 +810,8 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
       'phone': _phone.text.trim(),
       'weeklyHours': _hours.text.trim().isEmpty ? null : int.tryParse(_hours.text.trim()) ?? (throw ApiException(0, [tr('Heures par semaine : nombre entier attendu.')])),
       'active': _active,
-      'monthlySalary': _salary.text.trim().isEmpty ? null : parseDt(_salary.text) ?? (throw ApiException(0, [tr('Salaire mensuel : montant illisible.')])),
+      'monthlySalary': _byDay || _salary.text.trim().isEmpty ? null : parseDt(_salary.text) ?? (throw ApiException(0, [tr('Salaire mensuel : montant illisible.')])),
+      'dailyRate': !_byDay || _daily.text.trim().isEmpty ? null : parseDt(_daily.text) ?? (throw ApiException(0, [tr('Salaire à la journée : montant illisible.')])),
       'hiredOn': widget.employee?['hiredOn'],
       'children': _children,
       'livesFar': _livesFar,
@@ -888,6 +896,27 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
           ),
           if (SessionScope.of(context).me?.has('payroll') ?? true) const SizedBox(height: 12),
           if (SessionScope.of(context).me?.has('payroll') ?? true)
+            SegmentedButton<bool>(
+              segments: [
+                ButtonSegment(value: true, label: Text(tr('Payé à la journée'))),
+                ButtonSegment(value: false, label: Text(tr('Payé au mois'))),
+              ],
+              selected: {_byDay},
+              onSelectionChanged: (v) => setState(() => _byDay = v.first),
+            ),
+          if (SessionScope.of(context).me?.has('payroll') ?? true) const SizedBox(height: 10),
+          if ((SessionScope.of(context).me?.has('payroll') ?? true) && _byDay)
+            TextField(
+              controller: _daily,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                labelText: tr('Salaire de la journée'),
+                suffixText: tr('{0} / jour', [currency]),
+                helperText: tr('Ex. serveur 25 à 30, chicha 25 à 40, comptoir 30 à 40. Le mois = ce montant × les jours travaillés au planning.'),
+                helperMaxLines: 3,
+              ),
+            ),
+          if ((SessionScope.of(context).me?.has('payroll') ?? true) && !_byDay)
             TextField(
               controller: _salary,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),

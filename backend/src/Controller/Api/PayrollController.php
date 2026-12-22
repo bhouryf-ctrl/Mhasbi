@@ -291,7 +291,8 @@ final class PayrollController extends ApiController
             'days' => [
                 'working' => TunisianPayroll::WORKING_DAYS,
                 'leave' => $days['leave'], 'unpaid' => $days['unpaid'], 'sick' => $days['sick'], 'absences' => $days['absences'],
-                'paid' => TunisianPayroll::WORKING_DAYS - $slip['unpaidDays'] - $slip['outsideDays'],
+                'paid' => $days['paidByDay']['paid'] ?? TunisianPayroll::WORKING_DAYS - $slip['unpaidDays'] - $slip['outsideDays'],
+                'byDay' => $days['paidByDay'],
             ],
             'exit' => $days['exit'],
             'requests' => array_map(static fn ($r) => [
@@ -1300,6 +1301,14 @@ final class PayrollController extends ApiController
         $contract = (int) $employee->getMonthlySalary();
         $days = $staffDays->month($employee, $month);
         $unpaid = $days['unpaid'] + $days['sick'] + $days['absences'];
+        // Payé à la journée : le salaire du mois est le prix de la journée × les jours travaillés au planning
+        // (et les congés payés), sans retenue en plus pour les jours non travaillés
+        $byDay = null;
+        if ($employee->isPaidByDay()) {
+            $byDay = $days['worked'] + $days['leave'];
+            $contract = (int) $employee->getDailyRate() * $byDay;
+            $unpaid = 0;
+        }
         $at = $this->cafe()->getWorkAccidentRate();
         [$hof, $children] = [$employee->isHeadOfFamily(), $employee->getChildren()];
 
@@ -1319,10 +1328,12 @@ final class PayrollController extends ApiController
 
         // Éléments variables : indemnité de transport (au prorata des jours payés), prime de présence
         // (perdue en cas d'absence non justifiée), heures supplémentaires et prime exceptionnelle du mois
-        $paidDays = TunisianPayroll::WORKING_DAYS - (int) $slip['unpaidDays'] - (int) $slip['outsideDays'];
+        $paidDays = $byDay ?? TunisianPayroll::WORKING_DAYS - (int) $slip['unpaidDays'] - (int) $slip['outsideDays'];
+        // Prix brut d'une journée : payé à la journée, le brut du mois ÷ les jours payés
+        $dayGross = null === $byDay ? (int) $slip['dayRate'] : (int) round((int) $slip['baseGross'] / max(1, $byDay));
         $extra = $this->extra($employee, $month);
         $weekly = min(48, $employee->getWeeklyHours() ?: 48);
-        $hourly = (int) $slip['baseGross'] / ($weekly * 52 / 12);
+        $hourly = null === $byDay ? (int) $slip['baseGross'] / ($weekly * 52 / 12) : $dayGross / ($weekly / 6);
         $minutes = $extra?->getOvertimeMinutes() ?? 0;
         // Heures supplémentaires : régime 48 h, majorées de 75 % ; contrat de moins de 48 h, les heures jusqu'à 48 h
         // par semaine sont majorées de 25 % et celles au-delà de 48 h de 75 % (ramené au mois : 52 semaines / 12)
@@ -1338,10 +1349,11 @@ final class PayrollController extends ApiController
             ['code' => 'presence', 'label' => 'Prime de présence', 'amount' => $days['absences'] > 0 ? 0 : $employee->getAttendanceBonus()],
             $at25 > 0 ? $overtime('overtime', $at25, 1.25) : $overtime('overtime', $at75, 1.75),
             ...($at25 > 0 && $at75 > 0 ? [$overtime('overtime_75', $at75, 1.75)] : []),
-            ['code' => 'holiday', 'label' => 'Jours fériés travaillés (payés en plus)', 'amount' => (int) round((int) $slip['dayRate'] * \count($holidayDates)),
-                'base' => \count($holidayDates), 'unit' => 'days', 'rate' => Money::format((int) $slip['dayRate']).' / j'],
+            ['code' => 'holiday', 'label' => 'Jours fériés travaillés (payés en plus)', 'amount' => $dayGross * \count($holidayDates),
+                'base' => \count($holidayDates), 'unit' => 'days', 'rate' => Money::format($dayGross).' / j'],
             ['code' => 'bonus', 'label' => $extra?->getBonusLabel() ?? 'Prime exceptionnelle', 'amount' => $extra?->getBonus() ?? 0],
         ];
+        $days['paidByDay'] = null === $byDay ? null : ['rate' => $employee->getDailyRate(), 'worked' => $days['worked'], 'leave' => $days['leave'], 'paid' => $byDay];
         $days['exit'] = null;
         if (null !== $exit) {
             // Solde de tout compte : congés acquis non pris et préavis payé, soumis aux cotisations et à l'impôt
@@ -1426,7 +1438,7 @@ final class PayrollController extends ApiController
     /** @param list<SalaryPayment> $payments */
     private function row(Employee $employee, string $month, ?Payroll $payroll, array $payments, int $minutes): array
     {
-        $salary = $payroll?->getSalary() ?? $employee->getMonthlySalary();
+        $salary = $payroll?->getSalary() ?? $this->defaultSalary($employee, $month);
         $advances = array_sum(array_map(static fn (SalaryPayment $p) => SalaryPayment::ADVANCE === $p->getKind() ? $p->getAmount() : 0, $payments));
         $paid = array_sum(array_map(static fn (SalaryPayment $p) => $p->getAmount(), $payments));
 
@@ -1449,7 +1461,9 @@ final class PayrollController extends ApiController
             'absences' => $absences = $this->attendance[$employee->getId()]['absences'] ?? 0,
             'lates' => $this->attendance[$employee->getId()]['lates'] ?? 0,
             // Absences : le salaire proposé est le net du bulletin, calculé comme lui (un jour = brut / 26, puis CNSS et impôt)
-            'payslipNet' => $payslipNet = (null === $employee->getMonthlySalary() || 0 === $absences || null === $this->staffDays ? null : (int) $this->computeSlip($employee, $month, $this->staffDays)[0]['net']),
+            'payslipNet' => $payslipNet = (null === $employee->getMonthlySalary() || (0 === $absences && !$employee->isPaidByDay()) || null === $this->staffDays ? null : (int) $this->computeSlip($employee, $month, $this->staffDays)[0]['net']),
+            'dailyRate' => $employee->getDailyRate(),
+            'workedDays' => $employee->isPaidByDay() && null !== $this->staffDays ? $this->staffDays->month($employee, $month)['worked'] : null,
             'absenceDeduction' => null === $payslipNet ? 0 : max(0, (int) $salary - $payslipNet),
             'payments' => array_map(self::payment(...), $payments),
         ];
@@ -1472,7 +1486,17 @@ final class PayrollController extends ApiController
 
     private function salaryFor(Employee $employee, string $month): ?int
     {
-        return ($this->payrolls($month)[$employee->getId()] ?? null)?->getSalary() ?? $employee->getMonthlySalary();
+        return ($this->payrolls($month)[$employee->getId()] ?? null)?->getSalary() ?? $this->defaultSalary($employee, $month);
+    }
+
+    /** Salaire proposé pour le mois : celui de la fiche ; payé à la journée, le net du bulletin (jours travaillés). */
+    private function defaultSalary(Employee $employee, string $month): ?int
+    {
+        if (!$employee->isPaidByDay() || null === $this->staffDays) {
+            return $employee->getMonthlySalary();
+        }
+
+        return (int) $this->computeSlip($employee, $month, $this->staffDays)[0]['net'];
     }
 
     /** @return array<int, Payroll> par identifiant de salarié */

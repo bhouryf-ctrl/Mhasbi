@@ -313,10 +313,14 @@ class _EmployeePayState extends State<_EmployeePay> {
               Text('${_row['name']} · ${monthLabel(widget.month)}', style: AppText.h2),
               const SizedBox(height: 4),
               Text(
-                _row['monthlySalary'] == null ? tr('Pas de salaire convenu sur sa fiche.') : tr('Salaire convenu : {0}', [dt(_row['monthlySalary'] as int)]),
+                _row['dailyRate'] != null
+                    ? tr('Payé à la journée : {0} / jour × {1} jour(s) travaillé(s) au planning ce mois-ci.', [dt(_row['dailyRate'] as int), _row['workedDays'] ?? 0])
+                    : _row['monthlySalary'] == null
+                    ? tr('Pas de salaire convenu sur sa fiche.')
+                    : tr('Salaire convenu : {0}', [dt(_row['monthlySalary'] as int)]),
                 style: TextStyle(color: AppColors.muted),
               ),
-              if ((_row['absences'] as int? ?? 0) > 0 || (_row['lates'] as int? ?? 0) > 0) ...[
+              if (_row['dailyRate'] == null && ((_row['absences'] as int? ?? 0) > 0 || (_row['lates'] as int? ?? 0) > 0)) ...[
                 const SizedBox(height: 10),
                 Notice(
                   [

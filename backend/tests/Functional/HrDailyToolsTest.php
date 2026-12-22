@@ -136,4 +136,43 @@ class HrDailyToolsTest extends ApiTestCase
         $this->api('GET', '/api/tips');
         self::assertResponseStatusCodeSame(403);
     }
+
+    public function testDailyPaidWaiterIsPaidForTheDaysWorked(): void
+    {
+        $owner = $this->createCafe('Café Journée');
+        $this->loginAs($owner);
+        $id = $this->api('POST', '/api/employees', ['name' => 'Walid', 'role' => 'Serveur', 'salaryBasis' => 'net', 'dailyRate' => 30_000, 'hiredOn' => '2024-01-01'])['id'];
+        self::assertResponseStatusCodeSame(201);
+        $e = array_values(array_filter($this->api('GET', '/api/employees'), static fn ($x) => $x['id'] === $id))[0];
+        self::assertSame([30_000, 780_000], [$e['dailyRate'], $e['monthlySalary']]);
+
+        // Le mois dernier : 3 jours au planning, dont 1 absence
+        $month = (new \DateTimeImmutable('first day of last month'))->format('Y-m');
+        $shifts = [];
+        foreach (['05', '06', '07'] as $d) {
+            $shifts[] = $this->api('POST', '/api/shifts', ['employeeId' => $id, 'date' => $month.'-'.$d, 'start' => '08:00', 'end' => '16:00'])['id'];
+        }
+        $this->api('PUT', '/api/shifts/'.$shifts[2].'/attendance', ['status' => 'absent']);
+        $row = array_values(array_filter($this->api('GET', '/api/payroll?month='.$month)['employees'], static fn ($r) => $r['employeeId'] === $id))[0];
+        self::assertSame(2, $row['workedDays']);
+        // 2 jours × 30 DT net
+        self::assertEqualsWithDelta(60_000, $row['salary'], 1_000);
+        $slip = $this->api('GET', '/api/payroll/'.$id.'/payslip?month='.$month);
+        self::assertEqualsWithDelta(60_000, $slip['slip']['net'], 1_000);
+
+        // Mois sans aucun jour au planning : rien à payer
+        $empty = (new \DateTimeImmutable('first day of -3 months'))->format('Y-m');
+        $row = array_values(array_filter($this->api('GET', '/api/payroll?month='.$empty)['employees'], static fn ($r) => $r['employeeId'] === $id))[0];
+        self::assertSame([0, 0], [$row['workedDays'], $row['salary']]);
+
+        // Avance : pas plus que ce qui est gagné à ce jour ce mois-ci
+        $this->api('PUT', '/api/employees/'.$id, ['name' => 'Walid', 'salaryBasis' => 'net', 'dailyRate' => 30_000]);
+        self::assertResponseIsSuccessful();
+        $today = (new \DateTimeImmutable('today'))->format('Y-m-d');
+        $this->api('POST', '/api/shifts', ['employeeId' => $id, 'date' => $today, 'start' => '00:00', 'end' => '06:00']);
+        $this->api('POST', '/api/salary-payments', ['employeeId' => $id, 'month' => substr($today, 0, 7), 'kind' => 'advance', 'amount' => 40_000]);
+        self::assertResponseStatusCodeSame(422);
+        $this->api('POST', '/api/salary-payments', ['employeeId' => $id, 'month' => substr($today, 0, 7), 'kind' => 'advance', 'amount' => 30_000]);
+        self::assertResponseIsSuccessful();
+    }
 }

@@ -139,7 +139,7 @@ final class StaffRequestTest extends ApiTestCase
         // Bulletin de novembre : 2 jours d'arrêt + 1 absence non justifiée retenus, 3 jours de congé payés
         $slip = $this->api('GET', '/api/payroll/'.$sami.'/payslip?month=2026-11');
         self::assertResponseIsSuccessful();
-        self::assertSame(['leave' => 3, 'unpaid' => 0, 'sick' => 2, 'absences' => 1, 'paid' => 23], array_diff_key($slip['days'], ['working' => 0]));
+        self::assertSame(['leave' => 3, 'unpaid' => 0, 'sick' => 2, 'absences' => 1, 'paid' => 23], array_diff_key($slip['days'], ['working' => 0, 'byDay' => null]));
         $expected = TunisianPayroll::fromGross(1_300_000, 3);
         self::assertSame([150_000, 1_150_000, $expected['net']], [$slip['slip']['unpaidDeduction'], $slip['slip']['gross'], $slip['slip']['net']]);
         self::assertSame(['acquired' => 11, 'taken' => 3], array_intersect_key($slip['leaveBalance'], ['acquired' => 0, 'taken' => 0]));

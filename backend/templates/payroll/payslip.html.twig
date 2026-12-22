@@ -60,6 +60,7 @@
             Jours du mois : {{ p.days.working }} jours ouvrables<br>
             {% if p.hours %}Heures au planning : {{ p.hours }} h<br>{% endif %}
             Jours payés : {{ p.days.paid }}{% if p.days.leave %} (dont {{ p.days.leave }} j de congé payé){% endif %}<br>
+            {% if p.days.byDay %}Payé à la journée : {{ (p.days.byDay.rate / 1000)|number_format(3, ',', ' ') }} DT × {{ p.days.byDay.paid }} jour(s)<br>{% endif %}
             {% if p.days.sick %}Arrêt maladie : {{ p.days.sick }} j<br>{% endif %}
             {% if p.days.unpaid %}Congé sans solde : {{ p.days.unpaid }} j<br>{% endif %}
             {% if p.days.absences %}Absences non justifiées : {{ p.days.absences }} j<br>{% endif %}

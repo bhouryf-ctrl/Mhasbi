@@ -248,6 +248,14 @@ final class TeamController extends ApiController
         // Paie fermée : le salaire n'est ni montré ni modifiable, on garde celui enregistré
         $salary = $this->seesPay() ? $in->positiveInt('monthlySalary') : $employee->getMonthlySalary();
         $employee->setContract($salary ?: null, $in->date('hiredOn'));
+        // Payé à la journée (dailyRate en millimes) : le salaire mensuel de référence devient ce montant × 26
+        if ($this->seesPay() && $in->has('dailyRate')) {
+            $rate = $in->positiveInt('dailyRate');
+            if (null !== $rate && $rate > 1_000_000) {
+                throw new BusinessRuleException(['Salaire à la journée : 1 000 DT au plus.']);
+            }
+            $employee->setDailyRate($rate ?: null);
+        }
         if ($this->seesPay() && ($in->has('salaryBasis') || $in->has('headOfFamily') || $in->has('cnssNumber'))) {
             $employee->setPayslipDetails((string) $in->string('salaryBasis', $employee->getSalaryBasis()), (bool) $in->bool('headOfFamily', $employee->isHeadOfFamily()),
                 $in->has('cnssNumber') ? $in->string('cnssNumber', null, 20) : $employee->getCnssNumber());
@@ -346,7 +354,7 @@ final class TeamController extends ApiController
         return ['id' => $e->getId(), 'name' => $e->getName(), 'role' => $e->getRole(), 'phone' => $e->getPhone(), 'weeklyHours' => $e->getWeeklyHours(), 'active' => $e->isActive(),
             'monthlySalary' => $payroll ? $e->getMonthlySalary() : null, 'hiredOn' => $e->getHiredOn()?->format('Y-m-d'),
             'children' => $e->getChildren(), 'livesFar' => $e->livesFar(), 'preferredShift' => $e->getPreferredShift(), 'restDays' => $e->getRestDays(), 'posts' => $e->getPosts()]
-            + ($payroll ? ['salaryBasis' => $e->getSalaryBasis(), 'headOfFamily' => $e->isHeadOfFamily(), 'cnssNumber' => $e->getCnssNumber()] : []);
+            + ($payroll ? ['dailyRate' => $e->getDailyRate(), 'salaryBasis' => $e->getSalaryBasis(), 'headOfFamily' => $e->isHeadOfFamily(), 'cnssNumber' => $e->getCnssNumber()] : []);
     }
 
     /** Pointage possible maintenant pour la personne : { action: in | out, … } ou null */

@@ -46,7 +46,7 @@ final class StaffDays
     {
         $start = new \DateTimeImmutable($month.'-01');
         $end = $start->modify('last day of this month');
-        $out = ['leave' => 0, 'unpaid' => 0, 'sick' => 0, 'absences' => 0, 'absenceDates' => [], 'requests' => []];
+        $out = ['leave' => 0, 'unpaid' => 0, 'sick' => 0, 'absences' => 0, 'worked' => 0, 'workedToDate' => 0, 'absenceDates' => [], 'requests' => []];
         $covered = [];
         foreach ($this->approved($employee, $start, $end) as $r) {
             $out[$r->getKind()] += TunisianPayroll::workingDays($r->getStartDate(), $r->getEndDate(), $month, $employee->getRestDays());
@@ -69,6 +69,17 @@ final class StaffDays
             }
         }
         ksort($absent);
+        // Jours travaillés : un service au planning non noté absent (payé à la journée)
+        $worked = [];
+        $today = (new \DateTimeImmutable('today'))->format('Y-m-d');
+        foreach ($shifts as $shift) {
+            if ('absent' !== $shift->getAttendance()) {
+                $worked[$shift->getDate()->format('Y-m-d')] = true;
+            }
+        }
+        $out['worked'] = \count($worked);
+        // … dont ceux déjà passés (le planning à venir n'est pas encore gagné)
+        $out['workedToDate'] = \count(array_filter(array_keys($worked), static fn (string $d) => $d <= $today));
         $out['absenceDates'] = array_keys($absent);
         $out['absences'] = \count($absent);
 
