@@ -68,11 +68,17 @@ class _HomeShellState extends State<HomeShell> {
   /// Espace du propriétaire : service (le quotidien), hr, reservations, config
   String _space = 'service';
 
+  /// Propriétaire : la page de choix des espaces s'affiche à la connexion, jusqu'à ce qu'il en choisisse un
+  bool _chosen = false;
+
   void _setSpace(String space) {
-    if (space == _space) return;
-    setState(() => _space = space);
+    if (space == _space && _chosen) return;
+    setState(() => (_space = space, _chosen = true));
     select(HomeShell.home);
   }
+
+  /// Retour à la page de choix des espaces
+  void _chooseSpace() => setState(() => _chosen = false);
 
   /// Passe dans l'espace d'une page (propriétaire), avant de l'ouvrir
   void _followSpace(String id) {
@@ -162,6 +168,7 @@ class _HomeShellState extends State<HomeShell> {
   Future<void> openById(String id) async {
     final e = _all().where((e) => e.id == id).firstOrNull;
     if (e == null) return;
+    if (!_chosen) setState(() => _chosen = true);
     _followSpace(id);
     if (e.tab != null) {
       select(e.tab!, argument: e.argument);
@@ -281,6 +288,7 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final me = SessionScope.of(context).me;
     if (!(me?.canManage ?? true)) return PendingOrdersWatcher(child: const EmployeeHome());
+    if ((me?.isOwner ?? false) && !_chosen) return SpaceChooser(name: me!.displayName, cafe: me.cafe, onPick: _setSpace, onLogout: SessionScope.of(context).logout);
     final wide = isWide(context);
     final ordersTab = me?.shows('express_order') ?? false;
     final money = me?.canSeeMoney ?? true;
@@ -295,7 +303,7 @@ class _HomeShellState extends State<HomeShell> {
       HomeShell.planning => const PlanningScreen(),
       HomeShell.day => const DayScreen(),
       HomeShell.orders => (me?.locked('express_order') ?? false) ? const SubscriptionScreen(feature: 'express_order') : const OrdersScreen(),
-      HomeShell.more => _MoreScreen(onSelected: select, onOpen: openPage, space: _space, onSpace: _setSpace),
+      HomeShell.more => _MoreScreen(onSelected: select, onOpen: openPage, space: _space, onSpace: _setSpace, onChoose: _chooseSpace),
       // Chaque espace du propriétaire a son tableau de bord, sauf la configuration
       _ => switch ((me?.isOwner ?? false) ? _space : 'service') {
         'hr' => const HrDashboardScreen(),
@@ -321,8 +329,7 @@ class _HomeShellState extends State<HomeShell> {
             Scaffold(
               body: Row(
                 children: [
-                  if (me?.isOwner ?? false) _SpaceRail(space: _space, onSpace: _setSpace),
-                  _SideMenu(selected: tab, argument: _argument, current: _page, onSelected: select, onOpen: openPage, onSearch: _palette, space: _space, onSpace: _setSpace),
+                  _SideMenu(selected: tab, argument: _argument, current: _page, onSelected: select, onOpen: openPage, onSearch: _palette, space: _space, onSpace: _setSpace, onChoose: _chooseSpace),
                   // Zone à part pour l'accessibilité : sans elle, les pages de la zone masqueraient le menu aux lecteurs d'écran
                   Expanded(
                     child: Semantics(
@@ -357,16 +364,49 @@ class _HomeShellState extends State<HomeShell> {
             bottomNavigationBar: Builder(
               builder: (context) {
                 final pending = PendingOrders.of(context)?.count ?? 0;
-                final items = [
-                  (tab: HomeShell.home, icon: Symbols.home_rounded, label: tr('Accueil'), badge: 0),
-                  (tab: sales, icon: ordersTab ? Symbols.room_service_rounded : Symbols.today_rounded, label: tr('Ventes'), badge: ordersTab ? pending : 0),
-                  (tab: HomeShell.stock, icon: Symbols.inventory_2_rounded, label: tr('Stock'), badge: 0),
-                  (tab: finances, icon: money ? Symbols.account_balance_wallet_rounded : Symbols.receipt_long_rounded, label: money ? tr('Finances') : tr('Factures'), badge: 0),
-                  (tab: HomeShell.more, icon: Symbols.menu_rounded, label: tr('Plus'), badge: 0),
-                ];
+                // Pages ouvertes par la barre : onglet négatif, -1 pour la première de [pages]
+                var pages = <String>[];
+                final space = (me?.isOwner ?? false) ? _space : 'service';
+                final more = (tab: HomeShell.more, icon: Symbols.menu_rounded, label: tr('Plus'), badge: 0);
+                final board = (tab: HomeShell.home, icon: Symbols.dashboard_rounded, label: tr('Tableau'), badge: 0);
+                final List<({int tab, IconData icon, String label, int badge})> items;
+                switch (space) {
+                  case 'hr':
+                    pages = ['staff_requests', 'payroll'];
+                    items = [
+                      board,
+                      (tab: HomeShell.planning, icon: Symbols.calendar_month_rounded, label: tr('Planning'), badge: 0),
+                      (tab: -1, icon: Symbols.inbox_rounded, label: tr('Demandes'), badge: 0),
+                      (tab: -2, icon: Symbols.badge_rounded, label: tr('Paie'), badge: 0),
+                      more,
+                    ];
+                  case 'reservations':
+                    pages = ['reservations', 'tables'];
+                    items = [board, (tab: -1, icon: Symbols.event_seat_rounded, label: tr('Carnet'), badge: 0), (tab: -2, icon: Symbols.table_restaurant_rounded, label: tr('Tables'), badge: 0), more];
+                  case 'config':
+                    pages = ['accounts'];
+                    items = [
+                      (tab: HomeShell.home, icon: Symbols.settings_rounded, label: tr('Réglages'), badge: 0),
+                      (tab: -1, icon: Symbols.manage_accounts_rounded, label: tr('Comptes'), badge: 0),
+                      more,
+                    ];
+                  default:
+                    items = [
+                      (tab: HomeShell.home, icon: Symbols.home_rounded, label: tr('Accueil'), badge: 0),
+                      (tab: sales, icon: ordersTab ? Symbols.room_service_rounded : Symbols.today_rounded, label: tr('Ventes'), badge: ordersTab ? pending : 0),
+                      (tab: HomeShell.stock, icon: Symbols.inventory_2_rounded, label: tr('Stock'), badge: 0),
+                      (tab: finances, icon: money ? Symbols.account_balance_wallet_rounded : Symbols.receipt_long_rounded, label: money ? tr('Finances') : tr('Factures'), badge: 0),
+                      more,
+                    ];
+                }
                 final index = items.indexWhere((i) => i.tab == tab);
                 // Page ouverte depuis « Plus » (Planning, scanner…) : « Plus » reste allumé
-                return _BottomBar(items: items, selected: index < 0 ? items.length - 1 : index, onSelected: (i) => select(items[i].tab), onPlus: _quick);
+                return _BottomBar(
+                  items: items,
+                  selected: index < 0 ? items.length - 1 : index,
+                  onSelected: (i) => items[i].tab < 0 ? openById(pages[-items[i].tab - 1]) : select(items[i].tab),
+                  onPlus: space == 'service' ? _quick : null,
+                );
               },
             ),
           ),
@@ -383,7 +423,9 @@ class _BottomBar extends StatelessWidget {
   final List<({int tab, IconData icon, String label, int badge})> items;
   final int selected;
   final ValueChanged<int> onSelected;
-  final VoidCallback onPlus;
+
+  /// Le bouton « + » au centre ; null : pas de bouton (espaces RH, réservations, config)
+  final VoidCallback? onPlus;
 
   @override
   Widget build(BuildContext context) {
@@ -443,38 +485,42 @@ class _BottomBar extends StatelessWidget {
           height: 66,
           child: Row(
             children: [
-              item(0),
-              item(1),
-              Expanded(
-                child: Center(
-                  child: Tooltip(
-                    message: tr('Ajouter'),
-                    child: PressScale(
-                      child: Material(
-                        color: p.primary,
-                        shape: const CircleBorder(),
-                        elevation: 0,
-                        child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: onPlus,
-                          child: Container(
-                            width: 52,
-                            height: 52,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(color: p.accent, width: 2),
+              if (onPlus == null)
+                for (var i = 0; i < items.length; i++) item(i)
+              else ...[
+                item(0),
+                item(1),
+                Expanded(
+                  child: Center(
+                    child: Tooltip(
+                      message: tr('Ajouter'),
+                      child: PressScale(
+                        child: Material(
+                          color: p.primary,
+                          shape: const CircleBorder(),
+                          elevation: 0,
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: onPlus,
+                            child: Container(
+                              width: 52,
+                              height: 52,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(color: p.accent, width: 2),
+                              ),
+                              child: Icon(Symbols.add_rounded, size: 28, color: p.onPrimary, weight: 600),
                             ),
-                            child: Icon(Symbols.add_rounded, size: 28, color: p.onPrimary, weight: 600),
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              item(2),
-              item(3),
-              item(4),
+                item(2),
+                item(3),
+                item(4),
+              ],
             ],
           ),
         ),
@@ -801,7 +847,9 @@ String _spaceOf(String id) => _hrPages.contains(id)
 
 /// « Plus » (téléphone) : tout le menu, rangé par domaine, avec une ligne d'explication par entrée.
 class _MoreScreen extends StatelessWidget {
-  const _MoreScreen({required this.onSelected, required this.onOpen, required this.space, required this.onSpace});
+  const _MoreScreen({required this.onSelected, required this.onOpen, required this.space, required this.onSpace, required this.onChoose});
+
+  final VoidCallback onChoose;
 
   final void Function(int tab, {Object? argument}) onSelected;
   final Future<void> Function(String label, Widget Function() screen) onOpen;
@@ -826,7 +874,10 @@ class _MoreScreen extends StatelessWidget {
       body: ScreenList(
         children: [
           if (session.me?.isOwner ?? false) ...[
-            SectionTitle(tr('Mon espace')),
+            SectionTitle(
+              tr('Mon espace'),
+              trailing: TextButton.icon(onPressed: onChoose, icon: const Icon(Symbols.apps_rounded, size: 18), label: Text(tr('Tous les espaces'))),
+            ),
             RowsCard(
               children: [
                 for (final s in _spaces())
@@ -875,7 +926,10 @@ class _SideMenu extends StatefulWidget {
     required this.onSearch,
     required this.space,
     required this.onSpace,
+    required this.onChoose,
   });
+
+  final VoidCallback onChoose;
 
   /// Espace du propriétaire en cours et son changement
   final String space;
@@ -1042,6 +1096,7 @@ class _SideMenuState extends State<_SideMenu> {
                 child: ListView(
                   padding: const EdgeInsets.only(bottom: Space.xs, top: Space.xxs),
                   children: [
+                    if (me?.isOwner ?? false) _SpaceSelect(space: widget.space, onSpace: widget.onSpace, onChoose: widget.onChoose, extended: extended),
                     for (final e in menu.top) item(e),
                     for (final g in menu.groups) ...[
                       // Le domaine de la page en cours reste ouvert, même replié
@@ -1286,72 +1341,200 @@ class _GroupHeader extends StatelessWidget {
   }
 }
 
-/// Barre des espaces du propriétaire (ordinateur) : fine, tout à gauche, une icône et un nom par espace.
-class _SpaceRail extends StatelessWidget {
-  const _SpaceRail({required this.space, required this.onSpace});
+/// En tête du menu (ordinateur) : l'espace en cours ; un clic ouvre la liste des espaces et « Tous les espaces ».
+class _SpaceSelect extends StatelessWidget {
+  const _SpaceSelect({required this.space, required this.onSpace, required this.onChoose, required this.extended});
 
   final String space;
   final ValueChanged<String> onSpace;
+  final VoidCallback onChoose;
+  final bool extended;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    return Container(
-      width: 76,
-      color: p.sidebarDeep,
-      child: SafeArea(
-        child: Column(
-          children: [
-            const SizedBox(height: Space.m),
-            for (final s in _spaces())
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Semantics(
-                  button: true,
-                  selected: s.id == space,
-                  label: tr('Espace {0}', [s.label]),
-                  excludeSemantics: true,
-                  child: Tooltip(
-                    message: s.sub,
-                    waitDuration: const Duration(milliseconds: 600),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(Radii.card),
-                      hoverColor: _sideHover,
-                      onTap: () => onSpace(s.id),
-                      child: SizedBox(
-                        width: 68,
+    final spaces = _spaces();
+    final current = spaces.firstWhere((s) => s.id == space, orElse: () => spaces.first);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(extended ? Space.s : Space.xs, Space.xxs, extended ? Space.s : Space.xs, Space.s),
+      child: PopupMenuButton<String>(
+        tooltip: tr('Changer d\'espace'),
+        position: PopupMenuPosition.under,
+        onSelected: (v) => v == '*' ? onChoose() : onSpace(v),
+        itemBuilder: (_) => [
+          for (final s in spaces)
+            PopupMenuItem(
+              value: s.id,
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(s.icon, fill: s.id == space ? 1 : 0, color: s.id == space ? p.primary : null),
+                title: Text(_spaceTitle(s), style: TextStyle(fontWeight: s.id == space ? FontWeight.w700 : FontWeight.w500)),
+                subtitle: Text(s.sub, style: AppText.small),
+                trailing: s.id == space ? Icon(Symbols.check_rounded, color: p.primary) : null,
+              ),
+            ),
+          const PopupMenuDivider(),
+          PopupMenuItem(
+            value: '*',
+            child: ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Symbols.apps_rounded), title: Text(tr('Tous les espaces'))),
+          ),
+        ],
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: extended ? Space.s : 0, vertical: 10),
+          decoration: BoxDecoration(
+            color: p.accent.withValues(alpha: 0.14),
+            border: Border.all(color: p.accent.withValues(alpha: 0.45)),
+            borderRadius: BorderRadius.circular(Radii.field + 2),
+          ),
+          child: Row(
+            mainAxisAlignment: extended ? MainAxisAlignment.start : MainAxisAlignment.center,
+            children: [
+              Icon(current.icon, size: 22, color: p.accent, fill: 1),
+              if (extended) ...[
+                const SizedBox(width: Space.xs),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(tr('Espace'), style: TypeScale.small.copyWith(fontSize: 11, height: 1.2, color: _onSideFaint)),
+                      Text(
+                        _spaceTitle(current),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TypeScale.small.copyWith(fontSize: 14.5, height: 1.25, color: _onSide, fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Symbols.unfold_more_rounded, size: 20, color: _onSideSoft),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _spaceTitle(({String id, IconData icon, String label, String sub}) s) => switch (s.id) {
+  'hr' => tr('Ressources humaines'),
+  'config' => tr('Configuration'),
+  _ => s.label,
+};
+
+/// Page affichée au propriétaire à la connexion : un grand bouton par espace.
+class SpaceChooser extends StatelessWidget {
+  const SpaceChooser({super.key, required this.name, required this.cafe, required this.onPick, required this.onLogout});
+
+  final String name;
+  final String cafe;
+  final ValueChanged<String> onPick;
+  final VoidCallback onLogout;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    final wide = MediaQuery.sizeOf(context).width >= 760;
+    final spaces = _spaces();
+    Widget card(({String id, IconData icon, String label, String sub}) s) => Semantics(
+      button: true,
+      label: tr('Espace {0}', [s.label]),
+      excludeSemantics: true,
+      child: PressScale(
+        child: Material(
+          color: p.surface,
+          borderRadius: BorderRadius.circular(Radii.card + 4),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => onPick(s.id),
+            child: Container(
+              padding: const EdgeInsets.all(Space.l),
+              decoration: BoxDecoration(
+                border: Border.all(color: p.border),
+                borderRadius: BorderRadius.circular(Radii.card + 4),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 60,
+                    height: 60,
+                    decoration: BoxDecoration(color: p.primarySoft, borderRadius: BorderRadius.circular(Radii.card)),
+                    child: Icon(s.icon, size: 32, color: p.primary, fill: 1),
+                  ),
+                  const SizedBox(width: Space.m),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(_spaceTitle(s), style: AppText.h2),
+                        const SizedBox(height: 4),
+                        Text(s.sub, style: AppText.small.copyWith(color: p.inkSecondary)),
+                      ],
+                    ),
+                  ),
+                  Icon(Symbols.arrow_forward_rounded, color: p.inkSecondary),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(Space.l),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 880),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Image.asset('assets/logo.png', width: 44, height: 44, semanticLabel: 'Logo Mhasbi'),
+                      const SizedBox(width: Space.s),
+                      Expanded(
                         child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            AnimatedContainer(
-                              duration: Motion.of(context, Motion.open),
-                              width: 48,
-                              height: 34,
-                              decoration: BoxDecoration(color: s.id == space ? p.accent : Colors.transparent, borderRadius: BorderRadius.circular(Radii.pill)),
-                              child: Icon(s.icon, size: 22, fill: s.id == space ? 1 : 0, color: s.id == space ? p.sidebarDeep : _onSideSoft),
-                            ),
-                            const SizedBox(height: 4),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                s.label,
-                                maxLines: 1,
-                                style: TypeScale.small.copyWith(
-                                  fontSize: 11.5,
-                                  height: 1.2,
-                                  color: s.id == space ? _onSide : _onSideFaint,
-                                  fontWeight: s.id == space ? FontWeight.w700 : FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
+                            Text(tr('Bonjour {0}', [name]), style: AppText.h1),
+                            Text(cafe, style: AppText.small.copyWith(color: p.inkSecondary)),
                           ],
                         ),
                       ),
-                    ),
+                      IconButton(tooltip: tr('Se déconnecter'), onPressed: onLogout, icon: const Icon(Symbols.logout_rounded)),
+                    ],
                   ),
-                ),
+                  const SizedBox(height: Space.l),
+                  Text(tr('Où voulez-vous aller ?'), style: AppText.h2),
+                  const SizedBox(height: Space.m),
+                  if (wide)
+                    for (var r = 0; r < spaces.length; r += 2)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: Space.m),
+                        child: IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(child: card(spaces[r])),
+                              const SizedBox(width: Space.m),
+                              Expanded(child: card(spaces[r + 1])),
+                            ],
+                          ),
+                        ),
+                      )
+                  else
+                    for (final s in spaces)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: Space.s),
+                        child: card(s),
+                      ),
+                ],
               ),
-          ],
+            ),
+          ),
         ),
       ),
     );
