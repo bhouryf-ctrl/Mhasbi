@@ -89,6 +89,11 @@ void main() {
     await tester.tap(find.text('Se connecter'));
     await tester.pumpAndSettle();
 
+    // Le propriétaire choisit d'abord son espace
+    expect(find.text('Où voulez-vous aller ?'), findsOneWidget);
+    await tester.tap(find.text('Service'));
+    await tester.pumpAndSettle();
+
     expect(find.textContaining('Café Test'), findsOneWidget);
     expect(find.text('1 facture'), findsOneWidget);
     expect(find.text('Sous le seuil, à racheter :'), findsOneWidget);
