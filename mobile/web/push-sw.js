@@ -14,8 +14,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title || 'Mhasbi', {
       body: data.body || '',
-      icon: 'icons/Icon-192.png',
-      badge: 'icons/Icon-192.png',
+      icon: '/app/icons/Icon-192.png',
+      badge: '/app/icons/Icon-192.png',
       tag: data.tag || 'mhasbi',
       renotify: true,
       data: { url: data.url || './' },

@@ -4,7 +4,6 @@ namespace App\Controller\Api;
 
 use App\Entity\PushSubscription;
 use App\Entity\User;
-use App\Exception\BusinessRuleException;
 use App\Service\Push\WebPush;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -22,25 +21,13 @@ final class PushController extends ApiController
 
     /** { endpoint, keys: { p256dh, auth } } : l'objet que donne le navigateur. */
     #[Route('', methods: ['POST'])]
-    public function subscribe(Request $request): JsonResponse
+    public function subscribe(Request $request, WebPush $push): JsonResponse
     {
         $in = $request->toArray();
-        $endpoint = \is_string($in['endpoint'] ?? null) ? $in['endpoint'] : '';
-        $p256dh = \is_string($in['keys']['p256dh'] ?? null) ? $in['keys']['p256dh'] : '';
-        $auth = \is_string($in['keys']['auth'] ?? null) ? $in['keys']['auth'] : '';
-        if (\strlen($endpoint) > 2000 || !WebPush::allowedEndpoint($endpoint) || 65 !== \strlen(WebPush::unb64($p256dh)) || 16 !== \strlen(WebPush::unb64($auth))) {
-            throw new BusinessRuleException(['Ce navigateur ne peut pas recevoir de notifications.']);
-        }
         $user = $this->getUser();
         \assert($user instanceof User);
-        $repository = $this->em->getRepository(PushSubscription::class);
-        $existing = $repository->findOneBy(['endpoint' => $endpoint]);
-        if (null !== $existing) {
-            $existing->update($user, $p256dh, $auth);
-        } else {
-            $this->em->persist(new PushSubscription($user, $endpoint, $p256dh, $auth));
-        }
-        $this->em->flush();
+        $push->subscribe($user, null, \is_string($in['endpoint'] ?? null) ? $in['endpoint'] : '',
+            \is_string($in['keys']['p256dh'] ?? null) ? $in['keys']['p256dh'] : '', \is_string($in['keys']['auth'] ?? null) ? $in['keys']['auth'] : '');
 
         return $this->json(['subscribed' => true], 201);
     }
@@ -50,7 +37,7 @@ final class PushController extends ApiController
     public function unsubscribe(Request $request): JsonResponse
     {
         $endpoint = $request->toArray()['endpoint'] ?? null;
-        $subscription = \is_string($endpoint) ? $this->em->getRepository(PushSubscription::class)->findOneBy(['endpoint' => $endpoint, 'user' => $this->getUser()]) : null;
+        $subscription = \is_string($endpoint) ? $this->em->getRepository(PushSubscription::class)->findOneBy(['endpoint' => $endpoint, 'user' => $this->getUser(), 'reservation' => null]) : null;
         if (null !== $subscription) {
             $this->em->remove($subscription);
             $this->em->flush();

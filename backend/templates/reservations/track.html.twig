@@ -38,6 +38,43 @@
             </div>
         {% endif %}
         {% if r.status == 'pending' %}<p class="hint">Rechargez cette page pour voir la réponse. Gardez ce lien.</p>{% endif %}
+        {% if pushKey %}
+            <button class="secondary" id="notify" type="button" hidden>🔔 Me prévenir quand c'est confirmé</button>
+            <p class="done" id="notified" hidden>🔔 Vous serez prévenu sur ce téléphone dès que la réservation est confirmée.</p>
+            <script>
+            (() => {
+                const button = document.getElementById('notify');
+                const done = document.getElementById('notified');
+                if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
+                const key = '{{ pushKey }}';
+                const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - key.length % 4) % 4)), c => c.charCodeAt(0));
+                const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+                const remembered = 'mhasbi-push-' + location.pathname;
+                if (localStorage.getItem(remembered) && Notification.permission === 'granted') { done.hidden = false; return; }
+                button.hidden = false;
+                button.addEventListener('click', async () => {
+                    const errors = document.getElementById('errors');
+                    try {
+                        if (await Notification.requestPermission() !== 'granted') {
+                            errors.textContent = 'Les notifications sont bloquées sur ce navigateur : rechargez la page plus tard pour voir la réponse.';
+                            return;
+                        }
+                        await navigator.serviceWorker.register('/menu/push-sw.js', { scope: '/menu/' });
+                        const registration = await navigator.serviceWorker.ready;
+                        const sub = (await registration.pushManager.getSubscription()) || await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+                        const res = await fetch(location.pathname + '/push', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ endpoint: sub.endpoint, keys: { p256dh: b64(sub.getKey('p256dh')), auth: b64(sub.getKey('auth')) } }) });
+                        if (!res.ok) { const data = await res.json().catch(() => ({})); errors.textContent = (data.errors || ['Une erreur est survenue.']).join(' '); return; }
+                        localStorage.setItem(remembered, '1');
+                        button.hidden = true;
+                        done.hidden = false;
+                    } catch (e) {
+                        errors.textContent = 'Ce navigateur ne peut pas recevoir de notifications. Sur iPhone : ajoutez d\'abord cette page à l\'écran d\'accueil.';
+                    }
+                });
+            })();
+            </script>
+        {% endif %}
         {% if r.customerConfirmedAt and r.status == 'confirmed' %}<p class="done">✔ Vous avez confirmé votre venue. À tout à l'heure !</p>{% endif %}
         <div class="errors" id="errors" role="alert"></div>
         {% if canConfirm %}

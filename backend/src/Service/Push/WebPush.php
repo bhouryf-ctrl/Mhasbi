@@ -78,7 +78,39 @@ final class WebPush
         if ([] === $ids) {
             return 0;
         }
-        $subscriptions = $this->em->getRepository(PushSubscription::class)->findBy(['user' => $ids]);
+
+        return $this->send($this->em->getRepository(PushSubscription::class)->findBy(['user' => $ids]), $title, $body, $url, $tag);
+    }
+
+    /** Prévenir le client d'une réservation, sur les navigateurs abonnés depuis sa page de suivi. */
+    public function notifyReservation(\App\Entity\Reservation $reservation, string $title, string $body, string $url): int
+    {
+        if (!$this->enabled() || null === $reservation->getId()) {
+            return 0;
+        }
+
+        return $this->send($this->em->getRepository(PushSubscription::class)->findBy(['reservation' => $reservation]), $title, $body, $url, 'reservation-'.$reservation->getId());
+    }
+
+    /** Enregistre (ou met à jour) l'abonnement d'un navigateur pour un compte ou une réservation. */
+    public function subscribe(?User $user, ?\App\Entity\Reservation $reservation, string $endpoint, string $p256dh, string $auth): void
+    {
+        if (\strlen($endpoint) > 2000 || !self::allowedEndpoint($endpoint) || 65 !== \strlen(self::unb64($p256dh)) || 16 !== \strlen(self::unb64($auth))) {
+            throw new \App\Exception\BusinessRuleException(['Ce navigateur ne peut pas recevoir de notifications.']);
+        }
+        $repository = $this->em->getRepository(PushSubscription::class);
+        $existing = null === $reservation ? $repository->findOneBy(['endpoint' => $endpoint, 'reservation' => null]) : $repository->findOneBy(['endpoint' => $endpoint, 'reservation' => $reservation]);
+        if (null !== $existing) {
+            $existing->update($user, $p256dh, $auth);
+        } else {
+            $this->em->persist(new PushSubscription($user, $endpoint, $p256dh, $auth, $reservation));
+        }
+        $this->em->flush();
+    }
+
+    /** @param list<PushSubscription> $subscriptions */
+    private function send(array $subscriptions, string $title, string $body, string $url, string $tag): int
+    {
         $payload = (string) json_encode(['title' => $title, 'body' => $body, 'url' => $url, 'tag' => $tag], \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES);
         $count = 0;
         $gone = false;

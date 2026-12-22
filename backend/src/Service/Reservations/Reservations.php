@@ -30,6 +30,8 @@ final class Reservations
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly Mails $mails,
+        private readonly \App\Service\Push\WebPush $push,
+        #[\Symfony\Component\DependencyInjection\Attribute\Autowire(env: 'PUBLIC_BASE_URL')] private readonly string $baseUrl = '',
     ) {
     }
 
@@ -131,6 +133,12 @@ final class Reservations
             $this->assign($reservation, $table);
             $this->em->flush();
         });
+        // Le client qui suit sa demande depuis sa page est prévenu sur son téléphone
+        $r = $reservation;
+        $this->push->notifyReservation($r, sprintf('Réservation confirmée chez %s', $r->getCafe()->getName()),
+            sprintf('%s à %s, %d pers.%s Touchez pour voir votre QR code d\'arrivée.', $r->getStartsAt()->format('d/m/Y'), $r->getStartsAt()->format('H:i'), $r->getPartySize(),
+                null === $r->getDiningTable() ? '' : ' '.$r->getDiningTable()->getDisplayName().'.'),
+            rtrim($this->baseUrl, '/').'/menu/'.$r->getCafe()->getMenuToken().'/reservations/'.$r->getTrackingToken());
     }
 
     /** Table attribuée ou changée (null : sans table) */

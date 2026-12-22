@@ -54,6 +54,17 @@ final class ReservationTest extends ApiTestCase
         self::assertResponseStatusCodeSame(201);
         $this->client->request('GET', $sent['url']);
         self::assertStringContainsString('en attente de confirmation', (string) $this->client->getResponse()->getContent());
+        // Le client demande à être prévenu sur son téléphone
+        self::assertStringContainsString('Me prévenir quand c\'est confirmé', (string) $this->client->getResponse()->getContent());
+        $browser = \App\Service\Push\WebPush::rawPublic(openssl_pkey_new(['curve_name' => 'prime256v1', 'private_key_type' => \OPENSSL_KEYTYPE_EC]));
+        $keys = ['p256dh' => \App\Service\Push\WebPush::b64($browser), 'auth' => \App\Service\Push\WebPush::b64(random_bytes(16))];
+        $this->publicPost($sent['url'].'/push', ['endpoint' => 'https://evil.example/x', 'keys' => $keys]);
+        self::assertResponseStatusCodeSame(422);
+        $this->publicPost($sent['url'].'/push', ['endpoint' => 'https://fcm.googleapis.com/fcm/send/client-1', 'keys' => $keys]);
+        self::assertResponseStatusCodeSame(201);
+        $this->client->request('GET', '/menu/push-sw.js');
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('showNotification', (string) $this->client->getResponse()->getContent());
 
         // L'équipe voit la demande et la confirme sur la table 2
         $this->loginAs($owner);
@@ -65,6 +76,10 @@ final class ReservationTest extends ApiTestCase
         $table2 = $book['tables'][1]['id'];
         $confirmed = $this->api('POST', '/api/reservations/'.$r['id'].'/confirm', ['tableId' => $table2]);
         self::assertSame(['confirmed', 'Table 2'], [$confirmed['status'], $confirmed['table']]);
+        $sentPush = static::getContainer()->get(\App\Service\Push\WebPush::class)->sent;
+        $last = end($sentPush);
+        self::assertSame(['https://fcm.googleapis.com/fcm/send/client-1', 'Réservation confirmée chez Restaurant La Marsa'], [$last['endpoint'], $last['title']]);
+        self::assertStringContainsString('4 pers. Table 2.', $last['body']);
 
         // Le client voit la confirmation et sa table
         $this->logout();

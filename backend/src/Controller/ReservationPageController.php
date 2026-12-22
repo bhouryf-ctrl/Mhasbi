@@ -76,7 +76,7 @@ final class ReservationPageController extends AbstractController
 
     /** Suivi de la réservation par le client */
     #[Route('/menu/{token}/reservations/{tracking}', requirements: ['token' => '[0-9a-f]{32}', 'tracking' => '[0-9a-f]{32}'], methods: ['GET'])]
-    public function track(string $token, string $tracking, CafeRepository $cafes, EntityManagerInterface $em, Reservations $reservations, #[\Symfony\Component\DependencyInjection\Attribute\Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): Response
+    public function track(string $token, string $tracking, CafeRepository $cafes, EntityManagerInterface $em, Reservations $reservations, \App\Service\Push\WebPush $push, #[\Symfony\Component\DependencyInjection\Attribute\Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): Response
     {
         $cafe = $cafes->findOneBy(['menuToken' => $token]) ?? throw $this->createNotFoundException();
         $r = $this->find($cafe, $tracking, $em);
@@ -89,6 +89,7 @@ final class ReservationPageController extends AbstractController
         }
         $response = $this->render('reservations/track.html.twig', [
             'cafe' => $cafe, 'r' => $r, 'token' => $token, 'qr' => $qr,
+            'pushKey' => Reservation::PENDING === $r->getStatus() && $push->enabled() ? $push->publicKey() : null,
             'canConfirm' => Reservation::CONFIRMED === $r->getStatus() && null === $r->getCustomerConfirmedAt() && $r->getStartsAt() > Reservations::now()->modify('-30 minutes'),
             'canCancel' => \in_array($r->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true) && $r->getStartsAt() > Reservations::now(),
         ]);
@@ -112,6 +113,41 @@ final class ReservationPageController extends AbstractController
         }
 
         return new JsonResponse(['customerConfirmed' => true]);
+    }
+
+    /** Le client accepte les notifications : il sera prévenu quand sa réservation est confirmée. { endpoint, keys: { p256dh, auth } } */
+    #[Route('/menu/{token}/reservations/{tracking}/push', requirements: ['token' => '[0-9a-f]{32}', 'tracking' => '[0-9a-f]{32}'], methods: ['POST'])]
+    public function push(string $token, string $tracking, Request $request, CafeRepository $cafes, EntityManagerInterface $em, \App\Service\Push\WebPush $push): JsonResponse
+    {
+        $cafe = $cafes->findOneBy(['menuToken' => $token]) ?? throw $this->createNotFoundException();
+        if ('json' !== $request->getContentTypeFormat()) {
+            return new JsonResponse(['errors' => ['Requête attendue au format JSON.']], Response::HTTP_UNSUPPORTED_MEDIA_TYPE);
+        }
+        $r = $this->find($cafe, $tracking, $em);
+        try {
+            if (!$push->enabled() || !\in_array($r->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true)) {
+                throw new BusinessRuleException(['Les notifications ne sont pas disponibles pour cette réservation.']);
+            }
+            $in = $request->toArray();
+            $push->subscribe(null, $r, \is_string($in['endpoint'] ?? null) ? $in['endpoint'] : '',
+                \is_string($in['keys']['p256dh'] ?? null) ? $in['keys']['p256dh'] : '', \is_string($in['keys']['auth'] ?? null) ? $in['keys']['auth'] : '');
+        } catch (BusinessRuleException $e) {
+            return new JsonResponse(['errors' => $e->getErrors()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        return new JsonResponse(['subscribed' => true], Response::HTTP_CREATED);
+    }
+
+    /** Service worker des notifications pour les pages publiques (/menu/…) */
+    #[Route('/menu/push-sw.js', methods: ['GET'], priority: 10)]
+    public function serviceWorker(#[\Symfony\Component\DependencyInjection\Attribute\Autowire('%kernel.project_dir%')] string $dir): Response
+    {
+        $file = $dir.'/public/app/push-sw.js';
+        if (!is_file($file)) {
+            throw $this->createNotFoundException();
+        }
+
+        return new Response((string) file_get_contents($file), 200, ['Content-Type' => 'text/javascript; charset=utf-8', 'Cache-Control' => 'no-cache']);
     }
 
     #[Route('/menu/{token}/reservations/{tracking}/cancel', requirements: ['token' => '[0-9a-f]{32}', 'tracking' => '[0-9a-f]{32}'], methods: ['POST'])]
