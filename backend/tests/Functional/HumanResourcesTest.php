@@ -82,7 +82,7 @@ final class HumanResourcesTest extends ApiTestCase
         $end = $start->modify('+3 months -1 day');
         $form = [
             'contractType' => 'cdd', 'startDate' => $start->format('Y-m-d'), 'endDate' => $end->format('Y-m-d'),
-            'employerName' => 'Propriétaire Test', 'employerCin' => '00000000', 'employeeName' => 'Karim Test', 'employeeNationality' => 'تونسي',
+            'employerName' => 'Propriétaire Test', 'employerCin' => '00000000', 'employeeName' => 'كريم التجربة', 'employeeNationality' => 'تونسي',
             'job' => 'نادل', 'duties' => 'تقديم المشروبات', 'weeklyHours' => 40, 'salary' => 448.285, 'cafeCategory' => '1',
             'cddReason' => 'seasonal', 'employeeCategory' => '3', 'trialMonths' => 1,
         ];
@@ -102,6 +102,18 @@ final class HumanResourcesTest extends ApiTestCase
         self::assertStringContainsString('(صنف 3)', $html);
         self::assertStringContainsString('لمدة ثلاثة (03) أشهر', $html);
         self::assertStringContainsString('00000000', $html);
+
+        // Nom du salarié écrit en français : le même contrat, en français
+        $this->client->request('POST', '/api/payroll/'.$karim.'/contract', server: $this->headers(['CONTENT_TYPE' => 'application/json']),
+            content: json_encode(['employeeName' => 'Karim Test', 'employeeNationality' => 'tunisienne', 'job' => 'serveur', 'duties' => null] + $form));
+        self::assertResponseIsSuccessful();
+        $fr = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('Contrat de travail à durée déterminée', $fr);
+        self::assertStringContainsString('quatre cent quarante-huit dinars et 285 millimes', $fr);
+        self::assertStringContainsString('travail saisonnier', $fr);
+        self::assertStringContainsString('trois (03) mois', $fr);
+        self::assertStringContainsString('en qualité de serveur (catégorie 3)', $fr);
+        self::assertStringNotContainsString('الفصل', $fr);
 
         // Le numéro de carte d'identité n'est pas enregistré ; la fin du contrat l'est
         $hr = $this->api('GET', '/api/payroll/'.$karim.'/hr');

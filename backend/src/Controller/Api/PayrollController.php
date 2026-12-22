@@ -13,6 +13,7 @@ use App\Entity\Shift;
 use App\Enum\PaymentMethod;
 use App\Exception\BusinessRuleException;
 use App\Service\Hr\ArabicWords;
+use App\Service\Hr\FrenchWords;
 use App\Service\Money;
 use App\Service\Payroll\StaffDays;
 use App\Service\Payroll\TunisianHolidays;
@@ -957,7 +958,7 @@ final class PayrollController extends ApiController
     }
 
     /**
-     * Contrat de travail en arabe, prêt à imprimer et à signer, rempli depuis le formulaire.
+     * Contrat de travail en arabe ou en français (selon l'écriture du nom du salarié, ou { language: ar | fr }), prêt à imprimer et à signer.
      * Les numéros de carte d'identité servent seulement au document : ils ne sont pas enregistrés.
      * Le type de contrat, les dates, l'horaire et le salaire sont reportés sur la fiche du salarié.
      */
@@ -1030,10 +1031,15 @@ final class PayrollController extends ApiController
         $employee->setContract($employee->getMonthlySalary() ?? $salary, $employee->getHiredOn() ?? $start);
         $this->em->flush();
 
-        return $this->render('payroll/contract.html.twig', [
+        // Langue du contrat : celle de l'écriture du nom du salarié (arabe ou français), sauf choix contraire
+        $language = $in->string('language', null, 2);
+        $fr = 'fr' === $language || ('ar' !== $language && !FrenchWords::isArabic($worker['name']));
+        $words = $fr ? FrenchWords::class : ArabicWords::class;
+
+        return $this->render($fr ? 'payroll/contract_fr.html.twig' : 'payroll/contract.html.twig', [
             'type' => $type, 'start' => $start, 'end' => $end, 'months' => $months,
-            'startText' => ArabicWords::date($start), 'endText' => null === $end ? null : ArabicWords::date($end),
-            'monthsText' => null === $months ? null : ArabicWords::number($months),
+            'startText' => $words::date($start), 'endText' => null === $end ? null : $words::date($end),
+            'monthsText' => null === $months ? null : $words::number($months),
             'renewable' => (bool) $in->bool('renewable', true),
             'employer' => $employer, 'worker' => $worker,
             'representative' => $person('representative'),
@@ -1041,19 +1047,19 @@ final class PayrollController extends ApiController
                 'name' => $in->string('cafeName', $this->cafe()->getName(), 120), 'category' => $in->string('cafeCategory', null, 60),
                 'address' => $in->string('cafeAddress', $this->cafe()->getAddress(), 200),
             ],
-            'job' => $in->string('job', null, 80) ?? 'عامل', 'duties' => $in->string('duties', null, 600),
-            'hours' => $hours, 'hoursText' => ArabicWords::number($hours),
-            'salary' => $salary, 'salaryText' => ArabicWords::money($salary), 'salaryAmount' => number_format($salary / 1000, 3, '،', ''),
-            'salaryBasis' => 'gross' === $in->string('salaryBasis') ? 'خام' : 'صافية',
+            'job' => $in->string('job', null, 80) ?? ($fr ? 'employé' : 'عامل'), 'duties' => $in->string('duties', null, 600),
+            'hours' => $hours, 'hoursText' => $words::number($hours),
+            'salary' => $salary, 'salaryText' => $words::money($salary), 'salaryAmount' => number_format($salary / 1000, 3, $fr ? ',' : '،', $fr ? ' ' : ''),
+            'salaryBasis' => 'gross' === $in->string('salaryBasis') ? ($fr ? 'brut' : 'خام') : ($fr ? 'net' : 'صافية'),
             'grid' => $in->string('salaryGrid', null, 300),
             'restDays' => $in->positiveInt('restDays') ?? 1,
             'notice' => $in->positiveInt('noticeDays') ?? 3,
             'trialMonths' => $trial,
-            'cddReason' => 'cdd' === $type ? self::CDD_REASONS[(string) $reason]['ar'] : null,
+            'cddReason' => 'cdd' === $type ? self::CDD_REASONS[(string) $reason][$fr ? 'fr' : 'ar'] : null,
             'category' => $category,
-            'court' => $in->string('court', null, 60) ?? 'تونس',
-            'place' => $in->string('signPlace', null, 60) ?? 'تونس',
-            'signDate' => ArabicWords::date($in->date('signDate') ?? new \DateTimeImmutable('today')),
+            'court' => $in->string('court', null, 60) ?? ($fr ? 'Tunis' : 'تونس'),
+            'place' => $in->string('signPlace', null, 60) ?? ($fr ? 'Tunis' : 'تونس'),
+            'signDate' => $words::date($in->date('signDate') ?? new \DateTimeImmutable('today')),
             'signDateShort' => ($in->date('signDate') ?? new \DateTimeImmutable('today'))->format('d/m/Y'),
         ]);
     }

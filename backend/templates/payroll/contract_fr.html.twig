@@ -1,0 +1,77 @@
+{% macro who(p) %}{{ p.name }}{% if p.nationality %}, de nationalité {{ p.nationality }}{% endif %}{% if p.birthDate %}, né(e) le {{ p.birthDate|date('d/m/Y') }}{% endif %}{% if p.cin %}, titulaire de la carte d'identité nationale n° {{ p.cin }}{% if p.cinPlace %} délivrée à {{ p.cinPlace }}{% endif %}{% if p.cinDate %} le {{ p.cinDate|date('d/m/Y') }}{% endif %}{% endif %}{% if p.address %}, demeurant à {{ p.address }}{% endif %}{% endmacro %}
+{% import _self as m %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Contrat de travail – {{ worker.name }}</title>
+    <style>
+        @page { size: A4; margin: 18mm; }
+        body { margin: 0 auto; max-width: 175mm; font: 14px/1.7 Georgia, "Times New Roman", serif; color: #111; }
+        h1 { text-align: center; font-size: 21px; margin: 10px 0 24px; text-transform: uppercase; letter-spacing: .04em; }
+        p { text-align: justify; margin: 0 0 10px; }
+        .party { margin: 4px 0 14px; }
+        .role { text-align: right; font-weight: bold; margin-bottom: 10px; }
+        .art b { white-space: nowrap; }
+        .sign { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 40px; text-align: center; }
+        .sign div { min-height: 90px; font-weight: bold; }
+        .print { display: block; margin: 30px auto; padding: 10px 20px; font: inherit; }
+        @media print { .print { display: none; } }
+    </style>
+</head>
+<body>
+    <h1>{{ type == 'cdd' ? 'Contrat de travail à durée déterminée' : 'Contrat de travail à durée indéterminée' }}</h1>
+
+    <p>Entre les soussignés :</p>
+    <p class="party">
+        M. / Mme {{ m.who(employer) }}, en qualité d'exploitant de {{ cafe.name }}{% if cafe.category %}, catégorie {{ cafe.category }}{% endif %}{% if cafe.address %}, sis à {{ cafe.address }}{% endif %}{% if representative.name %}, représenté(e) par M. / Mme {{ m.who(representative) }} en vertu d'une procuration{% endif %}.
+    </p>
+    <p class="role">Ci-après dénommé « l'employeur », d'une part,</p>
+    <p style="text-align:center">et</p>
+    <p class="party">M. / Mme {{ m.who(worker) }}.</p>
+    <p class="role">Ci-après dénommé(e) « le salarié », d'autre part.</p>
+
+    <p>Il a été convenu et arrêté ce qui suit :</p>
+
+    <p class="art"><b>Article premier :</b> Le présent contrat définit la relation de travail entre l'employeur et le salarié, dans le cadre de la loi et conformément aux textes réglementaires en vigueur.</p>
+
+    <p class="art"><b>Article 2 :</b> Le salarié est employé en qualité de {{ job }}{% if category %} (catégorie {{ category }}){% endif %} à {{ cafe.name }}, conformément aux lois en vigueur et aux dispositions du Code du travail{% if duties %}. Ses missions comprennent notamment, sans que cette liste soit limitative : {{ duties }}{% endif %}.</p>
+
+    <p class="art"><b>Article 3 :</b>
+    {% if type == 'cdd' %}
+        {% if cddReason %}Le présent contrat est conclu pour une durée déterminée en raison de : {{ cddReason|lower }}, conformément à l'article 6-4 du Code du travail. {% endif %}Il est conclu pour une durée de {{ monthsText }} ({{ '%02d'|format(months) }}) mois, du {{ startText }} au {{ endText }}{% if renewable %}. Il peut être renouvelé pour la même durée tant que la mission pour laquelle le salarié a été engagé le nécessite, et dans les conditions prévues par le Code du travail{% endif %}.
+    {% else %}
+        Le présent contrat est conclu pour une durée indéterminée à compter du {{ startText }}.
+    {% endif %}
+    {% if trialMonths > 0 %}Le salarié est soumis à une période d'essai de {{ trialMonths }} mois.{% endif %}
+    </p>
+
+    <p class="art"><b>Article 4 :</b> La durée hebdomadaire de travail du salarié est de {{ hours }} heures ({{ hoursText }}), selon un horaire fixé d'un commun accord entre l'employeur et le salarié. En contrepartie, le salarié perçoit un salaire mensuel {{ salaryBasis }} de {{ salaryText }} ({{ salaryAmount }} DT){% if grid %}, conformément à {{ grid }}{% endif %}. Le salarié bénéficie de {{ restDays == 1 ? 'un jour' : restDays ~ ' jours' }} de repos par semaine, fixé(s) en accord avec l'employeur, ainsi que de l'affiliation immédiate à la Caisse nationale de sécurité sociale.</p>
+
+    <p class="art"><b>Article 5 :</b> Le salarié s'engage à respecter l'horaire de travail fixé par l'employeur ainsi que ses obligations professionnelles.</p>
+
+    <p class="art"><b>Article 6 :</b> Le salarié est tenu d'effectuer des heures supplémentaires selon les besoins, dans le cadre du présent contrat et dans les limites prévues par la législation en vigueur. Ces heures lui sont payées conformément à la législation en vigueur.</p>
+
+    <p class="art"><b>Article 7 :</b> Si le salarié ne peut pas se rendre à son travail, il doit en informer l'employeur avant l'heure prévue du début de son service, en indiquant la durée probable de son absence, sauf cas de force majeure. En cas de maladie, le salarié doit présenter un certificat médical dans un délai ne dépassant pas 48 heures. S'il est atteint d'une maladie professionnelle, il doit en informer l'employeur dans un délai ne dépassant pas cinq jours après le premier examen médical.</p>
+
+    <p class="art"><b>Article 8 :</b> En cas d'accident, le salarié doit le déclarer immédiatement à son employeur, soit sur le lieu de travail, soit par lettre recommandée.</p>
+
+    <p class="art"><b>Article 9 :</b> Tout manquement du salarié ou toute violation de ses obligations constitue une faute pouvant entraîner la rupture du contrat de travail qui le lie à l'employeur, sans préjudice des dispositions législatives en vigueur. Si la rupture du contrat est à l'initiative du salarié, celui-ci doit en informer l'employeur au moins {{ notice }} jour{{ notice > 1 ? 's' : '' }} à l'avance, délai pendant lequel il remet les tâches qui lui étaient confiées.</p>
+
+    <p class="art"><b>Article 10 :</b> Le salarié déclare être libre de tout engagement de travail envers des tiers et accepter toutes les missions qui lui sont confiées par l'employeur ainsi que toutes les conditions prévues au présent contrat.</p>
+
+    <p class="art"><b>Article 11 :</b> Les tribunaux de {{ court }} sont seuls compétents pour tout litige pouvant survenir entre les parties au sujet de l'interprétation ou de l'exécution du présent contrat. Les tribunaux ne sont saisis qu'après l'échec de toutes les tentatives de conciliation entre les parties.</p>
+
+    <p class="art"><b>Article 12 :</b> Pour l'exécution du présent contrat, les parties élisent domicile à leurs adresses respectives indiquées ci-dessus.</p>
+
+    <p style="margin-top:24px">Fait à {{ place }}, le {{ signDateShort }}, en deux exemplaires.</p>
+
+    <div class="sign">
+        <div>L'employeur</div>
+        <div>Le salarié</div>
+    </div>
+
+    <button class="print" onclick="window.print()">Imprimer</button>
+</body>
+</html>

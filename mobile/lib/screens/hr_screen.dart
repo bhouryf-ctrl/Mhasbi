@@ -785,7 +785,7 @@ class _EmployerSheetState extends State<_EmployerSheet> {
   );
 }
 
-/// Formulaire du contrat de travail : employeur, salarié, durée, poste, horaire et salaire → document en arabe à signer.
+/// Formulaire du contrat de travail : employeur, salarié, durée, poste, horaire et salaire → document à signer, en arabe ou en français.
 class ContractFormScreen extends StatefulWidget {
   const ContractFormScreen({super.key, required this.hr});
 
@@ -810,6 +810,25 @@ class _ContractFormScreenState extends State<ContractFormScreen> {
   bool _reading = false;
   List<String> _uncertain = const [];
 
+  /// Langue du contrat choisie à la main ; sinon celle de l'écriture du nom du salarié
+  String? _langChoice;
+  String get _lang => _langChoice ?? (RegExp(r'[\u0600-\u06FF]').hasMatch(_field('employeeName').text) ? 'ar' : 'fr');
+  late String _shownLang;
+
+  /// Valeurs par défaut qui suivent la langue du contrat (laissées si on les a changées)
+  static const _defaults = {'employeeNationality': ('تونسي', 'tunisienne'), 'court': ('تونس', 'Tunis'), 'signPlace': ('تونس', 'Tunis')};
+
+  void _followLanguage() {
+    final lang = _lang;
+    if (lang == _shownLang) return;
+    for (final e in _defaults.entries) {
+      final c = _field(e.key);
+      final (ar, fr) = e.value;
+      if (c.text == (lang == 'ar' ? fr : ar)) c.text = lang == 'ar' ? ar : fr;
+    }
+    setState(() => _shownLang = lang);
+  }
+
   TextEditingController _field(String key, [String? initial]) => _c.putIfAbsent(key, () => TextEditingController(text: initial ?? ''));
 
   @override
@@ -833,6 +852,9 @@ class _ContractFormScreenState extends State<ContractFormScreen> {
     final today = DateTime.now();
     _d['startDate'] = isoDate(end != null && !end.isBefore(DateTime(today.year, today.month, today.day).subtract(const Duration(days: 31))) ? end.add(const Duration(days: 1)) : today);
     if (_e['contractType'] == 'cdi') _type = 'cdi';
+    _shownLang = 'ar';
+    _followLanguage();
+    _field('employeeName').addListener(_followLanguage);
   }
 
   @override
@@ -884,6 +906,7 @@ class _ContractFormScreenState extends State<ContractFormScreen> {
       'restDays': int.tryParse(t('restDays') ?? '') ?? 1,
       'noticeDays': int.tryParse(t('noticeDays') ?? '') ?? 3,
       'signDate': _d['signDate'] ?? isoDate(DateTime.now()),
+      'language': _lang,
       for (final k in _c.keys) k: t(k),
       for (final k in _d.keys) k: _d[k],
     };
@@ -1044,7 +1067,7 @@ class _ContractFormScreenState extends State<ContractFormScreen> {
     child: TextField(
       controller: _field(key),
       keyboardType: keyboard,
-      textDirection: rtl ? TextDirection.rtl : null,
+      textDirection: rtl && _lang == 'ar' ? TextDirection.rtl : null,
       decoration: InputDecoration(labelText: label, hintText: hint),
     ),
   );
@@ -1082,11 +1105,37 @@ class _ContractFormScreenState extends State<ContractFormScreen> {
     appBar: AppBar(title: Text(tr('Contrat de travail'))),
     body: PageBody(
       children: [
-        PageHeader(title: tr('Contrat de {0}', [_e['name']]), subtitle: tr('Remplissez le formulaire : Mhasbi prépare le contrat en arabe, prêt à imprimer et à signer.')),
+        PageHeader(title: tr('Contrat de {0}', [_e['name']]), subtitle: tr('Remplissez le formulaire : Mhasbi prépare le contrat, prêt à imprimer et à signer.')),
         Notice(
-          tr('Les numéros de carte d\'identité servent seulement à remplir le document : ils ne sont pas enregistrés. Écrivez les noms et adresses en arabe.'),
+          tr('Les numéros de carte d\'identité servent seulement à remplir le document : ils ne sont pas enregistrés. Écrivez les noms, les adresses et le poste dans la langue du contrat.'),
           tone: Tone.info,
           icon: Symbols.lock_rounded,
+        ),
+        SectionTitle(tr('Langue du contrat')),
+        Surface(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SegmentedButton<String>(
+                segments: [
+                  ButtonSegment(value: 'ar', label: Text(tr('En arabe'))),
+                  ButtonSegment(value: 'fr', label: Text(tr('En français'))),
+                ],
+                selected: {_lang},
+                onSelectionChanged: (v) {
+                  _langChoice = v.first;
+                  _followLanguage();
+                },
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _langChoice == null
+                    ? tr('Choisie d\'après l\'écriture du nom du salarié : nom en arabe, contrat en arabe ; nom en français, contrat en français.')
+                    : tr('Choisie à la main. Le texte du contrat est le même dans les deux langues.'),
+                style: TypeScale.small,
+              ),
+            ],
+          ),
         ),
         SectionTitle(tr('1. Durée du contrat')),
         Surface(
@@ -1164,9 +1213,9 @@ class _ContractFormScreenState extends State<ContractFormScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _text('job', tr('Poste (en arabe)'), hint: 'نادل، قهواجي، طباخ…', rtl: true),
+              _text('job', tr('Poste'), hint: _lang == 'ar' ? 'نادل، قهواجي، طباخ…' : tr('serveur, barman, cuisinier…'), rtl: true),
               _text('employeeCategory', tr('Catégorie dans la convention collective (facultatif)'), hint: '3'),
-              _text('duties', tr('Tâches (facultatif, en arabe)'), hint: 'تحضير وتقديم المشروبات، تنظيف المحل…', rtl: true),
+              _text('duties', tr('Tâches (facultatif)'), hint: _lang == 'ar' ? 'تحضير وتقديم المشروبات، تنظيف المحل…' : tr('préparer et servir les boissons, nettoyer la salle…'), rtl: true),
               Text(tr('Heures par semaine'), style: TypeScale.small),
               const SizedBox(height: 6),
               Wrap(
@@ -1193,7 +1242,12 @@ class _ContractFormScreenState extends State<ContractFormScreen> {
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Text(tr('Le salaire brut doit atteindre au moins le SMIG pour cet horaire : sinon le contrat est refusé.'), style: TypeScale.small),
               ),
-              _text('salaryGrid', tr('Référence à la grille des salaires (facultatif, en arabe)'), hint: 'لجدول الأجور الملحق بالاتفاقية المشتركة القطاعية للمقاهي', rtl: true),
+              _text(
+                'salaryGrid',
+                tr('Référence à la grille des salaires (facultatif)'),
+                hint: _lang == 'ar' ? 'لجدول الأجور الملحق بالاتفاقية المشتركة القطاعية للمقاهي' : tr('la grille des salaires annexée à la convention collective des cafés'),
+                rtl: true,
+              ),
               Row(
                 children: [
                   Expanded(child: _text('restDays', tr('Jours de repos par semaine'), keyboard: TextInputType.number)),
