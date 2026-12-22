@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Reçu pour solde de tout compte – {{ employee.name }}</title>
+    <style>
+        @page { size: A4; margin: 20mm; }
+        body { margin: 0 auto; max-width: 170mm; font: 13px/1.6 "Helvetica Neue", Arial, sans-serif; color: #111; }
+        .head { border-bottom: 2px solid #1B2A4A; padding-bottom: 10px; margin-bottom: 24px; }
+        .head h2 { margin: 0; font-size: 18px; }
+        .muted { color: #555; font-size: 12px; line-height: 1.5; }
+        h1 { text-align: center; font-size: 20px; letter-spacing: .05em; text-transform: uppercase; margin: 20px 0 24px; }
+        p { text-align: justify; }
+        table { width: 100%; border-collapse: collapse; margin: 16px 0; }
+        td { padding: 6px 8px; border-bottom: 1px solid #ddd; }
+        td.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        tr.total td { font-weight: 700; border-top: 2px solid #1B2A4A; border-bottom: 0; }
+        .sign { display: flex; justify-content: space-between; margin-top: 40px; }
+        .sign div { text-align: center; min-width: 200px; }
+        .print { display: block; margin: 30px auto; padding: 10px 20px; font: inherit; }
+        @media print { .print { display: none; } }
+    </style>
+</head>
+<body>
+    <div class="head">
+        <h2>{{ cafe.name }}</h2>
+        <div class="muted">
+            {% if cafe.address %}{{ cafe.address }}<br>{% endif %}
+            {% if cafe.taxId %}Matricule fiscal : {{ cafe.taxId }}<br>{% endif %}
+            {% if cafe.employerCnss %}N° CNSS employeur : {{ cafe.employerCnss }}{% endif %}
+        </div>
+    </div>
+
+    <h1>Reçu pour solde de tout compte</h1>
+
+    <p>
+        Je soussigné(e), <strong>{{ employee.name }}</strong>{% if employee.cnssNumber %}, immatriculé(e) à la CNSS sous le n° {{ employee.cnssNumber }}{% endif %},
+        employé(e) par <strong>{{ cafe.name }}</strong>{% if employee.hiredOn %} du {{ employee.hiredOn|date('d/m/Y') }}{% endif %} au {{ employee.leftOn|date('d/m/Y') }}
+        sous contrat {{ contract }} (motif du départ : {{ d.reasonLabel|lower }}),
+        reconnais avoir reçu de mon employeur la somme nette de <strong>{{ ((d.slip.net) / 1000)|number_format(3, ',', ' ') ~ ' DT' }}</strong>
+        pour solde de tout compte, dont le détail suit :
+    </p>
+
+    <table>
+        <tr><td>Salaire des jours travaillés en {{ d.monthLabel }} ({{ d.workedDays }} jour(s))</td><td class="n">{{ (d.workedPay / 1000)|number_format(3, ',', ' ') ~ ' DT' }}</td></tr>
+        {% if d.leaveDays > 0 %}<tr><td>Indemnité compensatrice de congés non pris ({{ d.leaveDays }} jour(s))</td><td class="n">{{ ((d.leavePay) / 1000)|number_format(3, ',', ' ') ~ ' DT' }}</td></tr>{% endif %}
+        {% if d.noticePay > 0 %}<tr><td>Indemnité compensatrice de préavis</td><td class="n">{{ ((d.noticePay) / 1000)|number_format(3, ',', ' ') ~ ' DT' }}</td></tr>{% endif %}
+        <tr><td>Salaire brut du mois (avec les indemnités ci-dessus)</td><td class="n">{{ ((d.slip.gross) / 1000)|number_format(3, ',', ' ') ~ ' DT' }}</td></tr>
+        <tr><td>Retenues CNSS, IRPP et CSS</td><td class="n">− {{ ((d.slip.cnss + d.slip.irpp + d.slip.css) / 1000)|number_format(3, ',', ' ') ~ ' DT' }}</td></tr>
+        {% if d.severance > 0 %}<tr><td>Indemnité de licenciement</td><td class="n">{{ ((d.severance) / 1000)|number_format(3, ',', ' ') ~ ' DT' }}</td></tr>{% endif %}
+        <tr class="total"><td>Net à payer</td><td class="n">{{ ((d.slip.net) / 1000)|number_format(3, ',', ' ') ~ ' DT' }}</td></tr>
+        {% if d.paid > 0 %}
+        <tr><td>Déjà versé ce mois-ci (avances)</td><td class="n">− {{ ((d.paid) / 1000)|number_format(3, ',', ' ') ~ ' DT' }}</td></tr>
+        <tr class="total"><td>Reste versé à la signature</td><td class="n">{{ ((d.remaining) / 1000)|number_format(3, ',', ' ') ~ ' DT' }}</td></tr>
+        {% endif %}
+    </table>
+
+    <p>Ce reçu a été établi en deux exemplaires, dont un m'a été remis. Il peut être dénoncé dans les délais prévus par la loi.</p>
+
+    <div class="sign">
+        <div>
+            L'employeur<br>{{ owner }}<br><br><br>
+        </div>
+        <div>
+            Fait le {{ today|date('d/m/Y') }}<br>
+            Le salarié, « lu et approuvé, pour solde de tout compte »<br><br><br>
+        </div>
+    </div>
+
+    <button class="print" onclick="window.print()">Imprimer</button>
+</body>
+</html>

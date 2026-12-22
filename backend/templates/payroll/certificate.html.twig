@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Attestation de travail – {{ employee.name }}</title>
+    <title>{{ employee.leftOn ? 'Certificat de travail' : 'Attestation de travail' }} – {{ employee.name }}</title>
     <style>
         @page { size: A4; margin: 22mm; }
         body { margin: 0 auto; max-width: 170mm; font: 14px/1.7 "Helvetica Neue", Arial, sans-serif; color: #111; }
@@ -28,8 +28,19 @@
         </div>
     </div>
 
-    <h1>Attestation de travail</h1>
+    <h1>{{ employee.leftOn ? 'Certificat de travail' : 'Attestation de travail' }}</h1>
 
+    {% if employee.leftOn %}
+    <p>
+        Je soussigné(e), {{ owner }}, agissant pour le compte de <strong>{{ cafe.name }}</strong>{% if cafe.address %}, sis {{ cafe.address }}{% endif %},
+        certifie que <strong>{{ employee.name }}</strong>{% if employee.cnssNumber %}, immatriculé(e) à la CNSS sous le n° {{ employee.cnssNumber }}{% endif %},
+        a été employé(e) au sein de notre établissement
+        {% if employee.hiredOn %}du {{ employee.hiredOn|date('d/m/Y') }} {% endif %}au {{ employee.leftOn|date('d/m/Y') }}
+        en qualité de <strong>{{ employee.category ?: (employee.role ?: 'employé(e)') }}</strong>, sous contrat {{ contract }}.
+    </p>
+    <p>L'intéressé(e) nous quitte libre de tout engagement envers notre établissement.</p>
+    <p>Ce certificat lui est délivré pour servir et valoir ce que de droit.</p>
+    {% else %}
     <p>
         Je soussigné(e), {{ owner }}, agissant pour le compte de <strong>{{ cafe.name }}</strong>{% if cafe.address %}, sis {{ cafe.address }}{% endif %},
         atteste que <strong>{{ employee.name }}</strong>{% if employee.cnssNumber %}, immatriculé(e) à la CNSS sous le n° {{ employee.cnssNumber }}{% endif %},
@@ -39,6 +50,7 @@
         sous contrat {{ contract }}{% if employee.contractEnd %} jusqu'au {{ employee.contractEnd|date('d/m/Y') }}{% endif %}.
     </p>
     <p>Cette attestation est délivrée à l'intéressé(e), à sa demande, pour servir et valoir ce que de droit.</p>
+    {% endif %}
 
     <div class="sign">
         <div>

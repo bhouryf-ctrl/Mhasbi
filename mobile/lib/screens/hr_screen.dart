@@ -12,6 +12,7 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
+import 'departure_screen.dart';
 import 'payroll_screen.dart';
 import 'staff_screen.dart';
 
@@ -227,6 +228,39 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
     _reload();
   }
 
+  Future<void> _departure() async {
+    final done = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => DepartureScreen(employeeId: widget.employeeId, name: widget.name),
+      ),
+    );
+    if (done == true) _reload();
+  }
+
+  Future<void> _receipt() async {
+    final bytes = await SessionScope.api(context).bytes('/api/payroll/${widget.employeeId}/departure/receipt');
+    await _printHtml(bytes, 'solde-de-tout-compte-${widget.employeeId}.html');
+  }
+
+  Future<void> _cancelDeparture() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Annuler le départ de {0} ?', [widget.name])),
+        content: Text(tr('{0} revient dans l\'équipe. Le salaire du mois de départ reste à vérifier dans la paie.', [widget.name])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Non'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Annuler le départ'))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await SessionScope.api(context).delete('/api/payroll/${widget.employeeId}/departure');
+    if (!mounted) return;
+    showDone(context, tr('Départ annulé.'));
+    _reload();
+  }
+
   Future<void> _contract(Json hr) async {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ContractFormScreen(hr: hr)));
     _reload();
@@ -265,9 +299,47 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
                 ].join(' · '),
                 actions: [
                   FilledButton.icon(onPressed: () => _contract(hr), icon: const Icon(Symbols.contract_edit_rounded, size: 20), label: Text(tr('Contrat de travail'))),
-                  OutlinedButton.icon(onPressed: _certificate, icon: const Icon(Symbols.workspace_premium_rounded, size: 20), label: Text(tr('Attestation'))),
+                  OutlinedButton.icon(
+                    onPressed: _certificate,
+                    icon: const Icon(Symbols.workspace_premium_rounded, size: 20),
+                    label: Text(e['leftOn'] == null ? tr('Attestation') : tr('Certificat de travail')),
+                  ),
+                  if (e['leftOn'] == null) OutlinedButton.icon(onPressed: _departure, icon: const Icon(Symbols.logout_rounded, size: 20), label: Text(tr('Départ du salarié'))),
                 ],
               ),
+              if (e['leftOn'] != null) ...[
+                Surface(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Symbols.logout_rounded, color: Colors.orange),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(tr('Parti le {0} · {1}', [date(e['leftOn'] as String), trServer(e['exitReasonLabel'] as String?)]), style: TypeScale.plex(15, weight: FontWeight.w600)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: Space.s),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton.icon(onPressed: _receipt, icon: const Icon(Symbols.receipt_long_rounded, size: 20), label: Text(tr('Reçu pour solde de tout compte'))),
+                          OutlinedButton.icon(
+                            onPressed: () => _openSlip((e['leftOn'] as String).substring(0, 7)),
+                            icon: const Icon(Symbols.description_rounded, size: 20),
+                            label: Text(tr('Bulletin de sortie')),
+                          ),
+                          TextButton(onPressed: _cancelDeparture, child: Text(tr('Annuler le départ'))),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: Space.s),
+              ],
               if (end != null && daysLeft != null && daysLeft <= 30) ...[
                 Surface(
                   child: Row(

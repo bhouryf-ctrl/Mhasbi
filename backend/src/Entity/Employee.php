@@ -94,6 +94,22 @@ class Employee
     #[ORM\Column(options: ['default' => 0])]
     private int $attendanceBonus = 0;
 
+    /** Dernier jour travaillé (départ du salarié) */
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $leftOn = null;
+
+    /** Motif du départ (voir EXIT_REASONS) */
+    #[ORM\Column(length: 20, nullable: true)]
+    private ?string $exitReason = null;
+
+    /** Indemnité compensatrice de préavis versée au départ (millimes) */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $exitNoticePay = 0;
+
+    /** Indemnité de licenciement versée au départ (millimes) */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $exitSeverance = 0;
+
     public function __construct(Cafe $cafe, string $name)
     {
         $this->cafe = $cafe;
@@ -177,11 +193,50 @@ class Employee
 
     public function update(string $name, ?string $role, ?string $phone, ?int $weeklyHours, bool $active): void
     {
+        // Salarié parti remis dans l'équipe : son départ est annulé
+        if ($active && !$this->active && null !== $this->leftOn) {
+            $this->cancelDeparture();
+        }
         $this->name = $name;
         $this->role = $role;
         $this->phone = $phone;
         $this->weeklyHours = $weeklyHours;
         $this->active = $active;
+    }
+
+    /** Motifs de départ (solde de tout compte) */
+    public const EXIT_REASONS = [
+        'resignation' => 'Démission',
+        'end_cdd' => 'Fin du contrat à durée déterminée',
+        'dismissal' => 'Licenciement',
+        'trial' => 'Fin de la période d\'essai',
+        'agreement' => 'Rupture d\'un commun accord',
+        'other' => 'Autre motif',
+    ];
+
+    public function getLeftOn(): ?\DateTimeImmutable { return $this->leftOn; }
+    public function getExitReason(): ?string { return $this->exitReason; }
+    public function getExitNoticePay(): int { return $this->exitNoticePay; }
+    public function getExitSeverance(): int { return $this->exitSeverance; }
+
+    /** Départ du salarié : dernier jour travaillé, motif, préavis payé et indemnité de licenciement (millimes). Il quitte l'équipe. */
+    public function recordDeparture(\DateTimeImmutable $leftOn, string $reason, int $noticePay, int $severance): void
+    {
+        $this->leftOn = $leftOn;
+        $this->exitReason = isset(self::EXIT_REASONS[$reason]) ? $reason : 'other';
+        $this->exitNoticePay = max(0, $noticePay);
+        $this->exitSeverance = max(0, $severance);
+        $this->active = false;
+    }
+
+    /** Départ annulé : le salarié revient dans l'équipe. */
+    public function cancelDeparture(): void
+    {
+        $this->leftOn = null;
+        $this->exitReason = null;
+        $this->exitNoticePay = 0;
+        $this->exitSeverance = 0;
+        $this->active = true;
     }
 
     public const CONTRACTS = ['cdi' => 'CDI', 'cdd' => 'CDD', 'sivp' => 'SIVP (stage)', 'karama' => 'Contrat Karama', 'other' => 'Autre'];

@@ -76,4 +76,59 @@ final class PayrollTest extends ApiTestCase
         $this->api('GET', '/api/payroll');
         self::assertResponseStatusCodeSame(403);
     }
+
+    public function testDepartureMidMonthGivesFinalPayslipAndDocuments(): void
+    {
+        $this->loginAs($this->createCafe());
+        $id = $this->api('POST', '/api/employees', ['name' => 'Hédi', 'monthlySalary' => 1_300_000, 'salaryBasis' => 'gross', 'hiredOn' => '2024-01-01'])['id'];
+
+        // Démission le 15 décembre : jours travaillés seulement, congés non pris, ni préavis ni indemnité
+        $d = $this->api('GET', '/api/payroll/'.$id.'/departure?leftOn=2026-12-15&reason=resignation');
+        self::assertResponseIsSuccessful();
+        // Du mardi 1er au 15 décembre, sans les dimanches 6 et 13 : 13 jours travaillés sur 26
+        self::assertSame([13, 13, 12, 600_000, 0, 0], [$d['workedDays'], $d['outsideDays'], $d['leaveDays'], $d['leavePay'], $d['noticePay'], $d['severance']]);
+        self::assertSame(650_000 + 600_000, $d['slip']['gross']);
+
+        // Licenciement d'un CDI : un mois de préavis et un jour par mois de présence (35 mois) proposés
+        $d = $this->api('GET', '/api/payroll/'.$id.'/departure?leftOn=2026-12-15&reason=dismissal');
+        self::assertSame([1_300_000, 1_750_000, 35], [$d['noticePay'], $d['severance'], $d['seniorityMonths']]);
+        self::assertSame(650_000 + 600_000 + 1_300_000, $d['slip']['gross']);
+        $lines = array_column($d['lines'], 'employee', 'code');
+        self::assertSame(-650_000, $lines['outside']);
+        self::assertSame(1_750_000, $lines['severance']);
+        $taxed = $d['slip']['gross'] - $d['slip']['cnss'] - $d['slip']['irpp'] - $d['slip']['css'];
+        self::assertSame($taxed + 1_750_000, $d['slip']['net']);
+
+        // Une avance déjà versée est retirée du reste à payer ; le départ est enregistré avec une indemnité corrigée
+        $this->api('POST', '/api/salary-payments', ['employeeId' => $id, 'kind' => 'advance', 'amount' => 200_000, 'date' => '2026-12-05']);
+        $saved = $this->api('POST', '/api/payroll/'.$id.'/departure', ['leftOn' => '2026-12-15', 'reason' => 'dismissal', 'noticePay' => 1300, 'severancePay' => 2000]);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame([2_000_000, 200_000, $saved['slip']['net'] - 200_000], [$saved['severance'], $saved['paid'], $saved['remaining']]);
+
+        // Le salarié quitte l'équipe ; le net de sortie est le salaire de décembre ; plus de paie après son départ
+        self::assertFalse($this->api('GET', '/api/employees')[0]['active']);
+        $row = $this->api('GET', '/api/payroll?month=2026-12')['employees'][0];
+        self::assertSame([$saved['slip']['net'], true], [$row['salary'], $row['confirmed']]);
+        self::assertSame([$id], array_column($this->api('POST', '/api/payroll/compute', ['month' => '2026-12'])['employees'], 'employeeId'));
+        self::assertSame([], $this->api('POST', '/api/payroll/compute', ['month' => '2027-01'])['employees']);
+        $hr = $this->api('GET', '/api/payroll/'.$id.'/hr?month=2027-02');
+        self::assertSame(['2026-12', 'Licenciement'], [$hr['months'][0]['month'], $hr['employee']['exitReasonLabel']]);
+        $slip = $this->api('GET', '/api/payroll/'.$id.'/payslip?month=2026-12');
+        self::assertSame($saved['slip']['net'], $slip['slip']['net']);
+        self::assertStringContainsString('Bulletin de sortie', $slip['notes'][0]);
+
+        // Documents : reçu pour solde de tout compte et certificat de travail
+        $this->rawGet('/api/payroll/'.$id.'/departure/receipt');
+        $receipt = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('Reçu pour solde de tout compte', $receipt);
+        self::assertStringContainsString('15/12/2026', $receipt);
+        $this->rawGet('/api/payroll/'.$id.'/certificate');
+        self::assertStringContainsString('libre de tout engagement', (string) $this->client->getResponse()->getContent());
+
+        // Départ annulé : il revient dans l'équipe
+        $this->api('DELETE', '/api/payroll/'.$id.'/departure');
+        self::assertTrue($this->api('GET', '/api/employees')[0]['active']);
+        $this->api('GET', '/api/payroll/'.$id.'/departure?leftOn=2023-12-01');
+        self::assertResponseStatusCodeSame(422);
+    }
 }

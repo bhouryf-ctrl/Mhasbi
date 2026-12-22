@@ -174,6 +174,10 @@ final class PayrollController extends ApiController
         $paid = array_sum(array_map(static fn (SalaryPayment $p) => $p->getAmount(), $this->payments($month, $employee)));
 
         $notes = [];
+        if (null !== $days['exit']) {
+            $notes[] = sprintf('Bulletin de sortie : dernier jour travaillé le %s. Seuls les jours travaillés du mois sont payés ; le solde de tout compte ajoute les congés non pris%s.',
+                (new \DateTimeImmutable($days['exit']['leftOn']))->format('d/m/Y'), $days['exit']['severance'] > 0 ? ', le préavis et l\'indemnité de licenciement' : ($days['exit']['noticePay'] > 0 ? ' et le préavis' : ''));
+        }
         if ($days['sick'] > 0) {
             $notes[] = 'Arrêt maladie : ces journées ne sont pas payées par l\'employeur ; le salarié peut demander les indemnités journalières à la CNSS avec son certificat.';
         }
@@ -211,8 +215,9 @@ final class PayrollController extends ApiController
             'days' => [
                 'working' => TunisianPayroll::WORKING_DAYS,
                 'leave' => $days['leave'], 'unpaid' => $days['unpaid'], 'sick' => $days['sick'], 'absences' => $days['absences'],
-                'paid' => TunisianPayroll::WORKING_DAYS - $slip['unpaidDays'],
+                'paid' => TunisianPayroll::WORKING_DAYS - $slip['unpaidDays'] - $slip['outsideDays'],
             ],
+            'exit' => $days['exit'],
             'requests' => array_map(static fn ($r) => [
                 'id' => $r->getId(), 'kind' => $r->getKind(), 'start' => $r->getStartDate()->format('Y-m-d'), 'end' => $r->getEndDate()->format('Y-m-d'),
             ], $days['requests']),
@@ -245,7 +250,12 @@ final class PayrollController extends ApiController
         $payrolls = $this->payrolls($month);
         $computed = [];
         $missing = [];
-        foreach ($this->em->getRepository(Employee::class)->findBy(['cafe' => $this->cafe(), 'active' => true], ['name' => 'ASC']) as $employee) {
+        foreach ($this->em->getRepository(Employee::class)->findBy(['cafe' => $this->cafe()], ['name' => 'ASC']) as $employee) {
+            // Salariés présents, et ceux qui partent ce mois-ci (paie de sortie) ; pas après leur départ
+            $leftOn = $employee->getLeftOn();
+            if (null !== $leftOn ? $leftOn->format('Y-m') < $month : !$employee->isActive()) {
+                continue;
+            }
             if (null === $employee->getMonthlySalary()) {
                 $missing[] = ['employeeId' => $employee->getId(), 'name' => $employee->getName()];
                 continue;
@@ -288,6 +298,9 @@ final class PayrollController extends ApiController
     {
         $employee = $this->own(Employee::class, $employeeId);
         $last = self::monthOf(Payload::fromArray($request->query->all())->string('month'));
+        if (null !== $employee->getLeftOn() && $employee->getLeftOn()->format('Y-m') < $last) {
+            $last = $employee->getLeftOn()->format('Y-m');
+        }
         $months = [];
         for ($k = 0; $k < 12; ++$k) {
             $month = (new \DateTimeImmutable($last.'-01'))->modify("-$k months")->format('Y-m');
@@ -319,6 +332,8 @@ final class PayrollController extends ApiController
                 'contractLabel' => Employee::CONTRACTS[$employee->getContractType()], 'contractEnd' => $employee->getContractEnd()?->format('Y-m-d'),
                 'transportAllowance' => $employee->getTransportAllowance(), 'attendanceBonus' => $employee->getAttendanceBonus(),
                 'seniorityMonths' => null === $employee->getHiredOn() ? null : (int) $employee->getHiredOn()->diff($today)->y * 12 + $employee->getHiredOn()->diff($today)->m,
+                'leftOn' => $employee->getLeftOn()?->format('Y-m-d'), 'exitReason' => $employee->getExitReason(),
+                'exitReasonLabel' => null === $employee->getExitReason() ? null : Employee::EXIT_REASONS[$employee->getExitReason()] ?? null,
             ],
             'contracts' => array_map(static fn ($k, $l) => ['value' => $k, 'label' => $l], array_keys(Employee::CONTRACTS), Employee::CONTRACTS),
             'contractEndsSoon' => null !== $employee->getContractEnd() && $employee->getContractEnd() <= $today->modify('+30 days'),
@@ -400,6 +415,72 @@ final class PayrollController extends ApiController
         $this->em->flush();
 
         return $this->json($this->employerView());
+    }
+
+    /**
+     * Départ du salarié, avant de l'enregistrer : ?leftOn=AAAA-MM-JJ&reason=&noticePay=&severancePay= (DT).
+     * Sans montants : préavis et indemnité de licenciement proposés selon le motif (à faire valider par le comptable).
+     */
+    #[Route('/payroll/{employeeId}/departure', methods: ['GET'], requirements: ['employeeId' => '\d+'])]
+    public function departurePreview(int $employeeId, Request $request, StaffDays $staffDays): JsonResponse
+    {
+        $employee = $this->own(Employee::class, $employeeId);
+
+        return $this->json($this->departure($employee, Payload::fromArray($request->query->all()), $staffDays));
+    }
+
+    /**
+     * Enregistrer le départ : { leftOn, reason, noticePay?, severancePay? } (DT). Le salarié quitte l'équipe ;
+     * le net du bulletin de sortie devient le salaire du mois de départ.
+     */
+    #[Route('/payroll/{employeeId}/departure', methods: ['POST'], requirements: ['employeeId' => '\d+'])]
+    public function recordDeparture(int $employeeId, Request $request, StaffDays $staffDays): JsonResponse
+    {
+        $employee = $this->own(Employee::class, $employeeId);
+        $data = $this->departure($employee, Payload::fromRequest($request), $staffDays);
+        $leftOn = new \DateTimeImmutable($data['leftOn']);
+        $employee->recordDeparture($leftOn, $data['reason'], $data['noticePay'], $data['severance']);
+
+        $month = $leftOn->format('Y-m');
+        $net = (int) $data['slip']['net'];
+        $payroll = $this->payrolls($month)[$employee->getId()] ?? null;
+        if (null === $payroll) {
+            $this->em->persist($payroll = new Payroll($employee, $month, $net));
+        }
+        $payroll->update($net, 'Solde de tout compte');
+        $this->em->flush();
+
+        return $this->json($data, Response::HTTP_CREATED);
+    }
+
+    /** Départ enregistré par erreur : le salarié revient dans l'équipe. */
+    #[Route('/payroll/{employeeId}/departure', methods: ['DELETE'], requirements: ['employeeId' => '\d+'])]
+    public function cancelDeparture(int $employeeId): JsonResponse
+    {
+        $employee = $this->own(Employee::class, $employeeId);
+        if (null === $employee->getLeftOn()) {
+            throw new BusinessRuleException([sprintf('%s n\'a pas de départ enregistré.', $employee->getName())]);
+        }
+        $employee->cancelDeparture();
+        $this->em->flush();
+
+        return $this->json(['active' => true]);
+    }
+
+    /** Reçu pour solde de tout compte à imprimer et à faire signer (HTML). */
+    #[Route('/payroll/{employeeId}/departure/receipt', methods: ['GET'], requirements: ['employeeId' => '\d+'])]
+    public function departureReceipt(int $employeeId, StaffDays $staffDays): Response
+    {
+        $employee = $this->own(Employee::class, $employeeId);
+        if (null === $employee->getLeftOn()) {
+            throw new BusinessRuleException([sprintf('Enregistrez d\'abord le départ de %s.', $employee->getName())]);
+        }
+
+        return $this->render('payroll/departure_receipt.html.twig', [
+            'cafe' => $this->cafe(), 'employee' => $employee, 'd' => $this->departure($employee, Payload::fromArray([]), $staffDays),
+            'contract' => Employee::CONTRACTS[$employee->getContractType()], 'today' => new \DateTimeImmutable('today'),
+            'owner' => $this->getUser() instanceof \App\Entity\User ? $this->getUser()->getDisplayName() : '',
+        ]);
     }
 
     /** Attestation de travail à imprimer (HTML). */
@@ -571,6 +652,81 @@ final class PayrollController extends ApiController
 
     // ---
 
+    /**
+     * Solde de tout compte d'un salarié : bulletin du mois de départ (jours travaillés, congés non pris, préavis,
+     * indemnité de licenciement), ce qui a déjà été versé ce mois-là et le reste à payer.
+     * Les valeurs absentes de $in reprennent le départ enregistré, puis les propositions.
+     *
+     * @return array<string, mixed>
+     */
+    private function departure(Employee $employee, Payload $in, StaffDays $staffDays): array
+    {
+        if (null === $employee->getMonthlySalary()) {
+            throw new BusinessRuleException([sprintf('Renseignez d\'abord le salaire mensuel de %s dans sa fiche (Équipe).', $employee->getName())]);
+        }
+        $leftOn = $in->has('leftOn') ? $in->date('leftOn') : $employee->getLeftOn();
+        if (null === $leftOn) {
+            throw new BusinessRuleException(['Indiquez le dernier jour travaillé.']);
+        }
+        if (null !== $employee->getHiredOn() && $leftOn < $employee->getHiredOn()) {
+            throw new BusinessRuleException([sprintf('Le dernier jour travaillé ne peut pas être avant l\'embauche (%s).', $employee->getHiredOn()->format('d/m/Y'))]);
+        }
+        if ($leftOn > new \DateTimeImmutable('today +3 months')) {
+            throw new BusinessRuleException(['Le départ s\'enregistre au plus 3 mois à l\'avance.']);
+        }
+        $reason = (string) ($in->string('reason', null, 20) ?? $employee->getExitReason() ?? 'resignation');
+        if (!isset(Employee::EXIT_REASONS[$reason])) {
+            throw new BusinessRuleException(['Motif du départ inconnu.']);
+        }
+        $month = $leftOn->format('Y-m');
+        $seniority = null === $employee->getHiredOn() ? 0 : (int) $employee->getHiredOn()->diff($leftOn->modify('+1 day'))->y * 12 + $employee->getHiredOn()->diff($leftOn->modify('+1 day'))->m;
+
+        // Propositions : licenciement d'un CDI → un mois de préavis payé et l'indemnité légale (à faire valider)
+        [$base] = $this->computeSlip($employee, $month, $staffDays, ['leftOn' => $leftOn, 'noticePay' => 0, 'severance' => 0]);
+        $dismissedCdi = 'dismissal' === $reason && 'cdi' === $employee->getContractType();
+        $suggestedNotice = $dismissedCdi ? (int) $base['baseGross'] : 0;
+        $suggestedSeverance = $dismissedCdi ? TunisianPayroll::suggestedSeverance((int) $base['baseGross'], $seniority) : 0;
+        $sameAsSaved = null !== $employee->getLeftOn() && !$in->has('reason') && !$in->has('leftOn');
+        $notice = self::millimes($in, 'noticePay', $sameAsSaved ? $employee->getExitNoticePay() : $suggestedNotice);
+        $severance = self::millimes($in, 'severancePay', $sameAsSaved ? $employee->getExitSeverance() : $suggestedSeverance);
+
+        [$slip, $days] = $this->computeSlip($employee, $month, $staffDays, ['leftOn' => $leftOn, 'noticePay' => $notice, 'severance' => $severance]);
+        $paid = array_sum(array_map(static fn (SalaryPayment $p) => $p->getAmount(), $this->payments($month, $employee)));
+
+        return [
+            'employee' => ['id' => $employee->getId(), 'name' => $employee->getName(), 'hiredOn' => $employee->getHiredOn()?->format('Y-m-d'),
+                'contractType' => $employee->getContractType(), 'contractLabel' => Employee::CONTRACTS[$employee->getContractType()]],
+            'recorded' => null !== $employee->getLeftOn(),
+            'leftOn' => $leftOn->format('Y-m-d'),
+            'month' => $month,
+            'monthLabel' => self::label($month),
+            'reason' => $reason,
+            'reasonLabel' => Employee::EXIT_REASONS[$reason],
+            'reasons' => array_map(static fn ($k, $l) => ['value' => $k, 'label' => $l], array_keys(Employee::EXIT_REASONS), Employee::EXIT_REASONS),
+            'seniorityMonths' => $seniority,
+            'workedDays' => $days['exit']['workedDays'],
+            'workedPay' => (int) $slip['baseGross'] - (int) $slip['unpaidDeduction'] - (int) $slip['outsideDeduction'],
+            'outsideDays' => $days['exit']['outsideDays'],
+            'leaveDays' => $days['exit']['leaveDays'],
+            'leavePay' => $days['exit']['leavePay'],
+            'noticePay' => $notice,
+            'severance' => $severance,
+            'suggestions' => ['noticePay' => $suggestedNotice, 'severance' => $suggestedSeverance],
+            'slip' => ['gross' => (int) $slip['gross'], 'cnss' => (int) $slip['cnss'], 'irpp' => (int) $slip['irpp'], 'css' => (int) $slip['css'],
+                'net' => (int) $slip['net'], 'employerCost' => (int) $slip['employerCost']],
+            'lines' => TunisianPayroll::lines($slip),
+            'paid' => $paid,
+            'remaining' => (int) $slip['net'] - $paid,
+            'notes' => array_values(array_filter([
+                $dismissedCdi ? 'Licenciement : préavis d\'un mois payé et indemnité d\'un jour de salaire par mois de présence (au plus 3 mois) proposés. Vérifiez avec votre comptable : la convention collective peut prévoir davantage, et une faute grave les supprime.' : null,
+                'trial' === $reason ? 'Fin de la période d\'essai : ni préavis ni indemnité de licenciement en principe.' : null,
+                'end_cdd' === $reason ? 'Fin de CDD à la date prévue : ni préavis ni indemnité de licenciement en principe.' : null,
+                'Congés non pris : solde de l\'année en cours, payé au salaire journalier (brut ÷ 26).',
+                'Calcul indicatif : à faire valider par votre comptable avant de payer et de faire signer le reçu.',
+            ])),
+        ];
+    }
+
     private function extra(Employee $employee, string $month): ?PayrollExtra
     {
         return $this->em->getRepository(PayrollExtra::class)->findOneBy(['employee' => $employee, 'month' => $month]);
@@ -612,20 +768,33 @@ final class PayrollController extends ApiController
      *
      * @return array{0: array<string, int|float>, 1: array<string, mixed>}
      */
-    private function computeSlip(Employee $employee, string $month, StaffDays $staffDays): array
+    /**
+     * @param array{leftOn: \DateTimeImmutable, noticePay: int, severance: int}|null $departure départ à simuler (sinon celui enregistré)
+     */
+    private function computeSlip(Employee $employee, string $month, StaffDays $staffDays, ?array $departure = null): array
     {
         $contract = (int) $employee->getMonthlySalary();
         $days = $staffDays->month($employee, $month);
         $unpaid = $days['unpaid'] + $days['sick'] + $days['absences'];
         $at = $this->cafe()->getWorkAccidentRate();
         [$hof, $children] = [$employee->isHeadOfFamily(), $employee->getChildren()];
+
+        // Mois du départ : seuls les jours travaillés jusqu'au dernier jour sont payés
+        $departure ??= null === $employee->getLeftOn() ? null
+            : ['leftOn' => $employee->getLeftOn(), 'noticePay' => $employee->getExitNoticePay(), 'severance' => $employee->getExitSeverance()];
+        $exit = null !== $departure && $departure['leftOn']->format('Y-m') === $month ? $departure : null;
+        $outside = 0;
+        if (null !== $exit) {
+            $worked = TunisianPayroll::workingDays(new \DateTimeImmutable($month.'-01'), $exit['leftOn'], $month, $employee->getRestDays());
+            $outside = max(0, TunisianPayroll::WORKING_DAYS - $worked);
+        }
         $slip = 'gross' === $employee->getSalaryBasis()
-            ? TunisianPayroll::fromGross($contract, $unpaid, $hof, $children, $at)
-            : TunisianPayroll::fromNet($contract, $unpaid, $hof, $children, $at);
+            ? TunisianPayroll::fromGross($contract, $unpaid, $hof, $children, $at, $outside)
+            : TunisianPayroll::fromNet($contract, $unpaid, $hof, $children, $at, $outside);
 
         // Éléments variables : indemnité de transport (au prorata des jours payés), prime de présence
         // (perdue en cas d'absence non justifiée), heures supplémentaires et prime exceptionnelle du mois
-        $paidDays = TunisianPayroll::WORKING_DAYS - (int) $slip['unpaidDays'];
+        $paidDays = TunisianPayroll::WORKING_DAYS - (int) $slip['unpaidDays'] - (int) $slip['outsideDays'];
         $extra = $this->extra($employee, $month);
         $monthlyHours = ($employee->getWeeklyHours() ?: 48) * 52 / 12;
         $overtimeRate = ($employee->getWeeklyHours() ?: 48) >= 48 ? 1.75 : 1.25;
@@ -640,7 +809,21 @@ final class PayrollController extends ApiController
                 'rate' => Money::format((int) round($hourly * $overtimeRate)).' / h'],
             ['code' => 'bonus', 'label' => $extra?->getBonusLabel() ?? 'Prime exceptionnelle', 'amount' => $extra?->getBonus() ?? 0],
         ];
+        $days['exit'] = null;
+        if (null !== $exit) {
+            // Solde de tout compte : congés acquis non pris et préavis payé, soumis aux cotisations et à l'impôt
+            $leaveDays = max(0, $staffDays->leaveBalance($employee, $exit['leftOn'])['remaining']);
+            $leavePay = (int) round((int) $slip['baseGross'] * $leaveDays / TunisianPayroll::WORKING_DAYS);
+            $extras[] = ['code' => 'leave_pay', 'label' => 'Indemnité compensatrice de congés non pris', 'amount' => $leavePay, 'base' => $leaveDays, 'unit' => 'days',
+                'rate' => Money::format((int) $slip['dayRate']).' / j'];
+            $extras[] = ['code' => 'notice', 'label' => 'Indemnité compensatrice de préavis', 'amount' => $exit['noticePay']];
+            $days['exit'] = ['leftOn' => $exit['leftOn']->format('Y-m-d'), 'workedDays' => $paidDays + (int) $slip['unpaidDays'], 'outsideDays' => (int) $slip['outsideDays'],
+                'leaveDays' => $leaveDays, 'leavePay' => $leavePay, 'noticePay' => $exit['noticePay'], 'severance' => $exit['severance']];
+        }
         $slip = TunisianPayroll::withExtras($slip, $extras, $hof, $children, $at);
+        if (null !== $exit && $exit['severance'] > 0) {
+            $slip = TunisianPayroll::withSeverance($slip, $exit['severance']);
+        }
         $days['presenceLost'] = $days['absences'] > 0 && $employee->getAttendanceBonus() > 0;
 
         return [$slip, $days];

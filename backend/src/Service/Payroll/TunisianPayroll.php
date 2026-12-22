@@ -11,6 +11,8 @@ namespace App\Service\Payroll;
  *   moins les déductions pour charges de famille (chef de famille 300 DT, 100 DT par enfant, 4 enfants au plus).
  * - Contribution sociale de solidarité (CSS) : 0,5 % du revenu net imposable au-delà de 5 000 DT par an.
  * - Journées non payées (arrêt maladie, congé sans solde, absence non justifiée) : brut du mois / 26 par jour.
+ * - Mois de départ : seuls les jours travaillés jusqu'au dernier jour sont payés (brut / 26 par jour), plus les
+ *   indemnités de sortie (congés non pris, préavis : soumis aux cotisations ; licenciement : à part, voir withSeverance()).
  *
  * Ces règles sont celles en vigueur au moment de l'écriture : le comptable reste la référence.
  */
@@ -40,12 +42,15 @@ final class TunisianPayroll
      *
      * @return array<string, int|float>
      */
-    public static function fromGross(int $monthlyGross, int $unpaidDays = 0, bool $headOfFamily = false, int $children = 0, ?float $workAccidentRate = null): array
+    public static function fromGross(int $monthlyGross, int $unpaidDays = 0, bool $headOfFamily = false, int $children = 0, ?float $workAccidentRate = null, int $outsideDays = 0): array
     {
         $atRate = $workAccidentRate ?? self::WORK_ACCIDENT;
         $unpaidDays = max(0, min(self::WORKING_DAYS, $unpaidDays));
+        // Jours après le départ du salarié : non payés, comptés à part
+        $outsideDays = max(0, min(self::WORKING_DAYS - $unpaidDays, $outsideDays));
         $deduction = (int) round($monthlyGross * $unpaidDays / self::WORKING_DAYS);
-        $gross = $monthlyGross - $deduction;
+        $outsideDeduction = (int) round($monthlyGross * $outsideDays / self::WORKING_DAYS);
+        $gross = $monthlyGross - $deduction - $outsideDeduction;
         $cnss = (int) round($gross * self::CNSS_EMPLOYEE);
         $taxable = $gross - $cnss;
 
@@ -69,6 +74,9 @@ final class TunisianPayroll
             'unpaidDays' => $unpaidDays,
             'dayRate' => (int) round($monthlyGross / self::WORKING_DAYS),
             'unpaidDeduction' => $deduction,
+            'outsideDays' => $outsideDays,
+            'outsideDeduction' => $outsideDeduction,
+            'severance' => 0,
             'gross' => $gross,
             'cnss' => $cnss,
             'taxable' => $taxable,
@@ -91,9 +99,9 @@ final class TunisianPayroll
      *
      * @return array<string, int|float>
      */
-    public static function fromNet(int $monthlyNet, int $unpaidDays = 0, bool $headOfFamily = false, int $children = 0, ?float $workAccidentRate = null): array
+    public static function fromNet(int $monthlyNet, int $unpaidDays = 0, bool $headOfFamily = false, int $children = 0, ?float $workAccidentRate = null, int $outsideDays = 0): array
     {
-        return self::fromGross(self::grossForNet($monthlyNet, $headOfFamily, $children), $unpaidDays, $headOfFamily, $children, $workAccidentRate);
+        return self::fromGross(self::grossForNet($monthlyNet, $headOfFamily, $children), $unpaidDays, $headOfFamily, $children, $workAccidentRate, $outsideDays);
     }
 
     /**
@@ -116,8 +124,35 @@ final class TunisianPayroll
 
         return array_merge($new, [
             'baseGross' => $slip['baseGross'], 'unpaidDays' => $slip['unpaidDays'], 'dayRate' => $slip['dayRate'], 'unpaidDeduction' => $slip['unpaidDeduction'],
+            'outsideDays' => $slip['outsideDays'] ?? 0, 'outsideDeduction' => $slip['outsideDeduction'] ?? 0,
             'extras' => $extras, 'extrasTotal' => $total,
         ]);
+    }
+
+    /**
+     * Indemnité de licenciement ajoutée au net, hors CNSS et hors IRPP (à faire valider par le comptable).
+     *
+     * @param array<string, mixed> $slip
+     *
+     * @return array<string, mixed>
+     */
+    public static function withSeverance(array $slip, int $severance): array
+    {
+        $severance = max(0, $severance);
+        $slip['severance'] = $severance;
+        $slip['net'] = (int) $slip['net'] + $severance;
+        $slip['employerCost'] = (int) $slip['employerCost'] + $severance;
+
+        return $slip;
+    }
+
+    /**
+     * Indemnité de licenciement proposée : un jour de salaire brut par mois de présence, au plus trois mois de salaire.
+     * Proposition à faire valider : la convention collective ou le jugement peuvent prévoir davantage.
+     */
+    public static function suggestedSeverance(int $monthlyGross, int $seniorityMonths): int
+    {
+        return (int) min(round($monthlyGross / self::WORKING_DAYS * max(0, $seniorityMonths)), 3 * $monthlyGross);
     }
 
     /** SMIG mensuel (régime 48 h) applicable au mois AAAA-MM, ramené à l'horaire hebdomadaire du contrat. */
@@ -172,6 +207,9 @@ final class TunisianPayroll
         if ($s['unpaidDays'] > 0) {
             $lines[] = $line('unpaid', 'Retenue journées non payées (maladie, sans solde, absences)', 'gain', (int) $s['unpaidDays'], 'days', null, -(int) $s['unpaidDeduction'], null, null, self::money((int) $s['dayRate']).' / j');
         }
+        if (($s['outsideDays'] ?? 0) > 0) {
+            $lines[] = $line('outside', 'Jours après la date de sortie (non payés)', 'gain', (int) $s['outsideDays'], 'days', null, -(int) $s['outsideDeduction'], null, null, self::money((int) $s['dayRate']).' / j');
+        }
         foreach ($s['extras'] ?? [] as $e) {
             $lines[] = $line($e['code'], $e['label'], 'gain', isset($e['base']) ? (int) round((float) $e['base']) : null, $e['unit'] ?? null, null, (int) $e['amount'], null, null, $e['rate'] ?? null);
         }
@@ -183,7 +221,10 @@ final class TunisianPayroll
         $lines[] = $line('taxable', 'Salaire imposable (brut − CNSS)', 'total', null, null, null, (int) $s['taxable']);
         $lines[] = $line('irpp', 'IRPP – retenue à la source', 'tax', (int) round($s['annualBase'] / 12), 'dt', null, -(int) $s['irpp'], null, null, 'barème');
         $lines[] = $line('css', 'CSS – contribution sociale de solidarité', 'tax', (int) round(max(0, $s['annualBase'] - self::CSS_THRESHOLD) / 12), 'dt', self::CSS_RATE, -(int) $s['css']);
-        $lines[] = $line('deductions', 'Total des retenues', 'total', null, null, null, -(int) ($s['cnss'] + $s['irpp'] + $s['css']), null, (int) ($s['employerCost'] - $gross));
+        $lines[] = $line('deductions', 'Total des retenues', 'total', null, null, null, -(int) ($s['cnss'] + $s['irpp'] + $s['css']), null, (int) ($s['employerCost'] - $gross - ($s['severance'] ?? 0)));
+        if (($s['severance'] ?? 0) > 0) {
+            $lines[] = $line('severance', 'Indemnité de licenciement (hors CNSS et IRPP)', 'gain', null, null, null, (int) $s['severance']);
+        }
         $lines[] = $line('net', 'Net à payer', 'net', null, null, null, (int) $s['net']);
         $lines[] = $line('cost', 'Coût total employeur (brut + charges)', 'cost', null, null, null, null, null, (int) $s['employerCost']);
 
