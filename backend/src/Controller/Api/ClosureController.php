@@ -90,7 +90,25 @@ final class ClosureController extends ApiController
             'services' => array_map(static fn (array $s) => ['label' => $s['label'], 'start' => $s['start'], 'end' => $s['end']], $rules->getShifts()),
             // Déjà enregistré aujourd'hui par les commandes à table (QR code) : à ne pas recompter
             'tableOrders' => $this->tableOrdersToday(),
+            // Sorti par la caisse aujourd'hui : déjà dans les ventes, repris dans le comptage et impossible à retirer
+            'tillSales' => $this->tillSalesToday(),
         ]);
+    }
+
+    /** @return list<array{articleId: int, article: string, quantity: int}> */
+    private function tillSalesToday(): array
+    {
+        $sale = $this->em->getRepository(CashClosure::class)->findOneBy([
+            'cafe' => $this->cafe(), 'register' => \App\Service\Register\RegisterSales::REGISTER, 'businessDate' => new \DateTimeImmutable('today'),
+        ]);
+        $out = [];
+        foreach (null === $sale ? [] : $sale->getLines() as $l) {
+            if (null !== $l->getArticle() && $l->getQuantity() > 0) {
+                $out[] = ['articleId' => (int) $l->getArticle()->getId(), 'article' => $l->getLabel(), 'quantity' => $l->getQuantity()];
+            }
+        }
+
+        return $out;
     }
 
     /** @return list<array{article: string, quantity: int}> */

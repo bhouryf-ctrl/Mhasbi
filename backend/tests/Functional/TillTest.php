@@ -96,8 +96,12 @@ final class TillTest extends ApiTestCase
         $this->api('PATCH', '/api/settings', ['salesMode' => 'count']);
         $this->api('GET', '/api/till');
         self::assertResponseStatusCodeSame(403);
-        $this->api('GET', '/api/closures/count-sheet');
+        $sheet = $this->api('GET', '/api/closures/count-sheet');
         self::assertResponseIsSuccessful();
+        // Ce qui est sorti par la caisse aujourd'hui est repris dans le comptage
+        $sold = array_column($this->api('GET', '/api/closures/'.$sales[0]['id'])['lines'], 'quantity', 'label');
+        self::assertSame($sold, array_column($sheet['tillSales'], 'quantity', 'article'));
+        self::assertNotEmpty($sheet['tillSales']);
         $this->api('PATCH', '/api/settings', ['salesMode' => '']);
         self::assertNull($this->api('GET', '/api/me')['salesMode']);
     }

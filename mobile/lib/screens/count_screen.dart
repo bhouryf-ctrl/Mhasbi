@@ -34,6 +34,7 @@ class CountScreen extends StatelessWidget {
           articles: (data['articles'] as List).cast<Json>(),
           services: (data['services'] as List).cast<Json>(),
           tableOrders: (data['tableOrders'] as List? ?? const []).cast<Json>(),
+          tillSales: {for (final t in (data['tillSales'] as List? ?? const []).cast<Json>()) t['articleId'] as int: t['quantity'] as int},
           api: api,
           draftKey: 'count-draft:$email',
         ),
@@ -43,7 +44,10 @@ class CountScreen extends StatelessWidget {
 }
 
 class _Counter extends StatefulWidget {
-  const _Counter({required this.articles, required this.services, required this.api, required this.draftKey, this.tableOrders = const []});
+  const _Counter({required this.articles, required this.services, required this.api, required this.draftKey, this.tableOrders = const [], this.tillSales = const {}});
+
+  /// Sorti par la caisse aujourd'hui (article → quantité) : déjà dans les ventes, compté d'office et impossible à retirer
+  final Map<int, int> tillSales;
 
   final List<Json> articles;
   final List<Json> services;
@@ -85,6 +89,7 @@ class _CounterState extends State<_Counter> {
   @override
   void initState() {
     super.initState();
+    _applyTill();
     _restore();
   }
 
@@ -108,6 +113,7 @@ class _CounterState extends State<_Counter> {
         _counts.addAll(counts);
         _day = d['day'] as String? ?? _day;
         _service = d['service'] as String? ?? _service;
+        _applyTill();
       });
       _toast(tr('Comptage en cours repris : {0} articles.', [_items]));
     } catch (_) {}
@@ -149,6 +155,18 @@ class _CounterState extends State<_Counter> {
     return (started.isEmpty ? widget.services.last : started.last)['label'] as String;
   }
 
+  /// Minimum d'un article : ce qui est sorti par la caisse aujourd'hui (rien pour un autre jour)
+  int _till(int id) => _day == isoDate(DateTime.now()) ? (widget.tillSales[id] ?? 0) : 0;
+
+  /// Remet les ventes de la caisse dans le comptage (au moins ce qui est sorti par la caisse)
+  void _applyTill() {
+    for (final e in widget.tillSales.entries) {
+      if (!_byId.containsKey(e.key)) continue;
+      final min = _till(e.key);
+      if ((_counts[e.key] ?? 0) < min) _counts[e.key] = min;
+    }
+  }
+
   int get _items => _counts.values.fold(0, (a, b) => a + b);
   int get _total => _counts.entries.fold(0, (sum, e) => sum + (_byId[e.key]!['salePrice'] as int) * e.value);
 
@@ -169,7 +187,11 @@ class _CounterState extends State<_Counter> {
   void _set(Json a, int value) {
     final id = a['id'] as int;
     final before = _counts[id] ?? 0;
-    final v = value < 0 ? 0 : value;
+    final min = _till(id);
+    if (value < min) {
+      _toast(tr('{0} : {1} sorti(s) par la caisse, impossible de descendre en dessous.', [a['name'], min]));
+    }
+    final v = value < min ? min : value;
     if (v == before) return;
     setState(() {
       _undo.add((id, before));
@@ -224,7 +246,7 @@ class _CounterState extends State<_Counter> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(tr('Recommencer le comptage ?')),
-        content: Text(tr('Toutes les quantités comptées seront remises à zéro.')),
+        content: Text(tr('Toutes les quantités comptées seront remises à zéro, sauf ce qui est sorti par la caisse.')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Annuler'))),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Remettre à zéro'))),
@@ -235,12 +257,16 @@ class _CounterState extends State<_Counter> {
     setState(() {
       _counts.clear();
       _undo.clear();
+      _applyTill();
     });
     _save();
   }
 
   Future<void> _validate() async {
     if (_counts.isEmpty) throw ApiException(0, [tr('Comptez au moins un article vendu.')]);
+    if (!_counts.entries.any((e) => e.value > _till(e.key))) {
+      throw ApiException(0, [tr('Rien de plus à enregistrer : ce qui est sorti par la caisse est déjà dans les ventes. Ajoutez seulement ce qui a été vendu en dehors de la caisse.')]);
+    }
     final cash = TextEditingController();
     final byCategory = _byCategory;
     final ok = await showDialog<bool>(
@@ -290,7 +316,12 @@ class _CounterState extends State<_Counter> {
                               padding: const EdgeInsets.fromLTRB(18, 2, 10, 2),
                               child: Row(
                                 children: [
-                                  Expanded(child: Text(a['name'] as String, style: const TextStyle(fontSize: 13.5))),
+                                  Expanded(
+                                    child: Text(
+                                      _till(a['id'] as int) > 0 ? '${a['name']} · ${tr('dont {0} à la caisse', [_till(a['id'] as int)])}' : a['name'] as String,
+                                      style: const TextStyle(fontSize: 13.5),
+                                    ),
+                                  ),
                                   Text(
                                     '× ${_counts[a['id']]}',
                                     textDirection: TextDirection.ltr,
@@ -327,7 +358,9 @@ class _CounterState extends State<_Counter> {
       'businessDate': _day,
       'register': _service,
       'lines': [
-        for (final e in _counts.entries) {'articleId': e.key, 'quantity': e.value},
+        // Ce qui est sorti par la caisse est déjà enregistré : seul le reste compté est envoyé
+        for (final e in _counts.entries)
+          if (e.value - _till(e.key) > 0) {'articleId': e.key, 'quantity': e.value - _till(e.key)},
       ],
       'countedCash': counted,
     }) as Json;
@@ -346,6 +379,7 @@ class _CounterState extends State<_Counter> {
     setState(() {
       _counts.clear();
       _undo.clear();
+      _applyTill();
       _onlySold = false;
       if (_category == _sold) _category = null;
     });
@@ -399,7 +433,7 @@ class _CounterState extends State<_Counter> {
       itemCount: articles.length,
       itemBuilder: (context, i) {
         final a = articles[i];
-        return _Tile(article: a, count: _counts[a['id']] ?? 0, onAdd: (d) => _add(a, d), onType: () => _type(a));
+        return _Tile(article: a, count: _counts[a['id']] ?? 0, till: _till(a['id'] as int), onAdd: (d) => _add(a, d), onType: () => _type(a));
       },
     );
   }
@@ -538,7 +572,10 @@ class _CounterState extends State<_Counter> {
                 lastDate: now,
               );
               if (picked != null) {
-                setState(() => _day = isoDate(picked));
+                setState(() {
+                  _day = isoDate(picked);
+                  _applyTill();
+                });
                 _save();
               }
             },
@@ -714,10 +751,13 @@ class _CategoryHeader extends StatelessWidget {
 
 /// Une case par article : un appui ajoute 1 ; en bas, −1, saisie du nombre et +5.
 class _Tile extends StatelessWidget {
-  const _Tile({required this.article, required this.count, required this.onAdd, required this.onType});
+  const _Tile({required this.article, required this.count, required this.onAdd, required this.onType, this.till = 0});
 
   final Json article;
   final int count;
+
+  /// Sorti par la caisse : compté d'office, on ne peut pas descendre en dessous
+  final int till;
   final ValueChanged<int> onAdd;
   final VoidCallback onType;
 
@@ -824,13 +864,28 @@ class _Tile extends StatelessWidget {
                             ),
                             const SizedBox(height: 2),
                             Text(price, style: TextStyle(color: AppColors.muted, fontSize: 11.5)),
+                            if (till > 0)
+                              Row(
+                                children: [
+                                  Icon(Symbols.lock_rounded, size: 12, color: AppColors.navy),
+                                  const SizedBox(width: 3),
+                                  Flexible(
+                                    child: Text(
+                                      tr('{0} à la caisse', [till]),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(color: AppColors.navy, fontSize: 11.5, fontWeight: FontWeight.w700),
+                                    ),
+                                  ),
+                                ],
+                              ),
                           ],
                         ),
                       ),
                       Row(
                         children: [
                           // « −1 » et « +5 » restent ainsi en arabe (de droite à gauche, ils deviendraient « 1− », « 5+ »)
-                          small(const Text('−1', textDirection: TextDirection.ltr), count == 0 ? null : () => onAdd(-1)),
+                          small(const Text('−1', textDirection: TextDirection.ltr), count <= till ? null : () => onAdd(-1)),
                           const SizedBox(width: 5),
                           small(const Icon(Symbols.edit_rounded), onType, tooltip: tr('Saisir la quantité')),
                           const SizedBox(width: 5),
