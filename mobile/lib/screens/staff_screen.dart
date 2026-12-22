@@ -610,6 +610,7 @@ class _RequestDetailState extends State<_RequestDetail> {
               ],
             ),
             const SizedBox(height: 8),
+            if (_r['shortfallMessage'] != null) ...[Notice(trServer(_r['shortfallMessage'] as String?), tone: Tone.warn, icon: Symbols.warning_rounded), const SizedBox(height: 8)],
             RowsCard(
               children: [
                 if (_r['startDate'] != null) InfoRow(label: tr('Période'), value: _period(_r)),
@@ -791,6 +792,16 @@ class _PayslipScreenState extends State<PayslipScreen> {
     setState(() => _loader = GlobalKey());
   }
 
+  /// Reprend les heures en plus du contrat vues au planning comme heures supplémentaires du mois.
+  Future<void> _usePlanningOvertime(Json extra, int minutes) async {
+    await SessionScope.api(context)
+        .put('/api/payroll/${widget.employeeId}/extras', {'month': _month, 'overtimeHours': minutes / 60, 'bonus': (extra['bonus'] as int) / 1000, 'bonusLabel': extra['bonusLabel'] as String? ?? ''});
+    if (!mounted) return;
+    _changed = true;
+    showDone(context, tr('Heures supplémentaires reprises du planning. Bulletin recalculé.'));
+    setState(() => _loader = GlobalKey());
+  }
+
   Future<void> _useNet(int net) async {
     await SessionScope.api(context).put('/api/payroll/${widget.employeeId}', {'month': _month, 'salary': net, 'note': tr('Net du bulletin de paie')});
     if (!mounted) return;
@@ -876,6 +887,24 @@ class _PayslipScreenState extends State<PayslipScreen> {
                             ? null
                             : TextButton.icon(onPressed: () => _editExtras(p['extra'] as Json), icon: const Icon(Symbols.edit_rounded, size: 18), label: Text(tr('Modifier'))),
                       ),
+                      if (closed == null && (p['overtimeFromPlanning'] as int? ?? 0) != ((p['extra'] as Json)['overtimeMinutes'] as int) && (p['overtimeFromPlanning'] as int? ?? 0) > 0) ...[
+                        Notice(
+                          tr('Le planning et le pointage montrent {0} en plus de l\'horaire du contrat ce mois-ci (semaine par semaine). Bulletin actuel : {1}.', [
+                            hours(p['overtimeFromPlanning'] as int),
+                            hours((p['extra'] as Json)['overtimeMinutes'] as int),
+                          ]),
+                          tone: Tone.info,
+                          icon: Symbols.more_time_rounded,
+                        ),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TextButton.icon(
+                            onPressed: () => _usePlanningOvertime(p['extra'] as Json, p['overtimeFromPlanning'] as int),
+                            icon: const Icon(Symbols.done_rounded, size: 18),
+                            label: Text(tr('Reprendre ces heures sur le bulletin')),
+                          ),
+                        ),
+                      ],
                       RowsCard(
                         empty: tr('Aucune prime ni heure supplémentaire ce mois-ci.'),
                         children: [

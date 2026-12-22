@@ -12,6 +12,7 @@ import '../ui/widgets.dart';
 import 'accounts_screen.dart';
 import 'count_screen.dart';
 import 'handover_screen.dart';
+import 'my_hr_screen.dart';
 import 'orders_screen.dart';
 import 'planning_screen.dart';
 import 'scan_screen.dart';
@@ -113,6 +114,20 @@ class _Me extends StatelessWidget {
                 subtitle: Text(tr('Congé, arrêt maladie, document')),
                 trailing: const Icon(Symbols.chevron_right_rounded),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StaffRequestsScreen())),
+              ),
+              ListTile(
+                leading: const Icon(Symbols.receipt_long_rounded),
+                title: Text(tr('Mes bulletins')),
+                subtitle: Text(tr('Bulletins de paie des mois clôturés')),
+                trailing: const Icon(Symbols.chevron_right_rounded),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyHrScreen())),
+              ),
+              ListTile(
+                leading: const Icon(Symbols.beach_access_rounded),
+                title: Text(tr('Mes congés')),
+                subtitle: Text(tr('Jours acquis, pris et qui restent')),
+                trailing: const Icon(Symbols.chevron_right_rounded),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyHrScreen(leaveOnly: true))),
               ),
               ListTile(
                 leading: const Icon(Symbols.manage_accounts_rounded),

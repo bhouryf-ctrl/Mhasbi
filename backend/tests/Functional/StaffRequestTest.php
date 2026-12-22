@@ -66,7 +66,9 @@ final class StaffRequestTest extends ApiTestCase
         $mine = $this->api('GET', '/api/staff-requests');
         self::assertCount(2, $mine['requests']);
         self::assertSame(0, $mine['toDecide']);
-        self::assertSame(['year' => 2026, 'acquired' => 12, 'taken' => 0, 'pending' => 3, 'remaining' => 12], $mine['balance']);
+        // Congé acquis à la fin de chaque mois : décembre compte une fois fini
+        $months = (int) date('n') - ((int) date('j') === (int) date('t') ? 0 : 1);
+        self::assertSame(['year' => 2026, 'acquired' => $months, 'months' => $months, 'seniority' => 0, 'carried' => 0, 'taken' => 0, 'pending' => 3, 'remaining' => $months], $mine['balance']);
         $this->api('PUT', '/api/staff-requests/'.$sick['id'].'/decision', ['status' => 'approved']);
         self::assertResponseStatusCodeSame(422);
         $this->api('PUT', '/api/staff-requests/'.$sick['id'].'/review', ['opinion' => 'approved']);
@@ -118,8 +120,9 @@ final class StaffRequestTest extends ApiTestCase
         self::assertSame(4, $this->api('GET', '/api/alerts')['staffRequests']);
         $decided = $this->api('PUT', '/api/staff-requests/'.$sick['id'].'/decision', ['status' => 'approved', 'answer' => 'Bon rétablissement']);
         self::assertSame(['approved', $owner->getDisplayName(), true], [$decided['status'], $decided['decidedBy'], $decided['canReopen']]);
+        // Acquis à la date du congé (fin novembre : 11 jours), moins les 4 jours acceptés
         $approvedLeave = $this->api('PUT', '/api/staff-requests/'.$leave['id'].'/decision', ['status' => 'approved']);
-        self::assertSame(['approved', 8], [$approvedLeave['status'], $approvedLeave['balance']['remaining']]);
+        self::assertSame(['approved', 7], [$approvedLeave['status'], $approvedLeave['balance']['remaining']]);
         $this->api('PUT', '/api/staff-requests/'.$own['id'].'/decision', ['status' => 'refused', 'answer' => 'Fin d\'année chargée']);
         self::assertResponseIsSuccessful();
         // Une réponse donnée ne se change pas directement…

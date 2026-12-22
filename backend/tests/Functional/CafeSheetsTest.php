@@ -71,8 +71,10 @@ final class CafeSheetsTest extends ApiTestCase
 
         $row = self::byName($this->api('GET', '/api/payroll?month='.$today->modify('-1 day')->format('Y-m'))['employees'], 'Saber');
         self::assertSame(1, $row['absences']);
-        // Retenue proposée : un jour sur 26
-        self::assertSame(30000, $row['absenceDeduction']);
+        // Salaire proposé : le net du bulletin, absence retenue comme sur le bulletin (un jour = brut / 26)
+        $slip = $this->api('GET', '/api/payroll/'.$saber.'/payslip?month='.$today->modify('-1 day')->format('Y-m'));
+        self::assertSame($slip['slip']['net'], $row['payslipNet']);
+        self::assertGreaterThan(0, $row['absenceDeduction']);
 
         // Pointage effacé
         self::assertNull($this->api('PUT', "/api/shifts/{$yesterday['id']}/attendance", ['status' => null])['attendance']);

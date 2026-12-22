@@ -17,6 +17,7 @@ final class StaffDays
 {
     public const LEAVE_PER_MONTH = 1;
     public const LEAVE_PER_YEAR = 12;
+    public const MAX_LEAVE_PER_YEAR = 18;
 
     public function __construct(private readonly EntityManagerInterface $em)
     {
@@ -75,18 +76,31 @@ final class StaffDays
     }
 
     /**
-     * Congé annuel de l'année de $date : acquis (1 jour par mois travaillé jusqu'au mois de $date), pris, demandé, reste.
+     * Congé annuel de l'année de $date (Code du travail, art. 113 ; à vérifier avec votre convention collective) :
+     * - acquis : un jour à la fin de chaque mois travaillé (le mois en cours compte une fois fini ;
+     *   le mois d'embauche compte si l'embauche a lieu au plus tard le 15), 12 jours par an au plus ;
+     * - ancienneté : un jour de plus par tranche de 5 ans de service, 18 jours par an au plus en tout ;
+     * - report : le solde non pris de l'année passée s'ajoute (une année au plus) ;
+     * - pris (demandes acceptées), demandé (en attente), reste.
      *
-     * @return array{year: int, acquired: int, taken: int, pending: int, remaining: int}
+     * @return array{year: int, acquired: int, months: int, seniority: int, carried: int, taken: int, pending: int, remaining: int}
      */
-    public function leaveBalance(Employee $employee, \DateTimeImmutable $date): array
+    public function leaveBalance(Employee $employee, \DateTimeImmutable $date, bool $withCarry = true): array
     {
         $year = (int) $date->format('Y');
         $first = new \DateTimeImmutable($year.'-01-01');
         $hired = $employee->getHiredOn();
         $from = null !== $hired && $hired > $first ? $hired : $first;
-        $months = $from > $date ? 0 : ((int) $date->format('n')) - ((int) $from->format('n')) + 1;
-        $acquired = min(self::LEAVE_PER_YEAR, max(0, $months) * self::LEAVE_PER_MONTH);
+        $lastMonth = (int) $date->format('n') - ($date->format('Y-m-d') === $date->modify('last day of this month')->format('Y-m-d') ? 0 : 1);
+        $firstMonth = (int) $from->format('n') + (null !== $hired && $hired > $first && (int) $hired->format('j') > 15 ? 1 : 0);
+        $months = $from > $date ? 0 : max(0, $lastMonth - $firstMonth + 1);
+        $base = min(self::LEAVE_PER_YEAR, $months * self::LEAVE_PER_MONTH);
+        $years = null === $hired || $hired > $date ? 0 : $hired->diff($date)->y;
+        $seniority = $months > 0 ? min(self::MAX_LEAVE_PER_YEAR - self::LEAVE_PER_YEAR, intdiv($years, 5)) : 0;
+        // Report : seulement si les congés de l'année passée ont été suivis dans Mhasbi (café inscrit avant cette année-là)
+        $tracked = $employee->getCafe()->getCreatedAt() < new \DateTimeImmutable(($year - 1).'-01-01');
+        $carried = $withCarry && $tracked && null !== $hired && $hired < $first
+            ? max(0, $this->leaveBalance($employee, new \DateTimeImmutable(($year - 1).'-12-31'), false)['remaining']) : 0;
 
         [$taken, $pending] = [0, 0];
         $requests = $this->em->createQueryBuilder()->select('r')->from(StaffRequest::class, 'r')
@@ -101,8 +115,28 @@ final class StaffDays
             }
             StaffRequest::APPROVED === $r->getStatus() ? $taken += $days : $pending += $days;
         }
+        $acquired = $base + $seniority;
 
-        return ['year' => $year, 'acquired' => $acquired, 'taken' => $taken, 'pending' => $pending, 'remaining' => $acquired - $taken];
+        return ['year' => $year, 'acquired' => $acquired, 'months' => $months, 'seniority' => $seniority, 'carried' => $carried,
+            'taken' => $taken, 'pending' => $pending, 'remaining' => $acquired + $carried - $taken];
+    }
+
+    /**
+     * Solde insuffisant ? Jours de congé qui manquent pour accepter cette demande (0 si le solde suffit),
+     * en comptant le congé qui sera encore acquis d'ici la fin de l'année.
+     */
+    public function leaveShortfall(StaffRequest $r): int
+    {
+        if (StaffRequest::LEAVE !== $r->getKind() || null === $r->getEmployee() || null === $r->getStartDate()) {
+            return 0;
+        }
+        $balance = $this->leaveBalance($r->getEmployee(), $r->getStartDate()->modify('last day of this month'));
+        $days = $this->requestDays($r);
+        // Les autres demandes en attente comptent aussi
+        $others = $balance['pending'] - (StaffRequest::PENDING === $r->getStatus() ? $days : 0);
+        $taken = $balance['taken'] - (StaffRequest::APPROVED === $r->getStatus() ? $days : 0);
+
+        return max(0, $days + $others + $taken - $balance['acquired'] - $balance['carried']);
     }
 
     /** @return list<StaffRequest> demandes acceptées (hors documents) qui touchent la période */

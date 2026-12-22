@@ -758,6 +758,7 @@ class _ContractFormScreenState extends State<ContractFormScreen> {
   bool _representative = false;
   int _hours = 48;
   String _basis = 'net';
+  String? _cddReason;
   bool _reading = false;
   List<String> _uncertain = const [];
 
@@ -771,6 +772,7 @@ class _ContractFormScreenState extends State<ContractFormScreen> {
     _field('employeeName', _e['name'] as String? ?? '');
     _field('employeeNationality', 'تونسي');
     _field('job', _e['role'] as String? ?? '');
+    _field('employeeCategory', _e['category'] as String? ?? '');
     _field('salary', _e['monthlySalary'] == null ? '' : dtInput(_e['monthlySalary'] as int));
     _field('noticeDays', '3');
     _field('restDays', '1');
@@ -823,6 +825,7 @@ class _ContractFormScreenState extends State<ContractFormScreen> {
     String? t(String k) => _c[k]?.text.trim().isEmpty ?? true ? null : _c[k]!.text.trim();
     final body = <String, Object?>{
       'contractType': _type,
+      'cddReason': _type == 'cdd' ? _cddReason : null,
       'startDate': _d['startDate'],
       'endDate': _type == 'cdd' ? _end : null,
       'renewable': _renewable,
@@ -841,6 +844,7 @@ class _ContractFormScreenState extends State<ContractFormScreen> {
     body['restDays'] = int.tryParse(t('restDays') ?? '') ?? 1;
     body['noticeDays'] = int.tryParse(t('noticeDays') ?? '') ?? 3;
     body['endDate'] = _type == 'cdd' ? _end : null;
+    body['cddReason'] = _type == 'cdd' ? _cddReason : null;
     if (!_representative) {
       body.removeWhere((k, _) => k.startsWith('representative'));
     }
@@ -1063,8 +1067,19 @@ class _ContractFormScreenState extends State<ContractFormScreen> {
                 const SizedBox(height: 8),
                 Text(tr('Fin du contrat : {0}. Vous serez prévenu 30 jours avant pour le prolonger.', [date(_end, long: true)]), style: TypeScale.plex(14, weight: FontWeight.w600)),
                 SwitchListTile(contentPadding: EdgeInsets.zero, value: _renewable, onChanged: (v) => setState(() => _renewable = v), title: Text(tr('Renouvelable pour la même durée'))),
+                Text(tr('Motif du CDD (obligatoire)'), style: TypeScale.small),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final r in ((widget.hr['cddReasons'] as List?) ?? const []).cast<Json>())
+                      ChoiceChip(label: Text(trServer(r['label'] as String?)), selected: _cddReason == r['value'], onSelected: (_) => setState(() => _cddReason = r['value'] as String)),
+                  ],
+                ),
+                const SizedBox(height: 12),
               ],
-              _text('trialMonths', tr('Période d\'essai (mois, facultatif)'), keyboard: TextInputType.number),
+              _text('trialMonths', tr('Période d\'essai (mois, facultatif, 6 au plus)'), keyboard: TextInputType.number),
             ],
           ),
         ),
@@ -1102,6 +1117,7 @@ class _ContractFormScreenState extends State<ContractFormScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _text('job', tr('Poste (en arabe)'), hint: 'نادل، قهواجي، طباخ…', rtl: true),
+              _text('employeeCategory', tr('Catégorie dans la convention collective (facultatif)'), hint: '3'),
               _text('duties', tr('Tâches (facultatif, en arabe)'), hint: 'تحضير وتقديم المشروبات، تنظيف المحل…', rtl: true),
               Text(tr('Heures par semaine'), style: TypeScale.small),
               const SizedBox(height: 6),
@@ -1124,6 +1140,10 @@ class _ContractFormScreenState extends State<ContractFormScreen> {
                     ],
                   ),
                 ],
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(tr('Le salaire brut doit atteindre au moins le SMIG pour cet horaire : sinon le contrat est refusé.'), style: TypeScale.small),
               ),
               _text('salaryGrid', tr('Référence à la grille des salaires (facultatif, en arabe)'), hint: 'لجدول الأجور الملحق بالاتفاقية المشتركة القطاعية للمقاهي', rtl: true),
               Row(

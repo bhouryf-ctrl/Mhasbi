@@ -321,19 +321,19 @@ class _EmployeePayState extends State<_EmployeePay> {
                 Notice(
                   [
                     tr('Feuille de présence : {0} absence(s), {1} retard(s) ce mois-ci.', [_row['absences'] ?? 0, _row['lates'] ?? 0]),
-                    if ((_row['absenceDeduction'] as int? ?? 0) > 0) tr('Retenue proposée : {0} (un jour = salaire / 26).', [dt(_row['absenceDeduction'] as int)]),
+                    if (_row['payslipNet'] != null) tr('Net du bulletin, absences retenues : {0} (un jour = salaire brut / 26, comme sur le bulletin).', [dt(_row['payslipNet'] as int)]),
                   ].join(' '),
                   tone: Tone.warn,
                   icon: Symbols.event_busy_rounded,
                 ),
-                if ((_row['absenceDeduction'] as int? ?? 0) > 0 && _row['monthlySalary'] != null)
+                if (_row['payslipNet'] != null)
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: TextButton.icon(
                       icon: const Icon(Symbols.remove_circle_rounded),
                       label: Text(tr('Appliquer la retenue')),
                       onPressed: () => setState(() {
-                        _salary.text = decimal(((_row['monthlySalary'] as int) - (_row['absenceDeduction'] as int)) / 1000, digits: 3);
+                        _salary.text = decimal((_row['payslipNet'] as int) / 1000, digits: 3);
                         _note.text = tr('Absences : {0} jour(s)', [_row['absences']]);
                       }),
                     ),

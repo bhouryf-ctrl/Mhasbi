@@ -345,6 +345,10 @@ final class StaffRequestController extends ApiController
             // Pour décider d'un congé : ce qu'il reste à la personne cette année
             'balance' => StaffRequest::LEAVE === $r->getKind() && null !== $r->getEmployee() && !$mine
                 ? $days->leaveBalance($r->getEmployee(), $r->getStartDate() ?? new \DateTimeImmutable('today')) : null,
+            // Solde insuffisant : jours qui manquent (le reste peut passer en congé sans solde)
+            'shortfall' => $shortfall = (StaffRequest::REFUSED === $r->getStatus() ? 0 : $days->leaveShortfall($r)),
+            'shortfallMessage' => $shortfall > 0
+                ? sprintf('Solde de congés insuffisant : il manque %d jour(s) à la date du congé. Le reste peut être pris en congé sans solde.', $shortfall) : null,
         ];
     }
 }

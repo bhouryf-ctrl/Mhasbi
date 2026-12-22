@@ -80,21 +80,32 @@ final class HumanResourcesTest extends ApiTestCase
         // Le contrat rempli depuis le formulaire : document en arabe, fiche du salarié mise à jour
         $start = $today->modify('-2 months -20 days');
         $end = $start->modify('+3 months -1 day');
-        $this->client->request('POST', '/api/payroll/'.$karim.'/contract', server: $this->headers(['CONTENT_TYPE' => 'application/json']), content: json_encode([
+        $form = [
             'contractType' => 'cdd', 'startDate' => $start->format('Y-m-d'), 'endDate' => $end->format('Y-m-d'),
             'employerName' => 'Propriétaire Test', 'employerCin' => '00000000', 'employeeName' => 'Karim Test', 'employeeNationality' => 'تونسي',
-            'job' => 'نادل', 'duties' => 'تقديم المشروبات', 'weeklyHours' => 40, 'salary' => 348.285, 'cafeCategory' => '1',
-        ]));
+            'job' => 'نادل', 'duties' => 'تقديم المشروبات', 'weeklyHours' => 40, 'salary' => 448.285, 'cafeCategory' => '1',
+            'cddReason' => 'seasonal', 'employeeCategory' => '3', 'trialMonths' => 1,
+        ];
+        // Contrat mal rempli : motif du CDD manquant, essai trop long, salaire sous le SMIG
+        $refused = $this->api('POST', '/api/payroll/'.$karim.'/contract', ['cddReason' => null, 'trialMonths' => 7, 'salary' => 348.285] + $form);
+        self::assertResponseStatusCodeSame(422);
+        $text = json_encode($refused, \JSON_UNESCAPED_UNICODE);
+        foreach (['motif du CDD', '6 mois au plus', 'sous le SMIG'] as $expected) {
+            self::assertStringContainsString($expected, $text);
+        }
+        $this->client->request('POST', '/api/payroll/'.$karim.'/contract', server: $this->headers(['CONTENT_TYPE' => 'application/json']), content: json_encode($form));
         self::assertResponseIsSuccessful();
         $html = (string) $this->client->getResponse()->getContent();
         self::assertStringContainsString('عـقـد شـغـل محدد المدة', $html);
-        self::assertStringContainsString('ثلاثمائة وثمانية وأربعون دينارا و 285 مليما', $html);
+        self::assertStringContainsString('أربعمائة وثمانية وأربعون دينارا و 285 مليما', $html);
+        self::assertStringContainsString('بسبب القيام بأشغال موسمية', $html);
+        self::assertStringContainsString('(صنف 3)', $html);
         self::assertStringContainsString('لمدة ثلاثة (03) أشهر', $html);
         self::assertStringContainsString('00000000', $html);
 
         // Le numéro de carte d'identité n'est pas enregistré ; la fin du contrat l'est
         $hr = $this->api('GET', '/api/payroll/'.$karim.'/hr');
-        self::assertSame(['cdd', $end->format('Y-m-d'), 348_285, true], [$hr['employee']['contractType'], $hr['employee']['contractEnd'], $hr['employee']['monthlySalary'], $hr['contractEndsSoon']]);
+        self::assertSame(['cdd', $end->format('Y-m-d'), 448_285, true], [$hr['employee']['contractType'], $hr['employee']['contractEnd'], $hr['employee']['monthlySalary'], $hr['contractEndsSoon']]);
         self::assertStringNotContainsString('00000000', (string) json_encode($hr));
 
         // Alerte au propriétaire

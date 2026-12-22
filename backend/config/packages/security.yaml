@@ -48,6 +48,8 @@ security:
         # Employé : envoyer les photos, compter la caisse, voir son planning, gérer son compte
         - { path: ^/api/(me|logout)$, roles: [ROLE_EMPLOYEE, ROLE_ADMIN] }
         - { path: ^/api/my-planning$, roles: ROLE_EMPLOYEE }
+        # Mes bulletins (mois clôturés) et mes congés : chacun ne voit que les siens
+        - { path: '^/api/my-payslips(/[0-9-]+)?$', roles: ROLE_EMPLOYEE }
         # Pastrami, le guide : tous les rôles (il filtre lui-même ce que chaque compte peut voir)
         - { path: ^/api/pastrami(/(chat|history|briefing))?$, roles: ROLE_EMPLOYEE }
         # Demandes de l'équipe (congé, arrêt maladie, document) : chacun envoie les siennes (contrôles dans StaffRequestController)
