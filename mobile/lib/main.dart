@@ -4,6 +4,7 @@ import 'core/api.dart';
 import 'core/appearance.dart';
 import 'core/i18n.dart';
 import 'core/session.dart';
+import 'core/web_address.dart';
 import 'screens/admin_screen.dart';
 import 'screens/choose_password_screen.dart';
 import 'screens/home_shell.dart';
@@ -11,6 +12,7 @@ import 'screens/login_screen.dart';
 import 'ui/widgets.dart';
 
 void main() {
+  WebAddress.install();
   final session = Session(Api(baseUrl: Api.defaultBaseUrl()))..restore();
   lang.restore();
   appearance.restore();

@@ -152,7 +152,7 @@ final class StaffRequestController extends ApiController
         }
         // Notification sur le téléphone ou l'ordinateur de qui doit répondre
         $this->push->notify($recipients, sprintf('Nouvelle demande de %s', $name),
-            sprintf('%s%s. %s', StaffRequest::KINDS[$kind], self::period($staffRequest), $toManagers ? 'Donnez votre avis.' : 'À valider.'), '/app/', 'request-'.$staffRequest->getId());
+            sprintf('%s%s. %s', StaffRequest::KINDS[$kind], self::period($staffRequest), $toManagers ? 'Donnez votre avis.' : 'À valider.'), '/app/staff-requests', 'request-'.$staffRequest->getId());
 
         return $this->json($this->view($staffRequest, $days), 201);
     }
@@ -217,7 +217,7 @@ final class StaffRequestController extends ApiController
         }
         // La demande arrive chez le propriétaire avec l'avis du gérant
         $this->push->notify($owners, sprintf('Demande de %s à valider', $staffRequest->getPersonName()),
-            sprintf('%s%s. Avis %s de %s.', StaffRequest::KINDS[$staffRequest->getKind()], self::period($staffRequest), self::OPINIONS[$opinion], $this->me()->getDisplayName()), '/app/', 'request-'.$staffRequest->getId());
+            sprintf('%s%s. Avis %s de %s.', StaffRequest::KINDS[$staffRequest->getKind()], self::period($staffRequest), self::OPINIONS[$opinion], $this->me()->getDisplayName()), '/app/staff-requests', 'request-'.$staffRequest->getId());
 
         return $this->json($this->view($staffRequest, $days));
     }

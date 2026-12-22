@@ -8,6 +8,7 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/pending_orders.dart';
 import '../core/session.dart';
+import '../core/web_address.dart';
 import '../ui/pastrami.dart';
 import '../ui/widgets.dart';
 import 'attendance_screen.dart';
@@ -75,7 +76,28 @@ class _HomeShellState extends State<HomeShell> {
   final _screen = ValueNotifier<String?>('home');
 
   @override
+  void initState() {
+    super.initState();
+    // Adresse du navigateur : /app/<page> suit la page ouverte, et l'inverse
+    _screen.addListener(_showAddress);
+    WebAddress.onOpen = openById;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final id = WebAddress.takeInitial();
+      if (!(SessionScope.of(context).me?.canManage ?? false)) return;
+      WebAddress.useHistory();
+      if (id != null) unawaited(openById(id));
+    });
+  }
+
+  void _showAddress() {
+    if (SessionScope.of(context).me?.canManage ?? false) WebAddress.show(_screen.value);
+  }
+
+  @override
   void dispose() {
+    _screen.removeListener(_showAddress);
+    if (WebAddress.onOpen == openById) WebAddress.onOpen = null;
     _screen.dispose();
     super.dispose();
   }
