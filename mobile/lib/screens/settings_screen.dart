@@ -7,6 +7,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/document_widgets.dart';
 import '../ui/pastrami.dart';
+import '../ui/push_card.dart';
 import '../ui/widgets.dart';
 import 'accounts_screen.dart';
 import 'catalog_screen.dart';
@@ -136,6 +137,7 @@ class SettingsScreen extends StatelessWidget {
                     ),
                 ],
               ),
+              if (me.canManage) const PushCard(),
               if (me.isOwner)
                 _Group(
                   title: tr('Équipe et accès'),

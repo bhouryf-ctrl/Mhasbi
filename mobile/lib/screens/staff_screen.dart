@@ -13,6 +13,7 @@ import '../core/i18n.dart';
 import 'planning_screen.dart' show hours;
 import '../core/models.dart';
 import '../core/session.dart';
+import '../ui/push_card.dart';
 import '../ui/widgets.dart';
 
 /// Libellé, ton et icône d'un type de demande.
@@ -109,6 +110,7 @@ class _StaffRequestsScreenState extends State<StaffRequestsScreen> {
                 style: TypeScale.small,
               ),
               const SizedBox(height: Space.s),
+              if (manages) const PushCard(),
               if (balance != null) ...[
                 Row(
                   children: [

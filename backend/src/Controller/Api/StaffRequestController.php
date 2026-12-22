@@ -12,6 +12,7 @@ use App\Repository\UserRepository;
 use App\Service\Mail\Mails;
 use App\Service\Payroll\StaffDays;
 use App\Service\Payroll\StaffRequestAccess;
+use App\Service\Push\WebPush;
 use App\Service\Storage\DocumentStorage;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -32,7 +33,7 @@ final class StaffRequestController extends ApiController
 
     use DocumentUploads;
 
-    public function __construct(\Doctrine\ORM\EntityManagerInterface $em, \App\Api\Presenter $presenter, private readonly StaffRequestAccess $access)
+    public function __construct(\Doctrine\ORM\EntityManagerInterface $em, \App\Api\Presenter $presenter, private readonly StaffRequestAccess $access, private readonly WebPush $push)
     {
         parent::__construct($em, $presenter);
     }
@@ -120,11 +121,16 @@ final class StaffRequestController extends ApiController
         $subject = sprintf('%s – %s : %s', $this->cafe()->getName(), $name, mb_strtolower(StaffRequest::KINDS[$kind]));
         $text = sprintf("%s%s : %s%s.\n%s\nOuvrez Mhasbi › Équipe › Demandes de l'équipe pour répondre.",
             $name, $onBehalf ? ' (saisie par '.$me->getDisplayName().')' : ' a envoyé une demande', mb_strtolower(StaffRequest::KINDS[$kind]), self::period($staffRequest), $staffRequest->getNote() ?? '');
+        $recipients = [];
         foreach ($users->findBy(['cafe' => $this->cafe(), 'active' => true]) as $user) {
             if ($user !== $me && ($toManagers ? AccountRole::Manager : AccountRole::Owner) === $user->getRole()) {
                 $mails->send($user->getEmail(), $subject, $text, $me->getEmail());
+                $recipients[] = $user;
             }
         }
+        // Notification sur le téléphone ou l'ordinateur de qui doit répondre
+        $this->push->notify($recipients, sprintf('Nouvelle demande de %s', $name),
+            sprintf('%s%s. %s', StaffRequest::KINDS[$kind], self::period($staffRequest), $toManagers ? 'Donnez votre avis.' : 'À valider.'), '/app/', 'request-'.$staffRequest->getId());
 
         return $this->json($this->view($staffRequest, $days), 201);
     }
@@ -179,12 +185,17 @@ final class StaffRequestController extends ApiController
         $text = sprintf("%s a donné un avis %s sur la demande de %s (%s%s).\n%s\nOuvrez Mhasbi › Équipe › Demandes de l'équipe pour décider.",
             $this->me()->getDisplayName(), self::OPINIONS[$opinion], $staffRequest->getPersonName(), mb_strtolower(StaffRequest::KINDS[$staffRequest->getKind()]),
             self::period($staffRequest), $staffRequest->getReviewNote() ?? '');
+        $owners = [];
         foreach ($users->findBy(['cafe' => $this->cafe(), 'active' => true]) as $owner) {
             if (AccountRole::Owner !== $owner->getRole()) {
                 continue;
             }
             $mails->send($owner->getEmail(), sprintf('%s – demande de %s : avis du gérant', $this->cafe()->getName(), $staffRequest->getPersonName()), $text, $this->me()->getEmail());
+            $owners[] = $owner;
         }
+        // La demande arrive chez le propriétaire avec l'avis du gérant
+        $this->push->notify($owners, sprintf('Demande de %s à valider', $staffRequest->getPersonName()),
+            sprintf('%s%s. Avis %s de %s.', StaffRequest::KINDS[$staffRequest->getKind()], self::period($staffRequest), self::OPINIONS[$opinion], $this->me()->getDisplayName()), '/app/', 'request-'.$staffRequest->getId());
 
         return $this->json($this->view($staffRequest, $days));
     }

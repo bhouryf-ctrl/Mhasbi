@@ -102,7 +102,7 @@ class Api {
 
   Future<dynamic> patch(String path, Object body) => _send(() => _client.patch(uri(path), headers: _headers, body: jsonEncode(body)));
 
-  Future<dynamic> delete(String path) => _send(() => _client.delete(uri(path), headers: _headers));
+  Future<dynamic> delete(String path, [Object? body]) => _send(() => _client.delete(uri(path), headers: _headers, body: body == null ? null : jsonEncode(body)));
 
   /// Envoi JSON dont la réponse est un document (HTML, PDF…).
   Future<Uint8List> postBytes(String path, Object body) async {
