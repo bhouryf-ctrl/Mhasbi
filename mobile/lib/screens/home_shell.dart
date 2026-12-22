@@ -11,6 +11,7 @@ import '../core/session.dart';
 import '../ui/pastrami.dart';
 import '../ui/widgets.dart';
 import 'attendance_screen.dart';
+import 'hr_daily_screens.dart';
 import 'accounts_screen.dart';
 import 'catalog_screen.dart';
 import 'count_screen.dart';
@@ -639,7 +640,9 @@ _Entry _settingsEntry() => (
         else if (shows('planning'))
           tab('planning', Symbols.calendar_month_rounded, tr('Planning'), HomeShell.planning, sub: tr('Qui travaille quand')),
         if (shows('planning')) feature('attendance', 'planning', Symbols.how_to_reg_rounded, tr('Pointage'), () => const AttendanceScreen(), sub: tr('Présents, absents, retards')),
-        page('staff_requests', Symbols.inbox_rounded, tr('Demandes'), () => const StaffRequestsScreen(), sub: tr('Congés, arrêts maladie, documents')),
+        if (shows('planning')) feature('lateness', 'planning', Symbols.more_time_rounded, tr('Retards et heures en plus'), () => const LatenessScreen(), sub: tr('Pointage des employés sur le mois')),
+        page('tips', Symbols.volunteer_activism_rounded, tr('Pourboires'), () => const TipsScreen(), sub: tr('Partager le pot entre l\'équipe')),
+        page('staff_requests', Symbols.inbox_rounded, tr('Demandes'), () => const StaffRequestsScreen(), sub: tr('Congés, arrêts maladie, avances, documents')),
         if (shows('payroll')) feature('hr', 'payroll', Symbols.diversity_3_rounded, tr('Salariés et contrats'), () => const HrScreen(), sub: tr('Contrats, bulletins, congés, départ, attestations')),
         // Le gérant : son équipe sans les salaires
         if (!shows('payroll') && (me?.canManage ?? false)) page('team_hr', Symbols.diversity_3_rounded, tr('Mon équipe'), () => const TeamHrScreen(), sub: tr('Contrats, congés et demandes')),

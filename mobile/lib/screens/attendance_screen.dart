@@ -313,6 +313,14 @@ class _AttendanceRow extends StatelessWidget {
                   if (shift['post'] != null) Text(shift['post'] as String, style: TypeScale.small, maxLines: 1, overflow: TextOverflow.ellipsis),
                   Text(ltr('${shift['start']}–${shift['end']}'), style: TypeScale.small),
                 ],
+                if (shift['clockIn'] != null)
+                  Text(
+                    [
+                      tr('pointé à {0}', [shift['clockIn']]),
+                      if (shift['clockOut'] != null) tr('parti à {0}', [shift['clockOut']]),
+                    ].join(' · '),
+                    style: TypeScale.small.copyWith(color: (shift['lateMinutes'] as int? ?? 0) > 5 ? p.warning : p.success),
+                  ),
               ],
             ),
           ),

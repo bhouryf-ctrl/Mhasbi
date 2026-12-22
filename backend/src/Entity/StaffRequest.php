@@ -17,7 +17,8 @@ class StaffRequest
     public const UNPAID = 'unpaid';
     public const SICK = 'sick';
     public const DOCUMENT = 'document';
-    public const KINDS = [self::LEAVE => 'Congé', self::UNPAID => 'Congé sans solde', self::SICK => 'Arrêt maladie', self::DOCUMENT => 'Document'];
+    public const ADVANCE = 'advance';
+    public const KINDS = [self::LEAVE => 'Congé', self::UNPAID => 'Congé sans solde', self::SICK => 'Arrêt maladie', self::DOCUMENT => 'Document', self::ADVANCE => 'Avance sur salaire'];
 
     public const PENDING = 'pending';
     public const APPROVED = 'approved';
@@ -53,6 +54,15 @@ class StaffRequest
 
     #[ORM\Column(type: 'date_immutable', nullable: true)]
     private ?\DateTimeImmutable $startDate;
+
+    /** Avance demandée (millimes) */
+    #[ORM\Column(nullable: true)]
+    private ?int $amount = null;
+
+    /** Versement de l'avance, créé quand le propriétaire accepte (sortie d'argent « Salaires ») */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?SalaryPayment $salaryPayment = null;
 
     #[ORM\Column(type: 'date_immutable', nullable: true)]
     private ?\DateTimeImmutable $endDate;
@@ -125,6 +135,12 @@ class StaffRequest
     public function getDecidedAt(): ?\DateTimeImmutable { return $this->decidedAt; }
     public function getAnswer(): ?string { return $this->answer; }
     public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }
+    public function getAmount(): ?int { return $this->amount; }
+    public function setAmount(?int $amount): void { $this->amount = $amount; }
+    public function getSalaryPayment(): ?SalaryPayment { return $this->salaryPayment; }
+    public function setSalaryPayment(?SalaryPayment $payment): void { $this->salaryPayment = $payment; }
+    /** Mois de salaire de l'avance : celui de la demande */
+    public function getMonth(): string { return $this->createdAt->format('Y-m'); }
 
     /** @param list<string> $files */
     public function addFiles(array $files): void
@@ -171,6 +187,6 @@ class StaffRequest
     /** Une demande qui porte sur des journées (tout sauf un simple document). */
     public function hasDays(): bool
     {
-        return self::DOCUMENT !== $this->kind && null !== $this->startDate;
+        return !\in_array($this->kind, [self::DOCUMENT, self::ADVANCE], true) && null !== $this->startDate;
     }
 }

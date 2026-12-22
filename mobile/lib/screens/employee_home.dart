@@ -12,6 +12,7 @@ import '../ui/widgets.dart';
 import 'accounts_screen.dart';
 import 'count_screen.dart';
 import 'handover_screen.dart';
+import 'hr_daily_screens.dart';
 import 'my_hr_screen.dart';
 import 'orders_screen.dart';
 import 'planning_screen.dart';
@@ -98,6 +99,7 @@ class _Me extends StatelessWidget {
       appBar: AppBar(title: Text(me?.displayName ?? tr('Moi'))),
       body: ScreenList(
         children: [
+          if (me?.has('planning') ?? true) const ClockCard(),
           RowsCard(
             children: [
               if (me?.has('planning') ?? true)
@@ -111,9 +113,16 @@ class _Me extends StatelessWidget {
               ListTile(
                 leading: const Icon(Symbols.inbox_rounded),
                 title: Text(tr('Mes demandes')),
-                subtitle: Text(tr('Congé, arrêt maladie, document')),
+                subtitle: Text(tr('Congé, arrêt maladie, avance, document')),
                 trailing: const Icon(Symbols.chevron_right_rounded),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StaffRequestsScreen())),
+              ),
+              ListTile(
+                leading: const Icon(Symbols.volunteer_activism_rounded),
+                title: Text(tr('Mes pourboires')),
+                subtitle: Text(tr('Ma part des pourboires du mois')),
+                trailing: const Icon(Symbols.chevron_right_rounded),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyTipsScreen())),
               ),
               ListTile(
                 leading: const Icon(Symbols.receipt_long_rounded),

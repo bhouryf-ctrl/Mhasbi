@@ -5,8 +5,6 @@ namespace App\Controller\Api;
 use App\Api\Payload;
 use App\Entity\ClosedPayslip;
 use App\Entity\Employee;
-use App\Entity\Expense;
-use App\Entity\ExpenseCategory;
 use App\Entity\Payroll;
 use App\Entity\PayrollExtra;
 use App\Entity\StaffRequest;
@@ -111,7 +109,7 @@ final class PayrollController extends ApiController
      * Sans montant, le solde paie tout le reste du mois.
      */
     #[Route('/salary-payments', methods: ['POST'])]
-    public function pay(Request $request): JsonResponse
+    public function pay(Request $request, \App\Service\Payroll\SalaryPayments $salaryPayments): JsonResponse
     {
         $in = Payload::fromRequest($request);
         $employee = $this->own(Employee::class, $in->int('employeeId'));
@@ -124,25 +122,7 @@ final class PayrollController extends ApiController
         $method = PaymentMethod::tryFrom((string) $in->string('paymentMethod', 'cash'))
             ?? throw new BusinessRuleException(['Mode de paiement inconnu.']);
 
-        $salary = $this->salaryFor($employee, $month);
-        $paid = array_sum(array_map(static fn (SalaryPayment $p) => $p->getAmount(), $this->payments($month, $employee)));
-        $remaining = null === $salary ? null : $salary - $paid;
-        $amount = $in->positiveInt('amount') ?? (SalaryPayment::BALANCE === $kind ? $remaining : null);
-        if (null === $amount || $amount <= 0) {
-            throw new BusinessRuleException([SalaryPayment::BALANCE === $kind && null === $salary
-                ? 'Renseignez d\'abord le salaire du mois.'
-                : 'Indiquez un montant supérieur à zéro.']);
-        }
-        if (null !== $remaining && $amount > $remaining) {
-            throw new BusinessRuleException([sprintf('Le versement dépasse le reste à payer de %s (%s).', $employee->getName(), Money::format(max(0, $remaining)))]);
-        }
-
-        $label = SalaryPayment::ADVANCE === $kind
-            ? sprintf('Avance sur salaire – %s (%s)', $employee->getName(), self::label($month))
-            : sprintf('Salaire %s – %s', self::label($month), $employee->getName());
-        $expense = (new Expense($this->salariesCategory(), $label, $date, $amount))->markPaid($date, $method);
-        $this->em->persist($payment = new SalaryPayment($employee, $month, $kind, $expense));
-        $this->em->flush();
+        $payment = $salaryPayments->pay($employee, $month, $kind, $in->positiveInt('amount'), $date, $method, self::label($month));
 
         return $this->json(self::payment($payment), 201);
     }
@@ -301,6 +281,9 @@ final class PayrollController extends ApiController
                 'contractLabel' => Employee::CONTRACTS[$employee->getContractType()], 'contractEnd' => $employee->getContractEnd()?->format('Y-m-d'),
             ],
             'extra' => self::extraView($this->extra($employee, $month)),
+            // Avances déjà versées sur le mois : retirées de ce qu'il reste à payer
+            'advances' => $advances = array_sum(array_map(static fn (SalaryPayment $p) => SalaryPayment::ADVANCE === $p->getKind() ? $p->getAmount() : 0, $this->payments($month, $employee))),
+            'netToPay' => max(0, (int) $slip['net'] - $advances),
             // Heures en plus de l'horaire du contrat, semaine par semaine, d'après le planning (sans les absences notées)
             'overtimeFromPlanning' => $this->overtimeFromPlanning($employee, $month),
             'smig' => $smig,
@@ -1539,18 +1522,6 @@ final class PayrollController extends ApiController
         return $minutes;
     }
 
-    private function salariesCategory(): ExpenseCategory
-    {
-        $repository = $this->em->getRepository(ExpenseCategory::class);
-        $category = $repository->findOneBy(['cafe' => $this->cafe(), 'systemKey' => ExpenseCategory::SALARIES]);
-        if (null === $category) {
-            $category = (new ExpenseCategory($this->cafe(), 'Salaires', '640', true))->setSystemKey(ExpenseCategory::SALARIES);
-            $this->em->persist($category);
-        }
-
-        return $category;
-    }
-
     private static function monthOf(?string $month): string
     {
         if (null === $month || '' === $month) {
@@ -1563,7 +1534,7 @@ final class PayrollController extends ApiController
         return $month;
     }
 
-    private static function label(string $month): string
+    public static function label(string $month): string
     {
         return self::MONTHS[(int) substr($month, 5, 2)].' '.substr($month, 0, 4);
     }

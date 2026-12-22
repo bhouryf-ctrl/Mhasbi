@@ -48,7 +48,17 @@ class Shift
     #[ORM\Column(length: 120, nullable: true)]
     private ?string $attendanceNote = null;
 
+    /** Pointage de l'employé, en minutes depuis minuit du jour du service (au-delà de 1440 : le lendemain) */
+    #[ORM\Column(nullable: true)]
+    private ?int $clockIn = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?int $clockOut = null;
+
     public const ATTENDANCE = ['present', 'late', 'absent'];
+
+    /** Minutes de retard tolérées avant de noter « en retard » */
+    public const LATE_TOLERANCE = 5;
 
     public function __construct(Employee $employee, \DateTimeImmutable $date, int $startMinute, int $endMinute, ?string $note = null)
     {
@@ -97,6 +107,71 @@ class Shift
         }
         $this->attendance = $status;
         $this->attendanceNote = null === $status ? null : $note;
+    }
+
+    public function getClockIn(): ?int { return $this->clockIn; }
+    public function getClockOut(): ?int { return $this->clockOut; }
+
+    /** Fin prévue, en minutes depuis minuit du jour du service (après minuit : au-delà de 1440) */
+    public function plannedEnd(): int
+    {
+        return $this->startMinute + $this->durationMinutes();
+    }
+
+    /** Arrivée pointée : la présence (à l'heure ou en retard) est notée d'office. */
+    public function clockIn(int $minute): void
+    {
+        $this->clockIn = $minute;
+        $late = $this->lateMinutes();
+        $this->attendance = $late > self::LATE_TOLERANCE ? 'late' : 'present';
+        $this->attendanceNote = sprintf('Arrivée pointée à %s%s', self::hhmm($minute), $late > self::LATE_TOLERANCE ? sprintf(' (%d min de retard)', $late) : '');
+    }
+
+    public function clockOut(int $minute): void
+    {
+        $this->clockOut = $minute;
+    }
+
+    /** Correction par le gérant (oubli de pointage) */
+    public function correctClock(?int $in, ?int $out): void
+    {
+        if (null !== $in && null !== $out && $out <= $in) {
+            throw new \InvalidArgumentException('Le départ doit être après l\'arrivée.');
+        }
+        $this->clockOut = $out;
+        if (null === $in) {
+            $this->clockIn = null;
+        } else {
+            $this->clockIn($in);
+        }
+    }
+
+    public function lateMinutes(): int
+    {
+        return null === $this->clockIn ? 0 : max(0, $this->clockIn - $this->startMinute);
+    }
+
+    /** Parti avant la fin prévue */
+    public function earlyMinutes(): int
+    {
+        return null === $this->clockOut ? 0 : max(0, $this->plannedEnd() - $this->clockOut);
+    }
+
+    /** Resté après la fin prévue */
+    public function extraMinutes(): int
+    {
+        return null === $this->clockOut ? 0 : max(0, $this->clockOut - $this->plannedEnd());
+    }
+
+    /** Temps réellement travaillé (pointé), sinon le temps prévu */
+    public function workedMinutes(): int
+    {
+        return null !== $this->clockIn && null !== $this->clockOut ? $this->clockOut - $this->clockIn : $this->durationMinutes();
+    }
+
+    public static function hhmm(int $minute): string
+    {
+        return sprintf('%02d:%02d', intdiv($minute % 1440, 60), $minute % 60);
     }
 
     public function durationMinutes(): int

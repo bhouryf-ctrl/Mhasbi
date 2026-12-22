@@ -96,6 +96,14 @@
         {% endfor %}
     </table>
 
+    {% if p.advances|default(0) > 0 %}
+    <table>
+        <tr><td colspan="2">Net du bulletin</td><td class="n">{{ m.dt(s.net) }}</td></tr>
+        <tr><td colspan="2">Avances déjà versées ce mois</td><td class="n">− {{ m.dt(p.advances) }}</td></tr>
+        <tr class="total"><td colspan="2"><strong>Reste à payer</strong></td><td class="n"><strong>{{ m.dt(p.netToPay) }}</strong></td></tr>
+    </table>
+    {% endif %}
+
     <table>
         <tr><th colspan="2">Calcul de l'IRPP (annuel)</th><th class="n">Montant (DT)</th></tr>
         <tr><td colspan="2">Salaire imposable annuel (× 12)</td><td class="n">{{ m.dt(s.annualTaxable) }}</td></tr>

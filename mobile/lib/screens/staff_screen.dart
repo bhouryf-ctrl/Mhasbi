@@ -21,6 +21,7 @@ import '../ui/widgets.dart';
   'leave' => (label: tr('Congé'), icon: Symbols.beach_access_rounded),
   'unpaid' => (label: tr('Congé sans solde'), icon: Symbols.event_busy_rounded),
   'sick' => (label: tr('Arrêt maladie'), icon: Symbols.medical_services_rounded),
+  'advance' => (label: tr('Avance sur salaire'), icon: Symbols.payments_rounded),
   _ => (label: tr('Document'), icon: Symbols.description_rounded),
 };
 
@@ -32,6 +33,7 @@ Tone staffTone(String? status) => switch (status) {
 };
 
 String _period(Json r) {
+  if (r['kind'] == 'advance' && r['amount'] != null) return r['paid'] == true ? tr('{0} · versée', [dt(r['amount'] as int)]) : dt(r['amount'] as int);
   final start = r['startDate'] as String?;
   final end = r['endDate'] as String?;
   if (start == null) return '';
@@ -197,12 +199,14 @@ class _NewRequestState extends State<_NewRequest> {
   int? _employeeId;
   List<Json>? _employees;
 
-  static const _kinds = ['leave', 'sick', 'unpaid', 'document'];
+  static const _kinds = ['leave', 'sick', 'unpaid', 'advance', 'document'];
+  final _amount = TextEditingController();
 
   static String _hint(String kind) => switch (kind) {
     'leave' => tr('Jours payés, pris sur vos congés'),
     'sick' => tr('Avec le certificat médical'),
     'unpaid' => tr('Jours non payés'),
+    'advance' => tr('Une partie du salaire du mois, versée avant la paie'),
     _ => tr('Envoyer un papier au patron'),
   };
 
@@ -219,7 +223,13 @@ class _NewRequestState extends State<_NewRequest> {
   @override
   void dispose() {
     _note.dispose();
+    _amount.dispose();
     super.dispose();
+  }
+
+  double? get _advance {
+    final v = double.tryParse(_amount.text.trim().replaceAll(',', '.'));
+    return v == null || v <= 0 ? null : v;
   }
 
   static const _accepted = {'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png', 'webp': 'image/webp', 'pdf': 'application/pdf'};
@@ -275,6 +285,7 @@ class _NewRequestState extends State<_NewRequest> {
   String? get _missing {
     if (_kind == null) return tr('Choisissez le type de demande.');
     if (_kind == 'document' && _files.isEmpty) return tr('Ajoutez la photo ou le PDF du document.');
+    if (_kind == 'advance' && _advance == null) return tr('Indiquez le montant de l\'avance.');
     return null;
   }
 
@@ -282,8 +293,9 @@ class _NewRequestState extends State<_NewRequest> {
     final kind = _kind!;
     final fields = <String, String>{
       'kind': kind,
-      if (kind != 'document') 'startDate': _start,
-      if (kind != 'document') 'endDate': _end,
+      if (kind != 'document' && kind != 'advance') 'startDate': _start,
+      if (kind != 'document' && kind != 'advance') 'endDate': _end,
+      if (kind == 'advance') 'amount': '$_advance',
       if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
       if (_employeeId != null) 'employeeId': '$_employeeId',
     };
@@ -353,7 +365,7 @@ class _NewRequestState extends State<_NewRequest> {
   @override
   Widget build(BuildContext context) {
     final kind = _kind;
-    final days = kind != null && kind != 'document';
+    final days = kind != null && kind != 'document' && kind != 'advance';
     final today = isoDate(_today);
     final tomorrow = isoDate(_today.add(const Duration(days: 1)));
     final balance = _employeeId == null ? widget.balance : null;
@@ -439,7 +451,29 @@ class _NewRequestState extends State<_NewRequest> {
               ],
             ],
 
-            if (kind != null) ...[
+            if (kind == 'advance') ...[
+              _step(n++, tr('Combien ?')),
+              TextField(
+                controller: _amount,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(labelText: tr('Montant de l\'avance'), suffixText: 'DT'),
+              ),
+              const SizedBox(height: 8),
+              Notice(tr('L\'avance est retirée de votre salaire de ce mois. Elle ne peut pas dépasser ce qui reste à vous payer.'), tone: Tone.info, icon: Symbols.info_rounded),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _note,
+                maxLength: 500,
+                minLines: 1,
+                maxLines: 3,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(labelText: tr('Un mot pour le patron (facultatif)')),
+              ),
+            ],
+
+            if (kind != null && kind != 'advance') ...[
               _step(n++, kind == 'document' ? tr('Le document') : (kind == 'sick' ? tr('Le certificat médical') : tr('Un papier à joindre ? (facultatif)'))),
               if (kind == 'sick') ...[
                 Notice(tr('Prenez en photo le certificat. Les jours d\'arrêt ne sont pas payés par le café : la CNSS peut verser des indemnités.'), tone: Tone.info, icon: Symbols.info_rounded),
@@ -487,7 +521,7 @@ class _NewRequestState extends State<_NewRequest> {
                             staffKind(kind).label,
                             _days == 1 ? tr('1 jour') : tr('{0} jours', [_days]),
                           ])
-                        : tr('Envoyer le document')),
+                        : (kind == 'advance' ? tr('Demander {0}', [_advance == null ? tr('l\'avance') : '${_advance!.toStringAsFixed(3)} DT']) : tr('Envoyer le document'))),
               icon: Symbols.send_rounded,
               onPressed: missing == null ? _send : null,
             ),
@@ -557,8 +591,10 @@ class _RequestDetailState extends State<_RequestDetail> {
     Navigator.pop(context, true);
   }
 
+  String _method = 'cash';
+
   Future<void> _decide(String status) async {
-    final r = await widget.api.put('/api/staff-requests/${_r['id']}/decision', {'status': status, 'answer': _answer.text.trim()}) as Json;
+    final r = await widget.api.put('/api/staff-requests/${_r['id']}/decision', {'status': status, 'answer': _answer.text.trim(), if (_r['kind'] == 'advance') 'paymentMethod': _method}) as Json;
     if (!mounted) return;
     showDone(context, status == 'approved' ? tr('Demande acceptée.') : tr('Demande refusée.'));
     setState(() => _r = r);
@@ -616,6 +652,8 @@ class _RequestDetailState extends State<_RequestDetail> {
             RowsCard(
               children: [
                 if (_r['startDate'] != null) InfoRow(label: tr('Période'), value: _period(_r)),
+                if (_r['kind'] == 'advance' && _r['amount'] != null)
+                  InfoRow(label: tr('Montant demandé'), value: dt(_r['amount'] as int), sub: _r['paid'] == true ? tr('Versée : retirée du salaire de ce mois') : null),
                 InfoRow(label: tr('Envoyée le'), value: date((_r['createdAt'] as String).substring(0, 10)), sub: _r['author'] == _r['person'] ? null : tr('par {0}', [_r['author'] ?? '—'])),
                 if (_r['note'] != null) InfoRow(label: tr('Message'), sub: _r['note'] as String),
                 if (_r['reviewedBy'] != null) InfoRow(label: tr('Avis de {0}', [_r['reviewedBy']]), sub: _r['reviewNote'] as String?, value: trServer(_r['reviewLabel'] as String?)),
@@ -680,6 +718,20 @@ class _RequestDetailState extends State<_RequestDetail> {
               const SizedBox(height: 12),
               if (_r['awaitsReview'] == true) ...[
                 Notice(tr('Le gérant n\'a pas encore donné son avis. Vous pouvez quand même décider tout de suite.'), tone: Tone.warn, icon: Symbols.hourglass_top_rounded),
+                const SizedBox(height: 8),
+              ],
+              if (_r['kind'] == 'advance') ...[
+                Notice(tr('En acceptant, l\'avance est notée comme versée et retirée du salaire du mois.'), tone: Tone.info, icon: Symbols.payments_rounded),
+                const SizedBox(height: 8),
+                Text(tr('Versée comment ?'), style: TypeScale.plex(14, weight: FontWeight.w600)),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final (m, label) in [('cash', tr('Espèces')), ('transfer', tr('Virement')), ('cheque', tr('Chèque'))])
+                      ChoiceChip(label: Text(label), selected: _method == m, onSelected: (_) => setState(() => _method = m)),
+                  ],
+                ),
                 const SizedBox(height: 8),
               ],
               TextField(

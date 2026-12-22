@@ -1,0 +1,139 @@
+<?php
+
+namespace App\Tests\Functional;
+
+use App\Service\Reservations\Reservations;
+
+/** Avances demandées par l'employé, pointage (retards, heures en plus), pourboires partagés. */
+class HrDailyToolsTest extends ApiTestCase
+{
+    /** @return array{0: int, 1: string} fiche et mot de passe d'un employé lié à un compte */
+    private function employee(string $name, string $email, ?int $salary = 1_000_000): array
+    {
+        $id = $this->api('POST', '/api/employees', ['name' => $name, 'monthlySalary' => $salary, 'salaryBasis' => 'net', 'hiredOn' => '2024-01-01'])['id'];
+        $password = $this->api('POST', '/api/accounts', ['email' => $email, 'name' => $name, 'role' => 'employee', 'employeeId' => $id])['temporaryPassword'];
+
+        return [$id, $password];
+    }
+
+    private function loginEmployee(string $email, string $password): void
+    {
+        $this->logout();
+        $this->useToken($this->api('POST', '/api/login', ['email' => $email, 'password' => $password])['token']);
+        $this->api('PATCH', '/api/me', ['currentPassword' => $password, 'newPassword' => $password.'-perso']);
+    }
+
+    public function testEmployeeAsksForAnAdvanceAndOwnerPaysIt(): void
+    {
+        $owner = $this->createCafe('Café Avance');
+        $this->loginAs($owner);
+        [$sami, $password] = $this->employee('Sami', 'sami.av@example.test');
+
+        $this->loginEmployee('sami.av@example.test', $password);
+        $this->api('POST', '/api/staff-requests', ['kind' => 'advance', 'amount' => 1500]);
+        self::assertResponseStatusCodeSame(422);
+        $request = $this->api('POST', '/api/staff-requests', ['kind' => 'advance', 'amount' => 150, 'note' => 'Loyer']);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(['advance', 150_000, false], [$request['kind'], $request['amount'], $request['paid']]);
+        $this->api('POST', '/api/staff-requests', ['kind' => 'advance', 'amount' => 50]);
+        self::assertResponseStatusCodeSame(422);
+
+        // Le propriétaire accepte : l'avance est versée (sortie d'argent « Salaires ») et retirée du reste à payer
+        $this->logout();
+        $this->loginAs($owner);
+        $done = $this->api('PUT', '/api/staff-requests/'.$request['id'].'/decision', ['status' => 'approved', 'paymentMethod' => 'cash']);
+        self::assertSame(['approved', true], [$done['status'], $done['paid']]);
+        $month = (new \DateTimeImmutable('today'))->format('Y-m');
+        $row = array_values(array_filter($this->api('GET', '/api/payroll?month='.$month)['employees'], static fn ($r) => $r['employeeId'] === $sami))[0] ?? null;
+        self::assertNotNull($row);
+        self::assertSame([150_000, 850_000], [$row['advances'], $row['remaining']]);
+        $slip = $this->api('GET', '/api/payroll/'.$sami.'/payslip?month='.$month);
+        self::assertSame(150_000, $slip['advances']);
+        self::assertSame(max(0, (int) $slip['slip']['net'] - 150_000), $slip['netToPay']);
+
+        // Revenir sur la réponse annule le versement
+        $this->api('PUT', '/api/staff-requests/'.$request['id'].'/reopen');
+        $row = array_values(array_filter($this->api('GET', '/api/payroll?month='.$month)['employees'], static fn ($r) => $r['employeeId'] === $sami))[0];
+        self::assertSame(0, $row['advances']);
+    }
+
+    public function testClockInOutLatenessAndCorrection(): void
+    {
+        $owner = $this->createCafe('Café Pointage');
+        $this->loginAs($owner);
+        [$sami, $password] = $this->employee('Sami', 'sami.pt@example.test');
+        $now = Reservations::now();
+        $start = $now->modify('-20 minutes');
+        $shift = $this->api('POST', '/api/shifts', ['employeeId' => $sami, 'date' => $start->format('Y-m-d'), 'start' => $start->format('H:i'), 'end' => $start->modify('+4 hours')->format('H:i')]);
+        self::assertResponseStatusCodeSame(201);
+
+        $this->loginEmployee('sami.pt@example.test', $password);
+        self::assertSame('in', $this->api('GET', '/api/my-planning')['clock']['action']);
+        $this->api('POST', '/api/my-planning/clock', ['action' => 'out']);
+        self::assertResponseStatusCodeSame(422);
+        $in = $this->api('POST', '/api/my-planning/clock', ['action' => 'in']);
+        self::assertSame('late', $in['attendance']);
+        self::assertGreaterThanOrEqual(19, $in['lateMinutes']);
+        self::assertStringContainsString('min de retard', $in['message']);
+        self::assertSame('out', $this->api('GET', '/api/my-planning')['clock']['action']);
+        $out = $this->api('POST', '/api/my-planning/clock', ['action' => 'out']);
+        self::assertGreaterThan(200, $out['earlyMinutes']);
+        // L'employé ne voit pas le rapport de l'équipe
+        $this->api('GET', '/api/attendance');
+        self::assertResponseStatusCodeSame(403);
+
+        $this->logout();
+        $this->loginAs($owner);
+        $report = $this->api('GET', '/api/attendance?from='.$start->format('Y-m-d').'&to='.$start->format('Y-m-d'));
+        self::assertSame(1, $report['people'][0]['lates']);
+        self::assertContains('late', array_column($report['incidents'], 'kind'));
+        self::assertContains('early', array_column($report['incidents'], 'kind'));
+
+        // Le gérant corrige : arrivé à l'heure, parti 45 min après la fin
+        $fixed = $this->api('PUT', '/api/shifts/'.$shift['id'].'/clock', ['in' => $start->format('H:i'), 'out' => $start->modify('+4 hours 45 minutes')->format('H:i')]);
+        self::assertSame(['present', 0, 45], [$fixed['attendance'], $fixed['lateMinutes'], $fixed['extraMinutes']]);
+        $report = $this->api('GET', '/api/attendance?from='.$start->format('Y-m-d').'&to='.$start->format('Y-m-d'));
+        self::assertSame([0, 45], [$report['people'][0]['lates'], $report['people'][0]['extraMinutes']]);
+    }
+
+    public function testTipsAreSharedByHoursAndEachSeesTheirShare(): void
+    {
+        $owner = $this->createCafe('Café Pourboire');
+        $this->loginAs($owner);
+        [$sami, $password] = $this->employee('Sami', 'sami.tip@example.test');
+        [$nadia] = $this->employee('Nadia', 'nadia.tip@example.test');
+        [$ali] = $this->employee('Ali', 'ali.tip@example.test');
+        $day = (new \DateTimeImmutable('yesterday'))->format('Y-m-d');
+        $this->api('POST', '/api/shifts', ['employeeId' => $sami, 'date' => $day, 'start' => '08:00', 'end' => '16:00']);
+        $this->api('POST', '/api/shifts', ['employeeId' => $nadia, 'date' => $day, 'start' => '12:00', 'end' => '16:00']);
+        $absent = $this->api('POST', '/api/shifts', ['employeeId' => $ali, 'date' => $day, 'start' => '16:00', 'end' => '23:00']);
+        $this->api('PUT', '/api/shifts/'.$absent['id'].'/attendance', ['status' => 'absent']);
+
+        // 8 h et 4 h : 2/3 et 1/3 ; l'absent n'a rien
+        $preview = $this->api('GET', '/api/tips/preview?date='.$day.'&amount=90&method=hours');
+        self::assertSame(['Sami' => 60_000, 'Nadia' => 30_000], array_column($preview['shares'], 'amount', 'name'));
+        $pool = $this->api('POST', '/api/tips', ['date' => $day, 'amount' => 100, 'method' => 'equal', 'note' => 'Soirée']);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(100_000, array_sum(array_column($pool['shares'], 'amount')));
+        self::assertSame(['Sami' => 50_000, 'Nadia' => 50_000], array_column($pool['shares'], 'amount', 'name'));
+        // Arrondi : le reste va à la plus grosse part
+        $odd = $this->api('POST', '/api/tips', ['date' => $day, 'amount' => 10, 'method' => 'hours']);
+        self::assertSame(['Sami' => 6_700, 'Nadia' => 3_300], array_column($odd['shares'], 'amount', 'name'));
+        // Personnes choisies à la main
+        $chosen = $this->api('POST', '/api/tips', ['date' => $day, 'amount' => 20, 'method' => 'equal', 'employeeIds' => [$ali, $nadia]]);
+        self::assertEquals(['Ali' => 10_000, 'Nadia' => 10_000], array_column($chosen['shares'], 'amount', 'name'));
+        $this->api('POST', '/api/tips', ['date' => (new \DateTimeImmutable('tomorrow'))->format('Y-m-d'), 'amount' => 20]);
+        self::assertResponseStatusCodeSame(422);
+
+        $month = substr($day, 0, 7);
+        $list = $this->api('GET', '/api/tips?month='.$month);
+        self::assertSame(130_000, $list['total']);
+        self::assertSame(56_700, array_column($list['people'], 'amount', 'name')['Sami']);
+
+        $this->loginEmployee('sami.tip@example.test', $password);
+        $mine = $this->api('GET', '/api/my-tips?month='.$month);
+        self::assertSame([56_700, 2], [$mine['total'], \count($mine['lines'])]);
+        $this->api('GET', '/api/tips');
+        self::assertResponseStatusCodeSame(403);
+    }
+}

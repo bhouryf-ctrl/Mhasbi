@@ -111,6 +111,8 @@ final class TeamController extends ApiController
             'employee' => $employee?->getName(),
             'shifts' => array_map(self::shift(...), $shifts),
             'totalMinutes' => array_sum(array_map(static fn (Shift $s) => $s->durationMinutes(), $shifts)),
+            // Pointage : « Je commence » ou « Je termine » sur le service du moment
+            'clock' => null === $employee ? null : $this->myClock($employee),
         ]);
     }
 
@@ -347,6 +349,17 @@ final class TeamController extends ApiController
             + ($payroll ? ['salaryBasis' => $e->getSalaryBasis(), 'headOfFamily' => $e->isHeadOfFamily(), 'cnssNumber' => $e->getCnssNumber()] : []);
     }
 
+    /** Pointage possible maintenant pour la personne : { action: in | out, … } ou null */
+    private function myClock(Employee $employee): ?array
+    {
+        $now = \App\Service\Reservations\Reservations::now();
+        $shifts = $this->em->createQuery('SELECT s FROM App\Entity\Shift s WHERE s.employee = :e AND s.date >= :from AND s.date <= :to ORDER BY s.date ASC, s.startMinute ASC')
+            ->setParameters(['e' => $employee, 'from' => $now->setTime(0, 0)->modify('-1 day'), 'to' => $now->setTime(0, 0)])->getResult();
+        $next = AttendanceController::nextClock($shifts, $now);
+
+        return null === $next ? null : ['action' => $next['action']] + AttendanceController::view($next['shift']);
+    }
+
     private static function shift(Shift $s): array
     {
         return [
@@ -362,6 +375,9 @@ final class TeamController extends ApiController
             'post' => $s->getPost(),
             'attendance' => $s->getAttendance(),
             'attendanceNote' => $s->getAttendanceNote(),
+            'clockIn' => null === $s->getClockIn() ? null : Shift::hhmm($s->getClockIn()),
+            'clockOut' => null === $s->getClockOut() ? null : Shift::hhmm($s->getClockOut()),
+            'lateMinutes' => $s->lateMinutes(),
         ];
     }
 }

@@ -33,7 +33,7 @@ final class StaffRequestController extends ApiController
 
     use DocumentUploads;
 
-    public function __construct(\Doctrine\ORM\EntityManagerInterface $em, \App\Api\Presenter $presenter, private readonly StaffRequestAccess $access, private readonly WebPush $push)
+    public function __construct(\Doctrine\ORM\EntityManagerInterface $em, \App\Api\Presenter $presenter, private readonly StaffRequestAccess $access, private readonly WebPush $push, private readonly \App\Service\Payroll\SalaryPayments $salaryPayments)
     {
         parent::__construct($em, $presenter);
     }
@@ -71,7 +71,15 @@ final class StaffRequestController extends ApiController
         }
         $kind = (string) $in->string('kind', '');
         if (!isset(StaffRequest::KINDS[$kind])) {
-            throw new BusinessRuleException(['Type de demande attendu : congé, congé sans solde, arrêt maladie ou document.']);
+            throw new BusinessRuleException(['Type de demande attendu : congé, congé sans solde, arrêt maladie, document ou avance sur salaire.']);
+        }
+        $amount = null;
+        if (StaffRequest::ADVANCE === $kind) {
+            // Montant en DT ; l'avance est prise sur le salaire du mois en cours
+            $amount = (int) round(($in->float('amount') ?? 0) * 1000);
+            if ($amount <= 0) {
+                throw new BusinessRuleException(['Indiquez le montant de l\'avance.']);
+            }
         }
 
         // Pour qui ? Soi-même, ou un employé choisi par le gérant
@@ -85,8 +93,21 @@ final class StaffRequestController extends ApiController
             $onBehalf = true;
         }
 
+        if (StaffRequest::ADVANCE === $kind) {
+            if (null === $employee) {
+                throw new BusinessRuleException(['Votre compte n\'est pas lié à une fiche de l\'équipe : demandez au propriétaire de vous verser l\'avance.']);
+            }
+            $remaining = $this->salaryPayments->remaining($employee, (new \DateTimeImmutable('today'))->format('Y-m'));
+            if (null !== $remaining && $amount > $remaining) {
+                throw new BusinessRuleException([sprintf('L\'avance dépasse ce qu\'il reste sur le salaire du mois (%s).', \App\Service\Money::format(max(0, $remaining)))]);
+            }
+            foreach ($this->em->getRepository(StaffRequest::class)->findBy(['cafe' => $this->cafe(), 'employee' => $employee, 'kind' => StaffRequest::ADVANCE, 'status' => StaffRequest::PENDING]) as $other) {
+                throw new BusinessRuleException([sprintf('Une demande d\'avance de %s attend déjà une réponse.', \App\Service\Money::format((int) $other->getAmount()))]);
+            }
+        }
+
         [$start, $end] = [null, null];
-        if (StaffRequest::DOCUMENT !== $kind) {
+        if (!\in_array($kind, [StaffRequest::DOCUMENT, StaffRequest::ADVANCE], true)) {
             $start = $in->date('startDate') ?? throw new BusinessRuleException(['Indiquez le premier jour.']);
             $end = $in->date('endDate') ?? $start;
             if ($end < $start) {
@@ -105,10 +126,11 @@ final class StaffRequestController extends ApiController
                 }
             }
         }
-        $files = [] === $request->files->all('pages') && StaffRequest::DOCUMENT !== $kind ? [] : $this->storePages($request, $storage, $this->cafe()->getId());
+        $files = [] === $request->files->all('pages') && StaffRequest::DOCUMENT !== $kind || StaffRequest::ADVANCE === $kind ? [] : $this->storePages($request, $storage, $this->cafe()->getId());
 
         $name = $employee?->getName() ?? $me->getDisplayName();
         $staffRequest = new StaffRequest($this->cafe(), $me, $employee, $name, $kind, $start, $end, $in->string('note', null, 500) ?: null, $files);
+        $staffRequest->setAmount($amount);
         if ($onBehalf) {
             // Saisie par le gérant : son avis est donné d'office, la demande part au propriétaire
             $staffRequest->review(StaffRequest::APPROVED, $me, 'Saisie par '.$me->getDisplayName());
@@ -221,6 +243,13 @@ final class StaffRequestController extends ApiController
         if (!\in_array($status, [StaffRequest::APPROVED, StaffRequest::REFUSED], true)) {
             throw new BusinessRuleException(['Réponse attendue : acceptée (approved) ou refusée (refused).']);
         }
+        if (StaffRequest::ADVANCE === $staffRequest->getKind() && StaffRequest::APPROVED === $status) {
+            // Avance acceptée : elle est versée tout de suite (sortie d'argent « Salaires », retirée du reste à payer du mois)
+            $method = \App\Enum\PaymentMethod::tryFrom((string) $in->string('paymentMethod', 'cash')) ?? throw new BusinessRuleException(['Mode de paiement inconnu.']);
+            $employee = $staffRequest->getEmployee() ?? throw new BusinessRuleException(['Cette demande n\'est liée à aucune fiche de l\'équipe.']);
+            $staffRequest->setSalaryPayment($this->salaryPayments->pay($employee, $staffRequest->getMonth(), \App\Entity\SalaryPayment::ADVANCE, $staffRequest->getAmount(),
+                new \DateTimeImmutable('today'), $method, PayrollController::label($staffRequest->getMonth())));
+        }
         $staffRequest->decide($status, $this->me(), $in->string('answer', null, 300) ?: null);
         $this->em->flush();
         $this->tell($staffRequest, $mails, mb_strtolower(StaffRequest::STATUSES[$status]), $staffRequest->getAnswer() ?? '');
@@ -238,6 +267,11 @@ final class StaffRequestController extends ApiController
         }
         if (!\in_array($staffRequest->getStatus(), [StaffRequest::APPROVED, StaffRequest::REFUSED], true)) {
             throw new BusinessRuleException(['Cette demande n\'a pas de réponse à annuler.']);
+        }
+        if (null !== $staffRequest->getSalaryPayment()) {
+            // L'avance versée est annulée avec la réponse (la sortie d'argent disparaît aussi)
+            $this->em->remove($staffRequest->getSalaryPayment());
+            $staffRequest->setSalaryPayment(null);
         }
         $staffRequest->reopen();
         $this->em->flush();
@@ -311,6 +345,9 @@ final class StaffRequestController extends ApiController
 
     private static function period(StaffRequest $r): string
     {
+        if (StaffRequest::ADVANCE === $r->getKind()) {
+            return ' de '.\App\Service\Money::format((int) $r->getAmount());
+        }
         if (!$r->hasDays()) {
             return '';
         }
@@ -340,6 +377,8 @@ final class StaffRequestController extends ApiController
             'endDate' => $r->getEndDate()?->format('Y-m-d'),
             'days' => $r->hasDays() ? $days->requestDays($r) : null,
             'note' => $r->getNote(),
+            'amount' => $r->getAmount(),
+            'paid' => null !== $r->getSalaryPayment(),
             'files' => \count($r->getFiles()),
             'fileTypes' => array_map(static fn (string $k) => pathinfo($k, \PATHINFO_EXTENSION), $r->getFiles()),
             'answer' => $r->getAnswer(),
