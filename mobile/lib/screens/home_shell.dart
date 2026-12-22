@@ -31,6 +31,7 @@ import 'payroll_screen.dart';
 import 'hr_screen.dart';
 import 'planning_screen.dart';
 import 'purchase_order_screen.dart';
+import 'hr_extra_screens.dart';
 import 'scan_screen.dart';
 import 'settings_screen.dart';
 import 'stock_screen.dart';
@@ -640,6 +641,8 @@ _Entry _settingsEntry() => (
         if (shows('planning')) feature('attendance', 'planning', Symbols.how_to_reg_rounded, tr('Pointage'), () => const AttendanceScreen(), sub: tr('Présents, absents, retards')),
         page('staff_requests', Symbols.inbox_rounded, tr('Demandes'), () => const StaffRequestsScreen(), sub: tr('Congés, arrêts maladie, documents')),
         if (shows('payroll')) feature('hr', 'payroll', Symbols.diversity_3_rounded, tr('Salariés et contrats'), () => const HrScreen(), sub: tr('Contrats, bulletins, congés, départ, attestations')),
+        // Le gérant : son équipe sans les salaires
+        if (!shows('payroll') && (me?.canManage ?? false)) page('team_hr', Symbols.diversity_3_rounded, tr('Mon équipe'), () => const TeamHrScreen(), sub: tr('Contrats, congés et demandes')),
         if (shows('payroll')) feature('payroll', 'payroll', Symbols.badge_rounded, tr('Paie du mois'), () => const PayrollScreen(), sub: tr('Calcul, avances, versements, clôture')),
         if (me?.canManage ?? true) page('accounts', Symbols.manage_accounts_rounded, tr('Comptes et accès'), () => const AccountsScreen(), sub: tr('Qui peut se connecter et faire quoi')),
       ],

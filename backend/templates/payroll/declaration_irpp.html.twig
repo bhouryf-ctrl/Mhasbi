@@ -1,0 +1,47 @@
+{% import 'payroll/_declaration_layout.html.twig' as m %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Retenues à la source {{ d.year }}</title>
+    {% include 'payroll/_declaration_head.html.twig' %}
+</head>
+<body>
+    <div class="head">
+        <div>
+            <h2>{{ d.cafe.name }}</h2>
+            <div class="muted">
+                {% if d.cafe.address %}{{ d.cafe.address }}<br>{% endif %}
+                Matricule fiscal : {{ d.cafe.taxId ?? '— à compléter' }}{% if d.cafe.employerCnss %} · N° CNSS employeur : {{ d.cafe.employerCnss }}{% endif %}
+            </div>
+        </div>
+        <div><span class="badge{{ d.final ? ' ok' }}">{{ d.final ? 'Mois clôturés' : 'Provisoire' }}</span></div>
+    </div>
+    <h1>État des retenues à la source sur salaires – {{ d.year }}</h1>
+    <div class="muted">IRPP et contribution sociale de solidarité (CSS) · montants en dinars</div>
+
+    <h3>Par mois (à reverser avec la déclaration mensuelle)</h3>
+    <table>
+        <tr><th>Mois</th><th class="n">Salariés</th><th class="n">Brut</th><th class="n">Imposable</th><th class="n">IRPP</th><th class="n">CSS</th><th class="n">À reverser</th><th></th></tr>
+        {% for r in d.months %}
+            <tr>
+                <td>{{ r.label }}</td><td class="n">{{ r.people }}</td><td class="n">{{ m.dt(r.gross) }}</td><td class="n">{{ m.dt(r.taxable) }}</td>
+                <td class="n">{{ m.dt(r.irpp) }}</td><td class="n">{{ m.dt(r.css) }}</td><td class="n">{{ m.dt(r.irpp + r.css) }}</td>
+                <td>{% if not r.closed %}<span class="badge">provisoire</span>{% endif %}</td>
+            </tr>
+        {% endfor %}
+        <tr class="total"><td>Total</td><td></td><td class="n">{{ m.dt(d.totals.gross) }}</td><td class="n">{{ m.dt(d.totals.taxable) }}</td><td class="n">{{ m.dt(d.totals.irpp) }}</td><td class="n">{{ m.dt(d.totals.css) }}</td><td class="n">{{ m.dt(d.totals.irpp + d.totals.css) }}</td><td></td></tr>
+    </table>
+
+    <h3>Par salarié (pour la déclaration annuelle de l'employeur et les certificats de retenue)</h3>
+    <table>
+        <tr><th>Salarié</th><th class="n">Mois payés</th><th class="n">Brut</th><th class="n">Imposable</th><th class="n">IRPP</th><th class="n">CSS</th><th class="n">Net payé</th></tr>
+        {% for r in d.people %}
+            <tr><td>{{ r.name }}</td><td class="n">{{ r.months }}</td><td class="n">{{ m.dt(r.gross) }}</td><td class="n">{{ m.dt(r.taxable) }}</td><td class="n">{{ m.dt(r.irpp) }}</td><td class="n">{{ m.dt(r.css) }}</td><td class="n">{{ m.dt(r.net) }}</td></tr>
+        {% endfor %}
+    </table>
+    <ul class="notes">{% for n in d.notes %}<li>{{ n }}</li>{% endfor %}</ul>
+    <button class="print" onclick="window.print()">Imprimer</button>
+</body>
+</html>

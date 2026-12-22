@@ -1,0 +1,49 @@
+{% import 'payroll/_declaration_layout.html.twig' as m %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Déclaration CNSS – {{ d.quarter }}e trimestre {{ d.year }}</title>
+    {% include 'payroll/_declaration_head.html.twig' %}
+</head>
+<body>
+    <div class="head">
+        <div>
+            <h2>{{ d.cafe.name }}</h2>
+            <div class="muted">
+                {% if d.cafe.address %}{{ d.cafe.address }}<br>{% endif %}
+                N° CNSS employeur : {{ d.cafe.employerCnss ?? '— à compléter' }}{% if d.cafe.taxId %} · Matricule fiscal : {{ d.cafe.taxId }}{% endif %}
+            </div>
+        </div>
+        <div><span class="badge{{ d.final ? ' ok' }}">{{ d.final ? 'Mois clôturés' : 'Provisoire' }}</span></div>
+    </div>
+    <h1>Déclaration des salaires à la CNSS – {{ d.quarter }}{{ d.quarter == 1 ? 'er' : 'e' }} trimestre {{ d.year }}</h1>
+    <div class="muted">Récapitulatif pour votre comptable · montants en dinars</div>
+
+    <table>
+        <tr>
+            <th>Salarié</th><th>N° CNSS</th><th>Contrat</th>
+            {% for mo in d.months %}<th class="n">{{ mo.label }}</th>{% endfor %}
+            <th class="n">Total brut</th><th class="n">Part salarié</th><th class="n">Part employeur</th>
+        </tr>
+        {% for r in d.rows %}
+            <tr>
+                <td>{{ r.name }}</td><td>{{ r.cnssNumber ?? '—' }}</td><td>{{ r.contract }}</td>
+                {% for g in r.gross %}<td class="n">{{ m.dt(g) }}</td>{% endfor %}
+                <td class="n">{{ m.dt(r.total) }}</td><td class="n">{{ m.dt(r.employee) }}</td><td class="n">{{ m.dt(r.employer) }}</td>
+            </tr>
+        {% else %}
+            <tr><td colspan="9">Aucun salaire déclaré ce trimestre.</td></tr>
+        {% endfor %}
+        <tr class="total">
+            <td colspan="3">Total ({{ d.rows|length }} salarié{{ d.rows|length > 1 ? 's' }})</td>
+            {% for g in d.totals.gross %}<td class="n">{{ m.dt(g) }}</td>{% endfor %}
+            <td class="n">{{ m.dt(d.totals.total) }}</td><td class="n">{{ m.dt(d.totals.employee) }}</td><td class="n">{{ m.dt(d.totals.employer) }}</td>
+        </tr>
+    </table>
+    <p><strong>Cotisations à payer pour le trimestre : {{ m.dt(d.totals.employee + d.totals.employer) }} DT</strong> (part salarié retenue sur les salaires + part employeur).</p>
+    <ul class="notes">{% for n in d.notes %}<li>{{ n }}</li>{% endfor %}</ul>
+    <button class="print" onclick="window.print()">Imprimer</button>
+</body>
+</html>

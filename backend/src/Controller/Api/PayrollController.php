@@ -280,6 +280,9 @@ final class PayrollController extends ApiController
             $notes[] = sprintf('Attention : le salaire de base brut (%s DT) est sous le SMIG de référence (%s DT pour %d h par semaine). Vérifiez le contrat.',
                 Money::format((int) $slip['baseGross']), Money::format($smig), min(48, $employee->getWeeklyHours() ?: 48));
         }
+        if (null !== ($gridNote = $this->gridWarning($employee, (int) $slip['baseGross']))) {
+            $notes[] = 'Attention : '.lcfirst($gridNote);
+        }
         if (null === $this->cafe()->getEmployerCnss() || null === $this->cafe()->getAddress()) {
             $notes[] = 'Complétez l\'adresse du café et le n° CNSS employeur (Salariés et contrats › Informations employeur) pour qu\'ils figurent sur le bulletin.';
         }
@@ -341,15 +344,7 @@ final class PayrollController extends ApiController
         $user = $this->getUser();
         $by = $user instanceof \App\Entity\User ? $user->getName() : null;
         $closed = [];
-        foreach ($this->em->getRepository(Employee::class)->findBy(['cafe' => $this->cafe()], ['name' => 'ASC']) as $employee) {
-            $leftOn = $employee->getLeftOn();
-            if (null === $employee->getMonthlySalary() || (null !== $leftOn ? $leftOn->format('Y-m') < $month : !$employee->isActive())) {
-                continue;
-            }
-            $hired = $employee->getHiredOn();
-            if (null !== $hired && $hired->format('Y-m') > $month) {
-                continue;
-            }
+        foreach ($this->payableEmployees($month) as $employee) {
             $data = $this->payslipData($employee, $month, $staffDays);
             $this->em->persist(new ClosedPayslip($employee, $month, $data, $by));
             // Le net figé devient le salaire du mois (s'il n'est pas inférieur à ce qui est déjà versé)
@@ -385,6 +380,198 @@ final class PayrollController extends ApiController
     private function closedSlip(Employee $employee, string $month): ?ClosedPayslip
     {
         return $this->em->getRepository(ClosedPayslip::class)->findOneBy(['employee' => $employee, 'month' => $month]);
+    }
+
+    /** @return list<Employee> salariés payés ce mois-là : salaire connu, embauchés avant la fin du mois, pas partis avant son début */
+    private function payableEmployees(string $month): array
+    {
+        return array_values(array_filter(
+            $this->em->getRepository(Employee::class)->findBy(['cafe' => $this->cafe()], ['name' => 'ASC']),
+            static function (Employee $e) use ($month): bool {
+                $leftOn = $e->getLeftOn();
+                $hired = $e->getHiredOn();
+
+                return null !== $e->getMonthlySalary()
+                    && (null !== $leftOn ? $leftOn->format('Y-m') >= $month : $e->isActive())
+                    && (null === $hired || $hired->format('Y-m') <= $month);
+            },
+        ));
+    }
+
+    /**
+     * Bulletins d'un mois pour les déclarations : le bulletin figé s'il est clôturé, sinon le calcul du jour.
+     *
+     * @return array{closed: bool, slips: array<int, array<string, mixed>>} par id de salarié
+     */
+    private function monthSlips(string $month, StaffDays $staffDays): array
+    {
+        $closed = $this->closedSlips($month);
+        if ([] !== $closed) {
+            $slips = [];
+            foreach ($closed as $c) {
+                $slips[$c->getEmployee()->getId()] = $c->getData();
+            }
+
+            return ['closed' => true, 'slips' => $slips];
+        }
+        $slips = [];
+        foreach ($this->payableEmployees($month) as $employee) {
+            $slips[$employee->getId()] = $this->payslipData($employee, $month, $staffDays);
+        }
+
+        return ['closed' => false, 'slips' => $slips];
+    }
+
+    /**
+     * Pour le comptable : récapitulatif de la déclaration CNSS du trimestre (salaires bruts déclarés par mois, cotisations).
+     * ?year=2026&quarter=4, format=html (à imprimer) ou csv (tableur). Ce n'est pas le fichier officiel de télédéclaration.
+     */
+    #[Route('/payroll/declarations/cnss', methods: ['GET'])]
+    public function cnssDeclaration(Request $request, StaffDays $staffDays): Response
+    {
+        $q = Payload::fromArray($request->query->all());
+        $today = new \DateTimeImmutable('today');
+        $year = $q->int('year') ?? (int) $today->format('Y');
+        $quarter = $q->int('quarter') ?? intdiv((int) $today->format('n') - 1, 3) + 1;
+        if ($quarter < 1 || $quarter > 4 || $year < 2000 || $year > 2100) {
+            throw new BusinessRuleException(['Trimestre attendu : 1 à 4.']);
+        }
+        $months = array_map(static fn (int $k) => sprintf('%d-%02d', $year, ($quarter - 1) * 3 + $k), [1, 2, 3]);
+        $rows = [];
+        $closedMonths = [];
+        foreach ($months as $i => $month) {
+            if ($month > $today->format('Y-m')) {
+                continue;
+            }
+            $data = $this->monthSlips($month, $staffDays);
+            if ($data['closed']) {
+                $closedMonths[] = $month;
+            }
+            foreach ($data['slips'] as $id => $p) {
+                $slip = $p['slip'];
+                // SIVP : pas de cotisation CNSS, pas de ligne
+                if (0 === (int) $slip['cnss'] && 0 === (int) ($slip['cnssEmployer'] ?? 0)) {
+                    continue;
+                }
+                $rows[$id] ??= ['employeeId' => $id, 'name' => $p['employee']['name'], 'cnssNumber' => $p['employee']['cnssNumber'],
+                    'contract' => $p['employee']['contractLabel'] ?? null, 'gross' => [0, 0, 0], 'total' => 0, 'employee' => 0, 'employer' => 0];
+                // L'indemnité de licenciement n'est pas soumise à cotisation
+                $base = (int) $slip['gross'] - (int) ($slip['severance'] ?? 0);
+                $rows[$id]['gross'][$i] += $base;
+                $rows[$id]['total'] += $base;
+                $rows[$id]['employee'] += (int) $slip['cnss'];
+                $rows[$id]['employer'] += (int) ($slip['cnssEmployer'] ?? 0);
+            }
+        }
+        usort($rows, static fn ($a, $b) => strcmp($a['name'], $b['name']));
+        $missing = array_values(array_map(static fn ($r) => $r['name'], array_filter($rows, static fn ($r) => null === $r['cnssNumber'] || '' === $r['cnssNumber'])));
+        $result = [
+            'year' => $year, 'quarter' => $quarter,
+            'months' => array_map(static fn (string $m) => ['month' => $m, 'label' => self::label($m)], $months),
+            'cafe' => ['name' => $this->cafe()->getName(), 'employerCnss' => $this->cafe()->getEmployerCnss(), 'taxId' => $this->cafe()->getTaxId(), 'address' => $this->cafe()->getAddress()],
+            'rows' => array_values($rows),
+            'totals' => [
+                'gross' => array_map(static fn (int $i) => array_sum(array_map(static fn ($r) => $r['gross'][$i], $rows)), [0, 1, 2]),
+                'total' => array_sum(array_column($rows, 'total')), 'employee' => array_sum(array_column($rows, 'employee')), 'employer' => array_sum(array_column($rows, 'employer')),
+            ],
+            'final' => \count($closedMonths) === 3,
+            'notes' => array_values(array_filter([
+                \count($closedMonths) < 3 ? 'Chiffres provisoires : clôturez les trois mois du trimestre pour figer les montants.' : null,
+                [] !== $missing ? sprintf('N° CNSS manquant pour : %s (à compléter dans la fiche du salarié).', implode(', ', $missing)) : null,
+                null === $this->cafe()->getEmployerCnss() ? 'Ajoutez le n° CNSS employeur (Salariés et contrats › Informations employeur).' : null,
+                'Récapitulatif à remettre à votre comptable ou à recopier sur le portail de la CNSS : ce n\'est pas le fichier officiel de télédéclaration. Taux : 9,18 % salarié, 16,57 % employeur (à vérifier). Les stagiaires SIVP ne sont pas déclarés.',
+            ])),
+        ];
+
+        return $this->declarationResponse($request, $result, 'cnss', sprintf('declaration-cnss-%d-T%d', $year, $quarter),
+            array_merge([['Salarié', 'N° CNSS', 'Contrat', ...array_map(static fn ($m) => 'Brut '.$m['label'], $result['months']), 'Total brut', 'Part salarié', 'Part employeur']],
+                array_map(static fn ($r) => [$r['name'], $r['cnssNumber'], $r['contract'], ...array_map([Money::class, 'format'], $r['gross']), Money::format($r['total']), Money::format($r['employee']), Money::format($r['employer'])], $result['rows'])));
+    }
+
+    /**
+     * Pour le comptable : état des retenues à la source (IRPP et CSS) de l'année, mois par mois et par salarié.
+     * ?year=2026, format=html ou csv.
+     */
+    #[Route('/payroll/declarations/irpp', methods: ['GET'])]
+    public function irppStatement(Request $request, StaffDays $staffDays): Response
+    {
+        $today = new \DateTimeImmutable('today');
+        $year = Payload::fromArray($request->query->all())->int('year') ?? (int) $today->format('Y');
+        if ($year < 2000 || $year > 2100) {
+            throw new BusinessRuleException(['Année invalide.']);
+        }
+        $months = [];
+        $people = [];
+        $closedCount = 0;
+        for ($m = 1; $m <= 12; ++$m) {
+            $month = sprintf('%d-%02d', $year, $m);
+            if ($month > $today->format('Y-m')) {
+                break;
+            }
+            $data = $this->monthSlips($month, $staffDays);
+            $closedCount += $data['closed'] ? 1 : 0;
+            $row = ['month' => $month, 'label' => self::label($month), 'closed' => $data['closed'], 'gross' => 0, 'taxable' => 0, 'irpp' => 0, 'css' => 0, 'people' => 0];
+            foreach ($data['slips'] as $id => $p) {
+                $slip = $p['slip'];
+                $row['gross'] += (int) $slip['gross'];
+                $row['taxable'] += (int) $slip['taxable'];
+                $row['irpp'] += (int) $slip['irpp'];
+                $row['css'] += (int) $slip['css'];
+                ++$row['people'];
+                $people[$id] ??= ['employeeId' => $id, 'name' => $p['employee']['name'], 'months' => 0, 'gross' => 0, 'taxable' => 0, 'irpp' => 0, 'css' => 0, 'net' => 0];
+                ++$people[$id]['months'];
+                foreach (['gross', 'taxable', 'irpp', 'css', 'net'] as $k) {
+                    $people[$id][$k] += (int) $slip[$k];
+                }
+            }
+            $months[] = $row;
+        }
+        usort($people, static fn ($a, $b) => strcmp($a['name'], $b['name']));
+        $sum = static fn (array $rows, string $k) => array_sum(array_column($rows, $k));
+        $result = [
+            'year' => $year,
+            'cafe' => ['name' => $this->cafe()->getName(), 'employerCnss' => $this->cafe()->getEmployerCnss(), 'taxId' => $this->cafe()->getTaxId(), 'address' => $this->cafe()->getAddress()],
+            'months' => $months,
+            'people' => array_values($people),
+            'totals' => ['gross' => $sum($months, 'gross'), 'taxable' => $sum($months, 'taxable'), 'irpp' => $sum($months, 'irpp'), 'css' => $sum($months, 'css')],
+            'final' => $closedCount === \count($months) && [] !== $months,
+            'notes' => array_values(array_filter([
+                $closedCount < \count($months) ? 'Les mois non clôturés sont provisoires.' : null,
+                null === $this->cafe()->getTaxId() ? 'Ajoutez le matricule fiscal du café (Salariés et contrats › Informations employeur).' : null,
+                'Montants à reverser chaque mois avec la déclaration mensuelle des impôts, et à reprendre dans la déclaration annuelle de l\'employeur. À faire valider par votre comptable.',
+            ])),
+        ];
+
+        return $this->declarationResponse($request, $result, 'irpp', sprintf('retenues-irpp-%d', $year),
+            array_merge([['Mois', 'Salariés', 'Brut', 'Imposable', 'IRPP retenu', 'CSS retenue', 'À reverser']],
+                array_map(static fn ($r) => [$r['label'], $r['people'], Money::format($r['gross']), Money::format($r['taxable']), Money::format($r['irpp']), Money::format($r['css']), Money::format($r['irpp'] + $r['css'])], $months),
+                [[]],
+                [['Salarié', 'Mois payés', 'Brut', 'Imposable', 'IRPP retenu', 'CSS retenue', 'Net payé']],
+                array_map(static fn ($r) => [$r['name'], $r['months'], Money::format($r['gross']), Money::format($r['taxable']), Money::format($r['irpp']), Money::format($r['css']), Money::format($r['net'])], $result['people'])));
+    }
+
+    /** @param list<list<mixed>> $csv lignes du tableur */
+    private function declarationResponse(Request $request, array $result, string $template, string $file, array $csv): Response
+    {
+        $format = $request->query->get('format');
+        if ('html' === $format) {
+            return $this->render('payroll/declaration_'.$template.'.html.twig', ['d' => $result]);
+        }
+        if ('csv' === $format) {
+            $out = fopen('php://temp', 'r+');
+            fwrite($out, "\u{FEFF}");
+            foreach ($csv as $line) {
+                fputcsv($out, array_map(static fn ($v) => (string) $v, $line), ';', '"', '');
+            }
+            rewind($out);
+            $response = new Response((string) stream_get_contents($out));
+            $response->headers->set('Content-Type', 'text/csv; charset=UTF-8');
+            $response->headers->set('Content-Disposition', 'attachment; filename="'.$file.'.csv"');
+
+            return $response;
+        }
+
+        return $this->json($result);
     }
 
     /** @return list<ClosedPayslip> */
@@ -503,6 +690,8 @@ final class PayrollController extends ApiController
                 'cdiRequired' => null !== ($limit = self::cddLimit($employee, $employee->getContractType())) && null !== $employee->getContractEnd() && $employee->getContractEnd()->modify('+1 month') > $limit,
             ],
             'contracts' => array_map(static fn ($k, $l) => ['value' => $k, 'label' => $l], array_keys(Employee::CONTRACTS), Employee::CONTRACTS),
+            'salaryGrid' => $this->cafe()->getSalaryGrid(),
+            'gridWarning' => $this->gridWarning($employee),
             'cddReasons' => array_map(static fn ($k, $r) => ['value' => $k, 'label' => $r['fr']], array_keys(self::CDD_REASONS), self::CDD_REASONS),
             'contractEndsSoon' => null !== $employee->getContractEnd() && $employee->getContractEnd() <= $today->modify('+30 days'),
             'leaveBalance' => $staffDays->leaveBalance($employee, $today),
@@ -531,16 +720,20 @@ final class PayrollController extends ApiController
         $employee = $this->own(Employee::class, $employeeId);
         $in = Payload::fromRequest($request);
         self::checkCddLimit($employee, (string) $in->string('contractType', $employee->getContractType()), $in->date('contractEnd'));
+        $category = $in->string('category', null, 80);
+        $grid = $this->cafe()->gridCategory($category);
+        // « Appliquer le barème » : les primes de la catégorie remplacent celles saisies
+        $useGrid = null !== $grid && (bool) $in->bool('applyGrid', false);
         $employee->setHrDetails(
-            $in->string('category', null, 80),
+            $category,
             (string) $in->string('contractType', $employee->getContractType()),
             $in->date('contractEnd'),
-            self::millimes($in, 'transportAllowance', $employee->getTransportAllowance()),
-            self::millimes($in, 'attendanceBonus', $employee->getAttendanceBonus()),
+            $useGrid ? $grid['transportAllowance'] : self::millimes($in, 'transportAllowance', $employee->getTransportAllowance()),
+            $useGrid ? $grid['attendanceBonus'] : self::millimes($in, 'attendanceBonus', $employee->getAttendanceBonus()),
         );
         $this->em->flush();
 
-        return $this->json(['ok' => true]);
+        return $this->json(['ok' => true, 'warnings' => array_values(array_filter([$this->gridWarning($employee)]))]);
     }
 
     /** Éléments variables du mois : { month, overtimeHours, bonus (DT), bonusLabel? }. */
@@ -824,10 +1017,14 @@ final class PayrollController extends ApiController
             $errors[] = sprintf('Salaire sous le SMIG : %s DT brut pour %d h par semaine, le minimum est d\'environ %s DT brut. Augmentez le salaire (montant indicatif, à vérifier avec votre comptable).',
                 Money::format($gross), $hours, Money::format($smig));
         }
+        $category = $in->string('employeeCategory', null, 80) ?? $employee->getCategory();
+        $grid = $this->cafe()->gridCategory($category);
+        if (null !== $grid && $gross < $grid['minGross']) {
+            $errors[] = sprintf('Salaire sous le barème de votre convention : catégorie %s, minimum %s DT brut.', $grid['code'], Money::format($grid['minGross']));
+        }
         if ([] !== $errors) {
             throw new BusinessRuleException($errors);
         }
-        $category = $in->string('employeeCategory', null, 80) ?? $employee->getCategory();
         $person = static fn (string $prefix) => [
             'name' => $in->string($prefix.'Name', null, 120), 'cin' => $in->string($prefix.'Cin', null, 20),
             'cinDate' => self::pastDate($in, $prefix.'CinDate'), 'cinPlace' => $in->string($prefix.'CinPlace', null, 60),
@@ -992,6 +1189,97 @@ final class PayrollController extends ApiController
             'bonus' => $e?->getBonus() ?? 0,
             'bonusLabel' => $e?->getBonusLabel(),
         ];
+    }
+
+    /**
+     * « Mon équipe » pour le gérant : poste, contrat, fin de contrat, congés et demandes de chaque salarié, sans aucun salaire.
+     */
+    #[Route('/team-hr', methods: ['GET'])]
+    public function teamHr(StaffDays $staffDays): JsonResponse
+    {
+        $today = new \DateTimeImmutable('today');
+        $people = [];
+        foreach ($this->em->getRepository(Employee::class)->findBy(['cafe' => $this->cafe(), 'active' => true], ['name' => 'ASC']) as $employee) {
+            $end = $employee->getContractEnd();
+            $people[] = [
+                'id' => $employee->getId(), 'name' => $employee->getName(), 'role' => $employee->getRole(), 'phone' => $employee->getPhone(),
+                'category' => $employee->getCategory(), 'weeklyHours' => $employee->getWeeklyHours(),
+                'contractType' => $employee->getContractType(), 'contractLabel' => Employee::CONTRACTS[$employee->getContractType()],
+                'hiredOn' => $employee->getHiredOn()?->format('Y-m-d'), 'contractEnd' => $end?->format('Y-m-d'),
+                'daysLeft' => null === $end ? null : (int) $today->diff($end)->format('%r%a'),
+                'endsSoon' => null !== $end && $end <= $today->modify('+30 days'),
+                'leave' => $staffDays->leaveBalance($employee, $today),
+                'pendingRequests' => \count($this->em->getRepository(StaffRequest::class)->findBy(['employee' => $employee, 'status' => StaffRequest::PENDING])),
+            ];
+        }
+
+        return $this->json(['employees' => $people]);
+    }
+
+    /** Barème de la convention collective, tel que saisi par le propriétaire (montants en millimes). */
+    #[Route('/payroll/salary-grid', methods: ['GET'])]
+    public function salaryGrid(): JsonResponse
+    {
+        return $this->json(['grid' => $this->cafe()->getSalaryGrid()]);
+    }
+
+    /** Enregistrer le barème : { grid: [{ code, label, minGross, transportAllowance?, attendanceBonus? }] } (montants en DT). */
+    #[Route('/payroll/salary-grid', methods: ['PUT'])]
+    public function saveSalaryGrid(Request $request): JsonResponse
+    {
+        $rows = $request->toArray()['grid'] ?? [];
+        if (!\is_array($rows) || \count($rows) > 40) {
+            throw new BusinessRuleException(['Le barème compte 40 catégories au plus.']);
+        }
+        $grid = [];
+        $errors = [];
+        $amount = static fn (mixed $v): int => is_numeric(str_replace([',', ' '], ['.', ''], (string) $v)) ? (int) round((float) str_replace([',', ' '], ['.', ''], (string) $v) * 1000) : -1;
+        foreach (array_values($rows) as $i => $row) {
+            $code = \is_array($row) ? trim((string) ($row['code'] ?? '')) : '';
+            if ('' === $code) {
+                continue;
+            }
+            $line = [
+                'code' => mb_substr($code, 0, 20),
+                'label' => mb_substr(trim((string) ($row['label'] ?? '')), 0, 80),
+                'minGross' => $amount($row['minGross'] ?? null),
+                'transportAllowance' => $amount($row['transportAllowance'] ?? 0),
+                'attendanceBonus' => $amount($row['attendanceBonus'] ?? 0),
+            ];
+            if ($line['minGross'] <= 0 || $line['transportAllowance'] < 0 || $line['attendanceBonus'] < 0) {
+                $errors[] = sprintf('Catégorie %s : indiquez le salaire minimum brut et des primes positives.', $code);
+            }
+            foreach ($grid as $other) {
+                if (mb_strtolower($other['code']) === mb_strtolower($line['code'])) {
+                    $errors[] = sprintf('La catégorie %s est écrite deux fois.', $code);
+                }
+            }
+            $grid[] = $line;
+        }
+        if ([] !== $errors) {
+            throw new BusinessRuleException($errors);
+        }
+        usort($grid, static fn ($a, $b) => strnatcmp($a['code'], $b['code']));
+        $this->cafe()->setSalaryGrid($grid);
+        $this->em->flush();
+
+        return $this->json(['grid' => $this->cafe()->getSalaryGrid()]);
+    }
+
+    /** Salaire brut du contrat sous le minimum de sa catégorie dans le barème saisi ? */
+    private function gridWarning(Employee $employee, ?int $gross = null): ?string
+    {
+        $grid = $this->cafe()->gridCategory($employee->getCategory());
+        $salary = $employee->getMonthlySalary();
+        if (null === $grid || (null === $gross && null === $salary)) {
+            return null;
+        }
+        $gross ??= 'gross' === $employee->getSalaryBasis() ? $salary : TunisianPayroll::grossForNet($salary, $employee->isHeadOfFamily(), $employee->getChildren(), self::regime($employee));
+
+        return $gross < $grid['minGross']
+            ? sprintf('Salaire sous le barème de la convention : catégorie %s%s, minimum %s DT brut, contrat à %s DT brut.',
+                $grid['code'], '' !== $grid['label'] ? ' ('.$grid['label'].')' : '', Money::format($grid['minGross']), Money::format($gross))
+            : null;
     }
 
     private function employerView(): array

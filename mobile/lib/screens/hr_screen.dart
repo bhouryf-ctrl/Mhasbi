@@ -13,6 +13,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
 import 'departure_screen.dart';
+import 'hr_extra_screens.dart';
 import 'payroll_screen.dart';
 import 'staff_screen.dart';
 
@@ -94,6 +95,13 @@ class _HrScreenState extends State<HrScreen> {
                   ),
                   ActionCard(icon: Symbols.inbox_rounded, title: tr('Demandes de l\'équipe'), sub: tr('Congés, arrêts maladie, documents'), onTap: () => _open(const StaffRequestsScreen())),
                   ActionCard(icon: Symbols.storefront_rounded, title: tr('Informations employeur'), sub: tr('Adresse, n° CNSS, accident du travail'), onTap: () => showEmployerSheet(context)),
+                  ActionCard(
+                    icon: Symbols.request_quote_rounded,
+                    title: tr('Déclarations pour le comptable'),
+                    sub: tr('CNSS du trimestre, impôts retenus'),
+                    onTap: () => _open(const DeclarationsScreen()),
+                  ),
+                  ActionCard(icon: Symbols.table_chart_rounded, title: tr('Barème de la convention'), sub: tr('Salaire minimum et primes par catégorie'), onTap: () => _open(const SalaryGridScreen())),
                 ],
               ),
               SectionTitle(tr('Salariés')),
@@ -539,6 +547,7 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
             InfoRow(label: tr('Situation'), value: e['headOfFamily'] == true ? tr('Chef de famille') : tr('Non chef de famille'), sub: tr('{0} enfant(s) à charge', [e['children']])),
           ],
         ),
+        if (hr['gridWarning'] != null) ...[const SizedBox(height: Space.s), Notice(trServer(hr['gridWarning'] as String?), tone: Tone.warn, icon: Symbols.table_chart_rounded)],
         if (salary != null && e['salaryBasis'] == 'gross' && salary < smig) ...[
           const SizedBox(height: Space.s),
           Notice(tr('Le salaire brut est sous le SMIG de référence ({0}). Vérifiez le contrat.', [dt(smig)]), tone: Tone.warn, icon: Symbols.warning_rounded),
@@ -580,6 +589,16 @@ class _DetailsSheetState extends State<_DetailsSheet> {
   late final _presence = TextEditingController(text: dtInput(_e['attendanceBonus'] as int));
   late String _type = _e['contractType'] as String;
   late String? _end = _e['contractEnd'] as String?;
+  bool _applyGrid = false;
+  late final List<Json> _grid = ((widget.hr['salaryGrid'] as List?) ?? const []).cast<Json>();
+
+  Json? get _gridRow {
+    final code = _category.text.trim().toLowerCase();
+    for (final g in _grid) {
+      if ((g['code'] as String).toLowerCase() == code) return g;
+    }
+    return null;
+  }
 
   @override
   void dispose() {
@@ -590,15 +609,17 @@ class _DetailsSheetState extends State<_DetailsSheet> {
   }
 
   Future<void> _save() async {
-    await widget.api.put('/api/payroll/${_e['id']}/details', {
+    final saved = await widget.api.put('/api/payroll/${_e['id']}/details', {
       'category': _category.text.trim(),
       'contractType': _type,
       'contractEnd': _type == 'cdi' ? null : _end,
       'transportAllowance': double.tryParse(_transport.text.replaceAll(',', '.').replaceAll(' ', '')) ?? 0,
       'attendanceBonus': double.tryParse(_presence.text.replaceAll(',', '.').replaceAll(' ', '')) ?? 0,
-    });
+      'applyGrid': _applyGrid && _gridRow != null,
+    }) as Json;
     if (!mounted) return;
-    showDone(context, tr('Fiche enregistrée.'));
+    final warnings = ((saved['warnings'] as List?) ?? const []).cast<String>();
+    showDone(context, warnings.isEmpty ? tr('Fiche enregistrée.') : trServer(warnings.first));
     Navigator.pop(context, true);
   }
 
@@ -627,8 +648,35 @@ class _DetailsSheetState extends State<_DetailsSheet> {
             const SizedBox(height: 12),
             TextField(
               controller: _category,
+              onChanged: (_) => setState(() {}),
               decoration: InputDecoration(labelText: tr('Catégorie / qualification (sur le bulletin)'), hintText: tr('ex. Serveur – catégorie 3')),
             ),
+            if (_grid.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final g in _grid)
+                    ChoiceChip(
+                      label: Text([g['code'], if ((g['label'] as String).isNotEmpty) g['label']].join(' · ')),
+                      selected: identical(_gridRow, g),
+                      onSelected: (_) => setState(() {
+                        _category.text = g['code'] as String;
+                        _applyGrid = true;
+                      }),
+                    ),
+                ],
+              ),
+              if (_gridRow != null)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _applyGrid,
+                  onChanged: (v) => setState(() => _applyGrid = v ?? false),
+                  title: Text(tr('Appliquer les primes du barème (transport {0}, présence {1})', [dt(_gridRow!['transportAllowance'] as int), dt(_gridRow!['attendanceBonus'] as int)])),
+                  subtitle: Text(tr('Minimum de la catégorie : {0} brut', [dt(_gridRow!['minGross'] as int)])),
+                ),
+            ],
             const SizedBox(height: 12),
             TextField(
               controller: _transport,

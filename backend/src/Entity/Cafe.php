@@ -123,6 +123,14 @@ class Cafe
     #[ORM\Column(nullable: true)]
     private ?float $workAccidentRate = null;
 
+    /**
+     * Barème de la convention collective saisi par le propriétaire : catégories, salaire minimum brut et primes (millimes).
+     *
+     * @var list<array{code: string, label: string, minGross: int, transportAllowance: int, attendanceBonus: int}>|null
+     */
+    #[ORM\Column(type: 'json', nullable: true)]
+    private ?array $salaryGrid = null;
+
     /** Emplacement de l'établissement (GPS) : la commande depuis la table n'est possible que sur place */
     #[ORM\Column(nullable: true)]
     private ?float $latitude = null;
@@ -548,6 +556,24 @@ class Cafe
     public function getAddress(): ?string { return $this->address; }
     public function getEmployerCnss(): ?string { return $this->employerCnss; }
     public function getWorkAccidentRate(): ?float { return $this->workAccidentRate; }
+
+    /** @return list<array{code: string, label: string, minGross: int, transportAllowance: int, attendanceBonus: int}> */
+    public function getSalaryGrid(): array { return $this->salaryGrid ?? []; }
+
+    /** @param list<array{code: string, label: string, minGross: int, transportAllowance: int, attendanceBonus: int}> $grid */
+    public function setSalaryGrid(array $grid): void { $this->salaryGrid = [] === $grid ? null : array_values($grid); }
+
+    /** @return array{code: string, label: string, minGross: int, transportAllowance: int, attendanceBonus: int}|null */
+    public function gridCategory(?string $code): ?array
+    {
+        foreach ($this->getSalaryGrid() as $row) {
+            if (null !== $code && mb_strtolower(trim($code)) === mb_strtolower($row['code'])) {
+                return $row;
+            }
+        }
+
+        return null;
+    }
 
     public function setEmployerDetails(?string $address, ?string $employerCnss, ?float $workAccidentRate): void
     {
