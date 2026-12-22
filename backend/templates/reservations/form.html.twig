@@ -10,9 +10,15 @@
 <body>
 <header>
     <h1>{{ cafe.name }}</h1>
-    <a href="/menu/{{ token }}">← Voir la carte</a>
+    {% if cafe.address %}<p class="where">{{ cafe.address }}</p>{% else %}<p class="where">Réservez votre table en une minute</p>{% endif %}
+    <a href="/menu/{{ token }}">Voir la carte et les prix →</a>
 </header>
 <main>
+    <ol class="steps">
+        <li><b>1</b>Vous envoyez la demande</li>
+        <li><b>2</b>L'établissement la confirme</li>
+        <li><b>3</b>Vous recevez votre QR code</li>
+    </ol>
     <section>
         <h2>Réserver une table</h2>
         <form id="f" novalidate>
@@ -44,6 +50,7 @@
         </form>
     </section>
 </main>
+<footer>Réservation gérée avec Mhasbi · vos coordonnées servent seulement à cette réservation.</footer>
 <script>
 // Heures pleines grisées selon le jour et le nombre de personnes
 async function refreshFull() {

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -210,6 +211,31 @@ class _ReservationsDashboardScreenState extends State<ReservationsDashboardScree
                 (Symbols.list_alt_rounded, tr('Toutes les réservations'), 'reservations_all'),
                 (Symbols.table_restaurant_rounded, tr('Tables et QR codes'), 'tables'),
               ]),
+              if (today['onlineUrl'] != null) ...[
+                SectionTitle(tr('Page de réservation pour vos clients')),
+                Surface(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(tr('Partagez ce lien (WhatsApp, Instagram, Facebook, Google) : vos clients réservent eux-mêmes, et vous recevez une notification pour confirmer.'), style: AppText.small),
+                      const SizedBox(height: Space.xs),
+                      SelectableText(today['onlineUrl'] as String, style: AppText.p.copyWith(fontWeight: FontWeight.w600)),
+                      const SizedBox(height: Space.xs),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Symbols.content_copy_rounded, size: 18),
+                          label: Text(tr('Copier le lien')),
+                          onPressed: () async {
+                            await Clipboard.setData(ClipboardData(text: today['onlineUrl'] as String));
+                            if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Lien copié.'))));
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               SectionTitle(tr('Prochaines arrivées aujourd\'hui')),
               RowsCard(
                 empty: tr('Plus de réservation prévue aujourd\'hui.'),

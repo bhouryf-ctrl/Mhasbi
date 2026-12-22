@@ -569,10 +569,20 @@ final class Reservations
             $r->getCustomerName(), $r->getPartySize(), $r->getStartsAt()->format('d/m/Y'), $r->getStartsAt()->format('H:i'), $r->getPhone(),
             null === $r->getNote() ? '' : "\nRemarque : ".$r->getNote(),
         );
+        $team = [];
         foreach ($this->em->getRepository(User::class)->findBy(['cafe' => $cafe]) as $user) {
             if (\in_array($user->getRole(), [AccountRole::Owner, AccountRole::Manager], true) && $user->isActive()) {
+                $team[] = $user;
                 $this->mails->send($user->getEmail(), sprintf('%s – demande de réservation', $cafe->getName()), $text);
             }
         }
+        // Notification sur le téléphone ou l'ordinateur : un appui ouvre les réservations pour confirmer
+        $this->push->notify(
+            $team,
+            sprintf('Réservation à confirmer : %s', $r->getCustomerName()),
+            sprintf('%d personne(s), le %s à %s. Touchez pour confirmer ou refuser.', $r->getPartySize(), $r->getStartsAt()->format('d/m'), $r->getStartsAt()->format('H:i')),
+            '/app/reservations',
+            'reservation-'.$r->getId(),
+        );
     }
 }

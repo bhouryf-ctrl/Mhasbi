@@ -1,20 +1,27 @@
 <link rel="stylesheet" href="/fonts/plex.css">
 <style>
-    :root { --text: #1f2933; --muted: #616e7c; --line: #e4e7eb; --bg: #f5f7fa; --accent: #1f5fbf; --ok: #1d7a46; --danger: #b42318; }
+    :root { --text: #1b2333; --muted: #5f6b7a; --line: #e7e2d9; --bg: #f7f3ec; --accent: #1b2848; --gold: #e8a33d; --ok: #1d7a46; --danger: #b42318; }
     * { box-sizing: border-box; }
     body { margin: 0; font: 16px/1.5 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); }
-    header { background: #fff; border-bottom: 1px solid var(--line); padding: 24px 20px 16px; }
-    header a { color: var(--accent); text-decoration: none; font-size: .9rem; }
-    h1 { margin: 0; font-size: 1.5rem; }
+    header { background: linear-gradient(160deg, #1b2848, #121b33); color: #fff; padding: 28px 20px 56px; text-align: center; }
+    header a { color: var(--gold); text-decoration: none; font-size: .9rem; font-weight: 600; }
+    header .where { color: #ffffffb3; font-size: .92rem; margin: 4px 0 10px; }
+    h1 { margin: 0; font-size: 1.7rem; letter-spacing: -.01em; }
+    header + main { margin-top: -40px; }
+    .steps { display: flex; gap: 8px; margin: 0 0 4px; padding: 0; list-style: none; }
+    .steps li { flex: 1; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 8px; font-size: .8rem; text-align: center; color: var(--muted); box-shadow: 0 4px 14px #1b284814; }
+    .steps b { display: block; margin: 0 auto 4px; width: 26px; height: 26px; line-height: 26px; border-radius: 50%; background: var(--gold); color: #1b2848; font-size: .85rem; }
     main { max-width: 560px; margin: 0 auto; padding: 8px 16px 40px; }
-    section { background: #fff; border: 1px solid var(--line); border-radius: 12px; margin-top: 16px; padding: 16px; }
+    section { background: #fff; border: 1px solid var(--line); border-radius: 16px; margin-top: 16px; padding: 20px; box-shadow: 0 6px 24px #1b28480f; }
     h2 { font-size: 1.1rem; margin: 0 0 12px; }
     label { display: block; font-weight: 600; margin: 12px 0 4px; }
-    input, select, textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #cbd2d9; border-radius: 8px; background: #fff; }
+    input, select, textarea { width: 100%; font: inherit; padding: 11px 12px; border: 1px solid #d6d0c4; border-radius: 10px; background: #fff; }
+    input:focus, select:focus, textarea:focus { outline: 2px solid var(--gold); outline-offset: 1px; border-color: var(--gold); }
     .row { display: flex; gap: 12px; } .row > div { flex: 1; }
-    button { width: 100%; margin-top: 18px; padding: 14px; font: inherit; font-weight: 700; color: #fff; background: var(--accent); border: 0; border-radius: 10px; cursor: pointer; }
+    button { width: 100%; margin-top: 18px; padding: 14px; font: inherit; font-weight: 700; color: #fff; background: var(--accent); border: 0; border-radius: 12px; cursor: pointer; box-shadow: inset 0 -2px 0 var(--gold); }
     button.secondary { background: #fff; color: var(--danger); border: 1px solid var(--danger); }
     button:disabled { opacity: .6; }
+    footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 0 16px 28px; }
     .hint { color: var(--muted); font-size: .9rem; }
     .errors { color: var(--danger); margin-top: 12px; }
     .status { font-size: 1.2rem; font-weight: 700; }
