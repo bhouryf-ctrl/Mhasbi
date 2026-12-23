@@ -55,7 +55,7 @@ jobs:
         run: |
           flutter build apk --release \
             --build-number=${{ github.run_number }} \
-            --dart-define=API_URL=https://mhasbi-pjkj.onrender.com
+            --dart-define=API_URL=https://www.mhasbi.tn
           cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/mhasbi.apk"
 
       - name: Publication (tag fixe apk-latest)
