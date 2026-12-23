@@ -188,7 +188,7 @@ class _StockScreenState extends State<StockScreen> {
                     items: [
                       if (canOrder) MoreItem(Symbols.shopping_cart_rounded, tr('Commandes fournisseurs'), _order),
                       MoreItem(Symbols.restaurant_menu_rounded, tr('Carte, prix et seuils'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CatalogScreen()))),
-                      if (me?.isOwner ?? false) MoreItem(Symbols.upload_file_rounded, tr('Importer le stock et les recettes'), _importStock),
+                      if (me?.canManage ?? false) MoreItem(Symbols.upload_file_rounded, tr('Importer le stock et les recettes'), _importStock),
                       MoreItem(Symbols.refresh_rounded, tr('Actualiser'), _reload),
                     ],
                   ),

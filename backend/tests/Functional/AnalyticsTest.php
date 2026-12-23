@@ -84,6 +84,40 @@ final class AnalyticsTest extends ApiTestCase
         self::assertSame(4000, self::byName($this->api('GET', '/api/stock')['products'], 'Entrecôte')['quantity']);
     }
 
+    public function testOldHistoryAndSalesTables(): void
+    {
+        $this->loginAs($this->createCafe('Resto Test'));
+        // Historique d'une année passée : les analyses s'arrêtent au dernier jour de vente
+        $this->postFile('/api/analytics/import', "Date;Produit;Catégorie;Quantité;Prix TTC\n"
+            ."03/03/2025;Ojja merguez;Plats;4;18\n03/03/2025;Celtia;Bières;10;7\n10/03/2025;Ojja merguez;Plats;2;18\n10/03/2025;Chicha;Divers;1;20\n");
+        self::assertResponseStatusCodeSame(201);
+        $data = $this->api('GET', '/api/analytics/sales');
+        self::assertSame('2025-03-10', $data['asOf']);
+        self::assertSame((6 * 18 + 10 * 7 + 20) * 1000, $data['summary']['yearRevenue']);
+
+        $table = $this->api('GET', '/api/analytics/table?view=month');
+        self::assertSame('2025-03-01', $table['columns'][0]['key']);
+        self::assertCount(31, $table['columns']);
+        self::assertSame(['Cuisine', 'Boissons', 'Autres'], array_column($table['groups'], 'family'));
+        self::assertSame(6, $table['groups'][0]['categories'][0]['total']);
+        self::assertSame([4, 2], [$table['groups'][0]['categories'][0]['items'][0]['values'][2], $table['groups'][0]['categories'][0]['items'][0]['values'][9]]);
+        self::assertSame(3.0, (float) $table['groups'][0]['categories'][0]['average']);
+        self::assertSame(72000, $table['revenue']['food'][2]);
+        self::assertSame(50.7, (float) $table['revenue']['foodShare'][2]);
+
+        // Tous les lundis de l'année : les deux lundis vendus, moyenne sur les jours vendus
+        $mondays = $this->api('GET', '/api/analytics/table?view=weekday&weekday=1');
+        self::assertCount(52, $mondays['columns']);
+        self::assertSame(2, $mondays['revenue']['openColumns']);
+        self::assertSame(99000, $mondays['revenue']['average']);
+
+        $this->client->request('GET', '/api/analytics/table?view=year&format=csv', [], [], $this->authServer());
+        self::assertResponseIsSuccessful();
+        $csv = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('Total Plats', $csv);
+        self::assertStringContainsString('mars 25', $csv);
+    }
+
     private function postFile(string $uri, string $content): array
     {
         $path = tempnam(sys_get_temp_dir(), 'csv');

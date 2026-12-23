@@ -8,6 +8,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
+import 'sales_table_view.dart';
 
 /// Espace « Analyses » : les ventes produit par produit sur un an, la tendance du mois,
 /// la moyenne de chaque jour de la semaine et les objectifs du jour à donner aux serveurs.
@@ -44,7 +45,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               children: [
                 SectionTitle(
                   tr('Analyses des ventes'),
-                  trailing: (me?.isOwner ?? false)
+                  trailing: (me?.canManage ?? false)
                       ? TextButton.icon(onPressed: () => _import(reload), icon: const Icon(Symbols.upload_file_rounded), label: Text(tr('Importer un historique')))
                       : null,
                 ),
@@ -55,18 +56,31 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     FilterPill(label: tr('Vue d\'ensemble'), icon: Symbols.monitoring_rounded, selected: _view == 'overview', onTap: () => setState(() => _view = 'overview')),
                     FilterPill(label: tr('Produits'), icon: Symbols.trending_up_rounded, selected: _view == 'products', onTap: () => setState(() => _view = 'products')),
                     FilterPill(label: tr('Objectifs du jour'), icon: Symbols.flag_rounded, selected: _view == 'goals', onTap: () => setState(() => _view = 'goals')),
+                    FilterPill(label: tr('Tableaux des ventes'), icon: Symbols.table_chart_rounded, selected: _view == 'table', onTap: () => setState(() => _view = 'table')),
                   ],
                 ),
                 const SizedBox(height: Space.m),
-                if ((data['months'] as List).every((m) => (m as Json)['revenue'] == 0))
+                if (data['asOf'] != null && data['asOf'] != isoDate(DateTime.now()) && !(data['months'] as List).every((m) => (m as Json)['revenue'] == 0))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: Space.s),
+                    child: Notice(tr('Pas de vente depuis plus d\'un mois : les analyses s\'arrêtent au dernier jour de vente, le {0}.', [date(data['asOf'] as String, long: true)]), tone: Tone.info),
+                  ),
+                if ((data['months'] as List).every((m) => (m as Json)['revenue'] == 0)) ...[
                   Notice(
-                    tr('Aucune vente sur les 12 derniers mois. Les ventes comptées chaque jour apparaissent ici ; vous pouvez aussi importer un historique Excel (Date, Produit, Catégorie, Quantité, Prix TTC).'),
+                    tr('Aucune vente enregistrée pour l\'instant. Les ventes comptées chaque jour apparaissent ici ; vous pouvez aussi importer un historique Excel (Date, Produit, Catégorie, Quantité, Prix TTC).'),
                     tone: Tone.info,
-                  )
-                else
+                  ),
+                  if (me?.canManage ?? false) ...[
+                    const SizedBox(height: Space.m),
+                    Center(
+                      child: FilledButton.icon(onPressed: () => _import(reload), icon: const Icon(Symbols.upload_file_rounded), label: Text(tr('Importer un historique des ventes'))),
+                    ),
+                  ],
+                ] else
                   ...switch (_view) {
                     'products' => _products(data),
                     'goals' => _goals(data),
+                    'table' => [const SalesTableView()],
                     _ => _overview(data),
                   },
               ],
