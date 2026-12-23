@@ -8,7 +8,7 @@ environment:
 
 dependencies:
   desktop_drop: ^0.8.4
-  file_picker: ^13.4.1
+  file_picker: ^13.6.3
   flutter:
     sdk: flutter
   flutter_web_plugins:
