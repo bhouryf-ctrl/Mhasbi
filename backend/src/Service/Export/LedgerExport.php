@@ -17,9 +17,9 @@ final class LedgerExport
     {
     }
 
-    public function build(Cafe $cafe, Period $period): string
+    public function build(Cafe $cafe, Period $period, ?callable $payslips = null): string
     {
-        $built = $this->ledger->entries($cafe, $period);
+        $built = $this->ledger->entries($cafe, $period, $payslips);
         $entries = $built['entries'];
         $balance = GeneralLedger::balance($entries);
         $statements = GeneralLedger::statements($balance);

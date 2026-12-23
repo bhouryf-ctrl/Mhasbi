@@ -15,6 +15,7 @@ use App\Service\Accounting\AccountingReport;
 use App\Service\Accounting\GeneralLedger;
 use App\Service\Accounting\Period;
 use App\Service\Accounting\RecurringExpenseGenerator;
+use App\Service\Payroll\StaffDays;
 use App\Service\Export\AccountingExport;
 use App\Service\Export\LedgerExport;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -205,14 +206,15 @@ final class AccountingController extends ApiController
      * achats par fournisseur, comparaison avec le mois précédent et le même mois de l'an dernier.
      */
     #[Route('/reports/month', methods: ['GET'])]
-    public function month(Request $request, AccountingReport $report, RecurringExpenseGenerator $generator): JsonResponse
+    public function month(Request $request, AccountingReport $report, RecurringExpenseGenerator $generator, PayrollController $payroll, StaffDays $staffDays): JsonResponse
     {
         $cafe = $this->cafe();
         $generator->generate($cafe, new \DateTimeImmutable('today'));
         $period = Period::month($request->query->get('month'));
-        $statement = $report->incomeStatement($cafe, $period);
-        $previous = $report->incomeStatement($cafe, $period->previous());
-        $lastYear = $report->incomeStatement($cafe, $period->sameMonthLastYear());
+        $cost = $this->payrollCost($payroll, $staffDays);
+        $statement = $report->incomeStatement($cafe, $period, $cost);
+        $previous = $report->incomeStatement($cafe, $period->previous(), $cost);
+        $lastYear = $report->incomeStatement($cafe, $period->sameMonthLastYear(), $cost);
 
         return $this->json([
             'period' => $period->label(),
@@ -248,12 +250,12 @@ final class AccountingController extends ApiController
      * écritures en partie double, balance des comptes, état de résultat et bilan simplifiés.
      */
     #[Route('/accounting/ledger', methods: ['GET'])]
-    public function ledger(Request $request, GeneralLedger $ledger, RecurringExpenseGenerator $generator): JsonResponse
+    public function ledger(Request $request, GeneralLedger $ledger, RecurringExpenseGenerator $generator, PayrollController $payroll, StaffDays $staffDays): JsonResponse
     {
         $cafe = $this->cafe();
         $generator->generate($cafe, new \DateTimeImmutable('today'));
         $period = $this->ledgerPeriod($request);
-        $built = $ledger->entries($cafe, $period);
+        $built = $ledger->entries($cafe, $period, $this->payslips($payroll, $staffDays));
         $balance = GeneralLedger::balance($built['entries']);
         $account = $request->query->get('account');
 
@@ -277,17 +279,42 @@ final class AccountingController extends ApiController
 
     /** Dossier comptable ZIP (?from=AAAA-MM&to=AAAA-MM) : journal, grand livre, balance, résultat, bilan. */
     #[Route('/exports/ledger', methods: ['GET'])]
-    public function ledgerExport(Request $request, LedgerExport $export, RecurringExpenseGenerator $generator): BinaryFileResponse
+    public function ledgerExport(Request $request, LedgerExport $export, RecurringExpenseGenerator $generator, PayrollController $payroll, StaffDays $staffDays): BinaryFileResponse
     {
         $cafe = $this->cafe();
         $generator->generate($cafe, new \DateTimeImmutable('today'));
         $period = $this->ledgerPeriod($request);
-        $response = new BinaryFileResponse($export->build($cafe, $period));
+        $response = new BinaryFileResponse($export->build($cafe, $period, $this->payslips($payroll, $staffDays)));
         $response->headers->set('Content-Type', 'application/zip');
         $response->setContentDisposition(ResponseHeaderBag::DISPOSITION_ATTACHMENT, sprintf('mhasbi-grand-livre-%s-%s.zip', $period->from->format('Y-m'), $period->to->format('Y-m')));
         $response->deleteFileAfterSend();
 
         return $response;
+    }
+
+    /** Bulletins d'un mois (clôturés, sinon calculés), gardés en mémoire pour la requête. */
+    private function payslips(PayrollController $payroll, StaffDays $staffDays): \Closure
+    {
+        $cache = [];
+
+        return static function (string $month) use (&$cache, $payroll, $staffDays): array {
+            return $cache[$month] ??= $payroll->slipsForAccounting($month, $staffDays);
+        };
+    }
+
+    /** Coût employeur des bulletins d'un mois (null si personne n'est payé ce mois-là). */
+    private function payrollCost(PayrollController $payroll, StaffDays $staffDays): \Closure
+    {
+        $slips = $this->payslips($payroll, $staffDays);
+
+        return static function (string $month) use ($slips): ?int {
+            if ($month > (new \DateTimeImmutable('today'))->format('Y-m')) {
+                return null;
+            }
+            $list = $slips($month)['slips'];
+
+            return [] === $list ? null : array_sum(array_map(static fn (array $d) => (int) ($d['slip']['employerCost'] ?? 0), $list));
+        };
     }
 
     private function ledgerPeriod(Request $request): Period

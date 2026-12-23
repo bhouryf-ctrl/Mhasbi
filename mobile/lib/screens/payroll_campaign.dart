@@ -7,6 +7,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
 import 'hr_extra_screens.dart';
+import 'home_shell.dart';
 
 /// Une étape de la campagne de paie.
 class _Step {
@@ -533,9 +534,12 @@ class _JournalTable extends StatelessWidget {
 
 /// Alertes RH : fin de période d'essai, fin de contrat, visite médicale, n° CNSS manquant.
 class HrAlertsCard extends StatelessWidget {
-  const HrAlertsCard({super.key, this.onOpen});
+  const HrAlertsCard({super.key, this.onOpen, this.cafeOnly = false});
 
   final void Function(int employeeId)? onOpen;
+
+  /// Seulement la paie à clôturer et les déclarations (accueil, Lancer la paie)
+  final bool cafeOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -543,9 +547,11 @@ class HrAlertsCard extends StatelessWidget {
     return Loader<Json>(
       load: () async => await api.get('/api/payroll/alerts') as Json,
       builder: (context, a, _) {
-        final alerts = (a['alerts'] as List).cast<Json>();
+        final alerts = (a['alerts'] as List).cast<Json>().where((x) => !cafeOnly || x['employeeId'] == null).toList();
         if (alerts.isEmpty) return const SizedBox.shrink();
         IconData icon(String kind) => switch (kind) {
+          'payroll_open' => Symbols.lock_open_rounded,
+          'declaration' => Symbols.account_balance_rounded,
           'trial' => Symbols.hourglass_bottom_rounded,
           'contract' => Symbols.event_busy_rounded,
           'medical' => Symbols.medical_services_rounded,
@@ -571,10 +577,12 @@ class HrAlertsCard extends StatelessWidget {
                 for (final x in alerts.take(8))
                   ListTile(
                     dense: true,
-                    onTap: onOpen == null ? null : () => onOpen!(x['employeeId'] as int),
+                    onTap: x['employeeId'] == null
+                        ? () => HomeShell.open(context, x['kind'] == 'declaration' ? 'declarations' : 'payroll')
+                        : (onOpen == null ? null : () => onOpen!(x['employeeId'] as int)),
                     leading: Icon(icon(x['kind'] as String), color: x['urgent'] == true ? AppColors.danger : AppColors.warn),
-                    title: Text(x['name'] as String, style: TypeScale.plex(14, weight: FontWeight.w600)),
-                    subtitle: Text(x['message'] as String),
+                    title: Text(trServer(x['name'] as String), style: TypeScale.plex(14, weight: FontWeight.w600)),
+                    subtitle: Text(trServer(x['message'] as String)),
                     trailing: x['date'] == null ? null : Text(date(x['date'] as String), style: TypeScale.small),
                   ),
                 if (alerts.length > 8) Padding(padding: const EdgeInsets.all(Space.s), child: Text(tr('… et {0} autre(s)', [alerts.length - 8]), style: TypeScale.small)),

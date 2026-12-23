@@ -106,8 +106,9 @@ class _HrScreenState extends State<HrScreen> {
                     note: ending.isEmpty ? tr('aucun dans les 30 jours') : tr('dans les 30 jours'),
                   ),
                   Kpi(
-                    label: tr('Demandes à traiter'),
+                    label: tr('Demandes à décider'),
                     value: ltr('${data['toDecide']}'),
+                    note: tr('celles qui attendent votre réponse'),
                     icon: Symbols.inbox_rounded,
                     tone: (data['toDecide'] as int) > 0 ? PillTone.accent : PillTone.neutral,
                     onTap: () => _open(const StaffRequestsScreen()),

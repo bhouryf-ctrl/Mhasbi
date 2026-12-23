@@ -225,9 +225,14 @@ class _Statements extends StatelessWidget {
             SizedBox(width: 220, child: StatCard(label: tr('Charges'), value: dt(income['totalCharges'] as int))),
             SizedBox(
               width: 220,
-              child: StatCard(label: result >= 0 ? tr('Bénéfice') : tr('Perte'), value: dt(result), noteColor: result >= 0 ? p.success : p.danger, note: result >= 0 ? tr('le café gagne de l\'argent') : tr('le café perd de l\'argent')),
+              child: StatCard(label: result >= 0 ? tr('Bénéfice comptable') : tr('Perte comptable'), value: dt(result), noteColor: result >= 0 ? p.success : p.danger, note: result >= 0 ? tr('le café gagne de l\'argent') : tr('le café perd de l\'argent')),
             ),
           ],
+        ),
+        const SizedBox(height: Space.s),
+        Text(
+          tr('Résultat comptable : les marchandises comptent le jour de la facture. Le « Bilan du mois » les compte quand elles sont utilisées : son résultat peut donc être un peu différent. Les salaires sont comptés pareil dans les deux pages.'),
+          style: TypeScale.small,
         ),
         SectionTitle(tr('État de résultat')),
         RowsCard(

@@ -86,9 +86,18 @@ final class AccountingTest extends ApiTestCase
         self::assertResponseStatusCodeSame(201);
 
         $s = $this->api('GET', '/api/reports/month?month='.$month)['incomeStatement'];
-        self::assertSame(['Salaires' => 1_500_000], array_column($s['overhead'], 'amount', 'category'));
-        self::assertSame(['due' => 1_500_000, 'paid' => 150_000, 'pending' => 1_350_000], $s['salaries']);
-        self::assertSame(-1_500_000, $s['result']);
+        // Les salaires comptent à leur coût pour le café (brut + cotisations patronales), comme en comptabilité
+        $cost = $s['salaries']['employerCost'];
+        self::assertGreaterThan(1_500_000, $cost);
+        self::assertSame(['Salaires' => $cost], array_column($s['overhead'], 'amount', 'category'));
+        self::assertSame(['due' => 1_500_000, 'paid' => 150_000, 'pending' => 1_350_000, 'employerCost' => $cost], $s['salaries']);
+        self::assertSame(-$cost, $s['result']);
+
+        // Même chiffre dans la comptabilité : paie estimée du mois (pas encore clôturée)
+        $ledger = $this->api('GET', '/api/accounting/ledger?from='.$month.'&to='.$month);
+        $balance = array_column($ledger['balance'], 'balance', 'account');
+        self::assertSame($cost, ($balance['640'] ?? 0) + ($balance['647'] ?? 0) + ($balance['661'] ?? 0));
+        self::assertSame(-$cost, $ledger['statements']['income']['result']);
     }
 
     public function testOverheadInvoiceNeedsCategoryAndTotal(): void

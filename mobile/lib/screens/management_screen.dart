@@ -135,7 +135,12 @@ class _Report extends StatelessWidget {
       for (final o in overhead)
         (
           trServer(o['category'] as String?),
-          o['category'] == 'Salaires' && ((salaries?['pending'] as int?) ?? 0) > 0 ? tr('dont {0} pas encore versés', [dt(salaries!['pending'] as int)]) : null,
+          o['category'] == 'Salaires'
+              ? [
+                  if (salaries?['employerCost'] != null) tr('coût pour le café, CNSS et taxes comprises'),
+                  if (((salaries?['pending'] as int?) ?? 0) > 0) tr('dont {0} pas encore versés', [dt(salaries!['pending'] as int)]),
+                ].join(' · ')
+              : null,
           -(o['amount'] as int),
           false,
         ),
@@ -191,7 +196,7 @@ class _Report extends StatelessWidget {
         KpiStrip(
           items: [
             Kpi(
-              label: inProgress ? tr('Résultat (en cours)') : tr('Résultat'),
+              label: inProgress ? tr('Résultat de gestion (en cours)') : tr('Résultat de gestion'),
               money: result,
               icon: result < 0 ? Symbols.trending_down_rounded : Symbols.trending_up_rounded,
               big: true,
@@ -213,6 +218,11 @@ class _Report extends StatelessWidget {
               note: tr('collectée {0}', [dt(vat['collected'] as int)]),
             ),
           ],
+        ),
+        Notice(
+          tr('Résultat de gestion : les marchandises comptent quand elles sont utilisées (ventes, pertes). La page Comptabilité les compte le jour de la facture : son résultat peut donc être un peu différent. Les salaires sont comptés pareil dans les deux pages.'),
+          tone: Tone.info,
+          icon: Symbols.info_rounded,
         ),
         TwoPane(
           main: [

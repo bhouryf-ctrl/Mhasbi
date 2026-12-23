@@ -477,6 +477,30 @@ final class PayrollController extends ApiController
     }
 
     /**
+     * Bulletins d'un mois pour la comptabilité et le bilan : figés s'il est clôturé, sinon calculés (estimation).
+     * Un salarié dont le bulletin ne peut pas être calculé est ignoré au lieu de bloquer l'état.
+     *
+     * @return array{closed: bool, slips: list<array<string, mixed>>}
+     */
+    public function slipsForAccounting(string $month, StaffDays $staffDays): array
+    {
+        $closed = $this->closedSlips($month);
+        if ([] !== $closed) {
+            return ['closed' => true, 'slips' => array_values(array_map(static fn (ClosedPayslip $c) => $c->getData(), $closed))];
+        }
+        $slips = [];
+        foreach ($this->payableEmployees($month) as $employee) {
+            try {
+                $slips[] = $this->payslipData($employee, $month, $staffDays);
+            } catch (BusinessRuleException) {
+                continue;
+            }
+        }
+
+        return ['closed' => false, 'slips' => $slips];
+    }
+
+    /**
      * Pour le comptable : récapitulatif de la déclaration CNSS du trimestre (salaires bruts déclarés par mois, cotisations).
      * ?year=2026&quarter=4, format=html (à imprimer) ou csv (tableur). Ce n'est pas le fichier officiel de télédéclaration.
      */
@@ -1640,6 +1664,8 @@ final class PayrollController extends ApiController
             'lates' => $this->attendance[$employee->getId()]['lates'] ?? 0,
             // Absences : le salaire proposé est le net du bulletin, calculé comme lui (un jour = brut / 26, puis CNSS et impôt)
             'payslipNet' => $payslipNet = (null === $employee->getMonthlySalary() || (0 === $absences && !$employee->isPaidByDay()) || null === $this->staffDays ? null : (int) $this->computeSlip($employee, $month, $this->staffDays)[0]['net']),
+            // Net du bulletin du mois, tel qu'il s'imprime aujourd'hui (figé si le mois est clôturé)
+            'bulletinNet' => $this->bulletinNet($employee, $month),
             'dailyRate' => $employee->getDailyRate(),
             'payFrequency' => $employee->getPayFrequency(),
             'workedDays' => $employee->isPaidByDay() && null !== $this->staffDays ? $this->staffDays->month($employee, $month)['worked'] : null,
@@ -1650,6 +1676,21 @@ final class PayrollController extends ApiController
                 ? max(0, (int) $employee->getDailyRate() * ($this->staffDays->month($employee, $month)['workedToDate'] + $this->staffDays->month($employee, $month)['leave']) + $tips - $paid)
                 : max(0, $salary + $tips - $paid)),
         ];
+    }
+
+    private function bulletinNet(Employee $employee, string $month): ?int
+    {
+        if (null !== ($closed = $this->closedSlip($employee, $month))) {
+            return (int) ($closed->getData()['slip']['net'] ?? 0);
+        }
+        if (null === $employee->getMonthlySalary() || null === $this->staffDays) {
+            return null;
+        }
+        try {
+            return (int) $this->computeSlip($employee, $month, $this->staffDays)[0]['net'];
+        } catch (BusinessRuleException) {
+            return null;
+        }
     }
 
     private static function payment(SalaryPayment $p): array
@@ -1914,7 +1955,42 @@ final class PayrollController extends ApiController
         }
         usort($alerts, static fn (array $a, array $b) => [$a['daysLeft'] ?? 9999, $a['name']] <=> [$b['daysLeft'] ?? 9999, $b['name']]);
 
-        return $this->json(['alerts' => $alerts]);
+        return $this->json(['alerts' => [...$this->cafeAlerts($today), ...$alerts]]);
+    }
+
+    /**
+     * Alertes du café (pas d'un salarié) : paies passées non clôturées, déclarations du moment.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function cafeAlerts(\DateTimeImmutable $today): array
+    {
+        $alerts = [];
+        $open = [];
+        for ($m = $today->modify('first day of this month')->modify('-12 months'); $m < $today->modify('first day of this month'); $m = $m->modify('+1 month')) {
+            $month = $m->format('Y-m');
+            if ([] !== $this->payableEmployees($month) && [] === $this->closedSlips($month)) {
+                $open[] = $month;
+            }
+        }
+        if ([] !== $open) {
+            $label = static fn (string $m) => (new \DateTimeImmutable($m.'-01'))->format('m/Y');
+            $alerts[] = ['employeeId' => null, 'name' => 'Paie', 'kind' => 'payroll_open', 'month' => $open[0], 'date' => null, 'daysLeft' => null, 'urgent' => \count($open) > 1,
+                'message' => 1 === \count($open) ? sprintf('La paie de %s n\'est pas clôturée', $label($open[0]))
+                    : sprintf('%d mois de paie ne sont pas clôturés (de %s à %s)', \count($open), $label($open[0]), $label(end($open)))];
+        }
+        if ([] !== $this->payableEmployees($today->format('Y-m'))) {
+            $previous = $today->modify('first day of last month');
+            $alerts[] = ['employeeId' => null, 'name' => 'Déclarations', 'kind' => 'declaration', 'date' => null, 'daysLeft' => null, 'urgent' => false,
+                'message' => sprintf('Impôts retenus sur les salaires de %s (IRPP) à déclarer et verser ce mois-ci', $previous->format('m/Y'))];
+            if (\in_array((int) $today->format('n'), [1, 4, 7, 10], true) && (int) $today->format('j') <= 15) {
+                $quarter = intdiv((int) $previous->format('n') - 1, 3) + 1;
+                $alerts[] = ['employeeId' => null, 'name' => 'Déclarations', 'kind' => 'declaration', 'date' => $today->format('Y-m-15'), 'daysLeft' => 15 - (int) $today->format('j'), 'urgent' => true,
+                    'message' => sprintf('Déclaration CNSS du %de trimestre %s à déposer avant le 15/%s', $quarter, $previous->format('Y'), $today->format('m'))];
+            }
+        }
+
+        return $alerts;
     }
 
     /** Barème de paie d'un mois (taux datés) : ?month=AAAA-MM */

@@ -12,6 +12,7 @@ import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'home_shell.dart';
+import 'payroll_campaign.dart';
 
 /// Tableau de bord de l'espace RH : paie, demandes, contrats, équipe (grille « bento »).
 class HrDashboardScreen extends StatelessWidget {
@@ -31,6 +32,8 @@ class HrDashboardScreen extends StatelessWidget {
               api.get('/api/payroll', {'month': month}),
               api.get('/api/staff-requests'),
               api.get('/api/alerts'),
+              // Même source que la page « Retards et heures en plus »
+              api.get('/api/attendance', {'from': '$month-01', 'to': isoDate(DateTime(int.parse(month.substring(0, 4)), int.parse(month.substring(5)) + 1, 0))}),
             ]);
             return r.cast<Json>();
           },
@@ -53,7 +56,10 @@ class HrDashboardScreen extends StatelessWidget {
                   (r['startDate'] as String? ?? '9').compareTo(today) <= 0 &&
                   (r['endDate'] as String? ?? '0').compareTo(today) >= 0,
             );
-            final lates = rows.fold<int>(0, (t, r) => t + (r['lates'] as int? ?? 0));
+            final attendance = data[3];
+            final latePeople = (attendance['people'] as List).cast<Json>().where((x) => (x['lates'] as int? ?? 0) > 0).toList();
+            final lates = (attendance['totals'] as Json)['lates'] as int? ?? 0;
+            final notClocked = (attendance['totals'] as Json)['notClocked'] as int? ?? 0;
             void go(String page) => HomeShell.open(context, page);
             final sentence = [
               if (toDecide > 0)
@@ -96,6 +102,7 @@ class HrDashboardScreen extends StatelessWidget {
                       ),
               ),
               tiles: [
+                if (SessionScope.of(context).me?.isOwner ?? false) (id: 'cafe_alerts', span: 12, child: const HrAlertsCard(cafeOnly: true)),
                 (
                   id: 'pay',
                   span: 3,
@@ -108,7 +115,9 @@ class HrDashboardScreen extends StatelessWidget {
                     icon: Symbols.inbox_rounded,
                     label: tr('Demandes en attente'),
                     value: '${pending.length}',
-                    note: toDecide > 0 ? tr('{0} attendent votre réponse', [toDecide]) : tr('congés, avances, documents'),
+                    note: toDecide > 0
+                        ? tr('{0} attendent votre réponse', [toDecide])
+                        : (pending.isNotEmpty ? tr('en attente de l\'avis du gérant') : tr('congés, avances, documents')),
                     alert: toDecide > 0,
                     onTap: () => go('staff_requests'),
                   ),
@@ -162,12 +171,14 @@ class HrDashboardScreen extends StatelessWidget {
                     title: tr('Retards du mois'),
                     icon: Symbols.schedule_rounded,
                     onTap: () => go('lateness'),
-                    child: lates == 0
+                    child: lates == 0 && notClocked == 0
                         ? BentoPositive(icon: Symbols.verified_rounded, title: tr('Aucun retard'), text: tr('Toute l\'équipe arrive à l\'heure ce mois.'))
                         : Column(
                             children: [
-                              for (final r in rows.where((r) => (r['lates'] as int? ?? 0) > 0).take(5))
+                              if (lates == 0) InfoRow(label: tr('Retards'), value: '0'),
+                              for (final r in latePeople.take(5))
                                 InfoRow(label: r['name'] as String, value: tr('{0} retard(s)', [r['lates']]), valueColor: AppColors.danger),
+                              if (notClocked > 0) InfoRow(label: tr('Oublis de pointage'), sub: tr('à corriger avant la paie'), value: '$notClocked', valueColor: AppColors.warn),
                             ],
                           ),
                   ),

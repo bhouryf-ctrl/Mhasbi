@@ -583,6 +583,24 @@ class _CommandPaletteState extends State<_CommandPalette> {
   String _q = '';
   int _index = 0;
 
+  /// Mots qu'on tape pour trouver une page sans connaître son nom
+  static const _keywords = {
+    'accounting': 'comptable comptabilite grand livre balance bilan tva compte ecritures expert',
+    'summary': 'resultat benefice perte marge tva chiffre',
+    'declarations': 'cnss irpp impot impots retenue source declaration trimestre fisc',
+    'payroll': 'paie paye salaire salaires payer cloturer virement',
+    'payslips': 'bulletin bulletins fiche paie paye salaire',
+    'hr': 'salarie employe contrat cnss dossier rh personnel attestation conge',
+    'staff_requests': 'demande conge avance arret maladie absence document',
+    'expenses': 'depense frais loyer charges facture achat',
+    'treasury': 'banque caisse tresorerie solde virement argent',
+    'lateness': 'retard heures supplementaires pointage',
+    'attendance': 'pointage presence absent retard badge',
+    'planning': 'horaires emploi du temps semaine service ramadan',
+    'documents': 'facture ticket papier scan fournisseur',
+    'accounts': 'acces mot de passe utilisateur role compte',
+  };
+
   static String _fold(String s) => s
       .toLowerCase()
       .replaceAll(RegExp('[éèêë]'), 'e')
@@ -597,10 +615,27 @@ class _CommandPaletteState extends State<_CommandPalette> {
     final p = Palette.current;
     final q = _fold(_q.trim());
     final seen = <String>{};
-    final found = [
+    // Le titre d'abord, puis les mots-clés, puis la description
+    int? rank(_Entry e) {
+      if (q.isEmpty) return 0;
+      final label = _fold(e.label);
+      if (label.startsWith(q)) return 0;
+      if (label.split(RegExp(r'[\s,]+')).any((w) => w.startsWith(q))) return 1;
+      if (label.contains(q)) return 2;
+      if (_fold(_keywords[e.id] ?? '').split(' ').any((w) => w.startsWith(q))) return 3;
+      if (_fold(e.sub ?? '').contains(q)) return 4;
+      return null;
+    }
+
+    final ranked = [
       for (final e in widget.entries)
-        if (seen.add(e.label) && (q.isEmpty || _fold('${e.label} ${e.sub ?? ''}').contains(q))) e,
+        if (seen.add(e.label))
+          if (rank(e) case final r?) (r, e),
     ];
+    // Tri stable : à rang égal, l'ordre du menu
+    final order = {for (var i = 0; i < ranked.length; i++) ranked[i].$2.id: i};
+    ranked.sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : order[a.$2.id]!.compareTo(order[b.$2.id]!));
+    final found = [for (final r in ranked) r.$2];
     final index = found.isEmpty ? 0 : _index.clamp(0, found.length - 1);
     return Dialog(
       alignment: const Alignment(0, -0.6),
@@ -715,7 +750,7 @@ List<_Space> _spaces() => [
   (id: 'config', icon: Symbols.tune_rounded, label: tr('Config'), sub: tr('Comptes et accès, réglages, abonnement')),
 ];
 
-const _hrPages = {'planning', 'staff_requests', 'hr', 'contracts', 'team_hr', 'payroll', 'payslips'};
+const _hrPages = {'planning', 'staff_requests', 'hr', 'contracts', 'team_hr', 'payroll', 'payslips', 'declarations'};
 const _reservationPages = {'reservations', 'reservations_all'};
 const _configPages = {'accounts', 'settings', 'subscription'};
 
@@ -743,7 +778,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
         top: [if (me?.isOwner ?? false) board(tr('Tableau de bord RH'))],
         groups: [
           (icon: Symbols.diversity_3_rounded, title: tr('Gestion du personnel'), entries: pick(['hr', 'contracts', 'team_hr', 'staff_requests', 'planning'])),
-          (icon: Symbols.payments_rounded, title: tr('Paie'), entries: pick(['payroll', 'payslips'])),
+          (icon: Symbols.payments_rounded, title: tr('Paie'), entries: pick(['payroll', 'payslips', 'declarations'])),
         ],
       );
     case 'reservations':
@@ -904,6 +939,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
         if (!shows('payroll') && (me?.canManage ?? false)) page('team_hr', Symbols.diversity_3_rounded, tr('Mon équipe'), () => const TeamHrScreen(), sub: tr('Contrats, congés et demandes')),
         if (shows('payroll')) feature('payroll', 'payroll', Symbols.badge_rounded, tr('Lancer la paie'), () => const PayrollScreen(), sub: tr('Calculer, payer, clôturer la période')),
         if (shows('payroll')) feature('payslips', 'payroll', Symbols.receipt_long_rounded, tr('Bulletins de paie'), () => const PayslipsScreen(), sub: tr('Tous les bulletins, période par période')),
+        if (shows('payroll')) feature('declarations', 'payroll', Symbols.account_balance_rounded, tr('Déclarations'), () => const DeclarationsScreen(), sub: tr('CNSS du trimestre, impôts retenus (IRPP) à verser')),
         if (me?.canManage ?? true) page('accounts', Symbols.manage_accounts_rounded, tr('Comptes et accès'), () => const AccountsScreen(), sub: tr('Qui peut se connecter et faire quoi')),
       ],
     ),

@@ -60,7 +60,11 @@ final class GeneralLedger
      *
      * @return array{entries: list<array{journal: string, journalLabel: string, number: int, date: string, ref: string, label: string, lines: list<array{account: string, accountLabel: string, debit: int, credit: int}>}>, warnings: list<string>}
      */
-    public function entries(Cafe $cafe, Period $p): array
+    /**
+     * @param (callable(string): array{closed: bool, slips: list<array<string, mixed>>})|null $payslips bulletins d'un mois
+     *                                                                                                   (clôturés, sinon calculés)
+     */
+    public function entries(Cafe $cafe, Period $p, ?callable $payslips = null): array
     {
         $labels = $this->accountLabels($cafe);
         $entries = [];
@@ -118,8 +122,8 @@ final class GeneralLedger
         foreach ($this->report->expenses($cafe, $p) as $e) {
             $sp = $salaryExpenses[$e->getId()] ?? null;
             if (null !== $sp) {
-                // Paie clôturée : le versement solde le net dû (425) ; sinon il est compté directement en salaires (640)
-                $debit = isset($closedMonths[$sp->getMonth()]) ? '425' : '640';
+                // Paie constatée (clôturée ou estimée) : le versement solde le net dû (425) ; sinon il est compté directement en salaires (640)
+                $debit = null !== $payslips || isset($closedMonths[$sp->getMonth()]) ? '425' : '640';
                 $add('TR', $sp->getPaidOn(), 'SAL-'.$e->getId(), $e->getLabel(), [[$debit, $e->getAmountInclTax(), 0], [$treasury($e->getPaymentMethod()), 0, $e->getAmountInclTax()]]);
                 continue;
             }
@@ -134,28 +138,31 @@ final class GeneralLedger
             $add('TR', $e->getPaidOn(), 'REG-CHG-'.$e->getId(), 'Paiement '.$e->getLabel(), [['401', $e->getAmountInclTax(), 0], [$treasury($e->getPaymentMethod()), 0, $e->getAmountInclTax()]]);
         }
 
-        // Paie : une écriture par mois clôturé, ventilée par poste
-        $months = [];
-        for ($m = $p->from->modify('first day of this month'); $m <= $p->to; $m = $m->modify('+1 month')) {
-            $months[] = $m->format('Y-m');
-        }
+        // Paie : une écriture par mois, ventilée par poste ; tant que le mois n'est pas clôturé, elle est estimée
+        // d'après les bulletins calculés (même chiffre que la paie et le bilan du mois)
         $open = [];
-        foreach ($months as $month) {
-            $slips = $this->em->getRepository(ClosedPayslip::class)->findBy(['cafe' => $cafe, 'month' => $month]);
-            if ([] === $slips) {
-                $last = (new \DateTimeImmutable($month.'-01'))->modify('last day of this month');
-                if ($last < new \DateTimeImmutable('today')) {
-                    $open[] = $month;
-                }
+        $today = new \DateTimeImmutable('today');
+        for ($m = $p->from->modify('first day of this month'); $m <= $p->to && $m <= $today; $m = $m->modify('+1 month')) {
+            $month = $m->format('Y-m');
+            $last = $m->modify('last day of this month');
+            $closed = $this->em->getRepository(ClosedPayslip::class)->findBy(['cafe' => $cafe, 'month' => $month]);
+            if ([] !== $closed) {
+                $add('PA', $last, 'PAIE-'.$month, 'Paie de '.$m->format('m/Y'), self::payrollLines(array_map(static fn (ClosedPayslip $c) => $c->getData(), $closed)));
                 continue;
             }
-            $lines = self::payrollLines(array_map(static fn (ClosedPayslip $c) => $c->getData(), $slips));
-            $add('PA', (new \DateTimeImmutable($month.'-01'))->modify('last day of this month'), 'PAIE-'.$month, 'Paie de '.$month, $lines);
+            $open[] = $month;
+            if (null !== $payslips) {
+                $add('PA', $last, 'PAIE-'.$month, 'Paie de '.$m->format('m/Y').' (estimée, pas encore clôturée)', self::payrollLines($payslips($month)['slips']));
+            }
         }
-
+        if (null !== $payslips && \in_array($today->format('Y-m'), $open, true)) {
+            $warnings[] = sprintf('La paie de %s (mois en cours) est estimée : elle sera exacte une fois clôturée.', $today->format('m/Y'));
+        }
+        $open = array_values(array_filter($open, static fn (string $m) => $m < $today->format('Y-m')));
         if ([] !== $open && $this->em->getRepository(\App\Entity\Employee::class)->count(['cafe' => $cafe]) > 0) {
-            $warnings[] = sprintf('Paie non clôturée pour %s : seuls les salaires déjà versés sont comptés, sans les cotisations CNSS ni l\'impôt. Clôturez la paie de ces mois (Paie > Lancer la paie) pour une comptabilité complète.',
-                implode(', ', array_map(static fn (string $m) => (new \DateTimeImmutable($m.'-01'))->format('m/Y'), $open)));
+            $list = array_map(static fn (string $m) => (new \DateTimeImmutable($m.'-01'))->format('m/Y'), $open);
+            $warnings[] = (\count($list) > 3 ? sprintf('%d mois de paie à clôturer (de %s à %s)', \count($list), $list[0], end($list)) : 'Paie à clôturer : '.implode(', ', $list))
+                .(null !== $payslips ? ' : les salaires de ces mois sont estimés. Clôturez-les dans Paie > Lancer la paie.' : ' : seuls les salaires versés sont comptés.');
         }
 
         // Virements entre caisse et banque, apports et retraits de l'exploitant

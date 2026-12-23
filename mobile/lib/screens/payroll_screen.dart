@@ -73,7 +73,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
     if (r['dailyRate'] != null) {
       parts.add(tr('{0} jour(s) × {1}', [r['workedDays'] ?? 0, dt(r['dailyRate'] as int)]));
     } else {
-      parts.add(tr('salaire {0}', [dt(r['salary'] as int)]));
+      parts.add(tr('salaire du contrat {0}', [dt((r['monthlySalary'] ?? r['salary']) as int)]));
+      if (r['bulletinNet'] != null && r['salary'] != null && r['bulletinNet'] != r['salary']) parts.add(tr('retenu au dernier calcul {0}', [dt(r['salary'] as int)]));
     }
     if (r['payFrequency'] == 'week') parts.add(tr('payé chaque semaine'));
     if ((r['paid'] as int? ?? 0) > 0) parts.add(tr('déjà donné {0}', [dt(r['paid'] as int)]));
@@ -134,7 +135,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 final toConfirm = p['toConfirm'] as int;
                 final closed = p['closed'] == true;
                 final toPay = rows.fold<int>(0, (t, r) => t + (r['dueNow'] as int? ?? 0));
-                final total = rows.fold<int>(0, (t, r) => t + (r['salary'] as int? ?? 0));
+                final total = rows.fold<int>(0, (t, r) => t + (r['bulletinNet'] as int? ?? r['salary'] as int? ?? 0));
+                // Le salaire retenu au dernier calcul n'est plus celui du bulletin (absences, heures, augmentation…)
+                final stale = closed ? 0 : rows.where((r) => r['bulletinNet'] != null && r['salary'] != null && r['bulletinNet'] != r['salary']).length;
                 final paid = p['totalPaid'] as int;
                 return ScreenList(
                   children: [
@@ -147,28 +150,39 @@ class _PayrollScreenState extends State<PayrollScreen> {
                       onChanged: () async => setState(() => _loader = GlobalKey()),
                       onPayslips: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PayslipsScreen(month: _month))),
                     ),
+                    const SizedBox(height: Space.s),
+                    const HrAlertsCard(cafeOnly: true),
                     if (!closed && toConfirm > 0) ...[
                       const SizedBox(height: Space.s),
                       Notice(tr('{0} salaire(s) pas encore calculé(s) avec le bulletin : lancez le calcul.', [toConfirm]), tone: Tone.warn, icon: Symbols.info_rounded),
                     ],
+                    if (stale > 0) ...[
+                      const SizedBox(height: Space.s),
+                      Notice(
+                        tr('{0} bulletin(s) ont changé depuis le dernier calcul (absences, heures, augmentation…). Touchez ici pour recalculer : le « Reste à payer » suivra le net du bulletin.', [stale]),
+                        tone: Tone.warn,
+                        icon: Symbols.refresh_rounded,
+                        onTap: _compute,
+                      ),
+                    ],
                     const SizedBox(height: Space.m),
                     ResponsiveGrid(
                       children: [
-                        StatCard(label: tr('Salaires du mois'), value: dt(total), compact: true),
+                        StatCard(label: tr('Net des bulletins'), value: dt(total), compact: true, note: tr('ce que touche l\'équipe pour le mois')),
                         StatCard(label: tr('Déjà donné'), value: dt(paid), compact: true, note: tr('avances, semaines, salaires')),
                         StatCard(label: tr('Reste à payer'), value: dt(toPay), compact: true, noteColor: AppColors.ok, note: toPay <= 0 ? tr('Tout le monde est payé') : null),
                       ],
                     ),
                     SectionTitle(tr('Salariés de la période ({0})', [rows.length])),
                     PayTable(
-                      columns: [tr('Salarié'), tr('Salaire'), tr('Déjà donné'), tr('Reste à payer')],
+                      columns: [tr('Salarié'), tr('Net du bulletin'), tr('Déjà donné'), tr('Reste à payer')],
                       rows: [
                         for (final r in rows)
                           PayTableRow(
                             title: r['name'] as String,
                             sub: _sentence(r),
                             cells: [
-                              r['salary'] == null ? '—' : dt(r['salary'] as int),
+                              r['bulletinNet'] != null ? dt(r['bulletinNet'] as int) : (r['salary'] == null ? '—' : dt(r['salary'] as int)),
                               dt(r['paid'] as int? ?? 0),
                               r['dueNow'] == null ? '—' : ((r['dueNow'] as int) <= 0 ? tr('✓ Payé') : dt(r['dueNow'] as int)),
                             ],

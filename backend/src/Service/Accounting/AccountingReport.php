@@ -177,7 +177,10 @@ final class AccountingReport
      *
      * @return array<string, mixed>
      */
-    public function incomeStatement(Cafe $cafe, Period $p): array
+    /**
+     * @param (callable(string): ?int)|null $payrollCost coût employeur des bulletins du mois (salaires, CNSS patronale, TFP, FOPROLOS)
+     */
+    public function incomeStatement(Cafe $cafe, Period $p, ?callable $payrollCost = null): array
     {
         $sales = $this->salesJournal($cafe, $p);
         $revenue = array_sum(array_column($sales, 'totalExclTax'));
@@ -197,6 +200,7 @@ final class AccountingReport
             }
         }
         $salaries = $this->salaries($cafe, $p);
+        $employerCost = null === $payrollCost ? null : $payrollCost($p->from->format('Y-m'));
         foreach ($this->expenses($cafe, $p) as $expense) {
             if (isset($salaries['linked'][$expense->getId()])) {
                 continue; // versement de paie : compté au mois de paie, ci-dessous
@@ -205,8 +209,10 @@ final class AccountingReport
                 $add($expense->getCategory()->getName(), $expense->getAmountExclTax());
             }
         }
-        if ($salaries['cost'] > 0) {
-            $add('Salaires', $salaries['cost']);
+        // Avec les bulletins : le coût réel pour le café (cotisations comprises), comme en comptabilité
+        $salaryCost = $employerCost ?? $salaries['cost'];
+        if ($salaryCost > 0) {
+            $add('Salaires', $salaryCost);
         }
         uksort($overhead, (new \Collator('fr_FR'))->compare(...));
         $totalOverhead = array_sum($overhead);
@@ -221,7 +227,7 @@ final class AccountingReport
             'overhead' => array_map(static fn ($k, $v) => ['category' => $k, 'amount' => $v], array_keys($overhead), $overhead),
             'totalOverhead' => $totalOverhead,
             'result' => $gross - $totalOverhead,
-            'salaries' => ['due' => $salaries['due'], 'paid' => $salaries['paid'], 'pending' => max(0, $salaries['due'] - $salaries['paid'])],
+            'salaries' => ['due' => $salaries['due'], 'paid' => $salaries['paid'], 'pending' => max(0, $salaries['due'] - $salaries['paid']), 'employerCost' => $employerCost],
         ];
     }
 

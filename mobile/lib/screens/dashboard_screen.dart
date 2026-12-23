@@ -18,6 +18,7 @@ import 'day_screen.dart';
 import 'documents_screen.dart';
 import 'handover_screen.dart';
 import 'home_shell.dart';
+import 'payroll_campaign.dart';
 import 'leak_screen.dart';
 import 'planning_screen.dart';
 import 'purchase_order_screen.dart';
@@ -343,6 +344,8 @@ class _BodyState extends State<_Body> {
             const SubscriptionBanner(),
             enter(hero),
             if (todo.isNotEmpty) ...[const SizedBox(height: Space.m), enter(_TodoStrip(todo: todo))],
+            // Paie à clôturer et déclarations du mois : le propriétaire qui gère la paie
+            if ((me?.isOwner ?? false) && (me?.has('payroll') ?? false)) ...[const SizedBox(height: Space.m), const HrAlertsCard(cafeOnly: true)],
             const SizedBox(height: Space.m),
             Bento(columns: columns, tiles: [for (final t in order) (id: t.id, span: t.span, child: enter(t.child))]),
             const SizedBox(height: Space.s),
