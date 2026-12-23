@@ -26,6 +26,21 @@ final class Period
         return new self($start, $start->modify('last day of this month'));
     }
 
+    /** Plusieurs mois entiers, du mois $from au mois $to inclus (au plus 24 mois). */
+    public static function months(string $from, string $to): self
+    {
+        $start = self::month($from)->from;
+        $end = self::month($to)->to;
+        if ($end < $start) {
+            [$start, $end] = [self::month($to)->from, self::month($from)->to];
+        }
+        if ($start->modify('+24 months') <= $end) {
+            throw new BusinessRuleException(['Choisissez une période de 24 mois au plus.']);
+        }
+
+        return new self($start, $end);
+    }
+
     public function previous(): self
     {
         $start = $this->from->modify('first day of previous month');

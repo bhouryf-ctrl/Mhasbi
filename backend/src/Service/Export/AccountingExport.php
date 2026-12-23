@@ -89,7 +89,7 @@ final class AccountingExport
      * @param list<string>             $header
      * @param list<list<string|null>> $rows
      */
-    private static function csv(array $header, array $rows): string
+    public static function csv(array $header, array $rows): string
     {
         $out = fopen('php://temp', 'r+');
         fwrite($out, "\u{FEFF}");

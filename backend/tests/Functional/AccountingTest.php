@@ -191,6 +191,54 @@ final class AccountingTest extends ApiTestCase
         self::assertStringContainsString(';60,000;9,580;50,420;50,000;10,000', $zip->getFromName('journal-ventes.csv'));
     }
 
+    public function testGeneralLedgerIsBalancedAndExported(): void
+    {
+        $month = substr($this->today, 0, 7);
+        // Facture de 2 kg à 32 DT HT, TVA 12,160, timbre 1 DT = 77,160 TTC, payée en espèces
+        $invoice = $this->goodsInvoice('F-1', 2, 32_000);
+        $this->api('POST', '/api/invoices/'.$invoice['id'].'/payment', ['paymentMethod' => 'cash']);
+        // Ventes : 60 DT TTC dont 10 par carte, TVA 9,580
+        $this->closure('1', 60_000, 50_000, 10_000, [['label' => 'Expresso', 'quantity' => 40, 'amount' => 60_000]]);
+        // Loyer 800 DT payé par virement
+        $this->api('POST', '/api/expenses', ['categoryId' => $this->categories['Loyer'], 'label' => 'Loyer', 'date' => $this->today, 'amountExclTax' => 800_000, 'paymentMethod' => 'transfer', 'paidOn' => $this->today]);
+
+        $ledger = $this->api('GET', '/api/accounting/ledger?from='.$month.'&to='.$month);
+        self::assertResponseIsSuccessful();
+        self::assertSame($ledger['totals']['debit'], $ledger['totals']['credit'], 'Le total des débits doit égaler celui des crédits.');
+        foreach ($ledger['entries'] as $entry) {
+            self::assertSame(array_sum(array_column($entry['lines'], 'debit')), array_sum(array_column($entry['lines'], 'credit')), $entry['label']);
+        }
+        $balance = array_column($ledger['balance'], 'balance', 'account');
+        self::assertSame(-(60_000 - 9_580), $balance['706']);
+        self::assertSame(-9_580, $balance['43661']);
+        self::assertSame(12_160, $balance['43662']);
+        self::assertSame(64_000, $balance['607']);
+        self::assertSame(1_000, $balance['663']);
+        self::assertSame(800_000, $balance['6132']);
+        self::assertSame(0, $balance['401'], 'Facture et loyer payés : plus rien dû aux fournisseurs.');
+        self::assertSame(50_000 - 77_160, $balance['531']);
+        self::assertSame(10_000 - 800_000, $balance['532']);
+
+        $income = $ledger['statements']['income'];
+        self::assertSame(50_420 - 64_000 - 1_000 - 800_000, $income['result']);
+        $sheet = $ledger['statements']['balanceSheet'];
+        self::assertSame($sheet['totalAssets'], $sheet['totalLiabilities'], 'Le bilan doit être équilibré.');
+
+        // Grand livre d'un seul compte
+        self::assertCount(1, $this->api('GET', '/api/accounting/ledger?from='.$month.'&to='.$month.'&account=706')['entries']);
+
+        $this->rawGet('/api/exports/ledger?from='.$month.'&to='.$month);
+        self::assertResponseIsSuccessful();
+        $path = tempnam(sys_get_temp_dir(), 'zip');
+        file_put_contents($path, $this->client->getInternalResponse()->getContent());
+        $zip = new \ZipArchive();
+        self::assertTrue($zip->open($path));
+        self::assertStringContainsString('706;"Ventes (restauration et boissons)";0,000;50,420;0,000;50,420', $zip->getFromName('3-balance-des-comptes.csv'));
+        self::assertNotFalse($zip->getFromName('1-journal-des-ecritures.csv'));
+        self::assertNotFalse($zip->getFromName('2-grand-livre.csv'));
+        self::assertStringContainsString('Perte : ', $zip->getFromName('dossier-comptable.html'));
+    }
+
     public function testAccountingDataIsIsolatedBetweenCafes(): void
     {
         $expense = $this->api('POST', '/api/expenses', ['categoryId' => $this->categories['Loyer'], 'label' => 'Loyer', 'amountExclTax' => 800_000]);

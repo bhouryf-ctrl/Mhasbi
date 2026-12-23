@@ -18,6 +18,16 @@ class HrAccountantExportsTest extends ApiTestCase
             self::assertResponseStatusCodeSame(201);
         }
 
+        // La paie clôturée entre dans la comptabilité générale : une écriture équilibrée par mois
+        $ledger = $this->api('GET', '/api/accounting/ledger?from=2026-07&to=2026-09');
+        $payroll = array_values(array_filter($ledger['entries'], static fn (array $e) => 'PA' === $e['journal']));
+        self::assertCount(3, $payroll);
+        self::assertSame(array_sum(array_column($payroll[0]['lines'], 'debit')), array_sum(array_column($payroll[0]['lines'], 'credit')));
+        $balance = array_column($ledger['balance'], 'balance', 'account');
+        self::assertSame(3 * 1_300_000, $balance['640']);
+        self::assertLessThan(0, $balance['453'], 'Cotisations CNSS dues : solde créditeur.');
+        self::assertSame($ledger['statements']['balanceSheet']['totalAssets'], $ledger['statements']['balanceSheet']['totalLiabilities']);
+
         $cnss = $this->api('GET', '/api/payroll/declarations/cnss?year=2026&quarter=3');
         self::assertTrue($cnss['final']);
         // Le stagiaire SIVP n'est pas déclaré

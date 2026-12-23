@@ -12,9 +12,11 @@ use App\Exception\BusinessRuleException;
 use App\Repository\ExpenseCategoryRepository;
 use App\Repository\RecurringExpenseRepository;
 use App\Service\Accounting\AccountingReport;
+use App\Service\Accounting\GeneralLedger;
 use App\Service\Accounting\Period;
 use App\Service\Accounting\RecurringExpenseGenerator;
 use App\Service\Export\AccountingExport;
+use App\Service\Export\LedgerExport;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -239,6 +241,63 @@ final class AccountingController extends ApiController
         $response->deleteFileAfterSend();
 
         return $response;
+    }
+
+    /**
+     * Comptabilité générale (?from=AAAA-MM&to=AAAA-MM, par défaut de janvier au mois en cours) :
+     * écritures en partie double, balance des comptes, état de résultat et bilan simplifiés.
+     */
+    #[Route('/accounting/ledger', methods: ['GET'])]
+    public function ledger(Request $request, GeneralLedger $ledger, RecurringExpenseGenerator $generator): JsonResponse
+    {
+        $cafe = $this->cafe();
+        $generator->generate($cafe, new \DateTimeImmutable('today'));
+        $period = $this->ledgerPeriod($request);
+        $built = $ledger->entries($cafe, $period);
+        $balance = GeneralLedger::balance($built['entries']);
+        $account = $request->query->get('account');
+
+        return $this->json([
+            'from' => $period->from->format('Y-m'), 'to' => $period->to->format('Y-m'),
+            'cafe' => ['name' => $cafe->getName(), 'taxId' => $cafe->getTaxId()],
+            'balance' => $balance,
+            'totals' => ['debit' => array_sum(array_column($balance, 'debit')), 'credit' => array_sum(array_column($balance, 'credit'))],
+            'statements' => GeneralLedger::statements($balance),
+            'entryCount' => \count($built['entries']),
+            // Le journal complet est long : les 300 dernières écritures, ou celles d'un compte
+            'entries' => null === $account || '' === $account
+                ? \array_slice($built['entries'], -300)
+                : array_values(array_filter($built['entries'], static fn (array $e) => \in_array($account, array_column($e['lines'], 'account'), true))),
+            'journals' => GeneralLedger::JOURNALS,
+            'classes' => GeneralLedger::CLASSES,
+            'warnings' => $built['warnings'],
+            'notice' => 'Écritures générées automatiquement à partir des documents validés dans Mhasbi. Les numéros de compte suivent le système comptable tunisien et restent à vérifier par un expert-comptable avant tout dépôt officiel (déclarations, états financiers annuels).',
+        ]);
+    }
+
+    /** Dossier comptable ZIP (?from=AAAA-MM&to=AAAA-MM) : journal, grand livre, balance, résultat, bilan. */
+    #[Route('/exports/ledger', methods: ['GET'])]
+    public function ledgerExport(Request $request, LedgerExport $export, RecurringExpenseGenerator $generator): BinaryFileResponse
+    {
+        $cafe = $this->cafe();
+        $generator->generate($cafe, new \DateTimeImmutable('today'));
+        $period = $this->ledgerPeriod($request);
+        $response = new BinaryFileResponse($export->build($cafe, $period));
+        $response->headers->set('Content-Type', 'application/zip');
+        $response->setContentDisposition(ResponseHeaderBag::DISPOSITION_ATTACHMENT, sprintf('mhasbi-grand-livre-%s-%s.zip', $period->from->format('Y-m'), $period->to->format('Y-m')));
+        $response->deleteFileAfterSend();
+
+        return $response;
+    }
+
+    private function ledgerPeriod(Request $request): Period
+    {
+        $today = new \DateTimeImmutable('today');
+
+        return Period::months(
+            (string) ($request->query->get('from') ?: $today->format('Y').'-01'),
+            (string) ($request->query->get('to') ?: $today->format('Y-m')),
+        );
     }
 
     private function category(Payload $in): ExpenseCategory

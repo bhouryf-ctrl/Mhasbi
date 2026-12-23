@@ -41,6 +41,7 @@ import 'space_dashboards.dart';
 import 'stock_screen.dart';
 import 'subscription_screen.dart';
 import 'suppliers_screen.dart';
+import 'accounting_screen.dart';
 import 'tables_screen.dart';
 import 'treasury_screen.dart';
 
@@ -879,6 +880,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
       title: tr('Finances'),
       entries: [
         if (money) tab('summary', Symbols.insights_rounded, tr('Bilan du mois'), HomeShell.management, sub: tr('Gagné ou perdu ce mois-ci')),
+        if (money) page('accounting', Symbols.menu_book_rounded, tr('Comptabilité'), () => const AccountingScreen(), sub: tr('Grand livre, balance des comptes, bilan, envoi au comptable')),
         if (shows('treasury')) feature('expenses', 'treasury', Symbols.payments_rounded, tr('Dépenses'), () => const ExpensesScreen(), sub: tr('Loyer, frais fixes, achats payés')),
         if (money && shows('treasury'))
           feature('treasury', 'treasury', Symbols.account_balance_wallet_rounded, tr('Banque et caisse'), () => const TreasuryScreen(), sub: tr('Soldes et paiements à venir')),
