@@ -41,6 +41,12 @@ final class Period
         return new self($start, $end);
     }
 
+    /** Période quelconque (jours inclus), pour les soldes reportés : sans limite de durée. */
+    public static function between(\DateTimeImmutable $from, \DateTimeImmutable $to): self
+    {
+        return new self($from->setTime(0, 0), $to->setTime(0, 0));
+    }
+
     public function previous(): self
     {
         $start = $this->from->modify('first day of previous month');

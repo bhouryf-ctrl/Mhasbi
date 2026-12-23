@@ -52,6 +52,60 @@ class _DeclarationsScreenState extends State<DeclarationsScreen> {
     await shareFile(bytes, '$name.$format', format == 'csv' ? 'text/csv' : 'text/html');
   }
 
+  /// « J'ai payé » : le paiement solde la dette envers l'État dans la comptabilité, sans compter une charge de plus.
+  Future<void> _paid(String kind, String title, int? suggested, String period) async {
+    final amount = TextEditingController(text: suggested == null || suggested <= 0 ? '' : dtInput(suggested));
+    var method = 'transfer';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          title: Text(title),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: amount,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(labelText: tr('Montant payé (DT)')),
+              ),
+              const SizedBox(height: 12),
+              SegmentedButton<String>(
+                segments: [
+                  ButtonSegment(value: 'transfer', label: Text(tr('Banque'))),
+                  ButtonSegment(value: 'cash', label: Text(tr('Espèces'))),
+                ],
+                selected: {method},
+                onSelectionChanged: (v) => setDialog(() => method = v.first),
+              ),
+              const SizedBox(height: 12),
+              Text(tr('La dette envers l\'État baisse d\'autant dans la comptabilité. Ne saisissez pas ce paiement une seconde fois dans les sorties d\'argent.'), style: TypeScale.small),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Annuler'))),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Enregistrer'))),
+          ],
+        ),
+      ),
+    );
+    final value = parseDt(amount.text);
+    amount.dispose();
+    if (ok != true || !mounted) return;
+    if (value == null || value <= 0) {
+      showDone(context, tr('Montant attendu.'));
+      return;
+    }
+    try {
+      await SessionScope.api(context).post('/api/state-payments', {'kind': kind, 'amount': value, 'paymentMethod': method, 'period': period});
+      if (mounted) showDone(context, tr('Paiement enregistré.'));
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
@@ -104,6 +158,11 @@ class _DeclarationsScreenState extends State<DeclarationsScreen> {
                 children: [
                   FilledButton.icon(onPressed: () => _export('cnss', 'html'), icon: const Icon(Symbols.print_rounded), label: Text(tr('Imprimer'))),
                   OutlinedButton.icon(onPressed: () => _export('cnss', 'csv'), icon: const Icon(Symbols.table_view_rounded), label: Text(tr('Tableur (Excel)'))),
+                  OutlinedButton.icon(
+                    onPressed: () => _paid('cnss', tr('J\'ai payé la CNSS'), (cTotals['employee'] as int) + (cTotals['employer'] as int), tr('{0}e trimestre {1}', [_quarter, _year])),
+                    icon: const Icon(Symbols.task_alt_rounded),
+                    label: Text(tr('J\'ai payé')),
+                  ),
                 ],
               ),
               SectionTitle(tr('Impôts retenus sur les salaires en {0}', [_year])),
@@ -126,6 +185,20 @@ class _DeclarationsScreenState extends State<DeclarationsScreen> {
                 children: [
                   FilledButton.icon(onPressed: () => _export('irpp', 'html'), icon: const Icon(Symbols.print_rounded), label: Text(tr('Imprimer'))),
                   OutlinedButton.icon(onPressed: () => _export('irpp', 'csv'), icon: const Icon(Symbols.table_view_rounded), label: Text(tr('Tableur (Excel)'))),
+                  OutlinedButton.icon(
+                    onPressed: () => _paid('withholding', tr('J\'ai payé les impôts retenus (IRPP, CSS)'), null, '$_year'),
+                    icon: const Icon(Symbols.task_alt_rounded),
+                    label: Text(tr('J\'ai payé')),
+                  ),
+                ],
+              ),
+              SectionTitle(tr('Autres paiements à l\'État')),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(onPressed: () => _paid('vat', tr('J\'ai payé la TVA'), null, ''), icon: const Icon(Symbols.task_alt_rounded), label: Text(tr('J\'ai payé la TVA'))),
+                  OutlinedButton.icon(onPressed: () => _paid('tfp', tr('J\'ai payé la TFP et le FOPROLOS'), null, ''), icon: const Icon(Symbols.task_alt_rounded), label: Text(tr('J\'ai payé la TFP et le FOPROLOS'))),
                 ],
               ),
               const SizedBox(height: 12),

@@ -15,6 +15,7 @@ use App\Service\Accounting\AccountingReport;
 use App\Service\Accounting\GeneralLedger;
 use App\Service\Accounting\Period;
 use App\Service\Accounting\RecurringExpenseGenerator;
+use App\Service\Accounting\StatePayments;
 use App\Service\Payroll\StaffDays;
 use App\Service\Export\AccountingExport;
 use App\Service\Export\LedgerExport;
@@ -33,7 +34,10 @@ final class AccountingController extends ApiController
     #[Route('/expense-categories', methods: ['GET'])]
     public function categories(ExpenseCategoryRepository $categories): JsonResponse
     {
-        return $this->json(array_map($this->presenter->category(...), $categories->findBy(['cafe' => $this->cafe()], ['name' => 'ASC'])));
+        // Les paiements à l'État ont leur propre bouton (« J'ai payé ») : leurs catégories ne se choisissent pas à la main
+        $list = array_filter($categories->findBy(['cafe' => $this->cafe()], ['name' => 'ASC']), static fn (ExpenseCategory $c) => !StatePayments::isStateCategory($c));
+
+        return $this->json(array_map($this->presenter->category(...), array_values($list)));
     }
 
     #[Route('/expense-categories', methods: ['POST'])]
@@ -96,12 +100,25 @@ final class AccountingController extends ApiController
         return $this->json($this->presenter->expense($expense), 201);
     }
 
+    /** « J'ai payé » à l'État : { kind: cnss|withholding|tfp|vat, amount (millimes), date?, paymentMethod?, period? } */
+    #[Route('/state-payments', methods: ['POST'])]
+    public function statePayment(Request $request, StatePayments $payments): JsonResponse
+    {
+        $this->denyAccessUnlessGranted('ROLE_OWNER');
+        $in = Payload::fromRequest($request);
+        $method = PaymentMethod::tryFrom((string) $in->string('paymentMethod', 'transfer', 10)) ?? PaymentMethod::BankTransfer;
+        $expense = $payments->record($this->cafe(), (string) $in->string('kind', '', 20), (int) $in->int('amount'), $in->date('date') ?? new \DateTimeImmutable('today'), $method, $in->string('period', null, 40));
+
+        return $this->json($this->presenter->expense($expense), 201);
+    }
+
     #[Route('/expenses/{id}', methods: ['PATCH'], requirements: ['id' => '\d+'])]
     public function updateExpense(int $id, Request $request): JsonResponse
     {
         $expense = $this->own(Expense::class, $id);
         $in = Payload::fromRequest($request);
-        if ($in->has('categoryId')) {
+        // Catégorie changée seulement : une ancienne dépense garde la sienne
+        if ($in->has('categoryId') && $in->int('categoryId') !== $expense->getCategory()->getId()) {
             $expense->setCategory($this->category($in));
         }
         if ($in->has('label')) {
@@ -332,6 +349,15 @@ final class AccountingController extends ApiController
         $category = $this->own(ExpenseCategory::class, $in->int('categoryId'));
         if (ExpenseCategory::GOODS === $category->getSystemKey()) {
             throw new BusinessRuleException(['Les achats de marchandises passent par le scan des factures.']);
+        }
+        if (StatePayments::isStateCategory($category)) {
+            throw new BusinessRuleException(['Les paiements à l\'État s\'enregistrent avec « J\'ai payé » (Déclarations ou Comptabilité).']);
+        }
+        // Paie tenue dans Mhasbi : salaires, CNSS et taxes sur salaires sont déjà comptés par la paie. Une dépense
+        // de plus les compterait deux fois (le versement d'un salaire passe par la paie, celui de la CNSS par « J'ai payé »).
+        if ($this->em->getRepository(\App\Entity\Employee::class)->count(['cafe' => $this->cafe()]) > 0
+            && (ExpenseCategory::SALARIES === $category->getSystemKey() || \in_array($category->getAccountCode(), ['640', '647', '661'], true))) {
+            throw new BusinessRuleException(['Déjà compté par la paie : versez les salaires dans Paie, et enregistrez les paiements CNSS et impôts avec « J\'ai payé » dans Déclarations.']);
         }
 
         return $category;

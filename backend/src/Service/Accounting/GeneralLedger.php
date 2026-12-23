@@ -24,6 +24,8 @@ final class GeneralLedger
 {
     /** Libellés des comptes utilisés par Mhasbi (les comptes de charges des catégories gardent le nom de la catégorie). */
     public const ACCOUNTS = [
+        '101' => 'Capital ou compte de l\'exploitant (trésorerie de départ)',
+        '110' => 'Report à nouveau et résultat des mois précédents',
         '401' => 'Fournisseurs d\'exploitation',
         '425' => 'Personnel – rémunérations dues',
         '432' => 'État – impôts retenus à la source (IRPP, CSS)',
@@ -42,7 +44,7 @@ final class GeneralLedger
         '706' => 'Ventes (restauration et boissons)',
     ];
 
-    public const JOURNALS = ['VT' => 'Ventes', 'AC' => 'Achats', 'OD' => 'Charges et opérations diverses', 'PA' => 'Paie', 'TR' => 'Trésorerie'];
+    public const JOURNALS = ['AN' => 'À nouveaux (soldes reportés)', 'VT' => 'Ventes', 'AC' => 'Achats', 'OD' => 'Charges et opérations diverses', 'PA' => 'Paie', 'TR' => 'Trésorerie'];
 
     public const CLASSES = [
         '1' => 'Capitaux propres et passifs non courants', '2' => 'Actifs non courants', '3' => 'Stocks', '4' => 'Tiers',
@@ -64,7 +66,7 @@ final class GeneralLedger
      * @param (callable(string): array{closed: bool, slips: list<array<string, mixed>>})|null $payslips bulletins d'un mois
      *                                                                                                   (clôturés, sinon calculés)
      */
-    public function entries(Cafe $cafe, Period $p, ?callable $payslips = null): array
+    public function entries(Cafe $cafe, Period $p, ?callable $payslips = null, bool $withOpening = true): array
     {
         $labels = $this->accountLabels($cafe);
         $entries = [];
@@ -174,13 +176,63 @@ final class GeneralLedger
             $add('TR', $t->getDate(), 'VIR-'.$t->getId(), $t->getLabel(), [[$code($t->getToAccount()), $t->getAmount(), 0], [$code($t->getFromAccount()), 0, $t->getAmount()]]);
         }
 
+        if ($withOpening) {
+            $this->opening($cafe, $p, $payslips, $add);
+        }
+
+        // Fin de chaque mois écoulé : la TVA déductible est imputée sur la TVA collectée. Le compte 43661 montre alors
+        // la TVA restant à payer (crédit) ou le crédit de TVA à reporter (débit) ; « J'ai payé la TVA » le solde.
+        $deductible = [];
+        foreach ($entries as $e) {
+            foreach ($e['lines'] as $l) {
+                if ('43662' === $l['account']) {
+                    $deductible[substr($e['date'], 0, 7)] = ($deductible[substr($e['date'], 0, 7)] ?? 0) + $l['debit'] - $l['credit'];
+                }
+            }
+        }
+        foreach ($deductible as $month => $amount) {
+            $last = (new \DateTimeImmutable($month.'-01'))->modify('last day of this month');
+            if ($amount > 0 && $last <= $p->to && $last < $today) {
+                $add('OD', $last, 'TVA-'.$month, 'Imputation de la TVA déductible de '.$last->format('m/Y'), [['43661', $amount, 0], ['43662', 0, $amount]]);
+            }
+        }
+
         usort($entries, static fn (array $a, array $b) => [$a['date'], array_search($a['journal'], array_keys(self::JOURNALS), true), $a['ref']]
             <=> [$b['date'], array_search($b['journal'], array_keys(self::JOURNALS), true), $b['ref']]);
         foreach ($entries as $n => &$entry) {
             $entry['number'] = $n + 1;
         }
 
+        if ($withOpening) {
+            $warnings = [...$warnings, ...self::impossibleBalances(self::balance($entries))];
+        }
+
         return ['entries' => $entries, 'warnings' => $warnings];
+    }
+
+    /**
+     * Soldes qu'un comptable refuserait : caisse négative, banque à découvert, fournisseurs qu'on aurait trop payés.
+     *
+     * @param list<array{account: string, balance: int}> $balance
+     *
+     * @return list<string>
+     */
+    public static function impossibleBalances(array $balance): array
+    {
+        $by = array_column($balance, 'balance', 'account');
+        $dt = static fn (int $m) => number_format(abs($m) / 1000, 3, ',', ' ').' DT';
+        $warnings = [];
+        if (($by['531'] ?? 0) < 0) {
+            $warnings[] = sprintf('Solde impossible : la caisse est négative (%s). Une sortie d\'espèces a sans doute été notée sans l\'entrée correspondante, ou le solde de départ de la caisse manque (Banque et caisse).', $dt($by['531']));
+        }
+        if (($by['532'] ?? 0) < 0) {
+            $warnings[] = sprintf('La banque est à découvert de %s. Si ce n\'est pas le cas sur votre relevé, vérifiez le solde de départ (Banque et caisse) et les paiements par carte ou virement.', $dt($by['532']));
+        }
+        if (($by['401'] ?? 0) > 0) {
+            $warnings[] = sprintf('Les fournisseurs semblent avoir été trop payés (%s) : une facture payée manque sans doute, ou une dette existait avant le début du suivi.', $dt($by['401']));
+        }
+
+        return $warnings;
     }
 
     /**
@@ -293,6 +345,56 @@ final class GeneralLedger
     }
 
     /** @return array<string, string> numéro de compte => libellé (catégories de charges du café comprises) */
+    /**
+     * Soldes au début de la période : la trésorerie de départ saisie dans Banque et caisse (contrepartie 101),
+     * puis tous les mouvements antérieurs (comptes de bilan reportés ; charges et produits passés en 110).
+     */
+    private function opening(Cafe $cafe, Period $p, ?callable $payslips, callable $add): void
+    {
+        $startsOn = $cafe->getTreasuryStartsOn()->setTime(0, 0);
+        $treasury = static fn (int $cash, int $bank): array => [
+            ['531', max(0, $cash), max(0, -$cash)], ['532', max(0, $bank), max(0, -$bank)], ['101', max(0, -($cash + $bank)), max(0, $cash + $bank)],
+        ];
+        $lines = [];
+        if ($startsOn < $p->from) {
+            $lines = $treasury($cafe->getOpeningCash(), $cafe->getOpeningBank());
+        } elseif ($startsOn <= $p->to) {
+            $add('AN', $startsOn, 'AN-TRESO', 'Trésorerie de départ (Banque et caisse)', $treasury($cafe->getOpeningCash(), $cafe->getOpeningBank()));
+        }
+        $first = $this->historyStart($cafe);
+        if (null !== $first && $first < $p->from) {
+            $prior = $this->entries($cafe, Period::between($first, $p->from->modify('-1 day')), $payslips, false);
+            $result = 0;
+            foreach (self::balance($prior['entries']) as $b) {
+                if (\in_array($b['class'], ['6', '7'], true)) {
+                    $result += $b['balance'];
+                } elseif (0 !== $b['balance']) {
+                    $lines[] = [$b['account'], max(0, $b['balance']), max(0, -$b['balance'])];
+                }
+            }
+            $lines[] = ['110', max(0, $result), max(0, -$result)];
+        }
+        $add('AN', $p->from, 'AN-'.$p->from->format('Y-m'), 'Soldes reportés au '.$p->from->format('d/m/Y'), $lines);
+    }
+
+    /** Date du plus ancien document du café (vente, facture, charge, virement), null s'il n'y en a pas. */
+    private function historyStart(Cafe $cafe): ?\DateTimeImmutable
+    {
+        $dates = [];
+        foreach ([[\App\Entity\CashClosure::class, 'businessDate'], [\App\Entity\Invoice::class, 'issuedOn'], [\App\Entity\Expense::class, 'incurredOn'], [TreasuryTransfer::class, 'date']] as [$class, $field]) {
+            $min = $this->em->createQueryBuilder()->select(sprintf('MIN(x.%s)', $field))->from($class, 'x')->where('x.cafe = :cafe')->setParameter('cafe', $cafe)->getQuery()->getSingleScalarResult();
+            if (null !== $min) {
+                $dates[] = new \DateTimeImmutable((string) $min);
+            }
+        }
+        $month = $this->em->createQueryBuilder()->select('MIN(c.month)')->from(ClosedPayslip::class, 'c')->where('c.cafe = :cafe')->setParameter('cafe', $cafe)->getQuery()->getSingleScalarResult();
+        if (null !== $month) {
+            $dates[] = new \DateTimeImmutable($month.'-01');
+        }
+
+        return [] === $dates ? null : min($dates)->setTime(0, 0);
+    }
+
     private function accountLabels(Cafe $cafe): array
     {
         $labels = self::ACCOUNTS;

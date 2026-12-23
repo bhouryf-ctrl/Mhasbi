@@ -248,6 +248,71 @@ final class AccountingTest extends ApiTestCase
         self::assertStringContainsString('Perte : ', $zip->getFromName('dossier-comptable.html'));
     }
 
+    public function testOpeningTreasuryAndEarlierMonthsAreCarriedForward(): void
+    {
+        $lastMonth = (new \DateTimeImmutable('first day of last month'))->format('Y-m');
+        $month = substr($this->today, 0, 7);
+        $this->api('PUT', '/api/treasury/opening', ['cash' => 500_000, 'bank' => 3_000_000, 'startsOn' => $lastMonth.'-01']);
+        // Loyer du mois dernier, payé par virement
+        $this->api('POST', '/api/expenses', ['categoryId' => $this->categories['Loyer'], 'label' => 'Loyer', 'date' => $lastMonth.'-05', 'amountExclTax' => 800_000, 'paymentMethod' => 'transfer', 'paidOn' => $lastMonth.'-05']);
+
+        $ledger = $this->api('GET', '/api/accounting/ledger?from='.$month.'&to='.$month);
+        self::assertSame($ledger['totals']['debit'], $ledger['totals']['credit']);
+        $opening = array_values(array_filter($ledger['entries'], static fn (array $e) => 'AN' === $e['journal']));
+        self::assertCount(1, $opening, 'Une écriture d\'à-nouveaux au début du mois.');
+        $balance = array_column($ledger['balance'], 'balance', 'account');
+        self::assertSame(500_000, $balance['531'], 'La caisse de départ est reprise.');
+        self::assertSame(3_000_000 - 800_000, $balance['532'], 'La banque reprend le départ et le loyer payé le mois dernier.');
+        self::assertSame(-3_500_000, $balance['101']);
+        self::assertSame(800_000, $balance['110'], 'Le résultat du mois dernier (perte du loyer) est reporté.');
+        self::assertArrayNotHasKey('6132', $balance, 'Les charges du mois dernier ne sont pas comptées une seconde fois.');
+        $sheet = $ledger['statements']['balanceSheet'];
+        self::assertSame($sheet['totalAssets'], $sheet['totalLiabilities']);
+        self::assertSame([], array_values(array_filter($ledger['warnings'], static fn (string $w) => str_contains($w, 'impossible') || str_contains($w, 'découvert'))));
+        // Même trésorerie dans Banque et caisse et en comptabilité
+        $t = $this->api('GET', '/api/treasury');
+        self::assertSame($t['balances']['bank'], $balance['532']);
+        self::assertSame($t['balances']['cash'], $balance['531']);
+    }
+
+    public function testImpossibleBalancesAreFlagged(): void
+    {
+        $month = substr($this->today, 0, 7);
+        $invoice = $this->goodsInvoice('F-1', 2, 32_000);
+        $this->api('POST', '/api/invoices/'.$invoice['id'].'/payment', ['paymentMethod' => 'cash']);
+
+        $warnings = implode(' ', $this->api('GET', '/api/accounting/ledger?from='.$month.'&to='.$month)['warnings']);
+        self::assertStringContainsString('la caisse est négative (77,160 DT)', $warnings);
+    }
+
+    public function testPayingTheStateSettlesItsAccountWithoutAnotherCharge(): void
+    {
+        $month = substr($this->today, 0, 7);
+        $this->api('PUT', '/api/treasury/opening', ['cash' => 0, 'bank' => 2_000_000, 'startsOn' => (new \DateTimeImmutable('yesterday'))->format('Y-m-d')]);
+        $this->api('POST', '/api/employees', ['name' => 'Sami', 'monthlySalary' => 1_000_000, 'hiredOn' => '2025-03-01']);
+        $before = array_column($this->api('GET', '/api/accounting/ledger?from='.$month.'&to='.$month)['balance'], 'balance', 'account');
+        self::assertLessThan(0, $before['453'], 'La paie estimée crée une dette envers la CNSS.');
+
+        $paid = $this->api('POST', '/api/state-payments', ['kind' => 'cnss', 'amount' => 100_000, 'paymentMethod' => 'transfer', 'period' => 'trimestre 4']);
+        self::assertResponseStatusCodeSame(201);
+        self::assertStringContainsString('CNSS', $paid['label']);
+        $ledger = $this->api('GET', '/api/accounting/ledger?from='.$month.'&to='.$month);
+        $after = array_column($ledger['balance'], 'balance', 'account');
+        self::assertSame($before['453'] + 100_000, $after['453'], 'Le paiement baisse la dette envers la CNSS.');
+        self::assertSame($before['532'] - 100_000, $after['532']);
+        self::assertSame($before['647'], $after['647'], 'Aucune charge sociale comptée en plus.');
+        self::assertSame($ledger['totals']['debit'], $ledger['totals']['credit']);
+
+        // Les catégories réservées ne se choisissent pas à la main ; salaires et charges sociales passent par la paie
+        self::assertNotContains('Paiement à la CNSS', array_column($this->api('GET', '/api/expense-categories'), 'name'));
+        $this->api('POST', '/api/expenses', ['categoryId' => $this->categories['Charges sociales'], 'label' => 'CNSS', 'date' => $this->today, 'amountExclTax' => 100_000]);
+        self::assertResponseStatusCodeSame(422);
+        $this->api('POST', '/api/expenses', ['categoryId' => $this->categories['Salaires'], 'label' => 'Salaire', 'date' => $this->today, 'amountExclTax' => 100_000]);
+        self::assertResponseStatusCodeSame(422);
+        $this->api('POST', '/api/state-payments', ['kind' => 'autre', 'amount' => 1_000]);
+        self::assertResponseStatusCodeSame(422);
+    }
+
     public function testAccountingDataIsIsolatedBetweenCafes(): void
     {
         $expense = $this->api('POST', '/api/expenses', ['categoryId' => $this->categories['Loyer'], 'label' => 'Loyer', 'amountExclTax' => 800_000]);
