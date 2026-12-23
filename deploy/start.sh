@@ -21,6 +21,16 @@ if [ -n "$DEMO_PASSWORD" ]; then
   php bin/console app:demo:seed --if-missing --password="$DEMO_PASSWORD" --no-interaction || true
 fi
 
+# Deux établissements de démonstration avec une année complète (une seule fois, en tâche de fond car c'est long),
+# même mot de passe que le café de démonstration : un café (7 salariés) et « Resto Démo » (14 salariés), dont les
+# ventes viennent d'un historique importé depuis l'écran Analyses
+if [ -n "$DEMO_PASSWORD" ]; then
+  (
+    php -d memory_limit=400M bin/console app:demo:year --if-missing --for=oliviers --type=cafe --password="$DEMO_PASSWORD" --no-interaction --quiet || true
+    php -d memory_limit=400M bin/console app:demo:year --if-missing --for=restodemo --type=restaurant --cafe="Resto Démo" --no-sales --password="$DEMO_PASSWORD" --no-interaction --quiet || true
+  ) &
+fi
+
 # Comptes de test, chacun avec son propre café de démonstration (une seule fois) :
 # TEST_ACCOUNTS="salah:restaurant:motdepasse autre:cafe:motdepasse" → salah@, salah.gerant@, salah.salarie@mhasbi.test
 # (l'activité est facultative : "autre:motdepasse" donne un café ; "salontest:salondethe:motdepasse" donne

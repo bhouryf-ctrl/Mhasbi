@@ -366,7 +366,23 @@ final class PayrollController extends ApiController
             throw new BusinessRuleException([sprintf('Validez d\'abord la paie de %s (étape « Valider ») : on ne clôture que des bulletins vérifiés et validés.', self::label($month))]);
         }
         $user = $this->getUser();
-        $by = $user instanceof \App\Entity\User ? $user->getName() : null;
+        $closed = $this->closeMonth($month, $staffDays, $user instanceof \App\Entity\User ? $user->getName() : null);
+        if ([] === $closed) {
+            throw new BusinessRuleException(['Aucun bulletin à clôturer ce mois-ci : renseignez d\'abord les salaires dans les fiches.']);
+        }
+        $this->em->flush();
+
+        return $this->json(['month' => $month, 'monthLabel' => self::label($month), 'closed' => $closed, 'totalNet' => array_sum(array_column($closed, 'net'))], 201);
+    }
+
+    /**
+     * Fige les bulletins du mois (sans contrôle de validation : c'est à l'appelant de le faire).
+     * Sert aussi aux comptes de démonstration, pour des mois passés déjà clôturés.
+     *
+     * @return list<array{employeeId: int|null, name: string, net: int}>
+     */
+    public function closeMonth(string $month, StaffDays $staffDays, ?string $by): array
+    {
         $closed = [];
         foreach ($this->payableEmployees($month) as $employee) {
             $data = $this->payslipData($employee, $month, $staffDays);
@@ -382,12 +398,8 @@ final class PayrollController extends ApiController
             }
             $closed[] = ['employeeId' => $employee->getId(), 'name' => $employee->getName(), 'net' => $net];
         }
-        if ([] === $closed) {
-            throw new BusinessRuleException(['Aucun bulletin à clôturer ce mois-ci : renseignez d\'abord les salaires dans les fiches.']);
-        }
-        $this->em->flush();
 
-        return $this->json(['month' => $month, 'monthLabel' => self::label($month), 'closed' => $closed, 'totalNet' => array_sum(array_column($closed, 'net'))], 201);
+        return $closed;
     }
 
     /**

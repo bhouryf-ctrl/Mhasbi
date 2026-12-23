@@ -25,6 +25,7 @@ import 'documents_screen.dart';
 import 'employee_home.dart';
 import 'expenses_screen.dart';
 import 'handover_screen.dart';
+import 'analytics_screen.dart';
 import 'leak_screen.dart';
 import 'partners_screen.dart';
 import 'staff_screen.dart';
@@ -392,6 +393,7 @@ class _HomeShellState extends State<HomeShell> {
         'hr' => const HrDashboardScreen(),
         'reservations' => const ReservationsDashboardScreen(),
         'compta' => const ComptaDashboardScreen(),
+        'analytics' => const AnalyticsScreen(),
         'config' => const ConfigDashboardScreen(),
         _ => const DashboardScreen(),
       },
@@ -748,6 +750,7 @@ List<_Space> _spaces() => [
   (id: 'service', icon: Symbols.storefront_rounded, label: tr('Service'), sub: tr('Ventes, caisse, stock, finances, pointage')),
   (id: 'hr', icon: Symbols.diversity_3_rounded, label: tr('RH'), sub: tr('Planning, demandes, contrats, paie')),
   (id: 'compta', icon: Symbols.account_balance_rounded, label: tr('Comptabilité'), sub: tr('Bilan, comptabilité, banque, dépenses, déclarations')),
+  (id: 'analytics', icon: Symbols.monitoring_rounded, label: tr('Analyses'), sub: tr('Ventes par produit, tendances, objectifs du jour')),
   (id: 'reservations', icon: Symbols.event_seat_rounded, label: tr('Réservations'), sub: tr('Carnet, demandes en ligne, tables')),
   (id: 'config', icon: Symbols.tune_rounded, label: tr('Config'), sub: tr('Comptes et accès, réglages, abonnement')),
 ];
@@ -756,9 +759,12 @@ const _hrPages = {'planning', 'staff_requests', 'hr', 'contracts', 'team_hr', 'p
 const _reservationPages = {'reservations', 'reservations_all'};
 const _comptaPages = {'summary', 'accounting', 'treasury', 'expenses'};
 const _configPages = {'accounts', 'settings', 'subscription'};
+const _analyticsPages = {'analytics_products', 'analytics_goals'};
 
 String _spaceOf(String id) => _hrPages.contains(id)
     ? 'hr'
+    : _analyticsPages.contains(id)
+    ? 'analytics'
     : _comptaPages.contains(id)
     ? 'compta'
     : _reservationPages.contains(id)
@@ -794,7 +800,15 @@ String _spaceOf(String id) => _hrPages.contains(id)
         groups: [
           (icon: Symbols.insights_rounded, title: tr('Résultats'), entries: pick(['summary', 'accounting'])),
           (icon: Symbols.account_balance_wallet_rounded, title: tr('Argent'), entries: pick(['treasury', 'expenses', 'documents'])),
+          (icon: Symbols.shield_rounded, title: tr('Contrôles'), entries: pick(['leak'])),
           (icon: Symbols.badge_rounded, title: tr('Paie et déclarations'), entries: pick(['payslips', 'declarations'])),
+        ],
+      );
+    case 'analytics':
+      return (
+        top: [board(tr('Vue d\'ensemble des ventes'))],
+        groups: [
+          (icon: Symbols.monitoring_rounded, title: tr('Analyses'), entries: pick(['analytics_products', 'analytics_goals'])),
         ],
       );
     case 'reservations':
@@ -885,6 +899,8 @@ String _spaceOf(String id) => _hrPages.contains(id)
         if (shows('purchase_order'))
           feature('purchase_order', 'purchase_order', Symbols.shopping_cart_rounded, tr('Commandes fournisseurs'), () => const PurchaseOrderScreen(), sub: tr('Ce qu\'il faut racheter')),
         page('suppliers', Symbols.contacts_rounded, tr('Fournisseurs'), () => const SuppliersScreen(), sub: tr('Contacts et achats')),
+        page('analytics_products', Symbols.trending_up_rounded, tr('Produits et tendances'), () => const AnalyticsScreen(initialView: 'products'), sub: tr('Chaque produit mois par mois')),
+        page('analytics_goals', Symbols.flag_rounded, tr('Objectifs du jour'), () => const AnalyticsScreen(initialView: 'goals'), sub: tr('À vendre aujourd\'hui, par serveur')),
         // Hors formule, l'écran montre lui-même un aperçu flouté et la formule qui l'ouvre
         if (shows('leak_control'))
           (

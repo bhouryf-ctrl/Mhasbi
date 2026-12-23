@@ -39,7 +39,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 final class TearoomDemoCommand extends Command
 {
     /** Produits : [unité, commande (quantité, coût en millimes), seuil, compté à chaque service]. */
-    private const PRODUCTS = [
+    public const PRODUCTS = [
         'Café en grain' => [Unit::Gram, 5000, 160_000, 2000, false],
         'Lait' => [Unit::Milliliter, 30000, 39_000, 10000, false],
         'Thé' => [Unit::Gram, 2000, 24_000, 500, false],
@@ -85,7 +85,7 @@ final class TearoomDemoCommand extends Command
     ];
 
     /** Carte, comme sur la feuille de comptage : [catégorie, prix en millimes, recette, ventes matin, ventes soir]. */
-    private const ARTICLES = [
+    public const ARTICLES = [
         'Express' => ['Cafés', 1200, ['Café en grain' => 7], 60, 40],
         'Express Sp' => ['Cafés', 1500, ['Café en grain' => 9], 10, 8],
         'Américain' => ['Cafés', 1500, ['Café en grain' => 7], 8, 6],

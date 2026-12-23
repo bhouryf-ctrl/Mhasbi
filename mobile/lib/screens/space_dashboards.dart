@@ -283,6 +283,7 @@ Widget _comptaBoard(BuildContext context, Json report, Me? me) {
         (Symbols.insights_rounded, tr('Bilan du mois'), () => go('summary')),
         (Symbols.menu_book_rounded, tr('Grand livre et bilan'), () => go('accounting')),
         (Symbols.account_balance_wallet_rounded, tr('Banque et caisse'), () => go('treasury')),
+        if (me?.shows('leak_control') ?? false) (Symbols.shield_rounded, tr('Anti-fuite'), () => go('leak')),
         if (me?.has('payroll') ?? false) (Symbols.account_balance_rounded, tr('Déclarations'), () => go('declarations')),
       ],
     ),
