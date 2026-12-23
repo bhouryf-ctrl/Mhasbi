@@ -50,6 +50,54 @@ final class TunisianPayroll
     public const CSS_THRESHOLD = 5_000_000;
 
     /**
+     * Barème daté : chaque jeu de taux s'applique à partir du mois indiqué, jusqu'au suivant.
+     * Un bulletin se calcule avec les taux de SON mois, même après une réforme (loi de finances, nouveau taux CNSS).
+     * Pour une réforme : ajouter une ligne datée, sans toucher aux précédentes.
+     */
+    public const RATE_SCHEDULE = [
+        '2025-01' => [
+            'label' => 'Loi de finances 2025',
+            'cnssEmployee' => self::CNSS_EMPLOYEE, 'cnssEmployer' => self::CNSS_EMPLOYER, 'workAccident' => self::WORK_ACCIDENT,
+            'tfp' => self::TFP, 'foprolos' => self::FOPROLOS, 'brackets' => self::BRACKETS,
+            'professionalRate' => self::PROFESSIONAL_RATE, 'professionalCap' => self::PROFESSIONAL_CAP,
+            'headOfFamily' => self::HEAD_OF_FAMILY, 'perChild' => self::PER_CHILD, 'maxChildren' => self::MAX_CHILDREN,
+            'cssRate' => self::CSS_RATE, 'cssThreshold' => self::CSS_THRESHOLD,
+        ],
+    ];
+
+    /** Mois du bulletin en cours de calcul (AAAA-MM) ; null : le barème le plus récent */
+    private static ?string $month = null;
+
+    /** Choisit le barème du mois avant de calculer ses bulletins. */
+    public static function forMonth(?string $month): void
+    {
+        self::$month = $month;
+    }
+
+    /**
+     * Barème en vigueur pour un mois : { since, label, ...taux }. Avant le premier barème connu, on prend le premier
+     * (Mhasbi ne connaît pas les taux plus anciens).
+     *
+     * @return array<string, mixed>
+     */
+    public static function ratesFor(?string $month): array
+    {
+        $chosen = array_key_first(self::RATE_SCHEDULE);
+        foreach (array_keys(self::RATE_SCHEDULE) as $since) {
+            if (null === $month || $since <= $month) {
+                $chosen = $since;
+            }
+        }
+
+        return ['since' => $chosen] + self::RATE_SCHEDULE[$chosen];
+    }
+
+    private static function rate(string $key): mixed
+    {
+        return self::ratesFor(self::$month)[$key];
+    }
+
+    /**
      * Bulletin à partir du brut du mois (avant retenue des journées non payées).
      *
      * @return array<string, int|float>
@@ -57,29 +105,29 @@ final class TunisianPayroll
     public static function fromGross(int $monthlyGross, int $unpaidDays = 0, bool $headOfFamily = false, int $children = 0, ?float $workAccidentRate = null, int $outsideDays = 0, string $regime = self::REGIME_GENERAL): array
     {
         $sivp = self::REGIME_SIVP === $regime;
-        $atRate = $sivp ? 0.0 : ($workAccidentRate ?? self::WORK_ACCIDENT);
+        $atRate = $sivp ? 0.0 : ($workAccidentRate ?? self::rate('workAccident'));
         $unpaidDays = max(0, min(self::WORKING_DAYS, $unpaidDays));
         // Jours après le départ du salarié : non payés, comptés à part
         $outsideDays = max(0, min(self::WORKING_DAYS - $unpaidDays, $outsideDays));
         $deduction = (int) round($monthlyGross * $unpaidDays / self::WORKING_DAYS);
         $outsideDeduction = (int) round($monthlyGross * $outsideDays / self::WORKING_DAYS);
         $gross = $monthlyGross - $deduction - $outsideDeduction;
-        $cnss = $sivp ? 0 : (int) round($gross * self::CNSS_EMPLOYEE);
+        $cnss = $sivp ? 0 : (int) round($gross * self::rate('cnssEmployee'));
         $taxable = $gross - $cnss;
 
         $annual = $taxable * 12;
-        $professional = (int) min(round($annual * self::PROFESSIONAL_RATE), self::PROFESSIONAL_CAP);
-        $family = ($headOfFamily ? self::HEAD_OF_FAMILY : 0) + min(max(0, $children), self::MAX_CHILDREN) * self::PER_CHILD;
+        $professional = (int) min(round($annual * self::rate('professionalRate')), self::rate('professionalCap'));
+        $family = ($headOfFamily ? self::rate('headOfFamily') : 0) + min(max(0, $children), self::rate('maxChildren')) * self::rate('perChild');
         $base = max(0, $annual - $professional - $family);
         $irpp = $sivp ? 0 : (int) round(self::annualTax($base) / 12);
-        $css = $sivp ? 0 : (int) round(max(0, $base - self::CSS_THRESHOLD) * self::CSS_RATE / 12);
+        $css = $sivp ? 0 : (int) round(max(0, $base - self::rate('cssThreshold')) * self::rate('cssRate') / 12);
         $net = $gross - $cnss - $irpp - $css;
 
         $employer = [
-            'cnssEmployer' => self::REGIME_GENERAL === $regime ? (int) round($gross * self::CNSS_EMPLOYER) : 0,
+            'cnssEmployer' => self::REGIME_GENERAL === $regime ? (int) round($gross * self::rate('cnssEmployer')) : 0,
             'workAccident' => (int) round($gross * $atRate),
-            'tfp' => $sivp ? 0 : (int) round($gross * self::TFP),
-            'foprolos' => $sivp ? 0 : (int) round($gross * self::FOPROLOS),
+            'tfp' => $sivp ? 0 : (int) round($gross * self::rate('tfp')),
+            'foprolos' => $sivp ? 0 : (int) round($gross * self::rate('foprolos')),
         ];
 
         return [
@@ -102,6 +150,7 @@ final class TunisianPayroll
             'net' => $net,
             'workAccidentRate' => $atRate,
             'regime' => $regime,
+            'ratesSince' => self::ratesFor(self::$month)['since'],
             'extras' => [],
             'extrasTotal' => 0,
         ] + $employer + ['employerCost' => $gross + array_sum($employer)];
@@ -247,14 +296,14 @@ final class TunisianPayroll
             return $lines;
         }
         $lines[] = self::REGIME_KARAMA === $regime
-            ? $line('cnss', 'CNSS – part patronale prise en charge par l\'État (contrat Karama)', 'contribution', $gross, 'dt', self::CNSS_EMPLOYEE, -(int) $s['cnss'], null, 0)
-            : $line('cnss', 'CNSS – régime général', 'contribution', $gross, 'dt', self::CNSS_EMPLOYEE, -(int) $s['cnss'], self::CNSS_EMPLOYER, (int) $s['cnssEmployer']);
-        $lines[] = $line('at', (abs(($s['workAccidentRate'] ?? self::WORK_ACCIDENT) - self::WORK_ACCIDENT) < 1e-9 ? 'Accident du travail (taux moyen)' : 'Accident du travail'), 'contribution', $gross, 'dt', null, null, (float) ($s['workAccidentRate'] ?? self::WORK_ACCIDENT), (int) $s['workAccident']);
-        $lines[] = $line('tfp', 'TFP – taxe de formation professionnelle', 'contribution', $gross, 'dt', null, null, self::TFP, (int) $s['tfp']);
-        $lines[] = $line('foprolos', 'FOPROLOS – logement social', 'contribution', $gross, 'dt', null, null, self::FOPROLOS, (int) $s['foprolos']);
+            ? $line('cnss', 'CNSS – part patronale prise en charge par l\'État (contrat Karama)', 'contribution', $gross, 'dt', self::rate('cnssEmployee'), -(int) $s['cnss'], null, 0)
+            : $line('cnss', 'CNSS – régime général', 'contribution', $gross, 'dt', self::rate('cnssEmployee'), -(int) $s['cnss'], self::rate('cnssEmployer'), (int) $s['cnssEmployer']);
+        $lines[] = $line('at', (abs(($s['workAccidentRate'] ?? self::rate('workAccident')) - self::rate('workAccident')) < 1e-9 ? 'Accident du travail (taux moyen)' : 'Accident du travail'), 'contribution', $gross, 'dt', null, null, (float) ($s['workAccidentRate'] ?? self::rate('workAccident')), (int) $s['workAccident']);
+        $lines[] = $line('tfp', 'TFP – taxe de formation professionnelle', 'contribution', $gross, 'dt', null, null, self::rate('tfp'), (int) $s['tfp']);
+        $lines[] = $line('foprolos', 'FOPROLOS – logement social', 'contribution', $gross, 'dt', null, null, self::rate('foprolos'), (int) $s['foprolos']);
         $lines[] = $line('taxable', 'Salaire imposable (brut − CNSS)', 'total', null, null, null, (int) $s['taxable']);
         $lines[] = $line('irpp', 'IRPP – retenue à la source', 'tax', (int) round($s['annualBase'] / 12), 'dt', null, -(int) $s['irpp'], null, null, 'barème');
-        $lines[] = $line('css', 'CSS – contribution sociale de solidarité', 'tax', (int) round(max(0, $s['annualBase'] - self::CSS_THRESHOLD) / 12), 'dt', self::CSS_RATE, -(int) $s['css']);
+        $lines[] = $line('css', 'CSS – contribution sociale de solidarité', 'tax', (int) round(max(0, $s['annualBase'] - self::rate('cssThreshold')) / 12), 'dt', self::rate('cssRate'), -(int) $s['css']);
         $lines[] = $line('deductions', 'Total des retenues', 'total', null, null, null, -(int) ($s['cnss'] + $s['irpp'] + $s['css']), null, (int) ($s['employerCost'] - $gross - ($s['severance'] ?? 0)));
         if (($s['severance'] ?? 0) > 0) {
             $lines[] = $line('severance', 'Indemnité de licenciement (hors CNSS et IRPP)', 'gain', null, null, null, (int) $s['severance']);
@@ -274,7 +323,7 @@ final class TunisianPayroll
     {
         $rows = [];
         $floor = 0;
-        foreach (self::BRACKETS as [$ceiling, $rate]) {
+        foreach (self::rate('brackets') as [$ceiling, $rate]) {
             $top = \PHP_INT_MAX === $ceiling ? null : $ceiling * 1000;
             $inside = max(0, min($annualBase, $top ?? $annualBase) - $floor);
             $rows[] = ['from' => $floor, 'to' => $top, 'rate' => $rate, 'rateLabel' => self::percent($rate), 'base' => $inside, 'tax' => (int) round($inside * $rate)];
@@ -323,7 +372,7 @@ final class TunisianPayroll
     {
         $tax = 0.0;
         $floor = 0;
-        foreach (self::BRACKETS as [$ceiling, $rate]) {
+        foreach (self::rate('brackets') as [$ceiling, $rate]) {
             $ceiling = \PHP_INT_MAX === $ceiling ? \PHP_INT_MAX : $ceiling * 1000;
             if ($base <= $floor) {
                 break;

@@ -141,4 +141,67 @@ final class PayrollTest extends ApiTestCase
         $this->api('GET', '/api/payroll/'.$id.'/departure?leftOn=2023-12-01');
         self::assertResponseStatusCodeSame(422);
     }
+
+    public function testPayrollCampaignChecksValidationBonusChangesAndJournal(): void
+    {
+        $this->loginAs($this->createCafe('Café Campagne'));
+        $sami = $this->api('POST', '/api/employees', ['name' => 'Sami', 'role' => 'Serveur', 'monthlySalary' => 1_000_000, 'salaryBasis' => 'gross', 'hiredOn' => '2025-01-01'])['id'];
+        $nadia = $this->api('POST', '/api/employees', ['name' => 'Nadia', 'role' => 'Cuisine', 'monthlySalary' => 900_000, 'salaryBasis' => 'gross', 'hiredOn' => '2025-01-01'])['id'];
+        $month = '2026-11';
+
+        // Contrôles : n° CNSS manquants ; barème daté du mois
+        $c = $this->api('GET', '/api/payroll/campaign?month='.$month);
+        self::assertNull($c['computed']);
+        self::assertSame('2025-01', $c['rates']['since']);
+        self::assertContains('N° CNSS manquant : il doit figurer sur le bulletin et la déclaration.', array_column($c['checks'], 'message'));
+
+        // Valider avant de calculer, ou avec un faux mot de passe : refusé
+        $this->api('POST', '/api/payroll/validate', ['month' => $month, 'password' => self::PASSWORD]);
+        self::assertResponseStatusCodeSame(422);
+        $this->api('POST', '/api/payroll/compute', ['month' => $month]);
+        $this->api('POST', '/api/payroll/validate', ['month' => $month, 'password' => 'faux']);
+        self::assertResponseStatusCodeSame(422);
+        $this->api('POST', '/api/payroll/validate', ['month' => $month, 'password' => self::PASSWORD]);
+        self::assertResponseIsSuccessful();
+        self::assertNotNull($this->api('GET', '/api/payroll/campaign?month='.$month)['validated']);
+
+        // Prime pour tous : ajoutée à chacun, et la validation est à refaire
+        $bonus = $this->api('POST', '/api/payroll/bonus-all', ['month' => $month, 'amount' => 50, 'label' => 'Prime de l\'Aïd']);
+        self::assertSame(100_000, $bonus['total']);
+        self::assertSame(50_000, $this->api('GET', '/api/payroll/'.$sami.'/payslip?month='.$month)['extra']['bonus']);
+        self::assertNull($this->api('GET', '/api/payroll/campaign?month='.$month)['validated']);
+        $this->api('POST', '/api/payroll/close', ['month' => $month]);
+        self::assertResponseStatusCodeSame(422);
+
+        // Écriture comptable équilibrée, ventilée par poste
+        $j = $this->api('GET', '/api/payroll/journal?month='.$month);
+        self::assertTrue($j['balanced']);
+        self::assertSame($j['totalDebit'], $j['totalCredit']);
+        self::assertEqualsCanonicalizing(['Cuisine', 'Serveur'], array_values(array_unique(array_filter(array_column($j['lines'], 'service')))));
+        self::assertContains('640', array_column($j['lines'], 'account'));
+        self::assertContains('425', array_column($j['lines'], 'account'));
+
+        // Augmentation prévue : refusée pour le mois en cours, acceptée pour un mois à venir
+        $this->api('POST', '/api/payroll/'.$nadia.'/salary-changes', ['month' => (new \DateTimeImmutable('today'))->format('Y-m'), 'salary' => 1000]);
+        self::assertResponseStatusCodeSame(422);
+        $next = (new \DateTimeImmutable('first day of next month'))->format('Y-m');
+        $change = $this->api('POST', '/api/payroll/'.$nadia.'/salary-changes', ['month' => $next, 'salary' => 1000, 'note' => 'Augmentation annuelle']);
+        self::assertResponseStatusCodeSame(201);
+        self::assertFalse($change['applied']);
+        self::assertSame(900_000, $this->api('GET', '/api/payroll/'.$nadia.'/hr')['employee']['monthlySalary']);
+        self::assertCount(1, $this->api('GET', '/api/payroll/campaign?month='.$month)['upcomingChanges']);
+
+        // Alertes : fin de période d'essai et visite médicale
+        $soon = (new \DateTimeImmutable('today'))->modify('+5 days')->format('Y-m-d');
+        $this->api('PUT', '/api/payroll/'.$sami.'/details', ['contractType' => 'cdi', 'trialEnd' => $soon, 'medicalDue' => $soon]);
+        $alerts = $this->api('GET', '/api/payroll/alerts')['alerts'];
+        $kinds = array_column(array_filter($alerts, static fn ($a) => $a['employeeId'] === $sami), 'kind');
+        self::assertContains('trial', $kinds);
+        self::assertContains('medical', $kinds);
+        self::assertTrue(array_values(array_filter($alerts, static fn ($a) => 'trial' === $a['kind']))[0]['urgent']);
+
+        // Barème lisible
+        $rates = $this->api('GET', '/api/payroll/rates?month='.$month);
+        self::assertSame(9.18, round($rates['rates'][0]['value'], 2));
+    }
 }

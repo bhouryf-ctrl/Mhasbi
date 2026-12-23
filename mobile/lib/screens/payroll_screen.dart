@@ -9,6 +9,7 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
+import 'payroll_campaign.dart';
 import 'planning_screen.dart';
 import 'staff_screen.dart';
 
@@ -29,8 +30,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
     final api = SessionScope.api(context);
     final res = await api.post('/api/payroll/compute', {'month': _month}) as Json;
     if (!mounted) return;
-    await _loader.currentState?.reload();
-    if (!mounted) return;
+    setState(() => _loader = GlobalKey());
     unawaited(
       showModalBottomSheet<void>(
         context: context,
@@ -120,7 +120,10 @@ class _PayrollScreenState extends State<PayrollScreen> {
           Expanded(
             child: Loader<Json>(
               key: _loader,
-              load: () async => await api.get('/api/payroll', {'month': _month}) as Json,
+              load: () async {
+                final results = await Future.wait([api.get('/api/payroll', {'month': _month}), api.get('/api/payroll/campaign', {'month': _month})]);
+                return {...(results[0] as Json), 'campaign': results[1]};
+              },
               builder: (context, p, _) {
                 final rows = (p['employees'] as List).cast<Json>();
                 if (rows.isEmpty) {
@@ -133,23 +136,16 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 final toPay = rows.fold<int>(0, (t, r) => t + (r['dueNow'] as int? ?? 0));
                 final total = rows.fold<int>(0, (t, r) => t + (r['salary'] as int? ?? 0));
                 final paid = p['totalPaid'] as int;
-                final past = _month.compareTo(currentMonth()) <= 0;
                 return ScreenList(
                   children: [
-                    PageHeader(title: tr('Paie de {0}', [label]), subtitle: closed ? tr('Période clôturée : les bulletins sont figés.') : tr('Période en cours : calculez, payez, puis clôturez.')),
-                    // Les étapes de la paie, toujours visibles
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        if (!closed) FilledButton.icon(onPressed: _compute, icon: const Icon(Symbols.calculate_rounded, size: 20), label: Text(tr('1. Calculer les bulletins'))),
-                        OutlinedButton.icon(
-                          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PayslipsScreen(month: _month))),
-                          icon: const Icon(Symbols.receipt_long_rounded, size: 20),
-                          label: Text(closed ? tr('Voir les bulletins') : tr('2. Vérifier les bulletins')),
-                        ),
-                        if (!closed && past) OutlinedButton.icon(onPressed: _close, icon: const Icon(Symbols.lock_rounded, size: 20), label: Text(tr('3. Clôturer la période'))),
-                      ],
+                    PageHeader(title: tr('Paie de {0}', [label]), subtitle: closed ? tr('Période clôturée : les bulletins sont figés.') : tr('Préparez, calculez, contrôlez, validez, puis clôturez.')),
+                    // La campagne de paie du mois, en étapes toujours visibles
+                    PayrollCampaignCard(
+                      campaign: p['campaign'] as Json,
+                      onCompute: _compute,
+                      onClose: _close,
+                      onChanged: () async => setState(() => _loader = GlobalKey()),
+                      onPayslips: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PayslipsScreen(month: _month))),
                     ),
                     if (!closed && toConfirm > 0) ...[
                       const SizedBox(height: Space.s),

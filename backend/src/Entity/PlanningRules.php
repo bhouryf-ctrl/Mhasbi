@@ -36,6 +36,15 @@ class PlanningRules
     #[ORM\Column]
     private int $maxWeeklyHours = 48;
 
+    /**
+     * Horaires spéciaux entre deux dates (Ramadan, saison d'été…) : mêmes services et effectifs, autres heures.
+     * [{label, from: AAAA-MM-JJ, to: AAAA-MM-JJ, hours: [{start, end}] (une par service, dans l'ordre)}]
+     *
+     * @var list<array{label: string, from: string, to: string, hours: list<array{start: string, end: string}>}>
+     */
+    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
+    private array $periods = [];
+
     /** Jours de repos par semaine et par personne. */
     #[ORM\Column]
     private int $restDaysPerWeek = 1;
@@ -60,6 +69,35 @@ class PlanningRules
     public function getMinRestHours(): int { return $this->minRestHours; }
     public function getMaxWeeklyHours(): int { return $this->maxWeeklyHours; }
     public function getRestDaysPerWeek(): int { return $this->restDaysPerWeek; }
+    public function getPeriods(): array { return $this->periods; }
+    public function setPeriods(array $periods): void { $this->periods = $periods; }
+
+    /** Services du jour : ceux de la période spéciale qui couvre ce jour, sinon les services habituels. */
+    public function shiftsOn(\DateTimeImmutable $day): array
+    {
+        $date = $day->format('Y-m-d');
+        foreach ($this->periods as $p) {
+            if ($date >= $p['from'] && $date <= $p['to']) {
+                return array_map(static fn (array $s, int $i) => isset($p['hours'][$i]) ? ['start' => $p['hours'][$i]['start'], 'end' => $p['hours'][$i]['end']] + $s : $s,
+                    $this->shifts, array_keys($this->shifts));
+            }
+        }
+
+        return $this->shifts;
+    }
+
+    /** La période spéciale qui couvre ce jour, s'il y en a une. */
+    public function periodOn(\DateTimeImmutable $day): ?array
+    {
+        $date = $day->format('Y-m-d');
+        foreach ($this->periods as $p) {
+            if ($date >= $p['from'] && $date <= $p['to']) {
+                return $p;
+            }
+        }
+
+        return null;
+    }
 
     public function update(array $shifts, int $minRestHours, int $maxWeeklyHours, int $restDaysPerWeek): void
     {

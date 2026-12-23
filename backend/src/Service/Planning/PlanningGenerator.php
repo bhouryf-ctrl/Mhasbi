@@ -33,14 +33,20 @@ final class PlanningGenerator
         $first = new \DateTimeImmutable($month.'-01');
         $end = $first->modify('+1 month');
         $first = max($first, $from ?? $first);
-        // Un service avec des postes devient un modèle par poste : chaque place a son poste
-        $templates = [];
-        foreach ($rules->getShifts() as $shift) {
-            foreach ([] === ($shift['posts'] ?? []) ? [null] : $shift['posts'] as $post) {
-                $templates[] = self::template(null === $post ? $shift : ['post' => $post['name'], 'staff' => $post['staff']] + $shift);
+        // Un service avec des postes devient un modèle par poste : chaque place a son poste.
+        // Une période spéciale (Ramadan…) garde les services et les effectifs, avec ses propres heures.
+        $templatesFor = static function (array $shifts): array {
+            $templates = [];
+            foreach ($shifts as $shift) {
+                foreach ([] === ($shift['posts'] ?? []) ? [null] : $shift['posts'] as $post) {
+                    $templates[] = self::template(null === $post ? $shift : ['post' => $post['name'], 'staff' => $post['staff']] + $shift);
+                }
             }
-        }
-        usort($templates, static fn ($a, $b) => $a['start'] <=> $b['start']);
+            usort($templates, static fn ($a, $b) => $a['start'] <=> $b['start']);
+
+            return $templates;
+        };
+        $cache = [];
 
         // Occupation de chacun : intervalles en minutes absolues, minutes par semaine, jours travaillés par semaine
         $state = [];
@@ -59,6 +65,8 @@ final class PlanningGenerator
         $slots = [];
         for ($day = $first; $day < $end; $day = $day->modify('+1 day')) {
             $weekday = (int) $day->format('N');
+            $key = $rules->periodOn($day)['from'] ?? '';
+            $templates = $cache[$key] ??= $templatesFor($rules->shiftsOn($day));
             $load = array_sum(array_map(static fn ($t) => $t['staff'][$weekday - 1] ?? 0, $templates));
             foreach ($templates as $t) {
                 for ($k = 0; $k < ($t['staff'][$weekday - 1] ?? 0); ++$k) {

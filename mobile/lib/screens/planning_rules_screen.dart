@@ -61,6 +61,48 @@ class _RulesFormState extends State<_RulesForm> {
   List<int> _staff(Json s) => _posts(s).isEmpty ? s['staff'] as List<int> : [for (var d = 0; d < 7; d++) _posts(s).fold<int>(0, (sum, p) => sum + (p['staff'] as List<int>)[d])];
 
   static List<String> get commonPosts => [tr('Caissier'), tr('Comptoiriste'), tr('Serveur'), tr('Chicha'), tr('Barman'), tr('Cuisinier'), tr('Plongeur')];
+  /// Horaires spéciaux (Ramadan…) : mêmes services et effectifs, autres heures, entre deux dates.
+  late final List<Json> _periods = [
+    for (final p in (widget.rules['periods'] as List? ?? const []).cast<Json>())
+      {
+        'label': p['label'],
+        'from': p['from'],
+        'to': p['to'],
+        'hours': [for (final h in (p['hours'] as List).cast<Json>()) {'start': h['start'], 'end': h['end']}],
+      },
+  ];
+
+  /// Heures de la période alignées sur les services (un service ajouté reçoit ses heures habituelles).
+  List<Json> _hoursOf(Json p) {
+    final hours = (p['hours'] as List).cast<Json>();
+    while (hours.length < _shifts.length) {
+      final s = _shifts[hours.length];
+      hours.add({'start': s['start'], 'end': s['end']});
+    }
+    if (hours.length > _shifts.length) hours.removeRange(_shifts.length, hours.length);
+    return hours;
+  }
+
+  /// Ramadan : chaque service garde son début et dure 6 h au plus.
+  void _addRamadan() {
+    String plus(String t, int minutes) {
+      final m = (int.parse(t.substring(0, 2)) * 60 + int.parse(t.substring(3)) + minutes) % 1440;
+      return '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
+    }
+
+    final today = DateTime.now();
+    setState(
+      () => _periods.add({
+        'label': tr('Ramadan'),
+        'from': isoDate(today),
+        'to': isoDate(today.add(const Duration(days: 29))),
+        'hours': [
+          for (final s in _shifts) {'start': s['start'], 'end': _minutes(s) > 360 ? plus(s['start'] as String, 360) : s['end']},
+        ],
+      }),
+    );
+  }
+
   late int _rest = widget.rules['minRestHours'] as int;
   late int _max = widget.rules['maxWeeklyHours'] as int;
   late int _restDays = widget.rules['restDaysPerWeek'] as int;
@@ -79,7 +121,10 @@ class _RulesFormState extends State<_RulesForm> {
     final shifts = [
       for (final s in _shifts) {...s, 'staff': _staff(s), 'posts': _posts(s).where((p) => (p['name'] as String).trim().isNotEmpty).toList()},
     ];
-    await widget.api.put('/api/planning/rules', {'shifts': shifts, 'minRestHours': _rest, 'maxWeeklyHours': _max, 'restDaysPerWeek': _restDays});
+    final periods = [
+      for (final p in _periods) {...p, 'hours': _hoursOf(p)},
+    ];
+    await widget.api.put('/api/planning/rules', {'shifts': shifts, 'minRestHours': _rest, 'maxWeeklyHours': _max, 'restDaysPerWeek': _restDays, 'periods': periods});
     if (mounted) {
       showDone(context, tr('Règles enregistrées'));
       Navigator.pop(context, true);
@@ -238,6 +283,74 @@ class _RulesFormState extends State<_RulesForm> {
           ),
           icon: const Icon(Symbols.add_rounded),
           label: Text(tr('Ajouter un service')),
+        ),
+        SectionTitle(tr('Horaires spéciaux (Ramadan)')),
+        Text(
+          tr('Pendant ces dates, le planning garde les mêmes services et le même nombre de personnes, avec des heures réduites. En dehors, les heures habituelles reviennent toutes seules.'),
+          style: TextStyle(color: AppColors.muted, fontSize: 13),
+        ),
+        const SizedBox(height: 8),
+        for (final (i, p) in _periods.indexed)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 6, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Symbols.dark_mode_rounded, color: AppColors.accent),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextFormField(
+                          key: ValueKey('period-$i-${p.hashCode}'),
+                          initialValue: p['label'] as String,
+                          decoration: InputDecoration(labelText: tr('Nom de la période'), isDense: true),
+                          onChanged: (v) => p['label'] = v,
+                        ),
+                      ),
+                      IconButton(tooltip: tr('Supprimer cette période'), icon: Icon(Symbols.delete_rounded, color: AppColors.danger), onPressed: () => setState(() => _periods.removeAt(i))),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(child: DateField(label: tr('Du'), value: p['from'] as String?, onChanged: (v) => setState(() => p['from'] = v))),
+                      const SizedBox(width: 10),
+                      Expanded(child: DateField(label: tr('Au'), value: p['to'] as String?, onChanged: (v) => setState(() => p['to'] = v))),
+                      const SizedBox(width: 8),
+                    ],
+                  ),
+                  for (final (j, h) in _hoursOf(p).indexed) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        SizedBox(width: 90, child: Text(_shifts[j]['label'] as String, style: const TextStyle(fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis)),
+                        for (final (key, label) in [('start', tr('Début')), ('end', tr('Fin'))]) ...[
+                          Expanded(
+                            child: InkWell(
+                              onTap: () => _pickTime(h, key),
+                              child: InputDecorator(
+                                decoration: InputDecoration(labelText: label, isDense: true, suffixIcon: const Icon(Symbols.schedule_rounded, size: 20)),
+                                child: Text(h[key] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                        ],
+                        Text(hours(_minutes(h)), style: TextStyle(color: AppColors.muted)),
+                        const SizedBox(width: 8),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        OutlinedButton.icon(
+          onPressed: _addRamadan,
+          icon: const Icon(Symbols.dark_mode_rounded),
+          label: Text(_periods.isEmpty ? tr('Ajouter les horaires du Ramadan') : tr('Ajouter une autre période')),
         ),
         SectionTitle(tr('Règles pour chacun')),
         RowsCard(

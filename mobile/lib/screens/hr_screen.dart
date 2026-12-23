@@ -14,6 +14,7 @@ import '../core/session.dart';
 import '../ui/widgets.dart';
 import 'departure_screen.dart';
 import 'hr_extra_screens.dart';
+import 'payroll_campaign.dart';
 import 'payroll_screen.dart';
 import 'staff_screen.dart';
 
@@ -111,6 +112,13 @@ class _HrScreenState extends State<HrScreen> {
                     onTap: () => _open(const StaffRequestsScreen()),
                   ),
                 ],
+              ),
+              const SizedBox(height: Space.m),
+              HrAlertsCard(
+                onOpen: (id) {
+                  final p = people.firstWhere((x) => x['employeeId'] == id, orElse: () => {'employeeId': id, 'name': ''});
+                  _open(EmployeeHrScreen(employeeId: id, name: p['name'] as String));
+                },
               ),
               for (final c in ending) ...[
                 Notice(
@@ -659,6 +667,8 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
             InfoRow(label: tr('Indemnité de transport'), value: dt(e['transportAllowance'] as int), sub: tr('par mois, au prorata des jours payés')),
             InfoRow(label: tr('Prime de présence'), value: dt(e['attendanceBonus'] as int), sub: tr('perdue en cas d\'absence non justifiée')),
             InfoRow(label: tr('N° CNSS'), value: e['cnssNumber'] as String? ?? '—'),
+            InfoRow(label: tr('Fin de la période d\'essai'), value: e['trialEnd'] == null ? '—' : date(e['trialEnd'] as String)),
+            InfoRow(label: tr('Certificat ou visite médicale'), value: e['medicalDue'] == null ? '—' : date(e['medicalDue'] as String), sub: tr('date à laquelle le renouveler')),
             InfoRow(label: tr('Situation'), value: e['headOfFamily'] == true ? tr('Chef de famille') : tr('Non chef de famille'), sub: tr('{0} enfant(s) à charge', [e['children']])),
           ],
         ),
@@ -667,6 +677,8 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
           const SizedBox(height: Space.s),
           Notice(tr('Le salaire brut est sous le SMIG de référence ({0}). Vérifiez le contrat.', [dt(smig)]), tone: Tone.warn, icon: Symbols.warning_rounded),
         ],
+        const SizedBox(height: Space.m),
+        _SalaryChanges(hr: hr, onChanged: _reload),
         const SizedBox(height: Space.m),
         ActionButton(
           label: tr('Modifier le contrat et les primes'),
@@ -681,6 +693,118 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
           },
         ),
       ],
+    );
+  }
+}
+
+/// Augmentations prévues d'un salarié : le nouveau salaire s'applique tout seul le mois venu.
+class _SalaryChanges extends StatelessWidget {
+  const _SalaryChanges({required this.hr, required this.onChanged});
+
+  final Json hr;
+  final VoidCallback onChanged;
+
+  Future<void> _add(BuildContext context) async {
+    final e = hr['employee'] as Json;
+    final salary = TextEditingController();
+    final note = TextEditingController();
+    var month = shiftMonth(currentMonth(), 1);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(tr('Prévoir une augmentation')),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(tr('Salaire actuel : {0} ({1}).', [dt(e['monthlySalary'] as int? ?? 0), e['salaryBasis'] == 'gross' ? tr('brut') : tr('net')])),
+                const SizedBox(height: Space.s),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final picked = await pickMonth(ctx, month);
+                    if (picked != null && picked.compareTo(currentMonth()) > 0) setLocal(() => month = picked);
+                  },
+                  icon: const Icon(Symbols.calendar_month_rounded, size: 18),
+                  label: Text(tr('À partir de {0}', [monthLabel(month)])),
+                ),
+                const SizedBox(height: Space.s),
+                MoneyField(controller: salary, label: e['salaryBasis'] == 'gross' ? tr('Nouveau salaire brut (DT)') : tr('Nouveau salaire net (DT)')),
+                const SizedBox(height: Space.s),
+                TextField(controller: note, decoration: InputDecoration(labelText: tr('Motif (facultatif)'), hintText: tr('ex. Augmentation annuelle'))),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Annuler'))),
+            FilledButton(
+              onPressed: () async {
+                final m = parseDt(salary.text);
+                if (m == null || m <= 0) {
+                  showError(ctx, tr('Indiquez le nouveau salaire.'));
+                  return;
+                }
+                try {
+                  await SessionScope.api(ctx).post('/api/payroll/${e['id']}/salary-changes', {'month': month, 'salary': m / 1000, 'note': note.text.trim()});
+                  if (ctx.mounted) Navigator.pop(ctx, true);
+                } catch (err) {
+                  if (ctx.mounted) showError(ctx, err);
+                }
+              },
+              child: Text(tr('Enregistrer')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok == true) {
+      if (context.mounted) showDone(context, tr('Augmentation prévue pour {0}.', [monthLabel(month)]));
+      onChanged();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final e = hr['employee'] as Json;
+    final changes = ((hr['salaryChanges'] as List?) ?? const []).cast<Json>();
+    if (e['leftOn'] != null || e['dailyRate'] != null || e['monthlySalary'] == null) return const SizedBox.shrink();
+    return Surface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Symbols.trending_up_rounded, color: AppColors.accent),
+              const SizedBox(width: 8),
+              Expanded(child: Text(tr('Augmentations'), style: TypeScale.plex(16, weight: FontWeight.w700))),
+              TextButton.icon(onPressed: () => _add(context), icon: const Icon(Symbols.add_rounded, size: 18), label: Text(tr('Prévoir'))),
+            ],
+          ),
+          if (changes.isEmpty)
+            Text(tr('Prévoyez un nouveau salaire à une date : il s\'appliquera tout seul à la paie de ce mois-là.'), style: TypeScale.small)
+          else
+            for (final c in changes)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: Icon(c['applied'] == true ? Symbols.check_circle_rounded : Symbols.schedule_rounded, color: c['applied'] == true ? AppColors.ok : AppColors.warn),
+                title: Text('${dt(c['previousSalary'] as int? ?? 0)} → ${dt(c['salary'] as int)}'),
+                subtitle: Text([c['applied'] == true ? tr('appliqué depuis {0}', [c['monthLabel']]) : tr('à partir de {0}', [c['monthLabel']]), if (c['note'] != null) c['note'] as String].join(' · ')),
+                trailing: c['applied'] == true
+                    ? null
+                    : IconButton(
+                        tooltip: tr('Supprimer'),
+                        icon: const Icon(Symbols.delete_rounded, size: 20),
+                        onPressed: () async {
+                          await SessionScope.api(context).delete('/api/payroll/salary-changes/${c['id']}');
+                          onChanged();
+                        },
+                      ),
+              ),
+        ],
+      ),
     );
   }
 }
@@ -704,6 +828,8 @@ class _DetailsSheetState extends State<_DetailsSheet> {
   late final _presence = TextEditingController(text: dtInput(_e['attendanceBonus'] as int));
   late String _type = _e['contractType'] as String;
   late String? _end = _e['contractEnd'] as String?;
+  late String? _trialEnd = _e['trialEnd'] as String?;
+  late String? _medicalDue = _e['medicalDue'] as String?;
   bool _applyGrid = false;
   late final List<Json> _grid = ((widget.hr['salaryGrid'] as List?) ?? const []).cast<Json>();
 
@@ -731,6 +857,8 @@ class _DetailsSheetState extends State<_DetailsSheet> {
       'transportAllowance': double.tryParse(_transport.text.replaceAll(',', '.').replaceAll(' ', '')) ?? 0,
       'attendanceBonus': double.tryParse(_presence.text.replaceAll(',', '.').replaceAll(' ', '')) ?? 0,
       'applyGrid': _applyGrid && _gridRow != null,
+      'trialEnd': _trialEnd,
+      'medicalDue': _medicalDue,
     }) as Json;
     if (!mounted) return;
     final warnings = ((saved['warnings'] as List?) ?? const []).cast<String>();
@@ -804,6 +932,12 @@ class _DetailsSheetState extends State<_DetailsSheet> {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(labelText: tr('Prime de présence par mois (DT)')),
             ),
+            const SizedBox(height: 12),
+            DateField(label: tr('Fin de la période d\'essai'), value: _trialEnd, onChanged: (v) => setState(() => _trialEnd = v), clearable: true),
+            const SizedBox(height: 12),
+            DateField(label: tr('Certificat ou visite médicale à renouveler le'), value: _medicalDue, onChanged: (v) => setState(() => _medicalDue = v), clearable: true),
+            const SizedBox(height: 4),
+            Text(tr('Mhasbi vous prévient 30 jours avant ces dates.'), style: TypeScale.small),
             const SizedBox(height: 16),
             ActionButton(label: tr('Enregistrer'), icon: Symbols.check_rounded, onPressed: _save),
           ],

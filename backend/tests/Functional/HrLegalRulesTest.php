@@ -35,6 +35,10 @@ class HrLegalRulesTest extends ApiTestCase
         $id = $this->api('POST', '/api/employees', ['name' => 'Amira', 'monthlySalary' => 1_000_000, 'salaryBasis' => 'gross', 'hiredOn' => '2025-01-01'])['id'];
 
         self::assertFalse($this->api('GET', '/api/payroll/close?month=2026-11')['closed']);
+        // Sans validation : refusé
+        $this->api('POST', '/api/payroll/close', ['month' => '2026-11']);
+        self::assertResponseStatusCodeSame(422);
+        $this->validatePayroll('2026-11');
         $closed = $this->api('POST', '/api/payroll/close', ['month' => '2026-11']);
         self::assertResponseStatusCodeSame(201);
         self::assertCount(1, $closed['closed']);

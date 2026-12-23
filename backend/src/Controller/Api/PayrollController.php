@@ -8,6 +8,10 @@ use App\Entity\Employee;
 use App\Entity\EmploymentContract;
 use App\Entity\Payroll;
 use App\Entity\PayrollExtra;
+use App\Entity\PayrollRun;
+use App\Entity\SalaryChange;
+use App\Entity\User;
+use App\Enum\AccountRole;
 use App\Entity\StaffRequest;
 use App\Entity\SalaryPayment;
 use App\Entity\Shift;
@@ -22,6 +26,7 @@ use App\Service\Payroll\TunisianPayroll;
 use App\Service\Reading\DocumentReader;
 use App\Service\Reading\ReadingFailed;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -295,7 +300,9 @@ final class PayrollController extends ApiController
         if (null === $this->cafe()->getEmployerCnss() || null === $this->cafe()->getAddress()) {
             $notes[] = 'Complétez l\'adresse du café et le n° CNSS employeur (Salariés et contrats › Informations employeur) pour qu\'ils figurent sur le bulletin.';
         }
-        $notes[] = 'Calcul indicatif selon le barème 2025 (CNSS 9,18 %, IRPP, CSS 0,5 %) : à faire valider par votre comptable.';
+        $rates = TunisianPayroll::ratesFor($month);
+        $notes[] = sprintf('Calcul indicatif selon le barème en vigueur en %s (%s : CNSS %s %%, IRPP, CSS %s %%) : à faire valider par votre comptable.',
+            self::label($month), $rates['label'], str_replace('.', ',', (string) ($rates['cnssEmployee'] * 100)), str_replace('.', ',', (string) ($rates['cssRate'] * 100)));
 
         $data = [
             'month' => $month,
@@ -354,6 +361,9 @@ final class PayrollController extends ApiController
         }
         if ([] !== $this->closedSlips($month)) {
             throw new BusinessRuleException([sprintf('La paie de %s est déjà clôturée.', self::label($month))]);
+        }
+        if (!$this->run($month)->isValidated()) {
+            throw new BusinessRuleException([sprintf('Validez d\'abord la paie de %s (étape « Valider ») : on ne clôture que des bulletins vérifiés et validés.', self::label($month))]);
         }
         $user = $this->getUser();
         $by = $user instanceof \App\Entity\User ? $user->getName() : null;
@@ -642,6 +652,7 @@ final class PayrollController extends ApiController
     {
         $month = self::monthOf(Payload::fromRequest($request)->string('month'));
         $this->assertOpen($month);
+        $this->applySalaryChanges($month);
         $payrolls = $this->payrolls($month);
         $computed = [];
         $missing = [];
@@ -672,6 +683,8 @@ final class PayrollController extends ApiController
                 'employerCost' => (int) $slip['employerCost'], 'paid' => $paid, 'saved' => $saved,
             ];
         }
+        $user = $this->getUser();
+        $this->run($month)->computed($user instanceof User ? $user->getId() : null, $user instanceof User ? $user->getName() : null);
         $this->em->flush();
 
         return $this->json([
@@ -692,6 +705,7 @@ final class PayrollController extends ApiController
     public function hr(int $employeeId, Request $request, StaffDays $staffDays): JsonResponse
     {
         $employee = $this->own(Employee::class, $employeeId);
+        $this->applySalaryChanges((new \DateTimeImmutable('today'))->format('Y-m'));
         $last = self::monthOf(Payload::fromArray($request->query->all())->string('month'));
         if (null !== $employee->getLeftOn() && $employee->getLeftOn()->format('Y-m') < $last) {
             $last = $employee->getLeftOn()->format('Y-m');
@@ -726,6 +740,7 @@ final class PayrollController extends ApiController
                 'category' => $employee->getCategory(), 'contractType' => $employee->getContractType(),
                 'contractLabel' => Employee::CONTRACTS[$employee->getContractType()], 'contractEnd' => $employee->getContractEnd()?->format('Y-m-d'),
                 'transportAllowance' => $employee->getTransportAllowance(), 'attendanceBonus' => $employee->getAttendanceBonus(),
+                'trialEnd' => $employee->getTrialEnd()?->format('Y-m-d'), 'medicalDue' => $employee->getMedicalDue()?->format('Y-m-d'),
                 'seniorityMonths' => null === $employee->getHiredOn() ? null : (int) $employee->getHiredOn()->diff($today)->y * 12 + $employee->getHiredOn()->diff($today)->m,
                 'leftOn' => $employee->getLeftOn()?->format('Y-m-d'), 'exitReason' => $employee->getExitReason(),
                 'exitReasonLabel' => null === $employee->getExitReason() ? null : Employee::EXIT_REASONS[$employee->getExitReason()] ?? null,
@@ -745,6 +760,7 @@ final class PayrollController extends ApiController
                 'createdAt' => $r->getCreatedAt()->format(\DATE_ATOM),
             ], $requests),
             'months' => $months,
+            'salaryChanges' => array_map(self::salaryChangeView(...), $this->em->getRepository(SalaryChange::class)->findBy(['employee' => $employee], ['effectiveMonth' => 'DESC'], 12)),
             'yearTotals' => [
                 'year' => (int) substr($last, 0, 4),
                 'gross' => array_sum(array_map(static fn (array $m) => $m['gross'] ?? 0, $year)),
@@ -775,6 +791,10 @@ final class PayrollController extends ApiController
             $useGrid ? $grid['transportAllowance'] : self::millimes($in, 'transportAllowance', $employee->getTransportAllowance()),
             $useGrid ? $grid['attendanceBonus'] : self::millimes($in, 'attendanceBonus', $employee->getAttendanceBonus()),
         );
+        $employee->setFollowUp(
+            $in->has('trialEnd') ? $in->date('trialEnd') : $employee->getTrialEnd(),
+            $in->has('medicalDue') ? $in->date('medicalDue') : $employee->getMedicalDue(),
+        );
         $this->em->flush();
 
         return $this->json(['ok' => true, 'warnings' => array_values(array_filter([$this->gridWarning($employee)]))]);
@@ -794,6 +814,7 @@ final class PayrollController extends ApiController
         }
         $hours = $in->float('overtimeHours', 0.0) ?? 0.0;
         $extra->update((int) round($hours * 60), self::millimes($in, 'bonus', 0), $in->string('bonusLabel', null, 80));
+        $this->run($month)->invalidate();
         $this->em->flush();
 
         return $this->json(self::extraView($extra));
@@ -1474,6 +1495,8 @@ final class PayrollController extends ApiController
             $outside = max(0, TunisianPayroll::WORKING_DAYS - $worked);
         }
         $regime = self::regime($employee);
+        // Taux du mois du bulletin (barème daté)
+        TunisianPayroll::forMonth($month);
         $slip = 'gross' === $employee->getSalaryBasis()
             ? TunisianPayroll::fromGross($contract, $unpaid, $hof, $children, $at, $outside, $regime)
             : TunisianPayroll::fromNet($contract, $unpaid, $hof, $children, $at, $outside, $regime);
@@ -1665,6 +1688,400 @@ final class PayrollController extends ApiController
     }
 
     /** @return array<int, Payroll> par identifiant de salarié */
+    // ---------------------------------------------------------------------------------------------
+    // Campagne de paie du mois : préparer → calculer → contrôler → valider → clôturer et déclarer
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * Où en est la paie du mois : étapes faites (qui, quand), contrôles, totaux, barème du mois.
+     * ?month=AAAA-MM
+     */
+    #[Route('/payroll/campaign', methods: ['GET'])]
+    public function campaign(Request $request, StaffDays $staffDays): JsonResponse
+    {
+        $month = self::monthOf(Payload::fromArray($request->query->all())->string('month'));
+        $this->applySalaryChanges($month);
+        $this->em->flush();
+        $run = $this->findRun($month);
+        $closedSlips = $this->closedSlips($month);
+        ['slips' => $slips] = $this->monthSlips($month, $staffDays);
+        $sum = static fn (string $k) => array_sum(array_map(static fn (array $d) => (int) ($d['slip'][$k] ?? 0), $slips));
+        $rates = TunisianPayroll::ratesFor($month);
+
+        return $this->json([
+            'month' => $month,
+            'monthLabel' => self::label($month),
+            'computed' => null === $run?->getComputedAt() ? null : ['at' => $run->getComputedAt()->format(\DATE_ATOM), 'by' => $run->getComputedBy()],
+            'validated' => null === $run?->getValidatedAt() ? null : ['at' => $run->getValidatedAt()->format(\DATE_ATOM), 'by' => $run->getValidatedBy()],
+            'closed' => [] === $closedSlips ? null : ['at' => $closedSlips[0]->getClosedAt()->format(\DATE_ATOM), 'by' => $closedSlips[0]->getClosedBy()],
+            'count' => \count($slips),
+            'totals' => ['gross' => $sum('gross'), 'net' => $sum('net'), 'employerCost' => $sum('employerCost'),
+                'netToPay' => array_sum(array_map(static fn (array $d) => (int) ($d['netToPay'] ?? 0), $slips))],
+            'checks' => $this->checks($month, $slips),
+            'rates' => ['since' => $rates['since'], 'sinceLabel' => self::label($rates['since']), 'label' => $rates['label']],
+            'secondPerson' => $this->ownerCount() > 1,
+            'upcomingChanges' => array_map(self::salaryChangeView(...), $this->em->getRepository(SalaryChange::class)->findBy(['cafe' => $this->cafe(), 'appliedAt' => null], ['effectiveMonth' => 'ASC'])),
+        ]);
+    }
+
+    /**
+     * Valider la paie du mois : { month, password }. Le mot de passe est redemandé. S'il y a plusieurs propriétaires,
+     * celui qui a calculé ne peut pas valider (séparation des tâches).
+     */
+    #[Route('/payroll/validate', methods: ['POST'])]
+    public function validateRun(Request $request, UserPasswordHasherInterface $hasher): JsonResponse
+    {
+        $in = Payload::fromRequest($request);
+        $month = self::monthOf($in->string('month'));
+        $this->assertOpen($month);
+        $run = $this->findRun($month);
+        if (null === $run?->getComputedAt()) {
+            throw new BusinessRuleException(['Calculez d\'abord les bulletins du mois (étape « Calculer »).']);
+        }
+        $user = $this->getUser();
+        if (!$user instanceof User || !$hasher->isPasswordValid($user, (string) $in->string('password', '', 200))) {
+            throw new BusinessRuleException(['Mot de passe incorrect : la validation de la paie demande votre mot de passe.']);
+        }
+        if ($this->ownerCount() > 1 && $run->getComputedById() === $user->getId()) {
+            throw new BusinessRuleException(['Vous avez calculé cette paie : un autre propriétaire doit la valider (celui qui calcule ne valide pas).']);
+        }
+        $run->validate($user->getName());
+        $this->em->flush();
+
+        return $this->json(['month' => $month, 'validated' => ['at' => $run->getValidatedAt()->format(\DATE_ATOM), 'by' => $run->getValidatedBy()]]);
+    }
+
+    /**
+     * Prime pour toute l'équipe en un clic : { month, amount (DT, brut), label, employeeIds? }.
+     * Elle s'ajoute à la prime du mois de chaque salarié payé ce mois-là.
+     */
+    #[Route('/payroll/bonus-all', methods: ['POST'])]
+    public function bonusAll(Request $request): JsonResponse
+    {
+        $in = Payload::fromRequest($request);
+        $month = self::monthOf($in->string('month'));
+        $this->assertOpen($month);
+        $amount = self::millimes($in, 'amount', 0);
+        if ($amount <= 0) {
+            throw new BusinessRuleException(['Indiquez le montant de la prime.']);
+        }
+        $label = $in->string('label', null, 60) ?? 'Prime';
+        $only = $in->has('employeeIds') ? $in->ints('employeeIds') : null;
+        $given = [];
+        foreach ($this->payableEmployees($month) as $employee) {
+            if (null !== $only && !\in_array($employee->getId(), $only, true)) {
+                continue;
+            }
+            $extra = $this->extra($employee, $month);
+            if (null === $extra) {
+                $this->em->persist($extra = new PayrollExtra($employee, $month));
+            }
+            $previous = $extra->getBonusLabel();
+            $extra->update($extra->getOvertimeMinutes(), $extra->getBonus() + $amount,
+                null === $previous || $previous === $label ? $label : mb_substr($previous.' + '.$label, 0, 80));
+            $given[] = ['employeeId' => $employee->getId(), 'name' => $employee->getName(), 'bonus' => $extra->getBonus()];
+        }
+        if ([] === $given) {
+            throw new BusinessRuleException(['Personne à qui donner la prime ce mois-ci : renseignez d\'abord les salaires.']);
+        }
+        $this->run($month)->invalidate();
+        $this->em->flush();
+
+        return $this->json(['month' => $month, 'label' => $label, 'amount' => $amount, 'employees' => $given, 'total' => $amount * \count($given)]);
+    }
+
+    /** Changements de salaire prévus d'un salarié : { month (premier mois au nouveau salaire), salary (DT), note? } */
+    #[Route('/payroll/{employeeId}/salary-changes', methods: ['POST'], requirements: ['employeeId' => '\d+'])]
+    public function addSalaryChange(int $employeeId, Request $request): JsonResponse
+    {
+        $employee = $this->own(Employee::class, $employeeId);
+        $in = Payload::fromRequest($request);
+        $month = self::monthOf($in->string('month'));
+        if ($employee->isPaidByDay()) {
+            throw new BusinessRuleException(['Ce salarié est payé à la journée : changez le prix de la journée dans sa fiche.']);
+        }
+        if ($month <= (new \DateTimeImmutable('today'))->format('Y-m')) {
+            throw new BusinessRuleException(['Choisissez un mois à venir. Pour ce mois-ci, changez directement le salaire dans la fiche.']);
+        }
+        $salary = self::millimes($in, 'salary', 0);
+        if ($salary <= 0) {
+            throw new BusinessRuleException(['Indiquez le nouveau salaire.']);
+        }
+        $change = new SalaryChange($employee, $month, $salary, $in->string('note', null, 120));
+        $this->em->persist($change);
+        $this->em->flush();
+
+        return $this->json(self::salaryChangeView($change), 201);
+    }
+
+    #[Route('/payroll/salary-changes/{id}', methods: ['DELETE'], requirements: ['id' => '\d+'])]
+    public function deleteSalaryChange(int $id): JsonResponse
+    {
+        $change = $this->em->find(SalaryChange::class, $id);
+        if (null === $change || $change->getEmployee()->getCafe() !== $this->cafe()) {
+            throw $this->createNotFoundException();
+        }
+        if (null !== $change->getAppliedAt()) {
+            throw new BusinessRuleException(['Ce changement est déjà appliqué : modifiez le salaire dans la fiche.']);
+        }
+        $this->em->remove($change);
+        $this->em->flush();
+
+        return $this->json(['ok' => true]);
+    }
+
+    /**
+     * Alertes RH : fin de période d'essai, fin de CDD, certificat ou visite médicale, n° CNSS manquant.
+     * Dans les 30 jours à venir, ou déjà dépassées.
+     */
+    #[Route('/payroll/alerts', methods: ['GET'])]
+    public function alerts(): JsonResponse
+    {
+        $today = new \DateTimeImmutable('today');
+        $soon = $today->modify('+30 days');
+        $alerts = [];
+        $add = static function (Employee $e, string $kind, \DateTimeImmutable $date, string $what) use (&$alerts, $today): void {
+            $days = (int) $today->diff($date)->format('%r%a');
+            $alerts[] = ['employeeId' => $e->getId(), 'name' => $e->getName(), 'kind' => $kind, 'date' => $date->format('Y-m-d'), 'daysLeft' => $days,
+                'urgent' => $days <= 7,
+                'message' => $days < 0 ? sprintf('%s : dépassé depuis %d jour%s', $what, -$days, -$days > 1 ? 's' : '')
+                    : (0 === $days ? sprintf('%s : aujourd\'hui', $what) : sprintf('%s : dans %d jour%s', $what, $days, $days > 1 ? 's' : ''))];
+        };
+        foreach ($this->em->getRepository(Employee::class)->findBy(['cafe' => $this->cafe(), 'active' => true], ['name' => 'ASC']) as $e) {
+            if (null !== $e->getLeftOn()) {
+                continue;
+            }
+            if (null !== ($d = $e->getTrialEnd()) && $d <= $soon && $d >= $today->modify('-7 days')) {
+                $add($e, 'trial', $d, 'Fin de la période d\'essai');
+            }
+            if (null !== ($d = $e->getContractEnd()) && $d <= $soon) {
+                $add($e, 'contract', $d, sprintf('Fin du %s', Employee::CONTRACTS[$e->getContractType()]));
+            }
+            if (null !== ($d = $e->getMedicalDue()) && $d <= $soon) {
+                $add($e, 'medical', $d, 'Certificat ou visite médicale');
+            }
+            if (null === $e->getCnssNumber() && 'sivp' !== $e->getContractType() && null !== $e->getMonthlySalary()) {
+                $alerts[] = ['employeeId' => $e->getId(), 'name' => $e->getName(), 'kind' => 'cnss', 'date' => null, 'daysLeft' => null, 'urgent' => false,
+                    'message' => 'N° CNSS du salarié manquant (il doit figurer sur le bulletin et la déclaration)'];
+            }
+        }
+        usort($alerts, static fn (array $a, array $b) => [$a['daysLeft'] ?? 9999, $a['name']] <=> [$b['daysLeft'] ?? 9999, $b['name']]);
+
+        return $this->json(['alerts' => $alerts]);
+    }
+
+    /** Barème de paie d'un mois (taux datés) : ?month=AAAA-MM */
+    #[Route('/payroll/rates', methods: ['GET'])]
+    public function rates(Request $request): JsonResponse
+    {
+        $month = self::monthOf(Payload::fromArray($request->query->all())->string('month'));
+        $r = TunisianPayroll::ratesFor($month);
+
+        return $this->json([
+            'month' => $month, 'monthLabel' => self::label($month), 'since' => $r['since'], 'sinceLabel' => self::label($r['since']), 'label' => $r['label'],
+            'rates' => [
+                ['label' => 'CNSS – part salariale', 'value' => $r['cnssEmployee'] * 100, 'unit' => '%'],
+                ['label' => 'CNSS – part patronale', 'value' => $r['cnssEmployer'] * 100, 'unit' => '%'],
+                ['label' => 'Accident du travail (taux moyen, sauf taux du café)', 'value' => $r['workAccident'] * 100, 'unit' => '%'],
+                ['label' => 'TFP – formation professionnelle', 'value' => $r['tfp'] * 100, 'unit' => '%'],
+                ['label' => 'FOPROLOS – logement social', 'value' => $r['foprolos'] * 100, 'unit' => '%'],
+                ['label' => 'CSS – contribution sociale de solidarité', 'value' => $r['cssRate'] * 100, 'unit' => '%'],
+                ['label' => 'Frais professionnels (plafond annuel en DT)', 'value' => $r['professionalCap'] / 1000, 'unit' => 'DT'],
+                ['label' => 'Déduction chef de famille (par an)', 'value' => $r['headOfFamily'] / 1000, 'unit' => 'DT'],
+                ['label' => 'Déduction par enfant (par an, 4 au plus)', 'value' => $r['perChild'] / 1000, 'unit' => 'DT'],
+                ['label' => 'SMIG mensuel, régime 48 h', 'value' => TunisianPayroll::smig($month, 48) / 1000, 'unit' => 'DT'],
+            ],
+            'brackets' => array_map(static fn (array $b, int $i) => ['from' => 0 === $i ? 0 : $r['brackets'][$i - 1][0], 'to' => \PHP_INT_MAX === $b[0] ? null : $b[0], 'rate' => $b[1] * 100],
+                $r['brackets'], array_keys($r['brackets'])),
+            'history' => array_map(static fn (string $since) => ['since' => $since, 'sinceLabel' => self::label($since), 'label' => TunisianPayroll::RATE_SCHEDULE[$since]['label']], array_keys(TunisianPayroll::RATE_SCHEDULE)),
+        ]);
+    }
+
+    /**
+     * Écriture comptable de la paie du mois, équilibrée et ventilée par poste (service), selon le plan comptable
+     * tunisien (système comptable des entreprises). ?month=AAAA-MM&format=json|csv|html
+     * Les comptes sont des propositions à faire valider par le comptable.
+     */
+    #[Route('/payroll/journal', methods: ['GET'])]
+    public function journal(Request $request, StaffDays $staffDays): Response
+    {
+        $q = Payload::fromArray($request->query->all());
+        $month = self::monthOf($q->string('month'));
+        ['closed' => $closed, 'slips' => $slips] = $this->monthSlips($month, $staffDays);
+        $byService = [];
+        $credit = ['453' => 0, '432' => 0, '436' => 0, '421' => 0, '425' => 0];
+        foreach ($slips as $d) {
+            $s = $d['slip'] ?? [];
+            $service = trim((string) ($d['employee']['role'] ?? '')) ?: 'Sans poste';
+            $byService[$service] ??= ['640' => 0, '647' => 0, '661' => 0];
+            $gross = (int) ($s['gross'] ?? 0) + (int) ($s['severance'] ?? 0);
+            $byService[$service]['640'] += $gross;
+            $byService[$service]['647'] += (int) ($s['cnssEmployer'] ?? 0) + (int) ($s['workAccident'] ?? 0);
+            $byService[$service]['661'] += (int) ($s['tfp'] ?? 0) + (int) ($s['foprolos'] ?? 0);
+            $credit['453'] += (int) ($s['cnss'] ?? 0) + (int) ($s['cnssEmployer'] ?? 0) + (int) ($s['workAccident'] ?? 0);
+            $credit['432'] += (int) ($s['irpp'] ?? 0) + (int) ($s['css'] ?? 0);
+            $credit['436'] += (int) ($s['tfp'] ?? 0) + (int) ($s['foprolos'] ?? 0);
+            $net = (int) ($s['net'] ?? 0);
+            $advances = min($net, (int) ($d['advances'] ?? 0));
+            $credit['421'] += $advances;
+            $credit['425'] += $net - $advances;
+        }
+        ksort($byService);
+        $labels = [
+            '640' => 'Salaires et compléments de salaires', '647' => 'Charges sociales légales (CNSS patronale, accident du travail)',
+            '661' => 'Impôts et taxes sur rémunérations (TFP, FOPROLOS)', '453' => 'Sécurité sociale (CNSS) – cotisations à payer',
+            '432' => 'État – impôts retenus à la source (IRPP, CSS)', '436' => 'État – TFP et FOPROLOS à payer',
+            '421' => 'Personnel – avances et acomptes (déjà versés)', '425' => 'Personnel – rémunérations dues (net à payer)',
+        ];
+        $date = (new \DateTimeImmutable($month.'-01'))->modify('last day of this month')->format('Y-m-d');
+        $lines = [];
+        foreach ($byService as $service => $amounts) {
+            foreach ($amounts as $account => $amount) {
+                if ($amount > 0) {
+                    $lines[] = ['date' => $date, 'account' => (string) $account, 'label' => $labels[$account], 'service' => $service, 'debit' => $amount, 'credit' => 0];
+                }
+            }
+        }
+        foreach ($credit as $account => $amount) {
+            if ($amount > 0) {
+                $lines[] = ['date' => $date, 'account' => (string) $account, 'label' => $labels[$account], 'service' => null, 'debit' => 0, 'credit' => $amount];
+            }
+        }
+        $debit = array_sum(array_column($lines, 'debit'));
+        $creditTotal = array_sum(array_column($lines, 'credit'));
+        // Écart d'arrondi éventuel (millimes) : porté sur le net à payer pour que l'écriture reste équilibrée
+        if ($debit !== $creditTotal && [] !== $lines) {
+            $lines[] = ['date' => $date, 'account' => '425', 'label' => 'Écart d\'arrondi', 'service' => null,
+                'debit' => max(0, $creditTotal - $debit), 'credit' => max(0, $debit - $creditTotal)];
+            $debit = array_sum(array_column($lines, 'debit'));
+            $creditTotal = array_sum(array_column($lines, 'credit'));
+        }
+        $data = [
+            'month' => $month, 'monthLabel' => self::label($month), 'closed' => $closed, 'journal' => 'OD – Paie', 'reference' => 'PAIE-'.$month,
+            'cafe' => $this->cafe()->getName(), 'lines' => $lines, 'totalDebit' => $debit, 'totalCredit' => $creditTotal, 'balanced' => $debit === $creditTotal,
+            'note' => 'Comptes du plan comptable tunisien proposés par Mhasbi : à faire vérifier par votre comptable.',
+        ];
+        $format = $q->string('format', 'json');
+        if ('csv' === $format) {
+            $dt = static fn (int $m) => 0 === $m ? '' : number_format($m / 1000, 3, ',', '');
+            $out = "\u{FEFF}Journal;Date;Pièce;Compte;Libellé;Service;Débit;Crédit\r\n";
+            foreach ($lines as $l) {
+                $out .= implode(';', array_map(static fn ($v) => '"'.str_replace('"', '""', (string) $v).'"',
+                    [$data['journal'], $l['date'], $data['reference'], $l['account'], $l['label'], $l['service'] ?? '', $dt($l['debit']), $dt($l['credit'])]))."\r\n";
+            }
+            $out .= sprintf("\"Total\";;;;;;\"%s\";\"%s\"\r\n", $dt($debit), $dt($creditTotal));
+
+            return new Response($out, 200, ['Content-Type' => 'text/csv; charset=utf-8', 'Content-Disposition' => sprintf('attachment; filename="ecriture-paie-%s.csv"', $month)]);
+        }
+        if ('html' === $format) {
+            return $this->render('payroll/journal.html.twig', ['j' => $data]);
+        }
+
+        return $this->json($data);
+    }
+
+    /**
+     * Contrôles avant de valider : ce qui pourrait être faux sur les bulletins du mois.
+     *
+     * @param array<int, array<string, mixed>> $slips
+     *
+     * @return list<array{level: string, employeeId: ?int, name: ?string, message: string}>
+     */
+    private function checks(string $month, array $slips): array
+    {
+        $checks = [];
+        $start = new \DateTimeImmutable($month.'-01');
+        $employees = [];
+        foreach ($this->em->getRepository(Employee::class)->findBy(['cafe' => $this->cafe()]) as $e) {
+            $employees[$e->getId()] = $e;
+        }
+        foreach ($slips as $id => $d) {
+            $e = $employees[$id] ?? null;
+            $name = $d['employee']['name'] ?? $e?->getName();
+            $s = $d['slip'] ?? [];
+            $add = static function (string $level, string $message) use (&$checks, $id, $name): void {
+                $checks[] = ['level' => $level, 'employeeId' => $id, 'name' => $name, 'message' => $message];
+            };
+            if (null === ($d['employee']['cnssNumber'] ?? null) && 'sivp' !== ($d['employee']['contractType'] ?? null)) {
+                $add('warn', 'N° CNSS manquant : il doit figurer sur le bulletin et la déclaration.');
+            }
+            if ((int) ($s['baseGross'] ?? 0) < (int) ($d['smig'] ?? 0) && 'sivp' !== ($d['employee']['contractType'] ?? null)) {
+                $add('warn', sprintf('Salaire de base sous le SMIG (%s DT).', Money::format((int) $d['smig'])));
+            }
+            if (null !== $e && null !== $e->getContractEnd() && $e->getContractEnd() < $start && null === $e->getLeftOn()) {
+                $add('warn', sprintf('Contrat terminé le %s mais le salarié est encore dans l\'équipe : prolongez le contrat ou enregistrez son départ.', $e->getContractEnd()->format('d/m/Y')));
+            }
+            if (null === ($d['employee']['hiredOn'] ?? null)) {
+                $add('info', 'Date d\'embauche manquante (ancienneté, congés).');
+            }
+            if ((int) ($d['paid'] ?? 0) > (int) ($s['net'] ?? 0)) {
+                $add('warn', sprintf('Déjà versé %s DT, plus que le net du bulletin (%s DT).', Money::format((int) $d['paid']), Money::format((int) ($s['net'] ?? 0))));
+            }
+            if ((int) ($s['unpaidDays'] ?? 0) >= 10) {
+                $add('info', sprintf('%d jours non payés ce mois-ci : vérifiez les absences.', (int) $s['unpaidDays']));
+            }
+        }
+        foreach ($employees as $e) {
+            $leftOn = $e->getLeftOn();
+            $present = null !== $leftOn ? $leftOn->format('Y-m') >= $month : $e->isActive();
+            if ($present && null === $e->getMonthlySalary() && (null === $e->getHiredOn() || $e->getHiredOn()->format('Y-m') <= $month)) {
+                $checks[] = ['level' => 'warn', 'employeeId' => $e->getId(), 'name' => $e->getName(), 'message' => 'Salaire non renseigné : pas de bulletin ce mois-ci.'];
+            }
+        }
+        if (null === $this->cafe()->getEmployerCnss()) {
+            $checks[] = ['level' => 'warn', 'employeeId' => null, 'name' => null, 'message' => 'N° CNSS employeur manquant (Informations employeur).'];
+        }
+
+        return $checks;
+    }
+
+    private function findRun(string $month): ?PayrollRun
+    {
+        return $this->em->getRepository(PayrollRun::class)->findOneBy(['cafe' => $this->cafe(), 'month' => $month]);
+    }
+
+    private function run(string $month): PayrollRun
+    {
+        $run = $this->findRun($month);
+        if (null === $run) {
+            $this->em->persist($run = new PayrollRun($this->cafe(), $month));
+        }
+
+        return $run;
+    }
+
+    private function ownerCount(): int
+    {
+        return \count(array_filter($this->em->getRepository(User::class)->findBy(['cafe' => $this->cafe()]), static fn (User $u) => AccountRole::Owner === $u->getRole()));
+    }
+
+    /**
+     * Applique les changements de salaire dont le mois est arrivé. Le mois demandé est ignoré pour un mois à venir :
+     * la paie d'un mois futur n'applique pas un changement en avance.
+     */
+    private function applySalaryChanges(string $month): void
+    {
+        $current = min($month, (new \DateTimeImmutable('today'))->format('Y-m'));
+        $current = max($current, (new \DateTimeImmutable('today'))->format('Y-m'));
+        $due = $this->em->createQueryBuilder()->select('c')->from(SalaryChange::class, 'c')
+            ->where('c.cafe = :cafe')->andWhere('c.appliedAt IS NULL')->andWhere('c.effectiveMonth <= :month')
+            ->setParameter('cafe', $this->cafe())->setParameter('month', $current)
+            ->orderBy('c.effectiveMonth', 'ASC')->getQuery()->getResult();
+        foreach ($due as $change) {
+            $change->apply();
+        }
+    }
+
+    private static function salaryChangeView(SalaryChange $c): array
+    {
+        return [
+            'id' => $c->getId(), 'employeeId' => $c->getEmployee()->getId(), 'name' => $c->getEmployee()->getName(),
+            'month' => $c->getEffectiveMonth(), 'monthLabel' => self::label($c->getEffectiveMonth()), 'salary' => $c->getMonthlySalary(),
+            'previousSalary' => $c->getPreviousSalary() ?? $c->getEmployee()->getMonthlySalary(), 'salaryBasis' => $c->getEmployee()->getSalaryBasis(),
+            'note' => $c->getNote(), 'applied' => null !== $c->getAppliedAt(),
+        ];
+    }
+
     private function payrolls(string $month): array
     {
         $byEmployee = [];

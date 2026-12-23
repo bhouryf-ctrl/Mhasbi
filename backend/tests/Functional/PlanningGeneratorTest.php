@@ -132,4 +132,47 @@ final class PlanningGeneratorTest extends ApiTestCase
         self::assertContains($yesterday, array_column($shifts, 'date'));
         self::assertSame([], array_filter($shifts, static fn ($s) => $s['date'] < $yesterday));
     }
+
+    public function testRamadanPeriodUsesItsOwnHoursOnlyBetweenItsDates(): void
+    {
+        $this->loginAs($this->createCafe());
+        $first = new \DateTimeImmutable('first day of +2 months');
+        $from = $first->modify('+9 days');
+        $to = $first->modify('+15 days');
+        $this->api('PUT', '/api/planning/rules', [
+            'shifts' => [['label' => 'Journée', 'start' => '08:00', 'end' => '16:00', 'kind' => 'morning', 'staff' => [1, 1, 1, 1, 1, 1, 1]]],
+            'minRestHours' => 11, 'maxWeeklyHours' => 48, 'restDaysPerWeek' => 1,
+            'periods' => [['label' => 'Ramadan', 'from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d'), 'hours' => [['start' => '09:00', 'end' => '15:00']]]],
+        ]);
+        self::assertResponseIsSuccessful();
+        self::assertSame('09:00', $this->api('GET', '/api/planning/rules')['periods'][0]['hours'][0]['start']);
+        $this->api('POST', '/api/employees', ['name' => 'Sami']);
+        $this->api('POST', '/api/employees', ['name' => 'Nadia']);
+        $this->api('POST', '/api/planning/generate', ['month' => $first->format('Y-m')]);
+        self::assertResponseStatusCodeSame(201);
+
+        $shifts = [];
+        foreach ([$first, $first->modify('+7 days'), $first->modify('+14 days'), $first->modify('+21 days')] as $w) {
+            foreach ($this->api('GET', '/api/planning?week='.$w->format('Y-m-d'))['shifts'] as $s) {
+                $shifts[$s['date'].$s['employeeId']] = $s;
+            }
+        }
+        $inside = array_filter($shifts, static fn ($s) => $s['date'] >= $from->format('Y-m-d') && $s['date'] <= $to->format('Y-m-d'));
+        $outside = array_filter($shifts, static fn ($s) => $s['date'] >= $first->format('Y-m-d') && ($s['date'] < $from->format('Y-m-d') || $s['date'] > $to->format('Y-m-d')));
+        self::assertNotEmpty($inside);
+        self::assertNotEmpty($outside);
+        foreach ($inside as $s) {
+            self::assertSame(360, $s['minutes'], 'Ramadan : 6 h');
+        }
+        foreach ($outside as $s) {
+            self::assertSame(480, $s['minutes'], 'Hors Ramadan : 8 h');
+        }
+
+        // Dates à l'envers : refusé
+        $this->api('PUT', '/api/planning/rules', [
+            'shifts' => [['label' => 'Journée', 'start' => '08:00', 'end' => '16:00', 'kind' => 'morning', 'staff' => [1, 1, 1, 1, 1, 1, 1]]],
+            'periods' => [['label' => 'Ramadan', 'from' => $to->format('Y-m-d'), 'to' => $from->format('Y-m-d'), 'hours' => [['start' => '09:00', 'end' => '15:00']]]],
+        ]);
+        self::assertResponseStatusCodeSame(422);
+    }
 }

@@ -12,6 +12,7 @@ class HrEmployeeSpaceTest extends ApiTestCase
         $sami = $this->api('POST', '/api/employees', ['name' => 'Sami', 'monthlySalary' => 1_200_000, 'salaryBasis' => 'gross', 'hiredOn' => '2018-03-01'])['id'];
         $other = $this->api('POST', '/api/employees', ['name' => 'Nadia', 'monthlySalary' => 900_000, 'salaryBasis' => 'gross', 'hiredOn' => '2025-01-01'])['id'];
         $password = $this->api('POST', '/api/accounts', ['email' => 'sami.b@example.test', 'name' => 'Sami', 'role' => 'employee', 'employeeId' => $sami])['temporaryPassword'];
+        $this->validatePayroll('2026-10');
         $this->api('POST', '/api/payroll/close', ['month' => '2026-10']);
         self::assertResponseStatusCodeSame(201);
 

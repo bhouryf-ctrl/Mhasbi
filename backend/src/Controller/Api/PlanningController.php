@@ -87,8 +87,12 @@ final class PlanningController extends ApiController
         if ([] !== $errors) {
             throw new BusinessRuleException($errors);
         }
+        $periods = $in->has('periods') ? $this->periods($in, \count($shifts)) : null;
         $rules = $this->rulesEntity();
         $rules->update($shifts, $rest, $max, $restDays);
+        if (null !== $periods) {
+            $rules->setPeriods($periods);
+        }
         $this->em->flush();
 
         return $this->json(self::rulesJson($rules));
@@ -157,6 +161,51 @@ final class PlanningController extends ApiController
 
     // ---
 
+    /**
+     * Horaires spéciaux : [{label, from, to, hours: [{start, end}] une par service}].
+     *
+     * @return list<array{label: string, from: string, to: string, hours: list<array{start: string, end: string}>}>
+     */
+    private function periods(Payload $in, int $services): array
+    {
+        $periods = [];
+        foreach ($in->list('periods') as $p) {
+            $label = $p->string('label', null, 40) ?: 'Ramadan';
+            $from = $p->date('from');
+            $to = $p->date('to');
+            if (null === $from || null === $to) {
+                throw new BusinessRuleException(["$label : indiquez la date de début et la date de fin."]);
+            }
+            if ($to < $from) {
+                throw new BusinessRuleException(["$label : la date de fin est avant la date de début."]);
+            }
+            if ($from->diff($to)->days > 92) {
+                throw new BusinessRuleException(["$label : une période spéciale dure au plus 3 mois."]);
+            }
+            $hours = [];
+            foreach ($p->list('hours') as $i => $h) {
+                $start = $h->time('start');
+                $end = $h->time('end');
+                if ($start === $end) {
+                    throw new BusinessRuleException([sprintf('%s, service %d : l\'heure de fin doit différer de l\'heure de début.', $label, $i + 1)]);
+                }
+                $hours[] = ['start' => self::clock($start), 'end' => self::clock($end)];
+            }
+            if (\count($hours) !== $services) {
+                throw new BusinessRuleException(["$label : indiquez les heures de chacun des $services service(s)."]);
+            }
+            foreach ($periods as $other) {
+                if ($from->format('Y-m-d') <= $other['to'] && $to->format('Y-m-d') >= $other['from']) {
+                    throw new BusinessRuleException(["$label : ces dates chevauchent la période « {$other['label']} »."]);
+                }
+            }
+            $periods[] = ['label' => $label, 'from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d'), 'hours' => $hours];
+        }
+        usort($periods, static fn ($a, $b) => $a['from'] <=> $b['from']);
+
+        return $periods;
+    }
+
     private function rulesEntity(): PlanningRules
     {
         $rules = $this->em->getRepository(PlanningRules::class)->findOneBy(['cafe' => $this->cafe()]);
@@ -184,6 +233,7 @@ final class PlanningController extends ApiController
             'minRestHours' => $r->getMinRestHours(),
             'maxWeeklyHours' => $r->getMaxWeeklyHours(),
             'restDaysPerWeek' => $r->getRestDaysPerWeek(),
+            'periods' => $r->getPeriods(),
         ];
     }
 

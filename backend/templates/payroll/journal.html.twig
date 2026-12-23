@@ -1,0 +1,29 @@
+{% import 'payroll/_declaration_layout.html.twig' as m %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Écriture de paie – {{ j.monthLabel }}</title>
+    {% include 'payroll/_declaration_head.html.twig' %}
+</head>
+<body>
+    <div class="head">
+        <div><h2>{{ j.cafe }}</h2><div class="muted">Journal {{ j.journal }} · Pièce {{ j.reference }}</div></div>
+        <div><span class="badge{{ j.closed ? ' ok' }}">{{ j.closed ? 'Paie clôturée' : 'Provisoire' }}</span></div>
+    </div>
+    <h1>Écriture comptable de la paie – {{ j.monthLabel }}</h1>
+    <div class="muted">Montants en dinars · écriture {{ j.balanced ? 'équilibrée' : 'NON équilibrée' }}</div>
+    <table>
+        <tr><th>Date</th><th>Compte</th><th>Libellé</th><th>Service</th><th class="n">Débit</th><th class="n">Crédit</th></tr>
+        {% for l in j.lines %}
+        <tr>
+            <td>{{ l.date|date('d/m/Y') }}</td><td>{{ l.account }}</td><td>{{ l.label }}</td><td>{{ l.service ?? '' }}</td>
+            <td class="n">{{ l.debit ? m.dt(l.debit) : '' }}</td><td class="n">{{ l.credit ? m.dt(l.credit) : '' }}</td>
+        </tr>
+        {% endfor %}
+        <tr class="total"><td colspan="4">Total</td><td class="n">{{ m.dt(j.totalDebit) }}</td><td class="n">{{ m.dt(j.totalCredit) }}</td></tr>
+    </table>
+    <p class="muted">{{ j.note }}</p>
+</body>
+</html>

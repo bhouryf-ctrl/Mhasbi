@@ -13,6 +13,7 @@ class HrAccountantExportsTest extends ApiTestCase
         $stagiaire = $this->api('POST', '/api/employees', ['name' => 'Yasmine', 'monthlySalary' => 300_000, 'salaryBasis' => 'gross', 'hiredOn' => '2025-01-01'])['id'];
         $this->api('PUT', '/api/payroll/'.$stagiaire.'/details', ['contractType' => 'sivp', 'contractEnd' => '2027-06-30']);
         foreach (['2026-07', '2026-08', '2026-09'] as $month) {
+            $this->validatePayroll($month);
             $this->api('POST', '/api/payroll/close', ['month' => $month]);
             self::assertResponseStatusCodeSame(201);
         }

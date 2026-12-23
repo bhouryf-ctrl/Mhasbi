@@ -11,7 +11,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
 
-Future<void> _shareFile(Uint8List bytes, String name, String mime) async {
+Future<void> shareFile(Uint8List bytes, String name, String mime) async {
   if (mime == 'text/html' ? printHtml(bytes) : downloadFile(bytes, name, mime)) return;
   await SharePlus.instance.share(
     ShareParams(
@@ -49,7 +49,7 @@ class _DeclarationsScreenState extends State<DeclarationsScreen> {
     final query = {'year': '$_year', if (kind == 'cnss') 'quarter': '$_quarter', 'format': format};
     final bytes = await SessionScope.api(context).bytes('/api/payroll/declarations/$kind', query);
     final name = kind == 'cnss' ? 'declaration-cnss-$_year-T$_quarter' : 'retenues-irpp-$_year';
-    await _shareFile(bytes, '$name.$format', format == 'csv' ? 'text/csv' : 'text/html');
+    await shareFile(bytes, '$name.$format', format == 'csv' ? 'text/csv' : 'text/html');
   }
 
   @override

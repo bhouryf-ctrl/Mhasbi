@@ -29,6 +29,15 @@ abstract class ApiTestCase extends WebTestCase
         return static::getContainer()->get(CafeOnboarding::class)->create($name, $email, self::PASSWORD);
     }
 
+    /** Campagne de paie : calculer puis valider (mot de passe) un mois, avant de le clôturer. */
+    protected function validatePayroll(string $month): void
+    {
+        $this->api('POST', '/api/payroll/compute', ['month' => $month]);
+        self::assertResponseIsSuccessful();
+        $this->api('POST', '/api/payroll/validate', ['month' => $month, 'password' => self::PASSWORD]);
+        self::assertResponseIsSuccessful();
+    }
+
     /** Se connecte et utilise ce jeton pour les requêtes suivantes. */
     protected function loginAs(User $user): void
     {

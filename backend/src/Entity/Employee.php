@@ -281,6 +281,23 @@ class Employee
     public function getTransportAllowance(): int { return $this->transportAllowance; }
     public function getAttendanceBonus(): int { return $this->attendanceBonus; }
 
+    /** Fin de la période d'essai : une alerte prévient quelques jours avant. */
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $trialEnd = null;
+
+    /** Prochain certificat médical ou visite médicale à faire (personnel qui touche les aliments, médecine du travail). */
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $medicalDue = null;
+
+    public function getTrialEnd(): ?\DateTimeImmutable { return $this->trialEnd; }
+    public function getMedicalDue(): ?\DateTimeImmutable { return $this->medicalDue; }
+
+    public function setFollowUp(?\DateTimeImmutable $trialEnd, ?\DateTimeImmutable $medicalDue): void
+    {
+        $this->trialEnd = $trialEnd;
+        $this->medicalDue = $medicalDue;
+    }
+
     public function setHrDetails(?string $category, string $contractType, ?\DateTimeImmutable $contractEnd, int $transportAllowance, int $attendanceBonus): void
     {
         $this->category = null === $category || '' === trim($category) ? null : trim($category);
