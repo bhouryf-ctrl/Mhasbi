@@ -145,6 +145,9 @@ final class AnalyticsTest extends ApiTestCase
         $month = $this->api('GET', '/api/analytics/compare?period=month');
         self::assertSame(['2026-03-01', '2026-03-10', '2026-02-01', '2026-02-10'], [$month['a']['from'], $month['a']['to'], $month['b']['from'], $month['b']['to']]);
         self::assertSame(0, $month['b']['revenue']);
+        self::assertSame('day', $month['series']['unit']);
+        self::assertSame(2 * 18000 + 12 * 7000, $month['series']['a'][9]);
+        self::assertNull($day['series']);
         $year = $this->api('GET', '/api/analytics/compare?period=year');
         self::assertSame(['2026-01-01', '2025-01-01', '2025-03-10'], [$year['a']['from'], $year['b']['from'], $year['b']['to']]);
 

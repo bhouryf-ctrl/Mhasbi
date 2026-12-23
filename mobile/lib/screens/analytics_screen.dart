@@ -8,6 +8,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
+import 'analytics_tiles.dart';
 import 'sales_report_view.dart';
 import 'sales_table_view.dart';
 
@@ -84,7 +85,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     'goals' => _goals(data),
                     'table' => [const SalesTableView()],
                     'report' => [const SalesReportView()],
-                    _ => _overview(data),
+                    _ => [SalesOverviewBoard(data: data)],
                   },
               ],
             ),
@@ -120,83 +121,6 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       Navigator.of(context).pop();
       showError(context, e);
     }
-  }
-
-  // ---------- Vue d'ensemble ----------
-
-  List<Widget> _overview(Json data) {
-    final s = data['summary'] as Json;
-    final months = (data['months'] as List).cast<Json>();
-    final trend = (s['trend'] as num?)?.toDouble();
-    final weekdays = (data['weekdays'] as List).cast<Json>();
-    final cats = (data['categories'] as List).cast<Json>();
-    final articles = (data['articles'] as List).cast<Json>();
-    final up = articles.where((a) => a['status'] == 'up').toList()..sort((a, b) => ((b['trend'] as num?) ?? 0).compareTo((a['trend'] as num?) ?? 0));
-    final down = articles.where((a) => a['status'] == 'down' && (a['previousMonthToDate'] as int) >= 10).toList()..sort((a, b) => ((a['trend'] as num?) ?? 0).compareTo((b['trend'] as num?) ?? 0));
-    final best = weekdays.reduce((a, b) => (a['average'] as int) >= (b['average'] as int) ? a : b);
-    return [
-      Wrap(
-        spacing: Space.s,
-        runSpacing: Space.s,
-        children: [
-          _tile(StatCard(
-            label: tr('Ce mois-ci (jusqu\'au {0})', ['${s['dayOfMonth']}']),
-            value: dt(s['monthToDate'] as int),
-            note: trend == null ? null : tr('{0} par rapport aux mêmes jours du mois dernier', ['${trend >= 0 ? '+' : ''}${decimal(trend)} %']),
-            noteColor: trend == null ? null : (trend >= 0 ? AppColors.ok : AppColors.danger),
-          )),
-          _tile(StatCard(label: tr('Fin de mois prévue'), value: dt(s['projection'] as int?), note: tr('Mois dernier : {0}', [dt(s['previousMonth'] as int)]))),
-          _tile(StatCard(label: tr('Moyenne par jour'), value: dt(s['averageDay'] as int), note: tr('Sur {0} jours de vente', ['${s['openDays']}']))),
-          _tile(StatCard(label: tr('Meilleur jour'), value: _cap(best['label'] as String), note: tr('{0} en moyenne', [dt(best['average'] as int)]))),
-        ],
-      ),
-      const SizedBox(height: Space.m),
-      _card(
-        tr('Chiffre d\'affaires des 12 derniers mois'),
-        BarChart(
-          values: [for (final m in months) (m['revenue'] as int) / 1000],
-          compare: [for (final m in months) m['projection'] == null ? null : (m['projection'] as int) / 1000],
-          labels: [for (final m in months) m['label'] as String],
-          highlight: months.length - 1,
-          format: (v) => dt((v * 1000).round()),
-          height: 180,
-          semantics: tr('Chiffre d\'affaires par mois'),
-        ),
-        foot: tr('Le dernier mois est en cours : la barre claire montre la fin de mois prévue au rythme actuel.'),
-      ),
-      _card(
-        tr('Moyenne par jour de la semaine (8 dernières semaines)'),
-        BarChart(
-          values: [for (final w in weekdays) (w['average'] as int) / 1000],
-          labels: [for (final w in weekdays) _cap((w['label'] as String).substring(0, 3))],
-          highlight: weekdays.indexOf(best),
-          format: (v) => dt((v * 1000).round()),
-          semantics: tr('Ventes moyennes par jour de la semaine'),
-        ),
-      ),
-      if (cats.isNotEmpty)
-        _card(
-          tr('Ventes par catégorie (12 mois)'),
-          Column(
-            children: [
-              for (final c in cats.take(10)) _shareRow(c['name'] as String, (c['amounts'] as List).fold<int>(0, (t, v) => t + (v as int)), (s['yearRevenue'] as int)),
-            ],
-          ),
-        ),
-      if (up.isNotEmpty || down.isNotEmpty)
-        _card(
-          tr('Ce qui bouge ce mois-ci'),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final a in up.take(5)) _trendRow(a),
-              if (up.isNotEmpty && down.isNotEmpty) const Divider(),
-              for (final a in down.take(5)) _trendRow(a),
-            ],
-          ),
-          foot: tr('Comparaison avec les mêmes jours du mois dernier. Les produits en baisse sont ceux à pousser au service.'),
-        ),
-    ];
   }
 
   // ---------- Produits ----------
@@ -349,58 +273,6 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   }
 
   // ---------- Petits éléments ----------
-
-  Widget _tile(Widget child) => LayoutBuilder(builder: (context, _) {
-    final w = MediaQuery.sizeOf(context).width;
-    return SizedBox(width: w >= 1100 ? 250 : (w >= 600 ? (w - 96) / 2 : double.infinity), child: child);
-  });
-
-  Widget _card(String title, Widget child, {String? foot}) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(Space.m),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: Space.s),
-          child,
-          if (foot != null) ...[const SizedBox(height: Space.xs), Text(foot, style: TextStyle(color: AppColors.muted, fontSize: 13))],
-        ],
-      ),
-    ),
-  );
-
-  Widget _shareRow(String name, int amount, int total) {
-    final share = total == 0 ? 0.0 : amount / total;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: Space.xxs),
-      child: Row(
-        children: [
-          SizedBox(width: 130, child: Text(name, overflow: TextOverflow.ellipsis)),
-          Expanded(child: ThresholdGauge(value: share)),
-          const SizedBox(width: Space.s),
-          SizedBox(width: 120, child: Text('${dt(amount)} · ${(share * 100).round()} %', textAlign: TextAlign.end, style: const TextStyle(fontSize: 13))),
-        ],
-      ),
-    );
-  }
-
-  Widget _trendRow(Json a) {
-    final t = (a['trend'] as num?)?.toDouble() ?? 0;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: Space.xxs),
-      child: Row(
-        children: [
-          Icon(t >= 0 ? Symbols.trending_up_rounded : Symbols.trending_down_rounded, color: t >= 0 ? AppColors.ok : AppColors.danger, size: 20),
-          const SizedBox(width: Space.xs),
-          Expanded(child: Text(a['name'] as String)),
-          Text(tr('{0} vendus', ['${a['monthToDate']}']), style: TextStyle(color: AppColors.muted, fontSize: 13)),
-          const SizedBox(width: Space.s),
-          SizedBox(width: 70, child: Text('${t >= 0 ? '+' : ''}${decimal(t, digits: 0)} %', textAlign: TextAlign.end, style: TextStyle(color: t >= 0 ? AppColors.ok : AppColors.danger, fontWeight: FontWeight.w600))),
-        ],
-      ),
-    );
-  }
 
   String? _trendText(Json a) {
     final t = (a['trend'] as num?)?.toDouble();

@@ -180,6 +180,8 @@ final class SalesAnalytics
             'articles' => $list,
             'categories' => $cats,
             'weekdays' => $weekdays,
+            // Chiffre de chacun des 35 derniers jours (carte des jours forts)
+            'days' => array_map(static fn (int $k) => ['date' => $day->modify("-$k days")->format('Y-m-d'), 'revenue' => $byDate[$day->modify("-$k days")->format('Y-m-d')]['__revenue'] ?? 0], range(34, 0)),
             'goals' => $this->goals($cafe, $day, $byDate, $categories),
         ];
     }

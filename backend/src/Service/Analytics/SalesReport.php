@@ -98,6 +98,11 @@ final class SalesReport
                     ? sprintf('Moyenne des %d %s', $count, match ($period) { 'day' => 'derniers '.self::WEEKDAYS[(int) $a->format('N')].'s', 'week' => 'semaines précédentes', 'year' => 'années précédentes', default => 'mois précédents' })
                     : self::label($period, $periods[0][0], $periods[0][1]),
             ] + self::summary($sideB),
+            'series' => 'day' === $period ? null : [
+                'unit' => 'year' === $period ? 'month' : 'day',
+                'a' => $this->series($cafe, $period, [[$aFrom, $aTo]], 1),
+                'b' => $this->series($cafe, $period, $periods, $count),
+            ],
             'categories' => $categories,
             'products' => $products,
         ];
@@ -299,6 +304,30 @@ final class SalesReport
         }
 
         return $out;
+    }
+
+    /**
+     * Chiffre jour par jour (mois par mois pour une année) de chaque période, aligné sur le premier jour ;
+     * moyenne des périodes quand il y en a plusieurs.
+     *
+     * @param list<array{0: \DateTimeImmutable, 1: \DateTimeImmutable}> $periods
+     *
+     * @return list<int>
+     */
+    private function series(Cafe $cafe, string $period, array $periods, int $count): array
+    {
+        $out = [];
+        foreach ($periods as [$from, $to]) {
+            foreach ($this->daily($cafe, $from, $to) as $d => $amount) {
+                $date = new \DateTimeImmutable($d);
+                $i = 'year' === $period ? (int) $date->format('n') - 1 : (int) $from->diff($date)->days;
+                $out[$i] = ($out[$i] ?? 0) + $amount;
+            }
+        }
+        $length = 'year' === $period ? 12 : ('week' === $period ? 7 : (int) $periods[0][0]->format('t'));
+        $length = max($length, [] === $out ? 0 : max(array_keys($out)) + 1);
+
+        return array_map(static fn (int $i) => (int) round(($out[$i] ?? 0) / max(1, $count)), range(0, $length - 1));
     }
 
     /** @return array<string, int> chiffre de chaque jour vendu */

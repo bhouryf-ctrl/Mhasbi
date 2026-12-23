@@ -1,0 +1,382 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
+
+import '../core/format.dart';
+import '../core/i18n.dart';
+import '../core/models.dart';
+import '../ui/bento.dart';
+import '../ui/charts.dart';
+import '../ui/widgets.dart';
+
+/// Vue d'ensemble des ventes, avec les mêmes tuiles et graphiques que l'accueil :
+/// bandeau avec anneau, chiffres clés, courbe des 12 mois, carte des jours forts, meilleurs articles, anneau des catégories.
+class SalesOverviewBoard extends StatelessWidget {
+  const SalesOverviewBoard({super.key, required this.data});
+
+  final Json data;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    final s = data['summary'] as Json;
+    final months = (data['months'] as List).cast<Json>();
+    final trend = (s['trend'] as num?)?.toDouble();
+    final weekdays = (data['weekdays'] as List).cast<Json>();
+    final cats = (data['categories'] as List).cast<Json>();
+    final articles = (data['articles'] as List).cast<Json>();
+    final best = weekdays.reduce((a, b) => (a['average'] as int) >= (b['average'] as int) ? a : b);
+    final mtd = s['monthToDate'] as int, previous = s['previousMonth'] as int;
+    final up = articles.where((a) => a['status'] == 'up' && (a['monthToDate'] as int) >= 5).toList()..sort((a, b) => ((b['trend'] as num?) ?? 0).compareTo((a['trend'] as num?) ?? 0));
+    final down = articles.where((a) => a['status'] == 'down' && (a['previousMonthToDate'] as int) >= 10).toList()..sort((a, b) => ((a['trend'] as num?) ?? 0).compareTo((b['trend'] as num?) ?? 0));
+    final monthName = months.last['label'] as String;
+    final tone = trend == null || trend >= 0 ? p.success : p.danger;
+    final sentence = [
+      tr('{0} vendus du 1er au {1}', [dt(mtd), '${s['dayOfMonth']}']),
+      if (trend != null) tr('{0} par rapport aux mêmes jours du mois dernier', ['${trend >= 0 ? '+' : ''}${decimal(trend)} %']),
+      if (s['projection'] != null) tr('au rythme actuel, le mois finira vers {0}', [dtShort(s['projection'] as int)]),
+    ].join(' · ');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SpaceHero(
+          icon: Symbols.monitoring_rounded,
+          title: tr('Ventes de {0}', [monthName]),
+          sentence: '$sentence.',
+          glow: tone,
+          side: previous <= 0
+              ? null
+              : GoalRing(
+                  value: math.min(1, mtd / previous),
+                  size: 132,
+                  track: const Color(0x26FFFFFF),
+                  color: tone,
+                  semantics: tr('{0} % du mois dernier déjà atteint', ['${(100 * mtd / previous).round()}']),
+                  center: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(ltr('${(100 * mtd / previous).round()} %'), style: TypeScale.bricolage(26, weight: 700).copyWith(color: const Color(0xFFFFFFFF))),
+                      Text(tr('du mois dernier'), style: TypeScale.plex(11).copyWith(color: const Color(0xD9FFFFFF))),
+                    ],
+                  ),
+                ),
+        ),
+        const SizedBox(height: Space.m),
+        Bento(
+          columns: bentoColumns(context),
+          tiles: [
+            (
+              id: 'mtd',
+              span: 3,
+              child: BentoStat(
+                icon: Symbols.payments_rounded,
+                label: tr('Ce mois-ci'),
+                value: dtShort(mtd),
+                note: trend == null ? tr('Du 1er au {0}', ['${s['dayOfMonth']}']) : tr('{0} sur un mois', ['${trend >= 0 ? '+' : ''}${decimal(trend)} %']),
+                tone: tone,
+              ),
+            ),
+            (
+              id: 'projection',
+              span: 3,
+              child: BentoStat(icon: Symbols.flag_rounded, label: tr('Fin de mois prévue'), value: dtShort((s['projection'] as int?) ?? 0), note: tr('Mois dernier : {0}', [dtShort(previous)])),
+            ),
+            (
+              id: 'average',
+              span: 3,
+              child: BentoStat(icon: Symbols.calendar_today_rounded, label: tr('Moyenne par jour'), value: dtShort(s['averageDay'] as int), note: tr('Sur {0} jours de vente', ['${s['openDays']}'])),
+            ),
+            (
+              id: 'best',
+              span: 3,
+              child: BentoStat(icon: Symbols.star_rounded, label: tr('Meilleur jour'), value: capitalize(best['label'] as String), note: tr('{0} en moyenne', [dtShort(best['average'] as int)])),
+            ),
+            (id: 'months', span: 8, child: _MonthsTile(months: months)),
+            (id: 'heat', span: 4, child: SalesHeatTile(days: (data['days'] as List? ?? const []).cast<Json>(), asOf: (data['asOf'] ?? data['date']) as String)),
+            (id: 'top', span: 4, child: _TopTile(articles: articles)),
+            (id: 'cats', span: 4, child: _CategoryTile(cats: cats)),
+            (id: 'weekdays', span: 4, child: _WeekdayTile(weekdays: weekdays, best: best)),
+            if (up.isNotEmpty) (id: 'up', span: 6, child: _MovesTile(title: tr('En hausse ce mois-ci'), icon: Symbols.trending_up_rounded, items: up.take(5).toList())),
+            if (down.isNotEmpty) (id: 'down', span: 6, child: _MovesTile(title: tr('En baisse ce mois-ci'), icon: Symbols.trending_down_rounded, items: down.take(5).toList())),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+String capitalize(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+
+class _MonthsTile extends StatelessWidget {
+  const _MonthsTile({required this.months});
+
+  final List<Json> months;
+
+  @override
+  Widget build(BuildContext context) {
+    final values = [for (final m in months) (m['revenue'] as int).toDouble()];
+    final last = months.length - 1;
+    var top = 0;
+    for (var i = 0; i < last; i++) {
+      if (values[i] > values[top]) top = i;
+    }
+    final projection = months.last['projection'] as int?;
+    return BentoPanel(
+      title: tr('Chiffre d\'affaires des 12 derniers mois'),
+      icon: Symbols.show_chart_rounded,
+      trailing: Text(tr('par mois'), style: TypeScale.small),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TrendChart(
+            values: values,
+            compare: [for (var i = 0; i <= last; i++) i == last && projection != null ? projection.toDouble() : null],
+            labels: [for (final m in months) m['label'] as String],
+            format: dtShort,
+            valueLabel: tr('Vendu'),
+            compareLabel: tr('Fin de mois prévue'),
+            annotations: {if (values[top] > 0) top: tr('Record')},
+            height: 200,
+            semantics: tr('Chiffre d\'affaires par mois'),
+          ),
+          const SizedBox(height: Space.xs),
+          Text(tr('Le dernier mois est en cours : le point clair montre la fin de mois prévue au rythme actuel.'), style: TypeScale.small),
+        ],
+      ),
+    );
+  }
+}
+
+/// Carte des jours forts : 7 jours × 5 semaines, comme sur l'accueil.
+class SalesHeatTile extends StatelessWidget {
+  const SalesHeatTile({super.key, required this.days, required this.asOf});
+
+  final List<Json> days;
+  final String asOf;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.parse(asOf);
+    final byDate = {for (final d in days) d['date'] as String: (d['revenue'] as int).toDouble()};
+    final monday = DateTime(now.year, now.month, now.day).subtract(Duration(days: now.weekday - 1));
+    final weeks = [for (var w = 4; w >= 0; w--) monday.subtract(Duration(days: 7 * w))];
+    final values = [
+      for (var wd = 0; wd < 7; wd++) [for (final w in weeks) w.add(Duration(days: wd)).isAfter(now) ? null : (byDate[isoDate(w.add(Duration(days: wd)))] ?? 0)],
+    ];
+    String? best;
+    var bestAvg = 0.0;
+    for (var wd = 0; wd < 7; wd++) {
+      final vs = values[wd].whereType<double>().where((v) => v > 0).toList();
+      if (vs.isEmpty) continue;
+      final avg = vs.reduce((a, b) => a + b) / vs.length;
+      if (avg > bestAvg) (bestAvg, best) = (avg, longDays()[wd]);
+    }
+    return BentoPanel(
+      title: tr('Vos jours forts'),
+      icon: Symbols.grid_view_rounded,
+      trailing: Text(tr('5 semaines'), style: TypeScale.small),
+      child: best == null
+          ? EmptyState(compact: true, art: EmptyArt.notebook, title: tr('Pas encore assez de jours'))
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                HeatGrid(
+                  rows: [for (final d in shortDays()) d.replaceAll('.', '')],
+                  columns: [for (var w = 4; w >= 1; w--) ltr('S-$w'), tr('En cours')],
+                  values: values,
+                  highlight: (now.weekday - 1, 4),
+                  format: dtShort,
+                ),
+                const SizedBox(height: Space.xs),
+                Text(tr('Le {0} est votre meilleur jour : {1} en moyenne.', [best.toLowerCase(), dtShort(bestAvg)]), style: TypeScale.small),
+              ],
+            ),
+    );
+  }
+}
+
+/// Barres proportionnelles, comme les « Meilleurs articles » de l'accueil.
+class GaugeRow extends StatelessWidget {
+  const GaugeRow({super.key, required this.rank, required this.name, required this.value, required this.ratio, this.sub, this.color, this.valueColor});
+
+  final int rank;
+  final String name;
+  final String value;
+  final double ratio;
+  final String? sub;
+  final Color? color;
+  final Color? valueColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(color: p.accentSoft, borderRadius: BorderRadius.circular(10)),
+            alignment: Alignment.center,
+            child: Text(ltr('$rank'), style: TypeScale.bricolage(15, weight: 700).copyWith(color: p.accentInk)),
+          ),
+          const SizedBox(width: Space.s),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.plex(14, weight: FontWeight.w600))),
+                    Text(value, style: TypeScale.number.copyWith(fontSize: 13, color: valueColor)),
+                  ],
+                ),
+                if (sub != null) Text(sub!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.small.copyWith(fontSize: 12)),
+                const SizedBox(height: 4),
+                ThresholdGauge(value: ratio.clamp(0, 1).toDouble(), height: 6, color: color ?? (rank == 1 ? Charts.main : Charts.series.first.withValues(alpha: 0.75))),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TopTile extends StatelessWidget {
+  const _TopTile({required this.articles});
+
+  final List<Json> articles;
+
+  @override
+  Widget build(BuildContext context) {
+    int month(Json a) => (a['amounts'] as List).isEmpty ? 0 : ((a['amounts'] as List).last as int);
+    final top = [...articles.where((a) => month(a) > 0)]..sort((a, b) => month(b).compareTo(month(a)));
+    final shown = top.take(5).toList();
+    final max = shown.isEmpty ? 1 : math.max(1, month(shown.first));
+    return BentoPanel(
+      title: tr('Meilleurs articles'),
+      icon: Symbols.local_cafe_rounded,
+      trailing: Text(tr('ce mois-ci'), style: TypeScale.small),
+      child: shown.isEmpty
+          ? EmptyState(compact: true, art: EmptyArt.register, title: tr('Aucune vente ce mois-ci'))
+          : Column(
+              children: [
+                for (final (i, a) in shown.indexed)
+                  GaugeRow(rank: i + 1, name: a['name'] as String, value: dt(month(a)), ratio: month(a) / max, sub: tr('{0} vendus', ['${a['monthToDate']}'])),
+              ],
+            ),
+    );
+  }
+}
+
+class _CategoryTile extends StatelessWidget {
+  const _CategoryTile({required this.cats});
+
+  final List<Json> cats;
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = [
+      for (final c in cats) (c['name'] as String, (c['amounts'] as List).fold<int>(0, (t, v) => t + (v as int))),
+    ].where((e) => e.$2 > 0).toList()..sort((a, b) => b.$2.compareTo(a.$2));
+    return CategoryDonut(title: tr('Par catégorie'), trailing: tr('12 mois'), entries: entries);
+  }
+}
+
+/// Anneau des catégories, comme sur l'accueil : les 5 premières, le reste en « Autres ».
+class CategoryDonut extends StatelessWidget {
+  const CategoryDonut({super.key, required this.title, required this.entries, this.trailing});
+
+  final String title;
+  final String? trailing;
+  final List<(String, int)> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    final main = entries.take(5).toList();
+    final rest = entries.skip(5).fold<int>(0, (s, e) => s + e.$2);
+    final total = entries.fold<int>(0, (s, e) => s + e.$2);
+    final colors = Charts.series;
+    return BentoPanel(
+      title: title,
+      icon: Symbols.donut_large_rounded,
+      trailing: trailing == null ? null : Text(trailing!, style: TypeScale.small),
+      child: entries.isEmpty
+          ? EmptyState(compact: true, art: EmptyArt.cup, title: tr('Pas encore de ventes à répartir'))
+          : Center(
+              child: DonutChart(
+                size: 132,
+                slices: [for (final (i, e) in main.indexed) Slice(e.$1, e.$2, colors[i % colors.length]), if (rest > 0) Slice(tr('Autres'), rest, Palette.current.borderStrong)],
+                center: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 84,
+                      child: FittedBox(fit: BoxFit.scaleDown, child: Text(dtShort(total), style: TypeScale.bricolage(16, weight: 700))),
+                    ),
+                    Text(tr('en tout'), style: TypeScale.small.copyWith(fontSize: 11)),
+                  ],
+                ),
+              ),
+            ),
+    );
+  }
+}
+
+class _WeekdayTile extends StatelessWidget {
+  const _WeekdayTile({required this.weekdays, required this.best});
+
+  final List<Json> weekdays;
+  final Json best;
+
+  @override
+  Widget build(BuildContext context) => BentoPanel(
+    title: tr('Par jour de la semaine'),
+    icon: Symbols.bar_chart_rounded,
+    trailing: Text(tr('moyenne sur 8 semaines'), style: TypeScale.small),
+    child: BarChart(
+      values: [for (final w in weekdays) (w['average'] as int).toDouble()],
+      labels: [for (final w in weekdays) capitalize((w['label'] as String).substring(0, 3))],
+      highlight: weekdays.indexOf(best),
+      format: dtShort,
+      height: 180,
+      semantics: tr('Ventes moyennes par jour de la semaine'),
+    ),
+  );
+}
+
+class _MovesTile extends StatelessWidget {
+  const _MovesTile({required this.title, required this.icon, required this.items});
+
+  final String title;
+  final IconData icon;
+  final List<Json> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final max = items.fold<double>(1, (m, a) => math.max(m, ((a['trend'] as num?) ?? 0).abs().toDouble()));
+    return BentoPanel(
+      title: title,
+      icon: icon,
+      trailing: Text(tr('mêmes jours du mois dernier'), style: TypeScale.small),
+      child: Column(
+        children: [
+          for (final (i, a) in items.indexed)
+            GaugeRow(
+              rank: i + 1,
+              name: a['name'] as String,
+              value: '${((a['trend'] as num?) ?? 0) >= 0 ? '+' : ''}${decimal((a['trend'] as num?) ?? 0, digits: 0)} %',
+              valueColor: ((a['trend'] as num?) ?? 0) >= 0 ? AppColors.ok : AppColors.danger,
+              ratio: ((a['trend'] as num?) ?? 0).abs() / max,
+              color: ((a['trend'] as num?) ?? 0) >= 0 ? Palette.current.success : Palette.current.danger,
+              sub: tr('{0} vendus contre {1}', ['${a['monthToDate']}', '${a['previousMonthToDate']}']),
+            ),
+        ],
+      ),
+    );
+  }
+}

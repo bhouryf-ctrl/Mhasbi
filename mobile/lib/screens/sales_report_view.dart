@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -5,7 +7,10 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../ui/bento.dart';
+import '../ui/charts.dart';
 import '../ui/widgets.dart';
+import 'analytics_tiles.dart';
 
 /// « Comparer et agir » : les pistes chiffrées pour vendre plus, puis la comparaison d'un jour, d'une semaine,
 /// d'un mois ou d'une année avec la période d'avant, la moyenne des 4 précédentes ou une date choisie.
@@ -22,6 +27,7 @@ class _SalesReportViewState extends State<SalesReportView> {
   String _against = 'previous';
   String? _other;
   String _products = 'down';
+  bool _all = false;
 
   Map<String, String> get _query => {
     'period': _period,
@@ -49,7 +55,10 @@ class _SalesReportViewState extends State<SalesReportView> {
           builder: (context, data, reload) {
             final levers = (data['levers'] as List).cast<Json>();
             if (levers.isEmpty) return Notice(tr('Pas encore assez de ventes pour proposer des pistes.'), tone: Tone.info);
-            return Column(children: [for (final l in levers) _lever(l)]);
+            return Bento(
+              columns: bentoColumns(context),
+              tiles: [for (final (i, l) in levers.indexed) (id: 'lever$i', span: i == levers.length - 1 && levers.length.isOdd ? 12 : 6, child: _lever(l))],
+            );
           },
         ),
         SectionTitle(tr('Comparer')),
@@ -110,10 +119,11 @@ class _SalesReportViewState extends State<SalesReportView> {
   }
 
   Widget _lever(Json l) {
-    final tone = switch (l['tone']) {
-      'ok' => Tone.ok,
-      'warn' => Tone.warn,
-      _ => Tone.info,
+    final p = Palette.current;
+    final color = switch (l['tone']) {
+      'ok' => p.success,
+      'warn' => p.danger,
+      _ => p.accent,
     };
     final icon = switch (l['kind']) {
       'month' => Symbols.flag_rounded,
@@ -122,123 +132,260 @@ class _SalesReportViewState extends State<SalesReportView> {
       'weekday' => Symbols.calendar_view_week_rounded,
       _ => Symbols.add_shopping_cart_rounded,
     };
-    final items = ((l['items'] as List?) ?? const []).cast<Json>();
-    final color = switch (tone) {
-      Tone.ok => AppColors.ok,
-      Tone.warn => AppColors.warn,
-      _ => AppColors.accent,
-    };
-    return Card(
-      margin: const EdgeInsets.only(bottom: Space.s),
-      child: Padding(
-        padding: const EdgeInsets.all(Space.m),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final text = Text(l['text'] as String, style: TypeScale.small.copyWith(fontSize: 13.5));
+    final Widget body = switch (l['kind']) {
+      'month' => () {
+        final f = l['figures'] as Json;
+        final goal = math.max(1, f['goal'] as int);
+        final ratio = (f['monthToDate'] as int) / goal;
+        return Row(
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(icon, color: color),
-                const SizedBox(width: Space.s),
-                Expanded(child: Text(l['title'] as String, style: TypeScale.h3)),
-              ],
+            GoalRing(
+              value: math.min(1, ratio),
+              size: 112,
+              stroke: 10,
+              color: p.accent,
+              semantics: tr('{0} % de l\'objectif du mois', ['${(ratio * 100).round()}']),
+              center: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(ltr('${(ratio * 100).round()} %'), style: TypeScale.bricolage(22, weight: 700)),
+                  Text(tr('de l\'objectif'), style: TypeScale.small.copyWith(fontSize: 11)),
+                ],
+              ),
+            ),
+            const SizedBox(width: Space.m),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(tr('{0} par jour à vendre', [dtShort(f['neededPerDay'] as int)]), style: TypeScale.bricolage(20, weight: 700).copyWith(color: p.accentInk)),
+                  Text(tr('pendant les {0} jours qui restent', ['${f['remainingDays']}']), style: TypeScale.small),
+                  const SizedBox(height: Space.xs),
+                  text,
+                ],
+              ),
+            ),
+          ],
+        );
+      }(),
+      'falling' || 'rising' => () {
+        final items = ((l['items'] as List?) ?? const []).cast<Json>();
+        final max = items.fold<int>(1, (m, i) => math.max(m, (i['difference'] as int).abs()));
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            text,
+            const SizedBox(height: Space.xs),
+            for (final (k, i) in items.indexed)
+              GaugeRow(
+                rank: k + 1,
+                name: i['name'] as String,
+                value: dt(i['difference'] as int, sign: true),
+                valueColor: (i['difference'] as int) < 0 ? AppColors.danger : AppColors.ok,
+                ratio: (i['difference'] as int).abs() / max,
+                color: color,
+                sub: tr('{0} vendus contre {1} les 4 semaines d\'avant', ['${i['quantityA']}', '${i['quantityB']}']),
+              ),
+          ],
+        );
+      }(),
+      'weekday' => () {
+        final days = ((l['weekdays'] as List?) ?? const []).cast<Json>()..sort((a, b) => (a['day'] as int).compareTo(b['day'] as int));
+        var low = 0;
+        for (var i = 1; i < days.length; i++) {
+          if ((days[i]['average'] as int) < (days[low]['average'] as int)) low = i;
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            BarChart(
+              values: [for (final d in days) (d['average'] as int).toDouble()],
+              labels: [for (final d in days) capitalize((d['label'] as String).substring(0, 3))],
+              highlight: low,
+              format: dtShort,
+              height: 150,
+              color: p.borderStrong,
+              semantics: tr('Moyenne de chaque jour de la semaine'),
             ),
             const SizedBox(height: Space.xs),
-            Text(l['text'] as String, style: TypeScale.body),
-            if (items.isNotEmpty) ...[
-              const SizedBox(height: Space.xs),
-              for (final i in items)
-                InfoRow(
-                  label: i['name'] as String,
-                  sub: tr('{0} vendus contre {1} les 4 semaines d\'avant', ['${i['quantityA']}', '${i['quantityB']}']),
-                  value: dt(i['difference'] as int, sign: true),
-                  valueColor: (i['difference'] as int) < 0 ? AppColors.danger : AppColors.ok,
-                ),
-            ],
+            text,
           ],
-        ),
+        );
+      }(),
+      _ => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          BentoPositive(icon: Symbols.add_shopping_cart_rounded, title: tr('+{0} par mois', [dtShort(l['impact'] as int)]), text: tr('si l\'équipe propose systématiquement')),
+          const SizedBox(height: Space.s),
+          text,
+        ],
       ),
-    );
+    };
+    return BentoPanel(title: l['title'] as String, icon: icon, child: body);
   }
 
+  static const _shortMonths = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+
   Widget _comparison(Json data) {
+    final p = Palette.current;
     final a = data['a'] as Json;
     final b = data['b'] as Json;
     String pct(int x, int y) => y > 0 ? '${x >= y ? '+' : ''}${decimal((x - y) / y * 100)} %' : '—';
     Color tint(int x, int y) => x >= y ? AppColors.ok : AppColors.danger;
+    final ra = a['revenue'] as int, rb = b['revenue'] as int;
+    final series = data['series'] as Json?;
+    final categories = (data['categories'] as List).cast<Json>();
     final products = (data['products'] as List).cast<Json>();
     final shown = switch (_products) {
       'up' => products.where((p) => (p['difference'] as int) > 0).toList(),
-      'down' => (products.where((p) => (p['difference'] as int) < 0).toList()),
+      'down' => products.where((p) => (p['difference'] as int) < 0).toList(),
       _ => products,
     };
-    Widget tile(Widget w) => SizedBox(width: 260, child: w);
-    final ra = a['revenue'] as int, rb = b['revenue'] as int;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          spacing: Space.s,
-          runSpacing: Space.s,
+    final colors = Charts.series;
+
+    Widget trendTile() {
+      final from = DateTime.parse(a['from'] as String), to = DateTime.parse(a['to'] as String);
+      final byMonth = series!['unit'] == 'month';
+      final len = byMonth ? to.month : to.difference(from).inDays + 1;
+      final va = (series['a'] as List).cast<int>(), vb = (series['b'] as List).cast<int>();
+      final n = math.max(va.length, vb.length);
+      final labels = [
+        for (var i = 0; i < n; i++)
+          byMonth ? _shortMonths[i % 12] : (_period == 'week' ? shortDays()[i % 7] : '${i + 1}'),
+      ];
+      return BentoPanel(
+        title: byMonth ? tr('Mois par mois') : tr('Jour par jour'),
+        icon: Symbols.show_chart_rounded,
+        trailing: Text(tr('trait plein : {0}', [a['label'] as String]), style: TypeScale.small),
+        child: TrendChart(
+          values: [for (var i = 0; i < n; i++) i < len && i < va.length ? va[i].toDouble() : null],
+          compare: [for (var i = 0; i < n; i++) i < len && i < vb.length ? vb[i].toDouble() : null],
+          labels: labels,
+          format: dtShort,
+          valueLabel: a['label'] as String,
+          compareLabel: b['label'] as String,
+          height: 200,
+          semantics: tr('{0} comparé à {1}', [a['label'] as String, b['label'] as String]),
+        ),
+      );
+    }
+
+    Widget familiesTile() {
+      List<Slice> slices(Json side) => [
+        Slice(tr('Cuisine'), side['food'] as int, colors[0]),
+        Slice(tr('Boissons'), side['drinks'] as int, colors[1 % colors.length]),
+        if ((side['other'] as int) > 0) Slice(tr('Autres'), side['other'] as int, p.borderStrong),
+      ];
+      Widget row(String key, String label) => Padding(
+        padding: const EdgeInsets.only(top: Space.xs),
+        child: Row(
           children: [
-            tile(StatCard(label: a['label'] as String, value: dt(ra), note: tr('{0} par jour de vente', [dt(a['perDay'] as int)]))),
-            tile(StatCard(label: b['label'] as String, value: dt(rb), note: tr('{0} par jour de vente', [dt(b['perDay'] as int)]))),
-            tile(StatCard(label: tr('Écart'), value: dt(ra - rb, sign: true), note: pct(ra, rb), noteColor: tint(ra, rb))),
+            Expanded(child: Text(label, style: TypeScale.plex(14, weight: FontWeight.w600))),
+            Text(dt((a[key] as int) - (b[key] as int), sign: true), style: TypeScale.number.copyWith(fontSize: 13, color: tint(a[key] as int, b[key] as int))),
+            SizedBox(width: 64, child: Text(pct(a[key] as int, b[key] as int), textAlign: TextAlign.end, style: TypeScale.small)),
           ],
         ),
-        const SizedBox(height: Space.s),
-        RowsCard(
+      );
+      return BentoPanel(
+        title: tr('Cuisine et boissons'),
+        icon: Symbols.restaurant_rounded,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (key, label) in [('food', tr('Cuisine')), ('drinks', tr('Boissons')), ('other', tr('Autres'))])
-              if ((a[key] as int) + (b[key] as int) > 0)
-                InfoRow(
-                  label: label,
-                  sub: tr('{0} contre {1}', [dt(a[key] as int), dt(b[key] as int)]) +
-                      (key == 'other' ? '' : ' · ${tr('{0} % du chiffre contre {1} %', [decimal((a['${key}Share'] ?? 0) as num), decimal((b['${key}Share'] ?? 0) as num)])}'),
-                  value: dt((a[key] as int) - (b[key] as int), sign: true),
-                  valueSub: pct(a[key] as int, b[key] as int),
-                  valueColor: tint(a[key] as int, b[key] as int),
-                ),
+            Text(a['label'] as String, style: TypeScale.small),
+            const SizedBox(height: 4),
+            SegmentBar(slices: slices(a), legend: false),
+            const SizedBox(height: Space.s),
+            Text(b['label'] as String, style: TypeScale.small),
+            const SizedBox(height: 4),
+            SegmentBar(slices: slices(b)),
+            const SizedBox(height: Space.xs),
+            row('food', tr('Cuisine')),
+            row('drinks', tr('Boissons')),
           ],
         ),
-        SectionTitle(tr('Par catégorie')),
-        RowsCard(
-          empty: tr('Aucune vente sur ces périodes.'),
+      );
+    }
+
+    Widget categoriesTile() {
+      final top = categories.take(10).toList();
+      final max = top.fold<int>(1, (m, c) => math.max(m, math.max(c['amountA'] as int, c['amountB'] as int)));
+      return BentoPanel(
+        title: tr('Par catégorie'),
+        icon: Symbols.category_rounded,
+        child: top.isEmpty
+            ? EmptyState(compact: true, art: EmptyArt.cup, title: tr('Aucune vente sur ces périodes'))
+            : Column(
+                children: [
+                  for (final (i, c) in top.indexed)
+                    GaugeRow(
+                      rank: i + 1,
+                      name: c['name'] as String,
+                      value: dt((c['amountA'] as int) - (c['amountB'] as int), sign: true),
+                      valueColor: tint(c['amountA'] as int, c['amountB'] as int),
+                      ratio: (c['amountA'] as int) / max,
+                      sub: tr('{0} contre {1} · {2}', [dt(c['amountA'] as int), dt(c['amountB'] as int), pct(c['amountA'] as int, c['amountB'] as int)]),
+                    ),
+                ],
+              ),
+      );
+    }
+
+    Widget productsTile() {
+      final list = shown.take(_all ? 60 : 8).toList();
+      final max = list.fold<int>(1, (m, x) => math.max(m, (x['difference'] as int).abs()));
+      return BentoPanel(
+        title: tr('Produit par produit'),
+        icon: Symbols.local_cafe_rounded,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final c in (data['categories'] as List).cast<Json>())
-              InfoRow(
-                label: c['name'] as String,
-                sub: tr('{0} contre {1} · {2} vendus contre {3}', [dt(c['amountA'] as int), dt(c['amountB'] as int), '${c['quantityA']}', '${c['quantityB']}']),
-                value: dt((c['amountA'] as int) - (c['amountB'] as int), sign: true),
-                valueSub: pct(c['amountA'] as int, c['amountB'] as int),
-                valueColor: tint(c['amountA'] as int, c['amountB'] as int),
+            Wrap(
+              spacing: Space.xs,
+              runSpacing: Space.xs,
+              children: [
+                FilterPill(label: tr('En baisse'), icon: Symbols.trending_down_rounded, selected: _products == 'down', onTap: () => setState(() => _products = 'down')),
+                FilterPill(label: tr('En hausse'), icon: Symbols.trending_up_rounded, selected: _products == 'up', onTap: () => setState(() => _products = 'up')),
+                FilterPill(label: tr('Tous'), selected: _products == 'all', onTap: () => setState(() => _products = 'all')),
+              ],
+            ),
+            const SizedBox(height: Space.xs),
+            if (list.isEmpty) EmptyState(compact: true, art: EmptyArt.notebook, title: tr('Rien à afficher')),
+            for (final (i, x) in list.indexed)
+              GaugeRow(
+                rank: i + 1,
+                name: x['name'] as String,
+                value: dt(x['difference'] as int, sign: true),
+                valueColor: tint(x['amountA'] as int, x['amountB'] as int),
+                ratio: (x['difference'] as int).abs() / max,
+                color: (x['difference'] as int) < 0 ? p.danger : p.success,
+                sub: tr('{0} vendus contre {1} · {2}', ['${x['quantityA']}', '${x['quantityB']}', x['category'] as String]),
+              ),
+            if (shown.length > list.length || _all)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(onPressed: () => setState(() => _all = !_all), child: Text(_all ? tr('Voir moins') : tr('Voir les {0} produits', ['${math.min(shown.length, 60)}']))),
               ),
           ],
         ),
-        SectionTitle(tr('Produit par produit')),
-        Wrap(
-          spacing: Space.xs,
-          children: [
-            FilterPill(label: tr('En baisse'), icon: Symbols.trending_down_rounded, selected: _products == 'down', onTap: () => setState(() => _products = 'down')),
-            FilterPill(label: tr('En hausse'), icon: Symbols.trending_up_rounded, selected: _products == 'up', onTap: () => setState(() => _products = 'up')),
-            FilterPill(label: tr('Tous'), selected: _products == 'all', onTap: () => setState(() => _products = 'all')),
-          ],
+      );
+    }
+
+    return Bento(
+      columns: bentoColumns(context),
+      tiles: [
+        (id: 'a', span: 4, child: BentoStat(icon: Symbols.today_rounded, label: a['label'] as String, value: dtShort(ra), note: tr('{0} par jour de vente', [dtShort(a['perDay'] as int)]))),
+        (id: 'b', span: 4, child: BentoStat(icon: Symbols.history_rounded, label: b['label'] as String, value: dtShort(rb), note: tr('{0} par jour de vente', [dtShort(b['perDay'] as int)]), tone: p.borderStrong)),
+        (
+          id: 'gap',
+          span: 4,
+          child: BentoStat(icon: ra >= rb ? Symbols.trending_up_rounded : Symbols.trending_down_rounded, label: tr('Écart'), value: '${ra >= rb ? '+' : '−'}${dtShort((ra - rb).abs())}', note: pct(ra, rb), tone: ra >= rb ? p.success : p.danger),
         ),
-        const SizedBox(height: Space.xs),
-        RowsCard(
-          empty: tr('Rien à afficher.'),
-          children: [
-            for (final p in shown.take(40))
-              InfoRow(
-                label: p['name'] as String,
-                sub: tr('{0} · {1} vendus contre {2}', [p['category'] as String, '${p['quantityA']}', '${p['quantityB']}']),
-                value: dt(p['difference'] as int, sign: true),
-                valueSub: tr('{0} contre {1}', [dt(p['amountA'] as int), dt(p['amountB'] as int)]),
-                valueColor: tint(p['amountA'] as int, p['amountB'] as int),
-              ),
-          ],
-        ),
-        if (shown.length > 40) Padding(padding: const EdgeInsets.only(top: Space.xs), child: Text(tr('Les 40 plus gros écarts sont affichés.'), style: TypeScale.small)),
+        if (series != null) (id: 'trend', span: 8, child: trendTile()),
+        (id: 'families', span: 4, child: familiesTile()),
+        (id: 'cats', span: series != null ? 6 : 8, child: categoriesTile()),
+        (id: 'products', span: series != null ? 6 : 12, child: productsTile()),
       ],
     );
   }
