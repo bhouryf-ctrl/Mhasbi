@@ -268,7 +268,7 @@ final class ExpressOrders
     }
 
     /** Paiement indiqué par l'équipe (« cash » ou « card ») : la vente du jour est mise à jour. */
-    public function setPayment(TableOrder $order, string $method): void
+    public function setPayment(TableOrder $order, string $method, ?User $by = null, bool $manager = true): void
     {
         if (!\in_array($method, ['cash', 'card'], true)) {
             throw new BusinessRuleException(['Paiement attendu : espèces ou carte.']);
@@ -279,7 +279,11 @@ final class ExpressOrders
         if ($method === $order->getPaymentMethod()) {
             return;
         }
-        $this->em->wrapInTransaction(function () use ($order, $method): void {
+        if (!$manager && $order->getCreatedAt()->format('Y-m-d') !== (new \DateTimeImmutable('today'))->format('Y-m-d')) {
+            throw new BusinessRuleException(['Seul le gérant peut corriger le paiement de cette commande.']);
+        }
+        $this->em->wrapInTransaction(function () use ($order, $method, $by): void {
+            $order->notePaymentChange($order->getPaymentMethod() ?? 'cash', $method, $by);
             $order->setPaymentMethod($method);
             $this->em->flush();
             if (null !== $order->getClosure()) {

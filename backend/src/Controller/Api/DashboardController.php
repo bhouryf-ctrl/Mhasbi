@@ -28,6 +28,11 @@ final class DashboardController extends ApiController
         if ($from->diff($to)->days > 366) {
             throw new BusinessRuleException(['La période ne peut pas dépasser un an.']);
         }
+        // Le gérant qui ne voit pas l'argent garde les ventes récentes (son travail), pas le chiffre de longues périodes
+        $user = $this->getUser();
+        if ($user instanceof \App\Entity\User && !$this->cafe()->showsMoneyTo($user) && ($from->diff($to)->days > 30 || $to->diff($today)->days > 31)) {
+            throw new BusinessRuleException(['Le propriétaire n\'a pas ouvert les chiffres d\'argent au-delà d\'un mois.']);
+        }
 
         $complete = $to < $today || $stats->hasSales($this->cafe(), $to);
 

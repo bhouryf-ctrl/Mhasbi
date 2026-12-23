@@ -83,7 +83,8 @@ final class OrderController extends ApiController
     public function payment(int $id, Request $request, ExpressOrders $service): JsonResponse
     {
         $order = $this->own(TableOrder::class, $id);
-        $service->setPayment($order, (string) Payload::fromRequest($request)->string('payment', '', 4));
+        $user = $this->getUser();
+        $service->setPayment($order, (string) Payload::fromRequest($request)->string('payment', '', 4), $user instanceof User ? $user : null, $this->isGranted('ROLE_MANAGER'));
 
         return $this->json($this->presenter->order($order));
     }

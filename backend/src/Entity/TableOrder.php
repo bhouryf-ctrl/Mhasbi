@@ -86,6 +86,10 @@ class TableOrder
     #[ORM\Column(length: 4, nullable: true)]
     private ?string $paymentMethod = null;
 
+    /** Trace du dernier changement de paiement après la vente (qui, quand, de quoi à quoi) */
+    #[ORM\Column(length: 160, nullable: true)]
+    private ?string $paymentChange = null;
+
     /** Changements faits à la validation (article épuisé, quantité baissée), montrés au client
      * @var list<string> */
     #[ORM\Column(type: 'json')]
@@ -238,6 +242,17 @@ class TableOrder
     public function getPaymentMethod(): string
     {
         return $this->paymentMethod ?? 'cash';
+    }
+
+    public function getPaymentChange(): ?string
+    {
+        return $this->paymentChange;
+    }
+
+    public function notePaymentChange(string $from, string $to, ?User $by): void
+    {
+        $label = static fn (string $m): string => 'card' === $m ? 'carte' : 'espèces';
+        $this->paymentChange = mb_substr(sprintf('%s → %s par %s le %s', $label($from), $label($to), $by?->getDisplayName() ?? '?', (new \DateTimeImmutable())->format('d/m/Y H:i')), 0, 160);
     }
 
     public function setPaymentMethod(string $paymentMethod): void

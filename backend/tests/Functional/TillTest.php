@@ -123,4 +123,36 @@ final class TillTest extends ApiTestCase
         $this->api('POST', '/api/till/sell', ['lines' => [['articleId' => $articles['Expresso'], 'quantity' => 1]], 'payment' => 'cash']);
         self::assertResponseStatusCodeSame(422);
     }
+
+    public function testOnlyTheManagerChangesThePaymentOfSomeoneElsesOrAnOldTicket(): void
+    {
+        $owner = $this->createCafe('Café du Pont');
+        $this->loginAs($owner);
+        $this->api('PATCH', '/api/settings', ['salesMode' => 'register']);
+        $articles = array_column($this->api('GET', '/api/articles'), 'id', 'name');
+        $this->api('PATCH', '/api/articles/'.$articles['Expresso'], ['salePrice' => 1_500]);
+        $ownerTicket = $this->api('POST', '/api/till/sell', ['lines' => [['articleId' => $articles['Expresso'], 'quantity' => 1]], 'payment' => 'cash']);
+        $created = $this->api('POST', '/api/accounts', ['email' => 'sami@example.test', 'name' => 'Sami', 'role' => 'employee']);
+        $this->logout();
+        $this->useToken($this->api('POST', '/api/login', ['email' => 'sami@example.test', 'password' => $created['temporaryPassword']])['token']);
+        $this->api('PATCH', '/api/me', ['currentPassword' => $created['temporaryPassword'], 'newPassword' => $created['temporaryPassword'].'-perso']);
+
+        // Le ticket d'un autre : refusé
+        $this->api('POST', '/api/till/tickets/'.$ownerTicket['id'].'/payment', ['payment' => 'card']);
+        self::assertResponseStatusCodeSame(422);
+
+        // Son propre ticket du jour : accepté, et le changement est noté
+        $mine = $this->api('POST', '/api/till/sell', ['lines' => [['articleId' => $articles['Expresso'], 'quantity' => 1]], 'payment' => 'cash']);
+        $changed = $this->api('POST', '/api/till/tickets/'.$mine['id'].'/payment', ['payment' => 'card']);
+        self::assertSame('card', $changed['payment']);
+        self::assertStringStartsWith('espèces → carte par Sami', $changed['paymentChange']);
+
+        // Un ticket d'hier : seul le gérant peut le corriger
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $em->getConnection()->executeStatement('UPDATE register_ticket SET business_date = CURRENT_DATE - 1 WHERE id = ?', [$mine['id']]);
+        $this->api('POST', '/api/till/tickets/'.$mine['id'].'/payment', ['payment' => 'cash']);
+        self::assertResponseStatusCodeSame(422);
+        $this->loginAs($owner);
+        self::assertSame('cash', $this->api('POST', '/api/till/tickets/'.$mine['id'].'/payment', ['payment' => 'cash'])['payment']);
+    }
 }

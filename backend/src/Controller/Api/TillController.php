@@ -58,7 +58,7 @@ final class TillController extends ApiController
     public function payment(int $id, Request $request, RegisterSales $sales): JsonResponse
     {
         $ticket = $this->own(RegisterTicket::class, $id);
-        $sales->setPayment($ticket, (string) Payload::fromRequest($request)->string('payment', '', 4));
+        $sales->setPayment($ticket, (string) Payload::fromRequest($request)->string('payment', '', 4), $this->account(), $this->isGranted('ROLE_MANAGER'));
 
         return $this->json($this->view($ticket));
     }
@@ -103,6 +103,7 @@ final class TillController extends ApiController
             'createdAt' => $t->getCreatedAt()->format(\DATE_ATOM),
             'seller' => $t->getSellerName(),
             'payment' => $t->getPaymentMethod(),
+            'paymentChange' => $t->getPaymentChange(),
             'total' => $t->getTotal(),
             'received' => $t->getReceived(),
             'change' => $t->getChange(),

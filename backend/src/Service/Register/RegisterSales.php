@@ -109,7 +109,7 @@ final class RegisterSales
     }
 
     /** Moyen de paiement corrigé après coup */
-    public function setPayment(RegisterTicket $ticket, string $method): void
+    public function setPayment(RegisterTicket $ticket, string $method, ?User $by = null, bool $manager = true): void
     {
         if (!\in_array($method, ['cash', 'card'], true)) {
             throw new BusinessRuleException(['Paiement attendu : espèces ou carte.']);
@@ -120,13 +120,26 @@ final class RegisterSales
         if ($method === $ticket->getPaymentMethod()) {
             return;
         }
-        $this->em->wrapInTransaction(function () use ($ticket, $method): void {
+        $this->guardPaymentChange($ticket->getBusinessDate(), $by, $manager, $ticket->getSeller() ?? $by);
+        $this->em->wrapInTransaction(function () use ($ticket, $method, $by): void {
+            $ticket->notePaymentChange($ticket->getPaymentMethod(), $method, $by);
             $ticket->setPaymentMethod($method);
             $this->em->flush();
             if (null !== $ticket->getClosure()) {
                 $this->refreshSale($ticket->getClosure());
             }
         });
+    }
+
+    /**
+     * Un employé ne corrige que ses propres tickets du jour ; le reste passe par le gérant.
+     * Chaque changement est noté sur le ticket.
+     */
+    private function guardPaymentChange(\DateTimeImmutable $day, ?User $by, bool $manager, ?User $owner = null): void
+    {
+        if (!$manager && ($day->format('Y-m-d') !== (new \DateTimeImmutable('today'))->format('Y-m-d') || (null !== $owner && $owner !== $by))) {
+            throw new BusinessRuleException(['Seul le gérant peut corriger le paiement de ce ticket.']);
+        }
     }
 
     /** @return list<RegisterTicket> tickets du jour, le plus récent d'abord */

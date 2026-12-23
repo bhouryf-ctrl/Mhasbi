@@ -258,6 +258,7 @@ final class Presenter
             'reason' => $o->getReason(),
             'adjustments' => $o->getAdjustments(),
             'paymentMethod' => null === $o->getTicketNumber() ? null : $o->getPaymentMethod(),
+            'paymentChange' => $o->getPaymentChange(),
             'ticket' => null === $o->getTicketNumber() ? null : $this->ticket($o),
         ];
     }

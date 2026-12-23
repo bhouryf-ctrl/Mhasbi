@@ -147,7 +147,7 @@ class SettingsScreen extends StatelessWidget {
                       onChanged: (v) => _patch(context, {'managerSeesMoney': v}),
                       secondary: const _IconBox(Symbols.account_balance_rounded),
                       title: Text(tr('Le gérant voit l\'argent'), style: TypeScale.plex(15, weight: FontWeight.w600)),
-                      subtitle: Text(tr('Bilan du mois, banque et caisse, export pour le comptable.'), style: TypeScale.small),
+                      subtitle: Text(tr('Bilan du mois, banque et caisse, comptabilité, analyses des ventes, export pour le comptable. Sans cela, il garde les ventes et les sorties du jour, utiles à son travail.'), style: TypeScale.small),
                     ),
                     if (me.has('handover'))
                       SwitchListTile(
