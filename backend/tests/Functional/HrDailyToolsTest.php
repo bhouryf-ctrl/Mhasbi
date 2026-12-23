@@ -96,6 +96,45 @@ class HrDailyToolsTest extends ApiTestCase
         self::assertSame([0, 45], [$report['people'][0]['lates'], $report['people'][0]['extraMinutes']]);
     }
 
+    public function testClockIsCheckedByCodeOrPosition(): void
+    {
+        $owner = $this->createCafe('Café Contrôle');
+        $this->loginAs($owner);
+        [$sami, $password] = $this->employee('Sami', 'sami.ctl@example.test');
+        $now = Reservations::now();
+        $start = $now->modify('-5 minutes');
+        $this->api('POST', '/api/shifts', ['employeeId' => $sami, 'date' => $start->format('Y-m-d'), 'start' => $start->format('H:i'), 'end' => $start->modify('+4 hours')->format('H:i')]);
+        self::assertResponseStatusCodeSame(201);
+
+        // Position sans emplacement du café : refusé ; avec l'emplacement : accepté
+        $this->api('PUT', '/api/attendance/settings', ['check' => 'position']);
+        self::assertResponseStatusCodeSame(422);
+        $this->api('PUT', '/api/tables', ['location' => ['latitude' => 36.8065, 'longitude' => 10.1815]]);
+        self::assertSame(['any', true], array_values(array_intersect_key($this->api('PUT', '/api/attendance/settings', ['check' => 'any']), array_flip(['check', 'hasLocation']))));
+        $code = $this->api('GET', '/api/attendance/code');
+        self::assertMatchesRegularExpression('/^\d{6}$/', $code['code']);
+
+        $this->loginEmployee('sami.ctl@example.test', $password);
+        self::assertSame('any', $this->api('GET', '/api/my-planning')['clockCheck']);
+        // Sans preuve, avec un faux code, ou loin du café (environ 3 km) : refusé
+        foreach ([[], ['code' => '000000' === $code['code'] ? '111111' : '000000'], ['latitude' => 36.8335, 'longitude' => 10.1815, 'accuracy' => 20]] as $proof) {
+            $refused = $this->api('POST', '/api/my-planning/clock', ['action' => 'in'] + $proof);
+            self::assertResponseStatusCodeSame(422);
+        }
+        self::assertStringContainsString('km du café', json_encode($refused, \JSON_UNESCAPED_UNICODE));
+        // Sur place (environ 60 m) : accepté ; départ avec le code affiché
+        $in = $this->api('POST', '/api/my-planning/clock', ['action' => 'in', 'latitude' => 36.8070, 'longitude' => 10.1818, 'accuracy' => 15]);
+        self::assertSame('position', $in['clockInProof']);
+        $out = $this->api('POST', '/api/my-planning/clock', ['action' => 'out', 'code' => $code['code']]);
+        self::assertSame(['position', 'code'], [$out['clockInProof'], $out['clockOutProof']]);
+
+        // Seul le propriétaire change le réglage ; l'employé ne voit pas le code
+        $this->api('PUT', '/api/attendance/settings', ['check' => 'none']);
+        self::assertResponseStatusCodeSame(403);
+        $this->api('GET', '/api/attendance/code');
+        self::assertResponseStatusCodeSame(403);
+    }
+
     public function testTipsAreSharedByHoursAndEachSeesTheirShare(): void
     {
         $owner = $this->createCafe('Café Pourboire');

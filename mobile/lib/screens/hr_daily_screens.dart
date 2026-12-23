@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -20,6 +22,7 @@ class ClockCard extends StatefulWidget {
 
 class _ClockCardState extends State<ClockCard> {
   Json? _clock;
+  String _check = 'none';
   bool _loaded = false;
   bool _busy = false;
   String? _message;
@@ -34,14 +37,88 @@ class _ClockCardState extends State<ClockCard> {
     _loaded = true;
     try {
       final w = await SessionScope.api(context).get('/api/my-planning') as Json;
-      if (mounted) setState(() => _clock = w['clock'] as Json?);
+      if (mounted) {
+        setState(() {
+          _clock = w['clock'] as Json?;
+          _check = w['clockCheck'] as String? ?? 'none';
+        });
+      }
     } catch (_) {}
+  }
+
+  /// Position du téléphone, pour prouver qu'on est au café (elle n'est pas enregistrée)
+  Future<Json> _position() async {
+    if (!await Geolocator.isLocationServiceEnabled()) throw tr('La localisation est coupée sur ce téléphone : activez-la, ou tapez le code affiché au café.');
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
+    if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
+      throw tr('Position refusée : autorisez-la pour Mhasbi, ou tapez le code affiché au café.');
+    }
+    final pos = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 20)));
+    return {'latitude': pos.latitude, 'longitude': pos.longitude, 'accuracy': pos.accuracy};
+  }
+
+  /// Le code à 6 chiffres affiché au café (il change chaque minute)
+  Future<String?> _askCode({String? reason}) {
+    final c = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Code de pointage')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (reason != null) ...[Notice(reason, tone: Tone.warn, icon: Symbols.location_off_rounded), const SizedBox(height: Space.s)],
+            Text(tr('Tapez le code affiché sur l\'écran du café. Il change chaque minute.')),
+            const SizedBox(height: Space.s),
+            TextField(
+              controller: c,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700, letterSpacing: 8),
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              onSubmitted: (v) => Navigator.pop(ctx, v),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Annuler'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: Text(tr('Pointer'))),
+        ],
+      ),
+    );
+  }
+
+  /// La preuve demandée par le propriétaire : rien, le code, la position, ou l'un ou l'autre
+  Future<Json?> _proof() async {
+    switch (_check) {
+      case 'code':
+        final code = await _askCode();
+        return code == null || code.isEmpty ? null : {'code': code};
+      case 'position':
+        return _position();
+      case 'any':
+        try {
+          return await _position();
+        } catch (e) {
+          if (!mounted) return null;
+          final code = await _askCode(reason: e.toString());
+          return code == null || code.isEmpty ? null : {'code': code};
+        }
+      default:
+        return {};
+    }
   }
 
   Future<void> _press(String action) async {
     setState(() => _busy = true);
     try {
-      final r = await SessionScope.api(context).post('/api/my-planning/clock', {'action': action}) as Json;
+      final proof = await _proof();
+      if (proof == null || !mounted) return;
+      final r = await SessionScope.api(context).post('/api/my-planning/clock', {'action': action, ...proof}) as Json;
       if (!mounted) return;
       setState(() => _message = r['message'] as String?);
       await _load();
@@ -70,6 +147,15 @@ class _ClockCardState extends State<ClockCard> {
                 style: TypeScale.plex(15, weight: FontWeight.w600),
               ),
               if (c['action'] == 'out' && (c['lateMinutes'] as int? ?? 0) > 5) Text(tr('{0} min de retard', [c['lateMinutes']]), style: TypeScale.small.copyWith(color: p.warning)),
+              if (_check != 'none')
+                Text(
+                  switch (_check) {
+                    'code' => tr('Pointage avec le code affiché au café.'),
+                    'position' => tr('Pointage sur place : la position du téléphone est vérifiée, sans être enregistrée.'),
+                    _ => tr('Pointage sur place : position du téléphone ou code affiché au café.'),
+                  },
+                  style: TypeScale.small,
+                ),
               const SizedBox(height: Space.s),
               SizedBox(
                 height: 56,

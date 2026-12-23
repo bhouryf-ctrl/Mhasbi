@@ -118,18 +118,30 @@ class Shift
         return $this->startMinute + $this->durationMinutes();
     }
 
+    /** Comment l'arrivée et le départ ont été vérifiés : code, position, free (sans contrôle), manager (corrigé par le gérant) */
+    #[ORM\Column(length: 10, nullable: true)]
+    private ?string $clockInProof = null;
+
+    #[ORM\Column(length: 10, nullable: true)]
+    private ?string $clockOutProof = null;
+
+    public function getClockInProof(): ?string { return $this->clockInProof; }
+    public function getClockOutProof(): ?string { return $this->clockOutProof; }
+
     /** Arrivée pointée : la présence (à l'heure ou en retard) est notée d'office. */
-    public function clockIn(int $minute): void
+    public function clockIn(int $minute, ?string $proof = null): void
     {
         $this->clockIn = $minute;
+        $this->clockInProof = $proof;
         $late = $this->lateMinutes();
         $this->attendance = $late > self::LATE_TOLERANCE ? 'late' : 'present';
         $this->attendanceNote = sprintf('Arrivée pointée à %s%s', self::hhmm($minute), $late > self::LATE_TOLERANCE ? sprintf(' (%d min de retard)', $late) : '');
     }
 
-    public function clockOut(int $minute): void
+    public function clockOut(int $minute, ?string $proof = null): void
     {
         $this->clockOut = $minute;
+        $this->clockOutProof = $proof;
     }
 
     /** Correction par le gérant (oubli de pointage) */
@@ -138,11 +150,17 @@ class Shift
         if (null !== $in && null !== $out && $out <= $in) {
             throw new \InvalidArgumentException('Le départ doit être après l\'arrivée.');
         }
+        $outChanged = $out !== $this->clockOut;
+        $inChanged = $in !== $this->clockIn;
         $this->clockOut = $out;
+        if ($outChanged) {
+            $this->clockOutProof = null === $out ? null : 'manager';
+        }
         if (null === $in) {
             $this->clockIn = null;
+            $this->clockInProof = null;
         } else {
-            $this->clockIn($in);
+            $this->clockIn($in, $inChanged ? 'manager' : $this->clockInProof);
         }
     }
 

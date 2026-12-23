@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -66,6 +68,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
             _loader = GlobalKey();
           }),
         ),
+        const SizedBox(height: Space.s),
+        const ClockControlCard(),
         const SizedBox(height: Space.s),
       ],
     );
@@ -316,8 +320,8 @@ class _AttendanceRow extends StatelessWidget {
                 if (shift['clockIn'] != null)
                   Text(
                     [
-                      tr('pointé à {0}', [shift['clockIn']]),
-                      if (shift['clockOut'] != null) tr('parti à {0}', [shift['clockOut']]),
+                      tr('pointé à {0}', [shift['clockIn']]) + proofLabel(shift['clockInProof'] as String?),
+                      if (shift['clockOut'] != null) tr('parti à {0}', [shift['clockOut']]) + proofLabel(shift['clockOutProof'] as String?),
                     ].join(' · '),
                     style: TypeScale.small.copyWith(color: (shift['lateMinutes'] as int? ?? 0) > 5 ? p.warning : p.success),
                   ),
@@ -328,6 +332,235 @@ class _AttendanceRow extends StatelessWidget {
           choice('late', tr('En retard'), Symbols.schedule_rounded, p.warning, p.warningSoft),
           choice('absent', tr('Absent'), Symbols.close_rounded, p.danger, p.dangerSoft),
         ],
+      ),
+    );
+  }
+}
+
+/// Comment un pointage a été vérifié, en quelques mots (vide si pointé sans contrôle)
+String proofLabel(String? proof) => switch (proof) {
+  'code' => tr(' (code)'),
+  'position' => tr(' (sur place)'),
+  'manager' => tr(' (corrigé)'),
+  _ => '',
+};
+
+/// Contrôle du pointage : réglage du propriétaire et code à afficher au café.
+class ClockControlCard extends StatefulWidget {
+  const ClockControlCard({super.key});
+
+  @override
+  State<ClockControlCard> createState() => _ClockControlCardState();
+}
+
+class _ClockControlCardState extends State<ClockControlCard> {
+  Json? _settings;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_settings == null) _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final s = await SessionScope.api(context).get('/api/attendance/settings') as Json;
+      if (mounted) setState(() => _settings = s);
+    } catch (_) {}
+  }
+
+  static String _label(String check) => switch (check) {
+    'code' => tr('code affiché au café'),
+    'position' => tr('position du téléphone'),
+    'any' => tr('position du téléphone ou code affiché au café'),
+    _ => tr('libre (aucun contrôle)'),
+  };
+
+  Future<void> _edit() async {
+    final s = _settings!;
+    var choice = s['check'] as String;
+    final hasLocation = s['hasLocation'] == true;
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) {
+          Widget option(String value, String title, String sub, {bool enabled = true}) => RadioListTile<String>(
+            value: value,
+            enabled: enabled,
+            title: Text(title),
+            subtitle: Text(sub, style: TypeScale.small),
+            contentPadding: EdgeInsets.zero,
+          );
+          return AlertDialog(
+            title: Text(tr('Contrôle du pointage')),
+            content: SingleChildScrollView(
+              child: RadioGroup<String>(
+                groupValue: choice,
+                onChanged: (v) => set(() => choice = v ?? choice),
+                child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  option('none', tr('Libre'), tr('L\'employé pointe de n\'importe où.')),
+                  option('code', tr('Code affiché au café'), tr('Un code à 6 chiffres, affiché sur la tablette ou l\'ordinateur du café, change chaque minute. L\'employé le tape pour pointer.')),
+                  option(
+                    'position',
+                    tr('Position du téléphone'),
+                    hasLocation
+                        ? tr('Le téléphone doit être à {0} m au plus du café. La position est vérifiée, jamais enregistrée.', [s['radius']])
+                        : tr('Enregistrez d\'abord l\'emplacement du café (Tables et QR codes › Emplacement).'),
+                    enabled: hasLocation,
+                  ),
+                  option('any', tr('L\'un ou l\'autre'), tr('La position d\'abord ; si elle ne marche pas (pas de GPS, refusée), le code affiché au café.')),
+                ],
+              ),
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Annuler'))),
+              FilledButton(onPressed: () => Navigator.pop(ctx, choice), child: Text(tr('Enregistrer'))),
+            ],
+          );
+        },
+      ),
+    );
+    if (picked == null || !mounted) return;
+    try {
+      final saved = await SessionScope.api(context).put('/api/attendance/settings', {'check': picked}) as Json;
+      if (!mounted) return;
+      setState(() => _settings = saved);
+      showDone(context, tr('Pointage : {0}.', [_label(picked)]));
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _settings;
+    if (s == null) return const SizedBox.shrink();
+    final check = s['check'] as String;
+    final owner = SessionScope.of(context).me?.isOwner ?? false;
+    return Surface(
+      child: Row(
+        children: [
+          Icon(check == 'none' ? Symbols.lock_open_rounded : Symbols.verified_user_rounded, color: check == 'none' ? AppColors.muted : AppColors.ok),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tr('Contrôle du pointage'), style: TypeScale.plex(15, weight: FontWeight.w600)),
+                Text(_label(check), style: TypeScale.small),
+              ],
+            ),
+          ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (check == 'code' || check == 'any')
+                FilledButton.icon(
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ClockCodeScreen())),
+                  icon: const Icon(Symbols.pin_rounded, size: 20),
+                  label: Text(tr('Afficher le code')),
+                ),
+              if (owner) OutlinedButton.icon(onPressed: _edit, icon: const Icon(Symbols.tune_rounded, size: 20), label: Text(tr('Régler'))),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Écran à laisser ouvert sur la tablette ou l'ordinateur du café : le code de pointage, en grand.
+class ClockCodeScreen extends StatefulWidget {
+  const ClockCodeScreen({super.key});
+
+  @override
+  State<ClockCodeScreen> createState() => _ClockCodeScreenState();
+}
+
+class _ClockCodeScreenState extends State<ClockCodeScreen> {
+  String? _code;
+  int _left = 0;
+  String? _error;
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      if (_left <= 1) {
+        _fetch();
+      } else {
+        setState(() => _left--);
+      }
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_code == null && _error == null) _fetch();
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _fetch() async {
+    try {
+      final r = await SessionScope.api(context).get('/api/attendance/code') as Json;
+      if (mounted) {
+        setState(() {
+          _code = r['code'] as String;
+          _left = r['secondsLeft'] as int;
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final code = _code;
+    return Scaffold(
+      appBar: AppBar(title: Text(tr('Code de pointage'))),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(Space.l),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_error != null)
+                Notice(_error!, tone: Tone.danger, icon: Symbols.error_rounded)
+              else if (code == null)
+                const CircularProgressIndicator()
+              else ...[
+                Text(tr('Pour pointer, tapez ce code dans Mhasbi'), style: TypeScale.h3, textAlign: TextAlign.center),
+                const SizedBox(height: Space.l),
+                FittedBox(
+                  child: Text(
+                    ltr('${code.substring(0, 3)} ${code.substring(3)}'),
+                    style: TypeScale.bricolage(120, weight: 700).copyWith(color: AppColors.navy, letterSpacing: 6, fontFeatures: const [FontFeature.tabularFigures()]),
+                  ),
+                ),
+                const SizedBox(height: Space.m),
+                SizedBox(width: 280, child: LinearProgressIndicator(value: _left / 60, minHeight: 6, borderRadius: BorderRadius.circular(3))),
+                const SizedBox(height: Space.s),
+                Text(tr('Nouveau code dans {0} s', [_left]), style: TypeScale.small),
+                const SizedBox(height: Space.l),
+                Text(tr('Laissez cet écran ouvert sur la tablette ou l\'ordinateur du café.'), style: TypeScale.small, textAlign: TextAlign.center),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

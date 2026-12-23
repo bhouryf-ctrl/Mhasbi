@@ -7,6 +7,7 @@ use App\Entity\Employee;
 use App\Entity\Shift;
 use App\Entity\User;
 use App\Exception\BusinessRuleException;
+use App\Service\Orders\ExpressOrders;
 use App\Service\Reservations\Reservations;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -23,6 +24,10 @@ final class AttendanceController extends ApiController
     private const EARLY_WINDOW = 120;
     /** … et son départ jusqu'à 6 h après la fin prévue */
     private const LATE_WINDOW = 360;
+    /** Pointage par position : à 100 m au plus du café */
+    public const CLOCK_RADIUS = 100;
+    /** Imprécision du téléphone acceptée en plus, en mètres */
+    private const ACCURACY_ALLOWANCE = 50;
 
     /** Ce que l'employé peut pointer maintenant : { action: in | out | null, shift } */
     public static function nextClock(array $shifts, \DateTimeImmutable $now): ?array
@@ -52,7 +57,8 @@ final class AttendanceController extends ApiController
         if (null === $employee) {
             throw new BusinessRuleException(['Votre compte n\'est pas lié à une fiche de l\'équipe : demandez au gérant.']);
         }
-        $action = Payload::fromRequest($request)->string('action', '');
+        $in = Payload::fromRequest($request);
+        $action = $in->string('action', '');
         $now = Reservations::now();
         $next = self::nextClock($this->around($employee, $now), $now);
         if (null === $next || $next['action'] !== $action) {
@@ -60,18 +66,125 @@ final class AttendanceController extends ApiController
                 ? 'Aucun service à commencer maintenant au planning (on peut pointer jusqu\'à 2 h avant le début). Demandez au gérant.'
                 : 'Aucun service en cours à terminer.']);
         }
+        $proof = $this->proof($in, $now);
         $shift = $next['shift'];
         $minute = self::minuteOf($shift, $now);
         if ('in' === $action) {
-            $shift->clockIn($minute);
+            $shift->clockIn($minute, $proof);
         } else {
-            $shift->clockOut($minute);
+            $shift->clockOut($minute, $proof);
         }
         $this->em->flush();
 
         return $this->json(self::view($shift) + ['message' => 'in' === $action
             ? ($shift->lateMinutes() > Shift::LATE_TOLERANCE ? sprintf('Arrivée notée à %s : %d min de retard.', Shift::hhmm($minute), $shift->lateMinutes()) : sprintf('Arrivée notée à %s. Bon service !', Shift::hhmm($minute)))
             : sprintf('Départ noté à %s. Merci et bonne fin de journée !', Shift::hhmm($minute))]);
+    }
+
+    /**
+     * Le pointage est-il fait sur place ? Selon le réglage du propriétaire : le code affiché au café
+     * (il change chaque minute) ou la position du téléphone (à CLOCK_RADIUS mètres au plus du café).
+     * La position sert seulement à cette vérification : elle n'est jamais enregistrée.
+     *
+     * @return string la preuve retenue : free, code ou position
+     */
+    private function proof(Payload $in, \DateTimeImmutable $now): string
+    {
+        $cafe = $this->cafe();
+        $check = $cafe->getClockCheck();
+        if ('none' === $check) {
+            return 'free';
+        }
+        $code = preg_replace('/\D/', '', (string) $in->string('code', null, 20));
+        if ('' !== $code && \in_array($check, ['code', 'any'], true)) {
+            if (self::codeMatches($cafe->clockSecret(), $code, $now)) {
+                return 'code';
+            }
+            throw new BusinessRuleException(['Code de pointage faux ou expiré : regardez le code affiché au café (il change chaque minute) et réessayez.']);
+        }
+        $lat = $in->float('latitude');
+        $lng = $in->float('longitude');
+        if (null !== $lat && null !== $lng && \in_array($check, ['position', 'any'], true)) {
+            if (!$cafe->hasLocation()) {
+                throw new BusinessRuleException(['L\'emplacement du café n\'est pas enregistré : demandez au gérant d\'utiliser le code affiché au café.']);
+            }
+            // La précision du téléphone est comptée, dans une limite raisonnable
+            $accuracy = min(max(0.0, $in->float('accuracy') ?? 0.0), self::ACCURACY_ALLOWANCE);
+            $distance = ExpressOrders::distance($cafe->getLatitude(), $cafe->getLongitude(), $lat, $lng);
+            if ($distance - $accuracy > self::CLOCK_RADIUS) {
+                throw new BusinessRuleException([sprintf('Vous êtes à environ %s du café : on pointe sur place. Rapprochez-vous, ou utilisez le code affiché au café.', $distance >= 1000 ? sprintf('%.1f km', $distance / 1000) : sprintf('%d m', (int) round($distance)))]);
+            }
+
+            return 'position';
+        }
+
+        throw new BusinessRuleException(['code' === $check
+            ? 'Tapez le code affiché au café pour pointer.'
+            : ('position' === $check ? 'Autorisez la position de votre téléphone pour pointer sur place.' : 'Tapez le code affiché au café, ou autorisez la position de votre téléphone.')]);
+    }
+
+    /** Code de pointage à 6 chiffres de la minute donnée, calculé à partir du secret du café */
+    public static function codeAt(string $secret, int $minute): string
+    {
+        $hash = hash_hmac('sha256', 'clock:'.$minute, $secret);
+
+        return str_pad((string) (hexdec(substr($hash, 0, 8)) % 1_000_000), 6, '0', \STR_PAD_LEFT);
+    }
+
+    /** Le code de cette minute, ou de la précédente (le temps de le taper) */
+    private static function codeMatches(string $secret, string $code, \DateTimeImmutable $now): bool
+    {
+        $minute = intdiv($now->getTimestamp(), 60);
+
+        return hash_equals(self::codeAt($secret, $minute), $code) || hash_equals(self::codeAt($secret, $minute - 1), $code);
+    }
+
+    /** Réglage du contrôle du pointage : { check, hasLocation, radius } */
+    #[Route('/attendance/settings', methods: ['GET'])]
+    public function settings(): JsonResponse
+    {
+        return $this->json(self::settingsView($this->cafe()));
+    }
+
+    /** { check: none | code | position | any } : le propriétaire choisit */
+    #[Route('/attendance/settings', methods: ['PUT'])]
+    public function saveSettings(Request $request): JsonResponse
+    {
+        if (!$this->isGranted('ROLE_OWNER')) {
+            throw new BusinessRuleException(['Seul le propriétaire choisit comment le pointage est contrôlé.']);
+        }
+        $cafe = $this->cafe();
+        $check = (string) Payload::fromRequest($request)->string('check', 'none', 10);
+        if (!\in_array($check, \App\Entity\Cafe::CLOCK_CHECKS, true)) {
+            throw new BusinessRuleException(['Choisissez un contrôle du pointage.']);
+        }
+        if ('position' === $check && !$cafe->hasLocation()) {
+            throw new BusinessRuleException(['Enregistrez d\'abord l\'emplacement du café (Tables et QR codes › Emplacement), sur place, avec votre téléphone.']);
+        }
+        $cafe->setClockCheck($check);
+        $this->em->flush();
+
+        return $this->json(self::settingsView($cafe));
+    }
+
+    /** Code de pointage à afficher au café : { code, secondsLeft } ; il change chaque minute */
+    #[Route('/attendance/code', methods: ['GET'])]
+    public function code(): JsonResponse
+    {
+        $cafe = $this->cafe();
+        if (!\in_array($cafe->getClockCheck(), ['code', 'any'], true)) {
+            throw new BusinessRuleException(['Le pointage par code n\'est pas activé : choisissez-le dans le réglage du pointage.']);
+        }
+        $secret = $cafe->clockSecret();
+        $this->em->flush();
+        $now = Reservations::now()->getTimestamp();
+
+        return $this->json(['code' => self::codeAt($secret, intdiv($now, 60)), 'secondsLeft' => 60 - $now % 60]);
+    }
+
+    private static function settingsView(\App\Entity\Cafe $cafe): array
+    {
+        return ['check' => $cafe->getClockCheck(), 'hasLocation' => $cafe->hasLocation(), 'radius' => self::CLOCK_RADIUS];
     }
 
     /** Correction par le gérant (oubli de pointage) : { in: "HH:MM" | null, out: "HH:MM" | null } */
@@ -206,6 +319,8 @@ final class AttendanceController extends ApiController
             'earlyMinutes' => $s->earlyMinutes(),
             'extraMinutes' => $s->extraMinutes(),
             'attendance' => $s->getAttendance(),
+            'clockInProof' => $s->getClockInProof(),
+            'clockOutProof' => $s->getClockOutProof(),
         ];
     }
 

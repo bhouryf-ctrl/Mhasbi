@@ -151,6 +151,17 @@ class Cafe
     #[ORM\Column(nullable: true)]
     private ?float $longitude = null;
 
+    /**
+     * Contrôle du pointage des employés : none (libre), code (code affiché au café),
+     * position (téléphone sur place), any (l'un ou l'autre).
+     */
+    #[ORM\Column(length: 10, options: ['default' => 'none'])]
+    private string $clockCheck = 'none';
+
+    /** Secret du code de pointage (jamais montré : il sert à calculer le code de la minute) */
+    #[ORM\Column(length: 64, nullable: true)]
+    private ?string $clockSecret = null;
+
     /** Résumé du soir sur WhatsApp : activé, heure, numéros, langue, éléments, seulement en cas d'alerte */
     #[ORM\Column(type: 'json', options: ['default' => '{}'])]
     private array $eveningSummary = [];
@@ -543,6 +554,30 @@ class Cafe
         }
 
         return $this;
+    }
+
+    public const CLOCK_CHECKS = ['none', 'code', 'position', 'any'];
+
+    public function getClockCheck(): string
+    {
+        return $this->clockCheck;
+    }
+
+    public function setClockCheck(string $check): static
+    {
+        if (!\in_array($check, self::CLOCK_CHECKS, true)) {
+            throw new \InvalidArgumentException('Contrôle du pointage inconnu.');
+        }
+        $this->clockCheck = $check;
+        $this->clockSecret ??= bin2hex(random_bytes(32));
+
+        return $this;
+    }
+
+    /** Secret du code de pointage, créé à la première demande */
+    public function clockSecret(): string
+    {
+        return $this->clockSecret ??= bin2hex(random_bytes(32));
     }
 
     public const SUMMARY_ITEMS = ['sales', 'outflows', 'balance', 'cash', 'leak', 'partners', 'attention'];

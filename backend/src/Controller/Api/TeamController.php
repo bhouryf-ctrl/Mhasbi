@@ -113,6 +113,8 @@ final class TeamController extends ApiController
             'totalMinutes' => array_sum(array_map(static fn (Shift $s) => $s->durationMinutes(), $shifts)),
             // Pointage : « Je commence » ou « Je termine » sur le service du moment
             'clock' => null === $employee ? null : $this->myClock($employee),
+            // Comment le pointage est contrôlé : l'appli demande le code ou la position
+            'clockCheck' => $this->cafe()->getClockCheck(),
         ]);
     }
 
@@ -388,6 +390,8 @@ final class TeamController extends ApiController
             'attendanceNote' => $s->getAttendanceNote(),
             'clockIn' => null === $s->getClockIn() ? null : Shift::hhmm($s->getClockIn()),
             'clockOut' => null === $s->getClockOut() ? null : Shift::hhmm($s->getClockOut()),
+            'clockInProof' => $s->getClockInProof(),
+            'clockOutProof' => $s->getClockOutProof(),
             'lateMinutes' => $s->lateMinutes(),
         ];
     }
