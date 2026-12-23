@@ -88,7 +88,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     'table' => [const SalesTableView()],
                     'report' => [const SalesReportView()],
                     'types' => [const SalesTypesView()],
-                    _ => [SalesOverviewBoard(data: data)],
+                    _ => [SalesOverviewBoard(data: data, onOpen: (v) => setState(() => _view = v))],
                   },
               ],
             ),

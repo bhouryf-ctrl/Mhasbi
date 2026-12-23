@@ -9,13 +9,17 @@ import '../core/models.dart';
 import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
+import 'decision_board.dart';
 
 /// Vue d'ensemble des ventes, avec les mêmes tuiles et graphiques que l'accueil :
 /// bandeau avec anneau, chiffres clés, courbe des 12 mois, carte des jours forts, meilleurs articles, anneau des catégories.
 class SalesOverviewBoard extends StatelessWidget {
-  const SalesOverviewBoard({super.key, required this.data});
+  const SalesOverviewBoard({super.key, required this.data, this.onOpen});
 
   final Json data;
+
+  /// Ouvre une autre vue des analyses depuis le bloc « Pour décider ».
+  final void Function(String view)? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -63,7 +67,7 @@ class SalesOverviewBoard extends StatelessWidget {
                   ),
                 ),
         ),
-        const SizedBox(height: Space.m),
+        if (onOpen != null) DecisionBoard(onOpen: onOpen!) else const SizedBox(height: Space.m),
         Bento(
           columns: bentoColumns(context),
           tiles: [
