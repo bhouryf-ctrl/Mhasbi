@@ -1,6 +1,6 @@
 # Inventaire de la plateforme Mhasbi
 
-État relevé le 23 décembre 2026 dans le code (branche `claude/new-session-k05y5h`, commit `5a683ee`, la version en ligne sur https://mhasbi-pjkj.onrender.com/app/).
+État relevé le 23 décembre 2026 dans le code (branche `claude/new-session-k05y5h`, commit `a058232`, la version en ligne sur https://mhasbi-pjkj.onrender.com/app/).
 
 Sources lues : la carte de la plateforme (`backend/config/pastrami/platform_map.json`), le menu (`mobile/lib/screens/home_shell.dart`), les formules (table `plan`, servie par `GET /api/subscription`, et l'énumération `backend/src/Enum/Feature.php`), le démarrage (`deploy/start.sh`), l'hébergement (`render.yaml`, `Dockerfile`).
 
@@ -21,7 +21,7 @@ Sources lues : la carte de la plateforme (`backend/config/pastrami/platform_map.
 - Essai gratuit : 30 jours, avec la formule la plus complète (`Subscriptions::TRIAL_DAYS = 30`).
 - Paiement : virement bancaire, D17 ou espèces.
 - L'année revient à 10 mois payés (« 2 mois offerts » sur la page des formules).
-- **Inclus dans toutes les formules** : stock, factures, clôtures de caisse, tableau de bord, Ma journée, bilan du mois, articles et prix, fournisseurs, demandes RH, Pastrami.
+- **Inclus dans toutes les formules** : stock, factures, clôtures de caisse, tableau de bord, Ma journée, bilan du mois, articles et prix, fournisseurs, demandes RH, Pastrami, **toute la comptabilité** (sauf les déclarations, liées à la paie) et **tout l'espace Analyses**.
 - **Ce que chaque formule ajoute** :
   - **Essentiel** : carte en ligne (QR code), bon de commande fournisseur, export comptable, comptage des ventes.
   - **Pro** = Essentiel + lecture des photos, passation de service (fin de service), trésorerie et charges, commande express à table, caisse (tickets), réservations, contrôle anti-fuite, résumé du soir sur WhatsApp, partenaires et remises.
@@ -66,6 +66,33 @@ Sources lues : la carte de la plateforme (`backend/config/pastrami/platform_map.
 | Salariés et contrats | Fiche de chaque salarié, bulletins des 12 derniers mois, contrat, primes, solde de tout compte | Premium | Disponible |
 | Paie du mois | Bulletins tunisiens (CNSS, IRPP, CSS), avances, paiements, pourboires partagés | Premium | Disponible (calculs indicatifs, à valider avec le comptable) |
 
+## Espace Comptabilité
+
+Le bilan du mois, la banque et caisse, les sorties d'argent, les factures et l'export, décrits plus haut dans l'espace Service, sont aussi rangés ici. Le gérant et l'employé ne voient cet espace que s'ils ont le droit de voir l'argent.
+
+| Écran | À quoi il sert | Formule | Statut |
+|---|---|---|---|
+| Tableau de bord comptable | Résultat du mois, ventes HT et marge brute, TVA à payer, salaires du mois, plus grosses dépenses, alertes (paie non clôturée, déclarations) | Toutes | Disponible |
+| Comptabilité (grand livre et bilan) | Comptabilité en partie double tirée des clôtures validées, factures, dépenses, paies clôturées et virements : journal des écritures, grand livre par compte, balance des comptes, état de résultat, bilan ; année ou mois ; bouton « Envoyer au comptable » | Toutes | Disponible (comptes du système comptable tunisien proposés par Mhasbi, à vérifier par le comptable) |
+| Bilan du mois, Banque et caisse, Dépenses, Factures et papiers | Voir l'espace Service | Voir plus haut | Disponible |
+| Contrôle anti-fuite | Aussi accessible depuis cet espace | Pro | Disponible |
+| Bulletins de paie | Tous les bulletins, période par période | Premium | Disponible |
+| Déclarations | CNSS du trimestre, impôts retenus sur les salaires (IRPP) à verser | Premium | Disponible (montants indicatifs ; le format officiel de dépôt CNSS n'est pas produit) |
+
+## Espace Analyses
+
+Ouvert au gérant et au propriétaire. Aucune table à part : tout est recalculé à partir des ventes enregistrées et de l'historique importé.
+
+| Écran | À quoi il sert | Formule | Statut |
+|---|---|---|---|
+| Vue d'ensemble des ventes | Bandeau du mois, puis le bloc « Pour décider » : objectif du mois et montant à vendre par jour, cette semaine contre la précédente, produits à relancer, jour à renforcer, stock de la saison qui vient, vendre plus à chaque table ; puis les chiffres (12 mois, jours forts, meilleurs articles, catégories) | Toutes | Disponible |
+| Comparer et agir | Un jour, une semaine, un mois ou une année comparé à la période d'avant, à la moyenne des 4 précédentes ou à une autre date ; pistes chiffrées pour vendre plus | Toutes | Disponible |
+| Types et saisons | Ventes par famille et par type (plats, vins, bières…), mois par mois ; produits qui se vendent plus l'été ou l'hiver, pour préparer le stock | Toutes | Disponible |
+| Produits et tendances | Chaque produit mois par mois | Toutes | Disponible |
+| Objectifs du jour | À vendre aujourd'hui, par serveur | Toutes | Disponible |
+| Tableaux des ventes | Jour par jour, mois par mois, par jour de la semaine, comme dans Excel | Toutes | Disponible |
+| Importer un historique | Ventes passées depuis Excel ou CSV (Date, Produit, Catégorie, Quantité, Prix TTC) ; import du stock et des recettes | Toutes | Disponible (gérant ou propriétaire) |
+
 ## Espace Réservations
 
 | Écran | À quoi il sert | Formule | Statut |
@@ -88,7 +115,7 @@ Sources lues : la carte de la plateforme (`backend/config/pastrami/platform_map.
 
 | Service | Détail | Statut |
 |---|---|---|
-| 4 espaces et dock | Dock flottant en bas ; Alt+1 à Alt+4 ; un menu par espace | Disponible |
+| 6 espaces et dock | Service, Ressources humaines, Comptabilité, Analyses, Réservations, Configuration ; dock flottant en bas, un menu par espace ; Alt+1 à Alt+4 n'ouvrent que les quatre premiers espaces | Disponible |
 | Recherche Ctrl/⌘+K | Cherche dans tous les espaces | Disponible |
 | Français / arabe (derja) | Choix de la langue ; l'interface passe de droite à gauche en arabe | Disponible (les textes ajoutés en décembre ne sont pas encore tous traduits) |
 | Mode sombre | Palette sombre complète | **Bientôt** : prêt dans le code, mais le choix n'est pas encore proposé aux utilisateurs (`Appearance.offered = false`) |
@@ -114,5 +141,6 @@ Idées citées dans la mission, sans code dans le dépôt :
 ## Ce que je n'ai pas pu vérifier en ligne
 
 - **Variables Render** (`ANTHROPIC_API_KEY`, `PASTRAMI_MODEL`, `WHATSAPP_*`, `MAILER_DSN`) : l'accès à la liste des variables m'a été refusé. Leur état est donc déduit du code, avec un statut prudent (« Bientôt »).
-- **Connexion au compte démo en ligne** : son mot de passe est un secret que je ne lis pas. Les captures viennent de la même version (commit `5a683ee`), lancée localement avec les données de démonstration du dépôt.
+- **Connexion au compte démo en ligne** : son mot de passe est un secret que je ne lis pas. Les captures viennent de la même version (commit `a058232`), lancée localement avec les données de démonstration du dépôt.
+- **Pastrami et les nouveaux espaces** : la carte de la plateforme (`platform_map.json`, 27 écrans) ne décrit pas encore les espaces Comptabilité et Analyses ; Pastrami ne sait donc pas encore y emmener l'utilisateur.
 - **Pastrami avec l'IA** : en local, il n'y a pas de clé d'API. La conversation capturée montre donc le mode hors service (vraie réponse en derja du guide intégré), pas une réponse du modèle.
