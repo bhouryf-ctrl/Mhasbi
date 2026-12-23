@@ -163,7 +163,7 @@ final class SalesHistoryImport
     }
 
     /** @return list<list<string>> */
-    private static function readCsv(string $path): array
+    public static function readCsv(string $path): array
     {
         $content = (string) file_get_contents($path);
         $content = preg_replace('/^\xEF\xBB\xBF/', '', $content) ?? $content;
@@ -184,7 +184,7 @@ final class SalesHistoryImport
      *
      * @return list<list<string>>
      */
-    private static function readXlsx(string $path): array
+    public static function readXlsx(string $path): array
     {
         $zip = new \ZipArchive();
         if (true !== $zip->open($path)) {

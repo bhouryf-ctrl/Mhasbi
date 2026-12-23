@@ -54,4 +54,42 @@ final class AnalyticsTest extends ApiTestCase
         $this->client->request('POST', '/api/analytics/import', [], ['file' => new UploadedFile($path, 'x.csv', 'text/csv', null, true)], $this->authServer());
         self::assertResponseStatusCodeSame(422);
     }
+
+    public function testStockAndRecipesImport(): void
+    {
+        $this->loginAs($this->createCafe('Resto Stock'));
+        $this->postFile('/api/analytics/import', "Date;Produit;Catégorie;Quantité;Prix TTC\n01/12/2026;Entrecôte frites;Viandes;2;80\n");
+        self::assertResponseStatusCodeSame(201);
+        $csv = "Produit;Unité;Stock;Prix d'achat;Seuil;Fournisseur;Article vendu;Quantité par vente\n"
+            ."Entrecôte;kg;6;58;2;Boucherie Ennasr;Entrecôte frites;300\n"
+            ."Frites surgelées;kg;10;6,5;3;;Entrecôte frites;200\n"
+            ."Celtia BT;pièce;48;2,8;24;SFBT;Celtia;1\n";
+        $result = $this->postFile('/api/analytics/stock-import', $csv);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(3, $result['products']);
+        self::assertSame(1, $result['articles']);
+        self::assertSame(['Celtia'], $result['missing']);
+        self::assertSame((int) round(6 * 58000 + 10 * 6500 + 48 * 2800), $result['value']);
+
+        $stock = $this->api('GET', '/api/stock');
+        $meat = self::byName($stock['products'], 'Entrecôte');
+        self::assertSame(6000, $meat['quantity']);
+        self::assertSame(2000, $meat['minThreshold']);
+        self::assertSame(48, self::byName($stock['products'], 'Celtia BT')['quantity']);
+
+        // Réimporter met à jour sans doublon : la recette est remplacée, le stock suit le fichier
+        $result = $this->postFile('/api/analytics/stock-import', str_replace(';6;58;', ';4;58;', $csv));
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(0, $result['created']);
+        self::assertSame(4000, self::byName($this->api('GET', '/api/stock')['products'], 'Entrecôte')['quantity']);
+    }
+
+    private function postFile(string $uri, string $content): array
+    {
+        $path = tempnam(sys_get_temp_dir(), 'csv');
+        file_put_contents($path, $content);
+        $this->client->request('POST', $uri, [], ['file' => new UploadedFile($path, 'fichier.csv', 'text/csv', null, true)], $this->authServer());
+
+        return json_decode((string) $this->client->getResponse()->getContent(), true) ?? [];
+    }
 }

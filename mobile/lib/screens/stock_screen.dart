@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -39,6 +40,40 @@ class _StockScreenState extends State<StockScreen> {
   String _sort = 'level';
   bool _grid = false;
   String _updated = nowTime();
+
+  /// Import Excel ou CSV : Produit, Unité, Stock, Prix d'achat, Seuil, Fournisseur, Article vendu, Quantité par vente.
+  Future<void> _importStock() async {
+    final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['xlsx', 'csv']);
+    final f = files.firstOrNull;
+    if (f == null || !mounted) return;
+    final bytes = await f.readAsBytes();
+    if (!mounted) return;
+    final api = SessionScope.api(context);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        content: Row(children: [const CircularProgressIndicator(), const SizedBox(width: Space.m), Expanded(child: Text(tr('Import du stock en cours…')))]),
+      ),
+    );
+    try {
+      final type = f.name.toLowerCase().endsWith('.csv') ? 'text/csv' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      final r = await api.upload('/api/analytics/stock-import', [UploadPage(f.name, bytes, type)], const {}, 'file') as Json;
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      final missing = (r['missing'] as List).cast<String>();
+      await showSuccess(
+        context,
+        tr('{0} produits en stock ({1} nouveaux), valeur {2}. Recettes de {3} articles de la carte, {4} fournisseurs ajoutés.', ['${r['products']}', '${r['created']}', dt(r['value'] as int), '${r['articles']}', '${r['suppliers']}']) +
+            (missing.isEmpty ? '' : '\n${tr('Articles absents de la carte : {0}', [missing.join(', ')])}'),
+      );
+      _reload();
+    } catch (e) {
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      showError(context, e);
+    }
+  }
 
   void _reload() => setState(() {
     _loader = GlobalKey();
@@ -153,6 +188,7 @@ class _StockScreenState extends State<StockScreen> {
                     items: [
                       if (canOrder) MoreItem(Symbols.shopping_cart_rounded, tr('Commandes fournisseurs'), _order),
                       MoreItem(Symbols.restaurant_menu_rounded, tr('Carte, prix et seuils'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CatalogScreen()))),
+                      if (me?.isOwner ?? false) MoreItem(Symbols.upload_file_rounded, tr('Importer le stock et les recettes'), _importStock),
                       MoreItem(Symbols.refresh_rounded, tr('Actualiser'), _reload),
                     ],
                   ),

@@ -83,7 +83,7 @@ security:
         - { path: ^/api/subscription, roles: ROLE_OWNER }
         # Propriétaire : la paie (salaires, avances) et les soldes de départ de la trésorerie
         - { path: ^/api/(payroll|salary-payments)(/|$), roles: ROLE_OWNER }
-        - { path: ^/api/analytics/import$, roles: ROLE_OWNER }
+        - { path: ^/api/analytics/(import|stock-import)$, roles: ROLE_OWNER }
         - { path: ^/api/employees/\d+/payroll$, roles: ROLE_OWNER }
         - { path: ^/api/treasury/opening$, methods: [PUT, POST, PATCH, DELETE], roles: ROLE_OWNER }
         # Gérant : tout le travail quotidien
