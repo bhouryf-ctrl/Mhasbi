@@ -32,7 +32,8 @@ class _PlanningScreenState extends State<PlanningScreen> {
   var _loader = GlobalKey<LoaderState<Json>>();
 
   /// Vue « par poste » : la grille de la feuille papier (services × postes × jours).
-  bool _byPost = false;
+  /// Vue : 'person' (une ligne par personne), 'team' (équipe du matin, du soir…), 'post' (feuille par poste)
+  String _view = 'person';
 
   String get _week => isoDate(_monday);
 
@@ -248,13 +249,15 @@ class _PlanningScreenState extends State<PlanningScreen> {
                   child: Wrap(
                     spacing: Space.xs,
                     children: [
-                      FilterPill(label: tr('Par personne'), icon: Symbols.person_rounded, selected: !_byPost, onTap: () => setState(() => _byPost = false)),
-                      FilterPill(label: tr('Par poste'), icon: Symbols.grid_view_rounded, selected: _byPost, onTap: () => setState(() => _byPost = true)),
+                      FilterPill(label: tr('Par personne'), icon: Symbols.person_rounded, selected: _view == 'person', onTap: () => setState(() => _view = 'person')),
+                      FilterPill(label: tr('Par équipe'), icon: Symbols.groups_rounded, selected: _view == 'team', onTap: () => setState(() => _view = 'team')),
+                      FilterPill(label: tr('Par poste'), icon: Symbols.grid_view_rounded, selected: _view == 'post', onTap: () => setState(() => _view = 'post')),
                     ],
                   ),
                 ),
-              if (_byPost && employees.isNotEmpty)
+              if (_view != 'person' && employees.isNotEmpty)
                 _PostGrid(
+                  byTeam: _view == 'team',
                   week: week,
                   monday: _monday,
                   onAdd: (day, preset) => _edit(week, day: day, preset: preset),
@@ -1141,7 +1144,10 @@ List<String> restingOn(Json week, String day) {
 /// Vue par poste : un bloc par service (Matin, Soir…), une ligne par poste, une colonne par jour,
 /// et la ligne des personnes au repos. Comme la feuille affichée au comptoir.
 class _PostGrid extends StatelessWidget {
-  const _PostGrid({required this.week, required this.monday, required this.onAdd, required this.onEdit, required this.onShare});
+  const _PostGrid({required this.week, required this.monday, required this.onAdd, required this.onEdit, required this.onShare, this.byTeam = false});
+
+  /// Vue par équipe : une ligne par service (équipe du matin, du soir…), tous postes confondus
+  final bool byTeam;
 
   final Json week;
   final DateTime monday;
@@ -1198,6 +1204,11 @@ class _PostGrid extends StatelessWidget {
                               text: s['employee'] as String,
                               style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                             ),
+                            if (byTeam && (s['post'] as String? ?? '').isNotEmpty)
+                              TextSpan(
+                                text: '  ${s['post']}',
+                                style: TextStyle(fontSize: 11, color: AppColors.muted),
+                              ),
                             // Horaire décalé par rapport au service : affiché à côté du nom
                             if (s['start'] != g.start || s['end'] != g.end)
                               TextSpan(
@@ -1224,7 +1235,7 @@ class _PostGrid extends StatelessWidget {
           Row(
             children: [
               cell(
-                Text(tr('Poste'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(byTeam ? tr('Équipe') : tr('Poste'), style: const TextStyle(fontWeight: FontWeight.w700)),
                 first: true,
                 color: AppColors.bg,
               ),
@@ -1251,6 +1262,20 @@ class _PostGrid extends StatelessWidget {
                 ),
               ],
             ),
+            if (byTeam)
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    cell(
+                      Text(tr('Équipe'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                      first: true,
+                    ),
+                    for (final d in days) cell(names0(g, g.shifts.where((x) => x['date'] == d).toList(), () => onAdd(d, (start: g.start, end: g.end, post: null)))),
+                  ],
+                ),
+              ),
+            if (!byTeam)
             for (final post in g.posts)
               IntrinsicHeight(
                 child: Row(
@@ -1294,7 +1319,12 @@ class _PostGrid extends StatelessWidget {
       children: [
         SingleChildScrollView(scrollDirection: Axis.horizontal, child: table),
         const SizedBox(height: 10),
-        Text(tr('Touchez une case vide pour placer quelqu\'un à ce poste, un nom pour le modifier.'), style: TypeScale.small),
+        Text(
+          byTeam
+              ? tr('Une ligne par équipe (matin, soir…) avec tous ceux qui y travaillent. Touchez une case vide pour ajouter quelqu\'un, un nom pour le modifier.')
+              : tr('Touchez une case vide pour placer quelqu\'un à ce poste, un nom pour le modifier.'),
+          style: TypeScale.small,
+        ),
       ],
     );
   }
