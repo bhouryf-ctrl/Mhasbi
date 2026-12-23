@@ -380,6 +380,36 @@ final class PayrollController extends ApiController
         return $this->json(['month' => $month, 'monthLabel' => self::label($month), 'closed' => $closed, 'totalNet' => array_sum(array_column($closed, 'net'))], 201);
     }
 
+    /**
+     * Bulletins d'une période de paie, en liste : un bulletin par salarié payé ce mois-là
+     * (figé si le mois est clôturé, sinon calculé du jour), avec les totaux de la période.
+     */
+    #[Route('/payroll/payslips', methods: ['GET'])]
+    public function payslips(Request $request, StaffDays $staffDays): JsonResponse
+    {
+        $month = self::monthOf(Payload::fromArray($request->query->all())->string('month'));
+        ['closed' => $closed, 'slips' => $slips] = $this->monthSlips($month, $staffDays);
+        $rows = [];
+        foreach ($slips as $employeeId => $d) {
+            $slip = $d['slip'] ?? [];
+            $rows[] = [
+                'employeeId' => $employeeId, 'name' => $d['employee']['name'] ?? '', 'role' => $d['employee']['role'] ?? null,
+                'contractLabel' => $d['employee']['contractLabel'] ?? null,
+                'gross' => (int) ($slip['gross'] ?? 0), 'cnss' => (int) ($slip['cnss'] ?? 0),
+                'tax' => (int) ($slip['irpp'] ?? 0) + (int) ($slip['css'] ?? 0), 'net' => (int) ($slip['net'] ?? 0),
+                'employerCost' => (int) ($slip['employerCost'] ?? 0), 'unpaidDays' => (int) ($slip['unpaidDays'] ?? 0),
+                'netToPay' => (int) ($d['netToPay'] ?? 0), 'paid' => (int) ($d['paid'] ?? 0), 'exit' => null !== ($d['exit'] ?? null),
+            ];
+        }
+        usort($rows, static fn (array $a, array $b) => mb_strtolower($a['name']) <=> mb_strtolower($b['name']));
+        $sum = static fn (string $k) => array_sum(array_column($rows, $k));
+
+        return $this->json([
+            'month' => $month, 'monthLabel' => self::label($month), 'closed' => $closed, 'payslips' => $rows,
+            'totals' => ['gross' => $sum('gross'), 'cnss' => $sum('cnss'), 'tax' => $sum('tax'), 'net' => $sum('net'), 'employerCost' => $sum('employerCost')],
+        ]);
+    }
+
     /** Le mois est-il clôturé ? { month, closed, closedAt, count } */
     #[Route('/payroll/close', methods: ['GET'])]
     public function closeStatus(Request $request): JsonResponse

@@ -714,7 +714,7 @@ List<_Space> _spaces() => [
   (id: 'config', icon: Symbols.tune_rounded, label: tr('Config'), sub: tr('Comptes et accès, réglages, abonnement')),
 ];
 
-const _hrPages = {'planning', 'staff_requests', 'hr', 'team_hr', 'payroll'};
+const _hrPages = {'planning', 'staff_requests', 'hr', 'contracts', 'team_hr', 'payroll', 'payslips'};
 const _reservationPages = {'reservations', 'reservations_all'};
 const _configPages = {'accounts', 'settings', 'subscription'};
 
@@ -741,7 +741,8 @@ String _spaceOf(String id) => _hrPages.contains(id)
         // Le tableau de bord RH montre la paie : le propriétaire seulement
         top: [if (me?.isOwner ?? false) board(tr('Tableau de bord RH'))],
         groups: [
-          (icon: Symbols.diversity_3_rounded, title: tr('Ressources humaines'), entries: pick(['planning', 'staff_requests', 'hr', 'team_hr', 'payroll'])),
+          (icon: Symbols.diversity_3_rounded, title: tr('Gestion du personnel'), entries: pick(['hr', 'contracts', 'team_hr', 'staff_requests', 'planning'])),
+          (icon: Symbols.payments_rounded, title: tr('Paie'), entries: pick(['payroll', 'payslips'])),
         ],
       );
     case 'reservations':
@@ -899,7 +900,8 @@ String _spaceOf(String id) => _hrPages.contains(id)
         if (shows('payroll')) feature('contracts', 'payroll', Symbols.contract_rounded, tr('Tous les contrats'), () => const ContractsScreen(), sub: tr('Relire ou réimprimer les contrats de l\'équipe')),
         // Le gérant : son équipe sans les salaires
         if (!shows('payroll') && (me?.canManage ?? false)) page('team_hr', Symbols.diversity_3_rounded, tr('Mon équipe'), () => const TeamHrScreen(), sub: tr('Contrats, congés et demandes')),
-        if (shows('payroll')) feature('payroll', 'payroll', Symbols.badge_rounded, tr('Paie du mois'), () => const PayrollScreen(), sub: tr('Calcul, avances, versements, clôture')),
+        if (shows('payroll')) feature('payroll', 'payroll', Symbols.badge_rounded, tr('Lancer la paie'), () => const PayrollScreen(), sub: tr('Calculer, payer, clôturer la période')),
+        if (shows('payroll')) feature('payslips', 'payroll', Symbols.receipt_long_rounded, tr('Bulletins de paie'), () => const PayslipsScreen(), sub: tr('Tous les bulletins, période par période')),
         if (me?.canManage ?? true) page('accounts', Symbols.manage_accounts_rounded, tr('Comptes et accès'), () => const AccountsScreen(), sub: tr('Qui peut se connecter et faire quoi')),
       ],
     ),

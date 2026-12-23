@@ -73,10 +73,10 @@ class HrDashboardScreen extends StatelessWidget {
                 sentence: sentence,
                 glow: p.success,
                 actions: [
-                  (Symbols.badge_rounded, tr('Paie du mois'), () => go('payroll')),
-                  (Symbols.calendar_month_rounded, tr('Planning'), () => go('planning')),
-                  (Symbols.inbox_rounded, tr('Demandes'), () => go('staff_requests')),
                   (Symbols.diversity_3_rounded, tr('Salariés et contrats'), () => go('hr')),
+                  (Symbols.contract_rounded, tr('Tous les contrats'), () => go('contracts')),
+                  (Symbols.badge_rounded, tr('Lancer la paie'), () => go('payroll')),
+                  (Symbols.receipt_long_rounded, tr('Bulletins de paie'), () => go('payslips')),
                 ],
                 side: total <= 0
                     ? null

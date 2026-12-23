@@ -116,6 +116,11 @@ final class PayrollTest extends ApiTestCase
         $slip = $this->api('GET', '/api/payroll/'.$id.'/payslip?month=2026-12');
         self::assertSame($saved['slip']['net'], $slip['slip']['net']);
         self::assertStringContainsString('Bulletin de sortie', $slip['notes'][0]);
+        // Bulletins de la période en liste : le bulletin de sortie de décembre, aucun en janvier
+        $period = $this->api('GET', '/api/payroll/payslips?month=2026-12');
+        self::assertSame([false, [$id], [true], $saved['slip']['net']], [$period['closed'], array_column($period['payslips'], 'employeeId'), array_column($period['payslips'], 'exit'), $period['totals']['net']]);
+        self::assertSame($slip['slip']['gross'], $period['payslips'][0]['gross']);
+        self::assertSame([], $this->api('GET', '/api/payroll/payslips?month=2027-01')['payslips']);
 
         // Documents : reçu pour solde de tout compte et certificat de travail
         $this->rawGet('/api/payroll/'.$id.'/departure/receipt');

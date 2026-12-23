@@ -24,20 +24,6 @@ class _PayrollScreenState extends State<PayrollScreen> {
   String _month = currentMonth();
   var _loader = GlobalKey<LoaderState<Json>>();
 
-  void _shift(int delta) => setState(() {
-    _month = shiftMonth(_month, delta);
-    _loader = GlobalKey();
-  });
-
-  Future<void> _pickMonth() async {
-    final picked = await pickMonth(context, _month);
-    if (picked == null || picked == _month) return;
-    setState(() {
-      _month = picked;
-      _loader = GlobalKey();
-    });
-  }
-
   /// Calcule le bulletin de chaque salarié pour le mois choisi ; le net devient le salaire du mois.
   Future<void> _compute() async {
     final api = SessionScope.api(context);
@@ -110,7 +96,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
     final label = monthLabel(_month);
     return Scaffold(
       appBar: AppBar(
-        title: Text(tr('Paie')),
+        title: Text(tr('Lancer la paie')),
         actions: [
           IconButton(
             tooltip: tr('Mon équipe (salaires convenus)'),
@@ -124,34 +110,12 @@ class _PayrollScreenState extends State<PayrollScreen> {
       ),
       body: Column(
         children: [
-          PeriodBar(
-            children: [
-              IconButton(tooltip: tr('Mois précédent'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => _shift(-1)),
-              Expanded(
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: _pickMonth,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            label[0].toUpperCase() + label.substring(1),
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Icon(Symbols.calendar_month_rounded, size: 18),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              IconButton(tooltip: tr('Mois suivant'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: _month == currentMonth() ? null : () => _shift(1)),
-            ],
+          PayPeriodBar(
+            month: _month,
+            onChanged: (m) => setState(() {
+              _month = m;
+              _loader = GlobalKey();
+            }),
           ),
           Expanded(
             child: Loader<Json>(
@@ -167,54 +131,377 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 final toConfirm = p['toConfirm'] as int;
                 final closed = p['closed'] == true;
                 final toPay = rows.fold<int>(0, (t, r) => t + (r['dueNow'] as int? ?? 0));
+                final total = rows.fold<int>(0, (t, r) => t + (r['salary'] as int? ?? 0));
+                final paid = p['totalPaid'] as int;
+                final past = _month.compareTo(currentMonth()) <= 0;
                 return ScreenList(
                   children: [
-                    StatCard(label: tr('À payer en tout'), value: dt(toPay), note: tr('déjà donné ce mois : {0}', [dt(p['totalPaid'] as int)])),
-                    SectionTitle(tr('Touchez une personne pour la payer')),
-                    RowsCard(
+                    PageHeader(title: tr('Paie de {0}', [label]), subtitle: closed ? tr('Période clôturée : les bulletins sont figés.') : tr('Période en cours : calculez, payez, puis clôturez.')),
+                    // Les étapes de la paie, toujours visibles
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
+                        if (!closed) FilledButton.icon(onPressed: _compute, icon: const Icon(Symbols.calculate_rounded, size: 20), label: Text(tr('1. Calculer les bulletins'))),
+                        OutlinedButton.icon(
+                          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PayslipsScreen(month: _month))),
+                          icon: const Icon(Symbols.receipt_long_rounded, size: 20),
+                          label: Text(closed ? tr('Voir les bulletins') : tr('2. Vérifier les bulletins')),
+                        ),
+                        if (!closed && past) OutlinedButton.icon(onPressed: _close, icon: const Icon(Symbols.lock_rounded, size: 20), label: Text(tr('3. Clôturer la période'))),
+                      ],
+                    ),
+                    if (!closed && toConfirm > 0) ...[
+                      const SizedBox(height: Space.s),
+                      Notice(tr('{0} salaire(s) pas encore calculé(s) avec le bulletin : lancez le calcul.', [toConfirm]), tone: Tone.warn, icon: Symbols.info_rounded),
+                    ],
+                    const SizedBox(height: Space.m),
+                    ResponsiveGrid(
+                      children: [
+                        StatCard(label: tr('Salaires du mois'), value: dt(total), compact: true),
+                        StatCard(label: tr('Déjà donné'), value: dt(paid), compact: true, note: tr('avances, semaines, salaires')),
+                        StatCard(label: tr('Reste à payer'), value: dt(toPay), compact: true, noteColor: AppColors.ok, note: toPay <= 0 ? tr('Tout le monde est payé') : null),
+                      ],
+                    ),
+                    SectionTitle(tr('Salariés de la période ({0})', [rows.length])),
+                    PayTable(
+                      columns: [tr('Salarié'), tr('Salaire'), tr('Déjà donné'), tr('Reste à payer')],
+                      rows: [
                         for (final r in rows)
-                          InfoRow(
-                            label: [r['name'] as String, if ((r['role'] as String?)?.isNotEmpty ?? false) r['role'] as String].join(' · '),
+                          PayTableRow(
+                            title: r['name'] as String,
                             sub: _sentence(r),
-                            value: r['dueNow'] == null ? '—' : ((r['dueNow'] as int) <= 0 ? tr('✓ Payé') : dt(r['dueNow'] as int)),
-                            valueSub: r['dueNow'] == null || (r['dueNow'] as int) <= 0 ? null : tr('à payer'),
-                            valueColor: r['dueNow'] != null && (r['dueNow'] as int) <= 0 ? AppColors.ok : null,
+                            cells: [
+                              r['salary'] == null ? '—' : dt(r['salary'] as int),
+                              dt(r['paid'] as int? ?? 0),
+                              r['dueNow'] == null ? '—' : ((r['dueNow'] as int) <= 0 ? tr('✓ Payé') : dt(r['dueNow'] as int)),
+                            ],
+                            done: r['dueNow'] != null && (r['dueNow'] as int) <= 0,
                             onTap: () => _open(r),
                           ),
                       ],
+                      totals: [dt(total), dt(paid), dt(toPay)],
                     ),
-                    const SizedBox(height: 16),
-                    Card(
-                      clipBehavior: Clip.antiAlias,
-                      child: ExpansionTile(
-                        leading: const Icon(Symbols.calculate_rounded),
-                        title: Text(tr('Pour le comptable')),
-                        subtitle: Text(tr('Bulletins de paie, CNSS, impôt, fin du mois'), style: TypeScale.small),
-                        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    const SizedBox(height: Space.s),
+                    Text(tr('Touchez un salarié pour noter une avance ou un versement. L\'argent donné est noté dans les dépenses « Salaires ».'), style: TypeScale.small),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Une ligne du tableau de paie : nom, détail, montants (un par colonne après le nom).
+class PayTableRow {
+  const PayTableRow({required this.title, this.sub, required this.cells, this.onTap, this.done = false, this.badge});
+
+  final String title;
+  final String? sub;
+  final List<String> cells;
+  final VoidCallback? onTap;
+  final bool done;
+  final Widget? badge;
+}
+
+/// Tableau lisible : colonnes sur grand écran, carte par ligne sur téléphone ; ligne de total en bas.
+class PayTable extends StatelessWidget {
+  const PayTable({super.key, required this.columns, required this.rows, this.totals});
+
+  /// Libellé de chaque colonne ; la première est celle du nom.
+  final List<String> columns;
+  final List<PayTableRow> rows;
+  final List<String>? totals;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final wide = box.maxWidth >= 640;
+      final head = TypeScale.label.copyWith(color: AppColors.muted);
+      Widget money(String v, {bool bold = false, Color? color}) =>
+          Text(v, textAlign: TextAlign.end, style: TypeScale.plex(14, weight: bold ? FontWeight.w700 : FontWeight.w500).copyWith(color: color, fontFeatures: const [FontFeature.tabularFigures()]));
+      if (!wide) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final r in rows)
+              Padding(
+                padding: const EdgeInsets.only(bottom: Space.s),
+                child: Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: r.onTap,
+                    child: Padding(
+                      padding: const EdgeInsets.all(Space.m),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (closed)
-                            Notice(tr('Paie de {0} clôturée : les bulletins sont figés. Une correction se fait sur le mois suivant.', [label]), tone: Tone.ok, icon: Symbols.lock_rounded)
-                          else ...[
-                            if (toConfirm > 0)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: Text(tr('{0} salaire(s) pas encore vérifié(s) par le comptable.', [toConfirm]), style: TypeScale.small),
+                          Row(
+                            children: [
+                              Expanded(child: Text(r.title, style: TypeScale.plex(16, weight: FontWeight.w600))),
+                              ?r.badge,
+                              if (r.onTap != null) const Icon(Symbols.chevron_right_rounded),
+                            ],
+                          ),
+                          if (r.sub != null) Text(r.sub!, style: TypeScale.small),
+                          const SizedBox(height: Space.s),
+                          for (var i = 0; i < r.cells.length; i++)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              child: Row(
+                                children: [
+                                  Expanded(child: Text(columns[i + 1], style: TypeScale.small)),
+                                  money(r.cells[i], bold: i == r.cells.length - 1, color: i == r.cells.length - 1 && r.done ? AppColors.ok : null),
+                                ],
                               ),
-                            ActionButton(label: tr('Calculer les bulletins de {0}', [label]), icon: Symbols.calculate_rounded, secondary: true, onPressed: _compute),
-                            const SizedBox(height: 6),
-                            Text(tr('Calcule la CNSS et l\'impôt de chacun. Le montant à payer peut alors changer un peu.'), style: TypeScale.small),
-                            if (_month.compareTo(currentMonth()) <= 0)
-                              Align(
-                                alignment: AlignmentDirectional.centerStart,
-                                child: TextButton.icon(onPressed: _close, icon: const Icon(Symbols.lock_rounded, size: 18), label: Text(tr('Clôturer le mois (figer les bulletins)'))),
-                              ),
-                          ],
-                          const SizedBox(height: 6),
-                          Text(tr('L\'argent donné (avances, semaines, salaires) est noté dans les dépenses « Salaires ».'), style: TypeScale.small),
+                            ),
                         ],
                       ),
                     ),
+                  ),
+                ),
+              ),
+            if (totals != null)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(Space.m),
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < totals!.length; i++)
+                        Row(
+                          children: [
+                            Expanded(child: Text(tr('Total · {0}', [columns[i + 1]]), style: TypeScale.small)),
+                            money(totals![i], bold: true),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      }
+      Widget line(Widget name, List<Widget> cells, {VoidCallback? onTap, Color? background}) => InkWell(
+        onTap: onTap,
+        child: Container(
+          color: background,
+          padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: 12),
+          child: Row(
+            children: [
+              Expanded(flex: 3, child: name),
+              for (final c in cells) Expanded(flex: 2, child: c),
+              SizedBox(width: 28, child: onTap == null ? null : const Icon(Symbols.chevron_right_rounded, size: 20)),
+            ],
+          ),
+        ),
+      );
+      return Card(
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            line(Text(columns.first.toUpperCase(), style: head), [for (final c in columns.skip(1)) Text(c.toUpperCase(), textAlign: TextAlign.end, style: head)], background: AppColors.surfaceAlt),
+            for (final r in rows) ...[
+              const Divider(height: 1),
+              line(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(child: Text(r.title, style: TypeScale.plex(15, weight: FontWeight.w600))),
+                        if (r.badge != null) ...[const SizedBox(width: 8), r.badge!],
+                      ],
+                    ),
+                    if (r.sub != null) Text(r.sub!, style: TypeScale.small, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+                [
+                  for (var i = 0; i < r.cells.length; i++) money(r.cells[i], bold: i == r.cells.length - 1, color: i == r.cells.length - 1 && r.done ? AppColors.ok : null),
+                ],
+                onTap: r.onTap,
+              ),
+            ],
+            if (totals != null) ...[
+              const Divider(height: 1),
+              line(Text(tr('Total'), style: TypeScale.plex(15, weight: FontWeight.w700)), [for (final t in totals!) money(t, bold: true)], background: AppColors.surfaceAlt),
+            ],
+          ],
+        ),
+      );
+    },
+  );
+}
+
+/// Sélecteur de période de paie : mois précédent, mois choisi (touchez pour choisir), mois suivant.
+class PayPeriodBar extends StatelessWidget {
+  const PayPeriodBar({super.key, required this.month, required this.onChanged});
+
+  final String month;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = monthLabel(month);
+    return PeriodBar(
+      children: [
+        IconButton(tooltip: tr('Période précédente'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => onChanged(shiftMonth(month, -1))),
+        Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () async {
+              final picked = await pickMonth(context, month);
+              if (picked != null && picked != month) onChanged(picked);
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: Text(tr('Période : {0}', [label[0].toUpperCase() + label.substring(1)]), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                  ),
+                  const SizedBox(width: 6),
+                  const Icon(Symbols.calendar_month_rounded, size: 18),
+                ],
+              ),
+            ),
+          ),
+        ),
+        IconButton(tooltip: tr('Période suivante'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: month == currentMonth() ? null : () => onChanged(shiftMonth(month, 1))),
+      ],
+    );
+  }
+}
+
+/// Bulletins de paie d'une période, en liste : brut, retenues, net et coût employeur de chacun, avec les totaux.
+class PayslipsScreen extends StatefulWidget {
+  const PayslipsScreen({super.key, this.month});
+
+  final String? month;
+
+  @override
+  State<PayslipsScreen> createState() => _PayslipsScreenState();
+}
+
+class _PayslipsScreenState extends State<PayslipsScreen> {
+  late String _month = widget.month ?? currentMonth();
+  var _loader = GlobalKey<LoaderState<Json>>();
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _go(String month) => setState(() {
+    _month = month;
+    _loader = GlobalKey();
+  });
+
+  Future<void> _compute() async {
+    await SessionScope.api(context).post('/api/payroll/compute', {'month': _month});
+    if (!mounted) return;
+    showDone(context, tr('Bulletins de {0} calculés.', [monthLabel(_month)]));
+    setState(() => _loader = GlobalKey());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final api = SessionScope.api(context);
+    final label = monthLabel(_month);
+    return Scaffold(
+      appBar: AppBar(title: Text(tr('Bulletins de paie'))),
+      body: Column(
+        children: [
+          PayPeriodBar(month: _month, onChanged: _go),
+          Expanded(
+            child: Loader<Json>(
+              key: _loader,
+              load: () async => await api.get('/api/payroll/payslips', {'month': _month}) as Json,
+              builder: (context, data, _) {
+                final all = (data['payslips'] as List).cast<Json>();
+                final closed = data['closed'] == true;
+                final t = data['totals'] as Json;
+                final q = _search.text.trim().toLowerCase();
+                final shown = q.isEmpty ? all : all.where((r) => '${r['name']} ${r['role'] ?? ''}'.toLowerCase().contains(q)).toList();
+                return ScreenList(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: PageHeader(title: tr('Bulletins de {0}', [label]), subtitle: tr('{0} bulletin(s)', [all.length]))),
+                        Badge2(closed ? tr('Clôturée') : tr('En cours'), tone: closed ? Tone.ok : Tone.warn),
+                      ],
+                    ),
+                    Notice(
+                      closed
+                          ? tr('Période clôturée : ces bulletins sont figés, ce sont ceux remis aux salariés.')
+                          : tr('Période en cours : les montants sont calculés aujourd\'hui et peuvent encore changer (absences, congés, primes). Clôturez la période depuis « Lancer la paie » pour les figer.'),
+                      tone: closed ? Tone.ok : Tone.info,
+                      icon: closed ? Symbols.lock_rounded : Symbols.info_rounded,
+                    ),
+                    const SizedBox(height: Space.m),
+                    if (all.isEmpty)
+                      Notice(tr('Aucun salarié payé sur cette période.'), tone: Tone.info, icon: Symbols.receipt_long_rounded)
+                    else ...[
+                      ResponsiveGrid(
+                        children: [
+                          StatCard(label: tr('Brut'), value: dt(t['gross'] as int), compact: true, note: tr('coût total employeur : {0}', [dt(t['employerCost'] as int)])),
+                          StatCard(label: tr('Retenues CNSS'), value: dt(t['cnss'] as int), compact: true),
+                          StatCard(label: tr('Impôt (IRPP + CSS)'), value: dt(t['tax'] as int), compact: true),
+                          StatCard(label: tr('Net à payer'), value: dt(t['net'] as int), compact: true),
+                        ],
+                      ),
+                      const SizedBox(height: Space.m),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _search,
+                              onChanged: (_) => setState(() {}),
+                              decoration: InputDecoration(
+                                hintText: tr('Chercher un salarié'),
+                                prefixIcon: const Icon(Symbols.search_rounded),
+                                suffixIcon: _search.text.isEmpty ? null : IconButton(tooltip: tr('Effacer'), icon: const Icon(Symbols.close_rounded), onPressed: () => setState(_search.clear)),
+                              ),
+                            ),
+                          ),
+                          if (!closed) ...[
+                            const SizedBox(width: Space.s),
+                            OutlinedButton.icon(onPressed: _compute, icon: const Icon(Symbols.refresh_rounded, size: 20), label: Text(tr('Recalculer'))),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: Space.m),
+                      PayTable(
+                        columns: [tr('Salarié'), tr('Brut'), tr('CNSS'), tr('Impôt'), tr('Net')],
+                        rows: [
+                          for (final r in shown)
+                            PayTableRow(
+                              title: r['name'] as String,
+                              sub: [
+                                if (r['role'] != null) r['role'] as String,
+                                if (r['contractLabel'] != null) r['contractLabel'] as String,
+                                if ((r['unpaidDays'] as int) > 0) tr('{0} jour(s) non payé(s)', [r['unpaidDays']]),
+                              ].join(' · '),
+                              badge: r['exit'] == true ? Badge2(tr('Sortie'), tone: Tone.danger) : null,
+                              cells: [dt(r['gross'] as int), dt(r['cnss'] as int), dt(r['tax'] as int), dt(r['net'] as int)],
+                              onTap: () async {
+                                await Navigator.of(context).push(
+                                  MaterialPageRoute<void>(builder: (_) => PayslipScreen(employeeId: r['employeeId'] as int, name: r['name'] as String, month: _month)),
+                                );
+                                if (mounted && !closed) setState(() => _loader = GlobalKey());
+                              },
+                            ),
+                        ],
+                        totals: q.isEmpty ? [dt(t['gross'] as int), dt(t['cnss'] as int), dt(t['tax'] as int), dt(t['net'] as int)] : null,
+                      ),
+                      const SizedBox(height: Space.s),
+                      Text(tr('Touchez un salarié pour ouvrir son bulletin complet et l\'imprimer.'), style: TypeScale.small),
+                    ],
                   ],
                 );
               },
