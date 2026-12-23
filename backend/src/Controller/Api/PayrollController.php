@@ -309,7 +309,7 @@ final class PayrollController extends ApiController
             'monthLabel' => self::label($month),
             'cafe' => ['name' => $this->cafe()->getName(), 'taxId' => $this->cafe()->getTaxId(), 'address' => $this->cafe()->getAddress(), 'employerCnss' => $this->cafe()->getEmployerCnss()],
             'employee' => [
-                'id' => $employee->getId(), 'name' => $employee->getName(), 'role' => $employee->getRole(),
+                'id' => $employee->getId(), 'name' => $employee->getName(), 'role' => $employee->getRole(), 'phone' => $employee->getPhone(),
                 'hiredOn' => $employee->getHiredOn()?->format('Y-m-d'), 'cnssNumber' => $employee->getCnssNumber(),
                 'headOfFamily' => $employee->isHeadOfFamily(), 'children' => $employee->getChildren(),
                 'salaryBasis' => $employee->getSalaryBasis(), 'contractSalary' => $contract,
@@ -1469,9 +1469,9 @@ final class PayrollController extends ApiController
     /**
      * @param array{leftOn: \DateTimeImmutable, noticePay: int, severance: int}|null $departure départ à simuler (sinon celui enregistré)
      */
-    private function computeSlip(Employee $employee, string $month, StaffDays $staffDays, ?array $departure = null): array
+    private function computeSlip(Employee $employee, string $month, StaffDays $staffDays, ?array $departure = null, ?int $salary = null): array
     {
-        $contract = (int) $employee->getMonthlySalary();
+        $contract = $salary ?? (int) $employee->getMonthlySalary();
         $days = $staffDays->month($employee, $month);
         $unpaid = $days['unpaid'] + $days['sick'] + $days['absences'];
         // Payé à la journée : le salaire du mois est le prix de la journée × les jours travaillés au planning
@@ -1812,6 +1812,53 @@ final class PayrollController extends ApiController
         $this->em->flush();
 
         return $this->json(self::salaryChangeView($change), 201);
+    }
+
+    /**
+     * Ce que coûte une augmentation : bulletin d'un mois plein avec le salaire actuel et avec le nouveau.
+     * { month (premier mois au nouveau salaire), salary (DT, même base net ou brut que le contrat) }
+     */
+    #[Route('/payroll/{employeeId}/salary-simulation', methods: ['POST'], requirements: ['employeeId' => '\d+'])]
+    public function salarySimulation(int $employeeId, Request $request, StaffDays $staffDays): JsonResponse
+    {
+        $employee = $this->own(Employee::class, $employeeId);
+        $in = Payload::fromRequest($request);
+        $month = self::monthOf($in->string('month'));
+        if ($employee->isPaidByDay() || null === $employee->getMonthlySalary()) {
+            throw new BusinessRuleException(['Indiquez d\'abord un salaire mensuel dans la fiche du salarié.']);
+        }
+        $new = self::millimes($in, 'salary', 0);
+        if ($new <= 0) {
+            throw new BusinessRuleException(['Indiquez le nouveau salaire.']);
+        }
+        // Référence : la paie du mois dernier (le bulletin clôturé s'il existe), refaite avec le nouveau salaire,
+        // mêmes absences, heures supplémentaires et primes
+        $reference = (new \DateTimeImmutable('first day of last month'))->format('Y-m');
+        $hired = $employee->getHiredOn()?->format('Y-m');
+        if (null !== $hired && $hired > $reference) {
+            $reference = $hired;
+        }
+        $closed = $this->em->getRepository(ClosedPayslip::class)->findOneBy(['employee' => $employee, 'month' => $reference]);
+        $before = null !== $closed ? ($closed->getData()['slip'] ?? null) : null;
+        $before ??= $this->computeSlip($employee, $reference, $staffDays)[0];
+        $after = $this->computeSlip($employee, $reference, $staffDays, null, $new)[0];
+        $keys = ['gross', 'cnss', 'irpp', 'css', 'net', 'cnssEmployer', 'workAccident', 'tfp', 'foprolos', 'employerCost'];
+        $pick = static fn (array $s) => array_combine($keys, array_map(static fn (string $k) => (int) ($s[$k] ?? 0), $keys));
+        [$before, $after] = [$pick($before), $pick($after)];
+        $diff = [];
+        foreach ($before as $k => $v) {
+            $diff[$k] = $after[$k] - $v;
+        }
+
+        return $this->json([
+            'month' => $month, 'monthLabel' => self::label($month), 'salaryBasis' => $employee->getSalaryBasis(),
+            'reference' => $reference, 'referenceLabel' => self::label($reference), 'referenceClosed' => null !== $closed,
+            'before' => $before, 'after' => $after, 'diff' => $diff,
+            'perDay' => (int) round($diff['employerCost'] / TunisianPayroll::WORKING_DAYS),
+            'perYear' => $diff['employerCost'] * 12,
+            'rates' => TunisianPayroll::ratesFor($reference)['label'],
+            'note' => 'Comparaison avec la paie de '.self::label($reference).', refaite avec le nouveau salaire (mêmes absences, heures supplémentaires et primes). Estimation à faire confirmer par votre comptable.',
+        ]);
     }
 
     #[Route('/payroll/salary-changes/{id}', methods: ['DELETE'], requirements: ['id' => '\d+'])]

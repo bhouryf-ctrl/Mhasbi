@@ -191,6 +191,13 @@ final class PayrollTest extends ApiTestCase
         self::assertSame(900_000, $this->api('GET', '/api/payroll/'.$nadia.'/hr')['employee']['monthlySalary']);
         self::assertCount(1, $this->api('GET', '/api/payroll/campaign?month='.$month)['upcomingChanges']);
 
+        // Coût d'une augmentation de 50 DT : plus de 50 DT pour le café
+        $sim = $this->api('POST', '/api/payroll/'.$nadia.'/salary-simulation', ['month' => $next, 'salary' => 950]);
+        self::assertResponseIsSuccessful();
+        self::assertSame(50_000, $sim['diff']['gross']);
+        self::assertGreaterThan(50_000, $sim['diff']['employerCost']);
+        self::assertSame($sim['diff']['employerCost'] * 12, $sim['perYear']);
+
         // Alertes : fin de période d'essai et visite médicale
         $soon = (new \DateTimeImmutable('today'))->modify('+5 days')->format('Y-m-d');
         $this->api('PUT', '/api/payroll/'.$sami.'/details', ['contractType' => 'cdi', 'trialEnd' => $soon, 'medicalDue' => $soon]);

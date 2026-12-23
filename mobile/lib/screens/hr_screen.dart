@@ -16,6 +16,7 @@ import 'departure_screen.dart';
 import 'hr_extra_screens.dart';
 import 'payroll_campaign.dart';
 import 'payroll_screen.dart';
+import 'planning_screen.dart' show showEmployeeEditor;
 import 'staff_screen.dart';
 
 /// Ressources humaines : l'équipe, ses contrats, ses bulletins, ses congés et ses demandes, au même endroit.
@@ -305,7 +306,7 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
   var _loader = GlobalKey<LoaderState<Json>>();
 
   /// Onglet ouvert : 3 contrats (en premier), 0 bulletins, 1 congés et demandes, 2 contrat et primes
-  var _tab = 3;
+  var _tab = 2;
 
   void _reload() => setState(() => _loader = GlobalKey());
 
@@ -394,6 +395,14 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
     _reload();
   }
 
+  /// Informations du salarié : nom, poste, téléphone, salaire, enfants à charge, chef de famille, n° CNSS…
+  Future<void> _editInfo() async {
+    if (await showEmployeeEditor(context, widget.employeeId) && mounted) {
+      showDone(context, tr('Informations enregistrées.'));
+      _reload();
+    }
+  }
+
   Future<void> _openSlip(String month) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -430,20 +439,23 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
                   if (e['hiredOn'] != null) tr('depuis le {0}', [date(e['hiredOn'] as String)]),
                 ].join(' · '),
                 actions: [
-                  FilledButton.icon(onPressed: () => _contract(hr), icon: const Icon(Symbols.contract_edit_rounded, size: 20), label: Text(tr('Nouveau contrat'))),
+                  FilledButton.icon(onPressed: _editInfo, icon: const Icon(Symbols.edit_rounded, size: 20), label: Text(tr('Modifier ses informations'))),
+                  OutlinedButton.icon(onPressed: () => _contract(hr), icon: const Icon(Symbols.contract_edit_rounded, size: 20), label: Text(tr('Nouveau contrat'))),
                   if (e['leftOn'] == null && e['monthlySalary'] != null)
                     OutlinedButton.icon(
                       onPressed: () => _openSlip(currentMonth()),
                       icon: const Icon(Symbols.calculate_rounded, size: 20),
                       label: Text(tr('Paie du mois')),
                     ),
-                  OutlinedButton.icon(
-                    onPressed: _certificate,
-                    icon: const Icon(Symbols.workspace_premium_rounded, size: 20),
-                    label: Text(e['leftOn'] == null ? tr('Attestation') : tr('Certificat de travail')),
+                  PopupMenuButton<String>(
+                    tooltip: tr('Autres actions'),
+                    icon: const Icon(Symbols.more_horiz_rounded),
+                    onSelected: (v) => v == 'certificate' ? _certificate() : _departure(),
+                    itemBuilder: (_) => [
+                      PopupMenuItem(value: 'certificate', child: Text(e['leftOn'] == null ? tr('Attestation de travail') : tr('Certificat de travail'))),
+                      if (e['leftOn'] == null) PopupMenuItem(value: 'departure', child: Text(tr('Départ et solde de tout compte'))),
+                    ],
                   ),
-                  if (e['leftOn'] == null)
-                    OutlinedButton.icon(onPressed: _departure, icon: const Icon(Symbols.logout_rounded, size: 20), label: Text(tr('Départ et solde de tout compte'))),
                 ],
               ),
               if (e['leftOn'] != null) ...[
@@ -523,10 +535,10 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
                 runSpacing: 8,
                 children: [
                   for (final (i, label) in [
+                    (2, tr('Fiche et salaire')),
                     (3, tr('Contrats ({0})', [(hr['savedContracts'] as List).length])),
                     (0, tr('Bulletins de paie')),
                     (1, tr('Congés et demandes')),
-                    (2, tr('Contrat et primes')),
                   ])
                     ChoiceChip(label: Text(label), selected: _tab == i, onSelected: (_) => setState(() => _tab = i)),
                 ],
@@ -553,7 +565,7 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
     final months = (hr['months'] as List).cast<Json>();
     final totals = hr['yearTotals'] as Json;
     if (e['monthlySalary'] == null) {
-      return Notice(tr('Renseignez le salaire convenu (onglet Contrat et primes, ou Planning › Mon équipe) pour calculer les bulletins.'), tone: Tone.warn, icon: Symbols.payments_rounded);
+      return Notice(tr('Renseignez le salaire convenu (onglet Fiche et salaire, ou Planning › Mon équipe) pour calculer les bulletins.'), tone: Tone.warn, icon: Symbols.payments_rounded);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -653,6 +665,25 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Row(
+          children: [
+            Expanded(child: Text(tr('Informations du salarié'), style: TypeScale.plex(16, weight: FontWeight.w700))),
+            TextButton.icon(onPressed: _editInfo, icon: const Icon(Symbols.edit_rounded, size: 18), label: Text(tr('Modifier'))),
+          ],
+        ),
+        RowsCard(
+          children: [
+            InfoRow(label: tr('Poste'), value: e['role'] as String? ?? '—'),
+            InfoRow(label: tr('Téléphone'), value: e['phone'] as String? ?? '—'),
+            InfoRow(label: tr('N° CNSS'), value: e['cnssNumber'] as String? ?? tr('à renseigner')),
+            InfoRow(label: tr('Situation'), value: e['headOfFamily'] == true ? tr('Chef de famille') : tr('Non chef de famille'), sub: tr('{0} enfant(s) à charge', [e['children']])),
+            InfoRow(label: tr('Fin de la période d\'essai'), value: e['trialEnd'] == null ? '—' : date(e['trialEnd'] as String)),
+            InfoRow(label: tr('Certificat ou visite médicale'), value: e['medicalDue'] == null ? '—' : date(e['medicalDue'] as String), sub: tr('date à laquelle le renouveler')),
+          ],
+        ),
+        const SizedBox(height: Space.m),
+        Text(tr('Contrat et salaire'), style: TypeScale.plex(16, weight: FontWeight.w700)),
+        const SizedBox(height: Space.s),
         RowsCard(
           children: [
             InfoRow(label: tr('Contrat'), value: trServer(e['contractLabel'] as String?), sub: e['contractEnd'] == null ? null : tr('jusqu\'au {0}', [date(e['contractEnd'] as String)])),
@@ -666,10 +697,6 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
             InfoRow(label: tr('Horaire'), value: e['weeklyHours'] == null ? '—' : tr('{0} h par semaine', [e['weeklyHours']])),
             InfoRow(label: tr('Indemnité de transport'), value: dt(e['transportAllowance'] as int), sub: tr('par mois, au prorata des jours payés')),
             InfoRow(label: tr('Prime de présence'), value: dt(e['attendanceBonus'] as int), sub: tr('perdue en cas d\'absence non justifiée')),
-            InfoRow(label: tr('N° CNSS'), value: e['cnssNumber'] as String? ?? '—'),
-            InfoRow(label: tr('Fin de la période d\'essai'), value: e['trialEnd'] == null ? '—' : date(e['trialEnd'] as String)),
-            InfoRow(label: tr('Certificat ou visite médicale'), value: e['medicalDue'] == null ? '—' : date(e['medicalDue'] as String), sub: tr('date à laquelle le renouveler')),
-            InfoRow(label: tr('Situation'), value: e['headOfFamily'] == true ? tr('Chef de famille') : tr('Non chef de famille'), sub: tr('{0} enfant(s) à charge', [e['children']])),
           ],
         ),
         if (hr['gridWarning'] != null) ...[const SizedBox(height: Space.s), Notice(trServer(hr['gridWarning'] as String?), tone: Tone.warn, icon: Symbols.table_chart_rounded)],
@@ -678,10 +705,12 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
           Notice(tr('Le salaire brut est sous le SMIG de référence ({0}). Vérifiez le contrat.', [dt(smig)]), tone: Tone.warn, icon: Symbols.warning_rounded),
         ],
         const SizedBox(height: Space.m),
+        _MonthVariables(employee: e, onChanged: _reload),
+        const SizedBox(height: Space.m),
         _SalaryChanges(hr: hr, onChanged: _reload),
         const SizedBox(height: Space.m),
         ActionButton(
-          label: tr('Modifier le contrat et les primes'),
+          label: tr('Modifier le contrat, les primes et les dates de suivi'),
           icon: Symbols.edit_rounded,
           onPressed: () async {
             final saved = await showModalBottomSheet<bool>(
@@ -697,43 +726,65 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
   }
 }
 
-/// Augmentations prévues d'un salarié : le nouveau salaire s'applique tout seul le mois venu.
-class _SalaryChanges extends StatelessWidget {
-  const _SalaryChanges({required this.hr, required this.onChanged});
+/// Éléments variables du mois : heures supplémentaires et prime exceptionnelle, ajoutées au bulletin.
+class _MonthVariables extends StatelessWidget {
+  const _MonthVariables({required this.employee, required this.onChanged});
 
-  final Json hr;
+  final Json employee;
   final VoidCallback onChanged;
 
-  Future<void> _add(BuildContext context) async {
-    final e = hr['employee'] as Json;
-    final salary = TextEditingController();
-    final note = TextEditingController();
-    var month = shiftMonth(currentMonth(), 1);
+  Future<void> _edit(BuildContext context) async {
+    final api = SessionScope.api(context);
+    var month = currentMonth();
+    final hoursCtl = TextEditingController();
+    final bonusCtl = TextEditingController();
+    final labelCtl = TextEditingController();
+    Future<void> load(String m) async {
+      final slip = await api.get('/api/payroll/${employee['id']}/payslip', {'month': m}) as Json;
+      final extra = (slip['extra'] as Json?) ?? const {};
+      final minutes = extra['overtimeMinutes'] as int? ?? 0;
+      hoursCtl.text = minutes == 0 ? '' : decimal(minutes / 60, digits: 2);
+      bonusCtl.text = (extra['bonus'] as int? ?? 0) == 0 ? '' : dtInput(extra['bonus'] as int);
+      labelCtl.text = extra['bonusLabel'] as String? ?? '';
+    }
+
+    try {
+      await load(month);
+    } catch (_) {}
+    if (!context.mounted) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: Text(tr('Prévoir une augmentation')),
+          title: Text(tr('Éléments variables du mois')),
           content: SizedBox(
-            width: 420,
+            width: 440,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(tr('Salaire actuel : {0} ({1}).', [dt(e['monthlySalary'] as int? ?? 0), e['salaryBasis'] == 'gross' ? tr('brut') : tr('net')])),
-                const SizedBox(height: Space.s),
                 OutlinedButton.icon(
                   onPressed: () async {
                     final picked = await pickMonth(ctx, month);
-                    if (picked != null && picked.compareTo(currentMonth()) > 0) setLocal(() => month = picked);
+                    if (picked == null) return;
+                    try {
+                      await load(picked);
+                    } catch (_) {}
+                    setLocal(() => month = picked);
                   },
                   icon: const Icon(Symbols.calendar_month_rounded, size: 18),
-                  label: Text(tr('À partir de {0}', [monthLabel(month)])),
+                  label: Text(tr('Mois : {0}', [monthLabel(month)])),
                 ),
                 const SizedBox(height: Space.s),
-                MoneyField(controller: salary, label: e['salaryBasis'] == 'gross' ? tr('Nouveau salaire brut (DT)') : tr('Nouveau salaire net (DT)')),
+                TextField(
+                  controller: hoursCtl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(labelText: tr('Heures supplémentaires du mois'), helperText: tr('payées 125 % (75 % de plus au-delà de 48 h)')),
+                ),
                 const SizedBox(height: Space.s),
-                TextField(controller: note, decoration: InputDecoration(labelText: tr('Motif (facultatif)'), hintText: tr('ex. Augmentation annuelle'))),
+                MoneyField(controller: bonusCtl, label: tr('Prime du mois (DT brut)'), required: false),
+                const SizedBox(height: Space.s),
+                TextField(controller: labelCtl, decoration: InputDecoration(labelText: tr('Nom de la prime'), hintText: tr('ex. Prime de rendement'))),
               ],
             ),
           ),
@@ -741,13 +792,13 @@ class _SalaryChanges extends StatelessWidget {
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Annuler'))),
             FilledButton(
               onPressed: () async {
-                final m = parseDt(salary.text);
-                if (m == null || m <= 0) {
-                  showError(ctx, tr('Indiquez le nouveau salaire.'));
-                  return;
-                }
                 try {
-                  await SessionScope.api(ctx).post('/api/payroll/${e['id']}/salary-changes', {'month': month, 'salary': m / 1000, 'note': note.text.trim()});
+                  await api.put('/api/payroll/${employee['id']}/extras', {
+                    'month': month,
+                    'overtimeHours': double.tryParse(hoursCtl.text.trim().replaceAll(',', '.')) ?? 0,
+                    'bonus': (parseDt(bonusCtl.text) ?? 0) / 1000,
+                    'bonusLabel': labelCtl.text.trim(),
+                  });
                   if (ctx.mounted) Navigator.pop(ctx, true);
                 } catch (err) {
                   if (ctx.mounted) showError(ctx, err);
@@ -760,7 +811,216 @@ class _SalaryChanges extends StatelessWidget {
       ),
     );
     if (ok == true) {
-      if (context.mounted) showDone(context, tr('Augmentation prévue pour {0}.', [monthLabel(month)]));
+      if (context.mounted) showDone(context, tr('Éléments du mois enregistrés : le bulletin est recalculé.'));
+      onChanged();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (employee['leftOn'] != null || (employee['monthlySalary'] == null && employee['dailyRate'] == null)) return const SizedBox.shrink();
+    return Surface(
+      child: Row(
+        children: [
+          Icon(Symbols.add_card_rounded, color: AppColors.accent),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tr('Éléments variables du mois'), style: TypeScale.plex(16, weight: FontWeight.w700)),
+                Text(tr('Heures supplémentaires et primes, ajoutées au bulletin du mois choisi.'), style: TypeScale.small),
+              ],
+            ),
+          ),
+          TextButton.icon(onPressed: () => _edit(context), icon: const Icon(Symbols.edit_rounded, size: 18), label: Text(tr('Renseigner'))),
+        ],
+      ),
+    );
+  }
+}
+
+/// Récapitulatif du coût d'une augmentation : ce que touche le salarié et ce que paie le café.
+class _RaiseCost extends StatelessWidget {
+  const _RaiseCost({required this.cost});
+
+  final Json cost;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = cost['diff'] as Json;
+    final before = cost['before'] as Json;
+    final after = cost['after'] as Json;
+    Widget line(String label, String key, {bool bold = false}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: TypeScale.plex(13, weight: bold ? FontWeight.w700 : FontWeight.w400))),
+          SizedBox(width: 108, child: Text(dt(before[key] as int), textAlign: TextAlign.end, style: TypeScale.small)),
+          SizedBox(width: 108, child: Text(dt(after[key] as int), textAlign: TextAlign.end, style: TypeScale.small)),
+          SizedBox(
+            width: 108,
+            child: Text('+${dt(d[key] as int)}', textAlign: TextAlign.end, style: TypeScale.plex(13, weight: FontWeight.w700).copyWith(color: bold ? AppColors.danger : null)),
+          ),
+        ],
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: AppColors.accentSoft, borderRadius: BorderRadius.circular(12)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(tr('Ce que coûte vraiment cette augmentation'), style: TypeScale.plex(15, weight: FontWeight.w700)),
+          Text(tr('Comparé à la paie de {0}{1}', [cost['referenceLabel'], cost['referenceClosed'] == true ? tr(' (bulletin clôturé)') : '']), style: TypeScale.small),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              const Expanded(child: SizedBox()),
+              for (final h in [tr('Mois dernier'), tr('Avec la hausse'), tr('Écart')]) SizedBox(width: 108, child: Text(h, textAlign: TextAlign.end, style: TypeScale.small.copyWith(fontWeight: FontWeight.w700))),
+            ],
+          ),
+          line(tr('Net touché par le salarié'), 'net'),
+          line(tr('Salaire brut'), 'gross'),
+          line(tr('CNSS salarié'), 'cnss'),
+          line(tr('Impôt (IRPP)'), 'irpp'),
+          line(tr('CSS'), 'css'),
+          line(tr('CNSS employeur'), 'cnssEmployer'),
+          line(tr('Accident du travail'), 'workAccident'),
+          line(tr('TFP'), 'tfp'),
+          line(tr('FOPROLOS'), 'foprolos'),
+          const Divider(height: 14),
+          line(tr('Coût total pour le café'), 'employerCost', bold: true),
+          const SizedBox(height: 8),
+          Text(
+            tr('Soit {0} de plus par mois, {1} par jour (sur 26 jours) et {2} par an.', [dt(d['employerCost'] as int), dt(cost['perDay'] as int), dt(cost['perYear'] as int)]),
+            style: TypeScale.plex(14, weight: FontWeight.w600),
+          ),
+          const SizedBox(height: 4),
+          Text(trServer(cost['note'] as String?), style: TypeScale.small),
+        ],
+      ),
+    );
+  }
+}
+
+/// Augmentations prévues d'un salarié : le nouveau salaire s'applique tout seul le mois venu.
+class _SalaryChanges extends StatelessWidget {
+  const _SalaryChanges({required this.hr, required this.onChanged});
+
+  final Json hr;
+  final VoidCallback onChanged;
+
+  Future<void> _add(BuildContext context) async {
+    final e = hr['employee'] as Json;
+    final current = e['monthlySalary'] as int? ?? 0;
+    final basis = e['salaryBasis'] == 'gross' ? tr('brut') : tr('net');
+    final amount = TextEditingController();
+    final note = TextEditingController();
+    var month = shiftMonth(currentMonth(), 1);
+    var byIncrease = true;
+    Json? cost;
+    String? costFor;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          final typed = parseDt(amount.text);
+          final next = typed == null ? null : (byIncrease ? current + typed : typed);
+          final diff = next == null ? null : next - current;
+          // Coût réel pour le café, recalculé quand le montant ou le mois change
+          final key = next == null || next <= 0 ? null : '$next@$month';
+          if (key != costFor) {
+            costFor = key;
+            cost = null;
+            if (key != null) {
+              SessionScope.api(ctx).post('/api/payroll/${e['id']}/salary-simulation', {'month': month, 'salary': next! / 1000}).then((r) {
+                if (ctx.mounted && costFor == key) setLocal(() => cost = r as Json);
+              }, onError: (_) {});
+            }
+          }
+          return AlertDialog(
+            title: Text(tr('Prévoir une augmentation')),
+            content: SizedBox(
+              width: 520,
+              child: SingleChildScrollView(child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(tr('Salaire actuel : {0} {1} par mois, soit {2} par jour (sur 26 jours).', [dt(current), basis, dt((current / 26).round())])),
+                  const SizedBox(height: Space.m),
+                  SegmentedButton<bool>(
+                    segments: [
+                      ButtonSegment(value: true, label: Text(tr('Montant de l\'augmentation'))),
+                      ButtonSegment(value: false, label: Text(tr('Nouveau salaire'))),
+                    ],
+                    selected: {byIncrease},
+                    onSelectionChanged: (v) => setLocal(() {
+                      byIncrease = v.first;
+                      amount.clear();
+                    }),
+                  ),
+                  const SizedBox(height: Space.s),
+                  MoneyField(
+                    controller: amount,
+                    label: byIncrease ? tr('Augmentation par mois ({0}, en DT)', [basis]) : tr('Nouveau salaire par mois ({0}, en DT)', [basis]),
+                    onChanged: (_) => setLocal(() {}),
+                  ),
+                  const SizedBox(height: Space.s),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final picked = await pickMonth(ctx, month);
+                      if (picked != null && picked.compareTo(currentMonth()) > 0) setLocal(() => month = picked);
+                    },
+                    icon: const Icon(Symbols.calendar_month_rounded, size: 18),
+                    label: Text(tr('À partir du 1er {0}', [monthLabel(month)])),
+                  ),
+                  if (next != null && diff != null) ...[
+                    const SizedBox(height: Space.m),
+                    Notice(
+                      tr('Nouveau salaire : {0} {1} par mois à partir du 1er {2}. Augmentation : {3} par mois, soit {4} par jour (sur 26 jours). Le bulletin recalcule tout seul le brut, la CNSS et l\'impôt.', [
+                        dt(next),
+                        basis,
+                        monthLabel(month),
+                        dt(diff),
+                        dt((diff / 26).round()),
+                      ]),
+                      tone: diff >= 0 ? Tone.ok : Tone.warn,
+                      icon: Symbols.trending_up_rounded,
+                    ),
+                  ],
+                  if (cost != null) ...[const SizedBox(height: Space.s), _RaiseCost(cost: cost!)] else if (next != null && next > 0) ...[
+                    const SizedBox(height: Space.s),
+                    Text(tr('Calcul du coût pour le café…'), style: TypeScale.small),
+                  ],
+                  const SizedBox(height: Space.s),
+                  TextField(controller: note, decoration: InputDecoration(labelText: tr('Motif (facultatif)'), hintText: tr('ex. Augmentation annuelle'))),
+                ],
+              )),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Annuler'))),
+              FilledButton(
+                onPressed: next == null || next <= 0
+                    ? null
+                    : () async {
+                        final reason = note.text.trim().isNotEmpty ? note.text.trim() : (byIncrease ? tr('Augmentation de {0} par mois', [dt(diff!)]) : '');
+                        try {
+                          await SessionScope.api(ctx).post('/api/payroll/${e['id']}/salary-changes', {'month': month, 'salary': next / 1000, 'note': reason});
+                          if (ctx.mounted) Navigator.pop(ctx, true);
+                        } catch (err) {
+                          if (ctx.mounted) showError(ctx, err);
+                        }
+                      },
+                child: Text(tr('Valider')),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (ok == true) {
+      if (context.mounted) showDone(context, tr('Augmentation prévue à partir du 1er {0}.', [monthLabel(month)]));
       onChanged();
     }
   }

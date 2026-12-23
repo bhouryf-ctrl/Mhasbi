@@ -695,6 +695,16 @@ List<String> situation(Json e) => [
   if ((e['restDays'] as List? ?? const []).isNotEmpty) tr('repos {0}', [(e['restDays'] as List).map((d) => _dayNames[d as int]).join(' ')]),
 ];
 
+/// Ouvre la fiche d'un salarié pour modifier ses informations (nom, poste, salaire, enfants, n° CNSS…).
+Future<bool> showEmployeeEditor(BuildContext context, int employeeId) async {
+  final api = SessionScope.api(context);
+  final all = (await api.get('/api/employees') as List).cast<Json>();
+  final employee = all.firstWhere((e) => e['id'] == employeeId);
+  if (!context.mounted) return false;
+  final saved = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, builder: (_) => _EmployeeEditor(employee: employee, api: api));
+  return saved == true;
+}
+
 /// Membres de l'équipe.
 class TeamScreen extends StatelessWidget {
   const TeamScreen({super.key});
