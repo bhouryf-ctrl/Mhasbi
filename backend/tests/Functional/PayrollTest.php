@@ -211,4 +211,21 @@ final class PayrollTest extends ApiTestCase
         $rates = $this->api('GET', '/api/payroll/rates?month='.$month);
         self::assertSame(9.18, round($rates['rates'][0]['value'], 2));
     }
+
+    public function testHireMonthIsPaidFromTheArrivalDay(): void
+    {
+        $this->loginAs($this->createCafe());
+        $id = $this->api('POST', '/api/employees', ['name' => 'Rim', 'monthlySalary' => 1_300_000, 'salaryBasis' => 'gross', 'hiredOn' => '2026-12-21'])['id'];
+
+        // Arrivée le lundi 21 décembre : du 21 au 31, sans le dimanche 27, 10 jours travaillés sur 26
+        $p = $this->api('GET', '/api/payroll/'.$id.'/payslip?month=2026-12');
+        self::assertResponseIsSuccessful();
+        self::assertSame(16, $p['slip']['outsideDays']);
+        self::assertSame(1_300_000 - 800_000, $p['slip']['gross']);
+        self::assertSame(10, $p['days']['paid']);
+        self::assertStringContainsString('Mois d\'embauche', implode(' ', $p['notes']));
+
+        // Le mois suivant est payé en entier
+        self::assertSame(0, $this->api('GET', '/api/payroll/'.$id.'/payslip?month=2027-01')['slip']['outsideDays']);
+    }
 }

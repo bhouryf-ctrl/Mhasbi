@@ -289,6 +289,9 @@ final class PayrollController extends ApiController
         if ($days['presenceLost']) {
             $notes[] = 'Prime de présence non versée ce mois : absence non justifiée.';
         }
+        if (null !== ($days['hiredOn'] ?? null)) {
+            $notes[] = sprintf('Mois d\'embauche : payé à partir du %s (%d jour(s) avant l\'arrivée non payés).', (new \DateTimeImmutable($days['hiredOn']))->format('d/m/Y'), (int) $slip['outsideDays']);
+        }
         $smig = TunisianPayroll::smig($month, $employee->getWeeklyHours());
         if ((int) $slip['baseGross'] < $smig) {
             $notes[] = sprintf('Attention : le salaire de base brut (%s DT) est sous le SMIG de référence (%s DT pour %d h par semaine). Vérifiez le contrat.',
@@ -1525,9 +1528,12 @@ final class PayrollController extends ApiController
         $departure ??= null === $employee->getLeftOn() ? null
             : ['leftOn' => $employee->getLeftOn(), 'noticePay' => $employee->getExitNoticePay(), 'severance' => $employee->getExitSeverance()];
         $exit = null !== $departure && $departure['leftOn']->format('Y-m') === $month ? $departure : null;
+        // Mois d'embauche : les jours avant l'arrivée ne sont pas payés (sauf payé à la journée, déjà compté au planning)
+        $hiredOn = $employee->getHiredOn();
+        $hire = null === $byDay && null !== $hiredOn && $hiredOn->format('Y-m') === $month && '01' !== $hiredOn->format('d') ? $hiredOn : null;
         $outside = 0;
-        if (null !== $exit) {
-            $worked = TunisianPayroll::workingDays(new \DateTimeImmutable($month.'-01'), $exit['leftOn'], $month, $employee->getRestDays(), false);
+        if (null !== $exit || null !== $hire) {
+            $worked = TunisianPayroll::workingDays($hire ?? new \DateTimeImmutable($month.'-01'), $exit['leftOn'] ?? (new \DateTimeImmutable($month.'-01'))->modify('last day of this month'), $month, $employee->getRestDays(), false);
             $outside = max(0, TunisianPayroll::WORKING_DAYS - $worked);
         }
         $regime = self::regime($employee);
@@ -1566,6 +1572,7 @@ final class PayrollController extends ApiController
         ];
         $days['paidByDay'] = null === $byDay ? null : ['rate' => $employee->getDailyRate(), 'worked' => $days['worked'], 'leave' => $days['leave'], 'paid' => $byDay];
         $days['exit'] = null;
+        $days['hiredOn'] = $hire?->format('Y-m-d');
         if (null !== $exit) {
             // Solde de tout compte : congés acquis non pris et préavis payé, soumis aux cotisations et à l'impôt
             // Congés acquis jusqu'au départ : le mois de départ compte s'il a été travaillé au moins jusqu'au 15

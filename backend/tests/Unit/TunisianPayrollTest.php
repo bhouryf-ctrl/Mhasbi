@@ -90,4 +90,30 @@ final class TunisianPayrollTest extends TestCase
         self::assertSame(1_000_000, $r['gross']);
         self::assertSame(0, $r['rounding']);
     }
+
+    public function testAOneOffBonusIsTaxedAtTheMarginalRateNotTwelveTimes(): void
+    {
+        TunisianPayroll::forMonth('2026-12');
+        $slip = TunisianPayroll::fromGross(1_000_000);
+        $bonus = [['code' => 'bonus', 'label' => 'Prime exceptionnelle', 'amount' => 500_000]];
+        $with = TunisianPayroll::withExtras($slip, $bonus);
+        // Ancienne méthode : comme si la prime revenait chaque mois (1 500 DT × 12)
+        $asIfMonthly = TunisianPayroll::fromGross(1_500_000);
+
+        self::assertSame(1_500_000, $with['gross']);
+        self::assertSame($asIfMonthly['cnss'], $with['cnss']);
+        self::assertLessThan($asIfMonthly['irpp'], $with['irpp']);
+        self::assertGreaterThan($slip['irpp'], $with['irpp']);
+        self::assertSame($with['gross'] - $with['cnss'] - $with['irpp'] - $with['css'], $with['net']);
+
+        // L'impôt en plus est celui de l'année avec la prime, moins celui de l'année sans
+        $taxable = 500_000 - ($with['cnss'] - $slip['cnss']);
+        $annual = $slip['annualTaxable'] + $taxable;
+        $base = max(0, $annual - (int) min(round($annual * 0.1), 2_000_000));
+        self::assertSame($slip['irpp'] + TunisianPayroll::annualTax($base) - TunisianPayroll::annualTax($slip['annualBase']), $with['irpp']);
+
+        // Le transport, lui, revient chaque mois : annualisé comme le salaire
+        $transport = TunisianPayroll::withExtras($slip, [['code' => 'transport', 'label' => 'Transport', 'amount' => 500_000]]);
+        self::assertSame($asIfMonthly['irpp'], $transport['irpp']);
+    }
 }

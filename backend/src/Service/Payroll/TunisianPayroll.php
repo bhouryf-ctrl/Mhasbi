@@ -167,6 +167,9 @@ final class TunisianPayroll
         return self::fromGross(self::grossForNet($monthlyNet, $headOfFamily, $children, $regime), $unpaidDays, $headOfFamily, $children, $workAccidentRate, $outsideDays, $regime);
     }
 
+    /** Éléments variables qui reviennent chaque mois : annualisés pour l'impôt comme le salaire */
+    private const REGULAR_EXTRAS = ['transport', 'presence'];
+
     /**
      * Ajoute au bulletin des gains bruts soumis à cotisations et à l'impôt (primes, indemnités, heures sup) :
      * CNSS, IRPP et CSS sont recalculés sur le nouveau brut.
@@ -183,7 +186,30 @@ final class TunisianPayroll
             return $slip;
         }
         $total = array_sum(array_column($extras, 'amount'));
-        $new = self::fromGross((int) $slip['gross'] + $total, 0, $headOfFamily, $children, $workAccidentRate, 0, $slip['regime'] ?? self::REGIME_GENERAL);
+        $regime = $slip['regime'] ?? self::REGIME_GENERAL;
+        // Éléments qui reviennent chaque mois (transport, prime de présence) : annualisés comme le salaire.
+        // Éléments ponctuels (prime exceptionnelle, heures en plus, fériés travaillés, indemnités de départ) :
+        // imposés au taux marginal de l'année (impôt sur salaire annuel + élément, moins impôt sur salaire annuel),
+        // et non multipliés par 12 comme s'ils revenaient chaque mois. Méthode à faire valider par le comptable.
+        $regularTotal = array_sum(array_map(static fn (array $e) => \in_array($e['code'], self::REGULAR_EXTRAS, true) ? $e['amount'] : 0, $extras));
+        $oneOff = $total - $regularTotal;
+        $regular = self::fromGross((int) $slip['gross'] + $regularTotal, 0, $headOfFamily, $children, $workAccidentRate, 0, $regime);
+        $new = self::fromGross((int) $slip['gross'] + $total, 0, $headOfFamily, $children, $workAccidentRate, 0, $regime);
+        if ($oneOff > 0 && self::REGIME_SIVP !== $regime) {
+            $oneOffTaxable = $oneOff - ((int) $new['cnss'] - (int) $regular['cnss']);
+            $annual = (int) $regular['annualTaxable'] + $oneOffTaxable;
+            $professional = (int) min(round($annual * self::rate('professionalRate')), self::rate('professionalCap'));
+            $base = max(0, $annual - $professional - (int) $regular['familyDeductions']);
+            $irpp = (int) $regular['irpp'] + self::annualTax($base) - self::annualTax((int) $regular['annualBase']);
+            $cssOf = static fn (int $b): float => max(0, $b - self::rate('cssThreshold')) * self::rate('cssRate');
+            $css = (int) $regular['css'] + (int) round($cssOf($base) - $cssOf((int) $regular['annualBase']));
+            $new = array_merge($new, [
+                'taxable' => (int) $new['gross'] - (int) $new['cnss'],
+                'annualTaxable' => $regular['annualTaxable'], 'professionalExpenses' => $regular['professionalExpenses'], 'annualBase' => $regular['annualBase'],
+                'oneOffTaxable' => $oneOffTaxable,
+                'irpp' => $irpp, 'css' => $css, 'net' => (int) $new['gross'] - (int) $new['cnss'] - $irpp - $css,
+            ]);
+        }
 
         return array_merge($new, [
             'baseGross' => $slip['baseGross'], 'unpaidDays' => $slip['unpaidDays'], 'dayRate' => $slip['dayRate'], 'unpaidDeduction' => $slip['unpaidDeduction'],
@@ -282,7 +308,7 @@ final class TunisianPayroll
             $lines[] = $line('unpaid', 'Retenue journées non payées (maladie, sans solde, absences)', 'gain', (int) $s['unpaidDays'], 'days', null, -(int) $s['unpaidDeduction'], null, null, self::money((int) $s['dayRate']).' / j');
         }
         if (($s['outsideDays'] ?? 0) > 0) {
-            $lines[] = $line('outside', 'Jours après la date de sortie (non payés)', 'gain', (int) $s['outsideDays'], 'days', null, -(int) $s['outsideDeduction'], null, null, self::money((int) $s['dayRate']).' / j');
+            $lines[] = $line('outside', 'Jours hors contrat : avant l\'embauche ou après la sortie (non payés)', 'gain', (int) $s['outsideDays'], 'days', null, -(int) $s['outsideDeduction'], null, null, self::money((int) $s['dayRate']).' / j');
         }
         foreach ($s['extras'] ?? [] as $e) {
             $lines[] = $line($e['code'], $e['label'], 'gain', isset($e['base']) ? (int) round((float) $e['base']) : null, $e['unit'] ?? null, null, (int) $e['amount'], null, null, $e['rate'] ?? null);
