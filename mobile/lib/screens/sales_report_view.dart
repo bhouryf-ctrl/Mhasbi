@@ -375,7 +375,7 @@ class _SalesReportViewState extends State<SalesReportView> {
     return Bento(
       columns: bentoColumns(context),
       tiles: [
-        (id: 'a', span: 4, child: BentoStat(icon: Symbols.today_rounded, label: a['label'] as String, value: dtShort(ra), note: tr('{0} par jour de vente', [dtShort(a['perDay'] as int)]))),
+        (id: 'a', span: 4, child: BentoStat(icon: Symbols.today_rounded, label: a['label'] as String, value: dtShort(ra), note: (a['toVerify'] as int? ?? 0) > 0 ? tr('{0} par jour de vente · dont {1} à vérifier', [dtShort(a['perDay'] as int), dtShort(a['toVerify'] as int)]) : tr('{0} par jour de vente', [dtShort(a['perDay'] as int)]))),
         (id: 'b', span: 4, child: BentoStat(icon: Symbols.history_rounded, label: b['label'] as String, value: dtShort(rb), note: tr('{0} par jour de vente', [dtShort(b['perDay'] as int)]), tone: p.borderStrong)),
         (
           id: 'gap',

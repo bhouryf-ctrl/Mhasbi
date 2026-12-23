@@ -272,8 +272,14 @@ final class SalesReport
      */
     private function totals(Cafe $cafe, array $periods): array
     {
-        $out = ['revenue' => 0, 'food' => 0, 'drinks' => 0, 'other' => 0, 'quantity' => 0, 'days' => 0, 'periodsWithSales' => 0, 'items' => []];
+        $out = ['revenue' => 0, 'toVerify' => 0, 'food' => 0, 'drinks' => 0, 'other' => 0, 'quantity' => 0, 'days' => 0, 'periodsWithSales' => 0, 'items' => []];
         foreach ($periods as [$from, $to]) {
+            // Part des ventes encore « à vérifier » (historique importé, clôtures pas validées) : l'Accueil ne la compte pas
+            $out['toVerify'] += (int) $this->em->createQueryBuilder()->select('SUM(COALESCE(l.amount, 0))')
+                ->from(SaleLine::class, 'l')->join('l.closure', 'c')
+                ->where('c.cafe = :cafe AND c.status = :verify AND c.businessDate BETWEEN :a AND :b')
+                ->setParameter('cafe', $cafe)->setParameter('verify', DocumentStatus::ToVerify)
+                ->setParameter('a', $from)->setParameter('b', $to)->getQuery()->getSingleScalarResult();
             $rows = $this->em->createQueryBuilder()
                 ->select('c.businessDate AS d', 'l.label AS label', 'IDENTITY(l.article) AS article', 'SUM(l.quantity) AS qty', 'SUM(COALESCE(l.amount, 0)) AS amount')
                 ->from(SaleLine::class, 'l')->join('l.closure', 'c')
@@ -367,7 +373,7 @@ final class SalesReport
         if ($count <= 1) {
             return $side;
         }
-        foreach (['revenue', 'food', 'drinks', 'other', 'quantity', 'days'] as $k) {
+        foreach (['revenue', 'toVerify', 'food', 'drinks', 'other', 'quantity', 'days'] as $k) {
             $side[$k] = (int) round($side[$k] / $count);
         }
         foreach ($side['items'] as &$i) {
@@ -381,7 +387,7 @@ final class SalesReport
     private static function summary(array $side): array
     {
         return [
-            'revenue' => $side['revenue'], 'food' => $side['food'], 'drinks' => $side['drinks'], 'other' => $side['other'],
+            'revenue' => $side['revenue'], 'toVerify' => (int) ($side['toVerify'] ?? 0), 'food' => $side['food'], 'drinks' => $side['drinks'], 'other' => $side['other'],
             'quantity' => $side['quantity'], 'days' => $side['days'],
             'foodShare' => $side['revenue'] > 0 ? round($side['food'] / $side['revenue'] * 100, 1) : null,
             'drinksShare' => $side['revenue'] > 0 ? round($side['drinks'] / $side['revenue'] * 100, 1) : null,

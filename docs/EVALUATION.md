@@ -42,3 +42,14 @@ Les rapports détaillés ne sont pas dans le dépôt ; voici la synthèse. Les t
 
 ### Plus tard
 19. Prévision des achats de la semaine reliée au bon de commande. 20. Plat du jour, menus, vente à emporter et livraison, écran de cuisine. 21. Retenue à la source, immobilisations et amortissements, avoirs fournisseurs, verrouillage des mois. 22. Traduction tounsi complète, carte QR en arabe, recherche qui comprend le tounsi et les fautes. 23. Absences maternité et événements familiaux. 24. `docs/FONCTIONS_PAR_ACTIVITE.md` à remettre à jour (réservations déjà livrées).
+
+## Suite donnée aux 8 points urgents (décembre 2026)
+
+1. **Paiement d'un ticket changé** : chaque changement est tracé (« espèces → carte par …, le … »). Un employé ne corrige que ses tickets du jour ; le reste est réservé au gérant.
+2. **Gérant sans les chiffres d'argent** : les Analyses et les périodes de plus d'un mois lui sont fermées ; il garde l'écran du jour, utile à son travail. Le texte du réglage le dit.
+3. **Abus** : limites par jour sur les photos envoyées (150 pages, 400 Mo) et les comptes créés (30) ; réservations en attente plafonnées à la moitié de la salle ; mot de passe demandé pour activer la double vérification.
+4. **Mois d'embauche** : payé à partir du jour d'arrivée.
+5. **Primes et heures en plus** : impôt calculé au taux marginal de l'année, sans multiplier la prime par 12. Méthode à faire confirmer par un expert-comptable ; les pourboires versés par la paie restent à traiter.
+6. **Soldes de départ** : la trésorerie de départ (Banque et caisse) et les mois précédents sont reportés en début de période ; alertes sur caisse négative, banque à découvert, fournisseurs trop payés.
+7. **Paiements à l'État** : bouton « J'ai payé » dans Déclarations (CNSS, impôts retenus, TVA, TFP et FOPROLOS). La dette envers l'État baisse, sans charge comptée deux fois. Salaires et charges sociales ne se saisissent plus en dépense quand la paie est tenue dans Mhasbi. La TVA déductible est imputée sur la TVA collectée à la fin de chaque mois.
+8. **Analyses** : l'anti-fuite affiche « Pas encore mesuré » sans comptage de stock, et une case grise « Stock pas compté » au lieu de vert ; objectifs du jour arrondis au plus proche, sans objectif pour les produits rarement vendus ; les écrans disent sur quels jours l'évolution est calculée et quelle part des ventes est encore « à vérifier » (non comptée sur l'Accueil).

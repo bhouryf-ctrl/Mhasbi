@@ -43,6 +43,7 @@ final class LeakController extends ApiController
         $previous = self::slice($all, $prevFrom, $prevTo, $service);
         $totals = self::totals($current);
         $before = self::totals($previous);
+        $reliability = self::reliability($current, $from, $to);
 
         return $this->json([
             'period' => $period,
@@ -56,12 +57,14 @@ final class LeakController extends ApiController
                 'money' => $totals['money'],
                 'previous' => $before['total'],
                 'change' => $before['total'] > 0 ? round(100 * ($totals['total'] - $before['total']) / $before['total'], 1) : null,
+                // Sans aucun comptage complet, la fuite de stock n'est pas mesurée : ne pas afficher « 0 DT »
+                'stockMeasured' => $reliability['complete'] > 0,
             ],
             'top' => array_slice(array_values(array_filter($totals['products'], static fn ($p) => $p['complete'] > 0 && $p['gap'] > 0)), 0, 5),
             'products' => $totals['products'],
             'heatmap' => self::heatmap(self::slice($all, $heatFrom, $to, null), $heatFrom, $to, $all['services']),
             'insights' => self::insights($current, $totals, $before, $period),
-            'reliability' => self::reliability($current, $from, $to),
+            'reliability' => $reliability,
         ]);
     }
 
@@ -298,7 +301,7 @@ final class LeakController extends ApiController
         $cells = [];
         $put = static function (string $day, ?string $service, int $value, ?string $status) use (&$cells): void {
             $key = $day.'|'.($service ?? '');
-            $cells[$key] ??= ['day' => $day, 'service' => $service, 'value' => 0, 'statuses' => [], 'incomplete' => 0];
+            $cells[$key] ??= ['day' => $day, 'service' => $service, 'value' => 0, 'statuses' => [], 'stock' => [], 'cash' => [], 'incomplete' => 0, 'measured' => 0];
             $cells[$key]['value'] += $value;
             if (null !== $status) {
                 $cells[$key]['statuses'][] = $status;
@@ -311,17 +314,25 @@ final class LeakController extends ApiController
                 continue;
             }
             $put($r['day'], $r['service'], max(0, (int) $r['gapValue']), $r['status']);
+            $key = $r['day'].'|'.($r['service'] ?? '');
+            ++$cells[$key]['measured'];
+            $cells[$key]['stock'][] = $r['status'];
         }
         foreach ($slice['money'] as $m) {
-            $put($m['day'], $m['service'], $m['missing'], $m['missing'] > 0 ? LeakCalculator::WATCH : LeakCalculator::NORMAL);
+            $status = $m['missing'] > 0 ? LeakCalculator::WATCH : LeakCalculator::NORMAL;
+            $put($m['day'], $m['service'], $m['missing'], $status);
+            $cells[$m['day'].'|'.($m['service'] ?? '')]['cash'][] = $status;
         }
 
         return [
             'days' => $days,
             'services' => $services,
             'cells' => array_values(array_map(static function (array $c): array {
-                $c['status'] = LeakCalculator::worst($c['statuses']);
-                unset($c['statuses']);
+                // Stock et caisse séparés : une caisse juste ne rend pas « normale » une journée sans comptage de stock
+                $c['stockStatus'] = 0 === $c['measured'] ? null : LeakCalculator::worst($c['stock']);
+                $c['cashStatus'] = LeakCalculator::worst($c['cash']);
+                $c['status'] = 0 === $c['measured'] && LeakCalculator::NORMAL === LeakCalculator::worst($c['statuses']) ? 'unmeasured' : LeakCalculator::worst($c['statuses']);
+                unset($c['statuses'], $c['stock'], $c['cash']);
 
                 return $c;
             }, $cells)),

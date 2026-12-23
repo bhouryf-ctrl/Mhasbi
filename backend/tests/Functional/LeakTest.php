@@ -31,6 +31,17 @@ final class LeakTest extends ApiTestCase
         $this->products = array_column($this->api('GET', '/api/products'), 'id', 'name');
     }
 
+    public function testNothingCountedIsNotShownAsNoLeak(): void
+    {
+        $page = $this->api('GET', '/api/leaks?period=month');
+        self::assertResponseIsSuccessful();
+        self::assertFalse($page['hero']['stockMeasured'], 'Sans comptage, la fuite n\'est pas mesurée : pas de « 0 DT ».');
+        self::assertSame('none', $page['reliability']['level']);
+        foreach ($page['heatmap']['cells'] as $cell) {
+            self::assertNotSame('normal', $cell['status']);
+        }
+    }
+
     public function testServiceGapIsDetectedAndExplained(): void
     {
         $coffee = $this->products['Café en grain'];
@@ -70,6 +81,8 @@ final class LeakTest extends ApiTestCase
         self::assertCount(7, $page['heatmap']['days']);
         $cell = array_values(array_filter($page['heatmap']['cells'], static fn ($c) => '2026-12-01' === $c['day'] && 'Soir' === $c['service']))[0];
         self::assertSame([4200, 'leak'], [$cell['value'], $cell['status']]);
+        self::assertSame(['leak', 'watch'], [$cell['stockStatus'], $cell['cashStatus']]);
+        self::assertTrue($page['hero']['stockMeasured']);
         self::assertStringContainsString('Café en grain', $page['insights'][0]);
         self::assertContains('Il manque 1,000 DT en caisse sur 1 clôture.', $page['insights']);
         // Le matin n'a pas de comptage avant lui : la période est signalée, pas inventée

@@ -188,7 +188,8 @@ final class SalesAnalytics
 
     /**
      * Objectifs d'une journée : pour chaque produit, la moyenne vendue les mêmes jours des 4 semaines précédentes
-     * (les 4 derniers lundis pour un lundi), arrondie au-dessus ; partagée entre les serveurs prévus ce jour-là.
+     * (les 4 derniers lundis pour un lundi), arrondie au plus proche ; partagée entre les serveurs prévus ce jour-là.
+     * Un produit vendu moins d'une semaine sur deux ce jour-là n'a pas d'objectif (il gonflerait le total).
      *
      * @param array<string, array<string, int>> $byDate
      * @param array<string, string>             $categories
@@ -204,10 +205,12 @@ final class SalesAnalytics
         $found = array_values(array_filter($dates, static fn ($d) => isset($byDate[$d])));
         $today = $byDate[$day->format('Y-m-d')] ?? [];
         $sums = [];
+        $weeksSold = [];
         foreach ($found as $d) {
             foreach ($byDate[$d] as $name => $qty) {
                 if ('__revenue' !== $name) {
                     $sums[$name] = ($sums[$name] ?? 0) + $qty;
+                    $weeksSold[$name] = ($weeksSold[$name] ?? 0) + ($qty > 0 ? 1 : 0);
                 }
             }
         }
@@ -224,8 +227,8 @@ final class SalesAnalytics
 
         $items = [];
         foreach ($sums as $name => $sum) {
-            $target = (int) ceil($sum / max(1, \count($found)));
-            if ($target <= 0) {
+            $target = (int) round($sum / max(1, \count($found)));
+            if ($target <= 0 || 2 * ($weeksSold[$name] ?? 0) < \count($found)) {
                 continue;
             }
             $sold = (int) ($today[$name] ?? 0);
@@ -235,7 +238,7 @@ final class SalesAnalytics
                 'target' => $target,
                 'lastSameDay' => (int) ($lastSameDay[$name] ?? 0),
                 'sold' => $sold,
-                'perServer' => (int) ceil($target / $count),
+                'perServer' => (int) round($target / $count),
                 'progress' => min(100, (int) round($sold / $target * 100)),
             ];
         }

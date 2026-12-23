@@ -783,8 +783,11 @@ class _SalesTile extends StatelessWidget {
     switch (range) {
       case 'week':
         big = week;
-        caption = tr('7 derniers jours, aujourd\'hui compris');
         delta = change;
+        // L'évolution est calculée sur des jours terminés : le dire, pour qu'elle ne contredise pas les montants affichés
+        caption = delta != null && !dayComplete
+            ? tr('7 derniers jours, aujourd\'hui compris · évolution sur les 7 jours terminés, comparés aux 7 d\'avant')
+            : tr('7 derniers jours, aujourd\'hui compris');
         final labels = [for (var k = 6; k >= 0; k--) short[now.subtract(Duration(days: k)).weekday - 1].replaceAll('.', '')];
         final cur = [for (var k = 6; k >= 0; k--) at(k)];
         final prev = [for (var k = 13; k >= 7; k--) was(k)];

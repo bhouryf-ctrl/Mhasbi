@@ -27,6 +27,7 @@ class LeakScreen extends StatefulWidget {
   'leak' => (label: tr('Fuite probable'), tone: PillTone.terracotta, icon: Symbols.warning_rounded),
   'watch' => (label: tr('À surveiller'), tone: PillTone.warning, icon: Symbols.visibility_rounded),
   'normal' => (label: tr('Normal'), tone: PillTone.success, icon: Symbols.check_circle_rounded),
+  'unmeasured' => (label: tr('Stock pas compté'), tone: PillTone.neutral, icon: Symbols.help_rounded),
   _ => (label: tr('Données incomplètes'), tone: PillTone.neutral, icon: Symbols.help_rounded),
 };
 
@@ -234,6 +235,9 @@ class _Hero extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = Palette.current;
     final change = (hero['change'] as num?)?.toDouble();
+    // Aucun comptage de stock : la fuite n'est pas mesurée (et non « 0 DT »)
+    final measured = hero['stockMeasured'] != false;
+    final nothing = !measured && (hero['money'] as int? ?? 0) == 0;
     const onHero = Color(0xFFFFFFFF);
     const soft = Color(0xCCFFFFFF);
     return Container(
@@ -262,7 +266,12 @@ class _Hero extends StatelessWidget {
               ],
             ),
             const SizedBox(height: Space.s),
-            Row(
+            if (nothing) ...[
+              Text(tr('Pas encore mesuré'), style: TypeScale.h1.copyWith(color: onHero)),
+              const SizedBox(height: Space.xs),
+              Text(tr('Faites un premier comptage du stock (Stock, puis Inventaire) : l\'anti-fuite compare ensuite ce qui a été vendu à ce qui manque vraiment.'), style: TypeScale.body.copyWith(color: soft)),
+            ] else
+              Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Flexible(
@@ -276,7 +285,7 @@ class _Hero extends StatelessWidget {
               ],
             ),
             const SizedBox(height: Space.s),
-            Text('${tr('Stock')} : ${dt(hero['stock'] as int)}  ·  ${tr('Caisse')} : ${dt(hero['money'] as int)}', style: TypeScale.body.copyWith(color: soft)),
+            Text('${tr('Stock')} : ${measured ? dt(hero['stock'] as int) : tr('pas encore mesuré')}  ·  ${tr('Caisse')} : ${dt(hero['money'] as int)}', style: TypeScale.body.copyWith(color: soft)),
             if (hero['previous'] != null && (hero['previous'] as int) > 0) ...[
               const SizedBox(height: Space.xxs),
               Text(tr('Période précédente : {0}', [dt(hero['previous'] as int)]), style: TypeScale.small.copyWith(color: const Color(0x99FFFFFF))),
@@ -431,6 +440,8 @@ Color _cellColor(Json? c) {
     'leak' => p.terracotta,
     'watch' => p.accent,
     'normal' => p.successSoft,
+    // Caisse juste mais stock pas compté : gris, pas vert
+    'unmeasured' => p.border,
     _ => (c['incomplete'] as int? ?? 0) > 0 ? p.border : p.surfaceAlt,
   };
 }
@@ -501,7 +512,7 @@ class _Heatmap extends StatelessWidget {
           spacing: Space.s,
           runSpacing: Space.xxs,
           children: [
-            for (final (status, label) in [('normal', tr('Normal')), ('watch', tr('À surveiller')), ('leak', tr('Fuite probable')), (null, tr('Pas de donnée'))])
+            for (final (status, label) in [('normal', tr('Normal')), ('watch', tr('À surveiller')), ('leak', tr('Fuite probable')), ('unmeasured', tr('Stock pas compté')), (null, tr('Pas de donnée'))])
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

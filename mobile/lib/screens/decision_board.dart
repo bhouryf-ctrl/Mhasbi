@@ -116,7 +116,10 @@ class DecisionBoard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(tr('{0} contre {1} la semaine d\'avant', [dtShort(ra), dtShort(rb)]), style: TypeScale.small),
+            // Même période des deux côtés (les mêmes jours de la semaine), dite en clair
+            Text(tr('{0} contre {1} sur les mêmes {2} jours de la semaine d\'avant', [dtShort(ra), dtShort(rb), days]), style: TypeScale.small),
+            if ((a['toVerify'] as int? ?? 0) > 0)
+              Text(tr('dont {0} à vérifier, pas encore compté sur l\'Accueil', [dtShort(a['toVerify'] as int)]), style: TypeScale.small),
             if (series != null)
               TrendChart(
                 values: [for (var i = 0; i < 7; i++) i < days && i < (series['a'] as List).length ? ((series['a'] as List)[i] as int).toDouble() : null],
