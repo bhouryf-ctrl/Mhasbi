@@ -120,6 +120,21 @@ final class HumanResourcesTest extends ApiTestCase
         self::assertSame(['cdd', $end->format('Y-m-d'), 448_285, true], [$hr['employee']['contractType'], $hr['employee']['contractEnd'], $hr['employee']['monthlySalary'], $hr['contractEndsSoon']]);
         self::assertStringNotContainsString('00000000', (string) json_encode($hr));
 
+        // Les deux contrats sont gardés dans le dossier, le plus récent en cours ; le numéro de carte n'est pas gardé
+        $list = $this->api('GET', '/api/payroll/contracts?employeeId='.$karim)['contracts'];
+        self::assertSame([['current', 'fr', 'serveur'], ['replaced', 'ar', 'نادل']], array_map(static fn ($c) => [$c['status'], $c['language'], $c['job']], $list));
+        self::assertSame([$karim, 'cdd', $end->format('Y-m-d'), 448_285], [$list[0]['employeeId'], $list[0]['type'], $list[0]['endDate'], $list[0]['salary']]);
+        self::assertCount(2, $this->api('GET', '/api/payroll/contracts')['contracts']);
+        self::assertStringNotContainsString('00000000', (string) json_encode($this->api('GET', '/api/payroll/contracts')));
+        // Réimpression : le même contrat, sans le numéro de carte d'identité
+        $this->rawGet('/api/payroll/contracts/'.$list[1]['id'].'/document');
+        $copy = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('عـقـد شـغـل محدد المدة', $copy);
+        self::assertStringContainsString('أربعمائة وثمانية وأربعون دينارا و 285 مليما', $copy);
+        self::assertStringNotContainsString('00000000', $copy);
+        $this->rawGet('/api/payroll/contracts/'.$list[0]['id'].'/document');
+        self::assertStringContainsString('en qualité de serveur (catégorie 3)', (string) $this->client->getResponse()->getContent());
+
         // Alerte au propriétaire
         $alerts = $this->api('GET', '/api/alerts')['contractsEnding'];
         self::assertSame([$karim, 'Karim'], [$alerts[0]['employeeId'], $alerts[0]['name']]);

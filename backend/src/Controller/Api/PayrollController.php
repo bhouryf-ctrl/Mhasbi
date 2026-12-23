@@ -5,6 +5,7 @@ namespace App\Controller\Api;
 use App\Api\Payload;
 use App\Entity\ClosedPayslip;
 use App\Entity\Employee;
+use App\Entity\EmploymentContract;
 use App\Entity\Payroll;
 use App\Entity\PayrollExtra;
 use App\Entity\StaffRequest;
@@ -1038,6 +1039,95 @@ final class PayrollController extends ApiController
         if ([] !== $errors) {
             throw new BusinessRuleException($errors);
         }
+        if (null === $in->string('employerName', null, 120) || null === $in->string('employeeName', null, 120)) {
+            throw new BusinessRuleException(['Indiquez le nom de l\'employeur et celui du salarié.']);
+        }
+
+        // La fiche du salarié suit le contrat signé : l'alerte de fin de contrat en dépend
+        $employee->setHrDetails($category, $type, $end, $employee->getTransportAllowance(), $employee->getAttendanceBonus());
+        $employee->setContract($employee->getMonthlySalary() ?? $salary, $employee->getHiredOn() ?? $start);
+
+        // Le contrat est gardé dans le dossier du salarié, sans les données de carte d'identité
+        $data = '' === $request->getContent() ? [] : (array) json_decode($request->getContent(), true);
+        $data['signDate'] ??= (new \DateTimeImmutable('today'))->format('Y-m-d');
+        $language = self::contractLanguage($in);
+        // Le document d'abord : une date mal écrite arrête tout avant d'enregistrer
+        $document = $this->contractDocument($in, $type, $start, $end, $salary, $hours, $trial, $reason, $category, $language);
+        $this->em->persist(new EmploymentContract($employee, $type, $start, $end, $in->string('job', null, 80), $salary, $language, $data));
+        $this->em->flush();
+
+        return $document;
+    }
+
+    /**
+     * Tous les contrats préparés dans Mhasbi, du plus récent au plus ancien ; ?employeeId= pour ceux d'un salarié.
+     * Statut : en cours (dernier contrat, pas fini, salarié présent), terminé, ou remplacé par un contrat plus récent.
+     */
+    #[Route('/payroll/contracts', methods: ['GET'])]
+    public function contracts(Request $request): JsonResponse
+    {
+        $criteria = ['cafe' => $this->cafe()];
+        $only = Payload::fromArray($request->query->all())->positiveInt('employeeId');
+        if (null !== $only) {
+            $criteria['employee'] = $this->own(Employee::class, $only);
+        }
+        $all = $this->em->getRepository(EmploymentContract::class)->findBy($criteria, ['startDate' => 'DESC', 'id' => 'DESC']);
+        $today = new \DateTimeImmutable('today');
+        $latest = [];
+        $rows = [];
+        foreach ($all as $c) {
+            $employee = $c->getEmployee();
+            $isLatest = !isset($latest[$employee->getId()]);
+            $latest[$employee->getId()] = true;
+            $left = null !== $employee->getLeftOn() || !$employee->isActive();
+            $status = match (true) {
+                !$isLatest => 'replaced',
+                $left || (null !== $c->getEndDate() && $c->getEndDate() < $today) => 'ended',
+                $c->getStartDate() > $today => 'upcoming',
+                default => 'current',
+            };
+            $rows[] = [
+                'id' => $c->getId(), 'employeeId' => $employee->getId(), 'name' => $employee->getName(), 'left' => $left,
+                'type' => $c->getType(), 'typeLabel' => Employee::CONTRACTS[$c->getType()] ?? $c->getType(),
+                'startDate' => $c->getStartDate()->format('Y-m-d'), 'endDate' => $c->getEndDate()?->format('Y-m-d'),
+                'job' => $c->getJob(), 'salary' => $c->getSalary(), 'language' => $c->getLanguage(),
+                'createdAt' => $c->getCreatedAt()->format(\DATE_ATOM),
+                'status' => $status,
+                'statusLabel' => ['current' => 'En cours', 'upcoming' => 'À venir', 'ended' => 'Terminé', 'replaced' => 'Remplacé'][$status],
+            ];
+        }
+
+        return $this->json(['contracts' => $rows]);
+    }
+
+    /** Réimpression d'un contrat gardé : mêmes clauses, lignes de carte d'identité à compléter à la main. */
+    #[Route('/payroll/contracts/{id}/document', methods: ['GET'], requirements: ['id' => '\d+'])]
+    public function contractCopy(int $id): Response
+    {
+        /** @var EmploymentContract $c */
+        $c = $this->own(EmploymentContract::class, $id);
+        $in = Payload::fromArray($c->getData());
+        $reason = $in->string('cddReason', null, 20);
+
+        return $this->contractDocument($in, $c->getType(), $c->getStartDate(), $c->getEndDate(), $c->getSalary(), $in->positiveInt('weeklyHours') ?? 48,
+            $in->int('trialMonths', 0) ?? 0, isset(self::CDD_REASONS[(string) $reason]) ? $reason : null,
+            $in->string('employeeCategory', null, 80) ?? $c->getEmployee()->getCategory(), $c->getLanguage());
+    }
+
+    /** Langue du contrat : celle de l'écriture du nom du salarié (arabe ou français), sauf choix contraire */
+    private static function contractLanguage(Payload $in): string
+    {
+        $language = $in->string('language', null, 2);
+        if ('fr' === $language || 'ar' === $language) {
+            return $language;
+        }
+
+        return FrenchWords::isArabic((string) $in->string('employeeName', null, 120)) ? 'ar' : 'fr';
+    }
+
+    /** Document du contrat, prêt à imprimer et à signer, à partir des champs du formulaire. */
+    private function contractDocument(Payload $in, string $type, \DateTimeImmutable $start, ?\DateTimeImmutable $end, int $salary, int $hours, int $trial, ?string $reason, ?string $category, string $language): Response
+    {
         $person = static fn (string $prefix) => [
             'name' => $in->string($prefix.'Name', null, 120), 'cin' => $in->string($prefix.'Cin', null, 20),
             'cinDate' => self::pastDate($in, $prefix.'CinDate'), 'cinPlace' => $in->string($prefix.'CinPlace', null, 60),
@@ -1046,21 +1136,9 @@ final class PayrollController extends ApiController
         ];
         $employer = $person('employer');
         $worker = $person('employee');
-        if (null === $employer['name'] || null === $worker['name']) {
-            throw new BusinessRuleException(['Indiquez le nom de l\'employeur et celui du salarié.']);
-        }
         $months = null === $end ? null : (int) $start->diff($end->modify('+1 day'))->y * 12 + $start->diff($end->modify('+1 day'))->m;
-
-        // La fiche du salarié suit le contrat signé : l'alerte de fin de contrat en dépend
-        $employee->setHrDetails($category, $type, $end, $employee->getTransportAllowance(), $employee->getAttendanceBonus());
-        $employee->setContract($employee->getMonthlySalary() ?? $salary, $employee->getHiredOn() ?? $start);
-        $this->em->flush();
-
-        // Langue du contrat : celle de l'écriture du nom du salarié (arabe ou français), sauf choix contraire
-        $language = $in->string('language', null, 2);
-        $fr = 'fr' === $language || ('ar' !== $language && !FrenchWords::isArabic($worker['name']));
+        $fr = 'fr' === $language;
         $words = $fr ? FrenchWords::class : ArabicWords::class;
-
         return $this->render($fr ? 'payroll/contract_fr.html.twig' : 'payroll/contract.html.twig', [
             'type' => $type, 'start' => $start, 'end' => $end, 'months' => $months,
             'startText' => $words::date($start), 'endText' => null === $end ? null : $words::date($end),
@@ -1080,7 +1158,7 @@ final class PayrollController extends ApiController
             'restDays' => $in->positiveInt('restDays') ?? 1,
             'notice' => $in->positiveInt('noticeDays') ?? 3,
             'trialMonths' => $trial,
-            'cddReason' => 'cdd' === $type ? self::CDD_REASONS[(string) $reason][$fr ? 'fr' : 'ar'] : null,
+            'cddReason' => 'cdd' === $type ? (self::CDD_REASONS[(string) $reason][$fr ? 'fr' : 'ar'] ?? null) : null,
             'category' => $category,
             'court' => $in->string('court', null, 60) ?? ($fr ? 'Tunis' : 'تونس'),
             'place' => $in->string('signPlace', null, 60) ?? ($fr ? 'Tunis' : 'تونس'),

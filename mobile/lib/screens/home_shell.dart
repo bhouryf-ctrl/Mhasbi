@@ -896,6 +896,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
         if (shows('planning')) feature('lateness', 'planning', Symbols.more_time_rounded, tr('Retards et heures en plus'), () => const LatenessScreen(), sub: tr('Pointage des employés sur le mois')),
         page('staff_requests', Symbols.inbox_rounded, tr('Demandes'), () => const StaffRequestsScreen(), sub: tr('Congés, arrêts maladie, avances, documents')),
         if (shows('payroll')) feature('hr', 'payroll', Symbols.diversity_3_rounded, tr('Salariés et contrats'), () => const HrScreen(), sub: tr('Contrats, bulletins, congés, départ, attestations')),
+        if (shows('payroll')) feature('contracts', 'payroll', Symbols.contract_rounded, tr('Tous les contrats'), () => const ContractsScreen(), sub: tr('Relire ou réimprimer les contrats de l\'équipe')),
         // Le gérant : son équipe sans les salaires
         if (!shows('payroll') && (me?.canManage ?? false)) page('team_hr', Symbols.diversity_3_rounded, tr('Mon équipe'), () => const TeamHrScreen(), sub: tr('Contrats, congés et demandes')),
         if (shows('payroll')) feature('payroll', 'payroll', Symbols.badge_rounded, tr('Paie du mois'), () => const PayrollScreen(), sub: tr('Calcul, avances, versements, clôture')),
