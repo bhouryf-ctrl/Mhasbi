@@ -78,6 +78,31 @@ final class PayrollController extends ApiController
         ]);
     }
 
+    /**
+     * Tous les salariés du café, en poste ou sortis, pour la liste des Ressources humaines (recherche, filtre).
+     * Un salarié est « sorti » s'il a une date de départ ou s'il n'est plus actif.
+     */
+    #[Route('/payroll/people', methods: ['GET'])]
+    public function people(): JsonResponse
+    {
+        $people = [];
+        foreach ($this->em->getRepository(Employee::class)->findBy(['cafe' => $this->cafe()], ['name' => 'ASC']) as $employee) {
+            $left = null !== $employee->getLeftOn() || !$employee->isActive();
+            $people[] = [
+                'employeeId' => $employee->getId(), 'name' => $employee->getName(), 'role' => $employee->getRole(), 'phone' => $employee->getPhone(),
+                'contractType' => $employee->getContractType(), 'contractLabel' => Employee::CONTRACTS[$employee->getContractType()],
+                'contractEnd' => $employee->getContractEnd()?->format('Y-m-d'), 'hiredOn' => $employee->getHiredOn()?->format('Y-m-d'),
+                'monthlySalary' => $employee->getMonthlySalary(),
+                'left' => $left, 'leftOn' => $employee->getLeftOn()?->format('Y-m-d'),
+                'exitReasonLabel' => null === $employee->getExitReason() ? null : Employee::EXIT_REASONS[$employee->getExitReason()] ?? null,
+            ];
+        }
+        // En poste d'abord, puis les sortis ; par nom dans chaque groupe
+        usort($people, static fn (array $a, array $b) => [$a['left'], mb_strtolower($a['name'])] <=> [$b['left'], mb_strtolower($b['name'])]);
+
+        return $this->json(['employees' => $people]);
+    }
+
     /** Salaire du mois : { month, salary, note? } */
     #[Route('/payroll/{employeeId}', methods: ['PUT'], requirements: ['employeeId' => '\d+'])]
     public function setSalary(int $employeeId, Request $request, StaffDays $staffDays): JsonResponse

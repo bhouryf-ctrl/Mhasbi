@@ -27,12 +27,44 @@ class HrScreen extends StatefulWidget {
 
 class _HrScreenState extends State<HrScreen> {
   var _loader = GlobalKey<LoaderState<Json>>();
+  final _search = TextEditingController();
+
+  /// Filtre de la liste : 0 tous, 1 en poste, 2 sortis
+  var _filter = 1;
 
   void _reload() => setState(() => _loader = GlobalKey());
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   Future<void> _open(Widget screen) async {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
     _reload();
+  }
+
+  /// Recherche sans tenir compte des majuscules ni des accents : nom, poste, téléphone, contrat.
+  static String _plain(String s) {
+    const from = 'àâäáãèéêëìíîïòóôöõùúûüçñ';
+    const to = 'aaaaaeeeeiiiiooooouuuucn';
+    final lower = s.toLowerCase();
+    final b = StringBuffer();
+    for (final ch in lower.split('')) {
+      final i = from.indexOf(ch);
+      b.write(i < 0 ? ch : to[i]);
+    }
+    return b.toString();
+  }
+
+  bool _matches(Json p) {
+    if (_filter == 1 && p['left'] == true) return false;
+    if (_filter == 2 && p['left'] != true) return false;
+    final q = _plain(_search.text.trim());
+    if (q.isEmpty) return true;
+    final hay = _plain([p['name'], p['role'], p['phone'], p['contractLabel']].whereType<String>().join(' '));
+    return q.split(RegExp(r'\s+')).every(hay.contains);
   }
 
   @override
@@ -46,12 +78,17 @@ class _HrScreenState extends State<HrScreen> {
           final pay = await api.get('/api/payroll', {'month': currentMonth()}) as Json;
           final alerts = await api.get('/api/alerts') as Json;
           final requests = await api.get('/api/staff-requests') as Json;
-          return {...pay, 'contractsEnding': alerts['contractsEnding'] ?? const [], 'toDecide': requests['toDecide'] ?? 0};
+          final people = await api.get('/api/payroll/people') as Json;
+          return {...pay, 'people': people['employees'], 'contractsEnding': alerts['contractsEnding'] ?? const [], 'toDecide': requests['toDecide'] ?? 0};
         },
         builder: (context, data, reload) {
           final rows = (data['employees'] as List).cast<Json>();
           final ending = (data['contractsEnding'] as List).cast<Json>();
           final cdd = rows.where((r) => r['contractType'] != 'cdi').length;
+          final people = (data['people'] as List).cast<Json>();
+          final salaries = {for (final r in rows) r['employeeId']: r['salary']};
+          final inPost = people.where((p) => p['left'] != true).length;
+          final shown = people.where(_matches).toList();
           return PageBody(
             children: [
               PageHeader(title: tr('Salariés et contrats'), subtitle: tr('Contrats, bulletins de paie, congés et demandes de chaque salarié')),
@@ -105,19 +142,57 @@ class _HrScreenState extends State<HrScreen> {
                 ],
               ),
               SectionTitle(tr('Salariés')),
-              if (rows.isEmpty) Notice(tr('Ajoutez votre équipe depuis le Planning (Mon équipe).'), tone: Tone.info, icon: Symbols.groups_rounded),
-              ResponsiveGrid(
-                phone: 1,
-                tablet: 2,
-                desktop: 3,
-                children: [
-                  for (final r in rows)
-                    _EmployeeCard(
-                      row: r,
-                      onTap: () => _open(EmployeeHrScreen(employeeId: r['employeeId'] as int, name: r['name'] as String)),
-                    ),
-                ],
-              ),
+              if (people.isEmpty)
+                Notice(tr('Ajoutez votre équipe depuis le Planning (Mon équipe).'), tone: Tone.info, icon: Symbols.groups_rounded)
+              else ...[
+                TextField(
+                  controller: _search,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    hintText: tr('Chercher un salarié : nom, poste, téléphone'),
+                    prefixIcon: const Icon(Symbols.search_rounded),
+                    suffixIcon: _search.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: tr('Effacer'),
+                            icon: const Icon(Symbols.close_rounded),
+                            onPressed: () => setState(_search.clear),
+                          ),
+                  ),
+                ),
+                const SizedBox(height: Space.s),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final (i, label) in [
+                      tr('Tous ({0})', [people.length]),
+                      tr('En poste ({0})', [inPost]),
+                      tr('Sortis ({0})', [people.length - inPost]),
+                    ].indexed)
+                      ChoiceChip(label: Text(label), selected: _filter == i, onSelected: (_) => setState(() => _filter = i)),
+                  ],
+                ),
+                const SizedBox(height: Space.m),
+                if (shown.isEmpty)
+                  Notice(
+                    _search.text.trim().isEmpty ? tr('Aucun salarié dans cette liste.') : tr('Aucun salarié ne correspond à « {0} ».', [_search.text.trim()]),
+                    tone: Tone.info,
+                    icon: Symbols.search_off_rounded,
+                  ),
+                ResponsiveGrid(
+                  phone: 1,
+                  tablet: 2,
+                  desktop: 3,
+                  children: [
+                    for (final p in shown)
+                      _EmployeeCard(
+                        row: {...p, 'salary': salaries[p['employeeId']] ?? p['monthlySalary']},
+                        onTap: () => _open(EmployeeHrScreen(employeeId: p['employeeId'] as int, name: p['name'] as String)),
+                      ),
+                  ],
+                ),
+              ],
             ],
           );
         },
@@ -143,7 +218,9 @@ class _EmployeeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final end = row['contractEnd'] as String?;
-    final soon = end != null && DateTime.parse(end).difference(DateTime.now()).inDays <= 30;
+    final left = row['left'] == true;
+    final leftOn = row['leftOn'] as String?;
+    final soon = !left && end != null && DateTime.parse(end).difference(DateTime.now()).inDays <= 30;
     final name = row['name'] as String;
     return Surface(
       onTap: onTap,
@@ -167,16 +244,31 @@ class _EmployeeCard extends StatelessWidget {
                   [
                     if (row['role'] != null) row['role'] as String,
                     trServer(row['contractLabel'] as String?),
-                    if (end != null) tr('jusqu\'au {0}', [date(end)]),
+                    if (end != null && !left) tr('jusqu\'au {0}', [date(end)]),
                   ].join(' · '),
                   style: TypeScale.small,
                 ),
                 const SizedBox(height: 4),
-                Text(row['salary'] == null ? tr('Salaire à renseigner') : tr('Salaire {0}', [dt(row['salary'] as int)]), style: TypeScale.small),
+                Text(
+                  left
+                      ? [
+                          leftOn == null ? tr('Ne fait plus partie de l\'équipe') : tr('Sorti le {0}', [date(leftOn)]),
+                          if (row['exitReasonLabel'] != null) trServer(row['exitReasonLabel'] as String),
+                        ].join(' · ')
+                      : row['salary'] == null
+                      ? tr('Salaire à renseigner')
+                      : tr('Salaire {0}', [dt(row['salary'] as int)]),
+                  style: TypeScale.small,
+                ),
               ],
             ),
           ),
-          if (soon) Badge2(tr('À renouveler'), tone: Tone.warn) else const Icon(Symbols.chevron_right_rounded),
+          if (left)
+            Badge2(tr('Sorti'), tone: Tone.danger)
+          else if (soon)
+            Badge2(tr('À renouveler'), tone: Tone.warn)
+          else
+            Badge2(tr('En poste'), tone: Tone.ok),
         ],
       ),
     );

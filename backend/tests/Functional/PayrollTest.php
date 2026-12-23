@@ -125,9 +125,14 @@ final class PayrollTest extends ApiTestCase
         $this->rawGet('/api/payroll/'.$id.'/certificate');
         self::assertStringContainsString('libre de tout engagement', (string) $this->client->getResponse()->getContent());
 
+        // Liste RH : le salarié sorti reste visible, avec sa date et son motif de départ
+        $person = $this->api('GET', '/api/payroll/people')['employees'][0];
+        self::assertSame([$id, true, '2026-12-15', 'Licenciement'], [$person['employeeId'], $person['left'], $person['leftOn'], $person['exitReasonLabel']]);
+
         // Départ annulé : il revient dans l'équipe
         $this->api('DELETE', '/api/payroll/'.$id.'/departure');
         self::assertTrue($this->api('GET', '/api/employees')[0]['active']);
+        self::assertSame([false, null], [($p = $this->api('GET', '/api/payroll/people')['employees'][0])['left'], $p['leftOn']]);
         $this->api('GET', '/api/payroll/'.$id.'/departure?leftOn=2023-12-01');
         self::assertResponseStatusCodeSame(422);
     }
