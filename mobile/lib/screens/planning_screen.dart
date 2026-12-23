@@ -433,6 +433,7 @@ class _WeekGrid extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(e['name'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
+                          if (e['active'] != true) Text(tr('ne fait plus partie de l\'équipe'), style: TextStyle(fontSize: 11, color: AppColors.muted)),
                           Text(
                             '${hours(e['plannedMinutes'] as int)}${e['weeklyHours'] == null ? '' : ' / ${e['weeklyHours']} h'}',
                             style: TextStyle(fontSize: 12, color: e['weeklyHours'] != null && (e['plannedMinutes'] as int) > (e['weeklyHours'] as int) * 60 ? AppColors.warn : AppColors.muted),
@@ -480,7 +481,7 @@ class _GridCell extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(6),
           onTap: onAdd,
-          child: onAdd == null ? const SizedBox.expand() : const Center(child: Icon(Symbols.add_rounded, size: 20, color: Color(0x33000000))),
+          child: onAdd == null ? const SizedBox(height: 40) : const Center(child: Icon(Symbols.add_rounded, size: 20, color: Color(0x33000000))),
         ),
       );
     }
@@ -704,7 +705,11 @@ Future<bool> showEmployeeEditor(BuildContext context, int employeeId) async {
   final all = (await api.get('/api/employees') as List).cast<Json>();
   final employee = all.firstWhere((e) => e['id'] == employeeId);
   if (!context.mounted) return false;
-  final saved = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, builder: (_) => _EmployeeEditor(employee: employee, api: api));
+  final saved = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    builder: (_) => _EmployeeEditor(employee: employee, api: api),
+  );
   return saved == true;
 }
 
@@ -1267,31 +1272,28 @@ class _PostGrid extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    cell(
-                      Text(tr('Équipe'), style: const TextStyle(fontWeight: FontWeight.w600)),
-                      first: true,
-                    ),
+                    cell(Text(tr('Équipe'), style: const TextStyle(fontWeight: FontWeight.w600)), first: true),
                     for (final d in days) cell(names0(g, g.shifts.where((x) => x['date'] == d).toList(), () => onAdd(d, (start: g.start, end: g.end, post: null)))),
                   ],
                 ),
               ),
             if (!byTeam)
-            for (final post in g.posts)
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    cell(
-                      Text(
-                        post ?? tr('Sans poste'),
-                        style: TextStyle(fontWeight: FontWeight.w600, color: post == null ? AppColors.muted : null),
+              for (final post in g.posts)
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      cell(
+                        Text(
+                          post ?? tr('Sans poste'),
+                          style: TextStyle(fontWeight: FontWeight.w600, color: post == null ? AppColors.muted : null),
+                        ),
+                        first: true,
                       ),
-                      first: true,
-                    ),
-                    for (final d in days) cell(names0(g, g.on(d, post), () => onAdd(d, (start: g.start, end: g.end, post: post)))),
-                  ],
+                      for (final d in days) cell(names0(g, g.on(d, post), () => onAdd(d, (start: g.start, end: g.end, post: post)))),
+                    ],
+                  ),
                 ),
-              ),
           ],
           IntrinsicHeight(
             child: Row(

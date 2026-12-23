@@ -73,6 +73,7 @@ class HrDashboardScreen extends StatelessWidget {
             ].join(' ');
             final sorted = [...rows]..sort((a, b) => (b['salary'] as int? ?? 0).compareTo(a['salary'] as int? ?? 0));
             return SpaceBoard(
+              top: (SessionScope.of(context).me?.isOwner ?? false) ? const HrAlertsCard(cafeOnly: true) : null,
               hero: SpaceHero(
                 icon: Symbols.diversity_3_rounded,
                 title: tr('Ressources humaines'),
@@ -102,7 +103,6 @@ class HrDashboardScreen extends StatelessWidget {
                       ),
               ),
               tiles: [
-                if (SessionScope.of(context).me?.isOwner ?? false) (id: 'cafe_alerts', span: 12, child: const HrAlertsCard(cafeOnly: true)),
                 (
                   id: 'pay',
                   span: 3,
@@ -115,9 +115,7 @@ class HrDashboardScreen extends StatelessWidget {
                     icon: Symbols.inbox_rounded,
                     label: tr('Demandes en attente'),
                     value: '${pending.length}',
-                    note: toDecide > 0
-                        ? tr('{0} attendent votre réponse', [toDecide])
-                        : (pending.isNotEmpty ? tr('en attente de l\'avis du gérant') : tr('congés, avances, documents')),
+                    note: toDecide > 0 ? tr('{0} attendent votre réponse', [toDecide]) : (pending.isNotEmpty ? tr('en attente de l\'avis du gérant') : tr('congés, avances, documents')),
                     alert: toDecide > 0,
                     onTap: () => go('staff_requests'),
                   ),
@@ -176,8 +174,7 @@ class HrDashboardScreen extends StatelessWidget {
                         : Column(
                             children: [
                               if (lates == 0) InfoRow(label: tr('Retards'), value: '0'),
-                              for (final r in latePeople.take(5))
-                                InfoRow(label: r['name'] as String, value: tr('{0} retard(s)', [r['lates']]), valueColor: AppColors.danger),
+                              for (final r in latePeople.take(5)) InfoRow(label: r['name'] as String, value: tr('{0} retard(s)', [r['lates']]), valueColor: AppColors.danger),
                               if (notClocked > 0) InfoRow(label: tr('Oublis de pointage'), sub: tr('à corriger avant la paie'), value: '$notClocked', valueColor: AppColors.warn),
                             ],
                           ),
@@ -235,6 +232,143 @@ class HrDashboardScreen extends StatelessWidget {
 }
 
 /// Tableau de bord de l'espace Réservations : aujourd'hui, demain, à confirmer, puis les statistiques sur une période.
+/// Tableau de bord de l'espace Comptabilité : le résultat du mois, la TVA, les salaires,
+/// les paies à clôturer, les déclarations et l'envoi au comptable.
+class ComptaDashboardScreen extends StatelessWidget {
+  const ComptaDashboardScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final api = SessionScope.api(context);
+    final me = SessionScope.of(context).me;
+    final month = currentMonth();
+    return Scaffold(
+      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      body: SafeArea(
+        bottom: false,
+        child: Loader<Json>(
+          load: () async => await api.get('/api/reports/month', {'month': month}) as Json,
+          builder: (context, report, _) {
+            return _comptaBoard(context, report, me);
+          },
+        ),
+      ),
+    );
+  }
+}
+
+Widget _comptaBoard(BuildContext context, Json report, Me? me) {
+  final p = Palette.current;
+  final s = report['incomeStatement'] as Json;
+  final result = s['result'] as int;
+  final revenue = s['revenueExclTax'] as int;
+  final vat = report['vat'] as Json;
+  final vatDue = vat['due'] as int;
+  final salaries = s['salaries'] as Json?;
+  final salaryCost = (salaries?['employerCost'] as int?) ?? (salaries?['due'] as int? ?? 0);
+  final overhead = (s['overhead'] as List? ?? const []).cast<Json>();
+  void go(String page) => HomeShell.open(context, page);
+  final sentence = [
+    result >= 0 ? tr('Ce mois-ci, le café gagne {0} pour l\'instant.', [dt(result)]) : tr('Ce mois-ci, le café perd {0} pour l\'instant.', [dt(-result)]),
+    vatDue > 0 ? tr('TVA à payer : {0}.', [dt(vatDue)]) : tr('Pas de TVA à payer ce mois-ci.'),
+  ].join(' ');
+  final top = [...overhead]..sort((a, b) => (b['amount'] as int).compareTo(a['amount'] as int));
+  return SpaceBoard(
+    hero: SpaceHero(
+      icon: Symbols.account_balance_rounded,
+      title: tr('Comptabilité'),
+      sentence: sentence,
+      glow: result >= 0 ? p.success : p.danger,
+      actions: [
+        (Symbols.insights_rounded, tr('Bilan du mois'), () => go('summary')),
+        (Symbols.menu_book_rounded, tr('Grand livre et bilan'), () => go('accounting')),
+        (Symbols.account_balance_wallet_rounded, tr('Banque et caisse'), () => go('treasury')),
+        if (me?.has('payroll') ?? false) (Symbols.account_balance_rounded, tr('Déclarations'), () => go('declarations')),
+      ],
+    ),
+    top: (me?.isOwner ?? false) && (me?.has('payroll') ?? false) ? const HrAlertsCard(cafeOnly: true) : null,
+    tiles: [
+      (
+        id: 'result',
+        span: 3,
+        child: BentoStat(
+          icon: result < 0 ? Symbols.trending_down_rounded : Symbols.trending_up_rounded,
+          label: tr('Résultat du mois'),
+          value: dt(result),
+          note: tr('en cours, d\'après les documents validés'),
+          alert: result < 0,
+          onTap: () => go('summary'),
+        ),
+      ),
+      (
+        id: 'revenue',
+        span: 3,
+        child: BentoStat(icon: Symbols.point_of_sale_rounded, label: tr('Ventes HT'), value: dt(revenue), note: tr('marge brute {0}', [dt(s['grossMargin'] as int)]), onTap: () => go('summary')),
+      ),
+      (
+        id: 'vat',
+        span: 3,
+        child: BentoStat(
+          icon: Symbols.receipt_long_rounded,
+          label: vatDue >= 0 ? tr('TVA à payer') : tr('Crédit de TVA'),
+          value: dt(vatDue.abs()),
+          note: tr('collectée {0}', [dt(vat['collected'] as int)]),
+          alert: vatDue > 0,
+          onTap: () => go('summary'),
+        ),
+      ),
+      (
+        id: 'salaries',
+        span: 3,
+        child: BentoStat(
+          icon: Symbols.badge_rounded,
+          label: tr('Salaires du mois'),
+          value: dt(salaryCost),
+          note: tr('coût pour le café, CNSS comprise'),
+          onTap: () => go(me?.has('payroll') ?? false ? 'payroll' : 'summary'),
+        ),
+      ),
+      (
+        id: 'costs',
+        span: 6,
+        child: BentoPanel(
+          title: tr('Plus grosses dépenses du mois'),
+          icon: Symbols.payments_rounded,
+          onTap: () => go('summary'),
+          child: top.isEmpty
+              ? BentoPositive(icon: Symbols.verified_rounded, title: tr('Aucune dépense'), text: tr('Rien n\'est encore compté ce mois-ci.'))
+              : Column(
+                  children: [for (final o in top.take(5)) InfoRow(label: trServer(o['category'] as String), value: dt(o['amount'] as int))],
+                ),
+        ),
+      ),
+      (
+        id: 'accountant',
+        span: 6,
+        child: BentoPanel(
+          title: tr('Pour le comptable'),
+          icon: Symbols.send_rounded,
+          onTap: () => go('accounting'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                tr('Journal des écritures, grand livre, balance des comptes, résultat et bilan : tout est prêt dans la page Comptabilité, avec le bouton « Envoyer au comptable ».'),
+                style: TypeScale.small,
+              ),
+              const SizedBox(height: Space.s),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.icon(onPressed: () => go('accounting'), icon: const Icon(Symbols.menu_book_rounded, size: 18), label: Text(tr('Ouvrir la comptabilité'))),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
 class ReservationsDashboardScreen extends StatefulWidget {
   const ReservationsDashboardScreen({super.key});
 

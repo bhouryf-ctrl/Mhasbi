@@ -427,9 +427,12 @@ class BentoStat extends StatelessWidget {
 
 /// Mise en page commune d'un tableau de bord d'espace : en-tête puis grille, centrés sur 1280 px.
 class SpaceBoard extends StatelessWidget {
-  const SpaceBoard({super.key, required this.hero, required this.tiles});
+  const SpaceBoard({super.key, required this.hero, required this.tiles, this.top});
 
   final Widget hero;
+
+  /// Bloc pleine largeur sous l'en-tête, hors de la grille (sa hauteur ne se calcule pas d'avance).
+  final Widget? top;
   final List<BentoTile> tiles;
 
   @override
@@ -447,6 +450,7 @@ class SpaceBoard extends StatelessWidget {
               children: [
                 Enter(index: i++, child: hero),
                 const SizedBox(height: Space.m),
+                if (top != null) ...[top!, const SizedBox(height: Space.m)],
                 Bento(
                   columns: bentoColumns(context),
                   tiles: [for (final t in tiles) (id: t.id, span: t.span, child: Enter(index: i++, child: t.child))],

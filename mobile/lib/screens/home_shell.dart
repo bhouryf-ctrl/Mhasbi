@@ -391,6 +391,7 @@ class _HomeShellState extends State<HomeShell> {
       _ => switch (space) {
         'hr' => const HrDashboardScreen(),
         'reservations' => const ReservationsDashboardScreen(),
+        'compta' => const ComptaDashboardScreen(),
         'config' => const ConfigDashboardScreen(),
         _ => const DashboardScreen(),
       },
@@ -528,7 +529,7 @@ class _DockedArea extends StatelessWidget {
                 id: s.id,
                 icon: s.icon,
                 label: _spaceTitle(s),
-                short: phone && s.id == 'reservations' ? tr('Résas') : s.label,
+                short: phone && s.id == 'reservations' ? tr('Résas') : (phone && s.id == 'compta' ? tr('Compta') : s.label),
                 description: s.sub,
                 badge: s.id == 'service' ? pending : (badges.value[s.id] ?? 0),
               ),
@@ -746,16 +747,20 @@ typedef _Space = ({String id, IconData icon, String label, String sub});
 List<_Space> _spaces() => [
   (id: 'service', icon: Symbols.storefront_rounded, label: tr('Service'), sub: tr('Ventes, caisse, stock, finances, pointage')),
   (id: 'hr', icon: Symbols.diversity_3_rounded, label: tr('RH'), sub: tr('Planning, demandes, contrats, paie')),
+  (id: 'compta', icon: Symbols.account_balance_rounded, label: tr('Comptabilité'), sub: tr('Bilan, comptabilité, banque, dépenses, déclarations')),
   (id: 'reservations', icon: Symbols.event_seat_rounded, label: tr('Réservations'), sub: tr('Carnet, demandes en ligne, tables')),
   (id: 'config', icon: Symbols.tune_rounded, label: tr('Config'), sub: tr('Comptes et accès, réglages, abonnement')),
 ];
 
 const _hrPages = {'planning', 'staff_requests', 'hr', 'contracts', 'team_hr', 'payroll', 'payslips', 'declarations'};
 const _reservationPages = {'reservations', 'reservations_all'};
+const _comptaPages = {'summary', 'accounting', 'treasury', 'expenses'};
 const _configPages = {'accounts', 'settings', 'subscription'};
 
 String _spaceOf(String id) => _hrPages.contains(id)
     ? 'hr'
+    : _comptaPages.contains(id)
+    ? 'compta'
     : _reservationPages.contains(id)
     ? 'reservations'
     : _configPages.contains(id)
@@ -781,6 +786,17 @@ String _spaceOf(String id) => _hrPages.contains(id)
           (icon: Symbols.payments_rounded, title: tr('Paie'), entries: pick(['payroll', 'payslips', 'declarations'])),
         ],
       );
+    case 'compta':
+      // Les chiffres d'argent : le propriétaire (ou qui voit l'argent) seulement
+      if (!(me?.canSeeMoney ?? false)) return (top: const <_Entry>[], groups: const <_Group>[]);
+      return (
+        top: [board(tr('Tableau de bord comptable'))],
+        groups: [
+          (icon: Symbols.insights_rounded, title: tr('Résultats'), entries: pick(['summary', 'accounting'])),
+          (icon: Symbols.account_balance_wallet_rounded, title: tr('Argent'), entries: pick(['treasury', 'expenses', 'documents'])),
+          (icon: Symbols.badge_rounded, title: tr('Paie et déclarations'), entries: pick(['payslips', 'declarations'])),
+        ],
+      );
     case 'reservations':
       return (
         top: [board(tr('Tableau de bord des réservations'))],
@@ -804,18 +820,21 @@ String _spaceOf(String id) => _hrPages.contains(id)
         ],
       );
     default:
+      // Sans espace Comptabilité (le gérant), les dépenses restent dans le Service
+      final compta = me?.canSeeMoney ?? false;
+      bool inService(String id) => (_spaceOf(id) == 'service' || (!compta && _comptaPages.contains(id))) && !const {'attendance', 'lateness'}.contains(id);
       // Service : tout le quotidien ; de l'équipe, seulement le pointage (fait avec le gérant à l'ouverture et à la fermeture)
       return (
         top: all.top,
         groups: [
           for (final g in all.groups)
-            if (g.entries.any((e) => _spaceOf(e.id) == 'service' && !const {'attendance', 'lateness'}.contains(e.id)))
+            if (g.entries.any((e) => inService(e.id)))
               (
                 icon: g.icon,
                 title: g.title,
                 entries: [
                   for (final e in g.entries)
-                    if (_spaceOf(e.id) == 'service' && !const {'attendance', 'lateness'}.contains(e.id)) e,
+                    if (inService(e.id)) e,
                 ],
               ),
           if (entries.containsKey('attendance')) (icon: Symbols.how_to_reg_rounded, title: tr('Pointage'), entries: pick(['attendance', 'lateness'])),
@@ -934,12 +953,14 @@ String _spaceOf(String id) => _hrPages.contains(id)
         if (shows('planning')) feature('lateness', 'planning', Symbols.more_time_rounded, tr('Retards et heures en plus'), () => const LatenessScreen(), sub: tr('Pointage des employés sur le mois')),
         page('staff_requests', Symbols.inbox_rounded, tr('Demandes'), () => const StaffRequestsScreen(), sub: tr('Congés, arrêts maladie, avances, documents')),
         if (shows('payroll')) feature('hr', 'payroll', Symbols.diversity_3_rounded, tr('Salariés et contrats'), () => const HrScreen(), sub: tr('Contrats, bulletins, congés, départ, attestations')),
-        if (shows('payroll')) feature('contracts', 'payroll', Symbols.contract_rounded, tr('Tous les contrats'), () => const ContractsScreen(), sub: tr('Relire ou réimprimer les contrats de l\'équipe')),
+        if (shows('payroll'))
+          feature('contracts', 'payroll', Symbols.contract_rounded, tr('Tous les contrats'), () => const ContractsScreen(), sub: tr('Relire ou réimprimer les contrats de l\'équipe')),
         // Le gérant : son équipe sans les salaires
         if (!shows('payroll') && (me?.canManage ?? false)) page('team_hr', Symbols.diversity_3_rounded, tr('Mon équipe'), () => const TeamHrScreen(), sub: tr('Contrats, congés et demandes')),
         if (shows('payroll')) feature('payroll', 'payroll', Symbols.badge_rounded, tr('Lancer la paie'), () => const PayrollScreen(), sub: tr('Calculer, payer, clôturer la période')),
         if (shows('payroll')) feature('payslips', 'payroll', Symbols.receipt_long_rounded, tr('Bulletins de paie'), () => const PayslipsScreen(), sub: tr('Tous les bulletins, période par période')),
-        if (shows('payroll')) feature('declarations', 'payroll', Symbols.account_balance_rounded, tr('Déclarations'), () => const DeclarationsScreen(), sub: tr('CNSS du trimestre, impôts retenus (IRPP) à verser')),
+        if (shows('payroll'))
+          feature('declarations', 'payroll', Symbols.account_balance_rounded, tr('Déclarations'), () => const DeclarationsScreen(), sub: tr('CNSS du trimestre, impôts retenus (IRPP) à verser')),
         if (me?.canManage ?? true) page('accounts', Symbols.manage_accounts_rounded, tr('Comptes et accès'), () => const AccountsScreen(), sub: tr('Qui peut se connecter et faire quoi')),
       ],
     ),
