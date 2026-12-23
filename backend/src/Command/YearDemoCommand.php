@@ -181,7 +181,9 @@ final class YearDemoCommand extends Command
         $restaurant = BusinessType::Restaurant === $type;
         [$ownerEmail, $managerEmail, $employeeEmail] = ["$for@mhasbi.test", "$for.gerant@mhasbi.test", "$for.salarie@mhasbi.test"];
         $existing = $this->users->findOneBy(['email' => $ownerEmail]);
-        if (null !== $existing && $input->getOption('if-missing')) {
+        // Compte resté à moitié (serveur redémarré pendant la création) : il est refait ; la paie clôturée vient en dernier
+        $finished = null !== $existing && [] !== $this->em->getRepository(\App\Entity\ClosedPayslip::class)->findBy(['cafe' => $existing->getCafe()], null, 1);
+        if ($finished && $input->getOption('if-missing')) {
             $io->note(sprintf('Compte déjà présent (%s).', $ownerEmail));
 
             return Command::SUCCESS;

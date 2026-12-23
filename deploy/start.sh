@@ -26,8 +26,8 @@ fi
 # ventes viennent d'un historique importé depuis l'écran Analyses
 if [ -n "$DEMO_PASSWORD" ]; then
   (
-    php -d memory_limit=400M bin/console app:demo:year --if-missing --for=oliviers --type=cafe --password="$DEMO_PASSWORD" --no-interaction --quiet || true
     php -d memory_limit=400M bin/console app:demo:year --if-missing --for=restodemo --type=restaurant --cafe="Resto Démo" --no-sales --password="$DEMO_PASSWORD" --no-interaction --quiet || true
+    php -d memory_limit=400M bin/console app:demo:year --if-missing --for=oliviers --type=cafe --password="$DEMO_PASSWORD" --no-interaction --quiet || true
   ) &
 fi
 
