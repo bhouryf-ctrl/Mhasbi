@@ -118,6 +118,44 @@ final class AnalyticsTest extends ApiTestCase
         self::assertStringContainsString('mars 25', $csv);
     }
 
+    public function testCompareAndLevers(): void
+    {
+        $this->loginAs($this->createCafe('Resto Test'));
+        // Mardi 3 mars : 4 ojjas + 10 Celtia ; mardi 10 mars : 2 ojjas + 12 Celtia ; mardi 24 février : 6 ojjas
+        $this->postFile('/api/analytics/import', "Date;Produit;Catégorie;Quantité;Prix TTC\n"
+            ."24/02/2026;Ojja merguez;Plats;6;18\n03/03/2026;Ojja merguez;Plats;4;18\n03/03/2026;Celtia;Bières;10;7\n10/03/2026;Ojja merguez;Plats;2;18\n10/03/2026;Celtia;Bières;12;7\n");
+        self::assertResponseStatusCodeSame(201);
+
+        $day = $this->api('GET', '/api/analytics/compare?period=day');
+        self::assertSame('2026-03-10', $day['a']['from']);
+        self::assertSame('2026-03-03', $day['b']['from']);
+        self::assertSame([2 * 18000 + 12 * 7000, 4 * 18000 + 10 * 7000], [$day['a']['revenue'], $day['b']['revenue']]);
+        $ojja = array_values(array_filter($day['products'], static fn ($p) => 'Ojja merguez' === $p['name']))[0];
+        self::assertSame(-36000, $ojja['difference']);
+        self::assertSame('Cuisine', $ojja['family']);
+
+        // Moyenne des mardis précédents : 3 mars et 24 février (les semaines sans vente ne comptent pas)
+        $avg = $this->api('GET', '/api/analytics/compare?period=day&against=average');
+        self::assertSame((int) round((6 * 18000 + 4 * 18000 + 10 * 7000) / 2), $avg['b']['revenue']);
+
+        $other = $this->api('GET', '/api/analytics/compare?period=day&against=date&other=2026-02-24');
+        self::assertSame(6 * 18000, $other['b']['revenue']);
+
+        // Mois en cours : 1er au 10 mars contre 1er au 10 février (rien)
+        $month = $this->api('GET', '/api/analytics/compare?period=month');
+        self::assertSame(['2026-03-01', '2026-03-10', '2026-02-01', '2026-02-10'], [$month['a']['from'], $month['a']['to'], $month['b']['from'], $month['b']['to']]);
+        self::assertSame(0, $month['b']['revenue']);
+        $year = $this->api('GET', '/api/analytics/compare?period=year');
+        self::assertSame(['2026-01-01', '2025-01-01', '2025-03-10'], [$year['a']['from'], $year['b']['from'], $year['b']['to']]);
+
+        $levers = $this->api('GET', '/api/analytics/levers');
+        self::assertSame('2026-03-10', $levers['date']);
+        self::assertContains('month', array_column($levers['levers'], 'kind'));
+
+        $this->client->request('GET', '/api/analytics/compare?period=century', [], [], $this->authServer());
+        self::assertResponseStatusCodeSame(422);
+    }
+
     private function postFile(string $uri, string $content): array
     {
         $path = tempnam(sys_get_temp_dir(), 'csv');

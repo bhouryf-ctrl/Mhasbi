@@ -7,6 +7,7 @@ use App\Enum\DocumentStatus;
 use App\Exception\BusinessRuleException;
 use App\Service\Analytics\SalesAnalytics;
 use App\Service\Analytics\SalesHistoryImport;
+use App\Service\Analytics\SalesReport;
 use App\Service\Analytics\SalesTable;
 use App\Service\Analytics\StockImport;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -26,6 +27,35 @@ final class AnalyticsController extends ApiController
         $date = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) $request->query->get('date')) ?: $this->referenceDay();
 
         return $this->json(['asOf' => $date->format('Y-m-d')] + $analytics->analyze($this->cafe(), $date));
+    }
+
+    /**
+     * Comparer : period=day|week|month|year, date=AAAA-MM-JJ (dernier jour de vente par défaut),
+     * against=previous (période d'avant, semaine d'avant pour un jour) | average (moyenne des 4 précédentes) | date (avec other=AAAA-MM-JJ).
+     */
+    #[Route('/compare', methods: ['GET'])]
+    public function compare(Request $request, SalesReport $report): JsonResponse
+    {
+        $period = (string) $request->query->get('period', 'day');
+        $against = (string) $request->query->get('against', 'previous');
+        if (!\in_array($period, ['day', 'week', 'month', 'year'], true) || !\in_array($against, ['previous', 'average', 'date'], true)) {
+            throw new BusinessRuleException(['Comparaison inconnue.']);
+        }
+        $asOf = $this->referenceDay();
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) $request->query->get('date')) ?: $asOf;
+        $other = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) $request->query->get('other')) ?: null;
+        if ('date' === $against && null === $other) {
+            throw new BusinessRuleException(['Choisissez la date à comparer.']);
+        }
+
+        return $this->json(['asOf' => $asOf->format('Y-m-d')] + $report->compare($this->cafe(), $period, $date, $against, $other));
+    }
+
+    /** Pistes chiffrées pour vendre plus, jusqu'au dernier jour de vente. */
+    #[Route('/levers', methods: ['GET'])]
+    public function levers(SalesReport $report): JsonResponse
+    {
+        return $this->json($report->levers($this->cafe(), $this->referenceDay()));
     }
 
     /**
