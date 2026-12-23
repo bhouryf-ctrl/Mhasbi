@@ -283,12 +283,15 @@ final class Reservations
         }
         $end = $startsAt->modify(sprintf('+%d minutes', $settings['durationMinutes']));
         $day ??= $this->around($cafe, $startsAt);
-        $covers = 0;
+        $covers = $pending = 0;
         foreach ($day as $r) {
             if ($r->holdsTable() && $r->overlaps($startsAt, $end)) {
-                $covers += $r->getPartySize();
+                Reservation::PENDING === $r->getStatus() ? $pending += $r->getPartySize() : $covers += $r->getPartySize();
             }
         }
+        // Les demandes pas encore confirmées (numéro non vérifié) ne bloquent au plus que la moitié des places :
+        // quelques fausses demandes ne suffisent plus à afficher « complet » toute la soirée
+        $covers += min($pending, intdiv($max, 2));
 
         return $covers + $partySize <= $max;
     }

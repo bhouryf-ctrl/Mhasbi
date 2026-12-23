@@ -3,6 +3,7 @@
 namespace App\Controller\Api;
 
 use App\Exception\BusinessRuleException;
+use App\Service\Document\UploadQuota;
 use App\Service\Storage\DocumentStorage;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
@@ -15,6 +16,14 @@ trait DocumentUploads
     private const ALLOWED_TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'application/pdf' => 'pdf'];
     private const MAX_PAGE_SIZE = 15 * 1024 * 1024;
     private const MAX_PAGES = 100;
+
+    private ?UploadQuota $uploadQuota = null;
+
+    #[\Symfony\Contracts\Service\Attribute\Required]
+    public function setUploadQuota(UploadQuota $quota): void
+    {
+        $this->uploadQuota = $quota;
+    }
 
     /** @return list<string> clés de stockage */
     private function storePages(Request $request, DocumentStorage $storage, int $cafeId): array
@@ -29,6 +38,10 @@ trait DocumentUploads
         if (\count($files) > self::MAX_PAGES) {
             throw new BusinessRuleException([sprintf('%d pages au plus par envoi.', self::MAX_PAGES)]);
         }
+
+        // Plafond du jour par café (photos lues par l'IA, place sur le disque)
+        $bytes = array_sum(array_map(static fn ($f) => $f instanceof UploadedFile && $f->isValid() ? (int) $f->getSize() : 0, $files));
+        $this->uploadQuota?->reserve($cafeId, \count($files), $bytes);
 
         $keys = [];
         foreach (array_values($files) as $n => $file) {

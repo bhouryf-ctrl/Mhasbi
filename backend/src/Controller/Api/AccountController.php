@@ -95,9 +95,13 @@ final class AccountController extends ApiController
      * Si elle est déjà active, il faut d'abord la désactiver.
      */
     #[Route('/me/two-factor', methods: ['POST'])]
-    public function startTwoFactor(): JsonResponse
+    public function startTwoFactor(Request $request, UserPasswordHasherInterface $hasher): JsonResponse
     {
         $user = $this->user();
+        // Mot de passe redemandé : une session volée (téléphone prêté) ne peut pas verrouiller le compte avec un autre téléphone
+        if (!$hasher->isPasswordValid($user, (string) Payload::fromRequest($request)->string('password', '', 4096))) {
+            throw new BusinessRuleException(['Mot de passe incorrect.']);
+        }
         if ($user->hasTwoFactor()) {
             throw new BusinessRuleException(['La double authentification est déjà active. Désactivez-la d\'abord pour changer de téléphone.']);
         }

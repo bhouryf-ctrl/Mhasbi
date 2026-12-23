@@ -13,7 +13,10 @@ final class TwoFactorTest extends ApiTestCase
         $this->loginAs($owner);
         self::assertFalse($this->api('GET', '/api/me')['twoFactor']);
 
-        $setup = $this->api('POST', '/api/me/two-factor');
+        // Sans le mot de passe : refusé (une session volée ne verrouille pas le compte)
+        $this->api('POST', '/api/me/two-factor', ['password' => 'faux']);
+        self::assertResponseStatusCodeSame(422);
+        $setup = $this->api('POST', '/api/me/two-factor', ['password' => self::PASSWORD]);
         self::assertResponseIsSuccessful();
         self::assertStringStartsWith('otpauth://totp/Mhasbi:', $setup['uri']);
         self::assertStringStartsWith('data:image/png;base64,', $setup['qr']);
@@ -53,7 +56,7 @@ final class TwoFactorTest extends ApiTestCase
     {
         $owner = $this->createCafe('Café essais');
         $this->loginAs($owner);
-        $secret = $this->api('POST', '/api/me/two-factor')['secret'];
+        $secret = $this->api('POST', '/api/me/two-factor', ['password' => self::PASSWORD])['secret'];
         $this->api('POST', '/api/me/two-factor/enable', ['code' => Totp::code($secret, intdiv(time(), 30))]);
         $this->logout();
         $wrong = '000000' === Totp::code($secret, intdiv(time(), 30)) ? '111111' : '000000';

@@ -12,6 +12,7 @@ use App\Service\Mail\Mails;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -38,9 +39,10 @@ final class AccountsController extends ApiController
 
     /** { email, name, role: manager | employee, employeeId? } → { account, temporaryPassword } */
     #[Route('', methods: ['POST'])]
-    public function create(Request $request, UserRepository $users, UserPasswordHasherInterface $hasher, Mails $mails): JsonResponse
+    public function create(Request $request, UserRepository $users, UserPasswordHasherInterface $hasher, Mails $mails, RateLimiterFactory $teamInvitationLimiter): JsonResponse
     {
         $this->denyAccessUnlessGranted('ROLE_OWNER');
+        $this->limitInvitations($teamInvitationLimiter);
         $in = Payload::fromRequest($request);
         $email = mb_strtolower(trim((string) $in->string('email', '', 180)));
         if (false === filter_var($email, \FILTER_VALIDATE_EMAIL)) {
@@ -109,9 +111,10 @@ final class AccountsController extends ApiController
      * (et rendu ici pour le partager autrement si l'e-mail ne part pas).
      */
     #[Route('/{id}/invite', methods: ['POST'], requirements: ['id' => '\d+'])]
-    public function invite(int $id, Request $request, UserPasswordHasherInterface $hasher, Mails $mails): JsonResponse
+    public function invite(int $id, Request $request, UserPasswordHasherInterface $hasher, Mails $mails, RateLimiterFactory $teamInvitationLimiter): JsonResponse
     {
         $this->denyAccessUnlessGranted('ROLE_OWNER');
+        $this->limitInvitations($teamInvitationLimiter);
         $user = $this->own(User::class, $id);
         if ($user === $this->getUser() || AccountRole::Owner === $user->getRole()) {
             throw new BusinessRuleException(['On n\'invite que les comptes de l\'équipe (gérant, employés).']);
@@ -141,6 +144,8 @@ final class AccountsController extends ApiController
         }
         $password = self::temporaryPassword();
         $user->setPassword($hasher->hashPassword($user, $password))->setMustChangePassword(true);
+        // Téléphone perdu : le mot de passe provisoire remet aussi la double authentification à zéro
+        $user->disableTwoFactor();
         $this->revokeTokens($user);
         $this->em->flush();
 
@@ -240,5 +245,13 @@ final class AccountsController extends ApiController
             'eveningSummary' => $user->wantsEveningSummary(),
             'me' => $user === $this->getUser(),
         ];
+    }
+
+    /** Comptes d'équipe créés ou invités par café et par jour : freine l'envoi d'e-mails « Mhasbi » en masse. */
+    private function limitInvitations(RateLimiterFactory $limiter): void
+    {
+        if (!$limiter->create('cafe-'.$this->cafe()->getId())->consume()->isAccepted()) {
+            throw new BusinessRuleException(['Trop de comptes créés ou invités aujourd\'hui : réessayez demain.']);
+        }
     }
 }

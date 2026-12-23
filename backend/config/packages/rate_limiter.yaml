@@ -41,3 +41,17 @@ framework:
             policy: fixed_window
             limit: 5
             interval: '15 minutes'
+        # Photos de documents envoyées par café et par jour (lues par l'IA) : plafond contre les envois en masse
+        document_pages:
+            policy: fixed_window
+            limit: 150
+            interval: '1 day'
+        document_megabytes:
+            policy: fixed_window
+            limit: 400
+            interval: '1 day'
+        # Comptes d'équipe créés ou invités (e-mail envoyé) par café et par jour
+        team_invitation:
+            policy: fixed_window
+            limit: 30
+            interval: '1 day'

@@ -432,7 +432,8 @@ class _TwoFactorCardState extends State<_TwoFactorCard> {
   }
 
   Future<void> _start() => _run(() async {
-    final setup = await SessionScope.api(context).post('/api/me/two-factor', const {}) as Json;
+    final setup = await SessionScope.api(context).post('/api/me/two-factor', {'password': _password.text}) as Json;
+    _password.clear();
     setState(() => _setup = setup);
   });
 
@@ -482,6 +483,8 @@ class _TwoFactorCardState extends State<_TwoFactorCard> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(tr('Protégez votre compte : même avec votre mot de passe, personne ne pourra se connecter sans le code affiché sur votre téléphone.')),
+          const SizedBox(height: 12),
+          TextField(controller: _password, obscureText: true, decoration: InputDecoration(labelText: tr('Mot de passe actuel'))),
           const SizedBox(height: 12),
           ActionButton(label: tr('Activer la double authentification'), icon: Symbols.verified_user_rounded, onPressed: _start),
         ],
