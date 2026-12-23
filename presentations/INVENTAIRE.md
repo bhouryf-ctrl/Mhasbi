@@ -15,13 +15,13 @@ Sources lues : la carte de la plateforme (`backend/config/pastrami/platform_map.
 | Formule | Prix par mois | Prix à l'année | Phrase de présentation |
 |---|---|---|---|
 | Essentiel | 29 DT | 290 DT | Pour le gérant qui veut maîtriser son stock et ses achats. |
-| Pro (marquée « Recommandée ») | 59 DT | 590 DT | Pour le café avec une équipe en service. |
-| Premium (code `complet`) | 89 DT | 890 DT | Pour gérer toute l'équipe, jusqu'à la paie. |
+| Pro (marquée « Recommandée ») | 69 DT | 690 DT | Pour le café avec une équipe en service. |
+| Premium (code `complet`) | 99 DT | 990 DT | Pour gérer toute l'équipe, jusqu'à la paie. |
 
 - Essai gratuit : 30 jours, avec la formule la plus complète (`Subscriptions::TRIAL_DAYS = 30`).
 - Paiement : virement bancaire, D17 ou espèces.
 - L'année revient à 10 mois payés (« 2 mois offerts » sur la page des formules).
-- **Inclus dans toutes les formules** : stock, factures, clôtures de caisse, tableau de bord, Ma journée, bilan du mois, articles et prix, fournisseurs, demandes RH, Pastrami, **toute la comptabilité** (sauf les déclarations, liées à la paie) et **tout l'espace Analyses**.
+- **Inclus dans toutes les formules** : stock, factures, clôtures de caisse, tableau de bord, Ma journée, articles et prix, fournisseurs, demandes RH, Pastrami, le **bilan du mois avec la TVA**. La **comptabilité générale** (grand livre, balance, bilan) et **l'espace Analyses** sont dans Pro et Premium ; les déclarations restent dans Premium (liées à la paie).
 - **Ce que chaque formule ajoute** :
   - **Essentiel** : carte en ligne (QR code), bon de commande fournisseur, export comptable, comptage des ventes.
   - **Pro** = Essentiel + lecture des photos, passation de service (fin de service), trésorerie et charges, commande express à table, caisse (tickets), réservations, contrôle anti-fuite, résumé du soir sur WhatsApp, partenaires et remises.
@@ -73,7 +73,7 @@ Le bilan du mois, la banque et caisse, les sorties d'argent, les factures et l'e
 | Écran | À quoi il sert | Formule | Statut |
 |---|---|---|---|
 | Tableau de bord comptable | Résultat du mois, ventes HT et marge brute, TVA à payer, salaires du mois, plus grosses dépenses, alertes (paie non clôturée, déclarations) | Toutes | Disponible |
-| Comptabilité (grand livre et bilan) | Comptabilité en partie double tirée des clôtures validées, factures, dépenses, paies clôturées et virements : journal des écritures, grand livre par compte, balance des comptes, état de résultat, bilan ; année ou mois ; bouton « Envoyer au comptable » | Toutes | Disponible (comptes du système comptable tunisien proposés par Mhasbi, à vérifier par le comptable) |
+| Comptabilité (grand livre et bilan) | Comptabilité en partie double tirée des clôtures validées, factures, dépenses, paies clôturées et virements : journal des écritures, grand livre par compte, balance des comptes, état de résultat, bilan ; année ou mois ; bouton « Envoyer au comptable » | Pro, Premium | Disponible (comptes du système comptable tunisien proposés par Mhasbi, à vérifier par le comptable) |
 | Bilan du mois, Banque et caisse, Dépenses, Factures et papiers | Voir l'espace Service | Voir plus haut | Disponible |
 | Contrôle anti-fuite | Aussi accessible depuis cet espace | Pro | Disponible |
 | Bulletins de paie | Tous les bulletins, période par période | Premium | Disponible |
@@ -85,13 +85,13 @@ Ouvert au gérant et au propriétaire. Aucune table à part : tout est recalcul�
 
 | Écran | À quoi il sert | Formule | Statut |
 |---|---|---|---|
-| Vue d'ensemble des ventes | Bandeau du mois, puis le bloc « Pour décider » : objectif du mois et montant à vendre par jour, cette semaine contre la précédente, produits à relancer, jour à renforcer, stock de la saison qui vient, vendre plus à chaque table ; puis les chiffres (12 mois, jours forts, meilleurs articles, catégories) | Toutes | Disponible |
-| Comparer et agir | Un jour, une semaine, un mois ou une année comparé à la période d'avant, à la moyenne des 4 précédentes ou à une autre date ; pistes chiffrées pour vendre plus | Toutes | Disponible |
-| Types et saisons | Ventes par famille et par type (plats, vins, bières…), mois par mois ; produits qui se vendent plus l'été ou l'hiver, pour préparer le stock | Toutes | Disponible |
-| Produits et tendances | Chaque produit mois par mois | Toutes | Disponible |
-| Objectifs du jour | À vendre aujourd'hui, par serveur | Toutes | Disponible |
-| Tableaux des ventes | Jour par jour, mois par mois, par jour de la semaine, comme dans Excel | Toutes | Disponible |
-| Importer un historique | Ventes passées depuis Excel ou CSV (Date, Produit, Catégorie, Quantité, Prix TTC) ; import du stock et des recettes | Toutes | Disponible (gérant ou propriétaire) |
+| Vue d'ensemble des ventes | Bandeau du mois, puis le bloc « Pour décider » : objectif du mois et montant à vendre par jour, cette semaine contre la précédente, produits à relancer, jour à renforcer, stock de la saison qui vient, vendre plus à chaque table ; puis les chiffres (12 mois, jours forts, meilleurs articles, catégories) | Pro, Premium | Disponible |
+| Comparer et agir | Un jour, une semaine, un mois ou une année comparé à la période d'avant, à la moyenne des 4 précédentes ou à une autre date ; pistes chiffrées pour vendre plus | Pro, Premium | Disponible |
+| Types et saisons | Ventes par famille et par type (plats, vins, bières…), mois par mois ; produits qui se vendent plus l'été ou l'hiver, pour préparer le stock | Pro, Premium | Disponible |
+| Produits et tendances | Chaque produit mois par mois | Pro, Premium | Disponible |
+| Objectifs du jour | À vendre aujourd'hui, par serveur | Pro, Premium | Disponible |
+| Tableaux des ventes | Jour par jour, mois par mois, par jour de la semaine, comme dans Excel | Pro, Premium | Disponible |
+| Importer un historique | Ventes passées depuis Excel ou CSV (Date, Produit, Catégorie, Quantité, Prix TTC) ; import du stock et des recettes | Pro, Premium | Disponible (gérant ou propriétaire) |
 
 ## Espace Réservations
 

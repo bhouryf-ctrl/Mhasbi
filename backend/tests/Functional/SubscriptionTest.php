@@ -42,10 +42,10 @@ final class SubscriptionTest extends ApiTestCase
             'Pour le café avec une équipe en service.',
             "Pour gérer toute l'équipe, jusqu'à la paie.",
         ], array_column($page['plans'], 'tagline'));
-        self::assertSame([[29000, 290000], [59000, 590000], [89000, 890000]], array_map(static fn (array $p) => [$p['monthlyPrice'], $p['yearlyPrice']], $page['plans']));
-        self::assertSame(['public_menu', 'purchase_order', 'exports', 'photo_reading', 'sales_count', 'handover', 'treasury', 'express_order', 'register', 'reservations', 'leak_control', 'evening_summary', 'partners', 'planning', 'payroll', 'leak_team'], array_column($page['features'], 'key'));
+        self::assertSame([[29000, 290000], [69000, 690000], [99000, 990000]], array_map(static fn (array $p) => [$p['monthlyPrice'], $p['yearlyPrice']], $page['plans']));
+        self::assertSame(['public_menu', 'purchase_order', 'exports', 'photo_reading', 'sales_count', 'handover', 'treasury', 'accounting', 'analytics', 'express_order', 'register', 'reservations', 'leak_control', 'evening_summary', 'partners', 'planning', 'payroll', 'leak_team'], array_column($page['features'], 'key'));
         self::assertSame(['public_menu', 'purchase_order', 'exports', 'sales_count'], $page['plans'][0]['features']);
-        self::assertSame(['public_menu', 'purchase_order', 'exports', 'photo_reading', 'sales_count', 'handover', 'treasury', 'express_order', 'register', 'reservations', 'leak_control', 'evening_summary', 'partners'], $page['plans'][1]['features']);
+        self::assertSame(['public_menu', 'purchase_order', 'exports', 'photo_reading', 'sales_count', 'handover', 'treasury', 'accounting', 'analytics', 'express_order', 'register', 'reservations', 'leak_control', 'evening_summary', 'partners'], $page['plans'][1]['features']);
         self::assertSame(array_column($page['features'], 'key'), $page['plans'][2]['features']);
         self::assertSame(['transfer', 'd17', 'cash'], array_column($page['methods'], 'key'));
         self::assertNotSame('', $page['paymentInstructions']);
@@ -61,7 +61,7 @@ final class SubscriptionTest extends ApiTestCase
         self::assertResponseStatusCodeSame(422);
         $request = $this->api('POST', '/api/subscription/requests', ['plan' => 'pro', 'period' => 'year', 'method' => 'transfer', 'reference' => 'VIR 1234']);
         self::assertResponseStatusCodeSame(201);
-        self::assertSame(['pending', 590_000], [$request['status'], $request['amount']]);
+        self::assertSame(['pending', 690_000], [$request['status'], $request['amount']]);
         // Une seule demande en attente à la fois
         $this->api('POST', '/api/subscription/requests', ['plan' => 'complet', 'period' => 'month', 'method' => 'cash']);
         self::assertResponseStatusCodeSame(422);
@@ -104,6 +104,32 @@ final class SubscriptionTest extends ApiTestCase
         self::assertSame((new \DateTimeImmutable($expected))->modify('+1 day +1 month -1 day')->format('Y-m-d'), $renewed['subscription']['endsOn']);
     }
 
+    public function testAccountingAndAnalyticsComeWithPro(): void
+    {
+        $owner = $this->createCafe('Café en Essentiel');
+        $cafeId = $owner->getCafe()->getId();
+        $this->loginAs($this->createAdmin());
+        $this->api('PATCH', '/api/admin/cafes/'.$cafeId, ['plan' => 'essentiel', 'planEndsOn' => (new \DateTimeImmutable('today +20 days'))->format('Y-m-d')]);
+
+        $this->loginAs($owner);
+        foreach (['/api/analytics/sales', '/api/analytics/seasons', '/api/accounting/ledger'] as $path) {
+            $error = $this->api('GET', $path);
+            self::assertResponseStatusCodeSame(403);
+            self::assertStringContainsString('formule Pro', $error['errors'][0]);
+        }
+        // Le bilan du mois (avec la TVA) reste dans l'Essentiel
+        $this->api('GET', '/api/reports/month');
+        self::assertResponseIsSuccessful();
+
+        $this->loginAs($this->createAdmin());
+        $this->api('PATCH', '/api/admin/cafes/'.$cafeId, ['plan' => 'pro']);
+        $this->loginAs($owner);
+        $this->api('GET', '/api/analytics/seasons');
+        self::assertResponseIsSuccessful();
+        $this->api('GET', '/api/accounting/ledger');
+        self::assertResponseIsSuccessful();
+    }
+
     public function testUpgradeKeepsTheDaysPaidAndDowngradeWaitsForTheEnd(): void
     {
         $owner = $this->createCafe('Café qui change de formule');
@@ -113,7 +139,7 @@ final class SubscriptionTest extends ApiTestCase
         // Pro payé, 10 jours restants
         $this->api('PATCH', '/api/admin/cafes/'.$cafeId, ['plan' => 'pro', 'planEndsOn' => (new \DateTimeImmutable('today +9 days'))->format('Y-m-d')]);
 
-        // Passage au Premium : commence aujourd'hui, les 10 jours à 59 DT valent 6 jours à 89 DT
+        // Passage au Premium : commence aujourd'hui, les 10 jours à 69 DT valent 6 jours à 99 DT
         $this->loginAs($owner);
         $up = $this->api('POST', '/api/subscription/requests', ['plan' => 'complet', 'period' => 'month', 'method' => 'd17']);
         $this->loginAs($admin);

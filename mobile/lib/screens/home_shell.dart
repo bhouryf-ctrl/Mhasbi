@@ -393,7 +393,7 @@ class _HomeShellState extends State<HomeShell> {
         'hr' => const HrDashboardScreen(),
         'reservations' => const ReservationsDashboardScreen(),
         'compta' => const ComptaDashboardScreen(),
-        'analytics' => const AnalyticsScreen(),
+        'analytics' => (me?.locked('analytics') ?? false) ? const SubscriptionScreen(feature: 'analytics') : const AnalyticsScreen(),
         'config' => const ConfigDashboardScreen(),
         _ => const DashboardScreen(),
       },
@@ -899,11 +899,11 @@ String _spaceOf(String id) => _hrPages.contains(id)
         if (shows('purchase_order'))
           feature('purchase_order', 'purchase_order', Symbols.shopping_cart_rounded, tr('Commandes fournisseurs'), () => const PurchaseOrderScreen(), sub: tr('Ce qu\'il faut racheter')),
         page('suppliers', Symbols.contacts_rounded, tr('Fournisseurs'), () => const SuppliersScreen(), sub: tr('Contacts et achats')),
-        page('analytics_products', Symbols.trending_up_rounded, tr('Produits et tendances'), () => const AnalyticsScreen(initialView: 'products'), sub: tr('Chaque produit mois par mois')),
-        page('analytics_goals', Symbols.flag_rounded, tr('Objectifs du jour'), () => const AnalyticsScreen(initialView: 'goals'), sub: tr('À vendre aujourd\'hui, par serveur')),
-        page('analytics_report', Symbols.compare_arrows_rounded, tr('Comparer et agir'), () => const AnalyticsScreen(initialView: 'report'), sub: tr('Comparer les jours, semaines, mois, années ; pistes pour vendre plus')),
-        page('analytics_types', Symbols.sunny_rounded, tr('Types et saisons'), () => const AnalyticsScreen(initialView: 'types'), sub: tr('Plats, vins, bières… et ce qui se vend plus l\'été ou l\'hiver')),
-        page('analytics_table', Symbols.table_chart_rounded, tr('Tableaux des ventes'), () => const AnalyticsScreen(initialView: 'table'), sub: tr('Jour par jour, mois par mois, par jour de la semaine')),
+        if (shows('analytics')) feature('analytics_products', 'analytics', Symbols.trending_up_rounded, tr('Produits et tendances'), () => const AnalyticsScreen(initialView: 'products'), sub: tr('Chaque produit mois par mois')),
+        if (shows('analytics')) feature('analytics_goals', 'analytics', Symbols.flag_rounded, tr('Objectifs du jour'), () => const AnalyticsScreen(initialView: 'goals'), sub: tr('À vendre aujourd\'hui, par serveur')),
+        if (shows('analytics')) feature('analytics_report', 'analytics', Symbols.compare_arrows_rounded, tr('Comparer et agir'), () => const AnalyticsScreen(initialView: 'report'), sub: tr('Comparer les jours, semaines, mois, années ; pistes pour vendre plus')),
+        if (shows('analytics')) feature('analytics_types', 'analytics', Symbols.sunny_rounded, tr('Types et saisons'), () => const AnalyticsScreen(initialView: 'types'), sub: tr('Plats, vins, bières… et ce qui se vend plus l\'été ou l\'hiver')),
+        if (shows('analytics')) feature('analytics_table', 'analytics', Symbols.table_chart_rounded, tr('Tableaux des ventes'), () => const AnalyticsScreen(initialView: 'table'), sub: tr('Jour par jour, mois par mois, par jour de la semaine')),
         // Hors formule, l'écran montre lui-même un aperçu flouté et la formule qui l'ouvre
         if (shows('leak_control'))
           (
@@ -953,7 +953,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
       title: tr('Finances'),
       entries: [
         if (money) tab('summary', Symbols.insights_rounded, tr('Bilan du mois'), HomeShell.management, sub: tr('Gagné ou perdu ce mois-ci')),
-        if (money) page('accounting', Symbols.menu_book_rounded, tr('Comptabilité'), () => const AccountingScreen(), sub: tr('Grand livre, balance des comptes, bilan, envoi au comptable')),
+        if (money && shows('accounting')) feature('accounting', 'accounting', Symbols.menu_book_rounded, tr('Comptabilité'), () => const AccountingScreen(), sub: tr('Grand livre, balance des comptes, bilan, envoi au comptable')),
         if (shows('treasury')) feature('expenses', 'treasury', Symbols.payments_rounded, tr('Dépenses'), () => const ExpensesScreen(), sub: tr('Loyer, frais fixes, achats payés')),
         if (money && shows('treasury'))
           feature('treasury', 'treasury', Symbols.account_balance_wallet_rounded, tr('Banque et caisse'), () => const TreasuryScreen(), sub: tr('Soldes et paiements à venir')),

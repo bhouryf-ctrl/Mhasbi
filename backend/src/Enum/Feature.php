@@ -16,6 +16,8 @@ enum Feature: string
     case SalesCount = 'sales_count';
     case Handover = 'handover';
     case Treasury = 'treasury';
+    case Accounting = 'accounting';
+    case Analytics = 'analytics';
     case ExpressOrder = 'express_order';
     case Register = 'register';
     case Reservations = 'reservations';
@@ -35,6 +37,8 @@ enum Feature: string
             self::Handover => 'Passation de service',
             self::PurchaseOrder => 'Bon de commande',
             self::Treasury => 'Trésorerie et charges',
+            self::Accounting => 'Comptabilité générale',
+            self::Analytics => 'Analyses des ventes',
             self::Payroll => 'Paie',
             self::Exports => 'Export comptable',
             self::PublicMenu => 'Carte en ligne (QR code)',
@@ -57,6 +61,8 @@ enum Feature: string
             self::Handover => 'Contrôle des produits suivis (chicha, verres…) à chaque changement de service.',
             self::PurchaseOrder => 'Bon de commande proposé d\'après le stock bas.',
             self::Treasury => 'Caisse, banque, charges et charges récurrentes.',
+            self::Accounting => 'Journal des écritures, grand livre, balance des comptes, résultat et bilan, prêts pour le comptable.',
+            self::Analytics => 'Aide à la décision, comparaisons de périodes, types et saisons, objectifs du jour, tableaux et import d\'historique.',
             self::Payroll => 'Salaires et paiements des employés.',
             self::Exports => 'Export comptable ZIP pour le comptable.',
             self::PublicMenu => 'Page publique de la carte et son QR code.',
@@ -93,6 +99,9 @@ enum Feature: string
             1 === preg_match('#^/api/(planning|shifts|my-planning)(/|$)#', $path) => self::Planning,
             '/api/handover' === $path => self::Handover,
             '/api/purchase-order' === $path => self::PurchaseOrder,
+            // L'import du stock et des recettes sert à la mise en route : ouvert à toutes les formules
+            1 === preg_match('#^/api/analytics/(?!stock-import$)#', $path) => self::Analytics,
+            1 === preg_match('#^/api/(accounting/|exports/ledger$)#', $path) => self::Accounting,
             1 === preg_match('#^/api/(treasury|expenses|recurring-expenses|expense-categories)(/|$)#', $path) => self::Treasury,
             1 === preg_match('#^/api/(payroll|salary-payments)(/|$)|^/api/employees/\d+/payroll$#', $path) => self::Payroll,
             str_starts_with($path, '/api/exports/') => self::Exports,
