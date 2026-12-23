@@ -11,6 +11,7 @@ import '../ui/widgets.dart';
 import 'analytics_tiles.dart';
 import 'sales_report_view.dart';
 import 'sales_table_view.dart';
+import 'sales_types_view.dart';
 
 /// Espace « Analyses » : les ventes produit par produit sur un an, la tendance du mois,
 /// la moyenne de chaque jour de la semaine et les objectifs du jour à donner aux serveurs.
@@ -58,6 +59,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     FilterPill(label: tr('Vue d\'ensemble'), icon: Symbols.monitoring_rounded, selected: _view == 'overview', onTap: () => setState(() => _view = 'overview')),
                     FilterPill(label: tr('Produits'), icon: Symbols.trending_up_rounded, selected: _view == 'products', onTap: () => setState(() => _view = 'products')),
                     FilterPill(label: tr('Objectifs du jour'), icon: Symbols.flag_rounded, selected: _view == 'goals', onTap: () => setState(() => _view = 'goals')),
+                    FilterPill(label: tr('Types et saisons'), icon: Symbols.sunny_rounded, selected: _view == 'types', onTap: () => setState(() => _view = 'types')),
                     FilterPill(label: tr('Comparer et agir'), icon: Symbols.compare_arrows_rounded, selected: _view == 'report', onTap: () => setState(() => _view = 'report')),
                     FilterPill(label: tr('Tableaux des ventes'), icon: Symbols.table_chart_rounded, selected: _view == 'table', onTap: () => setState(() => _view = 'table')),
                   ],
@@ -85,6 +87,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     'goals' => _goals(data),
                     'table' => [const SalesTableView()],
                     'report' => [const SalesReportView()],
+                    'types' => [const SalesTypesView()],
                     _ => [SalesOverviewBoard(data: data)],
                   },
               ],

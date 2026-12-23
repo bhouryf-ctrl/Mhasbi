@@ -759,7 +759,7 @@ const _hrPages = {'planning', 'staff_requests', 'hr', 'contracts', 'team_hr', 'p
 const _reservationPages = {'reservations', 'reservations_all'};
 const _comptaPages = {'summary', 'accounting', 'treasury', 'expenses'};
 const _configPages = {'accounts', 'settings', 'subscription'};
-const _analyticsPages = {'analytics_products', 'analytics_goals', 'analytics_report', 'analytics_table'};
+const _analyticsPages = {'analytics_products', 'analytics_goals', 'analytics_report', 'analytics_types', 'analytics_table'};
 
 String _spaceOf(String id) => _hrPages.contains(id)
     ? 'hr'
@@ -808,7 +808,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
       return (
         top: [board(tr('Vue d\'ensemble des ventes'))],
         groups: [
-          (icon: Symbols.monitoring_rounded, title: tr('Analyses'), entries: pick(['analytics_report', 'analytics_products', 'analytics_goals', 'analytics_table'])),
+          (icon: Symbols.monitoring_rounded, title: tr('Analyses'), entries: pick(['analytics_report', 'analytics_types', 'analytics_products', 'analytics_goals', 'analytics_table'])),
         ],
       );
     case 'reservations':
@@ -902,6 +902,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
         page('analytics_products', Symbols.trending_up_rounded, tr('Produits et tendances'), () => const AnalyticsScreen(initialView: 'products'), sub: tr('Chaque produit mois par mois')),
         page('analytics_goals', Symbols.flag_rounded, tr('Objectifs du jour'), () => const AnalyticsScreen(initialView: 'goals'), sub: tr('À vendre aujourd\'hui, par serveur')),
         page('analytics_report', Symbols.compare_arrows_rounded, tr('Comparer et agir'), () => const AnalyticsScreen(initialView: 'report'), sub: tr('Comparer les jours, semaines, mois, années ; pistes pour vendre plus')),
+        page('analytics_types', Symbols.sunny_rounded, tr('Types et saisons'), () => const AnalyticsScreen(initialView: 'types'), sub: tr('Plats, vins, bières… et ce qui se vend plus l\'été ou l\'hiver')),
         page('analytics_table', Symbols.table_chart_rounded, tr('Tableaux des ventes'), () => const AnalyticsScreen(initialView: 'table'), sub: tr('Jour par jour, mois par mois, par jour de la semaine')),
         // Hors formule, l'écran montre lui-même un aperçu flouté et la formule qui l'ouvre
         if (shows('leak_control'))

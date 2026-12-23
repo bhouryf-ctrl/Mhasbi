@@ -8,6 +8,7 @@ use App\Exception\BusinessRuleException;
 use App\Service\Analytics\SalesAnalytics;
 use App\Service\Analytics\SalesHistoryImport;
 use App\Service\Analytics\SalesReport;
+use App\Service\Analytics\SalesSeasons;
 use App\Service\Analytics\SalesTable;
 use App\Service\Analytics\StockImport;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -52,6 +53,15 @@ final class AnalyticsController extends ApiController
     }
 
     /** Pistes chiffrées pour vendre plus, jusqu'au dernier jour de vente. */
+    /** Ventes par type (catégorie) et par saison sur les 12 derniers mois. */
+    #[Route('/seasons', methods: ['GET'])]
+    public function seasons(SalesSeasons $seasons): JsonResponse
+    {
+        $day = $this->referenceDay();
+
+        return $this->json(['asOf' => $day->format('Y-m-d')] + $seasons->analyze($this->cafe(), $day));
+    }
+
     #[Route('/levers', methods: ['GET'])]
     public function levers(SalesReport $report): JsonResponse
     {

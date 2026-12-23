@@ -159,6 +159,37 @@ final class AnalyticsTest extends ApiTestCase
         self::assertResponseStatusCodeSame(422);
     }
 
+    public function testTypesAndSeasons(): void
+    {
+        $this->loginAs($this->createCafe('Resto Saisons'));
+        // Hiver : beaucoup de vin rouge ; été : beaucoup de rosé ; la salade se vend pareil
+        $csv = "Date;Produit;Catégorie;Quantité;Prix TTC\n";
+        foreach (['10/01/2026', '11/01/2026'] as $d) {
+            $csv .= "$d;Magon rouge;Vins rouges;15;40\n$d;Gris rosé;Vins rosés;2;35\n$d;Salade méchouia;Entrées froides;5;12\n";
+        }
+        foreach (['10/07/2026', '11/07/2026'] as $d) {
+            $csv .= "$d;Magon rouge;Vins rouges;2;40\n$d;Gris rosé;Vins rosés;14;35\n$d;Salade méchouia;Entrées froides;5;12\n";
+        }
+        $this->postFile('/api/analytics/import', $csv);
+        self::assertResponseStatusCodeSame(201);
+
+        $r = $this->api('GET', '/api/analytics/seasons');
+        self::assertSame('2026-07-11', $r['to']);
+        $byKey = array_column($r['seasons'], null, 'key');
+        self::assertSame(2, $byKey['winter']['days']);
+        self::assertSame(2, $byKey['summer']['days']);
+        $types = array_column($r['types'], null, 'name');
+        self::assertSame('winter', $types['Vins rouges']['peak']);
+        self::assertSame('summer', $types['Vins rosés']['peak']);
+        self::assertNull($types['Entrées froides']['peak']);
+        self::assertSame('Cuisine', $types['Entrées froides']['family']);
+        self::assertEquals(100.0, $types['Entrées froides']['familyShare']);
+        self::assertSame((int) round(15 * 40000), $types['Vins rouges']['months'][0]);
+        self::assertSame(['Gris rosé'], array_column($r['summer'], 'name'));
+        self::assertSame(['Magon rouge'], array_column($r['winter'], 'name'));
+        self::assertEquals(7.5, $r['winter'][0]['ratio']);
+    }
+
     private function postFile(string $uri, string $content): array
     {
         $path = tempnam(sys_get_temp_dir(), 'csv');
