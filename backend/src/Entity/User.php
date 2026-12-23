@@ -35,6 +35,17 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
     private ?Cafe $cafe;
 
+    /** Double authentification : clé de l'application d'authentification (en attente tant que totpEnabledAt est vide). */
+    #[ORM\Column(length: 64, nullable: true)]
+    private ?string $totpSecret = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $totpEnabledAt = null;
+
+    /** Dernier pas de temps accepté : un code ne sert qu'une fois. */
+    #[ORM\Column(nullable: true)]
+    private ?int $totpLastStep = null;
+
     /** Nom affiché (« Amira », « Sami – caisse soir »). */
     #[ORM\Column(length: 80, nullable: true)]
     private ?string $name = null;
@@ -185,6 +196,55 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function mustChangePassword(): bool
     {
         return $this->mustChangePassword;
+    }
+
+    public function hasTwoFactor(): bool
+    {
+        return null !== $this->totpEnabledAt && null !== $this->totpSecret;
+    }
+
+    public function getTotpSecret(): ?string
+    {
+        return $this->totpSecret;
+    }
+
+    public function getTotpLastStep(): ?int
+    {
+        return $this->totpLastStep;
+    }
+
+    /** Nouvelle clé en attente de confirmation (la double authentification n'est pas encore active). */
+    public function startTwoFactor(string $secret): static
+    {
+        $this->totpSecret = $secret;
+        $this->totpEnabledAt = null;
+        $this->totpLastStep = null;
+
+        return $this;
+    }
+
+    public function enableTwoFactor(int $step): static
+    {
+        $this->totpEnabledAt = new \DateTimeImmutable();
+        $this->totpLastStep = $step;
+
+        return $this;
+    }
+
+    public function useTwoFactorStep(int $step): static
+    {
+        $this->totpLastStep = $step;
+
+        return $this;
+    }
+
+    public function disableTwoFactor(): static
+    {
+        $this->totpSecret = null;
+        $this->totpEnabledAt = null;
+        $this->totpLastStep = null;
+
+        return $this;
     }
 
     public function setMustChangePassword(bool $must): static

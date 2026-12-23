@@ -33,13 +33,14 @@ final class AccountController extends ApiController
         $user = $this->user();
         if (null === $user->getCafe()) {
             // Administrateur de Mhasbi (back-office) : pas d'établissement
-            return $this->json(['email' => $user->getUserIdentifier(), 'name' => $user->getName(), 'displayName' => $user->getDisplayName(), 'role' => 'admin', 'roleLabel' => 'Administrateur Mhasbi', 'mustChangePassword' => $user->mustChangePassword()]);
+            return $this->json(['email' => $user->getUserIdentifier(), 'name' => $user->getName(), 'displayName' => $user->getDisplayName(), 'role' => 'admin', 'roleLabel' => 'Administrateur Mhasbi', 'mustChangePassword' => $user->mustChangePassword(), 'twoFactor' => $user->hasTwoFactor()]);
         }
         $cafe = $this->cafe();
         $role = $user->getRole();
 
         return $this->json([
             'email' => $user->getUserIdentifier(),
+            'twoFactor' => $user->hasTwoFactor(),
             'name' => $user->getName(),
             'displayName' => $user->getDisplayName(),
             'role' => $role?->value,
@@ -87,6 +88,66 @@ final class AccountController extends ApiController
         }
 
         return new JsonResponse(null, Response::HTTP_NO_CONTENT);
+    }
+
+    /**
+     * Double authentification, étape 1 : une nouvelle clé (QR code à scanner) en attente de confirmation.
+     * Si elle est déjà active, il faut d'abord la désactiver.
+     */
+    #[Route('/me/two-factor', methods: ['POST'])]
+    public function startTwoFactor(): JsonResponse
+    {
+        $user = $this->user();
+        if ($user->hasTwoFactor()) {
+            throw new BusinessRuleException(['La double authentification est déjà active. Désactivez-la d\'abord pour changer de téléphone.']);
+        }
+        $secret = \App\Security\Totp::newSecret();
+        $user->startTwoFactor($secret);
+        $this->em->flush();
+        $uri = \App\Security\Totp::uri($secret, $user->getUserIdentifier());
+        $png = (new Builder(writer: new PngWriter(), data: $uri, size: 360, margin: 12))->build();
+
+        return $this->json(['secret' => $secret, 'uri' => $uri, 'qr' => 'data:image/png;base64,'.base64_encode($png->getString())]);
+    }
+
+    /** Étape 2 : le premier code de l'application confirme la clé ; la connexion demandera ensuite le code. */
+    #[Route('/me/two-factor/enable', methods: ['POST'])]
+    public function enableTwoFactor(Request $request): JsonResponse
+    {
+        $user = $this->user();
+        $in = Payload::fromRequest($request);
+        if ($user->hasTwoFactor() || null === $user->getTotpSecret()) {
+            throw new BusinessRuleException(['Commencez par afficher le QR code à scanner.']);
+        }
+        $step = \App\Security\Totp::verify($user->getTotpSecret(), (string) $in->string('code', '', 12));
+        if (null === $step) {
+            throw new BusinessRuleException(['Code incorrect. Entrez le code à 6 chiffres affiché maintenant dans l\'application.']);
+        }
+        $user->enableTwoFactor($step);
+        $this->em->flush();
+
+        return $this->json(['twoFactor' => true]);
+    }
+
+    /** Désactivation : mot de passe et code actuels. */
+    #[Route('/me/two-factor/disable', methods: ['POST'])]
+    public function disableTwoFactor(Request $request, UserPasswordHasherInterface $hasher): JsonResponse
+    {
+        $user = $this->user();
+        $in = Payload::fromRequest($request);
+        if (!$hasher->isPasswordValid($user, (string) $in->string('password', '', 4096))) {
+            throw new BusinessRuleException(['Mot de passe incorrect.']);
+        }
+        if ($user->hasTwoFactor()) {
+            $step = \App\Security\Totp::verify((string) $user->getTotpSecret(), (string) $in->string('code', '', 12), $user->getTotpLastStep());
+            if (null === $step) {
+                throw new BusinessRuleException(['Code incorrect ou déjà utilisé.']);
+            }
+        }
+        $user->disableTwoFactor();
+        $this->em->flush();
+
+        return $this->json(['twoFactor' => false]);
     }
 
     #[Route('/me', methods: ['PATCH'])]

@@ -36,3 +36,8 @@ framework:
             policy: sliding_window
             limit: 8
             interval: '1 minute'
+        # Double authentification : 5 codes faux par compte en 15 minutes, puis blocage
+        two_factor:
+            policy: fixed_window
+            limit: 5
+            interval: '15 minutes'

@@ -65,6 +65,7 @@ class Me {
       tipsPayout = j['tipsPayout'] as String? ?? 'cash',
       salesCountAccountIds = (j['salesCountAccountIds'] as List? ?? const []).cast<int>(),
       mustChangePassword = j['mustChangePassword'] as bool? ?? false,
+      twoFactor = j['twoFactor'] as bool? ?? false,
       _features = (j['features'] as Map? ?? const {}).cast<String, bool>(),
       _locked = (j['lockedFeatures'] as List? ?? const []).cast<String>().toSet(),
       subscription = j['subscription'] == null ? null : Subscription.fromJson(j['subscription'] as Json),
@@ -97,6 +98,9 @@ class Me {
 
   /// Mot de passe provisoire : à remplacer avant d'utiliser l'application.
   final bool mustChangePassword;
+
+  /// Double authentification active : la connexion demande aussi un code à 6 chiffres.
+  final bool twoFactor;
 
   /// Fonctionnalités ouvertes par l'éditeur (back-office) ; absente = ouverte.
   final Map<String, bool> _features;

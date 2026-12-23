@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../core/api.dart';
 import '../core/i18n.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
@@ -25,13 +26,19 @@ class _LoginScreenState extends State<LoginScreen> {
   // Lien d'invitation (/app/?email=...) : l'identifiant est déjà rempli
   final _email = TextEditingController(text: _demo ? 'demo@mhasbi.test' : Uri.base.queryParameters['email']);
   final _password = TextEditingController(text: _demo ? 'demo-mhasbi-2026' : null);
+  final _code = TextEditingController();
+  final _codeFocus = FocusNode();
   bool _hidden = true;
   bool _waiting = false;
+  // Double authentification : le mot de passe est juste, le code à 6 chiffres est demandé
+  bool _askCode = false;
 
   @override
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _code.dispose();
+    _codeFocus.dispose();
     super.dispose();
   }
 
@@ -39,8 +46,14 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!_form.currentState!.validate()) return;
     setState(() => _waiting = true);
     try {
-      await SessionScope.of(context).login(_email.text, _password.text);
+      await SessionScope.of(context).login(_email.text, _password.text, code: _askCode ? _code.text.trim() : null);
     } catch (e) {
+      if (e is ApiException && e.twoFactor && !_askCode && mounted) {
+        // Premier passage : pas d'erreur, on demande simplement le code
+        setState(() => _askCode = true);
+        WidgetsBinding.instance.addPostFrameCallback((_) => _codeFocus.requestFocus());
+        return;
+      }
       if (mounted) showError(context, e);
     } finally {
       if (mounted) setState(() => _waiting = false);
@@ -197,6 +210,21 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 validator: (v) => (v ?? '').isEmpty ? tr('Mot de passe obligatoire') : null,
               ),
+              if (_askCode) ...[
+                const SizedBox(height: 16),
+                Text(tr('Double authentification : entrez le code à 6 chiffres affiché dans votre application d\'authentification.'), style: TextStyle(color: AppColors.navySoft, fontSize: 13.5)),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: _code,
+                  focusNode: _codeFocus,
+                  keyboardType: TextInputType.number,
+                  autofillHints: const [AutofillHints.oneTimeCode],
+                  maxLength: 6,
+                  onFieldSubmitted: (_) => _submit(),
+                  decoration: field(tr('Code à 6 chiffres'), Symbols.pin_rounded),
+                  validator: (v) => RegExp(r'^\d{6}$').hasMatch((v ?? '').trim()) ? null : tr('Entrez les 6 chiffres du code'),
+                ),
+              ],
               const SizedBox(height: 24),
               SizedBox(
                 height: 50,

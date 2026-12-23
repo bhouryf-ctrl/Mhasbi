@@ -1,0 +1,49 @@
+# Sauvegarde chiffrée de la base chaque nuit (le plan gratuit de Render n'en fait aucune).
+# Inactive tant que les deux secrets GitHub ne sont pas ajoutés (Settings > Secrets and variables > Actions) :
+#   SAUVEGARDE_DATABASE_URL  adresse externe de la base (Render > base > Connect > External Database URL)
+#   SAUVEGARDE_PHRASE        phrase secrète longue, gardée aussi hors de GitHub : sans elle, la sauvegarde est illisible
+# Le dépôt est public : la sauvegarde n'est déposée que chiffrée (GPG, AES-256), et gardée 30 jours.
+# Restauration : voir docs/PLAN_DE_REPRISE.md.
+name: Sauvegarde
+
+on:
+  schedule:
+    - cron: '43 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sauvegarde:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.SAUVEGARDE_DATABASE_URL }}
+      PHRASE: ${{ secrets.SAUVEGARDE_PHRASE }}
+    steps:
+      - name: Secrets présents ?
+        id: ready
+        run: |
+          if [ -n "$DATABASE_URL" ] && [ -n "$PHRASE" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "Sauvegarde non configurée : ajoutez SAUVEGARDE_DATABASE_URL et SAUVEGARDE_PHRASE."; fi
+      - name: Client PostgreSQL 16
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -q && sudo apt-get install -yq postgresql-client-16
+      - name: Copie chiffrée
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          set -o pipefail
+          name="mhasbi-$(date -u +%Y-%m-%d)"
+          /usr/lib/postgresql/16/bin/pg_dump --format=custom --no-owner --no-privileges "$DATABASE_URL" \
+            | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-fd 3 3<<<"$PHRASE" -o "$name.dump.gpg"
+          test -s "$name.dump.gpg"
+          echo "NAME=$name" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          name: ${{ env.NAME }}
+          path: ${{ env.NAME }}.dump.gpg
+          retention-days: 30

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -390,8 +392,114 @@ class _MyAccountScreenState extends State<MyAccountScreen> {
               _new.clear();
             },
           ),
+          SectionTitle(tr('Double authentification')),
+          _TwoFactorCard(active: me.twoFactor),
         ],
       ),
+    );
+  }
+}
+
+/// Double authentification facultative : un code à 6 chiffres de l'application d'authentification
+/// (Google Authenticator, Microsoft Authenticator…) en plus du mot de passe.
+class _TwoFactorCard extends StatefulWidget {
+  const _TwoFactorCard({required this.active});
+
+  final bool active;
+
+  @override
+  State<_TwoFactorCard> createState() => _TwoFactorCardState();
+}
+
+class _TwoFactorCardState extends State<_TwoFactorCard> {
+  final _code = TextEditingController();
+  final _password = TextEditingController();
+  Json? _setup;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  Future<void> _start() => _run(() async {
+    final setup = await SessionScope.api(context).post('/api/me/two-factor', const {}) as Json;
+    setState(() => _setup = setup);
+  });
+
+  Future<void> _enable() => _run(() async {
+    final session = SessionScope.of(context);
+    await session.api.post('/api/me/two-factor/enable', {'code': _code.text.trim()});
+    await session.refreshMe();
+    _code.clear();
+    if (!mounted) return;
+    setState(() => _setup = null);
+    showDone(context, tr('Double authentification activée : la connexion demandera le code.'));
+  });
+
+  Future<void> _disable() => _run(() async {
+    final session = SessionScope.of(context);
+    await session.api.post('/api/me/two-factor/disable', {'password': _password.text, 'code': _code.text.trim()});
+    await session.refreshMe();
+    _code.clear();
+    _password.clear();
+    if (mounted) showDone(context, tr('Double authentification désactivée.'));
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final codeField = TextField(
+      controller: _code,
+      keyboardType: TextInputType.number,
+      maxLength: 6,
+      decoration: InputDecoration(labelText: tr('Code à 6 chiffres')),
+    );
+    if (widget.active) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          RowsCard(children: [InfoRow(label: tr('Active'), sub: tr('La connexion demande votre mot de passe et le code de votre téléphone.'))]),
+          const SizedBox(height: 12),
+          TextField(controller: _password, obscureText: true, decoration: InputDecoration(labelText: tr('Mot de passe'))),
+          const SizedBox(height: 12),
+          codeField,
+          ActionButton(label: tr('Désactiver'), secondary: true, icon: Symbols.lock_open_rounded, onPressed: _disable),
+        ],
+      );
+    }
+    final setup = _setup;
+    if (setup == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(tr('Protégez votre compte : même avec votre mot de passe, personne ne pourra se connecter sans le code affiché sur votre téléphone.')),
+          const SizedBox(height: 12),
+          ActionButton(label: tr('Activer la double authentification'), icon: Symbols.verified_user_rounded, onPressed: _start),
+        ],
+      );
+    }
+    final qr = (setup['qr'] as String).split(',').last;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(tr('1. Installez une application d\'authentification (Google Authenticator, Microsoft Authenticator…).\n2. Scannez ce QR code avec elle.\n3. Entrez le code à 6 chiffres qu\'elle affiche.')),
+        const SizedBox(height: 12),
+        Center(child: Image.memory(base64Decode(qr), width: 200, height: 200)),
+        const SizedBox(height: 8),
+        SelectableText(tr('Sans appareil photo, entrez cette clé : {0}', [setup['secret']]), textAlign: TextAlign.center),
+        const SizedBox(height: 12),
+        codeField,
+        ActionButton(label: tr('Confirmer et activer'), icon: Symbols.check_rounded, onPressed: _enable),
+      ],
     );
   }
 }

@@ -47,6 +47,8 @@ security:
         - { path: ^/api/admin, roles: ROLE_ADMIN }
         # Employé : envoyer les photos, compter la caisse, voir son planning, gérer son compte
         - { path: ^/api/(me|logout)$, roles: [ROLE_EMPLOYEE, ROLE_ADMIN] }
+        # Double authentification : chaque compte gère la sienne
+        - { path: ^/api/me/two-factor(/(enable|disable))?$, roles: [ROLE_EMPLOYEE, ROLE_ADMIN] }
         - { path: ^/api/my-planning(/clock)?$, roles: ROLE_EMPLOYEE }
         # Mes pourboires : chacun voit sa part
         - { path: ^/api/my-tips$, roles: ROLE_EMPLOYEE }

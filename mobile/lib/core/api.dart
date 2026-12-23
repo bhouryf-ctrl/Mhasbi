@@ -10,7 +10,10 @@ import 'offline.dart';
 
 /// Erreur renvoyée par l'API : messages prêts à afficher au gérant.
 class ApiException implements Exception {
-  ApiException(this.status, this.raw, {this.offline = false}) : messages = raw.map(trServer).toList();
+  ApiException(this.status, this.raw, {this.offline = false, this.twoFactor = false}) : messages = raw.map(trServer).toList();
+
+  /// Connexion : le mot de passe est juste, le code de la double authentification est demandé.
+  final bool twoFactor;
 
   final int status;
 
@@ -274,8 +277,10 @@ class Api {
   void _check(http.Response response, {bool replay = false}) {
     if (response.statusCode < 400) return;
     var messages = <String>[];
+    var twoFactor = false;
     try {
       final body = jsonDecode(utf8.decode(response.bodyBytes));
+      if (body is Map) twoFactor = body['twoFactor'] == true;
       if (body is Map && body['errors'] is List) {
         messages = (body['errors'] as List).map((e) => e is Map ? '${e['message'] ?? e}' : '$e').toList();
       } else if (body is Map && body['error'] != null) {
@@ -294,6 +299,6 @@ class Api {
       ];
     }
     if (response.statusCode == 401 && token != null && !replay) onUnauthorized?.call();
-    throw ApiException(response.statusCode, messages);
+    throw ApiException(response.statusCode, messages, twoFactor: twoFactor);
   }
 }

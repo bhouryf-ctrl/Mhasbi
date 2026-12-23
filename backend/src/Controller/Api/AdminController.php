@@ -113,7 +113,7 @@ final class AdminController extends AbstractController
             throw new BusinessRuleException(['Cet établissement n\'a pas de compte propriétaire.']);
         }
         $password = AccountsController::temporaryPassword();
-        $owner->setPassword($hasher->hashPassword($owner, $password))->setMustChangePassword(true);
+        $owner->setPassword($hasher->hashPassword($owner, $password))->setMustChangePassword(true)->disableTwoFactor();
         $this->em->createQuery('DELETE FROM App\Entity\ApiToken t WHERE t.user = :user')->setParameter('user', $owner)->execute();
         $this->em->flush();
 
