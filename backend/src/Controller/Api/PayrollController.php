@@ -588,8 +588,43 @@ final class PayrollController extends ApiController
     #[Route('/payroll/declarations/irpp', methods: ['GET'])]
     public function irppStatement(Request $request, StaffDays $staffDays): Response
     {
+        $year = Payload::fromArray($request->query->all())->int('year') ?? (int) (new \DateTimeImmutable('today'))->format('Y');
+        $result = $this->irppYear($year, $staffDays);
+        $months = $result['months'];
+
+        return $this->declarationResponse($request, $result, 'irpp', sprintf('retenues-irpp-%d', $year),
+            array_merge([['Mois', 'Salariés', 'Brut', 'Imposable', 'IRPP retenu', 'CSS retenue', 'À reverser']],
+                array_map(static fn ($r) => [$r['label'], $r['people'], Money::format($r['gross']), Money::format($r['taxable']), Money::format($r['irpp']), Money::format($r['css']), Money::format($r['irpp'] + $r['css'])], $months),
+                [[]],
+                [['Salarié', 'Mois payés', 'Brut', 'Imposable', 'IRPP retenu', 'CSS retenue', 'Net payé']],
+                array_map(static fn ($r) => [$r['name'], $r['months'], Money::format($r['gross']), Money::format($r['taxable']), Money::format($r['irpp']), Money::format($r['css']), Money::format($r['net'])], $result['people'])));
+    }
+
+    /**
+     * Certificat de retenue à la source sur salaires de l'année (?year=2026), à remettre au salarié (HTML à imprimer).
+     * Modèle simplifié : à vérifier avec le modèle de l'administration fiscale, à signer et cacheter.
+     */
+    #[Route('/payroll/{employeeId}/withholding-certificate', methods: ['GET'], requirements: ['employeeId' => '\d+'])]
+    public function withholdingCertificate(int $employeeId, Request $request, StaffDays $staffDays): Response
+    {
+        $employee = $this->own(Employee::class, $employeeId);
+        $year = Payload::fromArray($request->query->all())->int('year') ?? (int) (new \DateTimeImmutable('today'))->format('Y') - 1;
+        $result = $this->irppYear($year, $staffDays);
+        $person = array_values(array_filter($result['people'], static fn ($p) => $p['employeeId'] === $employeeId))[0] ?? null;
+        if (null === $person) {
+            throw new BusinessRuleException([sprintf('Aucun salaire versé à %s en %d.', $employee->getName(), $year)]);
+        }
+
+        return $this->render('payroll/withholding_certificate.html.twig', [
+            'd' => $result, 'p' => $person, 'employee' => $employee, 'today' => new \DateTimeImmutable('today'),
+            'owner' => $this->getUser() instanceof \App\Entity\User ? $this->getUser()->getDisplayName() : '',
+        ]);
+    }
+
+    /** Retenues de l'année, par mois et par salarié (les mois à venir sont ignorés). */
+    private function irppYear(int $year, StaffDays $staffDays): array
+    {
         $today = new \DateTimeImmutable('today');
-        $year = Payload::fromArray($request->query->all())->int('year') ?? (int) $today->format('Y');
         if ($year < 2000 || $year > 2100) {
             throw new BusinessRuleException(['Année invalide.']);
         }
@@ -635,12 +670,7 @@ final class PayrollController extends ApiController
             ])),
         ];
 
-        return $this->declarationResponse($request, $result, 'irpp', sprintf('retenues-irpp-%d', $year),
-            array_merge([['Mois', 'Salariés', 'Brut', 'Imposable', 'IRPP retenu', 'CSS retenue', 'À reverser']],
-                array_map(static fn ($r) => [$r['label'], $r['people'], Money::format($r['gross']), Money::format($r['taxable']), Money::format($r['irpp']), Money::format($r['css']), Money::format($r['irpp'] + $r['css'])], $months),
-                [[]],
-                [['Salarié', 'Mois payés', 'Brut', 'Imposable', 'IRPP retenu', 'CSS retenue', 'Net payé']],
-                array_map(static fn ($r) => [$r['name'], $r['months'], Money::format($r['gross']), Money::format($r['taxable']), Money::format($r['irpp']), Money::format($r['css']), Money::format($r['net'])], $result['people'])));
+        return $result;
     }
 
     /** @param list<list<mixed>> $csv lignes du tableur */

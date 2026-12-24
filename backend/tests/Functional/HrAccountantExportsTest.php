@@ -52,6 +52,15 @@ class HrAccountantExportsTest extends ApiTestCase
         self::assertSame($slip['css'], $july['css']);
         self::assertFalse($irpp['final']);
         self::assertSame(['Sami', 'Yasmine'], array_column($irpp['people'], 'name'));
+
+        // Certificat de retenue de l'année pour le salarié, à imprimer
+        $this->rawGet('/api/payroll/'.$sami.'/withholding-certificate?year=2026');
+        self::assertResponseIsSuccessful();
+        $html = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('Certificat de retenue', $html);
+        self::assertStringContainsString('Sami', $html);
+        $this->rawGet('/api/payroll/'.$sami.'/withholding-certificate?year=2020');
+        self::assertResponseStatusCodeSame(422);
     }
 
     public function testSalaryGridWarnsAndFillsTheBonuses(): void

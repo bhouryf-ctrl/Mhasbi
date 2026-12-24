@@ -318,6 +318,28 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
     await _printHtml(bytes, 'attestation-${widget.employeeId}.html');
   }
 
+  /// Certificat de retenue à la source de l'année passée (ou de l'année en cours en janvier, s'il le faut)
+  Future<void> _withholding() async {
+    final year = DateTime.now().year - 1;
+    final chosen = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(tr('Certificat de retenue de {0}', [widget.name])),
+        children: [
+          for (final y in [year, year + 1])
+            SimpleDialogOption(onPressed: () => Navigator.pop(context, y), child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(tr('Année {0}', [y])))),
+        ],
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    try {
+      final bytes = await SessionScope.api(context).bytes('/api/payroll/${widget.employeeId}/withholding-certificate', {'year': '$chosen'});
+      await _printHtml(bytes, 'certificat-retenue-${widget.employeeId}-$chosen.html');
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
   Future<void> _extend(Json hr) async {
     final months = await showDialog<int>(
       context: context,
@@ -451,9 +473,10 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
                   PopupMenuButton<String>(
                     tooltip: tr('Autres actions'),
                     icon: const Icon(Symbols.more_horiz_rounded),
-                    onSelected: (v) => v == 'certificate' ? _certificate() : _departure(),
+                    onSelected: (v) => switch (v) { 'certificate' => _certificate(), 'withholding' => _withholding(), _ => _departure() },
                     itemBuilder: (_) => [
                       PopupMenuItem(value: 'certificate', child: Text(e['leftOn'] == null ? tr('Attestation de travail') : tr('Certificat de travail'))),
+                      PopupMenuItem(value: 'withholding', child: Text(tr('Certificat de retenue (impôt de l\'année)'))),
                       if (e['leftOn'] == null) PopupMenuItem(value: 'departure', child: Text(tr('Départ et solde de tout compte'))),
                     ],
                   ),

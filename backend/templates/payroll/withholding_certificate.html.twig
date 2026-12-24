@@ -1,0 +1,70 @@
+{% import 'payroll/_declaration_layout.html.twig' as m %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Certificat de retenue {{ d.year }} – {{ employee.name }}</title>
+    <style>
+        @page { size: A4; margin: 20mm; }
+        body { margin: 0 auto; max-width: 170mm; font: 14px/1.6 "Helvetica Neue", Arial, sans-serif; color: #111; }
+        .head { border-bottom: 2px solid #1B2A4A; padding-bottom: 10px; margin-bottom: 26px; }
+        .head h2 { margin: 0; font-size: 18px; }
+        .muted { color: #555; font-size: 12px; line-height: 1.5; }
+        h1 { text-align: center; font-size: 19px; text-transform: uppercase; letter-spacing: .04em; margin: 20px 0 6px; }
+        .sub { text-align: center; margin-bottom: 26px; }
+        table { width: 100%; border-collapse: collapse; margin: 14px 0; }
+        td, th { border: 1px solid #999; padding: 7px 9px; text-align: left; }
+        .n { text-align: right; white-space: nowrap; }
+        .sign { margin-top: 50px; display: flex; justify-content: space-between; }
+        .sign div { text-align: center; min-width: 200px; }
+        .notes { font-size: 12px; color: #555; margin-top: 30px; }
+        .print { display: block; margin: 30px auto; padding: 10px 20px; font: inherit; }
+        @media print { .print { display: none; } }
+    </style>
+</head>
+<body>
+    <div class="head">
+        <h2>{{ d.cafe.name }}</h2>
+        <div class="muted">
+            {% if d.cafe.address %}{{ d.cafe.address }}<br>{% endif %}
+            Matricule fiscal : {{ d.cafe.taxId ?? '……………………' }}{% if d.cafe.employerCnss %} · N° CNSS employeur : {{ d.cafe.employerCnss }}{% endif %}
+        </div>
+    </div>
+
+    <h1>Certificat de retenue d'impôt sur le revenu</h1>
+    <div class="sub">Traitements et salaires – année {{ d.year }}</div>
+
+    <table>
+        <tr><th colspan="2">Bénéficiaire</th></tr>
+        <tr><td>Nom et prénom</td><td>{{ employee.name }}</td></tr>
+        <tr><td>N° de la carte d'identité</td><td>……………………</td></tr>
+        <tr><td>N° CNSS</td><td>{{ employee.cnssNumber ?? '……………………' }}</td></tr>
+        <tr><td>Emploi</td><td>{{ employee.category ?: (employee.role ?: '—') }}</td></tr>
+        <tr><td>Mois payés dans l'année</td><td>{{ p.months }}</td></tr>
+    </table>
+
+    <table>
+        <tr><th>Montants de l'année (en dinars)</th><th class="n">Montant</th></tr>
+        <tr><td>Salaire brut</td><td class="n">{{ m.dt(p.gross) }}</td></tr>
+        <tr><td>Salaire imposable (après cotisations sociales)</td><td class="n">{{ m.dt(p.taxable) }}</td></tr>
+        <tr><td>Impôt sur le revenu retenu à la source (IRPP)</td><td class="n">{{ m.dt(p.irpp) }}</td></tr>
+        <tr><td>Contribution sociale de solidarité retenue (CSS)</td><td class="n">{{ m.dt(p.css) }}</td></tr>
+        <tr><td><strong>Total retenu</strong></td><td class="n"><strong>{{ m.dt(p.irpp + p.css) }}</strong></td></tr>
+        <tr><td>Net payé</td><td class="n">{{ m.dt(p.net) }}</td></tr>
+    </table>
+
+    <p>Nous certifions avoir retenu à la source et reversé au Trésor les montants ci-dessus.</p>
+
+    <div class="sign">
+        <div>Fait le {{ today|date('d/m/Y') }}</div>
+        <div>Pour {{ d.cafe.name }}<br>{{ owner }}<br><br>Signature et cachet</div>
+    </div>
+
+    <ul class="notes">
+        {% if not d.final %}<li>Certains mois de l'année ne sont pas clôturés : montants provisoires.</li>{% endif %}
+        <li>Modèle simplifié préparé par Mhasbi d'après les bulletins : à vérifier avec votre comptable et le modèle de l'administration fiscale avant de le remettre.</li>
+    </ul>
+    <button class="print" onclick="window.print()">Imprimer</button>
+</body>
+</html>
