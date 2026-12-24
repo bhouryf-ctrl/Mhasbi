@@ -63,9 +63,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     FilterPill(label: tr('Objectifs du jour'), icon: Symbols.flag_rounded, selected: _view == 'goals', onTap: () => setState(() => _view = 'goals')),
                     FilterPill(label: tr('Types et saisons'), icon: Symbols.sunny_rounded, selected: _view == 'types', onTap: () => setState(() => _view = 'types')),
                     if (me?.canSeeMoney ?? true)
-                      FilterPill(label: tr('Gains'), icon: Symbols.savings_rounded, selected: _view == 'profit', onTap: () => setState(() => _view = 'profit')),
+                      FilterPill(label: tr('Marges'), icon: Symbols.savings_rounded, selected: _view == 'profit', onTap: () => setState(() => _view = 'profit')),
                     if (me?.canSeeMoney ?? true)
-                      FilterPill(label: tr('Marge par plat'), icon: Symbols.grid_view_rounded, selected: _view == 'matrix', onTap: () => setState(() => _view = 'matrix')),
+                      FilterPill(label: tr('Classement de la carte'), icon: Symbols.grid_view_rounded, selected: _view == 'matrix', onTap: () => setState(() => _view = 'matrix')),
                     FilterPill(label: tr('Calendrier tunisien'), icon: Symbols.calendar_month_rounded, selected: _view == 'calendar', onTap: () => setState(() => _view = 'calendar')),
                     FilterPill(label: tr('Comparer et agir'), icon: Symbols.compare_arrows_rounded, selected: _view == 'report', onTap: () => setState(() => _view = 'report')),
                     FilterPill(label: tr('Tableaux des ventes'), icon: Symbols.table_chart_rounded, selected: _view == 'table', onTap: () => setState(() => _view = 'table')),

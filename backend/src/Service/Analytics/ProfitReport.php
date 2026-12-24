@@ -100,7 +100,7 @@ final class ProfitReport
             'days' => $days,
             'products' => array_values($products),
             'withoutRecipe' => array_values(array_map(static fn ($r) => $r['name'], array_filter($products, static fn ($r) => !$r['costKnown']))),
-            'notice' => 'Gain = prix de vente HT moins le coût de la recette (coût moyen des produits). Charges du mois : factures de frais, dépenses et salaires. Pertes : casse et écarts d\'inventaire. Le gain d\'un jour après charges retire une part égale des charges du mois à chaque jour de vente.',
+            'notice' => 'Marge = prix de vente HT moins le coût de la recette (coût moyen des produits). Charges du mois : factures de frais, dépenses et salaires. Pertes : casse et écarts d\'inventaire. La marge d\'un jour après charges retire une part égale des charges du mois à chaque jour de vente.',
         ];
     }
 }

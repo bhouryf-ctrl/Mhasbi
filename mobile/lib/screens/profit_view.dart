@@ -7,7 +7,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
 
-/// « Gains » : ce que rapporte chaque produit, chaque jour et chaque famille (cuisine, boissons, autres),
+/// « Marges » : ce que rapporte chaque produit, chaque jour et chaque famille (cuisine, boissons, autres),
 /// et ce qui reste du mois une fois les charges payées.
 class ProfitView extends StatefulWidget {
   const ProfitView({super.key});
@@ -84,7 +84,7 @@ class _ProfitViewState extends State<ProfitView> {
                       const SizedBox(height: Space.xs),
                       _line(tr('Ventes (hors TVA)'), m['revenueExclTax'] as int),
                       _line(tr('Coût des produits vendus'), -(m['cost'] as int)),
-                      _line(tr('Gain sur les produits'), m['productMargin'] as int, bold: true),
+                      _line(tr('Marge sur les produits'), m['productMargin'] as int, bold: true),
                       if ((m['losses'] as int) != 0) _line(tr('Pertes et écarts d\'inventaire'), -(m['losses'] as int)),
                       _line(tr('Charges du mois'), -(m['charges'] as int), sub: tr('Loyer, salaires, électricité, factures de frais…')),
                       const Divider(),
@@ -92,7 +92,7 @@ class _ProfitViewState extends State<ProfitView> {
                       if ((m['openDays'] as int) > 0) ...[
                         const SizedBox(height: Space.xs),
                         Text(
-                          tr('{0} jours de vente. Pour couvrir les charges, il faut gagner environ {1} par jour sur les produits.', [m['openDays'], dt(m['breakEvenPerDay'] as int)]),
+                          tr('{0} jours de vente. Pour couvrir les charges, il faut faire environ {1} de marge par jour.', [m['openDays'], dt(m['breakEvenPerDay'] as int)]),
                           style: TypeScale.small,
                         ),
                       ],
@@ -124,7 +124,7 @@ class _ProfitViewState extends State<ProfitView> {
                       children: [
                         for (final f in families)
                           _line(family(f['family'] as String), f['margin'] as int, bold: true,
-                              sub: tr('Ventes {0} · coût {1} · gain {2} %', [dt(f['revenueExclTax'] as int), dt(f['cost'] as int), f['marginRate'] ?? '—'])),
+                              sub: tr('Ventes {0} · coût {1} · marge {2} %', [dt(f['revenueExclTax'] as int), dt(f['cost'] as int), f['marginRate'] ?? '—'])),
                         if (families.isEmpty) Text(tr('Aucune vente ce mois-ci.'), style: TypeScale.small),
                       ],
                     ),
@@ -143,7 +143,7 @@ class _ProfitViewState extends State<ProfitView> {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(date(d['date'] as String, weekday: true), style: const TextStyle(fontWeight: FontWeight.w600)),
-                                      Text(tr('Ventes {0} · gain produits {1}', [dt(d['revenueExclTax'] as int), dt(d['margin'] as int)]), style: TypeScale.small),
+                                      Text(tr('Ventes {0} · marge {1}', [dt(d['revenueExclTax'] as int), dt(d['margin'] as int)]), style: TypeScale.small),
                                     ],
                                   ),
                                 ),
@@ -181,8 +181,8 @@ class _ProfitViewState extends State<ProfitView> {
                             p['margin'] as int,
                             sub: p['costKnown'] == true
                                 ? (p['marginPerSale'] != null
-                                    ? tr('{0} vendus · {1} par vente · gain {2} %', [p['quantity'], dt(p['marginPerSale'] as int), p['marginRate'] ?? '—'])
-                                    : tr('Vendu au poids · gain {0} %', [p['marginRate'] ?? '—']))
+                                    ? tr('{0} vendus · marge {1} par vente · {2} %', [p['quantity'], dt(p['marginPerSale'] as int), p['marginRate'] ?? '—'])
+                                    : tr('Vendu au poids · marge {0} %', [p['marginRate'] ?? '—']))
                                 : tr('{0} vendus · pas de recette : coût inconnu', [p['quantity']]),
                           ),
                         if (products.isEmpty) Text(tr('Aucune vente ce mois-ci.'), style: TypeScale.small),
@@ -192,7 +192,7 @@ class _ProfitViewState extends State<ProfitView> {
                 ],
                 if ((r['withoutRecipe'] as List).isNotEmpty) ...[
                   const SizedBox(height: Space.s),
-                  Notice(tr('Sans recette, le coût n\'est pas compté (le gain est donc trop haut) : {0}. Ajoutez leur recette dans la carte.', [(r['withoutRecipe'] as List).join(', ')]), tone: Tone.warn),
+                  Notice(tr('Sans recette, le coût n\'est pas compté (la marge est donc trop haute) : {0}. Ajoutez leur recette dans la carte.', [(r['withoutRecipe'] as List).join(', ')]), tone: Tone.warn),
                 ],
                 const SizedBox(height: Space.s),
                 Text(trServer(r['notice'] as String), style: TypeScale.small),
