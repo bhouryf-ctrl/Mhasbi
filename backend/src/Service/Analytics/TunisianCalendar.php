@@ -32,6 +32,37 @@ final class TunisianCalendar
         ['Vacances d\'été', '07-01', '09-14'],
     ];
 
+    /** Le jour tombe-t-il pendant le Ramadan (dates prévues) ? */
+    public static function isRamadan(\DateTimeImmutable $day): bool
+    {
+        $d = $day->format('Y-m-d');
+        $r = self::RAMADAN[(int) $day->format('Y')] ?? null;
+
+        return null !== $r && $d >= $r[0] && $d <= $r[1];
+    }
+
+    /**
+     * Jours du Ramadan de l'an dernier tombant le même jour de la semaine (pour comparer un jour de Ramadan
+     * quand le Ramadan de cette année vient de commencer).
+     *
+     * @return list<\DateTimeImmutable>
+     */
+    public static function lastRamadanSameWeekday(\DateTimeImmutable $day, int $max = 4): array
+    {
+        $r = self::RAMADAN[(int) $day->format('Y') - 1] ?? null;
+        if (null === $r) {
+            return [];
+        }
+        $days = [];
+        for ($d = new \DateTimeImmutable($r[0]); $d->format('Y-m-d') <= $r[1] && \count($days) < $max; $d = $d->modify('+1 day')) {
+            if ($d->format('N') === $day->format('N')) {
+                $days[] = $d;
+            }
+        }
+
+        return $days;
+    }
+
     public function __construct(private readonly EntityManagerInterface $em)
     {
     }

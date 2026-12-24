@@ -98,6 +98,7 @@ final class AccountingController extends ApiController
             ...$this->amounts($in),
         );
         $expense->setDueDate($in->date('dueDate'));
+        $expense->setSupplier($in->string('supplierName', null, 120), $in->string('supplierTaxId', null, 30));
         // Retenue à la source : celle demandée, sinon celle de la catégorie (loyer, honoraires) au régime réel
         $expense->setWithholdingRate($in->has('withholdingRate')
             ? ($in->isNull('withholdingRate') ? null : $in->float('withholdingRate'))
@@ -150,6 +151,13 @@ final class AccountingController extends ApiController
         if ($in->has('dueDate')) {
             $expense->setDueDate($in->date('dueDate'));
         }
+        if ($in->has('supplierName') || $in->has('supplierTaxId')) {
+            $declared->assertOpen($this->cafe(), $expense->getIncurredOn(), 'cette charge');
+            $expense->setSupplier(
+                $in->has('supplierName') ? $in->string('supplierName', null, 120) : $expense->getSupplierName(),
+                $in->has('supplierTaxId') ? $in->string('supplierTaxId', null, 30) : $expense->getSupplierTaxId(),
+            );
+        }
         if ($in->has('withholdingRate')) {
             $declared->assertOpen($this->cafe(), $expense->getIncurredOn(), 'cette charge');
             $expense->setWithholdingRate($in->isNull('withholdingRate') ? null : $in->float('withholdingRate'));
@@ -160,8 +168,49 @@ final class AccountingController extends ApiController
         return $this->json($this->presenter->expense($expense));
     }
 
+    /** Photo de la facture d'une dépense (champ multipart « receipt ») : avec le matricule du fournisseur, sa TVA se déduit */
+    #[Route('/expenses/{id}/receipt', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function uploadReceipt(int $id, Request $request, DeclaredMonths $declared, \App\Service\Storage\DocumentStorage $storage): JsonResponse
+    {
+        $expense = $this->own(Expense::class, $id);
+        $declared->assertOpen($this->cafe(), $expense->getIncurredOn(), 'cette charge');
+        $file = $request->files->get('receipt');
+        if (!$file instanceof \Symfony\Component\HttpFoundation\File\UploadedFile || !$file->isValid()) {
+            throw new BusinessRuleException(['Ajoutez la photo de la facture.']);
+        }
+        $extension = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'application/pdf' => 'pdf'][$file->getMimeType()] ?? null;
+        if (null === $extension) {
+            throw new BusinessRuleException(['Photo JPEG, PNG, WebP ou PDF attendue.']);
+        }
+        if ($file->getSize() > 15 * 1024 * 1024) {
+            throw new BusinessRuleException(['Fichier trop lourd (15 Mo au plus).']);
+        }
+        $old = $expense->getReceipt();
+        $expense->setReceipt($storage->store($this->cafe()->getId(), $file->getPathname(), $extension));
+        $this->em->flush();
+        if (null !== $old) {
+            $storage->delete($old);
+        }
+
+        return $this->json($this->presenter->expense($expense));
+    }
+
+    #[Route('/expenses/{id}/receipt', methods: ['GET'], requirements: ['id' => '\d+'])]
+    public function receipt(int $id, \App\Service\Storage\DocumentStorage $storage): \Symfony\Component\HttpFoundation\Response
+    {
+        $key = $this->own(Expense::class, $id)->getReceipt() ?? throw $this->createNotFoundException();
+        try {
+            $content = $storage->read($key);
+        } catch (\Throwable) {
+            throw $this->createNotFoundException();
+        }
+        $type = ['png' => 'image/png', 'webp' => 'image/webp', 'pdf' => 'application/pdf'][pathinfo($key, \PATHINFO_EXTENSION)] ?? 'image/jpeg';
+
+        return new \Symfony\Component\HttpFoundation\Response($content, 200, ['Content-Type' => $type, 'Cache-Control' => 'private, max-age=86400']);
+    }
+
     #[Route('/expenses/{id}', methods: ['DELETE'], requirements: ['id' => '\d+'])]
-    public function deleteExpense(int $id, DeclaredMonths $declared): JsonResponse
+    public function deleteExpense(int $id, DeclaredMonths $declared, \App\Service\Storage\DocumentStorage $storage): JsonResponse
     {
         $expense = $this->own(Expense::class, $id);
         $declared->assertOpen($this->cafe(), $expense->getIncurredOn(), 'cette charge');
@@ -171,8 +220,12 @@ final class AccountingController extends ApiController
         if (null !== $this->em->getRepository(\App\Entity\SalaryPayment::class)->findOneBy(['expense' => $expense])) {
             throw new BusinessRuleException(['Versement de salaire : annulez-le depuis la paie.']);
         }
+        $receipt = $expense->getReceipt();
         $this->em->remove($expense);
         $this->em->flush();
+        if (null !== $receipt) {
+            $storage->delete($receipt);
+        }
 
         return $this->json(null, 204);
     }

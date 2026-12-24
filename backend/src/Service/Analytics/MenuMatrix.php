@@ -68,7 +68,7 @@ final class MenuMatrix
             $priceExclTax = (int) round($revenue[$id] / $sold[$id] * 100 / (100 + $a->getVatRate()));
             $cost = $this->report->recipeCost($a);
             $rows[] = [
-                'articleId' => $id, 'article' => $a->getName(), 'category' => $a->getCategory(), 'family' => SalesTable::family($a->getCategory()),
+                'articleId' => $id, 'article' => $a->getName(), 'category' => $a->getCategory(), 'family' => SalesTable::family($a->getCategory(), $cafe->getCategoryFamilies()),
                 'quantitySold' => $sold[$id], 'priceExclTax' => $priceExclTax, 'recipeCost' => $cost,
                 'margin' => $priceExclTax - $cost, 'costRate' => $priceExclTax > 0 ? round($cost / $priceExclTax * 100, 1) : null,
                 'totalMargin' => ($priceExclTax - $cost) * $sold[$id],

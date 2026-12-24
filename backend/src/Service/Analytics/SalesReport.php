@@ -299,7 +299,7 @@ final class SalesReport
             $days = [];
             foreach ($rows as $r) {
                 [$name, $category] = (null !== $r['article'] ? ($this->byId[(int) $r['article']] ?? null) : null) ?? $this->byName[Text::key((string) $r['label'])] ?? [(string) $r['label'], SalesTable::OTHER];
-                $family = SalesTable::family($category);
+                $family = SalesTable::family($category, $cafe->getCategoryFamilies());
                 $amount = (int) $r['amount'];
                 $key = Text::key($name);
                 $item = &$out['items'][$key];

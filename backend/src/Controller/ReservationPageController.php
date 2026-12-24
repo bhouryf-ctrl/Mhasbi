@@ -98,7 +98,9 @@ final class ReservationPageController extends AbstractController
         }
         $response = $this->render('reservations/track.html.twig', [
             'cafe' => $cafe, 'r' => $r, 'token' => $token, 'qr' => $qr,
-            'pushKey' => Reservation::PENDING === $r->getStatus() && $push->enabled() ? $push->publicKey() : null,
+            'pushKey' => \in_array($r->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true) && $push->enabled() ? $push->publicKey() : null,
+            'canChange' => \in_array($r->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true) && $r->getStartsAt() > Reservations::now()->modify('+2 hours'),
+            'maxPartySize' => $cafe->getReservationSettings()['maxPartySize'],
             'canConfirm' => Reservation::CONFIRMED === $r->getStatus() && null === $r->getCustomerConfirmedAt() && $r->getStartsAt() > Reservations::now()->modify('-30 minutes'),
             'canCancel' => \in_array($r->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true) && $r->getStartsAt() > Reservations::now(),
         ]);
@@ -122,6 +124,25 @@ final class ReservationPageController extends AbstractController
         }
 
         return new JsonResponse(['customerConfirmed' => true]);
+    }
+
+    /** Le client change l'heure ou le nombre de personnes : { startsAt: "AAAA-MM-JJTHH:MM", partySize } */
+    #[Route('/menu/{token}/reservations/{tracking}/change', requirements: ['token' => '[0-9a-f]{32}', 'tracking' => '[0-9a-f]{32}'], methods: ['POST'])]
+    public function change(string $token, string $tracking, Request $request, CafeRepository $cafes, EntityManagerInterface $em, Reservations $reservations): JsonResponse
+    {
+        $cafe = $cafes->findOneBy(['menuToken' => $token]) ?? throw $this->createNotFoundException();
+        if ('json' !== $request->getContentTypeFormat()) {
+            return new JsonResponse(['errors' => ['Requête attendue au format JSON.']], Response::HTTP_UNSUPPORTED_MEDIA_TYPE);
+        }
+        $r = $this->find($cafe, $tracking, $em);
+        try {
+            $in = Payload::fromRequest($request);
+            $reservations->changeByCustomer($r, Reservations::parse((string) $in->string('startsAt', '', 30)), (int) $in->int('partySize', 0));
+        } catch (BusinessRuleException $e) {
+            return new JsonResponse(['errors' => $e->getErrors()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        return new JsonResponse(['status' => $r->getStatus(), 'startsAt' => $r->getStartsAt()->format('Y-m-d\TH:i'), 'partySize' => $r->getPartySize()]);
     }
 
     /** Le client accepte les notifications : il sera prévenu quand sa réservation est confirmée. { endpoint, keys: { p256dh, auth } } */

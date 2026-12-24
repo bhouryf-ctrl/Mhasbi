@@ -45,7 +45,7 @@ final class ProfitReport
                 $key = null !== $article ? 'a'.$article->getId() : 'l'.$line->getLabel();
                 $products[$key] ??= [
                     'name' => $article?->getName() ?? $line->getLabel(), 'category' => $article?->getCategory(),
-                    'family' => SalesTable::family($article?->getCategory()), 'soldByWeight' => $article?->isSoldByWeight() ?? false,
+                    'family' => SalesTable::family($article?->getCategory(), $cafe->getCategoryFamilies()), 'soldByWeight' => $article?->isSoldByWeight() ?? false,
                     'quantity' => 0, 'revenueExclTax' => 0, 'cost' => 0, 'margin' => 0, 'costKnown' => $known,
                     'days' => [],
                 ];

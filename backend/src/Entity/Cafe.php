@@ -161,6 +161,10 @@ class Cafe
     #[ORM\Column(length: 10, nullable: true)]
     private ?string $salesMode = null;
 
+    /** Famille choisie par le propriétaire pour des catégories de la carte : clé de catégorie => Cuisine, Boissons ou Autres */
+    #[ORM\Column(type: 'json', options: ['default' => '{}'])]
+    private array $categoryFamilies = [];
+
     /** Réglages des réservations (voir RESERVATION_DEFAULTS) ; vide = réglages par défaut */
     #[ORM\Column(type: 'json', options: ['default' => '{}'])]
     private array $reservationSettings = [];
@@ -168,7 +172,7 @@ class Cafe
     /** Réservations : carte en ligne ouverte aux demandes, taille de groupe, durée gardée, heures, jours à l'avance, délai minimum */
     // Jours fermés (1 = lundi … 7 = dimanche), dates fermées (AAAA-MM-JJ), heures pendant le Ramadan (dates du calendrier tunisien)
     public const RESERVATION_DEFAULTS = ['online' => true, 'maxPartySize' => 12, 'durationMinutes' => 90, 'openFrom' => '12:00', 'openTo' => '23:00', 'daysAhead' => 30, 'noticeMinutes' => 60, 'maxCovers' => 0,
-        'closedWeekdays' => [], 'closedDates' => [], 'ramadanFrom' => null, 'ramadanTo' => null];
+        'closedWeekdays' => [], 'closedDates' => [], 'ramadanFrom' => null, 'ramadanTo' => null, 'autoReminders' => true];
 
     /** Version des réglages par défaut déjà appliqués (voir CafeDefaults) : ne les réapplique pas à chaque démarrage. */
     #[ORM\Column(options: ['default' => 0])]
@@ -490,6 +494,20 @@ class Cafe
     }
 
     /** @param array<string, mixed> $settings */
+    /** @return array<string, string> */
+    public function getCategoryFamilies(): array
+    {
+        return $this->categoryFamilies;
+    }
+
+    /** @param array<string, string> $families */
+    public function setCategoryFamilies(array $families): static
+    {
+        $this->categoryFamilies = $families;
+
+        return $this;
+    }
+
     public function setReservationSettings(array $settings): static
     {
         $this->reservationSettings = array_intersect_key($settings, self::RESERVATION_DEFAULTS) + $this->getReservationSettings();

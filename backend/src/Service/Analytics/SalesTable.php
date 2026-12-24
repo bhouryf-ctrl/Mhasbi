@@ -40,9 +40,18 @@ final class SalesTable
     {
     }
 
-    /** Famille d'une catégorie de la carte : cuisine, boissons ou autres (chicha, tabac, divers). */
-    public static function family(?string $category): string
+    /**
+     * Famille d'une catégorie de la carte : cuisine, boissons ou autres (chicha, tabac, divers).
+     * Le choix du propriétaire (réglage par catégorie) passe avant la reconnaissance par mots.
+     *
+     * @param array<string, string> $chosen clé de catégorie (Text::key) => famille
+     */
+    public static function family(?string $category, array $chosen = []): string
     {
+        $picked = $chosen[Text::key((string) $category)] ?? null;
+        if (\in_array($picked, [self::FOOD, self::DRINKS, self::OTHER], true)) {
+            return $picked;
+        }
         $key = ' '.Text::key((string) $category).' ';
         foreach (self::FOOD_FIRST as $w) {
             if (preg_match('/\b'.preg_quote($w, '/').'/', $key)) {
@@ -101,7 +110,7 @@ final class SalesTable
             $seen[$i] = true;
             $info = (null !== $r['article'] ? ($byId[(int) $r['article']] ?? null) : null) ?? $byName[Text::key((string) $r['label'])] ?? [(string) $r['label'], self::OTHER, 999];
             [$name, $category] = $info;
-            $family = self::family($category);
+            $family = self::family($category, $cafe->getCategoryFamilies());
             $item = &$items[$family][$category][$name];
             $item ??= ['name' => $name, 'values' => $zero, 'amount' => 0, 'position' => $info[2], 'weighed' => $info[3] ?? false];
             $item['values'][$i] += (int) $r['qty'];

@@ -170,6 +170,7 @@ final class AccountingReport
             'operating' => $e->getCategory()->isOperatingExpense(),
             'totalExclTax' => $e->getAmountExclTax(),
             'vat' => $e->getVat(),
+            'deductibleVat' => $e->getDeductibleVat(),
             'totalInclTax' => $e->getAmountInclTax(),
             'dueDate' => $e->getDueDate()?->format('Y-m-d'),
             'paidOn' => $e->getPaidOn()?->format('Y-m-d'),
@@ -185,7 +186,7 @@ final class AccountingReport
             $collected += (int) round($inclTax * $rate / (100 + $rate));
         }
         $deductible = array_sum(array_map(static fn (Invoice $i) => $i->getTotalTax() ?? 0, $this->invoices($cafe, $p)))
-            + array_sum(array_map(static fn (Expense $e) => $e->getVat(), $this->expenses($cafe, $p)));
+            + array_sum(array_map(static fn (Expense $e) => $e->getDeductibleVat(), $this->expenses($cafe, $p)));
 
         return ['collected' => $collected, 'deductible' => $deductible, 'due' => $collected - $deductible];
     }
@@ -245,7 +246,7 @@ final class AccountingReport
                 continue; // versement de paie : compté au mois de paie, ci-dessous
             }
             if ($expense->getCategory()->isOperatingExpense()) {
-                $add($expense->getCategory()->getName(), $expense->getAmountExclTax());
+                $add($expense->getCategory()->getName(), $expense->getChargeAmount());
             }
         }
         // Avec les bulletins : le coût réel pour le café (cotisations comprises), comme en comptabilité

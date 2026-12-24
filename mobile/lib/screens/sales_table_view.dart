@@ -25,6 +25,7 @@ class _SalesTableViewState extends State<SalesTableView> {
   int _weekday = DateTime.now().weekday;
   String _family = '';
   bool _totalsOnly = false;
+  int _families = 0;
   final _collapsed = <String>{};
 
   static const _nameWidth = 210.0;
@@ -72,11 +73,20 @@ class _SalesTableViewState extends State<SalesTableView> {
                 onChanged: (v) => setState(() => _weekday = v ?? _weekday),
               ),
             TextButton.icon(onPressed: _export, icon: const Icon(Symbols.download_rounded), label: Text(tr('Exporter pour Excel'))),
+            if (SessionScope.of(context).me?.isOwner ?? false)
+              TextButton.icon(
+                onPressed: () async {
+                  final changed = await showDialog<bool>(context: context, builder: (_) => const _CategoryFamiliesDialog());
+                  if (changed == true && mounted) setState(() => _families++);
+                },
+                icon: const Icon(Symbols.category_rounded),
+                label: Text(tr('Familles des catégories')),
+              ),
           ],
         ),
         const SizedBox(height: Space.s),
         Loader<Json>(
-          key: ValueKey(_query.toString()),
+          key: ValueKey('${_query}_$_families'),
           load: () async => await api.get('/api/analytics/table', _query) as Json,
           builder: (context, data, reload) => _table(data),
         ),
@@ -258,4 +268,88 @@ class _Row {
   final _Kind kind;
   final String? key;
   final bool open;
+}
+
+/// Le propriétaire range chaque catégorie de la carte dans Cuisine, Boissons ou Autres
+/// (sinon elle est reconnue d'après son nom).
+class _CategoryFamiliesDialog extends StatefulWidget {
+  const _CategoryFamiliesDialog();
+
+  @override
+  State<_CategoryFamiliesDialog> createState() => _CategoryFamiliesDialogState();
+}
+
+class _CategoryFamiliesDialogState extends State<_CategoryFamiliesDialog> {
+  Json? _data;
+  bool _changed = false;
+  String? _error;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_data == null) _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final d = await SessionScope.api(context).get('/api/article-categories') as Json;
+      if (mounted) setState(() => _data = d);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    }
+  }
+
+  Future<void> _set(String category, String? family) async {
+    try {
+      final d = await SessionScope.api(context).put('/api/article-categories/family', {'category': category, 'family': family}) as Json;
+      if (!mounted) return;
+      setState(() {
+        _data = d;
+        _changed = true;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = ((_data?['categories'] as List?) ?? const []).cast<Json>();
+    final families = ((_data?['families'] as List?) ?? const ['Cuisine', 'Boissons', 'Autres']).cast<String>();
+    return AlertDialog(
+      title: Text(tr('Familles des catégories')),
+      content: SizedBox(
+        width: 460,
+        child: _data == null && _error == null
+            ? const Center(child: CircularProgressIndicator())
+            : ListView(
+                shrinkWrap: true,
+                children: [
+                  Text(tr('Choisissez la famille de chaque catégorie de la carte. « Auto » la reconnaît d\'après son nom.'), style: TypeScale.small),
+                  if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: TypeScale.small.copyWith(color: AppColors.danger))),
+                  if (rows.isEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(tr('Aucune catégorie sur la carte.'))),
+                  for (final r in rows)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Row(
+                        children: [
+                          Expanded(child: Text(r['category'] as String)),
+                          DropdownButton<String>(
+                            value: r['chosen'] == true ? r['family'] as String : '',
+                            underline: const SizedBox.shrink(),
+                            items: [
+                              DropdownMenuItem(value: '', child: Text(tr('Auto ({0})', [tr(r['guessed'] as String)]))),
+                              for (final f in families) DropdownMenuItem(value: f, child: Text(tr(f))),
+                            ],
+                            onChanged: (v) => _set(r['category'] as String, v == null || v.isEmpty ? null : v),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(context, _changed), child: Text(tr('Fermer')))],
+    );
+  }
 }

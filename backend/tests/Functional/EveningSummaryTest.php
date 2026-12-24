@@ -124,12 +124,12 @@ final class EveningSummaryTest extends ApiTestCase
             {
             }
 
-            public function configured(): bool
+            public function configured(string $template = 'WHATSAPP_TEMPLATE_RESUME'): bool
             {
                 return true;
             }
 
-            public function sendTemplate(string $phone, array $params): array
+            public function sendTemplate(string $phone, array $params, string $template = 'WHATSAPP_TEMPLATE_RESUME'): array
             {
                 $this->sent[] = [$phone, $params];
 

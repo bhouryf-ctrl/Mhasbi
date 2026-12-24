@@ -53,10 +53,22 @@ final class TeamGoalController extends ApiController
         $q = Payload::fromArray($request->query->all());
         $period = self::period($q->string('period', 'day'));
         $start = self::start($period, $q->date('date') ?? $this->cafe()->businessDay());
+        // Le Ramadan change les ventes : un jour de Ramadan se compare à des jours de Ramadan
+        // (ceux déjà passés cette année, sinon ceux de l'an dernier), un jour normal à des jours hors Ramadan.
+        $ramadan = \App\Service\Analytics\TunisianCalendar::isRamadan($start);
         $ranges = [];
-        for ($k = 1; $k <= self::WEEKS; ++$k) {
+        for ($k = 1; $k <= 3 * self::WEEKS && \count($ranges) < self::WEEKS; ++$k) {
             $from = $start->modify(sprintf('-%d days', 7 * $k));
-            $ranges[] = [$from, 'week' === $period ? $from->modify('+6 days') : $from];
+            if (\App\Service\Analytics\TunisianCalendar::isRamadan($from) === $ramadan) {
+                $ranges[] = [$from, 'week' === $period ? $from->modify('+6 days') : $from];
+            }
+        }
+        $lastYear = false;
+        if ($ramadan && 'day' === $period && \count($ranges) < 2) {
+            foreach (\App\Service\Analytics\TunisianCalendar::lastRamadanSameWeekday($start, self::WEEKS - \count($ranges)) as $d) {
+                $ranges[] = [$d, $d];
+                $lastYear = true;
+            }
         }
         $sums = [];
         $seen = [];
@@ -115,7 +127,9 @@ final class TeamGoalController extends ApiController
             'period' => $period,
             'startsOn' => $start->format('Y-m-d'),
             'endsOn' => ('week' === $period ? $start->modify('+6 days') : $start)->format('Y-m-d'),
-            'basis' => 0 === $periods ? null : sprintf('Moyenne %s des %d dernières semaines.', 'week' === $period ? 'par semaine' : 'des mêmes jours', $periods),
+            'basis' => 0 === $periods ? null : sprintf('Moyenne %s des %d dernières semaines%s.', 'week' === $period ? 'par semaine' : 'des mêmes jours', $periods,
+                $ramadan ? ($lastYear ? ', pendant le Ramadan (avec ceux du Ramadan de l\'an dernier)' : ', pendant le Ramadan') : ''),
+            'ramadan' => $ramadan,
             'suggested' => ['items' => array_values(array_filter($items, static fn ($i) => $i['relevant'])), 'revenueTarget' => $revenueTarget],
             'others' => array_values(array_filter($items, static fn ($i) => !$i['relevant'])),
             'historyDates' => $dates,

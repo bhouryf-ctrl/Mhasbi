@@ -385,4 +385,40 @@ final class ReservationTest extends ApiTestCase
         self::assertSame(['Client', ''], [$old->getCustomerName(), $old->getPhone()]);
         self::assertNull($old->getNote());
     }
+
+    public function testJoinedTablesCustomerChangeAndAutomaticReminder(): void
+    {
+        $owner = $this->createCafe('Resto Démo Tables');
+        $this->loginAs($owner);
+        $this->api('PUT', '/api/tables', ['count' => 3]);
+        $book = $this->api('GET', '/api/reservations');
+        [$t1, $t2, $t3] = $book['tables'];
+        $token = explode('/', (string) parse_url((string) $book['onlineUrl'], \PHP_URL_PATH))[2];
+
+        // Grand groupe : deux tables réunies, puis la table 2 n'est plus libre à cette heure
+        $r = $this->api('POST', '/api/reservations', ['name' => 'Famille', 'phone' => '22333444', 'partySize' => 8, 'startsAt' => $this->at('+1 day', '20:00')]);
+        $joined = $this->api('POST', '/api/reservations/'.$r['id'].'/table', ['tableIds' => [$t1['id'], $t2['id']]]);
+        self::assertResponseIsSuccessful();
+        self::assertSame([$t1['id'], $t2['id']], $joined['tableIds']);
+        self::assertStringContainsString(' + ', (string) $joined['table']);
+        $this->api('POST', '/api/reservations', ['name' => 'Autre', 'phone' => '22555666', 'partySize' => 2, 'startsAt' => $this->at('+1 day', '20:30'), 'tableId' => $t2['id']]);
+        self::assertResponseStatusCodeSame(422);
+        $this->api('POST', '/api/reservations', ['name' => 'Autre', 'phone' => '22555666', 'partySize' => 2, 'startsAt' => $this->at('+1 day', '20:30'), 'tableId' => $t3['id']]);
+        self::assertResponseStatusCodeSame(201);
+
+        // Le client change l'heure depuis sa page : la demande repasse en attente, sans table
+        $this->logout();
+        $url = (string) parse_url((string) $r['ticketUrl'], \PHP_URL_PATH);
+        $this->client->request('GET', $url);
+        self::assertStringContainsString('Changer l\'heure ou le nombre de personnes', (string) $this->client->getResponse()->getContent());
+        $changed = $this->publicPost($url.'/change', ['startsAt' => $this->at('+1 day', '21:00'), 'partySize' => 6]);
+        self::assertResponseIsSuccessful();
+        self::assertSame(['pending', 6], [$changed['status'], $changed['partySize']]);
+        $this->publicPost($url.'/change', ['startsAt' => $this->at('+1 day', '04:00'), 'partySize' => 6]);
+        self::assertResponseStatusCodeSame(422);
+
+        // Rappels automatiques : la commande lancée chaque minute tourne sans erreur
+        $tester = new \Symfony\Component\Console\Tester\CommandTester((new \Symfony\Bundle\FrameworkBundle\Console\Application(self::$kernel))->find('app:reservations:remind'));
+        self::assertSame(0, $tester->execute([]));
+    }
 }

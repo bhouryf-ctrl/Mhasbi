@@ -39,8 +39,8 @@
         {% endif %}
         {% if r.status == 'pending' %}<p class="hint">Rechargez cette page pour voir la réponse. Gardez ce lien.</p>{% endif %}
         {% if pushKey %}
-            <button class="secondary" id="notify" type="button" hidden>🔔 Me prévenir quand c'est confirmé</button>
-            <p class="done" id="notified" hidden>🔔 Vous serez prévenu sur ce téléphone dès que la réservation est confirmée.</p>
+            <button class="secondary" id="notify" type="button" hidden>{% if r.status == 'confirmed' %}🔔 Recevoir un rappel avant l'heure{% else %}🔔 Me prévenir quand c'est confirmé{% endif %}</button>
+            <p class="done" id="notified" hidden>🔔 Vous serez prévenu sur ce téléphone{% if r.status == 'confirmed' %} quelques heures avant votre réservation{% else %} dès que la réservation est confirmée, puis avant l'heure{% endif %}.</p>
             <script>
             (() => {
                 const button = document.getElementById('notify');
@@ -82,6 +82,29 @@
             <script>
             document.getElementById('confirm').addEventListener('click', async () => {
                 const res = await fetch(location.pathname + '/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+                if (res.ok) { location.reload(); return; }
+                const data = await res.json().catch(() => ({}));
+                document.getElementById('errors').textContent = (data.errors || ['Une erreur est survenue.']).join(' ');
+            });
+            </script>
+        {% endif %}
+        {% if canChange %}
+            <details class="change">
+                <summary>Changer l'heure ou le nombre de personnes</summary>
+                <form id="change">
+                    <label>Date <input type="date" name="date" value="{{ r.startsAt|date('Y-m-d') }}" required></label>
+                    <label>Heure <input type="time" name="time" value="{{ r.startsAt|date('H:i') }}" step="900" required></label>
+                    <label>Personnes <input type="number" name="partySize" min="1" max="{{ maxPartySize }}" value="{{ r.partySize }}" required></label>
+                    <p class="hint">Votre demande repasse en attente : l'établissement la confirme à nouveau.</p>
+                    <button type="submit">Envoyer le changement</button>
+                </form>
+            </details>
+            <script>
+            document.getElementById('change').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const f = new FormData(e.target);
+                const res = await fetch(location.pathname + '/change', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ startsAt: f.get('date') + 'T' + f.get('time'), partySize: parseInt(f.get('partySize'), 10) }) });
                 if (res.ok) { location.reload(); return; }
                 const data = await res.json().catch(() => ({}));
                 document.getElementById('errors').textContent = (data.errors || ['Une erreur est survenue.']).join(' ');

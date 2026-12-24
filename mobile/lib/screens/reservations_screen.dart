@@ -342,8 +342,14 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
       case 'tell':
         await _tell(r);
       case 'table':
-        final table = await _pickTable(tables, r['tableId'] as int?, allowNone: true, party: r['partySize'] as int?);
+        final table = await _pickTable(tables, r['tableId'] as int?, allowNone: true, party: r['partySize'] as int?, allowSeveral: true);
         if (table == null) return;
+        if (table == -1) {
+          final ids = await _pickTables(tables, ((r['tableIds'] as List?) ?? const []).cast<int>(), r['partySize'] as int? ?? 0);
+          if (ids == null) return;
+          await _run(() => api.post('/api/reservations/$id/table', {'tableIds': ids}), done: tr('Tables réunies enregistrées.'));
+          return;
+        }
         await _run(() => api.post('/api/reservations/$id/table', {'tableId': table == 0 ? null : table}), done: tr('Table enregistrée.'));
       case 'edit':
         final data = _loader.currentState?.data;
@@ -362,7 +368,46 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
   }
 
   /// Table choisie : son id, 0 pour « sans table », null si abandon.
-  Future<int?> _pickTable(List<Json> tables, int? current, {bool allowNone = false, int? party}) {
+  /// Plusieurs tables réunies pour un grand groupe : la liste choisie, null si abandon.
+  Future<List<int>?> _pickTables(List<Json> tables, List<int> current, int party) {
+    final chosen = {...current};
+    return showDialog<List<int>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setInner) {
+          final seats = tables.where((t) => chosen.contains(t['id'])).fold<int>(0, (s, t) => s + ((t['seats'] as int?) ?? 0));
+          return AlertDialog(
+            title: Text(tr('Réunir des tables')),
+            content: SizedBox(
+              width: 360,
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final t in tables)
+                    CheckboxListTile(
+                      value: chosen.contains(t['id']),
+                      title: Text(t['name'] as String),
+                      subtitle: t['seats'] == null ? null : Text(tr('{0} places', [t['seats']])),
+                      onChanged: (v) => setInner(() => v == true ? chosen.add(t['id'] as int) : chosen.remove(t['id'])),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(tr('{0} places pour {1} personnes', [seats, party]), style: TypeScale.small.copyWith(color: seats > 0 && seats < party ? AppColors.danger : null)),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Annuler'))),
+              FilledButton(onPressed: chosen.length < 2 ? null : () => Navigator.pop(ctx, [for (final t in tables) if (chosen.contains(t['id'])) t['id'] as int]), child: Text(tr('Enregistrer'))),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<int?> _pickTable(List<Json> tables, int? current, {bool allowNone = false, int? party, bool allowSeveral = false}) {
     if (tables.isEmpty) return Future.value(0);
     return showDialog<int>(
       context: context,
@@ -370,6 +415,11 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
         title: Text(tr('Quelle table ?')),
         children: [
           if (allowNone) SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 0), child: Text(tr('Sans table pour l\'instant'))),
+          if (allowSeveral && tables.length > 1)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, -1),
+              child: Row(children: [const Icon(Symbols.table_restaurant_rounded, size: 20), const SizedBox(width: 8), Text(tr('Réunir plusieurs tables…'))]),
+            ),
           for (final t in tables)
             Builder(
               builder: (_) {
@@ -627,6 +677,7 @@ class _SettingsFormState extends State<_SettingsForm> {
   late final List<String> _closedDates = [...((widget.settings['closedDates'] as List?) ?? const []).cast<String>()];
   late String? _ramadanFrom = widget.settings['ramadanFrom'] as String?;
   late String? _ramadanTo = widget.settings['ramadanTo'] as String?;
+  late bool _autoReminders = widget.settings['autoReminders'] as bool? ?? true;
   bool _busy = false;
 
   Future<void> _save() async {
@@ -645,6 +696,7 @@ class _SettingsFormState extends State<_SettingsForm> {
         'closedDates': _closedDates,
         'ramadanFrom': _ramadanFrom,
         'ramadanTo': _ramadanTo,
+        'autoReminders': _autoReminders,
       });
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -797,6 +849,13 @@ class _SettingsFormState extends State<_SettingsForm> {
           _stepper(tr('Table gardée pendant'), _duration, 15, 600, 15, (v) => setState(() => _duration = v), hours),
           _stepper(tr('Au moins … à l\'avance'), _notice, 0, 2880, 30, (v) => setState(() => _notice = v), hours),
           _stepper(tr('Jusqu\'à … jours à l\'avance'), _days, 1, 365, 1, (v) => setState(() => _days = v), (v) => tr('{0} j', [v])),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _autoReminders,
+            onChanged: (v) => setState(() => _autoReminders = v),
+            title: Text(tr('Rappel automatique au client')),
+            subtitle: Text(tr('Environ 3 heures avant, le client reçoit un rappel pour confirmer ou annuler (notification sur son téléphone, et WhatsApp si c\'est réglé).')),
+          ),
           const SizedBox(height: Space.m),
           FilledButton.icon(
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),

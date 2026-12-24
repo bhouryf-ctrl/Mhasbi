@@ -108,7 +108,7 @@ abstract class ApiTestCase extends WebTestCase
         return null === $this->token ? $extra : [...$extra, 'HTTP_AUTHORIZATION' => 'Bearer '.$this->token];
     }
 
-    private function decode(): array
+    protected function decode(): array
     {
         $content = (string) $this->client->getResponse()->getContent();
 

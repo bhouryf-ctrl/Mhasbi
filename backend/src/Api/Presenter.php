@@ -27,6 +27,7 @@ final class Presenter
         private readonly StockValuator $valuator,
         private readonly StockDisplay $display,
         private readonly DocumentChecker $checker,
+        private readonly \Doctrine\ORM\EntityManagerInterface $em,
     ) {
     }
 
@@ -163,10 +164,38 @@ final class Presenter
             'netCollected' => $c->getNetCollected(),
             'pageCount' => \count($c->getPages()),
             'lines' => $lines,
+            'paymentChanges' => null === $c->getId() ? [] : $this->paymentChanges($c),
             'issues' => $c->isValidated() ? [] : $this->checker->checkClosure($c),
             'createdAt' => $c->getCreatedAt()->format(\DATE_ATOM),
             'validatedAt' => $c->getValidatedAt()?->format(\DATE_ATOM),
         ];
+    }
+
+    /**
+     * Changements de moyen de paiement faits après la vente sur les tickets et commandes de cette vente,
+     * montrés au gérant quand il compte le tiroir (« espèces → carte » fait sortir de l'argent attendu).
+     *
+     * @return list<array{kind: string, number: ?int, total: int, changes: list<string>, cashToOther: bool}>
+     */
+    private function paymentChanges(CashClosure $c): array
+    {
+        $cash = \App\Entity\RegisterTicket::LABELS['cash'] ?? 'Espèces';
+        $out = [];
+        foreach ([[\App\Entity\RegisterTicket::class, 'ticket'], [\App\Entity\TableOrder::class, 'table']] as [$class, $kind]) {
+            $rows = $this->em->createQuery('SELECT x FROM '.$class.' x WHERE x.closure = :c AND x.paymentChange IS NOT NULL')->setParameter('c', $c)->getResult();
+            foreach ($rows as $x) {
+                $changes = $x->getPaymentChanges();
+                $out[] = [
+                    'kind' => $kind,
+                    'number' => $x->getTicketNumber(),
+                    'total' => (int) $x->getTotal(),
+                    'changes' => $changes,
+                    'cashToOther' => [] !== array_filter($changes, static fn (string $l) => str_starts_with($l, $cash.' →')),
+                ];
+            }
+        }
+
+        return $out;
     }
 
     /** @return array<string, mixed> */
@@ -211,6 +240,10 @@ final class Presenter
             'withholding' => $e->getWithholding(),
             'withholdingRate' => $e->getWithholdingRate(),
             'amountPaid' => $e->getAmountPaid(),
+            'supplierName' => $e->getSupplierName(),
+            'supplierTaxId' => $e->getSupplierTaxId(),
+            'hasReceipt' => null !== $e->getReceipt(),
+            'deductibleVat' => $e->getDeductibleVat(),
             'dueDate' => $e->getDueDate()?->format('Y-m-d'),
             'paidOn' => $e->getPaidOn()?->format('Y-m-d'),
             'paymentMethod' => $e->getPaymentMethod()?->value,
@@ -269,6 +302,7 @@ final class Presenter
             'adjustments' => $o->getAdjustments(),
             'paymentMethod' => null === $o->getTicketNumber() ? null : $o->getPaymentMethod(),
             'paymentChange' => $o->getPaymentChange(),
+            'paymentChanges' => $o->getPaymentChanges(),
             'paid' => null !== $o->getPaidAt(),
             'payments' => $o->getPayments(),
             'takenBy' => $o->getTakenBy()?->getDisplayName(),

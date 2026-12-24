@@ -177,6 +177,7 @@ final class TillController extends ApiController
             'seller' => $t->getSellerName(),
             'payment' => $t->getPaymentMethod(),
             'paymentChange' => $t->getPaymentChange(),
+            'paymentChanges' => $t->getPaymentChanges(),
             'customer' => $t->getCustomer()?->getName(),
             'total' => $t->getTotal(),
             'received' => $t->getReceived(),

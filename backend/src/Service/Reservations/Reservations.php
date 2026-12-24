@@ -236,6 +236,84 @@ final class Reservations
             '/app/reservations', 'reservation-'.$reservation->getId());
     }
 
+    /**
+     * Le client change l'heure ou le nombre de personnes depuis sa page, jusqu'à 2 heures avant.
+     * La réservation repasse « à confirmer » (sans table) et l'équipe est prévenue.
+     */
+    public function changeByCustomer(Reservation $reservation, ?\DateTimeImmutable $startsAt, int $partySize): void
+    {
+        $now = self::now();
+        if (!\in_array($reservation->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true) || $reservation->getStartsAt() <= $now->modify('+2 hours')) {
+            throw new BusinessRuleException(['Cette réservation ne peut plus être changée en ligne : appelez l\'établissement.']);
+        }
+        $cafe = $reservation->getCafe();
+        $settings = $cafe->getReservationSettings();
+        if ($partySize < 1 || $partySize > $settings['maxPartySize']) {
+            throw new BusinessRuleException([sprintf('Nombre de personnes : de 1 à %d. Pour un groupe plus grand, appelez l\'établissement.', $settings['maxPartySize'])]);
+        }
+        if (null === $startsAt) {
+            throw new BusinessRuleException(['Choisissez la date et l\'heure.']);
+        }
+        $hours = self::hoursFor($cafe, $startsAt) ?? throw new BusinessRuleException(['L\'établissement est fermé ce jour-là : choisissez un autre jour.']);
+        [$settings['openFrom'], $settings['openTo']] = $hours;
+        $startsAt = self::serviceTime($settings['openFrom'], $settings['openTo'], $startsAt);
+        if ($startsAt < $now->modify(sprintf('+%d minutes', $settings['noticeMinutes']))) {
+            throw new BusinessRuleException([sprintf('Réservez au moins %s à l\'avance, ou appelez l\'établissement.', self::duration($settings['noticeMinutes']))]);
+        }
+        if ($startsAt > $now->setTime(23, 59)->modify(sprintf('+%d days', $settings['daysAhead']))) {
+            throw new BusinessRuleException([sprintf('Réservation possible jusqu\'à %d jours à l\'avance.', $settings['daysAhead'])]);
+        }
+        if (!self::isOpenAt($settings['openFrom'], $settings['openTo'], $startsAt)) {
+            throw new BusinessRuleException([sprintf('Réservations de %s à %s.', $settings['openFrom'], $settings['openTo'])]);
+        }
+        $others = array_values(array_filter($this->around($cafe, $startsAt), static fn (Reservation $r) => $r !== $reservation));
+        if (!$this->hasRoom($cafe, $startsAt, $partySize, $others)) {
+            throw new BusinessRuleException(['Complet à cette heure-là : choisissez une autre heure ou appelez l\'établissement.']);
+        }
+        $before = sprintf('%d pers. le %s à %s', $reservation->getPartySize(), $reservation->getStartsAt()->format('d/m'), $reservation->getStartsAt()->format('H:i'));
+        $reservation->update($reservation->getCustomerName(), $reservation->getPhone(), $partySize, $startsAt, $reservation->getDurationMinutes(), $reservation->getNote());
+        $reservation->setDiningTable(null);
+        $reservation->setStatus(Reservation::PENDING, null, 'Changée par le client (avant : '.$before.')');
+        $reservation->resetReminder();
+        $this->em->flush();
+        $team = array_values(array_filter($this->em->getRepository(User::class)->findBy(['cafe' => $cafe]),
+            static fn (User $u) => \in_array($u->getRole(), [AccountRole::Owner, AccountRole::Manager], true) && $u->isActive()));
+        $this->push->notify($team, sprintf('Réservation changée par le client : %s', $reservation->getCustomerName()),
+            sprintf('Maintenant %d personne(s), le %s à %s (avant : %s). Touchez pour la confirmer.', $partySize, $startsAt->format('d/m'), $startsAt->format('H:i'), $before),
+            '/app/reservations', 'reservation-'.$reservation->getId());
+    }
+
+    /**
+     * Rappels envoyés tout seuls, environ 3 heures avant : notification sur le téléphone du client
+     * (s'il l'a acceptée sur sa page) et WhatsApp si un modèle de rappel est réglé (WHATSAPP_TEMPLATE_RAPPEL).
+     * Une réservation n'est rappelée qu'une fois ; sans aucun moyen d'envoi, le bouton manuel reste.
+     *
+     * @return int rappels envoyés
+     */
+    public function sendAutomaticReminders(Cafe $cafe, string $baseUrl, \App\Service\Summary\WhatsAppClient $whatsApp): int
+    {
+        if (!$cafe->hasFeature(Feature::Reservations) || !($cafe->getReservationSettings()['autoReminders'] ?? true)) {
+            return 0;
+        }
+        $sent = 0;
+        foreach ($this->remindersDue($cafe) as $r) {
+            $url = rtrim($baseUrl, '/').'/menu/'.$cafe->getMenuToken().'/reservations/'.$r->getTrackingToken();
+            $done = $this->push->notifyReservation($r, sprintf('Rappel : %s vous attend à %s', $cafe->getName(), $r->getStartsAt()->format('H:i')),
+                sprintf('%d personne(s). Touchez pour confirmer votre venue ou annuler.', $r->getPartySize()), $url) > 0;
+            $phone = \App\Service\Summary\WhatsAppClient::normalizePhone($r->getPhone());
+            if (null !== $phone && $whatsApp->configured('WHATSAPP_TEMPLATE_RAPPEL')) {
+                $done = $whatsApp->sendTemplate($phone, [$r->getCustomerName(), $cafe->getName(), $r->getStartsAt()->format('d/m/Y à H:i'), (string) $r->getPartySize(), $url], 'WHATSAPP_TEMPLATE_RAPPEL')['ok'] || $done;
+            }
+            if ($done) {
+                $r->markReminded();
+                ++$sent;
+            }
+        }
+        $this->em->flush();
+
+        return $sent;
+    }
+
     /** @return list<Reservation> réservations du jour, par heure */
     public function forDay(Cafe $cafe, \DateTimeImmutable $day): array
     {
@@ -461,12 +539,67 @@ final class Reservations
         $candidates = $this->em->createQuery('SELECT r FROM App\Entity\Reservation r WHERE r.cafe = :cafe AND r.diningTable IS NOT NULL AND r.status IN (:statuses) AND r.startsAt <= :soon AND r.startsAt >= :since ORDER BY r.startsAt ASC')
             ->setParameters(['cafe' => $cafe, 'statuses' => [Reservation::CONFIRMED, Reservation::ARRIVED], 'soon' => $now->modify(sprintf('+%d minutes', self::HOLD_BEFORE)), 'since' => $now->modify('-1 day')])->getResult();
         foreach ($candidates as $r) {
-            if ($r->getEndsAt() > $now && !isset($held[$r->getDiningTable()->getId()])) {
-                $held[$r->getDiningTable()->getId()] = $r;
+            if ($r->getEndsAt() > $now) {
+                foreach ($r->getTableIds() as $id) {
+                    $held[$id] ??= $r;
+                }
             }
         }
 
         return $held;
+    }
+
+    /**
+     * Plusieurs tables réunies pour un grand groupe : la première est la table principale.
+     *
+     * @param list<DiningTable> $tables
+     */
+    public function setTables(Reservation $reservation, array $tables): void
+    {
+        if (!$reservation->holdsTable()) {
+            throw new BusinessRuleException(['Cette réservation est terminée.']);
+        }
+        $this->em->wrapInTransaction(function () use ($reservation, $tables): void {
+            $this->assignMany($reservation, $tables);
+            $this->em->flush();
+        });
+    }
+
+    /** @param list<DiningTable> $tables */
+    private function assignMany(Reservation $reservation, array $tables): void
+    {
+        $tables = array_values(array_filter($tables));
+        if (\count($tables) <= 1) {
+            $this->assign($reservation, $tables[0] ?? null);
+
+            return;
+        }
+        if (\count($tables) > 6) {
+            throw new BusinessRuleException(['6 tables au plus pour une réservation.']);
+        }
+        $seats = 0;
+        foreach ($tables as $table) {
+            if ($table->getCafe() !== $reservation->getCafe() || !$table->isActive()) {
+                throw new BusinessRuleException(['Table introuvable.']);
+            }
+            $this->em->lock($table, LockMode::PESSIMISTIC_WRITE);
+            $seats = null === $seats || null === $table->getSeats() ? null : $seats + $table->getSeats();
+        }
+        if (null !== $seats && $reservation->getPartySize() > $seats) {
+            throw new BusinessRuleException([sprintf('Ces tables ont %d places pour %d personnes : ajoutez une table.', $seats, $reservation->getPartySize())]);
+        }
+        $ids = array_map(static fn (DiningTable $t) => $t->getId(), $tables);
+        foreach ($this->around($reservation->getCafe(), $reservation->getStartsAt()) as $other) {
+            if ($other === $reservation || !$other->holdsTable() || !$other->overlaps($reservation->getStartsAt(), $reservation->getEndsAt())) {
+                continue;
+            }
+            foreach (array_intersect($ids, $other->getTableIds()) as $taken) {
+                $name = array_values(array_filter($tables, static fn (DiningTable $t) => $t->getId() === $taken))[0]->getDisplayName();
+                throw new BusinessRuleException([sprintf('%s est déjà réservée de %s à %s (%s).', $name, $other->getStartsAt()->format('H:i'), $other->getEndsAt()->format('H:i'), $other->getCustomerName())]);
+            }
+        }
+        $reservation->setDiningTable($tables[0]);
+        $reservation->setExtraTableIds(\array_slice($ids, 1));
     }
 
     private function assign(Reservation $reservation, ?DiningTable $table): void
@@ -476,11 +609,17 @@ final class Reservations
                 throw new BusinessRuleException(['Table introuvable.']);
             }
             if (null !== $table->getSeats() && $reservation->getPartySize() > $table->getSeats()) {
-                throw new BusinessRuleException([sprintf('%s a %d places pour %d personnes : choisissez une plus grande table, ou laissez « sans table » pour réunir des tables.', $table->getDisplayName(), $table->getSeats(), $reservation->getPartySize())]);
+                throw new BusinessRuleException([sprintf('%s a %d places pour %d personnes : choisissez une plus grande table, ou plusieurs tables à réunir.', $table->getDisplayName(), $table->getSeats(), $reservation->getPartySize())]);
             }
             // Verrou sur la table : deux réservations simultanées ne prennent pas le même créneau
             $this->em->lock($table, LockMode::PESSIMISTIC_WRITE);
             $others = $this->em->getRepository(Reservation::class)->findBy(['diningTable' => $table]);
+            // Et celles qui la gardent comme table réunie à une autre
+            foreach ($this->around($reservation->getCafe(), $reservation->getStartsAt()) as $other) {
+                if (\in_array($table->getId(), $other->getExtraTableIds(), true)) {
+                    $others[] = $other;
+                }
+            }
             foreach ($others as $other) {
                 if ($other !== $reservation && $other->holdsTable() && $other->overlaps($reservation->getStartsAt(), $reservation->getEndsAt())) {
                     throw new BusinessRuleException([sprintf('%s est déjà réservée de %s à %s (%s).', $table->getDisplayName(), $other->getStartsAt()->format('H:i'), $other->getEndsAt()->format('H:i'), $other->getCustomerName())]);
@@ -488,6 +627,7 @@ final class Reservations
             }
         }
         $reservation->setDiningTable($table);
+        $reservation->setExtraTableIds([]);
     }
 
     /** @return array{string, string, int, \DateTimeImmutable, int} */

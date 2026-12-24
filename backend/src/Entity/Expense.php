@@ -56,6 +56,24 @@ class Expense
     #[ORM\Column(options: ['default' => 0])]
     private int $withholding = 0;
 
+    /** Fournisseur de la dépense et son matricule fiscal : sans eux, la TVA ne se déduit pas (Code de la TVA, art. 9 et 18) */
+    #[ORM\Column(length: 120, nullable: true)]
+    private ?string $supplierName = null;
+
+    #[ORM\Column(length: 30, nullable: true)]
+    private ?string $supplierTaxId = null;
+
+    /** Photo de la facture (clé de stockage) */
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $receipt = null;
+
+    /**
+     * Dépenses saisies avant la règle « facture + matricule » : leur TVA reste déduite comme avant.
+     * Vrai pour les anciennes lignes (valeur par défaut de la colonne), faux pour les nouvelles.
+     */
+    #[ORM\Column(options: ['default' => true])]
+    private bool $vatGrandfathered = false;
+
     /** Taux de la retenue, en pour cent (pour le certificat) */
     #[ORM\Column(type: 'float', nullable: true)]
     private ?float $withholdingRate = null;
@@ -155,6 +173,56 @@ class Expense
         $this->setWithholdingRate($this->withholdingRate);
 
         return $this;
+    }
+
+    public function getSupplierName(): ?string
+    {
+        return $this->supplierName;
+    }
+
+    public function getSupplierTaxId(): ?string
+    {
+        return $this->supplierTaxId;
+    }
+
+    public function setSupplier(?string $name, ?string $taxId): static
+    {
+        $name = null === $name ? null : trim($name);
+        $taxId = null === $taxId ? null : strtoupper(preg_replace('/\s+/', '', $taxId) ?? '');
+        $this->supplierName = '' === $name ? null : $name;
+        $this->supplierTaxId = '' === $taxId ? null : $taxId;
+
+        return $this;
+    }
+
+    public function getReceipt(): ?string
+    {
+        return $this->receipt;
+    }
+
+    public function setReceipt(?string $key): static
+    {
+        $this->receipt = $key;
+
+        return $this;
+    }
+
+    /** La TVA de cette dépense se déduit-elle ? Seulement avec la photo de la facture et le matricule du fournisseur. */
+    public function hasVatProof(): bool
+    {
+        return $this->vatGrandfathered || (null !== $this->receipt && null !== $this->supplierTaxId);
+    }
+
+    /** TVA déductible : 0 sans facture ni matricule */
+    public function getDeductibleVat(): int
+    {
+        return $this->hasVatProof() ? $this->vat : 0;
+    }
+
+    /** Coût pour le café : hors taxe, plus la TVA qui ne se déduit pas */
+    public function getChargeAmount(): int
+    {
+        return $this->amountExclTax + $this->vat - $this->getDeductibleVat();
     }
 
     public function getWithholding(): int

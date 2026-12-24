@@ -91,6 +91,43 @@ final class SalaryPayments
     }
 
     /**
+     * Avance étalée (prêt sur salaire) : l'argent est donné une fois, puis retiré en parts égales
+     * sur les salaires de $months mois à partir de $firstMonth. Chaque part est une avance du mois concerné ;
+     * la sortie d'argent est le jour du versement, la charge tombe dans le mois où elle est retirée.
+     *
+     * @return list<SalaryPayment>
+     */
+    public function paySpread(Employee $employee, string $firstMonth, int $amount, int $months, \DateTimeImmutable $date, PaymentMethod $method, callable $monthLabel): array
+    {
+        if ($months < 2 || $months > 6) {
+            throw new BusinessRuleException(['Étalez une avance sur 2 à 6 mois.']);
+        }
+        if ($amount <= 0) {
+            throw new BusinessRuleException(['Indiquez un montant supérieur à zéro.']);
+        }
+        $part = intdiv($amount, $months);
+        $parts = array_fill(0, $months, $part);
+        $parts[0] += $amount - $part * $months;
+        $payments = [];
+        $this->em->wrapInTransaction(function () use ($employee, $firstMonth, $parts, $months, $date, $method, $monthLabel, &$payments): void {
+            foreach ($parts as $i => $value) {
+                $month = (new \DateTimeImmutable($firstMonth.'-01'))->modify("+$i months")->format('Y-m');
+                $remaining = $this->remaining($employee, $month);
+                if (null !== $remaining && $value > $remaining) {
+                    throw new BusinessRuleException([sprintf('La part de %s dépasse le reste à payer de %s (%s).', $monthLabel($month), $employee->getName(), Money::format(max(0, $remaining)))]);
+                }
+                $incurred = 0 === $i ? $date : new \DateTimeImmutable($month.'-01');
+                $label = sprintf('Avance étalée %d/%d – %s (%s)', $i + 1, $months, $employee->getName(), $monthLabel($month));
+                $expense = (new Expense($this->salariesCategory($employee), $label, $incurred, $value))->markPaid($date, $method);
+                $this->em->persist($payments[] = new SalaryPayment($employee, $month, SalaryPayment::ADVANCE, $expense));
+                $this->em->flush();
+            }
+        });
+
+        return $payments;
+    }
+
+    /**
      * Semaines du mois (lundi à dimanche, coupées au début et à la fin du mois) : jours travaillés à ce jour,
      * gagné, déjà versé, et reste dû. Payé à la journée : prix de la journée × jours ; au mois : salaire × jours / 26.
      *

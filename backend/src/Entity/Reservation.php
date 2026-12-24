@@ -104,6 +104,10 @@ class Reservation
     #[ORM\Column(options: ['default' => 0])]
     private int $arrivedGuests = 0;
 
+    /** Autres tables réunies pour un grand groupe (identifiants), en plus de la table principale */
+    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
+    private array $extraTables = [];
+
     public function __construct(Cafe $cafe, string $customerName, string $phone, int $partySize, \DateTimeImmutable $startsAt, int $durationMinutes, ?string $note, string $source)
     {
         $this->cafe = $cafe;
@@ -136,6 +140,27 @@ class Reservation
     public function setDiningTable(?DiningTable $table): void
     {
         $this->diningTable = $table;
+        if (null === $table) {
+            $this->extraTables = [];
+        }
+    }
+
+    /** @return list<int> */
+    public function getExtraTableIds(): array
+    {
+        return array_values(array_map('intval', $this->extraTables));
+    }
+
+    /** @param list<int> $ids */
+    public function setExtraTableIds(array $ids): void
+    {
+        $this->extraTables = array_values(array_unique(array_map('intval', $ids)));
+    }
+
+    /** @return list<int> toutes les tables gardées par cette réservation */
+    public function getTableIds(): array
+    {
+        return null === $this->diningTable ? [] : [$this->diningTable->getId(), ...$this->getExtraTableIds()];
     }
 
     public function getCustomerName(): string
@@ -247,6 +272,13 @@ class Reservation
     public function markReminded(): void
     {
         $this->remindedAt = new \DateTimeImmutable();
+    }
+
+    /** Heure ou groupe changé : un nouveau rappel et une nouvelle confirmation du client */
+    public function resetReminder(): void
+    {
+        $this->remindedAt = null;
+        $this->customerConfirmedAt = null;
     }
 
     public function getCustomerConfirmedAt(): ?\DateTimeImmutable

@@ -61,7 +61,7 @@ final class SalesSeasons
             $name = (string) $r['label'];
             $category = (null !== $r['article'] ? ($byId[(int) $r['article']] ?? null) : null) ?? $byName[$name] ?? 'Autres';
             $p = &$products[$name];
-            $p ??= ['name' => $name, 'category' => $category, 'family' => SalesTable::family($category), 'quantities' => array_fill(1, 12, 0), 'amounts' => array_fill(1, 12, 0), 'weighed' => isset($weighed[$name])];
+            $p ??= ['name' => $name, 'category' => $category, 'family' => SalesTable::family($category, $cafe->getCategoryFamilies()), 'quantities' => array_fill(1, 12, 0), 'amounts' => array_fill(1, 12, 0), 'weighed' => isset($weighed[$name])];
             $p['quantities'][$m] += (int) $r['qty'];
             $p['amounts'][$m] += (int) $r['amount'];
             unset($p);

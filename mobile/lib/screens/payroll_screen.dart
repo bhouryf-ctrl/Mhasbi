@@ -594,12 +594,15 @@ class _EmployeePayState extends State<_EmployeePay> {
     showDone(
       context,
       switch (kind) {
+        'advance' when payment['months'] != null => tr('✓ Avance de {0} donnée à {1} ({2}). Elle sera retirée sur {3} salaires.', [amount, name, how.toLowerCase(), payment['months']]),
         'advance' => tr('✓ Avance de {0} donnée à {1} ({2}). Elle sera retirée de son salaire. Il lui reste {3} à toucher.', [amount, name, how.toLowerCase(), dt(left)]),
         'week' => tr('✓ {0} donnés à {1} ({2}) pour la semaine. La semaine est payée.', [amount, name, how.toLowerCase()]),
         _ => left <= 0 ? tr('✓ {0} est payé pour {1}. Il ne reste rien à lui donner.', [name, monthLabel(widget.month)]) : tr('✓ {0} donnés à {1}. Il reste {2}.', [amount, name, dt(left)]),
       },
       onUndo: () async {
-        await widget.api.delete('/api/salary-payments/${payment['id']}');
+        for (final p in (payment['parts'] as List?)?.cast<Json>() ?? [payment]) {
+          await widget.api.delete('/api/salary-payments/${p['id']}');
+        }
         await _reload();
       },
     );
@@ -843,6 +846,9 @@ class _PaymentDialogState extends State<_PaymentDialog> {
   String _method = 'cash';
   bool _busy = false;
 
+  /// Avance retirée en une fois (1) ou étalée sur plusieurs salaires (2 à 6)
+  int _months = 1;
+
   @override
   void dispose() {
     _amount.dispose();
@@ -859,6 +865,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
         'month': widget.month,
         'amount': ?amount,
         if (widget.week != null) 'weekStart': widget.week!['start'],
+        if (widget.kind == 'advance' && _months > 1) 'months': _months,
         'date': _date,
         'paymentMethod': _method,
       }) as Json;
@@ -902,10 +909,28 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                   for (final v in [20, 50, 100]) ActionChip(label: Text('$v'), onPressed: () => setState(() => _amount.text = '$v')),
                 ],
               ),
-              if (_max != null)
+              if (_max != null && _months == 1)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(tr('Au plus {0} (ce qu\'il a déjà gagné).', [dt(_max)]), style: TypeScale.small),
+                ),
+              const SizedBox(height: 10),
+              Text(tr('Retirée du salaire'), style: TypeScale.small),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final m in const [1, 2, 3, 4, 6])
+                    ChoiceChip(label: Text(m == 1 ? tr('en une fois') : tr('sur {0} mois', [m])), selected: _months == m, onSelected: (_) => setState(() => _months = m)),
+                ],
+              ),
+              if (_months > 1)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    tr('L\'argent est donné aujourd\'hui, puis retiré en {0} parts égales sur les salaires de {1} et des mois suivants.', [_months, monthLabel(widget.month)]),
+                    style: TypeScale.small,
+                  ),
                 ),
             ],
           ],

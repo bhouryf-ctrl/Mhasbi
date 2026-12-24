@@ -503,6 +503,10 @@ final class ExpressOrders
         if (!$manager && $order->getCreatedAt()->format('Y-m-d') !== (new \DateTimeImmutable('today'))->format('Y-m-d') && $order->getCafe()->businessDay()->format('Y-m-d') !== $order->getCreatedAt()->format('Y-m-d')) {
             throw new BusinessRuleException(['Seul le gérant peut corriger le paiement de cette commande.']);
         }
+        // Un employé ne corrige que les commandes qu'il a prises lui-même
+        if (!$manager && null !== $order->getTakenBy() && null !== $by && $order->getTakenBy()->getId() !== $by->getId()) {
+            throw new BusinessRuleException(['Cette commande a été prise par '.$order->getTakenBy()->getDisplayName().' : lui seul ou le gérant peut changer son paiement.']);
+        }
         $this->em->wrapInTransaction(function () use ($order, $method, $by): void {
             $order->notePaymentChange($order->getPaymentMethod() ?? 'cash', $method, $by);
             $order->setPaymentMethod($method);

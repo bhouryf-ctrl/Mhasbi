@@ -163,6 +163,15 @@ final class PayrollController extends ApiController
 
         // Sans salaire confirmé pour le mois, le reste à payer suit le net du bulletin (et non le salaire de la fiche)
         $salaryPayments->useBulletinNet($employee, $month, $this->bulletinNet($employee, $month));
+        // Avance étalée sur plusieurs salaires : { kind: advance, amount, months: 2..6 }
+        $spread = $in->int('months') ?? 1;
+        if (SalaryPayment::ADVANCE === $kind && $spread > 1) {
+            $parts = $salaryPayments->paySpread($employee, $month, $in->positiveInt('amount') ?? 0, $spread, $date, $method, self::label(...));
+            $first = self::payment($parts[0]);
+
+            return $this->json(['amount' => array_sum(array_map(static fn ($p) => $p->getAmount(), $parts)), 'months' => \count($parts),
+                'parts' => array_map(self::payment(...), $parts)] + $first + ['id' => $first['id']], 201);
+        }
         $payment = SalaryPayment::WEEK === $kind
             ? $salaryPayments->payWeek($employee, $month, ($in->date('weekStart') ?? throw new BusinessRuleException(['Indiquez la semaine à payer.']))->modify('monday this week'), $date, $method)
             : $salaryPayments->pay($employee, $month, $kind, $in->positiveInt('amount'), $date, $method, self::label($month));

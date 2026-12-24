@@ -97,6 +97,53 @@ final class CatalogController extends ApiController
         return $this->json(array_map($this->presenter->article(...), $articles->forCafe($this->cafe())));
     }
 
+    /** Catégories de la carte et leur famille (cuisine, boissons, autres) : choisie par le propriétaire ou reconnue par mots */
+    #[Route('/article-categories', methods: ['GET'])]
+    public function categoryFamilies(ArticleRepository $articles): JsonResponse
+    {
+        $chosen = $this->cafe()->getCategoryFamilies();
+        $rows = [];
+        foreach ($articles->forCafe($this->cafe()) as $article) {
+            $name = trim((string) $article->getCategory());
+            $key = \App\Service\Text::key($name);
+            if ('' === $name || isset($rows[$key])) {
+                continue;
+            }
+            $rows[$key] = ['category' => $name, 'family' => \App\Service\Analytics\SalesTable::family($name, $chosen), 'chosen' => isset($chosen[$key]),
+                'guessed' => \App\Service\Analytics\SalesTable::family($name)];
+        }
+        usort($rows, static fn ($a, $b) => strcasecmp($a['category'], $b['category']));
+
+        return $this->json(['families' => [\App\Service\Analytics\SalesTable::FOOD, \App\Service\Analytics\SalesTable::DRINKS, \App\Service\Analytics\SalesTable::OTHER], 'categories' => array_values($rows)]);
+    }
+
+    /** Le propriétaire choisit la famille d'une catégorie : { category, family: Cuisine | Boissons | Autres | null (reconnue par mots) } */
+    #[Route('/article-categories/family', methods: ['PUT'])]
+    public function setCategoryFamily(Request $request, ArticleRepository $articles): JsonResponse
+    {
+        $this->denyAccessUnlessGranted('ROLE_OWNER');
+        $in = Payload::fromRequest($request);
+        $key = \App\Service\Text::key(trim((string) $in->string('category', '', 120)));
+        if ('' === $key) {
+            throw new BusinessRuleException(['Catégorie manquante.']);
+        }
+        $family = $in->isNull('family') ? null : (string) $in->string('family', '', 20);
+        if (null !== $family && !\in_array($family, [\App\Service\Analytics\SalesTable::FOOD, \App\Service\Analytics\SalesTable::DRINKS, \App\Service\Analytics\SalesTable::OTHER], true)) {
+            throw new BusinessRuleException(['Famille attendue : Cuisine, Boissons ou Autres.']);
+        }
+        $chosen = $this->cafe()->getCategoryFamilies();
+        if (null === $family) {
+            unset($chosen[$key]);
+        } else {
+            $chosen[$key] = $family;
+        }
+        // Au plus 200 catégories gardées : les plus anciennes choisies partent d'abord
+        $this->cafe()->setCategoryFamilies(\array_slice($chosen, -200, null, true));
+        $this->em->flush();
+
+        return $this->categoryFamilies($articles);
+    }
+
     #[Route('/articles', methods: ['POST'])]
     public function createArticle(Request $request): JsonResponse
     {

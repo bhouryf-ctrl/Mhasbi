@@ -197,12 +197,26 @@ final class ReservationController extends ApiController
         return $this->json($this->view($r, $baseUrl) + ['warning' => $reservations->staffWarning($r)]);
     }
 
-    /** Table attribuée ou retirée : { tableId: id | null } */
+    /** Table attribuée ou retirée : { tableId: id | null }, ou plusieurs tables réunies : { tableIds: [id, …] } */
     #[Route('/{id}/table', methods: ['POST'], requirements: ['id' => '\d+'])]
     public function setTable(int $id, Request $request, Reservations $reservations, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
     {
         $r = $this->own(Reservation::class, $id);
-        $reservations->setTable($r, $this->table(Payload::fromRequest($request)));
+        $in = Payload::fromRequest($request);
+        if ($in->has('tableIds')) {
+            $tables = [];
+            foreach ($in->ints('tableIds') as $tableId) {
+                $table = $this->em->getRepository(DiningTable::class)->find($tableId);
+                if (null === $table || $table->getCafe() !== $this->cafe() || !$table->isActive()) {
+                    throw new BusinessRuleException(['Table introuvable.']);
+                }
+                $tables[] = $table;
+            }
+            $reservations->setTables($r, $tables);
+
+            return $this->json($this->view($r, $baseUrl));
+        }
+        $reservations->setTable($r, $this->table($in));
 
         return $this->json($this->view($r, $baseUrl));
     }
@@ -338,10 +352,27 @@ final class ReservationController extends ApiController
                 $s[$key] = '' === $v ? null : $v;
             }
         }
+        if ($in->has('autoReminders')) {
+            $s['autoReminders'] = (bool) $in->bool('autoReminders');
+        }
         $this->cafe()->setReservationSettings($s);
         $this->em->flush();
 
         return $this->json($this->cafe()->getReservationSettings());
+    }
+
+    /** « Table 4 » ou, pour des tables réunies, « Table 4 + Table 5 » */
+    private function tablesLabel(Reservation $r): ?string
+    {
+        if (null === $r->getDiningTable()) {
+            return null;
+        }
+        $names = [$r->getDiningTable()->getDisplayName()];
+        foreach ($r->getExtraTableIds() as $id) {
+            $names[] = $this->em->getRepository(DiningTable::class)->find($id)?->getDisplayName() ?? '?';
+        }
+
+        return implode(' + ', $names);
     }
 
     private function table(Payload $in): ?DiningTable
@@ -396,7 +427,8 @@ final class ReservationController extends ApiController
             'statusLabel' => $r->getStatusLabel(),
             'source' => $r->getSource(),
             'tableId' => $r->getDiningTable()?->getId(),
-            'table' => $r->getDiningTable()?->getDisplayName(),
+            'table' => $this->tablesLabel($r),
+            'tableIds' => $r->getTableIds(),
             'reason' => $r->getReason(),
             'handledBy' => $r->getHandledBy()?->getDisplayName(),
         ];

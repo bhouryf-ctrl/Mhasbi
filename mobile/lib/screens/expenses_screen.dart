@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -129,6 +130,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                           overflow: TextOverflow.ellipsis,
                         ),
                         Text('${e.category.name} · ${date(e.date)}${e.recurringId != null ? tr(' · récurrente') : ''}', style: TypeScale.small, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        if (e.vat > 0 && e.deductibleVat < e.vat)
+                          Text(tr('TVA non déduite : ajoutez la photo de la facture et le matricule du fournisseur'), style: TypeScale.small.copyWith(color: AppColors.warn), maxLines: 2),
                         if (e.withholding > 0)
                           Text(tr('Retenue à la source {0} : versez {1}', [dt(e.withholding), dt(e.amountInclTax - e.withholding)]), style: TypeScale.small, maxLines: 1, overflow: TextOverflow.ellipsis),
                       ],
@@ -336,6 +339,17 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             ),
             const Divider(),
             ListTile(
+              leading: Icon(e.hasReceipt ? Symbols.receipt_long_rounded : Symbols.add_a_photo_rounded),
+              title: Text(e.hasReceipt ? tr('Photo de la facture · changer') : tr('Ajouter la photo de la facture')),
+              subtitle: e.vat > 0 && !e.hasReceipt ? Text(tr('Nécessaire pour déduire la TVA')) : null,
+              onTap: () => Navigator.pop(context, 'receipt'),
+            ),
+            ListTile(
+              leading: const Icon(Symbols.storefront_rounded),
+              title: Text(e.supplierTaxId == null ? tr('Fournisseur et matricule fiscal') : '${e.supplierName ?? ''} · ${e.supplierTaxId}'),
+              onTap: () => Navigator.pop(context, 'supplier'),
+            ),
+            ListTile(
               leading: const Icon(Symbols.payments_rounded),
               title: Text(e.paidOn == null ? tr('Enregistrer le paiement') : tr('Payée le {0} · modifier', [date(e.paidOn)])),
               onTap: () => Navigator.pop(context, 'pay'),
@@ -351,6 +365,51 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     );
     if (!context.mounted) return false;
     try {
+      if (choice == 'receipt') {
+        final source = await showModalBottomSheet<ImageSource>(
+          context: context,
+          builder: (ctx) => SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(leading: const Icon(Symbols.photo_camera_rounded), title: Text(tr('Prendre la photo')), onTap: () => Navigator.pop(ctx, ImageSource.camera)),
+                ListTile(leading: const Icon(Symbols.image_rounded), title: Text(tr('Choisir une photo déjà prise')), onTap: () => Navigator.pop(ctx, ImageSource.gallery)),
+              ],
+            ),
+          ),
+        );
+        if (source == null) return false;
+        final f = await ImagePicker().pickImage(source: source, imageQuality: 85, maxWidth: 2400);
+        if (f == null) return false;
+        final name = f.name.toLowerCase();
+        final type = f.mimeType ?? (name.endsWith('.png') ? 'image/png' : (name.endsWith('.webp') ? 'image/webp' : 'image/jpeg'));
+        await api.upload('/api/expenses/${e.id}/receipt', [UploadPage(f.name, await f.readAsBytes(), type)], const {}, 'receipt');
+        return true;
+      }
+      if (choice == 'supplier') {
+        final n = TextEditingController(text: e.supplierName ?? '');
+        final t = TextEditingController(text: e.supplierTaxId ?? '');
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(tr('Fournisseur')),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(controller: n, decoration: InputDecoration(labelText: tr('Nom du fournisseur'))),
+                TextField(controller: t, decoration: InputDecoration(labelText: tr('Matricule fiscal'), hintText: '1234567/A/M/000')),
+              ],
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Annuler'))),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Enregistrer'))),
+            ],
+          ),
+        );
+        if (ok != true) return false;
+        await api.patch('/api/expenses/${e.id}', {'supplierName': n.text.trim(), 'supplierTaxId': t.text.trim()});
+        return true;
+      }
       if (choice == 'pay') {
         return await showPaymentSheet(context, title: e.label, amount: e.amountInclTax, paid: e.paidOn != null, send: (body) => api.patch('/api/expenses/${e.id}', body));
       }
@@ -398,6 +457,8 @@ class _ExpenseFormState extends State<_ExpenseForm> {
   final _label = TextEditingController();
   final _exclTax = TextEditingController();
   final _vat = TextEditingController();
+  final _supplier = TextEditingController();
+  final _taxId = TextEditingController();
   final _day = TextEditingController(text: '1');
   int? _categoryId;
   String _date = isoDate(DateTime.now());
@@ -416,6 +477,8 @@ class _ExpenseFormState extends State<_ExpenseForm> {
       final sent = await api.postOrQueue('/api/expenses', {
         ...common,
         'date': _date,
+        if (_supplier.text.trim().isNotEmpty) 'supplierName': _supplier.text.trim(),
+        if (_taxId.text.trim().isNotEmpty) 'supplierTaxId': _taxId.text.trim(),
         'dueDate': _method == null ? _dueDate : null,
         if (_method != null) ...{'paymentMethod': _method, 'paidOn': _paidOn},
       }, label: tr('Charge : {0}', [_label.text.trim()]));
@@ -463,6 +526,20 @@ class _ExpenseFormState extends State<_ExpenseForm> {
                 ),
               ],
             ),
+            if (!widget.recurring) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(child: TextField(controller: _supplier, decoration: InputDecoration(labelText: tr('Fournisseur (facultatif)')))),
+                  const SizedBox(width: 10),
+                  Expanded(child: TextField(controller: _taxId, decoration: InputDecoration(labelText: tr('Matricule fiscal')))),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(tr('Pour déduire la TVA : le matricule du fournisseur, puis la photo de la facture (touchez la dépense après l\'avoir enregistrée).'), style: TypeScale.small),
+              ),
+            ],
             const SizedBox(height: 10),
             if (widget.recurring)
               TextFormField(

@@ -214,6 +214,23 @@ class _ClosureScreenState extends State<ClosureScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(tr('Espèces attendues : {0}', [dt(c.expectedCash)]), style: const TextStyle(fontWeight: FontWeight.w600)),
+                if (c.paymentChanges.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Notice(
+                    c.paymentChanges.any((p) => p['cashToOther'] == true)
+                        ? tr('{0} paiement(s) changé(s) après la vente, dont des espèces passées en carte ou D17 : vérifiez avec le terminal de paiement.', [c.paymentChanges.length])
+                        : tr('{0} paiement(s) changé(s) après la vente.', [c.paymentChanges.length]),
+                    tone: c.paymentChanges.any((p) => p['cashToOther'] == true) ? Tone.warn : Tone.info,
+                  ),
+                  for (final p in c.paymentChanges)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        '${p['kind'] == 'table' ? tr('Table') : tr('Ticket')} ${p['number'] ?? ''} · ${dt(p['total'] as int?)}\n${(p['changes'] as List).join('\n')}',
+                        style: TextStyle(color: AppColors.muted, fontSize: 12),
+                      ),
+                    ),
+                ],
                 const SizedBox(height: 4),
                 Text(tr('Comptez les espèces du tiroir et saisissez le montant : l\'écart éventuel est suivi en trésorerie.'), style: TextStyle(color: AppColors.muted, fontSize: 13)),
                 const SizedBox(height: 10),

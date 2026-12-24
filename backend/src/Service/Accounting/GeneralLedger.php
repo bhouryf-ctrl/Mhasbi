@@ -40,6 +40,8 @@ final class GeneralLedger
         '531' => 'Caisse',
         '532' => 'Banque',
         '607' => 'Achats de marchandises',
+        '6037' => 'Variation des stocks de marchandises',
+        '37' => 'Stocks de marchandises',
         '640' => 'Salaires et compléments de salaires',
         '647' => 'Charges sociales légales',
         '66' => 'Impôts et taxes (TCL)',
@@ -58,7 +60,21 @@ final class GeneralLedger
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly AccountingReport $report,
+        private readonly \App\Service\Stock\StockValuator $valuator,
     ) {
+    }
+
+    /** Valeur du stock à la fin d'un jour : la valeur d'aujourd'hui, moins les mouvements faits après ce jour */
+    public function stockValueAt(Cafe $cafe, \DateTimeImmutable $day): int
+    {
+        $now = 0;
+        foreach ($this->em->getRepository(\App\Entity\Product::class)->findBy(['cafe' => $cafe]) as $product) {
+            $now += $this->valuator->stockValue($product, $cafe->getValuationMethod());
+        }
+        $after = (int) $this->em->createQuery('SELECT COALESCE(SUM(m.value), 0) FROM App\Entity\StockMovement m WHERE m.cafe = :cafe AND m.occurredOn > :day')
+            ->setParameters(['cafe' => $cafe, 'day' => $day])->getSingleScalarResult();
+
+        return max(0, $now - $after);
     }
 
     /**
@@ -141,7 +157,7 @@ final class GeneralLedger
                 continue;
             }
             $add('OD', $e->getIncurredOn(), 'CHG-'.$e->getId(), $e->getLabel(), [
-                [$e->getCategory()->getAccountCode(), $flat ? $e->getAmountInclTax() : $e->getAmountExclTax(), 0], ['43662', $flat ? 0 : $e->getVat(), 0], ['401', 0, $e->getAmountInclTax()],
+                [$e->getCategory()->getAccountCode(), $flat ? $e->getAmountInclTax() : $e->getChargeAmount(), 0], ['43662', $flat ? 0 : $e->getDeductibleVat(), 0], ['401', 0, $e->getAmountInclTax()],
             ]);
         }
         foreach ($this->paidExpenses($cafe, $p) as $e) {
@@ -151,6 +167,19 @@ final class GeneralLedger
             // Retenue à la source : le bénéficiaire reçoit le net, la retenue est due à l'État (compte 432, à confirmer)
             $add('TR', $e->getPaidOn(), 'REG-CHG-'.$e->getId(), 'Paiement '.$e->getLabel(), [['401', $e->getAmountInclTax(), 0], [$treasury($e->getPaymentMethod()), 0, $e->getAmountPaid()],
                 ...($e->getWithholding() > 0 ? [['432', 0, $e->getWithholding()]] : [])]);
+        }
+
+        // Variation de stock (norme NC 04) : à chaque fin de mois, le stock restant passe à l'actif (37)
+        // et l'écart avec le mois d'avant corrige les achats (6037), d'après la valeur calculée par Mhasbi
+        $today = new \DateTimeImmutable('today');
+        for ($m = $p->from->modify('first day of this month'); $m <= $p->to && $m <= $today; $m = $m->modify('+1 month')) {
+            $end = min($m->modify('last day of this month'), $today);
+            $variation = $this->stockValueAt($cafe, $end) - $this->stockValueAt($cafe, $m->modify('-1 day'));
+            if (0 !== $variation) {
+                $add('OD', $end, 'STK-'.$m->format('Y-m'), 'Variation de stock de '.$m->format('m/Y'), $variation > 0
+                    ? [['37', $variation, 0], ['6037', 0, $variation]]
+                    : [['6037', -$variation, 0], ['37', 0, -$variation]]);
+            }
         }
 
         // TCL du mois (régime réel) : 0,2 % des ventes TTC, due à la commune avec la déclaration mensuelle (compte à confirmer)

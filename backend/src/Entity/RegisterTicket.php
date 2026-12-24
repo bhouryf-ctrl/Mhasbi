@@ -61,8 +61,8 @@ class RegisterTicket
     #[ORM\Column(length: 40, nullable: true)]
     private ?string $clientRef = null;
 
-    /** Trace du dernier changement de paiement après la vente (qui, quand, de quoi à quoi) */
-    #[ORM\Column(length: 160, nullable: true)]
+    /** Historique des changements de paiement après la vente, une ligne par changement (qui, quand, de quoi à quoi) */
+    #[ORM\Column(type: 'text', nullable: true)]
     private ?string $paymentChange = null;
 
     /** Total en millimes */
@@ -150,15 +150,25 @@ class RegisterTicket
         return $this->paymentMethod;
     }
 
+    /** Le dernier changement de paiement */
     public function getPaymentChange(): ?string
     {
-        return $this->paymentChange;
+        $all = $this->getPaymentChanges();
+
+        return [] === $all ? null : $all[\count($all) - 1];
     }
 
     public function notePaymentChange(string $from, string $to, ?User $by): void
     {
         $label = static fn (string $m): string => self::LABELS[$m] ?? $m;
-        $this->paymentChange = mb_substr(sprintf('%s → %s par %s le %s', $label($from), $label($to), $by?->getDisplayName() ?? '?', (new \DateTimeImmutable())->format('d/m/Y H:i')), 0, 160);
+        $line = mb_substr(sprintf('%s → %s par %s le %s', $label($from), $label($to), $by?->getDisplayName() ?? '?', (new \DateTimeImmutable())->format('d/m/Y H:i')), 0, 160);
+        $this->paymentChange = null === $this->paymentChange || '' === $this->paymentChange ? $line : $this->paymentChange."\n".$line;
+    }
+
+    /** @return list<string> tous les changements, du plus ancien au plus récent */
+    public function getPaymentChanges(): array
+    {
+        return null === $this->paymentChange || '' === $this->paymentChange ? [] : explode("\n", $this->paymentChange);
     }
 
     public function setPaymentMethod(string $method): void

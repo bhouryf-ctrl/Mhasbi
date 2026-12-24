@@ -389,6 +389,7 @@ class Closure {
       drawerOuts = _int(j['drawerOuts']) ?? 0,
       pageCount = j['pageCount'] as int? ?? 0,
       lines = _list(j['lines']).map(SaleLine.fromJson).toList(),
+      paymentChanges = _list(j['paymentChanges']),
       issues = _list(j['issues']).map(Issue.fromJson).toList();
 
   final int id;
@@ -412,6 +413,9 @@ class Closure {
   final int drawerOuts;
   final int pageCount;
   final List<SaleLine> lines;
+
+  /// Tickets et commandes dont le paiement a été changé après la vente (historique complet)
+  final List<Json> paymentChanges;
   final List<Issue> issues;
 
   bool get reading => status == 'reading';
@@ -442,6 +446,10 @@ class Expense {
       vat = _int(j['vat']) ?? 0,
       amountInclTax = _int(j['amountInclTax']) ?? 0,
       withholding = _int(j['withholding']) ?? 0,
+      supplierName = j['supplierName'] as String?,
+      supplierTaxId = j['supplierTaxId'] as String?,
+      hasReceipt = j['hasReceipt'] == true,
+      deductibleVat = _int(j['deductibleVat']) ?? _int(j['vat']) ?? 0,
       dueDate = j['dueDate'] as String?,
       paidOn = j['paidOn'] as String?,
       paymentMethod = j['paymentMethod'] as String?,
@@ -457,6 +465,12 @@ class Expense {
 
   /// Retenue à la source gardée pour l'État (loyer, honoraires) : le bénéficiaire reçoit le reste
   final int withholding;
+
+  /// Fournisseur, matricule fiscal et photo de la facture : sans eux, la TVA ne se déduit pas
+  final String? supplierName;
+  final String? supplierTaxId;
+  final bool hasReceipt;
+  final int deductibleVat;
   final String? dueDate;
   final String? paidOn;
   final String? paymentMethod;

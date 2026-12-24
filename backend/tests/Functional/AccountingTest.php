@@ -80,7 +80,15 @@ final class AccountingTest extends ApiTestCase
     {
         $lastMonth = (new \DateTimeImmutable('first day of last month'))->format('Y-m-d');
         // Le mois dernier : une charge avec 5 DT de TVA et aucune vente = crédit de TVA à reporter
-        $this->api('POST', '/api/expenses', ['categoryId' => $this->categories['Loyer'], 'label' => 'Entretien', 'date' => $lastMonth, 'amountExclTax' => 26_316, 'vat' => 5_000]);
+        $entretien = $this->api('POST', '/api/expenses', ['categoryId' => $this->categories['Loyer'], 'label' => 'Entretien', 'date' => $lastMonth, 'amountExclTax' => 26_316, 'vat' => 5_000,
+            'supplierName' => 'Entretien Pro', 'supplierTaxId' => '1234567A/M/A/000']);
+        // La TVA ne se déduit qu'avec la facture (photo) et le matricule fiscal du fournisseur
+        self::assertSame(0, $entretien['deductibleVat']);
+        $path = tempnam(sys_get_temp_dir(), 'facture');
+        file_put_contents($path, base64_decode(self::PNG, true));
+        $this->client->request('POST', '/api/expenses/'.$entretien['id'].'/receipt', [], ['receipt' => new \Symfony\Component\HttpFoundation\File\UploadedFile($path, 'facture.png', null, null, true)], $this->headers());
+        self::assertResponseIsSuccessful();
+        self::assertSame(5_000, $this->decode()['deductibleVat']);
         // Ce mois : 40 expressos à 19 % (60 DT TTC) et 2 cappuccinos à 0 %
         $this->api('PATCH', '/api/articles/'.$this->articles['Cappuccino'], ['salePrice' => 1_500, 'vatRate' => 0]);
         $this->closure('1', 63_000, 63_000, 0, [['label' => 'Expresso', 'quantity' => 40, 'amount' => 60_000], ['label' => 'Cappuccino', 'quantity' => 2, 'amount' => 3_000]]);
@@ -256,7 +264,10 @@ final class AccountingTest extends ApiTestCase
         self::assertSame(10_000 - 800_000, $balance['532']);
 
         $income = $ledger['statements']['income'];
-        self::assertSame(50_420 - 64_000 - 1_000 - 800_000, $income['result']);
+        // La marchandise achetée et pas encore vendue reste en stock (37 / 6037) : elle ne pèse pas sur le résultat
+        self::assertSame(-($balance['6037'] ?? 0), $balance['37'] ?? 0);
+        self::assertGreaterThan(0, $balance['37'] ?? 0);
+        self::assertSame(50_420 - 64_000 - 1_000 - 800_000 - ($balance['6037'] ?? 0), $income['result']);
         $sheet = $ledger['statements']['balanceSheet'];
         self::assertSame($sheet['totalAssets'], $sheet['totalLiabilities'], 'Le bilan doit être équilibré.');
 

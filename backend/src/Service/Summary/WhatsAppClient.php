@@ -11,9 +11,10 @@ class WhatsAppClient
 {
     private const API = 'https://graph.facebook.com/v21.0/%s/messages';
 
-    public function configured(): bool
+    /** @param string $template variable qui donne le nom du modèle (résumé du soir par défaut, ou rappel de réservation) */
+    public function configured(string $template = 'WHATSAPP_TEMPLATE_RESUME'): bool
     {
-        return '' !== self::env('WHATSAPP_TOKEN') && '' !== self::env('WHATSAPP_PHONE_NUMBER_ID') && '' !== self::env('WHATSAPP_TEMPLATE_RESUME');
+        return '' !== self::env('WHATSAPP_TOKEN') && '' !== self::env('WHATSAPP_PHONE_NUMBER_ID') && '' !== self::env($template);
     }
 
     /**
@@ -23,9 +24,9 @@ class WhatsAppClient
      *
      * @return array{ok: bool, detail: string}
      */
-    public function sendTemplate(string $phone, array $params): array
+    public function sendTemplate(string $phone, array $params, string $template = 'WHATSAPP_TEMPLATE_RESUME'): array
     {
-        if (!$this->configured()) {
+        if (!$this->configured($template)) {
             return ['ok' => false, 'detail' => 'WhatsApp non configuré'];
         }
         $body = [
@@ -33,7 +34,7 @@ class WhatsAppClient
             'to' => $phone,
             'type' => 'template',
             'template' => [
-                'name' => self::env('WHATSAPP_TEMPLATE_RESUME'),
+                'name' => self::env($template),
                 'language' => ['code' => self::env('WHATSAPP_TEMPLATE_LANG') ?: 'fr'],
                 'components' => [[
                     'type' => 'body',

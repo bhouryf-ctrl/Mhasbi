@@ -69,6 +69,7 @@ final class VatReturn
             'warnings' => array_values(array_filter([
                 null === $regime ? 'Indiquez votre régime fiscal (réel ou forfaitaire) dans les réglages.' : null,
                 'real' === $regime && null === $cafe->getSalesVatRate() ? 'Choisissez le taux de TVA de vos ventes ci-dessus : les nouveaux articles le prendront.' : null,
+                ($month['deductibleDetail']['notDeductible'] ?? 0) > 0 ? sprintf('%s de TVA sur des dépenses sans photo de facture ou sans matricule du fournisseur : non déduite. Ajoutez-les dans « Dépenses » pour la récupérer.', \App\Service\Money::format($month['deductibleDetail']['notDeductible'])) : null,
                 [] !== $month['zeroRated'] ? sprintf('%d article(s) vendu(s) sans TVA (0 %%) : vérifiez leur taux dans « Articles et prix ».', \count($month['zeroRated'])) : null,
             ])),
             'notice' => 'Chiffres préparés à partir des ventes et des achats validés, à vérifier avec votre comptable avant de déclarer.',
@@ -117,14 +118,16 @@ final class VatReturn
             $byRate[] = ['rate' => $rate, 'baseExclTax' => $inclTax - $vat, 'vat' => $vat, 'totalInclTax' => $inclTax];
         }
         $invoices = array_sum(array_map(static fn (Invoice $i) => $i->getTotalTax() ?? 0, $this->report->invoices($cafe, $p)));
-        $expenses = array_sum(array_map(static fn (Expense $e) => $e->getVat(), $this->report->expenses($cafe, $p)));
+        $expenses = array_sum(array_map(static fn (Expense $e) => $e->getDeductibleVat(), $this->report->expenses($cafe, $p)));
+        // TVA payée sur des dépenses sans facture ni matricule : non déductible, comptée dans la charge
+        $unproven = array_sum(array_map(static fn (Expense $e) => $e->getVat() - $e->getDeductibleVat(), $this->report->expenses($cafe, $p)));
         arsort($zero);
 
         return [
             'byRate' => $byRate,
             'collected' => array_sum(array_column($byRate, 'vat')),
             'deductible' => $invoices + $expenses,
-            'deductibleDetail' => ['invoices' => $invoices, 'expenses' => $expenses],
+            'deductibleDetail' => ['invoices' => $invoices, 'expenses' => $expenses, 'notDeductible' => $unproven],
             'zeroRated' => array_map(static fn ($n, $a) => ['name' => (string) $n, 'amount' => $a], array_keys($zero), array_values($zero)),
         ];
     }

@@ -60,11 +60,12 @@ php bin/console app:cafes:defaults --no-interaction || true
   done
 ) &
 
-# Résumé du soir (WhatsApp, e-mail, app) : chaque minute, envoi aux établissements dont l'heure réglée
+# Résumé du soir (WhatsApp, e-mail, app) et rappels de réservation : chaque minute, envoi aux établissements dont l'heure réglée
 # est atteinte ; une seule fois par jour et par établissement (journal des envois)
 (
   while true; do
     php bin/console app:summary:send --due --quiet || true
+    php bin/console app:reservations:remind --quiet || true
     sleep 60
   done
 ) &
