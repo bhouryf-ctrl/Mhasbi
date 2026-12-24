@@ -28,6 +28,9 @@ if [ -n "$DEMO_PASSWORD" ]; then
   (
     php -d memory_limit=400M bin/console app:demo:year --if-missing --for=restodemo --type=restaurant --cafe="Resto Démo" --no-sales --password="$DEMO_PASSWORD" --no-interaction --quiet || true
     php -d memory_limit=400M bin/console app:demo:year --if-missing --for=oliviers --type=cafe --password="$DEMO_PASSWORD" --no-interaction --quiet || true
+    # Démo complète pour une simulation de A à Z (une année + une journée en cours sur toutes les fonctions) :
+    # demo@, demo.gerant@, demo.salarie@ (caisse), demo.serveur@, demo.cuisine@mhasbi.test
+    php -d memory_limit=400M bin/console app:demo:complete --if-missing --for=demo --password="$DEMO_PASSWORD" --no-interaction --quiet || true
   ) &
 fi
 
