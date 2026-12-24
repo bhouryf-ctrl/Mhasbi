@@ -78,7 +78,7 @@ void main() {
   for (final (name, size) in [('telephone', const Size(390, 844)), ('tablette_portrait', const Size(820, 1180)), ('tablette', const Size(1180, 820))]) {
     for (final what in ['accueil', 'comptage']) {
       testWidgets('capture $what $name', (tester) async {
-        FlutterSecureStorage.setMockInitialValues({'token': 'jeton'});
+        FlutterSecureStorage.setMockInitialValues({'mhasbi_token': 'jeton'});
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
@@ -104,7 +104,9 @@ void main() {
           await tester.tap(find.text('Expresso').first);
           await tester.tap(find.text('Expresso').first);
           await tester.tap(find.text('Cappuccino').first);
-          await tester.pump(const Duration(milliseconds: 600));
+          for (var i = 0; i < 6; i++) {
+            await tester.pump(const Duration(milliseconds: 200));
+          }
         }
         await expectLater(find.byType(MaterialApp).first, matchesGoldenFile('captures/${what}_$name.png'));
         FlutterError.onError = old;

@@ -17,7 +17,14 @@ jobs:
           flutter-version: '3.50.2'
           channel: stable
       - run: flutter pub get
-      - run: flutter test --update-goldens --reporter expanded test/captures_test.dart
+      - run: flutter analyze
+        if: always()
+      - run: flutter test --reporter expanded test/sheets_test.dart test/count_test.dart test/article_image_test.dart test/pastrami_map_test.dart
+        if: always()
+      - run: flutter build web --release --base-href /app/ --no-web-resources-cdn
+        if: always()
+      - if: always()
+        run: flutter test --update-goldens --reporter expanded test/captures_test.dart
       - if: always()
         run: |
           git config user.name essai && git config user.email essai@users.noreply.github.com
