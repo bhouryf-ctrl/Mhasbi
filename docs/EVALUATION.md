@@ -53,3 +53,47 @@ Les rapports détaillés ne sont pas dans le dépôt ; voici la synthèse. Les t
 6. **Soldes de départ** : la trésorerie de départ (Banque et caisse) et les mois précédents sont reportés en début de période ; alertes sur caisse négative, banque à découvert, fournisseurs trop payés.
 7. **Paiements à l'État** : bouton « J'ai payé » dans Déclarations (CNSS, impôts retenus, TVA, TFP et FOPROLOS). La dette envers l'État baisse, sans charge comptée deux fois. Salaires et charges sociales ne se saisissent plus en dépense quand la paie est tenue dans Mhasbi. La TVA déductible est imputée sur la TVA collectée à la fin de chaque mois.
 8. **Analyses** : l'anti-fuite affiche « Pas encore mesuré » sans comptage de stock, et une case grise « Stock pas compté » au lieu de vert ; objectifs du jour arrondis au plus proche, sans objectif pour les produits rarement vendus ; les écrans disent sur quels jours l'évolution est calculée et quelle part des ventes est encore « à vérifier » (non comptée sur l'Accueil).
+
+## Suite donnée aux points importants (décembre 2026)
+
+9. **D17 et crédit client :** fait. D17 compte comme paiement par carte ou banque. Pour chaque client, l'appli montre ce qu'il doit, avec un bouton « Il a payé ».
+10. **Caisse sans réseau et employés choisis :** fait. La vente est gardée sur l'appareil puis envoyée une seule fois, sans double ticket. Le propriétaire choisit qui a la caisse. L'annulation reste au gérant.
+11. **Fin de journée et tiroir :** fait. L'heure de fin de journée se règle (4 h du matin possible). Le fond de caisse et les sorties du tiroir sont comptés à la fermeture.
+12. **« Finir ma journée » :** fait. Un seul bouton en quatre étapes, et un seul nom par chose.
+13. **Pastrami et démarrage :** fait.
+    - Pastrami se range au bord pendant le défilement et se cache quand on écrit.
+    - La salutation dépend de l'heure.
+    - Un guide « Pour bien démarrer » est ajouté, et le prénom est demandé à l'inscription.
+14. **Restaurants :** fait.
+    - Nouveau mode « Salle et caisse ».
+    - Le serveur prend la commande d'une table.
+    - L'addition se fait par table. Elle peut être partagée en 1 à 6 parts, chacune avec son moyen de paiement.
+    - La carte en ligne est rangée : entrées, plats, desserts, boissons.
+15. **Salons de thé :** fait.
+    - Nouvelle activité « Salon de thé, pâtisserie », avec son catalogue.
+    - Vente au poids en caisse : prix au kilo × grammes.
+    - Production du jour et invendus, avec une quantité conseillée et sa raison.
+    - Carnet de commandes de gâteaux : date de retrait, acompte, rappel la veille et le jour même.
+    - Ce qui a été décidé :
+      - la production n'enlève rien du stock ;
+      - la vente du gâteau est encaissée au retrait, comme d'habitude.
+16. **Déclaration de TVA :** fait (Finances › Déclaration de TVA).
+    - Choix du régime : réel ou forfaitaire.
+    - TVA collectée par taux, TVA déductible (factures et charges), crédit du mois d'avant.
+    - Résultat : à payer ou à reporter.
+    - Dates limites et alerte sur les articles vendus à 0 %.
+    - Au forfait, il n'y a pas de déclaration mensuelle de TVA.
+17. **Paie, papiers officiels :** en partie.
+    - L'état trimestriel CNSS et l'état annuel des retenues (IRPP, CSS) existaient déjà, à imprimer ou à ouvrir dans un tableur.
+    - Ajout du **certificat de retenue** par salarié et par année, dans la fiche du salarié.
+    - **Pas fait :**
+      - le fichier de télédéclaration CNSS, car son format officiel n'est pas deviné ;
+      - le bulletin et les attestations en arabe : la traduction est mise de côté pour l'instant.
+18. **Analyses :** fait.
+    - « Marge par plat » : chaque article est classé « vedette », « gros vendeur peu rentable », « rentable mais peu vendu » ou « peu vendu, peu rentable », avec un conseil.
+    - « Calendrier tunisien » : Ramadan, Aïd, fériés et vacances à venir, avec l'effet sur les ventes et la comparaison avec l'an dernier.
+
+**À faire vérifier par un comptable :**
+- les dates limites de la TVA (le 15 ou le 28 du mois suivant) ;
+- le modèle du certificat de retenue ;
+- les dates des fêtes religieuses et des vacances scolaires, qui sont prévues ou approchées.
