@@ -16,6 +16,7 @@ import '../ui/widgets.dart';
 import 'catalog_screen.dart';
 import 'count_screen.dart';
 import 'day_screen.dart';
+import 'decisions_view.dart';
 import 'finish_day_screen.dart';
 import 'getting_started.dart';
 import 'documents_screen.dart';
@@ -311,7 +312,7 @@ class _BodyState extends State<_Body> {
         (
           id: 'decisions',
           span: 8,
-          child: _DecisionsTile(
+          child: DecisionsTile(
             decisions: d.decisions!,
             onOpen: (screen) => switch (screen) {
               'catalog' || 'menu' => open(const CatalogScreen()),
@@ -1449,74 +1450,6 @@ class _Presence extends StatelessWidget {
 }
 
 /// « En une phrase » : ce que disent les chiffres, sans jargon.
-/// « Que faire cette semaine » : au plus 3 décisions chiffrées, chacune avec ce qu'elle rapporte et un bouton pour agir.
-class _DecisionsTile extends StatelessWidget {
-  const _DecisionsTile({required this.decisions, required this.onOpen});
-
-  final List<Json> decisions;
-  final void Function(String screen) onOpen;
-
-  static IconData _icon(String kind) => switch (kind) {
-    'price' => Symbols.sell_rounded,
-    'menu' => Symbols.star_rounded,
-    'leak' => Symbols.shield_rounded,
-    'charge' => Symbols.receipt_long_rounded,
-    _ => Symbols.task_alt_rounded,
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.current;
-    return BentoPanel(
-      title: tr('Que faire cette semaine'),
-      icon: Symbols.task_alt_rounded,
-      child: decisions.isEmpty
-          ? BentoPositive(
-              icon: Symbols.verified_rounded,
-              title: tr('Rien d\'urgent cette semaine'),
-              text: tr('Les prix, la carte, la caisse et les charges ne montrent rien à corriger. Ajoutez les recettes pour des conseils plus précis.'),
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (i, d) in decisions.indexed) ...[
-                  if (i > 0) const Divider(height: Space.m),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      CircleAvatar(radius: 16, backgroundColor: p.primary.withValues(alpha: 0.12), child: Icon(_icon(d['kind'] as String), size: 18, color: p.primary)),
-                      const SizedBox(width: Space.s),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(trServer(d['title'] as String), style: const TextStyle(fontWeight: FontWeight.w700)),
-                            const SizedBox(height: 2),
-                            Text(trServer(d['why'] as String), style: TypeScale.small),
-                            const SizedBox(height: Space.xs),
-                            Wrap(
-                              spacing: Space.s,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                StatusPill(tr('≈ +{0} par semaine', [dt(d['gain'] as int)]), tone: PillTone.success, dense: true),
-                                TextButton(
-                                  onPressed: () => onOpen((d['action'] as Json)['screen'] as String),
-                                  child: Text(trServer((d['action'] as Json)['label'] as String)),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-    );
-  }
-}
-
 class _InsightTile extends StatelessWidget {
   const _InsightTile({required this.lines, required this.onTap});
 

@@ -66,11 +66,18 @@ final class WeeklyDecisions
             if ($gain > 0 && (null === $best || $gain > $best['gain'])) {
                 $newCost = $r['priceExclTax'] + $deltaHt > 0 ? round($r['recipeCost'] / ($r['priceExclTax'] + $deltaHt) * 100, 1) : null;
                 $best = [
-                    'kind' => 'price', 'gain' => $gain, 'articleId' => $r['articleId'],
+                    'key' => 'price:'.$r['articleId'], 'kind' => 'price', 'gain' => $gain, 'articleId' => $r['articleId'],
                     'title' => sprintf('Passer %s de %s à %s', $r['article'], self::dt($price), self::dt($newPrice)),
-                    'why' => sprintf('Il se vend bien (%s par semaine) mais rapporte peu : %s de marge par vente, contre %s en moyenne pour sa famille.%s',
-                        self::count($perWeek), self::dt($r['margin']), self::dt($r['familyAverageMargin']),
-                        null !== $newCost ? sprintf(' Le coût matière passerait à %s %% du prix.', self::pct($newCost)) : ''),
+                    'why' => 'Il se vend bien mais rapporte peu par vente. Une petite hausse passe souvent inaperçue.',
+                    'basis' => array_values(array_filter([
+                        ['label' => sprintf('Vendus en %d jours', $matrix['days']), 'value' => sprintf('%d (≈ %s par semaine)', $r['quantitySold'], self::count($perWeek))],
+                        ['label' => 'Prix actuel', 'value' => self::dt($price)],
+                        ['label' => 'Coût matière par vente', 'value' => self::dt((int) $r['recipeCost'])],
+                        ['label' => 'Marge par vente', 'value' => self::dt((int) $r['margin'])],
+                        ['label' => sprintf('Marge moyenne « %s »', $r['family']), 'value' => self::dt((int) $r['familyAverageMargin'])],
+                        null !== $newCost ? ['label' => 'Coût matière au nouveau prix', 'value' => self::pct($newCost).' % du prix'] : null,
+                        ['label' => 'Calcul du gain', 'value' => sprintf('%s ventes × %s de plus (hors TVA)', self::count($perWeek), self::dt($deltaHt))],
+                    ])),
                     'action' => ['screen' => 'catalog', 'label' => 'Changer le prix'],
                 ];
             }
@@ -89,10 +96,15 @@ final class WeeklyDecisions
             $gain = (int) round(max(1, $perWeek * self::PROMOTE_LIFT) * $r['margin']);
             if (null === $best || $gain > $best['gain']) {
                 $best = [
-                    'kind' => 'menu', 'gain' => $gain, 'articleId' => $r['articleId'],
+                    'key' => 'menu:'.$r['articleId'], 'kind' => 'menu', 'gain' => $gain, 'articleId' => $r['articleId'],
                     'title' => sprintf('Mettre en avant %s', $r['article']),
-                    'why' => sprintf('Il rapporte %s par vente (%s en moyenne pour sa famille) mais ne se vend que %s fois par semaine. En haut de la carte et proposé par l\'équipe, une vente de plus sur quatre rapporte ce montant.',
-                        self::dt($r['margin']), self::dt($r['familyAverageMargin']), self::count($perWeek)),
+                    'why' => 'Il rapporte bien mais se vend peu. Mettez-le en haut de la carte et demandez à l\'équipe de le proposer.',
+                    'basis' => [
+                        ['label' => 'Marge par vente', 'value' => self::dt((int) $r['margin'])],
+                        ['label' => sprintf('Marge moyenne « %s »', $r['family']), 'value' => self::dt((int) $r['familyAverageMargin'])],
+                        ['label' => 'Ventes par semaine', 'value' => self::count($perWeek)],
+                        ['label' => 'Calcul du gain', 'value' => sprintf('1 vente de plus sur 4 (au moins 1) × %s', self::dt((int) $r['margin']))],
+                    ],
                     'action' => ['screen' => 'menu', 'label' => 'Ouvrir la carte'],
                 ];
             }
@@ -107,17 +119,25 @@ final class WeeklyDecisions
             $top = $leak['leaks'][0] ?? null;
             if (null !== $top && $top['gapValue'] > 0 && $top['gapValue'] >= $leak['money']) {
                 $decisions[] = [
-                    'kind' => 'leak', 'gain' => intdiv((int) $top['gapValue'], 4),
+                    'key' => 'leak:'.$top['productId'], 'kind' => 'leak', 'gain' => intdiv((int) $top['gapValue'], 4),
                     'title' => sprintf('Surveiller %s', $top['product']),
-                    'why' => sprintf('Sur 4 semaines, %s de %s manquent sans explication (casse, vente non comptée ou vol). Comptez-le à chaque fin de service cette semaine.',
-                        self::dt((int) $top['gapValue']), $top['product']),
+                    'why' => 'Il manque sans explication (casse, vente non comptée ou vol). Comptez-le à chaque fin de service cette semaine.',
+                    'basis' => [
+                        ['label' => 'Manquant sur 4 semaines', 'value' => sprintf('%s %s', self::count((float) $top['gap']), $top['unit'])],
+                        ['label' => 'Valeur', 'value' => self::dt((int) $top['gapValue'])],
+                        ['label' => 'Calcul du gain', 'value' => 'valeur ÷ 4 semaines'],
+                    ],
                     'action' => ['screen' => 'leaks', 'label' => 'Voir l\'anti-fuite'],
                 ];
             } elseif ($leak['money'] > 0) {
                 $decisions[] = [
-                    'kind' => 'leak', 'gain' => intdiv((int) $leak['money'], 4),
+                    'key' => 'leak:cash', 'kind' => 'leak', 'gain' => intdiv((int) $leak['money'], 4),
                     'title' => 'Vérifier la caisse à chaque fin de service',
-                    'why' => sprintf('Sur 4 semaines, il manque %s dans le tiroir par rapport aux ventes. Comptez la caisse avec la personne de service.', self::dt((int) $leak['money'])),
+                    'why' => 'Il manque de l\'argent dans le tiroir par rapport aux ventes. Comptez la caisse avec la personne de service.',
+                    'basis' => [
+                        ['label' => 'Manque de caisse sur 4 semaines', 'value' => self::dt((int) $leak['money'])],
+                        ['label' => 'Calcul du gain', 'value' => 'manque ÷ 4 semaines'],
+                    ],
                     'action' => ['screen' => 'leaks', 'label' => 'Voir l\'anti-fuite'],
                 ];
             }
@@ -145,19 +165,29 @@ final class WeeklyDecisions
         }
         if (null !== $best) {
             $decisions[] = [
-                'kind' => 'charge', 'gain' => (int) round($best['rise'] * 12 / 52),
+                'key' => 'charge:'.$best['category'], 'kind' => 'charge', 'gain' => (int) round($best['rise'] * 12 / 52),
                 'title' => sprintf('Vérifier la charge « %s »', $best['category']),
-                'why' => sprintf('%s le mois dernier, contre %s en moyenne les 3 mois d\'avant. Vérifiez la facture, une erreur ou une hausse de tarif à négocier.',
-                    self::dt($best['amount']), self::dt($best['average'])),
+                'why' => 'Elle a nettement augmenté. Vérifiez la facture : une erreur, ou un tarif à renégocier.',
+                'basis' => [
+                    ['label' => 'Mois dernier', 'value' => self::dt($best['amount'])],
+                    ['label' => 'Moyenne des 3 mois d\'avant', 'value' => self::dt($best['average'])],
+                    ['label' => 'Hausse', 'value' => self::dt($best['rise'])],
+                    ['label' => 'Calcul du gain', 'value' => 'hausse × 12 mois ÷ 52 semaines'],
+                ],
                 'action' => ['screen' => 'expenses', 'label' => 'Voir les dépenses'],
             ];
         }
 
         usort($decisions, static fn ($a, $b) => $b['gain'] <=> $a['gain']);
+        // Une décision répondue n'est plus proposée de la semaine
+        $week = $today->format('o-\\WW');
+        foreach ($decisions as &$d) {
+            $d['key'] .= ':'.$week;
+        }
 
         return [
-            'decisions' => array_slice($decisions, 0, 3),
-            'notice' => 'Gains estimés par semaine, d\'après vos ventes des 90 derniers jours, l\'anti-fuite des 4 dernières semaines et vos charges. Ce sont des ordres de grandeur pour choisir quoi faire en premier.',
+            'decisions' => $decisions,
+            'notice' => 'Gains estimés par semaine : des ordres de grandeur pour choisir quoi faire en premier. Les chiffres utilisés sont sous chaque proposition.',
         ];
     }
 

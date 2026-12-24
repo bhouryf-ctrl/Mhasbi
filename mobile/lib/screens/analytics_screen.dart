@@ -9,6 +9,7 @@ import '../core/session.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'analytics_tiles.dart';
+import 'decisions_view.dart';
 import 'menu_calendar_views.dart';
 import 'team_goals_screen.dart';
 import 'profit_view.dart';
@@ -60,6 +61,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                   runSpacing: Space.xs,
                   children: [
                     FilterPill(label: tr('Vue d\'ensemble'), icon: Symbols.monitoring_rounded, selected: _view == 'overview', onTap: () => setState(() => _view = 'overview')),
+                    if (me?.canSeeMoney ?? true)
+                      FilterPill(label: tr('Décisions à confirmer'), icon: Symbols.task_alt_rounded, selected: _view == 'decisions', onTap: () => setState(() => _view = 'decisions')),
                     FilterPill(label: tr('Produits'), icon: Symbols.trending_up_rounded, selected: _view == 'products', onTap: () => setState(() => _view = 'products')),
                     FilterPill(label: tr('Objectifs du jour'), icon: Symbols.flag_rounded, selected: _view == 'goals', onTap: () => setState(() => _view = 'goals')),
                     FilterPill(label: tr('Types et saisons'), icon: Symbols.sunny_rounded, selected: _view == 'types', onTap: () => setState(() => _view = 'types')),
@@ -98,6 +101,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     'types' => [const SalesTypesView()],
                     'matrix' => [const MenuMatrixView()],
                     'profit' => [const ProfitView()],
+                    'decisions' => [const DecisionsBoard()],
                     'calendar' => [const TunisianCalendarView()],
                     _ => [SalesOverviewBoard(data: data, onOpen: (v) => setState(() => _view = v))],
                   },

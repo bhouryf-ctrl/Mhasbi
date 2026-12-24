@@ -3,7 +3,12 @@
 namespace App\Controller\Api;
 
 use App\Api\Payload;
+use App\Entity\Article;
+use App\Entity\RegisterTicket;
 use App\Entity\SaleLine;
+use App\Entity\TableOrder;
+use App\Enum\OrderStatus;
+use App\Service\Analytics\MenuMatrix;
 use App\Entity\Shift;
 use App\Entity\TeamGoal;
 use App\Entity\User;
@@ -45,7 +50,7 @@ final class TeamGoalController extends ApiController
      * sur les 4 dernières semaines ; plus l'objectif déjà validé s'il existe.
      */
     #[Route('/api/team-goals/suggest', methods: ['GET'])]
-    public function suggest(Request $request): JsonResponse
+    public function suggest(Request $request, MenuMatrix $matrix): JsonResponse
     {
         $q = Payload::fromArray($request->query->all());
         $period = self::period($q->string('period', 'day'));
@@ -79,13 +84,18 @@ final class TeamGoalController extends ApiController
         }
         usort($items, static fn ($a, $b) => $b['target'] <=> $a['target'] ?: strcmp($a['name'], $b['name']));
         $existing = $this->em->getRepository(TeamGoal::class)->findOneBy(['cafe' => $this->cafe(), 'period' => $period, 'startsOn' => $start]);
+        $revenueTarget = 0 === $periods ? null : (int) round(array_sum($revenues) / $periods);
+        $raise = max(0, min(50, $q->int('raise', 10) ?? 10));
 
         return $this->json([
             'period' => $period,
             'startsOn' => $start->format('Y-m-d'),
             'endsOn' => ('week' === $period ? $start->modify('+6 days') : $start)->format('Y-m-d'),
             'basis' => 0 === $periods ? null : sprintf('Moyenne %s des %d dernières semaines.', 'week' === $period ? 'par semaine' : 'des mêmes jours', $periods),
-            'suggested' => ['items' => \array_slice($items, 0, self::MAX_ITEMS), 'revenueTarget' => 0 === $periods ? null : (int) round(array_sum($revenues) / $periods)],
+            'suggested' => ['items' => \array_slice($items, 0, self::MAX_ITEMS), 'revenueTarget' => $revenueTarget],
+            'raise' => $raise,
+            'push' => $this->push($matrix, $revenueTarget, $raise, $items),
+            'servers' => array_values($this->servers($start, 'week' === $period ? $start->modify('+6 days') : $start)),
             'validated' => null === $existing ? null : $this->view($existing, $start),
         ]);
     }
@@ -125,6 +135,8 @@ final class TeamGoalController extends ApiController
         $goal ??= new TeamGoal($this->cafe(), $period, $start);
         $user = $this->getUser();
         $goal->validate($items, $revenue, $in->string('note', null, 200), $user instanceof User ? $user->getDisplayName() : '');
+        $servers = $this->servers($start, $goal->getEndsOn());
+        $goal->setShares($in->bool('split', false) && \count($servers) > 1 ? self::split($items, $servers) : null);
         $this->em->persist($goal);
         $this->em->flush();
 
@@ -134,6 +146,11 @@ final class TeamGoalController extends ApiController
     private function view(TeamGoal $goal, \DateTimeImmutable $day): array
     {
         [$sold, $revenue] = $this->sold($goal->getStartsOn(), $goal->getEndsOn());
+        [$live, $liveRevenue, $byPerson] = $this->live($goal->getStartsOn(), $goal->getEndsOn());
+        foreach ($live as $name => $qty) {
+            $sold[$name] = ($sold[$name] ?? 0) + $qty;
+        }
+        $revenue += $liveRevenue;
         $user = $this->getUser();
         $money = !$user instanceof User || $this->cafe()->showsMoneyTo($user);
         // Part de chacun : serveurs au planning ce jour-là (objectif du jour seulement)
@@ -149,6 +166,20 @@ final class TeamGoalController extends ApiController
             return $i + ['sold' => $done, 'left' => max(0, $i['target'] - $done), 'progress' => $i['target'] > 0 ? min(100, (int) round($done / $i['target'] * 100)) : 100,
                 'perServer' => $servers > 1 ? (int) ceil($i['target'] / $servers) : null];
         }, $goal->getItems());
+        $shares = null;
+        if (null !== $goal->getShares()) {
+            $me = $user instanceof User ? $user->getEmployee()?->getId() : null;
+            $shares = array_map(static function (array $sh) use ($byPerson, $me) {
+                $mine = $byPerson[$sh['employeeId']] ?? [];
+                $rows = array_map(static fn ($i) => $i + ['sold' => min($i['target'], (int) ($mine[$i['name']] ?? 0))], $sh['items']);
+                $t = array_sum(array_column($rows, 'target'));
+
+                return ['items' => $rows, 'me' => $me === $sh['employeeId'],
+                    'progress' => $t > 0 ? (int) round(array_sum(array_column($rows, 'sold')) / $t * 100) : null] + $sh;
+            }, $goal->getShares());
+            // Chacun voit d'abord sa part
+            usort($shares, static fn ($a, $b) => $b['me'] <=> $a['me']);
+        }
         $targets = array_sum(array_column($goal->getItems(), 'target'));
         $done = array_sum(array_map(static fn ($i) => min($i['sold'], $i['target']), $items));
         $end = $goal->getEndsOn();
@@ -164,6 +195,7 @@ final class TeamGoalController extends ApiController
             'revenueTarget' => $money ? $goal->getRevenueTarget() : null,
             'revenueSold' => $money ? $revenue : null,
             'servers' => $servers,
+            'shares' => $shares,
             'note' => $goal->getNote(),
             'validatedBy' => $goal->getValidatedBy(),
             'validatedAt' => $goal->getValidatedAt()->format(\DATE_ATOM),
@@ -190,6 +222,158 @@ final class TeamGoalController extends ApiController
         }
 
         return [$sold, $revenue];
+    }
+
+    /**
+     * Articles à pousser pour atteindre l'objectif relevé de « raise » % : les plus rentables (vedettes et
+     * rentables mais peu vendus), avec le nombre de ventes en plus pour combler l'écart, et les chiffres utilisés.
+     *
+     * @param list<array{name: string, target: int}> $items
+     */
+    private function push(MenuMatrix $matrix, ?int $revenueTarget, int $raise, array $items): array
+    {
+        if (null === $revenueTarget || $revenueTarget <= 0 || 0 === $raise) {
+            return [];
+        }
+        $gap = (int) round($revenueTarget * $raise / 100);
+        $m = $matrix->build($this->cafe(), $this->cafe()->businessDay(), 90);
+        $rows = array_values(array_filter($m['articles'], static fn ($r) => \in_array($r['class'], ['star', 'puzzle'], true) && $r['margin'] > 0));
+        usort($rows, static fn ($a, $b) => $b['margin'] <=> $a['margin']);
+        $rows = \array_slice($rows, 0, 3);
+        $usual = array_column($items, 'target', 'name');
+        $out = [];
+        foreach ($rows as $r) {
+            $price = $this->em->find(Article::class, $r['articleId'])?->getSalePrice() ?? 0;
+            if ($price <= 0) {
+                continue;
+            }
+            $extra = max(1, (int) ceil($gap / \count($rows) / $price));
+            $out[] = [
+                'name' => $r['article'],
+                'usual' => (int) ($usual[$r['article']] ?? 0),
+                'extra' => $extra,
+                'why' => 'star' === $r['class'] ? 'Vedette : très vendu et rentable.' : 'Rentable mais peu vendu : à proposer aux clients.',
+                'basis' => [
+                    ['label' => 'Écart à combler', 'value' => sprintf('%d %% de %s = %s', $raise, self::dt($revenueTarget), self::dt($gap))],
+                    ['label' => 'Partagé sur', 'value' => sprintf('%d produits rentables', \count($rows))],
+                    ['label' => 'Prix de vente', 'value' => self::dt($price)],
+                    ['label' => 'Marge par vente', 'value' => self::dt((int) $r['margin'])],
+                ],
+            ];
+        }
+
+        return $out;
+    }
+
+    private static function dt(int $millimes): string
+    {
+        return number_format($millimes / 1000, 3, ',', ' ').' DT';
+    }
+
+    /** @return array<int, string> serveurs au planning sur la période (poste « serveur » ou « salle »), par fiche salarié */
+    private function servers(\DateTimeImmutable $from, \DateTimeImmutable $to): array
+    {
+        $shifts = $this->em->createQueryBuilder()->select('s')->from(Shift::class, 's')
+            ->where('s.cafe = :cafe AND s.date BETWEEN :from AND :to')
+            ->setParameter('cafe', $this->cafe())->setParameter('from', $from)->setParameter('to', $to)
+            ->getQuery()->getResult();
+        $out = [];
+        foreach ($shifts as $s) {
+            if (null !== $s->getPost() && 1 === preg_match('/serv|salle/i', $s->getPost())) {
+                $out[$s->getEmployee()->getId()] = $s->getEmployee()->getName();
+            }
+        }
+        asort($out);
+
+        return $out;
+    }
+
+    /**
+     * Répartit chaque objectif entre les serveurs : la même part pour tous, et le reste donné au hasard,
+     * pour que le total soit exact.
+     *
+     * @param list<array{name: string, target: int}> $items
+     * @param array<int, string>                     $servers
+     */
+    private static function split(array $items, array $servers): array
+    {
+        $ids = array_keys($servers);
+        $n = \count($ids);
+        $shares = [];
+        foreach ($ids as $id) {
+            $shares[$id] = ['employeeId' => $id, 'name' => $servers[$id], 'items' => []];
+        }
+        foreach ($items as $item) {
+            $base = intdiv($item['target'], $n);
+            $lucky = $ids;
+            shuffle($lucky);
+            $lucky = \array_slice($lucky, 0, $item['target'] % $n);
+            foreach ($ids as $id) {
+                $t = $base + (\in_array($id, $lucky, true) ? 1 : 0);
+                if ($t > 0) {
+                    $shares[$id]['items'][] = ['name' => $item['name'], 'target' => $t];
+                }
+            }
+        }
+
+        return array_values($shares);
+    }
+
+    /**
+     * Ventes pas encore comptées dans une fin de service (tickets de caisse, commandes à table), pour suivre
+     * l'objectif pendant le service ; et ce que chaque serveur a vendu (tickets et commandes, clos ou non).
+     *
+     * @return array{0: array<string, int>, 1: int, 2: array<int, array<string, int>>}
+     */
+    private function live(\DateTimeImmutable $from, \DateTimeImmutable $to): array
+    {
+        $open = [];
+        $revenue = 0;
+        $byPerson = [];
+        $names = [];
+        $name = function (?int $articleId, string $label) use (&$names): string {
+            if (null === $articleId) {
+                return $label;
+            }
+
+            return $names[$articleId] ??= $this->em->find(Article::class, $articleId)?->getName() ?? $label;
+        };
+        $add = static function (?User $who, bool $closed, string $n, int $qty, int $amount) use (&$open, &$revenue, &$byPerson): void {
+            if (!$closed) {
+                $open[$n] = ($open[$n] ?? 0) + $qty;
+                $revenue += $amount;
+            }
+            $emp = $who?->getEmployee()?->getId();
+            if (null !== $emp) {
+                $byPerson[$emp][$n] = ($byPerson[$emp][$n] ?? 0) + $qty;
+            }
+        };
+        $tickets = $this->em->createQueryBuilder()->select('t')->from(RegisterTicket::class, 't')
+            ->where('t.cafe = :cafe AND t.status = :paid AND t.businessDate BETWEEN :from AND :to')
+            ->setParameter('cafe', $this->cafe())->setParameter('paid', RegisterTicket::PAID)
+            ->setParameter('from', $from)->setParameter('to', $to)->getQuery()->getResult();
+        foreach ($tickets as $t) {
+            foreach ($t->getLines() as $l) {
+                $add($t->getSeller(), null !== $t->getClosure(), $name($l['articleId'] ?? null, (string) $l['label']), (int) $l['quantity'], (int) $l['quantity'] * (int) $l['unitPrice']);
+            }
+        }
+        $orders = $this->em->createQueryBuilder()->select('o')->from(TableOrder::class, 'o')
+            ->where('o.cafe = :cafe AND o.status IN (:ok) AND o.createdAt BETWEEN :from AND :to')
+            ->setParameter('cafe', $this->cafe())->setParameter('ok', [OrderStatus::Validated, OrderStatus::Served])
+            ->setParameter('from', $from->modify('-1 day'))->setParameter('to', $to->modify('+2 days'))->getQuery()->getResult();
+        $f = $from->format('Y-m-d');
+        $t2 = $to->format('Y-m-d');
+        foreach ($orders as $o) {
+            $day = $this->cafe()->businessDay($o->getCreatedAt())->format('Y-m-d');
+            if ($day < $f || $day > $t2) {
+                continue;
+            }
+            foreach ($o->getLines() as $l) {
+                $add($o->getTakenBy() ?? $o->getValidatedBy(), null !== $o->getClosure(), $l->getArticle()?->getName() ?? $l->getLabel(), $l->getQuantity(), $l->getQuantity() * $l->getUnitPrice());
+            }
+        }
+
+        return [$open, $revenue, $byPerson];
     }
 
     private static function period(?string $p): string

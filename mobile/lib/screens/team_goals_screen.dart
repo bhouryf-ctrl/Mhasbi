@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -20,6 +22,7 @@ class _TeamGoalsScreenState extends State<TeamGoalsScreen> {
   String _period = 'day';
   DateTime _date = DateTime.now();
   int _version = 0;
+  int _raise = 10;
 
   @override
   Widget build(BuildContext context) {
@@ -52,9 +55,9 @@ class _TeamGoalsScreenState extends State<TeamGoalsScreen> {
             ],
           ),
           Loader<Json>(
-            key: ValueKey('$_period-$iso-$_version'),
-            load: () async => await SessionScope.api(context).get('/api/team-goals/suggest', {'period': _period, 'date': iso}) as Json,
-            builder: (context, data, reload) => _Editor(data: data, onSaved: () => setState(() => _version++)),
+            key: ValueKey('$_period-$iso-$_version-$_raise'),
+            load: () async => await SessionScope.api(context).get('/api/team-goals/suggest', {'period': _period, 'date': iso, 'raise': '$_raise'}) as Json,
+            builder: (context, data, reload) => _Editor(data: data, raise: _raise, onRaise: (r) => setState(() => _raise = r), onSaved: () => setState(() => _version++)),
           ),
         ],
       ),
@@ -63,9 +66,11 @@ class _TeamGoalsScreenState extends State<TeamGoalsScreen> {
 }
 
 class _Editor extends StatefulWidget {
-  const _Editor({required this.data, required this.onSaved});
+  const _Editor({required this.data, required this.raise, required this.onRaise, required this.onSaved});
 
   final Json data;
+  final int raise;
+  final ValueChanged<int> onRaise;
   final VoidCallback onSaved;
 
   @override
@@ -79,7 +84,29 @@ class _EditorState extends State<_Editor> {
   late final _revenue = TextEditingController(text: _initRevenue());
   late final _note = TextEditingController(text: _validated?['note'] as String? ?? '');
   final _add = TextEditingController();
+  final _pushed = <String>{};
+  late bool _split = _validated?['shares'] != null || ((widget.data['servers'] as List?)?.length ?? 0) > 1;
   bool _saving = false;
+
+  /// Confirmer (ou retirer) un article à pousser : ses ventes en plus s'ajoutent à l'objectif.
+  void _togglePush(Json p, bool on) {
+    final name = p['name'] as String;
+    final extra = p['extra'] as int;
+    setState(() {
+      final i = _rows.indexWhere((r) => r.name == name);
+      if (on) {
+        _pushed.add(name);
+        if (i >= 0) {
+          _rows[i].target.text = '${(int.tryParse(_rows[i].target.text) ?? 0) + extra}';
+        } else {
+          _rows.add((name: name, target: TextEditingController(text: '${(p['usual'] as int) + extra}'), proposed: null));
+        }
+      } else {
+        _pushed.remove(name);
+        if (i >= 0) _rows[i].target.text = '${math.max(0, (int.tryParse(_rows[i].target.text) ?? 0) - extra)}';
+      }
+    });
+  }
 
   List<({String name, TextEditingController target, int? proposed})> _initRows() {
     final proposed = {for (final i in (_suggested['items'] as List).cast<Json>()) i['name'] as String: i['target'] as int};
@@ -113,6 +140,7 @@ class _EditorState extends State<_Editor> {
         'items': remove ? <Json>[] : [for (final r in _rows) if ((int.tryParse(r.target.text) ?? 0) > 0) {'name': r.name, 'target': int.parse(r.target.text)}],
         'revenueTarget': remove || revenue == null ? null : (revenue * 1000).round(),
         'note': remove || _note.text.trim().isEmpty ? null : _note.text.trim(),
+        'split': _split,
       });
       if (!mounted) return;
       showDone(context, remove ? tr('Objectifs retirés.') : tr('Objectifs validés : l\'équipe les voit maintenant.'));
@@ -180,6 +208,55 @@ class _EditorState extends State<_Editor> {
             ],
           ),
         ),
+        const SizedBox(height: Space.m),
+        if (widget.data['suggested']?['revenueTarget'] != null) ...[
+          SectionTitle(tr('Pour faire mieux que d\'habitude')),
+          Wrap(
+            spacing: Space.xs,
+            children: [
+              for (final r in const [0, 5, 10, 20])
+                FilterPill(label: r == 0 ? tr('Comme d\'habitude') : '+$r %', selected: widget.raise == r, onTap: () => widget.onRaise(r)),
+            ],
+          ),
+          const SizedBox(height: Space.xs),
+          for (final p in ((widget.data['push'] as List?) ?? const []).cast<Json>())
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(Space.s),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _pushed.contains(p['name']),
+                      onChanged: (v) => _togglePush(p, v ?? false),
+                      title: Text(tr('Vendre {0} {1} de plus', ['${p['extra']}', p['name'] as String]), style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text(trServer(p['why'] as String)),
+                    ),
+                    Text(tr('Les chiffres utilisés :'), style: TypeScale.small),
+                    for (final b in ((p['basis'] as List?) ?? const []).cast<Json>())
+                      Row(
+                        children: [
+                          Expanded(child: Text(trServer(b['label'] as String), style: TypeScale.small)),
+                          Text(trServer(b['value'] as String), style: TypeScale.small.copyWith(fontWeight: FontWeight.w600)),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          if (widget.raise > 0 && ((widget.data['push'] as List?) ?? const []).isEmpty)
+            Text(tr('Ajoutez les recettes de vos articles pour savoir lesquels pousser.'), style: TypeScale.small),
+          const SizedBox(height: Space.s),
+        ],
+        if (((widget.data['servers'] as List?) ?? const []).length > 1)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _split,
+            onChanged: (v) => setState(() => _split = v),
+            title: Text(tr('Répartir entre les serveurs')),
+            subtitle: Text(tr('{0} : la même part pour chacun, le reste tiré au hasard. Chacun suit sa part.', [((widget.data['servers'] as List).cast<String>()).join(', ')])),
+          ),
         const SizedBox(height: Space.s),
         if (SessionScope.of(context).me?.canSeeMoney ?? false)
           TextField(controller: _revenue, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr('Ventes à atteindre (DT, vu seulement par ceux qui voient l\'argent)'))),
@@ -258,13 +335,49 @@ class _GoalCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     LinearProgressIndicator(value: (i['progress'] as int) / 100, minHeight: 6, borderRadius: BorderRadius.circular(3)),
-                    if (i['perServer'] != null) Text(tr('Soit {0} chacun ({1} serveurs)', ['${i['perServer']}', '${goal['servers']}']), style: TypeScale.small),
+                    if (i['perServer'] != null && goal['shares'] == null) Text(tr('Soit {0} chacun ({1} serveurs)', ['${i['perServer']}', '${goal['servers']}']), style: TypeScale.small),
                   ],
                 ),
               ),
-            Text(tr('Les ventes comptent dès que la fin de service est validée. Objectifs validés par {0}.', [goal['validatedBy'] as String]), style: TypeScale.small),
+            // L'équipe voit sa propre part ; le gérant voit celle de chacun
+            for (final sh in ((goal['shares'] as List?) ?? const []).cast<Json>())
+              if (sh['me'] == true || (SessionScope.of(context).me?.canManage ?? false)) _Share(share: sh),
+            Text(tr('Les ventes à la caisse et aux tables comptent tout de suite, le comptage à la fin du service. Objectifs validés par {0}.', [goal['validatedBy'] as String]), style: TypeScale.small),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Part d'un serveur dans l'objectif : la sienne en premier, mise en avant.
+class _Share extends StatelessWidget {
+  const _Share({required this.share});
+
+  final Json share;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    final me = share['me'] == true;
+    final items = (share['items'] as List).cast<Json>();
+    return Container(
+      margin: const EdgeInsets.only(bottom: Space.xs),
+      padding: const EdgeInsets.all(Space.s),
+      decoration: BoxDecoration(color: me ? p.primary.withValues(alpha: 0.08) : null, borderRadius: BorderRadius.circular(8)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(me ? Symbols.person_rounded : Symbols.person_outline_rounded, size: 18),
+              const SizedBox(width: Space.xs),
+              Expanded(child: Text(me ? tr('Ma part') : share['name'] as String, style: const TextStyle(fontWeight: FontWeight.w700))),
+              if (share['progress'] != null) Text('${share['progress']} %'),
+            ],
+          ),
+          for (final i in items) Text(tr('{0} : {1} sur {2}', [i['name'] as String, '${i['sold']}', '${i['target']}']), style: TypeScale.small),
+        ],
       ),
     );
   }

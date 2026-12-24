@@ -84,7 +84,39 @@ final class AnalyticsController extends ApiController
             throw $this->createAccessDeniedException('Les décisions chiffrées sont réservées à ceux qui voient les montants.');
         }
 
-        return $this->json($decisions->build($this->cafe(), $this->referenceDay(), $this->cafe()->hasFeature(\App\Enum\Feature::LeakControl)));
+        $out = $decisions->build($this->cafe(), $this->referenceDay(), $this->cafe()->hasFeature(\App\Enum\Feature::LeakControl));
+        $choices = $this->em->getRepository(\App\Entity\DecisionChoice::class)->findBy(['cafe' => $this->cafe()], ['decidedAt' => 'DESC'], 30);
+        $answered = array_map(static fn ($c) => $c->getDecisionKey(), $choices);
+        $out['decisions'] = \array_slice(array_values(array_filter($out['decisions'], static fn ($d) => !\in_array($d['key'], $answered, true))), 0, 3);
+        $out['answered'] = array_map(static fn ($c) => [
+            'key' => $c->getDecisionKey(), 'status' => $c->getStatus(), 'title' => $c->getTitle(),
+            'decidedBy' => $c->getDecidedBy(), 'decidedAt' => $c->getDecidedAt()->format(\DATE_ATOM),
+        ], \array_slice($choices, 0, 10));
+
+        return $this->json($out);
+    }
+
+    /** Répondre à une décision proposée : { key, status: confirmed|dismissed, title }. */
+    #[Route('/decisions', methods: ['POST'])]
+    public function decide(Request $request): JsonResponse
+    {
+        $user = $this->getUser();
+        if ($user instanceof \App\Entity\User && !$this->cafe()->showsMoneyTo($user)) {
+            throw $this->createAccessDeniedException('Les décisions chiffrées sont réservées à ceux qui voient les montants.');
+        }
+        $in = \App\Api\Payload::fromRequest($request);
+        $key = $in->requiredString('key', 120);
+        $status = $in->requiredString('status', 10);
+        if (!\in_array($status, \App\Entity\DecisionChoice::STATUSES, true)) {
+            throw new \App\Exception\BusinessRuleException(['Réponse attendue : confirmed ou dismissed.']);
+        }
+        $repo = $this->em->getRepository(\App\Entity\DecisionChoice::class);
+        if (null === $repo->findOneBy(['cafe' => $this->cafe(), 'decisionKey' => $key])) {
+            $this->em->persist(new \App\Entity\DecisionChoice($this->cafe(), $key, $status, $in->requiredString('title', 200), $user instanceof \App\Entity\User ? $user->getDisplayName() : ''));
+            $this->em->flush();
+        }
+
+        return $this->json(['key' => $key, 'status' => $status]);
     }
 
     /** Calendrier tunisien (Ramadan, Aïd, fériés, vacances) : effet sur les ventes et comparaison avec l'an dernier. */

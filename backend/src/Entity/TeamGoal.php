@@ -40,6 +40,14 @@ class TeamGoal
     #[ORM\Column(nullable: true)]
     private ?int $revenueTarget = null;
 
+    /**
+     * Part de chaque serveur, quand l'objectif est réparti dans l'équipe.
+     *
+     * @var list<array{employeeId: int, name: string, items: list<array{name: string, target: int}>}>|null
+     */
+    #[ORM\Column(type: 'json', nullable: true)]
+    private ?array $shares = null;
+
     /** Mot du gérant à l'équipe */
     #[ORM\Column(length: 200, nullable: true)]
     private ?string $note = null;
@@ -71,6 +79,17 @@ class TeamGoal
     /** @return list<array{name: string, target: int}> */
     public function getItems(): array { return $this->items; }
     public function getRevenueTarget(): ?int { return $this->revenueTarget; }
+
+    /** @return list<array{employeeId: int, name: string, items: list<array{name: string, target: int}>}>|null */
+    public function getShares(): ?array { return $this->shares; }
+
+    /** @param list<array{employeeId: int, name: string, items: list<array{name: string, target: int}>}>|null $shares */
+    public function setShares(?array $shares): static
+    {
+        $this->shares = $shares;
+
+        return $this;
+    }
     public function getNote(): ?string { return $this->note; }
     public function getValidatedBy(): string { return $this->validatedBy; }
     public function getValidatedAt(): \DateTimeImmutable { return $this->validatedAt; }

@@ -458,6 +458,13 @@ final class AccountingTest extends ApiTestCase
         self::assertSame('Passer Expresso de 1,500 DT à 1,600 DT', $byKind['price']['title']);
         self::assertSame((int) round(40 / (90 / 7) * round(100 * 100 / 119)), $byKind['price']['gain']);
         self::assertSame('catalog', $byKind['price']['action']['screen']);
+        // Les chiffres utilisés sont donnés, et une décision répondue n'est plus proposée
+        self::assertContains('Prix actuel', array_column($byKind['price']['basis'], 'label'));
+        $this->api('POST', '/api/analytics/decisions', ['key' => $byKind['price']['key'], 'status' => 'confirmed', 'title' => $byKind['price']['title']]);
+        self::assertResponseIsSuccessful();
+        $again = $this->api('GET', '/api/analytics/decisions');
+        self::assertNotContains('price', array_column($again['decisions'], 'kind'));
+        self::assertSame('confirmed', $again['answered'][0]['status']);
         // Le cappuccino : rentable, peu vendu → à mettre en avant
         self::assertSame('Mettre en avant Cappuccino', $byKind['menu']['title']);
         // Triées par gain
@@ -491,6 +498,19 @@ final class AccountingTest extends ApiTestCase
         self::assertResponseIsSuccessful();
 
         $this->closure('1', 15_000, 15_000, 0, [['label' => 'Expresso', 'quantity' => 10, 'amount' => 15_000]]);
+
+        // Réparti entre les 2 serveurs du planning : même part, le reste au hasard, total exact
+        foreach (['Sami', 'Amira'] as $n) {
+            $id = $this->api('POST', '/api/employees', ['name' => $n])['id'];
+            $this->api('POST', '/api/shifts', ['employeeId' => $id, 'date' => $this->today, 'start' => '07:00', 'end' => '15:00', 'post' => 'Serveur']);
+            self::assertResponseIsSuccessful();
+        }
+        $split = $this->api('PUT', '/api/team-goals', ['period' => 'day', 'date' => $this->today, 'items' => [['name' => 'Expresso', 'target' => 25]], 'revenueTarget' => 40_000, 'note' => 'On pousse le café !', 'split' => true]);
+        self::assertResponseIsSuccessful();
+        self::assertCount(2, $split['shares']);
+        $parts = array_map(static fn ($sh) => $sh['items'][0]['target'], $split['shares']);
+        sort($parts);
+        self::assertSame([12, 13], $parts);
 
         // Un serveur voit l'objectif et ce qui reste, sans les montants
         $cafe = static::getContainer()->get(\Doctrine\ORM\EntityManagerInterface::class)->getRepository(\App\Entity\User::class)->findOneBy(['email' => $owner['email']])->getCafe();
