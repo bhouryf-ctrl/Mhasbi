@@ -86,6 +86,10 @@ final class AccountingTest extends ApiTestCase
         $this->closure('1', 63_000, 63_000, 0, [['label' => 'Expresso', 'quantity' => 40, 'amount' => 60_000], ['label' => 'Cappuccino', 'quantity' => 2, 'amount' => 3_000]]);
         $this->api('PATCH', '/api/settings', ['taxRegime' => 'real']);
         self::assertResponseIsSuccessful();
+        // Taux des ventes pas encore choisi : la page le demande
+        self::assertContains('Choisissez le taux de TVA de vos ventes ci-dessus : les nouveaux articles le prendront.', $this->api('GET', '/api/reports/vat-return?month='.substr($this->today, 0, 7))['warnings']);
+        $this->api('PATCH', '/api/settings', ['salesVatRate' => 19]);
+        self::assertResponseIsSuccessful();
 
         $r = $this->api('GET', '/api/reports/vat-return?month='.substr($this->today, 0, 7));
         self::assertTrue($r['applicable']);

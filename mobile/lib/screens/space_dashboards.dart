@@ -48,7 +48,7 @@ class HrDashboardScreen extends StatelessWidget {
             final pending = (requests['requests'] as List).cast<Json>().where((r) => r['status'] == 'pending').toList();
             final toDecide = requests['toDecide'] as int? ?? 0;
             final ending = ((data[2]['contractsEnding'] as List?) ?? const []).cast<Json>();
-            final today = isoDate(DateTime.now());
+            final today = isoDate(businessToday());
             final away = (requests['requests'] as List).cast<Json>().where(
               (r) =>
                   r['status'] == 'approved' &&

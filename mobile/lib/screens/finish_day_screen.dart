@@ -53,7 +53,13 @@ class _FinishDayScreenState extends State<FinishDayScreen> {
                     child: s['done'] == true ? Icon(Symbols.check_rounded, color: AppColors.ok) : Text('${i + 1}', style: const TextStyle(fontWeight: FontWeight.w700)),
                   ),
                   title: Text(trServer(s['title'] as String), style: const TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: Text(trServer(s['detail'] as String)),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(trServer(s['detail'] as String)),
+                      if (s['openWarning'] != null) Padding(padding: const EdgeInsets.only(top: 4), child: Notice(trServer(s['openWarning'] as String), tone: Tone.warn)),
+                    ],
+                  ),
                   trailing: i == next ? FilledButton(onPressed: () => _open(s, data, reload), child: Text(tr('Faire'))) : const Icon(Symbols.chevron_right_rounded),
                 ),
               ),

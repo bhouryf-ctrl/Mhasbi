@@ -62,8 +62,12 @@ final class TillTest extends ApiTestCase
         $second = $this->api('POST', '/api/till/sell', ['lines' => [['articleId' => $articles['Expresso'], 'quantity' => 2]], 'payment' => 'card']);
         self::assertSame(['000002', 3_000, null], [$second['number'], $second['total'], $second['change']]);
 
+        // L'employé compte le tiroir sans connaître d'avance les espèces attendues
+        self::assertSame(['count' => 2], $this->api('GET', '/api/till')['totals']);
+        $this->loginAs($owner);
         $till = $this->api('GET', '/api/till');
         self::assertSame(['count' => 2, 'total' => 10_500, 'cash' => 7_500, 'card' => 3_000, 'd17' => 0, 'credit' => 0], $till['totals']);
+        $this->useToken($token);
 
         // Ticket imprimable
         $this->rawGet('/api/till/tickets/'.$first['id'].'/ticket');

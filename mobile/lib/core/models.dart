@@ -66,7 +66,7 @@ class Me {
       salesCountAccountIds = (j['salesCountAccountIds'] as List? ?? const []).cast<int>(),
       tillAccountIds = (j['tillAccountIds'] as List?)?.cast<int>(),
       canUseTill = j['canUseTill'] as bool? ?? true,
-      dayEndsAt = j['dayEndsAt'] as int? ?? 0,
+      dayEndsAt = j['dayEndsAt'] as int? ?? 4,
       cashFloat = j['cashFloat'] as int? ?? 0,
       mustChangePassword = j['mustChangePassword'] as bool? ?? false,
       twoFactor = j['twoFactor'] as bool? ?? false,

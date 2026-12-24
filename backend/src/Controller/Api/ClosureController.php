@@ -99,7 +99,7 @@ final class ClosureController extends ApiController
     private function tillSalesToday(): array
     {
         $sale = $this->em->getRepository(CashClosure::class)->findOneBy([
-            'cafe' => $this->cafe(), 'register' => \App\Service\Register\RegisterSales::REGISTER, 'businessDate' => new \DateTimeImmutable('today'),
+            'cafe' => $this->cafe(), 'register' => \App\Service\Register\RegisterSales::REGISTER, 'businessDate' => $this->cafe()->businessDay(),
         ]);
         $out = [];
         foreach (null === $sale ? [] : $sale->getLines() as $l) {
@@ -115,7 +115,7 @@ final class ClosureController extends ApiController
     private function tableOrdersToday(): array
     {
         $sale = $this->em->getRepository(CashClosure::class)->findOneBy([
-            'cafe' => $this->cafe(), 'register' => \App\Service\Orders\ExpressOrders::REGISTER, 'businessDate' => new \DateTimeImmutable('today'),
+            'cafe' => $this->cafe(), 'register' => \App\Service\Orders\ExpressOrders::REGISTER, 'businessDate' => $this->cafe()->businessDay(),
         ]);
 
         return null === $sale ? [] : array_map(static fn (SaleLine $l) => ['article' => $l->getLabel(), 'quantity' => $l->getQuantity()], $sale->getLines()->toArray());
@@ -128,7 +128,7 @@ final class ClosureController extends ApiController
     {
         $this->denyUnlessCounter();
         $in = Payload::fromRequest($request);
-        $date = $in->date('businessDate') ?? new \DateTimeImmutable('today');
+        $date = $in->date('businessDate') ?? $this->cafe()->businessDay();
         if ($date > new \DateTimeImmutable('today')) {
             throw new BusinessRuleException(['On ne peut pas compter les ventes d\'un jour à venir.']);
         }
@@ -353,9 +353,16 @@ final class ClosureController extends ApiController
 
     /** Contrôle de caisse, possible aussi après validation : { countedCash } en millimes. */
     #[Route('/{id}/cash-count', methods: ['POST'], requirements: ['id' => '\d+'])]
-    public function cashCount(int $id, Request $request, \App\Service\Hr\Tips $tips): JsonResponse
+    public function cashCount(int $id, Request $request, \App\Service\Hr\Tips $tips, \App\Service\Orders\ExpressOrders $orders): JsonResponse
     {
         $closure = $this->own(CashClosure::class, $id);
+        // « Salle et caisse » : un seul tiroir, compté sur la vente de la caisse (qui attend aussi les espèces des tables)
+        if ('room' === $this->cafe()->getSalesMode() && \App\Service\Orders\ExpressOrders::REGISTER === $closure->getRegister()) {
+            throw new BusinessRuleException(['En « Salle et caisse », comptez le tiroir une seule fois, sur la vente de la caisse : les espèces des tables y sont déjà attendues.']);
+        }
+        if (null !== $closure->getBusinessDate()) {
+            $orders->syncSharedDrawer($this->cafe(), $closure->getBusinessDate());
+        }
         $in = Payload::fromRequest($request);
         $counted = $in->positiveInt('countedCash');
         if (null !== $counted && $counted < 0) {
@@ -379,7 +386,15 @@ final class ClosureController extends ApiController
                 throw new BusinessRuleException(['Choisissez une catégorie de dépense ordinaire pour cette sortie.']);
             }
             $day = $closure->getBusinessDate() ?? new \DateTimeImmutable('today');
-            $expense = new \App\Entity\Expense($category, mb_substr($o->string('label', null, 120) ?? 'Sortie de caisse', 0, 160).' (sortie de caisse)', $day, $amount);
+            $label = trim((string) $o->string('label', null, 120));
+            // Sortie notée par un employé : motif obligatoire et nom de l'employé, pour que le gérant puisse la vérifier
+            if (!$this->isGranted('ROLE_MANAGER')) {
+                if ('' === $label) {
+                    throw new BusinessRuleException(['Écrivez à quoi a servi chaque sortie de caisse : le gérant la vérifiera.']);
+                }
+                $label .= ' – notée par '.($user instanceof \App\Entity\User ? $user->getDisplayName() : 'un employé').', à vérifier';
+            }
+            $expense = new \App\Entity\Expense($category, mb_substr('' === $label ? 'Sortie de caisse' : $label, 0, 160).' (sortie de caisse)', $day, $amount);
             $expense->markPaid($day, \App\Enum\PaymentMethod::Cash);
             $this->em->persist($expense);
             $outs += $amount;

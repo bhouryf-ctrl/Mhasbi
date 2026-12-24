@@ -155,6 +155,9 @@ final class RegisterSales
         if (!$ticket->isPaid()) {
             throw new BusinessRuleException(['Ce ticket est déjà annulé.']);
         }
+        if (null === $reason || '' === trim($reason)) {
+            throw new BusinessRuleException(['Écrivez le motif de l\'annulation : il reste sur le ticket.']);
+        }
         $this->em->wrapInTransaction(function () use ($ticket, $by, $reason): void {
             $ticket->cancel($by, $reason);
             $this->em->flush();

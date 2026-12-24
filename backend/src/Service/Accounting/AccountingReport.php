@@ -96,7 +96,8 @@ final class AccountingReport
                 'totalExclTax' => $total - $vat,
                 'cash' => $c->getCashAmount(),
                 'card' => $c->getCardAmount(),
-                'credit' => $c->getCreditAmount(),
+                // Additions de tables pas réglées : une créance client (411), pas des espèces
+                'credit' => $c->getCreditAmount() + $c->getOpenAmount(),
                 'partnerDiscount' => $c->getPartnerDiscount(),
             ];
         }, $this->closures($cafe, $p));

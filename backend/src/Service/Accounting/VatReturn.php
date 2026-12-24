@@ -43,6 +43,7 @@ final class VatReturn
             'month' => $p->from->format('Y-m'),
             'regime' => $regime ?? 'unknown',
             'applicable' => true,
+            'salesVatRate' => $cafe->getSalesVatRate(),
             'byRate' => $month['byRate'],
             'collected' => $month['collected'],
             'deductible' => $month['deductible'],
@@ -57,6 +58,7 @@ final class VatReturn
             'zeroRated' => $month['zeroRated'],
             'warnings' => array_values(array_filter([
                 null === $regime ? 'Indiquez votre régime fiscal (réel ou forfaitaire) dans les réglages.' : null,
+                'real' === $regime && null === $cafe->getSalesVatRate() ? 'Choisissez le taux de TVA de vos ventes ci-dessus : les nouveaux articles le prendront.' : null,
                 [] !== $month['zeroRated'] ? sprintf('%d article(s) vendu(s) sans TVA (0 %%) : vérifiez leur taux dans « Articles et prix ».', \count($month['zeroRated'])) : null,
             ])),
             'notice' => 'Chiffres préparés à partir des ventes et des achats validés, à vérifier avec votre comptable avant de déclarer.',

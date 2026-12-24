@@ -123,7 +123,7 @@ final class DocumentChecker
             ));
         }
         if (null !== $closure->getTotalCollected() && null !== $closure->getCashAmount() && null !== $closure->getCardAmount()
-            && !self::close($closure->getCashAmount() + $closure->getCardAmount(), $closure->getTotalCollected())) {
+            && !self::close($closure->getCashAmount() + $closure->getCardAmount() + $closure->getOpenAmount(), $closure->getTotalCollected())) {
             $issues[] = new Issue('cashAmount', 'Espèces + carte ne correspondent pas au total encaissé.');
         }
 

@@ -20,11 +20,22 @@ final class SalaryPayments
     }
 
     /** Salaire du mois : celui confirmé dans la paie, sinon le salaire de la fiche (payé à la journée : les jours travaillés). */
+    /** @var array<string, int> net du bulletin par salarié et mois, donné par la paie avant un versement */
+    private array $bulletinNets = [];
+
+    public function useBulletinNet(Employee $employee, string $month, ?int $net): void
+    {
+        if (null !== $net) {
+            $this->bulletinNets[$employee->getId().'|'.$month] = $net;
+        }
+    }
+
     public function salaryFor(Employee $employee, string $month): ?int
     {
         $confirmed = $this->em->getRepository(Payroll::class)->findOneBy(['employee' => $employee, 'month' => $month])?->getSalary();
-        if (null !== $confirmed || !$employee->isPaidByDay()) {
-            $salary = $confirmed ?? $employee->getMonthlySalary();
+        $bulletin = $employee->isPaidByDay() ? null : ($this->bulletinNets[$employee->getId().'|'.$month] ?? null);
+        if (null !== $confirmed || null !== $bulletin || !$employee->isPaidByDay()) {
+            $salary = $confirmed ?? $bulletin ?? $employee->getMonthlySalary();
         } else {
             // Payé à la journée : ce qui est gagné à ce jour (jours travaillés au planning et congés payés)
             $days = $this->staffDays->month($employee, $month);

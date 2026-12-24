@@ -21,7 +21,7 @@ use Symfony\Component\Routing\Attribute\Route;
 final class FinishDayController extends ApiController
 {
     #[Route('/api/day/finish', methods: ['GET'])]
-    public function finish(DayReport $report): JsonResponse
+    public function finish(DayReport $report, ExpressOrders $orderService): JsonResponse
     {
         $cafe = $this->cafe();
         $user = $this->getUser();
@@ -62,9 +62,17 @@ final class FinishDayController extends ApiController
         $toCount = $pick(static fn (CashClosure $c) => RegisterSales::REGISTER === $c->getRegister())
             ?? $pick(static fn (CashClosure $c) => ExpressOrders::REGISTER !== $c->getRegister())
             ?? $pick(static fn (CashClosure $c) => true);
+        if (null !== $toCount) {
+            $orderService->syncSharedDrawer($cafe, $day);
+        }
         $counted = null !== $toCount && null !== $toCount->getCountedCash();
+        // Tables servies pas encore réglées : leur argent n'est pas dans le tiroir
+        $open = $cafe->hasFeature(Feature::ExpressOrder) ? $orderService->openTables($cafe, $day) : [];
+        $openTotal = array_sum(array_map(static fn ($o) => $o->getTotal(), $open));
         $steps[] = [
             'key' => 'cash', 'title' => 'Argent de la caisse', 'done' => $counted, 'closureId' => $toCount?->getId(),
+            'openTables' => \count($open),
+            'openWarning' => [] === $open ? null : sprintf('%d table(s) pas encore réglée(s) (%s) : réglez-les ou notez « Impayé » dans Commandes avant de compter.', \count($open), \App\Service\Money::format($openTotal)),
             'detail' => match (true) {
                 null === $toCount => 'Enregistrez d\'abord les ventes du jour.',
                 !$counted => 'Comptez le tiroir : fond de caisse, sorties, espèces.',

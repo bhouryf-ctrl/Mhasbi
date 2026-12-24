@@ -38,6 +38,25 @@ class Cafe
         return $this->taxRegime;
     }
 
+    /** Taux de TVA des ventes, donné aux nouveaux articles (en %) ; null = pas encore choisi */
+    #[ORM\Column(type: 'smallint', nullable: true)]
+    private ?int $salesVatRate = null;
+
+    public function getSalesVatRate(): ?int
+    {
+        return $this->salesVatRate;
+    }
+
+    public function setSalesVatRate(?int $rate): static
+    {
+        if (null !== $rate && !\in_array($rate, [0, 7, 13, 19], true)) {
+            throw new \App\Exception\BusinessRuleException(['Taux de TVA attendu : 0, 7, 13 ou 19 %.']);
+        }
+        $this->salesVatRate = $rate;
+
+        return $this;
+    }
+
     public function setTaxRegime(?string $regime): static
     {
         $this->taxRegime = \in_array($regime, ['real', 'flat'], true) ? $regime : null;
@@ -75,7 +94,7 @@ class Cafe
 
     /** Heure de fin de la journée de vente (0 à 6) : à 4, une vente à 2 h du matin compte pour la veille */
     #[ORM\Column(type: 'smallint', options: ['default' => 0])]
-    private int $dayEndsAt = 0;
+    private int $dayEndsAt = 4;
 
     /** Fond de caisse laissé chaque jour dans le tiroir (millimes), proposé au comptage */
     #[ORM\Column(options: ['default' => 0])]
@@ -394,6 +413,12 @@ class Cafe
         $day = $now->setTime(0, 0);
 
         return (int) $now->format('G') < $this->dayEndsAt ? $day->modify('-1 day') : $day;
+    }
+
+    /** Début de la journée de vente en cours (ex. hier 4 h quand il est 1 h 30). */
+    public function businessDayStart(?\DateTimeImmutable $now = null): \DateTimeImmutable
+    {
+        return $this->businessDay($now)->setTime($this->dayEndsAt, 0);
     }
 
     public function getCashFloat(): int

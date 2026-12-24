@@ -15,6 +15,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity(repositoryClass: TableOrderRepository::class)]
 #[ORM\Index(name: 'table_order_status', columns: ['cafe_id', 'status'])]
 #[ORM\UniqueConstraint(name: 'table_order_ticket', columns: ['cafe_id', 'ticket_number'])]
+#[ORM\UniqueConstraint(name: 'table_order_client_ref', columns: ['cafe_id', 'client_ref'])]
 class TableOrder
 {
     #[ORM\Id]
@@ -112,6 +113,22 @@ class TableOrder
     /** Remise partenaire demandée sur la carte en ligne : code, téléphone ou carte membre */
     #[ORM\Column(length: 30, nullable: true)]
     private ?string $partnerIdentifier = null;
+
+    /** Référence donnée par le téléphone du serveur : un double envoi (réseau lent) ne fait qu'une commande */
+    #[ORM\Column(length: 40, nullable: true)]
+    private ?string $clientRef = null;
+
+    public function getClientRef(): ?string
+    {
+        return $this->clientRef;
+    }
+
+    public function setClientRef(?string $ref): static
+    {
+        $this->clientRef = $ref;
+
+        return $this;
+    }
 
     public function __construct(DiningTable $table, ?string $note = null)
     {

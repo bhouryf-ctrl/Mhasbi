@@ -146,6 +146,8 @@ final class Presenter
             'businessDate' => $c->getBusinessDate()?->format('Y-m-d'),
             'totalCollected' => $c->getTotalCollected(),
             'cashAmount' => $c->getCashAmount(),
+            'openAmount' => $c->getOpenAmount(),
+            'sharedCash' => $c->getSharedCash(),
             'cardAmount' => $c->getCardAmount(),
             'covers' => $c->getCovers(),
             'averageTicket' => $c->getAverageTicket(),

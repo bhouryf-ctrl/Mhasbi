@@ -19,7 +19,7 @@ final class DashboardController extends ApiController
     #[Route('/dashboard', methods: ['GET'])]
     public function dashboard(Request $request, DashboardStats $stats): JsonResponse
     {
-        $today = new \DateTimeImmutable('today');
+        $today = $this->cafe()->businessDay();
         $to = self::date($request->query->get('to')) ?? $today;
         $from = self::date($request->query->get('from')) ?? $to->modify('-6 days');
         if ($from > $to) {

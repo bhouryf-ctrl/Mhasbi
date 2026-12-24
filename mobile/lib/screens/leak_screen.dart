@@ -66,7 +66,7 @@ Future<void> openLeakDetail(BuildContext context, String title, Widget body) {
 class _LeakScreenState extends State<LeakScreen> {
   String _period = 'month';
   String? _service;
-  final String _date = isoDate(DateTime.now());
+  final String _date = isoDate(businessToday());
 
   String get _heroLabel => switch (_period) {
     'service' => tr('Fuite estimée ce service'),

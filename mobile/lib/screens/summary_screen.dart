@@ -30,7 +30,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
   @override
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
-    final today = isoDate(DateTime.now());
+    final today = isoDate(businessToday());
     final day = isoDate(_day);
     final label = date(day, weekday: true);
     return Scaffold(

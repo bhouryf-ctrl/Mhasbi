@@ -141,8 +141,9 @@ final class PayrollController extends ApiController
      * Sans montant, le solde paie tout le reste du mois.
      */
     #[Route('/salary-payments', methods: ['POST'])]
-    public function pay(Request $request, \App\Service\Payroll\SalaryPayments $salaryPayments): JsonResponse
+    public function pay(Request $request, \App\Service\Payroll\SalaryPayments $salaryPayments, StaffDays $staffDays): JsonResponse
     {
+        $this->staffDays = $staffDays;
         $in = Payload::fromRequest($request);
         $employee = $this->own(Employee::class, $in->int('employeeId'));
         $kind = $in->string('kind', SalaryPayment::ADVANCE);
@@ -154,6 +155,8 @@ final class PayrollController extends ApiController
         $method = PaymentMethod::tryFrom((string) $in->string('paymentMethod', 'cash'))
             ?? throw new BusinessRuleException(['Mode de paiement inconnu.']);
 
+        // Sans salaire confirmé pour le mois, le reste à payer suit le net du bulletin (et non le salaire de la fiche)
+        $salaryPayments->useBulletinNet($employee, $month, $this->bulletinNet($employee, $month));
         $payment = SalaryPayment::WEEK === $kind
             ? $salaryPayments->payWeek($employee, $month, ($in->date('weekStart') ?? throw new BusinessRuleException(['Indiquez la semaine à payer.']))->modify('monday this week'), $date, $method)
             : $salaryPayments->pay($employee, $month, $kind, $in->positiveInt('amount'), $date, $method, self::label($month));
@@ -1718,7 +1721,7 @@ final class PayrollController extends ApiController
             'dailyRate' => $employee->getDailyRate(),
             'payFrequency' => $employee->getPayFrequency(),
             'workedDays' => $employee->isPaidByDay() && null !== $this->staffDays ? $this->staffDays->month($employee, $month)['worked'] : null,
-            'absenceDeduction' => null === $payslipNet ? 0 : max(0, (int) $salary - $payslipNet),
+            'absenceDeduction' => null === $payslipNet ? 0 : max(0, (int) ($employee->getMonthlySalary() ?? $salary) - $payslipNet),
             'payments' => array_map(self::payment(...), $payments),
             // À donner aujourd'hui : payé à la journée, seulement les jours déjà travaillés
             'dueNow' => null === $salary ? null : (null === $payroll && $employee->isPaidByDay() && null !== $this->staffDays
@@ -1767,14 +1770,13 @@ final class PayrollController extends ApiController
         return ($this->payrolls($month)[$employee->getId()] ?? null)?->getSalary() ?? $this->defaultSalary($employee, $month);
     }
 
-    /** Salaire proposé pour le mois : celui de la fiche ; payé à la journée, le net du bulletin (jours travaillés). */
+    /**
+     * Salaire proposé pour le mois : le net à payer du bulletin (salaire en brut, absences, payé à la journée),
+     * et seulement à défaut le salaire de la fiche. Ainsi on ne verse jamais plus que ce que dit le bulletin.
+     */
     private function defaultSalary(Employee $employee, string $month): ?int
     {
-        if (!$employee->isPaidByDay() || null === $this->staffDays) {
-            return $employee->getMonthlySalary();
-        }
-
-        return (int) $this->computeSlip($employee, $month, $this->staffDays)[0]['net'];
+        return $this->bulletinNet($employee, $month) ?? $employee->getMonthlySalary();
     }
 
     /** @return array<int, Payroll> par identifiant de salarié */

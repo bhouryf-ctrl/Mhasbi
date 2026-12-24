@@ -35,7 +35,9 @@ final class TillController extends ApiController
                 'id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(), 'soldByWeight' => $a->isSoldByWeight(),
             ], array_filter($articles, static fn (Article $a) => $a->getSalePrice() > 0))),
             'tickets' => array_map($this->view(...), $tickets),
-            'totals' => [
+            // Les totaux du jour (dont les espèces attendues) ne sont pas montrés à qui compte le tiroir sans voir l'argent :
+            // il compte d'abord, l'écart est calculé ensuite
+            'totals' => null !== $this->account() && !$this->cafe()->showsMoneyTo($this->account()) ? ['count' => \count($paid)] : [
                 'count' => \count($paid), 'total' => $sum('cash') + $sum('card') + $sum('d17') + $sum('credit'),
                 'cash' => $sum('cash'), 'card' => $sum('card'), 'd17' => $sum('d17'), 'credit' => $sum('credit'),
             ],

@@ -32,9 +32,9 @@ class DayScreen extends StatefulWidget {
 }
 
 class _DayScreenState extends State<DayScreen> {
-  late String _day = widget.initialDay ?? isoDate(DateTime.now());
+  late String _day = widget.initialDay ?? isoDate(businessToday());
 
-  String get _today => isoDate(DateTime.now());
+  String get _today => isoDate(businessToday());
 
   void _go(String day) {
     if (day.compareTo(_today) > 0) return;

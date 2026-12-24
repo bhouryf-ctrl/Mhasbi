@@ -175,9 +175,16 @@ final class ExpressOrders
      *
      * @param list<array{articleId: int, quantity: int}> $lines
      */
-    public function take(DiningTable $table, array $lines, ?string $note, ?User $by): TableOrder
+    public function take(DiningTable $table, array $lines, ?string $note, ?User $by, ?string $clientRef = null): TableOrder
     {
         $cafe = $table->getCafe();
+        $clientRef = null === $clientRef || '' === trim($clientRef) ? null : mb_substr(trim($clientRef), 0, 40);
+        if (null !== $clientRef) {
+            $done = $this->orders->findOneBy(['cafe' => $cafe, 'clientRef' => $clientRef]);
+            if (null !== $done) {
+                return $done;
+            }
+        }
         if (!$cafe->hasFeature(Feature::ExpressOrder)) {
             throw new BusinessRuleException(['Les commandes des tables ne sont pas ouvertes : choisissez le mode de vente « Salle et caisse » ou « Tables » dans les réglages.']);
         }
@@ -210,11 +217,16 @@ final class ExpressOrders
         if (\count($seen) > self::MAX_LINES) {
             throw new BusinessRuleException([sprintf('%d articles différents au plus par commande.', self::MAX_LINES)]);
         }
-        $this->em->persist($order);
-        $this->em->flush();
-        $this->validate($order, $by);
+        $order->setClientRef($clientRef);
 
-        return $order;
+        // Enregistrée et validée d'un seul coup : jamais une commande « en attente » oubliée si la validation échoue
+        return $this->em->wrapInTransaction(function () use ($order, $by): TableOrder {
+            $this->em->persist($order);
+            $this->em->flush();
+            $this->validate($order, $by);
+
+            return $order;
+        });
     }
 
     /**
@@ -366,8 +378,19 @@ final class ExpressOrders
             return;
         }
         $sales = [];
-        $cash = $card = 0;
+        $cash = $card = $open = 0;
         foreach ($orders as $o) {
+            // Table servie mais pas encore réglée, ou partie sans payer : vendue, mais pas d'argent dans le tiroir
+            if ((OrderStatus::Validated === $o->getStatus() && null === $o->getPaidAt()) || 'unpaid' === $o->getPaymentMethod()) {
+                $open += $o->getTotal();
+                foreach ($o->getLines() as $line) {
+                    $key = $line->getArticle()?->getId() ?? 'l:'.$line->getLabel();
+                    $sales[$key] ??= ['label' => $line->getLabel(), 'article' => $line->getArticle(), 'quantity' => 0, 'amount' => 0];
+                    $sales[$key]['quantity'] += $line->getQuantity();
+                    $sales[$key]['amount'] += $line->getAmount();
+                }
+                continue;
+            }
             // Remise partenaire : la carte n'a pris que le prix remisé ; l'écart reste côté espèces,
             // où la caisse attendue le retire (CashClosure::getExpectedCash), sans le compter en fuite
             $deduction = isset($uses[$o->getId()]) ? $uses[$o->getId()]->getCashDeduction() : 0;
@@ -391,10 +414,66 @@ final class ExpressOrders
             $sale->setArticle($s['article']);
             $closure->addLine($sale);
         }
-        $closure->setAmounts($cash + $card, $cash, $card);
+        $closure->setAmounts($cash + $card + $open, $cash, $card);
+        $closure->setOpenAmount($open);
         $closure->setStatus(DocumentStatus::ToVerify);
         $this->validator->validate($closure);
         $this->em->flush();
+        if (null !== $closure->getBusinessDate()) {
+            $this->syncSharedDrawer($closure->getCafe(), $closure->getBusinessDate());
+        }
+    }
+
+    /**
+     * « Salle et caisse » : un seul tiroir pour la caisse et les tables. La vente de la caisse attend aussi
+     * les espèces des tables du jour, pour que le comptage du tiroir donne un écart juste.
+     */
+    public function syncSharedDrawer(\App\Entity\Cafe $cafe, \DateTimeImmutable $day): void
+    {
+        $repo = $this->em->getRepository(CashClosure::class);
+        $till = $repo->findOneBy(['cafe' => $cafe, 'businessDate' => $day, 'register' => \App\Service\Register\RegisterSales::REGISTER]);
+        if (null === $till) {
+            return;
+        }
+        $tables = 'room' === $cafe->getSalesMode() ? $repo->findOneBy(['cafe' => $cafe, 'businessDate' => $day, 'register' => self::REGISTER]) : null;
+        $shared = null === $tables ? 0 : (int) ($tables->getExpectedCash() ?? 0);
+        if ($shared !== $till->getSharedCash()) {
+            $till->setSharedCash($shared);
+            $this->em->flush();
+        }
+    }
+
+    /** Additions des tables pas encore réglées pour la journée : à régler, ou à noter « Impayé ». */
+    public function openTables(\App\Entity\Cafe $cafe, \DateTimeImmutable $day): array
+    {
+        $closure = $this->em->getRepository(CashClosure::class)->findOneBy(['cafe' => $cafe, 'businessDate' => $day, 'register' => self::REGISTER]);
+
+        return null === $closure ? [] : array_values(array_filter(
+            $this->orders->findBy(['closure' => $closure], ['createdAt' => 'ASC']),
+            static fn (TableOrder $o) => OrderStatus::Validated === $o->getStatus() && null === $o->getPaidAt(),
+        ));
+    }
+
+    /** Client parti sans payer : la vente reste (les produits sont sortis), mais aucun argent n'est attendu. */
+    public function markUnpaid(TableOrder $order, ?User $by, ?string $reason): void
+    {
+        if (!\in_array($order->getStatus(), [OrderStatus::Validated, OrderStatus::Served], true)) {
+            throw new BusinessRuleException(['Seule une commande acceptée ou servie peut être notée impayée.']);
+        }
+        if ('unpaid' === $order->getPaymentMethod()) {
+            return;
+        }
+        $this->em->wrapInTransaction(function () use ($order, $by, $reason): void {
+            if (OrderStatus::Validated === $order->getStatus()) {
+                $order->markServed();
+            }
+            $order->markPaid([['method' => 'unpaid', 'amount' => $order->getTotal()]]);
+            $order->addAdjustment(sprintf('Impayé noté par %s%s', $by?->getDisplayName() ?? 'l\'équipe', null !== $reason && '' !== trim($reason) ? ' : '.trim($reason) : ''));
+            $this->em->flush();
+            if (null !== $order->getClosure()) {
+                $this->refreshSale($order->getClosure());
+            }
+        });
     }
 
     /** Paiement indiqué par l'équipe (« cash » ou « card ») : la vente du jour est mise à jour. */
@@ -405,6 +484,18 @@ final class ExpressOrders
         }
         if (!\in_array($order->getStatus(), [OrderStatus::Validated, OrderStatus::Served], true)) {
             throw new BusinessRuleException(['Validez d\'abord la commande.']);
+        }
+        // Addition pas encore réglée : le paiement indiqué la règle (et l'argent est attendu dans le tiroir)
+        if (null === $order->getPaidAt() && OrderStatus::Validated === $order->getStatus()) {
+            $this->em->wrapInTransaction(function () use ($order, $method): void {
+                $order->markPaid([['method' => $method, 'amount' => $order->getTotal()]]);
+                $this->em->flush();
+                if (null !== $order->getClosure()) {
+                    $this->refreshSale($order->getClosure());
+                }
+            });
+
+            return;
         }
         if ($method === $order->getPaymentMethod()) {
             return;
@@ -444,11 +535,18 @@ final class ExpressOrders
         if (null !== $paymentMethod) {
             $this->setPayment($order, $paymentMethod);
         }
+        // Servie : l'addition est considérée réglée, son argent est attendu dans le tiroir
+        if (null !== $order->getClosure()) {
+            $this->refreshSale($order->getClosure());
+        }
     }
 
     /** Commande validée par erreur : la vente et sa sortie de stock sont défaites ; le ticket reste, annulé. */
     public function cancel(TableOrder $order, ?User $by, ?string $reason): void
     {
+        if (null === $reason || '' === trim($reason)) {
+            throw new BusinessRuleException(['Écrivez le motif de l\'annulation : il reste sur le ticket.']);
+        }
         if (!\in_array($order->getStatus(), [OrderStatus::Validated, OrderStatus::Served], true)) {
             throw new BusinessRuleException(['Seule une commande validée peut être annulée.']);
         }

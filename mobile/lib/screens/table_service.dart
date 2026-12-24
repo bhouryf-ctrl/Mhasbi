@@ -21,6 +21,10 @@ class _TakeOrderScreenState extends State<TakeOrderScreen> {
   List<Json>? _articles;
   Object? _error;
   final Map<int, int> _cart = {};
+
+  /// Référence de l'envoi : un second appui (réseau lent) ne fait pas une seconde commande
+  String? _ref;
+  String? _refFor;
   final _note = TextEditingController();
   bool _busy = false;
   String _search = '';
@@ -51,8 +55,14 @@ class _TakeOrderScreenState extends State<TakeOrderScreen> {
   Future<void> _send() async {
     setState(() => _busy = true);
     try {
+      final sig = '${widget.table['id']}|${_cart.entries.map((e) => '${e.key}x${e.value}').join(',')}|${_note.text.trim()}';
+      if (_refFor != sig) {
+        _ref = 'order-${DateTime.now().microsecondsSinceEpoch}';
+        _refFor = sig;
+      }
       final result = await SessionScope.api(context).post('/api/orders', {
         'tableId': widget.table['id'],
+        'clientRef': _ref,
         'lines': [for (final e in _cart.entries) {'articleId': e.key, 'quantity': e.value}],
         if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
       }) as Json;

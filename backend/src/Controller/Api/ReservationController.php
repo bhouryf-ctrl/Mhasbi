@@ -338,7 +338,8 @@ final class ReservationController extends ApiController
     /** @param array<string, array{visits: int, noShows: int, tag: ?string}> $customers fiche client par numéro */
     private function view(Reservation $r, ?string $baseUrl = null, array $customers = []): array
     {
-        $ticket = null === $baseUrl ? null : rtrim($baseUrl, '/').'/menu/'.$r->getCafe()->getMenuToken().'/reservations/'.$r->getTrackingToken();
+        // Le lien de suivi du client (qui permet d'annuler à sa place) et le message prêt à envoyer restent au gérant
+        $ticket = null === $baseUrl || !$this->isGranted('ROLE_MANAGER') ? null : rtrim($baseUrl, '/').'/menu/'.$r->getCafe()->getMenuToken().'/reservations/'.$r->getTrackingToken();
 
         return [
             'code' => $r->getArrivalCode(),

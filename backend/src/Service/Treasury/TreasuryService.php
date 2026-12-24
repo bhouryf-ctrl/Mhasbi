@@ -61,7 +61,8 @@ final class TreasuryService
             $label = \App\Service\Orders\ExpressOrders::REGISTER === $c->getRegister() ? 'Commandes à table' : sprintf('Caisse %s', $c->getRegister());
             $card = $c->getCardAmount() ?? 0;
             // Les remboursements de crédits en espèces sont comptés à part (plus bas), pas comme des ventes
-            $cash = ($c->getCountedSalesCash() ?? $c->getExpectedCash() ?? (($c->getTotalCollected() ?? 0) - $card - $c->getCreditAmount())) - $c->getCreditRepaid();
+            // « Salle et caisse » : les espèces des tables comptées dans ce tiroir restent à la vente des tables
+            $cash = ($c->getCountedSalesCash() ?? $c->getExpectedCash() ?? (($c->getTotalCollected() ?? 0) - $card - $c->getCreditAmount() - $c->getOpenAmount())) - $c->getCreditRepaid() - $c->getSharedCash();
             if (0 !== $cash) {
                 $out[] = ['date' => $date, 'account' => 'cash', 'amount' => $cash, 'label' => $label.' (espèces)'];
             }

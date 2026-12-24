@@ -83,6 +83,8 @@ final class GeneralLedger
             ];
         };
         $treasury = static fn (?PaymentMethod $m) => PaymentMethod::Cash === $m || null === $m ? '531' : '532';
+        // Régime forfaitaire : pas de TVA à déclarer ni à récupérer ; ventes et charges sont comptées TTC
+        $flat = 'flat' === $cafe->getTaxRegime();
 
         // Ventes : une écriture par clôture de caisse validée
         foreach ($this->report->salesJournal($cafe, $p) as $s) {
@@ -92,8 +94,8 @@ final class GeneralLedger
                 ['531', $s['totalInclTax'] - $card - $credit, 0],
                 ['532', $card, 0],
                 ['411', $credit, 0],
-                ['706', 0, $s['totalExclTax']],
-                ['43661', 0, $s['vat']],
+                ['706', 0, $flat ? $s['totalInclTax'] : $s['totalExclTax']],
+                ['43661', 0, $flat ? 0 : $s['vat']],
             ]);
         }
 
@@ -103,6 +105,9 @@ final class GeneralLedger
             $vat = (int) ($i->getTotalTax() ?? 0);
             $stamp = $i->getStampDuty();
             $total = (int) ($i->getTotalInclTax() ?? $excl + $vat + $stamp);
+            if ($flat) {
+                $vat = 0;
+            }
             $excl = $total - $vat - $stamp; // le TTC fait foi
             $account = $i->isOverhead() ? ($i->getCategory()?->getAccountCode() ?? '607') : '607';
             $supplier = $i->getSupplier()?->getName() ?? $i->getReadSupplierName() ?? 'Fournisseur';
@@ -133,7 +138,7 @@ final class GeneralLedger
                 continue;
             }
             $add('OD', $e->getIncurredOn(), 'CHG-'.$e->getId(), $e->getLabel(), [
-                [$e->getCategory()->getAccountCode(), $e->getAmountExclTax(), 0], ['43662', $e->getVat(), 0], ['401', 0, $e->getAmountInclTax()],
+                [$e->getCategory()->getAccountCode(), $flat ? $e->getAmountInclTax() : $e->getAmountExclTax(), 0], ['43662', $flat ? 0 : $e->getVat(), 0], ['401', 0, $e->getAmountInclTax()],
             ]);
         }
         foreach ($this->paidExpenses($cafe, $p) as $e) {

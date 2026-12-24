@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api.dart';
+import 'format.dart' show dayEndsAt;
 import 'models.dart';
 
 /// Connexion du gérant : jeton conservé dans le stockage sécurisé du téléphone.
@@ -38,6 +39,7 @@ class Session extends ChangeNotifier {
       if (token != null) {
         api.token = token;
         me = Me.fromJson(await api.get('/api/me'));
+    dayEndsAt = me!.dayEndsAt;
       }
     } catch (_) {
       api.token = null;
@@ -52,6 +54,7 @@ class Session extends ChangeNotifier {
     api.token = result['token'] as String;
     await _remember(api.token);
     me = Me.fromJson(await api.get('/api/me'));
+    dayEndsAt = me!.dayEndsAt;
     notifyListeners();
   }
 
@@ -68,11 +71,13 @@ class Session extends ChangeNotifier {
     api.token = result['token'] as String;
     await _remember(api.token);
     me = Me.fromJson(await api.get('/api/me'));
+    dayEndsAt = me!.dayEndsAt;
     notifyListeners();
   }
 
   Future<void> refreshMe() async {
     me = Me.fromJson(await api.get('/api/me'));
+    dayEndsAt = me!.dayEndsAt;
     notifyListeners();
   }
 

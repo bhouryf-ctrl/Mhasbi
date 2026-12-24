@@ -75,6 +75,8 @@ class Article
         $this->cafe = $cafe;
         $this->name = $name;
         $this->salePrice = $salePrice;
+        // Taux de TVA de l'établissement : un article neuf ne part plus à 0 % sans qu'on l'ait choisi
+        $this->vatRate = $cafe->getSalesVatRate() ?? 0;
         $this->recipe = new ArrayCollection();
     }
 

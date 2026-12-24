@@ -83,6 +83,16 @@ String quantity(num q, String unit) {
 
 DateTime? parseDate(String? iso) => iso == null ? null : DateTime.tryParse(iso);
 
+/// Heure de fin de la journée de vente de l'établissement (réglée à la connexion) : avant elle, la nuit compte pour la veille.
+int dayEndsAt = 4;
+
+/// Journée de vente en cours : à 1 h 30 avec une fin de journée à 4 h, c'est encore hier.
+DateTime businessToday() {
+  final now = DateTime.now();
+  final d = DateTime(now.year, now.month, now.day);
+  return now.hour < dayEndsAt ? d.subtract(const Duration(days: 1)) : d;
+}
+
 String isoDate(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 /// « 2026-12-05 » → « 5 déc. » (ou « 5 décembre 2026 » en version longue).

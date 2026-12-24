@@ -68,7 +68,7 @@ const _sold = '\u0000sold';
 
 class _CounterState extends State<_Counter> {
   final Map<int, int> _counts = {};
-  String _day = isoDate(DateTime.now());
+  String _day = isoDate(businessToday());
   late String _service = _currentService();
 
   /// Dernières actions, pour « Annuler » : article et quantité d'avant.
@@ -156,7 +156,7 @@ class _CounterState extends State<_Counter> {
   }
 
   /// Minimum d'un article : ce qui est sorti par la caisse aujourd'hui (rien pour un autre jour)
-  int _till(int id) => _day == isoDate(DateTime.now()) ? (widget.tillSales[id] ?? 0) : 0;
+  int _till(int id) => _day == isoDate(businessToday()) ? (widget.tillSales[id] ?? 0) : 0;
 
   /// Remet les ventes de la caisse dans le comptage (au moins ce qui est sorti par la caisse)
   void _applyTill() {
@@ -388,7 +388,7 @@ class _CounterState extends State<_Counter> {
   }
 
   /// « Vente partenaire » : seulement pour le service du jour (la remise est notée aujourd'hui).
-  bool get _partners => (SessionScope.of(context).me?.has('partners') ?? false) && _day == isoDate(DateTime.now());
+  bool get _partners => (SessionScope.of(context).me?.has('partners') ?? false) && _day == isoDate(businessToday());
 
   Future<void> _partnerSale() async {
     final sold = await showPartnerSale(context, articles: widget.articles, register: _service);
@@ -562,7 +562,7 @@ class _CounterState extends State<_Counter> {
             ),
           TextButton.icon(
             icon: const Icon(Symbols.event_rounded, size: 20),
-            label: Text(_day == isoDate(DateTime.now()) ? tr('Aujourd\'hui') : date(_day)),
+            label: Text(_day == isoDate(businessToday()) ? tr('Aujourd\'hui') : date(_day)),
             onPressed: () async {
               final now = DateTime.now();
               final picked = await showDatePicker(
@@ -618,7 +618,7 @@ class _CounterState extends State<_Counter> {
         : narrow
         ? _phoneSheet(categories)
         : _wideSheet(categories);
-    final qr = widget.tableOrders.isEmpty || _day != isoDate(DateTime.now())
+    final qr = widget.tableOrders.isEmpty || _day != isoDate(businessToday())
         ? null
         : Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),

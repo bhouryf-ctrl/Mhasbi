@@ -196,6 +196,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
     await _run(() => api.post('/api/orders/${order['id']}/reject', {'reason': reason}), done: tr('Commande refusée.'));
   }
 
+  Future<void> _unpaid(Json order) async {
+    final reason = await _askReason(tr('Client parti sans payer · {0}', [order['table']]), tr('Parti avant l\'addition'));
+    if (reason == null || !mounted) return;
+    final api = SessionScope.api(context);
+    await _run(() => api.post('/api/orders/${order['id']}/unpaid', {'reason': reason}), done: tr('Noté impayé : la vente reste, aucun argent n\'est attendu dans la caisse.'));
+  }
+
   Future<void> _cancel(Json order) async {
     final reason = await _askReason(tr('Annuler la commande validée · ticket n°{0}', [order['ticket']?['number']]), tr('Erreur de saisie'));
     if (reason == null || !mounted) return;
@@ -269,7 +276,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
       order: o,
       primary: FilledButton.icon(onPressed: () => _served(o, 'cash'), icon: const Icon(Symbols.payments_rounded, size: 18), label: Text(tr('Servie · espèces'))),
       secondary: [OutlinedButton.icon(onPressed: () => _served(o, 'card'), icon: const Icon(Symbols.credit_card_rounded, size: 18), label: Text(tr('Carte')))],
-      more: [MoreItem(Symbols.print_rounded, tr('Ticket'), () => _ticket(o)), if (manager) MoreItem(Symbols.undo_rounded, tr('Annuler'), () => _cancel(o))],
+      more: [
+        MoreItem(Symbols.print_rounded, tr('Ticket'), () => _ticket(o)),
+        if (manager) MoreItem(Symbols.money_off_rounded, tr('Parti sans payer'), () => _unpaid(o)),
+        if (manager) MoreItem(Symbols.undo_rounded, tr('Annuler'), () => _cancel(o)),
+      ],
     );
     Widget doneCard(Json o) => _OrderCard(
       order: o,
@@ -281,6 +292,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
             o['paymentMethod'] == 'card' ? tr('Payée en espèces ?') : tr('Payée par carte ?'),
             () => _run(() => SessionScope.api(context).post('/api/orders/${o['id']}/payment', {'payment': o['paymentMethod'] == 'card' ? 'cash' : 'card'}), done: tr('Moyen de paiement corrigé.')),
           ),
+        if (manager && o['status'] == 'served' && o['paymentMethod'] != 'unpaid') MoreItem(Symbols.money_off_rounded, tr('Parti sans payer'), () => _unpaid(o)),
         if (manager && o['status'] == 'served') MoreItem(Symbols.undo_rounded, tr('Annuler'), () => _cancel(o)),
       ],
     );
@@ -582,7 +594,7 @@ class _OrderCard extends StatelessWidget {
                   [
                     if (ticket != null) tr('Ticket n°{0}', [ticket]),
                     if (order['validatedBy'] != null) tr('validée par {0}', [order['validatedBy']]),
-                    if (status == 'served') order['paymentMethod'] == 'card' ? tr('payée par carte') : tr('payée en espèces'),
+                    if (status == 'served') switch (order['paymentMethod']) { 'card' => tr('payée par carte'), 'unpaid' => tr('impayée'), _ => tr('payée en espèces') },
                   ].join(' · '),
                   style: TypeScale.small,
                 ),

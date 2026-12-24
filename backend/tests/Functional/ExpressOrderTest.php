@@ -149,15 +149,23 @@ final class ExpressOrderTest extends ApiTestCase
         // Payée par carte : la part carte est mise à jour
         self::assertSame('card', $this->api('POST', '/api/orders/'.$second['id'].'/served', ['payment' => 'card'])['paymentMethod']);
         $sale = $this->api('GET', '/api/closures/'.$sales[0]['id']);
-        self::assertSame([7_500, 4_500, 3_000], [$sale['totalCollected'], $sale['cashAmount'], $sale['cardAmount']]);
+        // Les deux autres sont acceptées mais pas encore réglées : vendues, sans espèces attendues dans le tiroir
+        self::assertSame([7_500, 0, 3_000, 4_500], [$sale['totalCollected'], $sale['cashAmount'], $sale['cardAmount'], $sale['openAmount']]);
+        self::assertCount(2, $this->api('GET', '/api/orders/open'));
+        $this->api('POST', '/api/orders/'.$first['id'].'/served', ['payment' => 'cash']);
+        $this->api('POST', '/api/orders/'.$third['id'].'/unpaid', ['reason' => 'Parti sans payer']);
+        $sale = $this->api('GET', '/api/closures/'.$sales[0]['id']);
+        self::assertSame([7_500, 3_000, 3_000, 1_500], [$sale['totalCollected'], $sale['cashAmount'], $sale['cardAmount'], $sale['openAmount']]);
+        self::assertSame([], $this->api('GET', '/api/orders/open'));
+        $this->api('POST', '/api/orders/'.$third['id'].'/payment', ['payment' => 'cash']);
 
         // Annulée : retirée de la vente du jour ; la vente ne se modifie pas à la main
-        $this->api('POST', '/api/orders/'.$first['id'].'/cancel');
+        $this->api('POST', '/api/orders/'.$first['id'].'/cancel', ['reason' => 'Erreur']);
         self::assertSame(4_500, $this->api('GET', '/api/closures/'.$sales[0]['id'])['totalCollected']);
         $this->api('POST', '/api/closures/'.$sales[0]['id'].'/reopen');
         self::assertResponseStatusCodeSame(422);
-        $this->api('POST', '/api/orders/'.$second['id'].'/cancel');
-        $this->api('POST', '/api/orders/'.$third['id'].'/cancel');
+        $this->api('POST', '/api/orders/'.$second['id'].'/cancel', ['reason' => 'Erreur']);
+        $this->api('POST', '/api/orders/'.$third['id'].'/cancel', ['reason' => 'Erreur']);
         $this->api('GET', '/api/closures/'.$sales[0]['id']);
         self::assertResponseStatusCodeSame(404);
     }
@@ -406,7 +414,7 @@ final class ExpressOrderTest extends ApiTestCase
         self::assertResponseIsSuccessful();
         $order = $this->api('GET', '/api/orders?status=pending')[0];
         self::assertSame('validated', $this->api('POST', '/api/orders/'.$order['id'].'/validate')['status']);
-        $this->api('POST', '/api/orders/'.$order['id'].'/cancel');
+        $this->api('POST', '/api/orders/'.$order['id'].'/cancel', ['reason' => 'Erreur']);
         self::assertResponseStatusCodeSame(403);
         $this->api('PUT', '/api/tables', ['count' => 10]);
         self::assertResponseStatusCodeSame(403);
@@ -433,6 +441,27 @@ final class ExpressOrderTest extends ApiTestCase
         $html = (string) $this->client->getResponse()->getContent();
         self::assertSame(4, substr_count($html, 'data:image/png;base64,'));
         self::assertStringContainsString('Table 4', $html);
+    }
+
+    public function testOneDrawerForTillAndTablesAndNoDoubleOrderOnASlowNetwork(): void
+    {
+        $this->setUpCafe();
+        $this->api('PATCH', '/api/settings', ['salesMode' => 'room']);
+        $table = $this->api('GET', '/api/tables')['tables'][0];
+        // Double appui sur un réseau lent : la même référence ne fait qu'une commande
+        $order = ['tableId' => $table['id'], 'lines' => [['articleId' => $this->articles['Cappuccino'], 'quantity' => 1]], 'clientRef' => 'order-123'];
+        $a = $this->api('POST', '/api/orders', $order);
+        $b = $this->api('POST', '/api/orders', $order);
+        self::assertSame($a['id'], $b['id']);
+        $this->api('POST', '/api/orders/'.$a['id'].'/served', ['payment' => 'cash']);
+        // Une vente à la caisse dans le même tiroir
+        $this->api('POST', '/api/till/sell', ['lines' => [['articleId' => $this->articles['Expresso'], 'quantity' => 2]], 'payment' => 'cash']);
+        $closures = array_column($this->api('GET', '/api/closures'), null, 'register');
+        // Le tiroir se compte une fois, sur la caisse : il attend aussi les espèces des tables
+        $this->api('POST', '/api/closures/'.$closures['Commandes à table']['id'].'/cash-count', ['countedCash' => 3_000]);
+        self::assertResponseStatusCodeSame(422);
+        $counted = $this->api('POST', '/api/closures/'.$closures['Caisse']['id'].'/cash-count', ['countedCash' => 6_000, 'openingFloat' => 0]);
+        self::assertSame([3_000, 0], [$counted['sharedCash'], $counted['cashGap']]);
     }
 
     public function testWaiterTakesTheOrderAndTheTableBillIsSplit(): void

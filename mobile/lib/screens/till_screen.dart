@@ -26,6 +26,10 @@ class _TillScreenState extends State<TillScreen> {
   Json? _data;
   Object? _error;
   final _cart = <int, int>{};
+
+  /// Référence de la vente en cours d'envoi, et le panier qu'elle couvre
+  String? _ref;
+  String? _refFor;
   /// Pesées des articles vendus au poids : (article, grammes), une ligne par pesée
   final _weighed = <(int, int)>[];
   String _payment = 'cash';
@@ -125,7 +129,13 @@ class _TillScreenState extends State<TillScreen> {
     try {
       // Référence de l'appareil : si le réseau coupe, la vente attend sur le téléphone
       // et, renvoyée plus tard, ne fait qu'un seul ticket.
-      final ref = 'till-${DateTime.now().microsecondsSinceEpoch}-${_cart.length}';
+      // Gardée tant que la vente n'est pas passée : un second appui après un réseau lent ne fait pas un second ticket
+      final sig = '${_cart.entries.map((e) => '${e.key}x${e.value}').join(',')}|${_weighed.map((w) => '${w.$1}g${w.$2}').join(',')}|$_payment';
+      if (_refFor != sig) {
+        _ref = 'till-${DateTime.now().microsecondsSinceEpoch}-${_cart.length}';
+        _refFor = sig;
+      }
+      final ref = _ref!;
       final total = _total;
       final sent = await SessionScope.api(context).postOrQueue('/api/till/sell', {
         'lines': [
@@ -138,6 +148,7 @@ class _TillScreenState extends State<TillScreen> {
         'clientRef': ref,
       }, label: tr('Vente caisse {0}', [dt(total)]));
       setState(() {
+        _ref = null;
         _cart.clear();
         _weighed.clear();
         _received.clear();
@@ -557,6 +568,9 @@ class _TillScreenState extends State<TillScreen> {
           ),
           const SizedBox(height: Space.l),
           SectionTitle(tr('Aujourd\'hui')),
+          if (totals['total'] == null)
+            Text(tr('{0} ticket(s) aujourd\'hui', [totals['count'] ?? 0]), style: TypeScale.small)
+          else
           Text(
             [
               tr('{0} ticket(s) · {1}', [totals['count'] ?? 0, dt(totals['total'] as int? ?? 0)]),

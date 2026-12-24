@@ -162,7 +162,7 @@ class _BodyState extends State<_Body> {
     final today = _todayRevenue(widget.data.dashboard);
     if (goal == null || today < goal || !mounted || Motion.reduced(context)) return;
     final prefs = await SharedPreferences.getInstance();
-    final key = 'dashboard.goal.${isoDate(DateTime.now())}';
+    final key = 'dashboard.goal.${isoDate(businessToday())}';
     if (prefs.getBool(key) ?? false) return;
     await prefs.setBool(key, true);
     if (mounted) setState(() => _confetti = true);
@@ -404,7 +404,7 @@ class _BodyState extends State<_Body> {
 }
 
 int _todayRevenue(Json dashboard) {
-  final today = isoDate(DateTime.now());
+  final today = isoDate(businessToday());
   return (dashboard['revenueByDay'] as List).cast<Json>().where((d) => d['date'] == today).fold<int>(0, (s, d) => s + (d['revenue'] as int));
 }
 

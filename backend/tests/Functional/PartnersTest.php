@@ -229,7 +229,7 @@ final class PartnersTest extends ApiTestCase
         self::assertSame('menu', $this->api('GET', '/api/partners/uses')['uses'][0]['source']);
 
         // Commande annulée : le passage partenaire disparaît
-        $this->api('POST', '/api/orders/'.$pending['id'].'/cancel');
+        $this->api('POST', '/api/orders/'.$pending['id'].'/cancel', ['reason' => 'Erreur']);
         self::assertSame([], $this->api('GET', '/api/partners/uses')['uses']);
     }
 

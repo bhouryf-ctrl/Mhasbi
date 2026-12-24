@@ -48,6 +48,7 @@ final class AccountController extends ApiController
             'employeeId' => $user->getEmployee()?->getId(),
             'eveningSummary' => $user->wantsEveningSummary(),
             'cafe' => $cafe->getName(),
+            'dayEndsAt' => $cafe->getDayEndsAt(),
             'businessType' => $cafe->getBusinessType()->value,
             'businessTypeLabel' => $cafe->getBusinessType()->label(),
             'transformsProducts' => $cafe->getBusinessType()->transformsProducts(),
@@ -234,6 +235,15 @@ final class AccountController extends ApiController
             }
             $this->cafe()->setTaxRegime($regime);
         }
+        // Taux de TVA des ventes : { salesVatRate, applyVatToZero? } donne aussi ce taux aux articles encore à 0 %
+        if ($in->has('salesVatRate')) {
+            $rate = $in->int('salesVatRate');
+            $this->cafe()->setSalesVatRate($rate);
+            if (null !== $rate && $rate > 0 && $in->bool('applyVatToZero', false)) {
+                $this->em->createQuery('UPDATE App\Entity\Article a SET a.vatRate = :rate WHERE a.cafe = :cafe AND a.vatRate = 0')
+                    ->setParameter('rate', $rate)->setParameter('cafe', $this->cafe())->execute();
+            }
+        }
         if ($in->has('managerSeesMoney')) {
             $this->cafe()->setManagerSeesMoney((bool) $in->bool('managerSeesMoney'));
         }
@@ -299,6 +309,8 @@ final class AccountController extends ApiController
             'tipsPayout' => $this->cafe()->getTipsPayout(),
             'salesMode' => $this->cafe()->getSalesMode(),
             'taxRegime' => $this->cafe()->getTaxRegime(),
+            'salesVatRate' => $this->cafe()->getSalesVatRate(),
+            'articlesWithoutVat' => (int) $this->em->createQuery('SELECT COUNT(a.id) FROM App\Entity\Article a WHERE a.cafe = :cafe AND a.vatRate = 0')->setParameter('cafe', $this->cafe())->getSingleScalarResult(),
             'salesModes' => array_combine(\App\Entity\Cafe::SALES_MODES, array_map($this->cafe()->allowsSalesMode(...), \App\Entity\Cafe::SALES_MODES)),
         ];
     }

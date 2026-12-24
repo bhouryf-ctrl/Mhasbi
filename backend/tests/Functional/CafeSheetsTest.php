@@ -74,6 +74,8 @@ final class CafeSheetsTest extends ApiTestCase
         // Salaire proposé : le net du bulletin, absence retenue comme sur le bulletin (un jour = brut / 26)
         $slip = $this->api('GET', '/api/payroll/'.$saber.'/payslip?month='.$today->modify('-1 day')->format('Y-m'));
         self::assertSame($slip['slip']['net'], $row['payslipNet']);
+        // Le salaire à verser proposé est le net à payer du bulletin, pas le salaire de base
+        self::assertSame($slip['slip']['net'], $row['salary']);
         self::assertGreaterThan(0, $row['absenceDeduction']);
 
         // Pointage effacé

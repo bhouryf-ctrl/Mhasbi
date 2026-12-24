@@ -33,7 +33,7 @@ class _ScanScreenState extends State<ScanScreen> {
   final _pages = <UploadPage>[];
   final _register = TextEditingController(text: '1');
   late DocKind _kind = widget.initialKind;
-  String _businessDate = isoDate(DateTime.now());
+  String _businessDate = isoDate(businessToday());
 
   static String _mime(XFile file) {
     if (file.mimeType != null) return file.mimeType!;

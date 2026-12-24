@@ -129,8 +129,13 @@ final class ReservationTest extends ApiTestCase
         self::assertStringContainsString('valable pour 6 personnes', $r['message']);
         $code = rawurlencode($r['ticketUrl']);
 
-        // Le client arrive avec 3 personnes : 1 scan pour lui, puis 2 d'un coup
+        // Le client arrive avec 3 personnes : l'employé de l'accueil scanne 1 fois pour lui, puis 2 d'un coup
+        $created = $this->api('POST', '/api/accounts', ['email' => 'accueil@example.test', 'name' => 'Accueil', 'role' => 'employee']);
+        $this->logout();
+        $this->useToken($this->api('POST', '/api/login', ['email' => 'accueil@example.test', 'password' => $created['temporaryPassword']])['token']);
+        $this->api('PATCH', '/api/me', ['currentPassword' => $created['temporaryPassword'], 'newPassword' => $created['temporaryPassword'].'-perso']);
         self::assertSame([1, 5, 'arrived'], [($a = $this->api('POST', '/api/reservations/'.$r['id'].'/admit'))['arrivedGuests'], $a['remainingGuests'], $a['status']]);
+        $this->loginAs($owner);
         self::assertSame(3, $this->api('POST', '/api/reservations/'.$r['id'].'/admit', ['count' => 2])['arrivedGuests']);
         $scan = $this->api('GET', '/api/reservations/check-in?code='.$code);
         self::assertSame([true, 'Déjà 3 personne(s) entrée(s) sur 6 : il reste 3 place(s).'], [$scan['canArrive'], $scan['warnings'][0]]);

@@ -30,6 +30,27 @@ class _VatReturnScreenState extends State<VatReturnScreen> {
     }
   }
 
+  Future<void> _setRate(int rate) async {
+    final all = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(tr('TVA à {0} %', ['$rate'])),
+        content: Text(tr('Donner aussi ce taux aux articles qui sont encore à 0 % ?')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Seulement les nouveaux'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Oui, à tous'))),
+        ],
+      ),
+    );
+    if (all == null || !mounted) return;
+    try {
+      await SessionScope.api(context).patch('/api/settings', {'salesVatRate': rate, 'applyVatToZero': all});
+      if (mounted) setState(() => _version++);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
@@ -52,7 +73,7 @@ class _VatReturnScreenState extends State<VatReturnScreen> {
         builder: (context, r, reload) => ListView(
           padding: const EdgeInsets.all(Space.m),
           children: [
-            _regime(r['regime'] as String),
+            _regime(r['regime'] as String, r['salesVatRate'] as int?),
             const SizedBox(height: Space.s),
             if (r['applicable'] != true)
               Notice(trServer(r['message'] as String), tone: Tone.info)
@@ -113,7 +134,7 @@ class _VatReturnScreenState extends State<VatReturnScreen> {
     );
   }
 
-  Widget _regime(String current) => Surface(
+  Widget _regime(String current, int? rate) => Surface(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -128,6 +149,18 @@ class _VatReturnScreenState extends State<VatReturnScreen> {
           emptySelectionAllowed: true,
           onSelectionChanged: (s) => s.isEmpty ? null : _setRegime(s.first),
         ),
+        if (current == 'real') ...[
+          const SizedBox(height: Space.m),
+          Text(tr('Taux de TVA de vos ventes'), style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(tr('Donné à chaque nouvel article. À confirmer avec votre comptable.'), style: TypeScale.small),
+          const SizedBox(height: Space.xs),
+          SegmentedButton<int>(
+            segments: [for (final t in const [7, 13, 19]) ButtonSegment(value: t, label: Text(ltr('$t %')))],
+            selected: {?rate},
+            emptySelectionAllowed: true,
+            onSelectionChanged: (s) => s.isEmpty ? null : _setRate(s.first),
+          ),
+        ],
       ],
     ),
   );

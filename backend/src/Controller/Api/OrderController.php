@@ -29,7 +29,7 @@ final class OrderController extends ApiController
         $items = match ((string) $request->query->get('status', 'today')) {
             'pending' => $orders->forCafe($this->cafe(), [OrderStatus::Pending]),
             'active' => $orders->forCafe($this->cafe(), [OrderStatus::Pending, OrderStatus::Validated]),
-            default => $orders->forCafe($this->cafe(), [], new \DateTimeImmutable('today')),
+            default => $orders->forCafe($this->cafe(), [], $this->cafe()->businessDayStart()),
         };
 
         return $this->json(array_map($this->presenter->order(...), $items));
@@ -60,7 +60,7 @@ final class OrderController extends ApiController
         foreach ($in->list('lines') as $l) {
             $lines[] = ['articleId' => (int) $l->int('articleId'), 'quantity' => (int) $l->int('quantity', 0)];
         }
-        $order = $service->take($table, $lines, $in->string('note', null, 200), $this->account());
+        $order = $service->take($table, $lines, $in->string('note', null, 200), $this->account(), $in->string('clientRef', null, 40));
 
         return $this->json($this->presenter->order($order) + ['stockWarnings' => $this->stockWarnings($order)], 201);
     }
@@ -117,6 +117,24 @@ final class OrderController extends ApiController
         $service->setPayment($order, (string) Payload::fromRequest($request)->string('payment', '', 6), $user instanceof User ? $user : null, $this->isGranted('ROLE_MANAGER'));
 
         return $this->json($this->presenter->order($order));
+    }
+
+    /** Client parti sans payer (gérant) : { reason? }. La vente reste, aucun argent n'est attendu dans le tiroir. */
+    #[Route('/{id}/unpaid', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function unpaid(int $id, Request $request, ExpressOrders $service): JsonResponse
+    {
+        $this->denyAccessUnlessGranted('ROLE_MANAGER');
+        $order = $this->own(TableOrder::class, $id);
+        $service->markUnpaid($order, $this->account(), Payload::fromRequest($request)->string('reason', null, 200));
+
+        return $this->json($this->presenter->order($order));
+    }
+
+    /** Tables servies pas encore réglées pour la journée en cours */
+    #[Route('/open', methods: ['GET'])]
+    public function open(ExpressOrders $service): JsonResponse
+    {
+        return $this->json(array_map($this->presenter->order(...), $service->openTables($this->cafe(), $this->cafe()->businessDay())));
     }
 
     /** Annulation d'une commande validée par erreur (gérant) : { reason? }. Vente et sortie de stock défaites. */

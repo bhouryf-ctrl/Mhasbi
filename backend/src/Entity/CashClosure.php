@@ -60,6 +60,14 @@ class CashClosure
     #[ORM\Column(options: ['default' => 0])]
     private int $drawerOuts = 0;
 
+    /** « Salle et caisse » : espèces des tables tombées dans le même tiroir, attendues en plus au comptage (millimes) */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $sharedCash = 0;
+
+    /** Additions des tables pas encore réglées : vendues, mais pas encore dans le tiroir (millimes) */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $openAmount = 0;
+
     /** Nombre de couverts (clients servis) indiqué par le gérant : base du ticket moyen. */
     #[ORM\Column(nullable: true)]
     private ?int $covers = null;
@@ -216,6 +224,30 @@ class CashClosure
         return $this->drawerOuts;
     }
 
+    public function getSharedCash(): int
+    {
+        return $this->sharedCash;
+    }
+
+    public function setSharedCash(int $amount): static
+    {
+        $this->sharedCash = max(0, $amount);
+
+        return $this;
+    }
+
+    public function getOpenAmount(): int
+    {
+        return $this->openAmount;
+    }
+
+    public function setOpenAmount(int $amount): static
+    {
+        $this->openAmount = max(0, $amount);
+
+        return $this;
+    }
+
     /** Fond de caisse et sorties du tiroir : l'écart compare le compté à fond + ventes en espèces − sorties */
     public function setDrawer(?int $openingFloat, int $outs): static
     {
@@ -270,7 +302,7 @@ class CashClosure
         $base = $this->cashAmount ?? (null === $this->cardAmount ? $this->totalCollected : null);
 
         // Remises partenaires : de l'argent qui n'est jamais entré, pas une fuite ; crédits remboursés en espèces : entrés en plus
-        return null === $base ? null : $base - $this->partnerDeduction + $this->creditRepaid;
+        return null === $base ? null : $base - $this->partnerDeduction + $this->creditRepaid + $this->sharedCash;
     }
 
     /** Chiffre d'affaires net des remises partenaires */

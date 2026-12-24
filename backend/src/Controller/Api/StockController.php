@@ -72,7 +72,7 @@ final class StockController extends ApiController
         if ($quantity <= 0) {
             throw new BusinessRuleException(['La quantité perdue doit être positive.']);
         }
-        $movement = $ledger->loss($product, $quantity, $in->date('date') ?? new \DateTimeImmutable('today'), $in->requiredString('reason'));
+        $movement = $ledger->loss($product, $quantity, $in->date('date') ?? $this->cafe()->businessDay(), $in->requiredString('reason'));
         $this->em->flush();
 
         return $this->json($this->presenter->movement($movement), 201);
@@ -86,7 +86,7 @@ final class StockController extends ApiController
     public function inventory(Request $request, StockLedger $ledger): JsonResponse
     {
         $in = Payload::fromRequest($request);
-        $date = $in->date('date') ?? new \DateTimeImmutable('today');
+        $date = $in->date('date') ?? $this->cafe()->businessDay();
         $gaps = [];
 
         $this->em->wrapInTransaction(function () use ($in, $ledger, $date, &$gaps): void {
@@ -153,7 +153,7 @@ final class StockController extends ApiController
     {
         $this->assertHandover();
         $in = Payload::fromRequest($request);
-        $date = $in->date('date') ?? new \DateTimeImmutable('today');
+        $date = $in->date('date') ?? $this->cafe()->businessDay();
         $service = $in->string('service', null, 30) ?: 'Service';
         $rows = [];
         $this->em->wrapInTransaction(function () use ($in, $ledger, $date, $service, &$rows): void {

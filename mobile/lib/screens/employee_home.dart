@@ -221,7 +221,7 @@ class _MyPlanningScreenState extends State<MyPlanningScreen> {
                   );
                 }
                 final shifts = (w['shifts'] as List).cast<Json>();
-                final today = isoDate(DateTime.now());
+                final today = isoDate(businessToday());
                 return ScreenList(
                   children: [
                     StatCard(
