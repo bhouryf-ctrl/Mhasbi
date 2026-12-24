@@ -219,6 +219,24 @@ final class AccountingController extends ApiController
     }
 
     /**
+     * Gain du mois (?month=AAAA-MM) : par produit, par jour, par famille (cuisine, boissons, autres) et après les charges.
+     */
+    #[Route('/reports/profit', methods: ['GET'])]
+    public function profit(Request $request, AccountingReport $report, \App\Service\Analytics\ProfitReport $profit, RecurringExpenseGenerator $generator, PayrollController $payroll, StaffDays $staffDays): JsonResponse
+    {
+        $cafe = $this->cafe();
+        $user = $this->getUser();
+        if ($user instanceof \App\Entity\User && !$cafe->showsMoneyTo($user)) {
+            throw $this->createAccessDeniedException('Les gains sont réservés à ceux qui voient les montants.');
+        }
+        $generator->generate($cafe, new \DateTimeImmutable('today'));
+        $period = Period::month($request->query->get('month'));
+        $statement = $report->incomeStatement($cafe, $period, $this->payrollCost($payroll, $staffDays));
+
+        return $this->json($profit->build($cafe, $period, $statement));
+    }
+
+    /**
      * États du mois (?month=AAAA-MM) : compte de résultat simplifié, TVA, coût matière,
      * achats par fournisseur, comparaison avec le mois précédent et le même mois de l'an dernier.
      */

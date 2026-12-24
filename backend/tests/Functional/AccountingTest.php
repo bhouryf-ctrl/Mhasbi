@@ -395,6 +395,27 @@ final class AccountingTest extends ApiTestCase
         self::assertSame(['2026-05-27', '2026-05-28'], [$byKey['idha']['from'], $byKey['idha']['to']]);
     }
 
+    public function testProfitByProductDayFamilyAndAfterCharges(): void
+    {
+        $this->goodsInvoice('F-5', 2, 32_000);
+        $this->closure('1', 60_000, 60_000, 0, [['label' => 'Expresso', 'quantity' => 40, 'amount' => 60_000]]);
+        $this->api('POST', '/api/expenses', ['categoryId' => $this->categories['Loyer'], 'label' => 'Loyer', 'date' => $this->today, 'amountExclTax' => 10_000]);
+
+        $r = $this->api('GET', '/api/reports/profit?month='.substr($this->today, 0, 7));
+        self::assertResponseIsSuccessful();
+        $espresso = self::byName($r['products'], 'Expresso');
+        self::assertSame(50_420, $espresso['revenueExclTax']);
+        self::assertSame(40 * 14 * 32, $espresso['cost']);
+        self::assertSame(50_420 - 17_920, $espresso['margin']);
+        self::assertSame('Boissons', $espresso['family']);
+        self::assertSame([['family' => 'Boissons', 'revenueExclTax' => 50_420, 'cost' => 17_920, 'margin' => 32_500, 'marginRate' => 64.5]], $r['families']);
+        self::assertSame(1, $r['month']['openDays']);
+        self::assertSame(32_500, $r['days'][0]['margin']);
+        self::assertSame(10_000 + 1_000, $r['month']['charges']); // loyer + timbre de la facture
+        self::assertSame(32_500 - 11_000, $r['month']['result']);
+        self::assertSame(32_500 - 11_000, $r['days'][0]['afterCharges']);
+    }
+
     private function closure(string $register, int $total, ?int $cash, ?int $card, array $lines): array
     {
         $closure = $this->upload('/api/closures', 1, ['register' => $register, 'businessDate' => $this->today]);
