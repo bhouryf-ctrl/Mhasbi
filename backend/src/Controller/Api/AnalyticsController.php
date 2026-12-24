@@ -62,6 +62,26 @@ final class AnalyticsController extends ApiController
         return $this->json(['asOf' => $day->format('Y-m-d')] + $seasons->analyze($this->cafe(), $day));
     }
 
+    /** Marge par plat et matrice de la carte (popularité × marge) sur les ?days= derniers jours (90 par défaut). */
+    #[Route('/menu-matrix', methods: ['GET'])]
+    public function menuMatrix(Request $request, \App\Service\Analytics\MenuMatrix $matrix): JsonResponse
+    {
+        $user = $this->getUser();
+        if ($user instanceof \App\Entity\User && !$this->cafe()->showsMoneyTo($user)) {
+            throw $this->createAccessDeniedException('Les marges sont réservées à ceux qui voient les montants.');
+        }
+        $days = max(7, min(365, (int) $request->query->get('days', 90)));
+
+        return $this->json($matrix->build($this->cafe(), $this->referenceDay(), $days));
+    }
+
+    /** Calendrier tunisien (Ramadan, Aïd, fériés, vacances) : effet sur les ventes et comparaison avec l'an dernier. */
+    #[Route('/calendar', methods: ['GET'])]
+    public function calendar(\App\Service\Analytics\TunisianCalendar $calendar): JsonResponse
+    {
+        return $this->json($calendar->analyze($this->cafe(), new \DateTimeImmutable('today')));
+    }
+
     #[Route('/levers', methods: ['GET'])]
     public function levers(SalesReport $report): JsonResponse
     {

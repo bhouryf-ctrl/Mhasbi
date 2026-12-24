@@ -367,6 +367,34 @@ final class AccountingTest extends ApiTestCase
         return $invoice;
     }
 
+    public function testMenuMatrixAndTunisianCalendar(): void
+    {
+        $this->api('PATCH', '/api/articles/'.$this->articles['Cappuccino'], ['salePrice' => 2_500, 'vatRate' => 19]);
+        $this->goodsInvoice('F-9', 2, 32_000);
+        $this->closure('1', 65_000, 65_000, 0, [
+            ['label' => 'Expresso', 'quantity' => 40, 'amount' => 60_000],
+            ['label' => 'Cappuccino', 'quantity' => 2, 'amount' => 5_000],
+        ]);
+
+        $m = $this->api('GET', '/api/analytics/menu-matrix');
+        self::assertResponseIsSuccessful();
+        $rows = array_column($m['articles'], null, 'article');
+        self::assertSame(40, $rows['Expresso']['quantitySold']);
+        self::assertSame(1_261 - 14 * 32, $rows['Expresso']['margin']);
+        // L'expresso fait l'essentiel des ventes ; le cappuccino, plus cher, rapporte plus par tasse mais se vend peu
+        self::assertContains($rows['Expresso']['class'], ['star', 'plowhorse']);
+        self::assertContains($rows['Cappuccino']['class'], ['puzzle', 'dog']);
+        self::assertSame(2, array_sum($m['counts']));
+
+        $c = $this->api('GET', '/api/analytics/calendar');
+        self::assertResponseIsSuccessful();
+        self::assertArrayHasKey('upcoming', $c);
+        $events = \App\Service\Analytics\TunisianCalendar::events(2026);
+        $byKey = array_column($events, null, 'key');
+        self::assertSame(['2026-02-18', '2026-03-19'], [$byKey['ramadan']['from'], $byKey['ramadan']['to']]);
+        self::assertSame(['2026-05-27', '2026-05-28'], [$byKey['idha']['from'], $byKey['idha']['to']]);
+    }
+
     private function closure(string $register, int $total, ?int $cash, ?int $card, array $lines): array
     {
         $closure = $this->upload('/api/closures', 1, ['register' => $register, 'businessDate' => $this->today]);

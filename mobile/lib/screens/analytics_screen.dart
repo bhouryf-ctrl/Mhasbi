@@ -9,6 +9,7 @@ import '../core/session.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'analytics_tiles.dart';
+import 'menu_calendar_views.dart';
 import 'sales_report_view.dart';
 import 'sales_table_view.dart';
 import 'sales_types_view.dart';
@@ -60,6 +61,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     FilterPill(label: tr('Produits'), icon: Symbols.trending_up_rounded, selected: _view == 'products', onTap: () => setState(() => _view = 'products')),
                     FilterPill(label: tr('Objectifs du jour'), icon: Symbols.flag_rounded, selected: _view == 'goals', onTap: () => setState(() => _view = 'goals')),
                     FilterPill(label: tr('Types et saisons'), icon: Symbols.sunny_rounded, selected: _view == 'types', onTap: () => setState(() => _view = 'types')),
+                    if (me?.canSeeMoney ?? true)
+                      FilterPill(label: tr('Marge par plat'), icon: Symbols.grid_view_rounded, selected: _view == 'matrix', onTap: () => setState(() => _view = 'matrix')),
+                    FilterPill(label: tr('Calendrier tunisien'), icon: Symbols.calendar_month_rounded, selected: _view == 'calendar', onTap: () => setState(() => _view = 'calendar')),
                     FilterPill(label: tr('Comparer et agir'), icon: Symbols.compare_arrows_rounded, selected: _view == 'report', onTap: () => setState(() => _view = 'report')),
                     FilterPill(label: tr('Tableaux des ventes'), icon: Symbols.table_chart_rounded, selected: _view == 'table', onTap: () => setState(() => _view = 'table')),
                   ],
@@ -88,6 +92,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     'table' => [const SalesTableView()],
                     'report' => [const SalesReportView()],
                     'types' => [const SalesTypesView()],
+                    'matrix' => [const MenuMatrixView()],
+                    'calendar' => [const TunisianCalendarView()],
                     _ => [SalesOverviewBoard(data: data, onOpen: (v) => setState(() => _view = v))],
                   },
               ],
