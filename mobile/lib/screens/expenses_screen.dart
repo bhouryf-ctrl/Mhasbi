@@ -129,6 +129,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                           overflow: TextOverflow.ellipsis,
                         ),
                         Text('${e.category.name} · ${date(e.date)}${e.recurringId != null ? tr(' · récurrente') : ''}', style: TypeScale.small, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        if (e.withholding > 0)
+                          Text(tr('Retenue à la source {0} : versez {1}', [dt(e.withholding), dt(e.amountInclTax - e.withholding)]), style: TypeScale.small, maxLines: 1, overflow: TextOverflow.ellipsis),
                       ],
                     ),
                   ),

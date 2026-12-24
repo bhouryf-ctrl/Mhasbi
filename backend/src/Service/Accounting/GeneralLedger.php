@@ -29,8 +29,10 @@ final class GeneralLedger
         '401' => 'Fournisseurs d\'exploitation',
         '411' => 'Clients (ventes à crédit)',
         '425' => 'Personnel – rémunérations dues',
-        '432' => 'État – impôts retenus à la source (IRPP, CSS)',
+        '432' => 'État – impôts retenus à la source (salaires, loyers, honoraires)',
+        '434' => 'État – acomptes provisionnels versés',
         '436' => 'État – TFP et FOPROLOS à payer',
+        '437' => 'État – TCL à payer (compte à confirmer)',
         '43661' => 'État – TVA collectée',
         '43662' => 'État – TVA déductible',
         '453' => 'Sécurité sociale (CNSS)',
@@ -40,6 +42,7 @@ final class GeneralLedger
         '607' => 'Achats de marchandises',
         '640' => 'Salaires et compléments de salaires',
         '647' => 'Charges sociales légales',
+        '66' => 'Impôts et taxes (TCL)',
         '661' => 'Impôts et taxes sur rémunérations',
         '663' => 'Droits de timbre',
         '706' => 'Ventes (restauration et boissons)',
@@ -145,7 +148,19 @@ final class GeneralLedger
             if (isset($salaryExpenses[$e->getId()])) {
                 continue;
             }
-            $add('TR', $e->getPaidOn(), 'REG-CHG-'.$e->getId(), 'Paiement '.$e->getLabel(), [['401', $e->getAmountInclTax(), 0], [$treasury($e->getPaymentMethod()), 0, $e->getAmountInclTax()]]);
+            // Retenue à la source : le bénéficiaire reçoit le net, la retenue est due à l'État (compte 432, à confirmer)
+            $add('TR', $e->getPaidOn(), 'REG-CHG-'.$e->getId(), 'Paiement '.$e->getLabel(), [['401', $e->getAmountInclTax(), 0], [$treasury($e->getPaymentMethod()), 0, $e->getAmountPaid()],
+                ...($e->getWithholding() > 0 ? [['432', 0, $e->getWithholding()]] : [])]);
+        }
+
+        // TCL du mois (régime réel) : 0,2 % des ventes TTC, due à la commune avec la déclaration mensuelle (compte à confirmer)
+        if ('real' === $cafe->getTaxRegime()) {
+            for ($m = $p->from->modify('first day of this month'); $m <= $p->to && $m <= new \DateTimeImmutable('today'); $m = $m->modify('+1 month')) {
+                $tcl = (int) round(array_sum($this->report->salesByRate($cafe, Period::month($m->format('Y-m')))) * TaxObligations::TCL_RATE);
+                if ($tcl > 0) {
+                    $add('OD', $m->modify('last day of this month'), 'TCL-'.$m->format('Y-m'), 'TCL de '.$m->format('m/Y'), [['66', $tcl, 0], ['437', 0, $tcl]]);
+                }
+            }
         }
 
         // Paie : une écriture par mois, ventilée par poste ; tant que le mois n'est pas clôturé, elle est estimée

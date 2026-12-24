@@ -228,6 +228,16 @@ final class AccountController extends ApiController
             }
             $this->cafe()->setSalesMode('' === $mode ? null : $mode);
         }
+        if ($in->has('legalForm')) {
+            $form = (string) $in->string('legalForm', '', 12);
+            if ('' !== $form && !\in_array($form, ['individual', 'company'], true)) {
+                throw new BusinessRuleException(['Forme attendue : personne physique ou société.']);
+            }
+            $this->cafe()->setLegalForm('' === $form ? null : $form);
+        }
+        if ($in->has('lastYearTax')) {
+            $this->cafe()->setLastYearTax($in->isNull('lastYearTax') ? null : $in->positiveInt('lastYearTax'));
+        }
         if ($in->has('taxRegime')) {
             $regime = $in->string('taxRegime', null, 5);
             if (null !== $regime && '' !== $regime && !\in_array($regime, ['real', 'flat'], true)) {
@@ -310,6 +320,8 @@ final class AccountController extends ApiController
             'salesMode' => $this->cafe()->getSalesMode(),
             'taxRegime' => $this->cafe()->getTaxRegime(),
             'salesVatRate' => $this->cafe()->getSalesVatRate(),
+            'legalForm' => $this->cafe()->getLegalForm(),
+            'lastYearTax' => $this->cafe()->getLastYearTax(),
             'articlesWithoutVat' => (int) $this->em->createQuery('SELECT COUNT(a.id) FROM App\Entity\Article a WHERE a.cafe = :cafe AND a.vatRate = 0')->setParameter('cafe', $this->cafe())->getSingleScalarResult(),
             'salesModes' => array_combine(\App\Entity\Cafe::SALES_MODES, array_map($this->cafe()->allowsSalesMode(...), \App\Entity\Cafe::SALES_MODES)),
         ];

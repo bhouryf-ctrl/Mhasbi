@@ -243,7 +243,9 @@ final class AccountsTest extends ApiTestCase
         $this->loginAs($owner);
         $row = array_values(array_filter($this->api('GET', '/api/payroll?month=2026-12')['employees'], static fn ($r) => $r['employeeId'] === $sami))[0];
         self::assertSame(12_000, $row['tips']);
-        self::assertSame(912_000, $row['remaining']);
+        // Pourboires dans le brut du bulletin : CNSS et impôt retenus dessus, le net monte de moins de 12 DT
+        self::assertSame(908_397, $row['remaining']);
+        self::assertSame(908_397, $row['salary']);
 
         // Partagés entre l'équipe du jour, en espèces : le nouveau montant remplace l'ancien
         $this->api('PATCH', '/api/settings', ['tipsTo' => 'team', 'tipsPayout' => 'cash']);

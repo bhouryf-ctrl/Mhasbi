@@ -357,6 +357,8 @@ class _RulesFormState extends State<_RulesForm> {
           children: [
             _Stepper(label: tr('Repos entre deux services'), unit: tr('h minimum'), value: _rest, min: 0, max: 24, onChanged: (v) => setState(() => _rest = v)),
             _Stepper(label: tr('Heures maximales'), unit: tr('h par semaine'), value: _max, min: 1, max: 84, onChanged: (v) => setState(() => _max = v)),
+            if (_max > 48) Notice(tr('Plus de 48 h par semaine : les heures au-delà sont des heures supplémentaires majorées de 75 %. Vérifiez le plafond légal avec votre comptable.'), tone: Tone.warn),
+            if (_rest < 11) Notice(tr('Moins de 11 h de repos entre deux services : un repos d\'au moins 11 h est conseillé (à confirmer selon la convention).'), tone: Tone.warn),
             _Stepper(label: tr('Jours de repos'), unit: tr('par semaine'), value: _restDays, min: 0, max: 6, onChanged: (v) => setState(() => _restDays = v)),
           ],
         ),

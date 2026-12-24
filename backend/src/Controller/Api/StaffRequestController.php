@@ -62,7 +62,7 @@ final class StaffRequestController extends ApiController
      * { kind, startDate?, endDate?, note?, employeeId? (le gérant, pour un employé) }
      */
     #[Route('', methods: ['POST'])]
-    public function create(Request $request, DocumentStorage $storage, StaffDays $days, Mails $mails, UserRepository $users): JsonResponse
+    public function create(Request $request, DocumentStorage $storage, StaffDays $days, Mails $mails, UserRepository $users, PayrollController $payroll): JsonResponse
     {
         $in = 'json' === $request->getContentTypeFormat() ? Payload::fromRequest($request) : Payload::fromArray($request->request->all());
         $me = $this->me();
@@ -97,7 +97,10 @@ final class StaffRequestController extends ApiController
             if (null === $employee) {
                 throw new BusinessRuleException(['Votre compte n\'est pas lié à une fiche de l\'équipe : demandez au propriétaire de vous verser l\'avance.']);
             }
-            $remaining = $this->salaryPayments->remaining($employee, (new \DateTimeImmutable('today'))->format('Y-m'));
+            $month = (new \DateTimeImmutable('today'))->format('Y-m');
+            // Le reste à payer part du net du bulletin (après CNSS et impôt), pas du brut de la fiche
+            $this->salaryPayments->useBulletinNet($employee, $month, $payroll->netFor($employee, $month, $days));
+            $remaining = $this->salaryPayments->remaining($employee, $month);
             if (null !== $remaining && $amount > $remaining) {
                 throw new BusinessRuleException([sprintf('L\'avance dépasse ce qu\'il reste sur le salaire du mois (%s).', \App\Service\Money::format(max(0, $remaining)))]);
             }
@@ -224,7 +227,7 @@ final class StaffRequestController extends ApiController
 
     /** { status: approved | refused, answer? } */
     #[Route('/{id}/decision', methods: ['PUT'], requirements: ['id' => '\d+'])]
-    public function decide(int $id, Request $request, StaffDays $days, Mails $mails): JsonResponse
+    public function decide(int $id, Request $request, StaffDays $days, Mails $mails, PayrollController $payroll): JsonResponse
     {
         $staffRequest = $this->visible($id);
         if (!$this->canDecide($staffRequest)) {
@@ -247,6 +250,7 @@ final class StaffRequestController extends ApiController
             // Avance acceptée : elle est versée tout de suite (sortie d'argent « Salaires », retirée du reste à payer du mois)
             $method = \App\Enum\PaymentMethod::tryFrom((string) $in->string('paymentMethod', 'cash')) ?? throw new BusinessRuleException(['Mode de paiement inconnu.']);
             $employee = $staffRequest->getEmployee() ?? throw new BusinessRuleException(['Cette demande n\'est liée à aucune fiche de l\'équipe.']);
+            $this->salaryPayments->useBulletinNet($employee, $staffRequest->getMonth(), $payroll->netFor($employee, $staffRequest->getMonth(), $days));
             $staffRequest->setSalaryPayment($this->salaryPayments->pay($employee, $staffRequest->getMonth(), \App\Entity\SalaryPayment::ADVANCE, $staffRequest->getAmount(),
                 new \DateTimeImmutable('today'), $method, PayrollController::label($staffRequest->getMonth())));
         }

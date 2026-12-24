@@ -32,6 +32,16 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
 
   Future<void> _reload() async => _loader.currentState?.reload();
 
+  /// Avertissement sans blocage (capacité dépassée, jour normalement fermé)
+  Future<void> _warn(String message) => showDialog<void>(
+    context: context,
+    builder: (c) => AlertDialog(
+      icon: Icon(Symbols.warning_rounded, color: AppColors.warn),
+      content: Text(trServer(message)),
+      actions: [FilledButton(onPressed: () => Navigator.pop(c), child: Text(tr('Compris')))],
+    ),
+  );
+
   Future<void> _run(Future<void> Function() action, {String? done}) async {
     try {
       await action();
@@ -321,6 +331,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
         if (table == null) return;
         Json? confirmed;
         await _run(() async => confirmed = await api.post('/api/reservations/$id/confirm', {'tableId': table == 0 ? null : table}) as Json, done: tr('Réservation confirmée.'));
+        if (confirmed?['warning'] != null && mounted) await _warn(confirmed!['warning'] as String);
         if (confirmed != null && mounted) await sendReservationConfirmation(context, confirmed!);
       case 'send':
         await sendReservationConfirmation(context, r);
@@ -414,6 +425,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
     if (saved == null) return;
     await _reload();
     // Réservation prise au téléphone : on propose d'envoyer tout de suite la confirmation et le QR code
+    if (saved is Json && saved['warning'] != null && mounted) await _warn(saved['warning'] as String);
     if (saved is Json && mounted) await sendReservationConfirmation(context, saved);
   }
 
@@ -422,7 +434,10 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => _SettingsForm(settings: data['settings'] as Json),
+      builder: (_) => _SettingsForm(
+        settings: data['settings'] as Json,
+        seats: ((data['tables'] as List?) ?? const []).fold<int>(0, (sum, t) => sum + (((t as Json)['seats'] as int?) ?? 0)),
+      ),
     );
     if (saved == true) await _reload();
   }
@@ -471,7 +486,17 @@ class _ReservationFormState extends State<_ReservationForm> {
         final created = await api.post('/api/reservations', body) as Json;
         if (mounted) Navigator.pop(context, created);
       } else {
-        await api.put('/api/reservations/${widget.reservation!['id']}', body);
+        final saved = await api.put('/api/reservations/${widget.reservation!['id']}', body) as Json?;
+        if (saved?['warning'] != null && mounted) {
+          await showDialog<void>(
+            context: context,
+            builder: (c) => AlertDialog(
+              icon: Icon(Symbols.warning_rounded, color: AppColors.warn),
+              content: Text(trServer(saved!['warning'] as String)),
+              actions: [FilledButton(onPressed: () => Navigator.pop(c), child: Text(tr('Compris')))],
+            ),
+          );
+        }
         if (mounted) Navigator.pop(context, true);
       }
     } catch (e) {
@@ -578,9 +603,12 @@ class _ReservationFormState extends State<_ReservationForm> {
 }
 
 class _SettingsForm extends StatefulWidget {
-  const _SettingsForm({required this.settings});
+  const _SettingsForm({required this.settings, this.seats = 0});
 
   final Json settings;
+
+  /// Places de toutes les tables : valeur proposée pour la limite de couverts
+  final int seats;
 
   @override
   State<_SettingsForm> createState() => _SettingsFormState();
@@ -595,6 +623,10 @@ class _SettingsFormState extends State<_SettingsForm> {
   late int _covers = widget.settings['maxCovers'] as int? ?? 0;
   late String _from = widget.settings['openFrom'] as String;
   late String _to = widget.settings['openTo'] as String;
+  late final Set<int> _closedDays = {...((widget.settings['closedWeekdays'] as List?) ?? const []).cast<int>()};
+  late final List<String> _closedDates = [...((widget.settings['closedDates'] as List?) ?? const []).cast<String>()];
+  late String? _ramadanFrom = widget.settings['ramadanFrom'] as String?;
+  late String? _ramadanTo = widget.settings['ramadanTo'] as String?;
   bool _busy = false;
 
   Future<void> _save() async {
@@ -609,6 +641,10 @@ class _SettingsFormState extends State<_SettingsForm> {
         'maxCovers': _covers,
         'openFrom': _from,
         'openTo': _to,
+        'closedWeekdays': _closedDays.toList()..sort(),
+        'closedDates': _closedDates,
+        'ramadanFrom': _ramadanFrom,
+        'ramadanTo': _ramadanTo,
       });
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -616,6 +652,20 @@ class _SettingsFormState extends State<_SettingsForm> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<String?> _time(String? current, String fallback) async {
+    final c = current ?? fallback;
+    final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: int.parse(c.substring(0, 2)), minute: int.parse(c.substring(3))));
+    return t == null ? null : '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _addClosedDate() async {
+    final now = DateTime.now();
+    final d = await showDatePicker(context: context, firstDate: now, lastDate: now.add(const Duration(days: 365)), initialDate: now);
+    if (d == null) return;
+    final v = isoDate(d);
+    if (!_closedDates.contains(v)) setState(() => _closedDates..add(v)..sort());
   }
 
   Future<void> _pick(bool from) async {
@@ -670,10 +720,80 @@ class _SettingsFormState extends State<_SettingsForm> {
             ],
           ),
           Text(tr('En ligne, dernière arrivée 30 minutes avant la fermeture. Si vous fermez après minuit, les heures de la nuit comptent pour la soirée choisie.'), style: TypeScale.small),
+          const SizedBox(height: Space.m),
+          Text(tr('Jours de fermeture'), style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final (i, name) in [tr('Lun'), tr('Mar'), tr('Mer'), tr('Jeu'), tr('Ven'), tr('Sam'), tr('Dim')].indexed)
+                FilterChip(
+                  label: Text(name),
+                  selected: _closedDays.contains(i + 1),
+                  onSelected: (on) => setState(() {
+                    if (on && _closedDays.length < 6) {
+                      _closedDays.add(i + 1);
+                    } else {
+                      _closedDays.remove(i + 1);
+                    }
+                  }),
+                ),
+            ],
+          ),
+          const SizedBox(height: Space.s),
+          Row(
+            children: [
+              Expanded(child: Text(tr('Dates fermées (Aïd, congés)'), style: const TextStyle(fontWeight: FontWeight.w700))),
+              TextButton.icon(onPressed: _addClosedDate, icon: const Icon(Symbols.add_rounded), label: Text(tr('Ajouter'))),
+            ],
+          ),
+          if (_closedDates.isEmpty)
+            Text(tr('Aucune'), style: TypeScale.small)
+          else
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [for (final d in _closedDates) InputChip(label: Text(date(d)), onDeleted: () => setState(() => _closedDates.remove(d)))],
+            ),
+          const SizedBox(height: Space.s),
+          Row(
+            children: [
+              Expanded(child: Text(tr('Heures pendant le Ramadan'), style: const TextStyle(fontWeight: FontWeight.w700))),
+              TextButton(
+                onPressed: () async {
+                  final v = await _time(_ramadanFrom, '20:00');
+                  if (v != null) setState(() => _ramadanFrom = v);
+                },
+                child: Text(_ramadanFrom ?? tr('comme d\'habitude')),
+              ),
+              if (_ramadanFrom != null) ...[
+                const Text('→'),
+                TextButton(
+                  onPressed: () async {
+                    final v = await _time(_ramadanTo, '02:00');
+                    if (v != null) setState(() => _ramadanTo = v);
+                  },
+                  child: Text(_ramadanTo ?? '--:--'),
+                ),
+                IconButton(onPressed: () => setState(() => _ramadanFrom = _ramadanTo = null), icon: const Icon(Symbols.close_rounded), tooltip: tr('Retirer')),
+              ],
+            ],
+          ),
+          Text(tr('Pendant le mois du Ramadan, ces heures remplacent les heures habituelles, sans rien changer à la main.'), style: TypeScale.small),
           const SizedBox(height: 8),
           _stepper(tr('Personnes au plus (en ligne)'), _max, 1, 60, 1, (v) => setState(() => _max = v), (v) => '$v'),
           _stepper(tr('Couverts au plus en même temps (en ligne)'), _covers, 0, 500, 5, (v) => setState(() => _covers = v), (v) => v == 0 ? tr('sans limite') : '$v'),
-          Text(tr('Au-delà, l\'heure est affichée « complet » sur le formulaire en ligne. Les réservations prises par l\'équipe ne sont pas bloquées.'), style: TypeScale.small),
+          Text(tr('Au-delà, l\'heure est affichée « complet » sur le formulaire en ligne. L\'équipe n\'est pas bloquée, mais elle est prévenue.'), style: TypeScale.small),
+          if (_covers == 0 && widget.seats > 0)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => setState(() => _covers = widget.seats),
+                icon: const Icon(Symbols.auto_fix_high_rounded),
+                label: Text(tr('Mettre {0} (les places de vos tables)', [widget.seats])),
+              ),
+            ),
           _stepper(tr('Table gardée pendant'), _duration, 15, 600, 15, (v) => setState(() => _duration = v), hours),
           _stepper(tr('Au moins … à l\'avance'), _notice, 0, 2880, 30, (v) => setState(() => _notice = v), hours),
           _stepper(tr('Jusqu\'à … jours à l\'avance'), _days, 1, 365, 1, (v) => setState(() => _days = v), (v) => tr('{0} j', [v])),

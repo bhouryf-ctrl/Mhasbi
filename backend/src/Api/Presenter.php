@@ -193,6 +193,7 @@ final class Presenter
             'accountCode' => $c->getAccountCode(),
             'operatingExpense' => $c->isOperatingExpense(),
             'goods' => ExpenseCategory::GOODS === $c->getSystemKey(),
+            'withholdingRate' => $c->getWithholdingRate(),
         ];
     }
 
@@ -207,6 +208,9 @@ final class Presenter
             'amountExclTax' => $e->getAmountExclTax(),
             'vat' => $e->getVat(),
             'amountInclTax' => $e->getAmountInclTax(),
+            'withholding' => $e->getWithholding(),
+            'withholdingRate' => $e->getWithholdingRate(),
+            'amountPaid' => $e->getAmountPaid(),
             'dueDate' => $e->getDueDate()?->format('Y-m-d'),
             'paidOn' => $e->getPaidOn()?->format('Y-m-d'),
             'paymentMethod' => $e->getPaymentMethod()?->value,

@@ -111,7 +111,7 @@ final class TreasuryService
             $out[] = [
                 'date' => $e->getPaidOn()->format('Y-m-d'),
                 'account' => $e->getPaymentMethod()->account()->value,
-                'amount' => -$e->getAmountInclTax(),
+                'amount' => -$e->getAmountPaid(),
                 'label' => $e->getLabel(),
             ];
         }
@@ -166,7 +166,7 @@ final class TreasuryService
         foreach ($expenses as $e) {
             $due = $e->getDueDate() ?? $e->getIncurredOn();
             if ($due <= $limit) {
-                $items[] = self::item('expense', $e->getId(), $e->getLabel(), $due, $e->getAmountInclTax(), $today);
+                $items[] = self::item('expense', $e->getId(), $e->getLabel(), $due, $e->getAmountPaid(), $today);
             }
         }
 

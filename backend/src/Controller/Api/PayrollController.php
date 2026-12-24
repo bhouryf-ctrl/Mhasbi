@@ -48,6 +48,12 @@ final class PayrollController extends ApiController
         'agreement' => ['fr' => 'Accord des deux parties (4 ans au plus)', 'ar' => 'اتفاق الطرفين في حدود أربع سنوات'],
     ];
 
+    /**
+     * Motifs plus proposés pour un nouveau contrat : la réforme du Code du travail de 2025 réserve le CDD à des cas précis
+     * (à faire confirmer par un juriste). Les contrats déjà écrits avec ce motif restent lisibles.
+     */
+    public const CDD_REASONS_WITHDRAWN = ['agreement'];
+
     /** Pour la liste des salaires : le net du bulletin quand il y a des absences. */
     private ?StaffDays $staffDays = null;
 
@@ -326,7 +332,8 @@ final class PayrollController extends ApiController
             // Avances déjà versées sur le mois : retirées de ce qu'il reste à payer
             'advances' => $advances = array_sum(array_map(static fn (SalaryPayment $p) => SalaryPayment::ADVANCE === $p->getKind() ? $p->getAmount() : 0, $this->payments($month, $employee))),
             'tips' => $tipsOnSlip = (new \App\Service\Hr\Tips($this->em))->forPayslip($employee, $month),
-            'netToPay' => max(0, (int) $slip['net'] + $tipsOnSlip - $advances),
+            // Les pourboires sont déjà dans le brut, donc dans le net
+            'netToPay' => max(0, (int) $slip['net'] - $advances),
             // Heures en plus de l'horaire du contrat, semaine par semaine, d'après le planning (sans les absences notées)
             'overtimeFromPlanning' => $this->overtimeFromPlanning($employee, $month),
             'smig' => $smig,
@@ -823,7 +830,7 @@ final class PayrollController extends ApiController
             'contracts' => array_map(static fn ($k, $l) => ['value' => $k, 'label' => $l], array_keys(Employee::CONTRACTS), Employee::CONTRACTS),
             'salaryGrid' => $this->cafe()->getSalaryGrid(),
             'gridWarning' => $this->gridWarning($employee),
-            'cddReasons' => array_map(static fn ($k, $r) => ['value' => $k, 'label' => $r['fr']], array_keys(self::CDD_REASONS), self::CDD_REASONS),
+            'cddReasons' => array_map(static fn ($k, $r) => ['value' => $k, 'label' => $r['fr']], array_keys($open = array_diff_key(self::CDD_REASONS, array_flip(self::CDD_REASONS_WITHDRAWN))), $open),
             'contractEndsSoon' => null !== $employee->getContractEnd() && $employee->getContractEnd() <= $today->modify('+30 days'),
             'leaveBalance' => $staffDays->leaveBalance($employee, $today),
             'requests' => array_map(static fn (StaffRequest $r) => [
@@ -1133,6 +1140,8 @@ final class PayrollController extends ApiController
         $reason = $in->string('cddReason', null, 20);
         if ('cdd' === $type && !isset(self::CDD_REASONS[(string) $reason])) {
             $errors[] = 'Choisissez le motif du CDD (surcroît de travail, remplacement, saison…) : la loi l\'exige.';
+        } elseif ('cdd' === $type && \in_array($reason, self::CDD_REASONS_WITHDRAWN, true)) {
+            $errors[] = 'Depuis la réforme du Code du travail de 2025, le CDD « d\'un commun accord » n\'est plus admis : choisissez un motif précis (surcroît de travail, remplacement, saison, travaux urgents) ou faites un CDI. Faites confirmer par un juriste.';
         }
         // Période d'essai : 6 mois au plus pour un employé (art. 18), et plus courte que le CDD
         $trial = $in->int('trialMonths', 0) ?? 0;
@@ -1587,7 +1596,14 @@ final class PayrollController extends ApiController
         $minutes = $extra?->getOvertimeMinutes() ?? 0;
         // Heures supplémentaires : régime 48 h, majorées de 75 % ; contrat de moins de 48 h, les heures jusqu'à 48 h
         // par semaine sont majorées de 25 % et celles au-delà de 48 h de 75 % (ramené au mois : 52 semaines / 12)
-        $at25 = $weekly >= 48 ? 0 : min($minutes, (int) round((48 - $weekly) * 60 * 52 / 12));
+        // Seuils appliqués semaine par semaine d'après le planning et le pointage ; les heures notées à la main
+        // se répartissent comme celles du planning (à défaut de planning : règle ramenée au mois)
+        [$week25, $week75] = $this->overtimeWeeks($employee, $month);
+        if ($week25 + $week75 > 0) {
+            $at25 = $minutes === $week25 + $week75 ? $week25 : (int) round($minutes * $week25 / ($week25 + $week75));
+        } else {
+            $at25 = $weekly >= 48 ? 0 : min($minutes, (int) round((48 - $weekly) * 60 * 52 / 12));
+        }
         $at75 = $minutes - $at25;
         $overtime = static fn (string $code, int $min, float $rate) => ['code' => $code, 'label' => sprintf('Heures supplémentaires (majorées de %d %%)', (int) round(($rate - 1) * 100)),
             'amount' => (int) round($hourly * $rate * $min / 60), 'base' => $min, 'unit' => 'minutes', 'rate' => Money::format((int) round($hourly * $rate)).' / h'];
@@ -1602,6 +1618,8 @@ final class PayrollController extends ApiController
             ['code' => 'holiday', 'label' => 'Jours fériés travaillés (payés en plus)', 'amount' => $dayGross * \count($holidayDates),
                 'base' => \count($holidayDates), 'unit' => 'days', 'rate' => Money::format($dayGross).' / j'],
             ['code' => 'bonus', 'label' => $extra?->getBonusLabel() ?? 'Prime exceptionnelle', 'amount' => $extra?->getBonus() ?? 0],
+            // Pourboires collectés et reversés par l'employeur sur la paie : élément du salaire, soumis à la CNSS et à l'impôt
+            ['code' => 'tips', 'label' => 'Pourboires reversés par l\'employeur', 'amount' => (new \App\Service\Hr\Tips($this->em))->forPayslip($employee, $month)],
         ];
         $days['paidByDay'] = null === $byDay ? null : ['rate' => $employee->getDailyRate(), 'worked' => $days['worked'], 'leave' => $days['leave'], 'paid' => $byDay];
         $days['exit'] = null;
@@ -1635,21 +1653,42 @@ final class PayrollController extends ApiController
      */
     private function overtimeFromPlanning(Employee $employee, string $month): int
     {
-        $start = new \DateTimeImmutable($month.'-01');
+        return array_sum($this->overtimeWeeks($employee, $month));
+    }
+
+    /**
+     * Heures en plus, semaine par semaine : [minutes majorées de 25 %, minutes majorées de 75 %].
+     * La semaine compte en entier (lundi à dimanche), même quand elle commence le mois d'avant,
+     * et ses heures sont rattachées au mois où elle finit. Le pointage remplace les heures prévues quand il existe.
+     *
+     * @return array{0: int, 1: int}
+     */
+    private function overtimeWeeks(Employee $employee, string $month): array
+    {
+        $first = new \DateTimeImmutable($month.'-01');
+        $from = $first->modify('monday this week');
+        $last = $first->modify('last day of this month');
+        $to = 7 === (int) $last->format('N') ? $last : $last->modify('last sunday');
         $shifts = $this->em->createQueryBuilder()->select('s')->from(Shift::class, 's')
-            ->where('s.employee = :e AND s.date >= :a AND s.date < :b')
-            ->setParameter('e', $employee)->setParameter('a', $start)->setParameter('b', $start->modify('+1 month'))
+            ->where('s.employee = :e AND s.date >= :a AND s.date <= :b')
+            ->setParameter('e', $employee)->setParameter('a', $from)->setParameter('b', $to)
             ->getQuery()->getResult();
         $weeks = [];
         foreach ($shifts as $shift) {
             if ('absent' !== $shift->getAttendance()) {
                 $week = $shift->getDate()->format('o-W');
-                $weeks[$week] = ($weeks[$week] ?? 0) + $shift->durationMinutes();
+                $weeks[$week] = ($weeks[$week] ?? 0) + $shift->workedMinutes();
             }
         }
-        $limit = min(48, $employee->getWeeklyHours() ?: 48) * 60;
+        $contract = min(48, $employee->getWeeklyHours() ?: 48) * 60;
+        [$at25, $at75] = [0, 0];
+        foreach ($weeks as $minutes) {
+            // Contrat de moins de 48 h : jusqu'à 48 h dans la semaine à 25 %, au-delà à 75 %
+            $at25 += max(0, min($minutes, 48 * 60) - $contract);
+            $at75 += max(0, $minutes - 48 * 60);
+        }
 
-        return array_sum(array_map(static fn (int $m) => max(0, $m - $limit), $weeks));
+        return [$at25, $at75];
     }
 
     /** Régime de paie selon le contrat : SIVP et Karama ont leurs propres règles. */
@@ -1689,9 +1728,12 @@ final class PayrollController extends ApiController
     /** @param list<SalaryPayment> $payments */
     private function row(Employee $employee, string $month, ?Payroll $payroll, array $payments, int $minutes): array
     {
-        $salary = $payroll?->getSalary() ?? $this->defaultSalary($employee, $month);
-        // Pourboires ajoutés à la paie (choix du propriétaire) : en plus du salaire
+        $net = null === $payroll ? $this->bulletinNet($employee, $month) : null;
+        $salary = $payroll?->getSalary() ?? $net ?? $employee->getMonthlySalary();
+        // Pourboires reversés sur la paie : dans le brut du bulletin (donc dans le net) ;
+        // ajoutés à part seulement quand le bulletin ne peut pas être calculé
         $tips = (new \App\Service\Hr\Tips($this->em))->forPayslip($employee, $month);
+        $tipsApart = null === $payroll && null === $net ? $tips : 0;
         $advances = array_sum(array_map(static fn (SalaryPayment $p) => SalaryPayment::ADVANCE === $p->getKind() ? $p->getAmount() : 0, $payments));
         $paid = array_sum(array_map(static fn (SalaryPayment $p) => $p->getAmount(), $payments));
 
@@ -1710,7 +1752,7 @@ final class PayrollController extends ApiController
             'advances' => $advances,
             'paid' => $paid,
             'tips' => $tips,
-            'remaining' => null === $salary ? null : $salary + $tips - $paid,
+            'remaining' => null === $salary ? null : $salary + $tipsApart - $paid,
             'plannedMinutes' => $minutes,
             'absences' => $absences = $this->attendance[$employee->getId()]['absences'] ?? 0,
             'lates' => $this->attendance[$employee->getId()]['lates'] ?? 0,
@@ -1726,8 +1768,16 @@ final class PayrollController extends ApiController
             // À donner aujourd'hui : payé à la journée, seulement les jours déjà travaillés
             'dueNow' => null === $salary ? null : (null === $payroll && $employee->isPaidByDay() && null !== $this->staffDays
                 ? max(0, (int) $employee->getDailyRate() * ($this->staffDays->month($employee, $month)['workedToDate'] + $this->staffDays->month($employee, $month)['leave']) + $tips - $paid)
-                : max(0, $salary + $tips - $paid)),
+                : max(0, $salary + $tipsApart - $paid)),
         ];
+    }
+
+    /** Net à payer du bulletin du mois (pour limiter une avance au net, pas au brut de la fiche) */
+    public function netFor(Employee $employee, string $month, StaffDays $staffDays): ?int
+    {
+        $this->staffDays = $staffDays;
+
+        return $this->bulletinNet($employee, $month);
     }
 
     private function bulletinNet(Employee $employee, string $month): ?int

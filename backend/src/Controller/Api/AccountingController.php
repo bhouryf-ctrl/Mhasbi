@@ -67,6 +67,9 @@ final class AccountingController extends ApiController
         if ($in->has('operatingExpense') && null === $category->getSystemKey()) {
             $category->setOperatingExpense((bool) $in->bool('operatingExpense'));
         }
+        if ($in->has('withholdingRate')) {
+            $category->setWithholdingRate($in->isNull('withholdingRate') ? null : $in->float('withholdingRate'));
+        }
         $this->flushUnique('Cette catégorie existe déjà.');
 
         return $this->json($this->presenter->category($category));
@@ -95,6 +98,10 @@ final class AccountingController extends ApiController
             ...$this->amounts($in),
         );
         $expense->setDueDate($in->date('dueDate'));
+        // Retenue à la source : celle demandée, sinon celle de la catégorie (loyer, honoraires) au régime réel
+        $expense->setWithholdingRate($in->has('withholdingRate')
+            ? ($in->isNull('withholdingRate') ? null : $in->float('withholdingRate'))
+            : ('real' === $this->cafe()->getTaxRegime() ? $expense->getCategory()->getWithholdingRate() : null));
         PaymentInput::apply($expense, $in);
         $this->em->persist($expense);
         $this->em->flush();
@@ -142,6 +149,10 @@ final class AccountingController extends ApiController
         }
         if ($in->has('dueDate')) {
             $expense->setDueDate($in->date('dueDate'));
+        }
+        if ($in->has('withholdingRate')) {
+            $declared->assertOpen($this->cafe(), $expense->getIncurredOn(), 'cette charge');
+            $expense->setWithholdingRate($in->isNull('withholdingRate') ? null : $in->float('withholdingRate'));
         }
         PaymentInput::apply($expense, $in);
         $this->em->flush();
@@ -274,6 +285,56 @@ final class AccountingController extends ApiController
     }
 
     /** Déclaration mensuelle de TVA préparée (?month=AAAA-MM) : par taux, crédit reporté, à payer ou à reporter. */
+    /** Retenues à la source du mois (?month=AAAA-MM) et TCL : à déclarer avec la TVA */
+    #[Route('/reports/withholding', methods: ['GET'])]
+    public function withholding(Request $request, \App\Service\Accounting\TaxObligations $taxes): JsonResponse
+    {
+        $this->denyAccessUnlessGranted('ROLE_OWNER');
+        $month = Period::month($request->query->get('month'))->from->format('Y-m');
+
+        return $this->json($taxes->withholdings($this->cafe(), $month) + ['tcl' => $taxes->tcl($this->cafe(), $month)]);
+    }
+
+    /** Certificat de retenue à remettre au bailleur ou au prestataire (page à imprimer) */
+    #[Route('/expenses/{id}/withholding-certificate', methods: ['GET'], requirements: ['id' => '\d+'])]
+    public function withholdingCertificate(int $id): \Symfony\Component\HttpFoundation\Response
+    {
+        $this->denyAccessUnlessGranted('ROLE_OWNER');
+        $expense = $this->own(Expense::class, $id);
+        if ($expense->getWithholding() <= 0 || null === $expense->getPaidOn()) {
+            throw new BusinessRuleException(['Aucune retenue à la source sur ce paiement.']);
+        }
+        // Reversée à l'État ? un paiement « impôts retenus » noté après ce paiement
+        $paidToState = null !== $this->em->createQuery('SELECT e.id FROM App\Entity\Expense e JOIN e.category c WHERE e.cafe = :cafe AND c.systemKey = :key AND e.paidOn >= :on')
+            ->setParameters(['cafe' => $this->cafe(), 'key' => 'state_withholding', 'on' => $expense->getPaidOn()])->setMaxResults(1)->getOneOrNullResult();
+
+        return $this->render('accounting/withholding_certificate.html.twig', [
+            'e' => $expense, 'cafe' => $this->cafe(), 'today' => new \DateTimeImmutable('today'), 'paidToState' => $paidToState,
+            'owner' => $this->getUser() instanceof \App\Entity\User ? $this->getUser()->getDisplayName() : '',
+        ]);
+    }
+
+    /** Calendrier des échéances fiscales des 12 prochains mois, avec acomptes provisionnels */
+    #[Route('/reports/tax-calendar', methods: ['GET'])]
+    public function taxCalendar(\App\Service\Accounting\TaxObligations $taxes): JsonResponse
+    {
+        $this->denyAccessUnlessGranted('ROLE_OWNER');
+        $today = new \DateTimeImmutable('today');
+        $cafe = $this->cafe();
+
+        return $this->json([
+            'events' => $taxes->calendar($cafe, $today),
+            'legalForm' => $cafe->getLegalForm(),
+            'lastYearTax' => $cafe->getLastYearTax(),
+            'advances' => $taxes->advances($cafe, (int) $today->format('Y')),
+            'warnings' => array_values(array_filter([
+                null === $cafe->getLegalForm() ? 'Dites si vous êtes une personne physique ou une société : les dates limites ne sont pas les mêmes.' : null,
+                null === $cafe->getLastYearTax() ? 'Indiquez l\'impôt de l\'an passé (donné par votre comptable) pour calculer vos acomptes provisionnels.' : null,
+            ])),
+            'notice' => 'Dates habituelles, à vérifier chaque année dans le calendrier fiscal officiel et avec votre comptable.',
+        ]);
+    }
+
     #[Route('/reports/vat-return', methods: ['GET'])]
     public function vatReturn(Request $request, \App\Service\Accounting\VatReturn $vat): JsonResponse
     {

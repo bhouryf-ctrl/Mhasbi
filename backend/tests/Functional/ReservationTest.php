@@ -104,6 +104,10 @@ final class ReservationTest extends ApiTestCase
         self::assertResponseIsSuccessful();
         self::assertSame(3, $moved['partySize']);
 
+        // « Arrivé » se note le jour même, pas deux jours avant
+        $this->api('POST', '/api/reservations/'.$other['id'].'/arrived');
+        self::assertResponseStatusCodeSame(422);
+        $moved = $this->api('PUT', '/api/reservations/'.$other['id'], ['name' => 'Karim', 'phone' => '98765432', 'partySize' => 3, 'startsAt' => Reservations::now()->modify('+10 minutes')->format('Y-m-d\TH:i'), 'tableId' => $table2]);
         // Arrivée, puis plus rien à faire dessus
         self::assertSame('arrived', $this->api('POST', '/api/reservations/'.$other['id'].'/arrived')['status']);
         $this->api('POST', '/api/reservations/'.$other['id'].'/refuse');
@@ -323,5 +327,62 @@ final class ReservationTest extends ApiTestCase
         self::assertSame(0, $stats['noShowRate']);
         self::assertCount(7, $stats['perDay']);
         self::assertSame(['count' => 1, 'people' => 6], $stats['next7Days']);
+    }
+
+    public function testClosedDaysRamadanHoursCapacityWarningAndOldDataErased(): void
+    {
+        $owner = $this->createCafe('Resto du Lac');
+        $this->loginAs($owner);
+        $this->api('PUT', '/api/tables', ['count' => 2]);
+        $book = $this->api('GET', '/api/reservations');
+        $token = explode('/', (string) parse_url((string) $book['onlineUrl'], \PHP_URL_PATH))[2];
+        $in3 = Reservations::now()->modify('+3 days');
+        $in4 = Reservations::now()->modify('+4 days');
+
+        // Jour de fermeture et date fermée : refusés en ligne, grisés dans le formulaire
+        $this->api('PUT', '/api/reservations/settings', ['closedWeekdays' => [(int) $in3->format('N')], 'closedDates' => [$in4->format('Y-m-d'), '2020-01-01'], 'maxCovers' => 4]);
+        self::assertResponseIsSuccessful();
+        $settings = $this->api('GET', '/api/reservations')['settings'];
+        self::assertSame([$in4->format('Y-m-d')], $settings['closedDates']);
+        $this->publicPost('/menu/'.$token.'/reservations', ['name' => 'Amel', 'phone' => '20123456', 'partySize' => 2, 'startsAt' => $in3->format('Y-m-d').'T20:00']);
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('fermé', (string) json_encode(json_decode((string) $this->client->getResponse()->getContent(), true), \JSON_UNESCAPED_UNICODE));
+        $this->publicPost('/menu/'.$token.'/reservations', ['name' => 'Amel', 'phone' => '20123456', 'partySize' => 2, 'startsAt' => $in4->format('Y-m-d').'T20:00']);
+        self::assertResponseStatusCodeSame(422);
+        $this->client->request('GET', '/menu/'.$token.'/reservations/full?date='.$in4->format('Y-m-d').'&size=2');
+        self::assertTrue(json_decode((string) $this->client->getResponse()->getContent(), true)['closed']);
+        $this->loginAs($owner);
+        $this->api('PUT', '/api/reservations/settings', ['closedWeekdays' => [1, 2, 3, 4, 5, 6, 7]]);
+        self::assertResponseStatusCodeSame(422);
+
+        // Champ piège rempli par un robot : rien n'est enregistré
+        $this->loginAs($owner);
+        $this->api('PUT', '/api/reservations/settings', ['closedWeekdays' => [], 'closedDates' => []]);
+        $this->publicPost('/menu/'.$token.'/reservations', ['name' => 'Robot', 'phone' => '20999888', 'partySize' => 2, 'startsAt' => $in3->format('Y-m-d').'T20:00', 'website' => 'http://spam']);
+        self::assertResponseStatusCodeSame(422);
+
+        // Heures du Ramadan : elles remplacent les heures habituelles pendant le mois
+        $ramadan = \App\Service\Analytics\TunisianCalendar::RAMADAN[2027];
+        $cafe = static::getContainer()->get(\Doctrine\ORM\EntityManagerInterface::class)->getRepository(\App\Entity\Cafe::class)->find($owner->getCafe()->getId());
+        $cafe->setReservationSettings(['ramadanFrom' => '20:00', 'ramadanTo' => '02:00']);
+        self::assertSame(['20:00', '02:00'], Reservations::hoursFor($cafe, new \DateTimeImmutable($ramadan[0].' +3 days')));
+        self::assertSame(['12:00', '23:00'], Reservations::hoursFor($cafe, new \DateTimeImmutable($ramadan[1].' +3 days')));
+
+        // L'équipe dépasse la capacité : prévenue, pas bloquée
+        $this->loginAs($owner);
+        $this->api('POST', '/api/reservations', ['name' => 'Groupe', 'phone' => '22111222', 'partySize' => 3, 'startsAt' => $in3->format('Y-m-d').'T20:00']);
+        $second = $this->api('POST', '/api/reservations', ['name' => 'Deux', 'phone' => '22111333', 'partySize' => 2, 'startsAt' => $in3->format('Y-m-d').'T20:30']);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame('Attention : 5 couverts sur 4 à 20:30.', $second['warning']);
+
+        // Plus de 12 mois : nom et numéro effacés
+        $old = static::getContainer()->get(\Doctrine\ORM\EntityManagerInterface::class)->getRepository(\App\Entity\Reservation::class)->find($second['id']);
+        $old->update('Deux', '22111333', 2, Reservations::now()->modify('-13 months'), 90, 'Fenêtre');
+        static::getContainer()->get(\Doctrine\ORM\EntityManagerInterface::class)->flush();
+        $this->api('GET', '/api/reservations');
+        static::getContainer()->get(\Doctrine\ORM\EntityManagerInterface::class)->clear();
+        $old = static::getContainer()->get(\Doctrine\ORM\EntityManagerInterface::class)->getRepository(\App\Entity\Reservation::class)->find($second['id']);
+        self::assertSame(['Client', ''], [$old->getCustomerName(), $old->getPhone()]);
+        self::assertNull($old->getNote());
     }
 }

@@ -234,6 +234,11 @@ final class PlanningController extends ApiController
             'maxWeeklyHours' => $r->getMaxWeeklyHours(),
             'restDaysPerWeek' => $r->getRestDaysPerWeek(),
             'periods' => $r->getPeriods(),
+            // Avertissements (sans blocage) : au-delà de la durée légale, ou repos trop court entre deux services
+            'warnings' => array_values(array_filter([
+                $r->getMaxWeeklyHours() > 48 ? sprintf('Plus de 48 h par semaine (%d h) : les heures au-delà sont des heures supplémentaires majorées de 75 %%. Vérifiez le plafond légal avec votre comptable.', $r->getMaxWeeklyHours()) : null,
+                $r->getMinRestHours() < 11 ? sprintf('Repos de %d h seulement entre deux services : un repos d\'au moins 11 h est conseillé (à confirmer selon la convention).', $r->getMinRestHours()) : null,
+            ])),
         ];
     }
 

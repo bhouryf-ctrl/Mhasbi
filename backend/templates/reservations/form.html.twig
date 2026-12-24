@@ -22,6 +22,8 @@
     <section>
         <h2>Réserver une table</h2>
         <form id="f" novalidate>
+        <!-- Champ piège : invisible pour une personne, rempli par les robots -->
+        <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
             <div class="row">
                 <div>
                     <label for="date">Date</label>
@@ -50,7 +52,7 @@
         </form>
     </section>
 </main>
-<footer>Réservation gérée avec Mhasbi · vos coordonnées servent seulement à cette réservation.</footer>
+<footer>Réservation gérée avec Mhasbi · votre nom et votre numéro servent à gérer vos réservations dans cet établissement (rappel, arrivée, historique des visites) ; ils sont effacés après 12 mois.</footer>
 <script>
 // Heures pleines grisées selon le jour et le nombre de personnes
 async function refreshFull() {
@@ -58,9 +60,27 @@ async function refreshFull() {
     if (!date) return;
     try {
         const res = await fetch('/menu/{{ token }}/reservations/full?date=' + encodeURIComponent(date) + '&size=' + encodeURIComponent(size));
-        const full = new Set(((await res.json()).full) || []);
+        const data = await res.json();
+        const full = new Set(data.full || []);
         const select = document.getElementById('time');
+        // Heures du jour choisi (horaires du Ramadan, jour fermé)
+        if (Array.isArray(data.times)) {
+            const keep = select.value;
+            select.innerHTML = '';
+            if (data.closed) {
+                const o = new Option('Fermé ce jour-là', '');
+                o.disabled = true;
+                select.add(o);
+            }
+            for (const t of data.times) {
+                const o = new Option(t + (t < data.times[0] ? ' (après minuit)' : ''), t);
+                o.dataset.label = o.textContent;
+                select.add(o);
+            }
+            if (data.times.includes(keep)) select.value = keep;
+        }
         for (const o of select.options) {
+            if (!o.value) continue;
             o.disabled = full.has(o.value);
             o.textContent = o.dataset.label + (o.disabled ? ' – complet' : '');
         }
@@ -88,6 +108,7 @@ document.getElementById('f').addEventListener('submit', async (e) => {
                 name: document.getElementById('name').value,
                 phone: document.getElementById('phone').value,
                 note: document.getElementById('note').value,
+                website: document.getElementById('website').value,
             }),
         });
         const data = await res.json().catch(() => ({}));

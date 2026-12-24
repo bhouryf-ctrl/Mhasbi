@@ -441,6 +441,7 @@ class Expense {
       amountExclTax = _int(j['amountExclTax']) ?? 0,
       vat = _int(j['vat']) ?? 0,
       amountInclTax = _int(j['amountInclTax']) ?? 0,
+      withholding = _int(j['withholding']) ?? 0,
       dueDate = j['dueDate'] as String?,
       paidOn = j['paidOn'] as String?,
       paymentMethod = j['paymentMethod'] as String?,
@@ -453,6 +454,9 @@ class Expense {
   final int amountExclTax;
   final int vat;
   final int amountInclTax;
+
+  /// Retenue à la source gardée pour l'État (loyer, honoraires) : le bénéficiaire reçoit le reste
+  final int withholding;
   final String? dueDate;
   final String? paidOn;
   final String? paymentMethod;

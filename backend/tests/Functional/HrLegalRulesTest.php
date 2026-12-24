@@ -135,4 +135,41 @@ class HrLegalRulesTest extends ApiTestCase
         // SMIG : régime 40 h distinct, au prorata entre 40 et 48 h
         self::assertSame([471_920, 554_736, 513_328, 235_960], [TunisianPayroll::smig('2026-05', 40), TunisianPayroll::smig('2026-05', 48), TunisianPayroll::smig('2026-05', 44), TunisianPayroll::smig('2026-05', 20)]);
     }
+
+    public function testOvertimeCountsTheWholeWeekWithClockedHoursAndWeeklyThresholds(): void
+    {
+        $this->loginAs($this->createCafe());
+        $id = $this->api('POST', '/api/employees', ['name' => 'Karim', 'monthlySalary' => 1_040_000, 'salaryBasis' => 'gross', 'hiredOn' => '2025-01-01', 'weeklyHours' => 40])['id'];
+        // Semaine du lundi 28 septembre au dimanche 4 octobre 2026 : 6 services de 9 h 20 = 56 h, à cheval sur deux mois
+        foreach (['2026-09-28', '2026-09-29', '2026-09-30', '2026-10-01', '2026-10-02', '2026-10-03'] as $day) {
+            $this->api('POST', '/api/shifts', ['employeeId' => $id, 'date' => $day, 'start' => '08:00', 'end' => '17:20']);
+            self::assertResponseStatusCodeSame(201);
+        }
+        // La semaine finit en octobre : ses 16 h en plus vont sur octobre, rien sur septembre
+        self::assertSame(0, $this->api('GET', '/api/payroll/'.$id.'/payslip?month=2026-09')['overtimeFromPlanning']);
+        self::assertSame(16 * 60, $this->api('GET', '/api/payroll/'.$id.'/payslip?month=2026-10')['overtimeFromPlanning']);
+        // Seuils de la semaine : 8 h à 25 % (jusqu'à 48 h), 8 h à 75 % (au-delà), pas 16 h à 25 %
+        $this->api('PUT', '/api/payroll/'.$id.'/extras', ['month' => '2026-10', 'overtimeHours' => 16, 'bonus' => 0]);
+        $lines = array_column($this->api('GET', '/api/payroll/'.$id.'/payslip?month=2026-10')['lines'], null, 'code');
+        self::assertSame([480, 480], [$lines['overtime']['base'], $lines['overtime_75']['base']]);
+    }
+
+    public function testAdvanceCannotExceedThePayslipNet(): void
+    {
+        $owner = $this->createCafe('Café Net');
+        $this->loginAs($owner);
+        $id = $this->api('POST', '/api/employees', ['name' => 'Sami', 'monthlySalary' => 1_000_000, 'salaryBasis' => 'gross', 'hiredOn' => '2024-01-01'])['id'];
+        $password = $this->api('POST', '/api/accounts', ['email' => 'sami.net@example.test', 'name' => 'Sami', 'role' => 'employee', 'employeeId' => $id])['temporaryPassword'];
+        $net = $this->api('GET', '/api/payroll/'.$id.'/payslip?month='.(new \DateTimeImmutable('today'))->format('Y-m'))['slip']['net'];
+        self::assertLessThan(1_000_000, $net);
+
+        $this->logout();
+        $this->useToken($this->api('POST', '/api/login', ['email' => 'sami.net@example.test', 'password' => $password])['token']);
+        $this->api('PATCH', '/api/me', ['currentPassword' => $password, 'newPassword' => $password.'-perso']);
+        // 999 DT demandés pour un brut de 1 000 DT : plus que le net du bulletin, refusé
+        $this->api('POST', '/api/staff-requests', ['kind' => 'advance', 'amount' => 999]);
+        self::assertResponseStatusCodeSame(422);
+        $this->api('POST', '/api/staff-requests', ['kind' => 'advance', 'amount' => 100]);
+        self::assertResponseStatusCodeSame(201);
+    }
 }

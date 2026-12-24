@@ -536,6 +536,42 @@ final class AccountingTest extends ApiTestCase
         self::assertResponseStatusCodeSame(403);
     }
 
+    public function testWithholdingOnRentTclAndTaxCalendar(): void
+    {
+        $month = substr($this->today, 0, 7);
+        $this->api('PATCH', '/api/settings', ['taxRegime' => 'real', 'salesVatRate' => 19, 'legalForm' => 'individual', 'lastYearTax' => 3_000_000]);
+        self::assertSame(10.0, (float) self::byName($this->api('GET', '/api/expense-categories'), 'Loyer')['withholdingRate']);
+        // Loyer 800 DT payé par virement : 10 % retenus pour l'État, le bailleur reçoit 720 DT
+        $rent = $this->api('POST', '/api/expenses', ['categoryId' => $this->categories['Loyer'], 'label' => 'Loyer', 'date' => $this->today, 'amountExclTax' => 800_000, 'paymentMethod' => 'transfer', 'paidOn' => $this->today]);
+        self::assertSame([80_000, 720_000], [$rent['withholding'], $rent['amountPaid']]);
+        $this->closure('1', 60_000, 60_000, 0, [['label' => 'Expresso', 'quantity' => 40, 'amount' => 60_000]]);
+
+        $ledger = $this->api('GET', '/api/accounting/ledger?from='.$month.'&to='.$month);
+        self::assertSame($ledger['totals']['debit'], $ledger['totals']['credit']);
+        $lines = array_merge(...array_column($ledger['entries'], 'lines'));
+        $credit = static fn (string $code) => array_sum(array_map(static fn ($l) => $l['account'] === $code ? $l['credit'] : 0, $lines));
+        self::assertSame(80_000, $credit('432'));
+        self::assertSame(120, $credit('437'), 'TCL : 0,2 % de 60 DT');
+
+        $w = $this->api('GET', '/api/reports/withholding?month='.$month);
+        self::assertResponseIsSuccessful();
+        self::assertSame(80_000, $w['total']);
+        self::assertSame(120, $w['tcl']['amount']);
+        self::assertSame(['date' => (new \DateTimeImmutable($month.'-01'))->modify('+1 month')->format('Y-m-15')], $w['deadline']);
+        $this->rawGet('/api/expenses/'.$rent['id'].'/withholding-certificate');
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('80,000', (string) $this->client->getResponse()->getContent());
+
+        $calendar = $this->api('GET', '/api/reports/tax-calendar');
+        self::assertSame(900_000, $calendar['advances']['each']);
+        self::assertSame([], $calendar['warnings']);
+        self::assertContains('advance_tax', array_column($calendar['events'], 'kind'));
+        self::assertContains('monthly', array_column($calendar['events'], 'kind'));
+        // Sans retenue voulue : 0 % pour ce paiement
+        $other = $this->api('POST', '/api/expenses', ['categoryId' => $this->categories['Loyer'], 'label' => 'Loyer dépôt', 'date' => $this->today, 'amountExclTax' => 100_000, 'withholdingRate' => null]);
+        self::assertSame(0, $other['withholding']);
+    }
+
     private function closure(string $register, int $total, ?int $cash, ?int $card, array $lines): array
     {
         $closure = $this->upload('/api/closures', 1, ['register' => $register, 'businessDate' => $this->today]);

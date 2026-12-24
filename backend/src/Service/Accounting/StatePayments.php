@@ -22,6 +22,8 @@ final class StatePayments
         'withholding' => ['state_withholding', 'Paiement des impôts retenus (IRPP, CSS)', '432'],
         'tfp' => ['state_tfp', 'Paiement TFP et FOPROLOS', '436'],
         'vat' => ['state_vat', 'Paiement de la TVA', '43661'],
+        'tcl' => ['state_tcl', 'Paiement de la TCL', '437'],
+        'advance_tax' => ['state_advance_tax', 'Acompte provisionnel', '434'],
     ];
 
     public function __construct(private readonly EntityManagerInterface $em)
@@ -36,7 +38,7 @@ final class StatePayments
     public function record(Cafe $cafe, string $kind, int $amount, \DateTimeImmutable $paidOn, PaymentMethod $method, ?string $period): Expense
     {
         if (!isset(self::KINDS[$kind])) {
-            throw new BusinessRuleException(['Paiement attendu : CNSS, impôts retenus, TFP et FOPROLOS, ou TVA.']);
+            throw new BusinessRuleException(['Paiement attendu : CNSS, impôts retenus, TFP et FOPROLOS, TVA, TCL ou acompte provisionnel.']);
         }
         if ($amount <= 0) {
             throw new BusinessRuleException(['Le montant doit être positif.']);

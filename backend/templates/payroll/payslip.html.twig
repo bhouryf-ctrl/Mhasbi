@@ -98,7 +98,7 @@
     </table>
 
     {% if p.tips|default(0) > 0 %}
-        <table><tr><td colspan="2">Pourboires reversés sur la paie</td><td class="n">+ {{ m.dt(p.tips) }}</td></tr></table>
+        <table><tr><td colspan="2">Dont pourboires reversés par l'employeur (compris dans le brut)</td><td class="n">{{ m.dt(p.tips) }}</td></tr></table>
     {% endif %}
     {% if p.advances|default(0) > 0 %}
     <table>

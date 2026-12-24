@@ -49,6 +49,17 @@ class Expense
     #[ORM\Column(length: 7, nullable: true)]
     private ?string $period = null;
 
+    /**
+     * Retenue à la source gardée par le café sur ce paiement (loyer, honoraires…), en millimes :
+     * versée à l'État avec la déclaration du mois, le bénéficiaire reçoit le reste et un certificat.
+     */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $withholding = 0;
+
+    /** Taux de la retenue, en pour cent (pour le certificat) */
+    #[ORM\Column(type: 'float', nullable: true)]
+    private ?float $withholdingRate = null;
+
     public function __construct(ExpenseCategory $category, string $label, \DateTimeImmutable $incurredOn, int $amountExclTax, int $vat = 0)
     {
         $this->cafe = $category->getCafe();
@@ -64,6 +75,10 @@ class Expense
         $expense = new self($recurring->getCategory(), $recurring->getLabel(), $date, $recurring->getAmountExclTax(), $recurring->getVat());
         $expense->recurring = $recurring;
         $expense->period = $date->format('Y-m');
+        // Loyer, honoraires… au régime réel : la retenue à la source de la catégorie s'applique d'office
+        if ('real' === $expense->cafe->getTaxRegime()) {
+            $expense->setWithholdingRate($recurring->getCategory()->getWithholdingRate());
+        }
         $expense->setDueDate($date);
         if (null !== $recurring->getPaymentMethod() && $recurring->isPaidAutomatically()) {
             $expense->markPaid($date, $recurring->getPaymentMethod());
@@ -137,8 +152,34 @@ class Expense
     {
         $this->amountExclTax = $exclTax;
         $this->vat = $vat;
+        $this->setWithholdingRate($this->withholdingRate);
 
         return $this;
+    }
+
+    public function getWithholding(): int
+    {
+        return $this->withholding;
+    }
+
+    public function getWithholdingRate(): ?float
+    {
+        return $this->withholdingRate;
+    }
+
+    /** Retenue à la source : taux en %, montant arrondi au millime sur le TTC */
+    public function setWithholdingRate(?float $rate): static
+    {
+        $this->withholdingRate = null === $rate || $rate <= 0 ? null : $rate;
+        $this->withholding = null === $this->withholdingRate ? 0 : (int) round($this->getAmountInclTax() * $this->withholdingRate / 100);
+
+        return $this;
+    }
+
+    /** Ce qui sort vraiment de la caisse ou de la banque : le TTC moins la retenue gardée pour l'État */
+    public function getAmountPaid(): int
+    {
+        return $this->getAmountInclTax() - $this->withholding;
     }
 
     public function getRecurring(): ?RecurringExpense

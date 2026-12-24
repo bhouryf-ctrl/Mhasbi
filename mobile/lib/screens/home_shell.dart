@@ -33,6 +33,7 @@ import 'staff_screen.dart';
 import 'management_screen.dart';
 import 'orders_screen.dart';
 import 'pastry_screen.dart';
+import 'tax_calendar_screen.dart';
 import 'vat_return_screen.dart';
 import 'payroll_screen.dart';
 import 'hr_screen.dart';
@@ -965,6 +966,8 @@ String _spaceOf(String id) => _hrPages.contains(id)
         if (money) tab('summary', Symbols.insights_rounded, tr('Bilan du mois'), HomeShell.management, sub: tr('Gagné ou perdu ce mois-ci')),
         if (money && shows('accounting')) feature('accounting', 'accounting', Symbols.menu_book_rounded, tr('Comptabilité'), () => const AccountingScreen(), sub: tr('Grand livre, balance des comptes, bilan, envoi au comptable')),
         if (money && shows('accounting')) feature('vat', 'accounting', Symbols.percent_rounded, tr('Déclaration de TVA'), () => const VatReturnScreen(), sub: tr('Par taux, crédit reporté, à payer chaque mois')),
+        if (money && shows('accounting') && (me?.isOwner ?? false))
+          feature('taxes', 'accounting', Symbols.event_upcoming_rounded, tr('Impôts et échéances'), () => const TaxCalendarScreen(), sub: tr('Retenues à la source, TCL, acomptes, calendrier')),
         if (shows('treasury')) feature('expenses', 'treasury', Symbols.payments_rounded, tr('Dépenses'), () => const ExpensesScreen(), sub: tr('Loyer, frais fixes, achats payés')),
         if (money && shows('treasury'))
           feature('treasury', 'treasury', Symbols.account_balance_wallet_rounded, tr('Banque et caisse'), () => const TreasuryScreen(), sub: tr('Soldes et paiements à venir')),

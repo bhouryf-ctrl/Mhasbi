@@ -42,8 +42,8 @@ final class SalaryPayments
             $salary = (int) $employee->getDailyRate() * ($days['workedToDate'] + $days['leave']);
         }
 
-        // Pourboires ajoutés à la paie (choix du propriétaire)
-        return null === $salary ? null : $salary + $this->tips->forPayslip($employee, $month);
+        // Pourboires reversés sur la paie : déjà dans le net du bulletin ; ajoutés à part seulement sans bulletin
+        return null === $salary ? null : $salary + (null === $confirmed && null === $bulletin ? $this->tips->forPayslip($employee, $month) : 0);
     }
 
     /** @return list<SalaryPayment> */

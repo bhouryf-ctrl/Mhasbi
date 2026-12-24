@@ -63,6 +63,12 @@ final class Reservations
         if (null === $startsAt) {
             throw new BusinessRuleException(['Choisissez la date et l\'heure.']);
         }
+        // Jour fermé (jour de repos, Aïd, congés) ou horaires du Ramadan
+        $hours = self::hoursFor($cafe, $startsAt);
+        if (null === $hours) {
+            throw new BusinessRuleException(['L\'établissement est fermé ce jour-là : choisissez un autre jour.']);
+        }
+        [$settings['openFrom'], $settings['openTo']] = $hours;
         // Le jour choisi est celui du service : après minuit, c'est le lendemain matin
         $startsAt = self::serviceTime($settings['openFrom'], $settings['openTo'], $startsAt);
         $now = self::now();
@@ -85,6 +91,12 @@ final class Reservations
             ->setParameters(['cafe' => $cafe, 'phones' => self::phoneVariants($phone), 'status' => Reservation::PENDING, 'now' => $now])->getSingleScalarResult();
         if ($pending >= self::MAX_PENDING_PER_PHONE) {
             throw new BusinessRuleException(['Plusieurs demandes à ce numéro attendent déjà une réponse : patientez ou appelez l\'établissement.']);
+        }
+        // Plafond par café : une vague de fausses demandes ne noie pas l'équipe
+        $today = (int) $this->em->createQuery('SELECT COUNT(r.id) FROM App\Entity\Reservation r WHERE r.cafe = :cafe AND r.status = :status AND r.createdAt >= :since')
+            ->setParameters(['cafe' => $cafe, 'status' => Reservation::PENDING, 'since' => $now->modify('-1 day')])->getSingleScalarResult();
+        if ($today >= self::MAX_PENDING_PER_CAFE) {
+            throw new BusinessRuleException(['Trop de demandes en attente aujourd\'hui : appelez l\'établissement.']);
         }
         $reservation = new Reservation($cafe, $name, $phone, $partySize, $startsAt, $settings['durationMinutes'], $note, 'online');
         $this->em->persist($reservation);
@@ -166,12 +178,23 @@ final class Reservations
         if (!\in_array($reservation->getStatus(), $allowed, true)) {
             throw new BusinessRuleException([sprintf('Impossible : cette réservation est « %s ».', mb_strtolower($reservation->getStatusLabel()))]);
         }
+        // « Arrivé » ou « pas venu » se notent le jour même (ou la nuit du service), pas une semaine avant
+        if (\in_array($status, [Reservation::ARRIVED, Reservation::NO_SHOW], true) && abs($reservation->getStartsAt()->getTimestamp() - self::now()->getTimestamp()) > 12 * 3600) {
+            throw new BusinessRuleException([sprintf('Cette réservation est pour le %s à %s : notez-la le jour même.', $reservation->getStartsAt()->format('d/m'), $reservation->getStartsAt()->format('H:i'))]);
+        }
         $reservation->setStatus($status, $by, $reason ?? '');
         if (Reservation::ARRIVED === $status) {
             // Noté arrivé depuis le carnet (sans scan) : tout le groupe est entré
             $reservation->admitGuests($reservation->getRemainingGuests());
         }
         $this->em->flush();
+        // Le client qui suit sa demande est prévenu d'un refus ou d'une annulation
+        if (\in_array($status, [Reservation::REFUSED, Reservation::CANCELLED], true)) {
+            $r = $reservation;
+            $this->push->notifyReservation($r, sprintf('%s chez %s', Reservation::REFUSED === $status ? 'Réservation refusée' : 'Réservation annulée', $r->getCafe()->getName()),
+                sprintf('%s à %s.%s', $r->getStartsAt()->format('d/m/Y'), $r->getStartsAt()->format('H:i'), '' === (string) $reason ? '' : ' '.$reason),
+                rtrim($this->baseUrl, '/').'/menu/'.$r->getCafe()->getMenuToken().'/reservations/'.$r->getTrackingToken());
+        }
     }
 
     /**
@@ -205,6 +228,12 @@ final class Reservations
         }
         $reservation->setStatus(Reservation::CANCELLED, null, 'Annulée par le client');
         $this->em->flush();
+        // L'équipe est prévenue tout de suite : la table se libère
+        $team = array_values(array_filter($this->em->getRepository(User::class)->findBy(['cafe' => $reservation->getCafe()]),
+            static fn (User $u) => \in_array($u->getRole(), [AccountRole::Owner, AccountRole::Manager], true) && $u->isActive()));
+        $this->push->notify($team, sprintf('Réservation annulée par le client : %s', $reservation->getCustomerName()),
+            sprintf('%d personne(s), le %s à %s. La table est libre.', $reservation->getPartySize(), $reservation->getStartsAt()->format('d/m'), $reservation->getStartsAt()->format('H:i')),
+            '/app/reservations', 'reservation-'.$reservation->getId());
     }
 
     /** @return list<Reservation> réservations du jour, par heure */
@@ -404,6 +433,7 @@ final class Reservations
      */
     public function expireStale(Cafe $cafe): void
     {
+        $this->anonymizeOld($cafe);
         $stale = $this->em->createQuery('SELECT r FROM App\Entity\Reservation r WHERE r.cafe = :cafe AND r.status = :status AND r.startsAt < :now')
             ->setParameters(['cafe' => $cafe, 'status' => Reservation::PENDING, 'now' => self::now()])->getResult();
         foreach ($stale as $r) {
@@ -527,6 +557,74 @@ final class Reservations
      * Heures d'ouverture « 12:00 » à « 23:00 » ; « 18:00 » à « 01:00 » passe minuit.
      * Arrivée acceptée de l'ouverture jusqu'à LAST_ARRIVAL_BEFORE_CLOSING minutes avant la fermeture.
      */
+    /**
+     * Heures d'ouverture d'un jour de service : null si fermé (jour de repos, date fermée) ;
+     * pendant le Ramadan, les heures du Ramadan si elles sont réglées.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    public static function hoursFor(Cafe $cafe, \DateTimeInterface $day): ?array
+    {
+        $s = $cafe->getReservationSettings();
+        if (\in_array((int) $day->format('N'), array_map('intval', (array) $s['closedWeekdays']), true) || \in_array($day->format('Y-m-d'), (array) $s['closedDates'], true)) {
+            return null;
+        }
+        $ramadan = \App\Service\Analytics\TunisianCalendar::RAMADAN[(int) $day->format('Y')] ?? null;
+        if (null !== $s['ramadanFrom'] && null !== $s['ramadanTo'] && null !== $ramadan && $day->format('Y-m-d') >= $ramadan[0] && $day->format('Y-m-d') <= $ramadan[1]) {
+            return [(string) $s['ramadanFrom'], (string) $s['ramadanTo']];
+        }
+
+        return [(string) $s['openFrom'], (string) $s['openTo']];
+    }
+
+    /** Couverts déjà réservés (confirmés ou à confirmer) sur le créneau, et la limite réglée (0 = pas de limite) */
+    public function coversAt(Cafe $cafe, \DateTimeImmutable $startsAt, ?Reservation $except = null): array
+    {
+        $settings = $cafe->getReservationSettings();
+        $end = $startsAt->modify(sprintf('+%d minutes', $settings['durationMinutes']));
+        $covers = 0;
+        foreach ($this->around($cafe, $startsAt) as $r) {
+            if ($r !== $except && $r->holdsTable() && $r->overlaps($startsAt, $end)) {
+                $covers += $r->getPartySize();
+            }
+        }
+
+        return [$covers, (int) $settings['maxCovers']];
+    }
+
+    /** Avertissement sans blocage pour l'équipe : « 54 couverts sur 50 à 20:00 », ou jour fermé */
+    public function staffWarning(Reservation $r): ?string
+    {
+        $cafe = $r->getCafe();
+        $warnings = [];
+        if (null === self::hoursFor($cafe, $r->getStartsAt())) {
+            $warnings[] = 'L\'établissement est normalement fermé ce jour-là.';
+        }
+        [$covers, $max] = $this->coversAt($cafe, $r->getStartsAt(), $r);
+        $covers += $r->getPartySize();
+        if ($max > 0 && $covers > $max) {
+            $warnings[] = sprintf('Attention : %d couverts sur %d à %s.', $covers, $max, $r->getStartsAt()->format('H:i'));
+        }
+
+        return [] === $warnings ? null : implode(' ', $warnings);
+    }
+
+    /**
+     * Données personnelles : le nom et le numéro des réservations de plus de 12 mois sont effacés
+     * (la réservation reste pour les chiffres, sans le client).
+     */
+    public function anonymizeOld(Cafe $cafe): int
+    {
+        return (int) $this->em->createQuery('UPDATE App\Entity\Reservation r SET r.customerName = :anon, r.phone = :nophone, r.note = NULL WHERE r.cafe = :cafe AND r.startsAt < :limit AND r.phone != :nophone')
+            ->setParameters(['anon' => 'Client', 'nophone' => '', 'cafe' => $cafe, 'limit' => self::now()->modify('-'.self::KEEP_MONTHS.' months')])->execute();
+    }
+
+    /** Mois pendant lesquels le nom et le numéro du client sont gardés */
+    public const KEEP_MONTHS = 12;
+
+    /** Demandes en ligne en attente reçues en 24 h, au plus, par café */
+    public const MAX_PENDING_PER_CAFE = 50;
+
     public static function isOpenAt(string $from, string $to, \DateTimeImmutable $at): bool
     {
         $offset = (self::minutes($at->format('H:i')) - self::minutes($from) + 1440) % 1440;

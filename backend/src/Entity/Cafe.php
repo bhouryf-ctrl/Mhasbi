@@ -38,6 +38,38 @@ class Cafe
         return $this->taxRegime;
     }
 
+    /** Forme de l'exploitant : individual (personne physique) ou company (société) ; null = pas encore dit. Les dates des déclarations en dépendent. */
+    #[ORM\Column(length: 12, nullable: true)]
+    private ?string $legalForm = null;
+
+    /** Impôt sur le revenu ou sur les sociétés de l'an passé (millimes), donné par le comptable : base des acomptes provisionnels */
+    #[ORM\Column(nullable: true)]
+    private ?int $lastYearTax = null;
+
+    public function getLegalForm(): ?string
+    {
+        return $this->legalForm;
+    }
+
+    public function setLegalForm(?string $form): static
+    {
+        $this->legalForm = \in_array($form, ['individual', 'company'], true) ? $form : null;
+
+        return $this;
+    }
+
+    public function getLastYearTax(): ?int
+    {
+        return $this->lastYearTax;
+    }
+
+    public function setLastYearTax(?int $tax): static
+    {
+        $this->lastYearTax = null === $tax || $tax <= 0 ? null : $tax;
+
+        return $this;
+    }
+
     /** Taux de TVA des ventes, donné aux nouveaux articles (en %) ; null = pas encore choisi */
     #[ORM\Column(type: 'smallint', nullable: true)]
     private ?int $salesVatRate = null;
@@ -134,7 +166,9 @@ class Cafe
     private array $reservationSettings = [];
 
     /** Réservations : carte en ligne ouverte aux demandes, taille de groupe, durée gardée, heures, jours à l'avance, délai minimum */
-    public const RESERVATION_DEFAULTS = ['online' => true, 'maxPartySize' => 12, 'durationMinutes' => 90, 'openFrom' => '12:00', 'openTo' => '23:00', 'daysAhead' => 30, 'noticeMinutes' => 60, 'maxCovers' => 0];
+    // Jours fermés (1 = lundi … 7 = dimanche), dates fermées (AAAA-MM-JJ), heures pendant le Ramadan (dates du calendrier tunisien)
+    public const RESERVATION_DEFAULTS = ['online' => true, 'maxPartySize' => 12, 'durationMinutes' => 90, 'openFrom' => '12:00', 'openTo' => '23:00', 'daysAhead' => 30, 'noticeMinutes' => 60, 'maxCovers' => 0,
+        'closedWeekdays' => [], 'closedDates' => [], 'ramadanFrom' => null, 'ramadanTo' => null];
 
     /** Version des réglages par défaut déjà appliqués (voir CafeDefaults) : ne les réapplique pas à chaque démarrage. */
     #[ORM\Column(options: ['default' => 0])]

@@ -30,6 +30,7 @@ final class CafeOnboarding
         'Entretien et réparations' => ['615', true],
         'Fournitures et emballages' => ['6068', true],
         'Frais bancaires' => ['627', true],
+        'Honoraires (comptable, avocat)' => ['6226', true],
         'Impôts et taxes' => ['66', true],
         'Intérêts d\'emprunt' => ['651', true],
         'Remboursement de crédit (capital)' => ['16', false],
@@ -58,6 +59,10 @@ final class CafeOnboarding
         $this->em->persist((new ExpenseCategory($cafe, 'Achats de marchandises', '607'))->setSystemKey(ExpenseCategory::GOODS));
         foreach (self::EXPENSE_CATEGORIES as $name => [$account, $operating]) {
             $category = new ExpenseCategory($cafe, $name, $account, $operating);
+            // Retenue à la source proposée (régime réel) : loyer 10 %, honoraires 10 % ; taux à faire valider par le comptable
+            if (\in_array($name, ['Loyer', 'Honoraires (comptable, avocat)'], true)) {
+                $category->setWithholdingRate(10.0);
+            }
             $this->em->persist('Salaires' === $name ? $category->setSystemKey(ExpenseCategory::SALARIES) : $category);
         }
 

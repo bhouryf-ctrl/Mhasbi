@@ -43,6 +43,22 @@ class ExpenseCategory
     /** Salaires : les avances et les soldes de paie y sont enregistrés. */
     public const SALARIES = 'salaries';
 
+    /** Retenue à la source proposée sur les paiements de cette catégorie (en %), null : aucune. Taux à faire valider par le comptable. */
+    #[ORM\Column(type: 'float', nullable: true)]
+    private ?float $withholdingRate = null;
+
+    public function getWithholdingRate(): ?float
+    {
+        return $this->withholdingRate;
+    }
+
+    public function setWithholdingRate(?float $rate): static
+    {
+        $this->withholdingRate = null === $rate || $rate <= 0 ? null : min(25.0, $rate);
+
+        return $this;
+    }
+
     public function __construct(Cafe $cafe, string $name, string $accountCode, bool $operatingExpense = true)
     {
         $this->cafe = $cafe;

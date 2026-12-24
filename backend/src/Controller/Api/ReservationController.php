@@ -173,7 +173,7 @@ final class ReservationController extends ApiController
         $r = $reservations->create($this->cafe(), $this->me(), (string) $in->string('name', '', 120), (string) $in->string('phone', '', 30), (int) $in->int('partySize', 0),
             Reservations::parse((string) $in->string('startsAt', '', 30)), $in->string('note', null, 400), $this->table($in), $in->has('durationMinutes') ? $in->int('durationMinutes') : null);
 
-        return $this->json($this->view($r, $baseUrl), 201);
+        return $this->json($this->view($r, $baseUrl) + ['warning' => $reservations->staffWarning($r)], 201);
     }
 
     #[Route('/{id}', methods: ['PUT'], requirements: ['id' => '\d+'])]
@@ -184,7 +184,7 @@ final class ReservationController extends ApiController
         $reservations->update($r, (string) $in->string('name', '', 120), (string) $in->string('phone', '', 30), (int) $in->int('partySize', 0),
             Reservations::parse((string) $in->string('startsAt', '', 30)), $in->string('note', null, 400), $this->table($in), $in->has('durationMinutes') ? $in->int('durationMinutes') : null);
 
-        return $this->json($this->view($r, $baseUrl));
+        return $this->json($this->view($r, $baseUrl) + ['warning' => $reservations->staffWarning($r)]);
     }
 
     /** Confirmation d'une demande en ligne : { tableId? } */
@@ -194,7 +194,7 @@ final class ReservationController extends ApiController
         $r = $this->own(Reservation::class, $id);
         $reservations->confirm($r, $this->me(), $this->table(Payload::fromRequest($request)));
 
-        return $this->json($this->view($r, $baseUrl));
+        return $this->json($this->view($r, $baseUrl) + ['warning' => $reservations->staffWarning($r)]);
     }
 
     /** Table attribuée ou retirée : { tableId: id | null } */
@@ -305,6 +305,37 @@ final class ReservationController extends ApiController
                     throw new BusinessRuleException(['Heure attendue au format HH:MM (par exemple 12:00).']);
                 }
                 $s[$key] = $v;
+            }
+        }
+        if ($in->has('closedWeekdays')) {
+            $days = array_values(array_unique($in->ints('closedWeekdays')));
+            if ([] !== array_diff($days, range(1, 7)) || 7 === \count($days)) {
+                throw new BusinessRuleException(['Jours fermés : de lundi (1) à dimanche (7), au moins un jour ouvert.']);
+            }
+            sort($days);
+            $s['closedWeekdays'] = $days;
+        }
+        if ($in->has('closedDates')) {
+            $dates = [];
+            foreach ($in->strings('closedDates') as $d) {
+                if (false === \DateTimeImmutable::createFromFormat('!Y-m-d', $d)) {
+                    throw new BusinessRuleException(['Date fermée attendue au format AAAA-MM-JJ.']);
+                }
+                // Les dates passées ne servent plus
+                if ($d >= Reservations::now()->format('Y-m-d')) {
+                    $dates[$d] = $d;
+                }
+            }
+            ksort($dates);
+            $s['closedDates'] = array_values(\array_slice($dates, 0, 100));
+        }
+        foreach (['ramadanFrom', 'ramadanTo'] as $key) {
+            if ($in->has($key)) {
+                $v = $in->isNull($key) ? '' : (string) $in->string($key, '', 5);
+                if ('' !== $v && 1 !== preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $v)) {
+                    throw new BusinessRuleException(['Heure attendue au format HH:MM (par exemple 20:00).']);
+                }
+                $s[$key] = '' === $v ? null : $v;
             }
         }
         $this->cafe()->setReservationSettings($s);

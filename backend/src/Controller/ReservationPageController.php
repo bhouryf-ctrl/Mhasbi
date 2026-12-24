@@ -46,9 +46,14 @@ final class ReservationPageController extends AbstractController
         if (false === $day) {
             return new JsonResponse(['full' => []]);
         }
-        $settings = $cafe->getReservationSettings();
+        // Jour fermé : aucune heure ; Ramadan : ses heures à lui
+        $hours = Reservations::hoursFor($cafe, $day);
+        if (null === $hours) {
+            return new JsonResponse(['closed' => true, 'times' => [], 'full' => []]);
+        }
+        $times = self::times($hours[0], $hours[1]);
 
-        return new JsonResponse(['full' => $reservations->fullTimes($cafe, $day, self::times($settings['openFrom'], $settings['openTo']), $request->query->getInt('size', 2))]);
+        return new JsonResponse(['closed' => false, 'times' => $times, 'full' => $reservations->fullTimes($cafe, $day, $times, $request->query->getInt('size', 2))]);
     }
 
     /** { name, phone, partySize, startsAt: "AAAA-MM-JJTHH:MM", note? } */
@@ -65,6 +70,10 @@ final class ReservationPageController extends AbstractController
         }
         try {
             $in = Payload::fromRequest($request);
+            // Champ piège rempli : un robot, rien n'est enregistré ni envoyé à l'équipe
+            if ('' !== (string) $in->string('website', '', 200)) {
+                return new JsonResponse(['errors' => ['Demande refusée. Appelez l\'établissement.']], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
             $r = $reservations->request($cafe, (string) $in->string('name', '', 120), (string) $in->string('phone', '', 30), (int) $in->int('partySize', 0),
                 Reservations::parse((string) $in->string('startsAt', '', 30)), $in->string('note', null, 400));
         } catch (BusinessRuleException $e) {
