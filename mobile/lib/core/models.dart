@@ -275,6 +275,7 @@ class Article {
       salePrice = _int(j['salePrice']) ?? 0,
       vatRate = _int(j['vatRate']) ?? 0,
       visibleOnMenu = j['visibleOnMenu'] as bool? ?? false,
+      soldByWeight = j['soldByWeight'] as bool? ?? false,
       hasPhoto = j['hasPhoto'] as bool? ?? false,
       recipe = _list(j['recipe']);
 
@@ -285,6 +286,9 @@ class Article {
   final int salePrice;
   final int vatRate;
   final bool visibleOnMenu;
+
+  /// Vendu au poids : le prix est au kilo, la caisse demande les grammes
+  final bool soldByWeight;
   final bool hasPhoto;
   final List<Json> recipe;
 }

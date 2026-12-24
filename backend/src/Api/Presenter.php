@@ -74,6 +74,7 @@ final class Presenter
             'salePrice' => $a->getSalePrice(),
             'vatRate' => $a->getVatRate(),
             'visibleOnMenu' => $a->isVisibleOnMenu(),
+            'soldByWeight' => $a->isSoldByWeight(),
             'position' => $a->getPosition(),
             'hasPhoto' => null !== $a->getPhoto(),
             'recipe' => $recipe,

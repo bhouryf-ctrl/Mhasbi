@@ -27,7 +27,7 @@ final class RegistrationTest extends ApiTestCase
     {
         $types = $this->api('GET', '/api/business-types');
         self::assertResponseIsSuccessful();
-        self::assertSame(['cafe', 'restaurant', 'bakery', 'grocery', 'shop', 'other'], array_column($types, 'value'));
+        self::assertSame(['cafe', 'restaurant', 'tea_room', 'bakery', 'grocery', 'shop', 'other'], array_column($types, 'value'));
         self::assertSame('Épicerie, supérette', self::byName($types, 'grocery', 'value')['label']);
     }
 

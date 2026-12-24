@@ -478,6 +478,7 @@ class _ArticleEditorState extends State<ArticleEditor> {
 
   late int _vat = widget.article?.vatRate ?? 19;
   late bool _visible = widget.article?.visibleOnMenu ?? true;
+  late bool _byWeight = widget.article?.soldByWeight ?? false;
   late final List<_RecipeLine> _recipe = [for (final r in widget.article?.recipe ?? const <Json>[]) _RecipeLine(r['productId'] as int, r['quantity'] as int)];
 
   @override
@@ -515,6 +516,7 @@ class _ArticleEditorState extends State<ArticleEditor> {
       'vatRate': _vat,
       'description': _description.text.trim(),
       'visibleOnMenu': _visible,
+      'soldByWeight': _byWeight,
       'recipe': [
         for (final l in _recipe)
           if (l.productId != null && (int.tryParse(l.quantity.text) ?? 0) > 0) {'productId': l.productId, 'quantity': int.parse(l.quantity.text)},
@@ -610,6 +612,13 @@ class _ArticleEditorState extends State<ArticleEditor> {
               decoration: InputDecoration(labelText: tr('Description (menu public)')),
             ),
             SwitchListTile(contentPadding: EdgeInsets.zero, value: _visible, onChanged: (v) => setState(() => _visible = v), title: Text(tr('Visible sur le menu public'))),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _byWeight,
+              onChanged: (v) => setState(() => _byWeight = v),
+              title: Text(tr('Vendu au poids')),
+              subtitle: Text(tr('Le prix de vente est au kilo ; la caisse demande les grammes. La recette est pour 1 g vendu.')),
+            ),
             if (transforms) ...[
               SectionTitle(tr('Recette (pour une portion)')),
               Text(tr('Ces quantités sortent du stock à chaque vente de l\'article.'), style: TextStyle(color: AppColors.muted)),

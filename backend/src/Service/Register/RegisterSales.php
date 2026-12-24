@@ -28,6 +28,14 @@ final class RegisterSales
     public const MAX_LINES = 40;
     public const MAX_QUANTITY = 99;
 
+    /** Pesée au plus, en grammes */
+    public const MAX_GRAMS = 20_000;
+
+    public static function weight(int $grams): string
+    {
+        return $grams >= 1000 ? str_replace('.', ',', rtrim(rtrim(sprintf('%.3f', $grams / 1000), '0'), '.')).' kg' : $grams.' g';
+    }
+
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly ClosureValidator $validator,
@@ -72,7 +80,20 @@ final class RegisterSales
             }
         }
         $items = [];
-        foreach ($lines as $l) {
+        foreach ($lines as $n => $l) {
+            // Vente au poids : grammes pesés, prix au kilo ; une ligne par pesée, montant arrondi au millime
+            if (isset($l['grams'])) {
+                $article = $this->em->getRepository(Article::class)->findOneBy(['id' => $l['articleId'], 'cafe' => $cafe]);
+                if (null === $article || !$article->isSoldByWeight() || $article->getSalePrice() <= 0) {
+                    throw new BusinessRuleException(['Cet article ne se vend pas au poids, ou n\'a pas de prix au kilo.']);
+                }
+                if ($l['grams'] <= 0 || $l['grams'] > self::MAX_GRAMS) {
+                    throw new BusinessRuleException([sprintf('Poids attendu : de 1 g à %d kg.', self::MAX_GRAMS / 1000)]);
+                }
+                $items['w'.$n] = ['articleId' => (int) $article->getId(), 'label' => sprintf('%s · %s', $article->getName(), self::weight($l['grams'])), 'quantity' => 1,
+                    'unitPrice' => (int) round($article->getSalePrice() * $l['grams'] / 1000), 'vatRate' => $article->getVatRate(), 'grams' => $l['grams']];
+                continue;
+            }
             $quantity = $l['quantity'];
             if (0 === $quantity) {
                 continue;
@@ -88,6 +109,9 @@ final class RegisterSales
             if (isset($items[$id])) {
                 $items[$id]['quantity'] += $quantity;
                 continue;
+            }
+            if ($article->isSoldByWeight()) {
+                throw new BusinessRuleException([sprintf('« %s » se vend au poids : indiquez les grammes.', $article->getName())]);
             }
             $items[$id] = ['articleId' => $id, 'label' => $article->getName(), 'quantity' => $quantity, 'unitPrice' => $article->getSalePrice(), 'vatRate' => $article->getVatRate()];
         }
@@ -232,7 +256,8 @@ final class RegisterSales
             foreach ($t->getLines() as $l) {
                 $key = $l['articleId'] ?? 'l:'.$l['label'];
                 $sales[$key] ??= ['label' => $l['label'], 'articleId' => $l['articleId'], 'quantity' => 0, 'amount' => 0];
-                $sales[$key]['quantity'] += $l['quantity'];
+                // Vente au poids : la quantité vendue se compte en grammes (la recette est pour 1 g)
+                $sales[$key]['quantity'] += $l['grams'] ?? $l['quantity'];
                 $sales[$key]['amount'] += $l['quantity'] * $l['unitPrice'];
             }
         }

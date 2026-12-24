@@ -62,6 +62,32 @@ final class StarterCatalog
                     'Canette de soda' => ['Boissons', ['Canette de soda' => 1]],
                 ],
             ],
+            BusinessType::TeaRoom => [
+                'products' => [
+                    'Café en grain' => [Unit::Gram, null],
+                    'Lait' => [Unit::Milliliter, null],
+                    'Thé vert' => [Unit::Gram, null],
+                    'Menthe' => [Unit::Gram, null],
+                    'Pignons' => [Unit::Gram, null],
+                    'Farine' => [Unit::Gram, null],
+                    'Beurre' => [Unit::Gram, null],
+                    'Sucre' => [Unit::Gram, null],
+                    'Œufs' => [Unit::Piece, null],
+                    'Chocolat' => [Unit::Gram, null],
+                    'Baklawa' => [Unit::Gram, null],
+                ],
+                'articles' => [
+                    'Expresso' => ['Boissons chaudes', ['Café en grain' => 14]],
+                    'Cappuccino' => ['Boissons chaudes', ['Café en grain' => 14, 'Lait' => 120]],
+                    'Thé à la menthe' => ['Thés', ['Thé vert' => 3, 'Menthe' => 5, 'Sucre' => 15]],
+                    'Thé aux pignons' => ['Thés', ['Thé vert' => 3, 'Pignons' => 10, 'Sucre' => 15]],
+                    'Millefeuille' => ['Pâtisseries', ['Farine' => 40, 'Beurre' => 30, 'Sucre' => 25, 'Lait' => 60, 'Œufs' => 1]],
+                    'Gâteau au chocolat (part)' => ['Pâtisseries', ['Farine' => 30, 'Beurre' => 25, 'Sucre' => 30, 'Œufs' => 1, 'Chocolat' => 30]],
+                    'Croissant' => ['Viennoiseries', ['Farine' => 50, 'Beurre' => 25, 'Sucre' => 6]],
+                    // Vendue au poids : le prix est au kilo, la recette est pour 1 g vendu
+                    'Baklawa (au kilo)' => ['Pâtisseries tunisiennes', ['Baklawa' => 1], true],
+                ],
+            ],
             BusinessType::Bakery => [
                 'products' => [
                     'Farine' => [Unit::Gram, null],

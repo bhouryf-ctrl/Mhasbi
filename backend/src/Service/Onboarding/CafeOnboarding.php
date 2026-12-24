@@ -69,8 +69,10 @@ final class CafeOnboarding
         }
 
         $position = 0;
-        foreach ($catalog['articles'] as $name => [$category, $ingredients]) {
+        foreach ($catalog['articles'] as $name => $spec) {
+            [$category, $ingredients] = $spec;
             $article = (new Article($cafe, $name))->setCategory($category)->setPosition($position++);
+            $article->setSoldByWeight($spec[2] ?? false);
             foreach ($ingredients as $product => $quantity) {
                 $article->setIngredient($products[$product], $quantity);
             }

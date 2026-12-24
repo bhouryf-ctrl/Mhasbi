@@ -32,7 +32,7 @@ final class TillController extends ApiController
 
         return $this->json([
             'articles' => array_values(array_map(static fn (Article $a) => [
-                'id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(),
+                'id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(), 'soldByWeight' => $a->isSoldByWeight(),
             ], array_filter($articles, static fn (Article $a) => $a->getSalePrice() > 0))),
             'tickets' => array_map($this->view(...), $tickets),
             'totals' => [
@@ -48,7 +48,7 @@ final class TillController extends ApiController
     }
 
     /**
-     * Vente : { lines: [{ articleId, quantity }], payment: "cash"|"card"|"d17"|"credit", received? (millimes),
+     * Vente : { lines: [{ articleId, quantity } ou { articleId, grams } pour un article vendu au poids], payment: "cash"|"card"|"d17"|"credit", received? (millimes),
      * customer? (nom du client, pour le crédit), clientRef? (référence de l'appareil : une vente renvoyée ne compte qu'une fois) }
      */
     #[Route('/sell', methods: ['POST'])]
@@ -57,7 +57,9 @@ final class TillController extends ApiController
         $in = Payload::fromRequest($request);
         $lines = [];
         foreach ($in->list('lines') as $l) {
-            $lines[] = ['articleId' => (int) $l->int('articleId'), 'quantity' => (int) $l->int('quantity', 0)];
+            $lines[] = $l->has('grams') && !$l->isNull('grams')
+                ? ['articleId' => (int) $l->int('articleId'), 'grams' => (int) $l->int('grams', 0)]
+                : ['articleId' => (int) $l->int('articleId'), 'quantity' => (int) $l->int('quantity', 0)];
         }
         $received = $in->has('received') ? $in->int('received') : null;
         $ticket = $sales->sell($this->cafe(), $this->account(), $lines, (string) $in->string('payment', 'cash', 6), $received, $in->string('customer', null, 80), $in->string('clientRef', null, 40));

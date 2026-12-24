@@ -32,6 +32,7 @@ import 'partners_screen.dart';
 import 'staff_screen.dart';
 import 'management_screen.dart';
 import 'orders_screen.dart';
+import 'pastry_screen.dart';
 import 'payroll_screen.dart';
 import 'hr_screen.dart';
 import 'planning_screen.dart';
@@ -871,6 +872,8 @@ String _spaceOf(String id) => _hrPages.contains(id)
       ? (id: id, icon: icon, label: label, sub: sub, tab: null, argument: null, screen: () => SubscriptionScreen(feature: feature), locked: true, badge: false)
       : page(id, icon, label, screen, sub: sub);
   final money = me?.canSeeMoney ?? true;
+  // Pâtisseries et salons de thé : production du jour et commandes de gâteaux
+  final pastries = const ['tea_room', 'bakery'].contains(me?.businessType);
 
   final top = <_Entry>[
     tab('home', Symbols.home_rounded, tr('Accueil'), HomeShell.home),
@@ -888,6 +891,8 @@ String _spaceOf(String id) => _hrPages.contains(id)
           feature('count', 'sales_count', Symbols.calculate_rounded, tr('Compter les ventes'), () => const CountScreen(), sub: tr('Sans caisse, service par service')),
         if (shows('handover')) feature('handover', 'handover', Symbols.swap_horiz_rounded, tr('Ce qui reste et la casse'), () => const HandoverScreen(), sub: tr('Verres, chichas… à chaque fin de service')),
         tab('closure', Symbols.lock_clock_rounded, tr('Photo du ticket de caisse'), HomeShell.scan, argument: DocKind.closure, sub: tr('Le ticket « Z » de fin de journée')),
+        if (pastries) page('production', Symbols.bakery_dining_rounded, tr('Production du jour'), () => const ProductionScreen(), sub: tr('Préparé, invendu, quantité conseillée pour demain')),
+        if (pastries) page('cakes', Symbols.cake_rounded, tr('Commandes de gâteaux'), () => const CakeOrdersScreen(), sub: tr('Retrait, acompte, rappel la veille')),
         if (shows('reservations'))
           feature('reservations', 'reservations', Symbols.event_seat_rounded, tr('Réservations'), () => const ReservationsScreen(), sub: tr('Carnet, demandes en ligne, tables réservées')),
         if (shows('reservations'))

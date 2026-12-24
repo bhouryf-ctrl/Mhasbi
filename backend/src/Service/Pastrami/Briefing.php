@@ -141,6 +141,17 @@ final class Briefing
             }
             $action('planning', 'Chouf el planning');
         }
+        // Commandes de gâteaux à retirer aujourd'hui ou demain : le rappel passe en premier
+        $cakes = $this->em->createQueryBuilder()->select('o')->from(\App\Entity\CakeOrder::class, 'o')
+            ->where('o.cafe = :cafe AND o.pickupAt >= :from AND o.pickupAt < :to AND o.status IN (:open)')
+            ->setParameter('cafe', $cafe)->setParameter('from', $today)->setParameter('to', $today->modify('+2 days'))
+            ->setParameter('open', ['pending', 'ready'])->orderBy('o.pickupAt', 'ASC')->getQuery()->getResult();
+        if ([] !== $cakes) {
+            $now = array_filter($cakes, static fn ($o) => $o->getPickupAt() < $today->modify('+1 day'));
+            array_unshift($lines, ['key' => 'cakes', 'text' => sprintf('Commandes gâteaux : %d lyoum, %d ghodwa (akher wa7da : %s %s).',
+                \count($now), \count($cakes) - \count($now), $cakes[0]->getCustomerName(), $cakes[0]->getPickupAt()->format('H:i'))]);
+            $action('cakes', 'Commandes gâteaux');
+        }
         if ('employee' === $role && $cafe->hasFeature(Feature::Handover) && $cafe->allowsHandover($user)) {
             $lines[] = ['key' => 'handover', 'text' => 'Ki youfa service, a3mel fin de service (comptage w casse).'];
             $action('handover', 'Fin de service');

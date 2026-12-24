@@ -26,6 +26,8 @@ class _TillScreenState extends State<TillScreen> {
   Json? _data;
   Object? _error;
   final _cart = <int, int>{};
+  /// Pesées des articles vendus au poids : (article, grammes), une ligne par pesée
+  final _weighed = <(int, int)>[];
   String _payment = 'cash';
   final _received = TextEditingController();
   final _customer = TextEditingController();
@@ -62,7 +64,44 @@ class _TillScreenState extends State<TillScreen> {
 
   List<Json> get _articles => ((_data?['articles'] as List?) ?? const []).cast<Json>();
   Json? _article(int id) => _articles.where((a) => a['id'] == id).firstOrNull;
-  int get _total => _cart.entries.fold(0, (sum, e) => sum + e.value * ((_article(e.key)?['salePrice'] as int?) ?? 0));
+  int _weighedAmount(int id, int grams) => (((_article(id)?['salePrice'] as int?) ?? 0) * grams / 1000).round();
+  int get _total => _cart.entries.fold(0, (sum, e) => sum + e.value * ((_article(e.key)?['salePrice'] as int?) ?? 0)) + _weighed.fold(0, (sum, w) => sum + _weighedAmount(w.$1, w.$2));
+  bool get _isEmpty => _cart.isEmpty && _weighed.isEmpty;
+
+  /// Article vendu au poids : le vendeur tape les grammes lus sur la balance
+  Future<void> _weigh(int id) async {
+    final a = _article(id);
+    final grams = TextEditingController();
+    final value = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('{0} : poids', [a?['name'] ?? ''])),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Prix au kilo : {0}', [dt(a?['salePrice'] as int? ?? 0)]), style: TypeScale.small),
+            const SizedBox(height: Space.s),
+            TextField(
+              controller: grams,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(labelText: tr('Grammes lus sur la balance'), suffixText: 'g'),
+              onSubmitted: (v) => Navigator.pop(ctx, int.tryParse(v.trim())),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Annuler'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, int.tryParse(grams.text.trim())), child: Text(tr('Ajouter'))),
+        ],
+      ),
+    );
+    grams.dispose();
+    if (value != null && value > 0 && value <= 20000) setState(() => _weighed.add((id, value)));
+  }
+
+  static String _grams(int g) => g >= 1000 ? '${(g / 1000).toStringAsFixed(3).replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '').replaceAll('.', ',')} kg' : '$g g';
   int? get _receivedAmount => _payment == 'cash' ? parseDt(_received.text) : null;
 
   void _add(int id, int delta) => setState(() {
@@ -71,7 +110,7 @@ class _TillScreenState extends State<TillScreen> {
   });
 
   Future<void> _sell() async {
-    if (_cart.isEmpty || _busy) return;
+    if (_isEmpty || _busy) return;
     final received = _receivedAmount;
     if (received != null && received < _total) {
       showError(context, tr('La somme reçue est plus petite que le total.'));
@@ -91,6 +130,7 @@ class _TillScreenState extends State<TillScreen> {
       final sent = await SessionScope.api(context).postOrQueue('/api/till/sell', {
         'lines': [
           for (final e in _cart.entries) {'articleId': e.key, 'quantity': e.value},
+          for (final w in _weighed) {'articleId': w.$1, 'grams': w.$2},
         ],
         'payment': _payment,
         'received': ?received,
@@ -99,6 +139,7 @@ class _TillScreenState extends State<TillScreen> {
       }, label: tr('Vente caisse {0}', [dt(total)]));
       setState(() {
         _cart.clear();
+        _weighed.clear();
         _received.clear();
         _customer.clear();
         _payment = 'cash';
@@ -285,7 +326,7 @@ class _TillScreenState extends State<TillScreen> {
                   cart: _cart,
                   onSearch: (v) => setState(() => _search = v),
                   onCategory: (c) => setState(() => _category = c),
-                  onAdd: (id) => _add(id, 1),
+                  onAdd: (id) => _article(id)?['soldByWeight'] == true ? _weigh(id) : _add(id, 1),
                 );
                 if (wide) {
                   return Row(
@@ -332,13 +373,13 @@ class _TillScreenState extends State<TillScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(tr('{0} article(s)', [_cart.values.fold<int>(0, (a, b) => a + b)]), style: TypeScale.small),
+                  Text(tr('{0} article(s)', [_cart.values.fold<int>(0, (a, b) => a + b) + _weighed.length]), style: TypeScale.small),
                   Text(dt(_total), style: AppText.h2),
                 ],
               ),
             ),
             FilledButton.icon(
-              onPressed: _cart.isEmpty
+              onPressed: _isEmpty
                   ? null
                   : () => showModalBottomSheet(
                       context: context,
@@ -384,11 +425,32 @@ class _TillScreenState extends State<TillScreen> {
           Row(
             children: [
               Expanded(child: Text(tr('Ticket en cours'), style: AppText.h2)),
-              if (_cart.isNotEmpty) TextButton(onPressed: () => changed(_cart.clear), child: Text(tr('Vider'))),
+              if (!_isEmpty) TextButton(onPressed: () => changed(() {
+                _cart.clear();
+                _weighed.clear();
+              }), child: Text(tr('Vider'))),
             ],
           ),
           const SizedBox(height: Space.s),
-          if (_cart.isEmpty)
+          for (final (i, w) in _weighed.indexed)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${_article(w.$1)?['name'] ?? ''} · ${_grams(w.$2)}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                        Text(dt(_weighedAmount(w.$1, w.$2)), style: TypeScale.small),
+                      ],
+                    ),
+                  ),
+                  IconButton(tooltip: tr('Retirer'), onPressed: () => changed(() => _weighed.removeAt(i)), icon: const Icon(Symbols.delete_rounded)),
+                ],
+              ),
+            ),
+          if (_isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: Space.m),
               child: Text(tr('Touchez un article pour l\'ajouter au ticket.'), style: TextStyle(color: AppColors.muted)),
@@ -476,7 +538,7 @@ class _TillScreenState extends State<TillScreen> {
                   if (note >= _total) ActionChip(label: Text(dt(note)), onPressed: () => changed(() => _received.text = dtInput(note))),
               ],
             ),
-            if (change != null && _cart.isNotEmpty) ...[
+            if (change != null && !_isEmpty) ...[
               const SizedBox(height: Space.s),
               Notice(change < 0 ? tr('Il manque {0}.', [dt(-change)]) : tr('Monnaie à rendre : {0}', [dt(change)]), tone: change < 0 ? Tone.danger : Tone.ok),
             ],
@@ -484,14 +546,14 @@ class _TillScreenState extends State<TillScreen> {
           const SizedBox(height: Space.m),
           FilledButton.icon(
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-            onPressed: _cart.isEmpty || _busy
+            onPressed: _isEmpty || _busy
                 ? null
                 : () async {
                     await _sell();
                     onDone?.call();
                   },
             icon: const Icon(Symbols.point_of_sale_rounded),
-            label: Text(_cart.isEmpty ? tr('Encaisser') : tr('Encaisser {0}', [dt(_total)])),
+            label: Text(_isEmpty ? tr('Encaisser') : tr('Encaisser {0}', [dt(_total)])),
           ),
           const SizedBox(height: Space.l),
           SectionTitle(tr('Aujourd\'hui')),
@@ -653,7 +715,7 @@ class _ArticleGrid extends StatelessWidget {
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(fontWeight: FontWeight.w600),
                                     ),
-                                    Text(dt(a['salePrice'] as int), style: TypeScale.small),
+                                    Text(a['soldByWeight'] == true ? tr('{0} le kilo', [dt(a['salePrice'] as int)]) : dt(a['salePrice'] as int), style: TypeScale.small),
                                   ],
                                 ),
                               ),

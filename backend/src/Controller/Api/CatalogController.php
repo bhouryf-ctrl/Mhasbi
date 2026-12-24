@@ -208,6 +208,9 @@ final class CatalogController extends ApiController
             }
             $article->setVatRate($rate);
         }
+        if ($in->has('soldByWeight')) {
+            $article->setSoldByWeight((bool) $in->bool('soldByWeight'));
+        }
         if ($in->has('visibleOnMenu')) {
             $article->setVisibleOnMenu((bool) $in->bool('visibleOnMenu'));
         }

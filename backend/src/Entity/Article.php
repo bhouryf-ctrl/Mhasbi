@@ -54,6 +54,22 @@ class Article
     #[ORM\OneToMany(targetEntity: RecipeLine::class, mappedBy: 'article', cascade: ['persist', 'remove'], orphanRemoval: true)]
     private Collection $recipe;
 
+    /** Vendu au poids : le prix de vente est au kilo, la quantité vendue se compte en grammes */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $soldByWeight = false;
+
+    public function isSoldByWeight(): bool
+    {
+        return $this->soldByWeight;
+    }
+
+    public function setSoldByWeight(bool $byWeight): static
+    {
+        $this->soldByWeight = $byWeight;
+
+        return $this;
+    }
+
     public function __construct(Cafe $cafe, string $name, int $salePrice = 0)
     {
         $this->cafe = $cafe;

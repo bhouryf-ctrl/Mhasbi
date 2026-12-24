@@ -14,6 +14,7 @@ class SignupScreen extends StatefulWidget {
   static const icons = {
     'cafe': Symbols.local_cafe_rounded,
     'restaurant': Symbols.restaurant_rounded,
+    'tea_room': Symbols.cake_rounded,
     'bakery': Symbols.bakery_dining_rounded,
     'grocery': Symbols.local_grocery_store_rounded,
     'shop': Symbols.storefront_rounded,
@@ -24,6 +25,7 @@ class SignupScreen extends StatefulWidget {
   static Map<String, String> get starters => {
     'cafe': tr('Boissons chaudes et fraîches avec leurs recettes (café, lait, thé…).'),
     'restaurant': tr('Quelques plats types avec leurs ingrédients, à adapter à votre carte.'),
+    'tea_room': tr('Thés, cafés et pâtisseries (millefeuille, baklawa au kilo…), production du jour et commandes de gâteaux.'),
     'bakery': tr('Pains, viennoiseries et pâtisseries avec farine, beurre, sucre…'),
     'grocery': tr('Produits courants revendus à l\'unité (eau, lait, huile, pâtes…).'),
     'shop': tr('Catalogue vide : ajoutez vos propres articles.'),

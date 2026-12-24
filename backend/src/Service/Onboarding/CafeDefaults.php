@@ -116,6 +116,7 @@ final class CafeDefaults
             BusinessType::Cafe => [['Matin', '07:00', '15:00', ['Caissier', 'Serveur', 'Comptoiriste']], ['Soir', '15:00', '23:00', ['Caissier', 'Serveur', 'Comptoiriste']]],
             BusinessType::Restaurant => [['Midi', '10:00', '15:00', ['Cuisinier', 'Serveur', 'Caissier']], ['Soir', '18:00', '23:00', ['Cuisinier', 'Serveur', 'Caissier']]],
             BusinessType::Bakery => [['Matin', '06:00', '14:00', ['Boulanger', 'Vendeur']], ['Soir', '14:00', '21:00', ['Vendeur']]],
+            BusinessType::TeaRoom => [['Matin', '07:00', '15:00', ['Pâtissier', 'Serveur', 'Vendeur']], ['Soir', '15:00', '23:00', ['Serveur', 'Vendeur']]],
             default => [['Matin', '08:00', '14:00', ['Vendeur', 'Caissier']], ['Soir', '14:00', '21:00', ['Vendeur', 'Caissier']]],
         };
         $all = [1, 1, 1, 1, 1, 1, 1];
