@@ -281,7 +281,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         ],
       ),
       const SizedBox(height: Space.s),
-      Text(tr('L\'objectif de chaque produit est la moyenne vendue les mêmes jours des semaines précédentes, arrondie au-dessus.'), style: TextStyle(color: AppColors.muted)),
+      Text(tr('L\'objectif de chaque produit est la moyenne vendue les mêmes jours des semaines précédentes, arrondie au plus proche.'), style: TextStyle(color: AppColors.muted)),
     ];
   }
 

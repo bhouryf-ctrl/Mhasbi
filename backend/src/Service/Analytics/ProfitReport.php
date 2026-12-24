@@ -20,44 +20,79 @@ final class ProfitReport
     }
 
     /** @param array<string, mixed> $statement compte de résultat du même mois (AccountingReport::incomeStatement) */
-    public function build(Cafe $cafe, Period $p, array $statement): array
+    public function build(Cafe $cafe, Period $p, array $statement, ?\DateTimeImmutable $today = null): array
     {
+        $today = ($today ?? new \DateTimeImmutable('today'))->setTime(0, 0);
         $products = [];
         $days = [];
         $costs = [];
         foreach ($this->report->closures($cafe, $p) as $closure) {
             $day = $closure->getBusinessDate()->format('Y-m-d');
-            $days[$day] ??= ['date' => $day, 'revenueExclTax' => 0, 'cost' => 0, 'margin' => 0];
+            $days[$day] ??= ['date' => $day, 'revenueExclTax' => 0, 'cost' => 0, 'margin' => 0, 'estimated' => 0];
+            $lines = [];
             foreach ($closure->getLines() as $line) {
                 $article = $line->getArticle();
+                $lines[] = [$line, $article, $line->getAmount() ?? ($article ? $line->getQuantity() * $article->getSalePrice() : 0)];
+            }
+            // Remises partenaires de la journée : retirées des ventes au prorata de chaque ligne
+            $gross = array_sum(array_column($lines, 2));
+            $keep = $gross > 0 ? max(0, $gross - $closure->getPartnerDiscount()) / $gross : 1;
+            foreach ($lines as [$line, $article, $ttc]) {
                 $vat = $article?->getVatRate() ?? 19;
-                $ttc = $line->getAmount() ?? ($article ? $line->getQuantity() * $article->getSalePrice() : 0);
-                $ht = (int) round($ttc * 100 / (100 + $vat));
+                $ht = (int) round($ttc * $keep * 100 / (100 + $vat));
                 $known = null !== $article && $article->hasRecipe();
-                $unit = $known ? ($costs[$article->getId()] ??= $this->report->recipeCost($article)) : 0;
-                $cost = $unit * $line->getQuantity();
+                $cost = $known ? ($costs[$article->getId()] ??= $this->report->recipeCost($article)) * $line->getQuantity() : 0;
                 $key = null !== $article ? 'a'.$article->getId() : 'l'.$line->getLabel();
                 $products[$key] ??= [
                     'name' => $article?->getName() ?? $line->getLabel(), 'category' => $article?->getCategory(),
                     'family' => SalesTable::family($article?->getCategory()), 'soldByWeight' => $article?->isSoldByWeight() ?? false,
                     'quantity' => 0, 'revenueExclTax' => 0, 'cost' => 0, 'margin' => 0, 'costKnown' => $known,
+                    'days' => [],
                 ];
                 $products[$key]['quantity'] += $line->getQuantity();
                 $products[$key]['revenueExclTax'] += $ht;
                 $products[$key]['cost'] += $cost;
-                $products[$key]['margin'] += $ht - $cost;
-                $days[$day]['revenueExclTax'] += $ht;
-                $days[$day]['cost'] += $cost;
-                $days[$day]['margin'] += $ht - $cost;
+                $products[$key]['days'][$day] = ($products[$key]['days'][$day] ?? 0) + $ht;
             }
         }
         $rate = static fn (int $margin, int $revenue) => $revenue > 0 ? round($margin / $revenue * 100, 1) : null;
+
+        // Taux de marge connu par famille (produits avec recette), puis tous produits confondus
+        $known = array_filter($products, static fn ($r) => $r['costKnown']);
+        $knownRate = static function (array $rows): ?float {
+            $revenue = array_sum(array_column($rows, 'revenueExclTax'));
+
+            return $revenue > 0 ? ($revenue - array_sum(array_column($rows, 'cost'))) / $revenue : null;
+        };
+        $overallRate = $knownRate($known);
+        $familyRates = [];
+        foreach ([SalesTable::FOOD, SalesTable::DRINKS, SalesTable::OTHER] as $f) {
+            $familyRates[$f] = $knownRate(array_filter($known, static fn ($r) => $r['family'] === $f)) ?? $overallRate;
+        }
+
+        // Sans recette, le coût est inconnu : marge estimée au taux des produits de la même famille (jamais 100 %)
         foreach ($products as &$r) {
-            $r['marginRate'] = $rate($r['margin'], $r['revenueExclTax']);
-            $r['marginPerSale'] = $r['quantity'] > 0 && !$r['soldByWeight'] ? intdiv($r['margin'], $r['quantity']) : null;
+            $r['estimated'] = !$r['costKnown'];
+            if ($r['estimated']) {
+                $estimate = $familyRates[$r['family']];
+                $r['cost'] = null === $estimate ? null : (int) round($r['revenueExclTax'] * (1 - $estimate));
+            }
+            $r['margin'] = null === $r['cost'] ? null : $r['revenueExclTax'] - $r['cost'];
+            foreach ($r['days'] as $day => $ht) {
+                $cost = null === $r['cost'] || 0 === $r['revenueExclTax'] ? 0 : (int) round($r['cost'] * $ht / $r['revenueExclTax']);
+                $days[$day]['revenueExclTax'] += $ht;
+                $days[$day]['cost'] += $cost;
+                $days[$day]['margin'] += null === $r['cost'] ? 0 : $ht - $cost;
+                if ($r['estimated']) {
+                    $days[$day]['estimated'] += $ht;
+                }
+            }
+            unset($r['days']);
+            $r['marginRate'] = null === $r['margin'] ? null : $rate($r['margin'], $r['revenueExclTax']);
+            $r['marginPerSale'] = null !== $r['margin'] && $r['quantity'] > 0 && !$r['soldByWeight'] ? intdiv($r['margin'], $r['quantity']) : null;
         }
         unset($r);
-        usort($products, static fn ($a, $b) => $b['margin'] <=> $a['margin']);
+        usort($products, static fn ($a, $b) => ($b['margin'] ?? PHP_INT_MIN) <=> ($a['margin'] ?? PHP_INT_MIN));
 
         $families = [];
         foreach ([SalesTable::FOOD, SalesTable::DRINKS, SalesTable::OTHER] as $f) {
@@ -66,41 +101,73 @@ final class ProfitReport
                 continue;
             }
             $revenue = array_sum(array_column($rows, 'revenueExclTax'));
-            $margin = array_sum(array_column($rows, 'margin'));
-            $families[] = ['family' => $f, 'revenueExclTax' => $revenue, 'cost' => array_sum(array_column($rows, 'cost')), 'margin' => $margin, 'marginRate' => $rate($margin, $revenue)];
+            $margin = array_sum(array_map(static fn ($r) => $r['margin'] ?? 0, $rows));
+            $estimated = array_sum(array_map(static fn ($r) => $r['estimated'] ? $r['revenueExclTax'] : 0, $rows));
+            $families[] = ['family' => $f, 'revenueExclTax' => $revenue, 'cost' => array_sum(array_map(static fn ($r) => $r['cost'] ?? 0, $rows)), 'margin' => $margin,
+                'marginRate' => $rate($margin, $revenue), 'estimatedShare' => $revenue > 0 ? round($estimated / $revenue * 100, 1) : 0];
         }
 
-        $productMargin = array_sum(array_column($products, 'margin'));
+        $revenue = array_sum(array_column($products, 'revenueExclTax'));
+        $productMargin = array_sum(array_map(static fn ($r) => $r['margin'] ?? 0, $products));
+        $estimatedRevenue = array_sum(array_map(static fn ($r) => $r['estimated'] ? $r['revenueExclTax'] : 0, $products));
         $cogs = $statement['costOfGoodsSold'];
         $losses = (int) $cogs['losses'] + (int) $cogs['inventory'];
         $charges = (int) $statement['totalOverhead'];
         $openDays = \count($days);
-        $chargesPerDay = $openDays > 0 ? intdiv($charges + $losses, $openDays) : 0;
+
+        // Jours de vente attendus sur le mois : tous ceux du mois passé ; pour le mois en cours, le rythme déjà vu prolongé
+        $current = $today >= $p->from && $today <= $p->to;
+        $daysInMonth = (int) $p->to->format('j');
+        $elapsed = $current ? (int) $today->format('j') : $daysInMonth;
+        $expectedDays = $openDays > 0 ? max($openDays, (int) round($openDays / $elapsed * $daysInMonth)) : 0;
+        $chargesPerDay = $expectedDays > 0 ? intdiv($charges + $losses, $expectedDays) : 0;
+        $marginRate = $revenue > 0 ? $productMargin / $revenue : null;
+
         ksort($days);
-        $days = array_values(array_map(static fn ($d) => $d + ['marginRate' => $rate($d['margin'], $d['revenueExclTax']), 'afterCharges' => $d['margin'] - $chargesPerDay], $days));
+        $days = array_values(array_map(static fn ($d) => [
+            'date' => $d['date'], 'revenueExclTax' => $d['revenueExclTax'], 'cost' => $d['cost'], 'margin' => $d['margin'],
+            'marginRate' => $rate($d['margin'], $d['revenueExclTax']), 'afterCharges' => $d['margin'] - $chargesPerDay,
+            'estimatedShare' => $d['revenueExclTax'] > 0 ? round($d['estimated'] / $d['revenueExclTax'] * 100, 1) : 0,
+        ], $days));
 
         $result = $productMargin - $losses - $charges;
+        $warnings = [];
+        if ($estimatedRevenue > 0) {
+            $warnings[] = sprintf('%s %% de vos ventes n\'ont pas de recette : leur marge est estimée d\'après les autres produits de la même famille. Ajoutez leur recette pour un chiffre sûr.',
+                str_replace('.', ',', (string) round($estimatedRevenue / max(1, $revenue) * 100, 1)));
+        }
+        if ($current) {
+            $warnings[] = 'Mois en cours : certaines charges (loyer, factures) ne sont peut-être pas encore saisies.';
+        }
 
         return [
-            'period' => $p->label(), 'from' => $p->from->format('Y-m-d'), 'to' => $p->to->format('Y-m-d'),
+            'period' => $p->label(), 'from' => $p->from->format('Y-m-d'), 'to' => $p->to->format('Y-m-d'), 'current' => $current,
             'month' => [
-                'revenueExclTax' => array_sum(array_column($products, 'revenueExclTax')),
-                'cost' => array_sum(array_column($products, 'cost')),
+                'revenueExclTax' => $revenue,
+                'cost' => array_sum(array_map(static fn ($r) => $r['cost'] ?? 0, $products)),
                 'productMargin' => $productMargin,
+                'marginRate' => null === $marginRate ? null : round($marginRate * 100, 1),
+                'estimatedShare' => $revenue > 0 ? round($estimatedRevenue / $revenue * 100, 1) : 0,
                 'losses' => $losses,
                 'charges' => $charges,
                 'chargesDetail' => $statement['overhead'],
                 'result' => $result,
                 'openDays' => $openDays,
+                'expectedOpenDays' => $expectedDays,
                 'chargesPerDay' => $chargesPerDay,
-                // Gain par jour qu'il faut faire pour couvrir les charges
+                // Marge à faire par jour de vente pour couvrir les charges, et les ventes HT que cela demande
                 'breakEvenPerDay' => $chargesPerDay,
+                'breakEvenSalesPerDay' => null !== $marginRate && $marginRate > 0 ? (int) round($chargesPerDay / $marginRate) : null,
+                'salesPerDay' => $openDays > 0 ? intdiv($revenue, $openDays) : 0,
+                // Mois en cours : la marge moyenne par jour prolongée jusqu'à la fin du mois, moins les charges et les pertes
+                'projectedResult' => $current && $openDays > 0 ? (int) round($productMargin / $openDays * $expectedDays) - $losses - $charges : null,
             ],
             'families' => $families,
             'days' => $days,
             'products' => array_values($products),
-            'withoutRecipe' => array_values(array_map(static fn ($r) => $r['name'], array_filter($products, static fn ($r) => !$r['costKnown']))),
-            'notice' => 'Marge = prix de vente HT moins le coût de la recette (coût moyen des produits). Charges du mois : factures de frais, dépenses et salaires. Pertes : casse et écarts d\'inventaire. La marge d\'un jour après charges retire une part égale des charges du mois à chaque jour de vente.',
+            'withoutRecipe' => array_values(array_map(static fn ($r) => $r['name'], array_filter($products, static fn ($r) => $r['estimated']))),
+            'warnings' => $warnings,
+            'notice' => 'Marge = prix de vente HT (remises partenaires retirées) moins le coût de la recette au coût moyen actuel des produits. Charges du mois : factures de frais, dépenses et salaires. Pertes : casse et écarts d\'inventaire. La marge d\'un jour après charges retire à chaque jour de vente une part égale des charges, répartie sur les jours de vente attendus du mois.',
         ];
     }
 }

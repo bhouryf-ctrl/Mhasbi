@@ -50,7 +50,7 @@ class MenuMatrixView extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(r['article'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
-                                    Text(tr('{0} vendus · {1} % des ventes · coût {2} %', [r['quantitySold'], r['share'], r['costRate'] ?? '—']), style: TypeScale.small),
+                                    Text(tr('{0} vendus · {1} % des ventes de la famille « {3} » · coût {2} %', [r['quantitySold'], r['share'], r['costRate'] ?? '—', trServer(r['family'] as String)]), style: TypeScale.small),
                                   ],
                                 ),
                               ),

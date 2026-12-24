@@ -9,9 +9,11 @@ use App\Service\Accounting\Period;
 
 /**
  * Marge par plat et matrice de la carte : chaque article vendu est classé selon sa popularité
- * (part des ventes) et sa marge (prix HT moins coût de la recette).
- * - Popularité haute : au moins 70 % de la part « normale » (1 ÷ nombre d'articles).
- * - Marge haute : au moins la marge moyenne pondérée par les ventes.
+ * (part des ventes) et sa marge (prix HT moins coût de la recette), famille par famille
+ * (les boissons entre elles, les plats entre eux), comme le font les restaurateurs.
+ * - Popularité haute : au moins 70 % de la part « normale » de sa famille (1 ÷ nombre d'articles de la famille).
+ * - Marge haute : au moins la marge moyenne de sa famille, pondérée par les ventes.
+ * Les articles vendus au poids (quantités en grammes) ne sont pas classés.
  */
 final class MenuMatrix
 {
@@ -47,28 +49,38 @@ final class MenuMatrix
         $rows = [];
         $noRecipe = [];
         foreach ($articles as $id => $a) {
-            if (!$a->hasRecipe() || $sold[$id] <= 0) {
+            if ($a->isSoldByWeight() || $sold[$id] <= 0) {
+                continue;
+            }
+            if (!$a->hasRecipe()) {
                 $noRecipe[] = $a->getName();
                 continue;
             }
             $priceExclTax = (int) round($revenue[$id] / $sold[$id] * 100 / (100 + $a->getVatRate()));
             $cost = $this->report->recipeCost($a);
             $rows[] = [
-                'articleId' => $id, 'article' => $a->getName(), 'category' => $a->getCategory(),
+                'articleId' => $id, 'article' => $a->getName(), 'category' => $a->getCategory(), 'family' => SalesTable::family($a->getCategory()),
                 'quantitySold' => $sold[$id], 'priceExclTax' => $priceExclTax, 'recipeCost' => $cost,
                 'margin' => $priceExclTax - $cost, 'costRate' => $priceExclTax > 0 ? round($cost / $priceExclTax * 100, 1) : null,
                 'totalMargin' => ($priceExclTax - $cost) * $sold[$id],
             ];
         }
-        $count = \count($rows);
         $quantity = array_sum(array_column($rows, 'quantitySold'));
-        $popularity = $count > 0 ? 0.7 / $count : 0;
         $averageMargin = $quantity > 0 ? array_sum(array_column($rows, 'totalMargin')) / $quantity : 0;
+        $families = [];
+        foreach ($rows as $r) {
+            $families[$r['family']] ??= ['count' => 0, 'quantity' => 0, 'totalMargin' => 0];
+            ++$families[$r['family']]['count'];
+            $families[$r['family']]['quantity'] += $r['quantitySold'];
+            $families[$r['family']]['totalMargin'] += $r['totalMargin'];
+        }
         foreach ($rows as &$r) {
-            $popular = $quantity > 0 && $r['quantitySold'] / $quantity >= $popularity;
-            $profitable = $r['margin'] >= $averageMargin;
+            $f = $families[$r['family']];
+            $popular = $f['quantity'] > 0 && $r['quantitySold'] / $f['quantity'] >= 0.7 / $f['count'];
+            $profitable = $r['margin'] >= ($f['quantity'] > 0 ? $f['totalMargin'] / $f['quantity'] : 0);
             $class = $popular ? ($profitable ? 'star' : 'plowhorse') : ($profitable ? 'puzzle' : 'dog');
-            $r['share'] = $quantity > 0 ? round($r['quantitySold'] / $quantity * 100, 1) : 0;
+            $r['share'] = $f['quantity'] > 0 ? round($r['quantitySold'] / $f['quantity'] * 100, 1) : 0;
+            $r['familyAverageMargin'] = $f['quantity'] > 0 ? (int) round($f['totalMargin'] / $f['quantity']) : 0;
             $r['class'] = $class;
             [$r['classLabel'], $r['advice']] = self::CLASSES[$class];
         }
@@ -79,11 +91,11 @@ final class MenuMatrix
         return [
             'from' => $period->from->format('Y-m-d'), 'to' => $period->to->format('Y-m-d'), 'days' => $days,
             'averageMargin' => (int) round($averageMargin),
-            'popularityThreshold' => round($popularity * 100, 1),
+            'families' => array_map(static fn ($f) => ['articles' => $f['count'], 'averageMargin' => $f['quantity'] > 0 ? (int) round($f['totalMargin'] / $f['quantity']) : 0], $families),
             'articles' => $rows,
             'counts' => array_map(static fn ($c) => \count(array_filter($rows, static fn ($r) => $r['class'] === $c)), array_combine(array_keys(self::CLASSES), array_keys(self::CLASSES))),
             'withoutRecipe' => $noRecipe,
-            'notice' => 'Marge = prix de vente HT moins le coût de la recette au coût moyen des produits. Les articles sans recette ne sont pas classés.',
+            'notice' => 'Marge = prix de vente HT moins le coût de la recette au coût moyen des produits. Chaque article est comparé aux autres de sa famille (boissons, plats, autres). Les articles sans recette et ceux vendus au poids ne sont pas classés.',
         ];
     }
 }

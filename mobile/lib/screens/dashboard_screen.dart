@@ -55,8 +55,9 @@ class DashboardScreen extends StatelessWidget {
           load: () async {
             final today = DateTime.now();
             final iso = isoDate(today);
-            final from = isoDate(today.subtract(const Duration(days: 62)));
             final money = me?.canSeeMoney ?? true;
+            // Le gérant qui ne voit pas l'argent n'a droit qu'aux 30 derniers jours : ne pas demander plus (sinon tout reste vide)
+            final from = isoDate(today.subtract(Duration(days: money ? 62 : 30)));
             Future<Object?> soft(Future<Object?> f) => f.catchError((_) => null);
             final r = await Future.wait<Object?>([
               api.get('/api/dashboard'),
@@ -1303,7 +1304,13 @@ class _LeakTile extends StatelessWidget {
       title: tr('Anti-fuite · ce mois'),
       icon: Symbols.shield_rounded,
       onTap: onTap,
-      child: total <= 0
+      child: total <= 0 && hero['stockMeasured'] == false
+          ? BentoPositive(
+              icon: Symbols.inventory_rounded,
+              title: tr('Stock pas encore compté'),
+              text: tr('Sans comptage du stock, la fuite n\'est pas mesurée. Faites un comptage complet pour la voir.'),
+            )
+          : total <= 0
           ? BentoPositive(icon: Symbols.verified_rounded, title: tr('Aucune fuite ce mois'), text: tr('Stock et caisse tombent juste. Bravo à l\'équipe.'))
           : Row(
               children: [

@@ -408,12 +408,37 @@ final class AccountingTest extends ApiTestCase
         self::assertSame(40 * 14 * 32, $espresso['cost']);
         self::assertSame(50_420 - 17_920, $espresso['margin']);
         self::assertSame('Boissons', $espresso['family']);
-        self::assertSame([['family' => 'Boissons', 'revenueExclTax' => 50_420, 'cost' => 17_920, 'margin' => 32_500, 'marginRate' => 64.5]], $r['families']);
+        self::assertSame([['family' => 'Boissons', 'revenueExclTax' => 50_420, 'cost' => 17_920, 'margin' => 32_500, 'marginRate' => 64.5, 'estimatedShare' => 0]], $r['families']);
         self::assertSame(1, $r['month']['openDays']);
         self::assertSame(32_500, $r['days'][0]['margin']);
         self::assertSame(10_000 + 1_000, $r['month']['charges']); // loyer + timbre de la facture
         self::assertSame(32_500 - 11_000, $r['month']['result']);
-        self::assertSame(32_500 - 11_000, $r['days'][0]['afterCharges']);
+        // Mois en cours : les charges sont réparties sur les jours de vente attendus du mois, pas sur les seuls jours passés
+        $expected = $r['month']['expectedOpenDays'];
+        self::assertSame(intdiv(11_000, $expected), $r['month']['chargesPerDay']);
+        self::assertSame(32_500 - intdiv(11_000, $expected), $r['days'][0]['afterCharges']);
+        self::assertSame(32_500 * $expected - 11_000, $r['month']['projectedResult']);
+        self::assertSame(0.0, (float) $r['month']['estimatedShare']);
+    }
+
+    public function testProfitEstimatesProductsWithoutRecipe(): void
+    {
+        $this->api('PATCH', '/api/articles/'.$this->articles['Cappuccino'], ['salePrice' => 2_380, 'vatRate' => 19]);
+        $this->goodsInvoice('F-6', 2, 32_000);
+        // Une vente d'un produit sans recette : marge estimée au taux des produits connus, jamais 100 %
+        $this->closure('1', 71_900, 71_900, 0, [
+            ['label' => 'Expresso', 'quantity' => 40, 'amount' => 60_000],
+            ['label' => 'Boisson mystère', 'quantity' => 5, 'amount' => 11_900],
+        ]);
+        $r = $this->api('GET', '/api/reports/profit?month='.substr($this->today, 0, 7));
+        $mystery = self::byName($r['products'], 'Boisson mystère');
+        self::assertTrue($mystery['estimated']);
+        // Article créé à la validation, « À classer », sans recette : marge au taux des produits connus
+        self::assertSame(11_900, $mystery['revenueExclTax']);
+        self::assertSame((int) round(11_900 * (1 - (50_420 - 17_920) / 50_420)), $mystery['cost']);
+        self::assertLessThan(100, $mystery['marginRate']);
+        self::assertGreaterThan(0, $r['month']['estimatedShare']);
+        self::assertNotEmpty($r['warnings']);
     }
 
     private function closure(string $register, int $total, ?int $cash, ?int $card, array $lines): array

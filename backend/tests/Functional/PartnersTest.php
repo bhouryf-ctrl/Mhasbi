@@ -143,6 +143,11 @@ final class PartnersTest extends ApiTestCase
         self::assertSame(0, $c['cashGap']);
         self::assertSame(16_400, $c['netCollected']);
 
+        // Marges : les ventes sont comptées remise déduite (16,400 DT TTC, pas 18 DT)
+        $profit = $this->api('GET', '/api/reports/profit?month='.substr($day, 0, 7));
+        $vat = array_column($this->api('GET', '/api/articles'), 'vatRate', 'name')['Expresso'];
+        self::assertEqualsWithDelta(16_400 * 100 / (100 + $vat), $profit['month']['revenueExclTax'], 2);
+
         // Ma journée, résumé du soir, banque et caisse : chiffre net et ligne « Remises partenaires »
         $dayReport = $this->api('GET', '/api/day?date='.$day);
         self::assertSame(16_400, $dayReport['revenue']);
