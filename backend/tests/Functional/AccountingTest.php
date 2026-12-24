@@ -467,6 +467,50 @@ final class AccountingTest extends ApiTestCase
         self::assertSame($sorted, $gains);
     }
 
+    public function testTeamGoalsSuggestedValidatedAndSeenByTheStaff(): void
+    {
+        $owner = $this->api('GET', '/api/me');
+        $weekAgo = (new \DateTimeImmutable($this->today))->modify('-7 days')->format('Y-m-d');
+        $old = $this->upload('/api/closures', 1, ['register' => '1', 'businessDate' => $weekAgo]);
+        $this->api('PUT', '/api/closures/'.$old['id'], ['totalCollected' => 30_000, 'cashAmount' => 30_000, 'cardAmount' => 0, 'lines' => [['label' => 'Expresso', 'quantity' => 20, 'amount' => 30_000]]]);
+        $this->api('POST', '/api/closures/'.$old['id'].'/validate');
+        self::assertResponseIsSuccessful();
+
+        // L'analyse propose : la moyenne des mêmes jours
+        $s = $this->api('GET', '/api/team-goals/suggest?period=day&date='.$this->today);
+        self::assertResponseIsSuccessful();
+        self::assertSame([['name' => 'Expresso', 'target' => 20]], $s['suggested']['items']);
+        self::assertSame(30_000, $s['suggested']['revenueTarget']);
+        self::assertNull($s['validated']);
+
+        // Le gérant corrige et valide
+        $v = $this->api('PUT', '/api/team-goals', ['period' => 'day', 'date' => $this->today, 'items' => [['name' => 'Expresso', 'target' => 25]], 'revenueTarget' => 40_000, 'note' => 'On pousse le café !']);
+        self::assertResponseIsSuccessful();
+        self::assertSame([25, 0, 25], [$v['items'][0]['target'], $v['items'][0]['sold'], $v['items'][0]['left']]);
+        $this->api('PUT', '/api/team-goals', ['period' => 'week', 'date' => $this->today, 'items' => [['name' => 'Expresso', 'target' => 150]]]);
+        self::assertResponseIsSuccessful();
+
+        $this->closure('1', 15_000, 15_000, 0, [['label' => 'Expresso', 'quantity' => 10, 'amount' => 15_000]]);
+
+        // Un serveur voit l'objectif et ce qui reste, sans les montants
+        $cafe = static::getContainer()->get(\Doctrine\ORM\EntityManagerInterface::class)->getRepository(\App\Entity\User::class)->findOneBy(['email' => $owner['email']])->getCafe();
+        $staff = new \App\Entity\User(sprintf('s-%s@example.test', bin2hex(random_bytes(4))), $cafe, \App\Enum\AccountRole::Employee);
+        $staff->setPassword(static::getContainer()->get(\Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface::class)->hashPassword($staff, self::PASSWORD));
+        $em = static::getContainer()->get(\Doctrine\ORM\EntityManagerInterface::class);
+        $em->persist($staff);
+        $em->flush();
+        $this->loginAs($staff);
+        $g = $this->api('GET', '/api/team-goals?date='.$this->today);
+        self::assertResponseIsSuccessful();
+        self::assertSame(['Expresso', 25, 10, 15, 40], [$g['day']['items'][0]['name'], $g['day']['items'][0]['target'], $g['day']['items'][0]['sold'], $g['day']['items'][0]['left'], $g['day']['progress']]);
+        self::assertSame('On pousse le café !', $g['day']['note']);
+        self::assertSame(150, $g['week']['items'][0]['target']);
+        $this->api('PUT', '/api/team-goals', ['period' => 'day', 'items' => []]);
+        self::assertResponseStatusCodeSame(403);
+        $this->api('GET', '/api/team-goals/suggest');
+        self::assertResponseStatusCodeSame(403);
+    }
+
     private function closure(string $register, int $total, ?int $cash, ?int $card, array $lines): array
     {
         $closure = $this->upload('/api/closures', 1, ['register' => $register, 'businessDate' => $this->today]);

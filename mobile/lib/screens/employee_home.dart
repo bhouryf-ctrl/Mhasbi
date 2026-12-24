@@ -18,6 +18,7 @@ import 'orders_screen.dart';
 import 'planning_screen.dart';
 import 'scan_screen.dart';
 import 'staff_screen.dart';
+import 'team_goals_screen.dart';
 import 'till_screen.dart';
 
 /// Application d'un employé : envoyer les tickets et factures, compter la caisse, voir son planning.
@@ -109,6 +110,7 @@ class _Me extends StatelessWidget {
       appBar: AppBar(title: Text(me?.displayName ?? tr('Moi'))),
       body: ScreenList(
         children: [
+          const TeamGoalsCard(),
           if (me?.has('planning') ?? true) const ClockCard(),
           RowsCard(
             children: [

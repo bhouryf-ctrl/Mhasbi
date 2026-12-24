@@ -10,6 +10,7 @@ import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'analytics_tiles.dart';
 import 'menu_calendar_views.dart';
+import 'team_goals_screen.dart';
 import 'profit_view.dart';
 import 'sales_report_view.dart';
 import 'sales_table_view.dart';
@@ -237,10 +238,21 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     final target = g['targetRevenue'] as int;
     final sold = g['soldRevenue'] as int;
     final perServer = servers.isEmpty ? null : g['perServerRevenue'] as int;
+    final validate = Align(
+      alignment: Alignment.centerLeft,
+      child: FilledButton.tonalIcon(
+        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TeamGoalsScreen())),
+        icon: const Icon(Symbols.task_alt_rounded),
+        label: Text(tr('Valider les objectifs pour l\'équipe')),
+      ),
+    );
     if (items.isEmpty) {
-      return [Notice(tr('Pas encore assez de ventes les {0}s précédents pour fixer un objectif.', [g['weekday'] as String]), tone: Tone.info)];
+      return [Notice(tr('Pas encore assez de ventes les {0}s précédents pour fixer un objectif.', [g['weekday'] as String]), tone: Tone.info), const SizedBox(height: Space.s), validate];
     }
     return [
+      const TeamGoalsCard(),
+      validate,
+      const SizedBox(height: Space.s),
       Card(
         child: Padding(
           padding: const EdgeInsets.all(Space.m),

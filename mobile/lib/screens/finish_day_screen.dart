@@ -13,6 +13,7 @@ import 'handover_screen.dart';
 import 'orders_screen.dart';
 import 'scan_screen.dart';
 import 'till_screen.dart';
+import 'team_goals_screen.dart';
 
 /// « Finir ma journée » : un seul bouton pour le soir. Les étapes s'enchaînent dans l'ordre
 /// (ventes, ce qui reste et la casse, argent de la caisse, résumé) et chacune dit si elle est faite.
@@ -42,6 +43,7 @@ class _FinishDayScreenState extends State<FinishDayScreen> {
             if ((data['dayEndsAt'] as int? ?? 0) > 0)
               Text(tr('Les ventes faites avant {0} h comptent pour cette journée.', [data['dayEndsAt']]), style: TypeScale.small),
             const SizedBox(height: Space.m),
+            const TeamGoalsCard(),
             for (final (i, s) in steps.indexed)
               Card(
                 child: ListTile(
