@@ -5,6 +5,7 @@ namespace App\Service\Register;
 use App\Entity\Article;
 use App\Entity\Cafe;
 use App\Entity\CashClosure;
+use App\Entity\CustomerAccount;
 use App\Entity\RegisterTicket;
 use App\Entity\SaleLine;
 use App\Entity\User;
@@ -30,21 +31,45 @@ final class RegisterSales
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly ClosureValidator $validator,
+        private readonly CustomerCredits $credits,
     ) {
     }
 
     /**
      * Vente : les prix viennent toujours de la carte, jamais de la requête.
+     * Une vente renvoyée avec la même référence d'appareil (réseau coupé puis revenu) rend le ticket déjà fait.
      *
      * @param list<array{articleId: int, quantity: int}> $lines
      */
-    public function sell(Cafe $cafe, ?User $seller, array $lines, string $payment, ?int $received = null): RegisterTicket
+    public function sell(Cafe $cafe, ?User $seller, array $lines, string $payment, ?int $received = null, ?string $customerName = null, ?string $clientRef = null): RegisterTicket
     {
         if (!$cafe->hasFeature(Feature::Register)) {
             throw new BusinessRuleException(['La caisse n\'est pas ouverte : choisissez le mode de vente « Caisse » dans les réglages.']);
         }
-        if (!\in_array($payment, ['cash', 'card'], true)) {
-            throw new BusinessRuleException(['Paiement attendu : espèces ou carte.']);
+        if (null !== $seller && !$cafe->allowsTill($seller)) {
+            throw new BusinessRuleException(['Le propriétaire n\'a pas ouvert la caisse à votre compte.']);
+        }
+        if (!\in_array($payment, RegisterTicket::METHODS, true)) {
+            throw new BusinessRuleException(['Paiement attendu : espèces, carte, D17 ou crédit.']);
+        }
+        $clientRef = null === $clientRef || '' === trim($clientRef) ? null : mb_substr(trim($clientRef), 0, 40);
+        if (null !== $clientRef) {
+            $done = $this->em->getRepository(RegisterTicket::class)->findOneBy(['cafe' => $cafe, 'clientRef' => $clientRef]);
+            if (null !== $done) {
+                return $done;
+            }
+        }
+        $customer = null;
+        if ('credit' === $payment) {
+            $name = trim((string) $customerName);
+            if ('' === $name) {
+                throw new BusinessRuleException(['Vente à crédit : indiquez le nom du client.']);
+            }
+            $customer = $this->em->getRepository(CustomerAccount::class)->findOneBy(['cafe' => $cafe, 'nameKey' => CustomerAccount::key($name)]);
+            if (null === $customer) {
+                $customer = new CustomerAccount($cafe, $name);
+                $this->em->persist($customer);
+            }
         }
         $items = [];
         foreach ($lines as $l) {
@@ -76,13 +101,20 @@ final class RegisterSales
         if ('cash' === $payment && null !== $received && $received < $total) {
             throw new BusinessRuleException(['La somme reçue est plus petite que le total du ticket.']);
         }
+        if (null !== $customer && null !== $customer->getCreditLimit() && null !== $customer->getId()
+            && $this->credits->owed($customer) + $total > $customer->getCreditLimit()) {
+            throw new BusinessRuleException([sprintf('Plafond de crédit dépassé pour %s : il doit déjà %s.', $customer->getName(), \App\Service\Money::format($this->credits->owed($customer)))]);
+        }
 
-        return $this->em->wrapInTransaction(function () use ($cafe, $seller, $items, $payment, $received): RegisterTicket {
+        return $this->em->wrapInTransaction(function () use ($cafe, $seller, $items, $payment, $received, $customer, $clientRef): RegisterTicket {
             // Verrou sur l'établissement : les numéros de ticket se suivent sans doublon ni trou
             $this->em->lock($cafe, LockMode::PESSIMISTIC_WRITE);
             $last = (int) $this->em->createQuery('SELECT MAX(t.ticketNumber) FROM App\Entity\RegisterTicket t WHERE t.cafe = :cafe')
                 ->setParameter('cafe', $cafe)->getSingleScalarResult();
             $ticket = new RegisterTicket($cafe, $last + 1, $seller, array_values($items), $payment, $received);
+            $ticket->setBusinessDate($cafe->businessDay());
+            $ticket->setCustomer($customer);
+            $ticket->setClientRef($clientRef);
             $closure = $this->todaysSale($cafe);
             $ticket->setClosure($closure);
             $this->em->persist($ticket);
@@ -111,8 +143,11 @@ final class RegisterSales
     /** Moyen de paiement corrigé après coup */
     public function setPayment(RegisterTicket $ticket, string $method, ?User $by = null, bool $manager = true): void
     {
-        if (!\in_array($method, ['cash', 'card'], true)) {
-            throw new BusinessRuleException(['Paiement attendu : espèces ou carte.']);
+        if (!\in_array($method, ['cash', 'card', 'd17'], true)) {
+            throw new BusinessRuleException(['Paiement attendu : espèces, carte ou D17.']);
+        }
+        if ('credit' === $ticket->getPaymentMethod()) {
+            throw new BusinessRuleException(['Un ticket à crédit se règle avec « Il a payé » dans Crédits clients, ou s\'annule.']);
         }
         if (!$ticket->isPaid()) {
             throw new BusinessRuleException(['Ce ticket est annulé.']);
@@ -137,7 +172,8 @@ final class RegisterSales
      */
     private function guardPaymentChange(\DateTimeImmutable $day, ?User $by, bool $manager, ?User $owner = null): void
     {
-        if (!$manager && ($day->format('Y-m-d') !== (new \DateTimeImmutable('today'))->format('Y-m-d') || (null !== $owner && $owner !== $by))) {
+        $today = $by?->getCafe()?->businessDay() ?? new \DateTimeImmutable('today');
+        if (!$manager && ($day->format('Y-m-d') !== $today->format('Y-m-d') || (null !== $owner && $owner !== $by))) {
             throw new BusinessRuleException(['Seul le gérant peut corriger le paiement de ce ticket.']);
         }
     }
@@ -146,18 +182,19 @@ final class RegisterSales
     public function today(Cafe $cafe): array
     {
         return $this->em->getRepository(RegisterTicket::class)->findBy(
-            ['cafe' => $cafe, 'businessDate' => new \DateTimeImmutable('today')],
+            ['cafe' => $cafe, 'businessDate' => $cafe->businessDay()],
             ['ticketNumber' => 'DESC'],
         );
     }
 
     private function todaysSale(Cafe $cafe): CashClosure
     {
-        $today = new \DateTimeImmutable('today');
+        $today = $cafe->businessDay();
         $closure = $this->em->getRepository(CashClosure::class)->findOneBy(['cafe' => $cafe, 'businessDate' => $today, 'register' => self::REGISTER]);
         if (null === $closure) {
             $closure = new CashClosure($cafe, self::REGISTER, []);
             $closure->setBusinessDate($today);
+            $closure->setCreditRepaid($this->credits->cashRepaidOn($cafe, $today));
             $this->em->persist($closure);
         }
 
@@ -184,9 +221,14 @@ final class RegisterSales
             return;
         }
         $sales = [];
-        $cash = $card = 0;
+        $cash = $card = $credit = 0;
         foreach ($tickets as $t) {
-            'card' === $t->getPaymentMethod() ? $card += $t->getTotal() : $cash += $t->getTotal();
+            // Carte et D17 arrivent en banque ; le crédit est dû par le client
+            match ($t->getPaymentMethod()) {
+                'card', 'd17' => $card += $t->getTotal(),
+                'credit' => $credit += $t->getTotal(),
+                default => $cash += $t->getTotal(),
+            };
             foreach ($t->getLines() as $l) {
                 $key = $l['articleId'] ?? 'l:'.$l['label'];
                 $sales[$key] ??= ['label' => $l['label'], 'articleId' => $l['articleId'], 'quantity' => 0, 'amount' => 0];
@@ -202,7 +244,8 @@ final class RegisterSales
             $sale->setArticle($article);
             $closure->addLine($sale);
         }
-        $closure->setAmounts($cash + $card, $cash, $card);
+        $closure->setAmounts($cash + $card + $credit, $cash, $card);
+        $closure->setCreditAmount($credit);
         $closure->setStatus(DocumentStatus::ToVerify);
         $this->validator->validate($closure);
         $this->em->flush();

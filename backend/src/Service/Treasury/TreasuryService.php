@@ -60,13 +60,22 @@ final class TreasuryService
             $date = $c->getBusinessDate()->format('Y-m-d');
             $label = \App\Service\Orders\ExpressOrders::REGISTER === $c->getRegister() ? 'Commandes à table' : sprintf('Caisse %s', $c->getRegister());
             $card = $c->getCardAmount() ?? 0;
-            $cash = $c->getCountedCash() ?? $c->getExpectedCash() ?? (($c->getTotalCollected() ?? 0) - $card);
+            // Les remboursements de crédits en espèces sont comptés à part (plus bas), pas comme des ventes
+            $cash = ($c->getCountedSalesCash() ?? $c->getExpectedCash() ?? (($c->getTotalCollected() ?? 0) - $card - $c->getCreditAmount())) - $c->getCreditRepaid();
             if (0 !== $cash) {
                 $out[] = ['date' => $date, 'account' => 'cash', 'amount' => $cash, 'label' => $label.' (espèces)'];
             }
             if (0 !== $card) {
                 $out[] = ['date' => $date, 'account' => 'bank', 'amount' => $card, 'label' => $label.' (carte)'];
             }
+        }
+
+        // Crédits clients remboursés : en caisse (espèces) ou en banque (carte, D17)
+        foreach ($this->em->createQueryBuilder()->select('p')->from(\App\Entity\CustomerPayment::class, 'p')
+            ->where('p.cafe = :cafe AND p.paidOn > :from AND p.paidOn <= :to')
+            ->setParameters(QueryParams::of($params))->getQuery()->getResult() as $p) {
+            $out[] = ['date' => $p->getPaidOn()->format('Y-m-d'), 'account' => 'cash' === $p->getMethod() ? 'cash' : 'bank', 'amount' => $p->getAmount(),
+                'label' => sprintf('Crédit remboursé par %s', $p->getCustomer()->getName())];
         }
 
         // Partenaires facturés au mois : l'argent arrive en banque le jour où le gérant le marque encaissé
@@ -183,7 +192,7 @@ final class TreasuryService
             'date' => $c->getBusinessDate()->format('Y-m-d'),
             'register' => $c->getRegister(),
             'expected' => $c->getExpectedCash(),
-            'counted' => $c->getCountedCash(),
+            'counted' => $c->getCountedSalesCash(),
             'gap' => $c->getCashGap(),
         ], $closures)));
     }

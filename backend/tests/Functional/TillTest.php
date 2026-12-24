@@ -63,7 +63,7 @@ final class TillTest extends ApiTestCase
         self::assertSame(['000002', 3_000, null], [$second['number'], $second['total'], $second['change']]);
 
         $till = $this->api('GET', '/api/till');
-        self::assertSame(['count' => 2, 'total' => 10_500, 'cash' => 7_500, 'card' => 3_000], $till['totals']);
+        self::assertSame(['count' => 2, 'total' => 10_500, 'cash' => 7_500, 'card' => 3_000, 'd17' => 0, 'credit' => 0], $till['totals']);
 
         // Ticket imprimable
         $this->rawGet('/api/till/tickets/'.$first['id'].'/ticket');
@@ -86,7 +86,7 @@ final class TillTest extends ApiTestCase
         $cancelled = $this->api('POST', '/api/till/tickets/'.$first['id'].'/cancel', ['reason' => 'Erreur de saisie']);
         self::assertTrue($cancelled['cancelled']);
         self::assertSame(3_000, $this->api('GET', '/api/closures/'.$sales[0]['id'])['totalCollected']);
-        self::assertSame(['count' => 1, 'total' => 3_000, 'cash' => 0, 'card' => 3_000], $this->api('GET', '/api/till')['totals']);
+        self::assertSame(['count' => 1, 'total' => 3_000, 'cash' => 0, 'card' => 3_000, 'd17' => 0, 'credit' => 0], $this->api('GET', '/api/till')['totals']);
 
         // Paiement corrigé
         self::assertSame('cash', $this->api('POST', '/api/till/tickets/'.$second['id'].'/payment', ['payment' => 'cash'])['payment']);
@@ -154,5 +154,120 @@ final class TillTest extends ApiTestCase
         self::assertResponseStatusCodeSame(422);
         $this->loginAs($owner);
         self::assertSame('cash', $this->api('POST', '/api/till/tickets/'.$mine['id'].'/payment', ['payment' => 'cash'])['payment']);
+    }
+
+    public function testCreditCustomersD17AndRepayment(): void
+    {
+        $owner = $this->createCafe('Café Kredi');
+        $this->loginAs($owner);
+        $this->api('PUT', '/api/treasury/opening', ['cash' => 0, 'bank' => 0, 'startsOn' => (new \DateTimeImmutable('yesterday'))->format('Y-m-d')]);
+        $this->api('PATCH', '/api/settings', ['salesMode' => 'register']);
+        $articles = array_column($this->api('GET', '/api/articles'), 'id', 'name');
+        $this->api('PATCH', '/api/articles/'.$articles['Expresso'], ['salePrice' => 1_500]);
+        $sell = fn (string $payment, int $qty, array $more = []) => $this->api('POST', '/api/till/sell', ['lines' => [['articleId' => $articles['Expresso'], 'quantity' => $qty]], 'payment' => $payment] + $more);
+
+        // À crédit sans nom : refusé
+        $sell('credit', 2);
+        self::assertResponseStatusCodeSame(422);
+        $t = $sell('credit', 2, ['customer' => 'Hédi']);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(['credit', 'Hédi'], [$t['payment'], $t['customer']]);
+        $sell('credit', 4, ['customer' => 'hedi']);
+        $sell('d17', 2);
+        $sell('cash', 2);
+
+        $till = $this->api('GET', '/api/till');
+        self::assertSame(['count' => 4, 'total' => 15_000, 'cash' => 3_000, 'card' => 0, 'd17' => 3_000, 'credit' => 9_000], $till['totals']);
+
+        // Qui doit combien : « Hédi » et « hedi » sont le même client
+        $credits = $this->api('GET', '/api/till/credits');
+        self::assertCount(1, $credits['customers']);
+        self::assertSame(9_000, $credits['total']);
+        $id = $credits['customers'][0]['id'];
+
+        // Un ticket à crédit ne change pas de paiement : il se règle avec « il a payé »
+        $this->api('POST', '/api/till/tickets/'.$t['id'].'/payment', ['payment' => 'cash']);
+        self::assertResponseStatusCodeSame(422);
+        $this->api('POST', '/api/till/credits/'.$id.'/payment', ['amount' => 10_000, 'payment' => 'cash']);
+        self::assertResponseStatusCodeSame(422, 'Plus que ce qu\'il doit : refusé.');
+        $after = $this->api('POST', '/api/till/credits/'.$id.'/payment', ['amount' => 6_000, 'payment' => 'cash']);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(3_000, $after['owed']);
+        self::assertCount(3, $after['history']);
+
+        // La caisse attend les espèces des ventes et du remboursement ; la trésorerie compte chacun une fois
+        $closure = array_values(array_filter($this->api('GET', '/api/closures'), static fn ($c) => 'Caisse' === $c['register']))[0];
+        self::assertSame(3_000 + 6_000, $closure['expectedCash']);
+        self::assertSame(9_000, $closure['creditAmount']);
+        $treasury = $this->api('GET', '/api/treasury');
+        self::assertSame(3_000 + 6_000, $treasury['balances']['cash']);
+        self::assertSame(3_000, $treasury['balances']['bank']);
+
+        // Plafond de crédit
+        $this->api('PATCH', '/api/till/credits/'.$id, ['creditLimit' => 5_000]);
+        $sell('credit', 2, ['customer' => 'Hédi']);
+        self::assertResponseStatusCodeSame(422);
+
+        // Comptabilité : le crédit va au compte client 411, soldé par le remboursement
+        $month = (new \DateTimeImmutable('today'))->format('Y-m');
+        $balance = array_column($this->api('GET', '/api/accounting/ledger?from='.$month.'&to='.$month)['balance'], 'balance', 'account');
+        self::assertSame(3_000, $balance['411']);
+    }
+
+    public function testOfflineResendMakesOneTicketAndChosenEmployeesOnly(): void
+    {
+        $owner = $this->createCafe('Café Réseau');
+        $this->loginAs($owner);
+        $this->api('PATCH', '/api/settings', ['salesMode' => 'register']);
+        $articles = array_column($this->api('GET', '/api/articles'), 'id', 'name');
+        $this->api('PATCH', '/api/articles/'.$articles['Expresso'], ['salePrice' => 1_500]);
+        $sale = ['lines' => [['articleId' => $articles['Expresso'], 'quantity' => 1]], 'payment' => 'cash', 'clientRef' => 'tel-1-0001'];
+        $a = $this->api('POST', '/api/till/sell', $sale);
+        $b = $this->api('POST', '/api/till/sell', $sale);
+        self::assertSame($a['id'], $b['id'], 'La même vente renvoyée ne fait qu\'un ticket.');
+        self::assertSame(1, $this->api('GET', '/api/till')['totals']['count']);
+
+        // Le propriétaire ouvre la caisse à certains employés seulement
+        $sami = $this->api('POST', '/api/accounts', ['email' => 'sami.reseau@example.test', 'name' => 'Sami', 'role' => 'employee']);
+        $this->api('PATCH', '/api/settings', ['tillAccountIds' => []]);
+        self::assertSame([], $this->api('GET', '/api/me')['tillAccountIds']);
+        $this->logout();
+        $this->useToken($this->api('POST', '/api/login', ['email' => 'sami.reseau@example.test', 'password' => $sami['temporaryPassword']])['token']);
+        $this->api('PATCH', '/api/me', ['currentPassword' => $sami['temporaryPassword'], 'newPassword' => $sami['temporaryPassword'].'-perso']);
+        self::assertFalse($this->api('GET', '/api/me')['canUseTill']);
+        $this->api('POST', '/api/till/sell', ['lines' => [['articleId' => $articles['Expresso'], 'quantity' => 1]], 'payment' => 'cash']);
+        self::assertResponseStatusCodeSame(422);
+        $this->loginAs($owner);
+        $this->api('PATCH', '/api/settings', ['tillAccountIds' => null]);
+        self::assertNull($this->api('GET', '/api/me')['tillAccountIds']);
+    }
+
+    public function testDayEndHourFloatAndDrawerOuts(): void
+    {
+        $owner = $this->createCafe('Café de Nuit');
+        $this->loginAs($owner);
+        $this->api('PUT', '/api/treasury/opening', ['cash' => 0, 'bank' => 0, 'startsOn' => (new \DateTimeImmutable('yesterday'))->format('Y-m-d')]);
+        $this->api('PATCH', '/api/settings', ['salesMode' => 'register', 'dayEndsAt' => 4, 'cashFloat' => 50_000]);
+        $me = $this->api('GET', '/api/me');
+        self::assertSame([4, 50_000], [$me['dayEndsAt'], $me['cashFloat']]);
+        $this->api('PATCH', '/api/settings', ['dayEndsAt' => 9]);
+        self::assertResponseStatusCodeSame(422);
+
+        $cafe = static::getContainer()->get('doctrine')->getManager()->getRepository(\App\Entity\Cafe::class)->findOneBy(['name' => 'Café de Nuit']);
+        self::assertSame('2026-12-23', $cafe->businessDay(new \DateTimeImmutable('2026-12-24 02:30'))->format('Y-m-d'), 'À 2 h 30, la vente compte pour la veille.');
+        self::assertSame('2026-12-24', $cafe->businessDay(new \DateTimeImmutable('2026-12-24 04:00'))->format('Y-m-d'));
+
+        $articles = array_column($this->api('GET', '/api/articles'), 'id', 'name');
+        $this->api('PATCH', '/api/articles/'.$articles['Expresso'], ['salePrice' => 1_500]);
+        $this->api('POST', '/api/till/sell', ['lines' => [['articleId' => $articles['Expresso'], 'quantity' => 20]], 'payment' => 'cash']);
+        $closure = array_values(array_filter($this->api('GET', '/api/closures'), static fn ($c) => 'Caisse' === $c['register']))[0];
+        // Tiroir : 50 DT de fond + 30 DT de ventes − 8 DT de lait acheté = 72 DT comptés
+        $counted = $this->api('POST', '/api/closures/'.$closure['id'].'/cash-count', ['countedCash' => 72_000, 'openingFloat' => 50_000, 'outs' => [['label' => 'Lait', 'amount' => 8_000]]]);
+        self::assertResponseIsSuccessful();
+        self::assertSame([0, 50_000, 8_000], [$counted['cashGap'], $counted['openingFloat'], $counted['drawerOuts']]);
+        $expenses = $this->api('GET', '/api/expenses');
+        self::assertContains('Lait (sortie de caisse)', array_column($expenses['expenses'] ?? $expenses, 'label'));
+        // Trésorerie : 30 DT de ventes − 8 DT de lait (le fond de caisse n'est pas une recette)
+        self::assertSame(22_000, $this->api('GET', '/api/treasury')['balances']['cash']);
     }
 }

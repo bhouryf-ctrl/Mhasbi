@@ -27,6 +27,7 @@ final class GeneralLedger
         '101' => 'Capital ou compte de l\'exploitant (trésorerie de départ)',
         '110' => 'Report à nouveau et résultat des mois précédents',
         '401' => 'Fournisseurs d\'exploitation',
+        '411' => 'Clients (ventes à crédit)',
         '425' => 'Personnel – rémunérations dues',
         '432' => 'État – impôts retenus à la source (IRPP, CSS)',
         '436' => 'État – TFP et FOPROLOS à payer',
@@ -86,9 +87,11 @@ final class GeneralLedger
         // Ventes : une écriture par clôture de caisse validée
         foreach ($this->report->salesJournal($cafe, $p) as $s) {
             $card = min((int) ($s['card'] ?? 0), $s['totalInclTax']);
+            $credit = min((int) ($s['credit'] ?? 0), $s['totalInclTax'] - $card);
             $add('VT', new \DateTimeImmutable($s['date']), 'CAISSE-'.$s['date'].'-'.$s['register'], 'Ventes du '.self::fr($s['date']).' ('.$s['register'].')', [
-                ['531', $s['totalInclTax'] - $card, 0],
+                ['531', $s['totalInclTax'] - $card - $credit, 0],
                 ['532', $card, 0],
+                ['411', $credit, 0],
                 ['706', 0, $s['totalExclTax']],
                 ['43661', 0, $s['vat']],
             ]);
@@ -165,6 +168,14 @@ final class GeneralLedger
             $list = array_map(static fn (string $m) => (new \DateTimeImmutable($m.'-01'))->format('m/Y'), $open);
             $warnings[] = (\count($list) > 3 ? sprintf('%d mois de paie à clôturer (de %s à %s)', \count($list), $list[0], end($list)) : 'Paie à clôturer : '.implode(', ', $list))
                 .(null !== $payslips ? ' : les salaires de ces mois sont estimés. Clôturez-les dans Paie > Lancer la paie.' : ' : seuls les salaires versés sont comptés.');
+        }
+
+        // Crédits clients remboursés : ils soldent le compte client (411)
+        $repaid = $this->em->createQueryBuilder()->select('r')->from(\App\Entity\CustomerPayment::class, 'r')
+            ->where('r.cafe = :cafe AND r.paidOn BETWEEN :from AND :to')
+            ->setParameters(QueryParams::of(['cafe' => $cafe, 'from' => $p->from, 'to' => $p->to]))->getQuery()->getResult();
+        foreach ($repaid as $r) {
+            $add('TR', $r->getPaidOn(), 'CLI-'.$r->getId(), 'Crédit remboursé par '.$r->getCustomer()->getName(), [['cash' === $r->getMethod() ? '531' : '532', $r->getAmount(), 0], ['411', 0, $r->getAmount()]]);
         }
 
         // Virements entre caisse et banque, apports et retraits de l'exploitant

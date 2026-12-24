@@ -44,6 +44,22 @@ class CashClosure
     #[ORM\Column(nullable: true)]
     private ?int $cardAmount = null;
 
+    /** Part vendue à crédit (« kredi ») : ni dans le tiroir ni en banque, due par les clients (millimes) */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $creditAmount = 0;
+
+    /** Remboursements de crédits reçus en espèces ce jour-là : ils sont dans le tiroir sans être des ventes (millimes) */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $creditRepaid = 0;
+
+    /** Fond de caisse laissé dans le tiroir le matin (millimes) : compté mais pas vendu */
+    #[ORM\Column(nullable: true)]
+    private ?int $openingFloat = null;
+
+    /** Espèces sorties du tiroir pendant la journée (achats payés en espèces), notées au comptage (millimes) */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $drawerOuts = 0;
+
     /** Nombre de couverts (clients servis) indiqué par le gérant : base du ticket moyen. */
     #[ORM\Column(nullable: true)]
     private ?int $covers = null;
@@ -166,6 +182,49 @@ class CashClosure
         return $this;
     }
 
+    public function getCreditAmount(): int
+    {
+        return $this->creditAmount;
+    }
+
+    public function setCreditAmount(int $amount): static
+    {
+        $this->creditAmount = max(0, $amount);
+
+        return $this;
+    }
+
+    public function getCreditRepaid(): int
+    {
+        return $this->creditRepaid;
+    }
+
+    public function setCreditRepaid(int $amount): static
+    {
+        $this->creditRepaid = max(0, $amount);
+
+        return $this;
+    }
+
+    public function getOpeningFloat(): ?int
+    {
+        return $this->openingFloat;
+    }
+
+    public function getDrawerOuts(): int
+    {
+        return $this->drawerOuts;
+    }
+
+    /** Fond de caisse et sorties du tiroir : l'écart compare le compté à fond + ventes en espèces − sorties */
+    public function setDrawer(?int $openingFloat, int $outs): static
+    {
+        $this->openingFloat = null !== $openingFloat && $openingFloat > 0 ? $openingFloat : null;
+        $this->drawerOuts = max(0, $outs);
+
+        return $this;
+    }
+
     public function getCovers(): ?int
     {
         return $this->covers;
@@ -210,8 +269,8 @@ class CashClosure
     {
         $base = $this->cashAmount ?? (null === $this->cardAmount ? $this->totalCollected : null);
 
-        // Remises partenaires : de l'argent qui n'est jamais entré, pas une fuite
-        return null === $base ? null : $base - $this->partnerDeduction;
+        // Remises partenaires : de l'argent qui n'est jamais entré, pas une fuite ; crédits remboursés en espèces : entrés en plus
+        return null === $base ? null : $base - $this->partnerDeduction + $this->creditRepaid;
     }
 
     /** Chiffre d'affaires net des remises partenaires */
@@ -239,11 +298,18 @@ class CashClosure
     }
 
     /** Écart de caisse : positif si le tiroir contient plus que prévu. */
+    /** Espèces venues des ventes : le compté, moins le fond de caisse, plus ce qui a été sorti du tiroir */
+    public function getCountedSalesCash(): ?int
+    {
+        return null === $this->countedCash ? null : $this->countedCash - ($this->openingFloat ?? 0) + $this->drawerOuts;
+    }
+
     public function getCashGap(): ?int
     {
         $expected = $this->getExpectedCash();
+        $counted = $this->getCountedSalesCash();
 
-        return null === $this->countedCash || null === $expected ? null : $this->countedCash - $expected;
+        return null === $counted || null === $expected ? null : $counted - $expected;
     }
 
     /** @return list<string> */

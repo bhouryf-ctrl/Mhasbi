@@ -367,6 +367,25 @@ final class ClosureController extends ApiController
         }
         $user = $this->getUser();
         $closure->setCountedCash($counted, $user instanceof \App\Entity\User ? $user : null);
+        // Fond de caisse resté dans le tiroir, et espèces sorties pour payer un achat : notées en dépenses payées en espèces
+        $outs = $closure->getDrawerOuts();
+        foreach ($in->list('outs') as $o) {
+            $amount = (int) $o->positiveInt('amount', 0);
+            if ($amount <= 0) {
+                continue;
+            }
+            $category = null !== $o->int('categoryId') ? $this->own(\App\Entity\ExpenseCategory::class, (int) $o->int('categoryId')) : $this->drawerCategory();
+            if (null !== $category->getSystemKey()) {
+                throw new BusinessRuleException(['Choisissez une catégorie de dépense ordinaire pour cette sortie.']);
+            }
+            $day = $closure->getBusinessDate() ?? new \DateTimeImmutable('today');
+            $expense = new \App\Entity\Expense($category, mb_substr($o->string('label', null, 120) ?? 'Sortie de caisse', 0, 160).' (sortie de caisse)', $day, $amount);
+            $expense->markPaid($day, \App\Enum\PaymentMethod::Cash);
+            $this->em->persist($expense);
+            $outs += $amount;
+        }
+        $float = $in->has('openingFloat') ? (int) $in->positiveInt('openingFloat', 0) : $closure->getOpeningFloat();
+        $closure->setDrawer($float, $outs);
         // Pourboires de la boîte (à part des espèces de la caisse)
         $pool = null;
         if ($in->has('tips')) {
@@ -377,6 +396,25 @@ final class ClosureController extends ApiController
         return $this->json($this->presenter->closure($closure) + ['tips' => null === $pool ? null : [
             'amount' => $pool->getAmount(), 'payout' => $pool->getPayout(), 'shares' => $pool->getShares(),
         ]]);
+    }
+
+    /** Catégorie des sorties de caisse sans catégorie choisie : « Autres charges », sinon la première ordinaire */
+    private function drawerCategory(): \App\Entity\ExpenseCategory
+    {
+        $all = $this->em->getRepository(\App\Entity\ExpenseCategory::class)->findBy(['cafe' => $this->cafe(), 'systemKey' => null], ['name' => 'ASC']);
+        foreach ($all as $c) {
+            if ('Autres charges' === $c->getName()) {
+                return $c;
+            }
+        }
+        if ([] === $all) {
+            $c = new \App\Entity\ExpenseCategory($this->cafe(), 'Autres charges', '658');
+            $this->em->persist($c);
+
+            return $c;
+        }
+
+        return $all[0];
     }
 
     #[Route('/{id}/pages/{page}', methods: ['GET'], requirements: ['id' => '\d+', 'page' => '\d+'])]

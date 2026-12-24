@@ -51,6 +51,12 @@ final class Payload
         return \array_key_exists($key, $this->data);
     }
 
+    /** Présent et vide (null) : pour distinguer « effacer » de « ne pas toucher » */
+    public function isNull(string $key): bool
+    {
+        return \array_key_exists($key, $this->data) && null === $this->data[$key];
+    }
+
     public function string(string $key, ?string $default = null, int $maxLength = 255): ?string
     {
         $value = $this->data[$key] ?? $default;

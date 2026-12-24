@@ -53,6 +53,18 @@ class Cafe
     #[ORM\Column(type: 'json', options: ['default' => '[]'])]
     private array $salesCountAccounts = [];
 
+    /** @var list<int>|null employés autorisés à la caisse ; null : toute l'équipe (gérant et propriétaire toujours) */
+    #[ORM\Column(type: 'json', nullable: true)]
+    private ?array $tillAccounts = null;
+
+    /** Heure de fin de la journée de vente (0 à 6) : à 4, une vente à 2 h du matin compte pour la veille */
+    #[ORM\Column(type: 'smallint', options: ['default' => 0])]
+    private int $dayEndsAt = 0;
+
+    /** Fond de caisse laissé chaque jour dans le tiroir (millimes), proposé au comptage */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $cashFloat = 0;
+
     /** Le gérant voit l'argent (bilan du mois, banque et caisse, export comptable) : choix du propriétaire. */
     #[ORM\Column(options: ['default' => true])]
     private bool $managerSeesMoney = true;
@@ -322,6 +334,62 @@ class Cafe
     public function allowsHandover(User $user): bool
     {
         return \App\Enum\AccountRole::Employee !== $user->getRole() || $this->staffHandover;
+    }
+
+    /** @return list<int>|null */
+    public function getTillAccounts(): ?array
+    {
+        return $this->tillAccounts;
+    }
+
+    /** @param list<int>|null $accountIds null : toute l'équipe */
+    public function setTillAccounts(?array $accountIds): static
+    {
+        $this->tillAccounts = null === $accountIds ? null : array_values(array_unique(array_map('intval', $accountIds)));
+
+        return $this;
+    }
+
+    /** Le compte peut-il encaisser ? Gérant et propriétaire toujours ; un employé si le propriétaire l'a choisi. */
+    public function allowsTill(User $user): bool
+    {
+        return \App\Enum\AccountRole::Employee !== $user->getRole() || null === $this->tillAccounts || \in_array($user->getId(), $this->tillAccounts, true);
+    }
+
+    public function getDayEndsAt(): int
+    {
+        return $this->dayEndsAt;
+    }
+
+    public function setDayEndsAt(int $hour): static
+    {
+        if ($hour < 0 || $hour > 6) {
+            throw new \App\Exception\BusinessRuleException(['Fin de journée attendue : entre minuit et 6 h du matin.']);
+        }
+        $this->dayEndsAt = $hour;
+
+        return $this;
+    }
+
+    /** Journée de vente en cours : avant l'heure de fin de journée, la nuit compte pour la veille. */
+    public function businessDay(?\DateTimeImmutable $now = null): \DateTimeImmutable
+    {
+        $now ??= new \DateTimeImmutable();
+        $day = $now->setTime(0, 0);
+
+        return (int) $now->format('G') < $this->dayEndsAt ? $day->modify('-1 day') : $day;
+    }
+
+    public function getCashFloat(): int
+    {
+        return $this->cashFloat;
+    }
+
+    public function setCashFloat(int $millimes): static
+    {
+        $this->cashFloat = max(0, $millimes);
+
+        return $this;
     }
 
     /** Le compte peut-il saisir le comptage des ventes ? */

@@ -198,7 +198,7 @@ final class ExpressOrders
     /** Vente du jour « Commandes à table » de l'établissement, créée à la première commande validée. */
     private function todaysSale(\App\Entity\Cafe $cafe): CashClosure
     {
-        $today = new \DateTimeImmutable('today');
+        $today = $cafe->businessDay();
         $closure = $this->em->getRepository(CashClosure::class)->findOneBy(['cafe' => $cafe, 'businessDate' => $today, 'register' => self::REGISTER]);
         if (null === $closure) {
             $closure = new CashClosure($cafe, self::REGISTER, []);
@@ -246,7 +246,7 @@ final class ExpressOrders
             // Remise partenaire : la carte n'a pris que le prix remisé ; l'écart reste côté espèces,
             // où la caisse attendue le retire (CashClosure::getExpectedCash), sans le compter en fuite
             $deduction = isset($uses[$o->getId()]) ? $uses[$o->getId()]->getCashDeduction() : 0;
-            'card' === $o->getPaymentMethod() ? [$card += $o->getTotal() - $deduction, $cash += $deduction] : $cash += $o->getTotal();
+            \in_array($o->getPaymentMethod(), ['card', 'd17'], true) ? [$card += $o->getTotal() - $deduction, $cash += $deduction] : $cash += $o->getTotal();
             foreach ($o->getLines() as $line) {
                 $key = $line->getArticle()?->getId() ?? 'l:'.$line->getLabel();
                 $sales[$key] ??= ['label' => $line->getLabel(), 'article' => $line->getArticle(), 'quantity' => 0, 'amount' => 0];
@@ -270,8 +270,8 @@ final class ExpressOrders
     /** Paiement indiqué par l'équipe (« cash » ou « card ») : la vente du jour est mise à jour. */
     public function setPayment(TableOrder $order, string $method, ?User $by = null, bool $manager = true): void
     {
-        if (!\in_array($method, ['cash', 'card'], true)) {
-            throw new BusinessRuleException(['Paiement attendu : espèces ou carte.']);
+        if (!\in_array($method, ['cash', 'card', 'd17'], true)) {
+            throw new BusinessRuleException(['Paiement attendu : espèces, carte ou D17.']);
         }
         if (!\in_array($order->getStatus(), [OrderStatus::Validated, OrderStatus::Served], true)) {
             throw new BusinessRuleException(['Validez d\'abord la commande.']);
@@ -279,7 +279,7 @@ final class ExpressOrders
         if ($method === $order->getPaymentMethod()) {
             return;
         }
-        if (!$manager && $order->getCreatedAt()->format('Y-m-d') !== (new \DateTimeImmutable('today'))->format('Y-m-d')) {
+        if (!$manager && $order->getCreatedAt()->format('Y-m-d') !== (new \DateTimeImmutable('today'))->format('Y-m-d') && $order->getCafe()->businessDay()->format('Y-m-d') !== $order->getCreatedAt()->format('Y-m-d')) {
             throw new BusinessRuleException(['Seul le gérant peut corriger le paiement de cette commande.']);
         }
         $this->em->wrapInTransaction(function () use ($order, $method, $by): void {

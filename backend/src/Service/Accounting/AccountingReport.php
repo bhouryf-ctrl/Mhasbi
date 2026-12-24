@@ -96,6 +96,7 @@ final class AccountingReport
                 'totalExclTax' => $total - $vat,
                 'cash' => $c->getCashAmount(),
                 'card' => $c->getCardAmount(),
+                'credit' => $c->getCreditAmount(),
                 'partnerDiscount' => $c->getPartnerDiscount(),
             ];
         }, $this->closures($cafe, $p));

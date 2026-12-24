@@ -4,8 +4,10 @@ namespace App\Controller\Api;
 
 use App\Api\Payload;
 use App\Entity\Article;
+use App\Entity\CustomerAccount;
 use App\Entity\RegisterTicket;
 use App\Entity\User;
+use App\Service\Register\CustomerCredits;
 use App\Service\Register\RegisterSales;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -33,12 +35,20 @@ final class TillController extends ApiController
                 'id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(),
             ], array_filter($articles, static fn (Article $a) => $a->getSalePrice() > 0))),
             'tickets' => array_map($this->view(...), $tickets),
-            'totals' => ['count' => \count($paid), 'total' => $sum('cash') + $sum('card'), 'cash' => $sum('cash'), 'card' => $sum('card')],
+            'totals' => [
+                'count' => \count($paid), 'total' => $sum('cash') + $sum('card') + $sum('d17') + $sum('credit'),
+                'cash' => $sum('cash'), 'card' => $sum('card'), 'd17' => $sum('d17'), 'credit' => $sum('credit'),
+            ],
+            'businessDate' => $this->cafe()->businessDay()->format('Y-m-d'),
             'canCancel' => $this->isGranted('ROLE_MANAGER'),
+            'canSell' => null === $this->account() || $this->cafe()->allowsTill($this->account()),
         ]);
     }
 
-    /** Vente : { lines: [{ articleId, quantity }], payment: "cash"|"card", received? (millimes) } */
+    /**
+     * Vente : { lines: [{ articleId, quantity }], payment: "cash"|"card"|"d17"|"credit", received? (millimes),
+     * customer? (nom du client, pour le crédit), clientRef? (référence de l'appareil : une vente renvoyée ne compte qu'une fois) }
+     */
     #[Route('/sell', methods: ['POST'])]
     public function sell(Request $request, RegisterSales $sales): JsonResponse
     {
@@ -48,9 +58,66 @@ final class TillController extends ApiController
             $lines[] = ['articleId' => (int) $l->int('articleId'), 'quantity' => (int) $l->int('quantity', 0)];
         }
         $received = $in->has('received') ? $in->int('received') : null;
-        $ticket = $sales->sell($this->cafe(), $this->account(), $lines, (string) $in->string('payment', 'cash', 4), $received);
+        $ticket = $sales->sell($this->cafe(), $this->account(), $lines, (string) $in->string('payment', 'cash', 6), $received, $in->string('customer', null, 80), $in->string('clientRef', null, 40));
 
         return $this->json($this->view($ticket), 201);
+    }
+
+    /** Crédits clients : qui doit combien */
+    #[Route('/credits', methods: ['GET'])]
+    public function credits(CustomerCredits $credits): JsonResponse
+    {
+        $list = $credits->balances($this->cafe());
+
+        return $this->json([
+            'customers' => $list,
+            'total' => array_sum(array_map(static fn (array $c) => max(0, $c['owed']), $list)),
+        ]);
+    }
+
+    /** Détail d'un client : tickets à crédit et remboursements */
+    #[Route('/credits/{id}', methods: ['GET'], requirements: ['id' => '\d+'])]
+    public function credit(int $id, CustomerCredits $credits): JsonResponse
+    {
+        $customer = $this->own(CustomerAccount::class, $id);
+
+        return $this->json(['id' => $customer->getId(), 'name' => $customer->getName(), 'phone' => $customer->getPhone(), 'creditLimit' => $customer->getCreditLimit(),
+            'owed' => $credits->owed($customer), 'history' => $credits->history($customer)]);
+    }
+
+    /** Fiche client (gérant) : { name?, phone?, creditLimit? (millimes, 0 : sans plafond) } */
+    #[Route('/credits/{id}', methods: ['PATCH'], requirements: ['id' => '\d+'])]
+    public function updateCredit(int $id, Request $request, CustomerCredits $credits): JsonResponse
+    {
+        $this->denyAccessUnlessGranted('ROLE_MANAGER');
+        $customer = $this->own(CustomerAccount::class, $id);
+        $in = Payload::fromRequest($request);
+        if ($in->has('name')) {
+            $customer->rename($in->requiredString('name', 80));
+        }
+        if ($in->has('phone')) {
+            $customer->setPhone($in->string('phone', null, 30));
+        }
+        if ($in->has('creditLimit')) {
+            $customer->setCreditLimit($in->positiveInt('creditLimit'));
+        }
+        $this->flushUnique('Un autre client porte déjà ce nom.');
+
+        return $this->credit($id, $credits);
+    }
+
+    /** « Il a payé » : { amount (millimes), payment: "cash"|"card"|"d17" } */
+    #[Route('/credits/{id}/payment', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function repay(int $id, Request $request, CustomerCredits $credits): JsonResponse
+    {
+        $customer = $this->own(CustomerAccount::class, $id);
+        if (null !== $this->account() && !$this->cafe()->allowsTill($this->account())) {
+            throw new \App\Exception\BusinessRuleException(['Le propriétaire n\'a pas ouvert la caisse à votre compte.']);
+        }
+        $in = Payload::fromRequest($request);
+        $credits->repay($customer, (int) $in->int('amount'), (string) $in->string('payment', 'cash', 6), $this->account());
+
+        return $this->credit($id, $credits)->setStatusCode(201);
     }
 
     /** Moyen de paiement corrigé : { payment: "cash"|"card" } */
@@ -104,6 +171,7 @@ final class TillController extends ApiController
             'seller' => $t->getSellerName(),
             'payment' => $t->getPaymentMethod(),
             'paymentChange' => $t->getPaymentChange(),
+            'customer' => $t->getCustomer()?->getName(),
             'total' => $t->getTotal(),
             'received' => $t->getReceived(),
             'change' => $t->getChange(),
@@ -111,6 +179,15 @@ final class TillController extends ApiController
             'cancelled' => !$t->isPaid(),
             'reason' => $t->getReason(),
         ];
+    }
+
+    private function flushUnique(string $message): void
+    {
+        try {
+            $this->em->flush();
+        } catch (\Doctrine\DBAL\Exception\UniqueConstraintViolationException) {
+            throw new \App\Exception\BusinessRuleException([$message]);
+        }
     }
 
     private function account(): ?User

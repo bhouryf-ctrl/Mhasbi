@@ -66,6 +66,8 @@ final class AccountController extends ApiController
             'canSeeMoney' => $cafe->showsMoneyTo($user),
             // Fin de service (restant et casse) : les employés seulement si le propriétaire l'ouvre
             'canHandover' => $cafe->allowsHandover($user),
+            // Caisse : ce compte peut-il encaisser ? (le propriétaire choisit les employés)
+            'canUseTill' => $cafe->allowsTill($user),
             // Mot de passe provisoire : l'application demande d'en choisir un avant d'aller plus loin
             'mustChangePassword' => $user->mustChangePassword(),
             ...$this->settings(),
@@ -234,6 +236,23 @@ final class AccountController extends ApiController
         if ($in->has('staffHandover')) {
             $this->cafe()->setStaffHandover((bool) $in->bool('staffHandover'));
         }
+        // Caisse : employés choisis (null ou absent : toute l'équipe), fin de journée, fond de caisse
+        if ($in->has('tillAccountIds')) {
+            $ids = $in->isNull('tillAccountIds') ? null : $in->ints('tillAccountIds');
+            foreach ($ids ?? [] as $id) {
+                $account = $this->em->getRepository(User::class)->find($id);
+                if (null === $account || $account->getCafe() !== $this->cafe()) {
+                    throw new BusinessRuleException(['Compte introuvable.']);
+                }
+            }
+            $this->cafe()->setTillAccounts($ids);
+        }
+        if ($in->has('dayEndsAt')) {
+            $this->cafe()->setDayEndsAt((int) $in->int('dayEndsAt'));
+        }
+        if ($in->has('cashFloat')) {
+            $this->cafe()->setCashFloat((int) $in->positiveInt('cashFloat', 0));
+        }
         $this->em->flush();
 
         return $this->json($this->settings());
@@ -266,6 +285,9 @@ final class AccountController extends ApiController
             'salesCountAccountIds' => $this->cafe()->getSalesCountAccounts(),
             'managerSeesMoney' => $this->cafe()->managerSeesMoney(),
             'staffHandover' => $this->cafe()->isStaffHandover(),
+            'tillAccountIds' => $this->cafe()->getTillAccounts(),
+            'dayEndsAt' => $this->cafe()->getDayEndsAt(),
+            'cashFloat' => $this->cafe()->getCashFloat(),
             'tipsTo' => $this->cafe()->getTipsTo(),
             'tipsPayout' => $this->cafe()->getTipsPayout(),
             'salesMode' => $this->cafe()->getSalesMode(),

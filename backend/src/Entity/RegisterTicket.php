@@ -11,10 +11,15 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity]
 #[ORM\Index(name: 'register_ticket_day', columns: ['cafe_id', 'business_date'])]
 #[ORM\UniqueConstraint(name: 'register_ticket_number', columns: ['cafe_id', 'ticket_number'])]
+#[ORM\UniqueConstraint(name: 'register_ticket_client_ref', columns: ['cafe_id', 'client_ref'])]
 class RegisterTicket
 {
     public const PAID = 'paid';
     public const CANCELLED = 'cancelled';
+
+    /** Espèces, carte, D17 (paiement mobile de La Poste) ou crédit client (« kredi ») */
+    public const METHODS = ['cash', 'card', 'd17', 'credit'];
+    public const LABELS = ['cash' => 'espèces', 'card' => 'carte', 'd17' => 'D17', 'credit' => 'crédit'];
 
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -43,9 +48,18 @@ class RegisterTicket
     #[ORM\Column(length: 80)]
     private string $sellerName;
 
-    /** Espèces (« cash ») ou carte (« card ») */
-    #[ORM\Column(length: 4)]
+    /** cash, card, d17 ou credit */
+    #[ORM\Column(length: 6)]
     private string $paymentMethod;
+
+    /** Client à crédit, quand le ticket est payé plus tard */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'RESTRICT')]
+    private ?CustomerAccount $customer = null;
+
+    /** Référence donnée par l'appareil : une vente envoyée deux fois (réseau coupé) ne fait qu'un ticket */
+    #[ORM\Column(length: 40, nullable: true)]
+    private ?string $clientRef = null;
 
     /** Trace du dernier changement de paiement après la vente (qui, quand, de quoi à quoi) */
     #[ORM\Column(length: 160, nullable: true)]
@@ -143,7 +157,7 @@ class RegisterTicket
 
     public function notePaymentChange(string $from, string $to, ?User $by): void
     {
-        $label = static fn (string $m): string => 'card' === $m ? 'carte' : 'espèces';
+        $label = static fn (string $m): string => self::LABELS[$m] ?? $m;
         $this->paymentChange = mb_substr(sprintf('%s → %s par %s le %s', $label($from), $label($to), $by?->getDisplayName() ?? '?', (new \DateTimeImmutable())->format('d/m/Y H:i')), 0, 160);
     }
 
@@ -153,6 +167,32 @@ class RegisterTicket
         if ('cash' !== $method) {
             $this->received = null;
         }
+    }
+
+    public function getCustomer(): ?CustomerAccount
+    {
+        return $this->customer;
+    }
+
+    public function setCustomer(?CustomerAccount $customer): void
+    {
+        $this->customer = $customer;
+    }
+
+    public function getClientRef(): ?string
+    {
+        return $this->clientRef;
+    }
+
+    public function setClientRef(?string $ref): void
+    {
+        $this->clientRef = $ref;
+    }
+
+    /** Ticket vendu un autre jour que celui de sa saisie (fin de journée après minuit) */
+    public function setBusinessDate(\DateTimeImmutable $day): void
+    {
+        $this->businessDate = $day;
     }
 
     public function getTotal(): int

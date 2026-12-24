@@ -83,7 +83,7 @@ class TableOrder
     private ?CashClosure $closure = null;
 
     /** Payée en espèces (« cash ») ou par carte (« card ») ; espèces tant que rien n'est indiqué */
-    #[ORM\Column(length: 4, nullable: true)]
+    #[ORM\Column(length: 6, nullable: true)]
     private ?string $paymentMethod = null;
 
     /** Trace du dernier changement de paiement après la vente (qui, quand, de quoi à quoi) */
@@ -251,7 +251,7 @@ class TableOrder
 
     public function notePaymentChange(string $from, string $to, ?User $by): void
     {
-        $label = static fn (string $m): string => 'card' === $m ? 'carte' : 'espèces';
+        $label = static fn (string $m): string => RegisterTicket::LABELS[$m] ?? $m;
         $this->paymentChange = mb_substr(sprintf('%s → %s par %s le %s', $label($from), $label($to), $by?->getDisplayName() ?? '?', (new \DateTimeImmutable())->format('d/m/Y H:i')), 0, 160);
     }
 

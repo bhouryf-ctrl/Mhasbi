@@ -143,7 +143,7 @@ final class LeakAnalyzer
                     'service' => null !== $slot ? $serviceOfSlot($slot) : null,
                     'register' => $closure->getRegister(),
                     'expected' => $closure->getExpectedCash(),
-                    'counted' => $closure->getCountedCash(),
+                    'counted' => $closure->getCountedSalesCash(),
                     'gap' => $closure->getCashGap(),
                     // Argent non expliqué : ce qui manque dans le tiroir (un surplus n'efface pas une fuite)
                     'missing' => max(0, -$closure->getCashGap()),

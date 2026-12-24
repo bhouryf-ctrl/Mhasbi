@@ -71,7 +71,7 @@ security:
         - { path: ^/api/tables$, methods: [GET], roles: ROLE_EMPLOYEE }
         - { path: ^/api/orders(/\d+(/(validate|reject|served|payment|ticket))?)?$, roles: ROLE_EMPLOYEE }
         # Caisse : toute l'équipe saisit les ventes ; l'annulation d'un ticket reste au gérant
-        - { path: ^/api/till(/(sell|tickets/\d+(/(payment|ticket))?))?$, roles: ROLE_EMPLOYEE }
+        - { path: ^/api/till(/(sell|tickets/\d+(/(payment|ticket))?|credits(/\d+(/payment)?)?))?$, roles: ROLE_EMPLOYEE }
         # Réservations : toute l'équipe voit le carnet et note l'arrivée du client (le reste : gérant)
         - { path: ^/api/reservations(/check-in)?$, methods: [GET], roles: ROLE_EMPLOYEE }
         - { path: ^/api/reservations/\d+/(arrived|left)$, roles: ROLE_EMPLOYEE }
