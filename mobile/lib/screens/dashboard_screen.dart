@@ -13,11 +13,13 @@ import '../ui/article_image.dart';
 import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
+import 'catalog_screen.dart';
 import 'count_screen.dart';
 import 'day_screen.dart';
 import 'finish_day_screen.dart';
 import 'getting_started.dart';
 import 'documents_screen.dart';
+import 'expenses_screen.dart';
 import 'handover_screen.dart';
 import 'home_shell.dart';
 import 'payroll_campaign.dart';
@@ -70,6 +72,7 @@ class DashboardScreen extends StatelessWidget {
               soft(api.get('/api/planning', {'week': iso})),
               soft(api.get('/api/closures')),
               if (me?.salesMode == 'register') soft(api.get('/api/till')) else Future.value(null),
+              if (money) soft(api.get('/api/analytics/decisions')) else Future.value(null),
             ]);
             return _Data(
               dashboard: r[0] as Json,
@@ -81,6 +84,7 @@ class DashboardScreen extends StatelessWidget {
               shifts: ((r[6] as Json?)?['shifts'] as List? ?? const []).cast<Json>().where((s) => s['date'] == iso).toList(),
               closures: (r[7] as List? ?? const []).cast<Json>().where((c) => c['businessDate'] == iso).toList(),
               tickets: ((r[8] as Json?)?['tickets'] as List? ?? const []).cast<Json>().where((t) => t['cancelled'] != true).toList(),
+              decisions: ((r[9] as Json?)?['decisions'] as List?)?.cast<Json>(),
             );
           },
           builder: (context, data, reload) => _Body(data: data),
@@ -101,6 +105,7 @@ class _Data {
     required this.shifts,
     required this.closures,
     required this.tickets,
+    this.decisions,
   });
 
   final Json dashboard;
@@ -114,6 +119,9 @@ class _Data {
   final List<Json> shifts;
   final List<Json> closures;
   final List<Json> tickets;
+
+  /// « Que faire cette semaine » : null quand on ne voit pas l'argent ou que le calcul n'a pas répondu.
+  final List<Json>? decisions;
 }
 
 /// Moment de la journée : change la lumière de l'en-tête et le message.
@@ -299,6 +307,20 @@ class _BodyState extends State<_Body> {
           onTap: openDay,
         ),
       ),
+      if (d.decisions != null)
+        (
+          id: 'decisions',
+          span: 8,
+          child: _DecisionsTile(
+            decisions: d.decisions!,
+            onOpen: (screen) => switch (screen) {
+              'catalog' || 'menu' => open(const CatalogScreen()),
+              'leaks' => open(const LeakScreen()),
+              'expenses' => open(const ExpensesScreen()),
+              _ => null,
+            },
+          ),
+        ),
       (id: 'heatmap', span: 4, child: _HeatTile(history: d.history, now: now)),
       (id: 'articles', span: 4, child: _TopTile(top: top, byName: byName, onTap: openDay)),
       (id: 'categories', span: 4, child: _CategoryTile(top: top, byName: byName)),
@@ -1427,6 +1449,74 @@ class _Presence extends StatelessWidget {
 }
 
 /// « En une phrase » : ce que disent les chiffres, sans jargon.
+/// « Que faire cette semaine » : au plus 3 décisions chiffrées, chacune avec ce qu'elle rapporte et un bouton pour agir.
+class _DecisionsTile extends StatelessWidget {
+  const _DecisionsTile({required this.decisions, required this.onOpen});
+
+  final List<Json> decisions;
+  final void Function(String screen) onOpen;
+
+  static IconData _icon(String kind) => switch (kind) {
+    'price' => Symbols.sell_rounded,
+    'menu' => Symbols.star_rounded,
+    'leak' => Symbols.shield_rounded,
+    'charge' => Symbols.receipt_long_rounded,
+    _ => Symbols.task_alt_rounded,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    return BentoPanel(
+      title: tr('Que faire cette semaine'),
+      icon: Symbols.task_alt_rounded,
+      child: decisions.isEmpty
+          ? BentoPositive(
+              icon: Symbols.verified_rounded,
+              title: tr('Rien d\'urgent cette semaine'),
+              text: tr('Les prix, la carte, la caisse et les charges ne montrent rien à corriger. Ajoutez les recettes pour des conseils plus précis.'),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, d) in decisions.indexed) ...[
+                  if (i > 0) const Divider(height: Space.m),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      CircleAvatar(radius: 16, backgroundColor: p.primary.withValues(alpha: 0.12), child: Icon(_icon(d['kind'] as String), size: 18, color: p.primary)),
+                      const SizedBox(width: Space.s),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(trServer(d['title'] as String), style: const TextStyle(fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 2),
+                            Text(trServer(d['why'] as String), style: TypeScale.small),
+                            const SizedBox(height: Space.xs),
+                            Wrap(
+                              spacing: Space.s,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                StatusPill(tr('≈ +{0} par semaine', [dt(d['gain'] as int)]), tone: PillTone.success, dense: true),
+                                TextButton(
+                                  onPressed: () => onOpen((d['action'] as Json)['screen'] as String),
+                                  child: Text(trServer((d['action'] as Json)['label'] as String)),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+    );
+  }
+}
+
 class _InsightTile extends StatelessWidget {
   const _InsightTile({required this.lines, required this.onTap});
 
@@ -1610,7 +1700,7 @@ class DashboardLayout {
   final List<String> order;
   final Set<String> hidden;
 
-  static const all = ['sales', 'heatmap', 'articles', 'categories', 'cash', 'stock', 'leak', 'team', 'insights', 'timeline', 'dues'];
+  static const all = ['decisions', 'sales', 'heatmap', 'articles', 'categories', 'cash', 'stock', 'leak', 'team', 'insights', 'timeline', 'dues'];
   static const _key = 'dashboard.layout.v2';
   static final current = ValueNotifier<DashboardLayout>(const DashboardLayout(all, {}));
   static bool _loaded = false;
@@ -1625,6 +1715,7 @@ class DashboardLayout {
     'leak' => tr('Anti-fuite'),
     'team' => tr('Équipe du jour'),
     'insights' => tr('En une phrase'),
+    'decisions' => tr('Que faire cette semaine'),
     'timeline' => tr('Fil de la journée'),
     'dues' => tr('À payer sous 3 jours'),
     _ => id,
@@ -1640,6 +1731,7 @@ class DashboardLayout {
     'leak' => Symbols.shield_rounded,
     'team' => Symbols.groups_rounded,
     'insights' => Symbols.lightbulb_rounded,
+    'decisions' => Symbols.task_alt_rounded,
     'timeline' => Symbols.timeline_rounded,
     'dues' => Symbols.event_upcoming_rounded,
     _ => Symbols.widgets_rounded,
@@ -1655,7 +1747,8 @@ class DashboardLayout {
     final saved = prefs.getStringList(_key);
     if (saved == null) return;
     final order = saved.map((s) => s.replaceFirst('-', '')).where(all.contains).toList();
-    // Un bloc ajouté dans une version plus récente se place à la fin
+    // « Que faire cette semaine » se place en tête ; un autre bloc ajouté dans une version plus récente, à la fin
+    if (!order.contains('decisions')) order.insert(0, 'decisions');
     order.addAll(all.where((id) => !order.contains(id)));
     current.value = DashboardLayout(order, {
       for (final s in saved)

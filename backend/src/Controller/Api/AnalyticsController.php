@@ -75,6 +75,18 @@ final class AnalyticsController extends ApiController
         return $this->json($matrix->build($this->cafe(), $this->referenceDay(), $days));
     }
 
+    /** « Que faire cette semaine » : au plus 3 décisions chiffrées (prix, carte, fuite, charge), pour ceux qui voient l'argent. */
+    #[Route('/decisions', methods: ['GET'])]
+    public function decisions(\App\Service\Analytics\WeeklyDecisions $decisions): JsonResponse
+    {
+        $user = $this->getUser();
+        if ($user instanceof \App\Entity\User && !$this->cafe()->showsMoneyTo($user)) {
+            throw $this->createAccessDeniedException('Les décisions chiffrées sont réservées à ceux qui voient les montants.');
+        }
+
+        return $this->json($decisions->build($this->cafe(), $this->referenceDay(), $this->cafe()->hasFeature(\App\Enum\Feature::LeakControl)));
+    }
+
     /** Calendrier tunisien (Ramadan, Aïd, fériés, vacances) : effet sur les ventes et comparaison avec l'an dernier. */
     #[Route('/calendar', methods: ['GET'])]
     public function calendar(\App\Service\Analytics\TunisianCalendar $calendar): JsonResponse

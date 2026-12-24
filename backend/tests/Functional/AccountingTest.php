@@ -441,6 +441,32 @@ final class AccountingTest extends ApiTestCase
         self::assertNotEmpty($r['warnings']);
     }
 
+    public function testWeeklyDecisionsSuggestAPriceAndAProductToPromote(): void
+    {
+        $this->api('PATCH', '/api/articles/'.$this->articles['Cappuccino'], ['salePrice' => 2_500, 'vatRate' => 19]);
+        $this->goodsInvoice('F-8', 2, 32_000);
+        $this->closure('1', 65_000, 65_000, 0, [
+            ['label' => 'Expresso', 'quantity' => 40, 'amount' => 60_000],
+            ['label' => 'Cappuccino', 'quantity' => 2, 'amount' => 5_000],
+        ]);
+
+        $d = $this->api('GET', '/api/analytics/decisions');
+        self::assertResponseIsSuccessful();
+        self::assertLessThanOrEqual(3, \count($d['decisions']));
+        $byKind = array_column($d['decisions'], null, 'kind');
+        // L'expresso : très vendu, peu rentable → 1,500 DT passe à 1,600 DT (+5 % arrondi à 100 millimes)
+        self::assertSame('Passer Expresso de 1,500 DT à 1,600 DT', $byKind['price']['title']);
+        self::assertSame((int) round(40 / (90 / 7) * round(100 * 100 / 119)), $byKind['price']['gain']);
+        self::assertSame('catalog', $byKind['price']['action']['screen']);
+        // Le cappuccino : rentable, peu vendu → à mettre en avant
+        self::assertSame('Mettre en avant Cappuccino', $byKind['menu']['title']);
+        // Triées par gain
+        $gains = array_column($d['decisions'], 'gain');
+        $sorted = $gains;
+        rsort($sorted);
+        self::assertSame($sorted, $gains);
+    }
+
     private function closure(string $register, int $total, ?int $cash, ?int $card, array $lines): array
     {
         $closure = $this->upload('/api/closures', 1, ['register' => $register, 'businessDate' => $this->today]);
