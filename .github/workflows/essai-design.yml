@@ -1,0 +1,31 @@
+name: Essai du design
+on:
+  push:
+    branches: [claude/essai-design]
+permissions:
+  contents: read
+jobs:
+  essai:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+        if: always()
+      - run: flutter test
+        if: always()
+      - run: flutter build web --release --base-href /app/ --no-web-resources-cdn
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web
+          path: mobile/build/web
+          retention-days: 1
