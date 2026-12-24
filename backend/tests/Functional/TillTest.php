@@ -16,7 +16,7 @@ final class TillTest extends ApiTestCase
         // Pas encore de mode choisi : rien n'est masqué
         $settings = $this->api('GET', '/api/me');
         self::assertNull($settings['salesMode']);
-        self::assertSame(['count' => true, 'tables' => true, 'register' => true], $settings['salesModes']);
+        self::assertSame(['count' => true, 'tables' => true, 'register' => true, 'room' => true], $settings['salesModes']);
         self::assertTrue($settings['features']['sales_count']);
         self::assertTrue($settings['features']['express_order']);
 
