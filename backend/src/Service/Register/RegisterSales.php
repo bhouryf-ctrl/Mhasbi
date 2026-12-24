@@ -40,6 +40,7 @@ final class RegisterSales
         private readonly EntityManagerInterface $em,
         private readonly ClosureValidator $validator,
         private readonly CustomerCredits $credits,
+        private readonly \App\Service\Fiscal\FiscalJournal $journal,
     ) {
     }
 
@@ -148,6 +149,7 @@ final class RegisterSales
             $this->em->persist($ticket);
             $this->em->flush();
             $this->refreshSale($closure);
+            $this->journal->tillSale($ticket);
 
             return $ticket;
         });
@@ -168,6 +170,7 @@ final class RegisterSales
             if (null !== $ticket->getClosure()) {
                 $this->refreshSale($ticket->getClosure());
             }
+            $this->journal->tillCancel($ticket);
         });
     }
 
@@ -187,7 +190,10 @@ final class RegisterSales
             return;
         }
         $this->guardPaymentChange($ticket->getBusinessDate(), $by, $manager, $ticket->getSeller() ?? $by);
-        $this->em->wrapInTransaction(function () use ($ticket, $method, $by): void {
+        $document = \App\Service\Fiscal\FiscalJournal::till($ticket);
+        $this->journal->assertPaymentOpen($ticket->getCafe(), $document);
+        $this->em->wrapInTransaction(function () use ($ticket, $method, $by, $document): void {
+            $this->journal->paymentChange($ticket->getCafe(), $document, [$ticket->getPaymentMethod() => $ticket->getTotal()], [$method => $ticket->getTotal()]);
             $ticket->notePaymentChange($ticket->getPaymentMethod(), $method, $by);
             $ticket->setPaymentMethod($method);
             $this->em->flush();

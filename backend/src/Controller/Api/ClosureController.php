@@ -217,7 +217,7 @@ final class ClosureController extends ApiController
     public function update(int $id, Request $request, MappingSuggester $suggester, Partners $partners): JsonResponse
     {
         $closure = $this->own(CashClosure::class, $id);
-        self::assertNotTableOrders($closure);
+        $this->assertNotFromTickets($closure);
         if (DocumentStatus::ToVerify !== $closure->getStatus()) {
             throw new BusinessRuleException(['Cette clôture ne peut plus être modifiée.']);
         }
@@ -276,7 +276,7 @@ final class ClosureController extends ApiController
     public function delete(int $id, DocumentStorage $storage, ClosureValidator $validator): JsonResponse
     {
         $document = $this->own(CashClosure::class, $id);
-        self::assertNotTableOrders($document);
+        $this->assertNotFromTickets($document);
         if (DocumentStatus::Validated === $document->getStatus()) {
             // Document validé annulé : son effet sur le stock est d'abord défait
             $validator->reopen($document);
@@ -300,7 +300,7 @@ final class ClosureController extends ApiController
     public function reopen(int $id, ClosureValidator $validator): JsonResponse
     {
         $closure = $this->own(CashClosure::class, $id);
-        self::assertNotTableOrders($closure);
+        $this->assertNotFromTickets($closure);
         $validator->reopen($closure);
         $this->em->flush();
 
@@ -328,11 +328,14 @@ final class ClosureController extends ApiController
      *
      * @return list<string>
      */
-    /** La vente « Commandes à table » se tient seule : on la corrige en annulant une commande. */
-    private static function assertNotTableOrders(CashClosure $closure): void
+    /** Une vente faite de tickets se tient seule : elle ne se rouvre pas, on annule le ticket ou la commande avec un motif. */
+    private function assertNotFromTickets(CashClosure $closure): void
     {
         if (\App\Service\Orders\ExpressOrders::REGISTER === $closure->getRegister()) {
-            throw new \App\Exception\BusinessRuleException(['Cette vente regroupe les commandes à table du jour : elle se met à jour toute seule. Pour la corriger, annulez la commande concernée dans « Commandes ».']);
+            throw new BusinessRuleException(['Cette vente regroupe les commandes à table du jour : elle se met à jour toute seule. Pour la corriger, annulez la commande concernée dans « Commandes ».']);
+        }
+        if (null !== $this->em->getRepository(\App\Entity\RegisterTicket::class)->findOneBy(['closure' => $closure])) {
+            throw new BusinessRuleException(['Cette vente regroupe les tickets de caisse du jour : elle ne se rouvre pas. Pour la corriger, annulez le ticket concerné dans « Caisse », avec un motif.']);
         }
     }
 

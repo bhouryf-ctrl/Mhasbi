@@ -26,6 +26,7 @@
     <div class="mention">{{ ticket.mention }}</div>
     {% if ticket.cancelled %}<div class="cancel">*** TICKET D'ANNULATION ***</div>{% endif %}
     <table>
+        <tr><td>Opération</td><td class="n">{{ ticket.cancelled ? 'Annulation' : 'Vente' }}</td></tr>
         <tr><td>Ticket n°</td><td class="n">{{ ticket.number }}</td></tr>
         <tr><td>{{ ticket.table }}</td><td class="n">{{ order.validatedAt|date('d/m/Y H:i') }}</td></tr>
         {% if ticket.cancelled and order.closedAt %}<tr><td>Annulé le</td><td class="n">{{ order.closedAt|date('d/m/Y H:i') }}</td></tr>{% endif %}
@@ -42,9 +43,12 @@
         {% for v in ticket.vat %}
             <tr><td>TVA {{ v.rate }} % sur {{ (v.base / 1000)|number_format(3, ',', ' ') }}</td><td class="n">{{ (v.tax / 1000)|number_format(3, ',', ' ') }}</td></tr>
         {% endfor %}
+        <tr><td>Total HT</td><td class="n">{{ (ticket.vat|reduce((s, v) => s + v.base, 0) / 1000)|number_format(3, ',', ' ') }}</td></tr>
         <tr class="total"><td>TOTAL TTC</td><td class="n">{{ ticket.cancelled ? '-' : '' }}{{ (ticket.total / 1000)|number_format(3, ',', ' ') }} DT</td></tr>
+        {% for m, v in paid %}<tr><td>Paiement {{ methods[m] ?? m }}</td><td class="n">{{ (v / 1000)|number_format(3, ',', ' ') }}</td></tr>{% endfor %}
     </table>
     <hr>
+    {% if hash %}<div class="center">Empreinte {{ hash }}</div>{% endif %}
     <div class="center">Merci de votre visite</div>
     <button class="print" onclick="window.print()">Imprimer</button>
 </body>

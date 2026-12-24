@@ -26,6 +26,7 @@
     <div class="mention">Ticket non fiscal</div>
     {% if not t.paid %}<div class="cancel">*** TICKET ANNULÉ ***</div>{% endif %}
     <table>
+        <tr><td>Opération</td><td class="n">{{ t.paid ? 'Vente' : 'Annulation' }}</td></tr>
         <tr><td>Ticket n°</td><td class="n">{{ number }}</td></tr>
         <tr><td>{{ t.sellerName }}</td><td class="n">{{ t.createdAt|date('d/m/Y H:i') }}</td></tr>
     </table>
@@ -41,14 +42,16 @@
         {% for v in vat %}
             <tr><td>TVA {{ v.rate }} % sur {{ (v.base / 1000)|number_format(3, ',', ' ') }}</td><td class="n">{{ (v.tax / 1000)|number_format(3, ',', ' ') }}</td></tr>
         {% endfor %}
+        <tr><td>Total HT</td><td class="n">{{ (vat|reduce((s, v) => s + v.base, 0) / 1000)|number_format(3, ',', ' ') }}</td></tr>
         <tr class="total"><td>TOTAL TTC</td><td class="n">{{ (t.total / 1000)|number_format(3, ',', ' ') }} DT</td></tr>
-        <tr><td>Paiement</td><td class="n">{{ t.paymentMethod == 'card' ? 'Carte' : 'Espèces' }}</td></tr>
+        <tr><td>Paiement</td><td class="n">{{ method|capitalize }}</td></tr>
         {% if t.received is not null %}
             <tr><td>Reçu</td><td class="n">{{ (t.received / 1000)|number_format(3, ',', ' ') }} DT</td></tr>
             <tr><td>Rendu</td><td class="n">{{ (t.change / 1000)|number_format(3, ',', ' ') }} DT</td></tr>
         {% endif %}
     </table>
     <hr>
+    {% if hash %}<div class="center">Empreinte {{ hash }}</div>{% endif %}
     <div class="center">Merci de votre visite</div>
     <button class="print" onclick="window.print()">Imprimer</button>
 </body>

@@ -202,14 +202,15 @@ final class OrderController extends ApiController
 
     /** Ticket à imprimer (80 mm) : ticket de la commande, ou ticket d'annulation. */
     #[Route('/{id}/ticket', methods: ['GET'], requirements: ['id' => '\d+'])]
-    public function ticket(int $id): Response
+    public function ticket(int $id, \App\Service\Fiscal\FiscalJournal $journal): Response
     {
         $order = $this->own(TableOrder::class, $id);
         if (null === $order->getTicketNumber()) {
             throw $this->createNotFoundException();
         }
 
-        return $this->render('orders/ticket.html.twig', ['order' => $order, 'cafe' => $order->getCafe(), 'ticket' => $this->presenter->ticket($order)]);
+        return $this->render('orders/ticket.html.twig', ['order' => $order, 'cafe' => $order->getCafe(), 'ticket' => $this->presenter->ticket($order),
+            'paid' => $journal::isSold($order) ? $order->amountsByMethod() : [], 'methods' => \App\Entity\RegisterTicket::LABELS + ['unpaid' => 'impayé'], 'hash' => $journal->shortHash($order->getCafe(), $journal::table($order))]);
     }
 
     private function account(): ?User

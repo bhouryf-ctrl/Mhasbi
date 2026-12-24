@@ -149,7 +149,7 @@ final class TillController extends ApiController
 
     /** Ticket à imprimer (80 mm) */
     #[Route('/tickets/{id}/ticket', methods: ['GET'], requirements: ['id' => '\d+'])]
-    public function ticket(int $id): Response
+    public function ticket(int $id, \App\Service\Fiscal\FiscalJournal $journal): Response
     {
         $ticket = $this->own(RegisterTicket::class, $id);
         $byRate = [];
@@ -164,7 +164,8 @@ final class TillController extends ApiController
             $vat[] = ['rate' => $rate, 'base' => $ht, 'tax' => $ttc - $ht];
         }
 
-        return $this->render('till/ticket.html.twig', ['t' => $ticket, 'cafe' => $ticket->getCafe(), 'vat' => $vat, 'number' => sprintf('%06d', $ticket->getTicketNumber())]);
+        return $this->render('till/ticket.html.twig', ['t' => $ticket, 'cafe' => $ticket->getCafe(), 'vat' => $vat, 'number' => sprintf('%06d', $ticket->getTicketNumber()),
+            'method' => RegisterTicket::LABELS[$ticket->getPaymentMethod()] ?? $ticket->getPaymentMethod(), 'hash' => $journal->shortHash($ticket->getCafe(), $journal::till($ticket))]);
     }
 
     /** @return array<string, mixed> */

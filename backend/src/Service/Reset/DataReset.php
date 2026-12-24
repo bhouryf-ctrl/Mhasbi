@@ -28,6 +28,7 @@ final class DataReset
         private readonly ClosureValidator $closures,
         private readonly StockLedger $ledger,
         private readonly DocumentStorage $storage,
+        private readonly \App\Service\Fiscal\FiscalJournal $journal,
     ) {
     }
 
@@ -83,6 +84,8 @@ final class DataReset
                 ++$count['transfers'];
             }
             $this->em->flush();
+            // Le journal de caisse ne s'efface pas : il garde la trace de la remise à zéro
+            $this->journal->record($cafe, \App\Entity\FiscalEntry::RESET, null, 0, ['day' => $day->format('Y-m-d')] + $count);
         });
         $this->forget($pages);
 
@@ -104,6 +107,7 @@ final class DataReset
             }
         }
 
+        $this->journal->record($cafe, \App\Entity\FiscalEntry::RESET, null, 0, ['all' => true, 'keepCatalog' => $keepCatalog]);
         $db->transactional(static function () use ($db, $id, $keepCatalog): void {
             $products = 'SELECT id FROM product WHERE cafe_id = :cafe';
             foreach ([

@@ -15,6 +15,8 @@ use App\Exception\BusinessRuleException;
 use App\Repository\ArticleRepository;
 use App\Repository\TableOrderRepository;
 use App\Service\Document\ClosureValidator;
+use App\Entity\FiscalEntry;
+use App\Service\Fiscal\FiscalJournal;
 use App\Service\Menu\ArticleOptions;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
@@ -43,6 +45,7 @@ final class ExpressOrders
         private readonly TableOrderRepository $orders,
         private readonly ClosureValidator $validator,
         private readonly \App\Service\Partners\Partners $partners,
+        private readonly FiscalJournal $journal,
     ) {
     }
 
@@ -163,6 +166,7 @@ final class ExpressOrders
             $this->em->flush();
             $this->applyPartner($order, $by);
             $this->refreshSale($closure);
+            $this->journal->order($order);
         });
     }
 
@@ -283,6 +287,8 @@ final class ExpressOrders
             if (null !== $order->getClosure()) {
                 $this->refreshSale($order->getClosure());
             }
+            $changes = $order->getAdjustments();
+            $this->journal->order($order, FiscalEntry::ORDER_CHANGE, $changes[\count($changes) - 1] ?? null);
         });
     }
 
@@ -421,6 +427,9 @@ final class ExpressOrders
             $this->em->flush();
             foreach ($closures as $c) {
                 $this->refreshSale($c);
+            }
+            foreach ($orders as $o) {
+                $this->journal->tableSale($o);
             }
 
             return $orders;
@@ -584,7 +593,11 @@ final class ExpressOrders
         if ('unpaid' === $order->getPaymentMethod()) {
             return;
         }
-        $this->em->wrapInTransaction(function () use ($order, $by, $reason): void {
+        $before = FiscalJournal::isSold($order) ? $order->amountsByMethod() : null;
+        if (null !== $before) {
+            $this->journal->assertPaymentOpen($order->getCafe(), FiscalJournal::table($order));
+        }
+        $this->em->wrapInTransaction(function () use ($order, $by, $reason, $before): void {
             if (OrderStatus::Validated === $order->getStatus()) {
                 $order->markServed();
             }
@@ -594,6 +607,9 @@ final class ExpressOrders
             if (null !== $order->getClosure()) {
                 $this->refreshSale($order->getClosure());
             }
+            null === $before
+                ? $this->journal->tableSale($order)
+                : $this->journal->paymentChange($order->getCafe(), FiscalJournal::table($order), $before, $order->amountsByMethod());
         });
     }
 
@@ -614,6 +630,7 @@ final class ExpressOrders
                 if (null !== $order->getClosure()) {
                     $this->refreshSale($order->getClosure());
                 }
+                $this->journal->tableSale($order);
             });
 
             return;
@@ -628,7 +645,10 @@ final class ExpressOrders
         if (!$manager && null !== $order->getTakenBy() && null !== $by && $order->getTakenBy()->getId() !== $by->getId()) {
             throw new BusinessRuleException(['Cette commande a été prise par '.$order->getTakenBy()->getDisplayName().' : lui seul ou le gérant peut changer son paiement.']);
         }
-        $this->em->wrapInTransaction(function () use ($order, $method, $by): void {
+        $document = FiscalJournal::table($order);
+        $this->journal->assertPaymentOpen($order->getCafe(), $document);
+        $this->em->wrapInTransaction(function () use ($order, $method, $by, $document): void {
+            $this->journal->paymentChange($order->getCafe(), $document, $order->amountsByMethod(), [$method => $order->getTotal()]);
             $order->notePaymentChange($order->getPaymentMethod() ?? 'cash', $method, $by);
             $order->setPaymentMethod($method);
             $this->em->flush();
@@ -655,15 +675,28 @@ final class ExpressOrders
                 ? 'Validez d\'abord la commande.'
                 : 'Cette commande ne peut plus être servie.']);
         }
-        $order->markServed();
-        $this->em->flush();
-        if (null !== $paymentMethod) {
-            $this->setPayment($order, $paymentMethod);
-        }
-        // Servie : l'addition est considérée réglée, son argent est attendu dans le tiroir
-        if (null !== $order->getClosure()) {
-            $this->refreshSale($order->getClosure());
-        }
+        $this->em->wrapInTransaction(function () use ($order, $paymentMethod): void {
+            $new = !FiscalJournal::isSold($order);
+            $order->markServed();
+            $this->em->flush();
+            if ($new) {
+                // La vente entre au journal avec le paiement indiqué, d'un seul coup
+                if (null !== $paymentMethod) {
+                    if (!\in_array($paymentMethod, ['cash', 'card', 'd17'], true)) {
+                        throw new BusinessRuleException(['Paiement attendu : espèces, carte ou D17.']);
+                    }
+                    $order->setPaymentMethod($paymentMethod);
+                    $this->em->flush();
+                }
+                $this->journal->tableSale($order);
+            } elseif (null !== $paymentMethod) {
+                $this->setPayment($order, $paymentMethod);
+            }
+            // Servie : l'addition est considérée réglée, son argent est attendu dans le tiroir
+            if (null !== $order->getClosure()) {
+                $this->refreshSale($order->getClosure());
+            }
+        });
     }
 
     /** Commande validée par erreur : la vente et sa sortie de stock sont défaites ; le ticket reste, annulé. */
@@ -677,11 +710,13 @@ final class ExpressOrders
         }
         $this->em->wrapInTransaction(function () use ($order, $by, $reason): void {
             $closure = $order->getClosure();
+            $sold = FiscalJournal::isSold($order);
             $order->markCancelled($reason, $by);
             $this->em->flush();
             if (null !== $closure) {
                 $this->refreshSale($closure);
             }
+            $this->journal->tableCancel($order, $sold);
         });
     }
 
