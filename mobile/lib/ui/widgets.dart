@@ -121,7 +121,7 @@ ThemeData buildTheme() {
   return ThemeData(
     brightness: p.brightness,
     colorScheme: scheme,
-    // IBM Plex Sans pour l'interface, Bricolage Grotesque pour les titres et gros chiffres ;
+    // IBM Plex Sans partout, en gras pour les titres et gros chiffres ;
     // les lettres arabes viennent d'IBM Plex Sans Arabic. Toutes sont embarquées dans l'application.
     fontFamily: Fonts.body,
     fontFamilyFallback: Fonts.fallback,
@@ -254,8 +254,8 @@ ThemeData buildTheme() {
         side: BorderSide(color: p.borderStrong),
       ),
       labelStyle: _ui(14, FontWeight.w600).copyWith(color: p.isDark ? p.ink : p.primary),
-      selectedColor: p.accentSoft,
-      checkmarkColor: p.accentInk,
+      selectedColor: p.primarySoft,
+      checkmarkColor: p.isDark ? p.ink : p.primary,
       backgroundColor: p.surface,
       side: BorderSide(color: p.borderStrong),
       padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: 6),
@@ -263,7 +263,7 @@ ThemeData buildTheme() {
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: p.surface,
       surfaceTintColor: Colors.transparent,
-      indicatorColor: p.accentSoft,
+      indicatorColor: p.primarySoft,
       indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.pill)),
       elevation: 0,
       height: 68,
@@ -272,7 +272,7 @@ ThemeData buildTheme() {
     ),
     navigationRailTheme: NavigationRailThemeData(
       backgroundColor: p.sidebar,
-      indicatorColor: p.accentSoft,
+      indicatorColor: p.primarySoft,
       selectedIconTheme: IconThemeData(color: p.primary),
       unselectedIconTheme: const IconThemeData(color: Color(0xCCFFFFFF)),
       selectedLabelTextStyle: _ui(14, FontWeight.w600).copyWith(color: Colors.white),

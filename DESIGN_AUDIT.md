@@ -51,7 +51,7 @@ Chaque écran a été vérifié à 1280 px (ordinateur) et à 360 px (téléphon
 
 - [x] Motif zellige retiré de l'interface ; gardé (4 % max) pour les documents générés à partager
 - [x] Tokens couleurs clair / sombre, espacements, rayons, ombres chaudes, durées (`ui/tokens.dart`)
-- [x] Polices : Bricolage Grotesque (titres, chiffres), IBM Plex Sans, IBM Plex Sans Arabic, chiffres tabulaires
+- [x] Polices : IBM Plex Sans (titres et chiffres en gras), IBM Plex Sans Arabic, chiffres tabulaires
 - [x] Thème Material entièrement dérivé des tokens (`ui/widgets.dart` › `buildTheme`)
 - [x] Un seul jeu d'icônes arrondi (Material Symbols Rounded), tailles 16 / 20 / 24
 - [x] Boutons 44 px, effet d'appui 0,98, spinner intégré

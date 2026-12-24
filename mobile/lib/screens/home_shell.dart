@@ -1038,7 +1038,7 @@ class _SideMenu extends StatefulWidget {
 const _onSide = Color(0xFFFFFFFF), _onSideSoft = Color(0xCCFFFFFF), _onSideFaint = Color(0x8CFFFFFF), _sideHover = Color(0x0DFFFFFF);
 
 /// Titres des domaines : gris chaud clair, discrets.
-const _groupTitle = Color(0xB3B8B0A4);
+const _groupTitle = Color(0xCCB3BAC6);
 
 class _SideMenuState extends State<_SideMenu> {
   /// Domaines repliés par l'utilisateur ; les autres restent ouverts, plusieurs à la fois.
@@ -1071,210 +1071,200 @@ class _SideMenuState extends State<_SideMenu> {
       icon: Icon(extended ? Symbols.left_panel_close_rounded : Symbols.left_panel_open_rounded, color: _onSideFaint, size: 20),
     );
 
-    // Fond uni bleu nuit, léger dégradé vers le bas, lueur safran floue derrière le logo, filet à droite
-    final bottom = p.isDark ? const Color(0xFF141E38) : const Color(0xFF1B2848);
+    // Fond uni bleu nuit, filet à droite
     final spaceInfo = _spaces().where((s) => s.id == widget.space).firstOrNull;
     return Container(
       width: widget.inDrawer ? null : (extended ? 256 : 84),
       decoration: BoxDecoration(
-        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [p.sidebar, bottom]),
+        color: p.sidebar,
         border: const BorderDirectional(end: BorderSide(color: Color(0x0FFFFFFF))),
       ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: AlignmentDirectional.topStart.resolve(Directionality.of(context)),
-            radius: extended ? 1.1 : 2.4,
-            colors: [p.accent.withValues(alpha: 0.07), p.accent.withValues(alpha: 0)],
-          ),
-        ),
-        child: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // En-tête : logo et nom de l'établissement
-              Padding(
-                padding: EdgeInsets.fromLTRB(extended ? Space.m : Space.xs, Space.m, extended ? Space.xs : Space.xs, Space.xs),
-                child: extended
-                    ? Row(
-                        children: [
-                          Image.asset('assets/logo.png', width: 36, height: 36, semanticLabel: 'Logo Mhasbi'),
-                          const SizedBox(width: Space.s),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    const Text(
-                                      'Mhasbi',
-                                      style: TextStyle(fontFamily: 'Audiowide', fontSize: 18, color: _onSide),
-                                    ),
-                                    const SizedBox(width: Space.xs),
-                                    Text(
-                                      'محاسبي',
-                                      textDirection: TextDirection.rtl,
-                                      style: TextStyle(fontFamily: 'IBMPlexSansArabic', fontWeight: FontWeight.w700, fontSize: 15, color: p.accent),
-                                    ),
-                                  ],
-                                ),
-                                if (me != null)
-                                  Text(
-                                    me.cafe,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TypeScale.small.copyWith(color: _onSideSoft, fontSize: 12.5, height: 1.3),
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // En-tête : logo et nom de l'établissement
+            Padding(
+              padding: EdgeInsets.fromLTRB(extended ? Space.m : Space.xs, Space.m, extended ? Space.xs : Space.xs, Space.xs),
+              child: extended
+                  ? Row(
+                      children: [
+                        Image.asset('assets/logo.png', width: 36, height: 36, semanticLabel: 'Logo Mhasbi'),
+                        const SizedBox(width: Space.s),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Text(
+                                    'Mhasbi',
+                                    style: TextStyle(fontFamily: 'Audiowide', fontSize: 18, color: _onSide),
                                   ),
-                              ],
-                            ),
+                                  const SizedBox(width: Space.xs),
+                                  Text(
+                                    'محاسبي',
+                                    textDirection: TextDirection.rtl,
+                                    style: TextStyle(fontFamily: 'IBMPlexSansArabic', fontWeight: FontWeight.w700, fontSize: 15, color: p.accent),
+                                  ),
+                                ],
+                              ),
+                              if (me != null)
+                                Text(
+                                  me.cafe,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TypeScale.small.copyWith(color: _onSideSoft, fontSize: 12.5, height: 1.3),
+                                ),
+                            ],
                           ),
-                          if (!widget.inDrawer) collapse,
-                        ],
-                      )
-                    : Column(
+                        ),
+                        if (!widget.inDrawer) collapse,
+                      ],
+                    )
+                  : Column(
+                      children: [
+                        Image.asset('assets/logo.png', width: 36, height: 36, semanticLabel: 'Logo Mhasbi'),
+                        collapse,
+                      ],
+                    ),
+            ),
+            // Recherche rapide
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: extended ? Space.s : Space.xs, vertical: Space.xs),
+              child: Tooltip(
+                message: tr('Rechercher une page (Ctrl+K)'),
+                child: Material(
+                  color: const Color(0x14FFFFFF),
+                  borderRadius: BorderRadius.circular(Radii.field + 2),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(Radii.field + 2),
+                    onTap: widget.onSearch,
+                    hoverColor: _sideHover,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: 10),
+                      child: Row(
+                        mainAxisAlignment: extended ? MainAxisAlignment.start : MainAxisAlignment.center,
                         children: [
-                          Image.asset('assets/logo.png', width: 36, height: 36, semanticLabel: 'Logo Mhasbi'),
-                          collapse,
+                          const Icon(Symbols.search_rounded, size: 20, color: _onSideSoft),
+                          if (extended) ...[
+                            const SizedBox(width: Space.xs),
+                            Expanded(
+                              child: Text(tr('Rechercher…'), style: TypeScale.small.copyWith(color: _onSideFaint, height: 1.2)),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                border: Border.all(color: const Color(0x33FFFFFF)),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text('Ctrl K', style: TypeScale.label.copyWith(color: _onSideFaint, fontSize: 10.5)),
+                            ),
+                          ],
                         ],
                       ),
+                    ),
+                  ),
+                ),
               ),
-              // Recherche rapide
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: extended ? Space.s : Space.xs, vertical: Space.xs),
-                child: Tooltip(
-                  message: tr('Rechercher une page (Ctrl+K)'),
-                  child: Material(
-                    color: const Color(0x14FFFFFF),
-                    borderRadius: BorderRadius.circular(Radii.field + 2),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(Radii.field + 2),
-                      onTap: widget.onSearch,
-                      hoverColor: _sideHover,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: 10),
-                        child: Row(
-                          mainAxisAlignment: extended ? MainAxisAlignment.start : MainAxisAlignment.center,
-                          children: [
-                            const Icon(Symbols.search_rounded, size: 20, color: _onSideSoft),
-                            if (extended) ...[
-                              const SizedBox(width: Space.xs),
-                              Expanded(
-                                child: Text(tr('Rechercher…'), style: TypeScale.small.copyWith(color: _onSideFaint, height: 1.2)),
+            ),
+            // Espace en cours : son nom, en titre discret
+            if (spaceInfo != null) _SpaceTitle(space: spaceInfo, extended: extended),
+            Expanded(
+              // Changement d'espace : le menu change en fondu, avec un léger glissement
+              child: AnimatedSwitcher(
+                duration: Motion.of(context, Motion.page),
+                switchInCurve: Motion.curve,
+                transitionBuilder: (child, a) => FadeTransition(
+                  opacity: a,
+                  child: SlideTransition(
+                    position: Tween(begin: const Offset(0, 0.03), end: Offset.zero).animate(a),
+                    child: child,
+                  ),
+                ),
+                child: ListView(
+                  key: ValueKey(widget.space),
+                  padding: const EdgeInsets.only(bottom: Space.xs, top: Space.xxs),
+                  children: [
+                    for (final e in menu.top) item(e),
+                    for (final g in menu.groups) ...[
+                      // Le domaine de la page en cours reste ouvert, même replié
+                      _GroupHeader(icon: g.icon, title: g.title, open: !_closed.contains(g.title) || g.title == active, active: g.title == active, extended: extended, onTap: () => toggle(g.title)),
+                      AnimatedSize(
+                        duration: Motion.of(context, Motion.open),
+                        curve: Motion.curve,
+                        alignment: AlignmentDirectional.topStart,
+                        child: !_closed.contains(g.title) || g.title == active ? Column(children: [for (final e in g.entries) item(e, nested: true)]) : const SizedBox(width: double.infinity),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            // Pied : utilisateur connecté, réglages et déconnexion
+            Container(
+              margin: const EdgeInsets.all(Space.xs),
+              padding: EdgeInsets.symmetric(horizontal: extended ? Space.xs : 0, vertical: Space.xs),
+              decoration: BoxDecoration(color: p.sidebarDeep.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(Radii.card)),
+              child: extended
+                  ? Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 17,
+                          backgroundColor: p.accent,
+                          child: Text(
+                            _initials(me?.displayName ?? ''),
+                            style: TextStyle(color: p.sidebarDeep, fontWeight: FontWeight.w700, fontSize: 13, fontFamily: Fonts.body),
+                          ),
+                        ),
+                        const SizedBox(width: Space.xs),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                me?.displayName ?? '',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TypeScale.small.copyWith(color: _onSide, fontWeight: FontWeight.w600, height: 1.3),
                               ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  border: Border.all(color: const Color(0x33FFFFFF)),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text('Ctrl K', style: TypeScale.label.copyWith(color: _onSideFaint, fontSize: 10.5)),
+                              Text(
+                                me?.roleLabel ?? '',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TypeScale.small.copyWith(color: _onSideFaint, fontSize: 12, height: 1.3),
                               ),
                             ],
-                          ],
+                          ),
                         ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              // Espace en cours : son nom, en titre discret
-              if (spaceInfo != null) _SpaceTitle(space: spaceInfo, extended: extended),
-              Expanded(
-                // Changement d'espace : le menu change en fondu, avec un léger glissement
-                child: AnimatedSwitcher(
-                  duration: Motion.of(context, Motion.page),
-                  switchInCurve: Motion.curve,
-                  transitionBuilder: (child, a) => FadeTransition(
-                    opacity: a,
-                    child: SlideTransition(
-                      position: Tween(begin: const Offset(0, 0.03), end: Offset.zero).animate(a),
-                      child: child,
-                    ),
-                  ),
-                  child: ListView(
-                    key: ValueKey(widget.space),
-                    padding: const EdgeInsets.only(bottom: Space.xs, top: Space.xxs),
-                    children: [
-                      for (final e in menu.top) item(e),
-                      for (final g in menu.groups) ...[
-                        // Le domaine de la page en cours reste ouvert, même replié
-                        _GroupHeader(icon: g.icon, title: g.title, open: !_closed.contains(g.title) || g.title == active, active: g.title == active, extended: extended, onTap: () => toggle(g.title)),
-                        AnimatedSize(
-                          duration: Motion.of(context, Motion.open),
-                          curve: Motion.curve,
-                          alignment: AlignmentDirectional.topStart,
-                          child: !_closed.contains(g.title) || g.title == active ? Column(children: [for (final e in g.entries) item(e, nested: true)]) : const SizedBox(width: double.infinity),
+                        IconButton(
+                          tooltip: tr('Réglages'),
+                          icon: const Icon(Symbols.settings_rounded, color: _onSideSoft, size: 20),
+                          onPressed: settings,
+                        ),
+                        IconButton(
+                          tooltip: tr('Se déconnecter'),
+                          icon: const Icon(Symbols.logout_rounded, color: _onSideSoft, size: 20),
+                          onPressed: session.logout,
                         ),
                       ],
-                    ],
-                  ),
-                ),
-              ),
-              // Pied : utilisateur connecté, réglages et déconnexion
-              Container(
-                margin: const EdgeInsets.all(Space.xs),
-                padding: EdgeInsets.symmetric(horizontal: extended ? Space.xs : 0, vertical: Space.xs),
-                decoration: BoxDecoration(color: p.sidebarDeep.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(Radii.card)),
-                child: extended
-                    ? Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 17,
-                            backgroundColor: p.accent,
-                            child: Text(
-                              _initials(me?.displayName ?? ''),
-                              style: TextStyle(color: p.sidebarDeep, fontWeight: FontWeight.w700, fontSize: 13, fontFamily: Fonts.body),
-                            ),
-                          ),
-                          const SizedBox(width: Space.xs),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  me?.displayName ?? '',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TypeScale.small.copyWith(color: _onSide, fontWeight: FontWeight.w600, height: 1.3),
-                                ),
-                                Text(
-                                  me?.roleLabel ?? '',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TypeScale.small.copyWith(color: _onSideFaint, fontSize: 12, height: 1.3),
-                                ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: tr('Réglages'),
-                            icon: const Icon(Symbols.settings_rounded, color: _onSideSoft, size: 20),
-                            onPressed: settings,
-                          ),
-                          IconButton(
-                            tooltip: tr('Se déconnecter'),
-                            icon: const Icon(Symbols.logout_rounded, color: _onSideSoft, size: 20),
-                            onPressed: session.logout,
-                          ),
-                        ],
-                      )
-                    : Column(
-                        children: [
-                          IconButton(
-                            tooltip: tr('Réglages'),
-                            icon: const Icon(Symbols.settings_rounded, color: _onSideSoft),
-                            onPressed: settings,
-                          ),
-                          IconButton(
-                            tooltip: tr('Se déconnecter'),
-                            icon: const Icon(Symbols.logout_rounded, color: _onSideSoft),
-                            onPressed: session.logout,
-                          ),
-                        ],
-                      ),
-              ),
-            ],
-          ),
+                    )
+                  : Column(
+                      children: [
+                        IconButton(
+                          tooltip: tr('Réglages'),
+                          icon: const Icon(Symbols.settings_rounded, color: _onSideSoft),
+                          onPressed: settings,
+                        ),
+                        IconButton(
+                          tooltip: tr('Se déconnecter'),
+                          icon: const Icon(Symbols.logout_rounded, color: _onSideSoft),
+                          onPressed: session.logout,
+                        ),
+                      ],
+                    ),
+            ),
+          ],
         ),
       ),
     );
@@ -1399,7 +1389,7 @@ class _GroupHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = active ? const Color(0xFFB8B0A4) : _groupTitle;
+    final fg = active ? const Color(0xFFB3BAC6) : _groupTitle;
     final chevron = AnimatedRotation(
       turns: open ? 0 : -0.25,
       duration: Motion.of(context, Motion.open),
