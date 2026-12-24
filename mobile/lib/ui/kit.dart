@@ -714,6 +714,8 @@ class PageSkeleton extends StatelessWidget {
         );
         return Shimmer(
           child: ListView(
+            // Posé dans une page qui défile (accueil) : la hauteur n'est pas bornée, la liste prend la sienne
+            shrinkWrap: !box.hasBoundedHeight,
             physics: const NeverScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(side, Space.l, side, Space.l),
             children: [
