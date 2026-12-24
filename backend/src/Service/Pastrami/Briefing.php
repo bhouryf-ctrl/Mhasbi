@@ -162,9 +162,19 @@ final class Briefing
         $name = $user->getName() ? ' '.explode(' ', $user->getName())[0] : '';
 
         return [
-            'title' => sprintf('Sba7 el khir%s ! Hedha el briefing mta3 lyoum :', $name),
+            'title' => sprintf('%s%s ! Hedha el briefing mta3 lyoum :', self::greeting((int) (new \DateTimeImmutable())->format('G')), $name),
             'lines' => \array_slice($lines, 0, 5),
             'actions' => \array_slice($actions, 0, 3),
         ];
+    }
+
+    /** Salutation selon l'heure : le matin, l'après-midi, le soir (et la nuit des soirées) */
+    public static function greeting(int $hour): string
+    {
+        return match (true) {
+            $hour >= 5 && $hour < 12 => 'Sba7 el khir',
+            $hour >= 12 && $hour < 18 => 'Ahla w sahla',
+            default => 'Mse el khir',
+        };
     }
 }

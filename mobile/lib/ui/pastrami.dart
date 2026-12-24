@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -85,8 +86,14 @@ class _PastramiHostState extends State<PastramiHost> {
   final tip = ValueNotifier(false);
   final bubble = ValueNotifier<String?>(null);
 
-  /// Briefing du matin en attente d'être lu (la boule s'anime, la carte est ouverte).
+  /// Briefing du matin en attente d'être lu : la boule s'anime, la carte ne s'ouvre qu'au toucher
+  /// (elle ne vient plus se poser sur l'écran de travail).
   final briefing = ValueNotifier<Json?>(null);
+  final briefingOpen = ValueNotifier(false);
+
+  /// Pendant qu'on fait défiler l'écran, la boule se range au bord pour ne rien cacher.
+  final tucked = ValueNotifier(false);
+  Timer? _untuck;
 
   /// Feuille de conversation ouverte (téléphone) : la boule se cache derrière.
   final sheet = ValueNotifier(false);
@@ -124,13 +131,26 @@ class _PastramiHostState extends State<PastramiHost> {
   @override
   void dispose() {
     widget.screen.removeListener(_onScreen);
+    _untuck?.cancel();
     _ball?.remove();
     _Highlight.close();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) => NotificationListener<UserScrollNotification>(
+    onNotification: (n) {
+      if (n.direction != ScrollDirection.idle) {
+        tucked.value = true;
+        _untuck?.cancel();
+      } else {
+        _untuck?.cancel();
+        _untuck = Timer(const Duration(seconds: 3), () => tucked.value = false);
+      }
+      return false;
+    },
+    child: widget.child,
+  );
 
   double get bottomInset => widget.bottomInset;
   String? get screen => widget.screen.value;
@@ -159,7 +179,10 @@ class _PastramiHostState extends State<PastramiHost> {
     }
   }
 
-  void dismissBriefing() => briefing.value = null;
+  void dismissBriefing() {
+    briefing.value = null;
+    briefingOpen.value = false;
+  }
 
   /// « Ba3d » sur la bulle d'accueil : le briefing du jour arrive ensuite.
   void later() {
@@ -210,6 +233,13 @@ class _PastramiHostState extends State<PastramiHost> {
   }
 
   Future<void> toggle() async {
+    tucked.value = false;
+    // Un briefing attend : le premier toucher l'ouvre, sans rien recouvrir avant
+    if (briefing.value != null && !briefingOpen.value && !open.value) {
+      dismissBubble();
+      briefingOpen.value = true;
+      return;
+    }
     dismissBubble();
     if (open.value) {
       open.value = false;
@@ -319,7 +349,7 @@ class _Ball extends StatelessWidget {
   Widget build(BuildContext context) {
     final rtl = Directionality.of(host.context) == TextDirection.rtl;
     return ListenableBuilder(
-      listenable: Listenable.merge([BottomBarPresence.count, PastramiDock.rect]),
+      listenable: Listenable.merge([BottomBarPresence.count, PastramiDock.rect, host.tucked, host.briefingOpen]),
       builder: (context, _) {
         final bars = BottomBarPresence.count.value;
         final phone = _phone(context);
@@ -396,10 +426,10 @@ class _Ball extends StatelessWidget {
                         ),
                       ),
               ),
-              // Briefing du matin
+              // Briefing du matin (ouvert d'un toucher sur la boule)
               ValueListenableBuilder<Json?>(
                 valueListenable: host.briefing,
-                builder: (context, b, _) => b == null
+                builder: (context, b, _) => b == null || !host.briefingOpen.value
                     ? const SizedBox.shrink()
                     : PositionedDirectional(
                         end: side,
@@ -415,7 +445,16 @@ class _Ball extends StatelessWidget {
                 bottom: bottom,
                 child: ValueListenableBuilder<bool>(
                   valueListenable: host.sheet,
-                  builder: (context, hidden, ball) => hidden ? const SizedBox.shrink() : ball!,
+                  // Clavier ouvert : la boule disparaît (elle cacherait la saisie) ;
+                  // pendant le défilement, elle se range à moitié au bord de l'écran
+                  builder: (context, hidden, ball) => hidden || (phone && MediaQuery.viewInsetsOf(context).bottom > 0)
+                      ? const SizedBox.shrink()
+                      : AnimatedSlide(
+                          offset: host.tucked.value && !host.open.value ? Offset(rtl ? -0.75 : 0.75, 0) : Offset.zero,
+                          duration: Motion.of(context, Motion.open),
+                          curve: Curves.easeOutCubic,
+                          child: AnimatedOpacity(opacity: host.tucked.value && !host.open.value ? .55 : 1, duration: Motion.of(context, Motion.open), child: ball),
+                        ),
                   child: Semantics(
                     button: true,
                     label: 'Pastrami',

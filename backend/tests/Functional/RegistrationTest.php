@@ -15,6 +15,14 @@ final class RegistrationTest extends ApiTestCase
         ]);
     }
 
+    public function testTheFirstNameGivenAtSignupGreetsTheOwner(): void
+    {
+        $this->useToken($this->register(['firstName' => 'Sami'])['token']);
+        self::assertSame('Sami', $this->api('GET', '/api/me')['name']);
+        $steps = array_column($this->api('GET', '/api/getting-started')['steps'], null, 'key');
+        self::assertTrue($steps['name']['done']);
+    }
+
     public function testBusinessTypesArePublic(): void
     {
         $types = $this->api('GET', '/api/business-types');

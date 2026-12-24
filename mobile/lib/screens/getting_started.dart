@@ -1,0 +1,93 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../core/i18n.dart';
+import '../core/models.dart';
+import '../core/session.dart';
+import '../ui/bento.dart';
+import '../ui/widgets.dart';
+import 'accounts_screen.dart';
+import 'catalog_screen.dart';
+import 'finish_day_screen.dart';
+import 'settings_screen.dart';
+
+/// « Pour bien démarrer » (propriétaire) : prénom, prix des articles de départ (à 0 DT),
+/// mode de vente, équipe, première journée. La carte disparaît quand tout est fait, ou si on la masque.
+class GettingStartedCard extends StatefulWidget {
+  const GettingStartedCard({super.key});
+
+  @override
+  State<GettingStartedCard> createState() => _GettingStartedCardState();
+}
+
+class _GettingStartedCardState extends State<GettingStartedCard> {
+  static const _hiddenKey = 'getting_started_hidden';
+  Json? _data;
+  bool _hidden = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    final hidden = (await SharedPreferences.getInstance()).getBool(_hiddenKey) ?? false;
+    if (hidden || !mounted) return;
+    try {
+      final data = await SessionScope.api(context).get('/api/getting-started') as Json;
+      if (mounted) setState(() => (_data = data, _hidden = data['done'] == data['total']));
+    } catch (_) {
+      // La carte est un plus : sans réponse, l'accueil reste comme avant
+    }
+  }
+
+  Future<void> _hide() async {
+    await (await SharedPreferences.getInstance()).setBool(_hiddenKey, true);
+    if (mounted) setState(() => _hidden = true);
+  }
+
+  Future<void> _open(String key) async {
+    final Widget screen = switch (key) {
+      'name' => const MyAccountScreen(),
+      'prices' => const CatalogScreen(),
+      'team' => const AccountsScreen(),
+      'firstSale' => const FinishDayScreen(),
+      _ => const SettingsScreen(),
+    };
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+    if (key == 'name' && mounted) await SessionScope.of(context).refreshMe();
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = _data;
+    if (_hidden || data == null) return const SizedBox.shrink();
+    final steps = (data['steps'] as List).cast<Json>();
+    return Padding(
+      padding: const EdgeInsets.only(top: Space.m),
+      child: BentoPanel(
+        title: tr('Pour bien démarrer'),
+        icon: Symbols.rocket_launch_rounded,
+        trailing: Text('${data['done']} / ${data['total']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final s in steps)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                onTap: s['done'] == true ? null : () => _open(s['key'] as String),
+                leading: Icon(s['done'] == true ? Symbols.check_circle_rounded : Symbols.radio_button_unchecked_rounded, color: s['done'] == true ? AppColors.ok : AppColors.accent),
+                title: Text(trServer(s['title'] as String), style: TextStyle(fontWeight: FontWeight.w600, decoration: s['done'] == true ? TextDecoration.lineThrough : null)),
+                subtitle: Text(trServer(s['detail'] as String)),
+                trailing: s['done'] == true ? null : const Icon(Symbols.chevron_right_rounded),
+              ),
+            Align(alignment: AlignmentDirectional.centerEnd, child: TextButton(onPressed: _hide, child: Text(tr('Masquer ce guide')))),
+          ],
+        ),
+      ),
+    );
+  }
+}

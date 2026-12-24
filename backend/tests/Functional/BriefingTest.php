@@ -39,7 +39,7 @@ final class BriefingTest extends ApiTestCase
         $b = $this->api('GET', '/api/pastrami/briefing')['briefing'];
         self::assertResponseIsSuccessful();
         self::assertNotNull($b);
-        self::assertStringStartsWith('Sba7 el khir', $b['title']);
+        self::assertMatchesRegularExpression('/^(Sba7 el khir|Ahla w sahla|Mse el khir)/', $b['title']);
         self::assertGreaterThanOrEqual(3, \count($b['lines']));
         self::assertLessThanOrEqual(5, \count($b['lines']));
         self::assertContains('El bera7 bi3t 90,000 DT.', array_column($b['lines'], 'text'));

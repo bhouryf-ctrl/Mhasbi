@@ -293,4 +293,21 @@ final class TillTest extends ApiTestCase
         $steps = array_column($this->api('GET', '/api/day/finish')['steps'], null, 'key');
         self::assertSame([true, 'Caisse juste.'], [$steps['cash']['done'], $steps['cash']['detail']]);
     }
+
+    public function testGettingStartedPointsAtStarterArticlesAtZero(): void
+    {
+        $owner = $this->createCafe('Café Neuf');
+        $this->loginAs($owner);
+        $steps = array_column($this->api('GET', '/api/getting-started')['steps'], null, 'key');
+        self::assertFalse($steps['salesMode']['done']);
+        self::assertFalse($steps['prices']['done'], 'Les articles de départ sont à 0 DT.');
+        self::assertStringContainsString('à 0 DT', $steps['prices']['detail']);
+        $this->api('PATCH', '/api/settings', ['salesMode' => 'register']);
+        foreach ($this->api('GET', '/api/articles') as $a) {
+            $this->api('PATCH', '/api/articles/'.$a['id'], ['salePrice' => 2_000]);
+        }
+        $steps = array_column($this->api('GET', '/api/getting-started')['steps'], null, 'key');
+        self::assertTrue($steps['prices']['done']);
+        self::assertTrue($steps['salesMode']['done']);
+    }
 }

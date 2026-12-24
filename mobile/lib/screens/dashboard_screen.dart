@@ -16,6 +16,7 @@ import '../ui/widgets.dart';
 import 'count_screen.dart';
 import 'day_screen.dart';
 import 'finish_day_screen.dart';
+import 'getting_started.dart';
 import 'documents_screen.dart';
 import 'handover_screen.dart';
 import 'home_shell.dart';
@@ -117,7 +118,10 @@ class _Data {
 /// Moment de la journée : change la lumière de l'en-tête et le message.
 enum _Moment { morning, afternoon, evening }
 
-_Moment _moment(DateTime now) => now.hour < 12
+// Avant 5 h, c'est encore la soirée (cafés ouverts tard, Ramadan) : « Bonsoir », pas « Bonjour »
+_Moment _moment(DateTime now) => now.hour < 5
+    ? _Moment.evening
+    : now.hour < 12
     ? _Moment.morning
     : now.hour < 18
     ? _Moment.afternoon
@@ -240,7 +244,7 @@ class _BodyState extends State<_Body> {
     // ---- En-tête vivant
     final firstName = (me?.displayName ?? '').replaceAll(RegExp(r'\(.*?\)'), '').trim().split(RegExp(r'\s+')).first;
     final greeting = switch (moment) {
-      _Moment.morning => firstName.isEmpty ? tr('Bon matin') : tr('Bon matin, {0}', [firstName]),
+      _Moment.morning => firstName.isEmpty ? tr('Bonjour') : tr('Bonjour, {0}', [firstName]),
       _Moment.afternoon => firstName.isEmpty ? tr('Bon après-midi') : tr('Bon après-midi, {0}', [firstName]),
       _Moment.evening => firstName.isEmpty ? tr('Bonsoir') : tr('Bonsoir, {0}', [firstName]),
     };
@@ -344,6 +348,7 @@ class _BodyState extends State<_Body> {
           children: [
             const SubscriptionBanner(),
             enter(hero),
+            if (me?.isOwner ?? false) const GettingStartedCard(),
             if (todo.isNotEmpty) ...[const SizedBox(height: Space.m), enter(_TodoStrip(todo: todo))],
             // Paie à clôturer et déclarations du mois : le propriétaire qui gère la paie
             if ((me?.isOwner ?? false) && (me?.has('payroll') ?? false)) ...[const SizedBox(height: Space.m), const HrAlertsCard(cafeOnly: true)],

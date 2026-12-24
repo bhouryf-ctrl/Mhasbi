@@ -102,6 +102,11 @@ final class RegistrationController extends AbstractController
         }
 
         $manager = $onboarding->create($name, $email, $password, $type);
+        // Prénom (facultatif) : l'accueil et Pastrami appellent le propriétaire par son prénom
+        $firstName = trim((string) $in->string('firstName', '', 80));
+        if ('' !== $firstName) {
+            $manager->setName($firstName);
+        }
         [$apiToken, $plain] = ApiToken::issue($manager);
         $em->persist($apiToken);
         $em->flush();

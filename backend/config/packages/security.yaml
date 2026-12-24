@@ -89,6 +89,8 @@ security:
         - { path: ^/api/(payroll|salary-payments)(/|$), roles: ROLE_OWNER }
         # Propriétaire : les paiements à l'État (« J'ai payé »)
         - { path: ^/api/state-payments$, roles: ROLE_OWNER }
+        # Propriétaire : « Pour bien démarrer »
+        - { path: ^/api/getting-started$, roles: ROLE_OWNER }
         - { path: ^/api/analytics/(import|stock-import)$, roles: ROLE_MANAGER }
         - { path: ^/api/employees/\d+/payroll$, roles: ROLE_OWNER }
         - { path: ^/api/treasury/opening$, methods: [PUT, POST, PATCH, DELETE], roles: ROLE_OWNER }

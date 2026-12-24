@@ -56,8 +56,15 @@ class Session extends ChangeNotifier {
   }
 
   /// Inscription : crée l'établissement et ouvre directement la session.
-  Future<void> register({required String name, required String businessType, required String email, required String password}) async {
-    final result = await api.post('/api/register', {'name': name.trim(), 'businessType': businessType, 'email': email.trim().toLowerCase(), 'password': password});
+  Future<void> register({required String name, required String businessType, required String email, required String password, String? firstName}) async {
+    final first = firstName?.trim();
+    final result = await api.post('/api/register', {
+      'name': name.trim(),
+      'businessType': businessType,
+      'email': email.trim().toLowerCase(),
+      'password': password,
+      if (first != null && first.isNotEmpty) 'firstName': first,
+    });
     api.token = result['token'] as String;
     await _remember(api.token);
     me = Me.fromJson(await api.get('/api/me'));

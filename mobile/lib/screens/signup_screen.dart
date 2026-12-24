@@ -37,6 +37,7 @@ class SignupScreen extends StatefulWidget {
 class _SignupScreenState extends State<SignupScreen> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
+  final _firstName = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
   String? _type;
@@ -45,6 +46,7 @@ class _SignupScreenState extends State<SignupScreen> {
   @override
   void dispose() {
     _name.dispose();
+    _firstName.dispose();
     _email.dispose();
     _password.dispose();
     super.dispose();
@@ -55,7 +57,7 @@ class _SignupScreenState extends State<SignupScreen> {
     if (!_form.currentState!.validate()) return;
     final session = SessionScope.of(context);
     final navigator = Navigator.of(context);
-    await session.register(name: _name.text, businessType: _type!, email: _email.text, password: _password.text);
+    await session.register(name: _name.text, businessType: _type!, email: _email.text, password: _password.text, firstName: _firstName.text);
     navigator.popUntil((r) => r.isFirst);
   }
 
@@ -92,6 +94,13 @@ class _SignupScreenState extends State<SignupScreen> {
                 textCapitalization: TextCapitalization.words,
                 decoration: InputDecoration(labelText: tr('Nom de l\'établissement'), hintText: tr('Ex. : Café des Amis')),
                 validator: (v) => (v ?? '').trim().isEmpty ? tr('Nom obligatoire') : null,
+              ),
+              SectionTitle(tr('Vous')),
+              TextFormField(
+                controller: _firstName,
+                textCapitalization: TextCapitalization.words,
+                autofillHints: const [AutofillHints.givenName],
+                decoration: InputDecoration(labelText: tr('Votre prénom'), helperText: tr('Pour que l\'application vous appelle par votre prénom')),
               ),
               SectionTitle(tr('Votre accès')),
               TextFormField(
