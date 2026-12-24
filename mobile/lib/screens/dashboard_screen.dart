@@ -15,6 +15,7 @@ import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'count_screen.dart';
 import 'day_screen.dart';
+import 'finish_day_screen.dart';
 import 'documents_screen.dart';
 import 'handover_screen.dart';
 import 'home_shell.dart';
@@ -206,8 +207,8 @@ class _BodyState extends State<_Body> {
         _Todo(
           icon: Symbols.point_of_sale_rounded,
           color: p.primary,
-          text: tr('Fermer la caisse du jour'),
-          onTap: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure),
+          text: tr('Finir ma journée'),
+          onTap: () => open(const FinishDayScreen()),
         ),
       for (final l in (alerts['leaks'] as List? ?? const []).cast<Json>().take(2))
         _Todo(icon: Symbols.shield_rounded, color: p.terracotta, text: tr('Fuite probable : {0} ({1})', [l['product'], dt(l['gapValue'] as int)]), onTap: () => open(const LeakScreen())),
@@ -256,11 +257,11 @@ class _BodyState extends State<_Body> {
     ].join(' ');
     final quick = <(IconData, String, VoidCallback)>[
       (Symbols.receipt_long_rounded, tr('Recevoir une facture'), () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.invoice)),
-      (Symbols.point_of_sale_rounded, tr('Fermer la caisse'), () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure)),
+      (Symbols.bedtime_rounded, tr('Finir ma journée'), () => open(const FinishDayScreen())),
       if (me?.canCountSales ?? false) (Symbols.calculate_rounded, tr('Compter les ventes'), () => open(const CountScreen())),
       (Symbols.today_rounded, tr('Ma journée'), openDay),
       if (me?.has('purchase_order') ?? true) (Symbols.shopping_cart_rounded, tr('Commander'), () => open(const PurchaseOrderScreen())),
-      if (me?.shows('handover') ?? false) (Symbols.swap_horiz_rounded, tr('Passation'), () => openFeature(context, 'handover', const HandoverScreen())),
+      if (me?.shows('handover') ?? false) (Symbols.swap_horiz_rounded, tr('Ce qui reste et la casse'), () => openFeature(context, 'handover', const HandoverScreen())),
     ];
     final hero = _LivingHero(
       now: now,

@@ -177,7 +177,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
     final closure = _closure;
     return Scaffold(
       appBar: AppBar(
-        title: Text(closure?.validated ?? false ? tr('Clôture de caisse') : tr('Vérifier la clôture')),
+        title: Text(closure?.validated ?? false ? tr('Vente du jour') : tr('Vérifier la vente du jour')),
         actions: [
           if (closure != null)
             DeleteDocumentButton(

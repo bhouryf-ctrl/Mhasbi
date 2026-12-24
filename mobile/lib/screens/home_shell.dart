@@ -21,6 +21,7 @@ import 'till_screen.dart';
 import 'reservations_screen.dart';
 import 'dashboard_screen.dart';
 import 'day_screen.dart';
+import 'finish_day_screen.dart';
 import 'documents_screen.dart';
 import 'employee_home.dart';
 import 'expenses_screen.dart';
@@ -873,6 +874,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
 
   final top = <_Entry>[
     tab('home', Symbols.home_rounded, tr('Accueil'), HomeShell.home),
+    page('finish', Symbols.bedtime_rounded, tr('Finir ma journée'), () => const FinishDayScreen(), sub: tr('Ventes, reste et casse, argent de la caisse, résumé')),
     page('day', Symbols.today_rounded, tr('Ma journée'), () => const DayScreen(), sub: tr('Ventes, dépenses et résumé du jour')),
     if (shows('register')) feature('till', 'register', Symbols.point_of_sale_rounded, tr('Caisse'), () => const TillScreen(), sub: tr('Encaisser une vente, tickets du jour')),
     if (shows('express_order')) tab('orders', Symbols.room_service_rounded, tr('Commandes des tables'), HomeShell.orders, sub: tr('Valider, servir, encaisser'), badge: true),
@@ -884,8 +886,8 @@ String _spaceOf(String id) => _hrPages.contains(id)
       entries: [
         if ((me?.canCountSales ?? false) || locked('sales_count'))
           feature('count', 'sales_count', Symbols.calculate_rounded, tr('Compter les ventes'), () => const CountScreen(), sub: tr('Sans caisse, service par service')),
-        if (shows('handover')) feature('handover', 'handover', Symbols.swap_horiz_rounded, tr('Fin de service'), () => const HandoverScreen(), sub: tr('Ce qui reste et la casse')),
-        tab('closure', Symbols.lock_clock_rounded, tr('Fermer la caisse'), HomeShell.scan, argument: DocKind.closure, sub: tr('Photo du ticket de fin de journée')),
+        if (shows('handover')) feature('handover', 'handover', Symbols.swap_horiz_rounded, tr('Ce qui reste et la casse'), () => const HandoverScreen(), sub: tr('Verres, chichas… à chaque fin de service')),
+        tab('closure', Symbols.lock_clock_rounded, tr('Photo du ticket de caisse'), HomeShell.scan, argument: DocKind.closure, sub: tr('Le ticket « Z » de fin de journée')),
         if (shows('reservations'))
           feature('reservations', 'reservations', Symbols.event_seat_rounded, tr('Réservations'), () => const ReservationsScreen(), sub: tr('Carnet, demandes en ligne, tables réservées')),
         if (shows('reservations'))

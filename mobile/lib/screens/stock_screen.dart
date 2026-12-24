@@ -225,7 +225,7 @@ class _StockScreenState extends State<StockScreen> {
                     ActionCard(
                       guideId: 'stock.handover',
                       icon: Symbols.swap_horiz_rounded,
-                      title: tr('Fin de service'),
+                      title: tr('Ce qui reste et la casse'),
                       sub: tr('Compter ce qui reste'),
                       tone: PillTone.success,
                       locked: me?.locked('handover') ?? false,

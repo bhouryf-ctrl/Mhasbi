@@ -270,4 +270,27 @@ final class TillTest extends ApiTestCase
         // Trésorerie : 30 DT de ventes − 8 DT de lait (le fond de caisse n'est pas une recette)
         self::assertSame(22_000, $this->api('GET', '/api/treasury')['balances']['cash']);
     }
+
+    public function testFinishMyDayListsTheEveningSteps(): void
+    {
+        $owner = $this->createCafe('Café du Soir');
+        $this->loginAs($owner);
+        $this->api('PATCH', '/api/settings', ['salesMode' => 'register']);
+        $steps = array_column($this->api('GET', '/api/day/finish')['steps'], null, 'key');
+        self::assertSame(['till', 'cash', 'summary'], array_keys(array_diff_key($steps, ['handover' => 1])));
+        self::assertFalse($steps['till']['done']);
+        self::assertNull($steps['cash']['closureId']);
+
+        $articles = array_column($this->api('GET', '/api/articles'), 'id', 'name');
+        $this->api('PATCH', '/api/articles/'.$articles['Expresso'], ['salePrice' => 1_500]);
+        $this->api('POST', '/api/till/sell', ['lines' => [['articleId' => $articles['Expresso'], 'quantity' => 2]], 'payment' => 'cash']);
+        $finish = $this->api('GET', '/api/day/finish');
+        $steps = array_column($finish['steps'], null, 'key');
+        self::assertTrue($steps['till']['done']);
+        self::assertFalse($steps['cash']['done']);
+        self::assertSame(3_000, $finish['summary']['revenue']);
+        $this->api('POST', '/api/closures/'.$steps['cash']['closureId'].'/cash-count', ['countedCash' => 3_000]);
+        $steps = array_column($this->api('GET', '/api/day/finish')['steps'], null, 'key');
+        self::assertSame([true, 'Caisse juste.'], [$steps['cash']['done'], $steps['cash']['detail']]);
+    }
 }

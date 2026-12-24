@@ -78,7 +78,7 @@ class _HandoverScreenState extends State<HandoverScreen> {
     final api = SessionScope.api(context);
     final manager = SessionScope.of(context).me?.canManage ?? true;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Fin de service'))),
+      appBar: AppBar(title: Text(tr('Ce qui reste et la casse'))),
       body: Loader<Json>(
         key: _loader,
         load: () async {

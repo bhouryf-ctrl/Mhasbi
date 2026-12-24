@@ -16,6 +16,7 @@ import 'home_shell.dart';
 import 'scan_screen.dart';
 import 'leak_screen.dart';
 import 'evening_summary.dart';
+import 'finish_day_screen.dart';
 
 /// « Ma journée » : tout ce qui a été vendu (avec l'image de chaque article) et dépensé
 /// un jour donné, avec les chiffres clés. On passe d'un jour à l'autre avec les flèches,
@@ -157,10 +158,10 @@ class _DayBody extends StatelessWidget {
               ActionCard(
                 guideId: 'day.close',
                 icon: Symbols.point_of_sale_rounded,
-                title: tr('Fermer la caisse'),
-                sub: tr('Photo du ticket de fin de journée'),
+                title: tr('Finir ma journée'),
+                sub: tr('Ventes, reste et casse, argent de la caisse, résumé'),
                 tone: PillTone.accent,
-                onTap: () => _closeRegister(context),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FinishDayScreen())),
               ),
               ActionCard(guideId: 'day.summary', icon: Symbols.share_rounded, title: tr('Résumé à partager'), sub: tr('WhatsApp, e-mail…'), onTap: () => _summary(context)),
             ],

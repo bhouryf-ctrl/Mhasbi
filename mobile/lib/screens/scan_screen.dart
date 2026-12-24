@@ -235,7 +235,7 @@ class _ScanScreenState extends State<ScanScreen> {
 
   bool get _manager => SessionScope.of(context).me?.canManage ?? true;
 
-  String get _title => _kind == DocKind.closure ? tr('Fermer la caisse') : tr('Recevoir une facture');
+  String get _title => _kind == DocKind.closure ? tr('Photo du ticket de caisse') : tr('Recevoir une facture');
 
   @override
   Widget build(BuildContext context) {
@@ -322,7 +322,7 @@ class _ScanScreenState extends State<ScanScreen> {
         children: [
           ChoiceCard(
             icon: Symbols.point_of_sale_rounded,
-            title: tr('Clôture de caisse'),
+            title: tr('Ticket de caisse'),
             sub: tr('Ticket de fin de journée'),
             selected: _kind == DocKind.closure,
             tone: PillTone.accent,
@@ -484,7 +484,7 @@ class _ScanScreenState extends State<ScanScreen> {
         Surface(
           child: Column(
             children: [
-              row(tr('Document'), _kind == DocKind.closure ? tr('Clôture de caisse') : tr('Facture')),
+              row(tr('Document'), _kind == DocKind.closure ? tr('Ticket de caisse') : tr('Facture')),
               Divider(height: 1, color: p.border),
               row(tr('Pages'), '${_pages.length}'),
               if (_kind == DocKind.closure) ...[

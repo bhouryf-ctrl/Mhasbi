@@ -11,13 +11,14 @@ import '../ui/pastrami.dart';
 import '../ui/widgets.dart';
 import 'accounts_screen.dart';
 import 'count_screen.dart';
-import 'handover_screen.dart';
+import 'finish_day_screen.dart';
 import 'hr_daily_screens.dart';
 import 'my_hr_screen.dart';
 import 'orders_screen.dart';
 import 'planning_screen.dart';
 import 'scan_screen.dart';
 import 'staff_screen.dart';
+import 'till_screen.dart';
 
 /// Application d'un employé : envoyer les tickets et factures, compter la caisse, voir son planning.
 class EmployeeHome extends StatefulWidget {
@@ -40,7 +41,8 @@ class _EmployeeHomeState extends State<EmployeeHome> {
 
   /// Ouvre un écran demandé par Pastrami (le guide) : un onglet, ou une page par-dessus.
   Future<void> _open(String id) async {
-    final i = _ids.indexOf(id);
+    // La fin de service se fait maintenant dans « Finir ma journée »
+    final i = _ids.indexOf(id == 'handover' ? 'finish' : id);
     if (i >= 0) {
       setState(() => _tab = i);
     } else if (id == 'planning' || id == 'staff_requests') {
@@ -57,12 +59,19 @@ class _EmployeeHomeState extends State<EmployeeHome> {
   @override
   Widget build(BuildContext context) {
     final me = SessionScope.of(context).me;
-    // Comptage des ventes, fin de service : seulement si le propriétaire les a ouverts à ce compte
+    // Comptage des ventes, caisse : seulement si le propriétaire les a ouverts à ce compte
     final counts = me?.canCountSales ?? false;
-    final handover = (me?.canHandover ?? false) && (me?.has('handover') ?? false);
     final orders = me?.has('express_order') ?? false;
-    final pages = [if (orders) const OrdersScreen(), if (counts) const CountScreen(), if (handover) const HandoverScreen(), const ScanScreen(initialKind: DocKind.closure), const _Me()];
-    _ids = [if (orders) 'orders', if (counts) 'count', if (handover) 'handover', 'closure', 'me'];
+    final till = (me?.has('register') ?? false) && (me?.canUseTill ?? false);
+    final pages = [
+      if (orders) const OrdersScreen(),
+      if (till) const TillScreen(),
+      if (counts) const CountScreen(),
+      const FinishDayScreen(),
+      const ScanScreen(initialKind: DocKind.closure),
+      const _Me(),
+    ];
+    _ids = [if (orders) 'orders', if (till) 'till', if (counts) 'count', 'finish', 'closure', 'me'];
     final current = _ids[_tab.clamp(0, _ids.length - 1)];
     if (_screen.value != current) WidgetsBinding.instance.addPostFrameCallback((_) => _screen.value = current);
     return PastramiHost(
@@ -78,7 +87,8 @@ class _EmployeeHomeState extends State<EmployeeHome> {
           destinations: [
             if (orders) NavigationDestination(icon: const Icon(Symbols.room_service_rounded), selectedIcon: const Icon(Symbols.room_service_rounded), label: tr('Commandes')),
             if (counts) NavigationDestination(icon: const Icon(Symbols.calculate_rounded), selectedIcon: const Icon(Symbols.calculate_rounded), label: tr('Compter')),
-            if (handover) NavigationDestination(icon: const Icon(Symbols.swap_horiz_rounded), label: tr('Fin de service')),
+            if (till) NavigationDestination(icon: const Icon(Symbols.point_of_sale_rounded), label: tr('Caisse')),
+            NavigationDestination(icon: const Icon(Symbols.bedtime_rounded), label: tr('Finir')),
             NavigationDestination(icon: const Icon(Symbols.photo_camera_rounded), selectedIcon: const Icon(Symbols.photo_camera_rounded), label: tr('Photo')),
             NavigationDestination(icon: const Icon(Symbols.person_rounded), selectedIcon: const Icon(Symbols.person_rounded), label: tr('Moi')),
           ],
