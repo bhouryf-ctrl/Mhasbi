@@ -26,7 +26,21 @@ class CountScreen extends StatelessWidget {
     final api = SessionScope.api(context);
     final email = SessionScope.of(context).me?.email ?? '';
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Comptage des ventes'))),
+      // Bandeau bleu nuit, comme en haut des autres écrans
+      appBar: AppBar(
+        backgroundColor: Palette.current.hero,
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
+        toolbarHeight: 68,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(tr('Comptage des ventes'), style: TypeScale.bricolage(21, weight: 700).copyWith(color: Colors.white)),
+            Text(tr('Touchez un produit pour l\'ajouter'), style: TypeScale.plex(13).copyWith(color: const Color(0xD9FFFFFF))),
+          ],
+        ),
+      ),
       body: Loader<Json>(
         // Feuille de comptage : articles de la carte et services du planning (ouverte aussi aux employés choisis)
         load: () async => await api.get('/api/closures/count-sheet') as Json,
