@@ -35,6 +35,36 @@ final class OrderController extends ApiController
         return $this->json(array_map($this->presenter->order(...), $items));
     }
 
+    /** Carte pour la prise de commande du serveur : articles avec un prix, rangés comme un repas. */
+    #[Route('/articles', methods: ['GET'])]
+    public function articles(\App\Repository\ArticleRepository $articles): JsonResponse
+    {
+        $out = [];
+        foreach ($articles->findBy(['cafe' => $this->cafe()], ['name' => 'ASC']) as $a) {
+            if ($a->getSalePrice() > 0 && $a->isVisibleOnMenu()) {
+                $out[] = ['id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'rank' => \App\Service\Menu\CourseOrder::rank($a->getCategory() ?? '')];
+            }
+        }
+        usort($out, static fn ($x, $y) => [$x['rank'], $x['category'] ?? ''] <=> [$y['rank'], $y['category'] ?? '']);
+
+        return $this->json($out);
+    }
+
+    /** Commande prise par le serveur : { tableId, lines: [{ articleId, quantity }], note? } ; validée aussitôt. */
+    #[Route('', methods: ['POST'])]
+    public function take(Request $request, ExpressOrders $service): JsonResponse
+    {
+        $in = Payload::fromRequest($request);
+        $table = $this->own(\App\Entity\DiningTable::class, (int) $in->int('tableId'));
+        $lines = [];
+        foreach ($in->list('lines') as $l) {
+            $lines[] = ['articleId' => (int) $l->int('articleId'), 'quantity' => (int) $l->int('quantity', 0)];
+        }
+        $order = $service->take($table, $lines, $in->string('note', null, 200), $this->account());
+
+        return $this->json($this->presenter->order($order) + ['stockWarnings' => $this->stockWarnings($order)], 201);
+    }
+
     #[Route('/{id}', methods: ['GET'], requirements: ['id' => '\d+'])]
     public function show(int $id, ExpressOrders $service): JsonResponse
     {

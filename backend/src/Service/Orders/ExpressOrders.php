@@ -169,6 +169,131 @@ final class ExpressOrders
         });
     }
 
+    /**
+     * Commande prise par le serveur pour une table : pas d'attente ni de localisation, validée aussitôt
+     * (ticket, vente du jour, stock). Les prix viennent toujours de la carte.
+     *
+     * @param list<array{articleId: int, quantity: int}> $lines
+     */
+    public function take(DiningTable $table, array $lines, ?string $note, ?User $by): TableOrder
+    {
+        $cafe = $table->getCafe();
+        if (!$cafe->hasFeature(Feature::ExpressOrder)) {
+            throw new BusinessRuleException(['Les commandes des tables ne sont pas ouvertes : choisissez le mode de vente « Salle et caisse » ou « Tables » dans les réglages.']);
+        }
+        if (null !== $note && mb_strlen($note) > 200) {
+            throw new BusinessRuleException(['Remarque trop longue : 200 caractères au plus.']);
+        }
+        $order = new TableOrder($table, $note);
+        $order->setTakenBy($by);
+        $seen = [];
+        foreach ($lines as $l) {
+            if (0 === $l['quantity']) {
+                continue;
+            }
+            if ($l['quantity'] < 0 || $l['quantity'] > self::MAX_QUANTITY) {
+                throw new BusinessRuleException([sprintf('Quantité attendue : de 1 à %d par article.', self::MAX_QUANTITY)]);
+            }
+            $article = $this->articles->findOneBy(['id' => $l['articleId'], 'cafe' => $cafe]);
+            if (null === $article || $article->getSalePrice() <= 0) {
+                throw new BusinessRuleException(['Un article n\'a pas de prix de vente : mettez son prix dans la carte.']);
+            }
+            if (isset($seen[$article->getId()])) {
+                throw new BusinessRuleException([sprintf('« %s » apparaît deux fois.', $article->getName())]);
+            }
+            $seen[$article->getId()] = true;
+            $order->addLine(new OrderLine($article, $l['quantity']));
+        }
+        if ([] === $seen) {
+            throw new BusinessRuleException(['Ajoutez au moins un article à la commande.']);
+        }
+        if (\count($seen) > self::MAX_LINES) {
+            throw new BusinessRuleException([sprintf('%d articles différents au plus par commande.', self::MAX_LINES)]);
+        }
+        $this->em->persist($order);
+        $this->em->flush();
+        $this->validate($order, $by);
+
+        return $order;
+    }
+
+    /**
+     * Addition de la table : les commandes acceptées ou servies, pas encore réglées (deux derniers jours).
+     *
+     * @return list<TableOrder>
+     */
+    public function openBill(DiningTable $table): array
+    {
+        return $this->em->createQueryBuilder()->select('o')->from(TableOrder::class, 'o')
+            ->where('o.diningTable = :table AND o.status IN (:open) AND o.paidAt IS NULL AND o.createdAt >= :since')
+            ->setParameter('table', $table)
+            ->setParameter('open', [OrderStatus::Validated, OrderStatus::Served])
+            ->setParameter('since', $table->getCafe()->businessDay()->modify('-1 day'))
+            ->orderBy('o.createdAt', 'ASC')
+            ->getQuery()->getResult();
+    }
+
+    /**
+     * Règlement de l'addition, d'un seul moyen ou partagée : { method, amount } par personne ou par moyen.
+     * La somme doit faire le total ; chaque commande reçoit sa part, la vente du jour est refaite.
+     *
+     * @param list<array{method: string, amount: int}> $payments
+     *
+     * @return list<TableOrder>
+     */
+    public function payBill(DiningTable $table, array $payments): array
+    {
+        return $this->em->wrapInTransaction(function () use ($table, $payments): array {
+            $this->em->lock($table, LockMode::PESSIMISTIC_WRITE);
+            $orders = $this->openBill($table);
+            if ([] === $orders) {
+                throw new BusinessRuleException(['Rien à régler pour cette table.']);
+            }
+            $total = array_sum(array_map(static fn (TableOrder $o) => $o->getTotal(), $orders));
+            $queue = [];
+            foreach ($payments as $p) {
+                if (!\in_array($p['method'], ['cash', 'card', 'd17'], true)) {
+                    throw new BusinessRuleException(['Paiement attendu : espèces, carte ou D17.']);
+                }
+                if ($p['amount'] <= 0) {
+                    continue;
+                }
+                $queue[] = $p;
+            }
+            $paid = array_sum(array_column($queue, 'amount'));
+            if ($paid !== $total) {
+                throw new BusinessRuleException([sprintf('Les parts font %s pour une addition de %s.', \App\Service\Money::format($paid), \App\Service\Money::format($total))]);
+            }
+            $closures = [];
+            foreach ($orders as $o) {
+                $left = $o->getTotal();
+                $share = [];
+                while ($left > 0 && [] !== $queue) {
+                    $take = min($left, $queue[0]['amount']);
+                    $share[] = ['method' => $queue[0]['method'], 'amount' => $take];
+                    $left -= $take;
+                    $queue[0]['amount'] -= $take;
+                    if (0 === $queue[0]['amount']) {
+                        array_shift($queue);
+                    }
+                }
+                if (OrderStatus::Validated === $o->getStatus()) {
+                    $o->markServed();
+                }
+                $o->markPaid([] === $share ? [['method' => 'cash', 'amount' => 0]] : $share);
+                if (null !== $o->getClosure()) {
+                    $closures[$o->getClosure()->getId()] = $o->getClosure();
+                }
+            }
+            $this->em->flush();
+            foreach ($closures as $c) {
+                $this->refreshSale($c);
+            }
+
+            return $orders;
+        });
+    }
+
     /** Remise partenaire demandée par le client sur le menu : vérifiée à la validation, sinon notée sur la commande. */
     private function applyPartner(TableOrder $order, ?User $by): void
     {
@@ -246,7 +371,12 @@ final class ExpressOrders
             // Remise partenaire : la carte n'a pris que le prix remisé ; l'écart reste côté espèces,
             // où la caisse attendue le retire (CashClosure::getExpectedCash), sans le compter en fuite
             $deduction = isset($uses[$o->getId()]) ? $uses[$o->getId()]->getCashDeduction() : 0;
-            \in_array($o->getPaymentMethod(), ['card', 'd17'], true) ? [$card += $o->getTotal() - $deduction, $cash += $deduction] : $cash += $o->getTotal();
+            // Addition partagée : chaque moyen compte pour sa part (carte et D17 arrivent en banque)
+            $by = $o->amountsByMethod();
+            $bank = ($by['card'] ?? 0) + ($by['d17'] ?? 0);
+            $kept = min($deduction, $bank);
+            $card += $bank - $kept;
+            $cash += ($by['cash'] ?? 0) + $kept;
             foreach ($o->getLines() as $line) {
                 $key = $line->getArticle()?->getId() ?? 'l:'.$line->getLabel();
                 $sales[$key] ??= ['label' => $line->getLabel(), 'article' => $line->getArticle(), 'quantity' => 0, 'amount' => 0];

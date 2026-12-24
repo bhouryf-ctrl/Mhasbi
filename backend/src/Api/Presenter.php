@@ -262,6 +262,9 @@ final class Presenter
             'adjustments' => $o->getAdjustments(),
             'paymentMethod' => null === $o->getTicketNumber() ? null : $o->getPaymentMethod(),
             'paymentChange' => $o->getPaymentChange(),
+            'paid' => null !== $o->getPaidAt(),
+            'payments' => $o->getPayments(),
+            'takenBy' => $o->getTakenBy()?->getDisplayName(),
             'ticket' => null === $o->getTicketNumber() ? null : $this->ticket($o),
         ];
     }

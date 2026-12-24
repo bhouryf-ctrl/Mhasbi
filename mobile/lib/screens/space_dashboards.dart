@@ -689,6 +689,7 @@ class ConfigDashboardScreen extends StatelessWidget {
               'count' => tr('Comptage des ventes'),
               'tables' => tr('Tables et QR code'),
               'register' => tr('Caisse Mhasbi'),
+              'room' => tr('Salle et caisse'),
               _ => tr('Pas encore choisi'),
             };
             final daysLeft = sub?['daysLeft'] as int?;

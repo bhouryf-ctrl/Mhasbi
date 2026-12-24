@@ -434,4 +434,42 @@ final class ExpressOrderTest extends ApiTestCase
         self::assertSame(4, substr_count($html, 'data:image/png;base64,'));
         self::assertStringContainsString('Table 4', $html);
     }
+
+    public function testWaiterTakesTheOrderAndTheTableBillIsSplit(): void
+    {
+        $this->setUpCafe();
+        // « Salle et caisse » : les tables et la caisse ensemble
+        $this->api('PATCH', '/api/settings', ['salesMode' => 'room']);
+        self::assertResponseIsSuccessful();
+        $me = $this->api('GET', '/api/me');
+        self::assertSame([true, true], [$me['features']['express_order'], $me['features']['register']]);
+
+        $table = $this->api('GET', '/api/tables')['tables'][2];
+        $first = $this->api('POST', '/api/orders', ['tableId' => $table['id'], 'lines' => [['articleId' => $this->articles['Cappuccino'], 'quantity' => 2]]]);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(['validated', 6_000], [$first['status'], $first['total']]);
+        $this->api('POST', '/api/orders', ['tableId' => $table['id'], 'lines' => [['articleId' => $this->articles['Expresso'], 'quantity' => 2]], 'note' => 'Sans sucre']);
+
+        $bill = $this->api('GET', '/api/tables/'.$table['id'].'/bill');
+        self::assertSame(9_000, $bill['total']);
+        self::assertCount(2, $bill['orders']);
+        // Parts qui ne font pas le total : refusé
+        $this->api('POST', '/api/tables/'.$table['id'].'/bill', ['payments' => [['method' => 'cash', 'amount' => 4_000]]]);
+        self::assertResponseStatusCodeSame(422);
+        // Addition partagée en deux : l'un en espèces, l'autre par carte
+        $paid = $this->api('POST', '/api/tables/'.$table['id'].'/bill', ['payments' => [['method' => 'cash', 'amount' => 4_500], ['method' => 'card', 'amount' => 4_500]]]);
+        self::assertSame([9_000, 0], [$paid['paidTotal'], $paid['total']]);
+
+        $sale = array_values(array_filter($this->api('GET', '/api/closures'), static fn ($c) => 'Commandes à table' === $c['register']))[0];
+        self::assertSame([9_000, 4_500, 4_500], [$sale['totalCollected'], $sale['cashAmount'], $sale['cardAmount']]);
+        $orders = $this->api('GET', '/api/orders');
+        self::assertTrue($orders[0]['paid']);
+        self::assertSame('served', $orders[0]['status']);
+    }
+
+    public function testOnlineMenuIsOrderedLikeAMeal(): void
+    {
+        self::assertSame(['Entrées', 'Plats', 'Desserts', 'Boissons', 'Autres'], array_keys(\App\Service\Menu\CourseOrder::sort(['Boissons' => 1, 'Autres' => 1, 'Desserts' => 1, 'Plats' => 1, 'Entrées' => 1])));
+        self::assertSame(['Salades', 'Pizzas', 'Glaces', 'Jus'], array_keys(\App\Service\Menu\CourseOrder::sort(['Jus' => 1, 'Glaces' => 1, 'Pizzas' => 1, 'Salades' => 1])));
+    }
 }

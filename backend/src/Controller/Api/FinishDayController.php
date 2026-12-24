@@ -38,7 +38,7 @@ final class FinishDayController extends ApiController
 
         // 1. Les ventes du jour, selon le mode de vente choisi
         $sales = match (true) {
-            'register' === $mode && $cafe->hasFeature(Feature::Register) => ['key' => 'till', 'title' => 'Ventes à la caisse', 'register' => RegisterSales::REGISTER],
+            \in_array($mode, ['register', 'room'], true) && $cafe->hasFeature(Feature::Register) => ['key' => 'till', 'title' => 'Ventes à la caisse', 'register' => RegisterSales::REGISTER],
             'tables' === $mode && $cafe->hasFeature(Feature::ExpressOrder) => ['key' => 'orders', 'title' => 'Commandes des tables', 'register' => ExpressOrders::REGISTER],
             'count' === $mode && $cafe->hasFeature(Feature::SalesCount) && null !== $account && $cafe->allowsSalesCount($account) => ['key' => 'count', 'title' => 'Compter les ventes', 'register' => null],
             default => ['key' => 'photo', 'title' => 'Photo du ticket de caisse', 'register' => null],

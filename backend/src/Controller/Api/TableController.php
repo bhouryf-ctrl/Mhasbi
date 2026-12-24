@@ -24,6 +24,54 @@ final class TableController extends ApiController
     /** Nombre de tables au plus */
     public const MAX_TABLES = 200;
 
+    /** Addition de la table : commandes acceptées pas encore réglées, articles regroupés, total. */
+    #[Route('/{id}/bill', methods: ['GET'], requirements: ['id' => '\d+'])]
+    public function bill(int $id, \App\Service\Orders\ExpressOrders $service): JsonResponse
+    {
+        $table = $this->own(\App\Entity\DiningTable::class, $id);
+
+        return $this->json($this->billView($table, $service->openBill($table)));
+    }
+
+    /**
+     * Règlement de l'addition : { payments: [{ method: "cash"|"card"|"d17", amount }] }.
+     * Plusieurs parts : addition partagée (chacun paie sa part, avec son moyen).
+     */
+    #[Route('/{id}/bill', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function payBill(int $id, Request $request, \App\Service\Orders\ExpressOrders $service): JsonResponse
+    {
+        $table = $this->own(\App\Entity\DiningTable::class, $id);
+        $payments = [];
+        foreach (\App\Api\Payload::fromRequest($request)->list('payments') as $p) {
+            $payments[] = ['method' => (string) $p->string('method', 'cash', 6), 'amount' => (int) $p->positiveInt('amount', 0)];
+        }
+        $paid = $service->payBill($table, $payments);
+
+        return $this->json($this->billView($table, []) + ['paidTotal' => array_sum(array_map(static fn ($o) => $o->getTotal(), $paid))]);
+    }
+
+    /** @param list<\App\Entity\TableOrder> $orders */
+    private function billView(\App\Entity\DiningTable $table, array $orders): array
+    {
+        $lines = [];
+        foreach ($orders as $o) {
+            foreach ($o->getLines() as $l) {
+                $key = $l->getLabel().'|'.$l->getUnitPrice();
+                $lines[$key] ??= ['label' => $l->getLabel(), 'unitPrice' => $l->getUnitPrice(), 'quantity' => 0, 'amount' => 0];
+                $lines[$key]['quantity'] += $l->getQuantity();
+                $lines[$key]['amount'] += $l->getAmount();
+            }
+        }
+
+        return [
+            'tableId' => $table->getId(),
+            'table' => $table->getDisplayName(),
+            'orders' => array_map($this->presenter->order(...), $orders),
+            'lines' => array_values($lines),
+            'total' => array_sum(array_map(static fn ($o) => $o->getTotal(), $orders)),
+        ];
+    }
+
     #[Route('', methods: ['GET'])]
     public function list(DiningTableRepository $tables, TableOrderRepository $orders, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
     {

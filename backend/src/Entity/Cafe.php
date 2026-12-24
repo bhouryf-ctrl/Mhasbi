@@ -405,7 +405,8 @@ class Cafe
         return !$this->isClosedByEditor($feature) && !$this->isHiddenBySalesMode($feature) && $this->isPlanActive() && $this->getPlan()->includes($feature);
     }
 
-    public const SALES_MODES = ['count', 'tables', 'register'];
+    /** room : « Salle et caisse » (restaurants) : commandes des tables et caisse ensemble */
+    public const SALES_MODES = ['count', 'tables', 'register', 'room'];
 
     /** @return array{online: bool, maxPartySize: int, durationMinutes: int, openFrom: string, openTo: string, daysAhead: int, noticeMinutes: int} */
     public function getReservationSettings(): array
@@ -438,12 +439,19 @@ class Cafe
     {
         $mode = $feature->salesMode();
 
+        if ('room' === $this->salesMode && \in_array($mode, ['tables', 'register'], true)) {
+            return false;
+        }
+
         return null !== $mode && null !== $this->salesMode && $mode !== $this->salesMode;
     }
 
     /** Mode de vente que la formule permet (sans tenir compte du mode choisi) */
     public function allowsSalesMode(string $mode): bool
     {
+        if ('room' === $mode) {
+            return $this->allowsSalesMode('tables') && $this->allowsSalesMode('register');
+        }
         foreach (\App\Enum\Feature::cases() as $f) {
             if ($f->salesMode() === $mode) {
                 return !$this->isClosedByEditor($f) && $this->isPlanActive() && $this->getPlan()->includes($f);

@@ -95,6 +95,20 @@ class TableOrder
     #[ORM\Column(type: 'json')]
     private array $adjustments = [];
 
+    /** Addition réglée (toutes les commandes de la table, d'un coup) */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $paidAt = null;
+
+    /** Addition partagée : la part de cette commande payée par chaque moyen
+     * @var list<array{method: string, amount: int}>|null */
+    #[ORM\Column(type: 'json', nullable: true)]
+    private ?array $payments = null;
+
+    /** Prise par le serveur (et non envoyée par le client depuis le QR code) */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(onDelete: 'SET NULL')]
+    private ?User $takenBy = null;
+
     /** Remise partenaire demandée sur la carte en ligne : code, téléphone ou carte membre */
     #[ORM\Column(length: 30, nullable: true)]
     private ?string $partnerIdentifier = null;
@@ -258,6 +272,7 @@ class TableOrder
     public function setPaymentMethod(string $paymentMethod): void
     {
         $this->paymentMethod = $paymentMethod;
+        $this->payments = null;
     }
 
     /** @return list<string> */
@@ -295,6 +310,62 @@ class TableOrder
         $this->reason = null === $reason || '' === trim($reason) ? null : trim($reason);
         $this->closedAt = new \DateTimeImmutable();
         $this->closedBy = $by;
+    }
+
+    public function getPaidAt(): ?\DateTimeImmutable
+    {
+        return $this->paidAt;
+    }
+
+    /** @return list<array{method: string, amount: int}>|null */
+    public function getPayments(): ?array
+    {
+        return $this->payments;
+    }
+
+    /**
+     * Addition réglée : un seul moyen, ou la part de chaque moyen (addition partagée).
+     *
+     * @param list<array{method: string, amount: int}> $payments
+     */
+    public function markPaid(array $payments): void
+    {
+        $this->paidAt = new \DateTimeImmutable();
+        $methods = array_values(array_unique(array_column($payments, 'method')));
+        $this->paymentMethod = 1 === \count($methods) ? $methods[0] : $this->biggest($payments);
+        $this->payments = \count($methods) > 1 ? $payments : null;
+    }
+
+    /** @param list<array{method: string, amount: int}> $payments */
+    private function biggest(array $payments): string
+    {
+        usort($payments, static fn ($a, $b) => $b['amount'] <=> $a['amount']);
+
+        return $payments[0]['method'] ?? 'cash';
+    }
+
+    /** Ce que la vente du jour compte par moyen de paiement pour cette commande */
+    public function amountsByMethod(): array
+    {
+        if (null === $this->payments) {
+            return [$this->getPaymentMethod() => $this->getTotal()];
+        }
+        $out = [];
+        foreach ($this->payments as $p) {
+            $out[$p['method']] = ($out[$p['method']] ?? 0) + $p['amount'];
+        }
+
+        return $out;
+    }
+
+    public function getTakenBy(): ?User
+    {
+        return $this->takenBy;
+    }
+
+    public function setTakenBy(?User $user): void
+    {
+        $this->takenBy = $user;
     }
 
     public function getPartnerIdentifier(): ?string { return $this->partnerIdentifier; }

@@ -54,7 +54,7 @@ final class TableMenuController extends AbstractController
         $response = $this->render('orders/table_menu.html.twig', [
             'cafe' => $cafe,
             'table' => $table,
-            'categories' => $categories,
+            'categories' => \App\Service\Menu\CourseOrder::sort($categories),
             'ordering' => $ordering,
             'maxQuantity' => ExpressOrders::MAX_QUANTITY,
             'photos' => $photos,

@@ -12,6 +12,7 @@ import '../core/models.dart';
 import '../core/pending_orders.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
+import 'table_service.dart';
 import 'tables_screen.dart';
 
 /// Commandes express : envoyées par les clients depuis le QR code de leur table.
@@ -226,6 +227,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
     await _load();
   }
 
+  /// Prise de commande ou addition pour la table choisie
+  Future<void> _openTable(List<Json> tables, Widget Function({Key? key, required Json table}) screen) async {
+    final table = tables.firstWhere((t) => t['id'] == _tableFilter);
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => screen(table: table)));
+    await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final me = SessionScope.of(context).me;
@@ -366,7 +374,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 ),
             ],
           ),
-        if (tables.isNotEmpty) Text(tr('Touchez une table pour ne voir que ses commandes.'), style: TypeScale.small),
+        if (tables.isNotEmpty) Text(tr('Touchez une table pour voir ses commandes, prendre sa commande ou faire son addition.'), style: TypeScale.small),
         if (tables.any((t) => t['reservation'] != null))
           Text(tr('Heure sous une table : réservée à cette heure-là (en rouge : client installé ou attendu dans moins de 30 minutes, ne pas donner la table).'), style: TypeScale.small),
       ],
@@ -378,7 +386,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         children: [
           PageHeader(
             title: tr('Commandes des tables'),
-            subtitle: tr('Envoyées par les clients avec le QR code · mise à jour à {0}', [nowTime()]),
+            subtitle: tr('Envoyées par les clients (QR code) ou prises par le serveur · mise à jour à {0}', [nowTime()]),
             actions: [
               OutlinedButton.icon(onPressed: _load, icon: const Icon(Symbols.refresh_rounded, size: 18), label: Text(tr('Actualiser'))),
               if (manager) MoreMenu(items: [MoreItem(Symbols.qr_code_2_rounded, tr('Tables et QR codes'), _openTables)]),
@@ -402,7 +410,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 note: tr('Validées, pas encore servies'),
               ),
               Kpi(label: tr('Servies aujourd\'hui'), value: ltr('${served.length}'), icon: Symbols.done_all_rounded, tone: PillTone.success, note: tr('{0} commande(s) en tout', [orders.length])),
-              Kpi(label: tr('Ventes par QR'), money: revenue, icon: Symbols.qr_code_2_rounded, note: tr('Commandes validées du jour')),
+              Kpi(label: tr('Ventes en salle'), money: revenue, icon: Symbols.qr_code_2_rounded, note: tr('Commandes validées du jour')),
             ],
           ),
           if (filterName != null)
@@ -410,7 +418,16 @@ class _OrdersScreenState extends State<OrdersScreen> {
               padding: const EdgeInsets.only(bottom: Space.s),
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: FilterPill(label: tr('{0} · voir toutes les tables', [filterName]), icon: Symbols.close_rounded, selected: true, onTap: () => setState(() => _tableFilter = null)),
+                child: Wrap(
+                  spacing: Space.xs,
+                  runSpacing: Space.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    FilterPill(label: tr('{0} · voir toutes les tables', [filterName]), icon: Symbols.close_rounded, selected: true, onTap: () => setState(() => _tableFilter = null)),
+                    FilledButton.icon(onPressed: () => _openTable(tables, TakeOrderScreen.new), icon: const Icon(Symbols.edit_note_rounded, size: 18), label: Text(tr('Prendre la commande'))),
+                    OutlinedButton.icon(onPressed: () => _openTable(tables, TableBillScreen.new), icon: const Icon(Symbols.receipt_long_rounded, size: 18), label: Text(tr('Addition'))),
+                  ],
+                ),
               ),
             ),
           TwoPane(
