@@ -16,6 +16,7 @@ import 'profit_view.dart';
 import 'sales_report_view.dart';
 import 'sales_table_view.dart';
 import 'sales_types_view.dart';
+import 'team_report_view.dart';
 
 /// Espace « Analyses » : les ventes produit par produit sur un an, la tendance du mois,
 /// la moyenne de chaque jour de la semaine et les objectifs du jour à donner aux serveurs.
@@ -70,6 +71,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                       FilterPill(label: tr('Marges'), icon: Symbols.savings_rounded, selected: _view == 'profit', onTap: () => setState(() => _view = 'profit')),
                     if (me?.canSeeMoney ?? true)
                       FilterPill(label: tr('Classement de la carte'), icon: Symbols.grid_view_rounded, selected: _view == 'matrix', onTap: () => setState(() => _view = 'matrix')),
+                    if (me?.canSeeMoney ?? true)
+                      FilterPill(label: tr('Équipe et prévision'), icon: Symbols.groups_rounded, selected: _view == 'team', onTap: () => setState(() => _view = 'team')),
                     FilterPill(label: tr('Calendrier tunisien'), icon: Symbols.calendar_month_rounded, selected: _view == 'calendar', onTap: () => setState(() => _view = 'calendar')),
                     FilterPill(label: tr('Comparer et agir'), icon: Symbols.compare_arrows_rounded, selected: _view == 'report', onTap: () => setState(() => _view = 'report')),
                     FilterPill(label: tr('Tableaux des ventes'), icon: Symbols.table_chart_rounded, selected: _view == 'table', onTap: () => setState(() => _view = 'table')),
@@ -102,6 +105,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     'matrix' => [const MenuMatrixView()],
                     'profit' => [const ProfitView()],
                     'decisions' => [const DecisionsBoard()],
+                    'team' => [const TeamReportView()],
                     'calendar' => [const TunisianCalendarView()],
                     _ => [SalesOverviewBoard(data: data, onOpen: (v) => setState(() => _view = v))],
                   },

@@ -6,7 +6,6 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../ui/widgets.dart';
 
-
 /// Coût de l'équipe de la semaine comparé aux ventes (réelles ou prévues), et heures à revoir.
 /// Le gérant ne voit pas le coût : il en déduirait les salaires.
 class TeamCostCard extends StatelessWidget {
