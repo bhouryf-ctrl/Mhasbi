@@ -101,6 +101,14 @@
         .error { color: var(--bad); margin: 8px 0 0; }
         .reload { margin-top: 8px; border: 1px solid var(--accent); background: #fff; color: var(--accent); border-radius: 10px; padding: 10px 14px; font-weight: 700; }
         .where { display: flex; gap: 8px; align-items: flex-start; background: var(--soft); color: var(--navy); border-radius: 10px; padding: 10px 12px; font-size: .88rem; margin: 0 0 12px; }
+        .group { border: 0; margin: 14px 0 0; padding: 0; }
+        .group legend { padding: 0; font-weight: 700; }
+        .group legend small { color: var(--muted); font-weight: 500; }
+        .choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+        .choices label { position: relative; padding: 9px 14px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font-size: .95rem; cursor: pointer; }
+        .choices input { position: absolute; opacity: 0; inset: 0; }
+        .choices label:has(input:checked) { background: var(--soft); border-color: var(--accent); color: var(--navy); font-weight: 700; box-shadow: 0 0 0 1px var(--accent); }
+        .choices label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
         [hidden] { display: none !important; }
     </style>
 </head>
@@ -130,7 +138,7 @@
                     {% for article in items %}
                         {% set photo = photos[article.id] is defined ? base ~ '/articles/' ~ article.id ~ '/photo?v=' ~ photos[article.id] : (pictures[article.id] ?? null) %}
                         {% set orderable = ordering and article.salePrice > 0 %}
-                        <li class="item"{% if orderable %} data-id="{{ article.id }}" data-price="{{ article.salePrice }}" data-name="{{ article.name }}" data-desc="{{ article.description }}"{% if photo %} data-photo="{{ photo }}"{% endif %}{% endif %}>
+                        <li class="item"{% if orderable %} data-id="{{ article.id }}" data-price="{{ article.salePrice }}" data-name="{{ article.name }}" data-desc="{{ article.description }}"{% if photo %} data-photo="{{ photo }}"{% endif %}{% if article.options %} data-options="{{ article.options|json_encode }}"{% endif %}{% endif %}>
                             <div class="info">
                                 <div class="name"><span class="count" hidden></span>{{ article.name }}</div>
                                 {% if article.description %}<div class="desc">{{ article.description }}</div>{% endif %}
@@ -167,6 +175,7 @@
         <div class="scroll body">
             <div class="top" style="padding:0 0 4px"><h3 id="d-name"></h3><button type="button" class="close" data-close aria-label="Fermer">×</button></div>
             <div class="desc" id="d-desc"></div>
+            <div id="d-options"></div>
             <div class="row">
                 <div class="price" id="d-price" style="padding:0;font-size:1.1rem"></div>
                 <div class="qty"><button type="button" id="d-minus" aria-label="Un de moins">−</button><output id="d-qty">1</output><button type="button" id="d-plus" aria-label="Un de plus">+</button></div>
@@ -222,15 +231,34 @@
         m.textContent = text; m.className = 'partner-msg ' + (ok ? 'ok' : 'ko'); m.hidden = false;
     }
     const cartKey = 'mhasbi-cart-' + base.split('/').pop();
+    // Panier : clé (article + choix) → { id, options: [{ group, choice }], q }. Le même plat avec d'autres choix fait une autre ligne.
     const cart = new Map();
     const $ = (id) => document.getElementById(id);
     const items = [...document.querySelectorAll('.item[data-id]')];
     const byId = new Map(items.map((el) => [el.dataset.id, el]));
-    // Panier gardé si le client recharge la carte (articles encore à la carte seulement)
-    try { for (const [id, q] of JSON.parse(sessionStorage.getItem(cartKey) || '[]')) if (byId.has(String(id)) && q > 0) cart.set(String(id), Math.min(max, q)); } catch { /* panier illisible : on repart de zéro */ }
+    const groups = new Map(items.map((el) => [el.dataset.id, JSON.parse(el.dataset.options || '[]')]));
+    const keyOf = (id, options) => id + '|' + JSON.stringify(options);
+    const priceOf = (id, options) => options.reduce((sum, o) => {
+        const g = groups.get(id).find((x) => x.name === o.group);
+        const c = g && g.choices.find((x) => x.name === o.choice);
+        return sum + (c ? c.price || 0 : 0);
+    }, Number(byId.get(id).dataset.price));
+    // Choix encore proposés par la carte, et choix obligatoires faits
+    const valid = (id, options) => options.every((o) => groups.get(id).some((g) => g.name === o.group && g.choices.some((c) => c.name === o.choice)))
+        && groups.get(id).every((g) => !g.required || options.some((o) => o.group === g.name));
+    const text = (options) => options.map((o) => o.choice).join(', ');
+    const inCart = (id) => [...cart.values()].filter((l) => l.id === id).reduce((n, l) => n + l.q, 0);
+    const payload = () => [...cart.values()].map((l) => ({ articleId: Number(l.id), quantity: l.q, options: l.options }));
+    // Panier gardé si le client recharge la carte (articles et choix encore à la carte seulement)
+    try {
+        for (const l of JSON.parse(sessionStorage.getItem(cartKey) || '[]')) {
+            const id = String(l.id), options = l.options || [];
+            if (byId.has(id) && l.q > 0 && valid(id, options)) cart.set(keyOf(id, options), { id, options, q: Math.min(max, l.q) });
+        }
+    } catch { /* panier illisible : on repart de zéro */ }
     const money = (m) => (m / 1000).toFixed(3).replace('.', ',') + ' DT';
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const setQty = (id, q) => { q = Math.max(0, Math.min(max, q)); q > 0 ? cart.set(id, q) : cart.delete(id); refresh(); };
+    const setQty = (id, options, q) => { q = Math.max(0, Math.min(max, q)); const k = keyOf(id, options); q > 0 ? cart.set(k, { id, options, q }) : cart.delete(k); refresh(); };
     const open = (d) => { d.showModal ? d.showModal() : d.setAttribute('open', ''); };
     const close = (d) => { d.close ? d.close() : d.removeAttribute('open'); };
     document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => close(b.closest('dialog'))));
@@ -241,39 +269,39 @@
     function refresh() {
         let total = 0, count = 0;
         items.forEach((el) => {
-            const q = cart.get(el.dataset.id) || 0;
+            const q = inCart(el.dataset.id), choose = groups.get(el.dataset.id).length > 0;
             const out = el.querySelector('output');
             out.textContent = q;
             out.hidden = q === 0;
-            el.querySelector('.minus').hidden = q === 0;
+            el.querySelector('.minus').hidden = q === 0 || choose; // avec des choix, on retire depuis le panier
             const plus = el.querySelector('.plus');
             plus.textContent = q === 0 ? 'Ajouter' : '+';
             plus.classList.toggle('add', q === 0);
-            plus.disabled = q >= max;
+            plus.disabled = q >= max && !choose;
             el.classList.toggle('in', q > 0);
             const badge = el.querySelector('.count');
             badge.hidden = q === 0;
             badge.textContent = q + '×';
-            total += q * Number(el.dataset.price);
             count += q;
         });
+        for (const l of cart.values()) total += l.q * priceOf(l.id, l.options);
         $('bar').hidden = count === 0;
         $('cart-count').textContent = count;
         $('cart-total').textContent = money(total);
         if (count > lastCount) { $('open-cart').classList.remove('bump'); void $('open-cart').offsetWidth; $('open-cart').classList.add('bump'); }
         lastCount = count;
-        sessionStorage.setItem(cartKey, JSON.stringify([...cart]));
+        sessionStorage.setItem(cartKey, JSON.stringify([...cart.values()]));
         renderCart(total, count);
     }
 
     function renderCart(total, count) {
-        $('cart-lines').innerHTML = [...cart].map(([id, q]) => {
-            const el = byId.get(id);
+        $('cart-lines').innerHTML = [...cart].map(([key, { id, options, q }]) => {
+            const el = byId.get(id), price = priceOf(id, options);
             const photo = el.dataset.photo ? `<img src="${esc(el.dataset.photo)}" alt="">` : '';
-            return `<li class="line" data-id="${esc(id)}">${photo}
-                <div class="what"><div class="name">${esc(el.dataset.name)}</div><div class="sub">${money(Number(el.dataset.price))} l'unité</div></div>
+            return `<li class="line" data-key="${esc(key)}">${photo}
+                <div class="what"><div class="name">${esc(el.dataset.name)}</div>${options.length ? `<div class="sub">${esc(text(options))}</div>` : ''}<div class="sub">${money(price)} l'unité</div></div>
                 <div class="qty"><button type="button" data-step="-1" aria-label="Un ${esc(el.dataset.name)} de moins">${q === 1 ? '🗑' : '−'}</button><output>${q}</output><button type="button" data-step="1" aria-label="Un ${esc(el.dataset.name)} de plus"${q >= max ? ' disabled' : ''}>+</button></div>
-                <div class="amount">${money(q * Number(el.dataset.price))}</div></li>`;
+                <div class="amount">${money(q * price)}</div></li>`;
         }).join('');
         $('sum').textContent = money(total);
         $('send').textContent = 'Envoyer la commande · ' + money(total);
@@ -290,7 +318,7 @@
             $('partner-check').disabled = true;
             try {
                 const r = await fetch(base + '/partner', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-                    body: JSON.stringify({ code, lines: [...cart].map(([id, q]) => ({ articleId: Number(id), quantity: q })) }) });
+                    body: JSON.stringify({ code, lines: payload() }) });
                 const d = await r.json().catch(() => ({}));
                 partnerOk = r.ok && d.ok;
                 if (partnerOk) {
@@ -306,27 +334,33 @@
     $('cart-lines').addEventListener('click', (e) => {
         const b = e.target.closest('button[data-step]');
         if (!b) return;
-        const id = b.closest('.line').dataset.id;
-        setQty(id, (cart.get(id) || 0) + Number(b.dataset.step));
+        const l = cart.get(b.closest('.line').dataset.key);
+        if (l) setQty(l.id, l.options, l.q + Number(b.dataset.step));
     });
     $('clear').addEventListener('click', () => { cart.clear(); refresh(); });
     $('open-cart').addEventListener('click', () => { $('error').hidden = true; open($('cart')); });
 
     // Fiche article : grande photo, description, quantité
     let current = null, dq = 1;
+    const picked = () => [...$('d-options').querySelectorAll('input:checked')].map((i) => ({ group: groups.get(current)[i.dataset.g].name, choice: groups.get(current)[i.dataset.g].choices[i.dataset.c].name }));
     const drawDetail = () => {
-        const el = byId.get(current);
+        const options = picked();
+        const missing = groups.get(current).find((g) => g.required && !options.some((o) => o.group === g.name));
+        const line = cart.get(keyOf(current, options));
         $('d-qty').textContent = dq;
         $('d-minus').disabled = dq <= 1;
         $('d-plus').disabled = dq >= max;
-        $('d-add').textContent = (cart.has(current) ? 'Mettre à jour · ' : 'Ajouter au panier · ') + money(dq * Number(el.dataset.price));
+        $('d-price').textContent = money(priceOf(current, options));
+        $('d-add').disabled = !!missing;
+        $('d-add').textContent = missing ? 'Choisissez : ' + missing.name : (line ? 'Mettre à jour · ' : 'Ajouter au panier · ') + money(dq * priceOf(current, options));
     };
     function showDetail(el) {
         current = el.dataset.id;
-        dq = cart.get(current) || 1;
+        dq = (cart.get(keyOf(current, [])) || { q: 1 }).q;
         $('d-name').textContent = el.dataset.name;
         $('d-desc').textContent = el.dataset.desc || '';
-        $('d-price').textContent = money(Number(el.dataset.price));
+        $('d-options').innerHTML = groups.get(current).map((g, i) => `<fieldset class="group"><legend>${esc(g.name)} <small>${g.required ? '· obligatoire' : g.multiple ? '· plusieurs choix possibles' : '· au choix'}</small></legend><div class="choices">${g.choices.map((c, j) =>
+            `<label><input type="${g.multiple ? 'checkbox' : 'radio'}" name="g${i}" data-g="${i}" data-c="${j}">${esc(c.name)}${c.price ? ' +' + money(c.price) : ''}</label>`).join('')}</div></fieldset>`).join('');
         const img = $('d-photo');
         img.hidden = !el.dataset.photo;
         if (el.dataset.photo) img.src = el.dataset.photo;
@@ -335,11 +369,12 @@
     }
     $('d-minus').addEventListener('click', () => { dq = Math.max(1, dq - 1); drawDetail(); });
     $('d-plus').addEventListener('click', () => { dq = Math.min(max, dq + 1); drawDetail(); });
-    $('d-add').addEventListener('click', () => { setQty(current, dq); close($('detail')); });
+    $('d-options').addEventListener('change', () => { const l = cart.get(keyOf(current, picked())); dq = l ? l.q : dq; drawDetail(); });
+    $('d-add').addEventListener('click', () => { setQty(current, picked(), dq); close($('detail')); });
 
     items.forEach((el) => {
-        el.querySelector('.plus').addEventListener('click', (e) => { e.stopPropagation(); setQty(el.dataset.id, (cart.get(el.dataset.id) || 0) + 1); });
-        el.querySelector('.minus').addEventListener('click', (e) => { e.stopPropagation(); setQty(el.dataset.id, (cart.get(el.dataset.id) || 0) - 1); });
+        el.querySelector('.plus').addEventListener('click', (e) => { e.stopPropagation(); groups.get(el.dataset.id).length ? showDetail(el) : setQty(el.dataset.id, [], inCart(el.dataset.id) + 1); });
+        el.querySelector('.minus').addEventListener('click', (e) => { e.stopPropagation(); setQty(el.dataset.id, [], inCart(el.dataset.id) - 1); });
         el.addEventListener('click', () => showDetail(el));
     });
 
@@ -374,7 +409,7 @@
         $('orders').innerHTML = states.map((o) => `
             <div class="status ${esc(o.status)}" aria-live="polite">
                 <strong>${esc(o.statusLabel)}</strong>
-                <div class="lines">${o.lines.map((l) => esc(l.quantity + ' × ' + l.label)).join('<br>')}</div>
+                <div class="lines">${o.lines.map((l) => esc(l.quantity + ' × ' + l.label + (l.detail ? ' (' + l.detail + ')' : ''))).join('<br>')}</div>
                 <div class="price">${money(o.total)}</div>
                 ${(o.adjustments || []).map((a) => `<div class="desc">⚠ ${esc(a)}</div>`).join('')}
                 ${o.reason ? `<div class="desc">${esc(o.reason)}</div>` : ''}
@@ -430,7 +465,7 @@
             const r = await fetch(base + '/orders', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-                body: JSON.stringify({ lines: [...cart].map(([id, q]) => ({ articleId: Number(id), quantity: q })), note: $('note').value, session, position, partner: partner || null }),
+                body: JSON.stringify({ lines: payload(), note: $('note').value, session, position, partner: partner || null }),
             });
             const data = await r.json().catch(() => ({}));
             if (!r.ok) {

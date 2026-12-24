@@ -50,14 +50,26 @@ final class TableController extends ApiController
         return $this->json($this->billView($table, []) + ['paidTotal' => array_sum(array_map(static fn ($o) => $o->getTotal(), $paid))]);
     }
 
+    /** Les clients changent de table : { toTableId }. Commandes en cours et addition suivent. */
+    #[Route('/{id}/move', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function move(int $id, Request $request, \App\Service\Orders\ExpressOrders $service): JsonResponse
+    {
+        $from = $this->own(DiningTable::class, $id);
+        $to = $this->own(DiningTable::class, (int) Payload::fromRequest($request)->int('toTableId'));
+        $user = $this->getUser();
+        $service->move($from, $to, $user instanceof \App\Entity\User ? $user : null);
+
+        return $this->json($this->billView($to, $service->openBill($to)));
+    }
+
     /** @param list<\App\Entity\TableOrder> $orders */
     private function billView(\App\Entity\DiningTable $table, array $orders): array
     {
         $lines = [];
         foreach ($orders as $o) {
             foreach ($o->getLines() as $l) {
-                $key = $l->getLabel().'|'.$l->getUnitPrice();
-                $lines[$key] ??= ['label' => $l->getLabel(), 'unitPrice' => $l->getUnitPrice(), 'quantity' => 0, 'amount' => 0];
+                $key = $l->getLabel().'|'.$l->getUnitPrice().'|'.$l->getDetail();
+                $lines[$key] ??= ['label' => $l->getLabel(), 'detail' => $l->getDetail(), 'unitPrice' => $l->getUnitPrice(), 'quantity' => 0, 'amount' => 0];
                 $lines[$key]['quantity'] += $l->getQuantity();
                 $lines[$key]['amount'] += $l->getAmount();
             }

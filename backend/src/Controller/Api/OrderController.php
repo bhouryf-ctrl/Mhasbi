@@ -6,7 +6,9 @@ use App\Api\Payload;
 use App\Entity\TableOrder;
 use App\Entity\User;
 use App\Enum\OrderStatus;
+use App\Exception\BusinessRuleException;
 use App\Repository\TableOrderRepository;
+use App\Service\Menu\ArticleOptions;
 use App\Service\Orders\ExpressOrders;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -42,7 +44,7 @@ final class OrderController extends ApiController
         $out = [];
         foreach ($articles->findBy(['cafe' => $this->cafe()], ['name' => 'ASC']) as $a) {
             if ($a->getSalePrice() > 0 && $a->isVisibleOnMenu()) {
-                $out[] = ['id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'rank' => \App\Service\Menu\CourseOrder::rank($a->getCategory() ?? '')];
+                $out[] = ['id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'rank' => \App\Service\Menu\CourseOrder::rank($a->getCategory() ?? ''), 'options' => $a->getOptions()];
             }
         }
         usort($out, static fn ($x, $y) => [$x['rank'], $x['category'] ?? ''] <=> [$y['rank'], $y['category'] ?? '']);
@@ -50,7 +52,7 @@ final class OrderController extends ApiController
         return $this->json($out);
     }
 
-    /** Commande prise par le serveur : { tableId, lines: [{ articleId, quantity }], note? } ; validée aussitôt. */
+    /** Commande prise par le serveur : { tableId, lines: [{ articleId, quantity, options?: [{ group, choice }], note? }], note? } ; validée aussitôt. */
     #[Route('', methods: ['POST'])]
     public function take(Request $request, ExpressOrders $service): JsonResponse
     {
@@ -58,7 +60,7 @@ final class OrderController extends ApiController
         $table = $this->own(\App\Entity\DiningTable::class, (int) $in->int('tableId'));
         $lines = [];
         foreach ($in->list('lines') as $l) {
-            $lines[] = ['articleId' => (int) $l->int('articleId'), 'quantity' => (int) $l->int('quantity', 0)];
+            $lines[] = ['articleId' => (int) $l->int('articleId'), 'quantity' => (int) $l->int('quantity', 0), 'options' => ArticleOptions::chosen($l), 'note' => $l->string('note', null, 120)];
         }
         $order = $service->take($table, $lines, $in->string('note', null, 200), $this->account(), $in->string('clientRef', null, 40));
 
@@ -128,6 +130,56 @@ final class OrderController extends ApiController
         $service->markUnpaid($order, $this->account(), Payload::fromRequest($request)->string('reason', null, 200));
 
         return $this->json($this->presenter->order($order));
+    }
+
+    /** Un plat retiré (motif obligatoire) : { quantity?, reason }. Un employé : dans les 5 minutes, si le plat n'est pas prêt. */
+    #[Route('/{id}/lines/{line}/remove', methods: ['POST'], requirements: ['id' => '\d+', 'line' => '\d+'])]
+    public function removeLine(int $id, int $line, Request $request, ExpressOrders $service): JsonResponse
+    {
+        $order = $this->own(TableOrder::class, $id);
+        $in = Payload::fromRequest($request);
+        $service->removeDish($order, $line, (int) $in->int('quantity', 1), $in->string('reason', null, 200), $this->account(), $this->isGranted('ROLE_MANAGER'));
+
+        return $this->json($this->presenter->order($order));
+    }
+
+    /** Écran cuisine et bar : ?station=kitchen|bar (vide : les deux), la commande la plus ancienne d'abord. */
+    #[Route('/kitchen', methods: ['GET'])]
+    public function kitchen(Request $request, ExpressOrders $service): JsonResponse
+    {
+        $station = $this->station($request->query->get('station'));
+
+        return $this->json(array_map(fn (TableOrder $o) => $this->presenter->kitchenOrder($o, $station), $service->toPrepare($this->cafe(), $station)));
+    }
+
+    /** « C'est prêt » : { station: kitchen|bar, ready?: true }. false : appui par erreur. */
+    #[Route('/{id}/ready', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function ready(int $id, Request $request, ExpressOrders $service): JsonResponse
+    {
+        $order = $this->own(TableOrder::class, $id);
+        $in = Payload::fromRequest($request);
+        $station = $this->station($in->string('station')) ?? throw new BusinessRuleException(['Poste attendu : cuisine ou bar.']);
+        $service->markReady($order, $station, (bool) $in->bool('ready', true));
+
+        return $this->json($this->presenter->order($order));
+    }
+
+    /** Bon de préparation à imprimer (80 mm), sans prix : ?station=kitchen|bar. */
+    #[Route('/{id}/kitchen-ticket', methods: ['GET'], requirements: ['id' => '\d+'])]
+    public function kitchenTicket(int $id, Request $request): Response
+    {
+        $order = $this->own(TableOrder::class, $id);
+        if (null === $order->getTicketNumber()) {
+            throw $this->createNotFoundException();
+        }
+        $station = $this->station($request->query->get('station'));
+
+        return $this->render('orders/kitchen_ticket.html.twig', ['order' => $this->presenter->kitchenOrder($order, $station), 'station' => $station, 'validatedAt' => $order->getValidatedAt()]);
+    }
+
+    private function station(mixed $value): ?string
+    {
+        return \in_array($value, [ArticleOptions::KITCHEN, ArticleOptions::BAR], true) ? $value : null;
     }
 
     /** Tables servies pas encore réglées pour la journée en cours */

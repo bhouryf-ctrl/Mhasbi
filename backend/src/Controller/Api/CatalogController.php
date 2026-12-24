@@ -259,6 +259,16 @@ final class CatalogController extends ApiController
         if ($in->has('soldByWeight')) {
             $article->setSoldByWeight((bool) $in->bool('soldByWeight'));
         }
+        if ($in->has('options')) {
+            $article->setOptions(\App\Service\Menu\ArticleOptions::read($in->list('options')));
+        }
+        if ($in->has('station')) {
+            $station = $in->isNull('station') ? null : $in->string('station', null, 8);
+            if (null !== $station && !\in_array($station, \App\Service\Menu\ArticleOptions::STATIONS, true)) {
+                throw new BusinessRuleException(['Préparation attendue : cuisine, bar ou rien à préparer.']);
+            }
+            $article->setStation($station);
+        }
         if ($in->has('visibleOnMenu')) {
             $article->setVisibleOnMenu((bool) $in->bool('visibleOnMenu'));
         }

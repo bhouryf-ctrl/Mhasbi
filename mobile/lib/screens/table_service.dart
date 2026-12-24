@@ -6,6 +6,7 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
+import 'dish_options.dart';
 
 /// Restaurant : le serveur prend la commande pour une table (validée aussitôt : ticket, vente, stock).
 class TakeOrderScreen extends StatefulWidget {
@@ -20,7 +21,7 @@ class TakeOrderScreen extends StatefulWidget {
 class _TakeOrderScreenState extends State<TakeOrderScreen> {
   List<Json>? _articles;
   Object? _error;
-  final Map<int, int> _cart = {};
+  final _cart = <DishLine>[];
 
   /// Référence de l'envoi : un second appui (réseau lent) ne fait pas une seconde commande
   String? _ref;
@@ -50,12 +51,30 @@ class _TakeOrderScreenState extends State<TakeOrderScreen> {
     }
   }
 
-  int get _total => _cart.entries.fold(0, (s, e) => s + e.value * ((_articles!.firstWhere((a) => a['id'] == e.key)['salePrice'] as int)));
+  int get _total => _cart.fold(0, (s, l) => s + l.amount);
+
+  /// Article sans option : un de plus. Avec options : on les choisit d'abord.
+  Future<void> _add(Json a) async {
+    if (optionsOf(a).isEmpty) {
+      setState(() => addDish(_cart, DishLine(a)));
+      return;
+    }
+    final line = await askOptions(context, a);
+    if (line != null && mounted) setState(() => addDish(_cart, line));
+  }
+
+  /// Remarque pour un seul plat (« sans oignon »), même sans option réglée
+  Future<void> _withNote(Json a) async {
+    final line = await askOptions(context, a);
+    if (line != null && mounted) setState(() => addDish(_cart, line));
+  }
+
+  void _less(DishLine l) => setState(() => l.quantity > 1 ? l.quantity-- : _cart.remove(l));
 
   Future<void> _send() async {
     setState(() => _busy = true);
     try {
-      final sig = '${widget.table['id']}|${_cart.entries.map((e) => '${e.key}x${e.value}').join(',')}|${_note.text.trim()}';
+      final sig = '${widget.table['id']}|${_cart.map((l) => '${l.key}x${l.quantity}').join(',')}|${_note.text.trim()}';
       if (_refFor != sig) {
         _ref = 'order-${DateTime.now().microsecondsSinceEpoch}';
         _refFor = sig;
@@ -63,7 +82,7 @@ class _TakeOrderScreenState extends State<TakeOrderScreen> {
       final result = await SessionScope.api(context).post('/api/orders', {
         'tableId': widget.table['id'],
         'clientRef': _ref,
-        'lines': [for (final e in _cart.entries) {'articleId': e.key, 'quantity': e.value}],
+        'lines': [for (final l in _cart) l.body],
         if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
       }) as Json;
       if (!mounted) return;
@@ -123,26 +142,47 @@ class _TakeOrderScreenState extends State<TakeOrderScreen> {
           for (final a in g.value) _line(a),
         ],
         const SizedBox(height: Space.m),
-        TextField(controller: _note, maxLength: 200, decoration: InputDecoration(labelText: tr('Remarque pour la cuisine (sans piment, bien cuit…)'))),
+        TextField(controller: _note, maxLength: 200, decoration: InputDecoration(labelText: tr('Remarque pour toute la commande'))),
       ],
     );
   }
 
   Widget _line(Json a) {
-    final id = a['id'] as int;
-    final n = _cart[id] ?? 0;
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(a['name'] as String),
-      subtitle: Text(dt(a['salePrice'] as int)),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (n > 0) IconButton(tooltip: tr('Un de moins'), onPressed: () => setState(() => n == 1 ? _cart.remove(id) : _cart[id] = n - 1), icon: const Icon(Symbols.remove_circle_rounded)),
-          if (n > 0) Text(ltr('$n'), style: TypeScale.h2),
-          IconButton(tooltip: tr('Un de plus'), onPressed: () => setState(() => _cart[id] = n + 1), icon: const Icon(Symbols.add_circle_rounded)),
-        ],
-      ),
+    final lines = _cart.where((l) => l.articleId == a['id']).toList();
+    final plain = lines.where((l) => l.detail.isEmpty).firstOrNull;
+    return Column(
+      children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(a['name'] as String),
+          subtitle: Text(optionsOf(a).isEmpty ? dt(a['salePrice'] as int) : tr('{0} · avec options', [dt(a['salePrice'] as int)])),
+          onTap: () => _add(a),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (optionsOf(a).isEmpty) IconButton(tooltip: tr('Ajouter avec une remarque'), onPressed: () => _withNote(a), icon: const Icon(Symbols.edit_note_rounded)),
+              if (plain != null) IconButton(tooltip: tr('Un de moins'), onPressed: () => _less(plain), icon: const Icon(Symbols.remove_circle_rounded)),
+              if (plain != null) Text(ltr('${plain.quantity}'), style: TypeScale.h2),
+              IconButton(tooltip: tr('Un de plus'), onPressed: () => _add(a), icon: const Icon(Symbols.add_circle_rounded)),
+            ],
+          ),
+        ),
+        // Une ligne par réglage : « 2 × Saignant, Frites »
+        for (final l in lines)
+          if (l.detail.isNotEmpty)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: Space.m),
+              child: Row(
+                children: [
+                  Expanded(child: Text(l.detail, style: TypeScale.plex(14, weight: FontWeight.w600))),
+                  Text(dt(l.unitPrice), style: TypeScale.small),
+                  IconButton(tooltip: tr('Un de moins'), onPressed: () => _less(l), icon: const Icon(Symbols.remove_circle_rounded)),
+                  Text(ltr('${l.quantity}'), style: TypeScale.h3),
+                  IconButton(tooltip: tr('Un de plus'), onPressed: () => setState(() => l.quantity++), icon: const Icon(Symbols.add_circle_rounded)),
+                ],
+              ),
+            ),
+      ],
     );
   }
 }
@@ -263,7 +303,15 @@ class _TableBillScreenState extends State<TableBillScreen> {
                   child: Row(
                     children: [
                       SizedBox(width: 36, child: Text(ltr('${l['quantity']} ×'))),
-                      Expanded(child: Text(l['label'] as String)),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(l['label'] as String),
+                            if ((l['detail'] as String? ?? '').isNotEmpty) Text(l['detail'] as String, style: TypeScale.small),
+                          ],
+                        ),
+                      ),
                       Text(dt(l['amount'] as int)),
                     ],
                   ),

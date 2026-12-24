@@ -15,6 +15,7 @@ use App\Exception\BusinessRuleException;
 use App\Repository\ArticleRepository;
 use App\Repository\TableOrderRepository;
 use App\Service\Document\ClosureValidator;
+use App\Service\Menu\ArticleOptions;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -51,7 +52,7 @@ final class ExpressOrders
      * Si l'emplacement de l'établissement est enregistré, le client doit être sur place : sa position
      * (donnée par son téléphone, jamais enregistrée) est à ORDER_RADIUS mètres au plus.
      *
-     * @param list<array{articleId: int, quantity: int}>  $lines
+     * @param list<array{articleId: int, quantity: int, options?: list<array{group: string, choice: string}>, note?: ?string}> $lines
      * @param array{latitude: float, longitude: float}|null $position
      */
     public function place(DiningTable $table, array $lines, ?string $note, ?array $position = null, ?string $partner = null): TableOrder
@@ -87,11 +88,7 @@ final class ExpressOrders
             if (null === $article || !$article->isVisibleOnMenu() || $article->getSalePrice() <= 0) {
                 throw new BusinessRuleException(['Un article n\'est plus disponible : rechargez la carte.']);
             }
-            if (isset($seen[$article->getId()])) {
-                throw new BusinessRuleException([sprintf('« %s » apparaît deux fois.', $article->getName())]);
-            }
-            $seen[$article->getId()] = true;
-            $order->addLine(new OrderLine($article, $quantity));
+            $this->addDish($order, $article, $l, $seen);
         }
         if ([] === $seen) {
             throw new BusinessRuleException(['Ajoutez au moins un article à votre commande.']);
@@ -173,7 +170,7 @@ final class ExpressOrders
      * Commande prise par le serveur pour une table : pas d'attente ni de localisation, validée aussitôt
      * (ticket, vente du jour, stock). Les prix viennent toujours de la carte.
      *
-     * @param list<array{articleId: int, quantity: int}> $lines
+     * @param list<array{articleId: int, quantity: int, options?: list<array{group: string, choice: string}>, note?: ?string}> $lines
      */
     public function take(DiningTable $table, array $lines, ?string $note, ?User $by, ?string $clientRef = null): TableOrder
     {
@@ -205,11 +202,7 @@ final class ExpressOrders
             if (null === $article || $article->getSalePrice() <= 0) {
                 throw new BusinessRuleException(['Un article n\'a pas de prix de vente : mettez son prix dans la carte.']);
             }
-            if (isset($seen[$article->getId()])) {
-                throw new BusinessRuleException([sprintf('« %s » apparaît deux fois.', $article->getName())]);
-            }
-            $seen[$article->getId()] = true;
-            $order->addLine(new OrderLine($article, $l['quantity']));
+            $this->addDish($order, $article, $l, $seen);
         }
         if ([] === $seen) {
             throw new BusinessRuleException(['Ajoutez au moins un article à la commande.']);
@@ -227,6 +220,134 @@ final class ExpressOrders
 
             return $order;
         });
+    }
+
+    /**
+     * Ajoute un plat avec ses options. Le même article peut revenir avec d'autres options (deux steaks, deux cuissons).
+     *
+     * @param array{quantity: int, options?: list<array{group: string, choice: string}>, note?: ?string} $l
+     * @param array<string, true>                                                                       $seen
+     */
+    private function addDish(TableOrder $order, \App\Entity\Article $article, array $l, array &$seen): void
+    {
+        $line = new OrderLine($article, $l['quantity'], ArticleOptions::resolve($article, $l['options'] ?? []), $l['note'] ?? null);
+        $key = $article->getId().'|'.$line->getDetail();
+        if (isset($seen[$key])) {
+            throw new BusinessRuleException([sprintf('« %s » apparaît deux fois.', $article->getName())]);
+        }
+        $seen[$key] = true;
+        $order->addLine($line);
+    }
+
+    /** Minutes pendant lesquelles un employé peut encore retirer un plat qui n'est pas prêt ; ensuite, le gérant */
+    public const REMOVE_MINUTES = 5;
+
+    /**
+     * Retire un seul plat (ou une partie de sa quantité) d'une commande pas encore réglée. Le motif, la personne et
+     * l'heure restent sur la commande ; la vente du jour et le stock sont refaits.
+     */
+    public function removeDish(TableOrder $order, int $lineId, int $quantity, ?string $reason, ?User $by, bool $manager): void
+    {
+        $reason = trim((string) $reason);
+        if ('' === $reason) {
+            throw new BusinessRuleException(['Écrivez pourquoi ce plat est retiré : le motif reste sur la commande.']);
+        }
+        $this->em->wrapInTransaction(function () use ($order, $lineId, $quantity, $reason, $by, $manager): void {
+            $this->em->lock($order->getCafe(), LockMode::PESSIMISTIC_WRITE);
+            $this->em->refresh($order);
+            if (OrderStatus::Validated !== $order->getStatus() || null !== $order->getPaidAt()) {
+                throw new BusinessRuleException(['Un plat se retire seulement d\'une commande acceptée et pas encore réglée.']);
+            }
+            $line = $order->getLines()->filter(static fn (OrderLine $l) => $l->getId() === $lineId)->first();
+            if (false === $line) {
+                throw new BusinessRuleException(['Ce plat n\'est plus dans la commande.']);
+            }
+            if ($quantity < 1 || $quantity > $line->getQuantity()) {
+                throw new BusinessRuleException([sprintf('Quantité à retirer : de 1 à %d.', $line->getQuantity())]);
+            }
+            if (!$manager && (null !== $line->getReadyAt() || $order->getValidatedAt() < new \DateTimeImmutable(sprintf('-%d minutes', self::REMOVE_MINUTES)))) {
+                throw new BusinessRuleException([sprintf('Plat déjà prêt, ou commande envoyée depuis plus de %d minutes : demandez au gérant de le retirer.', self::REMOVE_MINUTES)]);
+            }
+            if ($quantity === $line->getQuantity() && 1 === $order->getLines()->count()) {
+                throw new BusinessRuleException(['C\'est le dernier plat : annulez plutôt la commande.']);
+            }
+            $order->addAdjustment(sprintf('%d × %s retiré à %s par %s : %s', $quantity, $line->getLabel(), (new \DateTimeImmutable())->format('H:i'), $by?->getDisplayName() ?? 'l\'équipe', mb_substr($reason, 0, 120)));
+            $quantity === $line->getQuantity() ? $order->removeLine($line) : $line->setQuantity($line->getQuantity() - $quantity);
+            $this->em->flush();
+            // Remise partenaire : recalculée sur les plats qui restent
+            $use = $this->em->getRepository(\App\Entity\PartnerUse::class)->findOneBy(['order' => $order]);
+            if (null !== $use) {
+                $this->partners->cancel($use);
+                $this->applyPartner($order, $by);
+            }
+            if (null !== $order->getClosure()) {
+                $this->refreshSale($order->getClosure());
+            }
+        });
+    }
+
+    /**
+     * Les clients changent de table : leurs commandes en cours et leur addition les suivent. Si l'autre table a déjà
+     * une addition ouverte, les deux n'en font plus qu'une.
+     *
+     * @return list<TableOrder>
+     */
+    public function move(DiningTable $from, DiningTable $to, ?User $by): array
+    {
+        if ($from === $to) {
+            throw new BusinessRuleException(['Choisissez une autre table.']);
+        }
+        if (!$to->isActive()) {
+            throw new BusinessRuleException(['Cette table n\'est plus en service.']);
+        }
+        $this->expireOverdue($from->getCafe());
+
+        return $this->em->wrapInTransaction(function () use ($from, $to, $by): array {
+            // Toujours dans le même ordre : deux changements croisés ne se bloquent pas
+            $locks = [$from, $to];
+            usort($locks, static fn (DiningTable $a, DiningTable $b) => $a->getId() <=> $b->getId());
+            foreach ($locks as $t) {
+                $this->em->lock($t, LockMode::PESSIMISTIC_WRITE);
+            }
+            $orders = [...$this->orders->findBy(['diningTable' => $from, 'status' => OrderStatus::Pending]), ...$this->openBill($from)];
+            if ([] === $orders) {
+                throw new BusinessRuleException(['Aucune commande en cours sur cette table.']);
+            }
+            foreach ($orders as $o) {
+                $o->addAdjustment(sprintf('%s → %s à %s par %s', $o->getTableName(), $to->getDisplayName(), (new \DateTimeImmutable())->format('H:i'), $by?->getDisplayName() ?? 'l\'équipe'));
+                $o->moveTo($to);
+            }
+            $this->em->flush();
+
+            return $orders;
+        });
+    }
+
+    /**
+     * Commandes à préparer par un poste (cuisine ou bar), la plus ancienne d'abord.
+     *
+     * @return list<TableOrder>
+     */
+    public function toPrepare(\App\Entity\Cafe $cafe, ?string $station): array
+    {
+        $orders = $this->orders->forCafe($cafe, [OrderStatus::Validated], $cafe->businessDayStart());
+
+        return array_values(array_filter(array_reverse($orders), static fn (TableOrder $o) => $o->getLines()->exists(
+            static fn ($i, OrderLine $l) => null === $l->getReadyAt() && ArticleOptions::NONE !== $l->getStation() && (null === $station || $l->getStation() === $station))));
+    }
+
+    /** « C'est prêt » (ou retour en arrière) pour les plats d'un poste. */
+    public function markReady(TableOrder $order, string $station, bool $ready): void
+    {
+        if (OrderStatus::Validated !== $order->getStatus()) {
+            throw new BusinessRuleException(['Cette commande n\'est plus en préparation.']);
+        }
+        foreach ($order->getLines() as $line) {
+            if ($line->getStation() === $station) {
+                $line->setReady($ready);
+            }
+        }
+        $this->em->flush();
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Service\Menu\ArticleOptions;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
@@ -38,11 +39,32 @@ class OrderLine
     #[ORM\Column]
     private int $quantity;
 
-    public function __construct(Article $article, int $quantity)
+    /** Choix faits pour ce plat, avec leur prix au moment de la commande (compris dans le prix unitaire)
+     * @var list<array{group: string, choice: string, price: int}> */
+    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
+    private array $options = [];
+
+    /** Remarque pour ce plat seulement (« sans oignon ») */
+    #[ORM\Column(length: 120, nullable: true)]
+    private ?string $note = null;
+
+    /** Poste qui prépare : kitchen, bar ou none */
+    #[ORM\Column(length: 8, nullable: true)]
+    private ?string $station = null;
+
+    /** Prêt : la cuisine ou le bar l'a annoncé */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $readyAt = null;
+
+    /** @param list<array{group: string, choice: string, price: int}> $options choix déjà vérifiés (ArticleOptions::resolve) */
+    public function __construct(Article $article, int $quantity, array $options = [], ?string $note = null)
     {
+        $this->options = $options;
+        $this->note = null === $note || '' === trim($note) ? null : mb_substr(trim($note), 0, 120);
+        $this->station = ArticleOptions::station($article);
         $this->article = $article;
         $this->label = $article->getName();
-        $this->unitPrice = $article->getSalePrice();
+        $this->unitPrice = $article->getSalePrice() + array_sum(array_column($options, 'price'));
         $this->vatRate = $article->getVatRate();
         $this->quantity = $quantity;
     }
@@ -66,6 +88,38 @@ class OrderLine
     public function getLabel(): string
     {
         return $this->label;
+    }
+
+    /** @return list<array{group: string, choice: string, price: int}> */
+    public function getOptions(): array
+    {
+        return $this->options;
+    }
+
+    public function getNote(): ?string
+    {
+        return $this->note;
+    }
+
+    /** Choix et remarque sur une ligne : « Saignant, Frites · sans sel » ; vide sans option */
+    public function getDetail(): string
+    {
+        return implode(' · ', array_filter([ArticleOptions::text($this->options), $this->note]));
+    }
+
+    public function getStation(): string
+    {
+        return $this->station ?? ArticleOptions::KITCHEN;
+    }
+
+    public function getReadyAt(): ?\DateTimeImmutable
+    {
+        return $this->readyAt;
+    }
+
+    public function setReady(bool $ready): void
+    {
+        $this->readyAt = $ready ? ($this->readyAt ?? new \DateTimeImmutable()) : null;
     }
 
     public function getUnitPrice(): int

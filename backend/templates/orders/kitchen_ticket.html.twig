@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ station == 'bar' ? 'Bar' : 'Cuisine' }} – {{ order.table }}</title>
+    <style>
+        @page { size: 80mm auto; margin: 4mm; }
+        body { margin: 0 auto; max-width: 72mm; font: 15px/1.35 ui-monospace, "DejaVu Sans Mono", monospace; color: #000; }
+        h1 { font-size: 22px; text-align: center; margin: 6px 0 2px; }
+        .center { text-align: center; }
+        .dish { font-size: 18px; font-weight: bold; margin: 8px 0 0; }
+        .detail { padding-left: 2.2em; font-size: 16px; }
+        .note { border: 2px solid #000; padding: 5px; margin: 10px 0; font-weight: bold; }
+        hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
+        .print { display: block; margin: 16px auto; padding: 10px 20px; font: inherit; }
+        @media print { .print { display: none; } }
+    </style>
+</head>
+<body>
+    <div class="center">{{ station == 'bar' ? 'BAR' : (station == 'kitchen' ? 'CUISINE' : 'CUISINE ET BAR') }}</div>
+    <h1>{{ order.table }}</h1>
+    <div class="center">n° {{ order.ticketNumber }} · {{ validatedAt|date('H:i') }}{% if order.takenBy %} · {{ order.takenBy }}{% endif %}</div>
+    <hr>
+    {% for line in order.lines %}
+        <div class="dish">{{ line.quantity }} × {{ line.label }}</div>
+        {% if line.detail %}<div class="detail">{{ line.detail }}</div>{% endif %}
+    {% endfor %}
+    {% if order.note %}<div class="note">{{ order.note }}</div>{% endif %}
+    {% for c in order.changes %}<div class="detail">! {{ c }}</div>{% endfor %}
+    <button class="print" onclick="window.print()">Imprimer</button>
+</body>
+</html>

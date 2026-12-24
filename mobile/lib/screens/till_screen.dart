@@ -11,6 +11,7 @@ import '../core/session.dart';
 import '../ui/article_image.dart';
 import '../ui/widgets.dart';
 import 'credits_screen.dart';
+import 'dish_options.dart';
 
 /// Caisse (mode de vente « Caisse ») : le serveur touche les articles vendus, choisit espèces
 /// ou carte, puis encaisse. Chaque ticket est numéroté ; les tickets du jour forment la vente
@@ -25,7 +26,7 @@ class TillScreen extends StatefulWidget {
 class _TillScreenState extends State<TillScreen> {
   Json? _data;
   Object? _error;
-  final _cart = <int, int>{};
+  final _cart = <DishLine>[];
 
   /// Référence de la vente en cours d'envoi, et le panier qu'elle couvre
   String? _ref;
@@ -69,7 +70,7 @@ class _TillScreenState extends State<TillScreen> {
   List<Json> get _articles => ((_data?['articles'] as List?) ?? const []).cast<Json>();
   Json? _article(int id) => _articles.where((a) => a['id'] == id).firstOrNull;
   int _weighedAmount(int id, int grams) => (((_article(id)?['salePrice'] as int?) ?? 0) * grams / 1000).round();
-  int get _total => _cart.entries.fold(0, (sum, e) => sum + e.value * ((_article(e.key)?['salePrice'] as int?) ?? 0)) + _weighed.fold(0, (sum, w) => sum + _weighedAmount(w.$1, w.$2));
+  int get _total => _cart.fold(0, (sum, l) => sum + l.amount) + _weighed.fold(0, (sum, w) => sum + _weighedAmount(w.$1, w.$2));
   bool get _isEmpty => _cart.isEmpty && _weighed.isEmpty;
 
   /// Article vendu au poids : le vendeur tape les grammes lus sur la balance
@@ -108,10 +109,27 @@ class _TillScreenState extends State<TillScreen> {
   static String _grams(int g) => g >= 1000 ? '${(g / 1000).toStringAsFixed(3).replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '').replaceAll('.', ',')} kg' : '$g g';
   int? get _receivedAmount => _payment == 'cash' ? parseDt(_received.text) : null;
 
-  void _add(int id, int delta) => setState(() {
-    final q = (_cart[id] ?? 0) + delta;
-    q <= 0 ? _cart.remove(id) : _cart[id] = q;
+  /// Article touché : ajouté tel quel, ou après le choix de ses options
+  Future<void> _add(int id) async {
+    final a = _article(id);
+    if (a == null) return;
+    final line = optionsOf(a).isEmpty ? DishLine(a) : await askOptions(context, a, withNote: false);
+    if (line != null && mounted) setState(() => addDish(_cart, line));
+  }
+
+  void _step(DishLine l, int delta) => setState(() {
+    l.quantity += delta;
+    if (l.quantity <= 0) _cart.remove(l);
   });
+
+  /// Quantité par article, toutes options confondues (pastilles de la grille)
+  Map<int, int> get _counts {
+    final out = <int, int>{};
+    for (final l in _cart) {
+      out[l.articleId] = (out[l.articleId] ?? 0) + l.quantity;
+    }
+    return out;
+  }
 
   Future<void> _sell() async {
     if (_isEmpty || _busy) return;
@@ -130,7 +148,7 @@ class _TillScreenState extends State<TillScreen> {
       // Référence de l'appareil : si le réseau coupe, la vente attend sur le téléphone
       // et, renvoyée plus tard, ne fait qu'un seul ticket.
       // Gardée tant que la vente n'est pas passée : un second appui après un réseau lent ne fait pas un second ticket
-      final sig = '${_cart.entries.map((e) => '${e.key}x${e.value}').join(',')}|${_weighed.map((w) => '${w.$1}g${w.$2}').join(',')}|$_payment';
+      final sig = '${_cart.map((l) => '${l.key}x${l.quantity}').join(',')}|${_weighed.map((w) => '${w.$1}g${w.$2}').join(',')}|$_payment';
       if (_refFor != sig) {
         _ref = 'till-${DateTime.now().microsecondsSinceEpoch}-${_cart.length}';
         _refFor = sig;
@@ -139,7 +157,7 @@ class _TillScreenState extends State<TillScreen> {
       final total = _total;
       final sent = await SessionScope.api(context).postOrQueue('/api/till/sell', {
         'lines': [
-          for (final e in _cart.entries) {'articleId': e.key, 'quantity': e.value},
+          for (final l in _cart) l.body,
           for (final w in _weighed) {'articleId': w.$1, 'grams': w.$2},
         ],
         'payment': _payment,
@@ -334,10 +352,10 @@ class _TillScreenState extends State<TillScreen> {
                   articles: _filtered(),
                   categories: _categories(),
                   category: _category,
-                  cart: _cart,
+                  cart: _counts,
                   onSearch: (v) => setState(() => _search = v),
                   onCategory: (c) => setState(() => _category = c),
-                  onAdd: (id) => _article(id)?['soldByWeight'] == true ? _weigh(id) : _add(id, 1),
+                  onAdd: (id) => _article(id)?['soldByWeight'] == true ? _weigh(id) : _add(id),
                 );
                 if (wide) {
                   return Row(
@@ -384,7 +402,7 @@ class _TillScreenState extends State<TillScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(tr('{0} article(s)', [_cart.values.fold<int>(0, (a, b) => a + b) + _weighed.length]), style: TypeScale.small),
+                  Text(tr('{0} article(s)', [_cart.fold<int>(0, (a, l) => a + l.quantity) + _weighed.length]), style: TypeScale.small),
                   Text(dt(_total), style: AppText.h2),
                 ],
               ),
@@ -467,7 +485,7 @@ class _TillScreenState extends State<TillScreen> {
               child: Text(tr('Touchez un article pour l\'ajouter au ticket.'), style: TextStyle(color: AppColors.muted)),
             )
           else
-            for (final e in _cart.entries)
+            for (final e in [..._cart])
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 2),
                 child: Row(
@@ -476,21 +494,21 @@ class _TillScreenState extends State<TillScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(_article(e.key)?['name'] as String? ?? '', style: const TextStyle(fontWeight: FontWeight.w600)),
-                          Text(dt(e.value * ((_article(e.key)?['salePrice'] as int?) ?? 0)), style: TypeScale.small),
+                          Text(e.article['name'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
+                          Text([if (e.detail.isNotEmpty) e.detail, dt(e.amount)].join(' · '), style: TypeScale.small),
                         ],
                       ),
                     ),
-                    IconButton(tooltip: tr('Un de moins'), onPressed: () => changed(() => _add(e.key, -1)), icon: const Icon(Symbols.remove_circle_rounded)),
+                    IconButton(tooltip: tr('Un de moins'), onPressed: () => changed(() => _step(e, -1)), icon: const Icon(Symbols.remove_circle_rounded)),
                     SizedBox(
                       width: 28,
                       child: Text(
-                        '${e.value}',
+                        '${e.quantity}',
                         textAlign: TextAlign.center,
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
-                    IconButton(tooltip: tr('Un de plus'), onPressed: () => changed(() => _add(e.key, 1)), icon: const Icon(Symbols.add_circle_rounded)),
+                    IconButton(tooltip: tr('Un de plus'), onPressed: () => changed(() => _step(e, 1)), icon: const Icon(Symbols.add_circle_rounded)),
                   ],
                 ),
               ),

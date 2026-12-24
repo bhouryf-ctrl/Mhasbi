@@ -105,7 +105,10 @@ final class RegisterSales
             if (null === $article || $article->getSalePrice() <= 0) {
                 throw new BusinessRuleException(['Un article n\'a pas de prix de vente : complétez-le dans « Articles et prix ».']);
             }
-            $id = (int) $article->getId();
+            // Même article avec d'autres options : une autre ligne du ticket
+            $options = \App\Service\Menu\ArticleOptions::resolve($article, $l['options'] ?? []);
+            $detail = \App\Service\Menu\ArticleOptions::text($options);
+            $id = $article->getId().'|'.$detail;
             if (isset($items[$id])) {
                 $items[$id]['quantity'] += $quantity;
                 continue;
@@ -113,7 +116,8 @@ final class RegisterSales
             if ($article->isSoldByWeight()) {
                 throw new BusinessRuleException([sprintf('« %s » se vend au poids : indiquez les grammes.', $article->getName())]);
             }
-            $items[$id] = ['articleId' => $id, 'label' => $article->getName(), 'quantity' => $quantity, 'unitPrice' => $article->getSalePrice(), 'vatRate' => $article->getVatRate()];
+            $items[$id] = ['articleId' => (int) $article->getId(), 'label' => '' === $detail ? $article->getName() : $article->getName().' · '.$detail, 'quantity' => $quantity,
+                'unitPrice' => $article->getSalePrice() + array_sum(array_column($options, 'price')), 'vatRate' => $article->getVatRate()];
         }
         if ([] === $items) {
             throw new BusinessRuleException(['Ajoutez au moins un article au ticket.']);

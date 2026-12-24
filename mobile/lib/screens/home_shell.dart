@@ -17,6 +17,7 @@ import 'hr_daily_screens.dart';
 import 'accounts_screen.dart';
 import 'catalog_screen.dart';
 import 'count_screen.dart';
+import 'kitchen_screen.dart';
 import 'till_screen.dart';
 import 'reservations_screen.dart';
 import 'dashboard_screen.dart';
@@ -883,6 +884,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
     page('day', Symbols.today_rounded, tr('Ma journée'), () => const DayScreen(), sub: tr('Ventes, dépenses et résumé du jour')),
     if (shows('register')) feature('till', 'register', Symbols.point_of_sale_rounded, tr('Caisse'), () => const TillScreen(), sub: tr('Encaisser une vente, tickets du jour')),
     if (shows('express_order')) tab('orders', Symbols.room_service_rounded, tr('Commandes des tables'), HomeShell.orders, sub: tr('Valider, servir, encaisser'), badge: true),
+    if (shows('express_order')) feature('kitchen', 'express_order', Symbols.skillet_rounded, tr('Cuisine et bar'), () => const KitchenScreen(), sub: tr('Les plats à préparer, à laisser ouvert sur une tablette')),
   ];
   final groups = <_Group>[
     (

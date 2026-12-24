@@ -33,7 +33,7 @@
     <hr>
     <table>
         {% for line in order.lines %}
-            <tr><td colspan="2">{{ line.label }}</td></tr>
+            <tr><td colspan="2">{{ line.label }}{% if line.detail %}<br><small>{{ line.detail }}</small>{% endif %}</td></tr>
             <tr><td>{{ line.quantity }} × {{ (line.unitPrice / 1000)|number_format(3, ',', ' ') }}</td><td class="n">{{ ticket.cancelled ? '-' : '' }}{{ (line.amount / 1000)|number_format(3, ',', ' ') }}</td></tr>
         {% endfor %}
     </table>

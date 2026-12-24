@@ -8,6 +8,7 @@ use App\Exception\BusinessRuleException;
 use App\Repository\ArticleRepository;
 use App\Repository\DiningTableRepository;
 use App\Repository\TableOrderRepository;
+use App\Service\Menu\ArticleOptions;
 use App\Service\Orders\ExpressOrders;
 use App\Service\Partners\Partners;
 use App\Service\Menu\MenuIllustrations;
@@ -132,7 +133,7 @@ final class TableMenuController extends AbstractController
             $in = Payload::fromRequest($request);
             $lines = [];
             foreach ($in->list('lines') as $l) {
-                $lines[] = ['articleId' => (int) $l->int('articleId'), 'quantity' => (int) $l->int('quantity', 0)];
+                $lines[] = ['articleId' => (int) $l->int('articleId'), 'quantity' => (int) $l->int('quantity', 0), 'options' => ArticleOptions::chosen($l)];
             }
             if (\count($lines) > ExpressOrders::MAX_LINES * 2) {
                 throw new BusinessRuleException(['Commande trop longue.']);
@@ -173,7 +174,8 @@ final class TableMenuController extends AbstractController
                 $article = $articles->findOneBy(['id' => (int) $l->int('articleId'), 'cafe' => $cafe]);
                 $quantity = max(0, min(ExpressOrders::MAX_QUANTITY, (int) $l->int('quantity', 0)));
                 if (null !== $article && $article->isVisibleOnMenu() && $quantity > 0) {
-                    $lines[] = ['article' => $article, 'label' => $article->getName(), 'quantity' => $quantity, 'unitPrice' => $article->getSalePrice()];
+                    $lines[] = ['article' => $article, 'label' => $article->getName(), 'quantity' => $quantity,
+                        'unitPrice' => $article->getSalePrice() + array_sum(array_column(ArticleOptions::resolve($article, ArticleOptions::chosen($l)), 'price'))];
                 }
             }
             $r = $partners->preview($cafe, (string) $in->string('code', '', 40), $lines, new \DateTimeImmutable());
@@ -187,10 +189,11 @@ final class TableMenuController extends AbstractController
 
     /** Suivi par le client : l'état de sa commande, et seulement de la sienne. */
     #[Route('/menu/t/{token}/orders/{tracking}', requirements: ['token' => '[0-9a-f]{32}', 'tracking' => '[0-9a-f]{32}'], methods: ['GET'])]
-    public function track(string $token, string $tracking, TableOrderRepository $orders, ExpressOrders $service): JsonResponse
+    public function track(string $token, string $tracking, DiningTableRepository $tables, TableOrderRepository $orders, ExpressOrders $service): JsonResponse
     {
         $order = $orders->findOneBy(['trackingToken' => $tracking]);
-        if (null === $order || !hash_equals($order->getDiningTable()->getToken(), $token)) {
+        // Les clients ont pu changer de table : le jeton de suivi (secret) suffit, dans le même établissement
+        if (null === $order || $tables->findOneBy(['token' => $token])?->getCafe() !== $order->getCafe()) {
             throw $this->createNotFoundException();
         }
         $service->expireIfOverdue($order);
@@ -226,7 +229,7 @@ final class TableMenuController extends AbstractController
             'table' => $order->getTableName(),
             'total' => $order->getTotal(),
             'partner' => null !== $order->getPartnerIdentifier(),
-            'lines' => array_map(static fn ($l) => ['label' => $l->getLabel(), 'quantity' => $l->getQuantity(), 'amount' => $l->getAmount()], $order->getLines()->toArray()),
+            'lines' => array_map(static fn ($l) => ['label' => $l->getLabel(), 'detail' => $l->getDetail(), 'quantity' => $l->getQuantity(), 'amount' => $l->getAmount()], $order->getLines()->toArray()),
         ];
     }
 }

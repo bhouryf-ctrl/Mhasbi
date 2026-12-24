@@ -13,6 +13,7 @@ use App\Entity\StockMovement;
 use App\Entity\Supplier;
 use App\Entity\TableOrder;
 use App\Enum\OrderStatus;
+use App\Service\Menu\ArticleOptions;
 use App\Service\Document\DocumentChecker;
 use App\Service\Stock\StockDisplay;
 use App\Service\Stock\StockValuator;
@@ -79,6 +80,10 @@ final class Presenter
             'position' => $a->getPosition(),
             'hasPhoto' => null !== $a->getPhoto(),
             'recipe' => $recipe,
+            'options' => $a->getOptions(),
+            'station' => $a->getStation(),
+            // Poste d'après la catégorie, quand rien n'est choisi
+            'defaultStation' => ArticleOptions::station($a),
         ];
     }
 
@@ -279,6 +284,11 @@ final class Presenter
                 'quantity' => $line->getQuantity(),
                 'unitPrice' => $line->getUnitPrice(),
                 'amount' => $line->getAmount(),
+                'options' => $line->getOptions(),
+                'note' => $line->getNote(),
+                'detail' => $line->getDetail(),
+                'station' => $line->getStation(),
+                'ready' => null !== $line->getReadyAt(),
             ];
         }
 
@@ -307,6 +317,33 @@ final class Presenter
             'payments' => $o->getPayments(),
             'takenBy' => $o->getTakenBy()?->getDisplayName(),
             'ticket' => null === $o->getTicketNumber() ? null : $this->ticket($o),
+        ];
+    }
+
+    /**
+     * Bon de préparation d'un poste (cuisine ou bar ; null : les deux) : sans prix.
+     *
+     * @return array<string, mixed>
+     */
+    public function kitchenOrder(TableOrder $o, ?string $station): array
+    {
+        $lines = [];
+        foreach ($o->getLines() as $line) {
+            if (ArticleOptions::NONE !== $line->getStation() && (null === $station || $line->getStation() === $station)) {
+                $lines[] = ['id' => $line->getId(), 'label' => $line->getLabel(), 'quantity' => $line->getQuantity(), 'detail' => $line->getDetail(),
+                    'station' => $line->getStation(), 'ready' => null !== $line->getReadyAt()];
+            }
+        }
+
+        return [
+            'id' => $o->getId(),
+            'ticketNumber' => $o->getTicketNumber(),
+            'table' => $o->getTableName(),
+            'note' => $o->getNote(),
+            'takenBy' => $o->getTakenBy()?->getDisplayName(),
+            'validatedAt' => $o->getValidatedAt()?->format(\DATE_ATOM),
+            'lines' => $lines,
+            'changes' => $o->getAdjustments(),
         ];
     }
 
