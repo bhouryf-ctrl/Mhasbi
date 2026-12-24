@@ -112,6 +112,10 @@ class Cafe
     #[ORM\Column(type: 'date_immutable', nullable: true)]
     private ?\DateTimeImmutable $treasuryStartsOn = null;
 
+    /** Commission de la banque sur les paiements par carte, en centièmes de pour cent (150 : 1,5 %) ; null : pas indiquée */
+    #[ORM\Column(nullable: true)]
+    private ?int $cardFeeRate = null;
+
     /** Extension « Comptage des ventes » : activée par le propriétaire, ouverte aux comptes choisis. */
     #[ORM\Column(options: ['default' => false])]
     private bool $salesCountEnabled = false;
@@ -324,6 +328,18 @@ class Cafe
     public function getTreasuryStartsOn(): \DateTimeImmutable
     {
         return $this->treasuryStartsOn ?? \DateTimeImmutable::createFromInterface($this->createdAt)->setTime(0, 0);
+    }
+
+    public function getCardFeeRate(): ?int
+    {
+        return $this->cardFeeRate;
+    }
+
+    public function setCardFeeRate(?int $rate): static
+    {
+        $this->cardFeeRate = $rate;
+
+        return $this;
     }
 
     public function setTreasuryOpening(int $cash, int $bank, \DateTimeImmutable $startsOn): static

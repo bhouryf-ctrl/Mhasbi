@@ -101,6 +101,8 @@ security:
         - { path: ^/api/analytics/(import|stock-import)$, roles: ROLE_MANAGER }
         - { path: ^/api/employees/\d+/payroll$, roles: ROLE_OWNER }
         - { path: ^/api/treasury/opening$, methods: [PUT, POST, PATCH, DELETE], roles: ROLE_OWNER }
+        # Propriétaire : la prévision d'argent montre les salaires
+        - { path: ^/api/treasury/forecast$, roles: ROLE_OWNER }
         # Gérant : tout le travail quotidien
         - { path: ^/api, roles: ROLE_MANAGER }
         - { path: ^/menu, roles: PUBLIC_ACCESS }

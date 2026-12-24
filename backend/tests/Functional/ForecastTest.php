@@ -159,4 +159,30 @@ final class ForecastTest extends ApiTestCase
         $buy('A-3', (new \DateTimeImmutable('-1 day'))->format('Y-m-d'), 33_000);
         self::assertSame([], $this->api('GET', '/api/price-alerts'));
     }
+
+    public function testTeamReportComparesProductsTeamAndSales(): void
+    {
+        $monday = new \DateTimeImmutable('monday this week');
+        $sami = $this->api('POST', '/api/employees', ['name' => 'Sami', 'monthlySalary' => 900_000, 'salaryBasis' => 'net'])['id'];
+        self::assertResponseIsSuccessful();
+        foreach ([7, 14, 21, 28, 35] as $n) {
+            $date = $monday->modify("-$n days")->format('Y-m-d');
+            $this->sale($date, 100);
+            $this->api('POST', '/api/shifts', ['employeeId' => $sami, 'date' => $date, 'start' => '08:00', 'end' => '16:00']);
+        }
+        $r = $this->api('GET', '/api/analytics/team');
+        self::assertResponseIsSuccessful();
+        self::assertCount(8, $r['weeks']);
+        $week = $r['weeks'][7];
+        self::assertSame($monday->modify('-7 days')->format('Y-m-d'), $week['weekStart']);
+        self::assertSame(150_000, $week['sales']);
+        self::assertGreaterThan(0, $week['minutes']);
+        self::assertSame((int) round(150_000 * 60 / $week['minutes']), $week['salesPerHour']);
+        self::assertSame($week['salesPerHour'], $r['weekdays'][0]['salesPerHour']);
+        self::assertNull($r['weekdays'][1]['salesPerHour']);
+        self::assertGreaterThan(0, $week['staffPercent']);
+        self::assertSame(null === $week['materialPercent'] ? null : round($week['materialPercent'] + $week['staffPercent'], 1), $week['primePercent']);
+        self::assertCount(14, $r['forecast']);
+        self::assertNull($r['accuracy']['errorPercent']); // moins de 5 jours à comparer
+    }
 }

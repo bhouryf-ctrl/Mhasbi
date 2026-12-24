@@ -44,7 +44,9 @@ final class TreasuryService
     /**
      * Tous les mouvements de trésorerie depuis l'ouverture, du plus récent au plus ancien.
      *
-     * @return list<array{date: string, account: string, amount: int, label: string}>
+     * « key » désigne toujours le même mouvement : le relevé de la banque est pointé avec elle.
+     *
+     * @return list<array{key: string, date: string, account: string, amount: int, label: string}>
      */
     public function movements(Cafe $cafe, \DateTimeImmutable $asOf): array
     {
@@ -64,10 +66,10 @@ final class TreasuryService
             // « Salle et caisse » : les espèces des tables comptées dans ce tiroir restent à la vente des tables
             $cash = ($c->getCountedSalesCash() ?? $c->getExpectedCash() ?? (($c->getTotalCollected() ?? 0) - $card - $c->getCreditAmount() - $c->getOpenAmount())) - $c->getCreditRepaid() - $c->getSharedCash();
             if (0 !== $cash) {
-                $out[] = ['date' => $date, 'account' => 'cash', 'amount' => $cash, 'label' => $label.' (espèces)'];
+                $out[] = ['date' => $date, 'account' => 'cash', 'amount' => $cash, 'label' => $label.' (espèces)', 'key' => 'cash:'.$c->getId()];
             }
             if (0 !== $card) {
-                $out[] = ['date' => $date, 'account' => 'bank', 'amount' => $card, 'label' => $label.' (carte)'];
+                $out[] = ['date' => $date, 'account' => 'bank', 'amount' => $card, 'label' => $label.' (carte)', 'key' => 'card:'.$c->getId()];
             }
         }
 
@@ -76,17 +78,17 @@ final class TreasuryService
             ->where('p.cafe = :cafe AND p.paidOn > :from AND p.paidOn <= :to')
             ->setParameters(QueryParams::of($params))->getQuery()->getResult() as $p) {
             $out[] = ['date' => $p->getPaidOn()->format('Y-m-d'), 'account' => 'cash' === $p->getMethod() ? 'cash' : 'bank', 'amount' => $p->getAmount(),
-                'label' => sprintf('Crédit remboursé par %s', $p->getCustomer()->getName())];
+                'label' => sprintf('Crédit remboursé par %s', $p->getCustomer()->getName()), 'key' => 'repayment:'.$p->getId()];
         }
 
         // Partenaires facturés au mois : l'argent arrive en banque le jour où le gérant le marque encaissé
-        $settled = $this->em->createQueryBuilder()->select('p.name', 'u.settledOn', 'SUM(u.paid) AS amount')
+        $settled = $this->em->createQueryBuilder()->select('p.id', 'p.name', 'u.settledOn', 'SUM(u.paid) AS amount')
             ->from(\App\Entity\PartnerUse::class, 'u')->join('u.partner', 'p')
             ->where('u.cafe = :cafe AND u.settledOn > :from AND u.settledOn <= :to')
-            ->setParameters(QueryParams::of($params))->groupBy('p.name, u.settledOn')->getQuery()->getArrayResult();
+            ->setParameters(QueryParams::of($params))->groupBy('p.id, p.name, u.settledOn')->getQuery()->getArrayResult();
         foreach ($settled as $r) {
             if ((int) $r['amount'] > 0) {
-                $out[] = ['date' => $r['settledOn']->format('Y-m-d'), 'account' => 'bank', 'amount' => (int) $r['amount'], 'label' => sprintf('Partenaire %s (facture du mois)', $r['name'])];
+                $out[] = ['date' => $r['settledOn']->format('Y-m-d'), 'account' => 'bank', 'amount' => (int) $r['amount'], 'label' => sprintf('Partenaire %s (facture du mois)', $r['name']), 'key' => 'partner:'.$r['id'].':'.$r['settledOn']->format('Y-m-d')];
             }
         }
 
@@ -96,6 +98,7 @@ final class TreasuryService
             ->setParameters(QueryParams::of([...$params, 'v' => DocumentStatus::Validated]))->getQuery()->getResult();
         foreach ($invoices as $i) {
             $out[] = [
+                'key' => 'invoice:'.$i->getId(),
                 'date' => $i->getPaidOn()->format('Y-m-d'),
                 'account' => $i->getPaymentMethod()->account()->value,
                 'amount' => -($i->getTotalInclTax() ?? 0),
@@ -109,6 +112,7 @@ final class TreasuryService
             ->setParameters(QueryParams::of($params))->getQuery()->getResult();
         foreach ($expenses as $e) {
             $out[] = [
+                'key' => 'expense:'.$e->getId(),
                 'date' => $e->getPaidOn()->format('Y-m-d'),
                 'account' => $e->getPaymentMethod()->account()->value,
                 'amount' => -$e->getAmountPaid(),
@@ -123,7 +127,7 @@ final class TreasuryService
         foreach ($transfers as $t) {
             foreach (TreasuryAccount::cases() as $account) {
                 if (0 !== $effect = $t->effectOn($account)) {
-                    $out[] = ['date' => $t->getDate()->format('Y-m-d'), 'account' => $account->value, 'amount' => $effect, 'label' => $t->getLabel()];
+                    $out[] = ['date' => $t->getDate()->format('Y-m-d'), 'account' => $account->value, 'amount' => $effect, 'label' => $t->getLabel(), 'key' => 'transfer:'.$t->getId()];
                 }
             }
         }

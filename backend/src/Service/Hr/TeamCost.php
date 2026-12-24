@@ -69,25 +69,7 @@ final class TeamCost
         // Ventes hors taxe et coût des produits : d'après les 28 derniers jours
         [$exclTax, $material] = $seesPay ? $this->ratios($cafe, $today) : [1.0, null];
 
-        $minutes = $cost = array_fill_keys($dates, 0);
-        $missing = $hourly = [];
-        foreach ($shifts as $s) {
-            // Absent : pas là, et pas payé pour ce service
-            if ('absent' === $s->getAttendance()) {
-                continue;
-            }
-            $date = $s->getDate()->format('Y-m-d');
-            $minutes[$date] += $s->durationMinutes();
-            if ($seesPay) {
-                $e = $s->getEmployee();
-                $rate = $hourly[$e->getId()] ??= self::hourlyCost($e, $cafe->getWorkAccidentRate()) ?? -1;
-                if ($rate < 0) {
-                    $missing[$e->getId()] = $e->getName();
-                } else {
-                    $cost[$date] += (int) round($rate * $s->durationMinutes() / 60);
-                }
-            }
-        }
+        [$minutes, $cost, $missing] = $this->byDay($cafe, $dates, $shifts, $seesPay);
 
         $days = [];
         foreach ($dates as $d) {
@@ -127,6 +109,39 @@ final class TeamCost
             'missingSalaries' => array_values($missing),
             'slots' => $this->slots($cafe, $monday, $today, $shifts),
         ];
+    }
+
+    /**
+     * Minutes de travail et coût de l'équipe par jour, et salariés dont le salaire manque.
+     *
+     * @param list<string> $dates
+     * @param list<Shift>  $shifts
+     *
+     * @return array{0: array<string, int>, 1: array<string, int>, 2: array<int, string>}
+     */
+    public function byDay(Cafe $cafe, array $dates, array $shifts, bool $seesPay): array
+    {
+        $minutes = $cost = array_fill_keys($dates, 0);
+        $missing = $hourly = [];
+        foreach ($shifts as $s) {
+            // Absent : pas là, et pas payé pour ce service
+            if ('absent' === $s->getAttendance()) {
+                continue;
+            }
+            $date = $s->getDate()->format('Y-m-d');
+            $minutes[$date] += $s->durationMinutes();
+            if ($seesPay) {
+                $e = $s->getEmployee();
+                $rate = $hourly[$e->getId()] ??= self::hourlyCost($e, $cafe->getWorkAccidentRate()) ?? -1;
+                if ($rate < 0) {
+                    $missing[$e->getId()] = $e->getName();
+                } else {
+                    $cost[$date] += (int) round($rate * $s->durationMinutes() / 60);
+                }
+            }
+        }
+
+        return [$minutes, $cost, $missing];
     }
 
     /** @return array{0: float, 1: ?float} part hors taxe des ventes, coût des produits en % des ventes hors taxe */

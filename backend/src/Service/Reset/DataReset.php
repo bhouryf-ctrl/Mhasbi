@@ -114,6 +114,7 @@ final class DataReset
                 'DELETE FROM salary_payment WHERE cafe_id = :cafe',
                 'DELETE FROM expense WHERE cafe_id = :cafe',
                 'DELETE FROM treasury_transfer WHERE cafe_id = :cafe',
+                'DELETE FROM bank_line WHERE cafe_id = :cafe',
                 'DELETE FROM payroll WHERE cafe_id = :cafe',
                 'DELETE FROM shift WHERE cafe_id = :cafe',
                 'UPDATE product SET quantity = 0, average_cost = 0, last_cost = 0 WHERE cafe_id = :cafe',
