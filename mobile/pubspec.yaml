@@ -48,11 +48,6 @@ flutter:
           weight: 600
         - asset: assets/fonts/IBMPlexSans-700.ttf
           weight: 700
-    # Titres et gros chiffres : Bricolage Grotesque (police variable, SIL Open Font License,
-    # voir assets/fonts/BricolageGrotesque-OFL.txt)
-    - family: BricolageGrotesque
-      fonts:
-        - asset: assets/fonts/BricolageGrotesque-Variable.ttf
     # Lettres arabes de l'interface (même licence)
     - family: IBMPlexSansArabic
       fonts:

@@ -15,7 +15,7 @@ import 'partners_screen.dart' show showPartnerSale;
 
 /// Comptage des ventes d'un service, pour un établissement sans caisse :
 /// remplace la feuille où l'on coche les consommations de 5 en 5.
-/// Chaque article est une case : un appui ajoute 1, « +5 » ajoute 5, le crayon permet de
+/// Chaque article est une case : un appui sur le produit ajoute 1, « +5 » ajoute 5, le crayon permet de
 /// saisir le nombre. Le comptage est gardé sur l'appareil jusqu'à la validation ; à la fin
 /// du service, il devient les ventes du jour et le stock est déduit par les recettes.
 class CountScreen extends StatelessWidget {
@@ -429,7 +429,7 @@ class _CounterState extends State<_Counter> {
       shrinkWrap: shrink,
       physics: shrink ? const NeverScrollableScrollPhysics() : null,
       padding: shrink ? EdgeInsets.zero : const EdgeInsets.fromLTRB(10, 4, 10, 16),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 210, mainAxisExtent: 204, crossAxisSpacing: 8, mainAxisSpacing: 8),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 210, mainAxisExtent: 210, crossAxisSpacing: 8, mainAxisSpacing: 8),
       itemCount: articles.length,
       itemBuilder: (context, i) {
         final a = articles[i];
@@ -749,7 +749,7 @@ class _CategoryHeader extends StatelessWidget {
   );
 }
 
-/// Une case par article : un appui ajoute 1 ; en bas, −1, saisie du nombre et +5.
+/// Une case par article : un appui sur le produit ajoute 1 ; en bas, −1, saisie du nombre et +5.
 class _Tile extends StatelessWidget {
   const _Tile({required this.article, required this.count, required this.onAdd, required this.onType, this.till = 0});
 
@@ -769,7 +769,7 @@ class _Tile extends StatelessWidget {
       child: Tooltip(
         message: tooltip ?? '',
         child: SizedBox(
-          height: 34,
+          height: 40,
           child: Material(
             color: filled ? AppColors.navy : Colors.white,
             shape: RoundedRectangleBorder(

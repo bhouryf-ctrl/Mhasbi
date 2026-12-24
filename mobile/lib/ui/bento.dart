@@ -231,8 +231,8 @@ class BentoPanel extends StatelessWidget {
                 Container(
                   width: 28,
                   height: 28,
-                  decoration: BoxDecoration(color: p.accentSoft, borderRadius: BorderRadius.circular(Radii.field)),
-                  child: Icon(icon, size: 17, color: p.accentInk),
+                  decoration: BoxDecoration(color: p.primarySoft, borderRadius: BorderRadius.circular(Radii.field)),
+                  child: Icon(icon, size: 17, color: p.isDark ? p.primary : p.primaryHover),
                 ),
                 const SizedBox(width: Space.xs),
               ],
@@ -269,7 +269,7 @@ class BentoCount extends StatelessWidget {
   }
 }
 
-/// En-tête d'un espace (RH, Réservations, Configuration) : bandeau bleu nuit, lueur de la couleur de l'espace,
+/// En-tête d'un espace (RH, Réservations, Configuration) : bandeau bleu nuit uni,
 /// titre, phrase tirée des chiffres et pastilles d'actions rapides.
 class SpaceHero extends StatelessWidget {
   const SpaceHero({super.key, required this.icon, required this.title, required this.sentence, this.glow, this.actions = const [], this.side});
@@ -287,7 +287,6 @@ class SpaceHero extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = Palette.current;
     final narrow = MediaQuery.sizeOf(context).width < 600;
-    final light = (glow ?? p.accent).withValues(alpha: 0.38);
     const onHero = Color(0xFFFFFFFF), onHeroSoft = Color(0xD9FFFFFF);
     final texts = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -348,28 +347,23 @@ class SpaceHero extends StatelessWidget {
       borderRadius: BorderRadius.circular(Radii.hero),
       child: DecoratedBox(
         decoration: BoxDecoration(color: p.hero, boxShadow: Shadows.lg),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: RadialGradient(center: const AlignmentDirectional(0.95, -1.2).resolve(Directionality.of(context)), radius: 1.3, colors: [light, light.withValues(alpha: 0)]),
-          ),
-          child: Padding(
-            padding: EdgeInsets.all(narrow ? Space.m : Space.l + 4),
-            child: side == null || narrow
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      texts,
-                      if (side != null) ...[const SizedBox(height: Space.m), Center(child: side)],
-                    ],
-                  )
-                : Row(
-                    children: [
-                      Expanded(child: texts),
-                      const SizedBox(width: Space.l),
-                      side!,
-                    ],
-                  ),
-          ),
+        child: Padding(
+          padding: EdgeInsets.all(narrow ? Space.m : Space.l + 4),
+          child: side == null || narrow
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    texts,
+                    if (side != null) ...[const SizedBox(height: Space.m), Center(child: side)],
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(child: texts),
+                    const SizedBox(width: Space.l),
+                    side!,
+                  ],
+                ),
         ),
       ),
     );

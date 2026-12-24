@@ -1038,7 +1038,7 @@ class _SideMenu extends StatefulWidget {
 const _onSide = Color(0xFFFFFFFF), _onSideSoft = Color(0xCCFFFFFF), _onSideFaint = Color(0x8CFFFFFF), _sideHover = Color(0x0DFFFFFF);
 
 /// Titres des domaines : gris chaud clair, discrets.
-const _groupTitle = Color(0xB3B8B0A4);
+const _groupTitle = Color(0xCCB3BAC6);
 
 class _SideMenuState extends State<_SideMenu> {
   /// Domaines repliés par l'utilisateur ; les autres restent ouverts, plusieurs à la fois.
@@ -1399,7 +1399,7 @@ class _GroupHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = active ? const Color(0xFFB8B0A4) : _groupTitle;
+    final fg = active ? const Color(0xFFB3BAC6) : _groupTitle;
     final chevron = AnimatedRotation(
       turns: open ? 0 : -0.25,
       duration: Motion.of(context, Motion.open),

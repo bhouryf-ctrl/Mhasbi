@@ -1223,6 +1223,8 @@ const arabic = <String, String>{
   'Quel produit ?': 'أما منتوج ؟',
   'Qui travaille quand': 'شكون يخدم وقتاش',
   'Recevoir une facture': 'استلم فاتورة',
+  'Facture reçue': 'فاتورة وصلت',
+  'Autres actions': 'إجراءات أخرى',
   'Recevoir une livraison': 'استلم سلعة',
   'Refuser la commande · {0}': 'ارفض الكومند · {0}',
   'Renommer (Terrasse 3…)': 'بدّل الاسم (Terrasse 3…)',

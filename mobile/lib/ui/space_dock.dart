@@ -132,7 +132,7 @@ class _SpaceDockState extends State<SpaceDock> {
                       bottom: 0,
                       width: item,
                       child: DecoratedBox(
-                        decoration: BoxDecoration(color: dark ? p.accent.withValues(alpha: 0.18) : p.accentSoft, borderRadius: BorderRadius.circular(18)),
+                        decoration: BoxDecoration(color: dark ? p.accent.withValues(alpha: 0.18) : p.primarySoft, borderRadius: BorderRadius.circular(18)),
                       ),
                     ),
                     Row(
@@ -215,14 +215,14 @@ class _DockButtonState extends State<_DockButton> {
                           padding: const EdgeInsets.symmetric(horizontal: 5),
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: p.terracotta,
+                            color: p.primary,
                             borderRadius: BorderRadius.circular(9),
                             border: Border.all(color: p.surface, width: 2),
                           ),
                           child: Text(
                             s.badge > 99 ? '99+' : '${s.badge}',
                             textDirection: TextDirection.ltr,
-                            style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800, height: 1, fontFamily: Fonts.body),
+                            style: TextStyle(color: p.onPrimary, fontSize: 10, fontWeight: FontWeight.w800, height: 1, fontFamily: Fonts.body),
                           ),
                         ),
                       ),

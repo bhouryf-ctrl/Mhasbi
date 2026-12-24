@@ -121,7 +121,7 @@ ThemeData buildTheme() {
   return ThemeData(
     brightness: p.brightness,
     colorScheme: scheme,
-    // IBM Plex Sans pour l'interface, Bricolage Grotesque pour les titres et gros chiffres ;
+    // IBM Plex Sans partout, en gras pour les titres et gros chiffres ;
     // les lettres arabes viennent d'IBM Plex Sans Arabic. Toutes sont embarquées dans l'application.
     fontFamily: Fonts.body,
     fontFamilyFallback: Fonts.fallback,

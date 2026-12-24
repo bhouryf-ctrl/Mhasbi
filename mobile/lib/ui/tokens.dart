@@ -3,7 +3,8 @@ import 'package:material_ui/material_ui.dart';
 /// Design tokens de Mhasbi : « le carnet du gérant de café ».
 ///
 /// Toutes les couleurs, tailles, rayons, ombres et durées de l'application viennent d'ici.
-/// Deux palettes : claire (crème, bleu nuit, safran, terracotta) et sombre.
+/// Deux palettes : claire (bleu nuit, blanc, gris) et sombre. Le safran est réservé au point à regarder :
+/// un seul par carte ou par graphique.
 /// La palette en cours est choisie au démarrage et à chaque changement d'apparence
 /// (Réglages > Apparence, ou le réglage du téléphone).
 @immutable
@@ -18,6 +19,7 @@ class Palette {
     required this.ink,
     required this.inkSecondary,
     required this.inkMuted,
+    required this.data,
     required this.primary,
     required this.primaryHover,
     required this.primarySoft,
@@ -45,7 +47,7 @@ class Palette {
 
   final Brightness brightness;
 
-  /// Fond de page (crème) et surfaces (cartes).
+  /// Fond de page (gris très clair) et surfaces (cartes blanches).
   final Color background;
   final Color surface;
   final Color surfaceAlt;
@@ -59,13 +61,17 @@ class Palette {
   final Color inkSecondary;
   final Color inkMuted;
 
+  /// Gris des graphiques : tout ce qui n'est pas le point à regarder.
+  final Color data;
+
   /// Bleu nuit d'identité : barre latérale, boutons principaux, titres.
   final Color primary;
   final Color primaryHover;
   final Color primarySoft;
   final Color onPrimary;
 
-  /// Safran (accent) et terracotta. « Ink » : variante lisible en texte sur fond clair (contraste AA).
+  /// Safran (accent). « Ink » : variante lisible en texte sur fond clair (contraste AA).
+  /// « terracotta » garde son nom dans les écrans, mais sa couleur est maintenant l'ambre des points à surveiller.
   final Color accent;
   final Color accentSoft;
   final Color accentInk;
@@ -91,44 +97,45 @@ class Palette {
   final Color sidebar;
   final Color sidebarDeep;
 
-  /// Teinte des ombres (brun chaud en clair, noir en sombre).
+  /// Teinte des ombres (bleu nuit en clair, noir en sombre).
   final Color shadow;
 
   bool get isDark => brightness == Brightness.dark;
 
   static const light = Palette(
     brightness: Brightness.light,
-    background: Color(0xFFF7F3EC),
+    background: Color(0xFFF5F6F8),
     surface: Color(0xFFFFFFFF),
-    surfaceAlt: Color(0xFFFBF8F3),
-    border: Color(0xFFE8E1D5),
-    borderStrong: Color(0xFFD6CCBC),
-    ink: Color(0xFF1F1B16),
-    inkSecondary: Color(0xFF5C544A),
-    inkMuted: Color(0xFF8A8175),
+    surfaceAlt: Color(0xFFEEF0F4),
+    border: Color(0xFFE3E6EB),
+    borderStrong: Color(0xFFC3C9D4),
+    ink: Color(0xFF1A1F2B),
+    inkSecondary: Color(0xFF555D6B),
+    inkMuted: Color(0xFF676E7C),
+    data: Color(0xFFAAB2C0),
     primary: Color(0xFF1D2B4F),
     primaryHover: Color(0xFF26386A),
-    primarySoft: Color(0xFFE6EAF3),
+    primarySoft: Color(0xFFE9EDF5),
     onPrimary: Color(0xFFFFFFFF),
     accent: Color(0xFFE3A23B),
     accentSoft: Color(0xFFFBEFD9),
-    accentInk: Color(0xFF8A5A0F),
-    terracotta: Color(0xFFC8613F),
-    terracottaSoft: Color(0xFFF7E3DA),
-    terracottaInk: Color(0xFFA14529),
+    accentInk: Color(0xFF7A4E0A),
+    terracotta: Color(0xFFB97A17),
+    terracottaSoft: Color(0xFFFBEFD9),
+    terracottaInk: Color(0xFF7A4E0A),
     success: Color(0xFF2E8B66),
     successSoft: Color(0xFFDFF1E8),
     successInk: Color(0xFF1E6B4C),
     warning: Color(0xFFC98A12),
-    warningSoft: Color(0xFFFBF0D6),
-    warningInk: Color(0xFF855A06),
+    warningSoft: Color(0xFFFBEFD9),
+    warningInk: Color(0xFF7A4E0A),
     danger: Color(0xFFC23B2E),
     dangerSoft: Color(0xFFF8E0DD),
     dangerInk: Color(0xFFA32F24),
     hero: Color(0xFF1D2B4F),
     sidebar: Color(0xFF17223F),
     sidebarDeep: Color(0xFF111A33),
-    shadow: Color(0xFF3C2814),
+    shadow: Color(0xFF17223F),
   );
 
   static const dark = Palette(
@@ -138,9 +145,10 @@ class Palette {
     surfaceAlt: Color(0xFF20242E),
     border: Color(0xFF2C313D),
     borderStrong: Color(0xFF3A4050),
-    ink: Color(0xFFF3EEE6),
-    inkSecondary: Color(0xFFB8B0A4),
-    inkMuted: Color(0xFF9A9286),
+    ink: Color(0xFFEEF0F4),
+    inkSecondary: Color(0xFFB3BAC6),
+    inkMuted: Color(0xFF8F97A5),
+    data: Color(0xFF5A6375),
     primary: Color(0xFF8FA6E0),
     primaryHover: Color(0xFFA8BAEA),
     primarySoft: Color(0xFF232C45),
@@ -148,9 +156,9 @@ class Palette {
     accent: Color(0xFFF0B455),
     accentSoft: Color(0xFF3A2E1A),
     accentInk: Color(0xFFF0B455),
-    terracotta: Color(0xFFE08A6A),
-    terracottaSoft: Color(0xFF3B251D),
-    terracottaInk: Color(0xFFE08A6A),
+    terracotta: Color(0xFFE2AE45),
+    terracottaSoft: Color(0xFF352A14),
+    terracottaInk: Color(0xFFE2AE45),
     success: Color(0xFF4FBF92),
     successSoft: Color(0xFF173328),
     successInk: Color(0xFF4FBF92),
@@ -190,7 +198,7 @@ abstract final class Radii {
   static const pill = 999.0;
 }
 
-/// Ombres chaudes et douces (teintées brun en clair).
+/// Ombres douces (teintées de bleu nuit en clair).
 abstract final class Shadows {
   static Color _tint(double opacity) => Palette.current.shadow.withValues(alpha: Palette.current.isDark ? opacity * 3 : opacity);
 
@@ -221,10 +229,10 @@ abstract final class Breakpoints {
   static const content = 1200.0;
 }
 
-/// Polices : Bricolage Grotesque (titres, gros chiffres), IBM Plex Sans (interface),
+/// Polices : IBM Plex Sans partout (titres et gros chiffres en gras),
 /// IBM Plex Sans Arabic (arabe, appliquée d'office aux lettres arabes).
 abstract final class Fonts {
-  static const display = 'BricolageGrotesque';
+  static const display = 'IBMPlexSans';
   static const body = 'IBMPlexSans';
   static const fallback = ['IBMPlexSansArabic', 'NotoSansArabic'];
 }
@@ -238,7 +246,6 @@ abstract final class TypeScale {
     fontFamilyFallback: Fonts.fallback,
     fontSize: size,
     fontWeight: weight >= 650 ? FontWeight.w700 : FontWeight.w600,
-    fontVariations: [FontVariation('wght', weight), FontVariation('opsz', size.clamp(12, 72).toDouble())],
     height: height,
     color: Palette.current.ink,
   );

@@ -8,7 +8,7 @@ import 'kit.dart';
 import 'tokens.dart';
 
 /// Graphiques communs de Mhasbi : mêmes règles partout.
-/// - palette fixe (bleu nuit, safran, terracotta, menthe, puis gris chaud) ;
+/// - palette fixe (bleu nuit, gris, safran pour le point à regarder, menthe) ;
 /// - traits de 2,5 px, barres arrondies de 6 px, période de comparaison en pointillé ;
 /// - info-bulle au survol ou au toucher, annotations, ligne « maintenant » ;
 /// - mode sombre, droite-à-gauche (l'axe du temps se lit de droite à gauche en arabe),
@@ -21,11 +21,14 @@ abstract final class Charts {
   /// Couleurs des séries, toujours dans cet ordre.
   static List<Color> get series {
     final p = Palette.current;
-    return [p.isDark ? p.accent : p.primary, p.isDark ? const Color(0xFF8FA6D9) : p.accent, p.terracotta, p.success, p.inkMuted, p.warning];
+    return [p.primary, p.data, p.accent, p.success, p.inkMuted, p.warning];
   }
 
-  /// Couleur principale d'une courbe (safran en clair comme en sombre : la couleur des ventes).
+  /// Couleur mise en avant : la barre ou la ligne à regarder.
   static Color get main => Palette.current.accent;
+
+  /// Couleur d'une courbe (bleu nuit).
+  static Color get curve => Palette.current.primary;
 
   /// Couleur de la période de comparaison.
   static Color get compare => Palette.current.inkMuted;
@@ -140,7 +143,7 @@ class _TrendChartState extends State<TrendChart> {
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    final color = widget.color ?? Charts.main;
+    final color = widget.color ?? Charts.curve;
     final fmt = widget.format ?? (v) => dt(v.round());
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final n = widget.labels.length;
@@ -526,7 +529,7 @@ class _BarChartState extends State<BarChart> {
                                           duration: Motion.of(context, Motion.hover),
                                           height: math.max(widget.values[i] > 0 ? 3 : 0, h),
                                           decoration: BoxDecoration(
-                                            color: active ? Charts.main : color.withValues(alpha: widget.highlight == null ? 1 : 0.55),
+                                            color: active ? Charts.main : (widget.highlight == null || widget.color != null ? color : p.data),
                                             borderRadius: const BorderRadius.vertical(top: Radius.circular(Charts.barRadius), bottom: Radius.circular(2)),
                                           ),
                                         ),
@@ -564,7 +567,7 @@ class _BarChartState extends State<BarChart> {
   }
 }
 
-/// Carte de chaleur : lignes × colonnes, intensité safran, info-bulle par case.
+/// Carte de chaleur : lignes × colonnes, intensité bleu nuit, info-bulle par case.
 class HeatGrid extends StatelessWidget {
   const HeatGrid({super.key, required this.rows, required this.columns, required this.values, this.format, this.highlight, this.semantics});
 
@@ -588,7 +591,7 @@ class HeatGrid extends StatelessWidget {
       if (v == null) return p.surfaceAlt;
       if (v <= 0) return p.border.withValues(alpha: 0.6);
       final k = maxV == minV ? 1.0 : math.pow((v - minV) / (maxV - minV), 1.6).toDouble();
-      return Color.lerp(p.accentSoft, p.isDark ? p.accent : const Color(0xFFB7791F), 0.08 + 0.92 * k)!;
+      return Color.lerp(p.primarySoft, p.primary, 0.08 + 0.92 * k)!;
     }
 
     return Semantics(
@@ -619,7 +622,7 @@ class HeatGrid extends StatelessWidget {
                                 decoration: BoxDecoration(
                                   color: cell(values[r][c]),
                                   borderRadius: BorderRadius.circular(6),
-                                  border: highlight == (r, c) ? Border.all(color: p.terracotta, width: 2) : null,
+                                  border: highlight == (r, c) ? Border.all(color: p.accent, width: 2) : null,
                                 ),
                               ),
                             ),

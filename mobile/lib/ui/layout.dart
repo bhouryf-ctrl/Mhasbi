@@ -310,11 +310,10 @@ class _ActionCardState extends State<ActionCard> with SingleTickerProviderStateM
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              gradient: widget.voice ? LinearGradient(colors: [p.accent, p.terracotta], begin: Alignment.topLeft, end: Alignment.bottomRight) : null,
-              color: widget.voice ? null : soft,
+              color: widget.voice ? p.accent : soft,
               borderRadius: BorderRadius.circular(Radii.card),
             ),
-            child: Icon(widget.locked ? Symbols.lock_rounded : widget.icon, size: 24, color: widget.voice ? Colors.white : ink),
+            child: Icon(widget.locked ? Symbols.lock_rounded : widget.icon, size: 24, color: widget.voice ? const Color(0xFF1F1B16) : ink),
           ),
         ],
       ),
@@ -705,7 +704,7 @@ class RingGauge extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = Palette.current;
     final v = value.clamp(0, 1).toDouble();
-    final c = color ?? (v >= 0.7 ? p.success : (v >= 0.4 ? p.accent : p.terracotta));
+    final c = color ?? (v >= 0.7 ? p.success : (v >= 0.4 ? p.accent : p.danger));
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: v),
       duration: Motion.of(context, Motion.count),
