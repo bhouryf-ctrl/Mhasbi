@@ -29,6 +29,22 @@ class Cafe
     #[ORM\Column(length: 10, enumType: ValuationMethod::class)]
     private ValuationMethod $valuationMethod = ValuationMethod::Fifo;
 
+    /** Régime fiscal : real (régime réel, TVA déclarée chaque mois) ou flat (forfaitaire) ; null = pas indiqué */
+    #[ORM\Column(length: 5, nullable: true)]
+    private ?string $taxRegime = null;
+
+    public function getTaxRegime(): ?string
+    {
+        return $this->taxRegime;
+    }
+
+    public function setTaxRegime(?string $regime): static
+    {
+        $this->taxRegime = \in_array($regime, ['real', 'flat'], true) ? $regime : null;
+
+        return $this;
+    }
+
     #[ORM\Column(length: 20, enumType: BusinessType::class)]
     private BusinessType $businessType = BusinessType::Cafe;
 

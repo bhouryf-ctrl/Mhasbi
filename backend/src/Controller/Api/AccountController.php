@@ -227,6 +227,13 @@ final class AccountController extends ApiController
             }
             $this->cafe()->setSalesMode('' === $mode ? null : $mode);
         }
+        if ($in->has('taxRegime')) {
+            $regime = $in->string('taxRegime', null, 5);
+            if (null !== $regime && '' !== $regime && !\in_array($regime, ['real', 'flat'], true)) {
+                throw new BusinessRuleException(['Régime fiscal attendu : réel ou forfaitaire.']);
+            }
+            $this->cafe()->setTaxRegime($regime);
+        }
         if ($in->has('managerSeesMoney')) {
             $this->cafe()->setManagerSeesMoney((bool) $in->bool('managerSeesMoney'));
         }
@@ -291,6 +298,7 @@ final class AccountController extends ApiController
             'tipsTo' => $this->cafe()->getTipsTo(),
             'tipsPayout' => $this->cafe()->getTipsPayout(),
             'salesMode' => $this->cafe()->getSalesMode(),
+            'taxRegime' => $this->cafe()->getTaxRegime(),
             'salesModes' => array_combine(\App\Entity\Cafe::SALES_MODES, array_map($this->cafe()->allowsSalesMode(...), \App\Entity\Cafe::SALES_MODES)),
         ];
     }

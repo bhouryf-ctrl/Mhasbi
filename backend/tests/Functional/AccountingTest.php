@@ -76,6 +76,29 @@ final class AccountingTest extends ApiTestCase
         self::assertSame(['Torréfaction du Sud', 'STEG'], array_column($report['purchasesBySupplier'], 'supplier'));
     }
 
+    public function testMonthlyVatReturnByRateWithCarriedCreditAndZeroRatedAlert(): void
+    {
+        $lastMonth = (new \DateTimeImmutable('first day of last month'))->format('Y-m-d');
+        // Le mois dernier : une charge avec 5 DT de TVA et aucune vente = crédit de TVA à reporter
+        $this->api('POST', '/api/expenses', ['categoryId' => $this->categories['Loyer'], 'label' => 'Entretien', 'date' => $lastMonth, 'amountExclTax' => 26_316, 'vat' => 5_000]);
+        // Ce mois : 40 expressos à 19 % (60 DT TTC) et 2 cappuccinos à 0 %
+        $this->api('PATCH', '/api/articles/'.$this->articles['Cappuccino'], ['salePrice' => 1_500, 'vatRate' => 0]);
+        $this->closure('1', 63_000, 63_000, 0, [['label' => 'Expresso', 'quantity' => 40, 'amount' => 60_000], ['label' => 'Cappuccino', 'quantity' => 2, 'amount' => 3_000]]);
+        $this->api('PATCH', '/api/settings', ['taxRegime' => 'real']);
+        self::assertResponseIsSuccessful();
+
+        $r = $this->api('GET', '/api/reports/vat-return?month='.substr($this->today, 0, 7));
+        self::assertTrue($r['applicable']);
+        self::assertSame([['rate' => 0, 'baseExclTax' => 3_000, 'vat' => 0, 'totalInclTax' => 3_000], ['rate' => 19, 'baseExclTax' => 50_420, 'vat' => 9_580, 'totalInclTax' => 60_000]], $r['byRate']);
+        self::assertSame([9_580, 0, 5_000, 4_580, 0], [$r['collected'], $r['deductible'], $r['carriedCredit'], $r['toPay'], $r['creditToCarry']]);
+        self::assertSame([['name' => 'Cappuccino', 'amount' => 3_000]], $r['zeroRated']);
+        self::assertCount(1, $r['warnings']);
+
+        // Régime forfaitaire : pas de déclaration mensuelle
+        $this->api('PATCH', '/api/settings', ['taxRegime' => 'flat']);
+        self::assertFalse($this->api('GET', '/api/reports/vat-return')['applicable']);
+    }
+
     public function testMonthResultCountsSalariesEvenBeforeTheyArePaid(): void
     {
         $month = substr($this->today, 0, 7);

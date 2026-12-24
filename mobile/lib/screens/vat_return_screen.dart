@@ -1,0 +1,134 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
+
+import '../core/format.dart';
+import '../core/i18n.dart';
+import '../core/models.dart';
+import '../core/session.dart';
+import '../ui/widgets.dart';
+
+/// Déclaration mensuelle de TVA préparée : collectée par taux, déductible, crédit reporté,
+/// à payer ou à reporter, date limite, articles vendus à 0 %. À vérifier avec le comptable.
+class VatReturnScreen extends StatefulWidget {
+  const VatReturnScreen({super.key});
+
+  @override
+  State<VatReturnScreen> createState() => _VatReturnScreenState();
+}
+
+class _VatReturnScreenState extends State<VatReturnScreen> {
+  // Par défaut le mois dernier : c'est lui que l'on déclare
+  String _month = shiftMonth(currentMonth(), -1);
+  int _version = 0;
+
+  Future<void> _setRegime(String regime) async {
+    try {
+      await SessionScope.api(context).patch('/api/settings', {'taxRegime': regime});
+      if (mounted) setState(() => _version++);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final api = SessionScope.api(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(tr('Déclaration de TVA')),
+        actions: [
+          IconButton(tooltip: tr('Mois précédent'), onPressed: () => setState(() => _month = shiftMonth(_month, -1)), icon: const Icon(Symbols.chevron_left_rounded)),
+          Center(child: Text(monthLabel(_month))),
+          IconButton(
+            tooltip: tr('Mois suivant'),
+            onPressed: _month == currentMonth() ? null : () => setState(() => _month = shiftMonth(_month, 1)),
+            icon: const Icon(Symbols.chevron_right_rounded),
+          ),
+        ],
+      ),
+      body: Loader<Json>(
+        key: ValueKey('$_month-$_version'),
+        load: () async => await api.get('/api/reports/vat-return', {'month': _month}) as Json,
+        builder: (context, r, reload) => ListView(
+          padding: const EdgeInsets.all(Space.m),
+          children: [
+            _regime(r['regime'] as String),
+            const SizedBox(height: Space.s),
+            if (r['applicable'] != true)
+              Notice(trServer(r['message'] as String), tone: Tone.info)
+            else ...[
+              for (final w in (r['warnings'] as List).cast<String>()) Padding(padding: const EdgeInsets.only(bottom: Space.s), child: Notice(trServer(w), tone: Tone.warn)),
+              ResponsiveGrid(
+                phone: 2,
+                tablet: 4,
+                desktop: 4,
+                children: [
+                  StatCard(label: tr('TVA collectée'), value: dt(r['collected'] as int), compact: true),
+                  StatCard(label: tr('TVA déductible'), value: dt(r['deductible'] as int), compact: true),
+                  StatCard(label: tr('Crédit du mois d\'avant'), value: dt(r['carriedCredit'] as int), compact: true),
+                  (r['toPay'] as int) > 0
+                      ? StatCard(label: tr('À payer'), value: dt(r['toPay'] as int), compact: true)
+                      : StatCard(label: tr('Crédit à reporter'), value: dt(r['creditToCarry'] as int), compact: true),
+                ],
+              ),
+              const SizedBox(height: Space.m),
+              SectionTitle(tr('Ventes par taux de TVA')),
+              Surface(
+                child: Column(
+                  children: [
+                    for (final l in (r['byRate'] as List).cast<Json>())
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            SizedBox(width: 56, child: Text(ltr('${l['rate']} %'), style: const TextStyle(fontWeight: FontWeight.w700))),
+                            Expanded(child: Text(tr('Base HT {0}', [dt(l['baseExclTax'] as int)]))),
+                            Text(tr('TVA {0}', [dt(l['vat'] as int)])),
+                          ],
+                        ),
+                      ),
+                    if ((r['byRate'] as List).isEmpty) Text(tr('Aucune vente validée ce mois-ci.'), style: TypeScale.small),
+                  ],
+                ),
+              ),
+              const SizedBox(height: Space.m),
+              SectionTitle(tr('TVA déductible')),
+              Text(tr('Factures d\'achat : {0} · Charges : {1}', [dt((r['deductibleDetail'] as Json)['invoices'] as int), dt((r['deductibleDetail'] as Json)['expenses'] as int)])),
+              if ((r['zeroRated'] as List).isNotEmpty) ...[
+                const SizedBox(height: Space.m),
+                SectionTitle(tr('Articles vendus à 0 %')),
+                for (final z in (r['zeroRated'] as List).cast<Json>()) Text('• ${z['name']} : ${dt(z['amount'] as int)}'),
+              ],
+              const SizedBox(height: Space.m),
+              Notice(
+                tr('À déposer au plus tard le {0} (personne physique) ou le {1} (société).', [date((r['deadline'] as Json)['individual'] as String), date((r['deadline'] as Json)['company'] as String)]),
+                tone: Tone.info,
+              ),
+              const SizedBox(height: Space.s),
+              Text(trServer(r['notice'] as String), style: TypeScale.small),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _regime(String current) => Surface(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(tr('Votre régime fiscal'), style: TypeScale.h2),
+        const SizedBox(height: Space.xs),
+        SegmentedButton<String>(
+          segments: [
+            ButtonSegment(value: 'real', label: Text(tr('Réel'))),
+            ButtonSegment(value: 'flat', label: Text(tr('Forfaitaire'))),
+          ],
+          selected: {if (current == 'real' || current == 'flat') current},
+          emptySelectionAllowed: true,
+          onSelectionChanged: (s) => s.isEmpty ? null : _setRegime(s.first),
+        ),
+      ],
+    ),
+  );
+}

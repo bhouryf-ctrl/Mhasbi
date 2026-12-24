@@ -247,6 +247,13 @@ final class AccountingController extends ApiController
         ]);
     }
 
+    /** Déclaration mensuelle de TVA préparée (?month=AAAA-MM) : par taux, crédit reporté, à payer ou à reporter. */
+    #[Route('/reports/vat-return', methods: ['GET'])]
+    public function vatReturn(Request $request, \App\Service\Accounting\VatReturn $vat): JsonResponse
+    {
+        return $this->json($vat->build($this->cafe(), Period::month($request->query->get('month'))));
+    }
+
     /** Archive ZIP pour le comptable (?month=AAAA-MM). */
     #[Route('/exports/accounting', methods: ['GET'])]
     public function export(Request $request, AccountingExport $export, RecurringExpenseGenerator $generator): BinaryFileResponse
