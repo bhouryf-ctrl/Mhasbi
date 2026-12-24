@@ -495,7 +495,13 @@ class ScreenList extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final side = sideMargin(box.maxWidth, max: maxWidth);
-      return ListView(physics: const AlwaysScrollableScrollPhysics(), padding: EdgeInsets.fromLTRB(side, Space.l, side, bottom), children: children);
+      // Tout est gardé construit : en remontant, rien ne se recharge et la page ne saute plus
+      // (une ListView défait ce qui sort de l'écran, puis le reconstruit et recharge ses données).
+      return SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(side, Space.l, side, bottom),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+      );
     },
   );
 }

@@ -95,7 +95,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 ] else
                   ...switch (_view) {
                     'products' => _products(data),
-                    'goals' => _goals(data),
+                    'goals' => [const TeamGoalsPanel()],
                     'table' => [const SalesTableView()],
                     'report' => [const SalesReportView()],
                     'types' => [const SalesTypesView()],
@@ -235,72 +235,6 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 
   // ---------- Objectifs du jour ----------
 
-  List<Widget> _goals(Json data) {
-    final g = data['goals'] as Json;
-    final items = (g['items'] as List).cast<Json>();
-    final servers = (g['servers'] as List).cast<String>();
-    final target = g['targetRevenue'] as int;
-    final sold = g['soldRevenue'] as int;
-    final perServer = servers.isEmpty ? null : g['perServerRevenue'] as int;
-    final validate = Align(
-      alignment: Alignment.centerLeft,
-      child: FilledButton.tonalIcon(
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TeamGoalsScreen())),
-        icon: const Icon(Symbols.task_alt_rounded),
-        label: Text(tr('Valider les objectifs pour l\'équipe')),
-      ),
-    );
-    if (items.isEmpty) {
-      return [Notice(tr('Pas encore assez de ventes les {0}s précédents pour fixer un objectif.', [g['weekday'] as String]), tone: Tone.info), const SizedBox(height: Space.s), validate];
-    }
-    return [
-      const TeamGoalsCard(),
-      validate,
-      const SizedBox(height: Space.s),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(Space.m),
-          child: Row(
-            children: [
-              GoalRing(value: target == 0 ? 0 : (sold / target).clamp(0, 1).toDouble(), center: Text('${target == 0 ? 0 : (sold * 100 / target).round()} %'), size: 96, stroke: 10),
-              const SizedBox(width: Space.m),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(tr('Objectif de {0} : {1}', [g['weekday'] as String, dt(target)]), style: Theme.of(context).textTheme.titleMedium),
-                    Text(tr('{0}. {1} dernier : {2}.', [g['basis'] as String, _cap(g['weekday'] as String), dt(g['lastSameDayRevenue'] as int)]), style: TextStyle(color: AppColors.muted)),
-                    const SizedBox(height: Space.xs),
-                    Text(sold > 0 ? tr('Déjà vendu aujourd\'hui : {0}', [dt(sold)]) : tr('Les ventes du jour s\'ajoutent dès la clôture du service.')),
-                    if (perServer != null) Text(tr('{0} serveurs au planning : {1} chacun', ['${servers.length}', dt(perServer)]), style: const TextStyle(fontWeight: FontWeight.w600)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-      if (servers.isEmpty)
-        Notice(tr('Aucun serveur au planning aujourd\'hui : les objectifs sont donnés pour toute la salle. Ajoutez le poste « Serveur » au planning pour les partager.'), tone: Tone.info)
-      else
-        Text(tr('Serveurs du jour : {0}', [servers.join(', ')]), style: TextStyle(color: AppColors.muted)),
-      const SizedBox(height: Space.s),
-      SortableTable<Json>(
-        rows: items,
-        empty: tr('Aucun objectif.'),
-        columns: [
-          TableCol(tr('Produit'), cell: (r) => Text(r['name'] as String), sortKey: (r) => r['name'] as String),
-          TableCol(tr('Objectif'), cell: (r) => Text('${r['target']}', style: const TextStyle(fontWeight: FontWeight.w700)), sortKey: (r) => r['target'] as int, numeric: true),
-          if (servers.isNotEmpty) TableCol(tr('Par serveur'), cell: (r) => Text('${r['perServer']}'), sortKey: (r) => r['perServer'] as int, numeric: true),
-          TableCol(tr('{0} dernier', [_cap(g['weekday'] as String)]), cell: (r) => Text('${r['lastSameDay']}'), sortKey: (r) => r['lastSameDay'] as int, numeric: true),
-          TableCol(tr('Vendu'), cell: (r) => Text('${r['sold']}', style: TextStyle(color: (r['sold'] as int) >= (r['target'] as int) ? AppColors.ok : null)), sortKey: (r) => r['sold'] as int, numeric: true),
-        ],
-      ),
-      const SizedBox(height: Space.s),
-      Text(tr('L\'objectif de chaque produit est la moyenne vendue les mêmes jours des semaines précédentes, arrondie au plus proche.'), style: TextStyle(color: AppColors.muted)),
-    ];
-  }
-
   // ---------- Petits éléments ----------
 
   String? _trendText(Json a) {
@@ -309,5 +243,4 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     return tr('{0} ce mois-ci', ['${t >= 0 ? '+' : ''}${decimal(t, digits: 0)} %']);
   }
 
-  static String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 }

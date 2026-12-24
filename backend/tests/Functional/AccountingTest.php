@@ -486,7 +486,8 @@ final class AccountingTest extends ApiTestCase
         // L'analyse propose : la moyenne des mêmes jours
         $s = $this->api('GET', '/api/team-goals/suggest?period=day&date='.$this->today);
         self::assertResponseIsSuccessful();
-        self::assertSame([['name' => 'Expresso', 'target' => 20]], $s['suggested']['items']);
+        self::assertSame(['Expresso', 20, 1, 100, [20]], [$s['suggested']['items'][0]['name'], $s['suggested']['items'][0]['target'], $s['suggested']['items'][0]['rank'], $s['suggested']['items'][0]['share'], $s['suggested']['items'][0]['history']]);
+        self::assertSame([], $s['others']);
         self::assertSame(30_000, $s['suggested']['revenueTarget']);
         self::assertNull($s['validated']);
 

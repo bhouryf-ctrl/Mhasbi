@@ -26,8 +26,6 @@ final class TeamGoalController extends ApiController
 {
     /** Semaines regardées pour proposer un objectif */
     private const WEEKS = 4;
-    /** Articles proposés au plus */
-    private const MAX_ITEMS = 12;
 
     /** Objectifs validés du jour (?date=) et de sa semaine, avec la progression. Pour toute l'équipe. */
     #[Route('/api/team-goals', methods: ['GET'])]
@@ -62,27 +60,53 @@ final class TeamGoalController extends ApiController
         }
         $sums = [];
         $seen = [];
+        $money = [];
         $revenues = [];
+        $history = [];
+        $dates = [];
         foreach ($ranges as [$from, $to]) {
-            [$sold, $revenue] = $this->sold($from, $to);
+            [$sold, $revenue, $amounts] = $this->sold($from, $to);
+            // Jour fermé ou sans ventes : ni dans la moyenne, ni dans l'historique
             if ([] === $sold) {
                 continue;
             }
+            $dates[] = $from->format('Y-m-d');
+            $history[] = $sold;
             $revenues[] = $revenue;
             foreach ($sold as $name => $qty) {
                 $sums[$name] = ($sums[$name] ?? 0) + $qty;
                 $seen[$name] = ($seen[$name] ?? 0) + 1;
+                $money[$name] = ($money[$name] ?? 0) + ($amounts[$name] ?? 0);
             }
         }
         $periods = \count($revenues);
+        $end = 'week' === $period ? $start->modify('+6 days') : $start;
+        [$now] = $this->sold($start, $end);
+        foreach ($this->live($start, $end)[0] as $name => $qty) {
+            $now[$name] = ($now[$name] ?? 0) + $qty;
+        }
+        $totalMoney = max(1, array_sum($money));
         $items = [];
         foreach ($sums as $name => $sum) {
             $target = (int) round($sum / max(1, $periods));
             if ($target > 0 && 2 * $seen[$name] >= $periods) {
-                $items[] = ['name' => $name, 'target' => $target];
+                $items[] = [
+                    'name' => $name, 'target' => $target,
+                    'share' => round(($money[$name] ?? 0) / $totalMoney * 100, 1),
+                    'history' => array_map(static fn ($h) => $h[$name] ?? 0, $history),
+                    'soldNow' => (int) ($now[$name] ?? 0),
+                ];
             }
         }
-        usort($items, static fn ($a, $b) => $b['target'] <=> $a['target'] ?: strcmp($a['name'], $b['name']));
+        // Produits pertinents : ceux qui font l'essentiel des ventes (70 % du chiffre, 8 au plus) ; les autres sont à part
+        usort($items, static fn ($a, $b) => $b['share'] <=> $a['share'] ?: $b['target'] <=> $a['target']);
+        $covered = 0.0;
+        foreach ($items as $i => &$it) {
+            $it['rank'] = $i + 1;
+            $it['relevant'] = $i < 8 && ($covered < 70 || $i < 3);
+            $covered += $it['share'];
+        }
+        unset($it);
         $existing = $this->em->getRepository(TeamGoal::class)->findOneBy(['cafe' => $this->cafe(), 'period' => $period, 'startsOn' => $start]);
         $revenueTarget = 0 === $periods ? null : (int) round(array_sum($revenues) / $periods);
         $raise = max(0, min(50, $q->int('raise', 10) ?? 10));
@@ -92,7 +116,12 @@ final class TeamGoalController extends ApiController
             'startsOn' => $start->format('Y-m-d'),
             'endsOn' => ('week' === $period ? $start->modify('+6 days') : $start)->format('Y-m-d'),
             'basis' => 0 === $periods ? null : sprintf('Moyenne %s des %d dernières semaines.', 'week' === $period ? 'par semaine' : 'des mêmes jours', $periods),
-            'suggested' => ['items' => \array_slice($items, 0, self::MAX_ITEMS), 'revenueTarget' => $revenueTarget],
+            'suggested' => ['items' => array_values(array_filter($items, static fn ($i) => $i['relevant'])), 'revenueTarget' => $revenueTarget],
+            'others' => array_values(array_filter($items, static fn ($i) => !$i['relevant'])),
+            'historyDates' => $dates,
+            // Ventes de chacun de ces jours (TTC), seulement pour qui voit l'argent
+            'historyRevenues' => (fn () => $this->getUser() instanceof User && !$this->cafe()->showsMoneyTo($this->getUser()) ? null : $revenues)(),
+            'rules' => ['coverage' => 70, 'max' => 8, 'min' => 3, 'minDaysShare' => 50],
             'raise' => $raise,
             'push' => $this->push($matrix, $revenueTarget, $raise, $items),
             'servers' => array_values($this->servers($start, 'week' === $period ? $start->modify('+6 days') : $start)),
@@ -214,14 +243,16 @@ final class TeamGoalController extends ApiController
             ->groupBy('name')->getQuery()->getArrayResult();
         $sold = [];
         $revenue = 0;
+        $amounts = [];
         foreach ($rows as $r) {
             $revenue += (int) $r['amount'];
             if (!(int) $r['weighed']) {
                 $sold[(string) $r['name']] = (int) $r['qty'];
+                $amounts[(string) $r['name']] = (int) $r['amount'];
             }
         }
 
-        return [$sold, $revenue];
+        return [$sold, $revenue, $amounts];
     }
 
     /**

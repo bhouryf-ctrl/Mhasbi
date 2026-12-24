@@ -8,61 +8,88 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../ui/charts.dart';
 import '../ui/widgets.dart';
 
-/// Objectifs de l'équipe : l'analyse propose, le gérant corrige puis valide ; les serveurs les voient ensuite.
-class TeamGoalsScreen extends StatefulWidget {
+/// Objectifs de l'équipe, en page seule.
+class TeamGoalsScreen extends StatelessWidget {
   const TeamGoalsScreen({super.key});
 
   @override
-  State<TeamGoalsScreen> createState() => _TeamGoalsScreenState();
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(tr('Objectifs de l\'équipe'))),
+    body: const ScreenList(children: [TeamGoalsPanel()]),
+  );
 }
 
-class _TeamGoalsScreenState extends State<TeamGoalsScreen> {
+/// Préparer et valider les objectifs : l'analyse propose les produits qui comptent, classés,
+/// avec les chiffres utilisés ; le gérant garde ceux qu'il veut, corrige, puis valide.
+class TeamGoalsPanel extends StatefulWidget {
+  const TeamGoalsPanel({super.key});
+
+  @override
+  State<TeamGoalsPanel> createState() => _TeamGoalsPanelState();
+}
+
+class _TeamGoalsPanelState extends State<TeamGoalsPanel> {
   String _period = 'day';
   DateTime _date = DateTime.now();
   int _version = 0;
-  int _raise = 10;
+  int _raise = 0;
+
+  void _shift(int dir) => setState(() => _date = _date.add(Duration(days: dir * (_period == 'week' ? 7 : 1))));
 
   @override
   Widget build(BuildContext context) {
     final iso = isoDate(_date);
-    return Scaffold(
-      appBar: AppBar(title: Text(tr('Objectifs de l\'équipe'))),
-      body: ScreenList(
-        children: [
-          SegmentedButton<String>(
-            segments: [
-              ButtonSegment(value: 'day', label: Text(tr('Du jour')), icon: const Icon(Symbols.today_rounded)),
-              ButtonSegment(value: 'week', label: Text(tr('De la semaine')), icon: const Icon(Symbols.date_range_rounded)),
-            ],
-            selected: {_period},
-            onSelectionChanged: (s) => setState(() => _period = s.first),
-          ),
-          const SizedBox(height: Space.s),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              IconButton(icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => setState(() => _date = _date.subtract(Duration(days: _period == 'week' ? 7 : 1)))),
-              TextButton(
-                onPressed: () async {
-                  final d = await showDatePicker(context: context, initialDate: _date, firstDate: DateTime(2024), lastDate: DateTime.now().add(const Duration(days: 60)));
-                  if (d != null) setState(() => _date = d);
-                },
-                child: Text(date(iso, weekday: true)),
-              ),
-              IconButton(icon: const Icon(Symbols.chevron_right_rounded), onPressed: () => setState(() => _date = _date.add(Duration(days: _period == 'week' ? 7 : 1)))),
-            ],
-          ),
-          Loader<Json>(
-            key: ValueKey('$_period-$iso-$_version-$_raise'),
-            load: () async => await SessionScope.api(context).get('/api/team-goals/suggest', {'period': _period, 'date': iso, 'raise': '$_raise'}) as Json,
-            builder: (context, data, reload) => _Editor(data: data, raise: _raise, onRaise: (r) => setState(() => _raise = r), onSaved: () => setState(() => _version++)),
-          ),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SegmentedButton<String>(
+          segments: [
+            ButtonSegment(value: 'day', label: Text(tr('Objectifs du jour')), icon: const Icon(Symbols.today_rounded)),
+            ButtonSegment(value: 'week', label: Text(tr('De la semaine')), icon: const Icon(Symbols.date_range_rounded)),
+          ],
+          selected: {_period},
+          onSelectionChanged: (s) => setState(() => _period = s.first),
+        ),
+        const SizedBox(height: Space.xs),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            IconButton(tooltip: tr('Avant'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => _shift(-1)),
+            TextButton(
+              onPressed: () async {
+                final d = await showDatePicker(context: context, initialDate: _date, firstDate: DateTime(2024), lastDate: DateTime.now().add(const Duration(days: 60)));
+                if (d != null) setState(() => _date = d);
+              },
+              child: Text(date(iso, weekday: true)),
+            ),
+            IconButton(tooltip: tr('Après'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: () => _shift(1)),
+          ],
+        ),
+        Loader<Json>(
+          key: ValueKey('$_period-$iso-$_version-$_raise'),
+          load: () async => await SessionScope.api(context).get('/api/team-goals/suggest', {'period': _period, 'date': iso, 'raise': '$_raise'}) as Json,
+          builder: (context, data, reload) => _Editor(data: data, raise: _raise, onRaise: (r) => setState(() => _raise = r), onSaved: () => setState(() => _version++)),
+        ),
+      ],
     );
   }
+}
+
+/// Une ligne d'objectif : le produit, ses chiffres, et ce que le gérant choisit.
+class _Row {
+  _Row({required this.name, required int target, this.info}) : proposed = info?['target'] as int?, controller = TextEditingController(text: '$target');
+
+  final String name;
+  final Json? info;
+  final int? proposed;
+  final TextEditingController controller;
+  bool keep = true;
+
+  int get target => int.tryParse(controller.text.trim()) ?? 0;
+  set target(int v) => controller.text = '${math.max(0, v)}';
 }
 
 class _Editor extends StatefulWidget {
@@ -79,56 +106,55 @@ class _Editor extends StatefulWidget {
 
 class _EditorState extends State<_Editor> {
   late final Json? _validated = widget.data['validated'] as Json?;
-  late final Json _suggested = widget.data['suggested'] as Json;
-  late final List<({String name, TextEditingController target, int? proposed})> _rows = _initRows();
+  late final List<Json> _suggested = ((widget.data['suggested'] as Json)['items'] as List).cast<Json>();
+  late final List<Json> _others = ((widget.data['others'] as List?) ?? const []).cast<Json>();
+  late final Map<String, Json> _infos = {for (final i in [..._suggested, ..._others]) i['name'] as String: i};
+  late final List<_Row> _rows = _initRows();
   late final _revenue = TextEditingController(text: _initRevenue());
   late final _note = TextEditingController(text: _validated?['note'] as String? ?? '');
-  final _add = TextEditingController();
   final _pushed = <String>{};
-  late bool _split = _validated?['shares'] != null || ((widget.data['servers'] as List?)?.length ?? 0) > 1;
+  late bool _split = _validated?['shares'] != null || _servers.length > 1;
   bool _saving = false;
 
-  /// Confirmer (ou retirer) un article à pousser : ses ventes en plus s'ajoutent à l'objectif.
-  void _togglePush(Json p, bool on) {
-    final name = p['name'] as String;
-    final extra = p['extra'] as int;
-    setState(() {
-      final i = _rows.indexWhere((r) => r.name == name);
-      if (on) {
-        _pushed.add(name);
-        if (i >= 0) {
-          _rows[i].target.text = '${(int.tryParse(_rows[i].target.text) ?? 0) + extra}';
-        } else {
-          _rows.add((name: name, target: TextEditingController(text: '${(p['usual'] as int) + extra}'), proposed: null));
-        }
-      } else {
-        _pushed.remove(name);
-        if (i >= 0) _rows[i].target.text = '${math.max(0, (int.tryParse(_rows[i].target.text) ?? 0) - extra)}';
-      }
-    });
-  }
+  List<String> get _servers => ((widget.data['servers'] as List?) ?? const []).cast<String>();
+  bool get _week => widget.data['period'] == 'week';
 
-  List<({String name, TextEditingController target, int? proposed})> _initRows() {
-    final proposed = {for (final i in (_suggested['items'] as List).cast<Json>()) i['name'] as String: i['target'] as int};
-    final base = _validated == null ? (_suggested['items'] as List).cast<Json>() : (_validated['items'] as List).cast<Json>();
-    return [for (final i in base) (name: i['name'] as String, target: TextEditingController(text: '${i['target']}'), proposed: proposed[i['name']])];
+  List<_Row> _initRows() {
+    if (_validated == null) return [for (final i in _suggested) _Row(name: i['name'] as String, target: i['target'] as int, info: i)];
+    return [for (final i in (_validated['items'] as List).cast<Json>()) _Row(name: i['name'] as String, target: i['target'] as int, info: _infos[i['name']])];
   }
 
   String _initRevenue() {
-    final v = (_validated?['revenueTarget'] ?? _suggested['revenueTarget']) as int?;
+    final v = (_validated?['revenueTarget'] ?? (widget.data['suggested'] as Json)['revenueTarget']) as int?;
     return v == null ? '' : (v / 1000).toStringAsFixed(0);
   }
 
   @override
   void dispose() {
     for (final r in _rows) {
-      r.target.dispose();
+      r.controller.dispose();
     }
     _revenue.dispose();
     _note.dispose();
-    _add.dispose();
     super.dispose();
   }
+
+  void _togglePush(Json p, bool on) {
+    final name = p['name'] as String;
+    final extra = p['extra'] as int;
+    setState(() {
+      var row = _rows.where((r) => r.name == name).firstOrNull;
+      if (row == null) {
+        row = _Row(name: name, target: p['usual'] as int, info: _infos[name]);
+        _rows.add(row);
+      }
+      row.keep = true;
+      row.target = row.target + (on ? extra : -extra);
+      on ? _pushed.add(name) : _pushed.remove(name);
+    });
+  }
+
+  List<_Row> get _kept => _rows.where((r) => r.keep && r.target > 0).toList();
 
   Future<void> _save({bool remove = false}) async {
     setState(() => _saving = true);
@@ -137,7 +163,7 @@ class _EditorState extends State<_Editor> {
       await SessionScope.api(context).put('/api/team-goals', {
         'period': widget.data['period'],
         'date': widget.data['startsOn'],
-        'items': remove ? <Json>[] : [for (final r in _rows) if ((int.tryParse(r.target.text) ?? 0) > 0) {'name': r.name, 'target': int.parse(r.target.text)}],
+        'items': remove ? <Json>[] : [for (final r in _kept) {'name': r.name, 'target': r.target}],
         'revenueTarget': remove || revenue == null ? null : (revenue * 1000).round(),
         'note': remove || _note.text.trim().isEmpty ? null : _note.text.trim(),
         'split': _split,
@@ -152,74 +178,175 @@ class _EditorState extends State<_Editor> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final week = widget.data['period'] == 'week';
-    final basis = widget.data['basis'] as String?;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  static String _rank(int r) => r == 1 ? tr('1er') : tr('{0}e', ['$r']);
+
+  String get _sameDays {
+    final dates = ((widget.data['historyDates'] as List?) ?? const []).cast<String>();
+    if (_week) return tr('{0} dernières semaines', ['${dates.length}']);
+    if (dates.isEmpty) return '';
+    const days = ['lundis', 'mardis', 'mercredis', 'jeudis', 'vendredis', 'samedis', 'dimanches'];
+    return tr('{0} derniers {1}', ['${dates.length}', tr(days[DateTime.parse(dates.first).weekday - 1])]);
+  }
+
+  Widget _step(int n, String title, [String? sub]) => Padding(
+    padding: const EdgeInsets.only(top: Space.m, bottom: Space.xs),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (week) Text(tr('Semaine du {0} au {1}', [date(widget.data['startsOn'] as String), date(widget.data['endsOn'] as String)]), textAlign: TextAlign.center, style: TypeScale.small),
-        const SizedBox(height: Space.xs),
-        if (_validated != null)
-          Notice(tr('Validés par {0}. Vous pouvez les corriger et valider de nouveau.', [_validated['validatedBy'] as String]), tone: Tone.ok)
-        else
-          Notice(basis == null ? tr('Pas encore assez de ventes pour proposer des chiffres : saisissez vos objectifs.') : tr('Proposition de l\'analyse ({0}) : corrigez si besoin, puis validez.', [trServer(basis)]), tone: Tone.info),
-        const SizedBox(height: Space.s),
-        Surface(
+        CircleAvatar(radius: 13, backgroundColor: Palette.current.primary, child: Text('$n', style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700))),
+        const SizedBox(width: Space.s),
+        Expanded(
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final (i, r) in _rows.indexed)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(r.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                            if (r.proposed != null) Text(tr('Proposé : {0}', ['${r.proposed}']), style: TypeScale.small),
-                          ],
-                        ),
-                      ),
-                      SizedBox(
-                        width: 90,
-                        child: TextField(controller: r.target, keyboardType: TextInputType.number, textAlign: TextAlign.end, decoration: InputDecoration(isDense: true, suffixText: tr('ventes'))),
-                      ),
-                      IconButton(tooltip: tr('Retirer'), icon: const Icon(Symbols.close_rounded), onPressed: () => setState(() => _rows.removeAt(i).target.dispose())),
-                    ],
-                  ),
-                ),
-              Row(
-                children: [
-                  Expanded(child: TextField(controller: _add, decoration: InputDecoration(isDense: true, hintText: tr('Ajouter un produit (nom exact de la carte)')))),
-                  IconButton(
-                    icon: const Icon(Symbols.add_rounded),
-                    onPressed: () {
-                      final name = _add.text.trim();
-                      if (name.isEmpty || _rows.any((r) => r.name.toLowerCase() == name.toLowerCase())) return;
-                      setState(() => _rows.add((name: name, target: TextEditingController(text: '10'), proposed: null)));
-                      _add.clear();
-                    },
-                  ),
-                ],
-              ),
+              Text(title, style: Theme.of(context).textTheme.titleMedium),
+              if (sub != null) Text(sub, style: TypeScale.small),
             ],
           ),
         ),
-        const SizedBox(height: Space.m),
-        if (widget.data['suggested']?['revenueTarget'] != null) ...[
-          SectionTitle(tr('Pour faire mieux que d\'habitude')),
+      ],
+    ),
+  );
+
+  Widget _rowCard(_Row r) {
+    final p = Palette.current;
+    final info = r.info;
+    final history = ((info?['history'] as List?) ?? const []).cast<int>();
+    final changed = r.proposed != null && r.proposed != r.target;
+    return Card(
+      color: r.keep ? null : p.surface.withValues(alpha: 0.5),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Space.xs, Space.xs, Space.s, Space.s),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Checkbox(value: r.keep, onChanged: (v) => setState(() => r.keep = v ?? false)),
+                if (info?['rank'] != null) ...[
+                  StatusPill(_rank(info!['rank'] as int), tone: (info['rank'] as int) <= 3 ? PillTone.primary : PillTone.neutral, dense: true),
+                  const SizedBox(width: Space.xs),
+                ],
+                Expanded(child: Text(r.name, style: TextStyle(fontWeight: FontWeight.w700, color: r.keep ? null : AppColors.muted))),
+                IconButton(visualDensity: VisualDensity.compact, tooltip: tr('Moins'), icon: const Icon(Symbols.remove_rounded), onPressed: r.keep ? () => setState(() => r.target = r.target - 1) : null),
+                SizedBox(
+                  width: 56,
+                  child: TextField(
+                    controller: r.controller,
+                    enabled: r.keep,
+                    keyboardType: TextInputType.number,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                    decoration: const InputDecoration(isDense: true),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                IconButton(visualDensity: VisualDensity.compact, tooltip: tr('Plus'), icon: const Icon(Symbols.add_rounded), onPressed: r.keep ? () => setState(() => r.target = r.target + 1) : null),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.only(left: 48),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (info?['share'] != null) Text(tr('{0} % de vos ventes', [decimal((info!['share'] as num).toDouble(), digits: 0)]), style: TypeScale.small),
+                  if (history.isNotEmpty)
+                    Text(tr('{0} : {1} → moyenne {2}', [_sameDays, history.join(' · '), '${r.proposed ?? ''}']), style: TypeScale.small),
+                  if (changed) Text(tr('Proposé : {0}, vous avez mis {1}', ['${r.proposed}', '${r.target}']), style: TypeScale.small.copyWith(color: p.primary)),
+                  if ((info?['soldNow'] as int? ?? 0) > 0) Text(tr('Déjà vendu : {0}', ['${info!['soldNow']}']), style: TypeScale.small.copyWith(fontWeight: FontWeight.w600)),
+                  if (_pushed.contains(r.name)) Text(tr('Avec les ventes en plus à pousser'), style: TypeScale.small.copyWith(color: p.success)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    final basis = widget.data['basis'] as String?;
+    final push = ((widget.data['push'] as List?) ?? const []).cast<Json>();
+    final money = SessionScope.of(context).me?.canSeeMoney ?? false;
+    final relevantShare = _suggested.fold<double>(0, (a, i) => a + (i['share'] as num).toDouble());
+    final kept = _kept;
+    final total = kept.fold<int>(0, (a, r) => a + r.target);
+    final listed = _rows.map((r) => r.name).toSet();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Où on en est
+        Surface(
+          child: Row(
+            children: [
+              Icon(_validated == null ? Symbols.pending_actions_rounded : Symbols.verified_rounded, color: _validated == null ? p.warning : p.success, size: 32),
+              const SizedBox(width: Space.s),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _week
+                          ? tr('Semaine du {0} au {1}', [date(widget.data['startsOn'] as String), date(widget.data['endsOn'] as String)])
+                          : date(widget.data['startsOn'] as String, weekday: true),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    Text(
+                      _validated == null ? tr('Pas encore validés : l\'équipe ne voit rien pour l\'instant.') : tr('Validés par {0} : l\'équipe les voit.', [_validated['validatedBy'] as String]),
+                      style: TypeScale.small,
+                    ),
+                  ],
+                ),
+              ),
+              if (_validated?['progress'] != null) StatusPill(tr('{0} % atteint', ['${_validated!['progress']}']), tone: PillTone.success),
+            ],
+          ),
+        ),
+
+        _step(
+          1,
+          tr('Choisissez les produits'),
+          basis == null
+              ? tr('Pas encore assez de ventes pour proposer des chiffres : ajoutez vos produits ci-dessous.')
+              : tr('Je vous propose les {0} produits qui font {1} % de vos ventes, classés du plus important au moins important. Le chiffre proposé est la moyenne des {2}. Décochez ceux que vous ne voulez pas, changez le chiffre avec − et +.', [
+                  '${_suggested.length}',
+                  decimal(relevantShare, digits: 0),
+                  _sameDays,
+                ]),
+        ),
+        for (final r in _rows) _rowCard(r),
+        if (_others.any((o) => !listed.contains(o['name'])))
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: Text(tr('Autres produits ({0}), moins importants', ['${_others.where((o) => !listed.contains(o['name'])).length}'])),
+            children: [
+              for (final o in _others.where((o) => !listed.contains(o['name'])))
+                ListTile(
+                  dense: true,
+                  leading: StatusPill(_rank(o['rank'] as int), tone: PillTone.neutral, dense: true),
+                  title: Text(o['name'] as String),
+                  subtitle: Text(tr('{0} % des ventes · moyenne {1}', [decimal((o['share'] as num).toDouble(), digits: 1), '${o['target']}'])),
+                  trailing: IconButton(
+                    tooltip: tr('Ajouter'),
+                    icon: const Icon(Symbols.add_circle_rounded),
+                    onPressed: () => setState(() => _rows.add(_Row(name: o['name'] as String, target: o['target'] as int, info: o))),
+                  ),
+                ),
+            ],
+          ),
+
+        if ((widget.data['suggested'] as Json)['revenueTarget'] != null) ...[
+          _step(2, tr('Faire mieux que d\'habitude ? (facultatif)'), tr('Choisissez de combien, je vous dis quels produits rentables pousser pour y arriver.')),
           Wrap(
             spacing: Space.xs,
             children: [
-              for (final r in const [0, 5, 10, 20])
-                FilterPill(label: r == 0 ? tr('Comme d\'habitude') : '+$r %', selected: widget.raise == r, onTap: () => widget.onRaise(r)),
+              for (final r in const [0, 5, 10, 20]) FilterPill(label: r == 0 ? tr('Non, comme d\'habitude') : '+$r %', selected: widget.raise == r, onTap: () => widget.onRaise(r)),
             ],
           ),
           const SizedBox(height: Space.xs),
-          for (final p in ((widget.data['push'] as List?) ?? const []).cast<Json>())
+          for (final x in push)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(Space.s),
@@ -228,13 +355,12 @@ class _EditorState extends State<_Editor> {
                   children: [
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
-                      value: _pushed.contains(p['name']),
-                      onChanged: (v) => _togglePush(p, v ?? false),
-                      title: Text(tr('Vendre {0} {1} de plus', ['${p['extra']}', p['name'] as String]), style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text(trServer(p['why'] as String)),
+                      value: _pushed.contains(x['name']),
+                      onChanged: (v) => _togglePush(x, v ?? false),
+                      title: Text(tr('Vendre {0} {1} de plus', ['${x['extra']}', x['name'] as String]), style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text(trServer(x['why'] as String)),
                     ),
-                    Text(tr('Les chiffres utilisés :'), style: TypeScale.small),
-                    for (final b in ((p['basis'] as List?) ?? const []).cast<Json>())
+                    for (final b in ((x['basis'] as List?) ?? const []).cast<Json>())
                       Row(
                         children: [
                           Expanded(child: Text(trServer(b['label'] as String), style: TypeScale.small)),
@@ -245,27 +371,156 @@ class _EditorState extends State<_Editor> {
                 ),
               ),
             ),
-          if (widget.raise > 0 && ((widget.data['push'] as List?) ?? const []).isEmpty)
-            Text(tr('Ajoutez les recettes de vos articles pour savoir lesquels pousser.'), style: TypeScale.small),
-          const SizedBox(height: Space.s),
+          if (widget.raise > 0 && push.isEmpty) Text(tr('Ajoutez les recettes de vos articles pour savoir lesquels pousser.'), style: TypeScale.small),
         ],
-        if (((widget.data['servers'] as List?) ?? const []).length > 1)
+
+        _step(3, tr('Pour l\'équipe')),
+        if (money)
+          TextField(
+            controller: _revenue,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(labelText: tr('Ventes à atteindre (DT)'), helperText: tr('Vu seulement par ceux qui voient l\'argent')),
+          ),
+        const SizedBox(height: Space.s),
+        TextField(controller: _note, maxLength: 200, decoration: InputDecoration(labelText: tr('Un mot pour l\'équipe (facultatif)'))),
+        if (_servers.length > 1)
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: _split,
             onChanged: (v) => setState(() => _split = v),
             title: Text(tr('Répartir entre les serveurs')),
-            subtitle: Text(tr('{0} : la même part pour chacun, le reste tiré au hasard. Chacun suit sa part.', [((widget.data['servers'] as List).cast<String>()).join(', ')])),
+            subtitle: Text(tr('{0} : la même part pour chacun, le reste tiré au hasard. Chacun suit sa part.', [_servers.join(', ')])),
+          )
+        else
+          Text(
+            _servers.isEmpty
+                ? tr('Aucun serveur au planning : l\'objectif est pour toute la salle. Notez le poste « Serveur » au planning pour le répartir.')
+                : tr('Un seul serveur au planning : {0}.', [_servers.first]),
+            style: TypeScale.small,
           ),
-        const SizedBox(height: Space.s),
-        if (SessionScope.of(context).me?.canSeeMoney ?? false)
-          TextField(controller: _revenue, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr('Ventes à atteindre (DT, vu seulement par ceux qui voient l\'argent)'))),
-        const SizedBox(height: Space.s),
-        TextField(controller: _note, maxLength: 200, decoration: InputDecoration(labelText: tr('Mot pour l\'équipe (facultatif)'))),
-        const SizedBox(height: Space.s),
-        FilledButton.icon(onPressed: _saving ? null : _save, icon: const Icon(Symbols.task_alt_rounded), label: Text(tr('Valider les objectifs'))),
-        if (_validated != null) TextButton(onPressed: _saving ? null : () => _save(remove: true), child: Text(tr('Retirer ces objectifs'))),
+
+        const SizedBox(height: Space.m),
+        Surface(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(tr('{0} produits · {1} ventes en tout', ['${kept.length}', '$total']), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: Space.s),
+              FilledButton.icon(
+                onPressed: _saving || kept.isEmpty ? null : _save,
+                icon: const Icon(Symbols.task_alt_rounded),
+                label: Text(_validated == null ? tr('Valider les objectifs') : tr('Valider les changements')),
+              ),
+              if (_validated != null) TextButton(onPressed: _saving ? null : () => _save(remove: true), child: Text(tr('Retirer ces objectifs'))),
+            ],
+          ),
+        ),
+        if (_validated != null) ...[
+          const SizedBox(height: Space.m),
+          SectionTitle(tr('Où en est l\'équipe')),
+          const TeamGoalsCard(),
+        ],
+        const SizedBox(height: Space.m),
+        _Basis(data: widget.data, sameDays: _sameDays),
       ],
+    );
+  }
+}
+
+/// « Comment j'ai choisi ces produits », en graphiques : les ventes des jours regardés, puis la part de chaque
+/// produit dans les ventes (classés), avec la limite des produits retenus.
+class _Basis extends StatelessWidget {
+  const _Basis({required this.data, required this.sameDays});
+
+  final Json data;
+  final String sameDays;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    final dates = ((data['historyDates'] as List?) ?? const []).cast<String>();
+    final revenues = (data['historyRevenues'] as List?)?.cast<int>();
+    final rules = (data['rules'] as Json?) ?? const {};
+    final kept = ((data['suggested'] as Json)['items'] as List).cast<Json>();
+    final others = ((data['others'] as List?) ?? const []).cast<Json>();
+    final all = [...kept, ...others]..sort((a, b) => (a['rank'] as int).compareTo(b['rank'] as int));
+    final shown = all.take(12).toList();
+    final maxShare = shown.fold<double>(1, (m, i) => math.max(m, (i['share'] as num).toDouble()));
+    final keptShare = kept.fold<double>(0, (a, i) => a + (i['share'] as num).toDouble());
+    // Sans les montants : le nombre d'articles vendus chaque jour
+    final perDay = [for (var d = 0; d < dates.length; d++) all.fold<int>(0, (a, i) => a + (((i['history'] as List?) ?? const []).length > d ? (i['history'] as List)[d] as int : 0))];
+    final short = [for (final d in dates) date(d).split(' ').take(2).join(' ')];
+    return Surface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Symbols.insights_rounded),
+              const SizedBox(width: Space.xs),
+              Expanded(child: Text(tr('Comment j\'ai choisi ces produits'), style: Theme.of(context).textTheme.titleMedium)),
+            ],
+          ),
+          if (dates.isEmpty) ...[
+            const SizedBox(height: Space.s),
+            Text(tr('Pas encore de ventes validées les {0} : rien à proposer pour l\'instant.', [sameDays])),
+          ] else ...[
+            const SizedBox(height: Space.m),
+            Text(revenues != null ? tr('① Les ventes des {0}', [sameDays]) : tr('① Articles vendus les {0}', [sameDays]), style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: Space.xs),
+            BarChart(
+              // Du plus ancien au plus récent
+              values: [for (var d = dates.length - 1; d >= 0; d--) (revenues != null ? revenues[d] / 1000 : perDay[d]).toDouble()],
+              labels: short.reversed.toList(),
+              format: (v) => revenues != null ? '${v.round()} DT' : '${v.round()}',
+              height: 120,
+              semantics: tr('Ventes des jours regardés'),
+            ),
+            Text(tr('L\'objectif proposé = la moyenne de ces jours.'), style: TypeScale.small),
+            const SizedBox(height: Space.m),
+            Text(tr('② Part de chaque produit dans les ventes'), style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: Space.xs),
+            for (final it in shown)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    SizedBox(width: 28, child: Text('${it['rank']}', style: TypeScale.small.copyWith(fontWeight: FontWeight.w700))),
+                    SizedBox(width: 110, child: Text(it['name'] as String, overflow: TextOverflow.ellipsis, style: TypeScale.small)),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, c) => Align(
+                          alignment: Alignment.centerLeft,
+                          child: Container(
+                            height: 14,
+                            width: math.max(2, c.maxWidth * (it['share'] as num).toDouble() / maxShare),
+                            decoration: BoxDecoration(
+                              color: it['relevant'] == true ? p.primary : AppColors.muted.withValues(alpha: 0.35),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: 44, child: Text('${decimal((it['share'] as num).toDouble(), digits: 0)} %', textAlign: TextAlign.end, style: TypeScale.small)),
+                  ],
+                ),
+              ),
+            const SizedBox(height: Space.xs),
+            ChartLegend(
+              items: [
+                (p.primary, tr('Retenus : {0} produits = {1} % des ventes', ['${kept.length}', decimal(keptShare, digits: 0)]), false),
+                (AppColors.muted.withValues(alpha: 0.35), tr('Autres : pèsent peu'), false),
+              ],
+            ),
+            const SizedBox(height: Space.xs),
+            Text(
+              tr('Règle : les premiers jusqu\'à {0} % des ventes ({1} à {2} produits). Écartés : vendus moins d\'un jour sur deux, ou au poids.', ['${rules['coverage'] ?? 70}', '${rules['min'] ?? 3}', '${rules['max'] ?? 8}']),
+              style: TypeScale.small,
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
