@@ -30,6 +30,37 @@ class _VatReturnScreenState extends State<VatReturnScreen> {
     }
   }
 
+  /// « Mois déclaré » : les chiffres déposés sont gardés, le mois ne change plus
+  Future<void> _declare() async {
+    final ref = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(tr('J\'ai déclaré ce mois')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Les chiffres de ce mois seront gardés tels quels. Ses ventes, factures et charges ne pourront plus changer : une erreur se corrigera sur le mois en cours.')),
+            const SizedBox(height: Space.s),
+            TextField(controller: ref, decoration: InputDecoration(labelText: tr('Référence du dépôt (facultatif)'))),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Annuler'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Oui, mois déclaré'))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await SessionScope.api(context).post('/api/reports/vat-return/declare', {'month': _month, 'reference': ref.text.trim()});
+      if (mounted) setState(() => _version++);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
   Future<void> _setRate(int rate) async {
     final all = await showDialog<bool>(
       context: context,
@@ -127,6 +158,17 @@ class _VatReturnScreenState extends State<VatReturnScreen> {
               ),
               const SizedBox(height: Space.s),
               Text(trServer(r['notice'] as String), style: TypeScale.small),
+              const SizedBox(height: Space.m),
+              if (r['declared'] != null)
+                Notice(
+                  tr('Mois déclaré le {0}{1} : ses chiffres ne changent plus.', [
+                    date(((r['declared'] as Json)['declaredAt'] as String).substring(0, 10)),
+                    (r['declared'] as Json)['reference'] == null ? '' : tr(' (référence {0})', [(r['declared'] as Json)['reference']]),
+                  ]),
+                  tone: Tone.ok,
+                )
+              else if ((SessionScope.of(context).me?.isOwner ?? false) && _month.compareTo(currentMonth()) < 0)
+                FilledButton.icon(onPressed: _declare, icon: const Icon(Symbols.lock_rounded), label: Text(tr('J\'ai déclaré ce mois'))),
             ],
           ],
         ),

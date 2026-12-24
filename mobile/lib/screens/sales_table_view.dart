@@ -116,7 +116,11 @@ class _SalesTableViewState extends State<SalesTableView> {
         rows.add(_Row(c['name'] as String, ints(c['values']).map(_qty).toList(), _qty(c['total'] as int), decimal(c['average'] as num), _Kind.category, key: key, open: open));
         if (open) {
           for (final i in (c['items'] as List).cast<Json>()) {
-            rows.add(_Row(i['name'] as String, ints(i['values']).map(_qty).toList(), _qty(i['total'] as int), decimal(i['average'] as num), _Kind.item));
+            rows.add(
+              i['weighed'] == true
+                  ? _Row(i['name'] as String, ints(i['values']).map((v) => v == 0 ? '' : qtyOf(i, v)).toList(), qtyOf(i, i['total'] as int), qtyOf(i, i['average'] as num), _Kind.item)
+                  : _Row(i['name'] as String, ints(i['values']).map(_qty).toList(), _qty(i['total'] as int), decimal(i['average'] as num), _Kind.item),
+            );
           }
         }
       }

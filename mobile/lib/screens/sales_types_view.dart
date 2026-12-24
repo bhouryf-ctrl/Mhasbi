@@ -213,7 +213,7 @@ class _SalesTypesViewState extends State<SalesTypesView> {
               name: x['name'] as String,
               value: dtShort(x['amount'] as int),
               ratio: (x['amount'] as int) / max,
-              sub: [tr('{0} vendus', ['${x['quantity']}']), if (x['peak'] != null) tr('surtout {0}', [season(x['peak'] as String)])].join(' · '),
+              sub: [tr('{0} vendus', [qtyOf(x, x['quantity'] as num)]), if (x['peak'] != null) tr('surtout {0}', [season(x['peak'] as String)])].join(' · '),
             ),
         ],
       ),

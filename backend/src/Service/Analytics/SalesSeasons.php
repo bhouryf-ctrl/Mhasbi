@@ -43,9 +43,12 @@ final class SalesSeasons
             ->groupBy('c.businessDate', 'l.label', 'l.article')
             ->getQuery()->getArrayResult();
 
-        $byName = $byId = [];
+        $byName = $byId = $weighed = [];
         foreach ($this->em->getRepository(Article::class)->findBy(['cafe' => $cafe]) as $a) {
             $byName[$a->getName()] = $byId[$a->getId()] = $a->getCategory() ?: 'Autres';
+            if ($a->isSoldByWeight()) {
+                $weighed[$a->getName()] = true;
+            }
         }
 
         // Jours de vente de chaque mois de l'année (1 à 12) et ventes de chaque produit mois par mois
@@ -58,7 +61,7 @@ final class SalesSeasons
             $name = (string) $r['label'];
             $category = (null !== $r['article'] ? ($byId[(int) $r['article']] ?? null) : null) ?? $byName[$name] ?? 'Autres';
             $p = &$products[$name];
-            $p ??= ['name' => $name, 'category' => $category, 'family' => SalesTable::family($category), 'quantities' => array_fill(1, 12, 0), 'amounts' => array_fill(1, 12, 0)];
+            $p ??= ['name' => $name, 'category' => $category, 'family' => SalesTable::family($category), 'quantities' => array_fill(1, 12, 0), 'amounts' => array_fill(1, 12, 0), 'weighed' => isset($weighed[$name])];
             $p['quantities'][$m] += (int) $r['qty'];
             $p['amounts'][$m] += (int) $r['amount'];
             unset($p);
@@ -90,7 +93,7 @@ final class SalesSeasons
             }
             $list[] = [
                 'name' => $p['name'], 'category' => $p['category'], 'family' => $p['family'],
-                'quantity' => $quantity, 'amount' => array_sum($p['amounts']),
+                'quantity' => $quantity, 'amount' => array_sum($p['amounts']), 'weighed' => $p['weighed'],
                 'seasons' => $perSeason,
                 'peak' => self::peak($perSeason),
                 'months' => array_values(array_map(static fn (int $m) => $days[$m] > 0 ? round($p['quantities'][$m] / $days[$m], 2) : null, range(1, 12))),
@@ -104,11 +107,11 @@ final class SalesSeasons
             $c = &$categories[$p['category']];
             $c ??= ['name' => $p['category'], 'family' => $p['family'], 'amount' => 0, 'quantity' => 0, 'amounts' => array_fill(1, 12, 0), 'products' => []];
             $c['amount'] += $p['amount'];
-            $c['quantity'] += $p['quantity'];
+            $c['quantity'] += $p['weighed'] ? 0 : $p['quantity'];
             foreach ($products[$p['name']]['amounts'] as $m => $v) {
                 $c['amounts'][$m] += $v;
             }
-            $c['products'][] = ['name' => $p['name'], 'quantity' => $p['quantity'], 'amount' => $p['amount'], 'peak' => $p['peak']];
+            $c['products'][] = ['name' => $p['name'], 'quantity' => $p['quantity'], 'amount' => $p['amount'], 'peak' => $p['peak'], 'weighed' => $p['weighed']];
             unset($c);
         }
         $familyTotals = [];
@@ -138,12 +141,12 @@ final class SalesSeasons
         $summer = $winter = [];
         if ($seasonDays['summer'] > 0 && $seasonDays['winter'] > 0) {
             foreach ($list as $p) {
-                if ($p['quantity'] < self::MIN_QUANTITY) {
+                if ($p['quantity'] < ($p['weighed'] ? 1000 : 1) * self::MIN_QUANTITY) {
                     continue;
                 }
                 $s = $p['seasons']['summer'];
                 $w = $p['seasons']['winter'];
-                $item = ['name' => $p['name'], 'category' => $p['category'], 'family' => $p['family'], 'summer' => $s, 'winter' => $w, 'quantity' => $p['quantity']];
+                $item = ['name' => $p['name'], 'category' => $p['category'], 'family' => $p['family'], 'summer' => $s, 'winter' => $w, 'quantity' => $p['quantity'], 'weighed' => $p['weighed']];
                 if ($s > $w * 1.3) {
                     $summer[] = $item + ['ratio' => $w > 0 ? round($s / $w, 1) : null];
                 } elseif ($w > $s * 1.3) {

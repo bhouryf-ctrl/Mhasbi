@@ -27,11 +27,13 @@ final class ClosureValidator
         private readonly StockLedger $ledger,
         private readonly EntityManagerInterface $em,
         private readonly \App\Service\Partners\Partners $partners,
+        private readonly \App\Service\Accounting\DeclaredMonths $declared,
     ) {
     }
 
     public function validate(CashClosure $closure): void
     {
+        $this->declared->assertOpen($closure->getCafe(), $closure->getBusinessDate(), 'cette vente');
         $this->createMissingArticles($closure);
         $this->assertValidatable($closure);
 
@@ -69,6 +71,7 @@ final class ClosureValidator
      */
     public function reopen(CashClosure $closure): void
     {
+        $this->declared->assertOpen($closure->getCafe(), $closure->getBusinessDate(), 'cette vente');
         if (!$closure->isValidated()) {
             throw new BusinessRuleException(['Cette clôture n\'est pas validée.']);
         }

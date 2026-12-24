@@ -183,12 +183,16 @@ final class TeamGoalController extends ApiController
         $user = $this->getUser();
         $money = !$user instanceof User || $this->cafe()->showsMoneyTo($user);
         // Part de chacun : serveurs au planning ce jour-là (objectif du jour seulement)
-        $servers = 0;
+        // Un serveur en coupure (midi et soir) a deux créneaux mais compte pour une personne
+        $people = [];
         if ('day' === $goal->getPeriod()) {
             foreach ($this->em->getRepository(Shift::class)->findBy(['cafe' => $this->cafe(), 'date' => $goal->getStartsOn()]) as $s) {
-                $servers += null !== $s->getPost() && 1 === preg_match('/serv|salle/i', $s->getPost()) ? 1 : 0;
+                if (null !== $s->getPost() && 1 === preg_match('/serv|salle/i', $s->getPost())) {
+                    $people[$s->getEmployee()->getId()] = true;
+                }
             }
         }
+        $servers = \count($people);
         $items = array_map(static function (array $i) use ($sold, $servers) {
             $done = (int) ($sold[$i['name']] ?? 0);
 

@@ -92,11 +92,37 @@ class TunisianCalendarView extends StatelessWidget {
       load: () async => await api.get('/api/analytics/calendar') as Json,
       builder: (context, c, reload) {
         final upcoming = (c['upcoming'] as List).cast<Json>();
+        final current = (c['current'] as List? ?? const []).cast<Json>();
         final past = (c['past'] as List).cast<Json>();
         String period(Json e) => e['from'] == e['to'] ? date(e['from'] as String) : tr('du {0} au {1}', [date(e['from'] as String), date(e['to'] as String)]);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (current.isNotEmpty) ...[
+              SectionTitle(tr('En ce moment')),
+              for (final e in current)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: Space.s),
+                  child: Surface(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(child: Text(trServer(e['name'] as String), style: const TextStyle(fontWeight: FontWeight.w700))),
+                            StatusPill(tr('jour {0}', [e['day']]), tone: PillTone.warning, dense: true),
+                          ],
+                        ),
+                        Text(period(e) + tr(' · encore {0} j', [e['daysLeft']]), style: TypeScale.small),
+                        if (e['effect'] != null) Text(tr('Depuis le début : {0}', [change(e['effect'] as Json)])),
+                        if (e['lastYear'] != null) Text(tr('L\'an dernier : {0}', [change(e['lastYear'] as Json)])),
+                        if (e['advice'] != null) Text(trServer(e['advice'] as String), style: TypeScale.small),
+                      ],
+                    ),
+                  ),
+                ),
+              const SizedBox(height: Space.m),
+            ],
             SectionTitle(tr('Dans les 3 prochains mois')),
             if (upcoming.isEmpty) Text(tr('Rien de particulier.'), style: TypeScale.small),
             for (final e in upcoming)

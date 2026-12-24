@@ -29,7 +29,8 @@ final class SalesAnalytics
     public function analyze(Cafe $cafe, \DateTimeImmutable $day): array
     {
         $day = $day->setTime(0, 0);
-        $firstMonth = $day->modify('first day of this month')->modify('-12 months');
+        // 12 mois : le mois en cours et les 11 d'avant
+        $firstMonth = $day->modify('first day of this month')->modify('-11 months');
         $rows = $this->em->createQueryBuilder()
             ->select('c.businessDate AS d', 'l.label AS label', 'IDENTITY(l.article) AS article', 'SUM(l.quantity) AS qty', 'SUM(COALESCE(l.amount, 0)) AS amount')
             ->from(SaleLine::class, 'l')->join('l.closure', 'c')
@@ -40,8 +41,13 @@ final class SalesAnalytics
             ->getQuery()->getArrayResult();
         $categories = [];
         $byId = [];
+        // Articles vendus au poids : leurs quantités sont des grammes, gardées à part des pièces
+        $weighed = [];
         foreach ($this->em->getRepository(\App\Entity\Article::class)->findBy(['cafe' => $cafe]) as $a) {
             $categories[$a->getName()] = $byId[$a->getId()] = $a->getCategory() ?? 'Autres';
+            if ($a->isSoldByWeight()) {
+                $weighed[$a->getName()] = true;
+            }
         }
         foreach ($rows as $r) {
             if (null !== $r['article'] && isset($byId[(int) $r['article']])) {
@@ -84,12 +90,26 @@ final class SalesAnalytics
             }
             unset($a);
             $monthTotals[$i]['revenue'] += $amount;
-            $monthTotals[$i]['quantity'] += $qty;
-            $byDate[$key][$name] = ($byDate[$key][$name] ?? 0) + $qty;
+            if (!isset($weighed[$name])) {
+                $monthTotals[$i]['quantity'] += $qty;
+                $byDate[$key][$name] = ($byDate[$key][$name] ?? 0) + $qty;
+            }
             $byDate[$key]['__revenue'] = ($byDate[$key]['__revenue'] ?? 0) + $amount;
         }
 
-        // Mois : chiffre d'affaires TTC et projection du mois en cours au rythme actuel
+        // Le jour de vente en cours n'est pas fini : il ne compte pas dans les moyennes par jour
+        $running = $day->format('Y-m-d') === $cafe->businessDay()->format('Y-m-d') && isset($byDate[$day->format('Y-m-d')]);
+        $openDays = max(1, \count($byDate) - ($running ? 1 : 0));
+        $todayRevenue = $running ? ($byDate[$day->format('Y-m-d')]['__revenue'] ?? 0) : 0;
+        $todayQty = [];
+        foreach ($running ? $rows : [] as $r) {
+            $d = $r['d'] instanceof \DateTimeInterface ? $r['d']->format('Y-m-d') : substr((string) $r['d'], 0, 10);
+            if ($d === $day->format('Y-m-d')) {
+                $todayQty[(string) $r['label']] = ($todayQty[(string) $r['label']] ?? 0) + (int) $r['qty'];
+            }
+        }
+        $yearRevenue = array_sum(array_column($monthTotals, 'revenue'));
+        // Mois : chiffre d'affaires TTC et projection du mois en cours au rythme des jours finis (le jour en cours compte dans ce qui reste)
         $daysInMonth = (int) $day->format('t');
         $monthList = [];
         foreach ($months as $i => $m) {
@@ -101,7 +121,9 @@ final class SalesAnalytics
                 'revenue' => $monthTotals[$i]['revenue'],
                 'quantity' => $monthTotals[$i]['quantity'],
                 'partial' => $partial,
-                'projection' => $partial && $dayOfMonth > 0 ? (int) round($monthTotals[$i]['revenue'] / $dayOfMonth * $daysInMonth) : null,
+                'projection' => !$partial || $dayOfMonth <= 0 ? null : ($running && $dayOfMonth > 1
+                    ? (int) round(($monthTotals[$i]['revenue'] - $todayRevenue) / ($dayOfMonth - 1) * $daysInMonth)
+                    : (int) round($monthTotals[$i]['revenue'] / $dayOfMonth * $daysInMonth)),
             ];
         }
         $last = \count($months) - 1;
@@ -114,8 +136,6 @@ final class SalesAnalytics
         }
 
         // Produits : part du chiffre sur 12 mois, tendance du mois, moyenne par jour ouvert
-        $openDays = max(1, \count($byDate));
-        $yearRevenue = array_sum(array_column($monthTotals, 'revenue'));
         $list = [];
         foreach ($articles as $a) {
             $trend = $a['previousMtd'] > 0 ? round(($a['mtd'] - $a['previousMtd']) / $a['previousMtd'] * 100, 1) : null;
@@ -131,7 +151,9 @@ final class SalesAnalytics
                 'previousMonthToDate' => $a['previousMtd'],
                 'trend' => $trend,
                 'status' => null === $trend ? 'new' : ($trend >= 5 ? 'up' : ($trend <= -5 ? 'down' : 'flat')),
-                'perDay' => round(array_sum($a['quantities']) / $openDays, 1),
+                'perDay' => round((array_sum($a['quantities']) - ($todayQty[$a['name']] ?? 0)) / $openDays, 1),
+                // Vendu au poids : quantités en grammes (affichées en kg)
+                'weighed' => isset($weighed[$a['name']]),
             ];
         }
         usort($list, static fn ($x, $y) => $y['yearAmount'] <=> $x['yearAmount']);
@@ -173,7 +195,7 @@ final class SalesAnalytics
                 'projection' => $monthList[$last]['projection'],
                 'previousMonth' => $monthList[$last - 1]['revenue'] ?? 0,
                 'yearRevenue' => $yearRevenue,
-                'averageDay' => (int) round($yearRevenue / $openDays),
+                'averageDay' => (int) round(($yearRevenue - $todayRevenue) / $openDays),
                 'openDays' => $openDays,
                 'dayOfMonth' => $dayOfMonth,
             ],

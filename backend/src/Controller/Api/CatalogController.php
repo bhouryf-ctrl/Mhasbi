@@ -203,8 +203,9 @@ final class CatalogController extends ApiController
         }
         if ($in->has('vatRate')) {
             $rate = (int) $in->positiveInt('vatRate');
-            if ($rate < 0 || $rate > 100) {
-                throw new BusinessRuleException(['Le taux de TVA doit être compris entre 0 et 100.']);
+            // Taux légaux tunisiens seulement (évite une faute de frappe comme 91 %)
+            if (!\in_array($rate, [0, 7, 13, 19], true)) {
+                throw new BusinessRuleException(['Le taux de TVA doit être 0, 7, 13 ou 19 %.']);
             }
             $article->setVatRate($rate);
         }

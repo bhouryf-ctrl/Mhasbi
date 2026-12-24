@@ -32,7 +32,7 @@ class SalesOverviewBoard extends StatelessWidget {
     final articles = (data['articles'] as List).cast<Json>();
     final best = weekdays.reduce((a, b) => (a['average'] as int) >= (b['average'] as int) ? a : b);
     final mtd = s['monthToDate'] as int, previous = s['previousMonth'] as int;
-    final up = articles.where((a) => a['status'] == 'up' && (a['monthToDate'] as int) >= 5).toList()..sort((a, b) => ((b['trend'] as num?) ?? 0).compareTo((a['trend'] as num?) ?? 0));
+    final up = articles.where((a) => a['status'] == 'up' && (a['monthToDate'] as int) >= (a['weighed'] == true ? 5000 : 5)).toList()..sort((a, b) => ((b['trend'] as num?) ?? 0).compareTo((a['trend'] as num?) ?? 0));
     final down = articles.where((a) => a['status'] == 'down' && (a['previousMonthToDate'] as int) >= 10).toList()..sort((a, b) => ((a['trend'] as num?) ?? 0).compareTo((b['trend'] as num?) ?? 0));
     final monthName = months.last['label'] as String;
     final tone = trend == null || trend >= 0 ? p.success : p.danger;
@@ -270,7 +270,7 @@ class _TopTile extends StatelessWidget {
           : Column(
               children: [
                 for (final (i, a) in shown.indexed)
-                  GaugeRow(rank: i + 1, name: a['name'] as String, value: dt(month(a)), ratio: month(a) / max, sub: tr('{0} vendus', ['${a['monthToDate']}'])),
+                  GaugeRow(rank: i + 1, name: a['name'] as String, value: dt(month(a)), ratio: month(a) / max, sub: tr('{0} vendus', [qtyOf(a, a['monthToDate'] as num)])),
               ],
             ),
     );
@@ -377,7 +377,7 @@ class _MovesTile extends StatelessWidget {
               valueColor: ((a['trend'] as num?) ?? 0) >= 0 ? AppColors.ok : AppColors.danger,
               ratio: ((a['trend'] as num?) ?? 0).abs() / max,
               color: ((a['trend'] as num?) ?? 0) >= 0 ? Palette.current.success : Palette.current.danger,
-              sub: tr('{0} vendus contre {1}', ['${a['monthToDate']}', '${a['previousMonthToDate']}']),
+              sub: tr('{0} vendus contre {1}', [qtyOf(a, a['monthToDate'] as num), qtyOf(a, a['previousMonthToDate'] as num)]),
             ),
         ],
       ),

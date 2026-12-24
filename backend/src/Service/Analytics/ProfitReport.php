@@ -38,7 +38,7 @@ final class ProfitReport
             $gross = array_sum(array_column($lines, 2));
             $keep = $gross > 0 ? max(0, $gross - $closure->getPartnerDiscount()) / $gross : 1;
             foreach ($lines as [$line, $article, $ttc]) {
-                $vat = $article?->getVatRate() ?? 19;
+                $vat = $article?->getVatRate() ?? 0; // comme la déclaration de TVA
                 $ht = (int) round($ttc * $keep * 100 / (100 + $vat));
                 $known = null !== $article && $article->hasRecipe();
                 $cost = $known ? ($costs[$article->getId()] ??= $this->report->recipeCost($article)) * $line->getQuantity() : 0;
@@ -131,8 +131,16 @@ final class ProfitReport
         ], $days));
 
         $result = $productMargin - $losses - $charges;
+        // Aucune recette saisie : pas de taux à copier, la marge serait 0 et la perte fausse. On ne montre ni marge ni résultat.
+        $noRecipe = $revenue > 0 && [] === $known;
+        $top = $products;
+        usort($top, static fn ($x, $y) => $y['revenueExclTax'] <=> $x['revenueExclTax']);
         $warnings = [];
-        if ($estimatedRevenue > 0) {
+        if ($noRecipe) {
+            $warnings[] = 'Ajoutez les recettes de vos 5 produits les plus vendus pour voir votre marge : sans aucune recette, le coût des produits n\'est pas connu.';
+            $estimatedRevenue = 0;
+        }
+        if ($estimatedRevenue > 0 && !$noRecipe) {
             $warnings[] = sprintf('%s %% de vos ventes n\'ont pas de recette : leur marge est estimée d\'après les autres produits de la même famille. Ajoutez leur recette pour un chiffre sûr.',
                 str_replace('.', ',', (string) round($estimatedRevenue / max(1, $revenue) * 100, 1)));
         }
@@ -142,16 +150,18 @@ final class ProfitReport
 
         return [
             'period' => $p->label(), 'from' => $p->from->format('Y-m-d'), 'to' => $p->to->format('Y-m-d'), 'current' => $current,
+            'noRecipe' => $noRecipe,
+            'topWithoutRecipe' => $noRecipe ? array_slice(array_map(static fn ($r) => $r['name'], $top), 0, 5) : [],
             'month' => [
                 'revenueExclTax' => $revenue,
                 'cost' => array_sum(array_map(static fn ($r) => $r['cost'] ?? 0, $products)),
-                'productMargin' => $productMargin,
-                'marginRate' => null === $marginRate ? null : round($marginRate * 100, 1),
+                'productMargin' => $noRecipe ? null : $productMargin,
+                'marginRate' => null === $marginRate || $noRecipe ? null : round($marginRate * 100, 1),
                 'estimatedShare' => $revenue > 0 ? round($estimatedRevenue / $revenue * 100, 1) : 0,
                 'losses' => $losses,
                 'charges' => $charges,
                 'chargesDetail' => $statement['overhead'],
-                'result' => $result,
+                'result' => $noRecipe ? null : $result,
                 'openDays' => $openDays,
                 'expectedOpenDays' => $expectedDays,
                 'chargesPerDay' => $chargesPerDay,
@@ -160,7 +170,7 @@ final class ProfitReport
                 'breakEvenSalesPerDay' => null !== $marginRate && $marginRate > 0 ? (int) round($chargesPerDay / $marginRate) : null,
                 'salesPerDay' => $openDays > 0 ? intdiv($revenue, $openDays) : 0,
                 // Mois en cours : la marge moyenne par jour prolongée jusqu'à la fin du mois, moins les charges et les pertes
-                'projectedResult' => $current && $openDays > 0 ? (int) round($productMargin / $openDays * $expectedDays) - $losses - $charges : null,
+                'projectedResult' => $current && $openDays > 0 && !$noRecipe ? (int) round($productMargin / $openDays * $expectedDays) - $losses - $charges : null,
             ],
             'families' => $families,
             'days' => $days,

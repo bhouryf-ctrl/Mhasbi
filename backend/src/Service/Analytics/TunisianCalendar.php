@@ -19,7 +19,7 @@ final class TunisianCalendar
     /** Ramadan : premier et dernier jour prévus */
     public const RAMADAN = [
         2024 => ['2024-03-11', '2024-04-09'],
-        2025 => ['2025-03-01', '2025-03-30'],
+        2025 => ['2025-03-01', '2025-03-29'],
         2026 => ['2026-02-18', '2026-03-19'],
         2027 => ['2027-02-08', '2027-03-09'],
         2028 => ['2028-01-28', '2028-02-25'],
@@ -72,14 +72,23 @@ final class TunisianCalendar
         $daily = $this->dailySales($cafe, $today->modify('-2 years -60 days'), $today);
         $past = [];
         $upcoming = [];
+        $current = [];
         foreach ([$year - 1, $year, $year + 1] as $y) {
             foreach (self::events($y) as $e) {
                 $from = new \DateTimeImmutable($e['from']);
                 $to = new \DateTimeImmutable($e['to']);
                 $previous = $this->lastYear($e, $y);
-                $lastYear = null === $previous ? null : $this->effect($daily, new \DateTimeImmutable($previous['from']), new \DateTimeImmutable($previous['to']));
+                $lastYear = null === $previous ? null : $this->effect($daily, new \DateTimeImmutable($previous['from']), new \DateTimeImmutable($previous['to']), self::baseline($previous, $y - 1));
                 if ($to < $today && $from >= $today->modify('-365 days')) {
-                    $past[] = $e + ['effect' => $this->effect($daily, $from, $to), 'lastYear' => $lastYear];
+                    $past[] = $e + ['effect' => $this->effect($daily, $from, $to, self::baseline($e, $y)), 'lastYear' => $lastYear];
+                } elseif ($from <= $today && $to >= $today) {
+                    // En ce moment (Ramadan commencé, vacances) : l'effet des jours déjà finis, et l'an dernier
+                    $yesterday = $today->modify('-1 day');
+                    $current[] = $e + [
+                        'day' => (int) $from->diff($today)->format('%a') + 1, 'daysLeft' => (int) $today->diff($to)->format('%a'),
+                        'effect' => $yesterday >= $from ? $this->effect($daily, $from, $yesterday, self::baseline($e, $y)) : null,
+                        'lastYear' => $lastYear, 'advice' => self::advice($e, $lastYear),
+                    ];
                 } elseif ($from >= $today && $from <= $today->modify('+90 days')) {
                     $upcoming[] = $e + ['inDays' => (int) $today->diff($from)->format('%a'), 'lastYear' => $lastYear, 'advice' => self::advice($e, $lastYear)];
                 }
@@ -88,10 +97,17 @@ final class TunisianCalendar
 
         return [
             'today' => $today->format('Y-m-d'),
+            'current' => $current,
             'upcoming' => $upcoming,
             'past' => array_reverse($past),
             'notice' => 'Dates du Ramadan et des fêtes religieuses prévues (elles peuvent bouger d\'un jour) ; vacances scolaires approchées. Effet = ventes moyennes par jour pendant la période, comparées aux 4 semaines d\'avant.',
         ];
+    }
+
+    /** Début de la période de comparaison : l'Aïd el-Fitr se compare aux 4 semaines avant le Ramadan, pas au Ramadan lui-même */
+    private static function baseline(array $event, int $year): ?\DateTimeImmutable
+    {
+        return 'fitr' === $event['key'] && isset(self::RAMADAN[$year]) ? new \DateTimeImmutable(self::RAMADAN[$year][0]) : null;
     }
 
     /** La même fête l'année d'avant (le Ramadan et l'Aïd changent de date chaque année). */
@@ -111,13 +127,14 @@ final class TunisianCalendar
      *
      * @return array{perDay: ?int, before: ?int, change: ?float, days: int}|null
      */
-    private function effect(array $daily, \DateTimeImmutable $from, \DateTimeImmutable $to): ?array
+    private function effect(array $daily, \DateTimeImmutable $from, \DateTimeImmutable $to, ?\DateTimeImmutable $baseFrom = null): ?array
     {
         $during = self::average($daily, $from, $to);
         if (null === $during['average']) {
             return null;
         }
-        $before = self::average($daily, $from->modify('-28 days'), $from->modify('-1 day'));
+        $baseFrom ??= $from;
+        $before = self::average($daily, $baseFrom->modify('-28 days'), $baseFrom->modify('-1 day'));
         $change = null !== $before['average'] && $before['average'] > 0 ? round(($during['average'] - $before['average']) / $before['average'] * 100, 1) : null;
 
         return ['perDay' => $during['average'], 'before' => $before['average'], 'change' => $change, 'days' => $during['days']];
@@ -158,7 +175,8 @@ final class TunisianCalendar
     private function dailySales(Cafe $cafe, \DateTimeImmutable $from, \DateTimeImmutable $to): array
     {
         $rows = $this->em->getConnection()->fetchAllKeyValue(
-            'SELECT business_date, SUM(total_collected) FROM cash_closure WHERE cafe_id = :cafe AND status = :v AND business_date BETWEEN :from AND :to GROUP BY business_date',
+            // Ventes encaissées, remises partenaires retirées
+            'SELECT business_date, SUM(total_collected - partner_discount) FROM cash_closure WHERE cafe_id = :cafe AND status = :v AND business_date BETWEEN :from AND :to GROUP BY business_date',
             ['cafe' => $cafe->getId(), 'v' => \App\Enum\DocumentStatus::Validated->value, 'from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')],
         );
 

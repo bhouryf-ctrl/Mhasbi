@@ -35,7 +35,16 @@ final class MenuMatrix
         $revenue = [];
         $articles = [];
         foreach ($this->report->closures($cafe, $period) as $closure) {
-            foreach ($closure->getLines() as $line) {
+            // Remises partenaires de la journée : retirées au prorata de chaque ligne, comme dans « Marges »
+            $amounts = [];
+            $lines = $closure->getLines()->getValues();
+            foreach ($lines as $line) {
+                $article = $line->getArticle();
+                $amounts[] = $line->getAmount() ?? ($article ? $line->getQuantity() * $article->getSalePrice() : 0);
+            }
+            $gross = array_sum($amounts);
+            $keep = $gross > 0 ? max(0, $gross - $closure->getPartnerDiscount()) / $gross : 1;
+            foreach ($lines as $k => $line) {
                 $article = $line->getArticle();
                 if (null === $article) {
                     continue;
@@ -43,7 +52,7 @@ final class MenuMatrix
                 $id = (int) $article->getId();
                 $articles[$id] = $article;
                 $sold[$id] = ($sold[$id] ?? 0) + $line->getQuantity();
-                $revenue[$id] = ($revenue[$id] ?? 0) + ($line->getAmount() ?? $line->getQuantity() * $article->getSalePrice());
+                $revenue[$id] = ($revenue[$id] ?? 0) + (int) round(($amounts[$k] ?? 0) * $keep);
             }
         }
         $rows = [];

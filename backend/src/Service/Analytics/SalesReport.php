@@ -29,6 +29,9 @@ final class SalesReport
     /** @var array<string, array{0: string, 1: string}> */
     private array $byName = [];
 
+    /** @var array<string, true> articles vendus au poids (quantités en grammes), par nom normalisé */
+    private array $weighed = [];
+
     public function __construct(private readonly EntityManagerInterface $em)
     {
     }
@@ -69,7 +72,7 @@ final class SalesReport
             $y = $sideB['items'][$key] ?? null;
             $info = $x ?? $y;
             $products[] = [
-                'name' => $info['name'], 'category' => $info['category'], 'family' => $info['family'],
+                'name' => $info['name'], 'category' => $info['category'], 'family' => $info['family'], 'weighed' => $info['weighed'] ?? false,
                 'quantityA' => $x['quantity'] ?? 0, 'quantityB' => $y['quantity'] ?? 0,
                 'amountA' => $x['amount'] ?? 0, 'amountB' => $y['amount'] ?? 0,
                 'difference' => ($x['amount'] ?? 0) - ($y['amount'] ?? 0),
@@ -81,7 +84,7 @@ final class SalesReport
             $c = &$categories[$p['category']];
             $c ??= ['name' => $p['category'], 'family' => $p['family'], 'amountA' => 0, 'amountB' => 0, 'quantityA' => 0, 'quantityB' => 0];
             foreach (['amountA', 'amountB', 'quantityA', 'quantityB'] as $k) {
-                $c[$k] += $p[$k];
+                $c[$k] += $p['weighed'] && str_starts_with($k, 'quantity') ? 0 : $p[$k];
             }
             unset($c);
         }
@@ -125,13 +128,16 @@ final class SalesReport
         $mtd = $this->totals($cafe, [[$monthStart, $day]]);
         $previous = $this->totals($cafe, [[$previousStart, $monthStart->modify('-1 day')]]);
         $daysInMonth = (int) $day->format('t');
-        $elapsed = (int) $day->format('j');
+        // Le jour de vente en cours n'est pas fini : le rythme se prend sur les jours finis, et aujourd'hui compte dans les jours qui restent
+        $running = $day->format('Y-m-d') === $cafe->businessDay()->format('Y-m-d');
+        $todayRevenue = $running ? $this->totals($cafe, [[$day, $day]])['revenue'] : 0;
+        $elapsed = (int) $day->format('j') - ($running ? 1 : 0);
         $remaining = $daysInMonth - $elapsed;
         if ($previous['revenue'] > 0) {
             $goal = (int) round($previous['revenue'] * (100 + self::MONTH_GROWTH) / 100);
-            $pace = $elapsed > 0 ? (int) round($mtd['revenue'] / $elapsed) : 0;
-            $projection = $mtd['revenue'] + $pace * $remaining;
-            $needed = $remaining > 0 ? (int) ceil(max(0, $goal - $mtd['revenue']) / $remaining) : 0;
+            $pace = $elapsed > 0 ? (int) round(($mtd['revenue'] - $todayRevenue) / $elapsed) : 0;
+            $projection = $mtd['revenue'] - $todayRevenue + $pace * $remaining;
+            $needed = $remaining > 0 ? (int) ceil(max(0, $goal - $mtd['revenue'] + $todayRevenue) / $remaining) : 0;
             $levers[] = [
                 'kind' => 'month',
                 'tone' => $projection >= $goal ? 'ok' : 'warn',
@@ -207,7 +213,9 @@ final class SalesReport
         if ($recent['revenue'] > 0) {
             $foodShare = round($recent['food'] / $recent['revenue'] * 100, 1);
             $openDays = max(1, \count(array_filter($daily, static fn ($v, $d) => $d >= $recentFrom->format('Y-m-d'), \ARRAY_FILTER_USE_BOTH)));
-            $desserts = array_filter($recent['items'], static fn ($i) => str_contains(Text::key($i['category']), 'dessert'));
+            $desserts = array_filter($recent['items'], static fn ($i) => str_contains(Text::key($i['category']), 'dessert') && !($i['weighed'] ?? false));
+            // Jours de vente d'un mois, au rythme des 4 dernières semaines (pas 30 si le café ferme un jour par semaine)
+            $monthDays = (int) round(min(28, $openDays) / 28 * 30);
             $dessertPrice = self::averagePrice($desserts);
             $foodItems = array_filter($recent['items'], static fn ($i) => SalesTable::FOOD === $i['family']);
             $foodPrice = self::averagePrice($foodItems);
@@ -215,17 +223,17 @@ final class SalesReport
                 $perDay = (int) round(array_sum(array_column($desserts, 'quantity')) / $openDays);
                 $levers[] = [
                     'kind' => 'basket', 'tone' => 'info',
-                    'title' => sprintf('5 desserts de plus par jour : +%s par mois', self::dt($dessertPrice * 5 * 30)),
+                    'title' => sprintf('5 desserts de plus par jour : +%s par mois', self::dt($dessertPrice * 5 * $monthDays)),
                     'text' => sprintf('Vous vendez %d desserts par jour en moyenne (%s le dessert). La cuisine fait %s %% du chiffre sur 4 semaines, les boissons %s %%. Proposer le dessert ou le café-gourmand à chaque table qui finit un plat.',
                         $perDay, self::dt($dessertPrice), self::num($foodShare), self::num(round($recent['drinks'] / $recent['revenue'] * 100, 1))),
-                    'impact' => $dessertPrice * 5 * 30,
+                    'impact' => $dessertPrice * 5 * $monthDays,
                 ];
             } elseif ($foodPrice > 0) {
                 $levers[] = [
                     'kind' => 'basket', 'tone' => 'info',
-                    'title' => sprintf('5 plats de plus par jour : +%s par mois', self::dt($foodPrice * 5 * 30)),
+                    'title' => sprintf('5 plats de plus par jour : +%s par mois', self::dt($foodPrice * 5 * $monthDays)),
                     'text' => sprintf('La cuisine fait %s %% du chiffre sur 4 semaines (%s le plat en moyenne).', self::num($foodShare), self::dt($foodPrice)),
-                    'impact' => $foodPrice * 5 * 30,
+                    'impact' => $foodPrice * 5 * $monthDays,
                 ];
             }
         }
@@ -295,12 +303,14 @@ final class SalesReport
                 $amount = (int) $r['amount'];
                 $key = Text::key($name);
                 $item = &$out['items'][$key];
-                $item ??= ['name' => $name, 'category' => $category, 'family' => $family, 'quantity' => 0, 'amount' => 0];
+                $weighed = isset($this->weighed[$key]);
+                $item ??= ['name' => $name, 'category' => $category, 'family' => $family, 'quantity' => 0, 'amount' => 0, 'weighed' => $weighed];
                 $item['quantity'] += (int) $r['qty'];
                 $item['amount'] += $amount;
                 unset($item);
                 $out['revenue'] += $amount;
-                $out['quantity'] += (int) $r['qty'];
+                // Les grammes vendus au poids ne s'ajoutent pas aux pièces
+                $out['quantity'] += $weighed ? 0 : (int) $r['qty'];
                 $out[match ($family) { SalesTable::FOOD => 'food', SalesTable::DRINKS => 'drinks', default => 'other' }] += $amount;
                 $d = $r['d'] instanceof \DateTimeInterface ? $r['d']->format('Y-m-d') : substr((string) $r['d'], 0, 10);
                 $days[$d] = true;
@@ -365,6 +375,9 @@ final class SalesReport
         }
         foreach ($this->em->getRepository(Article::class)->findBy(['cafe' => $cafe]) as $a) {
             $this->byId[$a->getId()] = $this->byName[Text::key($a->getName())] = [$a->getName(), $a->getCategory() ?: SalesTable::OTHER];
+            if ($a->isSoldByWeight()) {
+                $this->weighed[Text::key($a->getName())] = true;
+            }
         }
     }
 
@@ -408,6 +421,8 @@ final class SalesReport
     /** @param array<string, array{quantity: int, amount: int}> $items */
     private static function averagePrice(array $items): int
     {
+        // Prix moyen « par pièce » : sans les ventes au poids
+        $items = array_filter($items, static fn (array $i) => !($i['weighed'] ?? false));
         $q = array_sum(array_column($items, 'quantity'));
 
         return $q > 0 ? (int) round(array_sum(array_column($items, 'amount')) / $q) : 0;

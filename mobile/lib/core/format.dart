@@ -154,3 +154,6 @@ String localizeStock(String text) {
 
 /// Adresse e-mail qui peut passer à la ligne après « @ » ou un point, jamais au milieu d'un mot.
 String breakableEmail(String email) => email.replaceAll('@', '@\u200B').replaceAll('.', '.\u200B');
+
+/// Quantité vendue d'un produit : en kg s'il est vendu au poids (quantités en grammes), sinon en pièces
+String qtyOf(Map<String, dynamic> article, num n) => article['weighed'] == true ? '${decimal(n / 1000)} kg' : (n == n.roundToDouble() ? '${n.round()}' : decimal(n));

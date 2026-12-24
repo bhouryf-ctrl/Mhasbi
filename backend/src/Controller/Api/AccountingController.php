@@ -4,6 +4,7 @@ namespace App\Controller\Api;
 
 use App\Api\Payload;
 use App\Api\PaymentInput;
+use App\Service\Accounting\DeclaredMonths;
 use App\Entity\Expense;
 use App\Entity\ExpenseCategory;
 use App\Entity\RecurringExpense;
@@ -83,9 +84,10 @@ final class AccountingController extends ApiController
 
     /** Charge ponctuelle : { categoryId, label, date, amountExclTax, vat?, dueDate?, paymentMethod?, paidOn? } */
     #[Route('/expenses', methods: ['POST'])]
-    public function createExpense(Request $request): JsonResponse
+    public function createExpense(Request $request, DeclaredMonths $declared): JsonResponse
     {
         $in = Payload::fromRequest($request);
+        $declared->assertOpen($this->cafe(), $in->date('date') ?? new \DateTimeImmutable('today'), 'une charge de ce mois');
         $expense = new Expense(
             $this->category($in),
             $in->requiredString('label', 160),
@@ -113,10 +115,15 @@ final class AccountingController extends ApiController
     }
 
     #[Route('/expenses/{id}', methods: ['PATCH'], requirements: ['id' => '\d+'])]
-    public function updateExpense(int $id, Request $request): JsonResponse
+    public function updateExpense(int $id, Request $request, DeclaredMonths $declared): JsonResponse
     {
         $expense = $this->own(Expense::class, $id);
         $in = Payload::fromRequest($request);
+        // Le paiement d'une vieille charge reste possible ; son montant, sa date ou sa catégorie non
+        if ($in->has('categoryId') || $in->has('label') || $in->has('date') || $in->has('amountExclTax') || $in->has('vat')) {
+            $declared->assertOpen($this->cafe(), $expense->getIncurredOn(), 'cette charge');
+            $declared->assertOpen($this->cafe(), $in->date('date'), 'une charge de ce mois');
+        }
         // Catégorie changée seulement : une ancienne dépense garde la sienne
         if ($in->has('categoryId') && $in->int('categoryId') !== $expense->getCategory()->getId()) {
             $expense->setCategory($this->category($in));
@@ -143,9 +150,10 @@ final class AccountingController extends ApiController
     }
 
     #[Route('/expenses/{id}', methods: ['DELETE'], requirements: ['id' => '\d+'])]
-    public function deleteExpense(int $id): JsonResponse
+    public function deleteExpense(int $id, DeclaredMonths $declared): JsonResponse
     {
         $expense = $this->own(Expense::class, $id);
+        $declared->assertOpen($this->cafe(), $expense->getIncurredOn(), 'cette charge');
         if (null !== $expense->getRecurring()) {
             throw new BusinessRuleException(['Charge récurrente : modifiez son montant ou arrêtez le modèle plutôt que de la supprimer.']);
         }
@@ -270,6 +278,39 @@ final class AccountingController extends ApiController
     public function vatReturn(Request $request, \App\Service\Accounting\VatReturn $vat): JsonResponse
     {
         return $this->json($vat->build($this->cafe(), Period::month($request->query->get('month'))));
+    }
+
+    /**
+     * « Mois déclaré » : { month: AAAA-MM, reference? }. Garde les chiffres déposés et verrouille le mois :
+     * ses ventes, factures et charges ne changent plus ; une correction se note sur le mois en cours.
+     */
+    #[Route('/reports/vat-return/declare', methods: ['POST'])]
+    public function declareVat(Request $request, \App\Service\Accounting\VatReturn $vat, DeclaredMonths $declared): JsonResponse
+    {
+        $this->denyAccessUnlessGranted('ROLE_OWNER');
+        $in = Payload::fromRequest($request);
+        $month = (string) $in->string('month', '', 7);
+        if (1 !== preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
+            throw new BusinessRuleException(['Indiquez le mois (AAAA-MM).']);
+        }
+        $cafe = $this->cafe();
+        if ($month >= $cafe->businessDay()->format('Y-m')) {
+            throw new BusinessRuleException(['Un mois se déclare une fois fini.']);
+        }
+        if (null !== $declared->find($cafe, $month)) {
+            throw new BusinessRuleException(['Ce mois est déjà déclaré.']);
+        }
+        $r = $vat->build($cafe, Period::month($month));
+        if (true !== ($r['applicable'] ?? false)) {
+            throw new BusinessRuleException(['Régime forfaitaire : pas de déclaration mensuelle de TVA.']);
+        }
+        $user = $this->getUser();
+        $this->em->persist(new \App\Entity\DeclaredMonth($cafe, $month, $r['collected'], $r['deductible'], $r['toPay'], $r['creditToCarry'],
+            $in->string('reference', null, 60), $user instanceof \App\Entity\User ? $user->getDisplayName() : null));
+        $this->em->flush();
+        $declared->forget($cafe);
+
+        return $this->json($vat->build($cafe, Period::month($month)), 201);
     }
 
     /** Archive ZIP pour le comptable (?month=AAAA-MM). */

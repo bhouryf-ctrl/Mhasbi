@@ -71,8 +71,32 @@ class _ProfitViewState extends State<ProfitView> {
             final families = (r['families'] as List).cast<Json>();
             final products = (r['products'] as List).cast<Json>().where((p) => _family == null || p['family'] == _family).toList();
             final days = (r['days'] as List).cast<Json>().reversed.toList();
-            final result = m['result'] as int;
             final projected = m['projectedResult'] as int?;
+            // Aucune recette : pas de marge ni de résultat (ils seraient faux)
+            if (r['noRecipe'] == true) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final w in (r['warnings'] as List? ?? const []).cast<String>())
+                    Padding(padding: const EdgeInsets.only(bottom: Space.s), child: Notice(trServer(w), tone: Tone.info)),
+                  Surface(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(tr('Le mois'), style: TypeScale.h2),
+                        const SizedBox(height: Space.xs),
+                        _line(tr('Ventes (hors TVA)'), m['revenueExclTax'] as int),
+                        _line(tr('Charges du mois'), -(m['charges'] as int), sub: tr('Loyer, salaires, électricité, factures de frais…')),
+                        const Divider(),
+                        Text(tr('Vos produits les plus vendus, à mettre en recette :'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                        for (final n in (r['topWithoutRecipe'] as List).cast<String>()) Text('• $n'),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            }
+            final result = m['result'] as int;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

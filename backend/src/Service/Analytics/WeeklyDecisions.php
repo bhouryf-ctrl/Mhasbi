@@ -143,24 +143,37 @@ final class WeeklyDecisions
             }
         }
 
-        // 4. Charge : la plus forte hausse du mois dernier par rapport aux 3 mois d'avant (hors salaires)
+        // 4. Charge : la plus forte hausse des 2 derniers mois par rapport aux 4 mois d'avant (hors salaires).
+        // Par périodes de 2 mois : les factures STEG et SONEDE arrivent un mois sur deux, sans fausse hausse.
+        // Seuls les mois où l'établissement existait comptent dans la moyenne.
         $last = Period::month($today->modify('first day of last month')->format('Y-m'));
         $amounts = static fn (array $s) => array_column(array_filter($s['overhead'], static fn ($o) => 'Salaires' !== $o['category']), 'amount', 'category');
-        $now = $amounts($this->report->incomeStatement($cafe, $last));
-        $before = [];
+        $started = $cafe->getCreatedAt()->modify('first day of this month')->setTime(0, 0);
+        $now = [];
         $p = $last;
-        for ($i = 0; $i < 3; ++$i) {
-            $p = $p->previous();
+        for ($i = 0; $i < 2; ++$i, $p = $p->previous()) {
+            foreach ($amounts($this->report->incomeStatement($cafe, $p)) as $c => $a) {
+                $now[$c] = ($now[$c] ?? 0) + $a;
+            }
+        }
+        $before = [];
+        $months = 0;
+        for ($i = 0; $i < 4; ++$i, $p = $p->previous()) {
+            if ($p->from < $started) {
+                break;
+            }
+            ++$months;
             foreach ($amounts($this->report->incomeStatement($cafe, $p)) as $c => $a) {
                 $before[$c] = ($before[$c] ?? 0) + $a;
             }
         }
         $best = null;
-        foreach ($now as $category => $amount) {
-            $average = intdiv($before[$category] ?? 0, 3);
-            $rise = $amount - $average;
-            if ($average > 0 && $rise >= self::CHARGE_MIN && $rise >= $average * self::CHARGE_RISE && (null === $best || $rise > $best['rise'])) {
-                $best = ['rise' => $rise, 'category' => $category, 'amount' => $amount, 'average' => $average];
+        foreach ($months >= 2 ? $now : [] as $category => $amount) {
+            // Moyenne ramenée à 2 mois, puis la hausse ramenée à 1 mois
+            $average = intdiv(($before[$category] ?? 0) * 2, $months);
+            $rise = intdiv($amount - $average, 2);
+            if ($average > 0 && $rise >= self::CHARGE_MIN && $rise * 2 >= $average * self::CHARGE_RISE && (null === $best || $rise > $best['rise'])) {
+                $best = ['rise' => $rise, 'category' => $category, 'amount' => intdiv($amount, 2), 'average' => intdiv($average, 2)];
             }
         }
         if (null !== $best) {
@@ -169,8 +182,8 @@ final class WeeklyDecisions
                 'title' => sprintf('Vérifier la charge « %s »', $best['category']),
                 'why' => 'Elle a nettement augmenté. Vérifiez la facture : une erreur, ou un tarif à renégocier.',
                 'basis' => [
-                    ['label' => 'Mois dernier', 'value' => self::dt($best['amount'])],
-                    ['label' => 'Moyenne des 3 mois d\'avant', 'value' => self::dt($best['average'])],
+                    ['label' => 'Par mois, les 2 derniers mois', 'value' => self::dt($best['amount'])],
+                    ['label' => 'Par mois, les mois d\'avant', 'value' => self::dt($best['average'])],
                     ['label' => 'Hausse', 'value' => self::dt($best['rise'])],
                     ['label' => 'Calcul du gain', 'value' => 'hausse × 12 mois ÷ 52 semaines'],
                 ],

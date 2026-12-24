@@ -29,7 +29,12 @@ final class SalesTable
     private const DRINK_WORDS = ['biere', 'vin', 'soft', 'vodka', 'gin', 'whisk', 'liqueur', 'mousseux', 'champagne', 'boisson', 'cafe', 'the', 'jus', 'cocktail',
         'aperitif', 'alcool', 'spiritueux', 'rhum', 'eau', 'soda', 'smoothie', 'milkshake', 'digestif', 'shot', 'bar', 'pression'];
     private const FOOD_WORDS = ['entree', 'plat', 'tapas', 'viande', 'poisson', 'volaille', 'pate', 'pizza', 'dessert', 'salade', 'sandwich', 'burger', 'cuisine',
-        'grill', 'menu', 'patisserie', 'gateau', 'crepe', 'snack', 'petit dejeuner', 'brunch', 'fromage', 'soupe', 'accompagnement', 'enfant'];
+        'grill', 'menu', 'patisserie', 'gateau', 'crepe', 'snack', 'petit dejeuner', 'brunch', 'fromage', 'soupe', 'accompagnement', 'enfant',
+        // Cuisine tunisienne et autres plats courants
+        'couscous', 'ojja', 'lablabi', 'brik', 'kafteji', 'makloub', 'fricasse', 'mlawi', 'chapati', 'baguette', 'omelette', 'glace', 'viennoiserie',
+        'formule', 'specialite', 'tajine', 'chorba', 'mechoui', 'tabouna', 'mloukhia', 'kamounia', 'chakchouka', 'sucre', 'oeuf', 'panini', 'tacos', 'wrap'];
+    /** Mots qui l'emportent sur les boissons : « café gourmand », « barbecue », « bar à salades » sont de la cuisine */
+    private const FOOD_FIRST = ['gourmand', 'barbecue', 'salade', 'glace', 'grillade'];
 
     public function __construct(private readonly EntityManagerInterface $em)
     {
@@ -39,8 +44,13 @@ final class SalesTable
     public static function family(?string $category): string
     {
         $key = ' '.Text::key((string) $category).' ';
-        foreach (self::DRINK_WORDS as $w) {
+        foreach (self::FOOD_FIRST as $w) {
             if (preg_match('/\b'.preg_quote($w, '/').'/', $key)) {
+                return self::FOOD;
+            }
+        }
+        foreach (self::DRINK_WORDS as $w) {
+            if (preg_match('/\b'.preg_quote($w, '/').(\in_array($w, ['bar', 'the', 'vin', 'eau', 'gin'], true) ? '[sx]?\b' : '').'/', $key)) {
                 return self::DRINKS;
             }
         }
@@ -74,7 +84,7 @@ final class SalesTable
         $byId = [];
         $byName = [];
         foreach ($this->em->getRepository(Article::class)->findBy(['cafe' => $cafe]) as $a) {
-            $byId[$a->getId()] = $byName[Text::key($a->getName())] = [$a->getName(), $a->getCategory() ?: self::OTHER, $a->getPosition()];
+            $byId[$a->getId()] = $byName[Text::key($a->getName())] = [$a->getName(), $a->getCategory() ?: self::OTHER, $a->getPosition(), $a->isSoldByWeight()];
         }
 
         $n = \count($columns);
@@ -93,7 +103,7 @@ final class SalesTable
             [$name, $category] = $info;
             $family = self::family($category);
             $item = &$items[$family][$category][$name];
-            $item ??= ['name' => $name, 'values' => $zero, 'amount' => 0, 'position' => $info[2]];
+            $item ??= ['name' => $name, 'values' => $zero, 'amount' => 0, 'position' => $info[2], 'weighed' => $info[3] ?? false];
             $item['values'][$i] += (int) $r['qty'];
             $item['amount'] += (int) $r['amount'];
             unset($item);
@@ -111,17 +121,19 @@ final class SalesTable
             }
             $categories = [];
             foreach ($items[$family] as $category => $list) {
-                usort($list, static fn ($a, $b) => array_sum($b['values']) <=> array_sum($a['values']) ?: strcmp($a['name'], $b['name']));
+                $size = static fn (array $x): float => array_sum($x['values']) / ($x['weighed'] ? 1000 : 1);
+                usort($list, static fn ($a, $b) => $size($b) <=> $size($a) ?: strcmp($a['name'], $b['name']));
                 $totals = $zero;
                 foreach ($list as $item) {
-                    foreach ($item['values'] as $i => $v) {
+                    // Les grammes vendus au poids ne s'ajoutent pas aux pièces de la catégorie
+                    foreach ($item['weighed'] ? [] : $item['values'] as $i => $v) {
                         $totals[$i] += $v;
                     }
                 }
                 $categories[] = [
                     'name' => $category,
                     'values' => $totals, 'total' => array_sum($totals), 'average' => $average($totals),
-                    'items' => array_map(static fn ($item) => ['name' => $item['name'], 'values' => $item['values'], 'total' => array_sum($item['values']), 'average' => $average($item['values']), 'amount' => $item['amount']], $list),
+                    'items' => array_map(static fn ($item) => ['name' => $item['name'], 'values' => $item['values'], 'total' => array_sum($item['values']), 'average' => $average($item['values']), 'amount' => $item['amount'], 'weighed' => $item['weighed']], $list),
                 ];
             }
             usort($categories, static fn ($a, $b) => $b['total'] <=> $a['total']);

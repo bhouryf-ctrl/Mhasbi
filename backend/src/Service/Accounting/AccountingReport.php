@@ -66,27 +66,61 @@ final class AccountingReport
      */
     public function closureVat(CashClosure $closure): int
     {
-        $vat = 0.0;
-        foreach ($closure->getLines() as $line) {
-            $article = $line->getArticle();
-            if (null === $article || $article->getVatRate() <= 0) {
-                continue;
-            }
-            $amount = $line->getAmount() ?? $line->getQuantity() * $article->getSalePrice();
-            $vat += $amount * $article->getVatRate() / (100 + $article->getVatRate());
+        $vat = 0;
+        foreach ($this->closureByRate($closure) as $rate => $inclTax) {
+            $vat += (int) round($inclTax * $rate / (100 + $rate));
         }
 
-        return (int) round($vat);
+        return $vat;
+    }
+
+    /**
+     * Ventes TTC d'une clôture par taux de TVA, remises partenaires déduites au prorata : le seul calcul de la TVA collectée,
+     * utilisé par la déclaration, les états du mois, l'export et la comptabilité.
+     *
+     * @return array<int, int> taux => TTC
+     */
+    public function closureByRate(CashClosure $c): array
+    {
+        $gross = $c->getTotalCollected() ?? 0;
+        $net = $c->getNetCollected() ?? 0;
+        $out = [];
+        foreach ($c->getLines() as $line) {
+            $article = $line->getArticle();
+            $rate = $article?->getVatRate() ?? 0;
+            $amount = $line->getAmount() ?? $line->getQuantity() * ($article?->getSalePrice() ?? 0);
+            $out[$rate] = ($out[$rate] ?? 0) + $amount;
+        }
+        if ($gross > 0 && $net !== $gross) {
+            foreach ($out as $rate => $a) {
+                $out[$rate] = intdiv($a * $net + intdiv($gross, 2), $gross);
+            }
+        }
+
+        return $out;
+    }
+
+    /** @return array<int, int> ventes TTC du mois par taux */
+    public function salesByRate(Cafe $cafe, Period $p): array
+    {
+        $rates = [];
+        foreach ($this->closures($cafe, $p) as $closure) {
+            foreach ($this->closureByRate($closure) as $rate => $inclTax) {
+                $rates[$rate] = ($rates[$rate] ?? 0) + $inclTax;
+            }
+        }
+        ksort($rates);
+
+        return $rates;
     }
 
     /** @return list<array<string, mixed>> une ligne par clôture */
     public function salesJournal(Cafe $cafe, Period $p): array
     {
         return array_map(function (CashClosure $c): array {
-            // Chiffre d'affaires net des remises partenaires ; la TVA suit la même proportion
-            $gross = $c->getTotalCollected() ?? 0;
+            // Chiffre d'affaires net des remises partenaires ; la TVA est déjà calculée sur le net
             $total = $c->getNetCollected() ?? 0;
-            $vat = $gross > 0 ? intdiv($this->closureVat($c) * $total + intdiv($gross, 2), $gross) : $this->closureVat($c);
+            $vat = $this->closureVat($c);
 
             return [
                 'date' => $c->getBusinessDate()->format('Y-m-d'),
@@ -146,7 +180,10 @@ final class AccountingReport
     /** @return array{collected: int, deductible: int, due: int} */
     public function vat(Cafe $cafe, Period $p): array
     {
-        $collected = array_sum(array_map($this->closureVat(...), $this->closures($cafe, $p)));
+        $collected = 0;
+        foreach ($this->salesByRate($cafe, $p) as $rate => $inclTax) {
+            $collected += (int) round($inclTax * $rate / (100 + $rate));
+        }
         $deductible = array_sum(array_map(static fn (Invoice $i) => $i->getTotalTax() ?? 0, $this->invoices($cafe, $p)))
             + array_sum(array_map(static fn (Expense $e) => $e->getVat(), $this->expenses($cafe, $p)));
 

@@ -186,7 +186,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           for (final a in list.take(150))
             InfoRow(
               label: a['name'] as String,
-              sub: tr('{0} · {1} vendus en 12 mois · {2} par jour', [a['category'] as String, '${a['yearQuantity']}', decimal(a['perDay'] as num)]),
+              sub: tr('{0} · {1} vendus en 12 mois · {2} par jour', [a['category'] as String, qtyOf(a, a['yearQuantity'] as num), qtyOf(a, a['perDay'] as num)]),
               value: dt(a['yearAmount'] as int),
               valueSub: _trendText(a),
               valueColor: null,
@@ -217,16 +217,16 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             TrendChart(
               values: [for (final v in q) v.toDouble()],
               labels: [for (final m in months) m['label'] as String],
-              format: (v) => decimal(v, digits: 0),
+              format: (v) => a['weighed'] == true ? qtyOf(a, v) : decimal(v, digits: 0),
               valueLabel: tr('Vendus'),
               annotations: {best: tr('Meilleur mois')},
               height: 180,
             ),
             const SizedBox(height: Space.m),
-            InfoRow(label: tr('Ce mois-ci'), value: '${a['monthToDate']}', valueSub: tr('Mêmes jours du mois dernier : {0}', ['${a['previousMonthToDate']}'])),
+            InfoRow(label: tr('Ce mois-ci'), value: qtyOf(a, a['monthToDate'] as num), valueSub: tr('Mêmes jours du mois dernier : {0}', [qtyOf(a, a['previousMonthToDate'] as num)])),
             InfoRow(label: tr('Tendance'), value: _trendText(a) ?? '—'),
             InfoRow(label: tr('Part du chiffre d\'affaires'), value: '${decimal(a['share'] as num)} %'),
-            InfoRow(label: tr('Vendus par jour en moyenne'), value: decimal(a['perDay'] as num)),
+            InfoRow(label: tr('Vendus par jour en moyenne'), value: qtyOf(a, a['perDay'] as num)),
           ],
         ),
       ),

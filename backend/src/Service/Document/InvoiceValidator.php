@@ -23,11 +23,13 @@ final class InvoiceValidator
         private readonly SupplierMappingRepository $mappings,
         private readonly StockLedger $ledger,
         private readonly EntityManagerInterface $em,
+        private readonly \App\Service\Accounting\DeclaredMonths $declared,
     ) {
     }
 
     public function validate(Invoice $invoice): void
     {
+        $this->declared->assertOpen($invoice->getCafe(), $invoice->getIssuedOn(), 'cette facture');
         $this->assertValidatable($invoice);
 
         $this->em->wrapInTransaction(function () use ($invoice): void {
@@ -62,6 +64,7 @@ final class InvoiceValidator
      */
     public function reopen(Invoice $invoice): void
     {
+        $this->declared->assertOpen($invoice->getCafe(), $invoice->getIssuedOn(), 'cette facture');
         if (!$invoice->isValidated()) {
             throw new BusinessRuleException(['Cette facture n\'est pas validée.']);
         }
