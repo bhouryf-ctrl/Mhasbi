@@ -64,6 +64,10 @@ class Me {
       tipsTo = j['tipsTo'] as String? ?? 'team',
       tipsPayout = j['tipsPayout'] as String? ?? 'cash',
       salesCountAccountIds = (j['salesCountAccountIds'] as List? ?? const []).cast<int>(),
+      tillAccountIds = (j['tillAccountIds'] as List?)?.cast<int>(),
+      canUseTill = j['canUseTill'] as bool? ?? true,
+      dayEndsAt = j['dayEndsAt'] as int? ?? 0,
+      cashFloat = j['cashFloat'] as int? ?? 0,
       mustChangePassword = j['mustChangePassword'] as bool? ?? false,
       twoFactor = j['twoFactor'] as bool? ?? false,
       _features = (j['features'] as Map? ?? const {}).cast<String, bool>(),
@@ -149,6 +153,16 @@ class Me {
   /// Réglages du propriétaire : le gérant voit l'argent du mois, les employés font la fin de service.
   final bool managerSeesMoney;
   final bool staffHandover;
+
+  /// Caisse : comptes employés autorisés (null : toute l'équipe)
+  final List<int>? tillAccountIds;
+  final bool canUseTill;
+
+  /// Heure de fin de la journée de vente (0 : minuit ; 4 : les ventes avant 4 h comptent pour la veille)
+  final int dayEndsAt;
+
+  /// Fond de caisse habituel (millimes)
+  final int cashFloat;
 
   /// Pourboires de la caisse : au serveur (server) ou à l'équipe (team) ; en espèces (cash) ou sur la paie (payslip).
   final String tipsTo;
@@ -366,6 +380,9 @@ class Closure {
       averageTicket = _int(j['averageTicket']),
       expectedCash = _int(j['expectedCash']),
       cashGap = _int(j['cashGap']),
+      creditAmount = _int(j['creditAmount']) ?? 0,
+      openingFloat = _int(j['openingFloat']),
+      drawerOuts = _int(j['drawerOuts']) ?? 0,
       pageCount = j['pageCount'] as int? ?? 0,
       lines = _list(j['lines']).map(SaleLine.fromJson).toList(),
       issues = _list(j['issues']).map(Issue.fromJson).toList();
@@ -382,6 +399,13 @@ class Closure {
   final int? averageTicket;
   final int? expectedCash;
   final int? cashGap;
+
+  /// Vendu à crédit ce jour-là (le client paiera plus tard)
+  final int creditAmount;
+
+  /// Fond de caisse laissé le matin, et sorties payées avec l'argent du tiroir
+  final int? openingFloat;
+  final int drawerOuts;
   final int pageCount;
   final List<SaleLine> lines;
   final List<Issue> issues;

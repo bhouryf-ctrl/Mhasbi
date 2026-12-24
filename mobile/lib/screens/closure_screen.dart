@@ -41,6 +41,8 @@ class _ClosureScreenState extends State<ClosureScreen> {
   final _covers = TextEditingController();
   final _counted = TextEditingController();
   final _tips = TextEditingController();
+  final _float = TextEditingController();
+  final _outs = <({String label, int amount})>[];
   String? _businessDate;
   List<SaleLine> _lines = [];
 
@@ -56,7 +58,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
   @override
   void dispose() {
     _poll?.cancel();
-    for (final c in [_register, _total, _cash, _card, _counted, _tips, _covers]) {
+    for (final c in [_register, _total, _cash, _card, _counted, _tips, _covers, _float]) {
       c.dispose();
     }
     super.dispose();
@@ -83,6 +85,8 @@ class _ClosureScreenState extends State<ClosureScreen> {
       _card.text = dtInput(closure.cardAmount);
       _covers.text = closure.covers?.toString() ?? '';
       _counted.text = dtInput(closure.countedCash);
+      final usual = SessionScope.of(context).me?.cashFloat ?? 0;
+      _float.text = closure.openingFloat != null ? dtInput(closure.openingFloat) : (usual > 0 ? dtInput(usual) : '');
       _lines = closure.lines;
     });
     _poll?.cancel();
@@ -213,7 +217,20 @@ class _ClosureScreenState extends State<ClosureScreen> {
                 const SizedBox(height: 4),
                 Text(tr('Comptez les espèces du tiroir et saisissez le montant : l\'écart éventuel est suivi en trésorerie.'), style: TextStyle(color: AppColors.muted, fontSize: 13)),
                 const SizedBox(height: 10),
-                MoneyField(controller: _counted, label: tr('Espèces comptées'), required: false),
+                MoneyField(controller: _float, label: tr('Fond de caisse du matin (la monnaie laissée)'), required: false),
+                const SizedBox(height: 10),
+                Text(tr('Sorties payées avec l\'argent du tiroir (lait, pain, livreur…)'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                if (c.drawerOuts > 0) Text(tr('Déjà enregistrées : {0}', [dt(c.drawerOuts)]), style: TextStyle(color: AppColors.muted, fontSize: 13)),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final (i, o) in _outs.indexed) InputChip(label: Text('${o.label} · ${dt(o.amount)}'), onDeleted: () => setState(() => _outs.removeAt(i))),
+                    ActionChip(avatar: const Icon(Symbols.add_rounded, size: 18), label: Text(tr('Ajouter une sortie')), onPressed: _addOut),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                MoneyField(controller: _counted, label: tr('Espèces comptées (tout le tiroir)'), required: false),
                 if (gap != null) ...[
                   const SizedBox(height: 8),
                   Text(
@@ -230,7 +247,14 @@ class _ClosureScreenState extends State<ClosureScreen> {
                   onPressed: () async {
                     final counted = parseDt(_counted.text);
                     final tips = parseDt(_tips.text);
-                    final res = await _api.post('$_path/cash-count', {'countedCash': counted, 'tips': ?tips}) as Json;
+                    final float = parseDt(_float.text);
+                    final res = await _api.post('$_path/cash-count', {
+                      'countedCash': counted,
+                      'tips': ?tips,
+                      'openingFloat': ?float,
+                      if (_outs.isNotEmpty) 'outs': [for (final o in _outs) {'label': o.label, 'amount': o.amount}],
+                    }) as Json;
+                    setState(_outs.clear);
                     _apply(Closure.fromJson(res));
                     if (mounted) showDone(context, [tr('Comptage enregistré.'), ?tipsMessage(res['tips'])].join(' '));
                   },
@@ -241,6 +265,34 @@ class _ClosureScreenState extends State<ClosureScreen> {
         ),
       ],
     );
+  }
+
+  Future<void> _addOut() async {
+    final label = TextEditingController();
+    final amount = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Sortie du tiroir')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: label, autofocus: true, decoration: InputDecoration(labelText: tr('Pour quoi ?'))),
+            const SizedBox(height: 10),
+            MoneyField(controller: amount, label: tr('Montant')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Annuler'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Ajouter'))),
+        ],
+      ),
+    );
+    final value = parseDt(amount.text);
+    final text = label.text.trim();
+    label.dispose();
+    amount.dispose();
+    if (ok == true && value != null && value > 0) setState(() => _outs.add((label: text.isEmpty ? tr('Achat') : text, amount: value)));
   }
 
   /// Clôture validée : même présentation que « Ma journée » (chiffres en cartes, produits en grille).

@@ -191,6 +191,8 @@ class SettingsScreen extends StatelessWidget {
                 ),
               if (me.isOwner) ...[const SizedBox(height: Space.m), const _SalesModeSection()],
               if (me.isOwner && me.has('sales_count')) ...[const SizedBox(height: Space.m), const _SalesCountSection()],
+              if (me.isOwner && me.has('register')) ...[const SizedBox(height: Space.m), const _TillSection()],
+              if (me.isOwner) ...[const SizedBox(height: Space.m), const _DayEndSection()],
               _Group(
                 title: tr('Préférences'),
                 padded: true,
@@ -569,6 +571,138 @@ class _SalesCountSectionState extends State<_SalesCountSection> {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Caisse : quels employés encaissent (l'annulation d'un ticket reste au gérant).
+class _TillSection extends StatefulWidget {
+  const _TillSection();
+
+  @override
+  State<_TillSection> createState() => _TillSectionState();
+}
+
+class _TillSectionState extends State<_TillSection> {
+  List<Json>? _accounts;
+
+  @override
+  void initState() {
+    super.initState();
+    SessionScope.api(context)
+        .get('/api/accounts')
+        .then(
+          (v) {
+            if (mounted) setState(() => _accounts = (v as List).cast<Json>().where((a) => a['role'] == 'employee').toList());
+          },
+          onError: (_) {
+            if (mounted) setState(() => _accounts = const []);
+          },
+        );
+  }
+
+  Future<void> _save(List<int>? ids) async {
+    final session = SessionScope.of(context);
+    try {
+      await session.api.patch('/api/settings', {'tillAccountIds': ids});
+      await session.refreshMe();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final me = SessionScope.of(context).me!;
+    final everyone = me.tillAccountIds == null;
+    final chosen = (me.tillAccountIds ?? const []).toSet();
+    return Surface(
+      padding: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SwitchListTile(
+              value: everyone,
+              onChanged: (v) => _save(v ? null : [for (final a in _accounts ?? const <Json>[]) a['id'] as int]),
+              secondary: const Icon(Symbols.point_of_sale_rounded),
+              title: Text(tr('Toute l\'équipe encaisse à la caisse')),
+              subtitle: Text(tr('Sinon, choisissez les employés. Vous et le gérant encaissez toujours ; seul le gérant annule un ticket.')),
+            ),
+            if (!everyone) ...[
+              const Divider(height: 1),
+              if (_accounts == null)
+                const Padding(padding: EdgeInsets.all(16), child: LinearProgressIndicator())
+              else if (_accounts!.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: Text(tr('Aucun compte employé pour l\'instant.'), style: TextStyle(color: AppColors.muted)),
+                )
+              else
+                for (final a in _accounts!)
+                  CheckboxListTile(
+                    value: chosen.contains(a['id']),
+                    onChanged: (v) => _save([...chosen.where((id) => id != a['id']), if (v == true) a['id'] as int]),
+                    title: Text((a['name'] as String?) ?? (a['email'] as String)),
+                  ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Fin de la journée de vente (soirées, Ramadan) et fond de caisse habituel.
+class _DayEndSection extends StatelessWidget {
+  const _DayEndSection();
+
+  Future<void> _save(BuildContext context, Json body) async {
+    final session = SessionScope.of(context);
+    try {
+      await session.api.patch('/api/settings', body);
+      await session.refreshMe();
+    } catch (e) {
+      if (context.mounted) showError(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final me = SessionScope.of(context).me!;
+    return Surface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(tr('Fin de la journée'), style: TypeScale.plex(15, weight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Text(tr('Les ventes faites avant cette heure comptent pour la veille : utile pour les soirées et le Ramadan.'), style: TypeScale.small),
+          const SizedBox(height: 10),
+          SegmentedButton<int>(
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(value: 0, label: Text(tr('Minuit'))),
+              for (final h in const [2, 3, 4, 5]) ButtonSegment(value: h, label: Text('$h h')),
+            ],
+            selected: {me.dayEndsAt},
+            onSelectionChanged: (v) => _save(context, {'dayEndsAt': v.first}),
+          ),
+          const SizedBox(height: 16),
+          Text(tr('Fond de caisse habituel'), style: TypeScale.plex(15, weight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Text(tr('La monnaie laissée dans le tiroir le matin : elle est retirée du comptage du soir, ce n\'est pas une vente.'), style: TypeScale.small),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final v in const [0, 20000, 50000, 100000, 200000])
+                ChoiceChip(label: Text(v == 0 ? tr('Aucun') : dt(v)), selected: me.cashFloat == v, onSelected: (_) => _save(context, {'cashFloat': v})),
+            ],
+          ),
+        ],
       ),
     );
   }

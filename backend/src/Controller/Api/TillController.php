@@ -40,6 +40,8 @@ final class TillController extends ApiController
                 'cash' => $sum('cash'), 'card' => $sum('card'), 'd17' => $sum('d17'), 'credit' => $sum('credit'),
             ],
             'businessDate' => $this->cafe()->businessDay()->format('Y-m-d'),
+            // Clients à crédit déjà connus, pour les retrouver d'un geste
+            'customers' => array_map(static fn (CustomerAccount $c) => $c->getName(), $this->em->getRepository(CustomerAccount::class)->findBy(['cafe' => $this->cafe()], ['name' => 'ASC'], 200)),
             'canCancel' => $this->isGranted('ROLE_MANAGER'),
             'canSell' => null === $this->account() || $this->cafe()->allowsTill($this->account()),
         ]);

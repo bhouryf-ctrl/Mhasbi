@@ -10,6 +10,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/article_image.dart';
 import '../ui/widgets.dart';
+import 'credits_screen.dart';
 
 /// Caisse (mode de vente « Caisse ») : le serveur touche les articles vendus, choisit espèces
 /// ou carte, puis encaisse. Chaque ticket est numéroté ; les tickets du jour forment la vente
@@ -27,6 +28,7 @@ class _TillScreenState extends State<TillScreen> {
   final _cart = <int, int>{};
   String _payment = 'cash';
   final _received = TextEditingController();
+  final _customer = TextEditingController();
   String _search = '';
   String? _category;
   bool _busy = false;
@@ -40,6 +42,7 @@ class _TillScreenState extends State<TillScreen> {
   @override
   void dispose() {
     _received.dispose();
+    _customer.dispose();
     super.dispose();
   }
 
@@ -74,20 +77,37 @@ class _TillScreenState extends State<TillScreen> {
       showError(context, tr('La somme reçue est plus petite que le total.'));
       return;
     }
+    final customer = _customer.text.trim();
+    if (_payment == 'credit' && customer.isEmpty) {
+      showError(context, tr('Vente à crédit : écrivez le nom du client.'));
+      return;
+    }
     setState(() => _busy = true);
     try {
-      final ticket = await SessionScope.api(context).post('/api/till/sell', {
+      // Référence de l'appareil : si le réseau coupe, la vente attend sur le téléphone
+      // et, renvoyée plus tard, ne fait qu'un seul ticket.
+      final ref = 'till-${DateTime.now().microsecondsSinceEpoch}-${_cart.length}';
+      final total = _total;
+      final sent = await SessionScope.api(context).postOrQueue('/api/till/sell', {
         'lines': [
           for (final e in _cart.entries) {'articleId': e.key, 'quantity': e.value},
         ],
         'payment': _payment,
         'received': ?received,
-      }) as Json;
+        if (_payment == 'credit') 'customer': customer,
+        'clientRef': ref,
+      }, label: tr('Vente caisse {0}', [dt(total)]));
       setState(() {
         _cart.clear();
         _received.clear();
+        _customer.clear();
         _payment = 'cash';
       });
+      if (sent == null) {
+        if (mounted) showDone(context, tr('Pas de réseau : la vente est gardée sur le téléphone et sera envoyée dès le retour du réseau.'));
+        return;
+      }
+      final ticket = sent as Json;
       await _load();
       if (!mounted) return;
       final change = ticket['change'] as int?;
@@ -139,7 +159,7 @@ class _TillScreenState extends State<TillScreen> {
             children: [
               Text(tr('Ticket n°{0}', [ticket['number']]), style: AppText.h2),
               const SizedBox(height: 4),
-              Text('${_time(ticket['createdAt'] as String)} · ${ticket['seller']} · ${ticket['payment'] == 'card' ? tr('Carte') : tr('Espèces')}', style: TypeScale.small),
+              Text('${_time(ticket['createdAt'] as String)} · ${ticket['seller']} · ${_payLabel(ticket['payment'] as String?)}${ticket['customer'] == null ? '' : ' · ${ticket['customer']}'}', style: TypeScale.small),
               const SizedBox(height: Space.m),
               for (final l in (ticket['lines'] as List).cast<Json>())
                 Padding(
@@ -170,12 +190,14 @@ class _TillScreenState extends State<TillScreen> {
                 runSpacing: Space.s,
                 children: [
                   OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'print'), icon: const Icon(Symbols.print_rounded), label: Text(tr('Imprimer'))),
-                  if (ticket['cancelled'] != true)
-                    OutlinedButton.icon(
-                      onPressed: () => Navigator.pop(ctx, 'payment'),
-                      icon: const Icon(Symbols.sync_alt_rounded),
-                      label: Text(ticket['payment'] == 'card' ? tr('Payé en espèces') : tr('Payé par carte')),
-                    ),
+                  if (ticket['cancelled'] != true && ticket['payment'] != 'credit')
+                    for (final m in const ['cash', 'card', 'd17'])
+                      if (m != ticket['payment'])
+                        OutlinedButton.icon(
+                          onPressed: () => Navigator.pop(ctx, 'pay:$m'),
+                          icon: const Icon(Symbols.sync_alt_rounded),
+                          label: Text(tr('Payé en {0}', [_payLabel(m).toLowerCase()])),
+                        ),
                   if (canCancel && ticket['cancelled'] != true)
                     TextButton.icon(
                       onPressed: () => Navigator.pop(ctx, 'cancel'),
@@ -196,8 +218,8 @@ class _TillScreenState extends State<TillScreen> {
       switch (action) {
         case 'print':
           await _print(ticket);
-        case 'payment':
-          await api.post('/api/till/tickets/${ticket['id']}/payment', {'payment': ticket['payment'] == 'card' ? 'cash' : 'card'});
+        case final String m when m.startsWith('pay:'):
+          await api.post('/api/till/tickets/${ticket['id']}/payment', {'payment': m.substring(4)});
           await _load();
         case 'cancel':
           final reason = await _askReason();
@@ -235,9 +257,23 @@ class _TillScreenState extends State<TillScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(tr('Caisse')),
-        actions: [IconButton(tooltip: tr('Actualiser'), onPressed: _load, icon: const Icon(Symbols.refresh_rounded))],
+        actions: [
+          IconButton(
+            tooltip: tr('Crédits clients'),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CreditsScreen())).then((_) => _load()),
+            icon: const Icon(Symbols.menu_book_rounded),
+          ),
+          IconButton(tooltip: tr('Actualiser'), onPressed: _load, icon: const Icon(Symbols.refresh_rounded)),
+        ],
       ),
-      body: _data == null
+      body: _data?['canSell'] == false
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(Space.l),
+                child: Notice(tr('Le propriétaire n\'a pas ouvert la caisse à votre compte. Demandez-lui dans Réglages, Caisse.')),
+              ),
+            )
+          : _data == null
           ? (_error == null ? const Center(child: CircularProgressIndicator()) : Center(child: Text(_error is ApiException ? _error.toString() : tr('Une erreur est survenue. Réessayez.'))))
           : LayoutBuilder(
               builder: (context, box) {
@@ -397,10 +433,31 @@ class _TillScreenState extends State<TillScreen> {
             segments: [
               ButtonSegment(value: 'cash', icon: const Icon(Symbols.payments_rounded), label: Text(tr('Espèces'))),
               ButtonSegment(value: 'card', icon: const Icon(Symbols.credit_card_rounded), label: Text(tr('Carte'))),
+              ButtonSegment(value: 'd17', icon: const Icon(Symbols.phone_iphone_rounded), label: Text(tr('D17'))),
+              ButtonSegment(value: 'credit', icon: const Icon(Symbols.menu_book_rounded), label: Text(tr('Crédit'))),
             ],
+            showSelectedIcon: false,
             selected: {_payment},
             onSelectionChanged: (s) => changed(() => _payment = s.first),
           ),
+          if (_payment == 'credit') ...[
+            const SizedBox(height: Space.m),
+            TextField(
+              controller: _customer,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(labelText: tr('Nom du client'), helperText: tr('Il paiera plus tard : la somme s\'ajoute à ce qu\'il doit.')),
+              onChanged: (_) => changed(() {}),
+            ),
+            const SizedBox(height: Space.s),
+            Wrap(
+              spacing: Space.s,
+              runSpacing: Space.s,
+              children: [
+                for (final n in ((_data?['customers'] as List?) ?? const []).cast<String>().where((n) => n.toLowerCase().contains(_customer.text.trim().toLowerCase())).take(6))
+                  ActionChip(label: Text(n), onPressed: () => changed(() => _customer.text = n)),
+              ],
+            ),
+          ],
           if (_payment == 'cash') ...[
             const SizedBox(height: Space.m),
             TextField(
@@ -439,7 +496,13 @@ class _TillScreenState extends State<TillScreen> {
           const SizedBox(height: Space.l),
           SectionTitle(tr('Aujourd\'hui')),
           Text(
-            tr('{0} ticket(s) · {1} · espèces {2} · carte {3}', [totals['count'] ?? 0, dt(totals['total'] as int? ?? 0), dt(totals['cash'] as int? ?? 0), dt(totals['card'] as int? ?? 0)]),
+            [
+              tr('{0} ticket(s) · {1}', [totals['count'] ?? 0, dt(totals['total'] as int? ?? 0)]),
+              tr('espèces {0}', [dt(totals['cash'] as int? ?? 0)]),
+              tr('carte {0}', [dt(totals['card'] as int? ?? 0)]),
+              if ((totals['d17'] as int? ?? 0) > 0) tr('D17 {0}', [dt(totals['d17'] as int)]),
+              if ((totals['credit'] as int? ?? 0) > 0) tr('à crédit {0}', [dt(totals['credit'] as int)]),
+            ].join(' · '),
             style: TypeScale.small,
           ),
           const SizedBox(height: Space.s),
@@ -448,9 +511,9 @@ class _TillScreenState extends State<TillScreen> {
               dense: true,
               contentPadding: EdgeInsets.zero,
               onTap: () => _openTicket(t),
-              leading: Icon(t['payment'] == 'card' ? Symbols.credit_card_rounded : Symbols.payments_rounded, color: t['cancelled'] == true ? AppColors.muted : null),
+              leading: Icon(_payIcon(t['payment'] as String?), color: t['cancelled'] == true ? AppColors.muted : null),
               title: Text(tr('n°{0} · {1}', [t['number'], _time(t['createdAt'] as String)]), style: TextStyle(decoration: t['cancelled'] == true ? TextDecoration.lineThrough : null)),
-              subtitle: Text(t['cancelled'] == true ? tr('Annulé') : t['seller'] as String),
+              subtitle: Text(t['cancelled'] == true ? tr('Annulé') : [t['seller'] as String, if (t['customer'] != null) tr('crédit de {0}', [t['customer']])].join(' · ')),
               trailing: Text(dt(t['total'] as int), style: const TextStyle(fontWeight: FontWeight.w600)),
             ),
         ],
@@ -458,6 +521,20 @@ class _TillScreenState extends State<TillScreen> {
     );
   }
 }
+
+String _payLabel(String? m) => switch (m) {
+  'card' => tr('Carte'),
+  'd17' => tr('D17'),
+  'credit' => tr('Crédit'),
+  _ => tr('Espèces'),
+};
+
+IconData _payIcon(String? m) => switch (m) {
+  'card' => Symbols.credit_card_rounded,
+  'd17' => Symbols.phone_iphone_rounded,
+  'credit' => Symbols.menu_book_rounded,
+  _ => Symbols.payments_rounded,
+};
 
 String _time(String iso) {
   final d = DateTime.parse(iso).toLocal();
