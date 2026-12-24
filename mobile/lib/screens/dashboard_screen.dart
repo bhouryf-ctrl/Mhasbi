@@ -235,6 +235,14 @@ class _BodyState extends State<_Body> {
         ),
       if ((alerts['reservationsToConfirm'] as int? ?? 0) > 0)
         _Todo(icon: Symbols.event_seat_rounded, color: p.warning, text: tr('{0} réservation(s) à confirmer', [alerts['reservationsToConfirm']]), onTap: () => open(const ReservationsScreen())),
+      if (me?.has('purchase_order') ?? true)
+        for (final r in (alerts['priceRises'] as List? ?? const []).cast<Json>().take(1))
+          _Todo(
+            icon: Symbols.trending_up_rounded,
+            color: p.warning,
+            text: tr('{0} a augmenté de {1}', [r['product'], percent((r['percent'] as num).toDouble())]),
+            onTap: () => open(const PurchaseOrderScreen()),
+          ),
       for (final c in (alerts['contractsEnding'] as List? ?? const []).cast<Json>())
         _Todo(
           icon: Symbols.event_busy_rounded,

@@ -3,7 +3,6 @@
 namespace App\Controller\Api;
 
 use App\Api\Payload;
-use App\Entity\InvoiceLine;
 use App\Entity\PlanningRules;
 use App\Entity\Product;
 use App\Entity\StockCount;
@@ -230,50 +229,26 @@ final class StockController extends ApiController
         ]);
     }
 
-    /** Alertes : produits sous le seuil, documents en attente de validation, paiements à faire. */
     /**
-     * Bon de commande proposé : produits sous le seuil, regroupés par leur dernier fournisseur,
-     * avec la quantité qui ramène le stock au double du seuil, en unités du fournisseur
-     * (cartons, bouteilles…) quand une facture l'a déjà appris.
+     * Bon de commande proposé, par fournisseur : ?days=7 pour tenir ce nombre de jours de ventes prévues
+     * (1 à 30), en unités du fournisseur (cartons, bouteilles…) quand une facture l'a déjà appris.
      */
     #[Route('/purchase-order', methods: ['GET'])]
-    public function purchaseOrder(ProductRepository $products): JsonResponse
+    public function purchaseOrder(Request $request, \App\Service\Stock\PurchasePlanner $planner): JsonResponse
     {
-        $groups = [];
-        foreach ($products->belowThreshold($this->cafe()) as $product) {
-            /** @var InvoiceLine|null $last */
-            $last = $this->em->createQueryBuilder()
-                ->select('l')->from(InvoiceLine::class, 'l')->join('l.invoice', 'i')
-                ->where('l.product = :product')->andWhere('i.status = :validated')
-                ->setParameter('product', $product)->setParameter('validated', DocumentStatus::Validated)
-                ->orderBy('i.issuedOn', 'DESC')->addOrderBy('l.id', 'DESC')
-                ->setMaxResults(1)->getQuery()->getOneOrNullResult();
-            $missing = max(2 * $product->getMinThreshold() - $product->getQuantity(), 1);
-            $conversion = $last?->getConversion();
-            $supplier = $last?->getInvoice()->getSupplier();
-            $key = $supplier?->getId() ?? 0;
-            $groups[$key] ??= ['supplier' => null === $supplier ? null : ['id' => $supplier->getId(), 'name' => $supplier->getName()], 'lines' => []];
-            $groups[$key]['lines'][] = [
-                'productId' => $product->getId(),
-                'product' => $product->getName(),
-                'unit' => $product->getUnit()->value,
-                'inStock' => $product->getQuantity(),
-                'minThreshold' => $product->getMinThreshold(),
-                // Ce que le fournisseur écrit sur sa facture, et combien d'unités de base cela fait
-                'designation' => $last?->getDesignation(),
-                'conversion' => $conversion,
-                'unitPrice' => $last?->getUnitPrice(),
-                'suggested' => null !== $conversion && $conversion > 0 ? (int) ceil($missing / $conversion) : $missing,
-            ];
-        }
-        // Les produits sans fournisseur connu en dernier
-        uksort($groups, static fn ($a, $b) => [0 === $a, $a] <=> [0 === $b, $b]);
-
-        return $this->json(array_values($groups));
+        return $this->json($planner->order($this->cafe(), max(1, min(30, $request->query->getInt('days', 7)))));
     }
 
+    /** Hausses de prix des fournisseurs sur les dernières factures, avec les articles de la carte touchés. */
+    #[Route('/price-alerts', methods: ['GET'])]
+    public function priceAlerts(\App\Service\Stock\PurchasePlanner $planner): JsonResponse
+    {
+        return $this->json($planner->priceRises($this->cafe()));
+    }
+
+    /** Alertes : produits sous le seuil, documents en attente de validation, paiements à faire. */
     #[Route('/alerts', methods: ['GET'])]
-    public function alerts(ProductRepository $products, InvoiceRepository $invoices, CashClosureRepository $closures, \App\Service\Treasury\TreasuryService $treasury, \App\Service\Leak\LeakAnalyzer $leaks, \App\Service\Payroll\StaffRequestAccess $staff, \App\Service\Hr\ContractAlerts $contracts, \App\Service\Reservations\Reservations $reservations): JsonResponse
+    public function alerts(ProductRepository $products, InvoiceRepository $invoices, CashClosureRepository $closures, \App\Service\Treasury\TreasuryService $treasury, \App\Service\Leak\LeakAnalyzer $leaks, \App\Service\Payroll\StaffRequestAccess $staff, \App\Service\Hr\ContractAlerts $contracts, \App\Service\Reservations\Reservations $reservations, \App\Service\Stock\PurchasePlanner $planner): JsonResponse
     {
         $cafe = $this->cafe();
         // Échéances dans les 3 jours ou en retard
@@ -284,6 +259,8 @@ final class StockController extends ApiController
             'invoicesToVerify' => \count($invoices->forCafe($cafe, DocumentStatus::ToVerify, 500)),
             'closuresToVerify' => \count($closures->forCafe($cafe, DocumentStatus::ToVerify, 500)),
             'paymentsDue' => $due,
+            // Hausses de prix des fournisseurs (45 derniers jours)
+            'priceRises' => $planner->priceRises($cafe),
             // Alertes anti-fuite (formule Premium) : fuites probables d'hier et d'aujourd'hui
             'leaks' => $cafe->hasFeature(\App\Enum\Feature::LeakTeam)
                 ? array_map(static fn ($p) => ['productId' => $p['productId'], 'product' => $p['product'], 'gapValue' => $p['gapValue'], 'gapPct' => $p['gapPct']],

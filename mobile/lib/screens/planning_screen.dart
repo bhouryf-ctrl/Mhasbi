@@ -9,6 +9,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
 import 'planning_rules_screen.dart';
+import 'team_cost.dart';
 
 /// « 450 » minutes → « 7 h 30 ».
 String hours(int minutes) {
@@ -160,7 +161,14 @@ class _PlanningScreenState extends State<PlanningScreen> {
         load: () async {
           final week = await api.get('/api/planning', {'week': _week}) as Json;
           final rules = await api.get('/api/planning/rules') as Json;
-          return {...week, 'rules': rules};
+          // Coût de l'équipe et ventes prévues : un plus, le planning s'affiche même sans
+          Json? cost;
+          try {
+            cost = await api.get('/api/planning/cost', {'week': _week}) as Json;
+          } on ApiException {
+            cost = null;
+          }
+          return {...week, 'rules': rules, 'cost': cost};
         },
         builder: (context, week, reload) {
           final shifts = (week['shifts'] as List).cast<Json>();
@@ -236,6 +244,7 @@ class _PlanningScreenState extends State<PlanningScreen> {
                     ActionCard(icon: Symbols.tune_rounded, title: tr('Règles du planning'), sub: tr('Postes, horaires, repos'), onTap: _openRules),
                   ],
                 ),
+              if (week['cost'] is Json && TeamCostCard.useful(week['cost'] as Json)) TeamCostCard(data: week['cost'] as Json, onTeam: _openTeam),
               const SizedBox(height: Space.s),
               for (final w in warnings) InfoHint(w, icon: Symbols.schedule_rounded),
               for (final h in ((week['holidays'] as List?) ?? const []).cast<Json>())
