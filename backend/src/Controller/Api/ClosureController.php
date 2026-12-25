@@ -222,6 +222,8 @@ final class ClosureController extends ApiController
             throw new BusinessRuleException(['Cette clôture ne peut plus être modifiée.']);
         }
         $in = Payload::fromRequest($request);
+        // Corrigé à la main : plus rien à relire
+        $closure->setReadingError(null);
 
         if ($in->has('register')) {
             $closure->setRegister($in->requiredString('register', 30));
@@ -305,6 +307,25 @@ final class ClosureController extends ApiController
         $this->em->flush();
 
         return $this->json($this->presenter->closure($closure));
+    }
+
+    /** Relance la lecture automatique quand elle a échoué ; ce que le gérant a déjà saisi n'est jamais écrasé. */
+    #[Route('/{id}/read', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function readAgain(int $id, MessageBusInterface $bus): JsonResponse
+    {
+        $closure = $this->own(CashClosure::class, $id);
+        if (DocumentStatus::ToVerify !== $closure->getStatus() || null === $closure->getReadingError() || [] === $closure->getPages()) {
+            throw new BusinessRuleException(['Ce document n\'a pas besoin d\'être relu.']);
+        }
+        $this->uploadQuota?->reserve($this->cafe()->getId(), \count($closure->getPages()), 0);
+        $closure->clearLines();
+        $closure->setReadingError(null);
+        $closure->setStatus(DocumentStatus::Reading);
+        $this->em->flush();
+        $bus->dispatch(new ReadDocument(ReadDocument::CLOSURE, $id));
+        $this->em->refresh($closure);
+
+        return $this->json($this->presenter->closure($closure), Response::HTTP_ACCEPTED);
     }
 
     #[Route('/{id}/validate', methods: ['POST'], requirements: ['id' => '\d+'])]

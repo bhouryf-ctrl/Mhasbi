@@ -13,16 +13,16 @@ use Psr\Http\Message\ResponseInterface;
 /** Lecture automatique branchée sur un faux service Claude : aucun appel réel. */
 final class AutomaticReadingTest extends ApiTestCase
 {
-    private function useReader(ResponseInterface $response): void
+    private function useReader(ResponseInterface ...$responses): void
     {
-        $transport = new class($response) implements ClientInterface {
-            public function __construct(private ResponseInterface $response)
+        $transport = new class($responses) implements ClientInterface {
+            public function __construct(private array $responses)
             {
             }
 
             public function sendRequest(RequestInterface $request): ResponseInterface
             {
-                return $this->response;
+                return \count($this->responses) > 1 ? array_shift($this->responses) : $this->responses[0];
             }
         };
         $this->client->disableReboot();
@@ -65,13 +65,47 @@ final class AutomaticReadingTest extends ApiTestCase
     public function testServiceOutageNeverBlocksTheDocument(): void
     {
         $this->loginAs($this->createCafe());
-        $this->useReader(new Response(529, ['content-type' => 'application/json'], '{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}'));
+        $this->useReader(
+            new Response(529, ['content-type' => 'application/json'], '{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}'),
+            new Response(200, ['content-type' => 'application/json'], json_encode([
+                'id' => 'msg_3', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-opus-5-5',
+                'stop_reason' => 'end_turn', 'stop_sequence' => null, 'usage' => ['input_tokens' => 1, 'output_tokens' => 1],
+                'content' => [['type' => 'text', 'text' => json_encode([
+                    'readable' => true, 'businessDate' => self::v('2026-12-02'), 'totalCollected' => self::v(70), 'cashAmount' => self::v(70), 'cardAmount' => self::v(0),
+                    'lines' => [['label' => self::v('EXPRESS'), 'quantity' => self::v(35), 'amount' => self::v(70)]],
+                ])]],
+            ])),
+        );
 
         $closure = $this->upload('/api/closures', 1, ['register' => '1', 'businessDate' => '2026-12-02']);
         $closure = $this->api('GET', '/api/closures/'.$closure['id']);
 
         self::assertSame('to_verify', $closure['status']);
         self::assertSame([], $closure['lines']); // à saisir à la main
+        self::assertSame('service', $closure['readingError']); // le gérant sait pourquoi
+
+        // Le service revient : la même photo est relue sans être reprise
+        $again = $this->api('POST', '/api/closures/'.$closure['id'].'/read');
+        self::assertResponseStatusCodeSame(202);
+        self::assertSame(['to_verify', null, 70000, 1], [$again['status'], $again['readingError'], $again['totalCollected'], \count($again['lines'])]);
+
+        // Déjà lue : pas de seconde lecture qui écraserait les corrections
+        $this->api('POST', '/api/closures/'.$closure['id'].'/read');
+        self::assertResponseStatusCodeSame(422);
+    }
+
+    public function testLostPhotoDoesNotLeaveTheDocumentReadingForever(): void
+    {
+        $this->loginAs($this->createCafe());
+        $this->useReader(new Response(500));
+        $storage = $this->createStub(\App\Service\Storage\DocumentStorage::class);
+        $storage->method('store')->willReturn('1/perdue.jpg');
+        $storage->method('read')->willThrowException(new \RuntimeException('Image introuvable.'));
+        static::getContainer()->set(\App\Service\Storage\DocumentStorage::class, $storage);
+
+        $invoice = $this->upload('/api/invoices');
+
+        self::assertSame(['to_verify', 'file'], [$invoice['status'], $invoice['readingError']]);
     }
 
     public function testIdCardPhotoFillsTheContractFormWithoutBeingKept(): void

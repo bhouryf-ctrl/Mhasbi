@@ -121,6 +121,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     if (_payMethod != null) ...{'paymentMethod': _payMethod, 'paidOn': _paidOn} else 'paid': false,
   };
 
+  Future<void> _readAgain() async => _apply(Invoice.fromJson(await _api.post('$_path/read') as Json));
+
   Future<void> _save() async {
     if (!_form.currentState!.validate()) throw ApiException(0, [tr('Corrigez les champs signalés en rouge.')]);
     _apply(Invoice.fromJson(await _api.put(_path, _draft()) as Json));
@@ -330,7 +332,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       children: [
         PagesStrip(basePath: _path, count: invoice.pageCount),
         if (invoice.pageCount > 0) const SizedBox(height: 12),
-        IssuesBox(issues: invoice.issues),
+        ReadingFailedBox(error: invoice.readingError, onRetry: _readAgain),
+        if (invoice.readingError == null) IssuesBox(issues: invoice.issues),
         SectionTitle(tr('Fournisseur')),
         Row(
           children: [

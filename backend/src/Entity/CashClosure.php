@@ -34,6 +34,10 @@ class CashClosure
     #[ORM\Column(length: 20, enumType: DocumentStatus::class)]
     private DocumentStatus $status = DocumentStatus::Reading;
 
+    /** Lecture automatique qui n'a rien donné : service (coupure), unreadable (photo illisible), file (photo introuvable) ; null si tout va bien. */
+    #[ORM\Column(length: 20, nullable: true)]
+    private ?string $readingError = null;
+
     /** Total encaissé lu sur le bordereau, en millimes. */
     #[ORM\Column(nullable: true)]
     private ?int $totalCollected = null;
@@ -151,6 +155,16 @@ class CashClosure
     public function getStatus(): DocumentStatus
     {
         return $this->status;
+    }
+
+    public function getReadingError(): ?string
+    {
+        return $this->readingError;
+    }
+
+    public function setReadingError(?string $error): void
+    {
+        $this->readingError = $error;
     }
 
     public function setStatus(DocumentStatus $status): void
