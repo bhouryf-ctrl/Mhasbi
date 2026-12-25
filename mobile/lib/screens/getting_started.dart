@@ -5,7 +5,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
-import '../ui/bento.dart';
 import '../ui/widgets.dart';
 import 'accounts_screen.dart';
 import 'catalog_screen.dart';
@@ -26,6 +25,7 @@ class _GettingStartedCardState extends State<GettingStartedCard> {
   static const _hiddenKey = 'getting_started_hidden';
   Json? _data;
   bool _hidden = true;
+  bool _open = false;
 
   @override
   void initState() {
@@ -49,7 +49,7 @@ class _GettingStartedCardState extends State<GettingStartedCard> {
     if (mounted) setState(() => _hidden = true);
   }
 
-  Future<void> _open(String key) async {
+  Future<void> _openStep(String key) async {
     final Widget screen = switch (key) {
       'name' => const MyAccountScreen(),
       'prices' => const CatalogScreen(),
@@ -67,19 +67,44 @@ class _GettingStartedCardState extends State<GettingStartedCard> {
     final data = _data;
     if (_hidden || data == null) return const SizedBox.shrink();
     final steps = (data['steps'] as List).cast<Json>();
+    final next = steps.where((s) => s['done'] != true).firstOrNull;
     return Padding(
-      padding: const EdgeInsets.only(top: Space.m),
-      child: BentoPanel(
-        title: tr('Pour bien démarrer'),
-        icon: Symbols.rocket_launch_rounded,
-        trailing: Text('${data['done']} / ${data['total']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+      padding: const EdgeInsets.only(bottom: Space.l),
+      child: DecoratedBox(
+        decoration: BoxDecoration(border: Border(top: BorderSide(color: Palette.current.border), bottom: BorderSide(color: Palette.current.border))),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            InkWell(
+              onTap: () => setState(() => _open = !_open),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(text: tr('Pour bien démarrer'), style: const TextStyle(fontWeight: FontWeight.w500)),
+                            TextSpan(text: '  ${ltr('${data['done']} / ${data['total']}')}'),
+                            if (next != null && !TypeScale.phone) TextSpan(text: '  ·  ${trServer(next['title'] as String)}', style: TextStyle(color: AppColors.muted)),
+                          ],
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TypeScale.table,
+                      ),
+                    ),
+                    Icon(_open ? Symbols.expand_less_rounded : Symbols.expand_more_rounded, size: 20),
+                  ],
+                ),
+              ),
+            ),
+            if (_open) ...[
             for (final s in steps)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                onTap: s['done'] == true ? null : () => _open(s['key'] as String),
+                onTap: s['done'] == true ? null : () => _openStep(s['key'] as String),
                 leading: Icon(s['done'] == true ? Symbols.check_circle_rounded : Symbols.radio_button_unchecked_rounded, color: s['done'] == true ? AppColors.ok : AppColors.accent),
                 title: Text(trServer(s['title'] as String), style: TextStyle(fontWeight: FontWeight.w600, decoration: s['done'] == true ? TextDecoration.lineThrough : null)),
                 subtitle: Text(trServer(s['detail'] as String)),
@@ -96,6 +121,7 @@ class _GettingStartedCardState extends State<GettingStartedCard> {
                 TextButton(onPressed: _hide, child: Text(tr('Masquer cette liste'))),
               ],
             ),
+            ],
           ],
         ),
       ),

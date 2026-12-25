@@ -95,6 +95,48 @@ class PageBody extends StatelessWidget {
   );
 }
 
+/// Onglets d'une page : du texte, un trait bleu nuit sous l'onglet ouvert.
+class PageTabs extends StatelessWidget {
+  const PageTabs({super.key, required this.labels, required this.selected, required this.onSelect});
+
+  final List<String> labels;
+  final int selected;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    final strong = p.isDark ? p.ink : p.primary;
+    return DecoratedBox(
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.border))),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final (i, label) in labels.indexed)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: Space.l),
+                child: Semantics(
+                  button: true,
+                  selected: i == selected,
+                  child: InkWell(
+                    onTap: () => onSelect(i),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(border: Border(bottom: BorderSide(width: 2, color: i == selected ? strong : Colors.transparent))),
+                      child: Text(label, style: TypeScale.table.copyWith(fontWeight: i == selected ? FontWeight.w600 : FontWeight.w400, color: i == selected ? strong : p.inkSecondary)),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Bouton « Plus d'actions » (menu).
 class MoreMenu extends StatelessWidget {
   const MoreMenu({super.key, required this.items, this.label});

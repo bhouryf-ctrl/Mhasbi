@@ -78,7 +78,6 @@ class _EmployeeHomeState extends State<EmployeeHome> {
     return PastramiHost(
       screen: _screen,
       openScreen: _open,
-      bottomInset: 80,
       child: Scaffold(
         body: pages[_tab.clamp(0, pages.length - 1)],
         bottomNavigationBar: NavigationBar(

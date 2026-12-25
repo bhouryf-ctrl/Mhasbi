@@ -24,11 +24,11 @@ abstract final class Charts {
   static const _dark = [Color(0xFF5B8DE8), Color(0xFFC9930F), Color(0xFFC23A66), Color(0xFF22A690), Color(0xFFD4663A), Color(0xFF9079D6)];
   static List<Color> get series => Palette.current.isDark ? _dark : _light;
 
-  /// Couleur mise en avant : la barre ou la ligne à regarder (moutarde).
-  static Color get main => series[1];
+  /// Couleur mise en avant : la barre ou la ligne à regarder (bleu nuit).
+  static Color get main => Palette.current.primary;
 
-  /// Couleur d'une courbe et des barres ordinaires (bleu).
-  static Color get curve => series[0];
+  /// Couleur d'une courbe (bleu nuit) ; les barres ordinaires sont grises.
+  static Color get curve => Palette.current.primary;
 
   /// Couleur de la période de comparaison.
   static Color get compare => Palette.current.inkMuted;
@@ -41,9 +41,9 @@ abstract final class Charts {
   static const burgundy = Color(0xFF7A1836);
 
   /// Carte de chaleur : du bleu très clair au bleu soutenu.
-  static (Color, Color) get heat => Palette.current.isDark ? (const Color(0xFF1C2B4D), const Color(0xFF5B8DE8)) : (const Color(0xFFD9E5FB), const Color(0xFF1F4FAE));
+  static (Color, Color) get heat => Palette.current.isDark ? (const Color(0xFF1C2B4D), const Color(0xFF5B8DE8)) : (const Color(0xFFEEF0F5), const Color(0xFF1E2B50));
 
-  static TextStyle get axis => TypeScale.plex(11).copyWith(color: Palette.current.inkMuted);
+  static TextStyle get axis => TypeScale.small;
 }
 
 /// Info-bulle commune : fond bleu nuit, titre discret, valeur en gras.
@@ -500,7 +500,7 @@ class _BarChartState extends State<BarChart> {
     final fmt = widget.format ?? (v) => dt(v.round());
     final n = widget.values.length;
     final maxV = math.max(1.0, [...widget.values, ...?widget.compare?.whereType<double>()].fold<double>(0, math.max) * 1.1);
-    final color = widget.color ?? Charts.series.first;
+    final color = widget.color ?? p.data;
     return Semantics(
       label: widget.semantics ?? tr('Graphique en barres de {0} valeurs.', [n]),
       child: TweenAnimationBuilder<double>(

@@ -46,6 +46,9 @@ String dt(int? millimes, {bool sign = false}) {
   return '${ltr('$prefix${_group(abs ~/ 1000)},${(abs % 1000).toString().padLeft(3, '0')}')} $currency';
 }
 
+/// Montant sans « DT », pour les colonnes dont l'en-tête donne déjà l'unité.
+String dtPlain(int millimes) => dt(millimes).replaceFirst(' $currency', '');
+
 /// Montant saisi (« 12,5 » ou « 12.500 » ou « 1 200 ») → millimes ; null si illisible.
 int? parseDt(String input) {
   final cleaned = input.replaceAll(RegExp(r'[\s  ]|DT|د\.ت', caseSensitive: false), '').replaceAll(',', '.');

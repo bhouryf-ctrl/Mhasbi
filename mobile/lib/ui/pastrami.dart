@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -58,22 +57,34 @@ class PastramiMessage {
 /// Place du dock des espaces à l'écran : la boule de Pastrami se range juste à côté
 /// (au-dessus à droite sur téléphone). null : pas de dock visible.
 abstract final class PastramiDock {
-  static final rect = ValueNotifier<Rect?>(null);
-  static final phone = ValueNotifier(false);
-
   /// Présentation de l'application ouverte : la boule et ses bulles se cachent.
   static final quiet = ValueNotifier(false);
 }
 
+/// Le bouton « Aide » de la navigation : ouvre Pastrami. [builder] reçoit l'action et « il y a du nouveau »
+/// (résumé du matin ou visite de l'écran), à signaler par un point.
+class PastramiHelp extends StatelessWidget {
+  const PastramiHelp({super.key, required this.builder});
+
+  final Widget Function(BuildContext context, VoidCallback open, bool news) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final host = context.findAncestorStateOfType<_PastramiHostState>();
+    if (host == null) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: Listenable.merge([host.tip, host.briefing]),
+      builder: (context, _) => builder(context, () => unawaited(host.toggle()), host.tip.value || host.briefing.value != null),
+    );
+  }
+}
+
 class PastramiHost extends StatefulWidget {
-  const PastramiHost({super.key, required this.child, required this.openScreen, required this.screen, this.bottomInset = 0});
+  const PastramiHost({super.key, required this.child, required this.openScreen, required this.screen});
 
   final Widget child;
   final Future<void> Function(String id) openScreen;
   final ValueListenable<String?> screen;
-
-  /// Hauteur de la barre de navigation du bas (téléphone) : la boule se pose au-dessus.
-  final double bottomInset;
 
   @override
   State<PastramiHost> createState() => _PastramiHostState();
@@ -93,10 +104,6 @@ class _PastramiHostState extends State<PastramiHost> {
   /// (elle ne vient plus se poser sur l'écran de travail).
   final briefing = ValueNotifier<Json?>(null);
   final briefingOpen = ValueNotifier(false);
-
-  /// Pendant qu'on fait défiler l'écran, la boule se range au bord pour ne rien cacher.
-  final tucked = ValueNotifier(false);
-  Timer? _untuck;
 
   /// Feuille de conversation ouverte (téléphone) : la boule se cache derrière.
   final sheet = ValueNotifier(false);
@@ -136,28 +143,14 @@ class _PastramiHostState extends State<PastramiHost> {
   void dispose() {
     widget.screen.removeListener(_onScreen);
     PastramiDock.quiet.removeListener(_onQuiet);
-    _untuck?.cancel();
     _ball?.remove();
     _Highlight.close();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => NotificationListener<UserScrollNotification>(
-    onNotification: (n) {
-      if (n.direction != ScrollDirection.idle) {
-        tucked.value = true;
-        _untuck?.cancel();
-      } else {
-        _untuck?.cancel();
-        _untuck = Timer(const Duration(seconds: 3), () => tucked.value = false);
-      }
-      return false;
-    },
-    child: widget.child,
-  );
+  Widget build(BuildContext context) => widget.child;
 
-  double get bottomInset => widget.bottomInset;
   String? get screen => widget.screen.value;
 
   /// Première fois : bulle d'accueil au-dessus de la boule.
@@ -244,7 +237,6 @@ class _PastramiHostState extends State<PastramiHost> {
   }
 
   Future<void> toggle() async {
-    tucked.value = false;
     // Un briefing attend : le premier toucher l'ouvre, sans rien recouvrir avant
     if (briefing.value != null && !briefingOpen.value && !open.value) {
       dismissBubble();
@@ -360,28 +352,16 @@ class _Ball extends StatelessWidget {
   Widget build(BuildContext context) {
     final rtl = Directionality.of(host.context) == TextDirection.rtl;
     return ListenableBuilder(
-      listenable: Listenable.merge([BottomBarPresence.count, PastramiDock.rect, PastramiDock.quiet, host.tucked, host.briefingOpen]),
+      listenable: Listenable.merge([BottomBarPresence.count, PastramiDock.quiet, host.briefingOpen]),
       builder: (context, _) {
         if (PastramiDock.quiet.value) return const SizedBox.shrink();
         final bars = BottomBarPresence.count.value;
         final phone = _phone(context);
         final safe = MediaQuery.paddingOf(context).bottom;
         final size = MediaQuery.sizeOf(context);
-        final dock = PastramiDock.rect.value;
-        // Au-dessus de la barre du bas (téléphone) et des barres collantes (validation, total)
-        var bottom = (phone ? host.bottomInset + safe : 0) + (bars > 0 ? 76.0 : 0) + Space.m;
-        var side = phone ? Space.m : Space.l;
-        if (dock != null) {
-          if (phone || PastramiDock.phone.value) {
-            // Téléphone : juste au-dessus du dock, à droite (à gauche en arabe)
-            bottom = size.height - dock.top + Space.xs;
-            side = Space.s + 2;
-          } else {
-            // Ordinateur, tablette : à côté du dock, alignée avec lui, comme un élément de la même barre
-            bottom = size.height - dock.bottom + (dock.height - 56) / 2;
-            side = rtl ? dock.left - Space.s - 56 : size.width - dock.right - Space.s - 56;
-          }
-        }
+        // Au-dessus de la barre du bas (téléphone, tablette) et des barres collantes (validation, total)
+        final bottom = (size.width < Breakpoints.desktop ? 68 + safe : 0) + (bars > 0 ? 76.0 : 0) + Space.m;
+        final side = phone ? Space.m : Space.l;
         return Directionality(
           textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
           child: Stack(
@@ -391,7 +371,7 @@ class _Ball extends StatelessWidget {
                 valueListenable: host.open,
                 builder: (context, open, _) => PositionedDirectional(
                   end: side,
-                  bottom: bottom + 64,
+                  bottom: bottom,
                   child: IgnorePointer(
                     ignoring: !open,
                     child: AnimatedScale(
@@ -431,7 +411,7 @@ class _Ball extends StatelessWidget {
                     ? const SizedBox.shrink()
                     : PositionedDirectional(
                         end: side,
-                        bottom: bottom + 66,
+                        bottom: bottom,
                         child: Directionality(
                           textDirection: Directionality.of(host.context),
                           child: _WelcomeBubble(text: text, host: host),
@@ -445,47 +425,12 @@ class _Ball extends StatelessWidget {
                     ? const SizedBox.shrink()
                     : PositionedDirectional(
                         end: side,
-                        bottom: bottom + 66,
+                        bottom: bottom,
                         child: Directionality(
                           textDirection: Directionality.of(host.context),
                           child: _BriefingCard(briefing: b, host: host),
                         ),
                       ),
-              ),
-              PositionedDirectional(
-                end: side,
-                bottom: bottom,
-                child: ValueListenableBuilder<bool>(
-                  valueListenable: host.sheet,
-                  // Clavier ouvert : la boule disparaît (elle cacherait la saisie) ;
-                  // pendant le défilement, elle se range à moitié au bord de l'écran
-                  builder: (context, hidden, ball) => hidden || (phone && MediaQuery.viewInsetsOf(context).bottom > 0)
-                      ? const SizedBox.shrink()
-                      : AnimatedSlide(
-                          offset: host.tucked.value && !host.open.value ? Offset(rtl ? -0.75 : 0.75, 0) : Offset.zero,
-                          duration: Motion.of(context, Motion.open),
-                          curve: Curves.easeOutCubic,
-                          child: AnimatedOpacity(opacity: host.tucked.value && !host.open.value ? .55 : 1, duration: Motion.of(context, Motion.open), child: ball),
-                        ),
-                  child: Semantics(
-                    button: true,
-                    label: 'Pastrami',
-                    child: Tooltip(
-                      message: lang.isArabic ? 'Pastrami، دليلك في Mhasbi' : 'Pastrami, dalil mta3ek fi Mhasbi',
-                      child: GestureDetector(
-                        onTap: host.toggle,
-                        child: ValueListenableBuilder<Json?>(
-                          valueListenable: host.briefing,
-                          builder: (context, b, face) => b == null ? face! : _Bounce(child: face!),
-                          child: ValueListenableBuilder<bool>(
-                            valueListenable: host.tip,
-                            builder: (context, tip, _) => PastramiFace(size: 56, tip: tip || host.briefing.value != null),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
               ),
             ],
           ),

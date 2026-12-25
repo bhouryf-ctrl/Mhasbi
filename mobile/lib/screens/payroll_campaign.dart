@@ -5,6 +5,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../ui/bento.dart';
 import '../ui/widgets.dart';
 import 'hr_extra_screens.dart';
 import 'home_shell.dart';
@@ -559,30 +560,20 @@ class HrAlertsCard extends StatelessWidget {
         };
         return Padding(
           padding: const EdgeInsets.only(bottom: Space.m),
-          child: Surface(
-            padding: EdgeInsets.zero,
+          child: BentoPanel(
+            title: tr('À surveiller ({0})', [alerts.length]),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, 4),
-                  child: Row(
-                    children: [
-                      Icon(Symbols.notifications_active_rounded, color: AppColors.warn),
-                      const SizedBox(width: 8),
-                      Expanded(child: Text(tr('À surveiller ({0})', [alerts.length]), style: TypeScale.plex(16, weight: FontWeight.w700))),
-                    ],
-                  ),
-                ),
                 for (final x in alerts.take(8))
                   ListTile(
-                    dense: true,
+                    contentPadding: EdgeInsets.zero,
                     onTap: x['employeeId'] == null
                         ? () => HomeShell.open(context, x['kind'] == 'declaration' ? 'declarations' : 'payroll')
                         : (onOpen == null ? null : () => onOpen!(x['employeeId'] as int)),
                     leading: Icon(icon(x['kind'] as String), color: x['urgent'] == true ? AppColors.danger : AppColors.warn),
-                    title: Text(trServer(x['name'] as String), style: TypeScale.plex(14, weight: FontWeight.w600)),
-                    subtitle: Text(trServer(x['message'] as String)),
+                    title: Text(trServer(x['name'] as String), style: TypeScale.table.copyWith(fontWeight: FontWeight.w500)),
+                    subtitle: Text(trServer(x['message'] as String), style: TypeScale.small),
                     trailing: x['date'] == null ? null : Text(date(x['date'] as String), style: TypeScale.small),
                   ),
                 if (alerts.length > 8) Padding(padding: const EdgeInsets.all(Space.s), child: Text(tr('… et {0} autre(s)', [alerts.length - 8]), style: TypeScale.small)),

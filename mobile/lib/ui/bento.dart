@@ -30,7 +30,7 @@ class Bento extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const gap = Space.m;
+    const gap = Space.xl;
     final rows = <List<BentoTile>>[];
     var used = 0;
     for (final t in tiles) {
@@ -207,45 +207,44 @@ class BentoPositive extends StatelessWidget {
   }
 }
 
-/// Carte de section : titre, élément à droite, contenu ; cliquable si [onTap].
+/// Bloc de page sans cadre : un filet, le titre, un élément à droite, le contenu ; cliquable si [onTap].
 class BentoPanel extends StatelessWidget {
   const BentoPanel({super.key, required this.title, required this.child, this.trailing, this.icon, this.onTap});
 
   final String title;
   final Widget child;
   final Widget? trailing;
+
+  /// Gardée pour les écrans qui la donnent encore ; le titre suffit, elle n'est plus dessinée.
   final IconData? icon;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    return Surface(
-      onTap: onTap,
-      padding: const EdgeInsets.all(Space.m),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+    return Semantics(
+      button: onTap != null,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.only(top: Space.m),
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: p.border))),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (icon != null) ...[
-                Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(color: p.primarySoft, borderRadius: BorderRadius.circular(Radii.field)),
-                  child: Icon(icon, size: 17, color: p.isDark ? p.primary : p.primaryHover),
-                ),
-                const SizedBox(width: Space.xs),
-              ],
-              Expanded(
-                child: Semantics(header: true, child: Text(title, style: TypeScale.h3)),
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(header: true, child: Text(title, style: TypeScale.h2)),
+                  ),
+                  ?trailing,
+                ],
               ),
-              ?trailing,
+              const SizedBox(height: Space.s),
+              child,
             ],
           ),
-          const SizedBox(height: Space.s),
-          child,
-        ],
+        ),
       ),
     );
   }

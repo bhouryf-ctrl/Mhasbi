@@ -122,8 +122,7 @@ ThemeData buildTheme() {
   return ThemeData(
     brightness: p.brightness,
     colorScheme: scheme,
-    // IBM Plex Sans partout, en gras pour les titres et gros chiffres ;
-    // les lettres arabes viennent d'IBM Plex Sans Arabic. Toutes sont embarquées dans l'application.
+    // Polices embarquées dans l'application (voir Fonts dans tokens.dart)
     fontFamily: Fonts.body,
     fontFamilyFallback: Fonts.fallback,
     textTheme: TextTheme(
@@ -137,11 +136,11 @@ ThemeData buildTheme() {
       titleMedium: _ui(16, FontWeight.w600),
       titleSmall: _ui(14, FontWeight.w600),
       bodyLarge: _ui(16, FontWeight.w400),
-      bodyMedium: _ui(15, FontWeight.w400),
+      bodyMedium: _ui(16, FontWeight.w400),
       bodySmall: _ui(13, FontWeight.w400),
-      labelLarge: _ui(15, FontWeight.w600),
+      labelLarge: _ui(15, FontWeight.w500),
       labelMedium: _ui(13, FontWeight.w600),
-      labelSmall: _ui(12, FontWeight.w600),
+      labelSmall: _ui(13, FontWeight.w500),
     ).apply(bodyColor: p.ink, displayColor: p.ink),
     scaffoldBackgroundColor: p.background,
     canvasColor: p.background,
@@ -195,12 +194,12 @@ ThemeData buildTheme() {
         disabledForegroundColor: p.inkSecondary,
         minimumSize: const Size(64, 44),
         padding: const EdgeInsets.symmetric(horizontal: Space.l),
-        textStyle: _ui(15, FontWeight.w600),
+        textStyle: _ui(15, FontWeight.w500),
         shape: box,
       ).copyWith(elevation: pressed, overlayColor: WidgetStatePropertyAll(Colors.white.withValues(alpha: 0.08))),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
-      style: ElevatedButton.styleFrom(elevation: 0, minimumSize: const Size(64, 44), shape: box, textStyle: _ui(15, FontWeight.w600)),
+      style: ElevatedButton.styleFrom(elevation: 0, minimumSize: const Size(64, 44), shape: box, textStyle: _ui(15, FontWeight.w500)),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
@@ -208,13 +207,13 @@ ThemeData buildTheme() {
         backgroundColor: p.surface,
         minimumSize: const Size(64, 44),
         padding: const EdgeInsets.symmetric(horizontal: Space.m),
-        textStyle: _ui(15, FontWeight.w600),
+        textStyle: _ui(15, FontWeight.w500),
         shape: box,
         side: BorderSide(color: p.borderStrong),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(foregroundColor: p.isDark ? p.primary : p.primaryHover, minimumSize: const Size(44, 44), textStyle: _ui(15, FontWeight.w600), shape: box),
+      style: TextButton.styleFrom(foregroundColor: p.isDark ? p.primary : p.primaryHover, minimumSize: const Size(44, 44), textStyle: _ui(15, FontWeight.w500), shape: box),
     ),
     iconButtonTheme: IconButtonThemeData(style: IconButton.styleFrom(minimumSize: const Size(44, 44))),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
@@ -229,7 +228,7 @@ ThemeData buildTheme() {
       style: ButtonStyle(
         shape: WidgetStatePropertyAll(box),
         minimumSize: const WidgetStatePropertyAll(Size(44, 44)),
-        textStyle: WidgetStatePropertyAll(_ui(14, FontWeight.w600)),
+        textStyle: WidgetStatePropertyAll(_ui(15, FontWeight.w500)),
         side: WidgetStatePropertyAll(BorderSide(color: p.borderStrong)),
         backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? p.primary : p.surface),
         foregroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? p.onPrimary : (p.isDark ? p.ink : p.primary)),
@@ -265,11 +264,11 @@ ThemeData buildTheme() {
       backgroundColor: p.surface,
       surfaceTintColor: Colors.transparent,
       indicatorColor: p.primarySoft,
-      indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.pill)),
+      indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.field)),
       elevation: 0,
       height: 68,
       iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(size: 24, color: s.contains(WidgetState.selected) ? (p.isDark ? p.accent : p.primary) : p.inkSecondary)),
-      labelTextStyle: WidgetStateProperty.resolveWith((s) => _ui(12, FontWeight.w600).copyWith(color: s.contains(WidgetState.selected) ? (p.isDark ? p.ink : p.primary) : p.inkSecondary)),
+      labelTextStyle: WidgetStateProperty.resolveWith((s) => _ui(13, s.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w400).copyWith(color: s.contains(WidgetState.selected) ? (p.isDark ? p.ink : p.primary) : p.inkSecondary)),
     ),
     navigationRailTheme: NavigationRailThemeData(
       backgroundColor: p.sidebar,
@@ -287,6 +286,7 @@ ThemeData buildTheme() {
       titleTextStyle: _title(22).copyWith(color: p.isDark ? p.ink : p.primary),
       contentTextStyle: _ui(15, FontWeight.w400).copyWith(color: p.ink),
     ),
+    drawerTheme: DrawerThemeData(backgroundColor: p.surface, surfaceTintColor: Colors.transparent, shape: const RoundedRectangleBorder()),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: p.surface,
       surfaceTintColor: Colors.transparent,
@@ -567,7 +567,7 @@ class PeriodBar extends StatelessWidget {
   );
 }
 
-/// Carte à lignes séparées par un filet.
+/// Lignes séparées par un filet, sans cadre.
 class RowsCard extends StatelessWidget {
   const RowsCard({super.key, required this.children, this.empty});
 
@@ -575,20 +575,18 @@ class RowsCard extends StatelessWidget {
   final String? empty;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.xxs),
-      child: children.isEmpty
-          ? Padding(
-              padding: const EdgeInsets.symmetric(vertical: Space.m),
-              child: Text(empty ?? tr('Rien à afficher.'), style: TypeScale.small),
-            )
-          : Column(
-              children: [
-                for (var i = 0; i < children.length; i++) ...[if (i > 0) const Divider(), children[i]],
-              ],
-            ),
-    ),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: Space.s),
+    child: children.isEmpty
+        ? Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.m),
+            child: Text(empty ?? tr('Rien à afficher.'), style: TypeScale.table.copyWith(color: AppColors.muted)),
+          )
+        : Column(
+            children: [
+              for (var i = 0; i < children.length; i++) ...[if (i > 0) const Divider(), children[i]],
+            ],
+          ),
   );
 }
 
@@ -608,7 +606,7 @@ class InfoRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final row = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 56),
+      constraints: const BoxConstraints(minHeight: 48),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: Space.s),
         child: Row(
@@ -618,7 +616,7 @@ class InfoRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(label, style: TypeScale.plex(15, weight: bold ? FontWeight.w700 : FontWeight.w500)),
+                  Text(label, style: TypeScale.table.copyWith(fontWeight: bold ? FontWeight.w600 : FontWeight.w400)),
                   if (sub != null) Text(sub!, style: TypeScale.small),
                 ],
               ),
@@ -629,7 +627,7 @@ class InfoRow extends StatelessWidget {
                 children: [
                   Text(
                     value!,
-                    style: TypeScale.number.copyWith(fontWeight: bold ? FontWeight.w700 : FontWeight.w600, color: valueColor ?? AppColors.text),
+                    style: TypeScale.number.copyWith(fontWeight: bold ? FontWeight.w600 : FontWeight.w500, color: valueColor ?? AppColors.text),
                   ),
                   if (valueSub != null) Text(valueSub!, style: TypeScale.small),
                 ],

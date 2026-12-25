@@ -44,17 +44,55 @@ class Amount extends StatelessWidget {
           children: [
             TextSpan(
               text: number,
-              style: TypeScale.bricolage(size, weight: 700).copyWith(color: ink, letterSpacing: size > 28 ? -0.5 : 0),
+              style: TypeScale.bricolage(size).copyWith(color: ink),
             ),
             TextSpan(
               text: ' $unit',
-              style: TypeScale.plex(size * 0.42 < 13 ? 13 : size * 0.42, weight: FontWeight.w500).copyWith(color: color ?? p.inkSecondary),
+              style: TypeScale.plex(size * 0.42).copyWith(color: p.inkSecondary),
             ),
           ],
         ),
         maxLines: 1,
       ),
     );
+  }
+}
+
+/// Le chiffre principal d'une page (un seul) : « DT » plus petit et discret, jamais coupé sur deux lignes.
+class MainAmount extends StatelessWidget {
+  const MainAmount(this.millimes, {super.key, this.color});
+
+  final int millimes;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => CountUp(value: millimes, builder: (_, v) => Amount(v.round(), size: TypeScale.display.fontSize!, color: color));
+}
+
+/// Chiffre secondaire : libellé, montant ou texte, précision ; cliquable si [onTap].
+class FigureBlock extends StatelessWidget {
+  const FigureBlock({super.key, required this.label, this.amount, this.value, this.note, this.color, this.onTap});
+
+  final String label;
+  final int? amount;
+  final String? value;
+  final String? note;
+  final Color? color;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(label, style: TypeScale.table.copyWith(color: p.inkSecondary)),
+        const SizedBox(height: Space.xxs),
+        amount != null ? Amount(amount!, size: 24, color: color) : Text(value ?? '—', style: TypeScale.kpi.copyWith(color: color)),
+        if (note != null) ...[const SizedBox(height: Space.xxs), Text(note!, style: TypeScale.small)],
+      ],
+    );
+    return onTap == null ? content : InkWell(onTap: onTap, borderRadius: BorderRadius.circular(Radii.field), child: content);
   }
 }
 
@@ -743,7 +781,7 @@ class PageSkeleton extends StatelessWidget {
 // En-tête de page
 // ---------------------------------------------------------------------------------------------
 
-/// En-tête de page : bandeau bleu avec le titre, le sous-titre et les raccourcis ; les boutons de la page sont dessous.
+/// En-tête de page : titre, une phrase d'aide si nécessaire, l'action principale à droite (dessous sur téléphone).
 class PageHeader extends StatelessWidget {
   const PageHeader({super.key, required this.title, this.subtitle, this.actions = const [], this.crumbs = const [], this.pills});
 
@@ -752,46 +790,48 @@ class PageHeader extends StatelessWidget {
   final List<Widget> actions;
   final List<String> crumbs;
 
-  /// Les vues de la page, à la place des raccourcis de l'espace.
+  /// Les vues de la page (Analyses), en attendant leur passage dans le menu.
   final HeroPills? pills;
 
   @override
   Widget build(BuildContext context) {
-    const white = Color(0xFFFFFFFF), soft = Color(0xD9FFFFFF);
     final wide = MediaQuery.sizeOf(context).width >= Breakpoints.tablet;
-    // Page qui a déjà la barre bleue avec les raccourcis : un titre simple, pas un second bandeau
-    final plain = Scaffold.maybeOf(context)?.widget.appBar is HeroBar;
-    final card = plain
-        ? Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Semantics(header: true, child: Text(title, style: TypeScale.h1)),
-              if (subtitle != null) ...[const SizedBox(height: Space.xxs), Text(subtitle!, style: TypeScale.small.copyWith(fontSize: 14))],
-              const SizedBox(height: Space.s),
-            ],
-          )
-        : HeroCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (crumbs.isNotEmpty) ...[Text(crumbs.join('  ›  '), style: TypeScale.small.copyWith(color: soft)), const SizedBox(height: Space.xxs)],
-                Semantics(
-                  header: true,
-                  child: Text(title, style: TypeScale.bricolage(wide ? 30 : 24, weight: 700).copyWith(color: white, height: 1.15, letterSpacing: -0.4)),
-                ),
-                if (subtitle != null) ...[const SizedBox(height: Space.xxs), Text(subtitle!, style: TypeScale.plex(wide ? 15 : 14).copyWith(color: soft, height: 1.35))],
-                if (pills != null || HeroPills.shown(context)) ...[SizedBox(height: wide ? Space.m : Space.s), pills ?? const HeroPills()],
-              ],
-            ),
-          );
-    if (actions.isEmpty) return card;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final texts = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        card,
-        const SizedBox(height: Space.s),
-        Wrap(spacing: Space.xs, runSpacing: Space.xs, alignment: wide ? WrapAlignment.end : WrapAlignment.start, children: actions),
+        if (crumbs.isNotEmpty) Text(crumbs.join('  ›  '), style: TypeScale.small),
+        Semantics(header: true, child: Text(title, style: TypeScale.h1)),
+        if (subtitle != null) ...[
+          const SizedBox(height: Space.xxs),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Text(subtitle!, style: TypeScale.body.copyWith(color: Palette.current.inkSecondary)),
+          ),
+        ],
       ],
+    );
+    final buttons = Wrap(spacing: Space.xs, runSpacing: Space.xs, children: actions);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Space.m),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (wide)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: texts),
+                if (actions.isNotEmpty) ...[const SizedBox(width: Space.l), buttons],
+              ],
+            )
+          else ...[
+            texts,
+            if (actions.isNotEmpty) ...[const SizedBox(height: Space.m), buttons],
+          ],
+          if (pills != null) ...[const SizedBox(height: Space.m), pills!],
+        ],
+      ),
     );
   }
 }
