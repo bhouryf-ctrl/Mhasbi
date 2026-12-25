@@ -52,6 +52,7 @@ import 'tables_screen.dart';
 import 'tax_calendar_screen.dart';
 import 'till_screen.dart';
 import 'treasury_screen.dart';
+import 'user_guide.dart';
 import 'vat_return_screen.dart';
 
 /// Navigation principale, avec des mots simples, rangée comme la journée d'un café.
@@ -66,6 +67,12 @@ class HomeShell extends StatefulWidget {
 
   /// Ouvre une page du menu par son identifiant (« payroll », « reservations »…), en changeant d'espace s'il le faut.
   static void open(BuildContext context, String id) => context.findAncestorStateOfType<_HomeShellState>()?.openById(id);
+
+  /// Une page que ce compte peut ouvrir (icône, nom du menu, hors formule ou non) ; null : elle n'est pas dans son menu.
+  static ({IconData icon, String label, bool locked})? pageInfo(BuildContext context, String id) {
+    final e = context.findAncestorStateOfType<_HomeShellState>()?._all().where((e) => e.id == id).firstOrNull;
+    return e == null ? null : (icon: e.icon, label: e.label, locked: e.locked);
+  }
 
   static const home = 0, stock = 1, scan = 2, documents = 3, management = 4, planning = 5, orders = 6, more = 7, day = 8;
 
@@ -178,6 +185,9 @@ class _HomeShellState extends State<HomeShell> {
     _screen.addListener(_remember);
     HardwareKeyboard.instance.addHandler(_onKey);
     WebAddress.onOpen = openById;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(showWelcomeGuideOnce(context));
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final me = SessionScope.of(context).me;
@@ -279,7 +289,7 @@ class _HomeShellState extends State<HomeShell> {
   /// Toutes les entrées qu'on peut ouvrir (menu, réglages, formules).
   List<_Entry> _all() {
     final menu = _menu(SessionScope.of(context).me);
-    return [...menu.top, for (final g in menu.groups) ...g.entries, _settingsEntry(), _subscriptionEntry()];
+    return [...menu.top, for (final g in menu.groups) ...g.entries, _settingsEntry(), _subscriptionEntry(), _guideEntry()];
   }
 
   /// Ouvre un écran par son identifiant (demandé par Pastrami, un lien, une notification).
@@ -760,6 +770,18 @@ _Entry _subscriptionEntry() => (
   badge: false,
 );
 
+_Entry _guideEntry() => (
+  id: 'guide',
+  icon: Symbols.menu_book_rounded,
+  label: tr('Guide d\'utilisation'),
+  sub: tr('À quoi sert chaque page et comment s\'en servir'),
+  tab: null,
+  argument: null,
+  screen: () => const UserGuideScreen(),
+  locked: false,
+  badge: false,
+);
+
 /// Le menu, le même sur ordinateur (à gauche) et dans le tiroir (tablette, téléphone) : quelques entrées
 /// directes, puis les domaines. Ce qu'un compte ne peut pas faire n'y figure pas.
 /// Les espaces du propriétaire : le quotidien, les RH, les réservations, la configuration.
@@ -777,7 +799,7 @@ List<_Space> _spaces() => [
 const _hrPages = {'planning', 'staff_requests', 'hr', 'contracts', 'team_hr', 'payroll', 'payslips', 'declarations'};
 const _reservationPages = {'reservations', 'reservations_all'};
 const _comptaPages = {'summary', 'accounting', 'treasury', 'bank_statement', 'expenses'};
-const _configPages = {'accounts', 'settings', 'subscription'};
+const _configPages = {'accounts', 'settings', 'subscription', 'guide'};
 const _analyticsPages = {'analytics_products', 'analytics_goals', 'analytics_report', 'analytics_types', 'analytics_table', 'analytics_team'};
 
 String _spaceOf(String id) => _hrPages.contains(id)
@@ -823,7 +845,7 @@ List<HeroShortcut> _spaceShortcuts(Me? me, String space) {
       'analytics_table': tr('Tableaux'),
     },
     'reservations' => {'reservations': tr('Carnet'), 'reservations_all': tr('Toutes'), 'tables': tr('Tables')},
-    'config' => {'accounts': tr('Comptes'), 'settings': tr('Réglages'), 'subscription': tr('Abonnement')},
+    'config' => {'accounts': tr('Comptes'), 'settings': tr('Réglages'), 'subscription': tr('Abonnement'), 'guide': tr('Guide')},
     _ => const <String, String>{},
   };
   if (names.isEmpty) return const [];
@@ -892,6 +914,7 @@ List<HeroShortcut> _spaceShortcuts(Me? me, String space) {
               ...pick(['accounts']),
               _settingsEntry(),
               _subscriptionEntry(),
+              _guideEntry(),
             ],
           ),
         ],

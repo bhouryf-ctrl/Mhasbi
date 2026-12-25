@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,9 +9,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mhasbi/core/api.dart';
 import 'package:mhasbi/core/session.dart';
 import 'package:mhasbi/main.dart';
+import 'package:mhasbi/screens/accounts_screen.dart';
 import 'package:mhasbi/screens/subscription_screen.dart';
+import 'package:mhasbi/screens/user_guide.dart';
 import 'package:mhasbi/ui/hero.dart';
 import 'package:mhasbi/ui/pastrami.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Serveur simulé : réponses minimales de l'API Mhasbi.
 MockClient fakeServer({bool acceptLogin = true}) => MockClient((request) async {
@@ -82,7 +86,10 @@ Future<Session> startApp(WidgetTester tester, MockClient client) async {
 void main() {
   PastramiFace.animations = false;
 
-  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+  });
 
   testWidgets('connexion puis tableau de bord avec alertes', (tester) async {
     // Écran haut : tout l'accueil tient sans défilement
@@ -179,8 +186,63 @@ void main() {
     await tester.tap(find.text('Créer mon compte'));
     await tester.pumpAndSettle();
 
+    // Compte tout neuf : la présentation s'ouvre, étape par étape
+    expect(find.text('Bienvenue sur Mhasbi'), findsOneWidget);
+    for (var i = 0; i < 5; i++) {
+      await tester.tap(find.text('Suivant'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Besoin d\'aide ?'), findsOneWidget);
+    await tester.tap(find.text('Commencer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Besoin d\'aide ?'), findsNothing);
+
     expect(find.textContaining('Café Test'), findsOneWidget); // tableau de bord du compte connecté
     expect(find.text('Créer mon compte'), findsNothing);
+  });
+
+  testWidgets('présentation : une seule fois, puis le guide d\'utilisation ouvre les pages', (tester) async {
+    tester.view.physicalSize = const Size(1000, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    FlutterSecureStorage.setMockInitialValues({'mhasbi_token': 'jeton'});
+    SharedPreferences.setMockInitialValues({Session.welcomeKey: 'gerant@cafe.tn'});
+    await startApp(tester, fakeServer());
+
+    // Passée dès la première étape : elle ne revient plus
+    await tester.tap(find.text('Passer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bienvenue sur Mhasbi'), findsNothing);
+    expect((await SharedPreferences.getInstance()).getString(Session.welcomeKey), isNull);
+
+    await tester.tap(find.bySemanticsLabel(RegExp('^Espace Config')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guide d\'utilisation').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Pour commencer'), findsOneWidget);
+    // Chaque page citée par le guide existe dans le menu : aucun chapitre ne manque
+    for (final title in ['Chaque jour', 'Achats et stock', 'Équipe et paie', 'Argent et comptabilité', 'Analyses', 'Réservations']) {
+      expect(
+        find.descendant(of: find.byType(UserGuideScreen), matching: find.text(title)),
+        findsOneWidget,
+        reason: title,
+      );
+    }
+    await tester.tap(find.descendant(of: find.byType(UserGuideScreen), matching: find.widgetWithText(ListTile, 'Comptes et accès')));
+    await tester.pumpAndSettle();
+    expect(find.byType(UserGuideScreen), findsNothing);
+    expect(find.byType(AccountsScreen), findsOneWidget);
+  });
+
+  test('chaque page expliquée par le guide existe dans le menu', () {
+    final shell = File('lib/screens/home_shell.dart').readAsStringSync();
+    final guide = File('lib/screens/user_guide.dart').readAsStringSync();
+    final ids = [for (final m in RegExp(r"^      '([a-z_]+)': tr\(", multiLine: true).allMatches(guide)) m.group(1)!];
+    expect(ids.length, greaterThan(25));
+    expect([
+      for (final id in ids)
+        if (!shell.contains("('$id'") && !shell.contains("id: '$id'") && !RegExp("feature\\(\\s*'$id'").hasMatch(shell)) id,
+    ], isEmpty);
   });
 
   testWidgets('jeton périmé : retour à la connexion', (tester) async {

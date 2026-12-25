@@ -60,6 +60,9 @@ class PastramiMessage {
 abstract final class PastramiDock {
   static final rect = ValueNotifier<Rect?>(null);
   static final phone = ValueNotifier(false);
+
+  /// Présentation de l'application ouverte : la boule et ses bulles se cachent.
+  static final quiet = ValueNotifier(false);
 }
 
 class PastramiHost extends StatefulWidget {
@@ -104,6 +107,7 @@ class _PastramiHostState extends State<PastramiHost> {
   void initState() {
     super.initState();
     widget.screen.addListener(_onScreen);
+    PastramiDock.quiet.addListener(_onQuiet);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _ball = OverlayEntry(builder: (_) => _Ball(host: this));
@@ -131,6 +135,7 @@ class _PastramiHostState extends State<PastramiHost> {
   @override
   void dispose() {
     widget.screen.removeListener(_onScreen);
+    PastramiDock.quiet.removeListener(_onQuiet);
     _untuck?.cancel();
     _ball?.remove();
     _Highlight.close();
@@ -162,7 +167,13 @@ class _PastramiHostState extends State<PastramiHost> {
       await _briefing();
       return;
     }
+    // La présentation de l'application le montre déjà
+    if (PastramiDock.quiet.value) return dismissBubble();
     bubble.value = lang.isArabic ? 'أهلا! أنا Pastrami، نعاونك تفهم Mhasbi.' : 'Ahla ! Ana Pastrami, n3awnek tfhem Mhasbi.';
+  }
+
+  void _onQuiet() {
+    if (PastramiDock.quiet.value && bubble.value != null) dismissBubble();
   }
 
   /// Briefing du matin : une fois par jour, à la première ouverture (le serveur décide).
@@ -349,8 +360,9 @@ class _Ball extends StatelessWidget {
   Widget build(BuildContext context) {
     final rtl = Directionality.of(host.context) == TextDirection.rtl;
     return ListenableBuilder(
-      listenable: Listenable.merge([BottomBarPresence.count, PastramiDock.rect, host.tucked, host.briefingOpen]),
+      listenable: Listenable.merge([BottomBarPresence.count, PastramiDock.rect, PastramiDock.quiet, host.tucked, host.briefingOpen]),
       builder: (context, _) {
+        if (PastramiDock.quiet.value) return const SizedBox.shrink();
         final bars = BottomBarPresence.count.value;
         final phone = _phone(context);
         final safe = MediaQuery.paddingOf(context).bottom;
