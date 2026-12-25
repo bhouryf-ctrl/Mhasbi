@@ -103,9 +103,9 @@ class _CashForecastCardState extends State<CashForecastCard> {
               ),
           const SizedBox(height: Space.xs),
           if (noSales)
-            Notice(tr('Pas encore assez de ventes pour prévoir : seules les sorties sont comptées.'), tone: Tone.info)
+            Notice(tr('Pas encore assez de ventes pour prévoir : seules les sorties sont comptées.'), tone: Tone.info, icon: Symbols.info_rounded)
           else if (unknown > 0)
-            Notice(tr('{0} jour(s) sans passé comparable (Ramadan, par exemple) : comptés comme un jour moyen.', [unknown]), tone: Tone.info),
+            Notice(tr('{0} jour(s) sans passé comparable (Ramadan, par exemple) : comptés comme un jour moyen.', [unknown]), tone: Tone.info, icon: Symbols.info_rounded),
           Text(tr('Estimation. TVA et impôts pas encore notés dans les dépenses ne sont pas comptés.'), style: TypeScale.small),
         ],
       ),

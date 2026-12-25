@@ -603,7 +603,10 @@ class _CommandPaletteState extends State<_CommandPalette> {
     'hr': 'salarie employe contrat cnss dossier rh personnel attestation conge',
     'staff_requests': 'demande conge avance arret maladie absence document',
     'expenses': 'depense frais loyer charges facture achat',
-    'treasury': 'banque caisse tresorerie solde virement argent',
+    'treasury': 'banque caisse tresorerie solde virement argent prevision',
+    'bank_statement': 'releve bancaire rapprochement pointer commission carte tpe',
+    'fiscal': 'nacef caisse fiscale cloture z journal ticket annulation homologation',
+    'analytics_team': 'reporting personnel masse salariale productivite prevision ventes heure marge prime cost',
     'lateness': 'retard heures supplementaires pointage',
     'attendance': 'pointage presence absent retard badge',
     'planning': 'horaires emploi du temps semaine service ramadan',
@@ -806,7 +809,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
         top: [board(tr('Tableau de bord comptable'))],
         groups: [
           (icon: Symbols.insights_rounded, title: tr('Résultats'), entries: pick(['summary', 'accounting', 'vat'])),
-          (icon: Symbols.account_balance_wallet_rounded, title: tr('Argent'), entries: pick(['treasury', 'expenses', 'documents'])),
+          (icon: Symbols.account_balance_wallet_rounded, title: tr('Argent'), entries: pick(['treasury', 'bank_statement', 'expenses', 'documents'])),
           (icon: Symbols.shield_rounded, title: tr('Contrôles'), entries: pick(['leak'])),
           (icon: Symbols.badge_rounded, title: tr('Paie et déclarations'), entries: pick(['payslips', 'declarations'])),
         ],
@@ -817,7 +820,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
       return (
         top: [board(tr('Vue d\'ensemble des ventes'))],
         groups: [
-          (icon: Symbols.monitoring_rounded, title: tr('Analyses'), entries: pick(['analytics_report', 'analytics_types', 'analytics_products', 'analytics_goals', 'analytics_table'])),
+          (icon: Symbols.monitoring_rounded, title: tr('Analyses'), entries: pick(['analytics_report', 'analytics_team', 'analytics_types', 'analytics_products', 'analytics_goals', 'analytics_table'])),
         ],
       );
     case 'reservations':

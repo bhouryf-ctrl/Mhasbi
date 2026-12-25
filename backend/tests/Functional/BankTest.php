@@ -106,6 +106,24 @@ final class BankTest extends ApiTestCase
         self::assertSame([1, 7_500 * -1], [$view['todo'], $view['balance']['gap']]);
     }
 
+    /** Journées entières avant un morceau de journée ; à prix égal, le numéro de facture départage. */
+    public function testSuggestionsFollowWholeDaysAndInvoiceNumbers(): void
+    {
+        foreach ([[-6, 105_000], [-6, 99_000], [-5, 102_000], [-5, 90_000]] as [$day, $card]) {
+            $this->cardSale($day, $card);
+        }
+        foreach (['LAI-2430', 'LAI-2431'] as $number) {
+            $this->api('POST', '/api/expenses', ['categoryId' => $this->categories['Loyer'], 'label' => 'Laiterie n° '.$number, 'amountExclTax' => 15_000, 'date' => $this->day(-8), 'paidOn' => $this->day(-8), 'paymentMethod' => 'transfer']);
+        }
+        $this->statement(implode("\n", ['Date;Libellé;Débit;Crédit', $this->day(-7, 'd/m/Y').';VIR LAITERIE LAI 2431;15,000;', $this->day(-5, 'd/m/Y').';VERSEMENT TPE;;200,940']));
+        $view = $this->api('GET', '/api/treasury/statement');
+
+        $card = $this->line($view, 'TPE')['suggestion'];
+        self::assertSame([[$this->day(-6), $this->day(-6)], 3_060], [array_column($card['moves'], 'date'), $card['fee']]);
+        $invoice = $this->line($view, 'LAITERIE')['suggestion'];
+        self::assertSame(['Laiterie n° LAI-2431', true], [$invoice['moves'][0]['label'], $invoice['sure']]);
+    }
+
     public function testWrongMatchesAreRefused(): void
     {
         $this->cardSale(-4, 300_000);

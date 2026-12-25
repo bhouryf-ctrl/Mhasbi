@@ -303,6 +303,7 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
     final amount = l['amount'] as int;
     final state = l['state'] as String;
     final s = l['suggestion'] as Json?;
+    final remove = MoreItem(Symbols.delete_rounded, tr('Supprimer la ligne'), () => _run(() => _api.delete('/api/treasury/statement/${l['id']}')));
     final matches = (l['matches'] as List).cast<Json>();
     return Surface(
       padding: const EdgeInsets.all(Space.s),
@@ -322,20 +323,19 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
                 ),
               ),
               Text(dt(amount, sign: true), style: TypeScale.plex(15, weight: FontWeight.w700).copyWith(color: amount > 0 ? p.successInk : null)),
-              MoreMenu(
-                items: [
-                  if (state != 'todo') MoreItem(Symbols.undo_rounded, tr('Remettre à pointer'), () => _match(l, const [])),
-                  MoreItem(Symbols.delete_rounded, tr('Supprimer la ligne'), () => _run(() => _api.delete('/api/treasury/statement/${l['id']}'))),
-                ],
-              ),
             ],
           ),
-          if (state == 'done')
-            Text(
-              '✓ ${matches.map((m) => m['label']).join(' + ')}',
-              style: TypeScale.small.copyWith(color: p.successInk),
+          if (state != 'todo')
+            Row(
+              children: [
+                Expanded(
+                  child: state == 'done'
+                      ? Text('✓ ${matches.map((m) => m['label']).join(' + ')}', style: TypeScale.small.copyWith(color: p.successInk))
+                      : Text(tr('Rangée sans pointage'), style: TypeScale.small),
+                ),
+                MoreMenu(items: [MoreItem(Symbols.undo_rounded, tr('Remettre à pointer'), () => _match(l, const [])), remove]),
+              ],
             ),
-          if (state == 'ignored') Text(tr('Rangée sans pointage'), style: TypeScale.small),
           if (state == 'todo') ...[
             if (l['lost'] == true) Text(tr('Le mouvement pointé a été supprimé dans Mhasbi.'), style: TypeScale.small.copyWith(color: p.dangerInk)),
             const SizedBox(height: Space.xs),
@@ -355,8 +355,14 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
                 if (s != null)
                   FilledButton.icon(onPressed: () => _match(l, (s['keys'] as List).cast<String>()), icon: const Icon(Symbols.done_rounded, size: 18), label: Text(tr('C\'est ça'))),
                 OutlinedButton(onPressed: () => _choose(l, free), child: Text(tr('Choisir'))),
-                if (amount < 0) OutlinedButton(onPressed: () => _expense(l), child: Text(tr('Noter en dépense'))),
-                TextButton(onPressed: () => _run(() => _api.post('/api/treasury/statement/${l['id']}', {'ignored': true})), child: Text(tr('Ranger'))),
+                if (amount < 0 && s == null) OutlinedButton(onPressed: () => _expense(l), child: Text(tr('Noter en dépense'))),
+                MoreMenu(
+                  items: [
+                    if (amount < 0 && s != null) MoreItem(Symbols.payments_rounded, tr('Noter en dépense'), () => _expense(l)),
+                    MoreItem(Symbols.archive_rounded, tr('Ranger sans pointer'), () => _run(() => _api.post('/api/treasury/statement/${l['id']}', {'ignored': true}))),
+                    remove,
+                  ],
+                ),
               ],
             ),
           ],
@@ -367,5 +373,7 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
 
   static String _moves(List<Json> m) => m.length == 1
       ? '${m.first['label']} (${date(m.first['date'] as String)})'
+      : m.first['date'] == m.last['date']
+      ? tr('ventes par carte du {0}', [date(m.first['date'] as String)])
       : tr('ventes par carte du {0} au {1}', [date(m.first['date'] as String), date(m.last['date'] as String)]);
 }

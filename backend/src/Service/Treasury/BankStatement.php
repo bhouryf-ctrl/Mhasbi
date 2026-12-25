@@ -251,6 +251,8 @@ final class BankStatement
             }
         }
         $free = array_diff_key($moves, $used);
+        $measured = $this->measuredRate($lines, $moves);
+        $rate = $cafe->getCardFeeRate() ?? $measured;
         $rows = [];
         $proposed = [];
         foreach ($lines as $l) {
@@ -258,7 +260,7 @@ final class BankStatement
             // Mouvement supprimé depuis dans Mhasbi : la ligne revient à pointer
             $lost = \count($matched) < \count($l->getMatches());
             $state = $l->isIgnored() ? 'ignored' : ([] === $l->getMatches() || $lost ? 'todo' : 'done');
-            $suggestion = 'todo' === $state ? $this->suggest($cafe, $l, array_diff_key($free, $proposed)) : null;
+            $suggestion = 'todo' === $state ? $this->suggest($l, array_diff_key($free, $proposed), $rate) : null;
             foreach ($suggestion['keys'] ?? [] as $k) {
                 $proposed[$k] = true;
             }
@@ -269,7 +271,7 @@ final class BankStatement
         $from = [] === $dates ? null : min($dates);
         $to = [] === $dates ? null : max($dates);
         // Pas encore sur le relevé : chèque pas encaissé, carte pas encore versée, ou erreur de saisie
-        $missing = null === $from ? [] : array_values(array_filter($free, static fn (array $m) => $m['date'] >= $from && $m['date'] <= $to));
+        $missing = null === $from ? [] : array_values(array_filter(array_diff_key($free, $proposed), static fn (array $m) => $m['date'] >= $from && $m['date'] <= $to));
 
         return [
             'lines' => $rows,
@@ -281,7 +283,7 @@ final class BankStatement
             'free' => array_values($free),
             'balance' => $this->compare($cafe, $lines),
             'cardFeeRate' => $cafe->getCardFeeRate(),
-            'measuredFeeRate' => $this->measuredRate($lines, $moves),
+            'measuredFeeRate' => $measured,
         ];
     }
 
@@ -335,11 +337,14 @@ final class BankStatement
      *
      * @return array{keys: list<string>, moves: list<array<string, mixed>>, fee: int, sure: bool}|null
      */
-    private function suggest(Cafe $cafe, BankLine $line, array $free): ?array
+    private function suggest(BankLine $line, array $free, ?int $rate): ?array
     {
         $gap = static fn (array $m): int => (int) (new \DateTimeImmutable($m['date']))->diff($line->getDate())->format('%r%a');
         $exact = array_filter($free, static fn ($m) => $m['amount'] === $line->getAmount() && $gap($m) >= -self::DAYS_AFTER && $gap($m) <= self::DAYS_BEFORE);
         if ([] !== $exact) {
+            // Des livraisons au même prix : le numéro de facture écrit par la banque départage
+            $named = array_filter($exact, static fn ($m) => self::names($line->getLabel(), $m['label']));
+            $exact = [] === $named ? $exact : $named;
             uasort($exact, static fn ($a, $b) => abs($gap($a)) <=> abs($gap($b)));
             $first = reset($exact);
 
@@ -350,9 +355,26 @@ final class BankStatement
         }
         $cards = array_values(array_filter($free, static fn ($m) => str_starts_with($m['key'], 'card:') && $gap($m) >= 0 && $gap($m) <= self::CARD_DELAY + self::CARD_DAYS));
         usort($cards, static fn ($a, $b) => strcmp($a['date'], $b['date']));
-        $rate = $cafe->getCardFeeRate();
+        // La banque verse le plus souvent des journées entières : elles passent avant un morceau de journée
+        $best = $this->cardGroup($cards, $line, $rate, true) ?? $this->cardGroup($cards, $line, $rate, false);
+
+        return null === $best ? null : ['keys' => array_column($best['moves'], 'key'), 'moves' => $best['moves'], 'fee' => $best['fee'], 'sure' => false];
+    }
+
+    /**
+     * Ventes par carte qui se suivent et dont le total, commission déduite, fait le versement.
+     *
+     * @param list<array<string, mixed>> $cards
+     *
+     * @return array{moves: list<array<string, mixed>>, fee: int}|null
+     */
+    private function cardGroup(array $cards, BankLine $line, ?int $rate, bool $wholeDays): ?array
+    {
         $best = null;
         foreach ($cards as $i => $first) {
+            if ($wholeDays && ($cards[$i - 1]['date'] ?? null) === $first['date']) {
+                continue;
+            }
             $sum = 0;
             for ($j = $i; $j < \count($cards); ++$j) {
                 if ((new \DateTimeImmutable($first['date']))->diff(new \DateTimeImmutable($cards[$j]['date']))->days >= self::CARD_DAYS) {
@@ -360,21 +382,34 @@ final class BankStatement
                 }
                 $sum += $cards[$j]['amount'];
                 $fee = $sum - $line->getAmount();
-                if ($fee < 0 || $fee > $sum * self::MAX_FEE_SHARE) {
+                if (($wholeDays && ($cards[$j + 1]['date'] ?? null) === $cards[$j]['date']) || $fee < 0 || $fee > $sum * self::MAX_FEE_SHARE) {
                     continue;
                 }
-                // Taux connu : la commission la plus proche de ce taux ; sinon la plus petite
-                $error = abs($fee - (null === $rate ? 0 : $sum * $rate / 10_000));
-                if (null !== $rate && $error > max(1_000, $sum * 0.005)) {
+                $error = null === $rate ? 0 : abs($fee - $sum * $rate / 10_000);
+                if ($error > max(1_000, $sum * 0.005)) {
                     continue;
                 }
-                if (null === $best || $error < $best['error']) {
-                    $best = ['error' => $error, 'moves' => \array_slice($cards, $i, $j - $i + 1), 'fee' => $fee];
+                // Taux connu : la commission la plus proche de ce taux ; sinon les ventes les plus récentes
+                $rank = [$error, -strtotime($cards[$j]['date']), $j - $i];
+                if (null === $best || $rank < $best['rank']) {
+                    $best = ['rank' => $rank, 'moves' => \array_slice($cards, $i, $j - $i + 1), 'fee' => $fee];
                 }
             }
         }
 
-        return null === $best ? null : ['keys' => array_column($best['moves'], 'key'), 'moves' => $best['moves'], 'fee' => $best['fee'], 'sure' => false];
+        return $best;
+    }
+
+    /** Le libellé de la banque cite-t-il le numéro du mouvement (« FACTURE PIC-2430 ») ? */
+    private static function names(string $bank, string $move): bool
+    {
+        $flat = static fn (string $v): string => (string) preg_replace('/[^A-Z0-9]/', '', mb_strtoupper($v));
+        if (!preg_match('/n° (\S+)/u', $move, $m)) {
+            return false;
+        }
+        $number = $flat($m[1]);
+
+        return \strlen($number) >= 4 && str_contains($flat($bank), $number);
     }
 
     /**

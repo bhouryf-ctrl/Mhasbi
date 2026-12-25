@@ -175,7 +175,8 @@ class TeamReportView extends StatelessWidget {
         Text(title, style: TypeScale.h3),
         const SizedBox(height: Space.xxs),
         Text(text, style: TypeScale.small),
-        if (chart != null) ...[const SizedBox(height: Space.s), chart],
+        // Hauteur fixe : la grille mesure ses cases avant de dessiner les courbes
+        if (chart != null) ...[const SizedBox(height: Space.s), SizedBox(height: 184, child: Align(alignment: Alignment.bottomCenter, child: chart))],
         if (extra != null) ...[const SizedBox(height: Space.xs), extra],
       ],
     ),

@@ -117,7 +117,8 @@ class _FiscalScreenState extends State<FiscalScreen> {
                   FilledButton.icon(onPressed: open ? () => _close(now) : null, icon: const Icon(Symbols.lock_clock_rounded, size: 18), label: Text(tr('Clôture Z'))),
                 ],
               ),
-              Notice(tr('Rapport de gestion : Mhasbi n\'est pas encore une caisse homologuée NACEF, ses tickets restent non fiscaux.'), tone: Tone.info),
+              const SizedBox(height: Space.s),
+              Notice(tr('Rapport de gestion : Mhasbi n\'est pas encore une caisse homologuée NACEF, ses tickets restent non fiscaux.'), tone: Tone.info, icon: Symbols.info_rounded),
               if (check != null)
                 Notice(
                   check['ok'] == true

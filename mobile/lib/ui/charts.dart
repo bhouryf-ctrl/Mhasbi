@@ -237,7 +237,8 @@ class _TrendChartState extends State<TrendChart> {
                     child: Stack(
                       children: [
                         for (var i = 0; i < n; i++)
-                          if (i % every == 0 || i == n - 1)
+                          // Pas d'étiquette juste avant la dernière : elles se chevaucheraient
+                          if (i == n - 1 || (i % every == 0 && n - 1 - i >= every * 0.7))
                             Positioned(
                               left: (x(i) - 24).clamp(0, math.max(0, w - 48)),
                               width: 48,
