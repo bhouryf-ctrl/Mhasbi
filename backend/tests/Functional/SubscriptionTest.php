@@ -3,6 +3,7 @@
 namespace App\Tests\Functional;
 
 use App\Entity\User;
+use App\Enum\BusinessType;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -39,10 +40,10 @@ final class SubscriptionTest extends ApiTestCase
         self::assertSame(['Essentiel', 'Pro', 'Premium'], array_column($page['plans'], 'name'));
         self::assertSame([
             'Pour le gérant qui veut maîtriser son stock et ses achats.',
-            'Pour le café avec une équipe en service.',
+            'Pour un établissement avec une équipe en service.',
             "Pour gérer toute l'équipe, jusqu'à la paie.",
         ], array_column($page['plans'], 'tagline'));
-        self::assertSame([[29000, 290000], [69000, 690000], [99000, 990000]], array_map(static fn (array $p) => [$p['monthlyPrice'], $p['yearlyPrice']], $page['plans']));
+        self::assertSame([[29000, 290000], [59000, 590000], [99000, 990000]], array_map(static fn (array $p) => [$p['monthlyPrice'], $p['yearlyPrice']], $page['plans']));
         self::assertSame(['public_menu', 'purchase_order', 'exports', 'photo_reading', 'sales_count', 'handover', 'treasury', 'accounting', 'analytics', 'express_order', 'register', 'reservations', 'leak_control', 'evening_summary', 'partners', 'planning', 'payroll', 'leak_team'], array_column($page['features'], 'key'));
         self::assertSame(['public_menu', 'purchase_order', 'exports', 'sales_count'], $page['plans'][0]['features']);
         self::assertSame(['public_menu', 'purchase_order', 'exports', 'photo_reading', 'sales_count', 'handover', 'treasury', 'accounting', 'analytics', 'express_order', 'register', 'reservations', 'leak_control', 'evening_summary', 'partners'], $page['plans'][1]['features']);
@@ -61,7 +62,7 @@ final class SubscriptionTest extends ApiTestCase
         self::assertResponseStatusCodeSame(422);
         $request = $this->api('POST', '/api/subscription/requests', ['plan' => 'pro', 'period' => 'year', 'method' => 'transfer', 'reference' => 'VIR 1234']);
         self::assertResponseStatusCodeSame(201);
-        self::assertSame(['pending', 690_000], [$request['status'], $request['amount']]);
+        self::assertSame(['pending', 590_000], [$request['status'], $request['amount']]);
         // Une seule demande en attente à la fois
         $this->api('POST', '/api/subscription/requests', ['plan' => 'complet', 'period' => 'month', 'method' => 'cash']);
         self::assertResponseStatusCodeSame(422);
@@ -104,6 +105,61 @@ final class SubscriptionTest extends ApiTestCase
         self::assertSame((new \DateTimeImmutable($expected))->modify('+1 day +1 month -1 day')->format('Y-m-d'), $renewed['subscription']['endsOn']);
     }
 
+    public function testPricesFollowTheActivity(): void
+    {
+        $grid = function (BusinessType $type): array {
+            $owner = $this->createCafe('Établissement '.$type->value);
+            $owner->getCafe()->setBusinessType($type);
+            static::getContainer()->get(EntityManagerInterface::class)->flush();
+            $this->loginAs($owner);
+
+            return array_column($this->api('GET', '/api/subscription')['plans'], 'monthlyPrice', 'code');
+        };
+        self::assertSame(['essentiel' => 29_000, 'pro' => 59_000, 'complet' => 99_000], $grid(BusinessType::Cafe));
+        self::assertSame(['essentiel' => 29_000, 'pro' => 69_000, 'complet' => 109_000], $grid(BusinessType::TeaRoom));
+        self::assertSame(['essentiel' => 29_000, 'pro' => 59_000, 'complet' => 99_000], $grid(BusinessType::Bakery));
+        // Pas encore de prix propre : le prix général
+        foreach ([BusinessType::Grocery, BusinessType::Shop, BusinessType::Other] as $type) {
+            self::assertSame(['essentiel' => 29_000, 'pro' => 69_000, 'complet' => 99_000], $grid($type));
+        }
+        // Restaurant : pas d'Essentiel, ni sur la page ni par une demande directe
+        self::assertSame(['pro' => 79_000, 'complet' => 129_000], $grid(BusinessType::Restaurant));
+        $refused = $this->api('POST', '/api/subscription/requests', ['plan' => 'essentiel', 'period' => 'month', 'method' => 'cash']);
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('pas proposée pour votre activité', $refused['errors'][0]);
+        $request = $this->api('POST', '/api/subscription/requests', ['plan' => 'complet', 'period' => 'year', 'method' => 'cash']);
+        self::assertSame(1_290_000, $request['amount']);
+    }
+
+    public function testARestaurantAlreadyOnEssentielCanRenewItAndIsSentToPro(): void
+    {
+        $owner = $this->createCafe('Restaurant en Essentiel');
+        $owner->getCafe()->setBusinessType(BusinessType::Restaurant);
+        static::getContainer()->get(EntityManagerInterface::class)->flush();
+        $this->loginAs($this->createAdmin());
+        $this->api('PATCH', '/api/admin/cafes/'.$owner->getCafe()->getId(), ['plan' => 'essentiel', 'planEndsOn' => (new \DateTimeImmutable('today +5 days'))->format('Y-m-d')]);
+        $this->loginAs($owner);
+        self::assertSame(['essentiel', 'pro', 'complet'], array_column($this->api('GET', '/api/subscription')['plans'], 'code'));
+        self::assertSame(29_000, $this->api('POST', '/api/subscription/requests', ['plan' => 'essentiel', 'period' => 'month', 'method' => 'cash'])['amount']);
+    }
+
+    public function testEditorChangesThePriceOfOneActivity(): void
+    {
+        $this->loginAs($this->createAdmin());
+        $before = array_column($this->api('GET', '/api/admin/cafes')['plans'], null, 'code')['pro'];
+        self::assertSame(100, $before['photosPerMonth']);
+        $base = array_diff_key($before, ['activityPrices' => 1, 'photosPerMonth' => 1]);
+        $after = $this->api('PUT', '/api/admin/plans/pro', $base + ['photosPerMonth' => null, 'activityPrices' => ['grocery' => ['offered' => true, 'monthlyPrice' => 39_000, 'yearlyPrice' => 390_000], 'cafe' => ['offered' => true]]]);
+        self::assertSame(39_000, $after['activityPrices']['grocery']['monthlyPrice']);
+        self::assertArrayNotHasKey('cafe', $after['activityPrices']);
+        self::assertSame($before['activityPrices']['restaurant'], $after['activityPrices']['restaurant']);
+        self::assertNull($after['photosPerMonth']);
+        $this->api('PUT', '/api/admin/plans/pro', $base + ['activityPrices' => ['garage' => ['offered' => false]]]);
+        self::assertResponseStatusCodeSame(422);
+        // Une ancienne version de l'application n'envoie pas ces champs : ils restent
+        self::assertSame(39_000, $this->api('PUT', '/api/admin/plans/pro', $base)['activityPrices']['grocery']['monthlyPrice']);
+    }
+
     public function testAccountingAndAnalyticsComeWithPro(): void
     {
         $owner = $this->createCafe('Café en Essentiel');
@@ -139,12 +195,12 @@ final class SubscriptionTest extends ApiTestCase
         // Pro payé, 10 jours restants
         $this->api('PATCH', '/api/admin/cafes/'.$cafeId, ['plan' => 'pro', 'planEndsOn' => (new \DateTimeImmutable('today +9 days'))->format('Y-m-d')]);
 
-        // Passage au Premium : commence aujourd'hui, les 10 jours à 69 DT valent 6 jours à 99 DT
+        // Passage au Premium : commence aujourd'hui, les 10 jours à 59 DT valent 5 jours à 99 DT
         $this->loginAs($owner);
         $up = $this->api('POST', '/api/subscription/requests', ['plan' => 'complet', 'period' => 'month', 'method' => 'd17']);
         $this->loginAs($admin);
         $done = $this->api('POST', '/api/admin/requests/'.$up['id'].'/confirm')['subscription'];
-        self::assertSame(['complet', (new \DateTimeImmutable('today +1 month -1 day +6 days'))->format('Y-m-d'), null], [$done['plan'], $done['endsOn'], $done['next']]);
+        self::assertSame(['complet', (new \DateTimeImmutable('today +1 month -1 day +5 days'))->format('Y-m-d'), null], [$done['plan'], $done['endsOn'], $done['next']]);
 
         // Retour à l'Essentiel : il prend le relais à la fin du Premium déjà payé
         $this->loginAs($owner);

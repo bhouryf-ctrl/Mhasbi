@@ -58,7 +58,7 @@ final class FeatureGuardSubscriber implements EventSubscriberInterface
             return;
         }
         // Hors formule : le propriétaire peut changer de formule ; fermée par l'éditeur : seul Mhasbi peut l'ouvrir
-        $plan = $cafe->isClosedByEditor($feature) ? null : $this->subscriptions->cheapestPlanFor($feature);
+        $plan = $cafe->isClosedByEditor($feature) ? null : $this->subscriptions->cheapestPlanFor($feature, $cafe);
         $message = null === $plan
             ? sprintf('« %s » n\'est pas activé pour votre établissement. Contactez Mhasbi pour l\'ouvrir.', $feature->label())
             : sprintf('« %s » est compris dans la formule %s. Le propriétaire peut la choisir dans Réglages > Abonnement.', $feature->label(), $plan->getName());

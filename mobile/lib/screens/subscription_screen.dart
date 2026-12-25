@@ -65,7 +65,7 @@ class SubscriptionBanner extends StatelessWidget {
   }
 }
 
-/// Abonnement (propriétaire) : essai ou formule en cours, les trois formules, comparatif complet,
+/// Abonnement (propriétaire) : essai ou formule en cours, les formules de son activité, comparatif complet,
 /// demande avec le moyen de paiement.
 ///
 /// Les formules (noms, phrases, prix, fonctions) viennent toutes de GET /api/subscription, c'est-à-dire
@@ -104,6 +104,9 @@ abstract final class _S {
   /// Tiret « non compris » : gris moyen, distinct du texte.
   static const dash = Color(0xFF8B96A3);
 }
+
+/// « Lecture automatique des photos (100 par mois) »
+String _photoText(String label, Json plan) => tr('{0} ({1} photos par mois)', [label, plan['photosPerMonth']]);
 
 /// « 59 DT » : sans « ,000 » quand le montant tombe juste.
 String _price(int millimes) => millimes % 1000 == 0 ? '${ltr('${millimes ~/ 1000}')} $currency' : dt(millimes);
@@ -165,6 +168,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     final labels = {for (final f in features) f['key'] as String: trServer(f['label'] as String)};
     final requests = (data['requests'] as List).cast<Json>();
     final pending = requests.where((r) => r['status'] == 'pending').firstOrNull;
+    final photos = data['photos'] as Json? ?? const {};
     final recommended = plans.length ~/ 2;
     final layout = _layoutOf(context);
 
@@ -174,7 +178,10 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       final before = i == 0 ? <String>{} : (plans[i - 1]['features'] as List).cast<String>().toSet();
       return [
         for (final f in features)
-          if (mine.contains(f['key']) && !before.contains(f['key'])) labels[f['key']]!,
+          if (mine.contains(f['key']) && !before.contains(f['key'])) f['key'] == 'photo_reading' && plans[i]['photosPerMonth'] != null ? _photoText(labels[f['key']]!, plans[i]) : labels[f['key']]!,
+        // Même fonction que la formule précédente, avec plus de photos
+        if (mine.contains('photo_reading') && before.contains('photo_reading') && plans[i]['photosPerMonth'] != null && plans[i]['photosPerMonth'] != plans[i - 1]['photosPerMonth'])
+          _photoText(labels['photo_reading']!, plans[i]),
       ];
     }
 
@@ -195,6 +202,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       if (lockedIn != null && labels[widget.feature] != null)
         Notice(tr('« {0} » est comprise dans la formule {1}.', [labels[widget.feature]!, lockedIn]), tone: Tone.info, icon: Symbols.lock_open_rounded),
       _CurrentBanner(current: current, phone: layout == _Layout.phone),
+      if (photos['limit'] != null) _PhotosUsed(used: photos['used'] as int, limit: photos['limit'] as int),
       if (pending != null) _PendingCard(request: pending, instructions: data['paymentInstructions'] as String? ?? '', onCancel: () => _cancel(pending)),
       const SizedBox(height: _S.unit * 4),
       _Header(yearly: _yearly, phone: layout == _Layout.phone, onChanged: (v) => setState(() => _yearly = v)),
@@ -273,7 +281,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     );
   }
 
-  /// Ordinateur : trois cartes côte à côte. Tablette : la recommandée sur toute la largeur, puis les deux
+  /// Ordinateur : cartes côte à côte. Tablette : la recommandée sur toute la largeur, puis les
   /// autres côte à côte. Téléphone : la recommandée d'abord, puis les autres dans l'ordre.
   Widget _cards(_Layout layout, int count, int recommended, Widget Function(int, {bool align}) card) {
     const gap = _S.unit * 2;
@@ -396,6 +404,36 @@ class _CurrentBanner extends StatelessWidget {
   }
 }
 
+/// Photos lues ce mois-ci, sur celles que comprend la formule en cours.
+class _PhotosUsed extends StatelessWidget {
+  const _PhotosUsed({required this.used, required this.limit});
+
+  final int used;
+  final int limit;
+
+  @override
+  Widget build(BuildContext context) {
+    final full = used >= limit;
+    return Padding(
+      padding: const EdgeInsets.only(top: _S.unit * 1.5),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            tr('Photos lues ce mois-ci : {0} sur {1}', [used, limit]),
+            style: TextStyle(fontSize: _S.small, fontWeight: FontWeight.w600, color: full ? AppColors.danger : AppColors.text),
+          ),
+          const SizedBox(height: _S.unit * 0.75),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(2),
+            child: LinearProgressIndicator(value: limit == 0 ? 1 : (used / limit).clamp(0.0, 1.0), minHeight: 4, color: full ? AppColors.danger : AppColors.gold, backgroundColor: AppColors.line),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Titre, sous-titre et choix « Au mois / À l'année ».
 class _Header extends StatelessWidget {
   const _Header({required this.yearly, required this.phone, required this.onChanged});
@@ -413,7 +451,7 @@ class _Header extends StatelessWidget {
       ),
       const SizedBox(height: _S.unit),
       Text(
-        tr('Changez ou annulez à tout moment.'),
+        tr('Prix TTC, pour un établissement. Changez ou annulez à tout moment.'),
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: _S.text, color: AppColors.muted),
       ),
@@ -1076,7 +1114,7 @@ class _RequestSheetState extends State<_RequestSheet> {
           children: [
             Text(tr('Formule {0}', [trServer(widget.plan['name'] as String)]), style: AppText.h1.copyWith(fontSize: 24)),
             const SizedBox(height: 4),
-            Text(tr('{0} pour {1}', [dt(price), widget.yearly ? tr('un an') : tr('un mois')]), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            Text(tr('{0} TTC pour {1}', [dt(price), widget.yearly ? tr('un an') : tr('un mois')]), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             SectionTitle(tr('Moyen de paiement')),
             RadioGroup<String>(
               groupValue: _method,

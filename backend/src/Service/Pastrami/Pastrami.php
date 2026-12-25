@@ -6,7 +6,6 @@ use App\Entity\Article;
 use App\Entity\Cafe;
 use App\Entity\PastramiMessage;
 use App\Entity\PastramiQuestion;
-use App\Entity\Plan;
 use App\Entity\Product;
 use App\Entity\Supplier;
 use App\Entity\User;
@@ -42,6 +41,7 @@ final class Pastrami
         private readonly Indicators $indicators,
         PastramiModelFactory $models,
         private readonly LoggerInterface $logger,
+        private readonly \App\Service\Billing\Subscriptions $subscriptions,
         #[Autowire('%kernel.project_dir%/config/pastrami/system_prompt.md')] private readonly string $promptPath,
         #[Autowire(env: 'int:default:pastrami_quota:PASTRAMI_DAILY_QUOTA')] private readonly int $dailyQuota = self::DEFAULT_QUOTA,
     ) {
@@ -340,10 +340,10 @@ final class Pastrami
         ], static fn ($v) => null !== $v), $screens);
         $tours = array_map(static fn ($t) => ['id' => $t['id'], 'title' => $t['title']], $this->map->toursForUser($user, $cafe));
         $plans = [];
-        foreach ($this->em->getRepository(Plan::class)->findBy([], ['position' => 'ASC']) as $plan) {
+        foreach ($this->subscriptions->plansFor($cafe) as $plan) {
             $plans[] = [
                 'name' => $plan->getName(),
-                'prix' => ($plan->getMonthlyPrice() / 1000).' DT / mois, '.($plan->getYearlyPrice() / 1000).' DT / an',
+                'prix' => ($plan->price('month', $cafe->getBusinessType()) / 1000).' DT TTC / mois, '.($plan->price('year', $cafe->getBusinessType()) / 1000).' DT TTC / an',
                 'ouvre' => array_values(array_map(static fn (Feature $f) => $f->label(), array_filter(Feature::cases(), static fn (Feature $f) => $plan->includes($f)))),
             ];
         }

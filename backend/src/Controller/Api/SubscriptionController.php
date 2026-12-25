@@ -3,9 +3,11 @@
 namespace App\Controller\Api;
 
 use App\Api\Payload;
+use App\Entity\Plan;
 use App\Entity\SubscriptionRequest;
 use App\Entity\User;
 use App\Exception\BusinessRuleException;
+use App\Service\Billing\PhotoAllowance;
 use App\Service\Billing\Subscriptions;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -18,15 +20,16 @@ use Symfony\Component\Routing\Attribute\Route;
 #[Route('/api/subscription')]
 final class SubscriptionController extends ApiController
 {
-    /** { current, plans, requests, paymentInstructions, methods } */
+    /** { current, plans (celles de l'activité, à son prix TTC), photos: { used, limit }, requests, paymentInstructions, methods } */
     #[Route('', methods: ['GET'])]
-    public function show(Subscriptions $subscriptions): JsonResponse
+    public function show(Subscriptions $subscriptions, PhotoAllowance $photos): JsonResponse
     {
         $requests = $this->em->getRepository(SubscriptionRequest::class)->findBy(['cafe' => $this->cafe()], ['createdAt' => 'DESC', 'id' => 'DESC'], 20);
 
         return $this->json([
             'current' => $subscriptions->status($this->cafe()),
-            'plans' => array_map(Subscriptions::planJson(...), $subscriptions->plans()),
+            'plans' => array_map(fn (Plan $p) => Subscriptions::planJsonFor($p, $this->cafe()), $subscriptions->plansFor($this->cafe())),
+            'photos' => ['used' => $photos->used($this->cafe()), 'limit' => $photos->limit($this->cafe())],
             'features' => array_map(static fn (\App\Enum\Feature $f) => ['key' => $f->value, 'label' => $f->label(), 'description' => $f->description()], \App\Enum\Feature::cases()),
             'requests' => array_map(Subscriptions::requestJson(...), $requests),
             'paymentInstructions' => $subscriptions->paymentInstructions(),
@@ -40,6 +43,9 @@ final class SubscriptionController extends ApiController
     {
         $in = Payload::fromRequest($request);
         $plan = $subscriptions->plan((string) $in->requiredString('plan', 20));
+        if (!\in_array($plan, $subscriptions->plansFor($this->cafe()), true)) {
+            throw new BusinessRuleException([sprintf('La formule %s n\'est pas proposée pour votre activité.', $plan->getName())]);
+        }
         $period = (string) $in->requiredString('period', 10);
         if (!\in_array($period, SubscriptionRequest::PERIODS, true)) {
             throw new BusinessRuleException(['Durée : au mois ou à l\'année.']);
