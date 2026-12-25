@@ -1764,6 +1764,7 @@ const arabic = <String, String>{
   '{0} à payer sous 30 jours': '{0} لازم يتخلصو في 30 يوم',
   'Fiabilité des comptages : {0} sur 100': 'صحة الجرد: {0} على 100',
   'compte {0}': 'حساب {0}',
+  'Tableau de bord : {0}': 'لوحة : {0}',
   'Agir': 'تصرّف',
   'Ce que Mhasbi vous propose de changer': 'شنوّة Mhasbi يقترح عليك باش تبدّل',
   'Ce que chaque produit rapporte vraiment': 'كل منتوج قدّاش يربّح بالحق',

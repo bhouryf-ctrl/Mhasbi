@@ -343,13 +343,24 @@ class _HomeShellState extends State<HomeShell> {
     final me = SessionScope.of(context).me;
     final spaced = _spaced(me);
     final names = {for (final s in _spaces()) s.id: _spaceTitle(s)};
+    // Le tableau de bord de chaque section : « board_hr », « board_compta »…
+    String spaceOf(_Entry e) => e.id.startsWith(_boardPrefix) ? e.id.substring(_boardPrefix.length) : _spaceOf(e.id);
+    final boards = [
+      if (spaced)
+        for (final s in _available(me))
+          if (s.id != 'service')
+            for (final e in _menu(me, s.id).top)
+              if (e.id == 'home')
+                (id: '$_boardPrefix${s.id}', icon: e.icon, label: e.label, sub: tr('Tableau de bord : {0}', [names[s.id]]), tab: e.tab, argument: null, screen: null, locked: false, badge: false),
+    ];
     _paletteOpen = true;
     final chosen = await showDialog<_Entry>(
       context: context,
-      builder: (_) => _CommandPalette(entries: _all(), spaceOf: spaced ? (e) => names[_spaceOf(e.id)] : null),
+      builder: (_) => _CommandPalette(entries: [...boards, ..._all()], spaceOf: spaced ? (e) => names[spaceOf(e)] : null),
     );
     _paletteOpen = false;
-    if (chosen != null && mounted) _go(chosen);
+    if (chosen == null || !mounted) return;
+    chosen.id.startsWith(_boardPrefix) ? _openFrom(spaceOf(chosen), chosen) : _go(chosen);
   }
 
   /// Ouvre une page du menu, dans sa section (une même page peut figurer dans deux sections).
@@ -493,6 +504,9 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
+/// Début de l'identifiant d'un tableau de bord dans la recherche.
+const _boardPrefix = 'board_';
+
 class _CommandPalette extends StatefulWidget {
   const _CommandPalette({required this.entries, this.spaceOf});
 
@@ -508,6 +522,20 @@ class _CommandPalette extends StatefulWidget {
 class _CommandPaletteState extends State<_CommandPalette> {
   String _q = '';
   int _index = 0;
+
+  /// Ligne choisie au clavier : la liste défile pour la garder visible.
+  final _selected = GlobalKey();
+
+  void _move(int index) {
+    setState(() => _index = index);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final line = _selected.currentContext;
+      if (line == null) return;
+      for (final policy in const [ScrollPositionAlignmentPolicy.keepVisibleAtEnd, ScrollPositionAlignmentPolicy.keepVisibleAtStart]) {
+        Scrollable.ensureVisible(line, alignmentPolicy: policy);
+      }
+    });
+  }
 
   /// Mots qu'on tape pour trouver une page sans connaître son nom
   static const _keywords = {
@@ -553,6 +581,8 @@ class _CommandPaletteState extends State<_CommandPalette> {
       if (label.contains(q)) return 2;
       if (_fold(_keywords[e.id] ?? '').split(' ').any((w) => w.startsWith(q))) return 3;
       if (_fold(e.sub ?? '').contains(q)) return 4;
+      // Le nom d'une section montre toutes ses pages
+      if (_fold(widget.spaceOf?.call(e) ?? '').contains(q)) return 5;
       return null;
     }
 
@@ -573,8 +603,8 @@ class _CommandPaletteState extends State<_CommandPalette> {
         constraints: const BoxConstraints(maxWidth: 560, maxHeight: 480),
         child: CallbackShortcuts(
           bindings: {
-            const SingleActivator(LogicalKeyboardKey.arrowDown): () => setState(() => _index = (index + 1).clamp(0, found.length - 1)),
-            const SingleActivator(LogicalKeyboardKey.arrowUp): () => setState(() => _index = (index - 1).clamp(0, found.length - 1)),
+            const SingleActivator(LogicalKeyboardKey.arrowDown): () => found.isEmpty ? null : _move((index + 1).clamp(0, found.length - 1)),
+            const SingleActivator(LogicalKeyboardKey.arrowUp): () => found.isEmpty ? null : _move((index - 1).clamp(0, found.length - 1)),
           },
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -599,6 +629,7 @@ class _CommandPaletteState extends State<_CommandPalette> {
                         itemBuilder: (_, i) {
                           final e = found[i];
                           return ListTile(
+                            key: i == index ? _selected : null,
                             selected: i == index,
                             selectedTileColor: p.primarySoft,
                             leading: Icon(e.icon, size: 20),
