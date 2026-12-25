@@ -84,15 +84,13 @@ class _TaxCalendarScreenState extends State<TaxCalendarScreen> {
     }
   }
 
-  String _deadline(Json d) => d['date'] != null
-      ? date(d['date'] as String)
-      : tr('{0} (personne physique) ou {1} (société)', [date(d['individual'] as String), date(d['company'] as String)]);
+  String _deadline(Json d) => d['date'] != null ? date(d['date'] as String) : tr('{0} (personne physique) ou {1} (société)', [date(d['individual'] as String), date(d['company'] as String)]);
 
   @override
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Impôts et échéances'))),
+      appBar: PageBar(title: Text(tr('Impôts et échéances'))),
       body: Loader<List<Json>>(
         key: ValueKey('$_month-$_version'),
         load: () async => [
@@ -111,8 +109,12 @@ class _TaxCalendarScreenState extends State<TaxCalendarScreen> {
             children: [
               Notice(trServer(cal['notice'] as String), tone: Tone.info),
               const SizedBox(height: Space.s),
-              for (final m in (cal['warnings'] as List).cast<String>()) Padding(padding: const EdgeInsets.only(bottom: Space.s), child: Notice(trServer(m), tone: Tone.warn)),
-              Text(tr('Vous êtes'), style: const TextStyle(fontWeight: FontWeight.w700)),
+              for (final m in (cal['warnings'] as List).cast<String>())
+                Padding(
+                  padding: const EdgeInsets.only(bottom: Space.s),
+                  child: Notice(trServer(m), tone: Tone.warn),
+                ),
+              Text(tr('Vous êtes'), style: const TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 4),
               SegmentedButton<String>(
                 segments: [
@@ -188,11 +190,7 @@ class _TaxCalendarScreenState extends State<TaxCalendarScreen> {
               SectionTitle(tr('Retenue gardée sur chaque paiement')),
               Text(tr('Au régime réel, ce pourcentage est retenu sur chaque paiement de la catégorie et reversé à l\'État. Touchez pour changer.'), style: TypeScale.small),
               for (final c in categories.where((c) => c['withholdingRate'] != null || RegExp('loyer|honoraire|comptable|avocat', caseSensitive: false).hasMatch(c['name'] as String? ?? '')))
-                InfoRow(
-                  label: c['name'] as String,
-                  value: c['withholdingRate'] == null ? tr('aucune') : '${c['withholdingRate']} %',
-                  onTap: () => _categoryRate(c),
-                ),
+                InfoRow(label: c['name'] as String, value: c['withholdingRate'] == null ? tr('aucune') : '${c['withholdingRate']} %', onTap: () => _categoryRate(c)),
               const SizedBox(height: Space.m),
               SectionTitle(tr('TCL de {0}', [monthLabel(_month)])),
               if (tcl['applies'] == true)

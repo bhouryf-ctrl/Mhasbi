@@ -11,6 +11,7 @@ import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'month_export.dart';
 import 'subscription_screen.dart';
+import '../ui/trend.dart';
 
 /// Bilan du mois : résultat (ventes, achats, frais, salaires), TVA, part des ingrédients dans le prix.
 class ManagementScreen extends StatefulWidget {
@@ -47,7 +48,7 @@ class _ManagementScreenState extends State<ManagementScreen> {
     final isCurrent = _month == currentMonth();
     final label = monthLabel(_month);
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: Loader<Json>(
         key: ValueKey(_month),
         load: () async => await api.get('/api/reports/month', {'month': _month}) as Json,
@@ -163,7 +164,7 @@ class _Report extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(label, style: TypeScale.plex(total ? 15 : 14, weight: total ? FontWeight.w700 : FontWeight.w500)),
+                      Text(label, style: TypeScale.plex(total ? 15 : 14, weight: total ? FontWeight.w600 : FontWeight.w500)),
                       if (sub != null && sub.isNotEmpty) Text(sub, style: TypeScale.small),
                     ],
                   ),
@@ -183,7 +184,7 @@ class _Report extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(label, style: bold ? TypeScale.plex(14, weight: FontWeight.w700) : TypeScale.small),
+            child: Text(label, style: bold ? TypeScale.plex(14, weight: FontWeight.w600) : TypeScale.small),
           ),
           value,
         ],
@@ -198,7 +199,7 @@ class _Report extends StatelessWidget {
             Kpi(
               label: inProgress ? tr('Résultat de gestion (en cours)') : tr('Résultat de gestion'),
               money: result,
-              icon: result < 0 ? Symbols.trending_down_rounded : Symbols.trending_up_rounded,
+              icon: result < 0 ? Trend.down : Trend.up,
               big: true,
               tone: result < 0 ? PillTone.danger : PillTone.success,
               note: tr('Mois précédent : {0}', [dt(previous['result'] as int)]),
@@ -220,7 +221,9 @@ class _Report extends StatelessWidget {
           ],
         ),
         Notice(
-          tr('Résultat de gestion : les marchandises comptent quand elles sont utilisées (ventes, pertes). La page Comptabilité les compte le jour de la facture : son résultat peut donc être un peu différent. Les salaires sont comptés pareil dans les deux pages.'),
+          tr(
+            'Résultat de gestion : les marchandises comptent quand elles sont utilisées (ventes, pertes). La page Comptabilité les compte le jour de la facture : son résultat peut donc être un peu différent. Les salaires sont comptés pareil dans les deux pages.',
+          ),
           tone: Tone.info,
           icon: Symbols.info_rounded,
         ),
@@ -279,7 +282,7 @@ class _Report extends StatelessWidget {
                                       children: [
                                         high
                                             ? StatusPill(percent(a['costRate'] as num?), tone: PillTone.warning, dense: true)
-                                            : Text(percent(a['costRate'] as num?), style: TypeScale.plex(15, weight: FontWeight.w700)),
+                                            : Text(percent(a['costRate'] as num?), style: TypeScale.plex(15, weight: FontWeight.w600)),
                                         Text(tr('marge {0}', [dt(a['margin'] as int)]), style: TypeScale.small),
                                       ],
                                     ),

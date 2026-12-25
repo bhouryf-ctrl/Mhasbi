@@ -41,15 +41,14 @@ class AccountsScreen extends StatelessWidget {
     final loader = GlobalKey<LoaderState<List<Json>>>();
     Future<void> reload() async => loader.currentState?.reload();
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Comptes et accès'))),
-      floatingActionButton: !owner
-          ? null
-          : FloatingActionButton.extended(onPressed: () => _edit(context, reload), icon: const Icon(Symbols.person_add_alt_rounded), label: Text(tr('Ajouter un compte'))),
+      appBar: PageBar(
+        title: Text(tr('Comptes et accès')),
+        actions: [if (owner) PageAction(onPressed: () => _edit(context, reload), icon: Symbols.person_add_alt_rounded, label: tr('Ajouter un compte'))],
+      ),
       body: Loader<List<Json>>(
         key: loader,
         load: () async => (await api.get('/api/accounts') as List).cast<Json>(),
         builder: (context, accounts, _) => ScreenList(
-          bottom: 96,
           children: [
             Text(
               tr('Chaque personne a son propre accès. Vous voyez qui a envoyé un ticket ou compté la caisse, et vous retirez un accès d\'un geste quand quelqu\'un part.'),
@@ -146,7 +145,7 @@ Future<void> showTemporaryPassword(BuildContext context, Json result) {
           Center(
             child: SelectableText(
               password,
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: 1.5, fontFamily: 'monospace'),
+              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: 1.5, fontFamily: 'monospace'),
             ),
           ),
           if (invitation != null) ...[
@@ -337,7 +336,7 @@ class _MyAccountScreenState extends State<MyAccountScreen> {
   Widget build(BuildContext context) {
     final me = SessionScope.of(context).me!;
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Mon compte'))),
+      appBar: PageBar(title: Text(tr('Mon compte'))),
       body: ScreenList(
         children: [
           RowsCard(
@@ -468,9 +467,15 @@ class _TwoFactorCardState extends State<_TwoFactorCard> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          RowsCard(children: [InfoRow(label: tr('Active'), sub: tr('La connexion demande votre mot de passe et le code de votre téléphone.'))]),
+          RowsCard(
+            children: [InfoRow(label: tr('Active'), sub: tr('La connexion demande votre mot de passe et le code de votre téléphone.'))],
+          ),
           const SizedBox(height: 12),
-          TextField(controller: _password, obscureText: true, decoration: InputDecoration(labelText: tr('Mot de passe'))),
+          TextField(
+            controller: _password,
+            obscureText: true,
+            decoration: InputDecoration(labelText: tr('Mot de passe')),
+          ),
           const SizedBox(height: 12),
           codeField,
           ActionButton(label: tr('Désactiver'), secondary: true, icon: Symbols.lock_open_rounded, onPressed: _disable),
@@ -484,7 +489,11 @@ class _TwoFactorCardState extends State<_TwoFactorCard> {
         children: [
           Text(tr('Protégez votre compte : même avec votre mot de passe, personne ne pourra se connecter sans le code affiché sur votre téléphone.')),
           const SizedBox(height: 12),
-          TextField(controller: _password, obscureText: true, decoration: InputDecoration(labelText: tr('Mot de passe actuel'))),
+          TextField(
+            controller: _password,
+            obscureText: true,
+            decoration: InputDecoration(labelText: tr('Mot de passe actuel')),
+          ),
           const SizedBox(height: 12),
           ActionButton(label: tr('Activer la double authentification'), icon: Symbols.verified_user_rounded, onPressed: _start),
         ],
@@ -494,7 +503,9 @@ class _TwoFactorCardState extends State<_TwoFactorCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(tr('1. Installez une application d\'authentification (Google Authenticator, Microsoft Authenticator…).\n2. Scannez ce QR code avec elle.\n3. Entrez le code à 6 chiffres qu\'elle affiche.')),
+        Text(
+          tr('1. Installez une application d\'authentification (Google Authenticator, Microsoft Authenticator…).\n2. Scannez ce QR code avec elle.\n3. Entrez le code à 6 chiffres qu\'elle affiche.'),
+        ),
         const SizedBox(height: 12),
         Center(child: Image.memory(base64Decode(qr), width: 200, height: 200)),
         const SizedBox(height: 8),

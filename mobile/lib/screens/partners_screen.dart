@@ -120,7 +120,7 @@ class PartnersScreen extends StatelessWidget {
     final api = SessionScope.api(context);
     final locked = !(me?.has('partners') ?? true);
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: locked
           ? LockedPreview(plan: 'Pro', feature: 'partners', child: _content(context, _sample, () async {}))
           : Loader<Json>(load: () async => await api.get('/api/partners') as Json, builder: _content),
@@ -196,7 +196,6 @@ class PartnersScreen extends StatelessWidget {
         PageHeader(
           title: tr('Partenaires et remises'),
           subtitle: tr('Conventions avec des entreprises, clubs ou écoles. Les remises sont retirées de la caisse attendue : jamais comptées comme une fuite.'),
-          crumbs: [tr('Carte et salle')],
         ),
         KpiStrip(
           items: [
@@ -346,8 +345,8 @@ class _Logo extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(color: pal.accentSoft, borderRadius: BorderRadius.circular(Radii.field)),
-      child: Text(name.isEmpty ? '?' : name.characters.first.toUpperCase(), style: TypeScale.bricolage(size * .45).copyWith(color: pal.accentInk)),
+      decoration: BoxDecoration(color: pal.primarySoft, borderRadius: BorderRadius.circular(Radii.field)),
+      child: Text(name.isEmpty ? '?' : name.characters.first.toUpperCase(), style: TypeScale.bricolage(size * .45).copyWith(color: pal.ink)),
     );
   }
 }
@@ -770,7 +769,7 @@ class _PartnerEditorState extends State<PartnerEditor> {
 
     final last = _step == steps.length - 1;
     return Scaffold(
-      appBar: HeroBar(title: Text(_editing ? tr('Modifier {0}', [_p['name']]) : tr('Nouveau partenaire'))),
+      appBar: PageBar(title: Text(_editing ? tr('Modifier {0}', [_p['name']]) : tr('Nouveau partenaire'))),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
@@ -888,7 +887,7 @@ class _PartnerScreenState extends State<PartnerScreen> {
     final api = SessionScope.api(context);
     final p = _partner;
     return Scaffold(
-      appBar: HeroBar(
+      appBar: PageBar(
         title: Text(p['name'] as String),
         actions: [
           IconButton(tooltip: tr('Modifier'), onPressed: _edit, icon: const Icon(Symbols.edit_rounded)),
@@ -1094,7 +1093,7 @@ class _Report extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(dt(u['paid'] as int), style: TypeScale.number),
-                            Text('−${dt(u['discount'] as int)}', style: TypeScale.small.copyWith(color: pal.accentInk)),
+                            Text('−${dt(u['discount'] as int)}', style: TypeScale.small.copyWith(color: pal.ink)),
                           ],
                         ),
                       ),

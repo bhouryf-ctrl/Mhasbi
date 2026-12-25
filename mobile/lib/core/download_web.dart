@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:typed_data';
 
@@ -19,7 +20,9 @@ bool downloadFile(Uint8List bytes, String name, String mimeType) {
 
 /// Ouvre la fenêtre d'impression du navigateur pour une page HTML (ticket), sans téléchargement.
 bool printHtml(Uint8List bytes) {
-  final blob = web.Blob([bytes.toJS].toJS, web.BlobPropertyBag(type: 'text/html'));
+  // Adresse de base : les polices du document viennent du serveur, comme celles de l'application
+  final page = utf8.decode(bytes).replaceFirst('<head>', '<head><base href="${web.window.location.origin}/">');
+  final blob = web.Blob([page.toJS].toJS, web.BlobPropertyBag(type: 'text/html'));
   final url = web.URL.createObjectURL(blob);
   final frame = web.HTMLIFrameElement()
     ..style.position = 'fixed'
@@ -28,7 +31,9 @@ bool printHtml(Uint8List bytes) {
     ..style.border = '0'
     ..src = url;
   frame.onload = (web.Event _) {
-    frame.contentWindow?.print();
+    // Imprimer une fois les polices chargées
+    final ready = frame.contentDocument?.fonts.ready.toDart;
+    (ready ?? Future<void>.value()).then<void>((_) => frame.contentWindow?.print(), onError: (_) => frame.contentWindow?.print());
     // La fenêtre d'impression est fermée : le cadre n'est plus utile
     Future<void>.delayed(const Duration(minutes: 1), () {
       frame.remove();

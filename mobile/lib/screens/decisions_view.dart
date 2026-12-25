@@ -71,7 +71,14 @@ class _DecisionsTileState extends State<DecisionsTile> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      CircleAvatar(radius: 16, backgroundColor: p.primary.withValues(alpha: 0.12), child: Text('${i + 1}', style: TextStyle(color: p.primary, fontWeight: FontWeight.w700))),
+                      CircleAvatar(
+                        radius: 16,
+                        backgroundColor: p.primary.withValues(alpha: 0.12),
+                        child: Text(
+                          '${i + 1}',
+                          style: TextStyle(color: p.primary, fontWeight: FontWeight.w600),
+                        ),
+                      ),
                       const SizedBox(width: Space.s),
                       Expanded(
                         child: Column(
@@ -81,7 +88,9 @@ class _DecisionsTileState extends State<DecisionsTile> {
                               children: [
                                 Icon(_icon(d['kind'] as String), size: 18, color: p.primary),
                                 const SizedBox(width: Space.xs),
-                                Expanded(child: Text(trServer(d['title'] as String), style: const TextStyle(fontWeight: FontWeight.w700))),
+                                Expanded(
+                                  child: Text(trServer(d['title'] as String), style: const TextStyle(fontWeight: FontWeight.w600)),
+                                ),
                               ],
                             ),
                             const SizedBox(height: 2),
@@ -165,7 +174,9 @@ class DecisionsBoard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(tr('Pas encore d\'objectif validé pour aujourd\'hui. Je vous propose les articles à vendre, d\'après les mêmes jours des semaines passées, et ceux à pousser pour faire mieux.')),
+                  Text(
+                    tr('Pas encore d\'objectif validé pour aujourd\'hui. Je vous propose les articles à vendre, d\'après les mêmes jours des semaines passées, et ceux à pousser pour faire mieux.'),
+                  ),
                   const SizedBox(height: Space.s),
                   FilledButton.icon(
                     onPressed: () async {

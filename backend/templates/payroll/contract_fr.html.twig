@@ -6,18 +6,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Contrat de travail – {{ worker.name }}</title>
+    {% include 'print/_document.html.twig' with {margin: '18mm', width: '174mm', text: '13.5px', leading: '1.65'} %}
     <style>
-        @page { size: A4; margin: 18mm; }
-        body { margin: 0 auto; max-width: 175mm; font: 14px/1.7 Georgia, "Times New Roman", serif; color: #111; }
-        h1 { text-align: center; font-size: 21px; margin: 10px 0 24px; text-transform: uppercase; letter-spacing: .04em; }
-        p { text-align: justify; margin: 0 0 10px; }
+        body > h1, h1 { text-align: center; font-size: 22px; margin: 10px 0 28px; }
+        p { margin: 0 0 10px; }
         .party { margin: 4px 0 14px; }
-        .role { text-align: right; font-weight: bold; margin-bottom: 10px; }
+        .role { text-align: right; font-weight: 600; margin-bottom: 10px; }
         .art b { white-space: nowrap; }
-        .sign { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 40px; text-align: center; }
-        .sign div { min-height: 90px; font-weight: bold; }
-        .print { display: block; margin: 30px auto; padding: 10px 20px; font: inherit; }
-        @media print { .print { display: none; } }
+        .sign { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: 40px; text-align: center; }
+        .sign div { min-height: 90px; font-weight: 600; }
     </style>
 </head>
 <body>

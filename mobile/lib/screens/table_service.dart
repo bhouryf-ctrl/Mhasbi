@@ -100,20 +100,20 @@ class _TakeOrderScreenState extends State<TakeOrderScreen> {
   Widget build(BuildContext context) {
     final articles = _articles;
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Commande · {0}', [widget.table['name']]))),
+      appBar: PageBar(title: Text(tr('Commande · {0}', [widget.table['name']]))),
       body: articles == null
-          ? (_error == null ? const PageSkeleton() : Center(child: EmptyState(title: tr('Carte indisponible'), message: '$_error', art: EmptyArt.cup, action: tr('Réessayer'), onAction: _load)))
+          ? (_error == null
+                ? const PageSkeleton()
+                : Center(
+                    child: EmptyState(title: tr('Carte indisponible'), message: '$_error', art: EmptyArt.cup, action: tr('Réessayer'), onAction: _load),
+                  ))
           : _body(articles),
       bottomNavigationBar: _cart.isEmpty
           ? null
           : SafeArea(
               child: Padding(
                 padding: const EdgeInsets.all(Space.m),
-                child: FilledButton.icon(
-                  onPressed: _busy ? null : _send,
-                  icon: const Icon(Symbols.send_rounded, size: 18),
-                  label: Text(tr('Envoyer en cuisine · {0}', [dt(_total)])),
-                ),
+                child: FilledButton.icon(onPressed: _busy ? null : _send, icon: const Icon(Symbols.send_rounded, size: 18), label: Text(tr('Envoyer en cuisine · {0}', [dt(_total)]))),
               ),
             ),
     );
@@ -121,7 +121,9 @@ class _TakeOrderScreenState extends State<TakeOrderScreen> {
 
   Widget _body(List<Json> articles) {
     if (articles.isEmpty) {
-      return Center(child: EmptyState(title: tr('Aucun article à vendre'), message: tr('Mettez un prix de vente aux articles de la carte.'), art: EmptyArt.cup));
+      return Center(
+        child: EmptyState(title: tr('Aucun article à vendre'), message: tr('Mettez un prix de vente aux articles de la carte.'), art: EmptyArt.cup),
+      );
     }
     final q = _search.toLowerCase();
     final shown = articles.where((a) => q.isEmpty || (a['name'] as String).toLowerCase().contains(q)).toList();
@@ -137,12 +139,13 @@ class _TakeOrderScreenState extends State<TakeOrderScreen> {
           onChanged: (v) => setState(() => _search = v),
         ),
         const SizedBox(height: Space.s),
-        for (final g in groups.entries) ...[
-          SectionTitle(g.key),
-          for (final a in g.value) _line(a),
-        ],
+        for (final g in groups.entries) ...[SectionTitle(g.key), for (final a in g.value) _line(a)],
         const SizedBox(height: Space.m),
-        TextField(controller: _note, maxLength: 200, decoration: InputDecoration(labelText: tr('Remarque pour toute la commande'))),
+        TextField(
+          controller: _note,
+          maxLength: 200,
+          decoration: InputDecoration(labelText: tr('Remarque pour toute la commande')),
+        ),
       ],
     );
   }
@@ -174,7 +177,9 @@ class _TakeOrderScreenState extends State<TakeOrderScreen> {
               padding: const EdgeInsetsDirectional.only(start: Space.m),
               child: Row(
                 children: [
-                  Expanded(child: Text(l.detail, style: TypeScale.plex(14, weight: FontWeight.w600))),
+                  Expanded(
+                    child: Text(l.detail, style: TypeScale.plex(14, weight: FontWeight.w600)),
+                  ),
                   Text(dt(l.unitPrice), style: TypeScale.small),
                   IconButton(tooltip: tr('Un de moins'), onPressed: () => _less(l), icon: const Icon(Symbols.remove_circle_rounded)),
                   Text(ltr('${l.quantity}'), style: TypeScale.h3),
@@ -211,7 +216,11 @@ class _TableBillScreenState extends State<TableBillScreen> {
   final List<_Share> _shares = [];
 
   static const _methods = ['cash', 'card', 'd17'];
-  static String _label(String m) => switch (m) { 'card' => tr('Carte'), 'd17' => tr('D17'), _ => tr('Espèces') };
+  static String _label(String m) => switch (m) {
+    'card' => tr('Carte'),
+    'd17' => tr('D17'),
+    _ => tr('Espèces'),
+  };
 
   @override
   void initState() {
@@ -261,7 +270,9 @@ class _TableBillScreenState extends State<TableBillScreen> {
     setState(() => _busy = true);
     try {
       await SessionScope.api(context).post('/api/tables/${widget.table['id']}/bill', {
-        'payments': [for (final s in _shares) {'method': s.method, 'amount': parseDt(s.amount.text) ?? 0}],
+        'payments': [
+          for (final s in _shares) {'method': s.method, 'amount': parseDt(s.amount.text) ?? 0},
+        ],
       });
       if (!mounted) return;
       showDone(context, tr('Addition réglée : {0}', [dt(_total)]));
@@ -277,9 +288,13 @@ class _TableBillScreenState extends State<TableBillScreen> {
   Widget build(BuildContext context) {
     final bill = _bill;
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Addition · {0}', [widget.table['name']]))),
+      appBar: PageBar(title: Text(tr('Addition · {0}', [widget.table['name']]))),
       body: bill == null
-          ? (_error == null ? const PageSkeleton() : Center(child: EmptyState(title: tr('Addition indisponible'), message: '$_error', art: EmptyArt.cup, action: tr('Réessayer'), onAction: _load)))
+          ? (_error == null
+                ? const PageSkeleton()
+                : Center(
+                    child: EmptyState(title: tr('Addition indisponible'), message: '$_error', art: EmptyArt.cup, action: tr('Réessayer'), onAction: _load),
+                  ))
           : _body(bill),
     );
   }
@@ -287,7 +302,9 @@ class _TableBillScreenState extends State<TableBillScreen> {
   Widget _body(Json bill) {
     final lines = (bill['lines'] as List).cast<Json>();
     if (lines.isEmpty) {
-      return Center(child: EmptyState(title: tr('Rien à régler'), message: tr('Cette table n\'a pas de commande en cours.'), art: EmptyArt.cup));
+      return Center(
+        child: EmptyState(title: tr('Rien à régler'), message: tr('Cette table n\'a pas de commande en cours.'), art: EmptyArt.cup),
+      );
     }
     final gap = _total - _sum;
     return ListView(
@@ -317,10 +334,7 @@ class _TableBillScreenState extends State<TableBillScreen> {
                   ),
                 ),
               const Divider(),
-              for (final (label, amount) in [
-                (tr('Remise partenaire'), bill['discount'] as int? ?? 0),
-                (tr('Facturé au partenaire'), bill['partnerBilled'] as int? ?? 0),
-              ])
+              for (final (label, amount) in [(tr('Remise partenaire'), bill['discount'] as int? ?? 0), (tr('Facturé au partenaire'), bill['partnerBilled'] as int? ?? 0)])
                 if (amount > 0)
                   Row(
                     children: [
@@ -343,11 +357,7 @@ class _TableBillScreenState extends State<TableBillScreen> {
           spacing: Space.xs,
           children: [
             for (final n in [1, 2, 3, 4, 5, 6])
-              ChoiceChip(
-                label: Text(n == 1 ? tr('Un seul paiement') : tr('{0} personnes', [n])),
-                selected: _shares.length == n,
-                onSelected: (_) => setState(() => _split(n)),
-              ),
+              ChoiceChip(label: Text(n == 1 ? tr('Un seul paiement') : tr('{0} personnes', [n])), selected: _shares.length == n, onSelected: (_) => setState(() => _split(n))),
           ],
         ),
         const SizedBox(height: Space.s),
@@ -356,7 +366,9 @@ class _TableBillScreenState extends State<TableBillScreen> {
             padding: const EdgeInsets.only(bottom: Space.s),
             child: Row(
               children: [
-                Expanded(child: MoneyField(controller: s.amount, label: _shares.length == 1 ? tr('Montant') : tr('Part {0}', [i + 1]), onChanged: (_) => setState(() {}))),
+                Expanded(
+                  child: MoneyField(controller: s.amount, label: _shares.length == 1 ? tr('Montant') : tr('Part {0}', [i + 1]), onChanged: (_) => setState(() {})),
+                ),
                 const SizedBox(width: Space.s),
                 DropdownButton<String>(
                   value: s.method,
@@ -366,14 +378,9 @@ class _TableBillScreenState extends State<TableBillScreen> {
               ],
             ),
           ),
-        if (gap != 0)
-          Notice(gap > 0 ? tr('Il manque {0} pour faire le total.', [dt(gap)]) : tr('Les parts dépassent le total de {0}.', [dt(-gap)]), tone: Tone.warn),
+        if (gap != 0) Notice(gap > 0 ? tr('Il manque {0} pour faire le total.', [dt(gap)]) : tr('Les parts dépassent le total de {0}.', [dt(-gap)]), tone: Tone.warn),
         const SizedBox(height: Space.s),
-        FilledButton.icon(
-          onPressed: _busy || gap != 0 ? null : _pay,
-          icon: const Icon(Symbols.check_rounded, size: 18),
-          label: Text(tr('Encaisser {0}', [dt(_total)])),
-        ),
+        FilledButton.icon(onPressed: _busy || gap != 0 ? null : _pay, icon: const Icon(Symbols.check_rounded, size: 18), label: Text(tr('Encaisser {0}', [dt(_total)]))),
       ],
     );
   }

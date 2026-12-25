@@ -44,9 +44,8 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
     await _run(() async => r = await _api.upload('/api/treasury/statement', [UploadPage(f.name, bytes, type)], const {}, 'file') as Json);
     if (r == null || !mounted) return;
     setState(() => _filter = 'todo');
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text((r!['known'] as int) > 0 ? tr('{0} lignes ajoutées, {1} déjà connues.', [r!['added'], r!['known']]) : tr('{0} lignes ajoutées.', [r!['added']]))),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text((r!['known'] as int) > 0 ? tr('{0} lignes ajoutées, {1} déjà connues.', [r!['added'], r!['known']]) : tr('{0} lignes ajoutées.', [r!['added']]))));
   }
 
   Future<void> _write() async {
@@ -58,14 +57,21 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
       tr('Une ligne du relevé'),
       (context, setSheet) => [
         SegmentedButton<bool>(
-          segments: [ButtonSegment(value: true, label: Text(tr('Sortie'))), ButtonSegment(value: false, label: Text(tr('Entrée')))],
+          segments: [
+            ButtonSegment(value: true, label: Text(tr('Sortie'))),
+            ButtonSegment(value: false, label: Text(tr('Entrée'))),
+          ],
           selected: {out},
           onSelectionChanged: (v) => setSheet(() => out = v.first),
         ),
         const SizedBox(height: Space.s),
         DateField(label: tr('Date'), value: day, onChanged: (v) => setSheet(() => day = v)),
         const SizedBox(height: Space.s),
-        TextField(controller: label, maxLength: 200, decoration: InputDecoration(labelText: tr('Libellé écrit par la banque'), counterText: '')),
+        TextField(
+          controller: label,
+          maxLength: 200,
+          decoration: InputDecoration(labelText: tr('Libellé écrit par la banque'), counterText: ''),
+        ),
         const SizedBox(height: Space.s),
         MoneyField(controller: amount, label: tr('Montant')),
         const SizedBox(height: Space.m),
@@ -111,7 +117,11 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
         Text(tr('Ce que votre banque garde sur chaque paiement par carte. Elle est écrite dans le contrat du terminal de paiement.'), style: TypeScale.small),
         if (measured != null) Text(tr('D\'après les versements déjà pointés : {0} %', [_pct(measured)]), style: TypeScale.plex(14, weight: FontWeight.w600)),
         const SizedBox(height: Space.s),
-        TextField(controller: rate, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr('Commission'), suffixText: '%')),
+        TextField(
+          controller: rate,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(labelText: tr('Commission'), suffixText: '%'),
+        ),
         const SizedBox(height: Space.m),
         FilledButton(onPressed: () => Navigator.pop(context, rate.text), child: Text(tr('Enregistrer'))),
       ],
@@ -128,8 +138,7 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
   /// Choix à la main : un ou plusieurs mouvements de Mhasbi dont la somme fait la ligne
   Future<void> _choose(Json line, List<Json> free) async {
     final amount = line['amount'] as int;
-    final same = free.where((m) => ((m['amount'] as int) > 0) == (amount > 0)).toList()
-      ..sort((a, b) => ((a['amount'] as int) - amount).abs().compareTo(((b['amount'] as int) - amount).abs()));
+    final same = free.where((m) => ((m['amount'] as int) > 0) == (amount > 0)).toList()..sort((a, b) => ((a['amount'] as int) - amount).abs().compareTo(((b['amount'] as int) - amount).abs()));
     final picked = <String>{};
     final keys = await _sheet<List<String>>(tr('{0} · {1}', [line['label'], dt(amount, sign: true)]), (context, setSheet) {
       final sum = same.where((m) => picked.contains(m['key'])).fold<int>(0, (s, m) => s + (m['amount'] as int));
@@ -159,7 +168,9 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
         const SizedBox(height: Space.s),
         if (picked.isNotEmpty)
           Text(
-            fee == 0 ? tr('Le compte est bon.') : (ok ? tr('Commission de la banque : {0}, notée en frais bancaires.', [dt(fee)]) : tr('Choisi : {0}. Écart de {1} avec la banque.', [dt(sum, sign: true), dt(fee.abs())])),
+            fee == 0
+                ? tr('Le compte est bon.')
+                : (ok ? tr('Commission de la banque : {0}, notée en frais bancaires.', [dt(fee)]) : tr('Choisi : {0}. Écart de {1} avec la banque.', [dt(sum, sign: true), dt(fee.abs())])),
             style: TypeScale.small,
           ),
         const SizedBox(height: Space.s),
@@ -191,7 +202,11 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
           onChanged: (v) => category = v!,
         ),
         const SizedBox(height: Space.s),
-        TextField(controller: label, maxLength: 160, decoration: InputDecoration(labelText: tr('Libellé'), counterText: '')),
+        TextField(
+          controller: label,
+          maxLength: 160,
+          decoration: InputDecoration(labelText: tr('Libellé'), counterText: ''),
+        ),
         const SizedBox(height: Space.m),
         FilledButton(onPressed: () => Navigator.pop(context, {'categoryId': category, 'label': label.text.trim()}), child: Text(tr('Enregistrer la dépense'))),
       ],
@@ -202,7 +217,7 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: Loader<Json>(
         key: _loader,
         load: () async => await SessionScope.api(context).get('/api/treasury/statement') as Json,
@@ -270,7 +285,11 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
                     ),
                     const SizedBox(height: Space.s),
                     if (shown.isEmpty) EmptyState(title: tr('Tout est pointé.'), art: EmptyArt.register, compact: true),
-                    for (final l in shown.take(_shown)) Padding(padding: const EdgeInsets.only(bottom: Space.xs), child: _line(l, free)),
+                    for (final l in shown.take(_shown))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: Space.xs),
+                        child: _line(l, free),
+                      ),
                     if (shown.length > _shown) TextButton(onPressed: () => setState(() => _shown += 60), child: Text(tr('Voir plus de lignes'))),
                   ],
                   side: [
@@ -317,12 +336,20 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(l['label'] as String, style: TypeScale.plex(15, weight: FontWeight.w600), maxLines: 2, overflow: TextOverflow.ellipsis),
+                    Text(
+                      l['label'] as String,
+                      style: TypeScale.plex(15, weight: FontWeight.w600),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     Text(date(l['date'] as String, weekday: true), style: TypeScale.small),
                   ],
                 ),
               ),
-              Text(dt(amount, sign: true), style: TypeScale.plex(15, weight: FontWeight.w700).copyWith(color: amount > 0 ? p.successInk : null)),
+              Text(
+                dt(amount, sign: true),
+                style: TypeScale.plex(15, weight: FontWeight.w600).copyWith(color: amount > 0 ? p.successInk : null),
+              ),
             ],
           ),
           if (state != 'todo')
@@ -352,8 +379,7 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
               spacing: Space.xs,
               runSpacing: Space.xs,
               children: [
-                if (s != null)
-                  FilledButton.icon(onPressed: () => _match(l, (s['keys'] as List).cast<String>()), icon: const Icon(Symbols.done_rounded, size: 18), label: Text(tr('C\'est ça'))),
+                if (s != null) FilledButton.icon(onPressed: () => _match(l, (s['keys'] as List).cast<String>()), icon: const Icon(Symbols.done_rounded, size: 18), label: Text(tr('C\'est ça'))),
                 OutlinedButton(onPressed: () => _choose(l, free), child: Text(tr('Choisir'))),
                 if (amount < 0 && s == null) OutlinedButton(onPressed: () => _expense(l), child: Text(tr('Noter en dépense'))),
                 MoreMenu(

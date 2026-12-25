@@ -14,7 +14,7 @@ import 'scan_screen.dart';
 import 'subscription_screen.dart';
 
 /// Un raccourci du bandeau bleu : page du menu, icône, libellé, un ou deux mots pour le téléphone, écran.
-typedef QuickAction = ({HeroShortcut button, Widget Function(BuildContext) screen});
+typedef QuickAction = ({Shortcut button, Widget Function(BuildContext) screen});
 
 /// Les raccourcis du café, les mêmes sur l'accueil et dans le bandeau bleu des autres écrans.
 List<QuickAction> quickActions(Me? me) => [

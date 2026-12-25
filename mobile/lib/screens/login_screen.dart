@@ -8,7 +8,6 @@ import '../ui/widgets.dart';
 import 'signup_screen.dart';
 
 final _navy = AppColors.navy;
-final _gold = AppColors.gold;
 
 /// Connexion : à gauche (ou en haut sur téléphone) l'accroche et ce que fait Mhasbi,
 /// à droite le formulaire.
@@ -96,11 +95,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
                 child: Column(
                   children: [
-                    Row(children: [const _Brand(light: false), const Spacer(), const _LanguageMenu()]),
+                    Row(children: [const _Brand(), const Spacer(), const _LanguageMenu()]),
                     const SizedBox(height: 18),
                     _card(_formBody()),
                     const SizedBox(height: 22),
-                    const _Benefits(dark: false),
+                    const _Benefits(),
                     const SizedBox(height: 18),
                     const _Footer(),
                   ],
@@ -113,16 +112,10 @@ class _LoginScreenState extends State<LoginScreen> {
     ),
   );
 
-  /// Carte blanche autour du formulaire.
+  /// Le formulaire, sans cadre : largeur de lecture.
   Widget _card(Widget child) => Container(
     constraints: const BoxConstraints(maxWidth: 440),
-    padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 14),
-    decoration: BoxDecoration(
-      color: AppColors.card,
-      borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: AppColors.line),
-      boxShadow: const [BoxShadow(color: Color(0x0F000000), blurRadius: 16, offset: Offset(0, 6))],
-    ),
+    padding: const EdgeInsets.symmetric(vertical: Space.m),
     child: child,
   );
 
@@ -152,7 +145,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: EdgeInsets.zero,
       child: Form(
         key: _form,
         child: AutofillGroup(
@@ -163,7 +156,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 children: [
                   // Sur téléphone, le logo est déjà dans l'en-tête
                   if (MediaQuery.sizeOf(context).width >= 900) ...[Image.asset('assets/logo.png', width: 40, height: 40, semanticLabel: 'Logo Mhasbi'), const SizedBox(width: 12)],
-                  Expanded(child: Text(tr('Bon retour'), style: AppText.h1.copyWith(fontSize: 30))),
+                  Expanded(child: Text(tr('Bon retour'), style: TypeScale.h1)),
                 ],
               ),
               const SizedBox(height: 8),
@@ -229,7 +222,7 @@ class _LoginScreenState extends State<LoginScreen> {
               SizedBox(
                 height: 50,
                 child: FilledButton(
-                  style: FilledButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+                  style: FilledButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.field))),
                   onPressed: _waiting ? null : _submit,
                   child: _waiting ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white)) : Text(tr('Se connecter')),
                 ),
@@ -249,7 +242,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: Text(
                         tr('Créer un compte'),
-                        style: TextStyle(color: AppColors.navySoft, fontWeight: FontWeight.w700, fontSize: 14, decoration: TextDecoration.underline, decorationColor: AppColors.navySoft),
+                        style: TextStyle(color: AppColors.navySoft, fontWeight: FontWeight.w600, fontSize: 14, decoration: TextDecoration.underline, decorationColor: AppColors.navySoft),
                       ),
                     ),
                   ),
@@ -276,29 +269,17 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-/// Accroche, sur deux lignes en grand écran.
-Widget _tagline({required Color color, required double size, bool oneLine = false, TextAlign? align}) => Text.rich(
-  TextSpan(
-    children: [
-      TextSpan(text: '${tr('Café, salon de thé, restaurant :')}${oneLine ? ' ' : '\n'}'),
-      TextSpan(
-        text: tr('Mhasbi tient les comptes.'),
-        style: TextStyle(color: _gold),
-      ),
-    ],
-  ),
-  textAlign: align,
-  style: TextStyle(color: color, fontSize: size, fontWeight: FontWeight.w800, height: 1.2),
-);
+/// Accroche, sur deux lignes.
+Widget _tagline({TextAlign? align}) => Text('${tr('Café, salon de thé, restaurant :')}\n${tr('Mhasbi tient les comptes.')}', textAlign: align, style: TypeScale.h2);
 
-/// Panneau sombre : accroche et les trois atouts.
+/// Côté gauche sur ordinateur : le logo, l'accroche et les trois atouts.
 class _Showcase extends StatelessWidget {
   const _Showcase();
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [AppColors.slate, AppColors.slateDark]),
+      border: BorderDirectional(end: BorderSide(color: AppColors.line)),
     ),
     child: Padding(
       padding: const EdgeInsets.fromLTRB(40, 32, 40, 32),
@@ -308,11 +289,11 @@ class _Showcase extends StatelessWidget {
           const Spacer(flex: 3),
           const _BigBrand(),
           const Spacer(flex: 2),
-          _tagline(color: Colors.white, size: 24, align: TextAlign.center),
+          _tagline(align: TextAlign.center),
           const SizedBox(height: 22),
-          const _Benefits(dark: true),
+          const _Benefits(),
           const Spacer(flex: 2),
-          Text(tr('Sur téléphone et ordinateur · En français et en tounsi'), style: const TextStyle(color: Color(0xFFB9C8F0), fontSize: 12.5)),
+          Text(tr('Sur téléphone et ordinateur · En français et en tounsi'), style: TypeScale.small),
         ],
       ),
     ),
@@ -321,9 +302,7 @@ class _Showcase extends StatelessWidget {
 
 /// Les trois choses que fait Mhasbi, avec leur pictogramme.
 class _Benefits extends StatelessWidget {
-  const _Benefits({required this.dark});
-
-  final bool dark;
+  const _Benefits();
 
   @override
   Widget build(BuildContext context) {
@@ -333,7 +312,7 @@ class _Benefits extends StatelessWidget {
       (Symbols.schedule_rounded, tr('Matin, soir : tout est compté'), tr('Planning par poste, présence et ventes de chaque service.')),
     ];
     return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: dark ? 420 : 460),
+      constraints: BoxConstraints(maxWidth: 440),
       child: Column(
         children: [
           for (final (icon, title, sub) in items)
@@ -343,26 +322,15 @@ class _Benefits extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(color: dark ? const Color(0x22FFC432) : AppColors.accentSoft, borderRadius: BorderRadius.circular(8)),
-                    child: Icon(icon, size: 20, color: dark ? _gold : AppColors.accent),
-                  ),
+                  Icon(icon, size: 24, color: AppColors.accent),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          title,
-                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: dark ? 14 : 15, color: dark ? Colors.white : _navy),
-                        ),
+                        Text(title, style: TypeScale.h3),
                         const SizedBox(height: 2),
-                        Text(
-                          sub,
-                          style: TextStyle(fontSize: dark ? 12.5 : 13.5, height: 1.35, color: dark ? const Color(0xFFC9D4EC) : AppColors.muted),
-                        ),
+                        Text(sub, style: TypeScale.table.copyWith(color: AppColors.muted)),
                       ],
                     ),
                   ),
@@ -376,9 +344,7 @@ class _Benefits extends StatelessWidget {
 }
 
 class _Brand extends StatelessWidget {
-  const _Brand({required this.light});
-
-  final bool light;
+  const _Brand();
 
   @override
   Widget build(BuildContext context) => Row(
@@ -392,13 +358,13 @@ class _Brand extends StatelessWidget {
         children: [
           Text(
             'Mhasbi',
-            style: TextStyle(fontFamily: 'Audiowide', fontSize: 20, height: 1.1, color: light ? Colors.white : _navy, letterSpacing: .6),
+            style: TextStyle(fontFamily: 'Audiowide', fontSize: 20, height: 1.1, color: _navy, letterSpacing: .6),
           ),
           // Le nom en arabe, toujours affiché : c'est une partie du logo, pas une traduction.
           Text(
             'محاسبي',
             textDirection: TextDirection.rtl,
-            style: TextStyle(fontFamily: 'NotoSansArabic', fontWeight: FontWeight.w700, fontSize: 17, height: 1.25, color: light ? _gold : AppColors.goldDark),
+            style: TextStyle(fontFamily: 'NotoSansArabic', fontWeight: FontWeight.w600, fontSize: 17, height: 1.25, color: AppColors.goldDark),
           ),
         ],
       ),
@@ -406,7 +372,7 @@ class _Brand extends StatelessWidget {
   );
 }
 
-/// Le logo en grand pour le panneau sombre : la caisse, Mhasbi et محاسبي.
+/// Le logo en grand pour la page de connexion : la caisse, Mhasbi et محاسبي.
 class _BigBrand extends StatelessWidget {
   const _BigBrand();
 
@@ -416,14 +382,14 @@ class _BigBrand extends StatelessWidget {
     children: [
       Image.asset('assets/logo.png', width: 112, height: 112, semanticLabel: 'Logo Mhasbi'),
       const SizedBox(height: 16),
-      const Text(
+      Text(
         'Mhasbi',
-        style: TextStyle(fontFamily: 'Audiowide', fontSize: 38, height: 1.1, color: Colors.white, letterSpacing: 1),
+        style: TextStyle(fontFamily: 'Audiowide', fontSize: 38, height: 1.1, color: _navy, letterSpacing: 1),
       ),
       Text(
         'محاسبي',
         textDirection: TextDirection.rtl,
-        style: TextStyle(fontFamily: 'NotoSansArabic', fontWeight: FontWeight.w700, fontSize: 30, height: 1.3, color: _gold),
+        style: TextStyle(fontFamily: 'NotoSansArabic', fontWeight: FontWeight.w600, fontSize: 30, height: 1.3, color: AppColors.goldDark),
       ),
     ],
   );
@@ -443,8 +409,8 @@ class _LanguageMenu extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(Radii.field),
           border: Border.all(color: AppColors.line),
         ),
         child: Row(
@@ -468,6 +434,6 @@ class _Footer extends StatelessWidget {
   Widget build(BuildContext context) => Text(
     tr('Mhasbi · le comptable de poche des cafés et restaurants'),
     textAlign: TextAlign.center,
-    style: TextStyle(color: AppColors.muted, fontSize: 12),
+    style: TextStyle(color: AppColors.muted, fontSize: 13),
   );
 }

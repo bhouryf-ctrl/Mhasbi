@@ -31,6 +31,7 @@ class _TillScreenState extends State<TillScreen> {
   /// Référence de la vente en cours d'envoi, et le panier qu'elle couvre
   String? _ref;
   String? _refFor;
+
   /// Pesées des articles vendus au poids : (article, grammes), une ligne par pesée
   final _weighed = <(int, int)>[];
   String _payment = 'cash';
@@ -233,7 +234,10 @@ class _TillScreenState extends State<TillScreen> {
             children: [
               Text(tr('Ticket n°{0}', [ticket['number']]), style: AppText.h2),
               const SizedBox(height: 4),
-              Text('${_time(ticket['createdAt'] as String)} · ${ticket['seller']} · ${_payLabel(ticket['payment'] as String?)}${ticket['customer'] == null ? '' : ' · ${ticket['customer']}'}', style: TypeScale.small),
+              Text(
+                '${_time(ticket['createdAt'] as String)} · ${ticket['seller']} · ${_payLabel(ticket['payment'] as String?)}${ticket['customer'] == null ? '' : ' · ${ticket['customer']}'}',
+                style: TypeScale.small,
+              ),
               const SizedBox(height: Space.m),
               for (final l in (ticket['lines'] as List).cast<Json>())
                 Padding(
@@ -249,9 +253,9 @@ class _TillScreenState extends State<TillScreen> {
               Row(
                 children: [
                   Expanded(
-                    child: Text(tr('Total'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                    child: Text(tr('Total'), style: const TextStyle(fontWeight: FontWeight.w600)),
                   ),
-                  Text(dt(ticket['total'] as int), style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text(dt(ticket['total'] as int), style: const TextStyle(fontWeight: FontWeight.w600)),
                 ],
               ),
               if (ticket['cancelled'] == true) ...[
@@ -267,11 +271,7 @@ class _TillScreenState extends State<TillScreen> {
                   if (ticket['cancelled'] != true && ticket['payment'] != 'credit')
                     for (final m in const ['cash', 'card', 'd17'])
                       if (m != ticket['payment'])
-                        OutlinedButton.icon(
-                          onPressed: () => Navigator.pop(ctx, 'pay:$m'),
-                          icon: const Icon(Symbols.sync_alt_rounded),
-                          label: Text(tr('Payé en {0}', [_payLabel(m).toLowerCase()])),
-                        ),
+                        OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'pay:$m'), icon: const Icon(Symbols.sync_alt_rounded), label: Text(tr('Payé en {0}', [_payLabel(m).toLowerCase()]))),
                   if (canCancel && ticket['cancelled'] != true)
                     TextButton.icon(
                       onPressed: () => Navigator.pop(ctx, 'cancel'),
@@ -329,7 +329,7 @@ class _TillScreenState extends State<TillScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: HeroBar(
+      appBar: PageBar(
         title: Text(tr('Caisse')),
         actions: [
           IconButton(
@@ -342,10 +342,7 @@ class _TillScreenState extends State<TillScreen> {
       ),
       body: _data?['canSell'] == false
           ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(Space.l),
-                child: Notice(tr('Le propriétaire n\'a pas ouvert la caisse à votre compte. Demandez-lui dans Réglages, Caisse.')),
-              ),
+              child: Padding(padding: const EdgeInsets.all(Space.l), child: Notice(tr('Le propriétaire n\'a pas ouvert la caisse à votre compte. Demandez-lui dans Réglages, Caisse.'))),
             )
           : _data == null
           ? (_error == null ? const Center(child: CircularProgressIndicator()) : Center(child: Text(_error is ApiException ? _error.toString() : tr('Une erreur est survenue. Réessayez.'))))
@@ -393,8 +390,8 @@ class _TillScreenState extends State<TillScreen> {
   }
 
   Widget _phoneBar() => Material(
-    elevation: 8,
     color: AppColors.card,
+    shape: Border(top: BorderSide(color: AppColors.line)),
     child: SafeArea(
       top: false,
       child: Padding(
@@ -458,10 +455,14 @@ class _TillScreenState extends State<TillScreen> {
           Row(
             children: [
               Expanded(child: Text(tr('Ticket en cours'), style: AppText.h2)),
-              if (!_isEmpty) TextButton(onPressed: () => changed(() {
-                _cart.clear();
-                _weighed.clear();
-              }), child: Text(tr('Vider'))),
+              if (!_isEmpty)
+                TextButton(
+                  onPressed: () => changed(() {
+                    _cart.clear();
+                    _weighed.clear();
+                  }),
+                  child: Text(tr('Vider')),
+                ),
             ],
           ),
           const SizedBox(height: Space.s),
@@ -509,7 +510,7 @@ class _TillScreenState extends State<TillScreen> {
                       child: Text(
                         '${e.quantity}',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ),
                     IconButton(tooltip: tr('Un de plus'), onPressed: () => changed(() => _step(e, 1)), icon: const Icon(Symbols.add_circle_rounded)),
@@ -520,20 +521,20 @@ class _TillScreenState extends State<TillScreen> {
           Row(
             children: [
               Expanded(child: Text(tr('Total'), style: AppText.h2)),
-              Text(dt(_total), style: AppText.h2),
+              Flexible(child: MainAmount(_total)),
             ],
           ),
           const SizedBox(height: Space.m),
-          SegmentedButton<String>(
-            segments: [
-              ButtonSegment(value: 'cash', icon: const Icon(Symbols.payments_rounded), label: Text(tr('Espèces'))),
-              ButtonSegment(value: 'card', icon: const Icon(Symbols.credit_card_rounded), label: Text(tr('Carte'))),
-              ButtonSegment(value: 'd17', icon: const Icon(Symbols.phone_iphone_rounded), label: Text(tr('D17'))),
-              ButtonSegment(value: 'credit', icon: const Icon(Symbols.menu_book_rounded), label: Text(tr('Crédit'))),
+          Text(tr('Mode de paiement'), style: TypeScale.table.copyWith(color: AppColors.muted)),
+          const SizedBox(height: Space.xs),
+          ResponsiveGrid(
+            phone: 2,
+            tablet: 4,
+            desktop: 4,
+            gap: Space.xs,
+            children: [
+              for (final m in const ['cash', 'card', 'd17', 'credit']) _PayMode(icon: _payIcon(m), label: _payLabel(m), selected: _payment == m, onTap: () => changed(() => _payment = m)),
             ],
-            showSelectedIcon: false,
-            selected: {_payment},
-            onSelectionChanged: (s) => changed(() => _payment = s.first),
           ),
           if (_payment == 'credit') ...[
             const SizedBox(height: Space.m),
@@ -578,7 +579,7 @@ class _TillScreenState extends State<TillScreen> {
           ],
           const SizedBox(height: Space.m),
           FilledButton.icon(
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56), textStyle: TypeScale.h3),
             onPressed: _isEmpty || _busy
                 ? null
                 : () async {
@@ -593,16 +594,16 @@ class _TillScreenState extends State<TillScreen> {
           if (totals['total'] == null)
             Text(tr('{0} ticket(s) aujourd\'hui', [totals['count'] ?? 0]), style: TypeScale.small)
           else
-          Text(
-            [
-              tr('{0} ticket(s) · {1}', [totals['count'] ?? 0, dt(totals['total'] as int? ?? 0)]),
-              tr('espèces {0}', [dt(totals['cash'] as int? ?? 0)]),
-              tr('carte {0}', [dt(totals['card'] as int? ?? 0)]),
-              if ((totals['d17'] as int? ?? 0) > 0) tr('D17 {0}', [dt(totals['d17'] as int)]),
-              if ((totals['credit'] as int? ?? 0) > 0) tr('à crédit {0}', [dt(totals['credit'] as int)]),
-            ].join(' · '),
-            style: TypeScale.small,
-          ),
+            Text(
+              [
+                tr('{0} ticket(s) · {1}', [totals['count'] ?? 0, dt(totals['total'] as int? ?? 0)]),
+                tr('espèces {0}', [dt(totals['cash'] as int? ?? 0)]),
+                tr('carte {0}', [dt(totals['card'] as int? ?? 0)]),
+                if ((totals['d17'] as int? ?? 0) > 0) tr('D17 {0}', [dt(totals['d17'] as int)]),
+                if ((totals['credit'] as int? ?? 0) > 0) tr('à crédit {0}', [dt(totals['credit'] as int)]),
+              ].join(' · '),
+              style: TypeScale.small,
+            ),
           const SizedBox(height: Space.s),
           for (final t in tickets.take(30))
             ListTile(
@@ -611,10 +612,65 @@ class _TillScreenState extends State<TillScreen> {
               onTap: () => _openTicket(t),
               leading: Icon(_payIcon(t['payment'] as String?), color: t['cancelled'] == true ? AppColors.muted : null),
               title: Text(tr('n°{0} · {1}', [t['number'], _time(t['createdAt'] as String)]), style: TextStyle(decoration: t['cancelled'] == true ? TextDecoration.lineThrough : null)),
-              subtitle: Text(t['cancelled'] == true ? tr('Annulé') : [t['seller'] as String, if (t['customer'] != null) tr('crédit de {0}', [t['customer']])].join(' · ')),
+              subtitle: Text(
+                t['cancelled'] == true
+                    ? tr('Annulé')
+                    : [
+                        t['seller'] as String,
+                        if (t['customer'] != null) tr('crédit de {0}', [t['customer']]),
+                      ].join(' · '),
+              ),
               trailing: Text(dt(t['total'] as int), style: const TextStyle(fontWeight: FontWeight.w600)),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Un mode de paiement : icône au-dessus du mot, jamais coupé.
+class _PayMode extends StatelessWidget {
+  const _PayMode({required this.icon, required this.label, required this.selected, required this.onTap});
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    final fg = selected ? p.onPrimary : p.ink;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? p.primary : p.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Radii.field),
+          side: BorderSide(color: selected ? p.primary : p.borderStrong),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.xxs, vertical: Space.xs),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 24, color: fg),
+                const SizedBox(height: Space.xxs),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    style: TypeScale.table.copyWith(color: fg, fontWeight: FontWeight.w500),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -656,7 +712,7 @@ class _ArticleGrid extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, Space.s),
+          padding: const EdgeInsets.fromLTRB(Space.m, Space.xs, Space.m, Space.s),
           child: TextField(
             onChanged: onSearch,
             decoration: InputDecoration(prefixIcon: const Icon(Symbols.search_rounded), hintText: tr('Chercher un article')),
@@ -690,7 +746,7 @@ class _ArticleGrid extends StatelessWidget {
                 )
               : GridView.builder(
                   padding: const EdgeInsets.all(Space.m),
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 170, mainAxisExtent: 150, crossAxisSpacing: 10, mainAxisSpacing: 10),
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 190, mainAxisExtent: 152, crossAxisSpacing: Space.s, mainAxisSpacing: Space.s),
                   itemCount: articles.length,
                   itemBuilder: (context, i) {
                     final a = articles[i];
@@ -702,7 +758,7 @@ class _ArticleGrid extends StatelessWidget {
                       child: Material(
                         color: count > 0 ? AppColors.accentSoft : AppColors.card,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(Radii.field),
                           side: BorderSide(color: count > 0 ? AppColors.accent.withValues(alpha: .45) : AppColors.line, width: count > 0 ? 1.4 : 1),
                         ),
                         clipBehavior: Clip.antiAlias,
@@ -712,11 +768,11 @@ class _ArticleGrid extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               SizedBox(
-                                height: 84,
+                                height: 64,
                                 child: Stack(
                                   fit: StackFit.expand,
                                   children: [
-                                    ArticleImage(articleId: id, name: a['name'] as String, category: a['category'] as String?, hasPhoto: a['hasPhoto'] == true, iconSize: 32),
+                                    ArticleImage(articleId: id, name: a['name'] as String, category: a['category'] as String?, hasPhoto: a['hasPhoto'] == true, iconSize: 28, stock: false),
                                     if (count > 0)
                                       PositionedDirectional(
                                         top: 6,
@@ -728,31 +784,34 @@ class _ArticleGrid extends StatelessWidget {
                                           padding: const EdgeInsets.symmetric(horizontal: 8),
                                           decoration: BoxDecoration(
                                             color: AppColors.accent,
-                                            borderRadius: BorderRadius.circular(999),
+                                            borderRadius: BorderRadius.circular(Radii.pill),
                                             border: Border.all(color: Colors.white, width: 2),
                                           ),
                                           child: Text(
                                             '$count',
-                                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
                                           ),
                                         ),
                                       ),
                                   ],
                                 ),
                               ),
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      a['name'] as String,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontWeight: FontWeight.w600),
-                                    ),
-                                    Text(a['soldByWeight'] == true ? tr('{0} le kilo', [dt(a['salePrice'] as int)]) : dt(a['salePrice'] as int), style: TypeScale.small),
-                                  ],
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(Space.s, Space.xs, Space.xs, Space.xs),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        a['name'] as String,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TypeScale.table.copyWith(fontWeight: FontWeight.w500, height: 1.25),
+                                      ),
+                                      const Spacer(),
+                                      Text(a['soldByWeight'] == true ? tr('{0} le kilo', [dt(a['salePrice'] as int)]) : dt(a['salePrice'] as int), style: TypeScale.h3),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ],

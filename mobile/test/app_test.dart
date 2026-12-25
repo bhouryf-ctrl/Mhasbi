@@ -12,7 +12,6 @@ import 'package:mhasbi/main.dart';
 import 'package:mhasbi/screens/accounts_screen.dart';
 import 'package:mhasbi/screens/subscription_screen.dart';
 import 'package:mhasbi/screens/user_guide.dart';
-import 'package:mhasbi/ui/hero.dart';
 import 'package:mhasbi/ui/pastrami.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -105,13 +104,19 @@ void main() {
     await tester.tap(find.text('Se connecter'));
     await tester.pumpAndSettle();
 
-    // Plus de page de choix : l'espace Service s'ouvre, avec le dock des espaces
+    // Plus de page de choix : l'espace Service s'ouvre, et le menu range les six sections
     expect(find.text('Où voulez-vous aller ?'), findsNothing);
-    expect(find.bySemanticsLabel('Espace Ressources humaines'), findsOneWidget);
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Plus'));
+    await tester.pumpAndSettle();
+    for (final section in ['Service', 'Ressources humaines', 'Comptabilité', 'Analyses', 'Réservations', 'Configuration']) {
+      expect(find.descendant(of: find.byType(Drawer), matching: find.text(section)), findsOneWidget, reason: section);
+    }
+    Navigator.of(tester.element(find.byType(Drawer))).pop();
+    await tester.pumpAndSettle();
 
     expect(find.textContaining('Café Test'), findsOneWidget);
     expect(find.text('1 document à vérifier'), findsOneWidget);
-    expect(find.text('Stock à surveiller'), findsOneWidget);
+    expect(find.text('Stock à surveiller'), findsWidgets);
     expect(find.textContaining('Lait'), findsWidgets);
     // Les 7 derniers jours : total et variation honnête par rapport à la semaine d'avant
     await tester.tap(find.descendant(of: find.byType(SegmentedButton<String>), matching: find.text('7 jours')));
@@ -139,28 +144,29 @@ void main() {
     expect(find.text('Se connecter'), findsNothing);
   });
 
-  testWidgets('bandeau bleu : chaque espace montre ses propres raccourcis', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
+  testWidgets('menu du téléphone : les anciens raccourcis sont des pages du menu', (tester) async {
+    tester.view.physicalSize = const Size(390, 2600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     FlutterSecureStorage.setMockInitialValues({'mhasbi_token': 'jeton'});
     await startApp(tester, fakeServer());
-    expect(find.text('Recevoir une facture'), findsOneWidget);
+    Finder inMenu(String label) => find.descendant(of: find.byType(Drawer), matching: find.text(label));
 
-    await tester.tap(find.bySemanticsLabel('Espace Configuration'));
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Plus'));
     await tester.pumpAndSettle();
-    final pills = find.descendant(of: find.byType(HeroCard), matching: find.byType(HeroPills));
-    expect(find.descendant(of: pills, matching: find.text('Comptes')), findsOneWidget);
-    expect(find.descendant(of: pills, matching: find.text('Commander')), findsNothing);
+    expect(inMenu('Recevoir une facture'), findsOneWidget);
+    expect(inMenu('Finir ma journée'), findsOneWidget);
 
-    // Un raccourci ouvre la page, et « retour » ramène au tableau de bord de l'espace
-    await tester.tap(find.descendant(of: pills, matching: find.text('Abonnement')));
+    // Une autre section s'ouvre dans le même menu
+    await tester.ensureVisible(inMenu('Configuration'));
+    await tester.tap(inMenu('Configuration'));
+    await tester.pumpAndSettle();
+    expect(inMenu('Comptes et accès'), findsOneWidget);
+    await tester.ensureVisible(inMenu('Mon abonnement'));
+    await tester.tap(inMenu('Mon abonnement'));
     await tester.pumpAndSettle();
     expect(find.byType(SubscriptionScreen), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Retour'));
-    await tester.pumpAndSettle();
-    expect(find.byType(SubscriptionScreen), findsNothing);
-    expect(find.text('Configuration'), findsWidgets);
+    expect(find.byType(Drawer), findsNothing);
   });
 
   testWidgets('inscription : choix de l\'activité puis accès direct à l\'application', (tester) async {
@@ -215,9 +221,13 @@ void main() {
     expect(find.text('Bienvenue sur Mhasbi'), findsNothing);
     expect((await SharedPreferences.getInstance()).getString(Session.welcomeKey), isNull);
 
-    await tester.tap(find.bySemanticsLabel(RegExp('^Espace Config')));
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Plus'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Guide d\'utilisation').first);
+    final menuConfig = find.descendant(of: find.byType(Drawer), matching: find.text('Configuration'));
+    await tester.ensureVisible(menuConfig);
+    await tester.tap(menuConfig);
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byType(Drawer), matching: find.text('Guide d\'utilisation')));
     await tester.pumpAndSettle();
     expect(find.text('Pour commencer'), findsOneWidget);
     // Chaque page citée par le guide existe dans le menu : aucun chapitre ne manque

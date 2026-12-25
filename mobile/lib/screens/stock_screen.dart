@@ -53,7 +53,13 @@ class _StockScreenState extends State<StockScreen> {
       context: context,
       barrierDismissible: false,
       builder: (_) => AlertDialog(
-        content: Row(children: [const CircularProgressIndicator(), const SizedBox(width: Space.m), Expanded(child: Text(tr('Import du stock en cours…')))]),
+        content: Row(
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(width: Space.m),
+            Expanded(child: Text(tr('Import du stock en cours…'))),
+          ],
+        ),
       ),
     );
     try {
@@ -64,7 +70,13 @@ class _StockScreenState extends State<StockScreen> {
       final missing = (r['missing'] as List).cast<String>();
       await showSuccess(
         context,
-        tr('{0} produits en stock ({1} nouveaux), valeur {2}. Recettes de {3} articles de la carte, {4} fournisseurs ajoutés.', ['${r['products']}', '${r['created']}', dt(r['value'] as int), '${r['articles']}', '${r['suppliers']}']) +
+        tr('{0} produits en stock ({1} nouveaux), valeur {2}. Recettes de {3} articles de la carte, {4} fournisseurs ajoutés.', [
+              '${r['products']}',
+              '${r['created']}',
+              dt(r['value'] as int),
+              '${r['articles']}',
+              '${r['suppliers']}',
+            ]) +
             (missing.isEmpty ? '' : '\n${tr('Articles absents de la carte : {0}', [missing.join(', ')])}'),
       );
       _reload();
@@ -144,7 +156,7 @@ class _StockScreenState extends State<StockScreen> {
     final canHandover = me?.shows('handover') ?? true;
     final canOrder = me?.shows('purchase_order') ?? true;
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: Loader<Json>(
         key: _loader,
         load: () async => await api.get('/api/stock') as Json,
@@ -182,7 +194,10 @@ class _StockScreenState extends State<StockScreen> {
                 actions: [
                   GuideTarget(
                     'stock.inventory_button',
-                    child: FilledButton.icon(onPressed: () => _inventory(products), icon: const Icon(Symbols.checklist_rounded, size: 20), label: Text(tr('Faire un inventaire'))),
+                    child: GuideTarget(
+                      'stock.inventory',
+                      child: FilledButton.icon(onPressed: () => _inventory(products), icon: const Icon(Symbols.checklist_rounded, size: 20), label: Text(tr('Faire un inventaire'))),
+                    ),
                   ),
                   MoreMenu(
                     items: [
@@ -220,7 +235,6 @@ class _StockScreenState extends State<StockScreen> {
               ),
               ActionGrid(
                 children: [
-                  ActionCard(guideId: 'stock.inventory', icon: Symbols.checklist_rounded, title: tr('Faire un inventaire'), sub: tr('Compter tout le stock'), onTap: () => _inventory(products)),
                   if (canHandover)
                     ActionCard(
                       guideId: 'stock.handover',
@@ -390,7 +404,7 @@ class _ProductRow extends StatelessWidget {
                         child: LevelGauge(value: _StockScreenState.level(p), color: color, marker: p.minThreshold > 0 ? 0.5 : null),
                       ),
                       const SizedBox(width: Space.xs),
-                      Text(p.minThreshold > 0 ? tr('seuil {0}', [quantity(p.minThreshold, p.unit)]) : tr('sans seuil'), style: TypeScale.small.copyWith(fontSize: 12)),
+                      Text(p.minThreshold > 0 ? tr('seuil {0}', [quantity(p.minThreshold, p.unit)]) : tr('sans seuil'), style: TypeScale.small.copyWith(fontSize: 13)),
                     ],
                   ),
                 ],
@@ -402,7 +416,7 @@ class _ProductRow extends StatelessWidget {
               children: [
                 Text(
                   p.display,
-                  style: TypeScale.number.copyWith(fontWeight: FontWeight.w700, color: p.quantity < 0 ? c.dangerInk : null),
+                  style: TypeScale.number.copyWith(fontWeight: FontWeight.w600, color: p.quantity < 0 ? c.dangerInk : null),
                 ),
                 Text(dt(p.value), style: TypeScale.small),
               ],
@@ -572,11 +586,11 @@ class _ProductPanelState extends State<_ProductPanel> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(label.toUpperCase(), style: TypeScale.label.copyWith(color: StatusPill.colors(tone).$2)),
+                            Text(label, style: TypeScale.label.copyWith(color: StatusPill.colors(tone).$2)),
                             const SizedBox(height: Space.xxs),
                             FittedBox(
                               fit: BoxFit.scaleDown,
-                              child: Text(quantity(sum(type), product.unit), style: TypeScale.number.copyWith(fontWeight: FontWeight.w700)),
+                              child: Text(quantity(sum(type), product.unit), style: TypeScale.number.copyWith(fontWeight: FontWeight.w600)),
                             ),
                           ],
                         ),
@@ -757,7 +771,7 @@ class _ProductScreenState extends State<ProductScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Produit'))),
+      appBar: PageBar(title: Text(tr('Produit'))),
       body: Loader<Json>(
         key: _loader,
         load: () async => await api.get('/api/stock/${widget.productId}/movements') as Json,
@@ -966,7 +980,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
   Widget build(BuildContext context) {
     if (_result != null) return _ResultView(result: _result!);
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Inventaire'))),
+      appBar: PageBar(title: Text(tr('Inventaire'))),
       body: ScreenList(
         bottom: 100,
         children: [
@@ -1016,7 +1030,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                           if (p.belowThreshold)
                             Text(
                               tr('Sous le seuil'),
-                              style: TextStyle(color: AppColors.danger, fontSize: 12, fontWeight: FontWeight.w600),
+                              style: TextStyle(color: AppColors.danger, fontSize: 13, fontWeight: FontWeight.w600),
                             ),
                         ],
                       ),
@@ -1059,7 +1073,7 @@ class _ResultView extends StatelessWidget {
     final gaps = (result['gaps'] as List).cast<Json>();
     final total = result['totalGapValue'] as int;
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Écarts d\'inventaire'))),
+      appBar: PageBar(title: Text(tr('Écarts d\'inventaire'))),
       body: ScreenList(
         children: [
           StatCard(

@@ -61,7 +61,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: Loader<(List<Expense>, List<RecurringExpense>, List<Category>)>(
         key: _loader,
         load: () async {
@@ -134,7 +134,12 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                         if (e.vat > 0 && e.deductibleVat < e.vat)
                           Text(tr('TVA non déduite : ajoutez la photo de la facture et le matricule du fournisseur'), style: TypeScale.small.copyWith(color: AppColors.warn), maxLines: 2),
                         if (e.withholding > 0)
-                          Text(tr('Retenue à la source {0} : versez {1}', [dt(e.withholding), dt(e.amountInclTax - e.withholding)]), style: TypeScale.small, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          Text(
+                            tr('Retenue à la source {0} : versez {1}', [dt(e.withholding), dt(e.amountInclTax - e.withholding)]),
+                            style: TypeScale.small,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                       ],
                     ),
                   ),
@@ -256,18 +261,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                       if (cats.isEmpty)
                         Text(tr('Rien ce mois-ci.'), style: TypeScale.small)
                       else
-                        Center(
-                          child: DonutChart(
-                            slices: [for (final c in cats) Slice(c.key, c.value, colorOf[c.key]!)],
-                            center: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Amount(total, size: 16),
-                                Text(tr('ce mois'), style: TypeScale.small),
-                              ],
-                            ),
-                          ),
-                        ),
+                        ShareBars(slices: [for (final c in cats) Slice(c.key, c.value, colorOf[c.key]!)], format: (v) => dtPlain(v.round()), total: (tr('ce mois'), dt(total))),
                     ],
                   ),
                   SideCard(
@@ -397,8 +391,14 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(controller: n, decoration: InputDecoration(labelText: tr('Nom du fournisseur'))),
-                TextField(controller: t, decoration: InputDecoration(labelText: tr('Matricule fiscal'), hintText: '1234567/A/M/000')),
+                TextField(
+                  controller: n,
+                  decoration: InputDecoration(labelText: tr('Nom du fournisseur')),
+                ),
+                TextField(
+                  controller: t,
+                  decoration: InputDecoration(labelText: tr('Matricule fiscal'), hintText: '1234567/A/M/000'),
+                ),
               ],
             ),
             actions: [
@@ -531,9 +531,19 @@ class _ExpenseFormState extends State<_ExpenseForm> {
               const SizedBox(height: 10),
               Row(
                 children: [
-                  Expanded(child: TextField(controller: _supplier, decoration: InputDecoration(labelText: tr('Fournisseur (facultatif)')))),
+                  Expanded(
+                    child: TextField(
+                      controller: _supplier,
+                      decoration: InputDecoration(labelText: tr('Fournisseur (facultatif)')),
+                    ),
+                  ),
                   const SizedBox(width: 10),
-                  Expanded(child: TextField(controller: _taxId, decoration: InputDecoration(labelText: tr('Matricule fiscal')))),
+                  Expanded(
+                    child: TextField(
+                      controller: _taxId,
+                      decoration: InputDecoration(labelText: tr('Matricule fiscal')),
+                    ),
+                  ),
                 ],
               ),
               Padding(

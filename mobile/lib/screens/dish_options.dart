@@ -28,7 +28,10 @@ class DishLine {
   Json get body => {
     'articleId': articleId,
     'quantity': quantity,
-    if (options.isNotEmpty) 'options': [for (final o in options) {'group': o['group'], 'choice': o['choice']}],
+    if (options.isNotEmpty)
+      'options': [
+        for (final o in options) {'group': o['group'], 'choice': o['choice']},
+      ],
     if (note.isNotEmpty) 'note': note,
   };
 }
@@ -142,7 +145,11 @@ class _OptionsSheetState extends State<_OptionsSheet> {
                     ],
                     if (widget.withNote) ...[
                       const SizedBox(height: Space.m),
-                      TextField(controller: _note, maxLength: 120, decoration: InputDecoration(labelText: tr('Remarque pour ce plat (facultatif)'))),
+                      TextField(
+                        controller: _note,
+                        maxLength: 120,
+                        decoration: InputDecoration(labelText: tr('Remarque pour ce plat (facultatif)')),
+                      ),
                     ],
                   ],
                 ),
@@ -228,7 +235,14 @@ class OptionChoice {
 
 class _OptionsEditorState extends State<OptionsEditor> {
   void _preset(String name, List<String> choices, {bool multiple = false, bool required = false}) => setState(
-    () => widget.groups.add(OptionGroup(name: name, multiple: multiple, required: required, choices: [for (final c in choices) OptionChoice(name: c)])),
+    () => widget.groups.add(
+      OptionGroup(
+        name: name,
+        multiple: multiple,
+        required: required,
+        choices: [for (final c in choices) OptionChoice(name: c)],
+      ),
+    ),
   );
 
   @override
@@ -248,7 +262,11 @@ class _OptionsEditorState extends State<OptionsEditor> {
                   Row(
                     children: [
                       Expanded(
-                        child: TextField(controller: g.name, maxLength: 40, decoration: InputDecoration(labelText: tr('Nom du groupe (Cuisson, Sucre…)'), counterText: '')),
+                        child: TextField(
+                          controller: g.name,
+                          maxLength: 40,
+                          decoration: InputDecoration(labelText: tr('Nom du groupe (Cuisson, Sucre…)'), counterText: ''),
+                        ),
                       ),
                       IconButton(tooltip: tr('Retirer ce groupe'), icon: const Icon(Symbols.delete_rounded), onPressed: () => setState(() => widget.groups.removeAt(i))),
                     ],
@@ -260,7 +278,11 @@ class _OptionsEditorState extends State<OptionsEditor> {
                       child: Row(
                         children: [
                           Expanded(
-                            child: TextField(controller: c.name, maxLength: 40, decoration: InputDecoration(labelText: tr('Choix {0}', [j + 1]), counterText: '')),
+                            child: TextField(
+                              controller: c.name,
+                              maxLength: 40,
+                              decoration: InputDecoration(labelText: tr('Choix {0}', [j + 1]), counterText: ''),
+                            ),
                           ),
                           const SizedBox(width: Space.xs),
                           SizedBox(
@@ -290,7 +312,11 @@ class _OptionsEditorState extends State<OptionsEditor> {
           spacing: Space.xs,
           runSpacing: Space.xs,
           children: [
-            ActionChip(avatar: const Icon(Symbols.outdoor_grill_rounded, size: 18), label: Text(tr('Cuisson')), onPressed: () => _preset(tr('Cuisson'), [tr('Saignant'), tr('À point'), tr('Bien cuit')], required: true)),
+            ActionChip(
+              avatar: const Icon(Symbols.outdoor_grill_rounded, size: 18),
+              label: Text(tr('Cuisson')),
+              onPressed: () => _preset(tr('Cuisson'), [tr('Saignant'), tr('À point'), tr('Bien cuit')], required: true),
+            ),
             ActionChip(avatar: const Icon(Symbols.coffee_rounded, size: 18), label: Text(tr('Sucre')), onPressed: () => _preset(tr('Sucre'), [tr('Sans sucre'), tr('Peu sucré'), tr('Normal')])),
             ActionChip(avatar: const Icon(Symbols.add_circle_rounded, size: 18), label: Text(tr('Suppléments')), onPressed: () => _preset(tr('Suppléments'), [''], multiple: true)),
             ActionChip(avatar: const Icon(Symbols.tune_rounded, size: 18), label: Text(tr('Autre groupe')), onPressed: () => _preset('', [''])),

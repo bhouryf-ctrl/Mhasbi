@@ -34,7 +34,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
     final day = isoDate(_day);
     final label = date(day, weekday: true);
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Résumé de la journée'))),
+      appBar: PageBar(title: Text(tr('Résumé de la journée'))),
       body: Column(
         children: [
           PeriodBar(
@@ -43,8 +43,8 @@ class _SummaryScreenState extends State<SummaryScreen> {
               Expanded(
                 child: Column(
                   children: [
-                    Text(label[0].toUpperCase() + label.substring(1), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                    if (day == today) Text(tr('Aujourd\'hui'), style: TextStyle(color: AppColors.muted, fontSize: 12)),
+                    Text(label[0].toUpperCase() + label.substring(1), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                    if (day == today) Text(tr('Aujourd\'hui'), style: TextStyle(color: AppColors.muted, fontSize: 13)),
                   ],
                 ),
               ),

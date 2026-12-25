@@ -17,7 +17,7 @@ class TeamGoalsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: HeroBar(title: Text(tr('Objectifs de l\'équipe'))),
+    appBar: PageBar(title: Text(tr('Objectifs de l\'équipe'))),
     body: const ScreenList(children: [TeamGoalsPanel()]),
   );
 }
@@ -108,7 +108,9 @@ class _EditorState extends State<_Editor> {
   late final Json? _validated = widget.data['validated'] as Json?;
   late final List<Json> _suggested = ((widget.data['suggested'] as Json)['items'] as List).cast<Json>();
   late final List<Json> _others = ((widget.data['others'] as List?) ?? const []).cast<Json>();
-  late final Map<String, Json> _infos = {for (final i in [..._suggested, ..._others]) i['name'] as String: i};
+  late final Map<String, Json> _infos = {
+    for (final i in [..._suggested, ..._others]) i['name'] as String: i,
+  };
   late final List<_Row> _rows = _initRows();
   late final _revenue = TextEditingController(text: _initRevenue());
   late final _note = TextEditingController(text: _validated?['note'] as String? ?? '');
@@ -163,7 +165,11 @@ class _EditorState extends State<_Editor> {
       await SessionScope.api(context).put('/api/team-goals', {
         'period': widget.data['period'],
         'date': widget.data['startsOn'],
-        'items': remove ? <Json>[] : [for (final r in _kept) {'name': r.name, 'target': r.target}],
+        'items': remove
+            ? <Json>[]
+            : [
+                for (final r in _kept) {'name': r.name, 'target': r.target},
+              ],
         'revenueTarget': remove || revenue == null ? null : (revenue * 1000).round(),
         'note': remove || _note.text.trim().isEmpty ? null : _note.text.trim(),
         'split': _split,
@@ -193,7 +199,14 @@ class _EditorState extends State<_Editor> {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        CircleAvatar(radius: 13, backgroundColor: Palette.current.primary, child: Text('$n', style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700))),
+        CircleAvatar(
+          radius: 13,
+          backgroundColor: Palette.current.primary,
+          child: Text(
+            '$n',
+            style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+        ),
         const SizedBox(width: Space.s),
         Expanded(
           child: Column(
@@ -227,8 +240,18 @@ class _EditorState extends State<_Editor> {
                   StatusPill(_rank(info!['rank'] as int), tone: (info['rank'] as int) <= 3 ? PillTone.primary : PillTone.neutral, dense: true),
                   const SizedBox(width: Space.xs),
                 ],
-                Expanded(child: Text(r.name, style: TextStyle(fontWeight: FontWeight.w700, color: r.keep ? null : AppColors.muted))),
-                IconButton(visualDensity: VisualDensity.compact, tooltip: tr('Moins'), icon: const Icon(Symbols.remove_rounded), onPressed: r.keep ? () => setState(() => r.target = r.target - 1) : null),
+                Expanded(
+                  child: Text(
+                    r.name,
+                    style: TextStyle(fontWeight: FontWeight.w600, color: r.keep ? null : AppColors.muted),
+                  ),
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: tr('Moins'),
+                  icon: const Icon(Symbols.remove_rounded),
+                  onPressed: r.keep ? () => setState(() => r.target = r.target - 1) : null,
+                ),
                 SizedBox(
                   width: 56,
                   child: TextField(
@@ -236,7 +259,7 @@ class _EditorState extends State<_Editor> {
                     enabled: r.keep,
                     keyboardType: TextInputType.number,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                     decoration: const InputDecoration(isDense: true),
                     onChanged: (_) => setState(() {}),
                   ),
@@ -250,8 +273,7 @@ class _EditorState extends State<_Editor> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (info?['share'] != null) Text(tr('{0} % de vos ventes', [decimal((info!['share'] as num).toDouble(), digits: 0)]), style: TypeScale.small),
-                  if (history.isNotEmpty)
-                    Text(tr('{0} : {1} → moyenne {2}', [_sameDays, history.join(' · '), '${r.proposed ?? ''}']), style: TypeScale.small),
+                  if (history.isNotEmpty) Text(tr('{0} : {1} → moyenne {2}', [_sameDays, history.join(' · '), '${r.proposed ?? ''}']), style: TypeScale.small),
                   if (changed) Text(tr('Proposé : {0}, vous avez mis {1}', ['${r.proposed}', '${r.target}']), style: TypeScale.small.copyWith(color: p.primary)),
                   if ((info?['soldNow'] as int? ?? 0) > 0) Text(tr('Déjà vendu : {0}', ['${info!['soldNow']}']), style: TypeScale.small.copyWith(fontWeight: FontWeight.w600)),
                   if (_pushed.contains(r.name)) Text(tr('Avec les ventes en plus à pousser'), style: TypeScale.small.copyWith(color: p.success)),
@@ -288,10 +310,8 @@ class _EditorState extends State<_Editor> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _week
-                          ? tr('Semaine du {0} au {1}', [date(widget.data['startsOn'] as String), date(widget.data['endsOn'] as String)])
-                          : date(widget.data['startsOn'] as String, weekday: true),
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      _week ? tr('Semaine du {0} au {1}', [date(widget.data['startsOn'] as String), date(widget.data['endsOn'] as String)]) : date(widget.data['startsOn'] as String, weekday: true),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     Text(
                       _validated == null ? tr('Pas encore validés : l\'équipe ne voit rien pour l\'instant.') : tr('Validés par {0} : l\'équipe les voit.', [_validated['validatedBy'] as String]),
@@ -310,11 +330,10 @@ class _EditorState extends State<_Editor> {
           tr('Choisissez les produits'),
           basis == null
               ? tr('Pas encore assez de ventes pour proposer des chiffres : ajoutez vos produits ci-dessous.')
-              : tr('Je vous propose les {0} produits qui font {1} % de vos ventes, classés du plus important au moins important. Le chiffre proposé est la moyenne des {2}. Décochez ceux que vous ne voulez pas, changez le chiffre avec − et +.', [
-                  '${_suggested.length}',
-                  decimal(relevantShare, digits: 0),
-                  _sameDays,
-                ]),
+              : tr(
+                  'Je vous propose les {0} produits qui font {1} % de vos ventes, classés du plus important au moins important. Le chiffre proposé est la moyenne des {2}. Décochez ceux que vous ne voulez pas, changez le chiffre avec − et +.',
+                  ['${_suggested.length}', decimal(relevantShare, digits: 0), _sameDays],
+                ),
         ),
         for (final r in _rows) _rowCard(r),
         if (_others.any((o) => !listed.contains(o['name'])))
@@ -357,7 +376,7 @@ class _EditorState extends State<_Editor> {
                       contentPadding: EdgeInsets.zero,
                       value: _pushed.contains(x['name']),
                       onChanged: (v) => _togglePush(x, v ?? false),
-                      title: Text(tr('Vendre {0} {1} de plus', ['${x['extra']}', x['name'] as String]), style: const TextStyle(fontWeight: FontWeight.w700)),
+                      title: Text(tr('Vendre {0} {1} de plus', ['${x['extra']}', x['name'] as String]), style: const TextStyle(fontWeight: FontWeight.w600)),
                       subtitle: Text(trServer(x['why'] as String)),
                     ),
                     for (final b in ((x['basis'] as List?) ?? const []).cast<Json>())
@@ -382,7 +401,11 @@ class _EditorState extends State<_Editor> {
             decoration: InputDecoration(labelText: tr('Ventes à atteindre (DT)'), helperText: tr('Vu seulement par ceux qui voient l\'argent')),
           ),
         const SizedBox(height: Space.s),
-        TextField(controller: _note, maxLength: 200, decoration: InputDecoration(labelText: tr('Un mot pour l\'équipe (facultatif)'))),
+        TextField(
+          controller: _note,
+          maxLength: 200,
+          decoration: InputDecoration(labelText: tr('Un mot pour l\'équipe (facultatif)')),
+        ),
         if (_servers.length > 1)
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -404,7 +427,11 @@ class _EditorState extends State<_Editor> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(tr('{0} produits · {1} ventes en tout', ['${kept.length}', '$total']), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text(
+                tr('{0} produits · {1} ventes en tout', ['${kept.length}', '$total']),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
               const SizedBox(height: Space.s),
               FilledButton.icon(
                 onPressed: _saving || kept.isEmpty ? null : _save,
@@ -415,11 +442,7 @@ class _EditorState extends State<_Editor> {
             ],
           ),
         ),
-        if (_validated != null) ...[
-          const SizedBox(height: Space.m),
-          SectionTitle(tr('Où en est l\'équipe')),
-          const TeamGoalsCard(),
-        ],
+        if (_validated != null) ...[const SizedBox(height: Space.m), SectionTitle(tr('Où en est l\'équipe')), const TeamGoalsCard()],
         const SizedBox(height: Space.m),
         _Basis(data: widget.data, sameDays: _sameDays),
       ],
@@ -466,7 +489,7 @@ class _Basis extends StatelessWidget {
             Text(tr('Pas encore de ventes validées les {0} : rien à proposer pour l\'instant.', [sameDays])),
           ] else ...[
             const SizedBox(height: Space.m),
-            Text(revenues != null ? tr('① Les ventes des {0}', [sameDays]) : tr('① Articles vendus les {0}', [sameDays]), style: const TextStyle(fontWeight: FontWeight.w700)),
+            Text(revenues != null ? tr('① Les ventes des {0}', [sameDays]) : tr('① Articles vendus les {0}', [sameDays]), style: const TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: Space.xs),
             BarChart(
               // Du plus ancien au plus récent
@@ -478,15 +501,21 @@ class _Basis extends StatelessWidget {
             ),
             Text(tr('L\'objectif proposé = la moyenne de ces jours.'), style: TypeScale.small),
             const SizedBox(height: Space.m),
-            Text(tr('② Part de chaque produit dans les ventes'), style: const TextStyle(fontWeight: FontWeight.w700)),
+            Text(tr('② Part de chaque produit dans les ventes'), style: const TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: Space.xs),
             for (final it in shown)
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
                 child: Row(
                   children: [
-                    SizedBox(width: 28, child: Text('${it['rank']}', style: TypeScale.small.copyWith(fontWeight: FontWeight.w700))),
-                    SizedBox(width: 110, child: Text(it['name'] as String, overflow: TextOverflow.ellipsis, style: TypeScale.small)),
+                    SizedBox(
+                      width: 28,
+                      child: Text('${it['rank']}', style: TypeScale.small.copyWith(fontWeight: FontWeight.w600)),
+                    ),
+                    SizedBox(
+                      width: 110,
+                      child: Text(it['name'] as String, overflow: TextOverflow.ellipsis, style: TypeScale.small),
+                    ),
                     Expanded(
                       child: LayoutBuilder(
                         builder: (context, c) => Align(
@@ -494,15 +523,15 @@ class _Basis extends StatelessWidget {
                           child: Container(
                             height: 14,
                             width: math.max(2, c.maxWidth * (it['share'] as num).toDouble() / maxShare),
-                            decoration: BoxDecoration(
-                              color: it['relevant'] == true ? p.primary : AppColors.muted.withValues(alpha: 0.35),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
+                            decoration: BoxDecoration(color: it['relevant'] == true ? p.primary : AppColors.muted.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(4)),
                           ),
                         ),
                       ),
                     ),
-                    SizedBox(width: 44, child: Text('${decimal((it['share'] as num).toDouble(), digits: 0)} %', textAlign: TextAlign.end, style: TypeScale.small)),
+                    SizedBox(
+                      width: 44,
+                      child: Text('${decimal((it['share'] as num).toDouble(), digits: 0)} %', textAlign: TextAlign.right, style: TypeScale.small),
+                    ),
                   ],
                 ),
               ),
@@ -515,7 +544,11 @@ class _Basis extends StatelessWidget {
             ),
             const SizedBox(height: Space.xs),
             Text(
-              tr('Règle : les premiers jusqu\'à {0} % des ventes ({1} à {2} produits). Écartés : vendus moins d\'un jour sur deux, ou au poids.', ['${rules['coverage'] ?? 70}', '${rules['min'] ?? 3}', '${rules['max'] ?? 8}']),
+              tr('Règle : les premiers jusqu\'à {0} % des ventes ({1} à {2} produits). Écartés : vendus moins d\'un jour sur deux, ou au poids.', [
+                '${rules['coverage'] ?? 70}',
+                '${rules['min'] ?? 3}',
+                '${rules['max'] ?? 8}',
+              ]),
               style: TypeScale.small,
             ),
           ],
@@ -535,7 +568,10 @@ class TeamGoalsCard extends StatelessWidget {
       key: const ValueKey('team-goals'),
       load: () async => await SessionScope.api(context).get('/api/team-goals') as Json,
       builder: (context, data, reload) {
-        final goals = [for (final k in ['day', 'week']) if (data[k] != null) data[k] as Json];
+        final goals = [
+          for (final k in ['day', 'week'])
+            if (data[k] != null) data[k] as Json,
+        ];
         if (goals.isEmpty) return const SizedBox.shrink();
         return Column(children: [for (final g in goals) _GoalCard(goal: g)]);
       },
@@ -570,8 +606,16 @@ class _GoalCard extends StatelessWidget {
               ],
             ),
             if (week) Text(tr('Encore {0} jours', ['${goal['daysLeft']}']), style: TypeScale.small),
-            if (goal['note'] != null) Padding(padding: const EdgeInsets.only(top: Space.xs), child: Text('« ${goal['note']} »', style: const TextStyle(fontStyle: FontStyle.italic))),
-            if (revenueTarget != null) Padding(padding: const EdgeInsets.only(top: Space.xs), child: Text(tr('Ventes : {0} sur {1}', [dt(goal['revenueSold'] as int? ?? 0), dt(revenueTarget)]))),
+            if (goal['note'] != null)
+              Padding(
+                padding: const EdgeInsets.only(top: Space.xs),
+                child: Text('« ${goal['note']} »', style: const TextStyle(fontStyle: FontStyle.italic)),
+              ),
+            if (revenueTarget != null)
+              Padding(
+                padding: const EdgeInsets.only(top: Space.xs),
+                child: Text(tr('Ventes : {0} sur {1}', [dt(goal['revenueSold'] as int? ?? 0), dt(revenueTarget)])),
+              ),
             const SizedBox(height: Space.s),
             for (final i in items)
               Padding(
@@ -581,7 +625,9 @@ class _GoalCard extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Expanded(child: Text(i['name'] as String, style: const TextStyle(fontWeight: FontWeight.w600))),
+                        Expanded(
+                          child: Text(i['name'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
+                        ),
                         Text(
                           (i['left'] as int) == 0 ? tr('Atteint ✓') : tr('{0} sur {1} · encore {2}', ['${i['sold']}', '${i['target']}', '${i['left']}']),
                           style: TextStyle(color: (i['left'] as int) == 0 ? p.success : null),
@@ -597,7 +643,10 @@ class _GoalCard extends StatelessWidget {
             // L'équipe voit sa propre part ; le gérant voit celle de chacun
             for (final sh in ((goal['shares'] as List?) ?? const []).cast<Json>())
               if (sh['me'] == true || (SessionScope.of(context).me?.canManage ?? false)) _Share(share: sh),
-            Text(tr('Les ventes à la caisse et aux tables comptent tout de suite, le comptage à la fin du service. Objectifs validés par {0}.', [goal['validatedBy'] as String]), style: TypeScale.small),
+            Text(
+              tr('Les ventes à la caisse et aux tables comptent tout de suite, le comptage à la fin du service. Objectifs validés par {0}.', [goal['validatedBy'] as String]),
+              style: TypeScale.small,
+            ),
           ],
         ),
       ),
@@ -619,7 +668,7 @@ class _Share extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: Space.xs),
       padding: const EdgeInsets.all(Space.s),
-      decoration: BoxDecoration(color: me ? p.primary.withValues(alpha: 0.08) : null, borderRadius: BorderRadius.circular(8)),
+      decoration: BoxDecoration(color: me ? p.primary.withValues(alpha: 0.08) : null, borderRadius: BorderRadius.circular(Radii.field)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -627,7 +676,9 @@ class _Share extends StatelessWidget {
             children: [
               Icon(me ? Symbols.person_rounded : Symbols.person_outline_rounded, size: 18),
               const SizedBox(width: Space.xs),
-              Expanded(child: Text(me ? tr('Ma part') : share['name'] as String, style: const TextStyle(fontWeight: FontWeight.w700))),
+              Expanded(
+                child: Text(me ? tr('Ma part') : share['name'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
+              ),
               if (share['progress'] != null) Text('${share['progress']} %'),
             ],
           ),

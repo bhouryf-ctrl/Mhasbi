@@ -17,6 +17,7 @@ import 'scan_screen.dart';
 import 'leak_screen.dart';
 import 'evening_summary.dart';
 import 'finish_day_screen.dart';
+import '../ui/trend.dart';
 
 /// « Ma journée » : tout ce qui a été vendu (avec l'image de chaque article) et dépensé
 /// un jour donné, avec les chiffres clés. On passe d'un jour à l'autre avec les flèches,
@@ -56,7 +57,7 @@ class _DayScreenState extends State<DayScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: Loader<Json>(
         key: ValueKey(_day),
         load: () async => await api.get('/api/day', {'date': _day}) as Json,
@@ -138,7 +139,7 @@ class _DayBody extends StatelessWidget {
           Kpi(
             label: tr('Solde de la journée'),
             money: balance,
-            icon: balance >= 0 ? Symbols.trending_up_rounded : Symbols.trending_down_rounded,
+            icon: balance >= 0 ? Trend.up : Trend.down,
             tone: balance >= 0 ? PillTone.success : PillTone.danger,
             note: tr('Ventes moins sorties d\'argent'),
           ),
@@ -271,12 +272,12 @@ class _WeekStrip extends StatelessWidget {
       selected: isSelected,
       label: '${date(iso, weekday: true)} : ${dt(revenue)}',
       child: InkWell(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(Radii.field),
         onTap: future ? null : () => onDay(iso),
         child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 2),
           padding: const EdgeInsets.symmetric(vertical: 6),
-          decoration: BoxDecoration(color: isSelected ? AppColors.navy : null, borderRadius: BorderRadius.circular(16)),
+          decoration: BoxDecoration(color: isSelected ? AppColors.navy : null, borderRadius: BorderRadius.circular(Radii.card)),
           child: Column(
             children: [
               Text(
@@ -284,11 +285,11 @@ class _WeekStrip extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.fade,
                 softWrap: false,
-                style: TextStyle(fontSize: 11, color: isSelected ? Colors.white70 : AppColors.muted),
+                style: TextStyle(fontSize: 13, color: isSelected ? Colors.white70 : AppColors.muted),
               ),
               Text(
                 '${when.day}',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: fg),
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: fg),
               ),
               const SizedBox(height: 4),
               Container(
@@ -299,7 +300,7 @@ class _WeekStrip extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 revenue > 0 ? decimal(revenue / 1000, digits: 0) : '–',
-                style: TextStyle(fontSize: 11, color: isSelected ? Colors.white : AppColors.muted, fontFeatures: const [FontFeature.tabularFigures()]),
+                style: TextStyle(fontSize: 13, color: isSelected ? Colors.white : AppColors.muted, fontFeatures: const [FontFeature.tabularFigures()]),
               ),
             ],
           ),
@@ -363,10 +364,10 @@ class _ProductCard extends StatelessWidget {
                     start: 6,
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(color: Colors.black.withValues(alpha: .55), borderRadius: BorderRadius.circular(20)),
+                      decoration: BoxDecoration(color: Colors.black.withValues(alpha: .55), borderRadius: BorderRadius.circular(Radii.card)),
                       child: Text(
                         '× ${article['quantity']}',
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13),
                       ),
                     ),
                   ),
@@ -388,12 +389,12 @@ class _ProductCard extends StatelessWidget {
                     tr('{0} l\'unité', [dt(article['salePrice'] as int)]),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: AppColors.muted, fontSize: 12),
+                    style: TextStyle(color: AppColors.muted, fontSize: 13),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     dt(article['amount'] as int),
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, fontFeatures: [FontFeature.tabularFigures()]),
+                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16, fontFeatures: [FontFeature.tabularFigures()]),
                   ),
                   const SizedBox(height: 5),
                   Row(
@@ -405,7 +406,7 @@ class _ProductCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      Text(percent(share * 100), style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                      Text(percent(share * 100), style: TextStyle(fontSize: 13, color: AppColors.muted)),
                     ],
                   ),
                 ],
@@ -453,7 +454,7 @@ class _ArticleSheetState extends State<_ArticleSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(Radii.card),
               child: SizedBox(
                 height: 200,
                 child: ArticleImage(articleId: _id, name: a['name'] as String, category: a['category'] as String?, hasPhoto: hasPhoto, iconSize: 72),

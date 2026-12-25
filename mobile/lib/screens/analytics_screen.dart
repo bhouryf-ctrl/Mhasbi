@@ -1,6 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
+
 import '../core/api.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
@@ -17,6 +18,7 @@ import 'sales_report_view.dart';
 import 'sales_table_view.dart';
 import 'sales_types_view.dart';
 import 'team_report_view.dart';
+import 'home_shell.dart';
 
 /// Espace « Analyses » : les ventes produit par produit sur un an, la tendance du mois,
 /// la moyenne de chaque jour de la semaine et les objectifs du jour à donner aux serveurs.
@@ -30,33 +32,33 @@ class AnalyticsScreen extends StatefulWidget {
 }
 
 class _AnalyticsScreenState extends State<AnalyticsScreen> {
-  late String _view = widget.initialView;
+  String get _view => widget.initialView;
   String _category = '';
   String _sort = 'amount';
   String _search = '';
   final _loader = GlobalKey<LoaderState<Json>>();
 
-  /// Les vues, en pastilles dans le bandeau bleu.
-  List<HeroShortcut> _views(bool money) => [
-    (id: 'overview', icon: Symbols.monitoring_rounded, label: tr('Vue d\'ensemble'), short: tr('Vue d\'ensemble')),
-    if (money) (id: 'decisions', icon: Symbols.task_alt_rounded, label: tr('Décisions à confirmer'), short: tr('Décisions')),
-    (id: 'products', icon: Symbols.trending_up_rounded, label: tr('Produits'), short: tr('Produits')),
-    (id: 'goals', icon: Symbols.flag_rounded, label: tr('Objectifs du jour'), short: tr('Objectifs')),
-    (id: 'types', icon: Symbols.sunny_rounded, label: tr('Types et saisons'), short: tr('Saisons')),
-    if (money) (id: 'profit', icon: Symbols.savings_rounded, label: tr('Marges'), short: tr('Marges')),
-    if (money) (id: 'matrix', icon: Symbols.grid_view_rounded, label: tr('Classement de la carte'), short: tr('Carte')),
-    if (money) (id: 'team', icon: Symbols.groups_rounded, label: tr('Équipe et prévision'), short: tr('Équipe')),
-    (id: 'calendar', icon: Symbols.calendar_month_rounded, label: tr('Calendrier tunisien'), short: tr('Calendrier')),
-    (id: 'report', icon: Symbols.compare_arrows_rounded, label: tr('Comparer et agir'), short: tr('Comparer')),
-    (id: 'table', icon: Symbols.table_chart_rounded, label: tr('Tableaux des ventes'), short: tr('Tableaux')),
-  ];
+  /// Titre et phrase de la vue ouverte ; les autres vues sont dans le menu Analyses.
+  (String, String) get _head => switch (_view) {
+    'products' => (tr('Produits et tendances'), tr('Chaque produit mois par mois')),
+    'goals' => (tr('Objectifs du jour'), tr('À vendre aujourd\'hui, par serveur')),
+    'types' => (tr('Types et saisons'), tr('Plats, vins, bières… et ce qui se vend plus l\'été ou l\'hiver')),
+    'profit' => (tr('Marges'), tr('Ce que chaque produit rapporte vraiment')),
+    'matrix' => (tr('Classement de la carte'), tr('Les articles à garder, à pousser ou à revoir')),
+    'team' => (tr('Équipe et prévision'), tr('Marge, ventes par heure, ventes attendues')),
+    'calendar' => (tr('Calendrier tunisien'), tr('Les fêtes et saisons qui changent vos ventes')),
+    'report' => (tr('Comparer et agir'), tr('Comparer les jours, semaines, mois, années ; pistes pour vendre plus')),
+    'table' => (tr('Tableaux des ventes'), tr('Jour par jour, mois par mois, par jour de la semaine')),
+    'decisions' => (tr('Décisions à confirmer'), tr('Ce que Mhasbi vous propose de changer')),
+    _ => (tr('Analyses des ventes'), tr('Ce qui se vend, quand, et ce que cela rapporte')),
+  };
 
   @override
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     final me = SessionScope.of(context).me;
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: SafeArea(
         bottom: false,
         child: Loader<Json>(
@@ -67,13 +69,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             child: ScreenList(
               children: [
                 PageHeader(
-                  title: tr('Analyses des ventes'),
-                  subtitle: tr('Ce qui se vend, quand, et ce que cela rapporte'),
-                  pills: HeroPills(items: _views(me?.canSeeMoney ?? true), selected: _view, onSelect: (v) => setState(() => _view = v)),
-                  actions: [
-                    if (me?.canManage ?? false)
-                      TextButton.icon(onPressed: () => _import(reload), icon: const Icon(Symbols.upload_file_rounded), label: Text(tr('Importer un historique'))),
-                  ],
+                  title: _head.$1,
+                  subtitle: _head.$2,
+                  actions: [if (me?.canManage ?? false) TextButton.icon(onPressed: () => _import(reload), icon: const Icon(Symbols.upload_file_rounded), label: Text(tr('Importer un historique')))],
                 ),
                 const SizedBox(height: Space.m),
                 if (data['asOf'] != null && data['asOf'] != isoDate(DateTime.now()) && !(data['months'] as List).every((m) => (m as Json)['revenue'] == 0))
@@ -83,7 +81,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                   ),
                 if ((data['months'] as List).every((m) => (m as Json)['revenue'] == 0)) ...[
                   Notice(
-                    tr('Aucune vente enregistrée pour l\'instant. Les ventes comptées chaque jour apparaissent ici ; vous pouvez aussi importer un historique Excel (Date, Produit, Catégorie, Quantité, Prix TTC).'),
+                    tr(
+                      'Aucune vente enregistrée pour l\'instant. Les ventes comptées chaque jour apparaissent ici ; vous pouvez aussi importer un historique Excel (Date, Produit, Catégorie, Quantité, Prix TTC).',
+                    ),
                     tone: Tone.info,
                   ),
                   if (me?.canManage ?? false) ...[
@@ -104,7 +104,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     'decisions' => [const DecisionsBoard()],
                     'team' => [const TeamReportView()],
                     'calendar' => [const TunisianCalendarView()],
-                    _ => [SalesOverviewBoard(data: data, onOpen: (v) => setState(() => _view = v))],
+                    _ => [SalesOverviewBoard(data: data, onOpen: (v) => HomeShell.open(context, 'analytics_$v'))],
                   },
               ],
             ),
@@ -125,7 +125,13 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       context: context,
       barrierDismissible: false,
       builder: (_) => AlertDialog(
-        content: Row(children: [const CircularProgressIndicator(), const SizedBox(width: Space.m), Expanded(child: Text(tr('Import en cours… cela peut prendre une ou deux minutes.')))]),
+        content: Row(
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(width: Space.m),
+            Expanded(child: Text(tr('Import en cours… cela peut prendre une ou deux minutes.'))),
+          ],
+        ),
       ),
     );
     try {
@@ -133,7 +139,16 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       final r = await api.upload('/api/analytics/import', [UploadPage(f.name, bytes, type)], const {}, 'file') as Json;
       if (!mounted) return;
       Navigator.of(context).pop();
-      await showSuccess(context, tr('{0} journées importées ({1} → {2}) : {3} de ventes, {4} produits ajoutés à la carte.', ['${r['days']}', date(r['from'] as String), date(r['to'] as String), dt(r['revenue'] as int), '${r['created']}']));
+      await showSuccess(
+        context,
+        tr('{0} journées importées ({1} → {2}) : {3} de ventes, {4} produits ajoutés à la carte.', [
+          '${r['days']}',
+          date(r['from'] as String),
+          date(r['to'] as String),
+          dt(r['revenue'] as int),
+          '${r['created']}',
+        ]),
+      );
       await reload();
     } catch (e) {
       if (!mounted) return;
@@ -149,12 +164,15 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     final all = (data['articles'] as List).cast<Json>();
     final cats = {for (final a in all) a['category'] as String}.toList()..sort();
     var list = all.where((a) => (_category.isEmpty || a['category'] == _category) && (_search.isEmpty || (a['name'] as String).toLowerCase().contains(_search.toLowerCase()))).toList();
-    list.sort((a, b) => switch (_sort) {
-      'up' => ((b['trend'] as num?) ?? -999).compareTo((a['trend'] as num?) ?? -999),
-      'down' => ((a['trend'] as num?) ?? 999).compareTo((b['trend'] as num?) ?? 999),
-      'qty' => (b['yearQuantity'] as num).compareTo(a['yearQuantity'] as num),
-      _ => (b['yearAmount'] as int).compareTo(a['yearAmount'] as int),
-    });
+    list.sort(
+      (a, b) => switch (_sort) {
+        'up' => ((b['trend'] as num?) ?? -999).compareTo((a['trend'] as num?) ?? -999),
+        'down' => ((a['trend'] as num?) ?? 999).compareTo((b['trend'] as num?) ?? 999),
+        'qty' => (b['yearQuantity'] as num).compareTo(a['yearQuantity'] as num),
+        _ => (b['yearAmount'] as int).compareTo(a['yearAmount'] as int),
+      },
+    );
+    final max = all.fold<int>(1, (m, a) => (a['yearAmount'] as int) > m ? a['yearAmount'] as int : m);
     return [
       TextField(
         decoration: InputDecoration(prefixIcon: const Icon(Symbols.search_rounded), hintText: tr('Chercher un produit')),
@@ -183,17 +201,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       const SizedBox(height: Space.xs),
       RowsCard(
         empty: tr('Aucun produit.'),
-        children: [
-          for (final a in list.take(150))
-            InfoRow(
-              label: a['name'] as String,
-              sub: tr('{0} · {1} vendus en 12 mois · {2} par jour', [a['category'] as String, qtyOf(a, a['yearQuantity'] as num), qtyOf(a, a['perDay'] as num)]),
-              value: dt(a['yearAmount'] as int),
-              valueSub: _trendText(a),
-              valueColor: null,
-              onTap: () => _productDetail(a, months),
-            ),
-        ],
+        children: [for (final a in list.take(150)) _ProductRow(a: a, max: max, onTap: () => _productDetail(a, months))],
       ),
     ];
   }
@@ -238,10 +246,93 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 
   // ---------- Petits éléments ----------
 
-  String? _trendText(Json a) {
+  static String? _trendText(Json a) {
     final t = (a['trend'] as num?)?.toDouble();
     if (t == null) return a['monthToDate'] == 0 ? null : tr('Nouveau ce mois-ci');
     return tr('{0} ce mois-ci', ['${t >= 0 ? '+' : ''}${decimal(t, digits: 0)} %']);
   }
+}
 
+/// Un produit : son nom, sa courbe sur 12 mois, sa part comparée au premier, son chiffre et sa tendance.
+class _ProductRow extends StatelessWidget {
+  const _ProductRow({required this.a, required this.max, required this.onTap});
+
+  final Json a;
+  final int max;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final p = Palette.current;
+      final wide = box.maxWidth >= 720;
+      final amount = a['yearAmount'] as int;
+      final q = (a['quantities'] as List).cast<num>();
+      final name = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(a['name'] as String, style: TypeScale.table.copyWith(fontWeight: FontWeight.w600)),
+          Text(tr('{0} · {1} vendus en 12 mois · {2} par jour', [a['category'] as String, qtyOf(a, a['yearQuantity'] as num), qtyOf(a, a['perDay'] as num)]), style: TypeScale.small),
+        ],
+      );
+      final spark = Semantics(label: tr('Ventes des 12 derniers mois'), child: Sparkline(q, height: 32, area: false));
+      final bar = ClipRRect(
+        borderRadius: BorderRadius.circular(2),
+        child: LinearProgressIndicator(value: (amount / max).clamp(0, 1).toDouble(), minHeight: 6, color: p.data, backgroundColor: Colors.transparent),
+      );
+      final figure = Column(crossAxisAlignment: CrossAxisAlignment.end, children: [Amount(amount, size: 16), ?_trend()]);
+      return InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: Space.s),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 4,
+                child: wide
+                    ? name
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          name,
+                          const SizedBox(height: Space.xs),
+                          Row(
+                            children: [
+                              SizedBox(width: 96, child: spark),
+                              const SizedBox(width: Space.s),
+                              Expanded(child: bar),
+                            ],
+                          ),
+                        ],
+                      ),
+              ),
+              const SizedBox(width: Space.m),
+              if (wide) ...[SizedBox(width: 140, child: spark), const SizedBox(width: Space.l), Expanded(flex: 2, child: bar), const SizedBox(width: Space.m)],
+              SizedBox(width: 132, child: figure),
+              const SizedBox(width: Space.xs),
+              Icon(Symbols.chevron_right_rounded, size: 20, color: p.inkSecondary),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+
+  Widget? _trend() {
+    final text = _AnalyticsScreenState._trendText(a);
+    if (text == null) return null;
+    final t = (a['trend'] as num?)?.toDouble();
+    final p = Palette.current;
+    final color = t == null || t.abs() < .5 ? p.inkSecondary : (t > 0 ? p.successInk : p.dangerInk);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (t != null) Icon(t.abs() < .5 ? Symbols.remove_rounded : (t > 0 ? Symbols.arrow_upward_rounded : Symbols.arrow_downward_rounded), size: 16, color: color),
+        const SizedBox(width: 2),
+        Flexible(
+          child: Text(text, style: TypeScale.small.copyWith(color: color)),
+        ),
+      ],
+    );
+  }
 }

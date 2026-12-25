@@ -34,9 +34,10 @@ import 'hr_screen.dart';
 import 'stock_screen.dart';
 import 'subscription_screen.dart';
 import 'treasury_screen.dart';
+import '../ui/trend.dart';
 
-/// Accueil « bento » sur 12 colonnes (1280 px au plus) :
-/// en-tête vivant (lumière de l'heure, phrase du jour, anneau d'objectif, actions rapides),
+/// Accueil : les ventes du jour face à l'objectif (le seul grand chiffre), la caisse, la banque et le stock,
+/// puis ce qui attend quelqu'un ; dessous, des blocs sur 12 colonnes que l'on peut ranger ou masquer :
 /// ventes (jour / 7 jours / 30 jours, période d'avant en pointillé), jours forts, meilleurs articles,
 /// catégories, trésorerie, stock à surveiller, anti-fuite, équipe du jour, phrases d'analyse et fil de la journée.
 /// Tous les chiffres viennent des écrans détaillés (mêmes API) : rien n'est estimé.
@@ -216,13 +217,7 @@ class _BodyState extends State<_Body> {
           text: toVerify == 1 ? tr('1 document à vérifier') : tr('{0} documents à vérifier', [toVerify]),
           onTap: () => open(const DocumentsScreen(onlyToVerify: true)),
         ),
-      if (dashboard['dayComplete'] == false && now.hour >= 18)
-        _Todo(
-          icon: Symbols.point_of_sale_rounded,
-          color: p.primary,
-          text: tr('Finir ma journée'),
-          onTap: () => open(const FinishDayScreen()),
-        ),
+      if (dashboard['dayComplete'] == false && now.hour >= 18) _Todo(icon: Symbols.point_of_sale_rounded, color: p.primary, text: tr('Finir ma journée'), onTap: () => open(const FinishDayScreen())),
       for (final l in (alerts['leaks'] as List? ?? const []).cast<Json>().take(2))
         _Todo(icon: Symbols.shield_rounded, color: p.terracotta, text: tr('Fuite probable : {0} ({1})', [l['product'], dt(l['gapValue'] as int)]), onTap: () => open(const LeakScreen())),
       if ((alerts['staffRequests'] as int? ?? 0) > 0)
@@ -236,12 +231,7 @@ class _BodyState extends State<_Body> {
         _Todo(icon: Symbols.event_seat_rounded, color: p.warning, text: tr('{0} réservation(s) à confirmer', [alerts['reservationsToConfirm']]), onTap: () => open(const ReservationsScreen())),
       if (me?.has('purchase_order') ?? true)
         for (final r in (alerts['priceRises'] as List? ?? const []).cast<Json>().take(1))
-          _Todo(
-            icon: Symbols.trending_up_rounded,
-            color: p.warning,
-            text: tr('{0} a augmenté de {1}', [r['product'], percent((r['percent'] as num).toDouble())]),
-            onTap: () => open(const PurchaseOrderScreen()),
-          ),
+          _Todo(icon: Trend.up, color: p.warning, text: tr('{0} a augmenté de {1}', [r['product'], percent((r['percent'] as num).toDouble())]), onTap: () => open(const PurchaseOrderScreen())),
       for (final c in (alerts['contractsEnding'] as List? ?? const []).cast<Json>())
         _Todo(
           icon: Symbols.event_busy_rounded,
@@ -265,26 +255,41 @@ class _BodyState extends State<_Body> {
       _Moment.afternoon => firstName.isEmpty ? tr('Bon après-midi') : tr('Bon après-midi, {0}', [firstName]),
       _Moment.evening => firstName.isEmpty ? tr('Bonsoir') : tr('Bonsoir, {0}', [firstName]),
     };
-    final sentence = <String>[
-      if (todayRevenue > 0 && goal != null)
-        tr('{0} de ventes validées, {1} de l\'objectif du jour.', [dt(todayRevenue), percent((100 * todayRevenue / goal).roundToDouble())])
-      else if (todayRevenue > 0)
-        tr('{0} de ventes validées aujourd\'hui.', [dt(todayRevenue)])
-      else if (pendingToday > 0)
-        tr('{0} de ventes du jour attendent votre vérification.', [dt(pendingToday)])
-      else
-        tr('Pas encore de ventes validées aujourd\'hui.'),
-      if (todo.isEmpty) tr('Rien ne vous attend : tout est à jour.') else todo.length == 1 ? tr('1 chose vous attend.') : tr('{0} choses vous attendent.', [todo.length]),
-    ].join(' ');
-    final hero = _LivingHero(
-      now: now,
-      greeting: greeting,
-      sentence: sentence,
+    final quick = quickActions(me);
+    final finish = quick.firstWhere((a) => a.button.id == 'finish');
+    final header = PageHeader(
+      title: greeting,
       subtitle: [if (me?.cafe != null) me!.cafe, date(today, long: true, weekday: true)].join(' · '),
+      actions: [
+        // Les autres raccourcis de l'ancien bandeau, et les réglages (téléphone, tablette)
+        GuideTarget(
+          'home.receive',
+          child: MoreMenu(
+            items: [
+              for (final a in quick)
+                if (a != finish) MoreItem(a.button.icon, a.button.label, () => openQuickAction(context, a)),
+              if (!isWide(context)) MoreItem(Symbols.settings_rounded, tr('Réglages'), () => open(const SettingsScreen())),
+            ],
+          ),
+        ),
+        GuideTarget(
+          'home.close',
+          child: FilledButton(onPressed: () => openQuickAction(context, finish), child: Text(finish.button.label)),
+        ),
+      ],
+    );
+    final balances = d.treasury?['balances'] as Json?;
+    final figures = _DayFigures(
       today: todayRevenue,
+      pending: pendingToday,
       goal: goal,
-      quick: quickActions(me),
-      onSettings: isWide(context) ? null : () => open(const SettingsScreen()),
+      cash: money ? (balances?['cash'] as int?) : null,
+      bank: money ? (balances?['bank'] as int?) : null,
+      due: money ? (d.treasury?['dueWithin30Days'] as int?) : null,
+      lowStock: lowStock.length,
+      onDay: openDay,
+      onTreasury: () => openFeature(context, 'treasury', const TreasuryScreen()),
+      onStock: () => open(const StockScreen()),
     );
 
     // ---- Tuiles
@@ -363,19 +368,20 @@ class _BodyState extends State<_Body> {
       builder: (context, layout, _) {
         final order = layout.visible.where(available.containsKey).map((id) => available[id]!).toList();
         final columns = width >= 1100 ? 12 : (width >= 640 ? 2 : 1);
-        final side = width >= 1100 ? Space.l : Space.m;
+        final side = width >= 1100 ? Space.xl : Space.m;
         var step = 0;
         Widget enter(Widget w) => Enter(index: step++, child: w);
         final content = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SubscriptionBanner(),
-            enter(hero),
+            header,
             if (me?.isOwner ?? false) const GettingStartedCard(),
-            if (todo.isNotEmpty) ...[const SizedBox(height: Space.m), enter(_TodoStrip(todo: todo))],
+            enter(figures),
+            if (todo.isNotEmpty) ...[const SizedBox(height: Space.xl), enter(_TodoStrip(todo: todo))],
             // Paie à clôturer et déclarations du mois : le propriétaire qui gère la paie
-            if ((me?.isOwner ?? false) && (me?.has('payroll') ?? false)) ...[const SizedBox(height: Space.m), const HrAlertsCard(cafeOnly: true)],
-            const SizedBox(height: Space.m),
+            if ((me?.isOwner ?? false) && (me?.has('payroll') ?? false)) ...[const SizedBox(height: Space.xl), const HrAlertsCard(cafeOnly: true)],
+            const SizedBox(height: Space.xl),
             Bento(columns: columns, tiles: [for (final t in order) (id: t.id, span: t.span, child: enter(t.child))]),
             const SizedBox(height: Space.s),
             Align(
@@ -387,7 +393,7 @@ class _BodyState extends State<_Body> {
         return Stack(
           children: [
             ListView(
-              padding: EdgeInsets.fromLTRB(side, width >= 1100 ? side : Space.s, side, Space.xl),
+              padding: EdgeInsets.fromLTRB(side, width >= 1100 ? Space.xl : Space.m, side, Space.xxl),
               children: [
                 Center(
                   child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1280), child: content),
@@ -503,7 +509,7 @@ class _ConfettiState extends State<_Confetti> with SingleTickerProviderStateMixi
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    final colors = [p.accent, p.primary, p.success, p.data, const Color(0xFF8FA6D9)];
+    final colors = [p.accent, p.primary, p.success, p.data, p.borderStrong];
     return IgnorePointer(
       child: Semantics(
         label: tr('Objectif du jour atteint'),
@@ -548,159 +554,99 @@ class _ConfettiPainter extends CustomPainter {
   bool shouldRepaint(_ConfettiPainter o) => o.t != t;
 }
 
-// ---------------------------------------------------------------------------------------------
-// En-tête vivant
+// Chiffres du jour
 // ---------------------------------------------------------------------------------------------
 
-/// Bleu nuit, avec une lumière qui suit l'heure : aube dorée, midi clair, fin d'après-midi cuivrée, nuit profonde.
-class _LivingHero extends StatelessWidget {
-  const _LivingHero({
-    required this.now,
-    required this.greeting,
-    required this.sentence,
-    required this.subtitle,
+/// Les ventes du jour et l'objectif, puis la caisse, la banque et le stock.
+class _DayFigures extends StatelessWidget {
+  const _DayFigures({
     required this.today,
+    required this.pending,
     required this.goal,
-    required this.quick,
-    required this.onSettings,
+    required this.cash,
+    required this.bank,
+    required this.due,
+    required this.lowStock,
+    required this.onDay,
+    required this.onTreasury,
+    required this.onStock,
   });
 
-  final DateTime now;
-  final String greeting;
-  final String sentence;
-  final String subtitle;
   final int today;
+  final int pending;
   final int? goal;
-  final List<QuickAction> quick;
-  final VoidCallback? onSettings;
+  final int? cash;
+  final int? bank;
+  final int? due;
+  final int lowStock;
+  final VoidCallback onDay;
+  final VoidCallback onTreasury;
+  final VoidCallback onStock;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    final width = MediaQuery.sizeOf(context).width;
-    final narrow = width < Breakpoints.tablet;
-    const onHero = Color(0xFFFFFFFF), onHeroSoft = Color(0xD9FFFFFF);
-    final h = now.hour + now.minute / 60;
-    final night = h < 6 || h >= 20;
+    final wide = MediaQuery.sizeOf(context).width >= 1100;
     final ratio = goal == null || goal == 0 ? null : today / goal!;
-    final ring = goal == null || narrow
-        ? null
-        : GoalRing(
-            value: ratio!,
-            size: 140,
-            stroke: 12,
-            track: const Color(0x26FFFFFF),
-            color: onHeroTint(ratio >= 1 ? p.success : p.accent),
-            semantics: tr('Objectif du jour : {0} sur {1}', [dt(today), dt(goal)]),
-            center: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(ltr('${(ratio * 100).round()} %'), style: TypeScale.bricolage(30, weight: 700).copyWith(color: onHero)),
-                Text(tr('de l\'objectif'), style: TypeScale.plex(11).copyWith(color: onHeroSoft)),
-                Text(
-                  dtShort(goal!),
-                  style: TypeScale.plex(11, weight: FontWeight.w600).copyWith(color: p.accent),
-                ),
-              ],
-            ),
-          );
-    Widget pill(int i) => QuickPill(icon: quick[i].button.icon, label: quick[i].button.label, onTap: () => openQuickAction(context, quick[i]), primary: i == 0);
-    final pills = Wrap(
-      spacing: Space.xs,
-      runSpacing: Space.xs,
-      children: [
-        GuideTarget('home.receive', child: pill(0)),
-        GuideTarget('home.close', child: pill(1)),
-        for (var i = 2; i < quick.length; i++) pill(i),
-      ],
-    );
-    final texts = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          children: [
-            Icon(night ? Symbols.dark_mode_rounded : (h < 16 ? Symbols.wb_sunny_rounded : Symbols.wb_twilight_rounded), size: 20, color: p.accent),
-            const SizedBox(width: Space.xs),
-            Expanded(
-              child: Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TypeScale.small.copyWith(color: onHeroSoft),
-              ),
-            ),
-            if (onSettings != null)
-              IconButton(
-                tooltip: tr('Réglages'),
-                onPressed: onSettings,
-                icon: const Icon(Symbols.settings_rounded, color: onHeroSoft, size: 24),
-              ),
-          ],
-        ),
-        const SizedBox(height: Space.xs),
-        Semantics(
-          header: true,
-          child: Text(greeting, style: TypeScale.bricolage(narrow ? 28 : 38, weight: 700).copyWith(color: onHero, height: 1.08, letterSpacing: -0.5)),
-        ),
-        const SizedBox(height: Space.xs),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 620),
-          child: Text(sentence, style: TypeScale.plex(narrow ? 15 : 17).copyWith(color: onHeroSoft, height: 1.4)),
-        ),
-        if (narrow && ratio != null) ...[const SizedBox(height: Space.s), _HeroGoal(today: today, goal: goal!, ratio: ratio)],
-        const SizedBox(height: Space.m),
-        pills,
-      ],
-    );
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(Radii.hero),
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: p.hero, boxShadow: Shadows.lg),
-        child: Padding(
-          padding: EdgeInsets.all(narrow ? Space.m : Space.l + 4),
-          child: ring == null
-              ? texts
-              : Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(child: texts),
-                    const SizedBox(width: Space.l),
-                    ring,
-                  ],
-                ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Téléphone : l'objectif du jour en une barre, à la place de l'anneau.
-class _HeroGoal extends StatelessWidget {
-  const _HeroGoal({required this.today, required this.goal, required this.ratio});
-
-  final int today;
-  final int goal;
-  final double ratio;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.current;
-    return Semantics(
-      label: tr('Objectif du jour : {0} sur {1}', [dt(today), dt(goal)]),
-      excludeSemantics: true,
+    final main = InkWell(
+      onTap: onDay,
+      borderRadius: BorderRadius.circular(Radii.field),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            '${ltr('${(ratio * 100).round()} %')} ${tr('de l\'objectif')} · ${dtShort(goal)}',
-            style: TypeScale.plex(13, weight: FontWeight.w600).copyWith(color: const Color(0xD9FFFFFF)),
-          ),
-          const SizedBox(height: 6),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(Radii.pill),
-            child: LinearProgressIndicator(value: ratio.clamp(0, 1).toDouble(), minHeight: 8, color: onHeroTint(ratio >= 1 ? p.success : p.accent), backgroundColor: const Color(0x26FFFFFF)),
-          ),
+          Text(tr('Ventes du jour'), style: TypeScale.h3),
+          const SizedBox(height: Space.xxs),
+          MainAmount(today),
+          const SizedBox(height: Space.s),
+          if (ratio != null) ...[
+            Semantics(
+              label: tr('Objectif du jour : {0} sur {1}', [dt(today), dt(goal)]),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(Radii.pill),
+                child: LinearProgressIndicator(value: ratio.clamp(0, 1).toDouble(), minHeight: 6, color: ratio >= 1 ? p.success : p.primary, backgroundColor: p.border),
+              ),
+            ),
+            const SizedBox(height: Space.xs),
+            Text(tr('{0} de l\'objectif du jour ({1})', [ltr('${(ratio * 100).round()} %'), dt(goal)]), style: TypeScale.table.copyWith(color: p.inkSecondary)),
+          ] else if (today == 0 && pending == 0)
+            Text(tr('Pas encore de ventes validées aujourd\'hui.'), style: TypeScale.table.copyWith(color: p.inkSecondary)),
+          if (pending > 0) Text(tr('+ {0} à vérifier', [dt(pending)]), style: TypeScale.table.copyWith(color: p.warningInk)),
+        ],
+      ),
+    );
+    final others = <Widget>[
+      if (cash != null) FigureBlock(label: tr('Caisse'), amount: cash, note: tr('Espèces en caisse'), onTap: onTreasury),
+      if (bank != null) FigureBlock(label: tr('Banque'), amount: bank, note: (due ?? 0) > 0 ? tr('{0} à payer sous 30 jours', [dt(due)]) : null, onTap: onTreasury),
+      FigureBlock(
+        label: tr('Stock à surveiller'),
+        value: lowStock == 0 ? tr('Rien') : (lowStock == 1 ? tr('1 produit') : tr('{0} produits', [lowStock])),
+        note: lowStock == 0 ? tr('Aucun produit sous son seuil.') : tr('Sous leur seuil, à commander'),
+        onTap: onStock,
+      ),
+    ];
+    if (!wide) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          main,
+          const SizedBox(height: Space.l),
+          for (final o in others) ...[
+            Divider(height: 1, color: p.border),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: Space.s),
+              child: o,
+            ),
+          ],
+          Divider(height: 1, color: p.border),
+        ],
+      );
+    }
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(flex: 5, child: main),
+          for (final o in others) ...[const SizedBox(width: Space.l), VerticalDivider(width: 1, color: p.border), const SizedBox(width: Space.l), Expanded(flex: 3, child: o)],
         ],
       ),
     );
@@ -720,7 +666,13 @@ class _TodoStrip extends StatelessWidget {
       title: tr('À faire maintenant'),
       icon: Symbols.notifications_active_rounded,
       trailing: BentoCount(todo.length),
-      child: wide && todo.length > 1 ? _Grid(columns: 2, children: todo) : Column(children: todo),
+      child: wide && todo.length > 1
+          ? _Grid(columns: 2, children: todo)
+          : Column(
+              children: [
+                for (final (i, t) in todo.indexed) ...[if (i > 0) const Divider(), t],
+              ],
+            ),
     );
   }
 }
@@ -855,58 +807,38 @@ class _SalesTile extends StatelessWidget {
     }
     final split = services.entries.where((e) => e.value > 0).toList();
 
-    return Surface(
+    return BentoPanel(
+      title: switch (range) {
+        'week' => tr('Ventes des 7 derniers jours'),
+        'month' => tr('Ventes des 30 derniers jours'),
+        _ => tr('Ventes d\'aujourd\'hui, heure par heure'),
+      },
+      trailing: wide ? toggle : null,
       onTap: onTap,
-      semanticLabel: tr('Ventes'),
-      padding: const EdgeInsets.all(Space.m + 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: Space.s,
-            runSpacing: Space.xs,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(color: p.accentSoft, borderRadius: BorderRadius.circular(Radii.field)),
-                    child: Icon(Symbols.trending_up_rounded, size: 20, color: p.accentInk),
+          if (!wide) ...[Align(alignment: AlignmentDirectional.centerStart, child: toggle), const SizedBox(height: Space.s)],
+          if (range != 'day' || delta != null)
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: Space.s,
+              runSpacing: Space.xxs,
+              children: [
+                // Le total du jour est déjà en tête de page
+                if (range != 'day') Amount(big, size: 24),
+                if (delta != null)
+                  Tooltip(
+                    message: switch (range) {
+                      'week' => tr('7 derniers jours, par rapport aux 7 jours d\'avant'),
+                      'month' => tr('29 jours terminés, par rapport aux 29 jours d\'avant'),
+                      _ => tr('Par rapport au même jour la semaine dernière'),
+                    },
+                    child: DeltaPill(delta),
                   ),
-                  const SizedBox(width: Space.xs),
-                  Text(tr('Ventes').toUpperCase(), style: TypeScale.label),
-                ],
-              ),
-              toggle,
-            ],
-          ),
-          const SizedBox(height: Space.s),
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: Space.s,
-            runSpacing: 4,
-            children: [
-              CountUp(
-                key: ValueKey('$range$big'),
-                value: big,
-                builder: (_, v) => Amount(v.round(), size: wide ? 52 : 40),
-              ),
-              if (delta != null)
-                Tooltip(
-                  message: switch (range) {
-                    'week' => tr('7 derniers jours, par rapport aux 7 jours d\'avant'),
-                    'month' => tr('29 jours terminés, par rapport aux 29 jours d\'avant'),
-                    _ => tr('Par rapport au même jour la semaine dernière'),
-                  },
-                  child: DeltaPill(delta),
-                ),
-            ],
-          ),
-          Text(caption, style: TypeScale.small),
+              ],
+            ),
+          if (range != 'day') Text(caption, style: TypeScale.small),
           const SizedBox(height: Space.m),
           chart,
           if (range != 'day' && history.isNotEmpty) ...[
@@ -915,7 +847,7 @@ class _SalesTile extends StatelessWidget {
           ],
           if (range == 'day' && split.isNotEmpty) ...[
             const SizedBox(height: Space.s),
-            SegmentBar(slices: [for (final (i, e) in split.indexed) Slice(e.key, e.value, Charts.series[i % Charts.series.length])]),
+            SegmentBar(slices: [for (final (i, e) in split.indexed) Slice(e.key, e.value, i == 0 ? p.primary : p.data)]),
           ],
         ],
       ),
@@ -1060,12 +992,12 @@ class _TopTile extends StatelessWidget {
                             width: 40,
                             height: 40,
                             child: ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(Radii.field),
                               child: byName[a['article']] == null
                                   ? ColoredBox(
-                                      color: p.accentSoft,
+                                      color: p.surfaceAlt,
                                       child: Center(
-                                        child: Text(ltr('${i + 1}'), style: TypeScale.bricolage(16, weight: 700).copyWith(color: p.accentInk)),
+                                        child: Text(ltr('${i + 1}'), style: TypeScale.h3.copyWith(color: p.inkSecondary)),
                                       ),
                                     )
                                   : ArticleImage(
@@ -1092,11 +1024,11 @@ class _TopTile extends StatelessWidget {
                                         style: TypeScale.plex(14, weight: FontWeight.w600),
                                       ),
                                     ),
-                                    Text(dt(a['amount'] as int), style: TypeScale.number.copyWith(fontSize: 13)),
+                                    Text(dt(a['amount'] as int), style: TypeScale.number),
                                   ],
                                 ),
                                 const SizedBox(height: 4),
-                                ThresholdGauge(value: (a['amount'] as int) / max, height: 6, color: i == 0 ? Charts.main : Charts.curve),
+                                ThresholdGauge(value: (a['amount'] as int) / max, height: 6, color: i == 0 ? p.primary : p.data),
                               ],
                             ),
                           ),
@@ -1129,25 +1061,37 @@ class _CategoryTile extends StatelessWidget {
     final main = entries.take(5).toList();
     final rest = entries.skip(5).fold<int>(0, (s, e) => s + e.value);
     final total = entries.fold<int>(0, (s, e) => s + e.value);
-    final colors = Charts.series;
+    final p = Palette.current;
+    final rows = [for (final e in main) (e.key, e.value), if (rest > 0) (tr('Autres'), rest)];
     return BentoPanel(
-      title: tr('Par catégorie'),
-      icon: Symbols.donut_large_rounded,
+      title: tr('Ventes par catégorie'),
       trailing: Text(tr('7 jours'), style: TypeScale.small),
       child: entries.isEmpty
           ? EmptyState(compact: true, art: EmptyArt.cup, title: tr('Pas encore de ventes à répartir'))
-          : Center(
-              child: DonutChart(
-                size: 132,
-                slices: [for (final (i, e) in main.indexed) Slice(e.key, e.value, colors[i % colors.length]), if (rest > 0) Slice(tr('Autres'), rest, Palette.current.borderStrong)],
-                center: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(dtShort(total), style: TypeScale.bricolage(16, weight: 700)),
-                    Text(tr('en tout'), style: TypeScale.small.copyWith(fontSize: 11)),
-                  ],
-                ),
-              ),
+          : Column(
+              children: [
+                for (final (i, (name, amount)) in rows.indexed)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.table),
+                            ),
+                            Text(percent((100 * amount / total).roundToDouble()), style: TypeScale.small),
+                            const SizedBox(width: Space.s),
+                            Text(dt(amount), style: TypeScale.number),
+                          ],
+                        ),
+                        const SizedBox(height: Space.xxs),
+                        ThresholdGauge(value: amount / rows.first.$2, height: 6, color: i == 0 ? p.primary : p.data),
+                      ],
+                    ),
+                  ),
+              ],
             ),
     );
   }
@@ -1186,17 +1130,17 @@ class _CashTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          CountUp(value: total, builder: (_, v) => Amount(v.round(), size: 30)),
+          CountUp(value: total, builder: (_, v) => Amount(v.round(), size: 24)),
           const SizedBox(height: 2),
           Text(tr('Caisse {0} · Banque {1}', [dt(b['cash'] as int), dt(b['bank'] as int)]), style: TypeScale.small),
           const SizedBox(height: Space.s),
           if (series.length > 1) ...[
             Semantics(
               label: tr('Évolution du solde depuis le {0}', [date(since)]),
-              child: Sparkline(series, height: 54, color: Charts.series.first),
+              child: Sparkline(series, height: 54, color: p.primary),
             ),
             const SizedBox(height: 4),
-            Text(tr('Solde depuis le {0}', [date(since)]), style: TypeScale.small.copyWith(fontSize: 11)),
+            Text(tr('Solde depuis le {0}', [date(since)]), style: TypeScale.small.copyWith(fontSize: 13)),
           ],
           if (due > 0) ...[
             const SizedBox(height: Space.xs),
@@ -1306,27 +1250,13 @@ class _LeakTile extends StatelessWidget {
           ? BentoPositive(icon: Symbols.verified_rounded, title: tr('Aucune fuite ce mois'), text: tr('Stock et caisse tombent juste. Bravo à l\'équipe.'))
           : Row(
               children: [
-                GoalRing(
-                  value: score / 100,
-                  size: 86,
-                  stroke: 8,
-                  color: score >= 70 ? p.success : (score >= 40 ? p.accent : p.terracotta),
-                  semantics: tr('Fiabilité des comptages : {0} sur 100', [score.round()]),
-                  center: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(ltr('${score.round()}'), style: TypeScale.bricolage(20, weight: 700)),
-                      Text(tr('fiable'), style: TypeScale.small.copyWith(fontSize: 10)),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: Space.s),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Amount(total, size: 24, color: p.terracottaInk),
                       Text(tr('Stock {0} · Caisse {1}', [dt(hero['stock'] as int), dt(hero['money'] as int)]), style: TypeScale.small),
+                      Text(tr('Fiabilité des comptages : {0} sur 100', [score.round()]), style: TypeScale.small),
                       for (final t in top.take(2)) Text('${t['product']} · ${dt(t['gapValue'] as int)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.plex(12)),
                     ],
                   ),
@@ -1367,7 +1297,7 @@ class _TeamTile extends StatelessWidget {
                           backgroundColor: p.primarySoft,
                           child: Text(
                             (s['employee'] as String? ?? '?').characters.first.toUpperCase(),
-                            style: TypeScale.plex(12, weight: FontWeight.w700).copyWith(color: p.isDark ? p.ink : p.primary),
+                            style: TypeScale.plex(12, weight: FontWeight.w600).copyWith(color: p.isDark ? p.ink : p.primary),
                           ),
                         ),
                         const SizedBox(width: Space.xs),
@@ -1574,7 +1504,7 @@ class _NowMark extends StatelessWidget {
             width: 46,
             child: Text(
               time,
-              style: TypeScale.plex(12, weight: FontWeight.w700).copyWith(color: p.terracottaInk),
+              style: TypeScale.plex(12, weight: FontWeight.w600).copyWith(color: p.terracottaInk),
             ),
           ),
           Container(
@@ -1624,7 +1554,7 @@ class DashboardLayout {
   };
 
   static IconData icon(String id) => switch (id) {
-    'sales' => Symbols.trending_up_rounded,
+    'sales' => Trend.up,
     'heatmap' => Symbols.grid_view_rounded,
     'articles' => Symbols.local_cafe_rounded,
     'categories' => Symbols.donut_large_rounded,
@@ -1784,7 +1714,7 @@ List<String> _insights({required List<Json> top, required List<Json> byDay, requ
   return out.take(3).toList();
 }
 
-/// Carte d'analyse : une phrase, une étincelle, fond safran doux.
+/// Une phrase d'analyse, avec un petit repère jaune.
 class _Insight extends StatelessWidget {
   const _Insight({required this.text, this.onTap});
 
@@ -1792,33 +1722,26 @@ class _Insight extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final p = Palette.current;
-    return Material(
-      color: p.accentSoft,
-      borderRadius: BorderRadius.circular(Radii.card - 4),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(Radii.card - 4),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(Space.s),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Symbols.auto_awesome_rounded, size: 20, color: p.accentInk),
-              const SizedBox(width: Space.xs),
-              Expanded(
-                child: Text(
-                  text,
-                  style: TypeScale.plex(14, weight: FontWeight.w500).copyWith(color: p.ink),
-                ),
-              ),
-            ],
+  Widget build(BuildContext context) => InkWell(
+    borderRadius: BorderRadius.circular(Radii.field),
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.xxs),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            margin: const EdgeInsets.only(top: 8),
+            decoration: BoxDecoration(color: Palette.current.accent, shape: BoxShape.circle),
           ),
-        ),
+          const SizedBox(width: Space.s),
+          Expanded(child: Text(text, style: TypeScale.table)),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// Une ligne de « À faire maintenant » : pastille colorée, la tâche, une flèche.
@@ -1837,22 +1760,12 @@ class _Todo extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(Radii.field),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 56),
+        constraints: const BoxConstraints(minHeight: 48),
         child: Row(
           children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(color: color.withValues(alpha: 0.12), shape: BoxShape.circle),
-              child: Icon(icon, size: 20, color: color),
-            ),
+            Icon(icon, size: 22, color: color),
             const SizedBox(width: Space.s),
-            Expanded(
-              child: Text(
-                text,
-                style: TypeScale.plex(15, weight: FontWeight.w500).copyWith(color: p.ink),
-              ),
-            ),
+            Expanded(child: Text(text, style: TypeScale.body)),
             Icon(Directionality.of(context) == TextDirection.rtl ? Symbols.chevron_left_rounded : Symbols.chevron_right_rounded, size: 20, color: p.inkMuted),
           ],
         ),

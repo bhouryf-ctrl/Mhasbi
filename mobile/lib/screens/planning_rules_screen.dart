@@ -20,7 +20,7 @@ class PlanningRulesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Règles du planning'))),
+      appBar: PageBar(title: Text(tr('Règles du planning'))),
       body: Loader<Json>(
         load: () async => await api.get('/api/planning/rules') as Json,
         builder: (context, rules, _) => _RulesForm(rules: rules, api: api),
@@ -61,6 +61,7 @@ class _RulesFormState extends State<_RulesForm> {
   List<int> _staff(Json s) => _posts(s).isEmpty ? s['staff'] as List<int> : [for (var d = 0; d < 7; d++) _posts(s).fold<int>(0, (sum, p) => sum + (p['staff'] as List<int>)[d])];
 
   static List<String> get commonPosts => [tr('Caissier'), tr('Comptoiriste'), tr('Serveur'), tr('Chicha'), tr('Barman'), tr('Cuisinier'), tr('Plongeur')];
+
   /// Horaires spéciaux (Ramadan…) : mêmes services et effectifs, autres heures, entre deux dates.
   late final List<Json> _periods = [
     for (final p in (widget.rules['periods'] as List? ?? const []).cast<Json>())
@@ -68,7 +69,9 @@ class _RulesFormState extends State<_RulesForm> {
         'label': p['label'],
         'from': p['from'],
         'to': p['to'],
-        'hours': [for (final h in (p['hours'] as List).cast<Json>()) {'start': h['start'], 'end': h['end']}],
+        'hours': [
+          for (final h in (p['hours'] as List).cast<Json>()) {'start': h['start'], 'end': h['end']},
+        ],
       },
   ];
 
@@ -309,15 +312,23 @@ class _RulesFormState extends State<_RulesForm> {
                           onChanged: (v) => p['label'] = v,
                         ),
                       ),
-                      IconButton(tooltip: tr('Supprimer cette période'), icon: Icon(Symbols.delete_rounded, color: AppColors.danger), onPressed: () => setState(() => _periods.removeAt(i))),
+                      IconButton(
+                        tooltip: tr('Supprimer cette période'),
+                        icon: Icon(Symbols.delete_rounded, color: AppColors.danger),
+                        onPressed: () => setState(() => _periods.removeAt(i)),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 10),
                   Row(
                     children: [
-                      Expanded(child: DateField(label: tr('Du'), value: p['from'] as String?, onChanged: (v) => setState(() => p['from'] = v))),
+                      Expanded(
+                        child: DateField(label: tr('Du'), value: p['from'] as String?, onChanged: (v) => setState(() => p['from'] = v)),
+                      ),
                       const SizedBox(width: 10),
-                      Expanded(child: DateField(label: tr('Au'), value: p['to'] as String?, onChanged: (v) => setState(() => p['to'] = v))),
+                      Expanded(
+                        child: DateField(label: tr('Au'), value: p['to'] as String?, onChanged: (v) => setState(() => p['to'] = v)),
+                      ),
                       const SizedBox(width: 8),
                     ],
                   ),
@@ -325,7 +336,14 @@ class _RulesFormState extends State<_RulesForm> {
                     const SizedBox(height: 10),
                     Row(
                       children: [
-                        SizedBox(width: 90, child: Text(_shifts[j]['label'] as String, style: const TextStyle(fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis)),
+                        SizedBox(
+                          width: 90,
+                          child: Text(
+                            _shifts[j]['label'] as String,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                         for (final (key, label) in [('start', tr('Début')), ('end', tr('Fin'))]) ...[
                           Expanded(
                             child: InkWell(
@@ -357,7 +375,8 @@ class _RulesFormState extends State<_RulesForm> {
           children: [
             _Stepper(label: tr('Repos entre deux services'), unit: tr('h minimum'), value: _rest, min: 0, max: 24, onChanged: (v) => setState(() => _rest = v)),
             _Stepper(label: tr('Heures maximales'), unit: tr('h par semaine'), value: _max, min: 1, max: 84, onChanged: (v) => setState(() => _max = v)),
-            if (_max > 48) Notice(tr('Plus de 48 h par semaine : les heures au-delà sont des heures supplémentaires majorées de 75 %. Vérifiez le plafond légal avec votre comptable.'), tone: Tone.warn),
+            if (_max > 48)
+              Notice(tr('Plus de 48 h par semaine : les heures au-delà sont des heures supplémentaires majorées de 75 %. Vérifiez le plafond légal avec votre comptable.'), tone: Tone.warn),
             if (_rest < 11) Notice(tr('Moins de 11 h de repos entre deux services : un repos d\'au moins 11 h est conseillé (à confirmer selon la convention).'), tone: Tone.warn),
             _Stepper(label: tr('Jours de repos'), unit: tr('par semaine'), value: _restDays, min: 0, max: 6, onChanged: (v) => setState(() => _restDays = v)),
           ],
@@ -388,19 +407,19 @@ class _StaffCounter extends StatelessWidget {
     children: [
       Text(
         day,
-        style: TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w600),
+        style: TextStyle(fontSize: 13, color: AppColors.muted, fontWeight: FontWeight.w600),
       ),
       InkWell(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(Radii.field),
         onTap: value >= 20 ? null : () => onChanged(value + 1),
         child: Container(
           margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
           height: 36,
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: value == 0 ? AppColors.line.withValues(alpha: .4) : AppColors.accentSoft, borderRadius: BorderRadius.circular(8)),
+          decoration: BoxDecoration(color: value == 0 ? AppColors.line.withValues(alpha: .4) : AppColors.accentSoft, borderRadius: BorderRadius.circular(Radii.field)),
           child: Text(
             '$value',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: value == 0 ? AppColors.muted : AppColors.accent),
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: value == 0 ? AppColors.muted : AppColors.accent),
           ),
         ),
       ),
@@ -435,7 +454,7 @@ class _Stepper extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(label),
-              Text(unit, style: TextStyle(color: AppColors.muted, fontSize: 12)),
+              Text(unit, style: TextStyle(color: AppColors.muted, fontSize: 13)),
             ],
           ),
         ),
@@ -509,7 +528,7 @@ class _GenerateMonthScreenState extends State<GenerateMonthScreen> {
   Widget build(BuildContext context) {
     final preview = _preview;
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Générer le planning'))),
+      appBar: PageBar(title: Text(tr('Générer le planning'))),
       body: Column(
         children: [
           PeriodBar(
@@ -519,7 +538,7 @@ class _GenerateMonthScreenState extends State<GenerateMonthScreen> {
                 child: Text(
                   monthLabel(_month)[0].toUpperCase() + monthLabel(_month).substring(1),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
                 ),
               ),
               IconButton(tooltip: tr('Mois suivant'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: () => _setMonth(1)),

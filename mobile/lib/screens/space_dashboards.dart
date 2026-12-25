@@ -13,6 +13,7 @@ import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'home_shell.dart';
 import 'payroll_campaign.dart';
+import '../ui/trend.dart';
 
 /// Tableau de bord de l'espace RH : paie, demandes, contrats, équipe (grille « bento »).
 class HrDashboardScreen extends StatelessWidget {
@@ -23,7 +24,7 @@ class HrDashboardScreen extends StatelessWidget {
     final api = SessionScope.api(context);
     final month = currentMonth();
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: SafeArea(
         bottom: false,
         child: Loader<List<Json>>(
@@ -38,7 +39,6 @@ class HrDashboardScreen extends StatelessWidget {
             return r.cast<Json>();
           },
           builder: (context, data, _) {
-            final p = Palette.current;
             final pay = data[0];
             final requests = data[1];
             final rows = (pay['employees'] as List).cast<Json>();
@@ -75,26 +75,11 @@ class HrDashboardScreen extends StatelessWidget {
             return SpaceBoard(
               top: (SessionScope.of(context).me?.isOwner ?? false) ? const HrAlertsCard(cafeOnly: true) : null,
               hero: SpaceHero(
-                icon: Symbols.diversity_3_rounded,
                 title: tr('Ressources humaines'),
                 sentence: sentence,
-                glow: p.accent,
-                side: total <= 0
+                share: total <= 0
                     ? null
-                    : GoalRing(
-                        value: (total - toPay) / total,
-                        size: 132,
-                        track: const Color(0x26FFFFFF),
-                        color: p.accent,
-                        semantics: tr('Paie du mois : {0} réglés sur {1}', [dt(total - toPay), dt(total)]),
-                        center: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(ltr('${(100 * (total - toPay) / total).round()} %'), style: TypeScale.bricolage(26, weight: 700).copyWith(color: const Color(0xFFFFFFFF))),
-                            Text(tr('de la paie réglée'), style: TypeScale.plex(11).copyWith(color: const Color(0xD9FFFFFF))),
-                          ],
-                        ),
-                      ),
+                    : ShareGauge(value: (total - toPay) / total, label: tr('de la paie réglée'), semantics: tr('Paie du mois : {0} réglés sur {1}', [dt(total - toPay), dt(total)])),
               ),
               tiles: [
                 (
@@ -237,7 +222,7 @@ class ComptaDashboardScreen extends StatelessWidget {
     final me = SessionScope.of(context).me;
     final month = currentMonth();
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: SafeArea(
         bottom: false,
         child: Loader<Json>(
@@ -252,7 +237,6 @@ class ComptaDashboardScreen extends StatelessWidget {
 }
 
 Widget _comptaBoard(BuildContext context, Json report, Me? me) {
-  final p = Palette.current;
   final s = report['incomeStatement'] as Json;
   final result = s['result'] as int;
   final revenue = s['revenueExclTax'] as int;
@@ -268,19 +252,14 @@ Widget _comptaBoard(BuildContext context, Json report, Me? me) {
   ].join(' ');
   final top = [...overhead]..sort((a, b) => (b['amount'] as int).compareTo(a['amount'] as int));
   return SpaceBoard(
-    hero: SpaceHero(
-      icon: Symbols.account_balance_rounded,
-      title: tr('Comptabilité'),
-      sentence: sentence,
-      glow: result >= 0 ? p.success : p.danger,
-    ),
+    hero: SpaceHero(title: tr('Comptabilité'), sentence: sentence),
     top: (me?.isOwner ?? false) && (me?.has('payroll') ?? false) ? const HrAlertsCard(cafeOnly: true) : null,
     tiles: [
       (
         id: 'result',
         span: 3,
         child: BentoStat(
-          icon: result < 0 ? Symbols.trending_down_rounded : Symbols.trending_up_rounded,
+          icon: result < 0 ? Trend.down : Trend.up,
           label: tr('Résultat du mois'),
           value: dt(result),
           note: tr('en cours, d\'après les documents validés'),
@@ -373,7 +352,7 @@ class _ReservationsDashboardScreenState extends State<ReservationsDashboardScree
     final now = DateTime.now();
     final tomorrow = isoDate(now.add(const Duration(days: 1)));
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: SafeArea(
         bottom: false,
         child: Loader<List<Json>>(
@@ -421,12 +400,7 @@ class _ReservationsDashboardScreenState extends State<ReservationsDashboardScree
               onSelectionChanged: (v) => setState(() => _days = v.first),
             );
             return SpaceBoard(
-              hero: SpaceHero(
-                icon: Symbols.event_seat_rounded,
-                title: tr('Réservations'),
-                sentence: sentence,
-                glow: p.terracotta,
-              ),
+              hero: SpaceHero(title: tr('Réservations'), sentence: sentence),
               tiles: [
                 (
                   id: 'today',
@@ -525,17 +499,14 @@ class _ReservationsDashboardScreenState extends State<ReservationsDashboardScree
                     child: BentoPanel(
                       title: tr('Ce que deviennent les réservations'),
                       icon: Symbols.donut_large_rounded,
-                      child: Center(
-                        child: DonutChart(
-                          size: 128,
-                          slices: [
-                            Slice(tr('Venus'), (byStatus['arrived'] ?? 0) + (byStatus['left'] ?? 0), p.success),
-                            Slice(tr('À venir ou à confirmer'), (byStatus['confirmed'] ?? 0) + (byStatus['pending'] ?? 0), Charts.series.first),
-                            Slice(tr('Pas venus'), byStatus['no_show'] ?? 0, p.terracotta),
-                            Slice(tr('Annulées ou refusées'), (byStatus['cancelled'] ?? 0) + (byStatus['refused'] ?? 0), p.borderStrong),
-                          ],
-                          center: Text('$total', style: TypeScale.bricolage(22, weight: 700)),
-                        ),
+                      child: ShareBars(
+                        slices: [
+                          Slice(tr('Venus'), (byStatus['arrived'] ?? 0) + (byStatus['left'] ?? 0), p.success),
+                          Slice(tr('À venir ou à confirmer'), (byStatus['confirmed'] ?? 0) + (byStatus['pending'] ?? 0), Charts.series.first),
+                          Slice(tr('Pas venus'), byStatus['no_show'] ?? 0, p.terracotta),
+                          Slice(tr('Annulées ou refusées'), (byStatus['cancelled'] ?? 0) + (byStatus['refused'] ?? 0), p.borderStrong),
+                        ],
+                        total: (tr('Total'), '$total'),
                       ),
                     ),
                   ),
@@ -565,7 +536,7 @@ class _ReservationsDashboardScreenState extends State<ReservationsDashboardScree
                           ? null
                           : Text(
                               busiestHour['hour'] as String,
-                              style: TypeScale.plex(13, weight: FontWeight.w700).copyWith(color: p.accentInk),
+                              style: TypeScale.plex(13, weight: FontWeight.w600).copyWith(color: p.accentInk),
                             ),
                       child: hours.isEmpty
                           ? EmptyState(compact: true, art: EmptyArt.notebook, title: tr('Pas encore d\'heure à montrer'))
@@ -649,7 +620,7 @@ class ConfigDashboardScreen extends StatelessWidget {
     final api = session.api;
     final me = session.me;
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: SafeArea(
         bottom: false,
         child: Loader<(Json?, List<Json>)>(
@@ -681,28 +652,7 @@ class ConfigDashboardScreen extends StatelessWidget {
               tr('{0} compte(s) actif(s).', [accounts.length]),
             ].join(' · ');
             return SpaceBoard(
-              hero: SpaceHero(
-                icon: Symbols.tune_rounded,
-                title: tr('Configuration'),
-                sentence: sentence,
-                glow: const Color(0xFF8FA6D9),
-                side: sub == null || daysLeft == null || sub['trial'] != true
-                    ? null
-                    : GoalRing(
-                        value: (daysLeft / 30).clamp(0, 1).toDouble(),
-                        size: 120,
-                        track: const Color(0x26FFFFFF),
-                        color: onHeroTint(daysLeft <= 5 ? p.terracotta : p.accent),
-                        semantics: tr('{0} jour(s) d\'essai restants', [daysLeft]),
-                        center: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(ltr('$daysLeft'), style: TypeScale.bricolage(28, weight: 700).copyWith(color: const Color(0xFFFFFFFF))),
-                            Text(tr('jours d\'essai'), style: TypeScale.plex(11).copyWith(color: const Color(0xD9FFFFFF))),
-                          ],
-                        ),
-                      ),
-              ),
+              hero: SpaceHero(title: tr('Configuration'), sentence: sentence),
               tiles: [
                 (
                   id: 'plan',
@@ -726,11 +676,7 @@ class ConfigDashboardScreen extends StatelessWidget {
                     onTap: () => go('accounts'),
                     child: byRole.isEmpty
                         ? EmptyState(compact: true, art: EmptyArt.notebook, title: tr('Aucun compte'))
-                        : DonutChart(
-                            size: 96,
-                            slices: [for (final (i, e) in byRole.entries.indexed) Slice(e.key, e.value, Charts.series[i % Charts.series.length])],
-                            center: Text(ltr('${accounts.length}'), style: TypeScale.bricolage(18, weight: 700)),
-                          ),
+                        : ShareBars(slices: [for (final e in byRole.entries) Slice(e.key, e.value, p.primary)]),
                   ),
                 ),
                 (
@@ -867,7 +813,7 @@ class _AllReservationsScreenState extends State<AllReservationsScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Toutes les réservations'))),
+      appBar: PageBar(title: Text(tr('Toutes les réservations'))),
       body: Loader<Json>(
         key: ValueKey('$_status|$_q'),
         load: () async => await api.get('/api/reservations/all', {if (_status.isNotEmpty) 'status': _status, if (_q.isNotEmpty) 'q': _q}) as Json,

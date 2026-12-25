@@ -58,8 +58,7 @@ class TeamCostCard extends StatelessWidget {
                 if (rate != null) StatusPill(tooHigh ? tr('Élevé') : tr('Correct'), tone: tooHigh ? PillTone.warning : PillTone.success, dense: true),
               ],
             ),
-            if (rate != null)
-              Text(tr('Repère courant : 25 à 35 % des ventes hors taxe. Salaires et cotisations comptés à l\'heure.'), style: TypeScale.small),
+            if (rate != null) Text(tr('Repère courant : 25 à 35 % des ventes hors taxe. Salaires et cotisations comptés à l\'heure.'), style: TypeScale.small),
             const SizedBox(height: Space.s),
             Wrap(
               spacing: Space.l,
@@ -80,12 +79,7 @@ class TeamCostCard extends StatelessWidget {
             ],
             if (missing.isNotEmpty) ...[
               const SizedBox(height: Space.s),
-              Notice(
-                tr('Salaire à saisir pour un coût juste : {0}', [missing.join(', ')]),
-                tone: Tone.info,
-                icon: Symbols.payments_rounded,
-                onTap: onTeam,
-              ),
+              Notice(tr('Salaire à saisir pour un coût juste : {0}', [missing.join(', ')]), tone: Tone.info, icon: Symbols.payments_rounded, onTap: onTeam),
             ],
           ],
         ),
@@ -119,13 +113,18 @@ class TeamCostCard extends StatelessWidget {
               children: [
                 Expanded(
                   flex: 5,
-                  child: Text(narrow ? _short(d['date'] as String) : date(d['date'] as String, weekday: true), style: TypeScale.plex(14, weight: FontWeight.w500), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  child: Text(
+                    narrow ? _short(d['date'] as String) : date(d['date'] as String, weekday: true),
+                    style: TypeScale.plex(14, weight: FontWeight.w500),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
                 Expanded(
                   flex: 5,
                   child: Text(
                     d['sales'] == null ? '–' : (d['actual'] == true ? dt(d['sales'] as int) : tr('≈ {0}', [dt(d['sales'] as int)])),
-                    textAlign: TextAlign.end,
+                    textAlign: TextAlign.right,
                     maxLines: 1,
                     softWrap: false,
                     style: TypeScale.plex(14, weight: FontWeight.w500),
@@ -133,14 +132,14 @@ class TeamCostCard extends StatelessWidget {
                 ),
                 Expanded(
                   flex: 3,
-                  child: Text(_hours(d['minutes'] as int), textAlign: TextAlign.end, style: TypeScale.small),
+                  child: Text(_hours(d['minutes'] as int), textAlign: TextAlign.right, style: TypeScale.small),
                 ),
                 if (days.any((d) => d['percent'] != null))
                   Expanded(
                     flex: 3,
                     child: Text(
                       d['percent'] == null ? '–' : percent(d['percent'] as num),
-                      textAlign: TextAlign.end,
+                      textAlign: TextAlign.right,
                       style: TypeScale.plex(14, weight: FontWeight.w600).copyWith(color: d['percent'] != null && (d['percent'] as num) > high ? p.warningInk : null),
                     ),
                   ),

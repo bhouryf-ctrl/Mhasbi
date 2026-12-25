@@ -29,7 +29,7 @@ class _FinishDayScreenState extends State<FinishDayScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: HeroBar(title: Text(tr('Finir ma journée'))),
+    appBar: PageBar(title: Text(tr('Finir ma journée'))),
     body: Loader<Json>(
       key: _loader,
       load: () async => await SessionScope.api(context).get('/api/day/finish') as Json,
@@ -40,24 +40,31 @@ class _FinishDayScreenState extends State<FinishDayScreen> {
         return ScreenList(
           children: [
             Text(tr('Journée du {0}', [date(data['date'] as String, long: true, weekday: true)]), style: AppText.h2),
-            if ((data['dayEndsAt'] as int? ?? 0) > 0)
-              Text(tr('Les ventes faites avant {0} h comptent pour cette journée.', [data['dayEndsAt']]), style: TypeScale.small),
+            if ((data['dayEndsAt'] as int? ?? 0) > 0) Text(tr('Les ventes faites avant {0} h comptent pour cette journée.', [data['dayEndsAt']]), style: TypeScale.small),
             const SizedBox(height: Space.m),
             const TeamGoalsCard(),
             for (final (i, s) in steps.indexed)
-              Card(
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: Palette.current.border)),
+                ),
                 child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(vertical: Space.xs),
                   onTap: () => _open(s, data, reload),
                   leading: CircleAvatar(
                     backgroundColor: s['done'] == true ? AppColors.okSoft : (i == next ? AppColors.accent.withValues(alpha: .15) : null),
-                    child: s['done'] == true ? Icon(Symbols.check_rounded, color: AppColors.ok) : Text('${i + 1}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    child: s['done'] == true ? Icon(Symbols.check_rounded, color: AppColors.ok) : Text('${i + 1}', style: const TextStyle(fontWeight: FontWeight.w600)),
                   ),
                   title: Text(trServer(s['title'] as String), style: const TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(trServer(s['detail'] as String)),
-                      if (s['openWarning'] != null) Padding(padding: const EdgeInsets.only(top: 4), child: Notice(trServer(s['openWarning'] as String), tone: Tone.warn)),
+                      if (s['openWarning'] != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Notice(trServer(s['openWarning'] as String), tone: Tone.warn),
+                        ),
                     ],
                   ),
                   trailing: i == next ? FilledButton(onPressed: () => _open(s, data, reload), child: Text(tr('Faire'))) : const Icon(Symbols.chevron_right_rounded),
@@ -67,9 +74,13 @@ class _FinishDayScreenState extends State<FinishDayScreen> {
               SectionTitle(tr('En chiffres')),
               Row(
                 children: [
-                  Expanded(child: StatCard(label: tr('Ventes'), value: dt(summary['revenue'] as int), compact: true)),
+                  Expanded(
+                    child: StatCard(label: tr('Ventes'), value: dt(summary['revenue'] as int), compact: true),
+                  ),
                   const SizedBox(width: Space.s),
-                  Expanded(child: StatCard(label: tr('Sorties d\'argent'), value: dt(summary['cashOut'] as int), compact: true)),
+                  Expanded(
+                    child: StatCard(label: tr('Sorties d\'argent'), value: dt(summary['cashOut'] as int), compact: true),
+                  ),
                 ],
               ),
               const SizedBox(height: Space.s),

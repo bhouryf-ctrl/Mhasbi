@@ -96,7 +96,7 @@ class _DepartureScreenState extends State<DepartureScreen> {
     final d = _data;
     final reasons = ((d?['reasons'] as List?) ?? const []).cast<Json>();
     return Scaffold(
-      appBar: AppBar(),
+      appBar: backBar(context),
       body: PageBody(
         children: [
           PageHeader(title: tr('Départ de {0}', [widget.name]), subtitle: tr('Solde de tout compte, même en cours de mois')),

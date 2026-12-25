@@ -8,6 +8,7 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
+import '../ui/trend.dart';
 
 typedef _Orders = ({List<Json> groups, List<Json> rises});
 
@@ -136,7 +137,7 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
     final api = SessionScope.api(context);
     final cafe = SessionScope.of(context).me?.cafe ?? '';
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: Loader<_Orders>(
         key: _loader,
         load: () async {
@@ -180,7 +181,8 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
               Wrap(
                 runSpacing: Space.xs,
                 children: [
-                  for (final n in const [3, 7, 14]) FilterPill(label: tr('Tenir {0} jours', [n]), icon: n == _days ? Symbols.event_available_rounded : null, selected: n == _days, onTap: () => _cover(n)),
+                  for (final n in const [3, 7, 14])
+                    FilterPill(label: tr('Tenir {0} jours', [n]), icon: n == _days ? Symbols.event_available_rounded : null, selected: n == _days, onTap: () => _cover(n)),
                 ],
               ),
               const SizedBox(height: Space.s),
@@ -189,7 +191,9 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
                 EmptyState(title: tr('Rien à commander'), message: tr('Le stock suffit pour les ventes prévues, et aucun produit n\'est sous son seuil.'), art: EmptyArt.notebook)
               else ...[
                 InfoHint(
-                  tr('Quantités calculées d\'après vos ventes des mêmes jours et vos recettes, avec le seuil gardé en réserve. Sans vente prévue : le double du seuil. Ajustez-les, puis envoyez le message au fournisseur.'),
+                  tr(
+                    'Quantités calculées d\'après vos ventes des mêmes jours et vos recettes, avec le seuil gardé en réserve. Sans vente prévue : le double du seuil. Ajustez-les, puis envoyez le message au fournisseur.',
+                  ),
                 ),
                 ResponsiveGrid(phone: 1, tablet: 1, desktop: 2, children: [for (final g in groups) g == groups.first ? GuideTarget('purchase.send', child: _group(g, cafe)) : _group(g, cafe)]),
               ],
@@ -213,10 +217,14 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
     return InfoHint(
       [
         tr('{0} : {1} au lieu de {2} ({3}).', [r['designation'], dt(r['price'] as int), dt(r['previousPrice'] as int), date(r['date'] as String)]),
-        if (articles.isNotEmpty) tr('Chaque vente coûte plus cher : {0}{1}', [names, articles.length > 4 ? tr(' et {0} autres', [articles.length - 4]) : '']),
+        if (articles.isNotEmpty)
+          tr('Chaque vente coûte plus cher : {0}{1}', [
+            names,
+            articles.length > 4 ? tr(' et {0} autres', [articles.length - 4]) : '',
+          ]),
       ].join(' '),
       title: tr('{0} a augmenté de {1}', [r['product'], percent((r['percent'] as num).toDouble())]) + (r['supplier'] == null ? '' : ' · ${r['supplier']}'),
-      icon: Symbols.trending_up_rounded,
+      icon: Trend.up,
     );
   }
 
@@ -305,14 +313,14 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
             message: tr('Saisir la quantité'),
             child: InkWell(
               onTap: () => _type(l),
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(Radii.tag),
               child: Container(
                 constraints: const BoxConstraints(minWidth: 52),
                 height: 36,
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(color: Palette.current.surfaceAlt, borderRadius: BorderRadius.circular(Radii.field)),
-                child: Text('$q', maxLines: 1, softWrap: false, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                child: Text('$q', maxLines: 1, softWrap: false, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
               ),
             ),
           ),

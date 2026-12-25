@@ -11,6 +11,7 @@ import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'analytics_tiles.dart';
+import '../ui/trend.dart';
 
 /// « Comparer et agir » : les pistes chiffrées pour vendre plus, puis la comparaison d'un jour, d'une semaine,
 /// d'un mois ou d'une année avec la période d'avant, la moyenne des 4 précédentes ou une date choisie.
@@ -29,12 +30,7 @@ class _SalesReportViewState extends State<SalesReportView> {
   String _products = 'down';
   bool _all = false;
 
-  Map<String, String> get _query => {
-    'period': _period,
-    'date': ?_date,
-    'against': _against,
-    if (_against == 'date') 'other': ?_other,
-  };
+  Map<String, String> get _query => {'period': _period, 'date': ?_date, 'against': _against, if (_against == 'date') 'other': ?_other};
 
   String get _previousLabel => switch (_period) {
     'week' => tr('Semaine d\'avant'),
@@ -55,10 +51,7 @@ class _SalesReportViewState extends State<SalesReportView> {
           builder: (context, data, reload) {
             final levers = (data['levers'] as List).cast<Json>();
             if (levers.isEmpty) return Notice(tr('Pas encore assez de ventes pour proposer des pistes.'), tone: Tone.info);
-            return Bento(
-              columns: bentoColumns(context),
-              tiles: [for (final (i, l) in levers.indexed) (id: 'lever$i', span: i == levers.length - 1 && levers.length.isOdd ? 12 : 6, child: _lever(l))],
-            );
+            return Bento(columns: bentoColumns(context), tiles: [for (final (i, l) in levers.indexed) (id: 'lever$i', span: i == levers.length - 1 && levers.length.isOdd ? 12 : 6, child: _lever(l))]);
           },
         ),
         SectionTitle(tr('Comparer')),
@@ -109,11 +102,7 @@ class _SalesReportViewState extends State<SalesReportView> {
           ],
         ),
         const SizedBox(height: Space.s),
-        Loader<Json>(
-          key: ValueKey(_query.toString()),
-          load: () async => await api.get('/api/analytics/compare', _query) as Json,
-          builder: (context, data, reload) => _comparison(data),
-        ),
+        Loader<Json>(key: ValueKey(_query.toString()), load: () async => await api.get('/api/analytics/compare', _query) as Json, builder: (context, data, reload) => _comparison(data)),
       ],
     );
   }
@@ -127,8 +116,8 @@ class _SalesReportViewState extends State<SalesReportView> {
     };
     final icon = switch (l['kind']) {
       'month' => Symbols.flag_rounded,
-      'falling' => Symbols.trending_down_rounded,
-      'rising' => Symbols.trending_up_rounded,
+      'falling' => Trend.down,
+      'rising' => Trend.up,
       'weekday' => Symbols.calendar_view_week_rounded,
       _ => Symbols.add_shopping_cart_rounded,
     };
@@ -140,19 +129,9 @@ class _SalesReportViewState extends State<SalesReportView> {
         final ratio = (f['monthToDate'] as int) / goal;
         return Row(
           children: [
-            GoalRing(
-              value: math.min(1, ratio),
-              size: 112,
-              stroke: 10,
-              color: Charts.main,
-              semantics: tr('{0} % de l\'objectif du mois', ['${(ratio * 100).round()}']),
-              center: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(ltr('${(ratio * 100).round()} %'), style: TypeScale.bricolage(22, weight: 700)),
-                  Text(tr('de l\'objectif'), style: TypeScale.small.copyWith(fontSize: 11)),
-                ],
-              ),
+            SizedBox(
+              width: 120,
+              child: ShareGauge(value: ratio, label: tr('de l\'objectif'), semantics: tr('{0} % de l\'objectif du mois', ['${(ratio * 100).round()}'])),
             ),
             const SizedBox(width: Space.m),
             Expanded(
@@ -249,10 +228,7 @@ class _SalesReportViewState extends State<SalesReportView> {
       final len = byMonth ? to.month : to.difference(from).inDays + 1;
       final va = (series['a'] as List).cast<int>(), vb = (series['b'] as List).cast<int>();
       final n = math.max(va.length, vb.length);
-      final labels = [
-        for (var i = 0; i < n; i++)
-          byMonth ? _shortMonths[i % 12] : (_period == 'week' ? shortDays()[i % 7] : '${i + 1}'),
-      ];
+      final labels = [for (var i = 0; i < n; i++) byMonth ? _shortMonths[i % 12] : (_period == 'week' ? shortDays()[i % 7] : '${i + 1}')];
       return BentoPanel(
         title: byMonth ? tr('Mois par mois') : tr('Jour par jour'),
         icon: Symbols.show_chart_rounded,
@@ -280,9 +256,14 @@ class _SalesReportViewState extends State<SalesReportView> {
         padding: const EdgeInsets.only(top: Space.xs),
         child: Row(
           children: [
-            Expanded(child: Text(label, style: TypeScale.plex(14, weight: FontWeight.w600))),
+            Expanded(
+              child: Text(label, style: TypeScale.plex(14, weight: FontWeight.w600)),
+            ),
             Text(dt((a[key] as int) - (b[key] as int), sign: true), style: TypeScale.number.copyWith(fontSize: 13, color: tint(a[key] as int, b[key] as int))),
-            SizedBox(width: 64, child: Text(pct(a[key] as int, b[key] as int), textAlign: TextAlign.end, style: TypeScale.small)),
+            SizedBox(
+              width: 64,
+              child: Text(pct(a[key] as int, b[key] as int), textAlign: TextAlign.right, style: TypeScale.small),
+            ),
           ],
         ),
       );
@@ -344,8 +325,8 @@ class _SalesReportViewState extends State<SalesReportView> {
               spacing: Space.xs,
               runSpacing: Space.xs,
               children: [
-                FilterPill(label: tr('En baisse'), icon: Symbols.trending_down_rounded, selected: _products == 'down', onTap: () => setState(() => _products = 'down')),
-                FilterPill(label: tr('En hausse'), icon: Symbols.trending_up_rounded, selected: _products == 'up', onTap: () => setState(() => _products = 'up')),
+                FilterPill(label: tr('En baisse'), icon: Trend.down, selected: _products == 'down', onTap: () => setState(() => _products = 'down')),
+                FilterPill(label: tr('En hausse'), icon: Trend.up, selected: _products == 'up', onTap: () => setState(() => _products = 'up')),
                 FilterPill(label: tr('Tous'), selected: _products == 'all', onTap: () => setState(() => _products = 'all')),
               ],
             ),
@@ -374,12 +355,33 @@ class _SalesReportViewState extends State<SalesReportView> {
     return Bento(
       columns: bentoColumns(context),
       tiles: [
-        (id: 'a', span: 4, child: BentoStat(icon: Symbols.today_rounded, label: a['label'] as String, value: dtShort(ra), note: (a['toVerify'] as int? ?? 0) > 0 ? tr('{0} par jour de vente · dont {1} à vérifier', [dtShort(a['perDay'] as int), dtShort(a['toVerify'] as int)]) : tr('{0} par jour de vente', [dtShort(a['perDay'] as int)]))),
-        (id: 'b', span: 4, child: BentoStat(icon: Symbols.history_rounded, label: b['label'] as String, value: dtShort(rb), note: tr('{0} par jour de vente', [dtShort(b['perDay'] as int)]), tone: p.borderStrong)),
+        (
+          id: 'a',
+          span: 4,
+          child: BentoStat(
+            icon: Symbols.today_rounded,
+            label: a['label'] as String,
+            value: dtShort(ra),
+            note: (a['toVerify'] as int? ?? 0) > 0
+                ? tr('{0} par jour de vente · dont {1} à vérifier', [dtShort(a['perDay'] as int), dtShort(a['toVerify'] as int)])
+                : tr('{0} par jour de vente', [dtShort(a['perDay'] as int)]),
+          ),
+        ),
+        (
+          id: 'b',
+          span: 4,
+          child: BentoStat(icon: Symbols.history_rounded, label: b['label'] as String, value: dtShort(rb), note: tr('{0} par jour de vente', [dtShort(b['perDay'] as int)]), tone: p.borderStrong),
+        ),
         (
           id: 'gap',
           span: 4,
-          child: BentoStat(icon: ra >= rb ? Symbols.trending_up_rounded : Symbols.trending_down_rounded, label: tr('Écart'), value: '${ra >= rb ? '+' : '−'}${dtShort((ra - rb).abs())}', note: pct(ra, rb), tone: ra >= rb ? p.success : p.danger),
+          child: BentoStat(
+            icon: ra >= rb ? Trend.up : Trend.down,
+            label: tr('Écart'),
+            value: '${ra >= rb ? '+' : '−'}${dtShort((ra - rb).abs())}',
+            note: pct(ra, rb),
+            tone: ra >= rb ? p.success : p.danger,
+          ),
         ),
         if (series != null) (id: 'trend', span: 8, child: trendTile()),
         (id: 'families', span: 4, child: familiesTile()),

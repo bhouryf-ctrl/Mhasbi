@@ -11,6 +11,7 @@ import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'analytics_tiles.dart';
+import '../ui/trend.dart';
 
 /// « Pour décider » : le résumé en graphiques de ce qu'il faut faire maintenant, tiré des pistes,
 /// de la comparaison avec la semaine d'avant et des saisons. Chaque tuile ouvre l'analyse détaillée.
@@ -66,13 +67,9 @@ class DecisionBoard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  GoalRing(
-                    value: math.min(1, ratio),
-                    size: 96,
-                    stroke: 9,
-                    color: reached ? Charts.good : Charts.main,
-                    semantics: tr('{0} % de l\'objectif du mois', ['${(ratio * 100).round()}']),
-                    center: Text(ltr('${(ratio * 100).round()} %'), style: TypeScale.bricolage(20, weight: 700)),
+                  SizedBox(
+                    width: 110,
+                    child: ShareGauge(value: ratio, color: reached ? Charts.good : Charts.main, semantics: tr('{0} % de l\'objectif du mois', ['${(ratio * 100).round()}'])),
                   ),
                   const SizedBox(width: Space.s),
                   Expanded(
@@ -108,18 +105,17 @@ class DecisionBoard extends StatelessWidget {
       span: 4,
       child: BentoPanel(
         title: tr('Cette semaine'),
-        icon: ra >= rb ? Symbols.trending_up_rounded : Symbols.trending_down_rounded,
+        icon: ra >= rb ? Trend.up : Trend.down,
         trailing: Text(
           rb > 0 ? '${ra >= rb ? '+' : ''}${decimal((ra - rb) / rb * 100)} %' : '—',
-          style: TypeScale.plex(14, weight: FontWeight.w700).copyWith(color: ra >= rb ? AppColors.ok : AppColors.danger),
+          style: TypeScale.plex(14, weight: FontWeight.w600).copyWith(color: ra >= rb ? AppColors.ok : AppColors.danger),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Même période des deux côtés (les mêmes jours de la semaine), dite en clair
             Text(tr('{0} contre {1} sur les mêmes {2} jours de la semaine d\'avant', [dtShort(ra), dtShort(rb), days]), style: TypeScale.small),
-            if ((a['toVerify'] as int? ?? 0) > 0)
-              Text(tr('dont {0} à vérifier, pas encore compté sur l\'Accueil', [dtShort(a['toVerify'] as int)]), style: TypeScale.small),
+            if ((a['toVerify'] as int? ?? 0) > 0) Text(tr('dont {0} à vérifier, pas encore compté sur l\'Accueil', [dtShort(a['toVerify'] as int)]), style: TypeScale.small),
             if (series != null)
               TrendChart(
                 values: [for (var i = 0; i < 7; i++) i < days && i < (series['a'] as List).length ? ((series['a'] as List)[i] as int).toDouble() : null],

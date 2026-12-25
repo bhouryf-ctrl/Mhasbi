@@ -18,32 +18,32 @@ abstract final class Charts {
   static const barRadius = 6.0;
   static const reveal = Duration(milliseconds: 700);
 
-  /// Couleurs des séries, toujours dans cet ordre : bleu de l'application, moutarde, burgundy, vert canard, lavande, terre cuite.
-  /// Deux voisines restent distinctes pour un daltonien, et chacune ressort sur le fond des cartes, clair ou sombre.
-  static const _light = [Color(0xFF2F5DB0), Color(0xFFD29A12), Color(0xFF9C1F45), Color(0xFF0F9480), Color(0xFF7358B5), Color(0xFFD4663A)];
-  static const _dark = [Color(0xFF5B8DE8), Color(0xFFC9930F), Color(0xFFC23A66), Color(0xFF22A690), Color(0xFFD4663A), Color(0xFF9079D6)];
-  static List<Color> get series => Palette.current.isDark ? _dark : _light;
+  /// Nuances d'une répartition, de la plus forte à la plus discrète : une seule couleur, le bleu nuit.
+  static List<Color> get series {
+    final p = Palette.current;
+    return [
+      p.primary,
+      for (final t in const [0.42, 0.62, 0.78, 0.88]) Color.lerp(p.primary, p.surface, t)!,
+    ];
+  }
 
-  /// Couleur mise en avant : la barre ou la ligne à regarder (moutarde).
-  static Color get main => series[1];
+  /// Couleur mise en avant : la barre ou la ligne à regarder (bleu nuit).
+  static Color get main => Palette.current.primary;
 
-  /// Couleur d'une courbe et des barres ordinaires (bleu).
-  static Color get curve => series[0];
+  /// Couleur d'une courbe (bleu nuit) ; les barres ordinaires sont grises.
+  static Color get curve => Palette.current.primary;
 
   /// Couleur de la période de comparaison.
   static Color get compare => Palette.current.inkMuted;
 
-  /// Ce qui monte (vert canard) et ce qui baisse (burgundy).
-  static Color get good => series[3];
-  static Color get bad => series[2];
-
-  /// Fond des cartes mises en avant, sous un texte blanc.
-  static const burgundy = Color(0xFF7A1836);
+  /// Ce qui monte et ce qui baisse.
+  static Color get good => Palette.current.successInk;
+  static Color get bad => Palette.current.dangerInk;
 
   /// Carte de chaleur : du bleu très clair au bleu soutenu.
-  static (Color, Color) get heat => Palette.current.isDark ? (const Color(0xFF1C2B4D), const Color(0xFF5B8DE8)) : (const Color(0xFFD9E5FB), const Color(0xFF1F4FAE));
+  static (Color, Color) get heat => (Palette.current.primarySoft, Palette.current.primary);
 
-  static TextStyle get axis => TypeScale.plex(11).copyWith(color: Palette.current.inkMuted);
+  static TextStyle get axis => TypeScale.small;
 }
 
 /// Info-bulle commune : fond bleu nuit, titre discret, valeur en gras.
@@ -500,7 +500,7 @@ class _BarChartState extends State<BarChart> {
     final fmt = widget.format ?? (v) => dt(v.round());
     final n = widget.values.length;
     final maxV = math.max(1.0, [...widget.values, ...?widget.compare?.whereType<double>()].fold<double>(0, math.max) * 1.1);
-    final color = widget.color ?? Charts.series.first;
+    final color = widget.color ?? p.data;
     return Semantics(
       label: widget.semantics ?? tr('Graphique en barres de {0} valeurs.', [n]),
       child: TweenAnimationBuilder<double>(
@@ -632,7 +632,7 @@ class HeatGrid extends StatelessWidget {
                                 height: 26,
                                 decoration: BoxDecoration(
                                   color: cell(values[r][c]),
-                                  borderRadius: BorderRadius.circular(6),
+                                  borderRadius: BorderRadius.circular(Radii.tag),
                                   border: highlight == (r, c) ? Border.all(color: p.accent, width: 2) : null,
                                 ),
                               ),
@@ -657,81 +657,6 @@ class HeatGrid extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Anneau d'objectif : progression animée, contenu libre au centre, petite marque quand l'objectif est dépassé.
-class GoalRing extends StatelessWidget {
-  const GoalRing({super.key, required this.value, required this.center, this.size = 132, this.stroke = 12, this.color, this.track, this.semantics});
-
-  final double value;
-  final Widget center;
-  final double size;
-  final double stroke;
-  final Color? color;
-  final Color? track;
-  final String? semantics;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.current;
-    return Semantics(
-      label: semantics,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: value.clamp(0, 1.5).toDouble()),
-        duration: Motion.of(context, const Duration(milliseconds: 900)),
-        curve: Motion.curve,
-        builder: (context, t, _) => SizedBox(
-          width: size,
-          height: size,
-          child: CustomPaint(
-            painter: _GoalPainter(t, color ?? Charts.main, track ?? p.surfaceAlt, stroke, Directionality.of(context) == TextDirection.rtl),
-            child: Center(child: center),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _GoalPainter extends CustomPainter {
-  _GoalPainter(this.v, this.color, this.track, this.stroke, this.rtl);
-
-  final double v;
-  final Color color;
-  final Color track;
-  final double stroke;
-  final bool rtl;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final r = Rect.fromLTWH(stroke / 2, stroke / 2, size.width - stroke, size.height - stroke);
-    final base = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..strokeCap = StrokeCap.round;
-    canvas.drawArc(r, 0, math.pi * 2, false, base..color = track);
-    final sweep = math.pi * 2 * math.min(v, 1);
-    if (sweep > 0) {
-      canvas.drawArc(r, -math.pi / 2, rtl ? -sweep : sweep, false, base..color = color);
-    }
-    if (v > 1) {
-      // Dépassement : un second tour plus fin
-      canvas.drawArc(
-        r.deflate(stroke * 0.9),
-        -math.pi / 2,
-        (rtl ? -1 : 1) * math.pi * 2 * (v - 1),
-        false,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = stroke * 0.35
-          ..strokeCap = StrokeCap.round
-          ..color = color.withValues(alpha: 0.6),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_GoalPainter o) => o.v != v || o.color != color || o.track != track;
 }
 
 /// Jauge horizontale : niveau, seuil marqué d'un trait, couleur selon l'état.
@@ -817,7 +742,7 @@ class ChartLegend extends StatelessWidget {
                     decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(2)),
                   ),
             const SizedBox(width: 6),
-            Text(l, style: Charts.axis.copyWith(fontSize: 12)),
+            Text(l, style: Charts.axis.copyWith(fontSize: 13)),
           ],
         ),
     ],

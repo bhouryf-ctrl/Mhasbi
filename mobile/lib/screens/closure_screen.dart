@@ -178,7 +178,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
   Widget build(BuildContext context) {
     final closure = _closure;
     return Scaffold(
-      appBar: HeroBar(
+      appBar: PageBar(
         title: Text(closure?.validated ?? false ? tr('Vente du jour') : tr('Vérifier la vente du jour')),
         actions: [
           if (closure != null)
@@ -229,7 +229,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(
                         '${p['kind'] == 'table' ? tr('Table') : tr('Ticket')} ${p['number'] ?? ''} · ${dt(p['total'] as int?)}\n${(p['changes'] as List).join('\n')}',
-                        style: TextStyle(color: AppColors.muted, fontSize: 12),
+                        style: TextStyle(color: AppColors.muted, fontSize: 13),
                       ),
                     ),
                 ],
@@ -271,7 +271,10 @@ class _ClosureScreenState extends State<ClosureScreen> {
                       'countedCash': counted,
                       'tips': ?tips,
                       'openingFloat': ?float,
-                      if (_outs.isNotEmpty) 'outs': [for (final o in _outs) {'label': o.label, 'amount': o.amount}],
+                      if (_outs.isNotEmpty)
+                        'outs': [
+                          for (final o in _outs) {'label': o.label, 'amount': o.amount},
+                        ],
                     }) as Json;
                     setState(_outs.clear);
                     _apply(Closure.fromJson(res));
@@ -296,7 +299,11 @@ class _ClosureScreenState extends State<ClosureScreen> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: label, autofocus: true, decoration: InputDecoration(labelText: tr('Pour quoi ?'))),
+            TextField(
+              controller: label,
+              autofocus: true,
+              decoration: InputDecoration(labelText: tr('Pour quoi ?')),
+            ),
             const SizedBox(height: 10),
             MoneyField(controller: amount, label: tr('Montant')),
           ],

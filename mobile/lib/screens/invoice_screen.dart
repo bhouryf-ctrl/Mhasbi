@@ -235,7 +235,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   Widget build(BuildContext context) {
     final invoice = _invoice;
     return Scaffold(
-      appBar: HeroBar(
+      appBar: PageBar(
         title: Text(invoice?.validated ?? false ? tr('Facture') : tr('Vérifier la facture')),
         actions: [
           if (invoice != null)

@@ -30,7 +30,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
     final api = SessionScope.api(context);
     final p = Palette.current;
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: Loader<Json>(
         load: () async => await api.get('/api/treasury') as Json,
         builder: (context, data, reload) {
@@ -134,7 +134,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
                     width: narrow ? 104 : 110,
                     child: Text(
                       dt(amount, sign: true),
-                      textAlign: TextAlign.end,
+                      textAlign: TextAlign.right,
                       style: TypeScale.plex(14, weight: FontWeight.w600).copyWith(color: amount > 0 ? p.successInk : null),
                     ),
                   ),
@@ -233,12 +233,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
               TwoPane(
                 main: [
                   // Elle montre les salaires : pour le propriétaire
-                  if (owner) ...[
-                    Text(tr('Argent prévu'), style: TypeScale.h2),
-                    const SizedBox(height: Space.s),
-                    const CashForecastCard(),
-                    const SizedBox(height: Space.l),
-                  ],
+                  if (owner) ...[Text(tr('Argent prévu'), style: TypeScale.h2), const SizedBox(height: Space.s), const CashForecastCard(), const SizedBox(height: Space.l)],
                   if (_BalanceCurve.points(balances['total'] as int, movements).$1.length > 1) ...[
                     _BalanceCurve(total: balances['total'] as int, movements: movements),
                     const SizedBox(height: Space.l),
@@ -304,7 +299,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
                       title: tr('Répartition'),
                       icon: Symbols.donut_large_rounded,
                       children: [
-                        Center(child: DonutChart(size: 130, slices: [Slice(tr('Caisse'), cash.toDouble(), Charts.main), Slice(tr('Banque'), bank.toDouble(), Charts.curve)])),
+                        ShareBars(slices: [Slice(tr('Caisse'), cash, Charts.main), Slice(tr('Banque'), bank, Charts.curve)], format: (v) => dtPlain(v.round())),
                       ],
                     ),
                   SideCard(

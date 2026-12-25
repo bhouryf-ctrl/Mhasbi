@@ -222,7 +222,7 @@ class _ReservationCheckInScreenState extends State<ReservationCheckInScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: HeroBar(title: Text(tr('Arrivée d\'un client'))),
+    appBar: PageBar(title: Text(tr('Arrivée d\'un client'))),
     body: _found == null ? _scan() : _result(),
   );
 
@@ -233,7 +233,7 @@ class _ReservationCheckInScreenState extends State<ReservationCheckInScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(Radii.card),
             child: AspectRatio(
               aspectRatio: 1,
               child: Stack(
@@ -260,7 +260,7 @@ class _ReservationCheckInScreenState extends State<ReservationCheckInScreen> {
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             border: Border.all(color: Colors.white, width: 3),
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(Radii.card),
                           ),
                         ),
                       ),
@@ -325,7 +325,7 @@ class _ReservationCheckInScreenState extends State<ReservationCheckInScreen> {
               const SizedBox(height: Space.l),
               Container(
                 padding: const EdgeInsets.symmetric(vertical: Space.l),
-                decoration: BoxDecoration(color: AppColors.accentSoft, borderRadius: BorderRadius.circular(16)),
+                decoration: BoxDecoration(color: AppColors.accentSoft, borderRadius: BorderRadius.circular(Radii.card)),
                 child: Column(
                   children: [
                     Icon(Symbols.table_restaurant_rounded, size: 36, color: AppColors.accent),

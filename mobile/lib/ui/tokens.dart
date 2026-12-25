@@ -47,7 +47,7 @@ class Palette {
 
   final Brightness brightness;
 
-  /// Fond de page (gris très clair) et surfaces (cartes blanches).
+  /// Fond de page et surfaces : blanc pur. « surfaceAlt » : survol et squelettes seulement.
   final Color background;
   final Color surface;
   final Color surfaceAlt;
@@ -104,38 +104,38 @@ class Palette {
 
   static const light = Palette(
     brightness: Brightness.light,
-    background: Color(0xFFF5F6F8),
+    background: Color(0xFFFFFFFF),
     surface: Color(0xFFFFFFFF),
-    surfaceAlt: Color(0xFFEEF0F4),
-    border: Color(0xFFE3E6EB),
-    borderStrong: Color(0xFFC3C9D4),
-    ink: Color(0xFF1A1F2B),
-    inkSecondary: Color(0xFF555D6B),
-    inkMuted: Color(0xFF676E7C),
-    data: Color(0xFFAAB2C0),
-    primary: Color(0xFF1D2B4F),
-    primaryHover: Color(0xFF26386A),
-    primarySoft: Color(0xFFE9EDF5),
+    surfaceAlt: Color(0xFFF6F7F9),
+    border: Color(0xFFE6E8EC),
+    borderStrong: Color(0xFFC5CAD3),
+    ink: Color(0xFF141B2D),
+    inkSecondary: Color(0xFF566074),
+    inkMuted: Color(0xFF566074),
+    data: Color(0xFFC5CAD3),
+    primary: Color(0xFF1E2B50),
+    primaryHover: Color(0xFF2A3A68),
+    primarySoft: Color(0xFFEEF0F5),
     onPrimary: Color(0xFFFFFFFF),
-    accent: Color(0xFFDFA421),
-    accentSoft: Color(0xFFFBEFD9),
-    accentInk: Color(0xFF7A4E0A),
-    terracotta: Color(0xFFB97A17),
-    terracottaSoft: Color(0xFFFBEFD9),
-    terracottaInk: Color(0xFF7A4E0A),
-    success: Color(0xFF2E8B66),
-    successSoft: Color(0xFFDFF1E8),
-    successInk: Color(0xFF1E6B4C),
-    warning: Color(0xFFC98A12),
-    warningSoft: Color(0xFFFBEFD9),
-    warningInk: Color(0xFF7A4E0A),
-    danger: Color(0xFFC23B2E),
-    dangerSoft: Color(0xFFF8E0DD),
-    dangerInk: Color(0xFFA32F24),
-    hero: Color(0xFF1D2B4F),
+    accent: Color(0xFFDFA320),
+    accentSoft: Color(0xFFFBF3E0),
+    accentInk: Color(0xFF8A5A00),
+    terracotta: Color(0xFF8A5A00),
+    terracottaSoft: Color(0xFFFBF3E0),
+    terracottaInk: Color(0xFF8A5A00),
+    success: Color(0xFF1B7A4B),
+    successSoft: Color(0xFFE6F2EB),
+    successInk: Color(0xFF1B7A4B),
+    warning: Color(0xFF8A5A00),
+    warningSoft: Color(0xFFFBF3E0),
+    warningInk: Color(0xFF8A5A00),
+    danger: Color(0xFFB3261E),
+    dangerSoft: Color(0xFFFBEAE9),
+    dangerInk: Color(0xFFB3261E),
+    hero: Color(0xFF1E2B50),
     sidebar: Color(0xFF17223F),
     sidebarDeep: Color(0xFF111A33),
-    shadow: Color(0xFF17223F),
+    shadow: Color(0xFF141B2D),
   );
 
   static const dark = Palette(
@@ -193,9 +193,12 @@ abstract final class Space {
 /// Rayons : champs et boutons, cartes, modales et cartes héros, pilules.
 abstract final class Radii {
   static const field = 8.0;
-  static const card = 14.0;
-  static const hero = 20.0;
+  static const card = 12.0;
+  static const hero = 12.0;
   static const pill = 999.0;
+
+  /// Petites étiquettes et créneaux du planning.
+  static const tag = 6.0;
 }
 
 /// Ombres douces (teintées de bleu nuit en clair).
@@ -229,54 +232,57 @@ abstract final class Breakpoints {
   static const content = 1200.0;
 }
 
-/// Polices : IBM Plex Sans partout (titres et gros chiffres en gras),
-/// IBM Plex Sans Arabic (arabe, appliquée d'office aux lettres arabes).
+/// Polices embarquées : Alexandria pour les titres et grands chiffres, IBM Plex pour les textes et tableaux.
 abstract final class Fonts {
-  static const display = 'IBMPlexSans';
+  static const display = 'Alexandria';
   static const body = 'IBMPlexSans';
   static const fallback = ['IBMPlexSansArabic', 'NotoSansArabic'];
+
+  /// Logo seulement.
+  static const logo = 'Audiowide';
 }
 
-/// Échelle typographique. Les chiffres sont tabulaires partout où ils comptent (montants, quantités).
+/// Échelle typographique : trois graisses (400, 500, 600), rien sous 13 px, chiffres à largeur fixe.
 abstract final class TypeScale {
   static const _tabular = [FontFeature.tabularFigures()];
 
-  static TextStyle _bricolage(double size, double weight, double height) => TextStyle(
-    fontFamily: Fonts.display,
-    fontFamilyFallback: Fonts.fallback,
-    fontSize: size,
-    fontWeight: weight >= 650 ? FontWeight.w700 : FontWeight.w600,
-    height: height,
-    color: Palette.current.ink,
-  );
+  /// Téléphone : chiffre principal et titre de page plus petits (réglé au-dessus de tous les écrans).
+  static bool phone = false;
 
-  static TextStyle _plex(double size, FontWeight weight, double height) =>
-      TextStyle(fontFamily: Fonts.body, fontFamilyFallback: Fonts.fallback, fontSize: size, fontWeight: weight, height: height, color: Palette.current.ink);
+  static TextStyle _style(String family, double size, FontWeight weight, double height, {Color? color}) =>
+      TextStyle(fontFamily: family, fontFamilyFallback: Fonts.fallback, fontSize: size, fontWeight: weight, height: height, letterSpacing: 0, color: color ?? Palette.current.ink);
 
-  /// Montant principal d'un écran.
-  static TextStyle get display => _bricolage(40, 700, 1.1).copyWith(fontFeatures: _tabular, letterSpacing: -0.5);
+  static TextStyle _title(double size, double line, {FontWeight weight = FontWeight.w600}) => _style(Fonts.display, size, weight, line / size);
+  static TextStyle _text(double size, double line, {FontWeight weight = FontWeight.w400}) => _style(Fonts.body, size, weight, line / size);
+
+  /// Chiffre principal : un seul par page.
+  static TextStyle get display => (phone ? _title(36, 40) : _title(44, 48)).copyWith(fontFeatures: _tabular, letterSpacing: phone ? -0.9 : -1.1);
 
   /// Titre de page.
-  static TextStyle get h1 => _bricolage(28, 650, 1.2).copyWith(color: Palette.current.isDark ? Palette.current.ink : Palette.current.primary, letterSpacing: -0.2);
+  static TextStyle get h1 => phone ? _title(26, 34) : _title(32, 40);
 
   /// Titre de section.
-  static TextStyle get h2 => _bricolage(20, 600, 1.3).copyWith(color: Palette.current.isDark ? Palette.current.ink : Palette.current.primary);
+  static TextStyle get h2 => _title(22, 30);
 
-  /// Titre de carte.
-  static TextStyle get h3 => _plex(16, FontWeight.w600, 1.4);
+  /// Titre d'un bloc dans une section.
+  static TextStyle get h3 => _text(16, 24, weight: FontWeight.w600);
 
-  static TextStyle get body => _plex(15, FontWeight.w400, 1.55);
-  static TextStyle get small => _plex(13, FontWeight.w400, 1.45).copyWith(color: Palette.current.inkSecondary);
+  static TextStyle get body => _text(16, 24);
 
-  /// Étiquettes et en-têtes de tableau : petites capitales espacées.
-  static TextStyle get label => _plex(12, FontWeight.w600, 1.3).copyWith(color: Palette.current.inkSecondary, letterSpacing: 0.5);
+  /// Tableaux et boutons.
+  static TextStyle get table => _text(15, 22);
 
-  /// Chiffres tabulaires (montants, quantités) dans le texte courant.
-  static TextStyle get number => _plex(15, FontWeight.w600, 1.3).copyWith(fontFeatures: _tabular);
+  /// Texte d'aide et étiquettes.
+  static TextStyle get small => _text(13, 18).copyWith(color: Palette.current.inkSecondary);
+  static TextStyle get label => _text(13, 18, weight: FontWeight.w500).copyWith(color: Palette.current.inkSecondary);
 
-  /// Gros chiffre de carte (KPI).
-  static TextStyle get kpi => _bricolage(30, 700, 1.1).copyWith(fontFeatures: _tabular, letterSpacing: -0.3);
+  /// Montants et quantités dans les lignes et tableaux.
+  static TextStyle get number => _text(15, 22, weight: FontWeight.w500).copyWith(fontFeatures: _tabular);
 
-  static TextStyle bricolage(double size, {double weight = 650}) => _bricolage(size, weight, 1.15).copyWith(fontFeatures: _tabular);
-  static TextStyle plex(double size, {FontWeight weight = FontWeight.w400}) => _plex(size, weight, 1.45);
+  /// Chiffre secondaire.
+  static TextStyle get kpi => _title(24, 30).copyWith(fontFeatures: _tabular, letterSpacing: -0.6);
+
+  /// Tailles libres des écrans pas encore repris (étape 4) ; rien sous 13 px.
+  static TextStyle bricolage(double size, {double weight = 650}) => _title(size < 13 ? 13 : size, (size < 13 ? 13 : size) * 1.2).copyWith(fontFeatures: _tabular);
+  static TextStyle plex(double size, {FontWeight weight = FontWeight.w400}) => _text(size < 13 ? 13 : size, (size < 13 ? 13 : size) * 1.45, weight: weight.value > 600 ? FontWeight.w600 : weight);
 }

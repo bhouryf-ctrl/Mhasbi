@@ -42,7 +42,7 @@ Future<void> openLeakDetail(BuildContext context, String title, Widget body) {
     return Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => Scaffold(
-          appBar: HeroBar(title: Text(title)),
+          appBar: PageBar(title: Text(title)),
           body: body,
         ),
       ),
@@ -81,7 +81,7 @@ class _LeakScreenState extends State<LeakScreen> {
     final api = SessionScope.api(context);
     final locked = !(me?.has('leak_control') ?? true);
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: locked
           ? LockedPreview(plan: 'Pro', feature: 'leak_control', child: _content(context, _sample, () async {}))
           : Loader<Json>(key: ValueKey('$_period|$_service'), load: () async => (await api.get('/api/leaks', {'period': _period, 'date': _date, 'service': ?_service})) as Json, builder: _content),
@@ -233,66 +233,32 @@ class _Hero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.current;
     final change = (hero['change'] as num?)?.toDouble();
     // Aucun comptage de stock : la fuite n'est pas mesurée (et non « 0 DT »)
     final measured = hero['stockMeasured'] != false;
     final nothing = !measured && (hero['money'] as int? ?? 0) == 0;
-    const onHero = Color(0xFFFFFFFF);
-    const soft = Color(0xCCFFFFFF);
-    return Container(
-      decoration: BoxDecoration(color: p.hero, borderRadius: BorderRadius.circular(Radii.hero), boxShadow: Shadows.md),
-      child: Container(
-        padding: const EdgeInsets.all(Space.l),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(Radii.hero),
-          gradient: RadialGradient(
-            center: AlignmentDirectional.topEnd.resolve(Directionality.of(context)),
-            radius: 1.2,
-            colors: [p.terracotta.withValues(alpha: .22), p.terracotta.withValues(alpha: 0)],
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Row(
-              children: [
-                const Icon(Symbols.shield_rounded, color: soft, size: 20),
-                const SizedBox(width: Space.xs),
-                Expanded(
-                  child: Text(label, style: TypeScale.label.copyWith(color: soft)),
-                ),
-              ],
-            ),
-            const SizedBox(height: Space.s),
-            if (nothing) ...[
-              Text(tr('Pas encore mesuré'), style: TypeScale.h1.copyWith(color: onHero)),
-              const SizedBox(height: Space.xs),
-              Text(tr('Faites un premier comptage du stock (Stock, puis Inventaire) : l\'anti-fuite compare ensuite ce qui a été vendu à ce qui manque vraiment.'), style: TypeScale.body.copyWith(color: soft)),
-            ] else
-              Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Flexible(
-                  child: CountUp(
-                    value: hero['total'] as int,
-                    builder: (context, v) => Amount(v.round(), size: 44, color: onHero),
-                  ),
-                ),
-                const SizedBox(width: Space.s),
-                if (change != null) DeltaPill(change, upIsGood: false),
-              ],
-            ),
-            const SizedBox(height: Space.s),
-            Text('${tr('Stock')} : ${measured ? dt(hero['stock'] as int) : tr('pas encore mesuré')}  ·  ${tr('Caisse')} : ${dt(hero['money'] as int)}', style: TypeScale.body.copyWith(color: soft)),
-            if (hero['previous'] != null && (hero['previous'] as int) > 0) ...[
-              const SizedBox(height: Space.xxs),
-              Text(tr('Période précédente : {0}', [dt(hero['previous'] as int)]), style: TypeScale.small.copyWith(color: const Color(0x99FFFFFF))),
+    final soft = TypeScale.body.copyWith(color: Palette.current.inkSecondary);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: TypeScale.h3),
+        const SizedBox(height: Space.xxs),
+        if (nothing) ...[
+          Text(tr('Pas encore mesuré'), style: TypeScale.h1),
+          const SizedBox(height: Space.xs),
+          Text(tr('Faites un premier comptage du stock (Stock, puis Inventaire) : l\'anti-fuite compare ensuite ce qui a été vendu à ce qui manque vraiment.'), style: soft),
+        ] else
+          Row(
+            children: [
+              Flexible(child: MainAmount(hero['total'] as int)),
+              const SizedBox(width: Space.s),
+              if (change != null) DeltaPill(change, upIsGood: false),
             ],
-          ],
-        ),
-      ),
+          ),
+        const SizedBox(height: Space.xs),
+        Text('${tr('Stock')} : ${measured ? dt(hero['stock'] as int) : tr('pas encore mesuré')}  ·  ${tr('Caisse')} : ${dt(hero['money'] as int)}', style: soft),
+        if (hero['previous'] != null && (hero['previous'] as int) > 0) Text(tr('Période précédente : {0}', [dt(hero['previous'] as int)]), style: TypeScale.small),
+      ],
     );
   }
 }
@@ -320,18 +286,10 @@ class _Reliability extends StatelessWidget {
         children: [
           Row(
             children: [
-              level == 'none'
-                  ? Container(
-                      width: 92,
-                      height: 92,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Palette.current.border, width: 9),
-                      ),
-                      child: Text('—', style: TypeScale.bricolage(22)),
-                    )
-                  : RingGauge(value: score / 100, size: 92),
+              SizedBox(
+                width: 110,
+                child: level == 'none' ? Text('—', style: TypeScale.kpi) : ShareGauge(value: score / 100, color: tone == PillTone.success ? null : Palette.current.warning),
+              ),
               const SizedBox(width: Space.m),
               Expanded(child: Text(trServer(data['message'] as String), style: TypeScale.small)),
             ],
@@ -396,7 +354,7 @@ class _TopRow extends StatelessWidget {
         const SizedBox(width: Space.xs),
         SizedBox(
           width: 72,
-          child: Text(quantity(value, unit), style: TypeScale.small, textAlign: TextAlign.end),
+          child: Text(quantity(value, unit), style: TypeScale.small, textAlign: TextAlign.right),
         ),
       ],
     );
@@ -471,7 +429,7 @@ class _Heatmap extends StatelessWidget {
             for (final d in days)
               SizedBox(
                 width: size + 4,
-                child: Text(d.substring(8), textAlign: TextAlign.center, style: TypeScale.small.copyWith(fontSize: 11)),
+                child: Text(d.substring(8), textAlign: TextAlign.center, style: TypeScale.small.copyWith(fontSize: 13)),
               ),
           ],
         ),
@@ -490,14 +448,14 @@ class _Heatmap extends StatelessWidget {
                     child: Tooltip(
                       message: '${date(d)} · ${s == null ? tr('Journée') : trServer(s)}${cell(d, s) == null ? '' : ' · ${dt(cell(d, s)!['value'] as int)}'}',
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(Radii.tag),
                         onTap: cell(d, s) == null ? null : () => openLeakDetail(context, '${date(d, long: true)} · ${s == null ? tr('Journée') : trServer(s)}', LeakServiceTicket(day: d, service: s)),
                         child: Container(
                           width: size,
                           height: size,
                           decoration: BoxDecoration(
                             color: _cellColor(cell(d, s)),
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(Radii.tag),
                             border: Border.all(color: p.border.withValues(alpha: .6)),
                           ),
                         ),
@@ -512,7 +470,13 @@ class _Heatmap extends StatelessWidget {
           spacing: Space.s,
           runSpacing: Space.xxs,
           children: [
-            for (final (status, label) in [('normal', tr('Normal')), ('watch', tr('À surveiller')), ('leak', tr('Fuite probable')), ('unmeasured', tr('Stock pas compté')), (null, tr('Pas de donnée'))])
+            for (final (status, label) in [
+              ('normal', tr('Normal')),
+              ('watch', tr('À surveiller')),
+              ('leak', tr('Fuite probable')),
+              ('unmeasured', tr('Stock pas compté')),
+              (null, tr('Pas de donnée')),
+            ])
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -526,7 +490,7 @@ class _Heatmap extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 4),
-                  Text(label, style: TypeScale.small.copyWith(fontSize: 12)),
+                  Text(label, style: TypeScale.small.copyWith(fontSize: 13)),
                 ],
               ),
           ],
@@ -636,7 +600,7 @@ class LeakProductView extends StatelessWidget {
                             ),
                             SizedBox(
                               width: 56,
-                              child: Text(percent(a['share'] as num), textAlign: TextAlign.end, style: TypeScale.small),
+                              child: Text(percent(a['share'] as num), textAlign: TextAlign.right, style: TypeScale.small),
                             ),
                           ],
                         ),
@@ -699,7 +663,7 @@ class _Legend extends StatelessWidget {
     children: [
       Container(width: 14, height: 3, color: color),
       const SizedBox(width: 6),
-      Text(label, style: TypeScale.small.copyWith(fontSize: 12)),
+      Text(label, style: TypeScale.small.copyWith(fontSize: 13)),
     ],
   );
 }
@@ -785,12 +749,12 @@ class LeakServiceTicket extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Text(left, style: mono.copyWith(fontWeight: bold ? FontWeight.w700 : null)),
+                child: Text(left, style: mono.copyWith(fontWeight: bold ? FontWeight.w600 : null)),
               ),
               const SizedBox(width: Space.s),
               Text(
                 right,
-                style: mono.copyWith(color: color, fontWeight: bold ? FontWeight.w700 : null),
+                style: mono.copyWith(color: color, fontWeight: bold ? FontWeight.w600 : null),
               ),
             ],
           ),
@@ -814,7 +778,7 @@ class LeakServiceTicket extends StatelessWidget {
                   Text(
                     date(d['date'] as String, long: true, weekday: true).toUpperCase(),
                     textAlign: TextAlign.center,
-                    style: mono.copyWith(fontWeight: FontWeight.w700),
+                    style: mono.copyWith(fontWeight: FontWeight.w600),
                   ),
                   Text(d['service'] == null ? tr('Journée entière') : tr('Service du {0}', [trServer(d['service'] as String)]), textAlign: TextAlign.center, style: mono),
                   const SizedBox(height: Space.s),
@@ -904,7 +868,7 @@ class LeakTeamScreen extends StatelessWidget {
     final api = SessionScope.api(context);
     final locked = !(me?.has('leak_team') ?? true);
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Anti-fuite par équipe'))),
+      appBar: PageBar(title: Text(tr('Anti-fuite par équipe'))),
       body: locked
           ? LockedPreview(plan: 'Premium', feature: 'leak_team', child: _teamContent(context, _teamSample))
           : Loader<Json>(load: () async => (await api.get('/api/leaks/team', {'weeks': '4'})) as Json, builder: (context, d, reload) => _teamContent(context, d)),
@@ -1011,7 +975,7 @@ class LockedPreview extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Surface(
-                elevated: true,
+                framed: true,
                 padding: const EdgeInsets.all(Space.l),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,

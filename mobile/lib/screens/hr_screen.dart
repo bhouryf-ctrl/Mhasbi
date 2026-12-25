@@ -18,6 +18,7 @@ import 'payroll_campaign.dart';
 import 'payroll_screen.dart';
 import 'planning_screen.dart' show showEmployeeEditor;
 import 'staff_screen.dart';
+import '../ui/trend.dart';
 
 /// Ressources humaines : l'équipe, ses contrats, ses bulletins, ses congés et ses demandes, au même endroit.
 class HrScreen extends StatefulWidget {
@@ -73,7 +74,7 @@ class _HrScreenState extends State<HrScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(),
+      appBar: backBar(context),
       body: Loader<Json>(
         key: _loader,
         load: () async {
@@ -168,13 +169,7 @@ class _HrScreenState extends State<HrScreen> {
                   decoration: InputDecoration(
                     hintText: tr('Chercher un salarié : nom, poste, téléphone'),
                     prefixIcon: const Icon(Symbols.search_rounded),
-                    suffixIcon: _search.text.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: tr('Effacer'),
-                            icon: const Icon(Symbols.close_rounded),
-                            onPressed: () => setState(_search.clear),
-                          ),
+                    suffixIcon: _search.text.isEmpty ? null : IconButton(tooltip: tr('Effacer'), icon: const Icon(Symbols.close_rounded), onPressed: () => setState(_search.clear)),
                   ),
                 ),
                 const SizedBox(height: Space.s),
@@ -248,7 +243,7 @@ class _EmployeeCard extends StatelessWidget {
             backgroundColor: AppColors.accentSoft,
             child: Text(
               name.isEmpty ? '?' : name[0].toUpperCase(),
-              style: TypeScale.plex(17, weight: FontWeight.w700).copyWith(color: AppColors.navy),
+              style: TypeScale.plex(17, weight: FontWeight.w600).copyWith(color: AppColors.navy),
             ),
           ),
           const SizedBox(width: 12),
@@ -280,12 +275,7 @@ class _EmployeeCard extends StatelessWidget {
               ],
             ),
           ),
-          if (left)
-            Badge2(tr('Sorti'), tone: Tone.danger)
-          else if (soon)
-            Badge2(tr('À renouveler'), tone: Tone.warn)
-          else
-            Badge2(tr('En poste'), tone: Tone.ok),
+          if (left) Badge2(tr('Sorti'), tone: Tone.danger) else if (soon) Badge2(tr('À renouveler'), tone: Tone.warn) else Badge2(tr('En poste'), tone: Tone.ok),
         ],
       ),
     );
@@ -327,7 +317,10 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
         title: Text(tr('Certificat de retenue de {0}', [widget.name])),
         children: [
           for (final y in [year, year + 1])
-            SimpleDialogOption(onPressed: () => Navigator.pop(context, y), child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(tr('Année {0}', [y])))),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, y),
+              child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(tr('Année {0}', [y]))),
+            ),
         ],
       ),
     );
@@ -439,7 +432,7 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(),
+      appBar: backBar(context),
       body: Loader<Json>(
         key: _loader,
         load: () async {
@@ -465,15 +458,15 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
                   FilledButton.icon(onPressed: _editInfo, icon: const Icon(Symbols.edit_rounded, size: 20), label: Text(tr('Modifier ses informations'))),
                   OutlinedButton.icon(onPressed: () => _contract(hr), icon: const Icon(Symbols.contract_edit_rounded, size: 20), label: Text(tr('Nouveau contrat'))),
                   if (e['leftOn'] == null && e['monthlySalary'] != null)
-                    OutlinedButton.icon(
-                      onPressed: () => _openSlip(currentMonth()),
-                      icon: const Icon(Symbols.calculate_rounded, size: 20),
-                      label: Text(tr('Paie du mois')),
-                    ),
+                    OutlinedButton.icon(onPressed: () => _openSlip(currentMonth()), icon: const Icon(Symbols.calculate_rounded, size: 20), label: Text(tr('Paie du mois'))),
                   PopupMenuButton<String>(
                     tooltip: tr('Autres actions'),
                     icon: const Icon(Symbols.more_horiz_rounded),
-                    onSelected: (v) => switch (v) { 'certificate' => _certificate(), 'withholding' => _withholding(), _ => _departure() },
+                    onSelected: (v) => switch (v) {
+                      'certificate' => _certificate(),
+                      'withholding' => _withholding(),
+                      _ => _departure(),
+                    },
                     itemBuilder: (_) => [
                       PopupMenuItem(value: 'certificate', child: Text(e['leftOn'] == null ? tr('Attestation de travail') : tr('Certificat de travail'))),
                       PopupMenuItem(value: 'withholding', child: Text(tr('Certificat de retenue (impôt de l\'année)'))),
@@ -624,7 +617,7 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
                       ],
                     ),
                     const SizedBox(height: 6),
-                    Text(m['net'] == null ? '—' : dt(m['net'] as int), style: TypeScale.plex(19, weight: FontWeight.w700)),
+                    Text(m['net'] == null ? '—' : dt(m['net'] as int), style: TypeScale.plex(19, weight: FontWeight.w600)),
                     Text(tr('net à payer'), style: TypeScale.small),
                     const SizedBox(height: 6),
                     Wrap(
@@ -691,7 +684,9 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
       children: [
         Row(
           children: [
-            Expanded(child: Text(tr('Informations du salarié'), style: TypeScale.plex(16, weight: FontWeight.w700))),
+            Expanded(
+              child: Text(tr('Informations du salarié'), style: TypeScale.plex(16, weight: FontWeight.w600)),
+            ),
             TextButton.icon(onPressed: _editInfo, icon: const Icon(Symbols.edit_rounded, size: 18), label: Text(tr('Modifier'))),
           ],
         ),
@@ -706,7 +701,7 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
           ],
         ),
         const SizedBox(height: Space.m),
-        Text(tr('Contrat et salaire'), style: TypeScale.plex(16, weight: FontWeight.w700)),
+        Text(tr('Contrat et salaire'), style: TypeScale.plex(16, weight: FontWeight.w600)),
         const SizedBox(height: Space.s),
         RowsCard(
           children: [
@@ -808,7 +803,10 @@ class _MonthVariables extends StatelessWidget {
                 const SizedBox(height: Space.s),
                 MoneyField(controller: bonusCtl, label: tr('Prime du mois (DT brut)'), required: false),
                 const SizedBox(height: Space.s),
-                TextField(controller: labelCtl, decoration: InputDecoration(labelText: tr('Nom de la prime'), hintText: tr('ex. Prime de rendement'))),
+                TextField(
+                  controller: labelCtl,
+                  decoration: InputDecoration(labelText: tr('Nom de la prime'), hintText: tr('ex. Prime de rendement')),
+                ),
               ],
             ),
           ),
@@ -852,7 +850,7 @@ class _MonthVariables extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(tr('Éléments variables du mois'), style: TypeScale.plex(16, weight: FontWeight.w700)),
+                Text(tr('Éléments variables du mois'), style: TypeScale.plex(16, weight: FontWeight.w600)),
                 Text(tr('Heures supplémentaires et primes, ajoutées au bulletin du mois choisi.'), style: TypeScale.small),
               ],
             ),
@@ -883,7 +881,13 @@ class _RaiseCost extends StatelessWidget {
         children: [
           const Expanded(child: SizedBox()),
           for (final h in [tr('Aujourd\'hui'), tr('Avec la hausse'), tr('Différence')])
-            Expanded(child: Text(h, textAlign: TextAlign.end, style: TypeScale.small.copyWith(fontWeight: FontWeight.w700))),
+            Expanded(
+              child: Text(
+                h,
+                textAlign: TextAlign.right,
+                style: TypeScale.small.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ),
         ],
       ),
     );
@@ -892,27 +896,36 @@ class _RaiseCost extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: TypeScale.plex(14, weight: FontWeight.w700).copyWith(color: p.primary)),
+          Text(
+            title,
+            style: TypeScale.plex(14, weight: FontWeight.w600).copyWith(color: p.primary),
+          ),
           Text(sub, style: TypeScale.small),
         ],
       ),
     );
     Widget line(String label, String key, {bool bold = false, Color? color, String sign = '+'}) {
       final v = d[key] as int;
-      final style = TypeScale.plex(14, weight: bold ? FontWeight.w700 : FontWeight.w400);
+      final style = TypeScale.plex(14, weight: bold ? FontWeight.w600 : FontWeight.w400);
       return Container(
         padding: const EdgeInsets.symmetric(vertical: 7),
-        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.border))),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: p.border)),
+        ),
         child: Row(
           children: [
             Expanded(child: Text(label, style: style)),
-            Expanded(child: Text(dt(before[key] as int), textAlign: TextAlign.end, style: style)),
-            Expanded(child: Text(dt(after[key] as int), textAlign: TextAlign.end, style: style)),
+            Expanded(
+              child: Text(dt(before[key] as int), textAlign: TextAlign.right, style: style),
+            ),
+            Expanded(
+              child: Text(dt(after[key] as int), textAlign: TextAlign.right, style: style),
+            ),
             Expanded(
               child: Text(
                 v == 0 ? '—' : '${v > 0 ? sign : '−'}${dt(v.abs())}',
-                textAlign: TextAlign.end,
-                style: TypeScale.plex(14, weight: FontWeight.w700).copyWith(color: v == 0 ? null : color),
+                textAlign: TextAlign.right,
+                style: TypeScale.plex(14, weight: FontWeight.w600).copyWith(color: v == 0 ? null : color),
               ),
             ),
           ],
@@ -936,12 +949,9 @@ class _RaiseCost extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(tr('Le calcul complet'), style: TypeScale.plex(17, weight: FontWeight.w700)),
+              Text(tr('Le calcul complet'), style: TypeScale.plex(17, weight: FontWeight.w600)),
               const SizedBox(height: 2),
-              Text(
-                tr('La paie de {0}{1}, refaite avec le nouveau salaire.', [cost['referenceLabel'], cost['referenceClosed'] == true ? tr(' (bulletin clôturé)') : '']),
-                style: TypeScale.small,
-              ),
+              Text(tr('La paie de {0}{1}, refaite avec le nouveau salaire.', [cost['referenceLabel'], cost['referenceClosed'] == true ? tr(' (bulletin clôturé)') : '']), style: TypeScale.small),
               const SizedBox(height: Space.s),
               header(),
               section(tr('Le salaire'), tr('Ce que le contrat prévoit et ce que touche le salarié')),
@@ -959,7 +969,7 @@ class _RaiseCost extends StatelessWidget {
               const SizedBox(height: Space.s),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: Space.s),
-                decoration: BoxDecoration(color: AppColors.accentSoft, borderRadius: BorderRadius.circular(10)),
+                decoration: BoxDecoration(color: AppColors.accentSoft, borderRadius: BorderRadius.circular(Radii.field)),
                 child: line(tr('Coût total pour le café'), 'employerCost', bold: true, color: AppColors.danger),
               ),
               const SizedBox(height: Space.m),
@@ -971,7 +981,13 @@ class _RaiseCost extends StatelessWidget {
                 style: TypeScale.plex(14, weight: FontWeight.w600),
               ),
               const SizedBox(height: 4),
-              Text([trServer(cost['note'] as String?), if (cost['rates'] != null) tr('Barème : {0}.', [cost['rates']])].join(' '), style: TypeScale.small),
+              Text(
+                [
+                  trServer(cost['note'] as String?),
+                  if (cost['rates'] != null) tr('Barème : {0}.', [cost['rates']]),
+                ].join(' '),
+                style: TypeScale.small,
+              ),
             ],
           ),
         ),
@@ -1003,9 +1019,11 @@ class _SalaryChanges extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Symbols.trending_up_rounded, color: AppColors.accent),
+              Icon(Trend.up, color: AppColors.accent),
               const SizedBox(width: 8),
-              Expanded(child: Text(tr('Augmentations'), style: TypeScale.plex(16, weight: FontWeight.w700))),
+              Expanded(
+                child: Text(tr('Augmentations'), style: TypeScale.plex(16, weight: FontWeight.w600)),
+              ),
               TextButton.icon(onPressed: () => _add(context), icon: const Icon(Symbols.add_rounded, size: 18), label: Text(tr('Prévoir'))),
             ],
           ),
@@ -1018,7 +1036,12 @@ class _SalaryChanges extends StatelessWidget {
                 dense: true,
                 leading: Icon(c['applied'] == true ? Symbols.check_circle_rounded : Symbols.schedule_rounded, color: c['applied'] == true ? AppColors.ok : AppColors.warn),
                 title: Text('${dt(c['previousSalary'] as int? ?? 0)} → ${dt(c['salary'] as int)}'),
-                subtitle: Text([c['applied'] == true ? tr('appliqué depuis {0}', [c['monthLabel']]) : tr('à partir de {0}', [c['monthLabel']]), if (c['note'] != null) c['note'] as String].join(' · ')),
+                subtitle: Text(
+                  [
+                    c['applied'] == true ? tr('appliqué depuis {0}', [c['monthLabel']]) : tr('à partir de {0}', [c['monthLabel']]),
+                    if (c['note'] != null) c['note'] as String,
+                  ].join(' · '),
+                ),
                 trailing: c['applied'] == true
                     ? null
                     : IconButton(
@@ -1578,7 +1601,7 @@ class _ContractFormScreenState extends State<ContractFormScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: HeroBar(title: Text(tr('Contrat de travail'))),
+    appBar: PageBar(title: Text(tr('Contrat de travail'))),
     body: PageBody(
       children: [
         PageHeader(title: tr('Contrat de {0}', [_e['name']]), subtitle: tr('Remplissez le formulaire : Mhasbi prépare le contrat, prêt à imprimer et à signer.')),
@@ -1805,7 +1828,7 @@ class _ContractsScreenState extends State<ContractsScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(),
+      appBar: backBar(context),
       body: Loader<Json>(
         key: _loader,
         load: () async => await api.get('/api/payroll/contracts') as Json,
@@ -1822,9 +1845,7 @@ class _ContractsScreenState extends State<ContractsScreen> {
                 decoration: InputDecoration(
                   hintText: tr('Chercher : nom du salarié, poste, CDI, CDD'),
                   prefixIcon: const Icon(Symbols.search_rounded),
-                  suffixIcon: _search.text.isEmpty
-                      ? null
-                      : IconButton(tooltip: tr('Effacer'), icon: const Icon(Symbols.close_rounded), onPressed: () => setState(_search.clear)),
+                  suffixIcon: _search.text.isEmpty ? null : IconButton(tooltip: tr('Effacer'), icon: const Icon(Symbols.close_rounded), onPressed: () => setState(_search.clear)),
                 ),
               ),
               const SizedBox(height: Space.s),
@@ -1849,7 +1870,9 @@ class _ContractsScreenState extends State<ContractsScreen> {
                     : tr('Aucun contrat ne correspond.'),
                 onOpenEmployee: (c) async {
                   await Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => EmployeeHrScreen(employeeId: c['employeeId'] as int, name: c['name'] as String)),
+                    MaterialPageRoute<void>(
+                      builder: (_) => EmployeeHrScreen(employeeId: c['employeeId'] as int, name: c['name'] as String),
+                    ),
                   );
                   setState(() => _loader = GlobalKey());
                 },
@@ -1899,10 +1922,7 @@ class ContractList extends StatelessWidget {
                     Icon(Symbols.contract_rounded, color: AppColors.navy),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Text(
-                        showName ? '${c['name']} · ${trServer(c['typeLabel'] as String?)}' : trServer(c['typeLabel'] as String?),
-                        style: TypeScale.plex(16, weight: FontWeight.w600),
-                      ),
+                      child: Text(showName ? '${c['name']} · ${trServer(c['typeLabel'] as String?)}' : trServer(c['typeLabel'] as String?), style: TypeScale.plex(16, weight: FontWeight.w600)),
                     ),
                     Badge2(trServer(c['statusLabel'] as String?), tone: _tone(c['status'] as String)),
                   ],
@@ -1919,10 +1939,7 @@ class ContractList extends StatelessWidget {
                   ].join(' · '),
                   style: TypeScale.small,
                 ),
-                if (showName && c['left'] == true) ...[
-                  const SizedBox(height: 4),
-                  Text(tr('Salarié sorti'), style: TypeScale.small.copyWith(color: AppColors.terracotta)),
-                ],
+                if (showName && c['left'] == true) ...[const SizedBox(height: 4), Text(tr('Salarié sorti'), style: TypeScale.small.copyWith(color: AppColors.terracotta))],
                 const SizedBox(height: Space.s),
                 Wrap(
                   spacing: 8,
@@ -1943,7 +1960,6 @@ class ContractList extends StatelessWidget {
     );
   }
 }
-
 
 /// Prévoir une augmentation, sur une page entière : à gauche le montant et la date,
 /// à droite tout le calcul (net, retenues du salarié, charges du café, coût total).
@@ -2031,7 +2047,7 @@ class _RaiseScreenState extends State<_RaiseScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(tr('1. Le nouveau salaire'), style: TypeScale.plex(16, weight: FontWeight.w700)),
+              Text(tr('1. Le nouveau salaire'), style: TypeScale.plex(16, weight: FontWeight.w600)),
               const SizedBox(height: 4),
               Text(tr('Salaire actuel : {0} {1} par mois, soit {2} par jour (sur 26 jours).', [dt(_current), _basis, dt((_current / 26).round())]), style: TypeScale.small),
               const SizedBox(height: Space.m),
@@ -2054,7 +2070,7 @@ class _RaiseScreenState extends State<_RaiseScreen> {
                 onChanged: (_) => _refresh(),
               ),
               const SizedBox(height: Space.m),
-              Text(tr('2. À partir de quand'), style: TypeScale.plex(16, weight: FontWeight.w700)),
+              Text(tr('2. À partir de quand'), style: TypeScale.plex(16, weight: FontWeight.w600)),
               const SizedBox(height: Space.xs),
               OutlinedButton.icon(
                 onPressed: () async {
@@ -2068,7 +2084,10 @@ class _RaiseScreenState extends State<_RaiseScreen> {
                 label: Text(tr('À partir du 1er {0}', [monthLabel(_month)])),
               ),
               const SizedBox(height: Space.m),
-              TextField(controller: _note, decoration: InputDecoration(labelText: tr('Motif (facultatif)'), hintText: tr('ex. Augmentation annuelle'))),
+              TextField(
+                controller: _note,
+                decoration: InputDecoration(labelText: tr('Motif (facultatif)'), hintText: tr('ex. Augmentation annuelle')),
+              ),
             ],
           ),
         ),
@@ -2083,15 +2102,11 @@ class _RaiseScreenState extends State<_RaiseScreen> {
               dt((diff / 26).round()),
             ]),
             tone: diff >= 0 ? Tone.ok : Tone.warn,
-            icon: Symbols.trending_up_rounded,
+            icon: Trend.up,
           ),
         ],
         const SizedBox(height: Space.m),
-        FilledButton.icon(
-          onPressed: next == null || next <= 0 || _saving ? null : _save,
-          icon: const Icon(Symbols.check_rounded),
-          label: Text(tr('Valider l\'augmentation')),
-        ),
+        FilledButton.icon(onPressed: next == null || next <= 0 || _saving ? null : _save, icon: const Icon(Symbols.check_rounded), label: Text(tr('Valider l\'augmentation'))),
       ],
     );
     final Widget result = _cost != null
@@ -2108,7 +2123,7 @@ class _RaiseScreenState extends State<_RaiseScreen> {
             ),
           );
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Augmentation de {0}', [_e['name']]))),
+      appBar: PageBar(title: Text(tr('Augmentation de {0}', [_e['name']]))),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, c) {
@@ -2127,7 +2142,14 @@ class _RaiseScreenState extends State<_RaiseScreen> {
                             Expanded(child: result),
                           ],
                         )
-                      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [form, const SizedBox(height: Space.m), result]),
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            form,
+                            const SizedBox(height: Space.m),
+                            result,
+                          ],
+                        ),
                 ),
               ),
             );

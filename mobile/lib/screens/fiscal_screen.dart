@@ -97,7 +97,7 @@ class _FiscalScreenState extends State<FiscalScreen> {
   Widget build(BuildContext context) {
     final p = Palette.current;
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: Loader<Json>(
         key: _loader,
         load: () async => await SessionScope.api(context).get('/api/fiscal') as Json,
@@ -122,9 +122,7 @@ class _FiscalScreenState extends State<FiscalScreen> {
               Notice(tr('Rapport de gestion : Mhasbi n\'est pas encore une caisse homologuée NACEF, ses tickets restent non fiscaux.'), tone: Tone.info, icon: Symbols.info_rounded),
               if (check != null)
                 Notice(
-                  check['ok'] == true
-                      ? tr('Journal intact : {0} opérations vérifiées, aucune modifiée.', [check['count']])
-                      : (check['problems'] as List).cast<String>().map(trServer).join(' '),
+                  check['ok'] == true ? tr('Journal intact : {0} opérations vérifiées, aucune modifiée.', [check['count']]) : (check['problems'] as List).cast<String>().map(trServer).join(' '),
                   tone: check['ok'] == true ? Tone.ok : Tone.danger,
                   icon: check['ok'] == true ? Symbols.verified_rounded : Symbols.gpp_bad_rounded,
                 ),
@@ -157,7 +155,11 @@ class _FiscalScreenState extends State<FiscalScreen> {
                       for (final e in entries)
                         InfoRow(
                           label: [trServer(e['label'] as String), if (e['document'] != null) ltr(e['document'] as String)].join(' · '),
-                          sub: ['${tr('n° {0}', [e['seq']])} · ${dateTime(e['at'] as String)}', if (e['by'] != null) e['by'], if (e['reason'] != null) trServer(e['reason'] as String)].join(' · '),
+                          sub: [
+                            '${tr('n° {0}', [e['seq']])} · ${dateTime(e['at'] as String)}',
+                            if (e['by'] != null) e['by'],
+                            if (e['reason'] != null) trServer(e['reason'] as String),
+                          ].join(' · '),
                           value: e['amount'] == 0 ? null : dt(e['amount'] as int, sign: true),
                           valueColor: (e['amount'] as int) < 0 ? p.dangerInk : null,
                         ),
@@ -177,8 +179,7 @@ class _FiscalScreenState extends State<FiscalScreen> {
                     icon: Symbols.lock_rounded,
                     children: [
                       if (closings.isEmpty) Text(tr('Aucune pour l\'instant. Faites-en une à la fin de chaque journée.'), style: TypeScale.small),
-                      for (final z in closings.take(15))
-                        InfoRow(label: tr('Z n° {0}', [z['number']]), sub: dateTime(z['closedAt'] as String), value: dt(z['net'] as int), onTap: () => _print(z)),
+                      for (final z in closings.take(15)) InfoRow(label: tr('Z n° {0}', [z['number']]), sub: dateTime(z['closedAt'] as String), value: dt(z['net'] as int), onTap: () => _print(z)),
                     ],
                   ),
                 ],
