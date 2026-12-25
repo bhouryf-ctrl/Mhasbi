@@ -85,7 +85,7 @@ final class BackOfficeAndRulesTest extends ApiTestCase
         self::assertTrue($this->api('GET', '/api/me')['canCountSales']);
         $rules = $this->api('GET', '/api/planning/rules');
         self::assertSame(['Matin', 'Soir'], array_column($rules['shifts'], 'label'));
-        self::assertSame(['Caissier', 'Serveur', 'Comptoiriste'], array_column($rules['shifts'][0]['posts'], 'name'));
+        self::assertSame(['Caissier', 'Serveur', 'Comptoir'], array_column($rules['shifts'][0]['posts'], 'name'));
         self::assertTrue(self::byName($this->api('GET', '/api/products'), 'Canette de soda')['shiftCheck']);
 
         // Un gérant créé ensuite reçoit le comptage des ventes

@@ -2,6 +2,7 @@
 
 namespace App\Tests\Functional;
 
+use App\Enum\BusinessType;
 use App\Service\Reservations\Reservations;
 
 final class ReservationTest extends ApiTestCase
@@ -22,7 +23,7 @@ final class ReservationTest extends ApiTestCase
 
     public function testOnlineRequestThenTeamConfirmsWithTableAndCustomerFollowsIt(): void
     {
-        $owner = $this->createCafe('Restaurant La Marsa');
+        $owner = $this->createCafe('Restaurant La Marsa', type: BusinessType::Restaurant);
         $this->loginAs($owner);
         $this->api('PUT', '/api/tables', ['count' => 3]);
         $book = $this->api('GET', '/api/reservations');
@@ -125,7 +126,7 @@ final class ReservationTest extends ApiTestCase
 
     public function testQrCodeLetsInOnePersonPerScanUpToTheSeatsBooked(): void
     {
-        $owner = $this->createCafe('Resto du Groupe');
+        $owner = $this->createCafe('Resto du Groupe', type: BusinessType::Restaurant);
         $this->loginAs($owner);
         $now = Reservations::now();
         $r = $this->api('POST', '/api/reservations', ['name' => 'Yassine', 'phone' => '22111222', 'partySize' => 6, 'startsAt' => $now->modify('+5 minutes')->format('Y-m-d\TH:i')]);
@@ -158,7 +159,7 @@ final class ReservationTest extends ApiTestCase
 
     public function testTodayHeldTableAndEmployeeRights(): void
     {
-        $owner = $this->createCafe('Resto du Port');
+        $owner = $this->createCafe('Resto du Port', type: BusinessType::Restaurant);
         $this->loginAs($owner);
         $this->api('PUT', '/api/tables', ['count' => 2]);
         $tables = $this->api('GET', '/api/reservations')['tables'];
@@ -211,7 +212,7 @@ final class ReservationTest extends ApiTestCase
         self::assertStringNotContainsString('data:image/png', (string) $this->client->getResponse()->getContent());
 
         // Autre établissement : rien n'est visible
-        $other = $this->createCafe('Autre', 'autre@example.test');
+        $other = $this->createCafe('Autre', 'autre@example.test', type: BusinessType::Restaurant);
         $this->loginAs($other);
         $this->api('POST', '/api/reservations/'.$r['id'].'/cancel');
         self::assertResponseStatusCodeSame(404);
@@ -219,7 +220,7 @@ final class ReservationTest extends ApiTestCase
 
     public function testForgottenRequestExpiresAndSameNumberIsRecognised(): void
     {
-        $owner = $this->createCafe('Resto de nuit');
+        $owner = $this->createCafe('Resto de nuit', type: BusinessType::Restaurant);
         $this->loginAs($owner);
         $em = static::getContainer()->get(\Doctrine\ORM\EntityManagerInterface::class);
         $cafe = $em->find(\App\Entity\Cafe::class, $owner->getCafe()->getId());
@@ -240,7 +241,7 @@ final class ReservationTest extends ApiTestCase
 
     public function testSeatsCoversRemindersAndCustomerRecord(): void
     {
-        $owner = $this->createCafe('Resto des Pins');
+        $owner = $this->createCafe('Resto des Pins', type: BusinessType::Restaurant);
         $this->loginAs($owner);
         $this->api('PUT', '/api/tables', ['count' => 2]);
         $book = $this->api('GET', '/api/reservations');
@@ -305,7 +306,7 @@ final class ReservationTest extends ApiTestCase
 
     public function testAllReceivedReservationsAndStatistics(): void
     {
-        $owner = $this->createCafe('Resto Stats');
+        $owner = $this->createCafe('Resto Stats', type: BusinessType::Restaurant);
         $this->loginAs($owner);
         $now = Reservations::now();
         $today = $this->api('POST', '/api/reservations', ['name' => 'Salma', 'phone' => '22333444', 'partySize' => 2, 'startsAt' => $now->modify('+10 minutes')->format('Y-m-d\TH:i')]);
@@ -331,7 +332,7 @@ final class ReservationTest extends ApiTestCase
 
     public function testClosedDaysRamadanHoursCapacityWarningAndOldDataErased(): void
     {
-        $owner = $this->createCafe('Resto du Lac');
+        $owner = $this->createCafe('Resto du Lac', type: BusinessType::Restaurant);
         $this->loginAs($owner);
         $this->api('PUT', '/api/tables', ['count' => 2]);
         $book = $this->api('GET', '/api/reservations');
@@ -388,7 +389,7 @@ final class ReservationTest extends ApiTestCase
 
     public function testJoinedTablesCustomerChangeAndAutomaticReminder(): void
     {
-        $owner = $this->createCafe('Resto Démo Tables');
+        $owner = $this->createCafe('Resto Démo Tables', type: BusinessType::Restaurant);
         $this->loginAs($owner);
         $this->api('PUT', '/api/tables', ['count' => 3]);
         $book = $this->api('GET', '/api/reservations');
@@ -424,7 +425,7 @@ final class ReservationTest extends ApiTestCase
 
     public function testCustomerChangesAReservationAfterMidnightWithoutMovingTheDay(): void
     {
-        $owner = $this->createCafe('Resto de nuit');
+        $owner = $this->createCafe('Resto de nuit', type: BusinessType::Restaurant);
         $this->loginAs($owner);
         $evening = Reservations::now()->modify('+3 days');
         // Service de 18:00 à 02:00 ; le lendemain est fermé, la soirée choisie reste ouverte

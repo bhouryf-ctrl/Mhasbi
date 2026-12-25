@@ -2,6 +2,7 @@
 
 namespace App\Tests\Functional;
 
+use App\Enum\BusinessType;
 use App\Command\SeedDemoCommand;
 use App\Entity\Cafe;
 use App\Entity\User;
@@ -29,6 +30,9 @@ final class CafeIsolationTest extends ApiTestCase
         $tester->execute(['--password' => self::PASSWORD]);
         $demo = $em->getRepository(User::class)->findOneBy(['email' => SeedDemoCommand::EMAIL])?->getCafe();
         self::assertInstanceOf(Cafe::class, $demo);
+        // Salon de thé : toutes les fonctions existent, réservations comprises
+        $demo->setBusinessType(BusinessType::TeaRoom);
+        $em->flush();
 
         // Fiches que la démonstration ne crée pas : tables, réservation, partenaire, pourboires
         $this->loginAs($em->getRepository(User::class)->findOneBy(['email' => SeedDemoCommand::EMAIL]));
@@ -37,7 +41,7 @@ final class CafeIsolationTest extends ApiTestCase
         $this->api('POST', '/api/partners', ['name' => 'Club', 'code' => 'CLUB10', 'discountType' => 'percent', 'discountValue' => 10]);
         $this->api('POST', '/api/tips', ['date' => (new \DateTimeImmutable('yesterday'))->format('Y-m-d'), 'amount' => 100, 'method' => 'equal']);
 
-        $this->loginAs($this->createCafe('Café voisin'));
+        $this->loginAs($this->createCafe('Salon voisin', type: BusinessType::TeaRoom));
 
         $classes = [];
         foreach ($em->getMetadataFactory()->getAllMetadata() as $meta) {

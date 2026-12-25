@@ -7,6 +7,7 @@ use App\Entity\Cafe;
 use App\Entity\Reservation;
 use App\Enum\Feature;
 use App\Exception\BusinessRuleException;
+use App\Exception\ReservationsNotOffered;
 use App\Repository\CafeRepository;
 use App\Service\Reservations\Reservations;
 use Doctrine\ORM\EntityManagerInterface;
@@ -87,7 +88,7 @@ final class ReservationPageController extends AbstractController
     #[Route('/menu/{token}/reservations/{tracking}', requirements: ['token' => '[0-9a-f]{32}', 'tracking' => '[0-9a-f]{32}'], methods: ['GET'])]
     public function track(string $token, string $tracking, CafeRepository $cafes, EntityManagerInterface $em, Reservations $reservations, \App\Service\Push\WebPush $push, #[\Symfony\Component\DependencyInjection\Attribute\Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): Response
     {
-        $cafe = $cafes->findOneBy(['menuToken' => $token]) ?? throw $this->createNotFoundException();
+        $cafe = $this->venue($token, $cafes);
         $r = $this->find($cafe, $tracking, $em);
         $reservations->expireStale($cafe);
         // QR code d'arrivée : il contient le lien de cette page, scanné par l'accueil dans Mhasbi
@@ -116,7 +117,7 @@ final class ReservationPageController extends AbstractController
     #[Route('/menu/{token}/reservations/{tracking}/confirm', requirements: ['token' => '[0-9a-f]{32}', 'tracking' => '[0-9a-f]{32}'], methods: ['POST'])]
     public function confirm(string $token, string $tracking, Request $request, CafeRepository $cafes, EntityManagerInterface $em, Reservations $reservations): JsonResponse
     {
-        $cafe = $cafes->findOneBy(['menuToken' => $token]) ?? throw $this->createNotFoundException();
+        $cafe = $this->venue($token, $cafes);
         if ('json' !== $request->getContentTypeFormat()) {
             return new JsonResponse(['errors' => ['Requête attendue au format JSON.']], Response::HTTP_UNSUPPORTED_MEDIA_TYPE);
         }
@@ -133,7 +134,7 @@ final class ReservationPageController extends AbstractController
     #[Route('/menu/{token}/reservations/{tracking}/change', requirements: ['token' => '[0-9a-f]{32}', 'tracking' => '[0-9a-f]{32}'], methods: ['POST'])]
     public function change(string $token, string $tracking, Request $request, CafeRepository $cafes, EntityManagerInterface $em, Reservations $reservations): JsonResponse
     {
-        $cafe = $cafes->findOneBy(['menuToken' => $token]) ?? throw $this->createNotFoundException();
+        $cafe = $this->venue($token, $cafes);
         if ('json' !== $request->getContentTypeFormat()) {
             return new JsonResponse(['errors' => ['Requête attendue au format JSON.']], Response::HTTP_UNSUPPORTED_MEDIA_TYPE);
         }
@@ -152,7 +153,7 @@ final class ReservationPageController extends AbstractController
     #[Route('/menu/{token}/reservations/{tracking}/push', requirements: ['token' => '[0-9a-f]{32}', 'tracking' => '[0-9a-f]{32}'], methods: ['POST'])]
     public function push(string $token, string $tracking, Request $request, CafeRepository $cafes, EntityManagerInterface $em, \App\Service\Push\WebPush $push): JsonResponse
     {
-        $cafe = $cafes->findOneBy(['menuToken' => $token]) ?? throw $this->createNotFoundException();
+        $cafe = $this->venue($token, $cafes);
         if ('json' !== $request->getContentTypeFormat()) {
             return new JsonResponse(['errors' => ['Requête attendue au format JSON.']], Response::HTTP_UNSUPPORTED_MEDIA_TYPE);
         }
@@ -186,7 +187,7 @@ final class ReservationPageController extends AbstractController
     #[Route('/menu/{token}/reservations/{tracking}/cancel', requirements: ['token' => '[0-9a-f]{32}', 'tracking' => '[0-9a-f]{32}'], methods: ['POST'])]
     public function cancel(string $token, string $tracking, Request $request, CafeRepository $cafes, EntityManagerInterface $em, Reservations $reservations): JsonResponse
     {
-        $cafe = $cafes->findOneBy(['menuToken' => $token]) ?? throw $this->createNotFoundException();
+        $cafe = $this->venue($token, $cafes);
         if ('json' !== $request->getContentTypeFormat()) {
             return new JsonResponse(['errors' => ['Requête attendue au format JSON.']], Response::HTTP_UNSUPPORTED_MEDIA_TYPE);
         }
@@ -213,9 +214,20 @@ final class ReservationPageController extends AbstractController
         return $times;
     }
 
-    private function open(string $token, CafeRepository $cafes): Cafe
+    /** L'établissement, si son activité prend des réservations : sinon une page simple, pour ce lien comme pour un ancien suivi. */
+    private function venue(string $token, CafeRepository $cafes): Cafe
     {
         $cafe = $cafes->findOneBy(['menuToken' => $token]) ?? throw $this->createNotFoundException();
+        if (!Feature::Reservations->existsFor($cafe->getBusinessType())) {
+            throw new ReservationsNotOffered($cafe);
+        }
+
+        return $cafe;
+    }
+
+    private function open(string $token, CafeRepository $cafes): Cafe
+    {
+        $cafe = $this->venue($token, $cafes);
         if (!$cafe->hasFeature(Feature::Reservations) || !$cafe->hasFeature(Feature::PublicMenu) || !$cafe->getReservationSettings()['online']) {
             throw $this->createNotFoundException();
         }

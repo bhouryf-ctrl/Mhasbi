@@ -50,12 +50,13 @@ final class RegistrationController extends AbstractController
         return null;
     }
 
-    /** Activités proposées à l'inscription : [{ value, label }]. */
+    /** Activités proposées à l'inscription : [{ value, label, transformsProducts, words, trialPlan }]. */
     #[Route('/api/business-types', methods: ['GET'])]
-    public function businessTypes(): JsonResponse
+    public function businessTypes(\App\Service\Billing\Subscriptions $subscriptions): JsonResponse
     {
         return $this->json(array_map(
-            static fn (BusinessType $t) => ['value' => $t->value, 'label' => $t->label(), 'transformsProducts' => $t->transformsProducts()],
+            static fn (BusinessType $t) => ['value' => $t->value, 'label' => $t->label(), 'transformsProducts' => $t->transformsProducts(),
+                'words' => \App\Service\Trade\Lexicon::for($t), 'trialPlan' => $subscriptions->trialPlan($t)?->getName()],
             BusinessType::cases(),
         ));
     }

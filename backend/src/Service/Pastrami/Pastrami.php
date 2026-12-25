@@ -344,7 +344,7 @@ final class Pastrami
             $plans[] = [
                 'name' => $plan->getName(),
                 'prix' => ($plan->price('month', $cafe->getBusinessType()) / 1000).' DT TTC / mois, '.($plan->price('year', $cafe->getBusinessType()) / 1000).' DT TTC / an',
-                'ouvre' => array_values(array_map(static fn (Feature $f) => $f->label(), array_filter(Feature::cases(), static fn (Feature $f) => $plan->includes($f)))),
+                'ouvre' => array_values(array_map(static fn (Feature $f) => $f->label($cafe->getBusinessType()), array_filter(Feature::forActivity($cafe->getBusinessType()), static fn (Feature $f) => $plan->includes($f)))),
             ];
         }
 
