@@ -83,7 +83,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   for (final t in types)
                     _TypeCard(
                       icon: SignupScreen.icons[t['value']] ?? Symbols.category_rounded,
-                      label: t['label'] as String,
+                      label: trServer(t['label'] as String),
                       selected: _type == t['value'],
                       onTap: () => setState(() => _type = t['value'] as String),
                     ),

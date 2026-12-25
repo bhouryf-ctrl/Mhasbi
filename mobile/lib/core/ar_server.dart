@@ -5,11 +5,27 @@ library;
 
 /// Textes fixes.
 const serverArabic = <String, String>{
+  // « Pour bien démarrer »
+  'Votre prénom': 'إسمك',
+  'Pour que l\'application et Pastrami vous appellent par votre prénom.': 'باش التطبيق و Pastrami يناديوك بإسمك.',
+  'Les prix de vos articles': 'أسوام الأصناف متاعك',
+  'Ajoutez ce que vous vendez, avec son prix.': 'زيد الحاجات اللي تبيعها، كل وحدة بسومها.',
+  'Tous les articles ont un prix.': 'الأصناف الكل عندها سوم.',
+  'Comment vous vendez': 'كيفاش تبيع',
+  'Mode de vente choisi.': 'طريقة البيع تختارت.',
+  'Caisse, commandes des tables ou comptage des ventes : choisissez-en un.': 'كاسة، كومندات الطاولات ولا حساب المبيعات : اختار وحدة.',
+  'Votre équipe': 'الفريق متاعك',
+  'Créez les comptes du gérant et des employés.': 'اعمل حسابات المسيّر والخدّامة.',
+  'Votre première journée': 'أوّل نهار ليك',
+  'Première journée enregistrée.': 'أوّل نهار تسجّل.',
+  'Le soir, touchez « Finir ma journée ».': 'في الليل، انزل على « كمّل نهاري ».',
   // Rôles, activités, modes de paiement, méthodes de valorisation
   'Propriétaire': 'مولى المحلّ',
   'Gérant': 'المسيّر',
   'Employé': 'خدّام',
   'Café, salon de thé': 'قهوة، صالون تاي',
+  'Café': 'قهوة',
+  'Salon de thé, pâtisserie': 'صالون تاي، حلواني',
   'Restaurant, fast-food': 'ريستو، فاست فود',
   'Boulangerie, pâtisserie': 'كوشة، حلواني',
   'Épicerie, supérette': 'عطّار، سوبيرات',
@@ -165,6 +181,8 @@ final serverPatterns = <(RegExp, String Function(RegExpMatch))>[
     RegExp(r'^« (.+) » est compris dans la formule (.+)\. Le propriétaire peut la choisir dans Réglages > Abonnement\.$'),
     (m) => '« ${serverArabic[m[1]] ?? m[1]} » موجودة في عرض ${serverArabic[m[2]] ?? m[2]}. مولى المحلّ ينجّم يختارو من الإعدادات > الاشتراك.',
   ),
+  (RegExp(r'^(\d+) article\(s\) encore à 0 DT : mettez le vrai prix de vente\.$'), (m) => '${m[1]} صنف مازال بـ 0 دينار : حطّ سوم البيع الصحيح.'),
+  (RegExp(r'^Bonjour (.+) !$'), (m) => 'أهلا ${m[1]} !'),
   (RegExp(r'^« (.+) » : quantité ou valeur trop grande, vérifiez la saisie\.$'), (m) => '« ${m[1]} »: الكمية ولا القيمة كبيرة برشا، ثبّت في اللي كتبتو.'),
   (
     RegExp(r'^« (.+) » : stock insuffisant, le stock passe sous zéro\. Vérifiez le comptage ou saisissez la facture d.achat\.$'),

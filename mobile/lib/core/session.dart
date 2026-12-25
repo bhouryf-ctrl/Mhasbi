@@ -15,6 +15,9 @@ class Session extends ChangeNotifier {
 
   static const _tokenKey = 'mhasbi_token';
 
+  /// Compte tout juste créé sur cet appareil (son e-mail) : la présentation reste à montrer.
+  static const welcomeKey = 'welcome_guide';
+
   final Api api;
   final FlutterSecureStorage _storage;
 
@@ -71,6 +74,7 @@ class Session extends ChangeNotifier {
     api.token = result['token'] as String;
     await _remember(api.token);
     me = Me.fromJson(await api.get('/api/me'));
+    await api.storage.write(welcomeKey, me!.email);
     dayEndsAt = me!.dayEndsAt;
     notifyListeners();
   }

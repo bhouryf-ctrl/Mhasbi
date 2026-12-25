@@ -11,6 +11,7 @@ import 'accounts_screen.dart';
 import 'catalog_screen.dart';
 import 'finish_day_screen.dart';
 import 'settings_screen.dart';
+import 'user_guide.dart';
 
 /// « Pour bien démarrer » (propriétaire) : prénom, prix des articles de départ (à 0 DT),
 /// mode de vente, équipe, première journée. La carte disparaît quand tout est fait, ou si on la masque.
@@ -84,7 +85,17 @@ class _GettingStartedCardState extends State<GettingStartedCard> {
                 subtitle: Text(trServer(s['detail'] as String)),
                 trailing: s['done'] == true ? null : const Icon(Symbols.chevron_right_rounded),
               ),
-            Align(alignment: AlignmentDirectional.centerEnd, child: TextButton(onPressed: _hide, child: Text(tr('Masquer ce guide')))),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              children: [
+                TextButton.icon(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const UserGuideScreen())),
+                  icon: const Icon(Symbols.menu_book_rounded, size: 18),
+                  label: Text(tr('Guide d\'utilisation')),
+                ),
+                TextButton(onPressed: _hide, child: Text(tr('Masquer cette liste'))),
+              ],
+            ),
           ],
         ),
       ),
