@@ -411,8 +411,9 @@ class _HomeShellState extends State<HomeShell> {
     // Raccourcis lus au niveau du clavier : ils marchent où que soit le curseur
     Widget shortcuts(Widget child) => Focus(autofocus: true, child: child);
 
-    // Raccourcis du bandeau bleu, les mêmes sur tous les écrans
+    // Raccourcis du bandeau bleu : ceux de l'espace ouvert ; dans le Service, ceux de l'accueil
     final quick = quickActions(me);
+    final own = _spaceShortcuts(me, space);
 
     // Zone à part pour l'accessibilité : sans elle, les pages de la zone masqueraient le menu aux lecteurs d'écran
     final content = Semantics(
@@ -421,8 +422,8 @@ class _HomeShellState extends State<HomeShell> {
       child: NavigatorPopHandler<Object?>(
         onPopWithResult: (_) => _content.currentState?.maybePop(),
         child: HeroShortcuts(
-          items: [for (final a in quick) a.button],
-          onOpen: (context, id) => openQuickAction(context, quick.firstWhere((a) => a.button.id == id)),
+          items: own.isEmpty ? [for (final a in quick) a.button] : own,
+          onOpen: (context, id) => own.isEmpty ? openQuickAction(context, quick.firstWhere((a) => a.button.id == id)) : openById(id),
           child: Navigator(
             key: _content,
             observers: [_observer],
@@ -790,6 +791,48 @@ String _spaceOf(String id) => _hrPages.contains(id)
     : _configPages.contains(id)
     ? 'config'
     : 'service';
+
+/// Les pages d'un espace mises en raccourcis dans son bandeau bleu, avec leur nom court pour le téléphone.
+/// Vide pour le Service : ce sont les raccourcis de l'accueil.
+List<HeroShortcut> _spaceShortcuts(Me? me, String space) {
+  final names = switch (space) {
+    'hr' => {
+      'hr': tr('Salariés'),
+      'team_hr': tr('Équipe'),
+      'contracts': tr('Contrats'),
+      'payroll': tr('Paie'),
+      'payslips': tr('Bulletins'),
+      'planning': tr('Planning'),
+      'staff_requests': tr('Demandes'),
+    },
+    'compta' => {
+      'summary': tr('Bilan'),
+      'accounting': tr('Grand livre'),
+      'treasury': tr('Banque'),
+      'expenses': tr('Dépenses'),
+      'vat': tr('TVA'),
+      'leak': tr('Anti-fuite'),
+      'declarations': tr('Déclarations'),
+    },
+    'analytics' => {
+      'analytics_report': tr('Comparer'),
+      'analytics_team': tr('Équipe'),
+      'analytics_types': tr('Saisons'),
+      'analytics_products': tr('Produits'),
+      'analytics_goals': tr('Objectifs'),
+      'analytics_table': tr('Tableaux'),
+    },
+    'reservations' => {'reservations': tr('Carnet'), 'reservations_all': tr('Toutes'), 'tables': tr('Tables')},
+    'config' => {'accounts': tr('Comptes'), 'settings': tr('Réglages'), 'subscription': tr('Abonnement')},
+    _ => const <String, String>{},
+  };
+  if (names.isEmpty) return const [];
+  final pages = {for (final g in _menu(me, space).groups) for (final e in g.entries) e.id: e};
+  return [
+    for (final MapEntry(key: id, value: short) in names.entries)
+      if (pages[id] case final e?) (id: id, icon: e.icon, label: e.label, short: short),
+  ];
+}
 
 /// Menu d'un espace du propriétaire ; sans espace (ou pour le gérant) : tout le menu.
 ({List<_Entry> top, List<_Group> groups}) _menu(Me? me, [String? space]) {

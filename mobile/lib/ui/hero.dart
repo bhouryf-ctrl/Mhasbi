@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'tokens.dart';
 
-/// Le bandeau bleu en haut des écrans : titre, phrase et raccourcis du café en pastilles.
+/// Le bandeau bleu en haut des écrans : titre, phrase et raccourcis de l'espace en pastilles.
 
 /// Un raccourci : page du menu, icône, libellé, un ou deux mots pour le téléphone.
 typedef HeroShortcut = ({String id, IconData icon, String label, String short});
@@ -43,31 +43,41 @@ class HeroCard extends StatelessWidget {
 
 /// Les raccourcis en pastilles. Téléphone : libellés courts, pour tenir sur deux lignes, ou sur une ligne qui glisse.
 class HeroPills extends StatelessWidget {
-  const HeroPills({super.key, this.oneLine = false});
+  const HeroPills({super.key, this.oneLine = false, this.items, this.selected, this.onSelect});
 
   final bool oneLine;
+
+  /// Les vues de la page, à la place des raccourcis de l'espace (Analyses).
+  final List<HeroShortcut>? items;
+  final String? selected;
+  final ValueChanged<String>? onSelect;
 
   static bool shown(BuildContext context) => HeroShortcuts.of(context)?.items.isNotEmpty ?? false;
 
   @override
   Widget build(BuildContext context) {
     final shortcuts = HeroShortcuts.of(context);
-    if (shortcuts == null || shortcuts.items.isEmpty) return const SizedBox.shrink();
+    final items = this.items ?? shortcuts?.items ?? const <HeroShortcut>[];
+    if (items.isEmpty) return const SizedBox.shrink();
     final phone = MediaQuery.sizeOf(context).width < Breakpoints.tablet;
     // La page en cours est en jaune ; ailleurs, le premier raccourci
-    final here = ModalRoute.of(context)?.settings.name;
-    final current = shortcuts.items.any((s) => s.id == here) ? here : null;
+    final here = selected ?? ModalRoute.of(context)?.settings.name;
+    final current = items.any((s) => s.id == here) ? here : null;
     final pills = [
-      for (final (i, s) in shortcuts.items.indexed)
-        QuickPill(
-          icon: s.icon,
-          label: phone ? s.short : s.label,
-          semanticLabel: s.label,
-          compact: phone,
-          primary: current == null ? i == 0 : s.id == current,
-          onTap: () {
-            if (s.id != current) shortcuts.onOpen(context, s.id);
-          },
+      for (final (i, s) in items.indexed)
+        _Revealed(
+          on: oneLine && s.id == current,
+          child: QuickPill(
+            icon: s.icon,
+            label: phone ? s.short : s.label,
+            semanticLabel: s.label,
+            compact: phone,
+            primary: current == null ? i == 0 : s.id == current,
+            onTap: () {
+              if (s.id == current) return;
+              onSelect != null ? onSelect!(s.id) : shortcuts?.onOpen(context, s.id);
+            },
+          ),
         ),
     ];
     if (!oneLine) return Wrap(spacing: phone ? 6 : Space.xs, runSpacing: phone ? 6 : Space.xs, children: pills);
@@ -77,6 +87,31 @@ class HeroPills extends StatelessWidget {
       child: Row(spacing: phone ? 6 : Space.xs, children: pills),
     );
   }
+}
+
+/// Fait glisser la ligne de pastilles jusqu'à celle de la page en cours.
+class _Revealed extends StatefulWidget {
+  const _Revealed({required this.on, required this.child});
+
+  final bool on;
+  final Widget child;
+
+  @override
+  State<_Revealed> createState() => _RevealedState();
+}
+
+class _RevealedState extends State<_Revealed> {
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.on) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Scrollable.ensureVisible(context, alignment: 0.5);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Barre de titre bleue, avec les raccourcis dessous, pour les pages qui n'ont pas de carte bleue.

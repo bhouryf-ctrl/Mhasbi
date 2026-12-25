@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import '../core/i18n.dart';
 import 'hero.dart';
 import 'kit.dart';
-import 'layout.dart';
 import 'tokens.dart';
 
 /// Grille « bento » commune aux tableaux de bord des espaces : 12 colonnes sur ordinateur, 2 sur tablette,
@@ -272,15 +271,14 @@ class BentoCount extends StatelessWidget {
 }
 
 /// En-tête d'un espace (RH, Réservations, Configuration) : bandeau bleu avec le titre, une phrase tirée des chiffres
-/// et les raccourcis du café. Les pages de l'espace sont juste dessous.
+/// et les raccourcis de l'espace.
 class SpaceHero extends StatelessWidget {
-  const SpaceHero({super.key, required this.icon, required this.title, required this.sentence, this.glow, this.actions = const [], this.side, this.color, this.shortcuts = true});
+  const SpaceHero({super.key, required this.icon, required this.title, required this.sentence, this.glow, this.side, this.color, this.shortcuts = true});
 
   final IconData icon;
   final String title;
   final String sentence;
   final Color? glow;
-  final List<(IconData, String, VoidCallback)> actions;
 
   /// Élément à droite (anneau, gros chiffre).
   final Widget? side;
@@ -318,7 +316,7 @@ class SpaceHero extends StatelessWidget {
       ],
     );
     final pills = shortcuts && HeroPills.shown(context);
-    final card = HeroCard(
+    return HeroCard(
       color: color,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -337,19 +335,6 @@ class SpaceHero extends StatelessWidget {
           if (pills) ...[SizedBox(height: narrow ? Space.s : Space.m), const HeroPills()],
         ],
       ),
-    );
-    if (actions.isEmpty) return card;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        card,
-        const SizedBox(height: Space.s),
-        Wrap(
-          spacing: Space.xs,
-          runSpacing: Space.xs,
-          children: [for (final a in actions) FilterPill(icon: a.$1, label: a.$2, selected: false, onTap: a.$3)],
-        ),
-      ],
     );
   }
 }

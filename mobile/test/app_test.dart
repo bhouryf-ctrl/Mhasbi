@@ -8,7 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mhasbi/core/api.dart';
 import 'package:mhasbi/core/session.dart';
 import 'package:mhasbi/main.dart';
-import 'package:mhasbi/screens/purchase_order_screen.dart';
+import 'package:mhasbi/screens/subscription_screen.dart';
 import 'package:mhasbi/ui/hero.dart';
 import 'package:mhasbi/ui/pastrami.dart';
 
@@ -132,7 +132,7 @@ void main() {
     expect(find.text('Se connecter'), findsNothing);
   });
 
-  testWidgets('bandeau bleu : les raccourcis de l\'accueil sont aussi dans celui des autres écrans', (tester) async {
+  testWidgets('bandeau bleu : chaque espace montre ses propres raccourcis', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -142,15 +142,17 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel('Espace Configuration'));
     await tester.pumpAndSettle();
-    expect(find.descendant(of: find.byType(HeroCard), matching: find.byType(HeroPills)), findsOneWidget);
+    final pills = find.descendant(of: find.byType(HeroCard), matching: find.byType(HeroPills));
+    expect(find.descendant(of: pills, matching: find.text('Comptes')), findsOneWidget);
+    expect(find.descendant(of: pills, matching: find.text('Commander')), findsNothing);
 
-    // Un raccourci s'ouvre par-dessus, et « retour » ramène à l'écran d'avant
-    await tester.tap(find.bySemanticsLabel('Commander').last);
+    // Un raccourci ouvre la page, et « retour » ramène au tableau de bord de l'espace
+    await tester.tap(find.descendant(of: pills, matching: find.text('Abonnement')));
     await tester.pumpAndSettle();
-    expect(find.byType(PurchaseOrderScreen), findsOneWidget);
+    expect(find.byType(SubscriptionScreen), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Retour'));
     await tester.pumpAndSettle();
-    expect(find.byType(PurchaseOrderScreen), findsNothing);
+    expect(find.byType(SubscriptionScreen), findsNothing);
     expect(find.text('Configuration'), findsWidgets);
   });
 

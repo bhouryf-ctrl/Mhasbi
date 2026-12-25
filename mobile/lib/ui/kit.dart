@@ -745,31 +745,45 @@ class PageSkeleton extends StatelessWidget {
 
 /// En-tête de page : bandeau bleu avec le titre, le sous-titre et les raccourcis ; les boutons de la page sont dessous.
 class PageHeader extends StatelessWidget {
-  const PageHeader({super.key, required this.title, this.subtitle, this.actions = const [], this.crumbs = const []});
+  const PageHeader({super.key, required this.title, this.subtitle, this.actions = const [], this.crumbs = const [], this.pills});
 
   final String title;
   final String? subtitle;
   final List<Widget> actions;
   final List<String> crumbs;
 
+  /// Les vues de la page, à la place des raccourcis de l'espace.
+  final HeroPills? pills;
+
   @override
   Widget build(BuildContext context) {
     const white = Color(0xFFFFFFFF), soft = Color(0xD9FFFFFF);
     final wide = MediaQuery.sizeOf(context).width >= Breakpoints.tablet;
-    final card = HeroCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (crumbs.isNotEmpty) ...[Text(crumbs.join('  ›  '), style: TypeScale.small.copyWith(color: soft)), const SizedBox(height: Space.xxs)],
-          Semantics(
-            header: true,
-            child: Text(title, style: TypeScale.bricolage(wide ? 30 : 24, weight: 700).copyWith(color: white, height: 1.15, letterSpacing: -0.4)),
-          ),
-          if (subtitle != null) ...[const SizedBox(height: Space.xxs), Text(subtitle!, style: TypeScale.plex(wide ? 15 : 14).copyWith(color: soft, height: 1.35))],
-          if (HeroPills.shown(context)) ...[SizedBox(height: wide ? Space.m : Space.s), const HeroPills()],
-        ],
-      ),
-    );
+    // Page qui a déjà la barre bleue avec les raccourcis : un titre simple, pas un second bandeau
+    final plain = Scaffold.maybeOf(context)?.widget.appBar is HeroBar;
+    final card = plain
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(header: true, child: Text(title, style: TypeScale.h1)),
+              if (subtitle != null) ...[const SizedBox(height: Space.xxs), Text(subtitle!, style: TypeScale.small.copyWith(fontSize: 14))],
+              const SizedBox(height: Space.s),
+            ],
+          )
+        : HeroCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (crumbs.isNotEmpty) ...[Text(crumbs.join('  ›  '), style: TypeScale.small.copyWith(color: soft)), const SizedBox(height: Space.xxs)],
+                Semantics(
+                  header: true,
+                  child: Text(title, style: TypeScale.bricolage(wide ? 30 : 24, weight: 700).copyWith(color: white, height: 1.15, letterSpacing: -0.4)),
+                ),
+                if (subtitle != null) ...[const SizedBox(height: Space.xxs), Text(subtitle!, style: TypeScale.plex(wide ? 15 : 14).copyWith(color: soft, height: 1.35))],
+                if (pills != null || HeroPills.shown(context)) ...[SizedBox(height: wide ? Space.m : Space.s), pills ?? const HeroPills()],
+              ],
+            ),
+          );
     if (actions.isEmpty) return card;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
