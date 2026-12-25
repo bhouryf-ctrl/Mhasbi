@@ -92,7 +92,7 @@ class _TaxCalendarScreenState extends State<TaxCalendarScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Impôts et échéances'))),
+      appBar: HeroBar(title: Text(tr('Impôts et échéances'))),
       body: Loader<List<Json>>(
         key: ValueKey('$_month-$_version'),
         load: () async => [

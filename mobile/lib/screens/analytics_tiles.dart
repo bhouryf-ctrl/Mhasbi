@@ -49,14 +49,15 @@ class SalesOverviewBoard extends StatelessWidget {
           icon: Symbols.monitoring_rounded,
           title: tr('Ventes de {0}', [monthName]),
           sentence: '$sentence.',
-          glow: tone,
+          color: Charts.burgundy,
+          shortcuts: false,
           side: previous <= 0
               ? null
               : GoalRing(
                   value: math.min(1, mtd / previous),
                   size: 132,
                   track: const Color(0x26FFFFFF),
-                  color: tone,
+                  color: p.accent,
                   semantics: tr('{0} % du mois dernier déjà atteint', ['${(100 * mtd / previous).round()}']),
                   center: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -240,7 +241,7 @@ class GaugeRow extends StatelessWidget {
                 ),
                 if (sub != null) Text(sub!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.small.copyWith(fontSize: 12)),
                 const SizedBox(height: 4),
-                ThresholdGauge(value: ratio.clamp(0, 1).toDouble(), height: 6, color: color ?? (rank == 1 ? Charts.main : Charts.series.first.withValues(alpha: 0.75))),
+                ThresholdGauge(value: ratio.clamp(0, 1).toDouble(), height: 6, color: color ?? (rank == 1 ? Charts.main : Charts.curve)),
               ],
             ),
           ),
@@ -376,7 +377,7 @@ class _MovesTile extends StatelessWidget {
               value: '${((a['trend'] as num?) ?? 0) >= 0 ? '+' : ''}${decimal((a['trend'] as num?) ?? 0, digits: 0)} %',
               valueColor: ((a['trend'] as num?) ?? 0) >= 0 ? AppColors.ok : AppColors.danger,
               ratio: ((a['trend'] as num?) ?? 0).abs() / max,
-              color: ((a['trend'] as num?) ?? 0) >= 0 ? Palette.current.success : Palette.current.danger,
+              color: ((a['trend'] as num?) ?? 0) >= 0 ? Charts.good : Charts.bad,
               sub: tr('{0} vendus contre {1}', [qtyOf(a, a['monthToDate'] as num), qtyOf(a, a['previousMonthToDate'] as num)]),
             ),
         ],

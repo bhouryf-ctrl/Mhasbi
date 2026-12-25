@@ -91,7 +91,19 @@ final class TeamController extends ApiController
         ]);
     }
 
-    /** { employeeId, date, start: "08:00", end: "15:00", note? } */
+    /**
+     * Coût de l'équipe de la semaine comparé aux ventes prévues. Le coût (donc les salaires) reste au propriétaire ;
+     * les ventes suivent le réglage « L'argent du mois » ; les heures à revoir sont montrées à tout gérant.
+     */
+    #[Route('/planning/cost', methods: ['GET'])]
+    public function cost(Request $request, \App\Service\Hr\TeamCost $cost): JsonResponse
+    {
+        $monday = self::monday(Payload::fromArray($request->query->all())->date('week') ?? new \DateTimeImmutable('today'));
+        $user = $this->getUser();
+
+        return $this->json($cost->week($this->cafe(), $monday, $this->shifts($monday), $this->seesPay(), $user instanceof \App\Entity\User && $this->cafe()->showsMoneyTo($user)));
+    }
+
     /**
      * Planning de la personne connectée (compte lié à une personne de l'équipe), semaine par semaine.
      * Ouvert aux employés : ils ne voient que leurs propres services.
@@ -118,6 +130,7 @@ final class TeamController extends ApiController
         ]);
     }
 
+    /** { employeeId, date, start: "08:00", end: "15:00", note? } */
     #[Route('/shifts', methods: ['POST'])]
     public function createShift(Request $request): JsonResponse
     {

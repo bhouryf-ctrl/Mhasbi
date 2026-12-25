@@ -195,7 +195,7 @@ class _MyTipsScreenState extends State<MyTipsScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Mes pourboires'))),
+      appBar: HeroBar(title: Text(tr('Mes pourboires'))),
       body: Column(
         children: [
           _MonthBar(month: _month, onShift: _shift),
@@ -311,7 +311,7 @@ class _TipsScreenState extends State<TipsScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(title: Text(tr('Pourboires'))) : null,
+      appBar: Navigator.canPop(context) ? HeroBar(title: Text(tr('Pourboires'))) : null,
       floatingActionButton: FloatingActionButton.extended(onPressed: _add, icon: const Icon(Symbols.add_rounded), label: Text(tr('Noter des pourboires'))),
       body: Column(
         children: [
@@ -644,7 +644,7 @@ class _LatenessScreenState extends State<LatenessScreen> {
     final api = SessionScope.api(context);
     final p = Palette.current;
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(title: Text(tr('Retards et heures en plus'))) : null,
+      appBar: Navigator.canPop(context) ? HeroBar(title: Text(tr('Retards et heures en plus'))) : null,
       body: Column(
         children: [
           _MonthBar(month: _month, onShift: _shift),

@@ -159,7 +159,7 @@ class _VoiceEntryScreenState extends State<VoiceEntryScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('Dire une perte ou une dépense'))),
+    appBar: HeroBar(title: Text(tr('Dire une perte ou une dépense'))),
     body: _loading
         ? const Center(child: CircularProgressIndicator())
         : Form(

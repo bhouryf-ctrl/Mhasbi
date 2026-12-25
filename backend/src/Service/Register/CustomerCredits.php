@@ -18,7 +18,7 @@ final class CustomerCredits
 {
     public const METHODS = ['cash', 'card', 'd17'];
 
-    public function __construct(private readonly EntityManagerInterface $em)
+    public function __construct(private readonly EntityManagerInterface $em, private readonly \App\Service\Fiscal\FiscalJournal $journal)
     {
     }
 
@@ -79,6 +79,7 @@ final class CustomerCredits
             $closure?->setCreditRepaid($closure->getCreditRepaid() + $amount);
         }
         $this->em->flush();
+        $this->journal->record($customer->getCafe(), \App\Entity\FiscalEntry::REPAYMENT, null, $amount, ['customer' => $customer->getName(), 'method' => $method]);
 
         return $payment;
     }

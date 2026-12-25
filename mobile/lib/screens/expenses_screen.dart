@@ -8,6 +8,7 @@ import '../core/api.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../ui/charts.dart';
 import '../ui/document_widgets.dart';
 import '../ui/widgets.dart';
 import 'voice_screen.dart';
@@ -54,7 +55,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   }
 
   /// Couleurs des catégories, dans l'ordre des montants.
-  static List<Color> _colors(Palette p) => [p.primary, p.accent, p.terracotta, p.success, p.inkMuted, p.danger, p.warning];
+  static List<Color> _colors(Palette p) => [...Charts.series, p.inkMuted];
 
   @override
   Widget build(BuildContext context) {

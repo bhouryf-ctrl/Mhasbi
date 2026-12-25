@@ -277,7 +277,10 @@ class Article {
       visibleOnMenu = j['visibleOnMenu'] as bool? ?? false,
       soldByWeight = j['soldByWeight'] as bool? ?? false,
       hasPhoto = j['hasPhoto'] as bool? ?? false,
-      recipe = _list(j['recipe']);
+      recipe = _list(j['recipe']),
+      options = _list(j['options']),
+      station = j['station'] as String?,
+      defaultStation = j['defaultStation'] as String?;
 
   final int id;
   final String name;
@@ -291,6 +294,13 @@ class Article {
   final bool soldByWeight;
   final bool hasPhoto;
   final List<Json> recipe;
+
+  /// Groupes d'options proposés à la commande : { name, multiple, required, choices }
+  final List<Json> options;
+
+  /// Qui prépare : kitchen, bar, none ; null : d'après la catégorie
+  final String? station;
+  final String? defaultStation;
 }
 
 Map<String, String> get paymentMethods => {'cash': tr('Espèces'), 'transfer': tr('Virement'), 'card': tr('Carte'), 'cheque': tr('Chèque')};

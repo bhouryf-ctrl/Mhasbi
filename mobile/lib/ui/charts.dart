@@ -18,20 +18,30 @@ abstract final class Charts {
   static const barRadius = 6.0;
   static const reveal = Duration(milliseconds: 700);
 
-  /// Couleurs des séries, toujours dans cet ordre.
-  static List<Color> get series {
-    final p = Palette.current;
-    return [p.primary, p.data, p.accent, p.success, p.inkMuted, p.warning];
-  }
+  /// Couleurs des séries, toujours dans cet ordre : bleu de l'application, moutarde, burgundy, vert canard, lavande, terre cuite.
+  /// Deux voisines restent distinctes pour un daltonien, et chacune ressort sur le fond des cartes, clair ou sombre.
+  static const _light = [Color(0xFF2F5DB0), Color(0xFFD29A12), Color(0xFF9C1F45), Color(0xFF0F9480), Color(0xFF7358B5), Color(0xFFD4663A)];
+  static const _dark = [Color(0xFF5B8DE8), Color(0xFFC9930F), Color(0xFFC23A66), Color(0xFF22A690), Color(0xFFD4663A), Color(0xFF9079D6)];
+  static List<Color> get series => Palette.current.isDark ? _dark : _light;
 
-  /// Couleur mise en avant : la barre ou la ligne à regarder.
-  static Color get main => Palette.current.accent;
+  /// Couleur mise en avant : la barre ou la ligne à regarder (moutarde).
+  static Color get main => series[1];
 
-  /// Couleur d'une courbe (bleu nuit).
-  static Color get curve => Palette.current.primary;
+  /// Couleur d'une courbe et des barres ordinaires (bleu).
+  static Color get curve => series[0];
 
   /// Couleur de la période de comparaison.
   static Color get compare => Palette.current.inkMuted;
+
+  /// Ce qui monte (vert canard) et ce qui baisse (burgundy).
+  static Color get good => series[3];
+  static Color get bad => series[2];
+
+  /// Fond des cartes mises en avant, sous un texte blanc.
+  static const burgundy = Color(0xFF7A1836);
+
+  /// Carte de chaleur : du bleu très clair au bleu soutenu.
+  static (Color, Color) get heat => Palette.current.isDark ? (const Color(0xFF1C2B4D), const Color(0xFF5B8DE8)) : (const Color(0xFFD9E5FB), const Color(0xFF1F4FAE));
 
   static TextStyle get axis => TypeScale.plex(11).copyWith(color: Palette.current.inkMuted);
 }
@@ -237,7 +247,8 @@ class _TrendChartState extends State<TrendChart> {
                     child: Stack(
                       children: [
                         for (var i = 0; i < n; i++)
-                          if (i % every == 0 || i == n - 1)
+                          // Pas d'étiquette juste avant la dernière : elles se chevaucheraient
+                          if (i == n - 1 || (i % every == 0 && n - 1 - i >= every * 0.7))
                             Positioned(
                               left: (x(i) - 24).clamp(0, math.max(0, w - 48)),
                               width: 48,
@@ -529,7 +540,7 @@ class _BarChartState extends State<BarChart> {
                                           duration: Motion.of(context, Motion.hover),
                                           height: math.max(widget.values[i] > 0 ? 3 : 0, h),
                                           decoration: BoxDecoration(
-                                            color: active ? Charts.main : (widget.highlight == null || widget.color != null ? color : p.data),
+                                            color: active ? Charts.main : color,
                                             borderRadius: const BorderRadius.vertical(top: Radius.circular(Charts.barRadius), bottom: Radius.circular(2)),
                                           ),
                                         ),
@@ -591,7 +602,7 @@ class HeatGrid extends StatelessWidget {
       if (v == null) return p.surfaceAlt;
       if (v <= 0) return p.border.withValues(alpha: 0.6);
       final k = maxV == minV ? 1.0 : math.pow((v - minV) / (maxV - minV), 1.6).toDouble();
-      return Color.lerp(p.primarySoft, p.primary, 0.08 + 0.92 * k)!;
+      return Color.lerp(Charts.heat.$1, Charts.heat.$2, k)!;
     }
 
     return Semantics(
@@ -673,7 +684,7 @@ class GoalRing extends StatelessWidget {
           width: size,
           height: size,
           child: CustomPaint(
-            painter: _GoalPainter(t, color ?? p.accent, track ?? p.surfaceAlt, stroke, Directionality.of(context) == TextDirection.rtl),
+            painter: _GoalPainter(t, color ?? Charts.main, track ?? p.surfaceAlt, stroke, Directionality.of(context) == TextDirection.rtl),
             child: Center(child: center),
           ),
         ),
@@ -701,8 +712,7 @@ class _GoalPainter extends CustomPainter {
     canvas.drawArc(r, 0, math.pi * 2, false, base..color = track);
     final sweep = math.pi * 2 * math.min(v, 1);
     if (sweep > 0) {
-      base.shader = SweepGradient(startAngle: 0, endAngle: math.pi * 2, colors: [color.withValues(alpha: 0.65), color], transform: const GradientRotation(-math.pi / 2)).createShader(r);
-      canvas.drawArc(r, -math.pi / 2, rtl ? -sweep : sweep, false, base);
+      canvas.drawArc(r, -math.pi / 2, rtl ? -sweep : sweep, false, base..color = color);
     }
     if (v > 1) {
       // Dépassement : un second tour plus fin

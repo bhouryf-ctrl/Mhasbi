@@ -8,6 +8,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/article_image.dart';
 import '../ui/widgets.dart';
+import 'dish_options.dart';
 import 'stock_screen.dart' show ProductThumb;
 
 /// « Carte et prix » : les articles vendus (prix, TVA, recette, photo, menu public)
@@ -479,6 +480,8 @@ class _ArticleEditorState extends State<ArticleEditor> {
   late int _vat = widget.article?.vatRate ?? 19;
   late bool _visible = widget.article?.visibleOnMenu ?? true;
   late bool _byWeight = widget.article?.soldByWeight ?? false;
+  late final _options = [for (final g in widget.article?.options ?? const <Json>[]) OptionGroup.fromJson(g)];
+  late String? _station = widget.article?.station;
   late final List<_RecipeLine> _recipe = [for (final r in widget.article?.recipe ?? const <Json>[]) _RecipeLine(r['productId'] as int, r['quantity'] as int)];
 
   @override
@@ -488,6 +491,9 @@ class _ArticleEditorState extends State<ArticleEditor> {
     }
     for (final l in _recipe) {
       l.quantity.dispose();
+    }
+    for (final g in _options) {
+      g.dispose();
     }
     super.dispose();
   }
@@ -517,6 +523,8 @@ class _ArticleEditorState extends State<ArticleEditor> {
       'description': _description.text.trim(),
       'visibleOnMenu': _visible,
       'soldByWeight': _byWeight,
+      'options': [for (final g in _options) ?g.body],
+      'station': _station,
       'recipe': [
         for (final l in _recipe)
           if (l.productId != null && (int.tryParse(l.quantity.text) ?? 0) > 0) {'productId': l.productId, 'quantity': int.parse(l.quantity.text)},
@@ -539,7 +547,7 @@ class _ArticleEditorState extends State<ArticleEditor> {
     // Marge sur le prix hors taxes
     final priceExclTax = price / (1 + _vat / 100);
     return Scaffold(
-      appBar: AppBar(title: Text(a == null ? tr('Nouvel article') : a.name)),
+      appBar: HeroBar(title: Text(a == null ? tr('Nouvel article') : a.name)),
       body: Form(
         key: _form,
         child: ScreenList(
@@ -619,6 +627,22 @@ class _ArticleEditorState extends State<ArticleEditor> {
               title: Text(tr('Vendu au poids')),
               subtitle: Text(tr('Le prix de vente est au kilo ; la caisse demande les grammes. La recette est pour 1 g vendu.')),
             ),
+            if (!_byWeight) ...[
+              SectionTitle(tr('Options à la commande')),
+              OptionsEditor(groups: _options),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String?>(
+                initialValue: _station,
+                decoration: InputDecoration(labelText: tr('Où est-il préparé ?')),
+                items: [
+                  DropdownMenuItem(value: null, child: Text(a?.defaultStation == null ? tr('D\'après la catégorie') : tr('D\'après la catégorie ({0})', [a!.defaultStation == 'bar' ? tr('Bar') : tr('Cuisine')]))),
+                  DropdownMenuItem(value: 'kitchen', child: Text(tr('Cuisine'))),
+                  DropdownMenuItem(value: 'bar', child: Text(tr('Bar'))),
+                  DropdownMenuItem(value: 'none', child: Text(tr('Rien à préparer'))),
+                ],
+                onChanged: (v) => setState(() => _station = v),
+              ),
+            ],
             if (transforms) ...[
               SectionTitle(tr('Recette (pour une portion)')),
               Text(tr('Ces quantités sortent du stock à chaque vente de l\'article.'), style: TextStyle(color: AppColors.muted)),

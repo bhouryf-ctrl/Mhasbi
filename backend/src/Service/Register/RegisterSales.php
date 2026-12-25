@@ -40,6 +40,7 @@ final class RegisterSales
         private readonly EntityManagerInterface $em,
         private readonly ClosureValidator $validator,
         private readonly CustomerCredits $credits,
+        private readonly \App\Service\Fiscal\FiscalJournal $journal,
     ) {
     }
 
@@ -105,7 +106,10 @@ final class RegisterSales
             if (null === $article || $article->getSalePrice() <= 0) {
                 throw new BusinessRuleException(['Un article n\'a pas de prix de vente : complétez-le dans « Articles et prix ».']);
             }
-            $id = (int) $article->getId();
+            // Même article avec d'autres options : une autre ligne du ticket
+            $options = \App\Service\Menu\ArticleOptions::resolve($article, $l['options'] ?? []);
+            $detail = \App\Service\Menu\ArticleOptions::text($options);
+            $id = $article->getId().'|'.$detail;
             if (isset($items[$id])) {
                 $items[$id]['quantity'] += $quantity;
                 continue;
@@ -113,7 +117,8 @@ final class RegisterSales
             if ($article->isSoldByWeight()) {
                 throw new BusinessRuleException([sprintf('« %s » se vend au poids : indiquez les grammes.', $article->getName())]);
             }
-            $items[$id] = ['articleId' => $id, 'label' => $article->getName(), 'quantity' => $quantity, 'unitPrice' => $article->getSalePrice(), 'vatRate' => $article->getVatRate()];
+            $items[$id] = ['articleId' => (int) $article->getId(), 'label' => '' === $detail ? $article->getName() : $article->getName().' · '.$detail, 'quantity' => $quantity,
+                'unitPrice' => $article->getSalePrice() + array_sum(array_column($options, 'price')), 'vatRate' => $article->getVatRate()];
         }
         if ([] === $items) {
             throw new BusinessRuleException(['Ajoutez au moins un article au ticket.']);
@@ -144,6 +149,7 @@ final class RegisterSales
             $this->em->persist($ticket);
             $this->em->flush();
             $this->refreshSale($closure);
+            $this->journal->tillSale($ticket);
 
             return $ticket;
         });
@@ -164,6 +170,7 @@ final class RegisterSales
             if (null !== $ticket->getClosure()) {
                 $this->refreshSale($ticket->getClosure());
             }
+            $this->journal->tillCancel($ticket);
         });
     }
 
@@ -183,7 +190,10 @@ final class RegisterSales
             return;
         }
         $this->guardPaymentChange($ticket->getBusinessDate(), $by, $manager, $ticket->getSeller() ?? $by);
-        $this->em->wrapInTransaction(function () use ($ticket, $method, $by): void {
+        $document = \App\Service\Fiscal\FiscalJournal::till($ticket);
+        $this->journal->assertPaymentOpen($ticket->getCafe(), $document);
+        $this->em->wrapInTransaction(function () use ($ticket, $method, $by, $document): void {
+            $this->journal->paymentChange($ticket->getCafe(), $document, [$ticket->getPaymentMethod() => $ticket->getTotal()], [$method => $ticket->getTotal()]);
             $ticket->notePaymentChange($ticket->getPaymentMethod(), $method, $by);
             $ticket->setPaymentMethod($method);
             $this->em->flush();

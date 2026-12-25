@@ -35,7 +35,7 @@ class MyHrScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(title: Text(leaveOnly ? tr('Mes congés') : tr('Mes bulletins'))),
+      appBar: HeroBar(title: Text(leaveOnly ? tr('Mes congés') : tr('Mes bulletins'))),
       body: Loader<Json>(
         load: () async => await api.get('/api/my-payslips') as Json,
         builder: (context, d, _) {

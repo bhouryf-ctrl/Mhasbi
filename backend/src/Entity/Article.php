@@ -70,6 +70,20 @@ class Article
         return $this;
     }
 
+    /** Options proposées à la commande (voir ArticleOptions)
+     * @var list<array{name: string, multiple: bool, required: bool, choices: list<array{name: string, price: int}>}> */
+    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
+    private array $options = [];
+
+    /** Poste qui prépare : kitchen, bar ou none ; vide : d'après la catégorie */
+    #[ORM\Column(length: 8, nullable: true)]
+    private ?string $station = null;
+
+    public function getOptions(): array { return $this->options; }
+    public function setOptions(array $options): static { $this->options = $options; return $this; }
+    public function getStation(): ?string { return $this->station; }
+    public function setStation(?string $station): static { $this->station = $station; return $this; }
+
     public function __construct(Cafe $cafe, string $name, int $salePrice = 0)
     {
         $this->cafe = $cafe;

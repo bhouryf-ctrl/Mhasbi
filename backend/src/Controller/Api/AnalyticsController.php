@@ -11,6 +11,7 @@ use App\Service\Analytics\SalesReport;
 use App\Service\Analytics\SalesSeasons;
 use App\Service\Analytics\SalesTable;
 use App\Service\Analytics\StockImport;
+use App\Service\Analytics\TeamReport;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -117,6 +118,13 @@ final class AnalyticsController extends ApiController
         }
 
         return $this->json(['key' => $key, 'status' => $status]);
+    }
+
+    /** Équipe et marge : coût des produits plus équipe par semaine, ventes par heure travaillée, ventes prévues. */
+    #[Route('/team', methods: ['GET'])]
+    public function team(TeamReport $report): JsonResponse
+    {
+        return $this->json($report->build($this->cafe(), $this->cafe()->businessDay(), $this->isGranted('ROLE_OWNER')));
     }
 
     /** Calendrier tunisien (Ramadan, Aïd, fériés, vacances) : effet sur les ventes et comparaison avec l'an dernier. */

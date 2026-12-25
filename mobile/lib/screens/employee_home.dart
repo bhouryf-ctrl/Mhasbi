@@ -107,7 +107,7 @@ class _Me extends StatelessWidget {
   Widget build(BuildContext context) {
     final me = SessionScope.of(context).me;
     return Scaffold(
-      appBar: AppBar(title: Text(me?.displayName ?? tr('Moi'))),
+      appBar: HeroBar(title: Text(me?.displayName ?? tr('Moi'))),
       body: ScreenList(
         children: [
           const TeamGoalsCard(),
@@ -188,7 +188,7 @@ class _MyPlanningScreenState extends State<MyPlanningScreen> {
     final api = SessionScope.api(context);
     final week = isoDate(_monday);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Mon planning'))),
+      appBar: HeroBar(title: Text(tr('Mon planning'))),
       body: Column(
         children: [
           PeriodBar(

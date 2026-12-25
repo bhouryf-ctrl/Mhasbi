@@ -176,7 +176,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
   Widget build(BuildContext context) {
     final closure = _closure;
     return Scaffold(
-      appBar: AppBar(
+      appBar: HeroBar(
         title: Text(closure?.validated ?? false ? tr('Vente du jour') : tr('Vérifier la vente du jour')),
         actions: [
           if (closure != null)

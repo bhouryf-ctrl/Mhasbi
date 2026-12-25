@@ -117,7 +117,7 @@ class Palette {
     primaryHover: Color(0xFF26386A),
     primarySoft: Color(0xFFE9EDF5),
     onPrimary: Color(0xFFFFFFFF),
-    accent: Color(0xFFE3A23B),
+    accent: Color(0xFFDFA421),
     accentSoft: Color(0xFFFBEFD9),
     accentInk: Color(0xFF7A4E0A),
     terracotta: Color(0xFFB97A17),

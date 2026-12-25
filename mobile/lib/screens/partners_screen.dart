@@ -770,7 +770,7 @@ class _PartnerEditorState extends State<PartnerEditor> {
 
     final last = _step == steps.length - 1;
     return Scaffold(
-      appBar: AppBar(title: Text(_editing ? tr('Modifier {0}', [_p['name']]) : tr('Nouveau partenaire'))),
+      appBar: HeroBar(title: Text(_editing ? tr('Modifier {0}', [_p['name']]) : tr('Nouveau partenaire'))),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
@@ -888,7 +888,7 @@ class _PartnerScreenState extends State<PartnerScreen> {
     final api = SessionScope.api(context);
     final p = _partner;
     return Scaffold(
-      appBar: AppBar(
+      appBar: HeroBar(
         title: Text(p['name'] as String),
         actions: [
           IconButton(tooltip: tr('Modifier'), onPressed: _edit, icon: const Icon(Symbols.edit_rounded)),

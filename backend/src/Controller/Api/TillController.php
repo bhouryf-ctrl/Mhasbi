@@ -32,7 +32,7 @@ final class TillController extends ApiController
 
         return $this->json([
             'articles' => array_values(array_map(static fn (Article $a) => [
-                'id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(), 'soldByWeight' => $a->isSoldByWeight(),
+                'id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(), 'soldByWeight' => $a->isSoldByWeight(), 'options' => $a->getOptions(),
             ], array_filter($articles, static fn (Article $a) => $a->getSalePrice() > 0))),
             'tickets' => array_map($this->view(...), $tickets),
             // Les totaux du jour (dont les espèces attendues) ne sont pas montrés à qui compte le tiroir sans voir l'argent :
@@ -61,7 +61,7 @@ final class TillController extends ApiController
         foreach ($in->list('lines') as $l) {
             $lines[] = $l->has('grams') && !$l->isNull('grams')
                 ? ['articleId' => (int) $l->int('articleId'), 'grams' => (int) $l->int('grams', 0)]
-                : ['articleId' => (int) $l->int('articleId'), 'quantity' => (int) $l->int('quantity', 0)];
+                : ['articleId' => (int) $l->int('articleId'), 'quantity' => (int) $l->int('quantity', 0), 'options' => \App\Service\Menu\ArticleOptions::chosen($l)];
         }
         $received = $in->has('received') ? $in->int('received') : null;
         $ticket = $sales->sell($this->cafe(), $this->account(), $lines, (string) $in->string('payment', 'cash', 6), $received, $in->string('customer', null, 80), $in->string('clientRef', null, 40));
@@ -149,7 +149,7 @@ final class TillController extends ApiController
 
     /** Ticket à imprimer (80 mm) */
     #[Route('/tickets/{id}/ticket', methods: ['GET'], requirements: ['id' => '\d+'])]
-    public function ticket(int $id): Response
+    public function ticket(int $id, \App\Service\Fiscal\FiscalJournal $journal): Response
     {
         $ticket = $this->own(RegisterTicket::class, $id);
         $byRate = [];
@@ -164,7 +164,8 @@ final class TillController extends ApiController
             $vat[] = ['rate' => $rate, 'base' => $ht, 'tax' => $ttc - $ht];
         }
 
-        return $this->render('till/ticket.html.twig', ['t' => $ticket, 'cafe' => $ticket->getCafe(), 'vat' => $vat, 'number' => sprintf('%06d', $ticket->getTicketNumber())]);
+        return $this->render('till/ticket.html.twig', ['t' => $ticket, 'cafe' => $ticket->getCafe(), 'vat' => $vat, 'number' => sprintf('%06d', $ticket->getTicketNumber()),
+            'method' => RegisterTicket::LABELS[$ticket->getPaymentMethod()] ?? $ticket->getPaymentMethod(), 'hash' => $journal->shortHash($ticket->getCafe(), $journal::till($ticket))]);
     }
 
     /** @return array<string, mixed> */

@@ -1,0 +1,61 @@
+{% macro dt(m) %}{{ (m / 1000)|number_format(3, ',', ' ') }}{% endmacro %}
+{% import _self as f %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Clôture Z n° {{ z.number }} – {{ cafe.name }}</title>
+    <style>
+        @page { size: 80mm auto; margin: 4mm; }
+        body { margin: 0 auto; max-width: 72mm; font: 13px/1.4 ui-monospace, "DejaVu Sans Mono", monospace; color: #000; }
+        h1 { font-size: 15px; text-align: center; margin: 8px 0 2px; }
+        h2 { font-size: 13px; margin: 8px 0 2px; }
+        .center { text-align: center; }
+        .mention { text-align: center; font-weight: bold; border: 1px dashed #000; padding: 4px; margin: 8px 0; }
+        table { width: 100%; border-collapse: collapse; }
+        td { padding: 2px 0; vertical-align: top; }
+        td.n { text-align: right; white-space: nowrap; }
+        hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
+        .total td { font-weight: bold; font-size: 15px; }
+        .hash { font-size: 11px; overflow-wrap: anywhere; }
+        .print { display: block; margin: 16px auto; padding: 10px 20px; font: inherit; }
+        @media print { .print { display: none; } }
+    </style>
+</head>
+<body>
+    <h1>{{ cafe.name }}</h1>
+    {% if cafe.taxId %}<div class="center">MF : {{ cafe.taxId }}</div>{% endif %}
+    <div class="center"><strong>CLÔTURE Z n° {{ z.number }}</strong></div>
+    <div class="mention">Rapport de gestion – non fiscal</div>
+    <table>
+        <tr><td>Du</td><td class="n">{{ z.from|date('d/m/Y H:i') }}</td></tr>
+        <tr><td>Au</td><td class="n">{{ z.closedAt|date('d/m/Y H:i') }}</td></tr>
+        {% if z.firstTicket %}<tr><td>Tickets</td><td class="n">{{ z.firstTicket }} à {{ z.lastTicket }}</td></tr>{% endif %}
+        <tr><td>Fait par</td><td class="n">{{ z.by }}</td></tr>
+    </table>
+    <hr>
+    <table>
+        <tr><td>Ventes ({{ z.salesCount }})</td><td class="n">{{ f.dt(z.sales) }}</td></tr>
+        <tr><td>Annulations ({{ z.cancelledCount }})</td><td class="n">{{ z.cancelled ? '-' }}{{ f.dt(z.cancelled) }}</td></tr>
+        <tr class="total"><td>NET TTC</td><td class="n">{{ f.dt(z.net) }} DT</td></tr>
+    </table>
+    <h2>Par paiement</h2>
+    <table>{% for m, v in z.methods %}<tr><td>{{ methods[m] ?? m }}</td><td class="n">{{ f.dt(v) }}</td></tr>{% endfor %}</table>
+    <h2>TVA</h2>
+    <table>{% for v in z.vat %}<tr><td>{{ v.rate }} % sur {{ f.dt(v.base) }}</td><td class="n">{{ f.dt(v.tax) }}</td></tr>{% endfor %}</table>
+    <h2>Par vendeur</h2>
+    <table>{% for s, v in z.sellers %}<tr><td>{{ s }}</td><td class="n">{{ f.dt(v) }}</td></tr>{% endfor %}</table>
+    {% if z.repaid %}<h2>Crédits remboursés</h2>
+    <table>{% for m, v in z.repaid %}<tr><td>{{ methods[m] ?? m }}</td><td class="n">{{ f.dt(v) }}</td></tr>{% endfor %}</table>{% endif %}
+    <hr>
+    <table>
+        <tr><td>Paiements corrigés</td><td class="n">{{ z.paymentChanges }}</td></tr>
+        <tr><td>Commandes corrigées</td><td class="n">{{ z.orderChanges }}</td></tr>
+        <tr><td>Total depuis la première clôture</td><td class="n">{{ f.dt(z.grandTotal) }}</td></tr>
+    </table>
+    <hr>
+    <div class="hash">Empreinte : {{ z.hash }}</div>
+    <button class="print" onclick="window.print()">Imprimer</button>
+</body>
+</html>

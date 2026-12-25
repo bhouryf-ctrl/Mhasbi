@@ -222,7 +222,7 @@ class _ReservationCheckInScreenState extends State<ReservationCheckInScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('Arrivée d\'un client'))),
+    appBar: HeroBar(title: Text(tr('Arrivée d\'un client'))),
     body: _found == null ? _scan() : _result(),
   );
 

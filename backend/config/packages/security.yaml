@@ -70,9 +70,9 @@ security:
         # l'annulation d'une commande validée et le réglage des tables restent au gérant
         - { path: ^/api/tables$, methods: [GET], roles: ROLE_EMPLOYEE }
         # Addition par table (et partagée) : toute l'équipe
-        - { path: ^/api/tables/\d+/bill$, roles: ROLE_EMPLOYEE }
-        - { path: ^/api/orders(/\d+(/(validate|reject|served|payment|ticket))?)?$, roles: ROLE_EMPLOYEE }
-        - { path: ^/api/orders/articles$, methods: [GET], roles: ROLE_EMPLOYEE }
+        - { path: ^/api/tables/\d+/(bill|move)$, roles: ROLE_EMPLOYEE }
+        - { path: ^/api/orders(/\d+(/(validate|reject|served|payment|ticket|kitchen-ticket|ready|lines/\d+/remove))?)?$, roles: ROLE_EMPLOYEE }
+        - { path: ^/api/orders/(articles|kitchen)$, methods: [GET], roles: ROLE_EMPLOYEE }
         # Production du jour et commandes de gâteaux : toute l'équipe (pâtissier, vendeur)
         - { path: ^/api/(production|cake-orders(/\d+)?)$, roles: ROLE_EMPLOYEE }
         # Objectifs de l'équipe : tout le monde les voit ; proposer et valider restent au gérant (repli ROLE_MANAGER)
@@ -101,6 +101,8 @@ security:
         - { path: ^/api/analytics/(import|stock-import)$, roles: ROLE_MANAGER }
         - { path: ^/api/employees/\d+/payroll$, roles: ROLE_OWNER }
         - { path: ^/api/treasury/opening$, methods: [PUT, POST, PATCH, DELETE], roles: ROLE_OWNER }
+        # Propriétaire : la prévision d'argent montre les salaires
+        - { path: ^/api/treasury/forecast$, roles: ROLE_OWNER }
         # Gérant : tout le travail quotidien
         - { path: ^/api, roles: ROLE_MANAGER }
         - { path: ^/menu, roles: PUBLIC_ACCESS }

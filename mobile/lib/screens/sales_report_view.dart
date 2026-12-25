@@ -121,8 +121,8 @@ class _SalesReportViewState extends State<SalesReportView> {
   Widget _lever(Json l) {
     final p = Palette.current;
     final color = switch (l['tone']) {
-      'ok' => p.success,
-      'warn' => p.danger,
+      'ok' => Charts.good,
+      'warn' => Charts.bad,
       _ => p.accent,
     };
     final icon = switch (l['kind']) {
@@ -144,7 +144,7 @@ class _SalesReportViewState extends State<SalesReportView> {
               value: math.min(1, ratio),
               size: 112,
               stroke: 10,
-              color: p.accent,
+              color: Charts.main,
               semantics: tr('{0} % de l\'objectif du mois', ['${(ratio * 100).round()}']),
               center: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -205,7 +205,6 @@ class _SalesReportViewState extends State<SalesReportView> {
               highlight: low,
               format: dtShort,
               height: 150,
-              color: p.borderStrong,
               semantics: tr('Moyenne de chaque jour de la semaine'),
             ),
             const SizedBox(height: Space.xs),
@@ -359,7 +358,7 @@ class _SalesReportViewState extends State<SalesReportView> {
                 value: dt(x['difference'] as int, sign: true),
                 valueColor: tint(x['amountA'] as int, x['amountB'] as int),
                 ratio: (x['difference'] as int).abs() / max,
-                color: (x['difference'] as int) < 0 ? p.danger : p.success,
+                color: (x['difference'] as int) < 0 ? Charts.bad : Charts.good,
                 sub: tr('{0} vendus contre {1} · {2}', ['${x['quantityA']}', '${x['quantityB']}', x['category'] as String]),
               ),
             if (shown.length > list.length || _all)

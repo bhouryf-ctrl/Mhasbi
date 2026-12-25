@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/format.dart';
 import '../core/i18n.dart';
+import 'hero.dart';
 import 'tokens.dart';
 
 /// Composants du design system de Mhasbi (cartes de chiffres, montants, motif zellige, états vides,
@@ -714,6 +715,8 @@ class PageSkeleton extends StatelessWidget {
         );
         return Shimmer(
           child: ListView(
+            // Posé dans une page qui défile (accueil) : la hauteur n'est pas bornée, la liste prend la sienne
+            shrinkWrap: !box.hasBoundedHeight,
             physics: const NeverScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(side, Space.l, side, Space.l),
             children: [
@@ -740,7 +743,7 @@ class PageSkeleton extends StatelessWidget {
 // En-tête de page
 // ---------------------------------------------------------------------------------------------
 
-/// En-tête de page : fil d'Ariane discret, titre (h1), sous-titre (date, établissement), actions à droite.
+/// En-tête de page : bandeau bleu avec le titre, le sous-titre et les raccourcis ; les boutons de la page sont dessous.
 class PageHeader extends StatelessWidget {
   const PageHeader({super.key, required this.title, this.subtitle, this.actions = const [], this.crumbs = const []});
 
@@ -751,34 +754,31 @@ class PageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.current;
+    const white = Color(0xFFFFFFFF), soft = Color(0xD9FFFFFF);
     final wide = MediaQuery.sizeOf(context).width >= Breakpoints.tablet;
-    final texts = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final card = HeroCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (crumbs.isNotEmpty) ...[Text(crumbs.join('  ›  '), style: TypeScale.small.copyWith(color: soft)), const SizedBox(height: Space.xxs)],
+          Semantics(
+            header: true,
+            child: Text(title, style: TypeScale.bricolage(wide ? 30 : 24, weight: 700).copyWith(color: white, height: 1.15, letterSpacing: -0.4)),
+          ),
+          if (subtitle != null) ...[const SizedBox(height: Space.xxs), Text(subtitle!, style: TypeScale.plex(wide ? 15 : 14).copyWith(color: soft, height: 1.35))],
+          if (HeroPills.shown(context)) ...[SizedBox(height: wide ? Space.m : Space.s), const HeroPills()],
+        ],
+      ),
+    );
+    if (actions.isEmpty) return card;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (crumbs.isNotEmpty) ...[Text(crumbs.join('  ›  '), style: TypeScale.small.copyWith(color: p.inkSecondary)), const SizedBox(height: Space.xxs)],
-        Semantics(header: true, child: Text(title, style: TypeScale.h1)),
-        if (subtitle != null) ...[const SizedBox(height: Space.xxs), Text(subtitle!, style: TypeScale.small.copyWith(fontSize: 14))],
+        card,
+        const SizedBox(height: Space.s),
+        Wrap(spacing: Space.xs, runSpacing: Space.xs, alignment: wide ? WrapAlignment.end : WrapAlignment.start, children: actions),
       ],
     );
-    if (actions.isEmpty) return texts;
-    return wide
-        ? Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(child: texts),
-              const SizedBox(width: Space.m),
-              Wrap(spacing: Space.xs, runSpacing: Space.xs, children: actions),
-            ],
-          )
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              texts,
-              const SizedBox(height: Space.s),
-              Wrap(spacing: Space.xs, runSpacing: Space.xs, children: actions),
-            ],
-          );
   }
 }
 

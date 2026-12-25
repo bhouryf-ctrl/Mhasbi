@@ -27,11 +27,7 @@ class CountScreen extends StatelessWidget {
     final email = SessionScope.of(context).me?.email ?? '';
     return Scaffold(
       // Bandeau bleu nuit, comme en haut des autres écrans
-      appBar: AppBar(
-        backgroundColor: Palette.current.hero,
-        foregroundColor: Colors.white,
-        iconTheme: const IconThemeData(color: Colors.white),
-        toolbarHeight: 68,
+      appBar: HeroBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,

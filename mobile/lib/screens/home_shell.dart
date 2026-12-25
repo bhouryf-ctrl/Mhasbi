@@ -12,43 +12,47 @@ import '../core/web_address.dart';
 import '../ui/pastrami.dart';
 import '../ui/space_dock.dart';
 import '../ui/widgets.dart';
-import 'attendance_screen.dart';
-import 'hr_daily_screens.dart';
+import 'accounting_screen.dart';
 import 'accounts_screen.dart';
+import 'analytics_screen.dart';
+import 'attendance_screen.dart';
+import 'bank_statement_screen.dart';
 import 'catalog_screen.dart';
 import 'count_screen.dart';
-import 'till_screen.dart';
-import 'reservations_screen.dart';
 import 'dashboard_screen.dart';
 import 'day_screen.dart';
-import 'finish_day_screen.dart';
 import 'documents_screen.dart';
 import 'employee_home.dart';
 import 'expenses_screen.dart';
+import 'finish_day_screen.dart';
+import 'fiscal_screen.dart';
 import 'handover_screen.dart';
-import 'analytics_screen.dart';
+import 'hr_daily_screens.dart';
+import 'hr_extra_screens.dart';
+import 'hr_screen.dart';
+import 'kitchen_screen.dart';
 import 'leak_screen.dart';
-import 'partners_screen.dart';
-import 'staff_screen.dart';
 import 'management_screen.dart';
 import 'orders_screen.dart';
+import 'partners_screen.dart';
 import 'pastry_screen.dart';
-import 'tax_calendar_screen.dart';
-import 'vat_return_screen.dart';
 import 'payroll_screen.dart';
-import 'hr_screen.dart';
 import 'planning_screen.dart';
 import 'purchase_order_screen.dart';
-import 'hr_extra_screens.dart';
+import 'quick_actions.dart';
+import 'reservations_screen.dart';
 import 'scan_screen.dart';
 import 'settings_screen.dart';
 import 'space_dashboards.dart';
+import 'staff_screen.dart';
 import 'stock_screen.dart';
 import 'subscription_screen.dart';
 import 'suppliers_screen.dart';
-import 'accounting_screen.dart';
 import 'tables_screen.dart';
+import 'tax_calendar_screen.dart';
+import 'till_screen.dart';
 import 'treasury_screen.dart';
+import 'vat_return_screen.dart';
 
 /// Navigation principale, avec des mots simples, rangée comme la journée d'un café.
 /// Les espaces (Service, Ressources humaines, Réservations, Configuration) sont dans un dock flottant
@@ -310,7 +314,7 @@ class _HomeShellState extends State<HomeShell> {
     setState(() => _page = label);
     _screen.value = _all().where((e) => e.label == label).firstOrNull?.id;
     final content = _content.currentState;
-    final route = MaterialPageRoute<Object>(builder: (_) => screen());
+    final route = MaterialPageRoute<Object>(settings: RouteSettings(name: _screen.value), builder: (_) => screen());
     final Future<Object?> closed;
     if (content == null) {
       closed = Navigator.push(context, route);
@@ -407,17 +411,24 @@ class _HomeShellState extends State<HomeShell> {
     // Raccourcis lus au niveau du clavier : ils marchent où que soit le curseur
     Widget shortcuts(Widget child) => Focus(autofocus: true, child: child);
 
+    // Raccourcis du bandeau bleu, les mêmes sur tous les écrans
+    final quick = quickActions(me);
+
     // Zone à part pour l'accessibilité : sans elle, les pages de la zone masqueraient le menu aux lecteurs d'écran
     final content = Semantics(
       container: true,
       explicitChildNodes: true,
       child: NavigatorPopHandler<Object?>(
         onPopWithResult: (_) => _content.currentState?.maybePop(),
-        child: Navigator(
-          key: _content,
-          observers: [_observer],
-          pages: [MaterialPage<void>(key: key, child: screen(tab))],
-          onDidRemovePage: (_) {},
+        child: HeroShortcuts(
+          items: [for (final a in quick) a.button],
+          onOpen: (context, id) => openQuickAction(context, quick.firstWhere((a) => a.button.id == id)),
+          child: Navigator(
+            key: _content,
+            observers: [_observer],
+            pages: [MaterialPage<void>(key: key, name: _tabId(tab, _argument), child: screen(tab))],
+            onDidRemovePage: (_) {},
+          ),
         ),
       ),
     );
@@ -600,7 +611,10 @@ class _CommandPaletteState extends State<_CommandPalette> {
     'hr': 'salarie employe contrat cnss dossier rh personnel attestation conge',
     'staff_requests': 'demande conge avance arret maladie absence document',
     'expenses': 'depense frais loyer charges facture achat',
-    'treasury': 'banque caisse tresorerie solde virement argent',
+    'treasury': 'banque caisse tresorerie solde virement argent prevision',
+    'bank_statement': 'releve bancaire rapprochement pointer commission carte tpe',
+    'fiscal': 'nacef caisse fiscale cloture z journal ticket annulation homologation',
+    'analytics_team': 'reporting personnel masse salariale productivite prevision ventes heure marge prime cost',
     'lateness': 'retard heures supplementaires pointage',
     'attendance': 'pointage presence absent retard badge',
     'planning': 'horaires emploi du temps semaine service ramadan',
@@ -761,9 +775,9 @@ List<_Space> _spaces() => [
 
 const _hrPages = {'planning', 'staff_requests', 'hr', 'contracts', 'team_hr', 'payroll', 'payslips', 'declarations'};
 const _reservationPages = {'reservations', 'reservations_all'};
-const _comptaPages = {'summary', 'accounting', 'treasury', 'expenses'};
+const _comptaPages = {'summary', 'accounting', 'treasury', 'bank_statement', 'expenses'};
 const _configPages = {'accounts', 'settings', 'subscription'};
-const _analyticsPages = {'analytics_products', 'analytics_goals', 'analytics_report', 'analytics_types', 'analytics_table'};
+const _analyticsPages = {'analytics_products', 'analytics_goals', 'analytics_report', 'analytics_types', 'analytics_table', 'analytics_team'};
 
 String _spaceOf(String id) => _hrPages.contains(id)
     ? 'hr'
@@ -803,7 +817,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
         top: [board(tr('Tableau de bord comptable'))],
         groups: [
           (icon: Symbols.insights_rounded, title: tr('Résultats'), entries: pick(['summary', 'accounting', 'vat'])),
-          (icon: Symbols.account_balance_wallet_rounded, title: tr('Argent'), entries: pick(['treasury', 'expenses', 'documents'])),
+          (icon: Symbols.account_balance_wallet_rounded, title: tr('Argent'), entries: pick(['treasury', 'bank_statement', 'expenses', 'documents'])),
           (icon: Symbols.shield_rounded, title: tr('Contrôles'), entries: pick(['leak'])),
           (icon: Symbols.badge_rounded, title: tr('Paie et déclarations'), entries: pick(['payslips', 'declarations'])),
         ],
@@ -814,7 +828,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
       return (
         top: [board(tr('Vue d\'ensemble des ventes'))],
         groups: [
-          (icon: Symbols.monitoring_rounded, title: tr('Analyses'), entries: pick(['analytics_report', 'analytics_types', 'analytics_products', 'analytics_goals', 'analytics_table'])),
+          (icon: Symbols.monitoring_rounded, title: tr('Analyses'), entries: pick(['analytics_report', 'analytics_team', 'analytics_types', 'analytics_products', 'analytics_goals', 'analytics_table'])),
         ],
       );
     case 'reservations':
@@ -883,6 +897,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
     page('day', Symbols.today_rounded, tr('Ma journée'), () => const DayScreen(), sub: tr('Ventes, dépenses et résumé du jour')),
     if (shows('register')) feature('till', 'register', Symbols.point_of_sale_rounded, tr('Caisse'), () => const TillScreen(), sub: tr('Encaisser une vente, tickets du jour')),
     if (shows('express_order')) tab('orders', Symbols.room_service_rounded, tr('Commandes des tables'), HomeShell.orders, sub: tr('Valider, servir, encaisser'), badge: true),
+    if (shows('express_order')) feature('kitchen', 'express_order', Symbols.skillet_rounded, tr('Cuisine et bar'), () => const KitchenScreen(), sub: tr('Les plats à préparer, à laisser ouvert sur une tablette')),
   ];
   final groups = <_Group>[
     (
@@ -893,6 +908,8 @@ String _spaceOf(String id) => _hrPages.contains(id)
           feature('count', 'sales_count', Symbols.calculate_rounded, tr('Compter les ventes'), () => const CountScreen(), sub: tr('Sans caisse, service par service')),
         if (shows('handover')) feature('handover', 'handover', Symbols.swap_horiz_rounded, tr('Ce qui reste et la casse'), () => const HandoverScreen(), sub: tr('Verres, chichas… à chaque fin de service')),
         tab('closure', Symbols.lock_clock_rounded, tr('Photo du ticket de caisse'), HomeShell.scan, argument: DocKind.closure, sub: tr('Le ticket « Z » de fin de journée')),
+        if (money && (shows('register') || shows('express_order')))
+          feature('fiscal', shows('register') && !locked('register') ? 'register' : 'express_order', Symbols.lock_rounded, tr('Clôture Z et journal'), () => const FiscalScreen(), sub: tr('Clôturer la journée, chaque vente et annulation')),
         if (pastries) page('production', Symbols.bakery_dining_rounded, tr('Production du jour'), () => const ProductionScreen(), sub: tr('Préparé, invendu, quantité conseillée pour demain')),
         if (pastries) page('cakes', Symbols.cake_rounded, tr('Commandes de gâteaux'), () => const CakeOrdersScreen(), sub: tr('Retrait, acompte, rappel la veille')),
         if (shows('reservations'))
@@ -915,6 +932,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
         if (money && shows('analytics')) feature('analytics_report', 'analytics', Symbols.compare_arrows_rounded, tr('Comparer et agir'), () => const AnalyticsScreen(initialView: 'report'), sub: tr('Comparer les jours, semaines, mois, années ; pistes pour vendre plus')),
         if (money && shows('analytics')) feature('analytics_types', 'analytics', Symbols.sunny_rounded, tr('Types et saisons'), () => const AnalyticsScreen(initialView: 'types'), sub: tr('Plats, vins, bières… et ce qui se vend plus l\'été ou l\'hiver')),
         if (money && shows('analytics')) feature('analytics_table', 'analytics', Symbols.table_chart_rounded, tr('Tableaux des ventes'), () => const AnalyticsScreen(initialView: 'table'), sub: tr('Jour par jour, mois par mois, par jour de la semaine')),
+        if (money && shows('analytics')) feature('analytics_team', 'analytics', Symbols.groups_rounded, tr('Équipe et prévision'), () => const AnalyticsScreen(initialView: 'team'), sub: tr('Marge, ventes par heure, ventes attendues')),
         // Hors formule, l'écran montre lui-même un aperçu flouté et la formule qui l'ouvre
         if (shows('leak_control'))
           (
@@ -971,6 +989,8 @@ String _spaceOf(String id) => _hrPages.contains(id)
         if (shows('treasury')) feature('expenses', 'treasury', Symbols.payments_rounded, tr('Dépenses'), () => const ExpensesScreen(), sub: tr('Loyer, frais fixes, achats payés')),
         if (money && shows('treasury'))
           feature('treasury', 'treasury', Symbols.account_balance_wallet_rounded, tr('Banque et caisse'), () => const TreasuryScreen(), sub: tr('Soldes et paiements à venir')),
+        if (money && shows('treasury'))
+          feature('bank_statement', 'treasury', Symbols.rule_rounded, tr('Relevé de la banque'), () => const BankStatementScreen(), sub: tr('Pointer le relevé, commission sur les cartes')),
         tab('documents', Symbols.receipt_long_rounded, tr('Factures et papiers'), HomeShell.documents, sub: tr('Factures, tickets de caisse, à vérifier')),
       ],
     ),

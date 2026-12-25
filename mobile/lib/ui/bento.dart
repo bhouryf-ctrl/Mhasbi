@@ -4,7 +4,9 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/i18n.dart';
+import 'hero.dart';
 import 'kit.dart';
+import 'layout.dart';
 import 'tokens.dart';
 
 /// Grille « bento » commune aux tableaux de bord des espaces : 12 colonnes sur ordinateur, 2 sur tablette,
@@ -269,10 +271,10 @@ class BentoCount extends StatelessWidget {
   }
 }
 
-/// En-tête d'un espace (RH, Réservations, Configuration) : bandeau bleu nuit uni,
-/// titre, phrase tirée des chiffres et pastilles d'actions rapides.
+/// En-tête d'un espace (RH, Réservations, Configuration) : bandeau bleu avec le titre, une phrase tirée des chiffres
+/// et les raccourcis du café. Les pages de l'espace sont juste dessous.
 class SpaceHero extends StatelessWidget {
-  const SpaceHero({super.key, required this.icon, required this.title, required this.sentence, this.glow, this.actions = const [], this.side});
+  const SpaceHero({super.key, required this.icon, required this.title, required this.sentence, this.glow, this.actions = const [], this.side, this.color, this.shortcuts = true});
 
   final IconData icon;
   final String title;
@@ -283,10 +285,14 @@ class SpaceHero extends StatelessWidget {
   /// Élément à droite (anneau, gros chiffre).
   final Widget? side;
 
+  /// Fond, si la carte n'est pas le bandeau du haut de l'écran.
+  final Color? color;
+  final bool shortcuts;
+
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    final narrow = MediaQuery.sizeOf(context).width < 600;
+    final narrow = MediaQuery.sizeOf(context).width < Breakpoints.tablet;
     const onHero = Color(0xFFFFFFFF), onHeroSoft = Color(0xD9FFFFFF);
     final texts = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -294,12 +300,12 @@ class SpaceHero extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(icon, size: 22, color: glow ?? p.accent),
+            Icon(icon, size: 22, color: onHeroTint(glow ?? p.accent)),
             const SizedBox(width: Space.xs),
             Flexible(
               child: Semantics(
                 header: true,
-                child: Text(title, style: TypeScale.bricolage(narrow ? 24 : 32, weight: 700).copyWith(color: onHero, letterSpacing: -0.4)),
+                child: Text(title, style: TypeScale.bricolage(narrow ? 24 : 32, weight: 700).copyWith(color: onHero, letterSpacing: -0.4, height: 1.15)),
               ),
             ),
           ],
@@ -309,63 +315,41 @@ class SpaceHero extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 640),
           child: Text(sentence, style: TypeScale.plex(narrow ? 14 : 16).copyWith(color: onHeroSoft, height: 1.4)),
         ),
-        if (actions.isNotEmpty) ...[
-          const SizedBox(height: Space.m),
-          Wrap(
-            spacing: Space.xs,
-            runSpacing: Space.xs,
-            children: [
-              for (final (i, a) in actions.indexed)
-                Material(
-                  color: i == 0 ? (glow ?? p.accent) : const Color(0x1FFFFFFF),
-                  shape: StadiumBorder(side: BorderSide(color: i == 0 ? (glow ?? p.accent) : const Color(0x40FFFFFF))),
-                  child: InkWell(
-                    customBorder: const StadiumBorder(),
-                    onTap: a.$3,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(a.$1, size: 18, color: i == 0 ? const Color(0xFF1F1B16) : onHero),
-                          const SizedBox(width: 6),
-                          Text(
-                            a.$2,
-                            style: TypeScale.plex(13, weight: FontWeight.w600).copyWith(color: i == 0 ? const Color(0xFF1F1B16) : onHero),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
       ],
     );
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(Radii.hero),
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: p.hero, boxShadow: Shadows.lg),
-        child: Padding(
-          padding: EdgeInsets.all(narrow ? Space.m : Space.l + 4),
-          child: side == null || narrow
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    texts,
-                    if (side != null) ...[const SizedBox(height: Space.m), Center(child: side)],
-                  ],
-                )
-              : Row(
-                  children: [
-                    Expanded(child: texts),
-                    const SizedBox(width: Space.l),
-                    side!,
-                  ],
-                ),
-        ),
+    final pills = shortcuts && HeroPills.shown(context);
+    final card = HeroCard(
+      color: color,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (side == null)
+            texts
+          else
+            Row(
+              children: [
+                Expanded(child: texts),
+                SizedBox(width: narrow ? Space.s : Space.l),
+                // Téléphone : l'anneau en petit, à côté du titre
+                narrow ? SizedBox.square(dimension: 96, child: FittedBox(child: side)) : side!,
+              ],
+            ),
+          if (pills) ...[SizedBox(height: narrow ? Space.s : Space.m), const HeroPills()],
+        ],
       ),
+    );
+    if (actions.isEmpty) return card;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        card,
+        const SizedBox(height: Space.s),
+        Wrap(
+          spacing: Space.xs,
+          runSpacing: Space.xs,
+          children: [for (final a in actions) FilterPill(icon: a.$1, label: a.$2, selected: false, onTap: a.$3)],
+        ),
+      ],
     );
   }
 }

@@ -9,6 +9,8 @@ import '../core/session.dart';
 import '../ui/document_widgets.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
+import 'bank_statement_screen.dart';
+import 'cash_forecast.dart';
 import 'closure_screen.dart';
 
 /// Trésorerie : soldes caisse et banque, échéancier, écarts de caisse, mouvements.
@@ -156,6 +158,14 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
                 title: tr('Banque et caisse'),
                 subtitle: tr('Ce qu\'il y a en caisse et à la banque, et ce qu\'il reste à payer'),
                 actions: [
+                  OutlinedButton.icon(
+                    icon: const Icon(Symbols.rule_rounded, size: 18),
+                    label: Text(tr('Relevé de la banque')),
+                    onPressed: () async {
+                      await Navigator.push(context, MaterialPageRoute(builder: (_) => const BankStatementScreen()));
+                      reload();
+                    },
+                  ),
                   if (owner)
                     OutlinedButton.icon(
                       icon: const Icon(Symbols.tune_rounded, size: 18),
@@ -222,6 +232,13 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
               ),
               TwoPane(
                 main: [
+                  // Elle montre les salaires : pour le propriétaire
+                  if (owner) ...[
+                    Text(tr('Argent prévu'), style: TypeScale.h2),
+                    const SizedBox(height: Space.s),
+                    const CashForecastCard(),
+                    const SizedBox(height: Space.l),
+                  ],
                   if (_BalanceCurve.points(balances['total'] as int, movements).$1.length > 1) ...[
                     _BalanceCurve(total: balances['total'] as int, movements: movements),
                     const SizedBox(height: Space.l),
@@ -287,7 +304,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
                       title: tr('Répartition'),
                       icon: Symbols.donut_large_rounded,
                       children: [
-                        Center(child: DonutChart(size: 130, slices: [Slice(tr('Caisse'), cash.toDouble(), p.accent), Slice(tr('Banque'), bank.toDouble(), p.primary)])),
+                        Center(child: DonutChart(size: 130, slices: [Slice(tr('Caisse'), cash.toDouble(), Charts.main), Slice(tr('Banque'), bank.toDouble(), Charts.curve)])),
                       ],
                     ),
                   SideCard(

@@ -10,6 +10,7 @@ import '../core/format.dart';
 import 'kit.dart';
 import 'tokens.dart';
 
+export 'hero.dart';
 export 'kit.dart';
 export 'tokens.dart';
 export 'layout.dart';

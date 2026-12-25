@@ -156,6 +156,13 @@ class TableOrder
         return $this->diningTable;
     }
 
+    /** Clients installés à une autre table : la commande et son addition les suivent */
+    public function moveTo(DiningTable $table): void
+    {
+        $this->diningTable = $table;
+        $this->tableName = $table->getDisplayName();
+    }
+
     public function getTableName(): string
     {
         return $this->tableName;

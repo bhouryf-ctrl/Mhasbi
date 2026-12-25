@@ -14,19 +14,18 @@ import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'catalog_screen.dart';
-import 'count_screen.dart';
 import 'day_screen.dart';
 import 'decisions_view.dart';
 import 'finish_day_screen.dart';
 import 'getting_started.dart';
 import 'documents_screen.dart';
 import 'expenses_screen.dart';
-import 'handover_screen.dart';
 import 'home_shell.dart';
 import 'payroll_campaign.dart';
 import 'leak_screen.dart';
 import 'planning_screen.dart';
 import 'purchase_order_screen.dart';
+import 'quick_actions.dart';
 import 'scan_screen.dart';
 import 'settings_screen.dart';
 import 'staff_screen.dart';
@@ -235,6 +234,14 @@ class _BodyState extends State<_Body> {
         ),
       if ((alerts['reservationsToConfirm'] as int? ?? 0) > 0)
         _Todo(icon: Symbols.event_seat_rounded, color: p.warning, text: tr('{0} réservation(s) à confirmer', [alerts['reservationsToConfirm']]), onTap: () => open(const ReservationsScreen())),
+      if (me?.has('purchase_order') ?? true)
+        for (final r in (alerts['priceRises'] as List? ?? const []).cast<Json>().take(1))
+          _Todo(
+            icon: Symbols.trending_up_rounded,
+            color: p.warning,
+            text: tr('{0} a augmenté de {1}', [r['product'], percent((r['percent'] as num).toDouble())]),
+            onTap: () => open(const PurchaseOrderScreen()),
+          ),
       for (final c in (alerts['contractsEnding'] as List? ?? const []).cast<Json>())
         _Todo(
           icon: Symbols.event_busy_rounded,
@@ -269,14 +276,6 @@ class _BodyState extends State<_Body> {
         tr('Pas encore de ventes validées aujourd\'hui.'),
       if (todo.isEmpty) tr('Rien ne vous attend : tout est à jour.') else todo.length == 1 ? tr('1 chose vous attend.') : tr('{0} choses vous attendent.', [todo.length]),
     ].join(' ');
-    final quick = <_Quick>[
-      (id: 'receive', icon: Symbols.receipt_long_rounded, label: tr('Recevoir une facture'), short: tr('Facture reçue'), onTap: () => HomeShell.goTo(context, HomeShell.scan, argument: DocKind.invoice)),
-      (id: 'finish', icon: Symbols.bedtime_rounded, label: tr('Finir ma journée'), short: tr('Finir ma journée'), onTap: () => open(const FinishDayScreen())),
-      if (me?.canCountSales ?? false) (id: 'count', icon: Symbols.calculate_rounded, label: tr('Compter les ventes'), short: tr('Compter les ventes'), onTap: () => open(const CountScreen())),
-      (id: 'day', icon: Symbols.today_rounded, label: tr('Ma journée'), short: tr('Ma journée'), onTap: openDay),
-      if (me?.has('purchase_order') ?? true) (id: 'order', icon: Symbols.shopping_cart_rounded, label: tr('Commander'), short: tr('Commander'), onTap: () => open(const PurchaseOrderScreen())),
-      if (me?.shows('handover') ?? false) (id: 'handover', icon: Symbols.swap_horiz_rounded, label: tr('Ce qui reste et la casse'), short: tr('Ce qui reste et la casse'), onTap: () => openFeature(context, 'handover', const HandoverScreen())),
-    ];
     final hero = _LivingHero(
       now: now,
       greeting: greeting,
@@ -284,7 +283,7 @@ class _BodyState extends State<_Body> {
       subtitle: [if (me?.cafe != null) me!.cafe, date(today, long: true, weekday: true)].join(' · '),
       today: todayRevenue,
       goal: goal,
-      quick: quick,
+      quick: quickActions(me),
       onSettings: isWide(context) ? null : () => open(const SettingsScreen()),
     );
 
@@ -572,7 +571,7 @@ class _LivingHero extends StatelessWidget {
   final String subtitle;
   final int today;
   final int? goal;
-  final List<_Quick> quick;
+  final List<QuickAction> quick;
   final VoidCallback? onSettings;
 
   @override
@@ -591,7 +590,7 @@ class _LivingHero extends StatelessWidget {
             size: 140,
             stroke: 12,
             track: const Color(0x26FFFFFF),
-            color: ratio >= 1 ? p.success : p.accent,
+            color: onHeroTint(ratio >= 1 ? p.success : p.accent),
             semantics: tr('Objectif du jour : {0} sur {1}', [dt(today), dt(goal)]),
             center: Column(
               mainAxisSize: MainAxisSize.min,
@@ -605,7 +604,7 @@ class _LivingHero extends StatelessWidget {
               ],
             ),
           );
-    Widget pill(int i) => _HeroPill(icon: quick[i].icon, label: quick[i].label, onTap: quick[i].onTap, primary: i == 0);
+    Widget pill(int i) => QuickPill(icon: quick[i].button.icon, label: quick[i].button.label, onTap: () => openQuickAction(context, quick[i]), primary: i == 0);
     final pills = Wrap(
       spacing: Space.xs,
       runSpacing: Space.xs,
@@ -651,7 +650,7 @@ class _LivingHero extends StatelessWidget {
         ),
         if (narrow && ratio != null) ...[const SizedBox(height: Space.s), _HeroGoal(today: today, goal: goal!, ratio: ratio)],
         const SizedBox(height: Space.m),
-        if (narrow) _HeroPhoneActions(quick: quick) else pills,
+        pills,
       ],
     );
     return ClipRRect(
@@ -675,9 +674,6 @@ class _LivingHero extends StatelessWidget {
     );
   }
 }
-
-/// Une action rapide du bandeau : icône, libellé, libellé court (téléphone), geste.
-typedef _Quick = ({String id, IconData icon, String label, String short, VoidCallback onTap});
 
 /// Téléphone : l'objectif du jour en une barre, à la place de l'anneau.
 class _HeroGoal extends StatelessWidget {
@@ -703,127 +699,9 @@ class _HeroGoal extends StatelessWidget {
           const SizedBox(height: 6),
           ClipRRect(
             borderRadius: BorderRadius.circular(Radii.pill),
-            child: LinearProgressIndicator(value: ratio.clamp(0, 1).toDouble(), minHeight: 8, color: ratio >= 1 ? p.success : p.accent, backgroundColor: const Color(0x26FFFFFF)),
+            child: LinearProgressIndicator(value: ratio.clamp(0, 1).toDouble(), minHeight: 8, color: onHeroTint(ratio >= 1 ? p.success : p.accent), backgroundColor: const Color(0x26FFFFFF)),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Téléphone : deux grands boutons, les autres actions derrière « … », pour que « À faire maintenant » reste visible.
-class _HeroPhoneActions extends StatelessWidget {
-  const _HeroPhoneActions({required this.quick});
-
-  final List<_Quick> quick;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.current;
-    final count = quick.where((q) => q.id == 'count').firstOrNull;
-    final receive = quick.firstWhere((q) => q.id == 'receive');
-    final first = count ?? receive;
-    final second = count == null ? quick.firstWhere((q) => q.id == 'finish') : receive;
-    final others = quick.where((q) => q != first && q != second).toList();
-    const dark = Color(0xFF1F1B16);
-
-    Widget big(_Quick q, {bool primary = false}) {
-      final button = SizedBox(
-        height: 48,
-        child: Material(
-          color: primary ? p.accent : const Color(0x1FFFFFFF),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(Radii.field + 2),
-            side: BorderSide(color: primary ? p.accent : const Color(0x40FFFFFF)),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: q.onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Center(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(q.short, maxLines: 1, style: TypeScale.plex(14, weight: FontWeight.w600).copyWith(color: primary ? dark : Colors.white)),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-      return Expanded(child: q.id == 'receive' ? GuideTarget('home.receive', child: button) : (q.id == 'finish' ? GuideTarget('home.close', child: button) : button));
-    }
-
-    final more = IconButton(
-      tooltip: tr('Autres actions'),
-      style: IconButton.styleFrom(minimumSize: const Size(48, 48), backgroundColor: const Color(0x1FFFFFFF), foregroundColor: Colors.white),
-      icon: const Icon(Symbols.more_horiz_rounded, size: 24),
-      onPressed: () => showModalBottomSheet<void>(
-        context: context,
-        builder: (sheet) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(Space.xs, 0, Space.xs, Space.s),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final q in others)
-                  ListTile(
-                    leading: Icon(q.icon),
-                    title: Text(q.label),
-                    onTap: () {
-                      Navigator.pop(sheet);
-                      q.onTap();
-                    },
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    return Row(
-      children: [
-        big(first, primary: true),
-        const SizedBox(width: Space.xs),
-        big(second),
-        if (others.isNotEmpty) ...[const SizedBox(width: Space.xs), if (others.any((q) => q.id == 'finish')) GuideTarget('home.close', child: more) else more],
-      ],
-    );
-  }
-}
-
-class _HeroPill extends StatelessWidget {
-  const _HeroPill({required this.icon, required this.label, required this.onTap, this.primary = false});
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool primary;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.current;
-    final fg = primary ? const Color(0xFF1F1B16) : const Color(0xFFFFFFFF);
-    return Material(
-      color: primary ? p.accent : const Color(0x1FFFFFFF),
-      shape: StadiumBorder(side: BorderSide(color: primary ? p.accent : const Color(0x40FFFFFF))),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 18, color: fg),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TypeScale.plex(13, weight: FontWeight.w600).copyWith(color: fg),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -1218,7 +1096,7 @@ class _TopTile extends StatelessWidget {
                                   ],
                                 ),
                                 const SizedBox(height: 4),
-                                ThresholdGauge(value: (a['amount'] as int) / max, height: 6, color: i == 0 ? Charts.main : Charts.series.first.withValues(alpha: 0.75)),
+                                ThresholdGauge(value: (a['amount'] as int) / max, height: 6, color: i == 0 ? Charts.main : Charts.curve),
                               ],
                             ),
                           ),

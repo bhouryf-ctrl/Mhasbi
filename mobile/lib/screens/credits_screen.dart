@@ -22,7 +22,7 @@ class _CreditsScreenState extends State<CreditsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('Crédits clients'))),
+    appBar: HeroBar(title: Text(tr('Crédits clients'))),
     body: Loader<Json>(
       key: _loader,
       load: () async => await SessionScope.api(context).get('/api/till/credits') as Json,
@@ -84,7 +84,7 @@ class _CustomerScreenState extends State<_CustomerScreen> {
     final me = SessionScope.of(context).me;
     final manager = me != null && !me.isEmployee;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Client'))),
+      appBar: HeroBar(title: Text(tr('Client'))),
       body: Loader<Json>(
         key: _loader,
         load: () async => await SessionScope.api(context).get('/api/till/credits/${widget.id}') as Json,

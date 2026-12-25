@@ -20,7 +20,7 @@ class PlanningRulesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Règles du planning'))),
+      appBar: HeroBar(title: Text(tr('Règles du planning'))),
       body: Loader<Json>(
         load: () async => await api.get('/api/planning/rules') as Json,
         builder: (context, rules, _) => _RulesForm(rules: rules, api: api),
@@ -509,7 +509,7 @@ class _GenerateMonthScreenState extends State<GenerateMonthScreen> {
   Widget build(BuildContext context) {
     final preview = _preview;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Générer le planning'))),
+      appBar: HeroBar(title: Text(tr('Générer le planning'))),
       body: Column(
         children: [
           PeriodBar(
