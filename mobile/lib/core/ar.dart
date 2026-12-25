@@ -2129,4 +2129,11 @@ const arabic = <String, String>{
   'Le prix de vente est au kilo ; la caisse demande les grammes.': 'سوم البيع بالكيلو ؛ والكاسة تطلب الغرامات.',
   'Tous vos articles ont un stock suivi et votre photo.': 'الأصناف الكل عندها ستوك متابع وتصويرة.',
   'Activez le suivi du stock de vos articles pour savoir lesquels pousser.': 'شعّل متابعة الستوك باش تعرف أما أصناف تدزّ عليهم.',
+  'Quantités calculées d\'après vos ventes des mêmes jours, avec le seuil gardé en réserve. Sans vente prévue : le double du seuil. Ajustez-les, puis envoyez le message au fournisseur.': 'الكميات محسوبة على مبيعات نفس الأيامات، مع الحد الأدنى محفوظ احتياط. كان ما ثماش بيع متوقّع : الحد مرتين. عدّلها، وبعد ابعث الميساج للمزوّد.',
+  ' · stock non suivi : marge estimée': ' · ستوك موش متابع : هامش تقديري',
+  'Activez le suivi du stock de chaque article. Sans lui, le contrôle anti-fuite ne voit pas cet article.': 'شعّل متابعة الستوك لكل صنف. بلاش بيها، مراقبة الضياع ما تراش الصنف هذا.',
+  'Aucun article suivi en stock vendu sur la période. Activez le suivi du stock pour calculer les marges.': 'ما تباع حتى صنف متابع في الستوك في المدة هذي. شعّل متابعة الستوك باش تحسب الهوامش.',
+  'Stock non suivi, donc non classés : {0}': 'ستوك موش متابع، على هذاكا موش مرتّبين : {0}',
+  'Stock non suivi, marge estimée : {0}. Activez leur suivi pour un chiffre sûr.': 'ستوك موش متابع، هامش تقديري : {0}. شعّل المتابعة متاعهم باش يكون الرقم صحيح.',
+  'Vos produits les plus vendus, à suivre en stock :': 'أكثر منتوجات تتباع عندك، لازمها متابعة ستوك :',
 };
