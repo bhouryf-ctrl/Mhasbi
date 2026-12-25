@@ -31,23 +31,37 @@ class Bento extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const gap = Space.xl;
+    // Téléphone : les chiffres vont par deux, le reste prend toute la largeur
+    final phone = columns == 1;
+    final cols = phone ? 2 : columns;
+    bool stat(Widget w) => w is BentoStat || (w is Enter && w.child is BentoStat);
     final rows = <List<BentoTile>>[];
     var used = 0;
     for (final t in tiles) {
-      final span = columns == 12 ? t.span : (columns == 2 ? (t.span >= 8 ? 2 : 1) : 1);
-      if (rows.isEmpty || used + span > columns) {
+      final span = phone ? (stat(t.child) ? 1 : 2) : (columns == 12 ? t.span : (t.span >= 8 ? 2 : 1));
+      if (rows.isEmpty || used + span > cols) {
         rows.add([]);
         used = 0;
       }
       rows.last.add((id: t.id, span: span, child: t.child));
       used += span;
     }
+    // Une rangée incomplète : sa dernière tuile prend la place qui reste, sauf une bande de chiffres
+    for (final r in rows) {
+      final free = cols - r.fold<int>(0, (a, t) => a + t.span);
+      if (free > 0 && !stat(r.last.child)) r.last = (id: r.last.id, span: r.last.span + free, child: r.last.child);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final (i, r) in rows.indexed) ...[
-          if (i > 0) const SizedBox(height: gap),
-          if (columns == 1) r.single.child else EqualRow(columns: columns, gap: gap, spans: [for (final t in r) t.span], children: [for (final t in r) t.child]),
+          if (i > 0) SizedBox(height: phone && r.every((t) => stat(t.child)) ? Space.m : gap),
+          EqualRow(
+            columns: cols,
+            gap: phone ? Space.s : gap,
+            spans: [for (final t in r) t.span],
+            children: [for (final (j, t) in r.indexed) FigureEdge(first: j == 0, child: t.child)],
+          ),
         ],
       ],
     );
@@ -182,12 +196,11 @@ class BentoPositive extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    return Container(
-      padding: const EdgeInsets.all(Space.s),
-      decoration: BoxDecoration(color: p.successSoft, borderRadius: BorderRadius.circular(Radii.card - 4)),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.xs),
       child: Row(
         children: [
-          Icon(icon, color: p.successInk, size: 28),
+          Icon(icon, color: p.successInk, size: 24),
           const SizedBox(width: Space.s),
           Expanded(
             child: Column(
@@ -197,7 +210,7 @@ class BentoPositive extends StatelessWidget {
                   title,
                   style: TypeScale.plex(15, weight: FontWeight.w600).copyWith(color: p.successInk),
                 ),
-                Text(text, style: TypeScale.small.copyWith(color: p.ink)),
+                Text(text, style: TypeScale.small),
               ],
             ),
           ),

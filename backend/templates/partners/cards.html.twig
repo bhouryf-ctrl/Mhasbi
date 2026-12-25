@@ -4,22 +4,19 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Cartes membres {{ p.name }}</title>
+    {% include 'print/_document.html.twig' with {margin: '10mm', width: '190mm'} %}
     <style>
-        @page { size: A4; margin: 10mm; }
-        body { margin: 0; font: 12px/1.35 "Helvetica Neue", Arial, sans-serif; color: #111; }
-        .grid { display: grid; grid-template-columns: repeat(2, 85.6mm); gap: 6mm; justify-content: center; }
-        .card { box-sizing: border-box; width: 85.6mm; height: 54mm; border: 1px solid #999; border-radius: 3mm; padding: 4mm; display: flex; gap: 4mm; break-inside: avoid; }
+        .grid { grid-template-columns: repeat(2, 85.6mm); gap: 6mm; justify-content: center; }
+        .card { width: 85.6mm; height: 54mm; border: 1px solid var(--strong); border-radius: 3mm; padding: 4mm; display: flex; gap: 4mm; break-inside: avoid; }
         .card img.qr { width: 30mm; height: 30mm; align-self: center; }
         .info { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
-        .cafe { font-size: 10px; color: #555; text-transform: uppercase; letter-spacing: .05em; }
-        .partner { font-weight: bold; font-size: 14px; }
+        .cafe { font-size: 11px; color: var(--muted); }
+        .partner { font: 600 14px/1.3 var(--title); }
         .name { font-size: 13px; }
-        .deal { display: inline-block; background: #1B2A4A; color: #fff; border-radius: 2mm; padding: 1mm 2mm; font-weight: bold; }
-        .code { font-family: monospace; font-size: 11px; color: #333; }
+        .deal { display: inline-block; font-weight: 600; font-size: 13px; }
+        .code { font-size: 11px; letter-spacing: .04em; color: var(--muted); }
         .logo { max-height: 9mm; max-width: 30mm; }
-        .empty { text-align: center; color: #555; margin: 40px; }
-        .print { display: block; margin: 16px auto; padding: 10px 20px; font: inherit; }
-        @media print { .print { display: none; } }
+        .empty { text-align: center; color: var(--muted); margin: 40px; }
     </style>
 </head>
 <body>

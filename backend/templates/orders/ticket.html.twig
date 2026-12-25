@@ -4,21 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Ticket {{ ticket.number }} – {{ cafe.name }}</title>
-    <style>
-        @page { size: 80mm auto; margin: 4mm; }
-        body { margin: 0 auto; max-width: 72mm; font: 13px/1.4 ui-monospace, "DejaVu Sans Mono", monospace; color: #000; }
-        h1 { font-size: 15px; text-align: center; margin: 8px 0 2px; }
-        .center { text-align: center; }
-        .mention { text-align: center; font-weight: bold; border: 1px dashed #000; padding: 4px; margin: 8px 0; }
-        .cancel { text-align: center; font-weight: bold; font-size: 15px; margin: 8px 0; }
-        table { width: 100%; border-collapse: collapse; }
-        td { padding: 2px 0; vertical-align: top; }
-        td.n { text-align: right; white-space: nowrap; }
-        hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
-        .total td { font-weight: bold; font-size: 15px; }
-        .print { display: block; margin: 16px auto; padding: 10px 20px; font: inherit; }
-        @media print { .print { display: none; } }
-    </style>
+    {% include 'print/_receipt.html.twig' %}
 </head>
 <body>
     <h1>{{ cafe.name }}</h1>
@@ -45,7 +31,7 @@
         {% endfor %}
         <tr><td>Total HT</td><td class="n">{{ (ticket.vat|reduce((s, v) => s + v.base, 0) / 1000)|number_format(3, ',', ' ') }}</td></tr>
         {% if ticket.discount %}<tr><td>Remise partenaire</td><td class="n">{{ ticket.cancelled ? '' : '-' }}{{ (ticket.discount / 1000)|number_format(3, ',', ' ') }}</td></tr>{% endif %}
-        <tr class="total"><td>TOTAL TTC</td><td class="n">{{ ticket.cancelled ? '-' : '' }}{{ (ticket.total / 1000)|number_format(3, ',', ' ') }} DT</td></tr>
+        <tr class="total"><td>Total TTC</td><td class="n">{{ ticket.cancelled ? '-' : '' }}{{ (ticket.total / 1000)|number_format(3, ',', ' ') }} DT</td></tr>
         {% for m, v in paid %}<tr><td>Paiement {{ methods[m] ?? m }}</td><td class="n">{{ (v / 1000)|number_format(3, ',', ' ') }}</td></tr>{% endfor %}
     </table>
     <hr>

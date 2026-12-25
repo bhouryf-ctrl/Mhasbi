@@ -601,10 +601,10 @@ class _TablesScreenState extends State<TablesScreen> {
                         children: [
                           CircleAvatar(
                             radius: 11,
-                            backgroundColor: p.accentSoft,
+                            backgroundColor: p.primarySoft,
                             child: Text(
                               ltr('$n'),
-                              style: TypeScale.plex(12, weight: FontWeight.w600).copyWith(color: p.accentInk),
+                              style: TypeScale.plex(12, weight: FontWeight.w600).copyWith(color: p.ink),
                             ),
                           ),
                           const SizedBox(width: Space.s),

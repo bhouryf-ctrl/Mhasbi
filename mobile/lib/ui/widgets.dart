@@ -8,6 +8,7 @@ import '../core/appearance.dart';
 import '../core/format.dart';
 
 import 'kit.dart';
+import 'page_bar.dart';
 import 'tokens.dart';
 
 export 'page_bar.dart';
@@ -489,7 +490,7 @@ class ScreenList extends StatelessWidget {
       // (une ListView défait ce qui sort de l'écran, puis le reconstruit et recharge ses données).
       return SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(side, Space.l, side, bottom),
+        padding: EdgeInsets.fromLTRB(side, showsBack(context) ? Space.xs : Space.l, side, bottom),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
       );
     },

@@ -67,13 +67,15 @@ class _SignupScreenState extends State<SignupScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: PageBar(title: Text(tr('Créer un compte'))),
+      appBar: backBar(context),
       body: Loader<List<Json>>(
         load: () async => (await api.get('/api/business-types') as List).cast<Json>(),
         builder: (context, types, reload) => Form(
           key: _form,
           child: ScreenList(
+            maxWidth: 640,
             children: [
+              PageHeader(title: tr('Créer un compte')),
               SectionTitle(tr('Votre activité')),
               GridView(
                 gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 200, mainAxisSpacing: Space.s, crossAxisSpacing: Space.s, mainAxisExtent: 104),

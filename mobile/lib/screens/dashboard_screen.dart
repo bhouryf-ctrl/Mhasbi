@@ -999,9 +999,9 @@ class _TopTile extends StatelessWidget {
                               borderRadius: BorderRadius.circular(Radii.field),
                               child: byName[a['article']] == null
                                   ? ColoredBox(
-                                      color: p.accentSoft,
+                                      color: p.surfaceAlt,
                                       child: Center(
-                                        child: Text(ltr('${i + 1}'), style: TypeScale.bricolage(16, weight: 700).copyWith(color: p.accentInk)),
+                                        child: Text(ltr('${i + 1}'), style: TypeScale.h3.copyWith(color: p.inkSecondary)),
                                       ),
                                     )
                                   : ArticleImage(

@@ -7,30 +7,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Bulletin de paie {{ p.monthLabel }} – {{ p.employee.name }}</title>
+    {% include 'print/_document.html.twig' with {margin: '12mm', width: '184mm', text: '11.5px', leading: '1.42'} %}
     <style>
-        @page { size: A4; margin: 14mm; }
-        body { margin: 0 auto; max-width: 180mm; font: 12px/1.45 "Helvetica Neue", Arial, sans-serif; color: #111; }
-        h1 { font-size: 18px; margin: 0 0 2px; }
-        .head { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid #1B2A4A; padding-bottom: 8px; margin-bottom: 10px; }
-        .box { border: 1px solid #bbb; border-radius: 4px; padding: 8px 10px; }
-        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
-        .muted { color: #555; }
-        table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
-        th { text-align: left; background: #EEF0F4; padding: 5px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .03em; }
-        td { padding: 4px 6px; border-bottom: 1px solid #e3e3e3; }
-        td.n, th.n { text-align: right; white-space: nowrap; }
-        tr.total td { font-weight: bold; border-top: 1.5px solid #111; border-bottom: 0; }
-        .rev { margin-bottom: 10px; background: #F7F3EC; }
-        th.c { text-align: center; border-left: 1px solid #fff; }
-        table.slip tr.k-total td, table.slip tr.k-net td, table.slip tr.k-cost td { font-weight: bold; border-top: 1.5px solid #111; }
-        table.slip tr.k-net td { background: #1B2A4A; color: #fff; font-size: 14px; }
-        table.slip tr.k-cost td { background: #EEF0F4; }
-        .net { font-size: 16px; font-weight: bold; background: #1B2A4A; color: #fff; padding: 8px 10px; border-radius: 4px; display: flex; justify-content: space-between; }
-        .notes { font-size: 11px; color: #444; margin-top: 10px; }
-        .sign { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 24px; }
-        .sign div { border-top: 1px solid #999; padding-top: 4px; height: 50px; }
-        .print { display: block; margin: 16px auto; padding: 10px 20px; font: inherit; }
-        @media print { .print { display: none; } }
+        table { margin: 6px 0 10px; }
+        td { padding: 3.5px 8px; }
+        .rev { margin-bottom: 10px; }
+        th.c { text-align: center; }
+        table.slip tr.k-total td, table.slip tr.k-net td, table.slip tr.k-cost td { font-weight: 600; border-top: 1px solid var(--text); }
+        table.slip tr.k-net td { font: 600 15px/1.4 var(--title); font-variant-numeric: tabular-nums; border-top: 2px solid var(--text); border-bottom: 2px solid var(--text); padding-top: 6px; padding-bottom: 6px; }
+        .sign { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: 28px; }
+        .sign div { border-top: 1px solid var(--strong); padding-top: 6px; height: 56px; }
     </style>
 </head>
 <body>

@@ -204,14 +204,10 @@ class GaugeRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(color: p.accentSoft, borderRadius: BorderRadius.circular(Radii.field)),
-            alignment: Alignment.center,
-            child: Text(ltr('$rank'), style: TypeScale.bricolage(15, weight: 700).copyWith(color: p.accentInk)),
+          SizedBox(
+            width: 28,
+            child: Text(ltr('$rank'), style: TypeScale.h3.copyWith(color: p.inkSecondary)),
           ),
-          const SizedBox(width: Space.s),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

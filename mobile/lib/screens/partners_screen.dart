@@ -345,8 +345,8 @@ class _Logo extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(color: pal.accentSoft, borderRadius: BorderRadius.circular(Radii.field)),
-      child: Text(name.isEmpty ? '?' : name.characters.first.toUpperCase(), style: TypeScale.bricolage(size * .45).copyWith(color: pal.accentInk)),
+      decoration: BoxDecoration(color: pal.primarySoft, borderRadius: BorderRadius.circular(Radii.field)),
+      child: Text(name.isEmpty ? '?' : name.characters.first.toUpperCase(), style: TypeScale.bricolage(size * .45).copyWith(color: pal.ink)),
     );
   }
 }
@@ -1093,7 +1093,7 @@ class _Report extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(dt(u['paid'] as int), style: TypeScale.number),
-                            Text('−${dt(u['discount'] as int)}', style: TypeScale.small.copyWith(color: pal.accentInk)),
+                            Text('−${dt(u['discount'] as int)}', style: TypeScale.small.copyWith(color: pal.ink)),
                           ],
                         ),
                       ),
