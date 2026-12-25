@@ -7,6 +7,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/trade.dart';
 import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
@@ -248,7 +249,7 @@ class _SalesReportViewState extends State<SalesReportView> {
 
     Widget familiesTile() {
       List<Slice> slices(Json side) => [
-        Slice(tr('Cuisine'), side['food'] as int, colors[0]),
+        Slice(trade['food'], side['food'] as int, colors[0]),
         Slice(tr('Boissons'), side['drinks'] as int, colors[1 % colors.length]),
         if ((side['other'] as int) > 0) Slice(tr('Autres'), side['other'] as int, p.borderStrong),
       ];
@@ -268,7 +269,7 @@ class _SalesReportViewState extends State<SalesReportView> {
         ),
       );
       return BentoPanel(
-        title: tr('Cuisine et boissons'),
+        title: tr('Répartition des ventes'),
         icon: Symbols.restaurant_rounded,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -281,7 +282,7 @@ class _SalesReportViewState extends State<SalesReportView> {
             const SizedBox(height: 4),
             SegmentBar(slices: slices(b)),
             const SizedBox(height: Space.xs),
-            row('food', tr('Cuisine')),
+            row('food', trade['food']),
             row('drinks', tr('Boissons')),
           ],
         ),
@@ -383,9 +384,9 @@ class _SalesReportViewState extends State<SalesReportView> {
             tone: ra >= rb ? p.success : p.danger,
           ),
         ),
-        if (series != null) (id: 'trend', span: 8, child: trendTile()),
-        (id: 'families', span: 4, child: familiesTile()),
-        (id: 'cats', span: series != null ? 6 : 8, child: categoriesTile()),
+        if (series != null) (id: 'trend', span: trade.splitsByFamily ? 8 : 12, child: trendTile()),
+        if (trade.splitsByFamily) (id: 'families', span: 4, child: familiesTile()),
+        (id: 'cats', span: series != null ? 6 : (trade.splitsByFamily ? 8 : 12), child: categoriesTile()),
         (id: 'products', span: series != null ? 6 : 12, child: productsTile()),
       ],
     );

@@ -5,6 +5,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/trade.dart';
 import '../ui/widgets.dart';
 import 'dish_options.dart';
 
@@ -86,7 +87,7 @@ class _TakeOrderScreenState extends State<TakeOrderScreen> {
         if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
       }) as Json;
       if (!mounted) return;
-      showDone(context, tr('Commande envoyée en cuisine · ticket n° {0}', [result['ticketNumber']]));
+      showDone(context, '${trade['orderSent']} · ${tr('ticket n° {0}', [result['ticketNumber']])}');
       await showStockWarnings(context, result['stockWarnings']);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -105,7 +106,7 @@ class _TakeOrderScreenState extends State<TakeOrderScreen> {
           ? (_error == null
                 ? const PageSkeleton()
                 : Center(
-                    child: EmptyState(title: tr('Carte indisponible'), message: '$_error', art: EmptyArt.cup, action: tr('Réessayer'), onAction: _load),
+                    child: EmptyState(title: tr('Articles indisponibles'), message: '$_error', art: EmptyArt.cup, action: tr('Réessayer'), onAction: _load),
                   ))
           : _body(articles),
       bottomNavigationBar: _cart.isEmpty
@@ -113,7 +114,7 @@ class _TakeOrderScreenState extends State<TakeOrderScreen> {
           : SafeArea(
               child: Padding(
                 padding: const EdgeInsets.all(Space.m),
-                child: FilledButton.icon(onPressed: _busy ? null : _send, icon: const Icon(Symbols.send_rounded, size: 18), label: Text(tr('Envoyer en cuisine · {0}', [dt(_total)]))),
+                child: FilledButton.icon(onPressed: _busy ? null : _send, icon: const Icon(Symbols.send_rounded, size: 18), label: Text('${trade['sendOrder']} · ${dt(_total)}')),
               ),
             ),
     );
@@ -122,7 +123,7 @@ class _TakeOrderScreenState extends State<TakeOrderScreen> {
   Widget _body(List<Json> articles) {
     if (articles.isEmpty) {
       return Center(
-        child: EmptyState(title: tr('Aucun article à vendre'), message: tr('Mettez un prix de vente aux articles de la carte.'), art: EmptyArt.cup),
+        child: EmptyState(title: tr('Aucun article à vendre'), message: tr('Mettez un prix de vente à vos articles.'), art: EmptyArt.cup),
       );
     }
     final q = _search.toLowerCase();
@@ -135,7 +136,7 @@ class _TakeOrderScreenState extends State<TakeOrderScreen> {
       padding: const EdgeInsets.all(Space.m),
       children: [
         TextField(
-          decoration: InputDecoration(prefixIcon: const Icon(Symbols.search_rounded), hintText: tr('Chercher un plat')),
+          decoration: InputDecoration(prefixIcon: const Icon(Symbols.search_rounded), hintText: trade['searchItem']),
           onChanged: (v) => setState(() => _search = v),
         ),
         const SizedBox(height: Space.s),

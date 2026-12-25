@@ -41,15 +41,15 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   /// Titre et phrase de la vue ouverte ; les autres vues sont dans le menu Analyses.
   (String, String) get _head => switch (_view) {
     'products' => (tr('Produits et tendances'), tr('Chaque produit mois par mois')),
-    'goals' => (tr('Objectifs du jour'), tr('À vendre aujourd\'hui, par serveur')),
-    'types' => (tr('Types et saisons'), tr('Plats, vins, bières… et ce qui se vend plus l\'été ou l\'hiver')),
-    'profit' => (tr('Marges'), tr('Ce que chaque produit rapporte vraiment')),
-    'matrix' => (tr('Classement de la carte'), tr('Les articles à garder, à pousser ou à revoir')),
+    'goals' => (tr('Objectifs du jour'), tr('Ventes attendues par personne')),
+    'types' => (tr('Types et saisons'), tr('Ventes par type d\'article, été et hiver')),
+    'profit' => (tr('Marges'), tr('Marge réelle par article')),
+    'matrix' => (tr('Classement des articles'), tr('Les articles à garder, à pousser ou à revoir')),
     'team' => (tr('Équipe et prévision'), tr('Marge, ventes par heure, ventes attendues')),
     'calendar' => (tr('Calendrier tunisien'), tr('Les fêtes et saisons qui changent vos ventes')),
-    'report' => (tr('Comparer et agir'), tr('Comparer les jours, semaines, mois, années ; pistes pour vendre plus')),
+    'report' => (tr('Comparaisons et conseils'), tr('Comparer les jours, semaines, mois, années ; pistes pour vendre plus')),
     'table' => (tr('Tableaux des ventes'), tr('Jour par jour, mois par mois, par jour de la semaine')),
-    'decisions' => (tr('Décisions à confirmer'), tr('Ce que Mhasbi vous propose de changer')),
+    'decisions' => (tr('Décisions à confirmer'), tr('Propositions de Mhasbi')),
     _ => (tr('Analyses des ventes'), tr('Ce qui se vend, quand, et ce que cela rapporte')),
   };
 
@@ -141,7 +141,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       Navigator.of(context).pop();
       await showSuccess(
         context,
-        tr('{0} journées importées ({1} → {2}) : {3} de ventes, {4} produits ajoutés à la carte.', [
+        tr('{0} journées importées ({1} → {2}) : {3} de ventes, {4} articles ajoutés.', [
           '${r['days']}',
           date(r['from'] as String),
           date(r['to'] as String),

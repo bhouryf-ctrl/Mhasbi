@@ -100,27 +100,27 @@ final class AttendanceController extends ApiController
             if (self::codeMatches($cafe->clockSecret(), $code, $now)) {
                 return 'code';
             }
-            throw new BusinessRuleException(['Code de pointage faux ou expiré : regardez le code affiché au café (il change chaque minute) et réessayez.']);
+            throw new BusinessRuleException(['Code de pointage faux ou expiré : regardez le code affiché sur place (il change chaque minute) et réessayez.']);
         }
         $lat = $in->float('latitude');
         $lng = $in->float('longitude');
         if (null !== $lat && null !== $lng && \in_array($check, ['position', 'any'], true)) {
             if (!$cafe->hasLocation()) {
-                throw new BusinessRuleException(['L\'emplacement du café n\'est pas enregistré : demandez au gérant d\'utiliser le code affiché au café.']);
+                throw new BusinessRuleException(['L\'emplacement de l\'établissement n\'est pas enregistré : demandez au gérant d\'utiliser le code affiché sur place.']);
             }
             // La précision du téléphone est comptée, dans une limite raisonnable
             $accuracy = min(max(0.0, $in->float('accuracy') ?? 0.0), self::ACCURACY_ALLOWANCE);
             $distance = ExpressOrders::distance($cafe->getLatitude(), $cafe->getLongitude(), $lat, $lng);
             if ($distance - $accuracy > self::CLOCK_RADIUS) {
-                throw new BusinessRuleException([sprintf('Vous êtes à environ %s du café : on pointe sur place. Rapprochez-vous, ou utilisez le code affiché au café.', $distance >= 1000 ? sprintf('%.1f km', $distance / 1000) : sprintf('%d m', (int) round($distance)))]);
+                throw new BusinessRuleException([sprintf('Vous êtes à environ %s de l\'établissement : on pointe sur place. Rapprochez-vous, ou utilisez le code affiché sur place.', $distance >= 1000 ? sprintf('%.1f km', $distance / 1000) : sprintf('%d m', (int) round($distance)))]);
             }
 
             return 'position';
         }
 
         throw new BusinessRuleException(['code' === $check
-            ? 'Tapez le code affiché au café pour pointer.'
-            : ('position' === $check ? 'Autorisez la position de votre téléphone pour pointer sur place.' : 'Tapez le code affiché au café, ou autorisez la position de votre téléphone.')]);
+            ? 'Tapez le code affiché sur place pour pointer.'
+            : ('position' === $check ? 'Autorisez la position de votre téléphone pour pointer sur place.' : 'Tapez le code affiché sur place, ou autorisez la position de votre téléphone.')]);
     }
 
     /** Code de pointage à 6 chiffres de la minute donnée, calculé à partir du secret du café */
@@ -159,7 +159,7 @@ final class AttendanceController extends ApiController
             throw new BusinessRuleException(['Choisissez un contrôle du pointage.']);
         }
         if ('position' === $check && !$cafe->hasLocation()) {
-            throw new BusinessRuleException(['Enregistrez d\'abord l\'emplacement du café (Tables et QR codes › Emplacement), sur place, avec votre téléphone.']);
+            throw new BusinessRuleException(['Enregistrez d\'abord l\'emplacement de l\'établissement (Pointage › Emplacement), sur place, avec votre téléphone.']);
         }
         $cafe->setClockCheck($check);
         $this->em->flush();

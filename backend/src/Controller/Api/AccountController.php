@@ -234,6 +234,10 @@ final class AccountController extends ApiController
             }
             $this->cafe()->setSalesMode('' === $mode ? null : $mode);
         }
+        // Matricule fiscal imprimé sur les tickets : ici aussi, une activité sans tables n'a pas leur page
+        if ($in->has('taxId')) {
+            $this->cafe()->setTaxId($in->string('taxId', null, 30));
+        }
         if ($in->has('legalForm')) {
             $form = (string) $in->string('legalForm', '', 12);
             if ('' !== $form && !\in_array($form, ['individual', 'company'], true)) {
@@ -347,6 +351,7 @@ final class AccountController extends ApiController
             'tipsTo' => $this->cafe()->getTipsTo(),
             'tipsPayout' => $this->cafe()->getTipsPayout(),
             'salesMode' => $this->cafe()->getSalesMode(),
+            'taxId' => $this->cafe()->getTaxId(),
             'taxRegime' => $this->cafe()->getTaxRegime(),
             'salesVatRate' => $this->cafe()->getSalesVatRate(),
             'legalForm' => $this->cafe()->getLegalForm(),

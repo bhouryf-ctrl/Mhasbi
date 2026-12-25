@@ -5,6 +5,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/trade.dart';
 import '../ui/widgets.dart';
 
 /// « Marges » : ce que rapporte chaque produit, chaque jour et chaque famille (cuisine, boissons, autres),
@@ -21,11 +22,7 @@ class _ProfitViewState extends State<ProfitView> {
   String _by = 'products';
   String? _family;
 
-  static String family(String f) => switch (f) {
-    'Cuisine' => tr('Plats et cuisine'),
-    'Boissons' => tr('Boissons'),
-    _ => tr('Autres'),
-  };
+  static String family(String f) => trade.family(f);
 
   Widget _line(String label, int? amount, {bool bold = false, String? sub}) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 3),
@@ -128,7 +125,7 @@ class _ProfitViewState extends State<ProfitView> {
                       ),
                       if (projected != null)
                         _line(
-                          projected >= 0 ? tr('Prévu en fin de mois : il resterait') : tr('Prévu en fin de mois : il manquerait'),
+                          tr('Solde prévu en fin de mois'),
                           projected,
                           bold: true,
                           sub: tr('Si vous continuez au même rythme pendant {0} jours de vente.', [m['expectedOpenDays']]),
@@ -164,7 +161,7 @@ class _ProfitViewState extends State<ProfitView> {
                   children: [
                     FilterPill(label: tr('Par produit'), icon: Symbols.local_cafe_rounded, selected: _by == 'products', onTap: () => setState(() => _by = 'products')),
                     FilterPill(label: tr('Par jour'), icon: Symbols.today_rounded, selected: _by == 'days', onTap: () => setState(() => _by = 'days')),
-                    FilterPill(label: tr('Plats, boissons…'), icon: Symbols.category_rounded, selected: _by == 'families', onTap: () => setState(() => _by = 'families')),
+                    if (trade.splitsByFamily) FilterPill(label: tr('Par famille'), icon: Symbols.category_rounded, selected: _by == 'families', onTap: () => setState(() => _by = 'families')),
                   ],
                 ),
                 const SizedBox(height: Space.s),
@@ -210,7 +207,7 @@ class _ProfitViewState extends State<ProfitView> {
                     ),
                   )
                 else ...[
-                  if (families.length > 1)
+                  if (families.length > 1 && trade.splitsByFamily)
                     Padding(
                       padding: const EdgeInsets.only(bottom: Space.s),
                       child: Wrap(
@@ -241,7 +238,7 @@ class _ProfitViewState extends State<ProfitView> {
                 ],
                 if ((r['withoutRecipe'] as List).isNotEmpty) ...[
                   const SizedBox(height: Space.s),
-                  Notice(tr('Sans recette, marge estimée : {0}. Ajoutez leur recette dans la carte pour un chiffre sûr.', [(r['withoutRecipe'] as List).join(', ')]), tone: Tone.info),
+                  Notice(tr('Sans recette, marge estimée : {0}. Ajoutez leur recette pour un chiffre sûr.', [(r['withoutRecipe'] as List).join(', ')]), tone: Tone.info),
                 ],
                 const SizedBox(height: Space.s),
                 Text(trServer(r['notice'] as String), style: TypeScale.small),

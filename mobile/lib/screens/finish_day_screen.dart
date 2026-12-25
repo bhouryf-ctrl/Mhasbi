@@ -29,7 +29,7 @@ class _FinishDayScreenState extends State<FinishDayScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: PageBar(title: Text(tr('Finir ma journée'))),
+    appBar: PageBar(title: Text(tr('Clôture de la journée'))),
     body: Loader<Json>(
       key: _loader,
       load: () async => await SessionScope.api(context).get('/api/day/finish') as Json,

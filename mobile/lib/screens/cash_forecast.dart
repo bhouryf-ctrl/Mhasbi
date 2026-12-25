@@ -87,7 +87,7 @@ class _CashForecastCardState extends State<CashForecastCard> {
             annotations: {0: tr('Aujourd\'hui')},
             height: 170,
             color: negative != null ? p.danger : null,
-            semantics: tr('Argent prévu : de {0} aujourd\'hui à {1}.', [dt(f['start'] as int), dt(end)]),
+            semantics: tr('Trésorerie prévisionnelle : de {0} aujourd\'hui à {1}.', [dt(f['start'] as int), dt(end)]),
           ),
           const SizedBox(height: Space.s),
           for (final e in _kinds.entries)

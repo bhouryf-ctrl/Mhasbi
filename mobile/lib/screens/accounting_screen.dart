@@ -233,7 +233,7 @@ class _Result extends StatelessWidget {
             Icon(gain ? Trend.up : Trend.down, size: 20, color: gain ? p.success : p.danger),
             const SizedBox(width: Space.xs),
             Flexible(
-              child: Text(gain ? tr('le café gagne de l\'argent') : tr('le café perd de l\'argent'), style: TypeScale.table.copyWith(color: gain ? p.success : p.danger)),
+              child: Text(gain ? tr('l\'établissement gagne de l\'argent') : tr('l\'établissement perd de l\'argent'), style: TypeScale.table.copyWith(color: gain ? p.success : p.danger)),
             ),
           ],
         ),
@@ -383,7 +383,7 @@ class _Statements extends StatelessWidget {
     final assets = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _DocLine(header: true, label: tr('Actif : ce que le café possède ou doit recevoir')),
+        _DocLine(header: true, label: tr('Actif : ce que l\'établissement possède ou doit recevoir')),
         ...rows(sheet['assets'] as List),
         _DocLine(label: tr('Total actif'), amount: sheet['totalAssets'] as int, total: true),
       ],
@@ -391,7 +391,7 @@ class _Statements extends StatelessWidget {
     final liabilities = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _DocLine(header: true, label: tr('Passif : ce que le café doit, et son résultat')),
+        _DocLine(header: true, label: tr('Passif : ce que l\'établissement doit, et son résultat')),
         ...rows(sheet['liabilities'] as List),
         _DocLine(label: tr('Total passif'), amount: sheet['totalLiabilities'] as int, total: true),
       ],

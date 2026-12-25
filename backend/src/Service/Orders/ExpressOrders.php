@@ -220,7 +220,7 @@ final class ExpressOrders
             }
             $article = $this->articles->findOneBy(['id' => $l['articleId'], 'cafe' => $cafe]);
             if (null === $article || $article->getSalePrice() <= 0) {
-                throw new BusinessRuleException(['Un article n\'a pas de prix de vente : mettez son prix dans la carte.']);
+                throw new BusinessRuleException(['Un article n\'a pas de prix de vente : ajoutez son prix sur sa fiche.']);
             }
             $this->addDish($order, $article, $l, $seen);
         }
@@ -270,26 +270,26 @@ final class ExpressOrders
     {
         $reason = trim((string) $reason);
         if ('' === $reason) {
-            throw new BusinessRuleException(['Écrivez pourquoi ce plat est retiré : le motif reste sur la commande.']);
+            throw new BusinessRuleException(['Écrivez pourquoi cet article est retiré : le motif reste sur la commande.']);
         }
         $this->em->wrapInTransaction(function () use ($order, $lineId, $quantity, $reason, $by, $manager): void {
             $this->em->lock($order->getCafe(), LockMode::PESSIMISTIC_WRITE);
             $this->em->refresh($order);
             if (OrderStatus::Validated !== $order->getStatus() || null !== $order->getPaidAt()) {
-                throw new BusinessRuleException(['Un plat se retire seulement d\'une commande acceptée et pas encore réglée.']);
+                throw new BusinessRuleException(['Un article se retire seulement d\'une commande acceptée et pas encore réglée.']);
             }
             $line = $order->getLines()->filter(static fn (OrderLine $l) => $l->getId() === $lineId)->first();
             if (false === $line) {
-                throw new BusinessRuleException(['Ce plat n\'est plus dans la commande.']);
+                throw new BusinessRuleException(['Cet article n\'est plus dans la commande.']);
             }
             if ($quantity < 1 || $quantity > $line->getQuantity()) {
                 throw new BusinessRuleException([sprintf('Quantité à retirer : de 1 à %d.', $line->getQuantity())]);
             }
             if (!$manager && (null !== $line->getReadyAt() || $order->getValidatedAt() < new \DateTimeImmutable(sprintf('-%d minutes', self::REMOVE_MINUTES)))) {
-                throw new BusinessRuleException([sprintf('Plat déjà prêt, ou commande envoyée depuis plus de %d minutes : demandez au gérant de le retirer.', self::REMOVE_MINUTES)]);
+                throw new BusinessRuleException([sprintf('Article déjà prêt, ou commande envoyée depuis plus de %d minutes : demandez au gérant de le retirer.', self::REMOVE_MINUTES)]);
             }
             if ($quantity === $line->getQuantity() && 1 === $order->getLines()->count()) {
-                throw new BusinessRuleException(['C\'est le dernier plat : annulez plutôt la commande.']);
+                throw new BusinessRuleException(['C\'est le dernier article : annulez plutôt la commande.']);
             }
             $order->addAdjustment(sprintf('%d × %s retiré à %s par %s : %s', $quantity, $line->getLabel(), (new \DateTimeImmutable())->format('H:i'), $by?->getDisplayName() ?? 'l\'équipe', mb_substr($reason, 0, 120)));
             $quantity === $line->getQuantity() ? $order->removeLine($line) : $line->setQuantity($line->getQuantity() - $quantity);

@@ -52,6 +52,10 @@ class Me {
       businessType = j['businessType'] as String? ?? 'cafe',
       _businessTypeLabel = j['businessTypeLabel'] as String? ?? '',
       transformsProducts = j['transformsProducts'] as bool? ?? true,
+      makesPastries = j['makesPastries'] as bool? ?? false,
+      managesTables = j['managesTables'] as bool? ?? false,
+      words = j['words'] as Json? ?? const {},
+      taxId = j['taxId'] as String?,
       autoReading = j['autoReading'] as bool? ?? true,
       canCountSales = j['canCountSales'] as bool? ?? false,
       canSeeMoney = j['canSeeMoney'] as bool? ?? true,
@@ -130,6 +134,21 @@ class Me {
 
   /// Café, restaurant, boulangerie : les ventes sortent du stock par recettes.
   final bool transformsProducts;
+
+  /// Production du jour et commandes de gâteaux.
+  final bool makesPastries;
+
+  /// Plan de salle et QR codes des tables ouverts, quel que soit le mode de vente choisi.
+  final bool managesTables;
+
+  /// L'activité a des tables : ouvertes, ou dans une autre formule.
+  bool get tablesExist => managesTables || _locked.contains('express_order');
+
+  /// Matricule fiscal imprimé sur les tickets.
+  final String? taxId;
+
+  /// Les mots du métier, écrits par le serveur (voir core/trade.dart).
+  final Json words;
 
   /// Lecture automatique des photos disponible sur le serveur (sinon, saisie à la main).
   final bool autoReading;

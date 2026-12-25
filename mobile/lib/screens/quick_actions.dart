@@ -18,14 +18,14 @@ typedef QuickAction = ({Shortcut button, Widget Function(BuildContext) screen});
 
 /// Les raccourcis du café, les mêmes sur l'accueil et dans le bandeau bleu des autres écrans.
 List<QuickAction> quickActions(Me? me) => [
-  (button: (id: 'delivery', icon: Symbols.receipt_long_rounded, label: tr('Recevoir une facture'), short: tr('Facture')), screen: (_) => const ScanScreen()),
-  (button: (id: 'finish', icon: Symbols.bedtime_rounded, label: tr('Finir ma journée'), short: tr('Finir')), screen: (_) => const FinishDayScreen()),
-  if (me?.canCountSales ?? false) (button: (id: 'count', icon: Symbols.calculate_rounded, label: tr('Compter les ventes'), short: tr('Compter')), screen: (_) => const CountScreen()),
-  (button: (id: 'day', icon: Symbols.today_rounded, label: tr('Ma journée'), short: tr('Ma journée')), screen: (_) => const DayScreen()),
+  (button: (id: 'delivery', icon: Symbols.receipt_long_rounded, label: tr('Facture fournisseur'), short: tr('Facture')), screen: (_) => const ScanScreen()),
+  (button: (id: 'finish', icon: Symbols.bedtime_rounded, label: tr('Clôture de la journée'), short: tr('Finir')), screen: (_) => const FinishDayScreen()),
+  if (me?.canCountSales ?? false) (button: (id: 'count', icon: Symbols.calculate_rounded, label: tr('Comptage des ventes'), short: tr('Compter')), screen: (_) => const CountScreen()),
+  (button: (id: 'day', icon: Symbols.today_rounded, label: tr('Suivi de la journée'), short: tr('Suivi de la journée')), screen: (_) => const DayScreen()),
   if (me?.has('purchase_order') ?? true)
     (button: (id: 'purchase_order', icon: Symbols.shopping_cart_rounded, label: tr('Commander'), short: tr('Commander')), screen: (_) => const PurchaseOrderScreen()),
   if (me?.shows('handover') ?? false)
-    (button: (id: 'handover', icon: Symbols.swap_horiz_rounded, label: tr('Ce qui reste et la casse'), short: tr('Restes')), screen: (c) => gatedScreen(c, 'handover', const HandoverScreen())),
+    (button: (id: 'handover', icon: Symbols.swap_horiz_rounded, label: tr('Restants et casse'), short: tr('Restes')), screen: (c) => gatedScreen(c, 'handover', const HandoverScreen())),
 ];
 
 /// Ouvre un raccourci par-dessus l'écran en cours : la saisie commencée dessous est gardée.

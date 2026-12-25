@@ -130,7 +130,7 @@ final class CatalogController extends ApiController
         }
         $family = $in->isNull('family') ? null : (string) $in->string('family', '', 20);
         if (null !== $family && !\in_array($family, [\App\Service\Analytics\SalesTable::FOOD, \App\Service\Analytics\SalesTable::DRINKS, \App\Service\Analytics\SalesTable::OTHER], true)) {
-            throw new BusinessRuleException(['Famille attendue : Cuisine, Boissons ou Autres.']);
+            throw new BusinessRuleException(['Famille inconnue.']);
         }
         $chosen = $this->cafe()->getCategoryFamilies();
         if (null === $family) {
@@ -270,7 +270,7 @@ final class CatalogController extends ApiController
         if ($in->has('station')) {
             $station = $in->isNull('station') ? null : $in->string('station', null, 8);
             if (null !== $station && !\in_array($station, \App\Service\Menu\ArticleOptions::STATIONS, true)) {
-                throw new BusinessRuleException(['Préparation attendue : cuisine, bar ou rien à préparer.']);
+                throw new BusinessRuleException(['Lieu de préparation inconnu.']);
             }
             $article->setStation($station);
         }

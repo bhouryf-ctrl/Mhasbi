@@ -39,7 +39,7 @@ class ResetSection extends StatelessWidget {
                     contentPadding: EdgeInsets.zero,
                     value: keepCatalog,
                     onChanged: (v) => setState(() => keepCatalog = v ?? true),
-                    title: Text(tr('Garder la carte, les produits, les fournisseurs et l\'équipe')),
+                    title: Text(tr('Garder les articles, les produits, les fournisseurs et l\'équipe')),
                     subtitle: Text(keepCatalog ? tr('Le stock de chaque produit repart de zéro.') : tr('Tout est effacé : vous repartez d\'une base vide.')),
                   ),
                 ],

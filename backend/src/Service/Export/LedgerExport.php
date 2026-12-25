@@ -76,12 +76,12 @@ final class LedgerExport
         $zip->addFromString('4-etat-de-resultat.csv', AccountingExport::csv(['Compte', 'Poste', 'Montant'], $rows));
 
         $sheet = $statements['balanceSheet'];
-        $rows = [['Actif (ce que le café possède ou doit recevoir)', '', '']];
+        $rows = [['Actif (ce que l\'établissement possède ou doit recevoir)', '', '']];
         foreach ($sheet['assets'] as $a) {
             $rows[] = [$a['account'], $a['label'], self::dt($a['amount'])];
         }
         $rows[] = ['', 'Total actif', self::dt($sheet['totalAssets'])];
-        $rows[] = ['Passif (ce que le café doit, et son résultat)', '', ''];
+        $rows[] = ['Passif (ce que l\'établissement doit, et son résultat)', '', ''];
         foreach ($sheet['liabilities'] as $l) {
             $rows[] = [$l['account'], $l['label'], self::dt($l['amount'])];
         }

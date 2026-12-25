@@ -98,13 +98,13 @@ class _CustomerScreenState extends State<_CustomerScreen> {
               Text(c['name'] as String, style: AppText.h2),
               if (c['phone'] != null) Text(c['phone'] as String, style: TypeScale.small),
               const SizedBox(height: Space.m),
-              StatCard(label: tr('Il doit'), value: dt(owed)),
+              StatCard(label: tr('Solde dû'), value: dt(owed)),
               const SizedBox(height: Space.m),
               FilledButton.icon(
                 style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
                 onPressed: owed <= 0 ? null : () => _paid(c, reload),
                 icon: const Icon(Symbols.check_circle_rounded),
-                label: Text(tr('Il a payé')),
+                label: Text(tr('Paiement reçu')),
               ),
               if (manager) ...[
                 const SizedBox(height: Space.s),

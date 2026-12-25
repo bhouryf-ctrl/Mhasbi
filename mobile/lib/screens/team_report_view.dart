@@ -74,7 +74,7 @@ class TeamReportView extends StatelessWidget {
               lastCost == null
                   ? tr('Il faut des recettes et un planning pour ce calcul.')
                   : prime && lastCost > limit
-                  ? tr('Au-dessus du repère : revoyez les heures des jours calmes ou le prix des plats les plus chers à produire.')
+                  ? tr('Au-dessus du repère : revoyez les heures des jours calmes ou le prix des articles les plus chers à produire.')
                   : prime
                   ? tr('Sur 100 DT vendus hors taxe, il reste {0} DT pour le loyer, les charges et vous.', [(100 - lastCost).round()])
                   : tr('Part des ventes qui part en marchandises.'),

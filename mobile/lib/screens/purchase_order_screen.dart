@@ -160,7 +160,7 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
             children: [
               PageHeader(
                 title: tr('Commandes fournisseurs'),
-                subtitle: tr('Ce qu\'il faut racheter, regroupé par fournisseur'),
+                subtitle: tr('Produits à commander, regroupés par fournisseur'),
                 actions: [OutlinedButton.icon(onPressed: reload, icon: const Icon(Symbols.refresh_rounded, size: 18), label: Text(tr('Actualiser')))],
               ),
               KpiStrip(

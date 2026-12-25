@@ -349,7 +349,7 @@ final class Pastrami
         }
 
         return trim((string) file_get_contents($this->promptPath))
-            ."\n\n# Navigation (espaces, dock, menu par espace)\n".$this->map->navigation()
+            ."\n\n# Navigation (sections du menu)\n".$this->map->navigation($cafe)
             ."\n\n# Carte de Mhasbi (écrans ouverts à ce compte ; id pour les outils)\n".json_encode($compact, \JSON_UNESCAPED_UNICODE)
             ."\n\n# Visites guidées (id pour lancer_visite)\n".json_encode($tours, \JSON_UNESCAPED_UNICODE)
             ."\n\n# Formules (Pastrami est inclus dans toutes)\n".json_encode($plans, \JSON_UNESCAPED_UNICODE);

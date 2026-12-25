@@ -232,7 +232,7 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
           return PageBody(
             children: [
               PageHeader(
-                title: tr('Relevé de la banque'),
+                title: tr('Relevé bancaire'),
                 subtitle: tr('Vérifiez que la banque et Mhasbi disent la même chose'),
                 actions: [
                   OutlinedButton.icon(onPressed: _write, icon: const Icon(Symbols.add_rounded, size: 18), label: Text(tr('Une ligne'))),
@@ -379,7 +379,7 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
               spacing: Space.xs,
               runSpacing: Space.xs,
               children: [
-                if (s != null) FilledButton.icon(onPressed: () => _match(l, (s['keys'] as List).cast<String>()), icon: const Icon(Symbols.done_rounded, size: 18), label: Text(tr('C\'est ça'))),
+                if (s != null) FilledButton.icon(onPressed: () => _match(l, (s['keys'] as List).cast<String>()), icon: const Icon(Symbols.done_rounded, size: 18), label: Text(tr('Confirmer'))),
                 OutlinedButton(onPressed: () => _choose(l, free), child: Text(tr('Choisir'))),
                 if (amount < 0 && s == null) OutlinedButton(onPressed: () => _expense(l), child: Text(tr('Noter en dépense'))),
                 MoreMenu(

@@ -67,7 +67,7 @@ final class StaffRequestController extends ApiController
         $in = 'json' === $request->getContentTypeFormat() ? Payload::fromRequest($request) : Payload::fromArray($request->request->all());
         $me = $this->me();
         if (!$this->access->canRequest($me)) {
-            throw new BusinessRuleException(['Le propriétaire valide les demandes : seuls les serveurs et le gérant en envoient.']);
+            throw new BusinessRuleException(['Le propriétaire valide les demandes : seuls les employés et le gérant en envoient.']);
         }
         $kind = (string) $in->string('kind', '');
         if (!isset(StaffRequest::KINDS[$kind])) {
@@ -144,7 +144,7 @@ final class StaffRequestController extends ApiController
         // Prévenir celui qui agit maintenant : le gérant pour son avis, sinon le propriétaire
         $toManagers = $this->access->awaitsReview($staffRequest);
         $subject = sprintf('%s – %s : %s', $this->cafe()->getName(), $name, mb_strtolower(StaffRequest::KINDS[$kind]));
-        $text = sprintf("%s%s : %s%s.\n%s\nOuvrez Mhasbi › Équipe › Demandes de l'équipe pour répondre.",
+        $text = sprintf("%s%s : %s%s.\n%s\nOuvrez Mhasbi › Ressources humaines › Demandes du personnel pour répondre.",
             $name, $onBehalf ? ' (saisie par '.$me->getDisplayName().')' : ' a envoyé une demande', mb_strtolower(StaffRequest::KINDS[$kind]), self::period($staffRequest), $staffRequest->getNote() ?? '');
         $recipients = [];
         foreach ($users->findBy(['cafe' => $this->cafe(), 'active' => true]) as $user) {
@@ -207,7 +207,7 @@ final class StaffRequestController extends ApiController
         $staffRequest->review($opinion, $this->me(), $in->string('note', null, 300) ?: null);
         $this->em->flush();
 
-        $text = sprintf("%s a donné un avis %s sur la demande de %s (%s%s).\n%s\nOuvrez Mhasbi › Équipe › Demandes de l'équipe pour décider.",
+        $text = sprintf("%s a donné un avis %s sur la demande de %s (%s%s).\n%s\nOuvrez Mhasbi › Ressources humaines › Demandes du personnel pour décider.",
             $this->me()->getDisplayName(), self::OPINIONS[$opinion], $staffRequest->getPersonName(), mb_strtolower(StaffRequest::KINDS[$staffRequest->getKind()]),
             self::period($staffRequest), $staffRequest->getReviewNote() ?? '');
         $owners = [];

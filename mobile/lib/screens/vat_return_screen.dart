@@ -36,7 +36,7 @@ class _VatReturnScreenState extends State<VatReturnScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text(tr('J\'ai déclaré ce mois')),
+        title: Text(tr('Marquer le mois comme déclaré')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -187,7 +187,7 @@ class _VatReturnScreenState extends State<VatReturnScreen> {
                   tone: Tone.ok,
                 )
               else if ((SessionScope.of(context).me?.isOwner ?? false) && _month.compareTo(currentMonth()) < 0)
-                FilledButton.icon(onPressed: _declare, icon: const Icon(Symbols.lock_rounded), label: Text(tr('J\'ai déclaré ce mois'))),
+                FilledButton.icon(onPressed: _declare, icon: const Icon(Symbols.lock_rounded), label: Text(tr('Marquer le mois comme déclaré'))),
             ],
           ],
         ),

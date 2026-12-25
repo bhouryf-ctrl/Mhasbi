@@ -6,6 +6,7 @@ use App\Entity\Cafe;
 use App\Entity\User;
 use App\Enum\AccountRole;
 use App\Enum\Feature;
+use App\Service\Trade\Lexicon;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
@@ -29,10 +30,12 @@ final class PlatformMap
         return $this->load()['screens'];
     }
 
-    /** Comment l'application est rangée : les espaces du dock et le menu de chaque espace. */
-    public function navigation(): string
+    /** Comment l'application est rangée : les sections du menu que cette activité a vraiment. */
+    public function navigation(Cafe $cafe): string
     {
-        return (string) ($this->load()['navigation'] ?? '');
+        $reservations = Feature::Reservations->existsFor($cafe->getBusinessType()) ? 'Réservations (carnet, demandes en ligne, tables), ' : '';
+
+        return str_replace('{reservations}', $reservations, (string) ($this->load()['navigation'] ?? ''));
     }
 
     /** @return list<array<string, mixed>> */
@@ -78,10 +81,34 @@ final class PlatformMap
             if ('leak' === $screen['id'] && !$cafe->hasFeature(Feature::LeakTeam)) {
                 $screen['actions'] = array_values(array_filter($screen['actions'], static fn ($a) => 'leak.team' !== $a['guide_id']));
             }
-            $out[] = ['locked' => $locked] + $screen;
+            $out[] = ['locked' => $locked] + self::inWordsOf($cafe, $screen);
         }
 
         return $out;
+    }
+
+    /**
+     * L'écran avec les mots de l'activité : la carte dit « Articles et prix », le menu d'une épicerie « Produits et prix ».
+     *
+     * @param array<string, mixed> $screen
+     *
+     * @return array<string, mixed>
+     */
+    private static function inWordsOf(Cafe $cafe, array $screen): array
+    {
+        $words = Lexicon::for($cafe->getBusinessType());
+        if ('Carte et salle' === $screen['group']) {
+            $screen['group'] = $words['menuGroup'];
+        }
+        $say = ['Articles et prix' => $words['listTitle'], 'Nouvel article' => $words['addItem'], 'ajouter un article à la carte' => 'ajouter un article',
+            'la carte en ligne' => 'la page « '.$words['onlineList'].' »', 'carte en ligne, langue' => mb_strtolower($words['onlineList']).', langue'];
+        array_walk_recursive($screen, static function (mixed &$value, string|int $key) use ($say): void {
+            if (\is_string($value) && !\in_array($key, ['id', 'guide_id', 'feature'], true)) {
+                $value = strtr($value, $say);
+            }
+        });
+
+        return $screen;
     }
 
     /** @return list<array<string, mixed>> visites dont tous les écrans sont ouverts à ce compte */

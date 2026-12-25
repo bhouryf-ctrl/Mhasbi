@@ -9,6 +9,7 @@ import '../core/models.dart';
 import '../core/pending_orders.dart';
 import '../core/session.dart';
 import '../core/web_address.dart';
+import '../core/trade.dart';
 import '../ui/pastrami.dart';
 import '../ui/widgets.dart';
 import 'accounting_screen.dart';
@@ -542,10 +543,10 @@ class _CommandPaletteState extends State<_CommandPalette> {
     'accounting': 'comptable comptabilite grand livre balance bilan tva compte ecritures expert',
     'summary': 'resultat benefice perte marge tva chiffre',
     'declarations': 'cnss irpp impot impots retenue source declaration trimestre fisc',
-    'payroll': 'paie paye salaire salaires payer cloturer virement',
+    'payroll': 'paie paye salaire salaires payer cloturer virement lancer',
     'payslips': 'bulletin bulletins fiche paie paye salaire',
     'hr': 'salarie employe contrat cnss dossier rh personnel attestation conge',
-    'staff_requests': 'demande conge avance arret maladie absence document',
+    'staff_requests': 'demande conge avance arret maladie absence document demandes equipe',
     'expenses': 'depense frais loyer charges facture achat',
     'treasury': 'banque caisse tresorerie solde virement argent prevision',
     'bank_statement': 'releve bancaire rapprochement pointer commission carte tpe',
@@ -555,6 +556,13 @@ class _CommandPaletteState extends State<_CommandPalette> {
     'attendance': 'pointage presence absent retard badge',
     'planning': 'horaires emploi du temps semaine service ramadan',
     'documents': 'facture ticket papier scan fournisseur',
+    'delivery': 'recevoir livraison achat photo',
+    'finish': 'finir journee soir fermer',
+    'count': 'compter saisie vente',
+    'closure': 'cloture photo z caisse fermer',
+    'handover': 'passation reste casse perte service',
+    'day': 'journee resume',
+    'purchase_order': 'racheter acheter manque',
     'accounts': 'acces mot de passe utilisateur role compte',
   };
 
@@ -854,16 +862,16 @@ String _spaceOf(String id) => _hrPages.contains(id)
       : page(id, icon, label, screen, sub: sub);
   final money = me?.canSeeMoney ?? true;
   // Pâtisseries et salons de thé : production du jour et commandes de gâteaux
-  final pastries = const ['tea_room', 'bakery'].contains(me?.businessType);
+  final pastries = me?.makesPastries ?? false;
 
   final top = <_Entry>[
     tab('home', Symbols.home_rounded, tr('Accueil'), HomeShell.home),
-    page('finish', Symbols.bedtime_rounded, tr('Finir ma journée'), () => const FinishDayScreen(), sub: tr('Ventes, reste et casse, argent de la caisse, résumé')),
-    page('day', Symbols.today_rounded, tr('Ma journée'), () => const DayScreen(), sub: tr('Ventes, dépenses et résumé du jour')),
+    page('finish', Symbols.bedtime_rounded, tr('Clôture de la journée'), () => const FinishDayScreen(), sub: tr('Ventes, reste et casse, argent de la caisse, résumé')),
+    page('day', Symbols.today_rounded, tr('Suivi de la journée'), () => const DayScreen(), sub: tr('Ventes, dépenses et résumé du jour')),
     if (shows('register')) feature('till', 'register', Symbols.point_of_sale_rounded, tr('Caisse'), () => const TillScreen(), sub: tr('Encaisser une vente, tickets du jour')),
     if (shows('express_order')) tab('orders', Symbols.room_service_rounded, tr('Commandes des tables'), HomeShell.orders, sub: tr('Valider, servir, encaisser'), badge: true),
     if (shows('express_order'))
-      feature('kitchen', 'express_order', Symbols.skillet_rounded, tr('Cuisine et bar'), () => const KitchenScreen(), sub: tr('Les plats à préparer, à laisser ouvert sur une tablette')),
+      feature('kitchen', 'express_order', Symbols.skillet_rounded, trade['stations'], () => const KitchenScreen(), sub: trade['stationsSub']),
   ];
   final groups = <_Group>[
     (
@@ -871,16 +879,16 @@ String _spaceOf(String id) => _hrPages.contains(id)
       title: tr('Ventes'),
       entries: [
         if ((me?.canCountSales ?? false) || locked('sales_count'))
-          feature('count', 'sales_count', Symbols.calculate_rounded, tr('Compter les ventes'), () => const CountScreen(), sub: tr('Sans caisse, service par service')),
+          feature('count', 'sales_count', Symbols.calculate_rounded, tr('Comptage des ventes'), () => const CountScreen(), sub: tr('Sans caisse, service par service')),
         if (shows('handover'))
-          feature('handover', 'handover', Symbols.swap_horiz_rounded, tr('Ce qui reste et la casse'), () => const HandoverScreen(), sub: tr('Verres, chichas… à chaque fin de service')),
-        tab('closure', Symbols.lock_clock_rounded, tr('Photo du ticket de caisse'), HomeShell.scan, argument: DocKind.closure, sub: tr('Le ticket « Z » de fin de journée')),
+          feature('handover', 'handover', Symbols.swap_horiz_rounded, tr('Restants et casse'), () => const HandoverScreen(), sub: trade['breakage']),
+        tab('closure', Symbols.lock_clock_rounded, tr('Ticket de caisse (Z)'), HomeShell.scan, argument: DocKind.closure, sub: tr('Le ticket « Z » de fin de journée')),
         if (money && (shows('register') || shows('express_order')))
           feature(
             'fiscal',
             shows('register') && !locked('register') ? 'register' : 'express_order',
             Symbols.lock_rounded,
-            tr('Clôture Z et journal'),
+            tr('Journal de caisse (Z)'),
             () => const FiscalScreen(),
             sub: tr('Clôturer la journée, chaque vente et annulation'),
           ),
@@ -896,21 +904,21 @@ String _spaceOf(String id) => _hrPages.contains(id)
       icon: Symbols.inventory_2_rounded,
       title: tr('Achats et stock'),
       entries: [
-        tab('stock', Symbols.inventory_2_rounded, tr('Stock et pertes'), HomeShell.stock, sub: tr('Ce qu\'il reste, casse, inventaire')),
-        tab('delivery', Symbols.local_shipping_rounded, tr('Recevoir une facture'), HomeShell.scan, argument: DocKind.invoice, sub: tr('Photo de la facture du fournisseur')),
+        tab('stock', Symbols.inventory_2_rounded, tr('Stock et pertes'), HomeShell.stock, sub: tr('Stock restant, casse, inventaire')),
+        tab('delivery', Symbols.local_shipping_rounded, tr('Facture fournisseur'), HomeShell.scan, argument: DocKind.invoice, sub: tr('Photo de la facture du fournisseur')),
         if (shows('purchase_order'))
-          feature('purchase_order', 'purchase_order', Symbols.shopping_cart_rounded, tr('Commandes fournisseurs'), () => const PurchaseOrderScreen(), sub: tr('Ce qu\'il faut racheter')),
+          feature('purchase_order', 'purchase_order', Symbols.shopping_cart_rounded, tr('Commandes fournisseurs'), () => const PurchaseOrderScreen(), sub: tr('Produits à commander')),
         page('suppliers', Symbols.contacts_rounded, tr('Fournisseurs'), () => const SuppliersScreen(), sub: tr('Contacts et achats')),
         if (money && shows('analytics'))
           feature('analytics_products', 'analytics', Trend.up, tr('Produits et tendances'), () => const AnalyticsScreen(initialView: 'products'), sub: tr('Chaque produit mois par mois')),
         if (money && shows('analytics'))
-          feature('analytics_goals', 'analytics', Symbols.flag_rounded, tr('Objectifs du jour'), () => const AnalyticsScreen(initialView: 'goals'), sub: tr('À vendre aujourd\'hui, par serveur')),
+          feature('analytics_goals', 'analytics', Symbols.flag_rounded, tr('Objectifs du jour'), () => const AnalyticsScreen(initialView: 'goals'), sub: tr('Ventes attendues par personne')),
         if (money && shows('analytics'))
           feature(
             'analytics_report',
             'analytics',
             Symbols.compare_arrows_rounded,
-            tr('Comparer et agir'),
+            tr('Comparaisons et conseils'),
             () => const AnalyticsScreen(initialView: 'report'),
             sub: tr('Comparer les jours, semaines, mois, années ; pistes pour vendre plus'),
           ),
@@ -921,7 +929,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
             Symbols.sunny_rounded,
             tr('Types et saisons'),
             () => const AnalyticsScreen(initialView: 'types'),
-            sub: tr('Plats, vins, bières… et ce qui se vend plus l\'été ou l\'hiver'),
+            sub: tr('Ventes par type d\'article, été et hiver'),
           ),
         if (money && shows('analytics'))
           feature(
@@ -942,13 +950,13 @@ String _spaceOf(String id) => _hrPages.contains(id)
             sub: tr('Marge, ventes par heure, ventes attendues'),
           ),
         if (money && shows('analytics'))
-          feature('analytics_profit', 'analytics', Symbols.savings_rounded, tr('Marges'), () => const AnalyticsScreen(initialView: 'profit'), sub: tr('Ce que chaque produit rapporte vraiment')),
+          feature('analytics_profit', 'analytics', Symbols.savings_rounded, tr('Marges'), () => const AnalyticsScreen(initialView: 'profit'), sub: tr('Marge réelle par article')),
         if (money && shows('analytics'))
           feature(
             'analytics_matrix',
             'analytics',
             Symbols.grid_view_rounded,
-            tr('Classement de la carte'),
+            tr('Classement des articles'),
             () => const AnalyticsScreen(initialView: 'matrix'),
             sub: tr('Les articles à garder, à pousser ou à revoir'),
           ),
@@ -968,7 +976,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
             Symbols.task_alt_rounded,
             tr('Décisions à confirmer'),
             () => const AnalyticsScreen(initialView: 'decisions'),
-            sub: tr('Ce que Mhasbi vous propose de changer'),
+            sub: tr('Propositions de Mhasbi'),
           ),
         // Hors formule, l'écran montre lui-même un aperçu flouté et la formule qui l'ouvre
         if (shows('leak_control'))
@@ -987,13 +995,13 @@ String _spaceOf(String id) => _hrPages.contains(id)
     ),
     (
       icon: Symbols.restaurant_menu_rounded,
-      title: tr('Carte et salle'),
+      title: trade['menuGroup'],
       entries: [
-        page('catalog', Symbols.restaurant_menu_rounded, tr('Articles et prix'), () => const CatalogScreen(), sub: tr('La carte, les prix, les recettes')),
-        if (shows('express_order') || (me?.has('reservations') ?? false))
+        page('catalog', Symbols.restaurant_menu_rounded, trade['listTitle'], () => const CatalogScreen(), sub: trade['listSub']),
+        if (shows('express_order') || (me?.managesTables ?? false))
           feature(
             'tables',
-            (me?.has('express_order') ?? true) || !(me?.has('reservations') ?? false) ? 'express_order' : 'reservations',
+            'express_order',
             Symbols.table_restaurant_rounded,
             tr('Tables et QR codes'),
             () => const TablesScreen(),
@@ -1018,7 +1026,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
       icon: Symbols.account_balance_rounded,
       title: tr('Finances'),
       entries: [
-        if (money) tab('summary', Symbols.insights_rounded, tr('Bilan du mois'), HomeShell.management, sub: tr('Gagné ou perdu ce mois-ci')),
+        if (money) tab('summary', Symbols.insights_rounded, tr('Bilan du mois'), HomeShell.management, sub: tr('Résultat du mois')),
         if (money && shows('accounting'))
           feature('accounting', 'accounting', Symbols.menu_book_rounded, tr('Comptabilité'), () => const AccountingScreen(), sub: tr('Grand livre, balance des comptes, bilan, envoi au comptable')),
         if (money && shows('accounting'))
@@ -1029,8 +1037,8 @@ String _spaceOf(String id) => _hrPages.contains(id)
         if (money && shows('treasury'))
           feature('treasury', 'treasury', Symbols.account_balance_wallet_rounded, tr('Banque et caisse'), () => const TreasuryScreen(), sub: tr('Soldes et paiements à venir')),
         if (money && shows('treasury'))
-          feature('bank_statement', 'treasury', Symbols.rule_rounded, tr('Relevé de la banque'), () => const BankStatementScreen(), sub: tr('Pointer le relevé, commission sur les cartes')),
-        tab('documents', Symbols.receipt_long_rounded, tr('Factures et papiers'), HomeShell.documents, sub: tr('Factures, tickets de caisse, à vérifier')),
+          feature('bank_statement', 'treasury', Symbols.rule_rounded, tr('Relevé bancaire'), () => const BankStatementScreen(), sub: tr('Pointer le relevé, commission sur les cartes')),
+        tab('documents', Symbols.receipt_long_rounded, tr('Factures et documents'), HomeShell.documents, sub: tr('Factures, tickets de caisse, à vérifier')),
       ],
     ),
     (
@@ -1040,16 +1048,16 @@ String _spaceOf(String id) => _hrPages.contains(id)
         if (locked('planning'))
           feature('planning', 'planning', Symbols.calendar_month_rounded, tr('Planning'), () => const PlanningScreen())
         else if (shows('planning'))
-          tab('planning', Symbols.calendar_month_rounded, tr('Planning'), HomeShell.planning, sub: tr('Qui travaille quand')),
+          tab('planning', Symbols.calendar_month_rounded, tr('Planning'), HomeShell.planning, sub: tr('Horaires de l\'équipe')),
         if (shows('planning')) feature('attendance', 'planning', Symbols.how_to_reg_rounded, tr('Pointage'), () => const AttendanceScreen(), sub: tr('Présents, absents, retards')),
-        if (shows('planning')) feature('lateness', 'planning', Symbols.more_time_rounded, tr('Retards et heures en plus'), () => const LatenessScreen(), sub: tr('Pointage des employés sur le mois')),
-        page('staff_requests', Symbols.inbox_rounded, tr('Demandes'), () => const StaffRequestsScreen(), sub: tr('Congés, arrêts maladie, avances, documents')),
+        if (shows('planning')) feature('lateness', 'planning', Symbols.more_time_rounded, tr('Retards et heures supplémentaires'), () => const LatenessScreen(), sub: tr('Pointage des employés sur le mois')),
+        page('staff_requests', Symbols.inbox_rounded, tr('Demandes du personnel'), () => const StaffRequestsScreen(), sub: tr('Congés, arrêts maladie, avances, documents')),
         if (shows('payroll')) feature('hr', 'payroll', Symbols.diversity_3_rounded, tr('Salariés et contrats'), () => const HrScreen(), sub: tr('Contrats, bulletins, congés, départ, attestations')),
         if (shows('payroll'))
           feature('contracts', 'payroll', Symbols.contract_rounded, tr('Tous les contrats'), () => const ContractsScreen(), sub: tr('Relire ou réimprimer les contrats de l\'équipe')),
         // Le gérant : son équipe sans les salaires
         if (!shows('payroll') && (me?.canManage ?? false)) page('team_hr', Symbols.diversity_3_rounded, tr('Mon équipe'), () => const TeamHrScreen(), sub: tr('Contrats, congés et demandes')),
-        if (shows('payroll')) feature('payroll', 'payroll', Symbols.badge_rounded, tr('Lancer la paie'), () => const PayrollScreen(), sub: tr('Calculer, payer, clôturer la période')),
+        if (shows('payroll')) feature('payroll', 'payroll', Symbols.badge_rounded, tr('Préparation de la paie'), () => const PayrollScreen(), sub: tr('Calculer, payer, clôturer la période')),
         if (shows('payroll')) feature('payslips', 'payroll', Symbols.receipt_long_rounded, tr('Bulletins de paie'), () => const PayslipsScreen(), sub: tr('Tous les bulletins, période par période')),
         if (shows('payroll'))
           feature('declarations', 'payroll', Symbols.account_balance_rounded, tr('Déclarations'), () => const DeclarationsScreen(), sub: tr('CNSS du trimestre, impôts retenus (IRPP) à verser')),

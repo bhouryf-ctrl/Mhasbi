@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'api.dart';
 import 'format.dart' show dayEndsAt;
 import 'models.dart';
+import 'trade.dart';
 
 /// Connexion du gérant : jeton conservé dans le stockage sécurisé du téléphone.
 class Session extends ChangeNotifier {
@@ -21,7 +22,13 @@ class Session extends ChangeNotifier {
   final Api api;
   final FlutterSecureStorage _storage;
 
-  Me? me;
+  Me? _me;
+  Me? get me => _me;
+  set me(Me? value) {
+    _me = value;
+    trade = Trade(value?.words ?? const {});
+  }
+
   bool restoring = true;
 
   bool get signedIn => me != null;

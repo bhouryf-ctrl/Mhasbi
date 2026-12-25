@@ -118,7 +118,7 @@
     <div class="wrap">
         <h1>{{ cafe.name }}</h1>
         <div class="table">{{ table.displayName }}</div>
-        {% if ordering and categories is not empty %}<p class="lead">Choisissez, envoyez : la commande arrive au comptoir. Vous payez au serveur.</p>{% endif %}
+        {% if ordering and categories is not empty %}<p class="lead">Choisissez, envoyez : votre commande arrive à l'équipe. Vous payez sur place.</p>{% endif %}
     </div>
 </header>
 {% if categories|length > 1 %}
@@ -191,7 +191,7 @@
         <div class="scroll">
             <ul class="lines" id="cart-lines"></ul>
             <button type="button" class="clear" id="clear">Vider le panier</button>
-            <label class="note" for="note">Une remarque pour le serveur ?</label>
+            <label class="note" for="note">Une remarque pour l'équipe ?</label>
             <textarea id="note" rows="2" maxlength="200" placeholder="Sans sucre, bien frais, une paille…"></textarea>
             {% if partners %}
             <label class="partner-toggle"><input type="checkbox" id="partner-on"> J'ai une remise partenaire</label>
@@ -202,8 +202,8 @@
             </div>
             {% endif %}
             <div class="total"><span>Total</span><span id="sum"></span></div>
-            <p class="pay">Vous payez au serveur, quand il apporte la commande.</p>
-            {% if onSite %}<p class="where">📍 <span>Commande sur place uniquement : votre téléphone donne sa position à l'envoi, pour vérifier que vous êtes au café (à {{ radius }} m au plus). Elle n'est pas enregistrée.</span></p>{% endif %}
+            <p class="pay">Vous payez sur place, quand la commande arrive.</p>
+            {% if onSite %}<p class="where">📍 <span>Commande sur place uniquement : votre téléphone donne sa position à l'envoi, pour vérifier que vous êtes sur place (à {{ radius }} m au plus). Elle n'est pas enregistrée.</span></p>{% endif %}
         </div>
         <div class="actions">
             <button type="button" class="big" id="send">Envoyer la commande</button>

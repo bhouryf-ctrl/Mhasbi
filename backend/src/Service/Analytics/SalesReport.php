@@ -8,6 +8,7 @@ use App\Entity\SaleLine;
 use App\Enum\DocumentStatus;
 use App\Service\Text;
 use Doctrine\ORM\EntityManagerInterface;
+use App\Service\Trade\Lexicon;
 
 /**
  * Rapports pour agir sur le chiffre d'affaires (gérant et propriétaire) :
@@ -170,7 +171,7 @@ final class SalesReport
             $levers[] = [
                 'kind' => 'falling', 'tone' => 'warn',
                 'title' => sprintf('%d produits en recul : %s de moins sur 4 semaines', \count($losers), self::dt($lost)),
-                'text' => 'Comparé aux 4 semaines d\'avant. À remettre en avant : suggestion des serveurs, ardoise, rupture de stock à vérifier.',
+                'text' => 'Comparé aux 4 semaines d\'avant. À remettre en avant : conseil de l\'équipe, affichage, rupture de stock à vérifier.',
                 'impact' => $lost, 'items' => $losers,
             ];
         }
@@ -178,7 +179,7 @@ final class SalesReport
         if ([] !== $winners) {
             $levers[] = [
                 'kind' => 'rising', 'tone' => 'ok',
-                'title' => sprintf('Ce qui marche : +%s sur 4 semaines', self::dt(array_sum(array_column($winners, 'difference')))),
+                'title' => sprintf('Points forts : +%s sur 4 semaines', self::dt(array_sum(array_column($winners, 'difference')))),
                 'text' => 'Ces produits progressent : gardez-les en stock et proposez-les en premier.',
                 'impact' => 0, 'items' => $winners,
             ];
@@ -219,20 +220,23 @@ final class SalesReport
             $dessertPrice = self::averagePrice($desserts);
             $foodItems = array_filter($recent['items'], static fn ($i) => SalesTable::FOOD === $i['family']);
             $foodPrice = self::averagePrice($foodItems);
+            // « Cuisine » au restaurant, « À manger » au café
+            $words = Lexicon::for($cafe->getBusinessType());
+            $food = $words['food'];
             if ($dessertPrice > 0) {
                 $perDay = (int) round(array_sum(array_column($desserts, 'quantity')) / $openDays);
                 $levers[] = [
                     'kind' => 'basket', 'tone' => 'info',
                     'title' => sprintf('5 desserts de plus par jour : +%s par mois', self::dt($dessertPrice * 5 * $monthDays)),
-                    'text' => sprintf('Vous vendez %d desserts par jour en moyenne (%s le dessert). La cuisine fait %s %% du chiffre sur 4 semaines, les boissons %s %%. Proposer le dessert ou le café-gourmand à chaque table qui finit un plat.',
-                        $perDay, self::dt($dessertPrice), self::num($foodShare), self::num(round($recent['drinks'] / $recent['revenue'] * 100, 1))),
+                    'text' => sprintf('Vous vendez %d desserts par jour en moyenne (%s le dessert). %s : %s %% du chiffre sur 4 semaines. Boissons : %s %%. Proposez un dessert à chaque client.',
+                        $perDay, self::dt($dessertPrice), $food, self::num($foodShare), self::num(round($recent['drinks'] / $recent['revenue'] * 100, 1))),
                     'impact' => $dessertPrice * 5 * $monthDays,
                 ];
-            } elseif ($foodPrice > 0) {
+            } elseif ($foodPrice > 0 && 'family' === $words['splitBy']) {
                 $levers[] = [
                     'kind' => 'basket', 'tone' => 'info',
-                    'title' => sprintf('5 plats de plus par jour : +%s par mois', self::dt($foodPrice * 5 * $monthDays)),
-                    'text' => sprintf('La cuisine fait %s %% du chiffre sur 4 semaines (%s le plat en moyenne).', self::num($foodShare), self::dt($foodPrice)),
+                    'title' => sprintf('%s : 5 ventes de plus par jour, +%s par mois', $food, self::dt($foodPrice * 5 * $monthDays)),
+                    'text' => sprintf('%s : %s %% du chiffre sur 4 semaines, %s l\'article en moyenne.', $food, self::num($foodShare), self::dt($foodPrice)),
                     'impact' => $foodPrice * 5 * $monthDays,
                 ];
             }

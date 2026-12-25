@@ -92,6 +92,38 @@ class _AdminScreenState extends State<AdminScreen> {
     }
   }
 
+  /// Changer l'activité : choisir, voir ce qui s'ouvre et ce qui se ferme, puis confirmer.
+  Future<void> _changeActivity(Json cafe) async {
+    final api = SessionScope.api(context);
+    final to = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(tr('Changer l\'activité')),
+        children: [
+          for (final a in (_data!['businessTypes'] as List).cast<Json>())
+            if (a['value'] != cafe['businessType'])
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, a['value'] as String),
+                child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(trServer(a['label'] as String))),
+              ),
+        ],
+      ),
+    );
+    if (to == null || !mounted) return;
+    try {
+      final preview = await api.get('/api/admin/cafes/${cafe['id']}/activity', {'to': to}) as Json;
+      if (!mounted) return;
+      final ok = await showDialog<bool>(context: context, builder: (_) => _ActivityPreview(name: cafe['name'] as String, preview: preview));
+      if (ok != true || !mounted) return;
+      final result = await api.put('/api/admin/cafes/${cafe['id']}/activity', {'businessType': to, 'from': preview['from'], 'confirmed': true}) as Json;
+      if (!mounted) return;
+      setState(() => cafe.addAll(result['cafe'] as Json));
+      showDone(context, tr('Activité changée.'));
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
   Future<void> _toggle(Json cafe, String key, bool open) async {
     final closed = (cafe['closedFeatures'] as List).cast<String>().toList();
     setState(() => cafe['closedFeatures'] = open ? (closed..remove(key)) : [...closed, key]);
@@ -263,7 +295,7 @@ class _AdminScreenState extends State<AdminScreen> {
         Text(tr('{0} établissement(s)', [cafes.length]), style: const TextStyle(fontWeight: FontWeight.w600)),
         const SizedBox(height: 8),
         for (final cafe in cafes)
-          _CafeCard(cafe: cafe, features: _features, onToggle: (key, open) => _toggle(cafe, key, open), onEditPlan: () => _editPlan(cafe), onOwnerPassword: () => _ownerPassword(cafe)),
+          _CafeCard(cafe: cafe, features: _features, onToggle: (key, open) => _toggle(cafe, key, open), onEditPlan: () => _editPlan(cafe), onOwnerPassword: () => _ownerPassword(cafe), onChangeActivity: () => _changeActivity(cafe)),
       ],
     );
   }
@@ -296,13 +328,14 @@ class _AdminScreenState extends State<AdminScreen> {
 }
 
 class _CafeCard extends StatelessWidget {
-  const _CafeCard({required this.cafe, required this.features, required this.onToggle, required this.onEditPlan, required this.onOwnerPassword});
+  const _CafeCard({required this.cafe, required this.features, required this.onToggle, required this.onEditPlan, required this.onOwnerPassword, required this.onChangeActivity});
 
   final Json cafe;
   final List<Json> features;
   final void Function(String key, bool open) onToggle;
   final VoidCallback onEditPlan;
   final VoidCallback onOwnerPassword;
+  final VoidCallback onChangeActivity;
 
   @override
   Widget build(BuildContext context) {
@@ -310,7 +343,9 @@ class _CafeCard extends StatelessWidget {
     final closed = (cafe['closedFeatures'] as List).cast<String>().toSet();
     final subscription = cafe['subscription'] as Json;
     final (status, tone) = _status(subscription);
-    final count = effective.values.where((v) => v).length;
+    // Une fonction qui n'existe pas pour cette activité n'est ni montrée ni ouvrable
+    final existing = [for (final f in features) if ((f['activities'] as List).contains(cafe['businessType'])) f];
+    final count = existing.where((f) => effective[f['key']] == true).length;
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: ExpansionTile(
@@ -334,7 +369,7 @@ class _CafeCard extends StatelessWidget {
             ),
           ],
         ),
-        trailing: Chip(label: Text(tr('{0} fonctions sur {1}', [count, features.length]))),
+        trailing: Chip(label: Text(tr('{0} fonctions sur {1}', [count, existing.length]))),
         childrenPadding: const EdgeInsets.only(bottom: 8),
         children: [
           ListTile(
@@ -349,6 +384,16 @@ class _CafeCard extends StatelessWidget {
             ),
           ),
           ListTile(
+            leading: const Icon(Symbols.category_rounded),
+            title: Text(tr('Activité')),
+            subtitle: Text(trServer(cafe['businessTypeLabel'] as String? ?? '')),
+            trailing: OutlinedButton(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
+              onPressed: onChangeActivity,
+              child: Text(tr('Changer')),
+            ),
+          ),
+          ListTile(
             leading: const Icon(Symbols.support_agent_rounded),
             title: Text(tr('Aide client')),
             subtitle: Text(tr('Le propriétaire a oublié son mot de passe')),
@@ -359,7 +404,7 @@ class _CafeCard extends StatelessWidget {
             ),
           ),
           const Divider(height: 1),
-          for (final f in features)
+          for (final f in existing)
             SwitchListTile(
               value: !closed.contains(f['key']),
               onChanged: (v) => onToggle(f['key'] as String, v),
@@ -368,6 +413,64 @@ class _CafeCard extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Ce que le changement d'activité ouvre, ferme et coûte, avant de confirmer.
+class _ActivityPreview extends StatelessWidget {
+  const _ActivityPreview({required this.name, required this.preview});
+
+  final String name;
+  final Json preview;
+
+  @override
+  Widget build(BuildContext context) {
+    final opens = (preview['opens'] as List).cast<String>();
+    final closes = (preview['closes'] as List).cast<String>();
+    final before = preview['priceBefore'] as Json?;
+    final after = preview['priceAfter'] as Json?;
+    final upcoming = preview['upcomingReservations'] as int? ?? 0;
+    String price(Json p) => tr('{0} par mois, {1} par an', [dt(p['month'] as int), dt(p['year'] as int)]);
+    Widget block(String title, List<String> lines) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionTitle(title),
+        for (final line in lines) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(line)),
+      ],
+    );
+    return AlertDialog(
+      title: Text(tr('Changer l\'activité de {0} ?', [name])),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('${tr('Avant : {0}', [trServer(preview['fromLabel'] as String)])}\n${tr('Après : {0}', [trServer(preview['toLabel'] as String)])}'),
+              block(tr('Fonctions ouvertes'), [if (opens.isEmpty) tr('Aucune') else for (final f in opens) trServer(f)]),
+              block(tr('Fonctions fermées'), [if (closes.isEmpty) tr('Aucune') else for (final f in closes) trServer(f)]),
+              if (after != null)
+                block(tr('Prix de la formule'), [
+                  if (before != null) tr('Avant : {0}', [price(before)]),
+                  tr('Après : {0}', [price(after)]),
+                  if (preview['planOffered'] == false) tr('Cette formule n\'est pas proposée pour la nouvelle activité.'),
+                  tr('La période déjà payée ne change pas. Le nouveau prix s\'applique au prochain paiement.'),
+                ]),
+              if (upcoming > 0) ...[
+                const SizedBox(height: 12),
+                Notice(tr('Réservations à venir : {0}. Elles restent enregistrées.', [upcoming]), tone: Tone.warn),
+              ],
+              const SizedBox(height: 12),
+              Text(tr('Les articles, les catégories et les ventes ne changent pas.'), style: TextStyle(color: AppColors.muted)),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Annuler'))),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Changer l\'activité'))),
+      ],
     );
   }
 }
@@ -501,6 +604,17 @@ class _PlanCard extends StatelessWidget {
   final List<Json> activities;
   final VoidCallback onEdit;
 
+  /// « Café : 25 fonctions, sans Réservations » : ce que l'activité reçoit vraiment.
+  String _content(Json activity) {
+    final received = ((plan['activityFeatures'] as Json)[activity['value']] as List).cast<String>();
+    final missing = [
+      for (final f in features)
+        if ((plan['features'] as List).contains(f['key']) && !received.contains(f['key'])) trServer(f['label'] as String),
+    ];
+    final name = trServer(activity['label'] as String);
+    return missing.isEmpty ? tr('{0} : {1} fonctions', [name, received.length]) : tr('{0} : {1} fonctions, sans : {2}', [name, received.length, missing.join(', ')]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final included = (plan['features'] as List).cast<String>().toSet();
@@ -588,9 +702,14 @@ class _PlanCard extends StatelessWidget {
               runSpacing: 6,
               children: [
                 for (final f in features)
-                  if (included.contains(f['key'])) Badge2(trServer(f['label'] as String), tone: Tone.info),
+                  if (included.contains(f['key']))
+                    Badge2(trServer(f['label'] as String), tone: Tone.info),
               ],
             ),
+            const SizedBox(height: 10),
+            Text(tr('Contenu réel par activité'), style: const TextStyle(fontWeight: FontWeight.w600)),
+            for (final a in activities)
+              if (own[a['value']] case {'offered': false}) ...[] else Padding(padding: const EdgeInsets.only(top: 4), child: Text(_content(a))),
           ],
         ),
       ),

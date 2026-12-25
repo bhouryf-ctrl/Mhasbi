@@ -252,7 +252,7 @@ final class RegisterSales
             throw new BusinessRuleException(['Paiement attendu : espèces, carte ou D17.']);
         }
         if ('credit' === $ticket->getPaymentMethod()) {
-            throw new BusinessRuleException(['Un ticket à crédit se règle avec « Il a payé » dans Crédits clients, ou s\'annule.']);
+            throw new BusinessRuleException(['Un ticket à crédit se règle avec « Paiement reçu » dans Crédits clients, ou s\'annule.']);
         }
         if (!$ticket->isPaid()) {
             throw new BusinessRuleException(['Ce ticket est annulé.']);

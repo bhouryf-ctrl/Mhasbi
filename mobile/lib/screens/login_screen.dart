@@ -432,7 +432,7 @@ class _Footer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(
-    tr('Mhasbi · le comptable de poche des cafés et restaurants'),
+    tr('Mhasbi · le comptable de poche des cafés, restaurants et commerces'),
     textAlign: TextAlign.center,
     style: TextStyle(color: AppColors.muted, fontSize: 13),
   );

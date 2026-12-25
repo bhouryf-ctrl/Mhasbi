@@ -104,7 +104,7 @@ final class DocumentChecker
                 }
             }
             if (null === $line->getArticle()) {
-                $issues[] = new Issue("lines.$i.article", sprintf('« %s » : nouvel article, il sera ajouté à la carte à la validation (ou associez-le à un article existant).', $line->getLabel()));
+                $issues[] = new Issue("lines.$i.article", sprintf('« %s » : nouvel article, il sera ajouté à vos articles à la validation (ou associez-le à un article existant).', $line->getLabel()));
             } elseif (!$line->getArticle()->hasRecipe()) {
                 $issues[] = new Issue("lines.$i.article", sprintf('« %s » n\'a pas de fiche recette : ses ventes ne sortiront rien du stock.', $line->getArticle()->getName()));
             }

@@ -11,6 +11,7 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/pending_orders.dart';
 import '../core/session.dart';
+import '../core/trade.dart';
 import '../ui/widgets.dart';
 import 'kitchen_screen.dart';
 import 'table_service.dart';
@@ -241,7 +242,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final line = await showDialog<Json>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: Text(tr('Retirer un plat · {0}', [order['table']])),
+        title: Text(tr('Retirer un article · {0}', [order['table']])),
         children: [
           for (final l in lines)
             SimpleDialogOption(onPressed: () => Navigator.pop(context, l), child: Text('${l['quantity']} × ${l['label']}${(l['detail'] as String? ?? '').isEmpty ? '' : ' (${l['detail']})'}')),
@@ -254,7 +255,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       final n = await showDialog<int>(
         context: context,
         builder: (context) => SimpleDialog(
-          title: Text(tr('Combien en retirer ?')),
+          title: Text(tr('Quantité à retirer')),
           children: [for (var i = 1; i <= (line['quantity'] as int); i++) SimpleDialogOption(onPressed: () => Navigator.pop(context, i), child: Text('$i'))],
         ),
       );
@@ -264,7 +265,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final reason = await _askReason(tr('Retirer {0} × {1}', [quantity, line['label']]), tr('Erreur de commande'));
     if (reason == null || !mounted) return;
     final api = SessionScope.api(context);
-    await _run(() => api.post('/api/orders/${order['id']}/lines/${line['id']}/remove', {'quantity': quantity, 'reason': reason}), done: tr('Plat retiré : vente et stock corrigés.'));
+    await _run(() => api.post('/api/orders/${order['id']}/lines/${line['id']}/remove', {'quantity': quantity, 'reason': reason}), done: tr('Article retiré : vente et stock corrigés.'));
   }
 
   /// Les clients changent de table : commandes en cours et addition suivent
@@ -273,7 +274,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final to = await showDialog<Json>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(tr('{0} : vers quelle table ?', [from['name']])),
+        title: Text(tr('Déplacer {0} : choix de la table', [from['name']])),
         content: SizedBox(
           width: 420,
           child: SingleChildScrollView(
@@ -355,7 +356,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       secondary: [OutlinedButton.icon(onPressed: () => _served(o, 'card'), icon: const Icon(Symbols.credit_card_rounded, size: 18), label: Text(tr('Carte')))],
       more: [
         MoreItem(Symbols.print_rounded, tr('Ticket'), () => _ticket(o)),
-        if (o['paid'] != true) MoreItem(Symbols.no_meals_rounded, tr('Retirer un plat'), () => _removeDish(o)),
+        if (o['paid'] != true) MoreItem(Symbols.no_meals_rounded, tr('Retirer un article'), () => _removeDish(o)),
         if (manager) MoreItem(Symbols.money_off_rounded, tr('Parti sans payer'), () => _unpaid(o)),
         if (manager) MoreItem(Symbols.undo_rounded, tr('Annuler'), () => _cancel(o)),
       ],
@@ -476,9 +477,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
         children: [
           PageHeader(
             title: tr('Commandes des tables'),
-            subtitle: tr('Envoyées par les clients (QR code) ou prises par le serveur · mise à jour à {0}', [nowTime()]),
+            subtitle: tr('Envoyées par les clients (QR code) ou prises par l\'équipe · mise à jour à {0}', [nowTime()]),
             actions: [
-              FilledButton.icon(onPressed: _openKitchen, icon: const Icon(Symbols.skillet_rounded, size: 18), label: Text(tr('Cuisine et bar'))),
+              FilledButton.icon(onPressed: _openKitchen, icon: const Icon(Symbols.skillet_rounded, size: 18), label: Text(trade['stations'])),
               OutlinedButton.icon(onPressed: _load, icon: const Icon(Symbols.refresh_rounded, size: 18), label: Text(tr('Actualiser'))),
               if (manager) MoreMenu(items: [MoreItem(Symbols.qr_code_2_rounded, tr('Tables et QR codes'), _openTables)]),
             ],

@@ -70,7 +70,7 @@ class _StockScreenState extends State<StockScreen> {
       final missing = (r['missing'] as List).cast<String>();
       await showSuccess(
         context,
-        tr('{0} produits en stock ({1} nouveaux), valeur {2}. Recettes de {3} articles de la carte, {4} fournisseurs ajoutés.', [
+        tr('{0} produits en stock ({1} nouveaux), valeur {2}. Recettes de {3} articles, {4} fournisseurs ajoutés.', [
               '${r['products']}',
               '${r['created']}',
               dt(r['value'] as int),
@@ -202,7 +202,7 @@ class _StockScreenState extends State<StockScreen> {
                   MoreMenu(
                     items: [
                       if (canOrder) MoreItem(Symbols.shopping_cart_rounded, tr('Commandes fournisseurs'), _order),
-                      MoreItem(Symbols.restaurant_menu_rounded, tr('Carte, prix et seuils'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CatalogScreen()))),
+                      MoreItem(Symbols.restaurant_menu_rounded, tr('Articles, prix et seuils'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CatalogScreen()))),
                       if (me?.canManage ?? false) MoreItem(Symbols.upload_file_rounded, tr('Importer le stock et les recettes'), _importStock),
                       MoreItem(Symbols.refresh_rounded, tr('Actualiser'), _reload),
                     ],
@@ -239,8 +239,8 @@ class _StockScreenState extends State<StockScreen> {
                     ActionCard(
                       guideId: 'stock.handover',
                       icon: Symbols.swap_horiz_rounded,
-                      title: tr('Ce qui reste et la casse'),
-                      sub: tr('Compter ce qui reste'),
+                      title: tr('Restants et casse'),
+                      sub: tr('Compter les restants'),
                       tone: PillTone.success,
                       locked: me?.locked('handover') ?? false,
                       onTap: _handover,
@@ -249,11 +249,11 @@ class _StockScreenState extends State<StockScreen> {
                     guideId: 'stock.loss',
                     icon: Symbols.heart_broken_rounded,
                     title: tr('Déclarer une perte ou une casse'),
-                    sub: tr('Verre cassé, produit jeté'),
+                    sub: tr('Produit cassé, abîmé ou jeté'),
                     tone: PillTone.terracotta,
                     onTap: () => _loss(products),
                   ),
-                  ActionCard(guideId: 'stock.voice', icon: Symbols.mic_rounded, title: tr('Perte à la voix'), sub: tr('Dites-le, on l\'écrit'), voice: true, onTap: _voice),
+                  ActionCard(guideId: 'stock.voice', icon: Symbols.mic_rounded, title: tr('Saisie vocale'), sub: tr('Dites-le, on l\'écrit'), voice: true, onTap: _voice),
                 ],
               ),
               const SizedBox(height: Space.l),
@@ -630,7 +630,7 @@ class _ProductPanelState extends State<_ProductPanel> {
                 child: SwitchListTile(
                   value: product.shiftCheck,
                   title: Text(tr('Compter à chaque fin de service')),
-                  subtitle: Text(tr('Verres, chicha, charbon… : restant et casse notés à la fin de service.')),
+                  subtitle: Text(tr('Restant et casse notés à la fin de service.')),
                   onChanged: (v) async {
                     try {
                       await api.patch('/api/products/${product.id}', {'shiftCheck': v});
@@ -643,7 +643,7 @@ class _ProductPanelState extends State<_ProductPanel> {
               ),
               SectionTitle(tr('Articles qui l\'utilisent')),
               if (users.isEmpty)
-                Text(tr('Aucun article de la carte n\'utilise ce produit.'), style: TypeScale.small)
+                Text(tr('Aucun article n\'utilise ce produit.'), style: TypeScale.small)
               else
                 Wrap(
                   spacing: Space.xs,
@@ -797,7 +797,7 @@ class _ProductScreenState extends State<ProductScreen> {
                 child: SwitchListTile(
                   value: product.shiftCheck,
                   title: Text(tr('Compter à chaque fin de service')),
-                  subtitle: Text(tr('Verres, chicha, charbon… : restant et casse notés à la fin de service.')),
+                  subtitle: Text(tr('Restant et casse notés à la fin de service.')),
                   onChanged: (v) async {
                     try {
                       await api.patch('/api/products/${product.id}', {'shiftCheck': v});

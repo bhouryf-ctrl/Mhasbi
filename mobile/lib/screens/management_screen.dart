@@ -60,7 +60,7 @@ class _ManagementScreenState extends State<ManagementScreen> {
             children: [
               PageHeader(
                 title: tr('Bilan du mois'),
-                subtitle: tr('Gagné ou perdu, d\'après les documents validés'),
+                subtitle: tr('Résultat calculé avec les documents validés'),
                 actions: [
                   MoreMenu(
                     label: tr('Exporter'),
@@ -138,7 +138,7 @@ class _Report extends StatelessWidget {
           trServer(o['category'] as String?),
           o['category'] == 'Salaires'
               ? [
-                  if (salaries?['employerCost'] != null) tr('coût pour le café, CNSS et taxes comprises'),
+                  if (salaries?['employerCost'] != null) tr('coût pour l\'établissement, CNSS et taxes comprises'),
                   if (((salaries?['pending'] as int?) ?? 0) > 0) tr('dont {0} pas encore versés', [dt(salaries!['pending'] as int)]),
                 ].join(' · ')
               : null,

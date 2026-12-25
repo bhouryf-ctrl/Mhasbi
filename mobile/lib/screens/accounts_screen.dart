@@ -99,7 +99,7 @@ class AccountsScreen extends StatelessWidget {
                     ),
               ],
             ),
-            SectionTitle(tr('Qui peut faire quoi')),
+            SectionTitle(tr('Droits d\'accès')),
             RowsCard(
               children: [
                 InfoRow(label: tr('Propriétaire'), sub: tr('Tout, y compris les comptes et les réglages de l\'établissement.')),
@@ -130,7 +130,7 @@ Future<void> showTemporaryPassword(BuildContext context, Json result) {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (invitation != null && sent)
-            Notice(tr('Invitation envoyée par e-mail à {0} : le nom du café, le lien de l\'appli, l\'identifiant et ce mot de passe.', [email]), tone: Tone.ok, icon: Symbols.mark_email_read_rounded)
+            Notice(tr('Invitation envoyée par e-mail à {0} : le nom de l\'établissement, le lien de l\'appli, l\'identifiant et ce mot de passe.', [email]), tone: Tone.ok, icon: Symbols.mark_email_read_rounded)
           else if (invitation != null)
             Notice(
               result['emailConfigured'] == true
@@ -278,7 +278,7 @@ class _AccountEditorState extends State<_AccountEditor> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(tr('Envoyer l\'invitation par e-mail')),
-              subtitle: Text(tr('Le nom du café, le lien de l\'appli, l\'identifiant et le mot de passe provisoire.')),
+              subtitle: Text(tr('Le nom de l\'établissement, le lien de l\'appli, l\'identifiant et le mot de passe provisoire.')),
               value: _invite,
               onChanged: (v) => setState(() => _invite = v),
             ),
