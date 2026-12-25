@@ -120,6 +120,7 @@ const serverArabic = <String, String>{
   'Premium': 'بريميوم',
   'Pour le gérant qui veut maîtriser son stock et ses achats.': 'للمسيّر اللي يحب يتحكّم في الستوك والشراءات متاعو.',
   'Pour le café avec une équipe en service.': 'للقهوة اللي عندها فريق يخدم.',
+  'Pour un établissement avec une équipe en service.': 'للمحلّ اللي عندو فريق يخدم.',
   'Pour gérer toute l\'équipe, jusqu\'à la paie.': 'باش تسيّر الفريق الكل، حتى للخلاص متاع الشهرية.',
   'Stock, factures, clôtures, bon de commande et carte en ligne.': 'الستوك، الفاتورات، السكيرات، بون الكوموند والكارت على الأنترنات.',
   'Stock, factures, clôtures, bon de commande, carte en ligne et export comptable.': 'الستوك، الفاتورات، السكيرات، بون الكوموند، الكارت على الأنترنات والإكسبور للمحاسب.',
@@ -211,4 +212,9 @@ final serverPatterns = <(RegExp, String Function(RegExpMatch))>[
   (RegExp(r'^« (.+) » : choisissez « (.+) »\.$'), (m) => '« ${m[1]} » : اختار « ${m[2]} ».'),
   (RegExp(r'^« (.+) » : un choix n.est plus proposé, rechargez la carte\.$'), (m) => '« ${m[1]} » : اختيار ما عادش موجود، عاود حلّ الكارطة.'),
   (RegExp(r'^« (.+) » : un seul choix pour « (.+) »\.$'), (m) => '« ${m[1]} » : اختيار واحد برك لـ « ${m[2]} ».'),
+  (RegExp(r'^La formule (.+) n.est pas proposée pour votre activité\.$'), (m) => 'الاشتراك ${serverArabic[m[1]] ?? m[1]} موش معروض للنشاط متاعك.'),
+  (
+    RegExp(r'^Les (\d+) photos lues par mois de votre formule sont utilisées\. Remplissez les champs à la main, ou choisissez une formule qui en comprend plus\.$'),
+    (m) => 'كمّلت الـ ${m[1]} تصويرة اللي تتقرا في الشهر في الاشتراك متاعك. عمّر الخانات بيدك، ولا اختار اشتراك فيه أكثر.',
+  ),
 ];

@@ -66,7 +66,7 @@ class SubscriptionRequest
         $this->cafe = $cafe;
         $this->plan = $plan;
         $this->period = $period;
-        $this->amount = $plan->price($period);
+        $this->amount = $plan->price($period, $cafe->getBusinessType());
         $this->method = $method;
         $this->reference = $reference;
         $this->requestedBy = $requestedBy;

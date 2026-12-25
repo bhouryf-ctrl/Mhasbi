@@ -7,6 +7,7 @@ use App\Entity\Cafe;
 use App\Entity\SubscriptionRequest;
 use App\Entity\User;
 use App\Enum\AccountRole;
+use App\Enum\BusinessType;
 use App\Enum\Feature;
 use App\Exception\BusinessRuleException;
 use App\Service\Billing\Subscriptions;
@@ -50,6 +51,7 @@ final class AdminController extends AbstractController
         return $this->json([
             'features' => array_map(static fn (Feature $f) => ['key' => $f->value, 'label' => $f->label(), 'description' => $f->description()], Feature::cases()),
             'plans' => array_map(Subscriptions::planJson(...), $this->subscriptions->plans()),
+            'businessTypes' => array_map(static fn (BusinessType $t) => ['value' => $t->value, 'label' => $t->label()], BusinessType::cases()),
             'pendingRequests' => $this->em->getRepository(SubscriptionRequest::class)->count(['status' => 'pending']),
             'paymentInstructions' => $this->subscriptions->paymentInstructions(),
             'cafes' => array_map(fn (Cafe $c) => $this->cafe($c, $owners, $accounts), $cafes),
@@ -155,7 +157,11 @@ final class AdminController extends AbstractController
         return $this->json(Subscriptions::requestJson($demand));
     }
 
-    /** { name, tagline, monthlyPrice, yearlyPrice, features: [clés] } : modifie une formule (prix en millimes). */
+    /**
+     * { name, tagline, monthlyPrice, yearlyPrice, features: [clés], photosPerMonth?: int | null,
+     *   activityPrices?: { activité: { offered, monthlyPrice?, yearlyPrice? } } } : modifie une formule (prix en millimes).
+     * Une activité absente d'activityPrices ne change pas ; un prix vide veut dire « le prix général ».
+     */
     #[Route('/plans/{code}', methods: ['PUT'])]
     public function plan(string $code, Request $request): JsonResponse
     {
@@ -167,6 +173,17 @@ final class AdminController extends AbstractController
                 static fn (string $k) => Feature::tryFrom($k) ?? throw new BusinessRuleException([sprintf('Fonctionnalité inconnue : %s.', $k)]),
                 $in->strings('features'),
             ));
+        }
+        if ($in->has('photosPerMonth')) {
+            $plan->setPhotosPerMonth($in->positiveInt('photosPerMonth'));
+        }
+        foreach ($in->has('activityPrices') ? $in->map('activityPrices') : [] as $key => $price) {
+            $type = BusinessType::tryFrom((string) $key) ?? throw new BusinessRuleException([sprintf('Activité inconnue : %s.', $key)]);
+            if (!\is_array($price)) {
+                throw new BusinessRuleException([sprintf('Prix illisible pour l\'activité « %s ».', $type->label())]);
+            }
+            $own = Payload::fromArray($price);
+            $plan->setActivityPrice($type, $own->bool('offered', true) ?? true, $own->positiveInt('monthlyPrice'), $own->positiveInt('yearlyPrice'));
         }
         $this->em->flush();
 

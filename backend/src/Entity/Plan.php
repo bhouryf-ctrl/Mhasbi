@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Enum\BusinessType;
 use App\Enum\Feature;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -9,6 +10,7 @@ use Doctrine\ORM\Mapping as ORM;
  * Formule d'abonnement (Essentiel, Pro, Premium ; code « complet » pour la dernière) : prix et fonctionnalités
  * ouvertes, modifiables dans le back-office. Ce tableau est la seule source des formules : la page « Abonnement »
  * l'affiche (GET /api/subscription) et le contrôle d'accès s'en sert (Cafe::hasFeature, FeatureGuardSubscriber).
+ * Le prix peut changer selon l'activité, et une formule peut ne pas être proposée à une activité (activityPrices).
  * Les écrans de base (stock, factures, clôtures, tableau de bord) sont inclus dans toutes les formules.
  */
 #[ORM\Entity]
@@ -42,6 +44,18 @@ class Plan
     #[ORM\Column]
     private int $position = 0;
 
+    /**
+     * Prix propres à une activité (en millimes) ; une activité absente paie le prix général.
+     *
+     * @var array<string, array{offered: bool, monthlyPrice: ?int, yearlyPrice: ?int}>
+     */
+    #[ORM\Column(type: 'json', options: ['default' => '{}'])]
+    private array $activityPrices = [];
+
+    /** Photos lues automatiquement par mois ; null : pas de limite. */
+    #[ORM\Column(nullable: true)]
+    private ?int $photosPerMonth = null;
+
     /** @param list<Feature> $features */
     public function __construct(string $code, string $name, int $monthlyPrice, int $yearlyPrice, array $features, int $position = 0, string $tagline = '')
     {
@@ -62,9 +76,39 @@ class Plan
     public function getYearlyPrice(): int { return $this->yearlyPrice; }
     public function getPosition(): int { return $this->position; }
 
-    public function price(string $period): int
+    /** Prix payé par une activité, en millimes */
+    public function price(string $period, BusinessType $type): int
     {
-        return 'year' === $period ? $this->yearlyPrice : $this->monthlyPrice;
+        $own = $this->activityPrices[$type->value] ?? [];
+
+        return 'year' === $period ? $own['yearlyPrice'] ?? $this->yearlyPrice : $own['monthlyPrice'] ?? $this->monthlyPrice;
+    }
+
+    public function isOfferedTo(BusinessType $type): bool
+    {
+        return $this->activityPrices[$type->value]['offered'] ?? true;
+    }
+
+    /** @return array<string, array{offered: bool, monthlyPrice: ?int, yearlyPrice: ?int}> */
+    public function getActivityPrices(): array
+    {
+        return $this->activityPrices;
+    }
+
+    /** Prix vides : l'activité paie le prix général. */
+    public function setActivityPrice(BusinessType $type, bool $offered, ?int $monthlyPrice, ?int $yearlyPrice): void
+    {
+        unset($this->activityPrices[$type->value]);
+        if (!$offered || null !== $monthlyPrice || null !== $yearlyPrice) {
+            $this->activityPrices[$type->value] = ['offered' => $offered, 'monthlyPrice' => $monthlyPrice, 'yearlyPrice' => $yearlyPrice];
+        }
+    }
+
+    public function getPhotosPerMonth(): ?int { return $this->photosPerMonth; }
+
+    public function setPhotosPerMonth(?int $photos): void
+    {
+        $this->photosPerMonth = $photos;
     }
 
     public function includes(Feature $feature): bool

@@ -94,6 +94,46 @@ final class AutomaticReadingTest extends ApiTestCase
         self::assertResponseStatusCodeSame(422);
     }
 
+    public function testPhotosReadPerMonthFollowThePlan(): void
+    {
+        $owner = $this->createCafe();
+        $this->loginAs($owner);
+        $em = static::getContainer()->get(\Doctrine\ORM\EntityManagerInterface::class);
+        $plan = $em->getRepository(\App\Entity\Plan::class)->findOneBy(['code' => 'pro']);
+        $owner->getCafe()->setPlan($plan, new \DateTimeImmutable('+30 days'));
+        $em->flush();
+        $photos = static::getContainer()->get(\App\Service\Billing\PhotoAllowance::class);
+        self::assertSame(['used' => 0, 'limit' => 100], $this->api('GET', '/api/subscription')['photos']);
+        self::assertTrue($photos->take($owner->getCafe(), 98));
+
+        // Panne du service : les photos ne sont pas décomptées ; une lecture réussie, si
+        $read = static fn () => new Response(200, ['content-type' => 'application/json'], json_encode([
+            'id' => 'msg_4', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-opus-5-5',
+            'stop_reason' => 'end_turn', 'stop_sequence' => null, 'usage' => ['input_tokens' => 1, 'output_tokens' => 1],
+            'content' => [['type' => 'text', 'text' => json_encode(['readable' => true, 'businessDate' => self::v('2026-12-02'), 'totalCollected' => self::v(70), 'cashAmount' => self::v(70), 'cardAmount' => self::v(0), 'lines' => []])]],
+        ]));
+        $this->useReader(new Response(500), $read(), $read());
+        self::assertSame('service', $this->upload('/api/closures', 1, ['register' => '1', 'businessDate' => '2026-12-02'])['readingError']);
+        self::assertSame(98, $photos->used($owner->getCafe()));
+        self::assertNull($this->upload('/api/closures', 1, ['register' => '2', 'businessDate' => '2026-12-02'])['readingError']);
+        self::assertSame(99, $this->api('GET', '/api/subscription')['photos']['used']);
+
+        // Deux pages alors qu'il en reste une : à remplir à la main, sans appel au service
+        $over = $this->upload('/api/closures', 2, ['register' => '3', 'businessDate' => '2026-12-02']);
+        self::assertSame(['to_verify', 'limit'], [$over['status'], $over['readingError']]);
+        self::assertSame(99, $photos->used($owner->getCafe()));
+        $refused = $this->api('POST', '/api/closures/'.$over['id'].'/read');
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('Les 100 photos', $refused['errors'][0]);
+
+        // Passage au Premium : 200 photos, la même photo peut être relue
+        $em = static::getContainer()->get(\Doctrine\ORM\EntityManagerInterface::class);
+        $em->find(\App\Entity\Cafe::class, $owner->getCafe()->getId())->setPlan($em->getRepository(\App\Entity\Plan::class)->findOneBy(['code' => 'complet']), new \DateTimeImmutable('+30 days'));
+        $em->flush();
+        self::assertNull($this->api('POST', '/api/closures/'.$over['id'].'/read')['readingError']);
+        self::assertSame(['used' => 101, 'limit' => 200], $this->api('GET', '/api/subscription')['photos']);
+    }
+
     public function testLostPhotoDoesNotLeaveTheDocumentReadingForever(): void
     {
         $this->loginAs($this->createCafe());

@@ -311,12 +311,13 @@ final class ClosureController extends ApiController
 
     /** Relance la lecture automatique quand elle a échoué ; ce que le gérant a déjà saisi n'est jamais écrasé. */
     #[Route('/{id}/read', methods: ['POST'], requirements: ['id' => '\d+'])]
-    public function readAgain(int $id, MessageBusInterface $bus): JsonResponse
+    public function readAgain(int $id, MessageBusInterface $bus, \App\Service\Billing\PhotoAllowance $photos): JsonResponse
     {
         $closure = $this->own(CashClosure::class, $id);
         if (DocumentStatus::ToVerify !== $closure->getStatus() || null === $closure->getReadingError() || [] === $closure->getPages()) {
             throw new BusinessRuleException(['Ce document n\'a pas besoin d\'être relu.']);
         }
+        $photos->assertAvailable($this->cafe(), \count($closure->getPages()));
         $this->uploadQuota?->reserve($this->cafe()->getId(), \count($closure->getPages()), 0);
         $closure->clearLines();
         $closure->setReadingError(null);

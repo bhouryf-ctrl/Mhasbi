@@ -178,6 +178,7 @@ class ReadingFailedBox extends StatelessWidget {
     final text = switch (error) {
       'unreadable' => tr('La photo n\'a pas pu être lue : elle est peut-être floue, sombre ou coupée. Relisez-la, reprenez une photo, ou remplissez les champs à la main.'),
       'file' => tr('La photo est introuvable sur le serveur. Supprimez ce document et reprenez la photo, ou remplissez les champs à la main.'),
+      'limit' => tr('Les photos lues ce mois-ci par votre formule sont toutes utilisées. Remplissez les champs à la main, ou choisissez une formule qui en comprend plus (Réglages > Abonnement).'),
       _ => tr('La lecture automatique n\'a pas répondu. Réessayez dans un moment, ou remplissez les champs à la main.'),
     };
     return Padding(

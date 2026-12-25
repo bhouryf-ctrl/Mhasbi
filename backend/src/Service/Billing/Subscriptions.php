@@ -28,6 +28,19 @@ final class Subscriptions
         return $this->em->getRepository(Plan::class)->findBy([], ['position' => 'ASC']);
     }
 
+    /**
+     * Formules proposées à un établissement : celles de son activité, plus celle qu'il paie déjà
+     * (en cours ou prévue ensuite), pour qu'il puisse la renouveler même si elle n'est plus proposée.
+     *
+     * @return list<Plan>
+     */
+    public function plansFor(Cafe $cafe): array
+    {
+        $paid = [$cafe->isPlanActive() && !$cafe->isPlanTrial() ? $cafe->getPlan() : null, $cafe->getNextPlan()];
+
+        return array_values(array_filter($this->plans(), static fn (Plan $p) => $p->isOfferedTo($cafe->getBusinessType()) || \in_array($p, $paid, true)));
+    }
+
     public function plan(string $code): Plan
     {
         return $this->em->getRepository(Plan::class)->findOneBy(['code' => $code])
@@ -74,7 +87,10 @@ final class Subscriptions
             return [$start, $end];
         }
 
-        if ($active && ($cafe->isPlanTrial() || ($current !== $plan && $plan->getMonthlyPrice() < $current->getMonthlyPrice()))) {
+        $type = $cafe->getBusinessType();
+        $newPrice = $plan->price('month', $type);
+        $oldPrice = $current?->price('month', $type) ?? 0;
+        if ($active && ($cafe->isPlanTrial() || ($current !== $plan && $newPrice < $oldPrice))) {
             $start = $cafe->getPlanEndsOn()->modify('+1 day');
             $end = $start->modify($length)->modify('-1 day');
             $cafe->setNextPlan($plan, $start, $end);
@@ -91,9 +107,9 @@ final class Subscriptions
         }
 
         $end = $today->modify($length)->modify('-1 day');
-        if ($active && $current->getMonthlyPrice() > 0) {
+        if ($active && $oldPrice > 0) {
             $left = (int) $today->diff($cafe->getPlanEndsOn())->days + 1;
-            $credit = intdiv($left * $current->getMonthlyPrice(), max(1, $plan->getMonthlyPrice()));
+            $credit = intdiv($left * $oldPrice, max(1, $newPrice));
             $end = $end->modify(sprintf('+%d days', $credit));
         }
         $cafe->setPlan($plan, $end);
@@ -116,10 +132,10 @@ final class Subscriptions
         $this->em->refresh($demand);
     }
 
-    /** Formule la moins chère qui ouvre cette fonctionnalité */
-    public function cheapestPlanFor(Feature $feature): ?Plan
+    /** Formule la moins chère, parmi celles proposées à l'établissement, qui ouvre cette fonctionnalité */
+    public function cheapestPlanFor(Feature $feature, Cafe $cafe): ?Plan
     {
-        foreach ($this->plans() as $plan) {
+        foreach ($this->plansFor($cafe) as $plan) {
             if ($plan->includes($feature)) {
                 return $plan;
             }
@@ -143,7 +159,7 @@ final class Subscriptions
         }
     }
 
-    /** @return array<string, mixed> */
+    /** @return array<string, mixed> formule vue par l'éditeur : prix général et prix par activité */
     public static function planJson(Plan $plan): array
     {
         return [
@@ -152,8 +168,20 @@ final class Subscriptions
             'tagline' => $plan->getTagline(),
             'monthlyPrice' => $plan->getMonthlyPrice(),
             'yearlyPrice' => $plan->getYearlyPrice(),
+            'activityPrices' => (object) $plan->getActivityPrices(),
+            'photosPerMonth' => $plan->getPhotosPerMonth(),
             'features' => $plan->getFeatures(),
         ];
+    }
+
+    /** @return array<string, mixed> formule vue par un établissement : seulement le prix de son activité */
+    public static function planJsonFor(Plan $plan, Cafe $cafe): array
+    {
+        $type = $cafe->getBusinessType();
+        $json = ['monthlyPrice' => $plan->price('month', $type), 'yearlyPrice' => $plan->price('year', $type)] + self::planJson($plan);
+        unset($json['activityPrices']);
+
+        return $json;
     }
 
     /** @return array<string, mixed> état de l'abonnement d'un établissement */

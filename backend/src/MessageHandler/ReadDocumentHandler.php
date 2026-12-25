@@ -11,6 +11,7 @@ use App\Enum\DocumentStatus;
 use App\Enum\Feature;
 use App\Message\ReadDocument;
 use App\Repository\SupplierRepository;
+use App\Service\Billing\PhotoAllowance;
 use App\Service\Document\MappingSuggester;
 use App\Service\Reading\ClosureReading;
 use App\Service\Reading\DocumentReader;
@@ -38,6 +39,7 @@ final class ReadDocumentHandler
         private readonly SupplierRepository $suppliers,
         private readonly MappingSuggester $suggester,
         private readonly LoggerInterface $logger,
+        private readonly PhotoAllowance $photos,
     ) {
     }
 
@@ -116,9 +118,14 @@ final class ReadDocumentHandler
 
             return [$empty, 'file'];
         }
+        // Photos du mois épuisées : saisie à la main, sans appeler le service de lecture (payant)
+        if (!$this->photos->take($cafe, \count($pages))) {
+            return [$empty, 'limit'];
+        }
         try {
             $reading = $read($images);
         } catch (\Throwable $e) {
+            $this->photos->giveBack($cafe, \count($pages));
             $this->logger->log($e instanceof ReadingFailed ? 'warning' : 'error', $log, ['id' => $id, 'reason' => $e->getMessage()]);
 
             return [$empty, 'service'];

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -228,7 +229,7 @@ class _AdminScreenState extends State<AdminScreen> {
                 children: [
                   _cafesTab(),
                   _requestsTab(),
-                  _PlansTab(plans: _plans, features: _features, instructions: _data!['paymentInstructions'] as String? ?? '', onSaved: _load),
+                  _PlansTab(plans: _plans, features: _features, activities: (_data!['businessTypes'] as List? ?? const []).cast<Json>(), instructions: _data!['paymentInstructions'] as String? ?? '', onSaved: _load),
                 ],
               ),
       ),
@@ -432,10 +433,13 @@ class _RequestCard extends StatelessWidget {
 
 /// Formules (prix, fonctionnalités) et coordonnées de paiement montrées aux propriétaires.
 class _PlansTab extends StatefulWidget {
-  const _PlansTab({required this.plans, required this.features, required this.instructions, required this.onSaved});
+  const _PlansTab({required this.plans, required this.features, required this.activities, required this.instructions, required this.onSaved});
 
   final List<Json> plans;
   final List<Json> features;
+
+  /// Activités : { value, label }
+  final List<Json> activities;
   final String instructions;
   final Future<void> Function() onSaved;
 
@@ -455,7 +459,7 @@ class _PlansTabState extends State<_PlansTab> {
   Future<void> _edit(Json plan) async {
     final saved = await showDialog<bool>(
       context: context,
-      builder: (_) => _PlanDialog(plan: plan, features: widget.features),
+      builder: (_) => _PlanDialog(plan: plan, features: widget.features, activities: widget.activities),
     );
     if (saved == true) await widget.onSaved();
   }
@@ -477,23 +481,25 @@ class _PlansTabState extends State<_PlansTab> {
         },
       ),
       SectionTitle(tr('Formules')),
-      for (final p in widget.plans) _PlanCard(plan: p, features: widget.features, onEdit: () => _edit(p)),
+      for (final p in widget.plans) _PlanCard(plan: p, features: widget.features, activities: widget.activities, onEdit: () => _edit(p)),
     ],
   );
 }
 
 /// Une formule : nom, accroche, prix au mois et à l'an, fonctionnalités comprises.
 class _PlanCard extends StatelessWidget {
-  const _PlanCard({required this.plan, required this.features, required this.onEdit});
+  const _PlanCard({required this.plan, required this.features, required this.activities, required this.onEdit});
 
   final Json plan;
   final List<Json> features;
+  final List<Json> activities;
   final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
     final included = (plan['features'] as List).cast<String>().toSet();
     final tagline = (plan['tagline'] as String?) ?? '';
+    final own = plan['activityPrices'] as Json? ?? const {};
     Widget price(int amount, String per) => Text.rich(
       TextSpan(
         children: [
@@ -545,6 +551,26 @@ class _PlanCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Wrap(spacing: 18, runSpacing: 4, children: [price(plan['monthlyPrice'] as int, tr('/ mois')), price(plan['yearlyPrice'] as int, tr('/ an'))]),
+            Text(
+              tr('Prix général TTC, pour les activités sans prix propre'),
+              style: TextStyle(color: AppColors.muted, fontSize: 12.5),
+            ),
+            const SizedBox(height: 10),
+            for (final a in activities)
+              if (own[a['value']] case final Json p)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(trServer(a['label'] as String))),
+                      Text(
+                        p['offered'] == false ? tr('Pas proposée') : tr('{0} / mois', [dt((p['monthlyPrice'] ?? plan['monthlyPrice']) as int)]),
+                        style: TextStyle(fontWeight: FontWeight.w600, color: p['offered'] == false ? AppColors.muted : AppColors.navy),
+                      ),
+                    ],
+                  ),
+                ),
+            if (plan['photosPerMonth'] != null) ...[const SizedBox(height: 6), Text(tr('Photos lues par mois : {0}', [plan['photosPerMonth']]))],
             const SizedBox(height: 10),
             Text(
               tr('{0} fonctionnalité(s) sur {1}', [included.length, features.length]),
@@ -566,11 +592,35 @@ class _PlanCard extends StatelessWidget {
   }
 }
 
+/// Prix d'une formule pour une activité, en cours de modification.
+class _ActivityPrice {
+  _ActivityPrice(this.label, Json? saved)
+    : offered = saved?['offered'] as bool? ?? true,
+      monthly = TextEditingController(text: _text(saved?['monthlyPrice'] as int?)),
+      yearly = TextEditingController(text: _text(saved?['yearlyPrice'] as int?));
+
+  final String label;
+  bool offered;
+  final TextEditingController monthly;
+  final TextEditingController yearly;
+
+  static String _text(int? amount) => amount == null ? '' : dtInput(amount);
+
+  /// null : un montant est illisible
+  Json? toJson() {
+    final m = monthly.text.trim().isEmpty ? null : parseDt(monthly.text);
+    final y = yearly.text.trim().isEmpty ? null : parseDt(yearly.text);
+    if ((m == null && monthly.text.trim().isNotEmpty) || (y == null && yearly.text.trim().isNotEmpty)) return null;
+    return {'offered': offered, 'monthlyPrice': m, 'yearlyPrice': y};
+  }
+}
+
 class _PlanDialog extends StatefulWidget {
-  const _PlanDialog({required this.plan, required this.features});
+  const _PlanDialog({required this.plan, required this.features, required this.activities});
 
   final Json plan;
   final List<Json> features;
+  final List<Json> activities;
 
   @override
   State<_PlanDialog> createState() => _PlanDialogState();
@@ -581,11 +631,17 @@ class _PlanDialogState extends State<_PlanDialog> {
   late final _tagline = TextEditingController(text: widget.plan['tagline'] as String);
   late final _monthly = TextEditingController(text: dtInput(widget.plan['monthlyPrice'] as int));
   late final _yearly = TextEditingController(text: dtInput(widget.plan['yearlyPrice'] as int));
+  late final _photos = TextEditingController(text: '${widget.plan['photosPerMonth'] ?? ''}');
   late final Set<String> _included = (widget.plan['features'] as List).cast<String>().toSet();
+
+  /// Prix par activité : proposée ou non, prix au mois et à l'année (vides : le prix général).
+  late final _activities = {
+    for (final a in widget.activities) a['value'] as String: _ActivityPrice(a['label'] as String, (widget.plan['activityPrices'] as Json? ?? const {})[a['value']] as Json?),
+  };
 
   @override
   void dispose() {
-    for (final c in [_name, _tagline, _monthly, _yearly]) {
+    for (final c in [_name, _tagline, _monthly, _yearly, _photos, for (final a in _activities.values) ...[a.monthly, a.yearly]]) {
       c.dispose();
     }
     super.dispose();
@@ -594,7 +650,9 @@ class _PlanDialogState extends State<_PlanDialog> {
   Future<void> _save() async {
     final monthly = parseDt(_monthly.text);
     final yearly = parseDt(_yearly.text);
-    if (monthly == null || yearly == null) {
+    final photos = int.tryParse(_photos.text.trim());
+    final own = {for (final e in _activities.entries) e.key: e.value.toJson()};
+    if (monthly == null || yearly == null || own.containsValue(null)) {
       showError(context, ApiException(0, [tr('Montant illisible')]));
       return;
     }
@@ -604,6 +662,8 @@ class _PlanDialogState extends State<_PlanDialog> {
         'tagline': _tagline.text.trim(),
         'monthlyPrice': monthly,
         'yearlyPrice': yearly,
+        'photosPerMonth': photos,
+        'activityPrices': own,
         'features': [
           for (final f in widget.features)
             if (_included.contains(f['key'])) f['key'],
@@ -648,6 +708,38 @@ class _PlanDialogState extends State<_PlanDialog> {
                 ),
               ],
             ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _photos,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+              decoration: InputDecoration(labelText: tr('Photos lues par mois'), helperText: tr('Vide : pas de limite')),
+            ),
+            SectionTitle(tr('Prix par activité')),
+            Text(tr('Prix TTC. Vide : le prix général ci-dessus.'), style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
+            for (final a in _activities.values) ...[
+              SwitchListTile(
+                value: a.offered,
+                onChanged: (v) => setState(() => a.offered = v),
+                title: Text(trServer(a.label)),
+                subtitle: a.offered ? null : Text(tr('Pas proposée')),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+              ),
+              if (a.offered)
+                Row(
+                  children: [
+                    Expanded(
+                      child: MoneyField(controller: a.monthly, label: tr('Prix au mois'), required: false),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: MoneyField(controller: a.yearly, label: tr('Prix à l\'année'), required: false),
+                    ),
+                  ],
+                ),
+            ],
+            SectionTitle(tr('Fonctionnalités')),
             const SizedBox(height: 8),
             for (final f in widget.features)
               CheckboxListTile(

@@ -82,10 +82,16 @@ Ces fonctions n'existent pas encore. Elles permettraient des options par activit
 | Boutique | Tailles et couleurs | Un même article en plusieurs tailles ou couleurs, chacune avec son stock | Option Pro |
 | Boutique | Retours et échanges | Ticket de retour, avoir, remise en stock | Option Pro |
 
-## 4. Proposition de formules par activité
+## 4. Formules par activité (en place depuis décembre 2026)
 
-- **Café** : les trois formules actuelles conviennent telles quelles.
-- **Restaurant** : Pro + option Réservations ; Premium avec Réservations et commande en cuisine.
-- **Boulangerie** : Pro avec la Caisse comme mode de vente + option Commandes spéciales.
-- **Épicerie, boutique** : une formule « Commerce » sans les recettes, la passation ni les tables :
-  caisse, stock, factures, bon de commande, trésorerie, résumé du soir, + options codes-barres et crédit client (épicerie) ou tailles et retours (boutique).
+Prix TTC au mois et par établissement ; l'année coûte 10 mois. Modifiables dans le back-office (« Formules et paiement »).
+
+| Activité | Essentiel | Pro | Premium |
+|---|---|---|---|
+| Café | 29 DT | 59 DT | 99 DT |
+| Salon de thé | 29 DT | 69 DT | 109 DT |
+| Restaurant | pas proposé | 79 DT | 129 DT |
+| Boulangerie | 29 DT | 59 DT | 99 DT |
+| Épicerie, boutique, autre (prix général) | 29 DT | 69 DT | 99 DT |
+
+Photos lues automatiquement : 100 par mois en Pro, 200 en Premium et pendant l'essai. Au-delà, le document se remplit à la main.
