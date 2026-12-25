@@ -11,6 +11,7 @@ import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'analytics_tiles.dart';
+import '../ui/trend.dart';
 
 /// « Comparer et agir » : les pistes chiffrées pour vendre plus, puis la comparaison d'un jour, d'une semaine,
 /// d'un mois ou d'une année avec la période d'avant, la moyenne des 4 précédentes ou une date choisie.
@@ -115,8 +116,8 @@ class _SalesReportViewState extends State<SalesReportView> {
     };
     final icon = switch (l['kind']) {
       'month' => Symbols.flag_rounded,
-      'falling' => Symbols.trending_down_rounded,
-      'rising' => Symbols.trending_up_rounded,
+      'falling' => Trend.down,
+      'rising' => Trend.up,
       'weekday' => Symbols.calendar_view_week_rounded,
       _ => Symbols.add_shopping_cart_rounded,
     };
@@ -261,7 +262,7 @@ class _SalesReportViewState extends State<SalesReportView> {
             Text(dt((a[key] as int) - (b[key] as int), sign: true), style: TypeScale.number.copyWith(fontSize: 13, color: tint(a[key] as int, b[key] as int))),
             SizedBox(
               width: 64,
-              child: Text(pct(a[key] as int, b[key] as int), textAlign: TextAlign.end, style: TypeScale.small),
+              child: Text(pct(a[key] as int, b[key] as int), textAlign: TextAlign.right, style: TypeScale.small),
             ),
           ],
         ),
@@ -324,8 +325,8 @@ class _SalesReportViewState extends State<SalesReportView> {
               spacing: Space.xs,
               runSpacing: Space.xs,
               children: [
-                FilterPill(label: tr('En baisse'), icon: Symbols.trending_down_rounded, selected: _products == 'down', onTap: () => setState(() => _products = 'down')),
-                FilterPill(label: tr('En hausse'), icon: Symbols.trending_up_rounded, selected: _products == 'up', onTap: () => setState(() => _products = 'up')),
+                FilterPill(label: tr('En baisse'), icon: Trend.down, selected: _products == 'down', onTap: () => setState(() => _products = 'down')),
+                FilterPill(label: tr('En hausse'), icon: Trend.up, selected: _products == 'up', onTap: () => setState(() => _products = 'up')),
                 FilterPill(label: tr('Tous'), selected: _products == 'all', onTap: () => setState(() => _products = 'all')),
               ],
             ),
@@ -375,7 +376,7 @@ class _SalesReportViewState extends State<SalesReportView> {
           id: 'gap',
           span: 4,
           child: BentoStat(
-            icon: ra >= rb ? Symbols.trending_up_rounded : Symbols.trending_down_rounded,
+            icon: ra >= rb ? Trend.up : Trend.down,
             label: tr('Écart'),
             value: '${ra >= rb ? '+' : '−'}${dtShort((ra - rb).abs())}',
             note: pct(ra, rb),

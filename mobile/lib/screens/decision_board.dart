@@ -11,6 +11,7 @@ import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'analytics_tiles.dart';
+import '../ui/trend.dart';
 
 /// « Pour décider » : le résumé en graphiques de ce qu'il faut faire maintenant, tiré des pistes,
 /// de la comparaison avec la semaine d'avant et des saisons. Chaque tuile ouvre l'analyse détaillée.
@@ -104,7 +105,7 @@ class DecisionBoard extends StatelessWidget {
       span: 4,
       child: BentoPanel(
         title: tr('Cette semaine'),
-        icon: ra >= rb ? Symbols.trending_up_rounded : Symbols.trending_down_rounded,
+        icon: ra >= rb ? Trend.up : Trend.down,
         trailing: Text(
           rb > 0 ? '${ra >= rb ? '+' : ''}${decimal((ra - rb) / rb * 100)} %' : '—',
           style: TypeScale.plex(14, weight: FontWeight.w600).copyWith(color: ra >= rb ? AppColors.ok : AppColors.danger),

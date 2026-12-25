@@ -34,6 +34,7 @@ import 'hr_screen.dart';
 import 'stock_screen.dart';
 import 'subscription_screen.dart';
 import 'treasury_screen.dart';
+import '../ui/trend.dart';
 
 /// Accueil : les ventes du jour face à l'objectif (le seul grand chiffre), la caisse, la banque et le stock,
 /// puis ce qui attend quelqu'un ; dessous, des blocs sur 12 colonnes que l'on peut ranger ou masquer :
@@ -230,12 +231,7 @@ class _BodyState extends State<_Body> {
         _Todo(icon: Symbols.event_seat_rounded, color: p.warning, text: tr('{0} réservation(s) à confirmer', [alerts['reservationsToConfirm']]), onTap: () => open(const ReservationsScreen())),
       if (me?.has('purchase_order') ?? true)
         for (final r in (alerts['priceRises'] as List? ?? const []).cast<Json>().take(1))
-          _Todo(
-            icon: Symbols.trending_up_rounded,
-            color: p.warning,
-            text: tr('{0} a augmenté de {1}', [r['product'], percent((r['percent'] as num).toDouble())]),
-            onTap: () => open(const PurchaseOrderScreen()),
-          ),
+          _Todo(icon: Trend.up, color: p.warning, text: tr('{0} a augmenté de {1}', [r['product'], percent((r['percent'] as num).toDouble())]), onTap: () => open(const PurchaseOrderScreen())),
       for (final c in (alerts['contractsEnding'] as List? ?? const []).cast<Json>())
         _Todo(
           icon: Symbols.event_busy_rounded,
@@ -1558,7 +1554,7 @@ class DashboardLayout {
   };
 
   static IconData icon(String id) => switch (id) {
-    'sales' => Symbols.trending_up_rounded,
+    'sales' => Trend.up,
     'heatmap' => Symbols.grid_view_rounded,
     'articles' => Symbols.local_cafe_rounded,
     'categories' => Symbols.donut_large_rounded,

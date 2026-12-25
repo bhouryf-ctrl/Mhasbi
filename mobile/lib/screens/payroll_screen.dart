@@ -242,7 +242,7 @@ class PayTable extends StatelessWidget {
       final head = TypeScale.label.copyWith(color: AppColors.muted);
       Widget money(String v, {bool bold = false, Color? color}) => Text(
         v,
-        textAlign: TextAlign.end,
+        textAlign: TextAlign.right,
         style: TypeScale.plex(14, weight: bold ? FontWeight.w600 : FontWeight.w500).copyWith(color: color, fontFeatures: const [FontFeature.tabularFigures()]),
       );
       if (!wide) {
@@ -326,7 +326,7 @@ class PayTable extends StatelessWidget {
         type: MaterialType.transparency,
         child: Column(
           children: [
-            line(Text(columns.first, style: head), [for (final c in columns.skip(1)) Text(c, textAlign: TextAlign.end, style: head)]),
+            line(Text(columns.first, style: head), [for (final c in columns.skip(1)) Text(c, textAlign: TextAlign.right, style: head)]),
             for (final r in rows) ...[
               const Divider(height: 1),
               line(

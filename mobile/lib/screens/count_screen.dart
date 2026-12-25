@@ -340,7 +340,7 @@ class _CounterState extends State<_Counter> {
                                   ),
                                   SizedBox(
                                     width: 96,
-                                    child: Text(dt(_counts[a['id']]! * (a['salePrice'] as int)), textAlign: TextAlign.end, style: const TextStyle(fontSize: 13.5)),
+                                    child: Text(dt(_counts[a['id']]! * (a['salePrice'] as int)), textAlign: TextAlign.right, style: const TextStyle(fontSize: 13.5)),
                                   ),
                                 ],
                               ),

@@ -354,7 +354,7 @@ class _TopRow extends StatelessWidget {
         const SizedBox(width: Space.xs),
         SizedBox(
           width: 72,
-          child: Text(quantity(value, unit), style: TypeScale.small, textAlign: TextAlign.end),
+          child: Text(quantity(value, unit), style: TypeScale.small, textAlign: TextAlign.right),
         ),
       ],
     );
@@ -600,7 +600,7 @@ class LeakProductView extends StatelessWidget {
                             ),
                             SizedBox(
                               width: 56,
-                              child: Text(percent(a['share'] as num), textAlign: TextAlign.end, style: TypeScale.small),
+                              child: Text(percent(a['share'] as num), textAlign: TextAlign.right, style: TypeScale.small),
                             ),
                           ],
                         ),

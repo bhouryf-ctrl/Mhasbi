@@ -10,6 +10,7 @@ import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'decision_board.dart';
+import '../ui/trend.dart';
 
 /// Vue d'ensemble des ventes, avec les mêmes tuiles et graphiques que l'accueil :
 /// bandeau avec anneau, chiffres clés, courbe des 12 mois, carte des jours forts, meilleurs articles, anneau des catégories.
@@ -86,8 +87,8 @@ class SalesOverviewBoard extends StatelessWidget {
             (id: 'top', span: 4, child: _TopTile(articles: articles)),
             (id: 'cats', span: 4, child: _CategoryTile(cats: cats)),
             (id: 'weekdays', span: 4, child: _WeekdayTile(weekdays: weekdays, best: best)),
-            if (up.isNotEmpty) (id: 'up', span: 6, child: _MovesTile(title: tr('En hausse ce mois-ci'), icon: Symbols.trending_up_rounded, items: up.take(5).toList())),
-            if (down.isNotEmpty) (id: 'down', span: 6, child: _MovesTile(title: tr('En baisse ce mois-ci'), icon: Symbols.trending_down_rounded, items: down.take(5).toList())),
+            if (up.isNotEmpty) (id: 'up', span: 6, child: _MovesTile(title: tr('En hausse ce mois-ci'), icon: Trend.up, items: up.take(5).toList())),
+            if (down.isNotEmpty) (id: 'down', span: 6, child: _MovesTile(title: tr('En baisse ce mois-ci'), icon: Trend.down, items: down.take(5).toList())),
           ],
         ),
       ],

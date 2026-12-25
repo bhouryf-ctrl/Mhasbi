@@ -8,6 +8,7 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
+import '../ui/trend.dart';
 
 typedef _Orders = ({List<Json> groups, List<Json> rises});
 
@@ -223,7 +224,7 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
           ]),
       ].join(' '),
       title: tr('{0} a augmenté de {1}', [r['product'], percent((r['percent'] as num).toDouble())]) + (r['supplier'] == null ? '' : ' · ${r['supplier']}'),
-      icon: Symbols.trending_up_rounded,
+      icon: Trend.up,
     );
   }
 

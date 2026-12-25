@@ -52,6 +52,7 @@ import 'till_screen.dart';
 import 'treasury_screen.dart';
 import 'user_guide.dart';
 import 'vat_return_screen.dart';
+import '../ui/trend.dart';
 
 /// Navigation principale, avec des mots simples, rangée comme la journée d'un café.
 /// Ordinateur : un seul menu latéral, avec les six sections (Service, Ressources humaines, Comptabilité,
@@ -870,14 +871,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
           feature('purchase_order', 'purchase_order', Symbols.shopping_cart_rounded, tr('Commandes fournisseurs'), () => const PurchaseOrderScreen(), sub: tr('Ce qu\'il faut racheter')),
         page('suppliers', Symbols.contacts_rounded, tr('Fournisseurs'), () => const SuppliersScreen(), sub: tr('Contacts et achats')),
         if (money && shows('analytics'))
-          feature(
-            'analytics_products',
-            'analytics',
-            Symbols.trending_up_rounded,
-            tr('Produits et tendances'),
-            () => const AnalyticsScreen(initialView: 'products'),
-            sub: tr('Chaque produit mois par mois'),
-          ),
+          feature('analytics_products', 'analytics', Trend.up, tr('Produits et tendances'), () => const AnalyticsScreen(initialView: 'products'), sub: tr('Chaque produit mois par mois')),
         if (money && shows('analytics'))
           feature('analytics_goals', 'analytics', Symbols.flag_rounded, tr('Objectifs du jour'), () => const AnalyticsScreen(initialView: 'goals'), sub: tr('À vendre aujourd\'hui, par serveur')),
         if (money && shows('analytics'))

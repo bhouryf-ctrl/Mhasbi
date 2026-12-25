@@ -8,6 +8,7 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
+import '../ui/trend.dart';
 
 /// Comptabilité générale : écritures tirées des ventes, achats, dépenses, paies et virements,
 /// balance des comptes, grand livre, état de résultat et bilan, et dossier à envoyer au comptable.
@@ -229,7 +230,7 @@ class _Result extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(gain ? Symbols.trending_up_rounded : Symbols.trending_down_rounded, size: 20, color: gain ? p.success : p.danger),
+            Icon(gain ? Trend.up : Trend.down, size: 20, color: gain ? p.success : p.danger),
             const SizedBox(width: Space.xs),
             Flexible(
               child: Text(gain ? tr('le café gagne de l\'argent') : tr('le café perd de l\'argent'), style: TypeScale.table.copyWith(color: gain ? p.success : p.danger)),
@@ -341,9 +342,13 @@ class _DocLine extends StatelessWidget {
             ),
           ),
           const SizedBox(width: Space.m),
-          Text(
-            header ? tr('Montant (DT)') : (amount == null ? '' : dtPlain(amount!)),
-            style: header ? style : TypeScale.number.copyWith(fontWeight: strong ? FontWeight.w600 : FontWeight.w400, color: color),
+          SizedBox(
+            width: phone ? 128 : 160,
+            child: Text(
+              textAlign: TextAlign.right,
+              header ? tr('Montant (DT)') : (amount == null ? '' : dtPlain(amount!)),
+              style: header ? style : TypeScale.number.copyWith(fontWeight: strong ? FontWeight.w600 : FontWeight.w400, color: color),
+            ),
           ),
         ],
       ),
@@ -527,11 +532,11 @@ class _Entries extends StatelessWidget {
                           Expanded(child: Text(trServer(l['accountLabel'] as String?), style: TypeScale.plex(14))),
                           SizedBox(
                             width: 120,
-                            child: Text((l['debit'] as int) > 0 ? dt(l['debit'] as int) : '', textAlign: TextAlign.end, style: TypeScale.number),
+                            child: Text((l['debit'] as int) > 0 ? dt(l['debit'] as int) : '', textAlign: TextAlign.right, style: TypeScale.number),
                           ),
                           SizedBox(
                             width: 120,
-                            child: Text((l['credit'] as int) > 0 ? dt(l['credit'] as int) : '', textAlign: TextAlign.end, style: TypeScale.number),
+                            child: Text((l['credit'] as int) > 0 ? dt(l['credit'] as int) : '', textAlign: TextAlign.right, style: TypeScale.number),
                           ),
                         ],
                       ),

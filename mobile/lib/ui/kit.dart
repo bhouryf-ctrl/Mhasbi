@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
 import 'tokens.dart';
+import 'trend.dart';
 
 /// Composants du design system de Mhasbi (cartes de chiffres, montants, motif zellige, états vides,
 /// squelettes de chargement, survols, animations). Toutes les valeurs viennent de tokens.dart.
@@ -360,7 +361,7 @@ class DeltaPill extends StatelessWidget {
     return StatusPill(
       ltr('$rounded %'),
       tone: percent == 0 ? PillTone.neutral : (good ? PillTone.success : PillTone.danger),
-      icon: percent == 0 ? Symbols.trending_flat_rounded : (up ? Symbols.trending_up_rounded : Symbols.trending_down_rounded),
+      icon: percent == 0 ? Trend.flat : (up ? Trend.up : Trend.down),
       dense: true,
     );
   }
@@ -819,7 +820,8 @@ class PageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= Breakpoints.tablet;
+    // Trois boutons à côté du titre ne tiennent que sur un écran large.
+    final wide = MediaQuery.sizeOf(context).width >= (actions.length > 2 ? 960 : Breakpoints.tablet);
     final texts = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,

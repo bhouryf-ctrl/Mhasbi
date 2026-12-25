@@ -18,6 +18,7 @@ import 'payroll_campaign.dart';
 import 'payroll_screen.dart';
 import 'planning_screen.dart' show showEmployeeEditor;
 import 'staff_screen.dart';
+import '../ui/trend.dart';
 
 /// Ressources humaines : l'équipe, ses contrats, ses bulletins, ses congés et ses demandes, au même endroit.
 class HrScreen extends StatefulWidget {
@@ -883,7 +884,7 @@ class _RaiseCost extends StatelessWidget {
             Expanded(
               child: Text(
                 h,
-                textAlign: TextAlign.end,
+                textAlign: TextAlign.right,
                 style: TypeScale.small.copyWith(fontWeight: FontWeight.w600),
               ),
             ),
@@ -915,15 +916,15 @@ class _RaiseCost extends StatelessWidget {
           children: [
             Expanded(child: Text(label, style: style)),
             Expanded(
-              child: Text(dt(before[key] as int), textAlign: TextAlign.end, style: style),
+              child: Text(dt(before[key] as int), textAlign: TextAlign.right, style: style),
             ),
             Expanded(
-              child: Text(dt(after[key] as int), textAlign: TextAlign.end, style: style),
+              child: Text(dt(after[key] as int), textAlign: TextAlign.right, style: style),
             ),
             Expanded(
               child: Text(
                 v == 0 ? '—' : '${v > 0 ? sign : '−'}${dt(v.abs())}',
-                textAlign: TextAlign.end,
+                textAlign: TextAlign.right,
                 style: TypeScale.plex(14, weight: FontWeight.w600).copyWith(color: v == 0 ? null : color),
               ),
             ),
@@ -1018,7 +1019,7 @@ class _SalaryChanges extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Symbols.trending_up_rounded, color: AppColors.accent),
+              Icon(Trend.up, color: AppColors.accent),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(tr('Augmentations'), style: TypeScale.plex(16, weight: FontWeight.w600)),
@@ -2101,7 +2102,7 @@ class _RaiseScreenState extends State<_RaiseScreen> {
               dt((diff / 26).round()),
             ]),
             tone: diff >= 0 ? Tone.ok : Tone.warn,
-            icon: Symbols.trending_up_rounded,
+            icon: Trend.up,
           ),
         ],
         const SizedBox(height: Space.m),

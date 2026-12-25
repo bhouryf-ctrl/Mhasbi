@@ -530,7 +530,7 @@ class _Basis extends StatelessWidget {
                     ),
                     SizedBox(
                       width: 44,
-                      child: Text('${decimal((it['share'] as num).toDouble(), digits: 0)} %', textAlign: TextAlign.end, style: TypeScale.small),
+                      child: Text('${decimal((it['share'] as num).toDouble(), digits: 0)} %', textAlign: TextAlign.right, style: TypeScale.small),
                     ),
                   ],
                 ),

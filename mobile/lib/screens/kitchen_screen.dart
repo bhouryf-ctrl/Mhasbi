@@ -181,15 +181,22 @@ class _KitchenScreenState extends State<KitchenScreen> {
           Row(
             children: [
               Expanded(child: Text(o['table'] as String, style: TypeScale.h1)),
-              Icon(Symbols.schedule_rounded, size: 24, color: late ? p.dangerInk : (minutes >= 8 ? p.warningInk : p.inkSecondary)),
-              const SizedBox(width: Space.xxs),
-              Text(
-                late ? tr('{0} min, en retard', [minutes]) : tr('{0} min', [minutes]),
-                style: TypeScale.plex(size - 2, weight: FontWeight.w600).copyWith(color: late ? p.dangerInk : (minutes >= 8 ? p.warningInk : p.inkSecondary)),
-              ),
               IconButton(tooltip: tr('Imprimer le bon'), onPressed: () => _print(o), icon: const Icon(Symbols.print_rounded)),
             ],
           ),
+          Row(
+            children: [
+              Icon(Symbols.schedule_rounded, size: 24, color: late ? p.dangerInk : (minutes >= 8 ? p.warningInk : p.inkSecondary)),
+              const SizedBox(width: Space.xxs),
+              Expanded(
+                child: Text(
+                  late ? tr('{0} min, en retard', [minutes]) : tr('{0} min', [minutes]),
+                  style: TypeScale.plex(size - 2, weight: FontWeight.w600).copyWith(color: late ? p.dangerInk : (minutes >= 8 ? p.warningInk : p.inkSecondary)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: Space.xxs),
           Text(
             [
               tr('n° {0}', [o['ticketNumber']]),

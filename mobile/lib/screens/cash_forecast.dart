@@ -7,6 +7,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
+import '../ui/trend.dart';
 
 /// Argent disponible prévu à 30 et 60 jours : courbe, point bas, et d'où viennent les entrées et les sorties.
 class CashForecastCard extends StatefulWidget {
@@ -72,7 +73,7 @@ class _CashForecastCardState extends State<CashForecastCard> {
             Notice(
               tr('L\'argent pourrait manquer à partir du {0}. Décalez un paiement ou réduisez les achats avant cette date.', [date(negative['date'] as String, long: true)]),
               tone: Tone.danger,
-              icon: Symbols.trending_down_rounded,
+              icon: Trend.down,
             )
           else
             Text(tr('Au plus bas : {0} le {1}', [dt(low['balance'] as int), date(low['date'] as String, long: true)]), style: TypeScale.small),

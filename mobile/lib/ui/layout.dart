@@ -680,7 +680,7 @@ class ShareBars extends StatelessWidget {
                       ),
                     SizedBox(
                       width: 44,
-                      child: Text(ltr(sum == 0 ? '0 %' : '${(s.value * 100 / sum).round()} %'), textAlign: TextAlign.end, style: TypeScale.small),
+                      child: Text(ltr(sum == 0 ? '0 %' : '${(s.value * 100 / sum).round()} %'), textAlign: TextAlign.right, style: TypeScale.small),
                     ),
                   ],
                 ),

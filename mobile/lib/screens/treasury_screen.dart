@@ -134,7 +134,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
                     width: narrow ? 104 : 110,
                     child: Text(
                       dt(amount, sign: true),
-                      textAlign: TextAlign.end,
+                      textAlign: TextAlign.right,
                       style: TypeScale.plex(14, weight: FontWeight.w600).copyWith(color: amount > 0 ? p.successInk : null),
                     ),
                   ),

@@ -13,6 +13,7 @@ import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'home_shell.dart';
 import 'payroll_campaign.dart';
+import '../ui/trend.dart';
 
 /// Tableau de bord de l'espace RH : paie, demandes, contrats, équipe (grille « bento »).
 class HrDashboardScreen extends StatelessWidget {
@@ -258,7 +259,7 @@ Widget _comptaBoard(BuildContext context, Json report, Me? me) {
         id: 'result',
         span: 3,
         child: BentoStat(
-          icon: result < 0 ? Symbols.trending_down_rounded : Symbols.trending_up_rounded,
+          icon: result < 0 ? Trend.down : Trend.up,
           label: tr('Résultat du mois'),
           value: dt(result),
           note: tr('en cours, d\'après les documents validés'),

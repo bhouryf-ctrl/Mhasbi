@@ -7,6 +7,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
+import '../ui/trend.dart';
 
 /// Analyses, « Équipe et prévision » : produits et équipe pour 100 DT vendus, ventes par heure travaillée,
 /// ventes attendues jour par jour et fiabilité de cette prévision.
@@ -58,7 +59,7 @@ class TeamReportView extends StatelessWidget {
               label: tr('Ventes prévues · 7 jours'),
               money: known.isEmpty ? null : next7,
               value: known.isEmpty ? '–' : null,
-              icon: Symbols.trending_up_rounded,
+              icon: Trend.up,
               note: error == null ? tr('d\'après les mêmes jours passés') : tr('écart moyen constaté : {0}', [percent(error)]),
             ),
           ],

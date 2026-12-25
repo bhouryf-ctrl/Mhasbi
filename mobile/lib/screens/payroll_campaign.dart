@@ -9,6 +9,7 @@ import '../ui/bento.dart';
 import '../ui/widgets.dart';
 import 'hr_extra_screens.dart';
 import 'home_shell.dart';
+import '../ui/trend.dart';
 
 /// Une étape de la campagne de paie.
 class _Step {
@@ -59,7 +60,7 @@ class PayrollCampaignCard extends StatelessWidget {
             _small(Symbols.redeem_rounded, tr('Prime pour tous'), () async {
               if (await showBonusAllDialog(context, month) == true) await onChanged();
             }),
-          _small(Symbols.trending_up_rounded, upcoming > 0 ? tr('Augmentations prévues ({0})', [upcoming]) : tr('Augmentations prévues'), () async {
+          _small(Trend.up, upcoming > 0 ? tr('Augmentations prévues ({0})', [upcoming]) : tr('Augmentations prévues'), () async {
             await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => UpcomingChangesScreen(changes: (c['upcomingChanges'] as List).cast<Json>())));
           }),
         ],
@@ -507,7 +508,7 @@ class _JournalTable extends StatelessWidget {
     TextStyle head = TypeScale.small.copyWith(fontWeight: FontWeight.w600);
     Widget amount(int v, {bool bold = false}) => Text(
       v == 0 ? '' : dt(v),
-      textAlign: TextAlign.end,
+      textAlign: TextAlign.right,
       style: TypeScale.plex(14, weight: bold ? FontWeight.w600 : FontWeight.w500),
     );
     return LayoutBuilder(
@@ -532,8 +533,8 @@ class _JournalTable extends StatelessWidget {
               row(
                 Text(tr('Compte'), style: head),
                 Text(tr('Libellé'), style: head),
-                Text(tr('Débit'), style: head, textAlign: TextAlign.end),
-                Text(tr('Crédit'), style: head, textAlign: TextAlign.end),
+                Text(tr('Débit'), style: head, textAlign: TextAlign.right),
+                Text(tr('Crédit'), style: head, textAlign: TextAlign.right),
                 bg: AppColors.accentSoft,
               ),
               for (final l in lines) ...[

@@ -17,6 +17,7 @@ import 'scan_screen.dart';
 import 'leak_screen.dart';
 import 'evening_summary.dart';
 import 'finish_day_screen.dart';
+import '../ui/trend.dart';
 
 /// « Ma journée » : tout ce qui a été vendu (avec l'image de chaque article) et dépensé
 /// un jour donné, avec les chiffres clés. On passe d'un jour à l'autre avec les flèches,
@@ -138,7 +139,7 @@ class _DayBody extends StatelessWidget {
           Kpi(
             label: tr('Solde de la journée'),
             money: balance,
-            icon: balance >= 0 ? Symbols.trending_up_rounded : Symbols.trending_down_rounded,
+            icon: balance >= 0 ? Trend.up : Trend.down,
             tone: balance >= 0 ? PillTone.success : PillTone.danger,
             note: tr('Ventes moins sorties d\'argent'),
           ),

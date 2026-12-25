@@ -11,6 +11,7 @@ import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'month_export.dart';
 import 'subscription_screen.dart';
+import '../ui/trend.dart';
 
 /// Bilan du mois : résultat (ventes, achats, frais, salaires), TVA, part des ingrédients dans le prix.
 class ManagementScreen extends StatefulWidget {
@@ -198,7 +199,7 @@ class _Report extends StatelessWidget {
             Kpi(
               label: inProgress ? tr('Résultat de gestion (en cours)') : tr('Résultat de gestion'),
               money: result,
-              icon: result < 0 ? Symbols.trending_down_rounded : Symbols.trending_up_rounded,
+              icon: result < 0 ? Trend.down : Trend.up,
               big: true,
               tone: result < 0 ? PillTone.danger : PillTone.success,
               note: tr('Mois précédent : {0}', [dt(previous['result'] as int)]),
