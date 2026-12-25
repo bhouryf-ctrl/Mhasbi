@@ -307,7 +307,13 @@ class ActionGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: Space.xs),
-    child: Wrap(spacing: Space.xs, runSpacing: Space.xs, children: children),
+    // Téléphone : une seule ligne qui défile, pour que la liste en dessous reste visible.
+    child: TypeScale.phone
+        ? SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(spacing: Space.xs, children: children),
+          )
+        : Wrap(spacing: Space.xs, runSpacing: Space.xs, children: children),
   );
 }
 

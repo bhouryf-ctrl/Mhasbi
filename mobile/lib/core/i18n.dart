@@ -50,7 +50,8 @@ String ltr(String s) => lang.isArabic ? '\u200E$s\u200E' : s;
 String tr(String fr, [List<Object?> args = const []]) {
   var text = lang.isArabic ? (arabic[fr] ?? fr) : fr;
   for (var i = 0; i < args.length; i++) {
-    text = text.replaceAll('{$i}', '${args[i] ?? ''}');
+    final arg = args[i];
+    text = text.replaceAll('{$i}', arg is double ? '$arg'.replaceAll('.', ',') : '${arg ?? ''}');
   }
   return text;
 }

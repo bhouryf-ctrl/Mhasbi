@@ -594,6 +594,7 @@ class InfoRow extends StatelessWidget {
                 ],
               ),
             ),
+            if (value != null) const SizedBox(width: Space.s),
             if (value != null)
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,

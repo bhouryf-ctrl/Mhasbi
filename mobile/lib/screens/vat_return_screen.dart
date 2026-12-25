@@ -89,20 +89,22 @@ class _VatReturnScreenState extends State<VatReturnScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: PageBar(
-        title: Text(tr('Déclaration de TVA')),
-        actions: [
-          IconButton(tooltip: tr('Mois précédent'), onPressed: () => setState(() => _month = shiftMonth(_month, -1)), icon: const Icon(Symbols.chevron_left_rounded)),
-          Center(child: Text(monthLabel(_month))),
-          IconButton(tooltip: tr('Mois suivant'), onPressed: _month == currentMonth() ? null : () => setState(() => _month = shiftMonth(_month, 1)), icon: const Icon(Symbols.chevron_right_rounded)),
-        ],
-      ),
+      appBar: PageBar(title: Text(tr('Déclaration de TVA'))),
       body: Loader<Json>(
         key: ValueKey('$_month-$_version'),
         load: () async => await api.get('/api/reports/vat-return', {'month': _month}) as Json,
         builder: (context, r, reload) => ListView(
           padding: const EdgeInsets.all(Space.m),
           children: [
+            PeriodSwitcher(
+              label: monthLabel(_month)[0].toUpperCase() + monthLabel(_month).substring(1),
+              prevLabel: tr('Mois précédent'),
+              nextLabel: tr('Mois suivant'),
+              onPrev: () => setState(() => _month = shiftMonth(_month, -1)),
+              onNext: _month == currentMonth() ? null : () => setState(() => _month = shiftMonth(_month, 1)),
+              current: _month == currentMonth(),
+              currentLabel: tr('Mois en cours'),
+            ),
             _regime(r['regime'] as String, r['salesVatRate'] as int?),
             const SizedBox(height: Space.s),
             if (r['applicable'] != true)
@@ -140,8 +142,16 @@ class _VatReturnScreenState extends State<VatReturnScreen> {
                               width: 56,
                               child: Text(ltr('${l['rate']} %'), style: const TextStyle(fontWeight: FontWeight.w600)),
                             ),
-                            Expanded(child: Text(tr('Base HT {0}', [dt(l['baseExclTax'] as int)]))),
-                            Text(tr('TVA {0}', [dt(l['vat'] as int)])),
+                            Expanded(
+                              child: Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                spacing: Space.m,
+                                children: [
+                                  Text(tr('Base HT {0}', [dt(l['baseExclTax'] as int)])),
+                                  Text(tr('TVA {0}', [dt(l['vat'] as int)])),
+                                ],
+                              ),
+                            ),
                           ],
                         ),
                       ),

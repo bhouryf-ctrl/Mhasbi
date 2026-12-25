@@ -115,7 +115,7 @@ class _SalesTableViewState extends State<SalesTableView> {
       _Row(tr('% boissons'), pcts(r['drinksShare']), share(r['drinksTotal'] as int), '', _Kind.sub),
     ];
     for (final g in groups) {
-      rows.add(_Row(tr(g['family'] as String).toUpperCase(), const [], '', '', _Kind.family));
+      rows.add(_Row(tr(g['family'] as String), const [], '', '', _Kind.family));
       for (final c in (g['categories'] as List).cast<Json>()) {
         final key = '${g['family']}/${c['name']}';
         final open = !_totalsOnly && !_collapsed.contains(key);

@@ -120,8 +120,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: Space.s),
                 child: Row(
                   children: [
-                    InitialsAvatar(s.name, size: 40),
-                    const SizedBox(width: Space.s),
+                    if (!TypeScale.phone) ...[InitialsAvatar(s.name, size: 40), const SizedBox(width: Space.s)],
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -129,7 +128,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                           Text(
                             s.name,
                             style: TypeScale.plex(15, weight: FontWeight.w600),
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
                           Text(
@@ -138,7 +137,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                               if (t.last != null) tr('dernière le {0}', [date(t.last!)]),
                             ].join(' · '),
                             style: TypeScale.small,
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ],
