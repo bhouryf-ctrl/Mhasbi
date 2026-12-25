@@ -67,7 +67,7 @@ class _SignupScreenState extends State<SignupScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Créer un compte'))),
+      appBar: PageBar(title: Text(tr('Créer un compte'))),
       body: Loader<List<Json>>(
         load: () async => (await api.get('/api/business-types') as List).cast<Json>(),
         builder: (context, types, reload) => Form(
@@ -76,7 +76,7 @@ class _SignupScreenState extends State<SignupScreen> {
             children: [
               SectionTitle(tr('Votre activité')),
               GridView(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 10, crossAxisSpacing: 10, mainAxisExtent: 108),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 200, mainAxisSpacing: Space.s, crossAxisSpacing: Space.s, mainAxisExtent: 104),
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 children: [
@@ -154,11 +154,11 @@ class _TypeCard extends StatelessWidget {
     child: Material(
       color: selected ? AppColors.accentSoft : AppColors.card,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(Radii.card),
         side: BorderSide(color: selected ? AppColors.accent : AppColors.line, width: selected ? 2 : 1),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(Radii.card),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(10),

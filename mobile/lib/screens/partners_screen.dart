@@ -196,7 +196,6 @@ class PartnersScreen extends StatelessWidget {
         PageHeader(
           title: tr('Partenaires et remises'),
           subtitle: tr('Conventions avec des entreprises, clubs ou écoles. Les remises sont retirées de la caisse attendue : jamais comptées comme une fuite.'),
-          crumbs: [tr('Carte et salle')],
         ),
         KpiStrip(
           items: [

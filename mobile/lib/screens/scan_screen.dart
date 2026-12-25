@@ -192,14 +192,14 @@ class _ScanScreenState extends State<ScanScreen> {
     onDragExited: (_) => setState(() => _dragging = false),
     onDragDone: _drop,
     child: InkWell(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(Radii.card),
       onTap: _pickFiles,
       child: Container(
         height: 200,
         decoration: BoxDecoration(
           color: _dragging ? AppColors.accent.withValues(alpha: .08) : AppColors.card,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: _dragging ? AppColors.accent : const Color(0x33000000), width: _dragging ? 2 : 1),
+          borderRadius: BorderRadius.circular(Radii.card),
+          border: Border.all(color: _dragging ? AppColors.accent : Palette.current.borderStrong, width: _dragging ? 2 : 1),
         ),
         child: Center(
           child: Column(

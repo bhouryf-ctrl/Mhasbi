@@ -191,7 +191,7 @@ class _StepTile extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: soft,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(Radii.card),
         border: Border.all(color: current ? AppColors.accent : AppColors.line, width: current ? 1.6 : 1),
       ),
       child: Column(
@@ -592,6 +592,14 @@ class HrAlertsCard extends StatelessWidget {
           'medical' => Symbols.medical_services_rounded,
           _ => Symbols.badge_rounded,
         };
+        Widget row(Json x) => ListTile(
+          contentPadding: EdgeInsets.zero,
+          onTap: x['employeeId'] == null ? () => HomeShell.open(context, x['kind'] == 'declaration' ? 'declarations' : 'payroll') : (onOpen == null ? null : () => onOpen!(x['employeeId'] as int)),
+          leading: Icon(icon(x['kind'] as String), color: x['urgent'] == true ? AppColors.danger : AppColors.warn),
+          title: Text(trServer(x['name'] as String), style: TypeScale.table.copyWith(fontWeight: FontWeight.w500)),
+          subtitle: Text(trServer(x['message'] as String), style: TypeScale.small),
+          trailing: x['date'] == null ? null : Text(date(x['date'] as String), style: TypeScale.small),
+        );
         return Padding(
           padding: const EdgeInsets.only(bottom: Space.m),
           child: BentoPanel(
@@ -599,21 +607,13 @@ class HrAlertsCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final x in alerts.take(8))
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    onTap: x['employeeId'] == null
-                        ? () => HomeShell.open(context, x['kind'] == 'declaration' ? 'declarations' : 'payroll')
-                        : (onOpen == null ? null : () => onOpen!(x['employeeId'] as int)),
-                    leading: Icon(icon(x['kind'] as String), color: x['urgent'] == true ? AppColors.danger : AppColors.warn),
-                    title: Text(trServer(x['name'] as String), style: TypeScale.table.copyWith(fontWeight: FontWeight.w500)),
-                    subtitle: Text(trServer(x['message'] as String), style: TypeScale.small),
-                    trailing: x['date'] == null ? null : Text(date(x['date'] as String), style: TypeScale.small),
-                  ),
-                if (alerts.length > 8)
-                  Padding(
-                    padding: const EdgeInsets.all(Space.s),
-                    child: Text(tr('… et {0} autre(s)', [alerts.length - 8]), style: TypeScale.small),
+                for (final x in alerts.take(3)) row(x),
+                if (alerts.length > 3)
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    shape: const Border(),
+                    title: Text(tr('Voir les {0} autres', [alerts.length - 3]), style: TypeScale.table),
+                    children: [for (final x in alerts.skip(3)) row(x)],
                   ),
               ],
             ),

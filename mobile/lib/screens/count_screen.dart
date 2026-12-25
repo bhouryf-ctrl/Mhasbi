@@ -26,14 +26,13 @@ class CountScreen extends StatelessWidget {
     final api = SessionScope.api(context);
     final email = SessionScope.of(context).me?.email ?? '';
     return Scaffold(
-      // Bandeau bleu nuit, comme en haut des autres écrans
       appBar: PageBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(tr('Comptage des ventes'), style: TypeScale.bricolage(21, weight: 700).copyWith(color: Colors.white)),
-            Text(tr('Touchez un produit pour l\'ajouter'), style: TypeScale.plex(13).copyWith(color: const Color(0xD9FFFFFF))),
+            Text(tr('Comptage des ventes'), style: TypeScale.h2),
+            Text(tr('Touchez un produit pour l\'ajouter'), style: TypeScale.small),
           ],
         ),
       ),
@@ -298,7 +297,7 @@ class _CounterState extends State<_Counter> {
                 child: Container(
                   decoration: BoxDecoration(
                     border: Border.all(color: AppColors.line),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(Radii.field),
                   ),
                   child: ListView(
                     shrinkWrap: true,
@@ -788,7 +787,7 @@ class _Tile extends StatelessWidget {
           child: Material(
             color: filled ? AppColors.navy : Colors.white,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(7),
+              borderRadius: BorderRadius.circular(Radii.field),
               side: BorderSide(color: filled ? AppColors.navy : AppColors.line),
             ),
             clipBehavior: Clip.antiAlias,
@@ -816,7 +815,7 @@ class _Tile extends StatelessWidget {
       child: Material(
         color: on ? AppColors.accentSoft : Colors.white,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(Radii.field),
           side: BorderSide(color: on ? AppColors.accent.withValues(alpha: .45) : AppColors.line, width: on ? 1.4 : 1),
         ),
         clipBehavior: Clip.antiAlias,
@@ -847,7 +846,7 @@ class _Tile extends StatelessWidget {
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
                             color: on ? AppColors.accent : Colors.black.withValues(alpha: .45),
-                            borderRadius: BorderRadius.circular(999),
+                            borderRadius: BorderRadius.circular(Radii.pill),
                             border: Border.all(color: Colors.white, width: 2),
                           ),
                           child: Text(

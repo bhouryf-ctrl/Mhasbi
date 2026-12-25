@@ -513,7 +513,7 @@ class _ConfettiState extends State<_Confetti> with SingleTickerProviderStateMixi
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    final colors = [p.accent, p.primary, p.success, p.data, const Color(0xFF8FA6D9)];
+    final colors = [p.accent, p.primary, p.success, p.data, p.borderStrong];
     return IgnorePointer(
       child: Semantics(
         label: tr('Objectif du jour atteint'),
@@ -996,7 +996,7 @@ class _TopTile extends StatelessWidget {
                             width: 40,
                             height: 40,
                             child: ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(Radii.field),
                               child: byName[a['article']] == null
                                   ? ColoredBox(
                                       color: p.accentSoft,

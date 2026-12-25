@@ -694,7 +694,7 @@ List<_Space> _spaces() => [
 
 const _hrPages = {'planning', 'staff_requests', 'hr', 'contracts', 'team_hr', 'payroll', 'payslips', 'declarations'};
 const _reservationPages = {'reservations', 'reservations_all'};
-const _comptaPages = {'summary', 'accounting', 'treasury', 'bank_statement', 'expenses'};
+const _comptaPages = {'summary', 'accounting', 'vat', 'taxes', 'treasury', 'bank_statement', 'expenses'};
 const _configPages = {'accounts', 'settings', 'subscription', 'guide'};
 const _analyticsPages = {
   'analytics_products',

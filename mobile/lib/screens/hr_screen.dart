@@ -73,7 +73,7 @@ class _HrScreenState extends State<HrScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(),
+      appBar: backBar(context),
       body: Loader<Json>(
         key: _loader,
         load: () async {
@@ -431,7 +431,7 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(),
+      appBar: backBar(context),
       body: Loader<Json>(
         key: _loader,
         load: () async {
@@ -968,7 +968,7 @@ class _RaiseCost extends StatelessWidget {
               const SizedBox(height: Space.s),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: Space.s),
-                decoration: BoxDecoration(color: AppColors.accentSoft, borderRadius: BorderRadius.circular(10)),
+                decoration: BoxDecoration(color: AppColors.accentSoft, borderRadius: BorderRadius.circular(Radii.field)),
                 child: line(tr('Coût total pour le café'), 'employerCost', bold: true, color: AppColors.danger),
               ),
               const SizedBox(height: Space.m),
@@ -1827,7 +1827,7 @@ class _ContractsScreenState extends State<ContractsScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(),
+      appBar: backBar(context),
       body: Loader<Json>(
         key: _loader,
         load: () async => await api.get('/api/payroll/contracts') as Json,

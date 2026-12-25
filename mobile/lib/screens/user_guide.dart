@@ -49,9 +49,9 @@ List<_WelcomeStep> _welcomeSteps(Me me) => [
     icon: Symbols.explore_rounded,
     title: tr('Se repérer'),
     lines: [
-      tr('En haut, le bandeau bleu garde les raccourcis de l\'espace ouvert.'),
-      tr('En bas, les espaces : Service pour le quotidien, puis les ressources humaines, la comptabilité, les analyses, les réservations et la configuration.'),
-      tr('Le menu montre toutes les pages de l\'espace.'),
+      tr('Un seul menu : à gauche sur ordinateur, en bas sur téléphone (« Plus » ouvre tout le menu).'),
+      tr('Six sections : Service pour le quotidien, puis les ressources humaines, la comptabilité, les analyses, les réservations et la configuration.'),
+      tr('Vous cherchez une page ? Tapez son nom dans « Rechercher ».'),
     ],
     picture: const _ScreenSketch(),
   ),
@@ -90,7 +90,7 @@ List<_WelcomeStep> _welcomeSteps(Me me) => [
     icon: Symbols.help_rounded,
     title: tr('Besoin d\'aide ?'),
     lines: [
-      tr('Touchez la boule de Pastrami et posez votre question.'),
+      tr('Touchez « Aide » dans le menu et posez votre question à Pastrami.'),
       tr('Sur l\'accueil, la liste « Pour bien démarrer » vous dit quoi faire en premier.'),
       tr('Le guide d\'utilisation explique chaque page. Il est toujours dans la configuration.'),
     ],
@@ -119,26 +119,15 @@ class _WelcomeGuideState extends State<_WelcomeGuide> {
     final header = Container(
       width: double.infinity,
       constraints: const BoxConstraints(minHeight: 200),
-      padding: const EdgeInsets.all(Space.l),
-      color: p.hero,
+      padding: const EdgeInsets.fromLTRB(Space.l, Space.xl, Space.l, 0),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          step.picture ??
-              Container(
-                width: 72,
-                height: 72,
-                decoration: const BoxDecoration(color: Color(0x1FFFFFFF), shape: BoxShape.circle),
-                child: Icon(step.icon, size: 38, color: p.accent),
-              ),
+          step.picture ?? Icon(step.icon, size: 48, color: p.primary),
           const SizedBox(height: Space.m),
           Semantics(
             header: true,
-            child: Text(
-              step.title,
-              textAlign: TextAlign.center,
-              style: TypeScale.bricolage(26, weight: 700).copyWith(color: Colors.white, height: 1.15),
-            ),
+            child: Text(step.title, textAlign: TextAlign.center, style: TypeScale.h1.copyWith(fontSize: 26, height: 1.3)),
           ),
         ],
       ),
@@ -211,13 +200,7 @@ class _WelcomeGuideState extends State<_WelcomeGuide> {
     if (phone) {
       return Dialog.fullscreen(
         backgroundColor: p.surface,
-        // Le bleu monte derrière l'heure du téléphone
-        child: ColoredBox(
-          color: p.hero,
-          child: SafeArea(
-            child: ColoredBox(color: p.surface, child: body),
-          ),
-        ),
+        child: SafeArea(child: body),
       );
     }
     return Dialog(
@@ -230,56 +213,73 @@ class _WelcomeGuideState extends State<_WelcomeGuide> {
   }
 }
 
-/// Petit dessin de l'écran : le bandeau et ses raccourcis en haut, les espaces en bas.
+/// Petit dessin de l'écran : le menu et ses sections à côté de la page (en bas sur téléphone).
 class _ScreenSketch extends StatelessWidget {
   const _ScreenSketch();
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    Widget pill(IconData icon, {bool on = false}) => Container(
-      margin: const EdgeInsetsDirectional.only(end: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: on ? p.accent : const Color(0x33FFFFFF), borderRadius: BorderRadius.circular(12)),
-      child: Icon(icon, size: 16, color: on ? p.sidebarDeep : Colors.white),
+    final phone = MediaQuery.sizeOf(context).width < Breakpoints.tablet;
+    Widget bar(double width, {double height = 6, Color? color}) => Container(
+      width: width,
+      height: height,
+      margin: const EdgeInsets.only(bottom: 6),
+      decoration: BoxDecoration(color: color ?? p.border, borderRadius: BorderRadius.circular(3)),
+    );
+    final icons = [
+      for (final (i, icon) in const [
+        Symbols.storefront_rounded,
+        Symbols.diversity_3_rounded,
+        Symbols.account_balance_rounded,
+        Symbols.monitoring_rounded,
+        Symbols.event_seat_rounded,
+        Symbols.tune_rounded,
+      ].indexed)
+        Padding(
+          padding: const EdgeInsets.all(3),
+          child: Icon(icon, size: 18, color: i == 0 ? p.primary : p.inkMuted),
+        ),
+    ];
+    final page = Padding(
+      padding: const EdgeInsets.all(Space.s),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          bar(70, height: 9, color: p.primary),
+          bar(110),
+          const SizedBox(height: Space.xs),
+          bar(90, height: 14, color: p.data),
+          bar(120),
+          bar(100),
+        ],
+      ),
     );
     return ExcludeSemantics(
       child: Container(
-        width: 240,
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(color: p.background, borderRadius: BorderRadius.circular(Radii.card)),
-        child: Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(color: p.primary, borderRadius: BorderRadius.circular(Radii.field)),
-              child: Row(children: [pill(Symbols.receipt_long_rounded, on: true), pill(Symbols.bedtime_rounded), pill(Symbols.calculate_rounded)]),
-            ),
-            const SizedBox(height: 34),
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              decoration: BoxDecoration(
-                color: p.surface,
-                borderRadius: BorderRadius.circular(Radii.field),
-                border: Border.all(color: p.border),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  for (final (i, icon) in const [
-                    Symbols.storefront_rounded,
-                    Symbols.diversity_3_rounded,
-                    Symbols.account_balance_rounded,
-                    Symbols.monitoring_rounded,
-                    Symbols.event_seat_rounded,
-                    Symbols.tune_rounded,
-                  ].indexed)
-                    Icon(icon, size: 18, color: i == 0 ? p.accentInk : p.inkMuted),
-                ],
-              ),
-            ),
-          ],
+        width: 220,
+        decoration: BoxDecoration(
+          color: p.background,
+          borderRadius: BorderRadius.circular(Radii.card),
+          border: Border.all(color: p.borderStrong),
         ),
+        child: phone
+            ? Column(
+                children: [
+                  page,
+                  Divider(height: 1, color: p.border),
+                  Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: icons.take(5).toList()),
+                ],
+              )
+            : IntrinsicHeight(
+                child: Row(
+                  children: [
+                    Column(children: icons),
+                    VerticalDivider(width: 1, color: p.border),
+                    Expanded(child: page),
+                  ],
+                ),
+              ),
       ),
     );
   }

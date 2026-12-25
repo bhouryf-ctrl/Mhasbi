@@ -172,6 +172,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         _ => (b['yearAmount'] as int).compareTo(a['yearAmount'] as int),
       },
     );
+    final max = all.fold<int>(1, (m, a) => (a['yearAmount'] as int) > m ? a['yearAmount'] as int : m);
     return [
       TextField(
         decoration: InputDecoration(prefixIcon: const Icon(Symbols.search_rounded), hintText: tr('Chercher un produit')),
@@ -200,17 +201,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       const SizedBox(height: Space.xs),
       RowsCard(
         empty: tr('Aucun produit.'),
-        children: [
-          for (final a in list.take(150))
-            InfoRow(
-              label: a['name'] as String,
-              sub: tr('{0} · {1} vendus en 12 mois · {2} par jour', [a['category'] as String, qtyOf(a, a['yearQuantity'] as num), qtyOf(a, a['perDay'] as num)]),
-              value: dt(a['yearAmount'] as int),
-              valueSub: _trendText(a),
-              valueColor: null,
-              onTap: () => _productDetail(a, months),
-            ),
-        ],
+        children: [for (final a in list.take(150)) _ProductRow(a: a, max: max, onTap: () => _productDetail(a, months))],
       ),
     ];
   }
@@ -255,9 +246,93 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 
   // ---------- Petits éléments ----------
 
-  String? _trendText(Json a) {
+  static String? _trendText(Json a) {
     final t = (a['trend'] as num?)?.toDouble();
     if (t == null) return a['monthToDate'] == 0 ? null : tr('Nouveau ce mois-ci');
     return tr('{0} ce mois-ci', ['${t >= 0 ? '+' : ''}${decimal(t, digits: 0)} %']);
+  }
+}
+
+/// Un produit : son nom, sa courbe sur 12 mois, sa part comparée au premier, son chiffre et sa tendance.
+class _ProductRow extends StatelessWidget {
+  const _ProductRow({required this.a, required this.max, required this.onTap});
+
+  final Json a;
+  final int max;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final p = Palette.current;
+      final wide = box.maxWidth >= 720;
+      final amount = a['yearAmount'] as int;
+      final q = (a['quantities'] as List).cast<num>();
+      final name = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(a['name'] as String, style: TypeScale.table.copyWith(fontWeight: FontWeight.w600)),
+          Text(tr('{0} · {1} vendus en 12 mois · {2} par jour', [a['category'] as String, qtyOf(a, a['yearQuantity'] as num), qtyOf(a, a['perDay'] as num)]), style: TypeScale.small),
+        ],
+      );
+      final spark = Semantics(label: tr('Ventes des 12 derniers mois'), child: Sparkline(q, height: 32, area: false));
+      final bar = ClipRRect(
+        borderRadius: BorderRadius.circular(2),
+        child: LinearProgressIndicator(value: (amount / max).clamp(0, 1).toDouble(), minHeight: 6, color: p.data, backgroundColor: Colors.transparent),
+      );
+      final figure = Column(crossAxisAlignment: CrossAxisAlignment.end, children: [Amount(amount, size: 16), ?_trend()]);
+      return InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: Space.s),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 4,
+                child: wide
+                    ? name
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          name,
+                          const SizedBox(height: Space.xs),
+                          Row(
+                            children: [
+                              SizedBox(width: 96, child: spark),
+                              const SizedBox(width: Space.s),
+                              Expanded(child: bar),
+                            ],
+                          ),
+                        ],
+                      ),
+              ),
+              const SizedBox(width: Space.m),
+              if (wide) ...[SizedBox(width: 140, child: spark), const SizedBox(width: Space.l), Expanded(flex: 2, child: bar), const SizedBox(width: Space.m)],
+              SizedBox(width: 132, child: figure),
+              const SizedBox(width: Space.xs),
+              Icon(Symbols.chevron_right_rounded, size: 20, color: p.inkSecondary),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+
+  Widget? _trend() {
+    final text = _AnalyticsScreenState._trendText(a);
+    if (text == null) return null;
+    final t = (a['trend'] as num?)?.toDouble();
+    final p = Palette.current;
+    final color = t == null || t.abs() < .5 ? p.inkSecondary : (t > 0 ? p.successInk : p.dangerInk);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (t != null) Icon(t.abs() < .5 ? Symbols.remove_rounded : (t > 0 ? Symbols.arrow_upward_rounded : Symbols.arrow_downward_rounded), size: 16, color: color),
+        const SizedBox(width: 2),
+        Flexible(
+          child: Text(text, style: TypeScale.small.copyWith(color: color)),
+        ),
+      ],
+    );
   }
 }

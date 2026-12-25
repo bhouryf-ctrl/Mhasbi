@@ -43,7 +43,7 @@ class PagesStrip extends StatelessWidget {
             ),
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(Radii.field),
             child: Container(width: 88, color: AppColors.card, child: image(i + 1)),
           ),
         ),

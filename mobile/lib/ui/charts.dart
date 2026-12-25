@@ -632,7 +632,7 @@ class HeatGrid extends StatelessWidget {
                                 height: 26,
                                 decoration: BoxDecoration(
                                   color: cell(values[r][c]),
-                                  borderRadius: BorderRadius.circular(6),
+                                  borderRadius: BorderRadius.circular(Radii.tag),
                                   border: highlight == (r, c) ? Border.all(color: p.accent, width: 2) : null,
                                 ),
                               ),

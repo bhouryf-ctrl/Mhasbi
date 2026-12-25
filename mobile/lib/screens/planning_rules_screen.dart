@@ -410,13 +410,13 @@ class _StaffCounter extends StatelessWidget {
         style: TextStyle(fontSize: 13, color: AppColors.muted, fontWeight: FontWeight.w600),
       ),
       InkWell(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(Radii.field),
         onTap: value >= 20 ? null : () => onChanged(value + 1),
         child: Container(
           margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
           height: 36,
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: value == 0 ? AppColors.line.withValues(alpha: .4) : AppColors.accentSoft, borderRadius: BorderRadius.circular(8)),
+          decoration: BoxDecoration(color: value == 0 ? AppColors.line.withValues(alpha: .4) : AppColors.accentSoft, borderRadius: BorderRadius.circular(Radii.field)),
           child: Text(
             '$value',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: value == 0 ? AppColors.muted : AppColors.accent),

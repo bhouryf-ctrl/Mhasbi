@@ -304,8 +304,10 @@ class _CakeOrdersScreenState extends State<CakeOrdersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: PageBar(title: Text(tr('Commandes de gâteaux'))),
-      floatingActionButton: FloatingActionButton.extended(onPressed: () => _edit(), icon: const Icon(Symbols.add_rounded), label: Text(tr('Nouvelle commande'))),
+      appBar: PageBar(
+        title: Text(tr('Commandes de gâteaux')),
+        actions: [PageAction(onPressed: () => _edit(), icon: Symbols.add_rounded, label: tr('Nouvelle commande'))],
+      ),
       body: Loader<List<Json>>(
         key: _loader,
         load: () async => ((await SessionScope.api(context).get('/api/cake-orders')) as List).cast<Json>(),

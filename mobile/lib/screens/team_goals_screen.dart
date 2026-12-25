@@ -668,7 +668,7 @@ class _Share extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: Space.xs),
       padding: const EdgeInsets.all(Space.s),
-      decoration: BoxDecoration(color: me ? p.primary.withValues(alpha: 0.08) : null, borderRadius: BorderRadius.circular(8)),
+      decoration: BoxDecoration(color: me ? p.primary.withValues(alpha: 0.08) : null, borderRadius: BorderRadius.circular(Radii.field)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

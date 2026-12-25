@@ -194,7 +194,10 @@ class _StockScreenState extends State<StockScreen> {
                 actions: [
                   GuideTarget(
                     'stock.inventory_button',
-                    child: FilledButton.icon(onPressed: () => _inventory(products), icon: const Icon(Symbols.checklist_rounded, size: 20), label: Text(tr('Faire un inventaire'))),
+                    child: GuideTarget(
+                      'stock.inventory',
+                      child: FilledButton.icon(onPressed: () => _inventory(products), icon: const Icon(Symbols.checklist_rounded, size: 20), label: Text(tr('Faire un inventaire'))),
+                    ),
                   ),
                   MoreMenu(
                     items: [
@@ -232,7 +235,6 @@ class _StockScreenState extends State<StockScreen> {
               ),
               ActionGrid(
                 children: [
-                  ActionCard(guideId: 'stock.inventory', icon: Symbols.checklist_rounded, title: tr('Faire un inventaire'), sub: tr('Compter tout le stock'), onTap: () => _inventory(products)),
                   if (canHandover)
                     ActionCard(
                       guideId: 'stock.handover',

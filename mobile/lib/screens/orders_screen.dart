@@ -825,11 +825,11 @@ class FloorPlan extends StatelessWidget {
               ? AppColors.dangerSoft
               : AppColors.terracottaSoft,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(Radii.field),
             side: BorderSide(color: selected ? AppColors.gold : color, width: selected ? 3 : 1.5),
           ),
           child: InkWell(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(Radii.field),
             onTap: onTap == null ? null : () => onTap!(table),
             child: Stack(
               children: [

@@ -14,7 +14,10 @@ import '../ui/widgets.dart';
 /// Écran de la cuisine et du bar : les plats à préparer, la commande la plus ancienne d'abord.
 /// À laisser ouvert sur une tablette ; un son prévient à chaque nouvelle commande.
 class KitchenScreen extends StatefulWidget {
-  const KitchenScreen({super.key});
+  const KitchenScreen({super.key, this.full = false});
+
+  /// Écran de cuisine : sans menu, textes agrandis.
+  final bool full;
 
   @override
   State<KitchenScreen> createState() => _KitchenScreenState();
@@ -112,7 +115,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
   Widget build(BuildContext context) {
     final orders = _orders;
     return Scaffold(
-      appBar: backBar(context),
+      appBar: widget.full ? null : backBar(context),
       body: orders == null
           ? (_error == null
                 ? const PageSkeleton()
@@ -123,7 +126,19 @@ class _KitchenScreenState extends State<KitchenScreen> {
               onRefresh: _load,
               child: PageBody(
                 children: [
-                  PageHeader(title: tr('Cuisine et bar'), subtitle: tr('Les plats à préparer, la commande la plus ancienne d\'abord')),
+                  PageHeader(
+                    title: tr('Cuisine et bar'),
+                    subtitle: tr('Les plats à préparer, la commande la plus ancienne d\'abord'),
+                    actions: [
+                      widget.full
+                          ? OutlinedButton.icon(onPressed: () => Navigator.pop(context), icon: const Icon(Symbols.fullscreen_exit_rounded, size: 20), label: Text(tr('Quitter le plein écran')))
+                          : FilledButton.icon(
+                              onPressed: () => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => const KitchenScreen(full: true))),
+                              icon: const Icon(Symbols.fullscreen_rounded, size: 20),
+                              label: Text(tr('Plein écran')),
+                            ),
+                    ],
+                  ),
                   const SizedBox(height: Space.s),
                   Wrap(
                     runSpacing: Space.xs,
@@ -139,7 +154,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
                   if (orders.isEmpty)
                     EmptyState(title: tr('Rien à préparer'), message: tr('Les commandes acceptées arrivent ici toutes seules.'), art: EmptyArt.cup)
                   else
-                    ResponsiveGrid(phone: 1, tablet: 2, desktop: 3, children: [for (final o in orders) _card(o)]),
+                    ResponsiveGrid(phone: 1, tablet: 2, desktop: 3, gap: Space.m, fill: true, children: [for (final o in orders) _card(o)]),
                 ],
               ),
             ),
@@ -156,15 +171,22 @@ class _KitchenScreenState extends State<KitchenScreen> {
       for (final l in lines)
         if (l['ready'] != true) l['station'] as String,
     };
+    final size = widget.full ? 24.0 : 20.0;
     return Surface(
+      framed: true,
       border: late ? p.danger : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Expanded(child: Text(o['table'] as String, style: TypeScale.h2)),
-              StatusPill(tr('{0} min', [minutes]), tone: late ? PillTone.danger : (minutes >= 8 ? PillTone.warning : PillTone.neutral), icon: Symbols.schedule_rounded),
+              Expanded(child: Text(o['table'] as String, style: TypeScale.h1)),
+              Icon(Symbols.schedule_rounded, size: 24, color: late ? p.dangerInk : (minutes >= 8 ? p.warningInk : p.inkSecondary)),
+              const SizedBox(width: Space.xxs),
+              Text(
+                late ? tr('{0} min, en retard', [minutes]) : tr('{0} min', [minutes]),
+                style: TypeScale.plex(size - 2, weight: FontWeight.w600).copyWith(color: late ? p.dangerInk : (minutes >= 8 ? p.warningInk : p.inkSecondary)),
+              ),
               IconButton(tooltip: tr('Imprimer le bon'), onPressed: () => _print(o), icon: const Icon(Symbols.print_rounded)),
             ],
           ),
@@ -183,8 +205,8 @@ class _KitchenScreenState extends State<KitchenScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(
-                    width: 38,
-                    child: Text('${l['quantity']}×', style: TypeScale.plex(18, weight: FontWeight.w600)),
+                    width: size * 2,
+                    child: Text('${l['quantity']}×', style: TypeScale.plex(size, weight: FontWeight.w600)),
                   ),
                   Expanded(
                     child: Column(
@@ -193,14 +215,14 @@ class _KitchenScreenState extends State<KitchenScreen> {
                         Text(
                           l['label'] as String,
                           style: TypeScale.plex(
-                            18,
+                            size,
                             weight: FontWeight.w600,
                           ).copyWith(decoration: l['ready'] == true ? TextDecoration.lineThrough : null, color: l['ready'] == true ? p.inkMuted : null),
                         ),
                         if ((l['detail'] as String? ?? '').isNotEmpty)
                           Text(
                             l['detail'] as String,
-                            style: TypeScale.plex(16, weight: FontWeight.w600).copyWith(color: p.warningInk),
+                            style: TypeScale.plex(size - 2, weight: FontWeight.w600).copyWith(color: p.warningInk),
                           ),
                       ],
                     ),

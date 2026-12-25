@@ -11,13 +11,16 @@ import 'widgets.dart';
 
 /// Image d'un article : sa photo si elle existe, sinon une photo d'illustration selon l'article (ou un dessin hors ligne).
 class ArticleImage extends StatefulWidget {
-  const ArticleImage({super.key, required this.articleId, required this.name, this.category, this.hasPhoto = false, this.iconSize = 44});
+  const ArticleImage({super.key, required this.articleId, required this.name, this.category, this.hasPhoto = false, this.iconSize = 44, this.stock = true});
 
   final int articleId;
   final String name;
   final String? category;
   final bool hasPhoto;
   final double iconSize;
+
+  /// Sans photo de l'établissement : photo d'illustration, ou (caisse) l'icône et la couleur de la catégorie.
+  final bool stock;
 
   static final _cache = <int, Future<Uint8List>>{};
 
@@ -85,6 +88,7 @@ class _ArticleImageState extends State<ArticleImage> {
 
   /// Sans photo de l'établissement : photo d'illustration selon l'article (servie par le serveur), sinon un dessin.
   Widget _drawing() {
+    if (!widget.stock) return _icon();
     final key = Illustrations.article(widget.name, widget.category);
     return Image.network(
       Illustrations.url(SessionScope.api(context).baseUrl, key),
@@ -98,9 +102,7 @@ class _ArticleImageState extends State<ArticleImage> {
   Widget _icon() {
     final (icon, color) = ArticleImage.illustration(widget.name, widget.category);
     return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [color.withValues(alpha: .10), color.withValues(alpha: .26)]),
-      ),
+      decoration: BoxDecoration(color: color.withValues(alpha: .10)),
       child: Center(
         child: Icon(icon, size: widget.iconSize, color: color),
       ),

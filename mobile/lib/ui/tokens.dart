@@ -196,6 +196,9 @@ abstract final class Radii {
   static const card = 12.0;
   static const hero = 12.0;
   static const pill = 999.0;
+
+  /// Petites étiquettes et créneaux du planning.
+  static const tag = 6.0;
 }
 
 /// Ombres douces (teintées de bleu nuit en clair).

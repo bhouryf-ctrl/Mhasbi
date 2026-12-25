@@ -271,12 +271,12 @@ class _WeekStrip extends StatelessWidget {
       selected: isSelected,
       label: '${date(iso, weekday: true)} : ${dt(revenue)}',
       child: InkWell(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(Radii.field),
         onTap: future ? null : () => onDay(iso),
         child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 2),
           padding: const EdgeInsets.symmetric(vertical: 6),
-          decoration: BoxDecoration(color: isSelected ? AppColors.navy : null, borderRadius: BorderRadius.circular(16)),
+          decoration: BoxDecoration(color: isSelected ? AppColors.navy : null, borderRadius: BorderRadius.circular(Radii.card)),
           child: Column(
             children: [
               Text(
@@ -363,7 +363,7 @@ class _ProductCard extends StatelessWidget {
                     start: 6,
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(color: Colors.black.withValues(alpha: .55), borderRadius: BorderRadius.circular(20)),
+                      decoration: BoxDecoration(color: Colors.black.withValues(alpha: .55), borderRadius: BorderRadius.circular(Radii.card)),
                       child: Text(
                         '× ${article['quantity']}',
                         style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13),
@@ -453,7 +453,7 @@ class _ArticleSheetState extends State<_ArticleSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(Radii.card),
               child: SizedBox(
                 height: 200,
                 child: ArticleImage(articleId: _id, name: a['name'] as String, category: a['category'] as String?, hasPhoto: hasPhoto, iconSize: 72),

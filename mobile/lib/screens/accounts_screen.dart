@@ -41,15 +41,14 @@ class AccountsScreen extends StatelessWidget {
     final loader = GlobalKey<LoaderState<List<Json>>>();
     Future<void> reload() async => loader.currentState?.reload();
     return Scaffold(
-      appBar: PageBar(title: Text(tr('Comptes et accès'))),
-      floatingActionButton: !owner
-          ? null
-          : FloatingActionButton.extended(onPressed: () => _edit(context, reload), icon: const Icon(Symbols.person_add_alt_rounded), label: Text(tr('Ajouter un compte'))),
+      appBar: PageBar(
+        title: Text(tr('Comptes et accès')),
+        actions: [if (owner) PageAction(onPressed: () => _edit(context, reload), icon: Symbols.person_add_alt_rounded, label: tr('Ajouter un compte'))],
+      ),
       body: Loader<List<Json>>(
         key: loader,
         load: () async => (await api.get('/api/accounts') as List).cast<Json>(),
         builder: (context, accounts, _) => ScreenList(
-          bottom: 96,
           children: [
             Text(
               tr('Chaque personne a son propre accès. Vous voyez qui a envoyé un ticket ou compté la caisse, et vous retirez un accès d\'un geste quand quelqu\'un part.'),

@@ -99,10 +99,10 @@ abstract final class _S {
   static const button = 8.0;
 
   /// Teinte de la colonne recommandée dans le comparatif.
-  static const tint = Color(0xFFFFF7E1);
+  static Color get tint => Palette.current.primarySoft;
 
   /// Tiret « non compris » : gris moyen, distinct du texte.
-  static const dash = Color(0xFF8B96A3);
+  static Color get dash => Palette.current.inkSecondary;
 }
 
 /// « Lecture automatique des photos (100 par mois) »
@@ -340,14 +340,9 @@ class _CurrentBanner extends StatelessWidget {
       sub = current.daysLeft == 1 ? tr('encore 1 jour, jusqu\'au {0}', [_dayMonth(current.endsOn)]) : tr('encore {0} jours, jusqu\'au {1}', [current.daysLeft, _dayMonth(current.endsOn)]);
     }
     final progress = current.active && current.trial ? (current.daysLeft / trialDays).clamp(0.0, 1.0) : null;
-    const titleStyle = TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: _S.text);
-    const subStyle = TextStyle(color: Color(0xE6FFFFFF), fontSize: _S.small);
-    final icon = Container(
-      width: 36,
-      height: 36,
-      decoration: BoxDecoration(color: AppColors.gold, borderRadius: BorderRadius.circular(_S.button)),
-      child: Icon(Symbols.workspace_premium_rounded, color: AppColors.navy, size: 20),
-    );
+    final titleStyle = TypeScale.h3;
+    final subStyle = TypeScale.body.copyWith(color: AppColors.muted);
+    final icon = Icon(Symbols.workspace_premium_rounded, color: Palette.current.primary, size: 24);
     final texts = phone
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -367,8 +362,7 @@ class _CurrentBanner extends StatelessWidget {
             ],
           );
     return Container(
-      padding: const EdgeInsets.fromLTRB(_S.unit * 1.5, _S.unit * 1.5, _S.unit * 2, _S.unit * 1.5),
-      decoration: BoxDecoration(color: AppColors.navy, borderRadius: BorderRadius.circular(_S.radius)),
+      padding: const EdgeInsets.symmetric(vertical: Space.xs),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -384,7 +378,7 @@ class _CurrentBanner extends StatelessWidget {
               padding: const EdgeInsetsDirectional.only(start: 48, top: _S.unit / 2),
               child: Text(
                 current.nextText!,
-                style: TextStyle(color: AppColors.gold, fontSize: _S.small, fontWeight: FontWeight.w600),
+                style: TypeScale.small.copyWith(color: AppColors.text, fontWeight: FontWeight.w600),
               ),
             ),
           if (progress != null) ...[
@@ -394,7 +388,7 @@ class _CurrentBanner extends StatelessWidget {
               value: '${current.daysLeft} / $trialDays',
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(2),
-                child: LinearProgressIndicator(value: progress, minHeight: 4, color: AppColors.gold, backgroundColor: const Color(0x33FFFFFF)),
+                child: LinearProgressIndicator(value: progress, minHeight: 4, color: Palette.current.primary, backgroundColor: Palette.current.border),
               ),
             ),
           ],
@@ -476,9 +470,9 @@ class _PeriodSwitch extends StatelessWidget {
       selected: selected,
       child: Material(
         color: selected ? AppColors.navy : Colors.transparent,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(Radii.tag),
         child: InkWell(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(Radii.tag),
           onTap: () => onChanged(value),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 44),
@@ -512,7 +506,7 @@ class _PeriodSwitch extends StatelessWidget {
   Widget build(BuildContext context) {
     final offer = Container(
       padding: EdgeInsets.symmetric(horizontal: expand ? 6 : _S.unit, vertical: 2),
-      decoration: BoxDecoration(color: yearly ? AppColors.gold : AppColors.okSoft, borderRadius: BorderRadius.circular(999)),
+      decoration: BoxDecoration(color: yearly ? AppColors.gold : AppColors.okSoft, borderRadius: BorderRadius.circular(Radii.pill)),
       child: Text(
         tr('2 mois offerts'),
         style: TextStyle(fontSize: expand ? 11.5 : 12, fontWeight: FontWeight.w600, color: yearly ? AppColors.navy : AppColors.ok),
@@ -592,7 +586,6 @@ class _PlanCard extends StatelessWidget {
         color: AppColors.card,
         borderRadius: BorderRadius.circular(_S.radius),
         border: Border.all(color: recommended ? AppColors.gold : AppColors.line, width: recommended ? 2 : 1),
-        boxShadow: recommended ? const [BoxShadow(color: Color(0x1A1F3A5F), blurRadius: 24, offset: Offset(0, 8))] : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -677,7 +670,7 @@ class _Pill extends StatelessWidget {
     final gold = tone == _PillTone.gold;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: gold ? AppColors.gold : AppColors.okSoft, borderRadius: BorderRadius.circular(999)),
+      decoration: BoxDecoration(color: gold ? AppColors.gold : AppColors.okSoft, borderRadius: BorderRadius.circular(Radii.pill)),
       child: Text(
         text ?? (gold ? tr('Recommandée') : tr('Formule actuelle')),
         style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: gold ? AppColors.navy : AppColors.ok),
@@ -700,7 +693,7 @@ class _Check extends StatelessWidget {
         )
       : Semantics(
           label: tr('Non compris'),
-          child: const Icon(Symbols.remove_rounded, size: 20, color: _S.dash),
+          child: Icon(Symbols.remove_rounded, size: 20, color: _S.dash),
         );
 }
 
@@ -749,7 +742,7 @@ class _TableHead extends SliverPersistentHeaderDelegate {
       color: AppColors.card,
       borderRadius: overlapsContent || shrinkOffset > 0 ? null : const BorderRadius.vertical(top: Radius.circular(_S.radius)),
       border: Border(bottom: BorderSide(color: AppColors.line)),
-      boxShadow: overlapsContent || shrinkOffset > 0 ? const [BoxShadow(color: Color(0x14000000), blurRadius: 8, offset: Offset(0, 2))] : null,
+      boxShadow: overlapsContent || shrinkOffset > 0 ? [BoxShadow(color: Palette.current.shadow, blurRadius: 8, offset: const Offset(0, 2))] : null,
     ),
     child: Row(
       children: [
@@ -851,9 +844,9 @@ class _PlanTabs extends StatelessWidget {
               selected: i == selected,
               child: Material(
                 color: i == selected ? AppColors.navy : Colors.transparent,
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(Radii.tag),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(Radii.tag),
                   onTap: () => onChanged(i),
                   child: Container(
                     constraints: const BoxConstraints(minHeight: 44),
@@ -957,7 +950,7 @@ class _PendingCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.only(top: 12),
     padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(color: AppColors.accentSoft, borderRadius: BorderRadius.circular(10)),
+    decoration: BoxDecoration(color: AppColors.accentSoft, borderRadius: BorderRadius.circular(Radii.field)),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1004,7 +997,7 @@ class _Instructions extends StatelessWidget {
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
       color: AppColors.card,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(Radii.field),
       border: Border.all(color: AppColors.line),
     ),
     child: Row(
@@ -1041,7 +1034,7 @@ class _HistoryRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(Radii.field),
         border: Border.all(color: AppColors.line),
       ),
       child: Row(

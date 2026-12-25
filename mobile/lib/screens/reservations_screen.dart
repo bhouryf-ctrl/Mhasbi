@@ -75,39 +75,11 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
                 title: tr('Réservations'),
                 subtitle: tr('Le carnet du jour, les demandes de la carte en ligne et les tables réservées'),
                 actions: [
-                  FilledButton.tonalIcon(onPressed: _scanArrival, icon: const Icon(Symbols.qr_code_scanner_rounded), label: Text(tr('Scanner une arrivée'))),
+                  OutlinedButton.icon(onPressed: _scanArrival, icon: const Icon(Symbols.qr_code_scanner_rounded), label: Text(tr('Scanner une arrivée'))),
                   if (manage) FilledButton.icon(onPressed: () => _edit(data, null), icon: const Icon(Symbols.add_rounded), label: Text(tr('Nouvelle réservation'))),
-                  if (manage) OutlinedButton.icon(onPressed: () => _settings(data), icon: const Icon(Symbols.tune_rounded), label: Text(tr('Réglages des réservations'))),
+                  if (manage) MoreMenu(items: [MoreItem(Symbols.tune_rounded, tr('Réglages des réservations'), () => _settings(data))]),
                 ],
               ),
-              if (reminders.isNotEmpty) ...[
-                SectionTitle(tr('Rappels à envoyer ({0})', [reminders.length])),
-                Text(tr('Clients attendus dans les 3 prochaines heures : un message leur demande de confirmer leur venue ou d\'annuler.'), style: TypeScale.small),
-                const SizedBox(height: Space.xs),
-                RowsCard(
-                  children: [
-                    for (final r in reminders)
-                      InfoRow(
-                        leading: const Icon(Symbols.notifications_active_rounded),
-                        label: '${(r['startsAt'] as String).substring(11, 16)} · ${r['name']}',
-                        sub: [
-                          tr('{0} pers.', [r['partySize']]),
-                          r['table'] ?? tr('sans table'),
-                          ?customerNote(r),
-                        ].join(' · '),
-                        value: tr('Envoyer le rappel'),
-                        valueColor: AppColors.accent,
-                        onTap: () => _remind(r),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: Space.l),
-              ],
-              if (pending.isNotEmpty) ...[
-                SectionTitle(tr('À confirmer ({0})', [pending.length])),
-                RowsCard(children: [for (final r in pending) _row(r, tables, manage, showDate: true)]),
-                const SizedBox(height: Space.l),
-              ],
               PeriodSwitcher(
                 label: label[0].toUpperCase() + label.substring(1),
                 prevLabel: tr('Jour précédent'),
@@ -132,31 +104,45 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
                 },
               ),
               const SizedBox(height: Space.s),
-              KpiStrip(
-                items: [
-                  Kpi(label: tr('Réservations'), value: '${totals['count']}', icon: Symbols.event_seat_rounded),
-                  Kpi(label: tr('Personnes'), value: '${totals['people']}', icon: Symbols.groups_rounded),
+              TwoPane(
+                main: [
+                  Text(tr('Carnet du jour'), style: TypeScale.h2),
+                  Text(tr('{0} réservation(s) · {1} personne(s)', ['${totals['count']}', '${totals['people']}']), style: TypeScale.body.copyWith(color: AppColors.muted)),
+                  const SizedBox(height: Space.xs),
+                  RowsCard(empty: tr('Aucune réservation ce jour-là.'), children: [for (final r in list) _row(r, tables, manage)]),
+                  if (_isToday && tables.isNotEmpty) ...[const SizedBox(height: Space.xl), _TablesNow(tables: tables, reservations: list)],
+                ],
+                side: [
+                  if (reminders.isNotEmpty) ...[
+                    SectionTitle(tr('Rappels à envoyer ({0})', [reminders.length])),
+                    Text(tr('Clients attendus dans les 3 prochaines heures : un message leur demande de confirmer leur venue ou d\'annuler.'), style: TypeScale.small),
+                    const SizedBox(height: Space.xs),
+                    RowsCard(
+                      children: [
+                        for (final r in reminders)
+                          InfoRow(
+                            leading: const Icon(Symbols.notifications_active_rounded),
+                            label: '${(r['startsAt'] as String).substring(11, 16)} · ${r['name']}',
+                            sub: [
+                              tr('{0} pers.', [r['partySize']]),
+                              r['table'] ?? tr('sans table'),
+                              ?customerNote(r),
+                            ].join(' · '),
+                            value: tr('Envoyer le rappel'),
+                            valueColor: AppColors.accent,
+                            onTap: () => _remind(r),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: Space.l),
+                  ],
+                  if (pending.isNotEmpty) ...[
+                    SectionTitle(tr('À confirmer ({0})', [pending.length])),
+                    RowsCard(children: [for (final r in pending) _row(r, tables, manage, showDate: true)]),
+                    const SizedBox(height: Space.l),
+                  ],
                 ],
               ),
-              const SizedBox(height: Space.m),
-              SectionTitle(tr('Carnet du jour')),
-              RowsCard(empty: tr('Aucune réservation ce jour-là.'), children: [for (final r in list) _row(r, tables, manage)]),
-              if (_isToday && tables.isNotEmpty) ...[
-                const SizedBox(height: Space.l),
-                SectionTitle(tr('Tables maintenant')),
-                Wrap(
-                  spacing: Space.s,
-                  runSpacing: Space.s,
-                  children: [
-                    for (final t in tables)
-                      Chip(
-                        avatar: Icon(t['heldBy'] == null ? Symbols.table_restaurant_rounded : Symbols.lock_rounded, size: 18),
-                        label: Text(t['heldBy'] == null ? '${t['name']} · ${tr('libre')}' : '${t['name']} · ${t['heldAt']} ${t['heldBy']}'),
-                        backgroundColor: t['heldBy'] == null ? null : AppColors.warnSoft,
-                      ),
-                  ],
-                ),
-              ],
               if (tables.isEmpty && manage) ...[
                 const SizedBox(height: Space.m),
                 Notice(tr('Aucune table enregistrée : les réservations se font sans table. Créez vos tables dans « Tables et QR codes ».'), tone: Tone.info),
@@ -725,12 +711,12 @@ class _SettingsFormState extends State<_SettingsForm> {
     final d = await showDatePicker(context: context, firstDate: now, lastDate: now.add(const Duration(days: 365)), initialDate: now);
     if (d == null) return;
     final v = isoDate(d);
-    if (!_closedDates.contains(v))
-      setState(
-        () => _closedDates
-          ..add(v)
-          ..sort(),
-      );
+    if (_closedDates.contains(v)) return;
+    setState(
+      () => _closedDates
+        ..add(v)
+        ..sort(),
+    );
   }
 
   Future<void> _pick(bool from) async {
@@ -882,6 +868,63 @@ class _SettingsFormState extends State<_SettingsForm> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Plan de salle du moment : libre, réservée ou occupée (client arrivé), dit en toutes lettres.
+class _TablesNow extends StatelessWidget {
+  const _TablesNow({required this.tables, required this.reservations});
+
+  final List<Json> tables;
+  final List<Json> reservations;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    final seated = {
+      for (final r in reservations)
+        if (r['status'] == 'arrived') r['table'],
+    };
+    bool busy(Json t) => seated.contains(t['name']);
+    bool held(Json t) => !busy(t) && t['heldBy'] != null;
+    final b = tables.where(busy).length;
+    final h = tables.where(held).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(tr('Tables maintenant'), style: TypeScale.h2),
+        Text(tr('{0} libre(s) · {1} réservée(s) · {2} occupée(s)', ['${tables.length - b - h}', '$h', '$b']), style: TypeScale.body.copyWith(color: p.inkSecondary)),
+        const SizedBox(height: Space.s),
+        ResponsiveGrid(
+          phone: 2,
+          tablet: 4,
+          desktop: 5,
+          gap: Space.xs,
+          children: [
+            for (final t in tables)
+              Container(
+                padding: const EdgeInsets.all(Space.s),
+                decoration: BoxDecoration(
+                  color: busy(t) ? p.primarySoft : (held(t) ? p.warningSoft : p.surface),
+                  borderRadius: BorderRadius.circular(Radii.field),
+                  border: Border.all(color: busy(t) ? p.primary : (held(t) ? p.warning : p.border)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(t['name'] as String, style: TypeScale.table.copyWith(fontWeight: FontWeight.w600)),
+                    Text(
+                      busy(t) ? tr('occupée') : (held(t) ? tr('réservée {0}', [t['heldAt']]) : tr('libre')),
+                      style: TypeScale.small.copyWith(color: held(t) ? p.warningInk : (busy(t) ? p.ink : p.inkSecondary)),
+                    ),
+                    if (t['heldBy'] != null) Text(t['heldBy'] as String, style: TypeScale.small, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

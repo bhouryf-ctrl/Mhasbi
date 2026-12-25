@@ -448,14 +448,14 @@ class _Heatmap extends StatelessWidget {
                     child: Tooltip(
                       message: '${date(d)} · ${s == null ? tr('Journée') : trServer(s)}${cell(d, s) == null ? '' : ' · ${dt(cell(d, s)!['value'] as int)}'}',
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(Radii.tag),
                         onTap: cell(d, s) == null ? null : () => openLeakDetail(context, '${date(d, long: true)} · ${s == null ? tr('Journée') : trServer(s)}', LeakServiceTicket(day: d, service: s)),
                         child: Container(
                           width: size,
                           height: size,
                           decoration: BoxDecoration(
                             color: _cellColor(cell(d, s)),
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(Radii.tag),
                             border: Border.all(color: p.border.withValues(alpha: .6)),
                           ),
                         ),

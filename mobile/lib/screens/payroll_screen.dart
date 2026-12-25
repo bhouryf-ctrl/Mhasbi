@@ -144,7 +144,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 final paid = p['totalPaid'] as int;
                 return ScreenList(
                   children: [
-                    PageHeader(title: tr('Paie de {0}', [label]), subtitle: closed ? tr('Période clôturée : les bulletins sont figés.') : tr('Préparez, calculez, contrôlez, validez, puis clôturez.')),
+                    PageHeader(
+                      section: true,
+                      title: tr('Paie de {0}', [label]),
+                      subtitle: closed ? tr('Période clôturée : les bulletins sont figés.') : tr('Préparez, calculez, contrôlez, validez, puis clôturez.'),
+                    ),
                     // La campagne de paie du mois, en étapes toujours visibles
                     PayrollCampaignCard(
                       campaign: p['campaign'] as Json,
@@ -308,7 +312,7 @@ class PayTable extends StatelessWidget {
         onTap: onTap,
         child: Container(
           color: background,
-          padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: Space.xxs, vertical: Space.s),
           child: Row(
             children: [
               Expanded(flex: 3, child: name),
@@ -318,11 +322,11 @@ class PayTable extends StatelessWidget {
           ),
         ),
       );
-      return Card(
-        clipBehavior: Clip.antiAlias,
+      return Material(
+        type: MaterialType.transparency,
         child: Column(
           children: [
-            line(Text(columns.first.toUpperCase(), style: head), [for (final c in columns.skip(1)) Text(c.toUpperCase(), textAlign: TextAlign.end, style: head)], background: AppColors.surfaceAlt),
+            line(Text(columns.first, style: head), [for (final c in columns.skip(1)) Text(c, textAlign: TextAlign.end, style: head)]),
             for (final r in rows) ...[
               const Divider(height: 1),
               line(
@@ -370,7 +374,7 @@ class PayPeriodBar extends StatelessWidget {
         IconButton(tooltip: tr('Période précédente'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => onChanged(shiftMonth(month, -1))),
         Expanded(
           child: InkWell(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(Radii.field),
             onTap: () async {
               final picked = await pickMonth(context, month);
               if (picked != null && picked != month) onChanged(picked);
@@ -457,7 +461,7 @@ class _PayslipsScreenState extends State<PayslipsScreen> {
                     Row(
                       children: [
                         Expanded(
-                          child: PageHeader(title: tr('Bulletins de {0}', [label]), subtitle: tr('{0} bulletin(s)', [all.length])),
+                          child: PageHeader(section: true, title: tr('Bulletins de {0}', [label]), subtitle: tr('{0} bulletin(s)', [all.length])),
                         ),
                         Badge2(closed ? tr('Clôturée') : tr('En cours'), tone: closed ? Tone.ok : Tone.warn),
                       ],
@@ -713,7 +717,7 @@ class _EmployeePayState extends State<_EmployeePay> {
               const SizedBox(height: 14),
               Container(
                 padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(color: (due ?? 0) <= 0 ? AppColors.ok.withValues(alpha: .1) : Palette.current.surfaceAlt, borderRadius: BorderRadius.circular(12)),
+                decoration: BoxDecoration(color: (due ?? 0) <= 0 ? AppColors.ok.withValues(alpha: .1) : Palette.current.surfaceAlt, borderRadius: BorderRadius.circular(Radii.card)),
                 child: Column(
                   children: [
                     Text(due != null && due <= 0 ? tr('Tout est payé') : tr('Il reste à lui donner'), style: const TextStyle(fontWeight: FontWeight.w600)),

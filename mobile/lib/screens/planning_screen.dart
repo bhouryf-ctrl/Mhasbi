@@ -216,26 +216,6 @@ class _PlanningScreenState extends State<PlanningScreen> {
                   _loader = GlobalKey();
                 }),
               ),
-              KpiStrip(
-                items: [
-                  Kpi(label: tr('Heures prévues'), value: hours(week['totalMinutes'] as int), icon: Symbols.schedule_rounded, big: true, note: tr('sur la semaine')),
-                  Kpi(label: tr('Services'), value: ltr('${shifts.length}'), icon: Symbols.event_rounded, note: tr('créneaux placés')),
-                  Kpi(
-                    label: tr('Équipe au planning'),
-                    value: ltr('$working / ${employees.where((e) => e['active'] == true).length}'),
-                    icon: Symbols.groups_rounded,
-                    tone: PillTone.primary,
-                    note: tr('personnes qui travaillent'),
-                  ),
-                  Kpi(
-                    label: tr('Au-delà du contrat'),
-                    value: ltr('${over.length}'),
-                    icon: Symbols.warning_amber_rounded,
-                    tone: over.isEmpty ? PillTone.success : PillTone.warning,
-                    note: over.isEmpty ? tr('Tout le monde dans ses heures') : over.map((e) => e['name']).join(', '),
-                  ),
-                ],
-              ),
               if (shifts.isEmpty && employees.isNotEmpty)
                 ActionGrid(
                   children: [
@@ -243,14 +223,6 @@ class _PlanningScreenState extends State<PlanningScreen> {
                     ActionCard(icon: Symbols.content_copy_rounded, title: tr('Recopier la semaine précédente'), sub: tr('Les mêmes services'), onTap: () => _copyPrevious(week)),
                     ActionCard(icon: Symbols.tune_rounded, title: tr('Règles du planning'), sub: tr('Postes, horaires, repos'), onTap: _openRules),
                   ],
-                ),
-              if (week['cost'] is Json && TeamCostCard.useful(week['cost'] as Json)) TeamCostCard(data: week['cost'] as Json, onTeam: _openTeam),
-              const SizedBox(height: Space.s),
-              for (final w in warnings) InfoHint(w, icon: Symbols.schedule_rounded),
-              for (final h in ((week['holidays'] as List?) ?? const []).cast<Json>())
-                InfoHint(
-                  tr('{0} : jour férié ({1}). Payé même sans travailler ; un service ce jour-là est payé en plus sur le bulletin.', [date(h['date'] as String), trServer(h['name'] as String?)]),
-                  icon: Symbols.celebration_rounded,
                 ),
               if (employees.isNotEmpty)
                 Padding(
@@ -284,6 +256,35 @@ class _PlanningScreenState extends State<PlanningScreen> {
                   onTeam: _openTeam,
                   onGenerate: _generate,
                 ),
+              const SizedBox(height: Space.l),
+              const SizedBox(height: Space.s),
+              for (final w in warnings) InfoHint(w, icon: Symbols.schedule_rounded),
+              for (final h in ((week['holidays'] as List?) ?? const []).cast<Json>())
+                InfoHint(
+                  tr('{0} : jour férié ({1}). Payé même sans travailler ; un service ce jour-là est payé en plus sur le bulletin.', [date(h['date'] as String), trServer(h['name'] as String?)]),
+                  icon: Symbols.celebration_rounded,
+                ),
+              KpiStrip(
+                items: [
+                  Kpi(label: tr('Heures prévues'), value: hours(week['totalMinutes'] as int), icon: Symbols.schedule_rounded, big: true, note: tr('sur la semaine')),
+                  Kpi(label: tr('Services'), value: ltr('${shifts.length}'), icon: Symbols.event_rounded, note: tr('créneaux placés')),
+                  Kpi(
+                    label: tr('Équipe au planning'),
+                    value: ltr('$working / ${employees.where((e) => e['active'] == true).length}'),
+                    icon: Symbols.groups_rounded,
+                    tone: PillTone.primary,
+                    note: tr('personnes qui travaillent'),
+                  ),
+                  Kpi(
+                    label: tr('Au-delà du contrat'),
+                    value: ltr('${over.length}'),
+                    icon: Symbols.warning_amber_rounded,
+                    tone: over.isEmpty ? PillTone.success : PillTone.warning,
+                    note: over.isEmpty ? tr('Tout le monde dans ses heures') : over.map((e) => e['name']).join(', '),
+                  ),
+                ],
+              ),
+              if (week['cost'] is Json && TeamCostCard.useful(week['cost'] as Json)) TeamCostCard(data: week['cost'] as Json, onTeam: _openTeam),
             ],
           );
         },
@@ -390,7 +391,7 @@ class _WeekGrid extends StatelessWidget {
     final employees = (week['employees'] as List).cast<Json>().where((e) => e['active'] == true || shifts.any((s) => s['employeeId'] == e['id'])).toList();
     final today = isoDate(DateTime.now());
     final days = [for (var i = 0; i < 7; i++) isoDate(DateTime(monday.year, monday.month, monday.day + i))];
-    const border = BorderSide(color: Color(0x1F000000));
+    final border = BorderSide(color: Palette.current.border);
 
     Widget cell(Widget child, {Color? color, bool first = false}) => Container(
       constraints: const BoxConstraints(minHeight: 64),
@@ -488,9 +489,9 @@ class _GridCell extends StatelessWidget {
         button: onAdd != null,
         label: tr('Ajouter un service : {0}', [label]),
         child: InkWell(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(Radii.tag),
           onTap: onAdd,
-          child: onAdd == null ? const SizedBox(height: 40) : const Center(child: Icon(Symbols.add_rounded, size: 20, color: Color(0x33000000))),
+          child: onAdd == null ? const SizedBox(height: 40) : Center(child: Icon(Symbols.add_rounded, size: 20, color: Palette.current.data)),
         ),
       );
     }
@@ -502,9 +503,9 @@ class _GridCell extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 4),
             child: Material(
               color: AppColors.accent.withValues(alpha: .12),
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(Radii.tag),
               child: InkWell(
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(Radii.tag),
                 onTap: () => onEdit(s),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
@@ -740,11 +741,9 @@ class TeamScreen extends StatelessWidget {
     final api = SessionScope.api(context);
     final loader = GlobalKey<LoaderState<List<Json>>>();
     return Scaffold(
-      appBar: PageBar(title: Text(tr('Mon équipe'))),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _edit(context, () async => loader.currentState?.reload()),
-        icon: const Icon(Symbols.person_add_alt_rounded),
-        label: Text(tr('Ajouter')),
+      appBar: PageBar(
+        title: Text(tr('Mon équipe')),
+        actions: [PageAction(onPressed: () => _edit(context, () async => loader.currentState?.reload()), icon: Symbols.person_add_alt_rounded, label: tr('Ajouter'))],
       ),
       body: Loader<List<Json>>(
         key: loader,
@@ -1177,7 +1176,7 @@ class _PostGrid extends StatelessWidget {
     const labelWidth = 130.0;
     final wide = isWide(context);
     final cellWidth = wide ? 150.0 : 112.0;
-    const line = BorderSide(color: Color(0x1F000000));
+    final line = BorderSide(color: Palette.current.border);
 
     Widget cell(Widget child, {bool first = false, Color? color, double? width}) => Container(
       width: width ?? (first ? labelWidth : cellWidth),
@@ -1185,7 +1184,7 @@ class _PostGrid extends StatelessWidget {
       padding: const EdgeInsets.all(5),
       decoration: BoxDecoration(
         color: color,
-        border: const Border(right: line, bottom: line),
+        border: Border(right: line, bottom: line),
       ),
       child: child,
     );
@@ -1193,9 +1192,9 @@ class _PostGrid extends StatelessWidget {
     Widget names0(ServiceGroup g, List<Json> shifts, VoidCallback onEmpty) => shifts.isEmpty
         ? InkWell(
             onTap: onEmpty,
-            child: const SizedBox(
+            child: SizedBox(
               height: 34,
-              child: Center(child: Icon(Symbols.add_rounded, size: 16, color: Color(0x33000000))),
+              child: Center(child: Icon(Symbols.add_rounded, size: 16, color: Palette.current.data)),
             ),
           )
         : Wrap(
@@ -1205,9 +1204,9 @@ class _PostGrid extends StatelessWidget {
               for (final s in shifts)
                 Material(
                   color: AppColors.accent.withValues(alpha: .12),
-                  borderRadius: BorderRadius.circular(5),
+                  borderRadius: BorderRadius.circular(Radii.tag),
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(5),
+                    borderRadius: BorderRadius.circular(Radii.tag),
                     onTap: () => onEdit(s),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -1239,8 +1238,8 @@ class _PostGrid extends StatelessWidget {
           );
 
     final table = Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(
+        color: Palette.current.surface,
         border: Border(left: line, top: line),
       ),
       child: Column(

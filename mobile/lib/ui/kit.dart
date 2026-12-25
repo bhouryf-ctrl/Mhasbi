@@ -159,7 +159,12 @@ class FigureBlock extends StatelessWidget {
         if (child != null) ...[const SizedBox(height: Space.xs), child!],
       ],
     );
-    if (rule) {
+    if (rule && FigureEdge.of(context)) {
+      content = Padding(
+        padding: const EdgeInsetsDirectional.only(end: Space.xs, top: Space.xxs, bottom: Space.xxs),
+        child: content,
+      );
+    } else if (rule) {
       content = Container(
         padding: const EdgeInsetsDirectional.only(start: Space.m, end: Space.xs, top: Space.xxs, bottom: Space.xxs),
         decoration: BoxDecoration(
@@ -176,6 +181,18 @@ class FigureBlock extends StatelessWidget {
       child: onTap == null ? content : InkWell(onTap: onTap, borderRadius: BorderRadius.circular(Radii.field), child: content),
     );
   }
+}
+
+/// Première colonne d'une bande d'indicateurs : sans filet, le chiffre s'aligne sur le titre de la page.
+class FigureEdge extends InheritedWidget {
+  const FigureEdge({super.key, required this.first, required super.child});
+
+  final bool first;
+
+  static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<FigureEdge>()?.first ?? false;
+
+  @override
+  bool updateShouldNotify(FigureEdge oldWidget) => first != oldWidget.first;
 }
 
 /// Chiffre qui compte jusqu'à sa valeur à l'affichage (300–600 ms), immédiat si les animations sont réduites.
@@ -355,24 +372,28 @@ class DeltaPill extends StatelessWidget {
 
 /// Mini-courbe sur quelques jours (aire dégradée sous la ligne, dernier point marqué).
 class Sparkline extends StatelessWidget {
-  const Sparkline(this.values, {super.key, this.color, this.height = 36});
+  const Sparkline(this.values, {super.key, this.color, this.height = 36, this.area = true});
 
   final List<num> values;
   final Color? color;
   final double height;
 
+  /// Teinte sous la ligne.
+  final bool area;
+
   @override
   Widget build(BuildContext context) => SizedBox(
     height: height,
     width: double.infinity,
-    child: CustomPaint(painter: _SparkPainter(values, color ?? Palette.current.accent, Directionality.of(context) == TextDirection.rtl)),
+    child: CustomPaint(painter: _SparkPainter(values, area, color ?? Palette.current.primary, Directionality.of(context) == TextDirection.rtl)),
   );
 }
 
 class _SparkPainter extends CustomPainter {
-  _SparkPainter(this.values, this.color, this.rtl);
+  _SparkPainter(this.values, this.fill, this.color, this.rtl);
 
   final List<num> values;
+  final bool fill;
   final Color color;
   final bool rtl;
 
@@ -390,10 +411,12 @@ class _SparkPainter extends CustomPainter {
       ..lineTo(pts.last.dx, size.height)
       ..lineTo(pts.first.dx, size.height)
       ..close();
-    canvas.drawPath(
-      area,
-      Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [color.withValues(alpha: 0.28), color.withValues(alpha: 0)]).createShader(Offset.zero & size),
-    );
+    if (fill) {
+      canvas.drawPath(
+        area,
+        Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [color.withValues(alpha: 0.28), color.withValues(alpha: 0)]).createShader(Offset.zero & size),
+      );
+    }
     canvas.drawPath(
       line,
       Paint()
@@ -785,12 +808,14 @@ class PageSkeleton extends StatelessWidget {
 
 /// En-tête de page : titre, une phrase d'aide si nécessaire, l'action principale à droite (dessous sur téléphone).
 class PageHeader extends StatelessWidget {
-  const PageHeader({super.key, required this.title, this.subtitle, this.actions = const [], this.crumbs = const []});
+  const PageHeader({super.key, required this.title, this.subtitle, this.actions = const [], this.section = false});
 
   final String title;
   final String? subtitle;
   final List<Widget> actions;
-  final List<String> crumbs;
+
+  /// Sous une page qui a déjà son titre : taille de section.
+  final bool section;
 
   @override
   Widget build(BuildContext context) {
@@ -799,8 +824,7 @@ class PageHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (crumbs.isNotEmpty) Text(crumbs.join('  ›  '), style: TypeScale.small),
-        Semantics(header: true, child: Text(title, style: TypeScale.h1)),
+        Semantics(header: true, child: Text(title, style: section ? TypeScale.h2 : TypeScale.h1)),
         if (subtitle != null) ...[
           const SizedBox(height: Space.xxs),
           ConstrainedBox(

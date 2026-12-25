@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/i18n.dart';
 import 'kit.dart';
+import 'page_bar.dart';
 import 'tokens.dart';
 
 /// Structure des écrans internes : en-tête riche, bande d'indicateurs, tuiles d'action en grille,
@@ -79,18 +80,23 @@ class GuideTarget extends StatelessWidget {
 
 /// Corps de page défilant, sur toute la largeur utile (1200 px au plus).
 class PageBody extends StatelessWidget {
-  const PageBody({super.key, required this.children, this.bottom = Space.xl, this.controller, this.top = Space.l});
+  const PageBody({super.key, required this.children, this.bottom = Space.xl, this.controller, this.top});
 
   final List<Widget> children;
   final double bottom;
-  final double top;
+  final double? top;
   final ScrollController? controller;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final side = box.maxWidth > Breakpoints.content + 2 * Space.l ? (box.maxWidth - Breakpoints.content) / 2 : (box.maxWidth >= Breakpoints.tablet ? Space.l : Space.m);
-      return ListView(controller: controller, physics: const AlwaysScrollableScrollPhysics(), padding: EdgeInsets.fromLTRB(side, top, side, bottom), children: children);
+      return ListView(
+        controller: controller,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(side, top ?? (showsBack(context) ? Space.xs : Space.l), side, bottom),
+        children: children,
+      );
     },
   );
 }
@@ -180,7 +186,7 @@ class MoreItem {
 
 /// Grille responsive : [columns] colonnes selon la largeur, cases de même largeur.
 class ResponsiveGrid extends StatelessWidget {
-  const ResponsiveGrid({super.key, required this.children, this.phone = 2, this.tablet = 3, this.desktop = 4, this.gap = Space.s});
+  const ResponsiveGrid({super.key, required this.children, this.phone = 2, this.tablet = 3, this.desktop = 4, this.gap = Space.s, this.fill = false});
 
   final List<Widget> children;
   final int phone;
@@ -188,12 +194,15 @@ class ResponsiveGrid extends StatelessWidget {
   final int desktop;
   final double gap;
 
+  /// Garder la largeur des colonnes même s'il y a moins de cases que de colonnes.
+  final bool fill;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final w = box.maxWidth;
       var cols = w >= 860 ? desktop : (w >= 520 ? tablet : phone);
-      cols = math.max(1, math.min(cols, children.length));
+      if (!fill) cols = math.max(1, math.min(cols, children.length));
       final cell = (w - gap * (cols - 1)) / cols;
       final rows = <Widget>[];
       for (var i = 0; i < children.length; i += cols) {
@@ -203,7 +212,13 @@ class ResponsiveGrid extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (var j = 0; j < cols; j++) ...[if (j > 0) SizedBox(width: gap), SizedBox(width: cell, child: j < slice.length ? slice[j] : const SizedBox())],
+                for (var j = 0; j < cols; j++) ...[
+                  if (j > 0) SizedBox(width: gap),
+                  SizedBox(
+                    width: cell,
+                    child: j < slice.length ? FigureEdge(first: j == 0, child: slice[j]) : const SizedBox(),
+                  ),
+                ],
               ],
             ),
           ),
@@ -419,8 +434,7 @@ class FilterPill extends StatelessWidget {
           onTap: onTap,
           child: Container(
             constraints: const BoxConstraints(minHeight: 40),
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: Space.s),
+            padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: Space.xxs),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

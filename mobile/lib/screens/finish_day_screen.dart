@@ -44,8 +44,12 @@ class _FinishDayScreenState extends State<FinishDayScreen> {
             const SizedBox(height: Space.m),
             const TeamGoalsCard(),
             for (final (i, s) in steps.indexed)
-              Card(
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: Palette.current.border)),
+                ),
                 child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(vertical: Space.xs),
                   onTap: () => _open(s, data, reload),
                   leading: CircleAvatar(
                     backgroundColor: s['done'] == true ? AppColors.okSoft : (i == next ? AppColors.accent.withValues(alpha: .15) : null),

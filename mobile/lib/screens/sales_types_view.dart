@@ -124,10 +124,10 @@ class _SalesTypesViewState extends State<SalesTypesView> {
                   children: [
                     for (final (i, t) in types.take(12).indexed)
                       InkWell(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(Radii.field),
                         onTap: () => setState(() => _type = t['name'] as String),
                         child: Container(
-                          decoration: t == type ? BoxDecoration(color: p.accentSoft.withValues(alpha: 0.5), borderRadius: BorderRadius.circular(10)) : null,
+                          decoration: t == type ? BoxDecoration(color: p.accentSoft.withValues(alpha: 0.5), borderRadius: BorderRadius.circular(Radii.field)) : null,
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           child: GaugeRow(
                             rank: i + 1,

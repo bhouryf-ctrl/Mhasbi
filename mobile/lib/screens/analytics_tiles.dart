@@ -207,7 +207,7 @@ class GaugeRow extends StatelessWidget {
           Container(
             width: 36,
             height: 36,
-            decoration: BoxDecoration(color: p.accentSoft, borderRadius: BorderRadius.circular(10)),
+            decoration: BoxDecoration(color: p.accentSoft, borderRadius: BorderRadius.circular(Radii.field)),
             alignment: Alignment.center,
             child: Text(ltr('$rank'), style: TypeScale.bricolage(15, weight: 700).copyWith(color: p.accentInk)),
           ),

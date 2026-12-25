@@ -312,7 +312,7 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
             message: tr('Saisir la quantité'),
             child: InkWell(
               onTap: () => _type(l),
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(Radii.tag),
               child: Container(
                 constraints: const BoxConstraints(minWidth: 52),
                 height: 36,

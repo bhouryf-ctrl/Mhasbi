@@ -1573,7 +1573,11 @@ const arabic = <String, String>{
   'Ventes, stock, équipe et argent se suivent au même endroit.': 'المبيعات، الستوك، الفريق والفلوس تتبّعهم الكل في بلاصة واحدة.',
   'Prix, équipe et réglages se changent à tout moment.': 'الأسوام، الفريق والريغلاج تنجّم تبدّلهم وقت ما تحب.',
   'Se repérer': 'وين تلقى الحاجات',
-  'En haut, le bandeau bleu garde les raccourcis de l\'espace ouvert.': 'الفوق، الشريط الأزرق فيه الاختصارات متاع القسم المحلول.',
+  'Six sections : Service pour le quotidien, puis les ressources humaines, la comptabilité, les analyses, les réservations et la configuration.':
+      'ستة أقسام : الخدمة متاع كل يوم، ومبعد الخدّامة، الحسابات، التحاليل، الحجوزات والإعدادات.',
+  'Vous cherchez une page ? Tapez son nom dans « Rechercher ».': 'تلوّج على صفحة ؟ أكتب اسمها في « لوّج ».',
+  'Touchez « Aide » dans le menu et posez votre question à Pastrami.': 'انزل على « معاونة » في المينو واسأل Pastrami.',
+  'Un seul menu : à gauche sur ordinateur, en bas sur téléphone (« Plus » ouvre tout le menu).': 'مينو واحد : على الجنب في الأورديناتور، والوطا في التليفون (« زيد » تحل المينو الكل).',
   'En bas, les espaces : Service pour le quotidien, puis les ressources humaines, la comptabilité, les analyses, les réservations et la configuration.':
       'اللوطة، الأقسام : الخدمة متاع كل نهار، ومن بعد الخدّامة، المحاسبة، التحاليل، الحجوزات والإعدادات.',
   'Le menu montre toutes les pages de l\'espace.': 'المينو يورّيك الصفحات الكل متاع القسم.',

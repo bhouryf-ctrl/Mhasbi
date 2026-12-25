@@ -310,8 +310,10 @@ class _TipsScreenState extends State<TipsScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: Navigator.canPop(context) ? PageBar(title: Text(tr('Pourboires'))) : null,
-      floatingActionButton: FloatingActionButton.extended(onPressed: _add, icon: const Icon(Symbols.add_rounded), label: Text(tr('Noter des pourboires'))),
+      appBar: PageBar(
+        title: Text(tr('Pourboires')),
+        actions: [PageAction(onPressed: _add, icon: Symbols.add_rounded, label: tr('Noter des pourboires'))],
+      ),
       body: Column(
         children: [
           _MonthBar(month: _month, onShift: _shift),

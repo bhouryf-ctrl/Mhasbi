@@ -572,7 +572,7 @@ class _ArticleEditorState extends State<ArticleEditor> {
           children: [
             if (a != null) ...[
               ClipRRect(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(Radii.card),
                 child: SizedBox(
                   height: 170,
                   child: ArticleImage(articleId: a.id, name: a.name, category: a.category, hasPhoto: a.hasPhoto, iconSize: 64),

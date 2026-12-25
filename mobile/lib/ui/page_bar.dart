@@ -14,7 +14,7 @@ bool showsBack(BuildContext context) {
 }
 
 /// Flèche de retour seule, au-dessus d'une page qui a son propre titre.
-PreferredSizeWidget? backBar(BuildContext context) => showsBack(context) ? AppBar(toolbarHeight: 48) : null;
+PreferredSizeWidget? backBar(BuildContext context) => showsBack(context) ? AppBar(toolbarHeight: 44) : null;
 
 /// Titre d'une page sans autre en-tête : même taille et même marge que [PageHeader], actions à droite.
 class PageBar extends StatelessWidget implements PreferredSizeWidget {
@@ -72,4 +72,30 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
       ),
     );
   }
+}
+
+/// Action principale d'une page à en-tête simple : libellé complet, ou icône seule quand la place manque.
+class PageAction extends StatelessWidget {
+  const PageAction({super.key, required this.onPressed, required this.icon, required this.label});
+
+  final VoidCallback? onPressed;
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.only(end: Space.xs),
+    child: MediaQuery.sizeOf(context).width >= Breakpoints.tablet
+        ? FilledButton.icon(onPressed: onPressed, icon: Icon(icon, size: 20), label: Text(label))
+        : IconButton.filled(
+            onPressed: onPressed,
+            tooltip: label,
+            style: IconButton.styleFrom(
+              backgroundColor: Palette.current.primary,
+              foregroundColor: Palette.current.onPrimary,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.field)),
+            ),
+            icon: Icon(icon, size: 24, color: Palette.current.onPrimary),
+          ),
+  );
 }
