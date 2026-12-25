@@ -1,0 +1,20 @@
+name: Essai Flutter
+on:
+  push:
+    branches: [claude/essai-tables-reunies]
+permissions:
+  contents: read
+jobs:
+  essai:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter pub get
+      - run: flutter analyze lib/screens/reservations_screen.dart
+      - run: flutter test
+        if: always()
+      - run: flutter build web --release --base-href /app/ --no-web-resources-cdn
+        if: always()
