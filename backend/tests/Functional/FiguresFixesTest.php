@@ -47,6 +47,40 @@ final class FiguresFixesTest extends ApiTestCase
         self::assertStringContainsString('Ajoutez les recettes', $r['warnings'][0]);
     }
 
+    public function testChangingAnArticleVatRateKeepsPastMonths(): void
+    {
+        $rates = fn (string $month): array => array_column($this->api('GET', '/api/reports/vat-return?month='.$month)['byRate'], 'totalInclTax', 'rate');
+        $this->api('PATCH', '/api/settings', ['taxRegime' => 'real']);
+        $url = '/api/articles/'.$this->articles['Expresso'];
+        $this->api('PATCH', $url, ['salePrice' => 1_500, 'vatRate' => 0]);
+        $past = (new \DateTimeImmutable('first day of last month'))->modify('+2 days');
+        $today = new \DateTimeImmutable('today');
+        $closure = $this->closure($past->format('Y-m-d'), 11_900, [['label' => 'Expresso', 'quantity' => 8, 'amount' => 11_900]]);
+        $this->closure($today->format('Y-m-d'), 11_900, [['label' => 'Expresso', 'quantity' => 8, 'amount' => 11_900]]);
+
+        // Taux oublié (0 %) : le renseigner complète aussi le mois passé pas encore déclaré
+        $this->api('PATCH', $url, ['vatRate' => 7]);
+        self::assertSame([[7 => 11_900], [7 => 11_900]], [$rates($past->format('Y-m')), $rates($today->format('Y-m'))]);
+
+        // Le taux change : le mois en cours suit, le mois passé garde le sien
+        $this->api('PATCH', $url, ['vatRate' => 19]);
+        self::assertSame([[7 => 11_900], [19 => 11_900]], [$rates($past->format('Y-m')), $rates($today->format('Y-m'))]);
+
+        // Une vente passée rouverte et corrigée garde le taux de l'époque
+        $this->api('POST', '/api/closures/'.$closure['id'].'/reopen');
+        $this->api('PUT', '/api/closures/'.$closure['id'], ['totalCollected' => 14_000, 'cashAmount' => 14_000, 'lines' => [['label' => 'Expresso', 'quantity' => 9, 'amount' => 14_000, 'articleId' => $this->articles['Expresso']]]]);
+        $this->api('POST', '/api/closures/'.$closure['id'].'/validate', ['force' => true]);
+        self::assertResponseIsSuccessful();
+        self::assertSame([7 => 14_000], $rates($past->format('Y-m')));
+
+        // Mois déclaré : rien ne bouge, même en passant par 0 %
+        $this->api('POST', '/api/reports/vat-return/declare', ['month' => $past->format('Y-m')]);
+        self::assertResponseStatusCodeSame(201);
+        $this->api('PATCH', $url, ['vatRate' => 0]);
+        $this->api('PATCH', '/api/settings', ['salesVatRate' => 19, 'applyVatToZero' => true]);
+        self::assertSame([[7 => 14_000], [19 => 11_900]], [$rates($past->format('Y-m')), $rates($today->format('Y-m'))]);
+    }
+
     public function testDeclaredVatMonthIsLocked(): void
     {
         $this->api('PATCH', '/api/settings', ['taxRegime' => 'real', 'salesVatRate' => 19]);

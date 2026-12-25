@@ -50,9 +50,10 @@
         <tr><td>Retenues CNSS, IRPP et CSS</td><td class="n">− {{ ((d.slip.cnss + d.slip.irpp + d.slip.css) / 1000)|number_format(3, ',', ' ') ~ ' DT' }}</td></tr>
         {% if d.severance > 0 %}<tr><td>Indemnité de licenciement</td><td class="n">{{ ((d.severance) / 1000)|number_format(3, ',', ' ') ~ ' DT' }}</td></tr>{% endif %}
         <tr class="total"><td>Net à payer</td><td class="n">{{ ((d.slip.net) / 1000)|number_format(3, ',', ' ') ~ ' DT' }}</td></tr>
-        {% if d.paid > 0 %}
-        <tr><td>Déjà versé ce mois-ci (avances)</td><td class="n">− {{ ((d.paid) / 1000)|number_format(3, ',', ' ') ~ ' DT' }}</td></tr>
-        <tr class="total"><td>Reste versé à la signature</td><td class="n">{{ ((d.remaining) / 1000)|number_format(3, ',', ' ') ~ ' DT' }}</td></tr>
+        {% if d.paid > 0 or d.laterAdvances > 0 %}
+        {% if d.paid > 0 %}<tr><td>Déjà versé ce mois-ci (avances)</td><td class="n">− {{ ((d.paid) / 1000)|number_format(3, ',', ' ') ~ ' DT' }}</td></tr>{% endif %}
+        {% if d.laterAdvances > 0 %}<tr><td>Avance étalée : parts des mois suivants, déjà reçues</td><td class="n">− {{ ((d.laterAdvances) / 1000)|number_format(3, ',', ' ') ~ ' DT' }}</td></tr>{% endif %}
+        <tr class="total"><td>{{ d.remaining < 0 ? 'Reste dû par le salarié' : 'Reste versé à la signature' }}</td><td class="n">{{ ((d.remaining|abs) / 1000)|number_format(3, ',', ' ') ~ ' DT' }}</td></tr>
         {% endif %}
     </table>
 

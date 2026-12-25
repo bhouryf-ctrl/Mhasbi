@@ -92,9 +92,10 @@
             <details class="change">
                 <summary>Changer l'heure ou le nombre de personnes</summary>
                 <form id="change">
-                    <label>Date <input type="date" name="date" value="{{ r.startsAt|date('Y-m-d') }}" required></label>
+                    <label>Date <input type="date" name="date" value="{{ serviceDay|date('Y-m-d') }}" required></label>
                     <label>Heure <input type="time" name="time" value="{{ r.startsAt|date('H:i') }}" step="900" required></label>
                     <label>Personnes <input type="number" name="partySize" min="1" max="{{ maxPartySize }}" value="{{ r.partySize }}" required></label>
+                    {% if pastMidnight %}<p class="hint">Après minuit, choisissez la date du début de la soirée : 00:30 le {{ serviceDay|date('d/m') }}, c'est dans la nuit du {{ serviceDay|date('d/m') }} au {{ serviceDay|date_modify('+1 day')|date('d/m') }}.</p>{% endif %}
                     <p class="hint">Votre demande repasse en attente : l'établissement la confirme à nouveau.</p>
                     <button type="submit">Envoyer le changement</button>
                 </form>

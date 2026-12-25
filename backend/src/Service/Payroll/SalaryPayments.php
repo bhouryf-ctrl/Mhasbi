@@ -49,7 +49,7 @@ final class SalaryPayments
     /** @return list<SalaryPayment> */
     public function payments(Employee $employee, string $month): array
     {
-        return $this->em->getRepository(SalaryPayment::class)->findBy(['employee' => $employee, 'month' => $month], ['id' => 'ASC']);
+        return $this->em->getRepository(SalaryPayment::class)->forMonth($employee->getCafe(), $month, $employee);
     }
 
     /** Déjà versé avant le solde du mois : les avances et, par défaut, les paies de la semaine. */

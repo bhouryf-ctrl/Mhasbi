@@ -421,4 +421,34 @@ final class ReservationTest extends ApiTestCase
         $tester = new \Symfony\Component\Console\Tester\CommandTester((new \Symfony\Bundle\FrameworkBundle\Console\Application(self::$kernel))->find('app:reservations:remind'));
         self::assertSame(0, $tester->execute([]));
     }
+
+    public function testCustomerChangesAReservationAfterMidnightWithoutMovingTheDay(): void
+    {
+        $owner = $this->createCafe('Resto de nuit');
+        $this->loginAs($owner);
+        $evening = Reservations::now()->modify('+3 days');
+        // Service de 18:00 à 02:00 ; le lendemain est fermé, la soirée choisie reste ouverte
+        $this->api('PUT', '/api/reservations/settings', ['openFrom' => '18:00', 'openTo' => '02:00', 'closedDates' => [$evening->modify('+1 day')->format('Y-m-d')]]);
+        self::assertResponseIsSuccessful();
+        $token = explode('/', (string) parse_url((string) $this->api('GET', '/api/reservations')['onlineUrl'], \PHP_URL_PATH))[2];
+        $url = $this->publicPost('/menu/'.$token.'/reservations', ['name' => 'Leïla', 'phone' => '22333444', 'partySize' => 2, 'startsAt' => $evening->format('Y-m-d').'T00:30'])['url'];
+        self::assertResponseStatusCodeSame(201);
+        $night = $evening->modify('+1 day')->format('Y-m-d').'T00:30';
+
+        // La page propose la date de la soirée ; changer seulement le nombre de personnes garde la même nuit
+        $this->client->request('GET', $url);
+        $form = $this->client->getCrawler()->filter('#change');
+        self::assertSame([$evening->format('Y-m-d'), '00:30'], [$date = $form->filter('[name=date]')->attr('value'), $time = $form->filter('[name=time]')->attr('value')]);
+        self::assertStringContainsString('Après minuit', $form->text());
+        for ($size = 3; $size <= 4; ++$size) {
+            $changed = $this->publicPost($url.'/change', ['startsAt' => $date.'T'.$time, 'partySize' => $size]);
+            self::assertResponseIsSuccessful();
+            self::assertSame([$night, $size], [$changed['startsAt'], $changed['partySize']]);
+        }
+
+        // Pour l'équipe non plus, ce n'est pas un jour fermé
+        $this->loginAs($owner);
+        $r = $this->api('POST', '/api/reservations', ['name' => 'Ali', 'phone' => '22111222', 'partySize' => 2, 'startsAt' => $night]);
+        self::assertNull($r['warning']);
+    }
 }

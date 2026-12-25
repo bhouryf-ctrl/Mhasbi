@@ -38,7 +38,7 @@ final class ProfitReport
             $gross = array_sum(array_column($lines, 2));
             $keep = $gross > 0 ? max(0, $gross - $closure->getPartnerDiscount()) / $gross : 1;
             foreach ($lines as [$line, $article, $ttc]) {
-                $vat = $article?->getVatRate() ?? 0; // comme la déclaration de TVA
+                $vat = $line->getVatRate(); // comme la déclaration de TVA
                 $ht = (int) round($ttc * $keep * 100 / (100 + $vat));
                 $known = null !== $article && $article->hasRecipe();
                 $cost = $known ? ($costs[$article->getId()] ??= $this->report->recipeCost($article)) * $line->getQuantity() : 0;

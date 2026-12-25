@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Repository\SalaryPaymentRepository;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
@@ -9,7 +10,7 @@ use Doctrine\ORM\Mapping as ORM;
  * Chaque versement est aussi une charge payée (catégorie Salaires) : il entre dans les charges
  * du mois et sort de la caisse ou de la banque le jour où il est donné.
  */
-#[ORM\Entity]
+#[ORM\Entity(repositoryClass: SalaryPaymentRepository::class)]
 #[ORM\Index(columns: ['cafe_id', 'month'])]
 class SalaryPayment
 {
@@ -59,6 +60,18 @@ class SalaryPayment
     public function getId(): ?int { return $this->id; }
     public function getEmployee(): Employee { return $this->employee; }
     public function getMonth(): string { return $this->month; }
+
+    /**
+     * Mois où le versement est retiré du salaire. Après un départ, il n'y a plus de salaire :
+     * les parts d'une avance étalée prévues pour les mois suivants sont retirées du solde de tout compte.
+     */
+    public function getCountedMonth(): string
+    {
+        $left = $this->employee->getLeftOn()?->format('Y-m');
+
+        return null === $left ? $this->month : min($this->month, $left);
+    }
+
     public function getKind(): string { return $this->kind; }
     public function getWeekStart(): ?\DateTimeImmutable { return $this->weekStart; }
     public function getExpense(): Expense { return $this->expense; }

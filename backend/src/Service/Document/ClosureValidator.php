@@ -61,6 +61,7 @@ final class ClosureValidator
                     $alias->setArticle($article);
                 }
             }
+            $closure->freezeVatRates();
             $closure->setStatus(DocumentStatus::Validated);
         });
     }

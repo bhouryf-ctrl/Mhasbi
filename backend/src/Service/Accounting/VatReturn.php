@@ -107,7 +107,7 @@ final class VatReturn
         foreach ($this->report->closures($cafe, $p) as $closure) {
             foreach ($closure->getLines() as $line) {
                 $article = $line->getArticle();
-                if (null !== $article && $article->getVatRate() <= 0) {
+                if (null !== $article && $line->getVatRate() <= 0) {
                     $zero[$article->getName()] = ($zero[$article->getName()] ?? 0) + ($line->getAmount() ?? 0);
                 }
             }

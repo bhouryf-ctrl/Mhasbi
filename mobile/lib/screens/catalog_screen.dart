@@ -613,6 +613,15 @@ class _ArticleEditorState extends State<ArticleEditor> {
                 ),
               ],
             ),
+            if (widget.article != null && _vat != widget.article!.vatRate) ...[
+              const SizedBox(height: 6),
+              Text(
+                widget.article!.vatRate == 0
+                    ? tr('Les ventes à 0 % pas encore déclarées prendront aussi ce taux.')
+                    : tr('Ce taux vaut pour les ventes du mois en cours et les suivantes. Les mois passés gardent le leur.'),
+                style: TypeScale.small,
+              ),
+            ],
             const SizedBox(height: 10),
             TextFormField(
               controller: _description,

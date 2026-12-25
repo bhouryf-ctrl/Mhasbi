@@ -1659,4 +1659,9 @@ const arabic = <String, String>{
   'Bon après-midi, {0}': 'نهارك زين، {0}',
   'Vous': 'إنتي',
   'Pour que l\'application vous appelle par votre prénom': 'باش التطبيق يناديك بإسمك',
+  'Avance étalée, parts des mois suivants': 'تسبقة مقسّمة، أقساط الأشهر الجاية',
+  'Déjà reçues, retirées du solde': 'خذاهم قبل، يتنحّاو من التصفية',
+  'Reste dû par le salarié': 'الباقي على الخدّام',
+  'Ce taux vaut pour les ventes du mois en cours et les suivantes. Les mois passés gardent le leur.': 'النسبة هاذي تتطبّق على مبيعات الشهر هذا واللي بعدو. الأشهر اللي فاتت تبقى بالنسبة متاعها.',
+  'Les ventes à 0 % pas encore déclarées prendront aussi ce taux.': 'المبيعات بـ 0 % اللي ما تصرّحتش مازالت تاخذ النسبة هاذي زادة.',
 };

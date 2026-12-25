@@ -217,4 +217,8 @@ final serverPatterns = <(RegExp, String Function(RegExpMatch))>[
     RegExp(r'^Les (\d+) photos lues par mois de votre formule sont utilisées\. Remplissez les champs à la main, ou choisissez une formule qui en comprend plus\.$'),
     (m) => 'كمّلت الـ ${m[1]} تصويرة اللي تتقرا في الشهر في الاشتراك متاعك. عمّر الخانات بيدك، ولا اختار اشتراك فيه أكثر.',
   ),
+  (
+    RegExp(r'^Les avances dépassent le net à payer : (.+) doit encore (.+)\. Convenez par écrit du remboursement\.$'),
+    (m) => 'التسبقات أكثر من الصافي اللي يتخلّص: ${m[1]} مازال عليه ${m[2]}. اتّفقوا بالكتيبة على كيفاش يرجّعهم.',
+  ),
 ];

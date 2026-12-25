@@ -1378,7 +1378,16 @@ final class PayrollController extends ApiController
         $severance = self::millimes($in, 'severancePay', $sameAsSaved ? $employee->getExitSeverance() : $suggestedSeverance);
 
         [$slip, $days] = $this->computeSlip($employee, $month, $staffDays, ['leftOn' => $leftOn, 'noticePay' => $notice, 'severance' => $severance]);
-        $paid = array_sum(array_map(static fn (SalaryPayment $p) => $p->getAmount(), $this->payments($month, $employee)));
+        // Déjà versé pour ce mois, et parts d'avance étalée prévues après le départ : plus aucun salaire ne les retirera
+        $paid = $laterAdvances = 0;
+        foreach ($this->em->getRepository(SalaryPayment::class)->findBy(['employee' => $employee]) as $p) {
+            if ($p->getMonth() === $month) {
+                $paid += $p->getAmount();
+            } elseif ($p->getMonth() > $month) {
+                $laterAdvances += $p->getAmount();
+            }
+        }
+        $remaining = (int) $slip['net'] - $paid - $laterAdvances;
 
         return [
             'employee' => ['id' => $employee->getId(), 'name' => $employee->getName(), 'hiredOn' => $employee->getHiredOn()?->format('Y-m-d'),
@@ -1403,8 +1412,10 @@ final class PayrollController extends ApiController
                 'net' => (int) $slip['net'], 'employerCost' => (int) $slip['employerCost']],
             'lines' => TunisianPayroll::lines($slip),
             'paid' => $paid,
-            'remaining' => (int) $slip['net'] - $paid,
+            'laterAdvances' => $laterAdvances,
+            'remaining' => $remaining,
             'notes' => array_values(array_filter([
+                $remaining < 0 ? sprintf('Les avances dépassent le net à payer : %s doit encore %s. Convenez par écrit du remboursement.', $employee->getName(), Money::format(-$remaining)) : null,
                 $dismissedCdi ? 'Licenciement : préavis d\'un mois payé et indemnité d\'un jour de salaire par mois de présence (au plus 3 mois) proposés. Vérifiez avec votre comptable : la convention collective peut prévoir davantage, et une faute grave les supprime.' : null,
                 'trial' === $reason ? 'Fin de la période d\'essai : ni préavis ni indemnité de licenciement en principe.' : null,
                 'end_cdd' === $reason ? 'Fin de CDD à la date prévue : ni préavis ni indemnité de licenciement en principe.' : null,
@@ -2328,8 +2339,7 @@ final class PayrollController extends ApiController
     /** @return list<SalaryPayment> */
     private function payments(string $month, ?Employee $employee = null): array
     {
-        $criteria = ['cafe' => $this->cafe(), 'month' => $month] + (null === $employee ? [] : ['employee' => $employee]);
-        $payments = $this->em->getRepository(SalaryPayment::class)->findBy($criteria, ['id' => 'ASC']);
+        $payments = $this->em->getRepository(SalaryPayment::class)->forMonth($this->cafe(), $month, $employee);
         usort($payments, static fn (SalaryPayment $a, SalaryPayment $b) => $a->getPaidOn() <=> $b->getPaidOn());
 
         return $payments;

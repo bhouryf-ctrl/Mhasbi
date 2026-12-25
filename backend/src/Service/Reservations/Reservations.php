@@ -737,7 +737,7 @@ final class Reservations
     {
         $cafe = $r->getCafe();
         $warnings = [];
-        if (null === self::hoursFor($cafe, $r->getStartsAt())) {
+        if (null === self::hoursFor($cafe, self::serviceDay($cafe, $r->getStartsAt()))) {
             $warnings[] = 'L\'établissement est normalement fermé ce jour-là.';
         }
         [$covers, $max] = $this->coversAt($cafe, $r->getStartsAt(), $r);
@@ -787,6 +787,18 @@ final class Reservations
     public static function serviceTime(string $from, string $to, \DateTimeImmutable $at): \DateTimeImmutable
     {
         return $from > $to && $at->format('H:i') < $from ? $at->modify('+1 day') : $at;
+    }
+
+    /**
+     * L'inverse : la date de la soirée d'une réservation (dimanche 00:30 → samedi, si le service du samedi passe minuit).
+     */
+    public static function serviceDay(Cafe $cafe, \DateTimeImmutable $startsAt): \DateTimeImmutable
+    {
+        $before = $startsAt->modify('-1 day');
+        $hours = self::hoursFor($cafe, $before);
+        $time = $startsAt->format('H:i');
+
+        return null !== $hours && $hours[0] > $hours[1] && $time < $hours[0] && $time <= $hours[1] ? $before : $startsAt;
     }
 
     private static function minutes(string $hhmm): int
