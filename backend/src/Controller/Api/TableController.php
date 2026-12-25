@@ -266,15 +266,18 @@ final class TableController extends ApiController
             ->setParameters(['cafe' => $cafe, 'statuses' => [\App\Entity\Reservation::CONFIRMED, \App\Entity\Reservation::ARRIVED], 'since' => $now->modify('-12 hours'), 'until' => $until])->getResult();
         $out = [];
         foreach ($rows as $r) {
-            $id = $r->getDiningTable()->getId();
-            if (isset($out[$id]) || $r->getEndsAt() <= $now) {
+            if ($r->getEndsAt() <= $now) {
                 continue;
             }
-            $out[$id] = [
+            $booking = [
                 'name' => $r->getCustomerName(), 'at' => $r->getStartsAt()->format('H:i'), 'partySize' => $r->getPartySize(),
                 // Table à garder libre maintenant : client installé, ou arrivée dans moins de 30 minutes
                 'now' => \App\Entity\Reservation::ARRIVED === $r->getStatus() || $r->getStartsAt() <= $now->modify(sprintf('+%d minutes', \App\Service\Reservations\Reservations::HOLD_BEFORE)),
             ];
+            // Tables réunies pour un groupe : toutes sont réservées, pas seulement la principale
+            foreach ($r->getTableIds() as $id) {
+                $out[$id] ??= $booking;
+            }
         }
 
         return $out;
