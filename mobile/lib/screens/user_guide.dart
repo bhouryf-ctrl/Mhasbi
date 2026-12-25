@@ -60,7 +60,7 @@ List<_WelcomeStep> _welcomeSteps(Me me) => [
     title: tr('Préparez votre établissement'),
     lines: [
       // Boutiques et autres activités partent d'une liste vide
-      const ['shop', 'other'].contains(me.businessType) ? tr('Ajoutez ce que vous vendez, avec son prix.') : tr('Des articles de départ sont déjà créés, à 0 DT : mettez vos vrais prix.'),
+      const ['shop', 'other'].contains(me.businessType) ? tr('Ajoutez ce que vous vendez, avec son prix et son stock.') : tr('Des articles de départ sont déjà créés, à 0 DT : mettez vos vrais prix.'),
       tr('Dans les réglages, choisissez comment vous vendez : comptage, tables ou caisse.'),
       tr('Créez un accès pour votre gérant et pour vos employés.'),
     ],
@@ -294,10 +294,13 @@ List<_Chapter> _chapters(Me me) => [
     title: tr('Pour commencer'),
     intro: tr('À faire une seule fois, dans cet ordre.'),
     pages: {
-      'catalog': tr('Mettez le prix de chaque article. Dans sa recette, indiquez ce qu\'il consomme : le stock baisse à chaque vente.'),
+      'catalog': me.transformsProducts
+          ? tr('Mettez le prix de chaque article. Dans sa recette, indiquez ce qu\'il consomme : le stock baisse à chaque vente.')
+          : tr('Mettez le prix de chaque article et activez le suivi de son stock : il baisse à chaque vente.'),
       'settings': tr('Choisissez comment vous vendez, l\'heure de fin de journée et ce que le gérant peut voir.'),
       'accounts': tr('Créez un accès pour chaque personne. Un employé ne voit pas les chiffres de l\'établissement.'),
       'tables': tr('Indiquez le nombre de tables, placez-les sur le plan et imprimez les QR codes.'),
+      'partners': tr('Créez un code de remise pour une entreprise, un club ou une école.'),
     },
   ),
   (
@@ -307,12 +310,18 @@ List<_Chapter> _chapters(Me me) => [
     pages: {
       'attendance': tr('Cochez qui est présent, en retard ou absent. La paie s\'en sert.'),
       'delivery': tr('Prenez la facture du fournisseur en photo. Après votre validation, les achats entrent en stock.'),
+      'production': tr('Le matin, notez les pièces préparées. Le soir, notez les invendus.'),
+      'cakes': tr('Notez le gâteau, la date de retrait et l\'acompte. Le rappel arrive la veille.'),
       'orders': tr('Les commandes des tables arrivent ici : validez, servez, encaissez.'),
-      'till': tr('Saisissez chaque vente et encaissez en espèces ou par carte.'),
-      'count': tr('Sans caisse : touchez les articles vendus à la fin du service.'),
+      'kitchen': tr('Laissez cette page ouverte sur une tablette : les plats à préparer s\'affichent seuls.'),
+      'till': tr('Touchez les articles, puis encaissez : espèces, carte, D17 ou crédit. Chaque vente a son ticket.'),
+      'count': tr('Sans caisse : touchez les articles vendus, puis notez le fond de caisse et l\'argent compté.'),
       'closure': tr('Vous avez déjà une caisse ? Prenez en photo son ticket de fin de journée.'),
       'handover': tr('Comptez ce qui reste et ce qui est cassé à la fin du service.'),
       'finish': tr('Le soir, suivez les étapes : ventes, argent de la caisse, résumé.'),
+      'day': tr('Relisez les ventes, les dépenses et le résumé de la journée.'),
+      'fiscal': tr('Faites la clôture Z chaque soir. Chaque vente et chaque annulation restent écrites.'),
+      'lateness': tr('Voyez les retards et les heures en plus de chacun sur le mois.'),
     },
   ),
   (
@@ -332,10 +341,13 @@ List<_Chapter> _chapters(Me me) => [
     intro: tr('Tout est dans l\'espace des ressources humaines.'),
     pages: {
       'hr': tr('Ajoutez chaque salarié avec son contrat et son salaire.'),
+      'contracts': tr('Relisez ou réimprimez les contrats de l\'équipe.'),
+      'team_hr': tr('Suivez les contrats et les congés de votre équipe, sans les salaires.'),
       'planning': tr('Préparez les horaires de la semaine.'),
       'staff_requests': tr('Acceptez ou refusez les congés, les avances et les autres demandes.'),
       'payroll': tr('À la fin de la période, calculez la paie, payez, puis clôturez.'),
       'payslips': tr('Retrouvez tous les bulletins, période par période.'),
+      'declarations': tr('Préparez la CNSS du trimestre et les impôts retenus à verser.'),
     },
   ),
   (
@@ -346,8 +358,10 @@ List<_Chapter> _chapters(Me me) => [
       'summary': tr('Voyez si le mois est gagnant ou perdant.'),
       'expenses': tr('Notez le loyer, les frais fixes et les achats payés.'),
       'treasury': tr('Entrez d\'abord vos soldes de départ. Vous suivez ensuite l\'argent et les paiements à venir.'),
+      'bank_statement': tr('Comparez le relevé de la banque avec vos paiements et la commission sur les cartes.'),
       'documents': tr('Retrouvez vos factures et vos tickets, et ceux qui restent à vérifier.'),
       'vat': tr('Voyez la TVA à payer chaque mois.'),
+      'taxes': tr('Suivez les retenues, les acomptes et les dates à ne pas manquer.'),
       'accounting': tr('Consultez le grand livre et le bilan, puis envoyez-les au comptable.'),
     },
   ),
@@ -359,6 +373,9 @@ List<_Chapter> _chapters(Me me) => [
       'analytics_report': tr('Comparez deux jours, deux semaines, deux mois ou deux années.'),
       'analytics_products': tr('Voyez quels produits montent ou baissent, mois par mois.'),
       'analytics_goals': tr('Suivez ce qu\'il faut vendre aujourd\'hui, par serveur.'),
+      'analytics_types': tr('Voyez ce qui se vend plus en été ou en hiver.'),
+      'analytics_team': tr('Regardez la marge, les ventes par heure et les ventes attendues.'),
+      'analytics_table': tr('Retrouvez les ventes jour par jour et mois par mois.'),
     },
   ),
   (
@@ -367,6 +384,33 @@ List<_Chapter> _chapters(Me me) => [
     intro: tr('Le carnet et les demandes reçues en ligne.'),
     pages: {'reservations': tr('Notez une réservation, confirmez les demandes et choisissez la table.'), 'reservations_all': tr('Cherchez une réservation parmi toutes les demandes reçues.')},
   ),
+  (icon: Symbols.tune_rounded, title: tr('Votre compte'), intro: tr('Votre formule et son paiement.'), pages: {'subscription': tr('Voyez ce que votre formule comprend et changez-la.')}),
+];
+
+/// Un cas pratique : la page à ouvrir, la question, puis la réponse.
+typedef _Case = ({String id, String question, String answer});
+
+/// Les questions du quotidien, selon l'activité et la façon de vendre.
+List<_Case> _cases(Me me) => [
+  if (!me.transformsProducts)
+    (
+      id: 'catalog',
+      question: tr('Suivre le stock d\'un article'),
+      answer: tr('Ouvrez l\'article, activez « Suivre le stock de cet article », puis indiquez la quantité et le prix d\'achat. À faire une fois par article.'),
+    ),
+  if (me.has('register')) ...[
+    (id: 'cakes', question: tr('Encaisser un gâteau commandé'), answer: tr('L\'acompte entre en caisse avec un ticket. Au retrait, touchez « Encaisser » : le reste à payer est déjà calculé.')),
+    (id: 'cakes', question: tr('Un client annule son gâteau'), answer: tr('Touchez « Annuler la commande », puis choisissez de garder ou de rendre l\'acompte.')),
+  ],
+  (id: 'orders', question: tr('Faire l\'addition'), answer: tr('Touchez la table sur le plan, puis « Addition ». Un seul paiement, ou une part par personne.')),
+  if (me.has('partners'))
+    (id: 'orders', question: tr('Appliquer une remise partenaire'), answer: tr('Le client saisit son code en commandant avec le QR code. La remise est déduite de l\'addition et du ticket.')),
+  (id: 'orders', question: tr('Un client perd le réseau'), answer: tr('Il peut renvoyer sa commande : elle n\'arrive qu\'une fois. Il garde son suivi à l\'écran.')),
+  if (me.has('express_order')) (id: 'partners', question: tr('Partenaire facturé au mois'), answer: tr('Le client ne paie rien à table. La somme s\'ajoute à ce que le partenaire doit vous régler.')),
+  (id: 'till', question: tr('Corriger une vente'), answer: tr('Touchez le ticket dans la liste du jour, puis « Annuler le ticket » avec le motif. Le stock est rendu.')),
+  (id: 'till', question: tr('Vendre à crédit'), answer: tr('Choisissez « Crédit » et écrivez le nom du client. Ce qu\'il doit est dans « Crédits clients », en haut de la caisse.')),
+  (id: 'till', question: tr('Vendre sans réseau'), answer: tr('Continuez : les ventes sont gardées sur le téléphone et partent au retour du réseau.')),
+  (id: 'count', question: tr('Trouver un écart de caisse'), answer: tr('En validant le comptage, indiquez le fond du matin et l\'argent du tiroir. Mhasbi calcule l\'écart.')),
 ];
 
 /// Guide d'utilisation : à quoi sert chaque page et comment s'en servir, avec un bouton pour l'ouvrir.
@@ -388,6 +432,25 @@ class UserGuideScreen extends StatelessWidget {
           ],
         ),
     ].where((c) => c.pages.isNotEmpty);
+    // Les cas pratiques : seulement ceux des pages ouvertes dans la formule
+    final cases = [
+      for (final c in _cases(me))
+        if (HomeShell.pageInfo(context, c.id) case final page? when !page.locked) (id: c.id, question: c.question, answer: c.answer, icon: page.icon),
+    ];
+    Widget section(String key, IconData icon, String title, String intro, List<Widget> lines, {bool open = false}) => Padding(
+      padding: const EdgeInsets.only(bottom: Space.s),
+      child: Surface(
+        padding: EdgeInsets.zero,
+        child: ExpansionTile(
+          key: PageStorageKey(key),
+          initiallyExpanded: open,
+          leading: Icon(icon, color: p.accentInk),
+          title: Text(title, style: TypeScale.h3),
+          subtitle: Text(intro, style: TypeScale.small),
+          children: lines,
+        ),
+      ),
+    );
     return Scaffold(
       appBar: HeroBar(title: Text(tr('Guide d\'utilisation'))),
       body: PageBody(
@@ -398,30 +461,30 @@ class UserGuideScreen extends StatelessWidget {
             child: TextButton.icon(onPressed: () => showWelcomeGuide(context), icon: const Icon(Symbols.slideshow_rounded, size: 18), label: Text(tr('Revoir la présentation'))),
           ),
           const SizedBox(height: Space.xs),
-          for (final (i, c) in chapters.indexed)
-            Padding(
-              padding: const EdgeInsets.only(bottom: Space.s),
-              child: Surface(
-                padding: EdgeInsets.zero,
-                child: ExpansionTile(
-                  key: PageStorageKey('guide-$i'),
-                  initiallyExpanded: i == 0,
-                  leading: Icon(c.chapter.icon, color: p.accentInk),
-                  title: Text(c.chapter.title, style: TypeScale.h3),
-                  subtitle: Text(c.chapter.intro, style: TypeScale.small),
-                  children: [
-                    for (final t in c.pages)
-                      ListTile(
-                        onTap: () => HomeShell.open(context, t.id),
-                        leading: Icon(t.page.icon),
-                        title: Text(t.page.label, style: const TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: Text(t.page.locked ? '${t.how} ${tr('(pas dans votre formule)')}' : t.how),
-                        trailing: Icon(t.page.locked ? Symbols.lock_rounded : Symbols.chevron_right_rounded, size: 20),
-                      ),
-                  ],
+          for (final (i, c) in chapters.indexed) ...[
+            section('guide-$i', c.chapter.icon, c.chapter.title, c.chapter.intro, open: i == 0, [
+              for (final t in c.pages)
+                ListTile(
+                  onTap: () => HomeShell.open(context, t.id),
+                  leading: Icon(t.page.icon),
+                  title: Text(t.page.label, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(t.page.locked ? '${t.how} ${tr('(pas dans votre formule)')}' : t.how),
+                  trailing: Icon(t.page.locked ? Symbols.lock_rounded : Symbols.chevron_right_rounded, size: 20),
                 ),
-              ),
-            ),
+            ]),
+            // Juste après « Chaque jour »
+            if (i == 1 && cases.isNotEmpty)
+              section('guide-cases', Symbols.lightbulb_rounded, tr('Cas pratiques'), tr('Que faire quand…'), [
+                for (final c in cases)
+                  ListTile(
+                    onTap: () => HomeShell.open(context, c.id),
+                    leading: Icon(c.icon),
+                    title: Text(c.question, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: Text(c.answer),
+                    trailing: const Icon(Symbols.chevron_right_rounded, size: 20),
+                  ),
+              ]),
+          ],
           InfoHint(tr('Une question ? Touchez la boule de Pastrami, sur tous les écrans.'), icon: Symbols.help_rounded),
         ],
       ),
