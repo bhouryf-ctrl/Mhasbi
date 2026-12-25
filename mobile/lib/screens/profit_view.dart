@@ -87,7 +87,7 @@ class _ProfitViewState extends State<ProfitView> {
                         _line(tr('Ventes (hors TVA)'), m['revenueExclTax'] as int),
                         _line(tr('Charges du mois'), -(m['charges'] as int), sub: tr('Loyer, salaires, électricité, factures de frais…')),
                         const Divider(),
-                        Text(tr('Vos produits les plus vendus, à mettre en recette :'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                        Text((trade.hasRecipes ? tr('Vos produits les plus vendus, à mettre en recette :') : tr('Vos produits les plus vendus, à suivre en stock :')), style: const TextStyle(fontWeight: FontWeight.w600)),
                         for (final n in (r['topWithoutRecipe'] as List).cast<String>()) Text('• $n'),
                       ],
                     ),
@@ -229,7 +229,7 @@ class _ProfitViewState extends State<ProfitView> {
                                 (p['marginPerSale'] != null
                                     ? tr('{0} vendus · marge {1} par vente · {2} %', [p['quantity'], dt(p['marginPerSale'] as int), p['marginRate'] ?? '—'])
                                     : (p['soldByWeight'] == true ? tr('Vendu au poids · marge {0} %', [p['marginRate'] ?? '—']) : tr('{0} vendus', [p['quantity']]))) +
-                                (p['estimated'] == true ? tr(' · sans recette : marge estimée') : ''),
+                                (p['estimated'] == true ? (trade.hasRecipes ? tr(' · sans recette : marge estimée') : tr(' · stock non suivi : marge estimée')) : ''),
                           ),
                         if (products.isEmpty) Text(tr('Aucune vente ce mois-ci.'), style: TypeScale.small),
                       ],
@@ -238,7 +238,7 @@ class _ProfitViewState extends State<ProfitView> {
                 ],
                 if ((r['withoutRecipe'] as List).isNotEmpty) ...[
                   const SizedBox(height: Space.s),
-                  Notice(tr('Sans recette, marge estimée : {0}. Ajoutez leur recette pour un chiffre sûr.', [(r['withoutRecipe'] as List).join(', ')]), tone: Tone.info),
+                  Notice((trade.hasRecipes ? tr('Sans recette, marge estimée : {0}. Ajoutez leur recette pour un chiffre sûr.', [(r['withoutRecipe'] as List).join(', ')]) : tr('Stock non suivi, marge estimée : {0}. Activez leur suivi pour un chiffre sûr.', [(r['withoutRecipe'] as List).join(', ')])), tone: Tone.info),
                 ],
                 const SizedBox(height: Space.s),
                 Text(trServer(r['notice'] as String), style: TypeScale.small),

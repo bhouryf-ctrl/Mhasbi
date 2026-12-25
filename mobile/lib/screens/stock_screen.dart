@@ -9,6 +9,7 @@ import '../core/api.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/trade.dart';
 import '../ui/widgets.dart';
 import 'catalog_screen.dart';
 import 'handover_screen.dart';
@@ -203,7 +204,7 @@ class _StockScreenState extends State<StockScreen> {
                     items: [
                       if (canOrder) MoreItem(Symbols.shopping_cart_rounded, tr('Commandes fournisseurs'), _order),
                       MoreItem(Symbols.restaurant_menu_rounded, tr('Articles, prix et seuils'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CatalogScreen()))),
-                      if (me?.canManage ?? false) MoreItem(Symbols.upload_file_rounded, tr('Importer le stock et les recettes'), _importStock),
+                      if (me?.canManage ?? false) MoreItem(Symbols.upload_file_rounded, (trade.hasRecipes ? tr('Importer le stock et les recettes') : tr('Importer le stock')), _importStock),
                       MoreItem(Symbols.refresh_rounded, tr('Actualiser'), _reload),
                     ],
                   ),

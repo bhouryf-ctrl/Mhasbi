@@ -16,7 +16,7 @@ import 'package:mhasbi/ui/pastrami.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Serveur simulé : réponses minimales de l'API Mhasbi.
-MockClient fakeServer({bool acceptLogin = true}) => MockClient((request) async {
+MockClient fakeServer({bool acceptLogin = true, Map<String, bool>? features}) => MockClient((request) async {
   http.Response json(Object body, [int status = 200]) => http.Response.bytes(utf8.encode(jsonEncode(body)), status, headers: {'content-type': 'application/json'});
   final authorized = request.headers['Authorization'] == 'Bearer jeton';
   switch (request.url.path) {
@@ -51,7 +51,7 @@ MockClient fakeServer({bool acceptLogin = true}) => MockClient((request) async {
             }, 422);
     case '/api/me':
       return authorized
-          ? json({'email': 'gerant@cafe.tn', 'cafe': 'Café Test', 'menuUrl': null, 'valuationMethod': 'fifo', 'valuationMethodLabel': 'PEPS', 'valuationWarning': null})
+          ? json({'email': 'gerant@cafe.tn', 'cafe': 'Café Test', 'menuUrl': null, 'valuationMethod': 'fifo', 'valuationMethodLabel': 'PEPS', 'valuationWarning': null, 'features': ?features})
           : json({
               'errors': ['Session expirée.'],
             }, 401);
@@ -178,6 +178,22 @@ void main() {
     expect(find.byType(SubscriptionScreen), findsOneWidget);
     expect(find.byType(Drawer), findsNothing);
   });
+
+  for (final (label, open) in [('café', false), ('restaurant', true)]) {
+    testWidgets('$label : la section Réservations du menu suit l\'activité, les tables restent', (tester) async {
+      tester.view.physicalSize = const Size(390, 2600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      FlutterSecureStorage.setMockInitialValues({'mhasbi_token': 'jeton'});
+      await startApp(tester, fakeServer(features: {'express_order': true, 'reservations': open}));
+      Finder inMenu(String label) => find.descendant(of: find.byType(Drawer), matching: find.text(label));
+
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Plus'));
+      await tester.pumpAndSettle();
+      expect(inMenu('Tables et QR codes'), findsOneWidget);
+      expect(inMenu('Réservations'), open ? findsOneWidget : findsNothing);
+    });
+  }
 
   testWidgets('inscription : choix de l\'activité puis accès direct à l\'application', (tester) async {
     tester.view.physicalSize = const Size(1260, 4800);

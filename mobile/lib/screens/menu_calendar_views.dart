@@ -4,6 +4,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/trade.dart';
 import '../ui/widgets.dart';
 
 /// « Marge par plat » : chaque article vendu classé selon sa popularité et sa marge (matrice de la carte).
@@ -31,7 +32,7 @@ class MenuMatrixView extends StatelessWidget {
           children: [
             Text(tr('Du {0} au {1} · marge moyenne par vente {2}', [date(m['from'] as String), date(m['to'] as String), dt(m['averageMargin'] as int)]), style: TypeScale.small),
             const SizedBox(height: Space.s),
-            if (rows.isEmpty) Notice(tr('Aucun article avec recette vendu sur la période. Ajoutez les recettes pour calculer les marges.'), tone: Tone.info),
+            if (rows.isEmpty) Notice((trade.hasRecipes ? tr('Aucun article avec recette vendu sur la période. Ajoutez les recettes pour calculer les marges.') : tr('Aucun article suivi en stock vendu sur la période. Activez le suivi du stock pour calculer les marges.')), tone: Tone.info),
             for (final c in _order)
               if (rows.any((r) => r['class'] == c)) ...[
                 SectionTitle(trServer(rows.firstWhere((r) => r['class'] == c)['classLabel'] as String)),
@@ -66,7 +67,7 @@ class MenuMatrixView extends StatelessWidget {
                 ),
                 const SizedBox(height: Space.m),
               ],
-            if ((m['withoutRecipe'] as List).isNotEmpty) Notice(tr('Sans recette, donc non classés : {0}', [(m['withoutRecipe'] as List).join(', ')]), tone: Tone.warn),
+            if ((m['withoutRecipe'] as List).isNotEmpty) Notice((trade.hasRecipes ? tr('Sans recette, donc non classés : {0}', [(m['withoutRecipe'] as List).join(', ')]) : tr('Stock non suivi, donc non classés : {0}', [(m['withoutRecipe'] as List).join(', ')])), tone: Tone.warn),
             const SizedBox(height: Space.s),
             Text(trServer(m['notice'] as String), style: TypeScale.small),
           ],

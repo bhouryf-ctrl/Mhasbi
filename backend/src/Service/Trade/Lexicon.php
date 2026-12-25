@@ -22,7 +22,7 @@ final class Lexicon
      *     listTitle: string, listSub: string, onlineList: string, publicTitle: string, menuGroup: string,
      *     itemTitle: string, addItem: string, exampleItem: string, searchItem: string, categories: list<string>,
      *     kitchen: string, bar: string, stations: string, stationsSub: string, sendOrder: string, orderSent: string,
-     *     addIngredient: string, breakage: string, food: string, splitBy: string,
+     *     addIngredient: string, breakage: string, food: string, splitBy: string, costFrom: string,
      *     posts: list<string>, promises: list<string>, starter: string
      * }
      */
@@ -89,7 +89,7 @@ final class Lexicon
                 'listSub' => 'Vos produits, au bon prix, avec leur recette',
                 'exampleItem' => 'Baguette', 'searchItem' => 'Rechercher un produit (baguette, croissant…)',
                 'categories' => ['Pains', 'Viennoiseries', 'Pâtisseries', 'Salés', 'Boissons'],
-                'kitchen' => 'Fournil', 'stations' => 'Fournil', 'addIngredient' => 'Ajouter une matière première',
+                'costFrom' => 'recipe', 'kitchen' => 'Fournil', 'stations' => 'Fournil', 'addIngredient' => 'Ajouter une matière première',
                 'breakage' => 'Plateaux, invendus… à chaque fin de service',
                 'posts' => ['Boulanger', 'Vendeur'],
                 'promises' => [
@@ -143,7 +143,7 @@ final class Lexicon
     {
         return [
             'listTitle' => 'Carte et prix', 'listSub' => 'Votre carte, au bon prix, avec les recettes', 'onlineList' => 'Carte en ligne', 'publicTitle' => 'Carte',
-            'menuGroup' => 'Carte et salle', 'splitBy' => 'family',
+            'menuGroup' => 'Carte et salle', 'splitBy' => 'family', 'costFrom' => 'recipe',
         ] + self::neutral();
     }
 
@@ -166,7 +166,7 @@ final class Lexicon
             'categories' => [],
             'kitchen' => 'Préparation', 'bar' => 'Comptoir', 'stations' => 'Préparation', 'stationsSub' => 'Les commandes à préparer, à laisser ouvert sur une tablette',
             'sendOrder' => 'Envoyer la commande', 'orderSent' => 'Commande envoyée', 'addIngredient' => 'Ajouter un ingrédient',
-            'breakage' => 'Articles abîmés… à chaque fin de service', 'food' => 'À manger', 'splitBy' => 'category',
+            'breakage' => 'Articles abîmés… à chaque fin de service', 'food' => 'À manger', 'splitBy' => 'category', 'costFrom' => 'stock',
             'posts' => ['Vendeur', 'Caissier'], 'promises' => [], 'starter' => 'Au départ : une liste vide. Vous créez vos articles et vos catégories.',
         ];
     }

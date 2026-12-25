@@ -19,7 +19,7 @@ final class MenuMatrix
 {
     public const CLASSES = [
         'star' => ['Vedette', 'Très vendu et rentable : gardez-le, mettez-le en avant.'],
-        'plowhorse' => ['Gros vendeur peu rentable', 'Très vendu mais marge faible : montez un peu le prix ou baissez le coût de la recette.'],
+        'plowhorse' => ['Gros vendeur peu rentable', 'Très vendu mais marge faible : montez un peu le prix ou baissez son coût.'],
         'puzzle' => ['Rentable mais peu vendu', 'Bonne marge mais peu de ventes : mettez-le plus en avant, faites-le proposer par l\'équipe.'],
         'dog' => ['Peu vendu, peu rentable', 'Ni vendu ni rentable : à revoir ou à retirer de la vente.'],
     ];
@@ -104,7 +104,7 @@ final class MenuMatrix
             'articles' => $rows,
             'counts' => array_map(static fn ($c) => \count(array_filter($rows, static fn ($r) => $r['class'] === $c)), array_combine(array_keys(self::CLASSES), array_keys(self::CLASSES))),
             'withoutRecipe' => $noRecipe,
-            'notice' => 'Marge = prix de vente HT moins le coût de la recette au coût moyen des produits. Chaque article est comparé aux autres articles du même genre. Les articles sans recette et ceux vendus au poids ne sont pas classés.',
+            'notice' => 'Marge = prix de vente HT moins le coût de l\'article, au coût moyen des produits. Chaque article est comparé aux autres articles du même genre. Les articles sans coût connu et ceux vendus au poids ne sont pas classés.',
         ];
     }
 }

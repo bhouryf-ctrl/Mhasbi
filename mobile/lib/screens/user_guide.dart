@@ -379,7 +379,7 @@ List<_Chapter> _chapters(Me me) => [
       'analytics_goals': tr('Suivez les ventes attendues aujourd\'hui, par personne.'),
       'analytics_types': tr('Voyez ce qui se vend plus en été ou en hiver.'),
       'analytics_team': tr('Regardez la marge, les ventes par heure et les ventes attendues.'),
-      'analytics_profit': tr('Voyez ce que chaque produit rapporte une fois les ingrédients payés.'),
+      'analytics_profit': tr('Voyez ce que chaque produit rapporte une fois son coût retiré.'),
       'analytics_matrix': tr('Repérez les articles à garder, à pousser ou à revoir.'),
       'analytics_calendar': tr('Préparez les fêtes et les saisons qui changent vos ventes.'),
       'analytics_decisions': tr('Confirmez ou refusez les propositions de Mhasbi.'),

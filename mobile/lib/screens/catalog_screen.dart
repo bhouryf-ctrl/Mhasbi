@@ -149,7 +149,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                       icon: Symbols.checklist_rounded,
                       tone: noRecipe.isEmpty && noPhoto.isEmpty ? PillTone.success : PillTone.accent,
                       children: [
-                        if (noRecipe.isEmpty && noPhoto.isEmpty) Text(tr('Tous vos articles ont une recette et votre photo.'), style: TypeScale.small),
+                        if (noRecipe.isEmpty && noPhoto.isEmpty) Text((trade.hasRecipes ? tr('Tous vos articles ont une recette et votre photo.') : tr('Tous vos articles ont un stock suivi et votre photo.')), style: TypeScale.small),
                         if (noRecipe.isNotEmpty) ...[
                           Text(transforms ? tr('Sans recette') : tr('Stock non suivi'), style: TypeScale.plex(13, weight: FontWeight.w600)),
                           for (final a in noRecipe.take(4)) _sideRow(a.name, dt(a.salePrice), () => _edit(a, articles, products)),
@@ -161,7 +161,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                         ],
                       ],
                     ),
-                    InfoHint(tr('La recette dit ce qui sort du stock à chaque vente. Sans elle, le stock et le contrôle anti-fuite ne voient pas cet article.'), icon: Symbols.lightbulb_rounded),
+                    InfoHint((trade.hasRecipes ? tr('La recette dit ce qui sort du stock à chaque vente. Sans elle, le stock et le contrôle anti-fuite ne voient pas cet article.') : tr('Activez le suivi du stock de chaque article. Sans lui, le contrôle anti-fuite ne voit pas cet article.')), icon: Symbols.lightbulb_rounded),
                   ],
                 ],
               ),
@@ -237,7 +237,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       return [
         EmptyState(
           title: tr('Aucun article pour l\'instant'),
-          message: tr('Ajoutez vos articles : nom, prix et, si besoin, la recette.'),
+          message: (trade.hasRecipes ? tr('Ajoutez vos articles : nom, prix et, si besoin, la recette.') : tr('Ajoutez vos articles : nom, prix et stock.')),
           art: EmptyArt.cup,
           action: trade['addItem'],
           onAction: () => _edit(null, all, products),
@@ -302,7 +302,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   Text(
                     [
                       tr('TVA {0} %', [a.vatRate]),
-                      if (a.recipe.isNotEmpty) tr('{0} ingrédient(s)', [a.recipe.length]),
+                      if (a.recipe.isNotEmpty) trade.hasRecipes ? tr('{0} ingrédient(s)', [a.recipe.length]) : tr('Stock suivi'),
                     ].join(' · '),
                     style: TypeScale.small,
                     maxLines: 1,
@@ -654,7 +654,7 @@ class _ArticleEditorState extends State<ArticleEditor> {
               value: _byWeight,
               onChanged: (v) => setState(() => _byWeight = v),
               title: Text(tr('Vendu au poids')),
-              subtitle: Text(tr('Le prix de vente est au kilo ; la caisse demande les grammes. La recette est pour 1 g vendu.')),
+              subtitle: Text((trade.hasRecipes ? tr('Le prix de vente est au kilo ; la caisse demande les grammes. La recette est pour 1 g vendu.') : tr('Le prix de vente est au kilo ; la caisse demande les grammes.'))),
             ),
             if (!_byWeight) ...[
               SectionTitle(tr('Options à la commande')),

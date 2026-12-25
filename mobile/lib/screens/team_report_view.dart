@@ -5,6 +5,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/trade.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import '../ui/trend.dart';
@@ -72,7 +73,7 @@ class TeamReportView extends StatelessWidget {
             _tile(
               prime ? tr('Produits et équipe, semaine par semaine') : tr('Coût des produits, semaine par semaine'),
               lastCost == null
-                  ? tr('Il faut des recettes et un planning pour ce calcul.')
+                  ? (trade.hasRecipes ? tr('Il faut des recettes et un planning pour ce calcul.') : tr('Il faut un stock suivi et un planning pour ce calcul.'))
                   : prime && lastCost > limit
                   ? tr('Au-dessus du repère : revoyez les heures des jours calmes ou le prix des articles les plus chers à produire.')
                   : prime

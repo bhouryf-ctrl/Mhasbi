@@ -8,6 +8,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/trade.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
 
@@ -390,7 +391,7 @@ class _EditorState extends State<_Editor> {
                 ),
               ),
             ),
-          if (widget.raise > 0 && push.isEmpty) Text(tr('Ajoutez les recettes de vos articles pour savoir lesquels pousser.'), style: TypeScale.small),
+          if (widget.raise > 0 && push.isEmpty) Text((trade.hasRecipes ? tr('Ajoutez les recettes de vos articles pour savoir lesquels pousser.') : tr('Activez le suivi du stock de vos articles pour savoir lesquels pousser.')), style: TypeScale.small),
         ],
 
         _step(3, tr('Pour l\'équipe')),

@@ -804,6 +804,8 @@ String _spaceOf(String id) => _hrPages.contains(id)
         ],
       );
     case 'reservations':
+      // La page des tables est aussi dans le Service : seule, elle ne fait pas un espace Réservations
+      if (!entries.containsKey('reservations')) return (top: const <_Entry>[], groups: const <_Group>[]);
       return (
         top: [board(tr('Tableau de bord des réservations'))],
         groups: [

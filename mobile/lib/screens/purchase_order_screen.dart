@@ -192,7 +192,7 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
               else ...[
                 InfoHint(
                   tr(
-                    'Quantités calculées d\'après vos ventes des mêmes jours et vos recettes, avec le seuil gardé en réserve. Sans vente prévue : le double du seuil. Ajustez-les, puis envoyez le message au fournisseur.',
+                    'Quantités calculées d\'après vos ventes des mêmes jours, avec le seuil gardé en réserve. Sans vente prévue : le double du seuil. Ajustez-les, puis envoyez le message au fournisseur.',
                   ),
                 ),
                 ResponsiveGrid(phone: 1, tablet: 1, desktop: 2, children: [for (final g in groups) g == groups.first ? GuideTarget('purchase.send', child: _group(g, cafe)) : _group(g, cafe)]),

@@ -41,6 +41,9 @@ class Trade {
   List<String> list(String key) => [for (final w in (_words[key] as List? ?? const []).cast<String>()) trServer(w)];
 
   /// Ventes réparties en deux familles (« À manger » et « Boissons »), ou seulement par catégorie.
+  /// Le coût vient d'une recette ; ailleurs, du prix d'achat de l'article suivi en stock.
+  bool get hasRecipes => _words['costFrom'] != 'stock';
+
   bool get splitsByFamily => _words['splitBy'] != 'category';
 
   /// Nom affiché d'une famille de vente ; la valeur utilisée par les calculs reste « Cuisine » ou « Boissons ».

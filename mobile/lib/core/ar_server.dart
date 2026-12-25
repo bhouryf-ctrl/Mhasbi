@@ -285,7 +285,7 @@ const serverArabic = <String, String>{
   'L\'équipe saisit chaque vente à la caisse : ticket numéroté, espèces ou carte, monnaie à rendre ; le stock baisse aussitôt.': 'الفريق يسجّل كل بيعة في الكاسة : تيكي بالنومرو، كاش ولا كارت، والصرف اللي يترجّع ؛ الستوك ينقص طول.',
   'Le client réserve une table depuis la carte en ligne (date, heure, nombre de personnes) ; l\'équipe confirme et la table est bloquée sur le plan de salle.': 'الحريف يحجز طاولة من الكارت على الأنترنات (التاريخ، الوقت، قدّاش من واحد) ؛ الفريق يأكّد والطاولة تتحجز في الصالة.',
   'Les réservations ne sont pas proposées pour votre activité.': 'الحجوزات موش معروضة للنشاط متاعك.',
-  'Consommation attendue d\'après les ventes et les recettes, comparée aux comptages : écarts par produit et par service.': 'الاستهلاك المنتظر حسب المبيعات والوصفات، مقارن بالعدّ : الفرق في كل منتوج وكل خدمة.',
+  'Consommation attendue d\'après les ventes, comparée aux comptages : écarts par produit et par service.': 'الاستهلاك المنتظر حسب المبيعات، مقارن بالعدّ : الفرق في كل منتوج وكل خدمة.',
   'Résumé du soir sur WhatsApp': 'ملخّص الليل على WhatsApp',
   'Chaque soir, le résumé de la journée (ventes, sorties d\'argent, caisse, fuite) envoyé sur WhatsApp au propriétaire.': 'كل ليلة، ملخّص النهار (المبيعات، الفلوس اللي خرجت، الكاسة، التسريب) يتبعث لمولى المحلّ على WhatsApp.',
   'Remises pour les membres d\'entreprises ou de clubs partenaires, vérifiées automatiquement, avec relevé mensuel.': 'تخفيضات لأعضاء الشركات ولا النوادي الشريكة، تتثبّت وحدها، مع كشف كل شهر.',

@@ -168,7 +168,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.email],
                 textInputAction: TextInputAction.next,
-                decoration: field('vous@moncafe.tn', Symbols.mail_rounded),
+                decoration: field('vous@exemple.tn', Symbols.mail_rounded),
                 validator: (v) => (v ?? '').contains('@') ? null : tr('Adresse e-mail attendue'),
               ),
               const SizedBox(height: 18),
