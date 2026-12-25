@@ -28,6 +28,7 @@ class _FiscalScreenState extends State<FiscalScreen> {
     'card' => tr('Carte'),
     'd17' => 'D17',
     'credit' => tr('Crédit client'),
+    'partner' => tr('Facturé au partenaire'),
     _ => tr('Impayé'),
   };
 

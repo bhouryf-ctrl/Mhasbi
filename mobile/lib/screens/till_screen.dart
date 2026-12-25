@@ -167,6 +167,7 @@ class _TillScreenState extends State<TillScreen> {
       }, label: tr('Vente caisse {0}', [dt(total)]));
       setState(() {
         _ref = null;
+        _refFor = null;
         _cart.clear();
         _weighed.clear();
         _received.clear();
@@ -181,9 +182,12 @@ class _TillScreenState extends State<TillScreen> {
       await _load();
       if (!mounted) return;
       final change = ticket['change'] as int?;
+      // Le message du ticket d'avant (et sa monnaie à rendre) laisse la place au nouveau
+      ScaffoldMessenger.of(context).clearSnackBars();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           duration: const Duration(seconds: 6),
+          persist: false,
           content: Text(
             change != null && change > 0 ? tr('Ticket n°{0} encaissé · rendre {1}', [ticket['number'], dt(change)]) : tr('Ticket n°{0} encaissé · {1}', [ticket['number'], dt(ticket['total'] as int)]),
           ),

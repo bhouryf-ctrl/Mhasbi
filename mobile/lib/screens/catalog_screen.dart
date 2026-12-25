@@ -51,7 +51,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     final me = SessionScope.of(context).me;
-    final title = me?.transformsProducts ?? true ? tr('Carte et prix') : tr('Articles et prix');
+    final transforms = me?.transformsProducts ?? true;
+    final title = transforms ? tr('Carte et prix') : tr('Articles et prix');
     return Scaffold(
       appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
       body: Loader<(List<Article>, List<Product>)>(
@@ -72,7 +73,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
             children: [
               PageHeader(
                 title: title,
-                subtitle: tr('Ce que vous vendez, au bon prix, avec sa recette'),
+                subtitle: transforms ? tr('Ce que vous vendez, au bon prix, avec sa recette') : tr('Ce que vous vendez, au bon prix, avec son stock'),
                 actions: [
                   GuideTarget(
                     'catalog.new',
@@ -101,7 +102,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     onTap: hidden == 0 ? null : () => setState(() => (_products = false, _filter = _filter == 'hidden' ? 'all' : 'hidden')),
                   ),
                   Kpi(
-                    label: tr('Sans recette'),
+                    label: transforms ? tr('Sans recette') : tr('Stock non suivi'),
                     value: ltr('${noRecipe.length}'),
                     icon: Symbols.receipt_rounded,
                     tone: noRecipe.isEmpty ? PillTone.success : PillTone.accent,
@@ -149,7 +150,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                       children: [
                         if (noRecipe.isEmpty && noPhoto.isEmpty) Text(tr('Tous vos articles ont une recette et votre photo.'), style: TypeScale.small),
                         if (noRecipe.isNotEmpty) ...[
-                          Text(tr('Sans recette'), style: TypeScale.plex(13, weight: FontWeight.w600)),
+                          Text(transforms ? tr('Sans recette') : tr('Stock non suivi'), style: TypeScale.plex(13, weight: FontWeight.w600)),
                           for (final a in noRecipe.take(4)) _sideRow(a.name, dt(a.salePrice), () => _edit(a, articles, products)),
                           const SizedBox(height: Space.xs),
                         ],
@@ -196,7 +197,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   List<Widget> _pills(Article a) => [
     if (!a.visibleOnMenu) StatusPill(tr('masqué du menu'), tone: PillTone.warning, dense: true),
-    if (a.recipe.isEmpty) StatusPill(tr('sans recette'), tone: PillTone.accent, dense: true),
+    if (a.recipe.isEmpty) StatusPill(SessionScope.of(context).me?.transformsProducts ?? true ? tr('sans recette') : tr('stock non suivi'), tone: PillTone.accent, dense: true),
   ];
 
   List<Widget> _articleList(List<Article> all, List<Product> products, List<String> categories) {
@@ -481,12 +482,16 @@ class _ArticleEditorState extends State<ArticleEditor> {
   late bool _visible = widget.article?.visibleOnMenu ?? true;
   late bool _byWeight = widget.article?.soldByWeight ?? false;
   late final _options = [for (final g in widget.article?.options ?? const <Json>[]) OptionGroup.fromJson(g)];
+  /// Commerce qui revend : chaque vente retire un article du stock
+  late bool _stocked = widget.article == null || widget.article!.recipe.isNotEmpty;
+  final _inStock = TextEditingController();
+  final _unitCost = TextEditingController();
   late String? _station = widget.article?.station;
   late final List<_RecipeLine> _recipe = [for (final r in widget.article?.recipe ?? const <Json>[]) _RecipeLine(r['productId'] as int, r['quantity'] as int)];
 
   @override
   void dispose() {
-    for (final c in [_name, _category, _price, _description]) {
+    for (final c in [_name, _category, _price, _description, _inStock, _unitCost]) {
       c.dispose();
     }
     for (final l in _recipe) {
@@ -513,8 +518,16 @@ class _ArticleEditorState extends State<ArticleEditor> {
     return total.round();
   }
 
+  /// Quantité en rayon : pièces, ou grammes pour un article vendu au poids (saisi en kilos)
+  int? get _startQuantity {
+    final text = _inStock.text.trim().replaceAll(',', '.');
+    if (text.isEmpty) return null;
+    return _byWeight ? ((double.tryParse(text) ?? 0) * 1000).round() : int.tryParse(text);
+  }
+
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
+    final transforms = SessionScope.of(context).me?.transformsProducts ?? true;
     final body = <String, Object?>{
       'name': _name.text.trim(),
       'category': _category.text.trim(),
@@ -525,10 +538,13 @@ class _ArticleEditorState extends State<ArticleEditor> {
       'soldByWeight': _byWeight,
       'options': [for (final g in _options) ?g.body],
       'station': _station,
-      'recipe': [
-        for (final l in _recipe)
-          if (l.productId != null && (int.tryParse(l.quantity.text) ?? 0) > 0) {'productId': l.productId, 'quantity': int.parse(l.quantity.text)},
-      ],
+      if (transforms)
+        'recipe': [
+          for (final l in _recipe)
+            if (l.productId != null && (int.tryParse(l.quantity.text) ?? 0) > 0) {'productId': l.productId, 'quantity': int.parse(l.quantity.text)},
+        ]
+      else
+        'stock': _stocked ? {'quantity': ?_startQuantity, 'unitCost': ?parseDt(_unitCost.text)} : null,
     };
     final api = SessionScope.api(context);
     final json = _article == null ? await api.post('/api/articles', body) : await api.patch('/api/articles/${_article!.id}', body);
@@ -708,6 +724,33 @@ class _ArticleEditorState extends State<ArticleEditor> {
                   ],
                 ),
               ],
+            ] else ...[
+              SectionTitle(tr('Stock')),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(tr('Suivre le stock de cet article')),
+                subtitle: Text(tr('Chaque vente retire ce qui est vendu du stock.')),
+                value: _stocked,
+                onChanged: (v) => setState(() => _stocked = v),
+              ),
+              if (_stocked && _recipe.isEmpty) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _inStock,
+                        keyboardType: TextInputType.numberWithOptions(decimal: _byWeight),
+                        decoration: InputDecoration(labelText: _byWeight ? tr('En stock aujourd\'hui (kg)') : tr('En stock aujourd\'hui')),
+                        validator: (v) => (v ?? '').trim().isNotEmpty && (_startQuantity ?? -1) < 0 ? tr('Nombre attendu') : null,
+                      ),
+                    ),
+                    const SizedBox(width: Space.s),
+                    Expanded(child: MoneyField(controller: _unitCost, label: _byWeight ? tr('Prix d\'achat au kilo') : tr('Prix d\'achat'), required: false)),
+                  ],
+                ),
+              ],
+              if (_recipe.isNotEmpty && _product(_recipe.first.productId) != null) Text(tr('Produit du stock : {0}', [_product(_recipe.first.productId)!.name]), style: TextStyle(color: AppColors.muted)),
             ],
             const SizedBox(height: 20),
             ActionButton(label: a == null ? tr('Créer l\'article') : tr('Enregistrer'), icon: Symbols.check_rounded, onPressed: _save),

@@ -278,6 +278,8 @@ class _CounterState extends State<_Counter> {
       throw ApiException(0, [tr('Rien de plus à enregistrer : ce qui est sorti par la caisse est déjà dans les ventes. Ajoutez seulement ce qui a été vendu en dehors de la caisse.')]);
     }
     final cash = TextEditingController();
+    final usual = SessionScope.of(context).me?.cashFloat ?? 0;
+    final float = TextEditingController(text: usual > 0 ? dtInput(usual) : '');
     final byCategory = _byCategory;
     final ok = await showDialog<bool>(
       context: context,
@@ -352,6 +354,8 @@ class _CounterState extends State<_Counter> {
               const SizedBox(height: 10),
               Text(tr('{0} articles · {1}', [_items, dt(_total)]), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
               const SizedBox(height: 14),
+              MoneyField(controller: float, label: tr('Fond de caisse du matin'), required: false),
+              const SizedBox(height: 10),
               MoneyField(controller: cash, label: tr('Argent compté dans le tiroir (facultatif)'), required: false),
             ],
           ),
@@ -373,10 +377,11 @@ class _CounterState extends State<_Counter> {
           if (e.value - _till(e.key) > 0) {'articleId': e.key, 'quantity': e.value - _till(e.key)},
       ],
       'countedCash': counted,
+      if (counted != null) 'openingFloat': ?parseDt(float.text),
     }) as Json;
     if (!mounted) return;
-    // Caisse attendue : déjà sans les remises partenaires du service
-    final gap = counted == null ? null : counted - ((closure['expectedCash'] ?? closure['totalCollected']) as int);
+    // Écart du serveur : fond de caisse retiré, remises partenaires du service déjà comptées
+    final gap = closure['cashGap'] as int?;
     showDone(
       context,
       // Compté par un employé : envoyé au gérant, qui vérifie avant validation

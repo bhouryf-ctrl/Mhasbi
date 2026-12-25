@@ -5,6 +5,10 @@ library;
 
 /// Textes fixes.
 const serverArabic = <String, String>{
+  'L\'acompte passe par la caisse : touchez « Encaisser » pour en ajouter, ou annulez son ticket dans « Caisse ».': 'التسبقة تتعدّى بالكاسة: انزل على « خلّص » باش تزيد، ولا الغي التيكي متاعها في « الكاسة ».',
+  'Un ticket est déjà fait pour ce gâteau : son taux de TVA ne change plus.': 'تعمل تيكي للقاطو هذا: نسبة الـTVA ما عادش تتبدّل.',
+  'Demandez au gérant de rendre l\'acompte : il annule le ticket de caisse.': 'اطلب من المسيّر يرجّع التسبقة: هو يلغي تيكي الكاسة.',
+  'Cette commande est annulée : rien à encaisser.': 'الكوموند هذي ملغية: ما فمّا شي يتخلّص.',
   // « Pour bien démarrer »
   'Votre prénom': 'إسمك',
   'Pour que l\'application et Pastrami vous appellent par votre prénom.': 'باش التطبيق و Pastrami يناديوك بإسمك.',
@@ -221,4 +225,6 @@ final serverPatterns = <(RegExp, String Function(RegExpMatch))>[
     RegExp(r'^Les avances dépassent le net à payer : (.+) doit encore (.+)\. Convenez par écrit du remboursement\.$'),
     (m) => 'التسبقات أكثر من الصافي اللي يتخلّص: ${m[1]} مازال عليه ${m[2]}. اتّفقوا بالكتيبة على كيفاش يرجّعهم.',
   ),
+  (RegExp(r'^Montant attendu : de 0,001 DT à (.+), le reste à payer\.$'), (m) => 'المبلغ لازم بين 0,001 د.ت و ${m[1]}، الباقي للخلاص.'),
+  (RegExp(r'^« (.+) » a déjà un stock : corrigez-le avec un inventaire\.$'), (m) => '« ${m[1]} » عندو ستوك: صلّحو بالجرد.'),
 ];

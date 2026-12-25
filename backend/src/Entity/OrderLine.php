@@ -56,6 +56,10 @@ class OrderLine
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $readyAt = null;
 
+    /** Part de la remise partenaire sur cette ligne, en millimes */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $discount = 0;
+
     /** @param list<array{group: string, choice: string, price: int}> $options choix déjà vérifiés (ArticleOptions::resolve) */
     public function __construct(Article $article, int $quantity, array $options = [], ?string $note = null)
     {
@@ -125,6 +129,16 @@ class OrderLine
     public function getUnitPrice(): int
     {
         return $this->unitPrice;
+    }
+
+    public function getDiscount(): int
+    {
+        return $this->discount;
+    }
+
+    public function setDiscount(int $discount): void
+    {
+        $this->discount = max(0, $discount);
     }
 
     public function getVatRate(): int

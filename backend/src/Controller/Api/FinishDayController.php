@@ -68,7 +68,7 @@ final class FinishDayController extends ApiController
         $counted = null !== $toCount && null !== $toCount->getCountedCash();
         // Tables servies pas encore réglées : leur argent n'est pas dans le tiroir
         $open = $cafe->hasFeature(Feature::ExpressOrder) ? $orderService->openTables($cafe, $day) : [];
-        $openTotal = array_sum(array_map(static fn ($o) => $o->getTotal(), $open));
+        $openTotal = array_sum(array_map(static fn ($o) => $o->getDue(), $open));
         $steps[] = [
             'key' => 'cash', 'title' => 'Argent de la caisse', 'done' => $counted, 'closureId' => $toCount?->getId(),
             'openTables' => \count($open),

@@ -70,18 +70,18 @@ final class FiscalJournal
     /** Commande réglée, servie ou notée impayée : c'est là que la vente est faite */
     public function tableSale(TableOrder $o): void
     {
-        $this->record($o->getCafe(), FiscalEntry::SALE, self::table($o), $o->getTotal(), self::tableContent($o));
+        $this->record($o->getCafe(), FiscalEntry::SALE, self::table($o), $o->getNet(), self::tableContent($o));
     }
 
     public function tableCancel(TableOrder $o, bool $sold): void
     {
-        $this->record($o->getCafe(), $sold ? FiscalEntry::CANCEL : FiscalEntry::ORDER_CANCEL, self::table($o), $sold ? -$o->getTotal() : 0, self::tableContent($o) + ['reason' => $o->getReason()]);
+        $this->record($o->getCafe(), $sold ? FiscalEntry::CANCEL : FiscalEntry::ORDER_CANCEL, self::table($o), $sold ? -$o->getNet() : 0, self::tableContent($o) + ['reason' => $o->getReason()]);
     }
 
     public function order(TableOrder $o, string $type = FiscalEntry::ORDER, ?string $note = null): void
     {
         // Pas encore d'argent : le montant de la commande est dans le détail
-        $this->record($o->getCafe(), $type, self::table($o), 0, ['total' => $o->getTotal(), 'lines' => self::tableContent($o)['lines']] + (null === $note ? [] : ['note' => $note]));
+        $this->record($o->getCafe(), $type, self::table($o), 0, ['total' => $o->getNet(), 'lines' => self::tableContent($o)['lines']] + (null === $note ? [] : ['note' => $note]));
     }
 
     /** @param array<string, int> $from parts d'avant, par moyen */
@@ -243,11 +243,18 @@ final class FiscalJournal
     {
         $vat = $lines = [];
         foreach ($o->getLines() as $l) {
-            $vat[$l->getVatRate()] = ($vat[$l->getVatRate()] ?? 0) + $l->getAmount();
-            $lines[] = ['label' => $l->getLabel(), 'detail' => $l->getDetail(), 'quantity' => $l->getQuantity(), 'unitPrice' => $l->getUnitPrice(), 'vatRate' => $l->getVatRate()];
+            $vat[$l->getVatRate()] = ($vat[$l->getVatRate()] ?? 0) + $l->getAmount() - $l->getDiscount();
+            $lines[] = ['label' => $l->getLabel(), 'detail' => $l->getDetail(), 'quantity' => $l->getQuantity(), 'unitPrice' => $l->getUnitPrice(), 'vatRate' => $l->getVatRate()]
+                + ($l->getDiscount() > 0 ? ['discount' => $l->getDiscount()] : []);
         }
 
-        return ['seller' => ($o->getTakenBy() ?? $o->getValidatedBy())?->getDisplayName() ?? 'Tables', 'table' => $o->getTableName(), 'payments' => $o->amountsByMethod(), 'vat' => $vat, 'lines' => $lines];
+        return ['seller' => ($o->getTakenBy() ?? $o->getValidatedBy())?->getDisplayName() ?? 'Tables', 'table' => $o->getTableName(), 'payments' => self::payments($o), 'vat' => $vat, 'lines' => $lines];
+    }
+
+    /** @return array<string, int> parts de la commande par moyen ; facturée au partenaire : « partner » */
+    public static function payments(TableOrder $o): array
+    {
+        return $o->isPartnerBilled() ? ['partner' => $o->getNet()] : $o->amountsByMethod();
     }
 
     /** La vente d'une commande est faite dès qu'elle est réglée ou servie */

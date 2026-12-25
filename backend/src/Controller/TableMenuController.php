@@ -141,7 +141,7 @@ final class TableMenuController extends AbstractController
             if (!$this->sessionIsFresh($token, (string) $in->string('session', ''))) {
                 throw new BusinessRuleException([sprintf('Plus de %d minutes depuis le scan : rescannez le QR code de la table pour commander.', self::SCAN_MINUTES)]);
             }
-            $order = $orders->place($table, $lines, $in->string('note', null, 500), $in->position('position'), $in->string('partner', null, 40));
+            $order = $orders->place($table, $lines, $in->string('note', null, 500), $in->position('position'), $in->string('partner', null, 40), $in->string('clientRef', null, 40));
         } catch (BusinessRuleException $e) {
             return new JsonResponse(['errors' => $e->getErrors()], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
@@ -227,7 +227,10 @@ final class TableMenuController extends AbstractController
             'reason' => $order->getReason(),
             'adjustments' => $order->getAdjustments(),
             'table' => $order->getTableName(),
-            'total' => $order->getTotal(),
+            'subtotal' => $order->getTotal(),
+            'discount' => $order->getDiscount(),
+            'partnerBilled' => $order->isPartnerBilled(),
+            'total' => $order->getDue(),
             'partner' => null !== $order->getPartnerIdentifier(),
             'lines' => array_map(static fn ($l) => ['label' => $l->getLabel(), 'detail' => $l->getDetail(), 'quantity' => $l->getQuantity(), 'amount' => $l->getAmount()], $order->getLines()->toArray()),
         ];

@@ -67,7 +67,7 @@ final class ClosureController extends ApiController
 
     /**
      * Comptage des ventes d'un service, sans caisse ni photo (feuille à cocher remplacée) :
-     * { businessDate, register: « Matin », « Soir »…, lines: [{articleId, quantity}], countedCash? }.
+     * { businessDate, register: « Matin », « Soir »…, lines: [{articleId, quantity}], countedCash?, openingFloat? }.
      * Le montant de chaque ligne vient du prix de la carte ; la clôture est validée aussitôt
      * (stock déduit par les recettes). Elle reste modifiable : la rouvrir pour corriger.
      */
@@ -173,6 +173,8 @@ final class ClosureController extends ApiController
             }
             $user = $this->getUser();
             $closure->setCountedCash($counted, $user instanceof \App\Entity\User ? $user : null);
+            // Le fond de caisse resté dans le tiroir n'est pas une vente
+            $closure->setDrawer($in->positiveInt('openingFloat'), 0);
         }
         $closure->setStatus(DocumentStatus::ToVerify);
         $partners->syncClosure($closure);
@@ -382,7 +384,9 @@ final class ClosureController extends ApiController
     {
         $closure = $this->own(CashClosure::class, $id);
         // « Salle et caisse » : un seul tiroir, compté sur la vente de la caisse (qui attend aussi les espèces des tables)
-        if ('room' === $this->cafe()->getSalesMode() && \App\Service\Orders\ExpressOrders::REGISTER === $closure->getRegister()) {
+        // Sans vente au comptoir ce jour-là, il n'y a que la vente des tables : c'est elle qui se compte
+        if ('room' === $this->cafe()->getSalesMode() && \App\Service\Orders\ExpressOrders::REGISTER === $closure->getRegister()
+            && null !== $this->em->getRepository(CashClosure::class)->findOneBy(['cafe' => $this->cafe(), 'businessDate' => $closure->getBusinessDate(), 'register' => \App\Service\Register\RegisterSales::REGISTER])) {
             throw new BusinessRuleException(['En « Salle et caisse », comptez le tiroir une seule fois, sur la vente de la caisse : les espèces des tables y sont déjà attendues.']);
         }
         if (null !== $closure->getBusinessDate()) {
@@ -401,6 +405,14 @@ final class ClosureController extends ApiController
         $closure->setCountedCash($counted, $user instanceof \App\Entity\User ? $user : null);
         // Fond de caisse resté dans le tiroir, et espèces sorties pour payer un achat : notées en dépenses payées en espèces
         $outs = $closure->getDrawerOuts();
+        // Tiroir déjà compté sur la vente des tables, avant la première vente au comptoir : ce comptage le remplace
+        $tables = 'room' === $this->cafe()->getSalesMode() && \App\Service\Register\RegisterSales::REGISTER === $closure->getRegister()
+            ? $this->em->getRepository(CashClosure::class)->findOneBy(['cafe' => $this->cafe(), 'businessDate' => $closure->getBusinessDate(), 'register' => \App\Service\Orders\ExpressOrders::REGISTER]) : null;
+        if (null !== $tables && null !== $tables->getCountedCash()) {
+            $outs += $tables->getDrawerOuts();
+            $tables->setCountedCash(null);
+            $tables->setDrawer(null, 0);
+        }
         foreach ($in->list('outs') as $o) {
             $amount = (int) $o->positiveInt('amount', 0);
             if ($amount <= 0) {

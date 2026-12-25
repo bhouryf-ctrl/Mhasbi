@@ -6,8 +6,8 @@ use Doctrine\ORM\Mapping as ORM;
 
 /**
  * Commande de gâteau d'un client : description, date et heure de retrait, prix, acompte versé.
- * Rappelée la veille et le jour du retrait. La vente elle-même s'enregistre au retrait,
- * en caisse ou au comptage, comme d'habitude.
+ * Rappelée la veille et le jour du retrait. Avec la caisse ouverte, l'acompte et le solde font chacun
+ * un ticket de caisse ; sans caisse, la vente s'enregistre au retrait, comme d'habitude.
  */
 #[ORM\Entity]
 #[ORM\Index(name: 'cake_order_pickup', columns: ['cafe_id', 'pickup_at'])]
@@ -45,6 +45,10 @@ class CakeOrder
     #[ORM\Column]
     private int $deposit = 0;
 
+    /** Taux de TVA du gâteau, en pour cent */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $vatRate = 0;
+
     #[ORM\Column(length: 10)]
     private string $status = 'pending';
 
@@ -79,6 +83,8 @@ class CakeOrder
     public function setPrice(int $v): void { $this->price = max(0, $v); }
     public function getDeposit(): int { return $this->deposit; }
     public function setDeposit(int $v): void { $this->deposit = max(0, $v); }
+    public function getVatRate(): int { return $this->vatRate; }
+    public function setVatRate(int $v): void { $this->vatRate = $v; }
     public function getStatus(): string { return $this->status; }
     public function setStatus(string $v): void { $this->status = $v; }
     public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }

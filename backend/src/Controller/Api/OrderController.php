@@ -210,7 +210,7 @@ final class OrderController extends ApiController
         }
 
         return $this->render('orders/ticket.html.twig', ['order' => $order, 'cafe' => $order->getCafe(), 'ticket' => $this->presenter->ticket($order),
-            'paid' => $journal::isSold($order) ? $order->amountsByMethod() : [], 'methods' => \App\Entity\RegisterTicket::LABELS + ['unpaid' => 'impayé'], 'hash' => $journal->shortHash($order->getCafe(), $journal::table($order))]);
+            'paid' => $journal::isSold($order) ? $journal::payments($order) : [], 'methods' => \App\Entity\RegisterTicket::LABELS + ['unpaid' => 'impayé', 'partner' => 'facturé au partenaire'], 'hash' => $journal->shortHash($order->getCafe(), $journal::table($order))]);
     }
 
     private function account(): ?User

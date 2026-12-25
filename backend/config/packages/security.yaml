@@ -74,7 +74,7 @@ security:
         - { path: ^/api/orders(/\d+(/(validate|reject|served|payment|ticket|kitchen-ticket|ready|lines/\d+/remove))?)?$, roles: ROLE_EMPLOYEE }
         - { path: ^/api/orders/(articles|kitchen)$, methods: [GET], roles: ROLE_EMPLOYEE }
         # Production du jour et commandes de gâteaux : toute l'équipe (pâtissier, vendeur)
-        - { path: ^/api/(production|cake-orders(/\d+)?)$, roles: ROLE_EMPLOYEE }
+        - { path: ^/api/(production(/articles)?|cake-orders(/\d+(/pay)?)?)$, roles: ROLE_EMPLOYEE }
         # Objectifs de l'équipe : tout le monde les voit ; proposer et valider restent au gérant (repli ROLE_MANAGER)
         - { path: ^/api/team-goals$, roles: ROLE_EMPLOYEE, methods: [GET] }
         # Caisse : toute l'équipe saisit les ventes ; l'annulation d'un ticket reste au gérant

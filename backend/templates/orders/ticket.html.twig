@@ -44,6 +44,7 @@
             <tr><td>TVA {{ v.rate }} % sur {{ (v.base / 1000)|number_format(3, ',', ' ') }}</td><td class="n">{{ (v.tax / 1000)|number_format(3, ',', ' ') }}</td></tr>
         {% endfor %}
         <tr><td>Total HT</td><td class="n">{{ (ticket.vat|reduce((s, v) => s + v.base, 0) / 1000)|number_format(3, ',', ' ') }}</td></tr>
+        {% if ticket.discount %}<tr><td>Remise partenaire</td><td class="n">{{ ticket.cancelled ? '' : '-' }}{{ (ticket.discount / 1000)|number_format(3, ',', ' ') }}</td></tr>{% endif %}
         <tr class="total"><td>TOTAL TTC</td><td class="n">{{ ticket.cancelled ? '-' : '' }}{{ (ticket.total / 1000)|number_format(3, ',', ' ') }} DT</td></tr>
         {% for m, v in paid %}<tr><td>Paiement {{ methods[m] ?? m }}</td><td class="n">{{ (v / 1000)|number_format(3, ',', ' ') }}</td></tr>{% endfor %}
     </table>

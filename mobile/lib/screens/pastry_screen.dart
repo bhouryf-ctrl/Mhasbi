@@ -44,7 +44,7 @@ class _ProductionScreenState extends State<ProductionScreen> {
   Future<void> _load() async {
     final api = SessionScope.api(context);
     try {
-      final results = await Future.wait([api.get('/api/production?date=$_iso'), api.get('/api/orders/articles').catchError((_) => <dynamic>[])]);
+      final results = await Future.wait([api.get('/api/production?date=$_iso'), api.get('/api/production/articles')]);
       if (!mounted) return;
       setState(() {
         _day = results[0] as Json;
@@ -214,15 +214,75 @@ class _CakeOrdersScreenState extends State<CakeOrdersScreen> {
   }
 
   Future<void> _status(Json o, String status) async {
+    final till = o['till'] == true;
+    // Retrait : le reste s'encaisse d'abord
+    if (till && status == 'collected' && (o['balance'] as int) > 0 && !await _pay(o)) return;
+    if (!mounted) return;
+    bool? refund;
+    if (till && status == 'cancelled' && (o['deposit'] as int) > 0) {
+      refund = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr('Annuler la commande')),
+          content: Text(tr('{0} déjà encaissés. Rendre cet argent au client annule son ticket de caisse.', [dt(o['deposit'] as int)])),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Retour'))),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Garder l\'acompte'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Rendre l\'acompte'))),
+          ],
+        ),
+      );
+      if (refund == null || !mounted) return;
+    }
     try {
-      await SessionScope.api(context).patch('/api/cake-orders/${o['id']}', {'status': status});
+      await SessionScope.api(context).patch('/api/cake-orders/${o['id']}', {'status': status, 'refund': ?refund});
       if (!mounted) return;
-      if (status == 'collected' && (o['balance'] as int) > 0) {
+      if (!till && status == 'collected' && (o['balance'] as int) > 0) {
         showDone(context, tr('Reste à encaisser : {0}. Enregistrez la vente en caisse comme d\'habitude.', [dt(o['balance'] as int)]));
       }
       _loader.currentState?.reload();
     } catch (e) {
       if (mounted) showError(context, e);
+    }
+  }
+
+  /// Encaisse l'acompte ou le solde : un ticket de caisse. Rend vrai si l'argent est encaissé.
+  Future<bool> _pay(Json o) async {
+    final amount = TextEditingController(text: dtInput(o['balance'] as int));
+    final ref = 'cake-${o['id']}-${DateTime.now().microsecondsSinceEpoch}';
+    var method = 'cash';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Encaisser · {0}', [o['customerName']])),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(tr('Reste à payer : {0}', [dt(o['balance'] as int)])),
+            const SizedBox(height: Space.s),
+            MoneyField(controller: amount, label: tr('Montant')),
+            const SizedBox(height: Space.s),
+            _MethodField(onChanged: (m) => method = m),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Annuler'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Encaisser'))),
+        ],
+      ),
+    );
+    final value = parseDt(amount.text);
+    if (ok != true || !mounted) return false;
+    try {
+      await SessionScope.api(context).post('/api/cake-orders/${o['id']}/pay', {'amount': value ?? 0, 'payment': method, 'clientRef': ref});
+      if (!mounted) return false;
+      showDone(context, tr('Encaissé : {0}. Le ticket est dans la caisse.', [dt(value ?? 0)]));
+      _loader.currentState?.reload();
+      return value == o['balance'];
+    } catch (e) {
+      if (mounted) showError(context, e);
+      return false;
     }
   }
 
@@ -282,6 +342,7 @@ class _CakeOrdersScreenState extends State<CakeOrdersScreen> {
             spacing: Space.xs,
             children: [
               if (_next[status] != null) FilledButton(onPressed: () => _status(o, _next[status]!), child: Text(_nextLabel(status))),
+              if (o['till'] == true && status != 'cancelled' && (o['balance'] as int) > 0) OutlinedButton(onPressed: () => _pay(o), child: Text(tr('Encaisser'))),
               if (['pending', 'ready'].contains(status)) OutlinedButton(onPressed: () => _edit(o), child: Text(tr('Modifier'))),
               if (['pending', 'ready'].contains(status)) TextButton(onPressed: () => _status(o, 'cancelled'), child: Text(tr('Annuler la commande'))),
             ],
@@ -291,6 +352,25 @@ class _CakeOrdersScreenState extends State<CakeOrdersScreen> {
       ),
     );
   }
+}
+
+/// Moyen de paiement d'un acompte ou d'un solde
+class _MethodField extends StatelessWidget {
+  const _MethodField({required this.onChanged});
+
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) => DropdownButtonFormField<String>(
+    initialValue: 'cash',
+    decoration: InputDecoration(labelText: tr('Paiement')),
+    items: [
+      DropdownMenuItem(value: 'cash', child: Text(tr('Espèces'))),
+      DropdownMenuItem(value: 'card', child: Text(tr('Carte'))),
+      DropdownMenuItem(value: 'd17', child: Text(tr('D17'))),
+    ],
+    onChanged: (v) => onChanged(v ?? 'cash'),
+  );
 }
 
 class _CakeForm extends StatefulWidget {
@@ -309,7 +389,12 @@ class _CakeFormState extends State<_CakeForm> {
   late final _price = TextEditingController(text: widget.order == null ? '' : dtInput(widget.order!['price'] as int));
   late final _deposit = TextEditingController(text: widget.order == null ? '' : dtInput(widget.order!['deposit'] as int));
   late DateTime _at = widget.order == null ? DateTime.now().add(const Duration(days: 1)).copyWith(hour: 17, minute: 0) : DateTime.parse(widget.order!['pickupAt'] as String);
+  late int? _vat = widget.order?['vatRate'] as int?;
+  String _method = 'cash';
   bool _busy = false;
+
+  /// Avec la caisse, l'acompte d'une commande déjà prise s'ajoute par « Encaisser »
+  bool get _editDeposit => widget.order == null || widget.order!['till'] != true;
 
   @override
   void dispose() {
@@ -337,7 +422,9 @@ class _CakeFormState extends State<_CakeForm> {
       'description': _description.text.trim(),
       'pickupAt': _iso,
       'price': parseDt(_price.text) ?? 0,
-      'deposit': parseDt(_deposit.text) ?? 0,
+      if (_editDeposit) 'deposit': parseDt(_deposit.text) ?? 0,
+      if (widget.order == null) 'payment': _method,
+      'vatRate': ?_vat,
     };
     try {
       final api = SessionScope.api(context);
@@ -373,9 +460,29 @@ class _CakeFormState extends State<_CakeForm> {
             Row(
               children: [
                 Expanded(child: MoneyField(controller: _price, label: tr('Prix'), required: false)),
-                const SizedBox(width: Space.s),
-                Expanded(child: MoneyField(controller: _deposit, label: tr('Acompte versé'), required: false)),
+                if (_editDeposit) ...[
+                  const SizedBox(width: Space.s),
+                  Expanded(child: MoneyField(controller: _deposit, label: tr('Acompte versé'), required: false)),
+                ],
               ],
+            ),
+            if (widget.order == null && (SessionScope.of(context).me?.has('register') ?? false)) ...[
+              const SizedBox(height: Space.s),
+              _MethodField(onChanged: (m) => _method = m),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(tr('L\'acompte entre dans la caisse du jour, avec un ticket.'), style: TypeScale.small),
+              ),
+            ],
+            const SizedBox(height: Space.s),
+            DropdownButtonFormField<int>(
+              initialValue: _vat,
+              decoration: InputDecoration(labelText: tr('TVA')),
+              items: [
+                if (widget.order == null) DropdownMenuItem(child: Text(tr('Comme la dernière commande'))),
+                for (final r in const [0, 7, 13, 19]) DropdownMenuItem(value: r, child: Text(ltr('$r %'))),
+              ],
+              onChanged: (v) => setState(() => _vat = v),
             ),
             const SizedBox(height: Space.m),
             FilledButton(onPressed: _busy ? null : _save, child: Text(tr('Enregistrer'))),

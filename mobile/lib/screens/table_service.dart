@@ -317,6 +317,17 @@ class _TableBillScreenState extends State<TableBillScreen> {
                   ),
                 ),
               const Divider(),
+              for (final (label, amount) in [
+                (tr('Remise partenaire'), bill['discount'] as int? ?? 0),
+                (tr('Facturé au partenaire'), bill['partnerBilled'] as int? ?? 0),
+              ])
+                if (amount > 0)
+                  Row(
+                    children: [
+                      Expanded(child: Text(label)),
+                      Text(dt(-amount)),
+                    ],
+                  ),
               Row(
                 children: [
                   Expanded(child: Text(tr('Total'), style: TypeScale.h2)),

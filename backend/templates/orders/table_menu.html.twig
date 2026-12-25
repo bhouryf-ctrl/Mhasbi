@@ -410,12 +410,14 @@
             <div class="status ${esc(o.status)}" aria-live="polite">
                 <strong>${esc(o.statusLabel)}</strong>
                 <div class="lines">${o.lines.map((l) => esc(l.quantity + ' × ' + l.label + (l.detail ? ' (' + l.detail + ')' : ''))).join('<br>')}</div>
+                ${o.discount ? `<div class="desc">Remise partenaire : −${money(o.discount)}${o.partnerBilled ? ' · rien à payer, facturé à votre organisme' : ''}</div>` : ''}
                 <div class="price">${money(o.total)}</div>
                 ${(o.adjustments || []).map((a) => `<div class="desc">⚠ ${esc(a)}</div>`).join('')}
                 ${o.reason ? `<div class="desc">${esc(o.reason)}</div>` : ''}
             </div>`).join('');
     }
 
+    const known = new Map();
     async function track() {
         const list = saved();
         if (list.length === 0) { renderOrders([]); return; }
@@ -424,14 +426,35 @@
         for (const { t } of list) {
             try {
                 const r = await fetch(base + '/orders/' + t, { headers: { Accept: 'application/json' } });
-                if (r.ok) states.push(await r.json());
-            } catch { /* réseau faible : on réessaie au prochain tour */ }
+                if (r.ok) { const s = await r.json(); known.set(t, s); states.push(s); }
+            } catch { if (known.has(t)) states.push(known.get(t)); /* réseau coupé : dernier état connu, on réessaie au prochain tour */ }
         }
         renderOrders(states.reverse());
         live = states.some((o) => ['pending', 'validated'].includes(o.status));
     }
 
     class Refused extends Error {}
+    // Référence de la commande, gardée tant qu'on ne sait pas si elle est arrivée : renvoyée, elle ne part qu'une fois
+    const refKey = 'mhasbi-ref-' + base.split('/').pop();
+    const refFor = (body) => {
+        let kept = {};
+        try { kept = JSON.parse(sessionStorage.getItem(refKey) || '{}'); } catch { /* illisible : nouvelle référence */ }
+        const content = JSON.stringify(body);
+        if (kept.content !== content) kept = { content, ref: 'menu-' + [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('') };
+        sessionStorage.setItem(refKey, JSON.stringify(kept));
+        return kept.ref;
+    };
+    // Réseau coupé : la même commande repart toute seule, deux fois au plus
+    async function post(body) {
+        for (let attempt = 0; ; attempt++) {
+            try {
+                return await fetch(base + '/orders', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
+            } catch (e) {
+                if (attempt >= 2) throw e;
+                await new Promise((done) => setTimeout(done, 2000));
+            }
+        }
+    }
     // Position du téléphone, demandée seulement à l'envoi ; jamais gardée par le café
     const locate = () => new Promise((resolve, reject) => {
         if (!navigator.geolocation) return reject(new Refused('Ce téléphone ne donne pas sa position : appelez le serveur pour commander.'));
@@ -462,18 +485,16 @@
             }
             const partner = partnerOn() ? $('partner-code').value.trim() : '';
             if (partnerOn() && !partner) throw new Refused('Saisissez le code de remise, ou décochez « J\'ai une remise partenaire ».');
-            const r = await fetch(base + '/orders', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-                body: JSON.stringify({ lines: payload(), note: $('note').value, session, position, partner: partner || null }),
-            });
+            const content = { lines: payload(), note: $('note').value, partner: partner || null };
+            const r = await post({ ...content, session, position, clientRef: refFor(content) });
             const data = await r.json().catch(() => ({}));
             if (!r.ok) {
                 const text = (data.errors || ['La commande n\'est pas partie : réessayez ou appelez le serveur.']).join(' ');
                 if (text.includes('rescannez')) $('reload').hidden = false;
                 throw new Refused(text);
             }
-            save([...saved(), { t: data.tracking, at: Date.now() }]);
+            sessionStorage.removeItem(refKey);
+            save([...saved().filter((o) => o.t !== data.tracking), { t: data.tracking, at: Date.now() }]);
             cart.clear();
             $('note').value = '';
             if ($('partner-on')) { $('partner-on').checked = false; $('partner-box').hidden = true; $('partner-code').value = ''; $('partner-msg').hidden = true; }

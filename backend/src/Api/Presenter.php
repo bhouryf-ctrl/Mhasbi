@@ -302,7 +302,11 @@ final class Presenter
             'table' => $o->getTableName(),
             'note' => $o->getNote(),
             'lines' => $lines,
-            'total' => $o->getTotal(),
+            'subtotal' => $o->getTotal(),
+            'discount' => $o->getDiscount(),
+            'partnerBilled' => $o->isPartnerBilled(),
+            'total' => $o->getNet(),
+            'due' => $o->getDue(),
             'createdAt' => $o->getCreatedAt()->format(\DATE_ATOM),
             'ticketNumber' => $o->getTicketNumber(),
             'validatedAt' => $o->getValidatedAt()?->format(\DATE_ATOM),
@@ -359,7 +363,7 @@ final class Presenter
     {
         $byRate = [];
         foreach ($o->getLines() as $line) {
-            $byRate[$line->getVatRate()] = ($byRate[$line->getVatRate()] ?? 0) + $line->getAmount();
+            $byRate[$line->getVatRate()] = ($byRate[$line->getVatRate()] ?? 0) + $line->getAmount() - $line->getDiscount();
         }
         ksort($byRate);
         $vat = [];
@@ -380,7 +384,8 @@ final class Presenter
             'issuedAt' => $o->getValidatedAt()?->format(\DATE_ATOM),
             'cancelledAt' => OrderStatus::Cancelled === $o->getStatus() ? $o->getClosedAt()?->format(\DATE_ATOM) : null,
             'vat' => $vat,
-            'total' => $o->getTotal(),
+            'discount' => $o->getDiscount(),
+            'total' => $o->getNet(),
         ];
     }
 }
