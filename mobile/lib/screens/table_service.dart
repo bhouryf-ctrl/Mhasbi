@@ -100,7 +100,7 @@ class _TakeOrderScreenState extends State<TakeOrderScreen> {
   Widget build(BuildContext context) {
     final articles = _articles;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Commande · {0}', [widget.table['name']]))),
+      appBar: HeroBar(title: Text(tr('Commande · {0}', [widget.table['name']]))),
       body: articles == null
           ? (_error == null ? const PageSkeleton() : Center(child: EmptyState(title: tr('Carte indisponible'), message: '$_error', art: EmptyArt.cup, action: tr('Réessayer'), onAction: _load)))
           : _body(articles),
@@ -277,7 +277,7 @@ class _TableBillScreenState extends State<TableBillScreen> {
   Widget build(BuildContext context) {
     final bill = _bill;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Addition · {0}', [widget.table['name']]))),
+      appBar: HeroBar(title: Text(tr('Addition · {0}', [widget.table['name']]))),
       body: bill == null
           ? (_error == null ? const PageSkeleton() : Center(child: EmptyState(title: tr('Addition indisponible'), message: '$_error', art: EmptyArt.cup, action: tr('Réessayer'), onAction: _load)))
           : _body(bill),

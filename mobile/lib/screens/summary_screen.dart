@@ -34,7 +34,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
     final day = isoDate(_day);
     final label = date(day, weekday: true);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Résumé de la journée'))),
+      appBar: HeroBar(title: Text(tr('Résumé de la journée'))),
       body: Column(
         children: [
           PeriodBar(

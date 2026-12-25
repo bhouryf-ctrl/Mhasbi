@@ -604,7 +604,7 @@ class _LivingHero extends StatelessWidget {
               ],
             ),
           );
-    Widget pill(int i) => QuickPill(icon: quick[i].icon, label: quick[i].label, onTap: () => openQuickAction(context, quick[i]), primary: i == 0);
+    Widget pill(int i) => QuickPill(icon: quick[i].button.icon, label: quick[i].button.label, onTap: () => openQuickAction(context, quick[i]), primary: i == 0);
     final pills = Wrap(
       spacing: Space.xs,
       runSpacing: Space.xs,

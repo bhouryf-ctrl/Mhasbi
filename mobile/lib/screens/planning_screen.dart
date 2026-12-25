@@ -740,7 +740,7 @@ class TeamScreen extends StatelessWidget {
     final api = SessionScope.api(context);
     final loader = GlobalKey<LoaderState<List<Json>>>();
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Mon équipe'))),
+      appBar: HeroBar(title: Text(tr('Mon équipe'))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _edit(context, () async => loader.currentState?.reload()),
         icon: const Icon(Symbols.person_add_alt_rounded),

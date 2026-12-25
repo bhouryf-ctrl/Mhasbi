@@ -9,7 +9,7 @@ import 'package:mhasbi/core/api.dart';
 import 'package:mhasbi/core/session.dart';
 import 'package:mhasbi/main.dart';
 import 'package:mhasbi/screens/purchase_order_screen.dart';
-import 'package:mhasbi/screens/quick_actions.dart';
+import 'package:mhasbi/ui/hero.dart';
 import 'package:mhasbi/ui/pastrami.dart';
 
 /// Serveur simulé : réponses minimales de l'API Mhasbi.
@@ -132,24 +132,21 @@ void main() {
     expect(find.text('Se connecter'), findsNothing);
   });
 
-  testWidgets('bandeau bleu : les raccourcis restent en haut des autres écrans', (tester) async {
+  testWidgets('bandeau bleu : les raccourcis de l\'accueil sont aussi dans celui des autres écrans', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     FlutterSecureStorage.setMockInitialValues({'mhasbi_token': 'jeton'});
     await startApp(tester, fakeServer());
-    // L'accueil a déjà le grand bandeau, avec les mêmes raccourcis
-    expect(find.byType(QuickStrip), findsNothing);
     expect(find.text('Recevoir une facture'), findsOneWidget);
 
     await tester.tap(find.bySemanticsLabel('Espace Configuration'));
     await tester.pumpAndSettle();
-    expect(find.byType(QuickStrip), findsOneWidget);
+    expect(find.descendant(of: find.byType(HeroCard), matching: find.byType(HeroPills)), findsOneWidget);
 
     // Un raccourci s'ouvre par-dessus, et « retour » ramène à l'écran d'avant
-    await tester.tap(find.bySemanticsLabel('Commander'));
+    await tester.tap(find.bySemanticsLabel('Commander').last);
     await tester.pumpAndSettle();
-    expect(find.byType(QuickStrip), findsOneWidget);
     expect(find.byType(PurchaseOrderScreen), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Retour'));
     await tester.pumpAndSettle();

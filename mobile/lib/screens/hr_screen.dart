@@ -1578,7 +1578,7 @@ class _ContractFormScreenState extends State<ContractFormScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('Contrat de travail'))),
+    appBar: HeroBar(title: Text(tr('Contrat de travail'))),
     body: PageBody(
       children: [
         PageHeader(title: tr('Contrat de {0}', [_e['name']]), subtitle: tr('Remplissez le formulaire : Mhasbi prépare le contrat, prêt à imprimer et à signer.')),
@@ -2108,7 +2108,7 @@ class _RaiseScreenState extends State<_RaiseScreen> {
             ),
           );
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Augmentation de {0}', [_e['name']]))),
+      appBar: HeroBar(title: Text(tr('Augmentation de {0}', [_e['name']]))),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, c) {

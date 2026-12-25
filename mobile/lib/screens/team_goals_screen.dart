@@ -17,7 +17,7 @@ class TeamGoalsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('Objectifs de l\'équipe'))),
+    appBar: HeroBar(title: Text(tr('Objectifs de l\'équipe'))),
     body: const ScreenList(children: [TeamGoalsPanel()]),
   );
 }

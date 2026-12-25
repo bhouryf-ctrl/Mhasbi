@@ -83,7 +83,7 @@ class _StaffRequestsScreenState extends State<StaffRequestsScreen> {
     final owner = me?.isOwner ?? false;
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(title: Text(owner ? tr('Demandes à valider') : (manages ? tr('Demandes de l\'équipe') : tr('Mes demandes')))),
+      appBar: HeroBar(title: Text(owner ? tr('Demandes à valider') : (manages ? tr('Demandes de l\'équipe') : tr('Mes demandes')))),
       body: Loader<Json>(
         key: _loader,
         load: () async => await api.get('/api/staff-requests') as Json,
@@ -873,7 +873,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
         if (!didPop) Navigator.pop(context, _changed);
       },
       child: Scaffold(
-        appBar: AppBar(title: Text(tr('Bulletin de paie'))),
+        appBar: HeroBar(title: Text(tr('Bulletin de paie'))),
         body: Column(
           children: [
             Padding(

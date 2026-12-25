@@ -49,14 +49,15 @@ class SalesOverviewBoard extends StatelessWidget {
           icon: Symbols.monitoring_rounded,
           title: tr('Ventes de {0}', [monthName]),
           sentence: '$sentence.',
-          glow: tone,
+          color: Charts.burgundy,
+          shortcuts: false,
           side: previous <= 0
               ? null
               : GoalRing(
                   value: math.min(1, mtd / previous),
                   size: 132,
                   track: const Color(0x26FFFFFF),
-                  color: onHeroTint(tone),
+                  color: p.accent,
                   semantics: tr('{0} % du mois dernier déjà atteint', ['${(100 * mtd / previous).round()}']),
                   center: Column(
                     mainAxisSize: MainAxisSize.min,

@@ -86,7 +86,7 @@ class _VatReturnScreenState extends State<VatReturnScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(
+      appBar: HeroBar(
         title: Text(tr('Déclaration de TVA')),
         actions: [
           IconButton(tooltip: tr('Mois précédent'), onPressed: () => setState(() => _month = shiftMonth(_month, -1)), icon: const Icon(Symbols.chevron_left_rounded)),

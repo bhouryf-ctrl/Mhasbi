@@ -757,7 +757,7 @@ class _ProductScreenState extends State<ProductScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Produit'))),
+      appBar: HeroBar(title: Text(tr('Produit'))),
       body: Loader<Json>(
         key: _loader,
         load: () async => await api.get('/api/stock/${widget.productId}/movements') as Json,
@@ -966,7 +966,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
   Widget build(BuildContext context) {
     if (_result != null) return _ResultView(result: _result!);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Inventaire'))),
+      appBar: HeroBar(title: Text(tr('Inventaire'))),
       body: ScreenList(
         bottom: 100,
         children: [
@@ -1059,7 +1059,7 @@ class _ResultView extends StatelessWidget {
     final gaps = (result['gaps'] as List).cast<Json>();
     final total = result['totalGapValue'] as int;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Écarts d\'inventaire'))),
+      appBar: HeroBar(title: Text(tr('Écarts d\'inventaire'))),
       body: ScreenList(
         children: [
           StatCard(

@@ -78,7 +78,7 @@ class HrDashboardScreen extends StatelessWidget {
                 icon: Symbols.diversity_3_rounded,
                 title: tr('Ressources humaines'),
                 sentence: sentence,
-                glow: p.success,
+                glow: p.accent,
                 actions: [
                   (Symbols.diversity_3_rounded, tr('Salariés et contrats'), () => go('hr')),
                   (Symbols.contract_rounded, tr('Tous les contrats'), () => go('contracts')),
@@ -91,7 +91,7 @@ class HrDashboardScreen extends StatelessWidget {
                         value: (total - toPay) / total,
                         size: 132,
                         track: const Color(0x26FFFFFF),
-                        color: onHeroTint(p.success),
+                        color: p.accent,
                         semantics: tr('Paie du mois : {0} réglés sur {1}', [dt(total - toPay), dt(total)]),
                         center: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -890,7 +890,7 @@ class _AllReservationsScreenState extends State<AllReservationsScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Toutes les réservations'))),
+      appBar: HeroBar(title: Text(tr('Toutes les réservations'))),
       body: Loader<Json>(
         key: ValueKey('$_status|$_q'),
         load: () async => await api.get('/api/reservations/all', {if (_status.isNotEmpty) 'status': _status, if (_q.isNotEmpty) 'q': _q}) as Json,

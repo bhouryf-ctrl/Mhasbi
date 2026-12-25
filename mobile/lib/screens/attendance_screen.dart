@@ -531,7 +531,7 @@ class _ClockCodeScreenState extends State<ClockCodeScreen> {
   Widget build(BuildContext context) {
     final code = _code;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Code de pointage'))),
+      appBar: HeroBar(title: Text(tr('Code de pointage'))),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(Space.l),

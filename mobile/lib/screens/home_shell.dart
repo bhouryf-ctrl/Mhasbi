@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -88,10 +87,7 @@ class _HomeShellState extends State<HomeShell> {
 
   /// Une fenêtre ou un volet est ouvert dans la zone de contenu : le dock se cache
   final _popup = ValueNotifier(false);
-  late final _observer = _PopupObserver(_popup, _top);
-
-  /// Page au-dessus de l'onglet dans la zone de contenu : nom du raccourci, vide pour une autre page, null sans page
-  final _top = ValueNotifier<String?>(null);
+  late final _observer = _PopupObserver(_popup);
 
   /// Pastilles du dock : ce qui attend dans chaque espace
   final _badges = ValueNotifier<Map<String, int>>(const {});
@@ -264,7 +260,6 @@ class _HomeShellState extends State<HomeShell> {
     if (WebAddress.onOpen == openById) WebAddress.onOpen = null;
     _screen.dispose();
     _popup.dispose();
-    _top.dispose();
     _badges.dispose();
     super.dispose();
   }
@@ -319,7 +314,7 @@ class _HomeShellState extends State<HomeShell> {
     setState(() => _page = label);
     _screen.value = _all().where((e) => e.label == label).firstOrNull?.id;
     final content = _content.currentState;
-    final route = MaterialPageRoute<Object>(builder: (_) => screen());
+    final route = MaterialPageRoute<Object>(settings: RouteSettings(name: _screen.value), builder: (_) => screen());
     final Future<Object?> closed;
     if (content == null) {
       closed = Navigator.push(context, route);
@@ -416,50 +411,30 @@ class _HomeShellState extends State<HomeShell> {
     // Raccourcis lus au niveau du clavier : ils marchent où que soit le curseur
     Widget shortcuts(Widget child) => Focus(autofocus: true, child: child);
 
+    // Raccourcis du bandeau bleu, les mêmes sur tous les écrans
+    final quick = quickActions(me);
+
     // Zone à part pour l'accessibilité : sans elle, les pages de la zone masqueraient le menu aux lecteurs d'écran
     final content = Semantics(
       container: true,
       explicitChildNodes: true,
       child: NavigatorPopHandler<Object?>(
         onPopWithResult: (_) => _content.currentState?.maybePop(),
-        child: Navigator(
-          key: _content,
-          observers: [_observer],
-          pages: [MaterialPage<void>(key: key, child: screen(tab))],
-          onDidRemovePage: (_) {},
+        child: HeroShortcuts(
+          items: [for (final a in quick) a.button],
+          onOpen: (context, id) => openQuickAction(context, quick.firstWhere((a) => a.button.id == id)),
+          child: Navigator(
+            key: _content,
+            observers: [_observer],
+            pages: [MaterialPage<void>(key: key, name: _tabId(tab, _argument), child: screen(tab))],
+            onDidRemovePage: (_) {},
+          ),
         ),
       ),
     );
 
-    // Le bandeau bleu des raccourcis reste en haut de tous les écrans ; l'accueil du service a déjà le grand
-    final onHome = tab == HomeShell.home && (space == 'service' || space == 'all');
-    final page = ListenableBuilder(
-      listenable: Listenable.merge([_top, _popup, _screen]),
-      child: content,
-      builder: (context, child) {
-        final top = _top.value;
-        final strip = !(onHome && top == null) && MediaQuery.viewInsetsOf(context).bottom == 0;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (strip)
-              QuickStrip(
-                actions: quickActions(me),
-                current: top == null || top.isEmpty ? _screen.value : top,
-                enabled: !_popup.value,
-                onOpen: (a) => openQuickAction(_content.currentContext!, a),
-              ),
-            Expanded(
-              key: const ValueKey('page'),
-              child: MediaQuery.removePadding(context: context, removeTop: strip, child: child!),
-            ),
-          ],
-        );
-      },
-    );
-
     final body = spaces.isEmpty
-        ? page
+        ? content
         : _DockedArea(
             popup: _popup,
             badges: _badges,
@@ -468,7 +443,7 @@ class _HomeShellState extends State<HomeShell> {
             phone: phone,
             onSpace: _setSpace,
             onMenu: desktop ? null : () => _scaffold.currentState?.openDrawer(),
-            child: page,
+            child: content,
           );
 
     return PastramiHost(
@@ -495,29 +470,14 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
-/// Suit les pages, fenêtres et volets ouverts dans la zone de contenu, pour le dock et le bandeau des raccourcis.
+/// Suit les fenêtres et volets ouverts dans la zone de contenu, pour y cacher le dock.
 class _PopupObserver extends NavigatorObserver {
-  _PopupObserver(this.open, this.top);
+  _PopupObserver(this.open);
 
   final ValueNotifier<bool> open;
-  final ValueNotifier<String?> top;
   final _stack = <Route<dynamic>>[];
 
-  void _update() {
-    // Un changement d'onglet arrive pendant la construction : on attend la fin de l'image
-    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
-      SchedulerBinding.instance.addPostFrameCallback((_) => _apply());
-    } else {
-      _apply();
-    }
-  }
-
-  void _apply() {
-    if (navigator == null) return;
-    open.value = _stack.isNotEmpty && _stack.last is PopupRoute;
-    final page = _stack.whereType<PageRoute<dynamic>>().lastOrNull;
-    top.value = page == null || page.isFirst ? null : page.settings.name ?? '';
-  }
+  void _update() => open.value = _stack.isNotEmpty && _stack.last is PopupRoute;
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {

@@ -337,7 +337,7 @@ class UpcomingChangesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('Augmentations prévues'))),
+    appBar: HeroBar(title: Text(tr('Augmentations prévues'))),
     body: ScreenList(
       children: [
         PageHeader(title: tr('Augmentations prévues'), subtitle: tr('Le nouveau salaire s\'applique tout seul à la paie du mois prévu.')),
@@ -391,7 +391,7 @@ class PayrollRatesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Barème de paie'))),
+      appBar: HeroBar(title: Text(tr('Barème de paie'))),
       body: Loader<Json>(
         load: () async => await api.get('/api/payroll/rates', {'month': month}) as Json,
         builder: (context, r, _) => ScreenList(
@@ -440,7 +440,7 @@ class PayrollJournalScreen extends StatelessWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Écriture comptable'))),
+      appBar: HeroBar(title: Text(tr('Écriture comptable'))),
       body: Loader<Json>(
         load: () async => await api.get('/api/payroll/journal', {'month': month}) as Json,
         builder: (context, j, _) {

@@ -147,7 +147,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     final api = SessionScope.api(context);
     final owner = SessionScope.of(context).me?.isOwner ?? false;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Abonnement'))),
+      appBar: HeroBar(title: Text(tr('Abonnement'))),
       body: !owner
           ? ScreenList(
               children: [

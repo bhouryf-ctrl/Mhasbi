@@ -42,7 +42,7 @@ Future<void> openLeakDetail(BuildContext context, String title, Widget body) {
     return Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => Scaffold(
-          appBar: AppBar(title: Text(title)),
+          appBar: HeroBar(title: Text(title)),
           body: body,
         ),
       ),
@@ -904,7 +904,7 @@ class LeakTeamScreen extends StatelessWidget {
     final api = SessionScope.api(context);
     final locked = !(me?.has('leak_team') ?? true);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Anti-fuite par équipe'))),
+      appBar: HeroBar(title: Text(tr('Anti-fuite par équipe'))),
       body: locked
           ? LockedPreview(plan: 'Premium', feature: 'leak_team', child: _teamContent(context, _teamSample))
           : Loader<Json>(load: () async => (await api.get('/api/leaks/team', {'weeks': '4'})) as Json, builder: (context, d, reload) => _teamContent(context, d)),

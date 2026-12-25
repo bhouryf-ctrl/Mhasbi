@@ -288,7 +288,7 @@ class _SupplierScreenState extends State<_SupplierScreen> {
     final t = widget.totals;
     final invoices = [...t.invoices]..sort((a, b) => (b.issuedOn ?? '').compareTo(a.issuedOn ?? ''));
     return Scaffold(
-      appBar: AppBar(
+      appBar: HeroBar(
         title: Text(_supplier.name),
         actions: [
           IconButton(

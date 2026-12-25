@@ -51,11 +51,13 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             onRefresh: reload,
             child: ScreenList(
               children: [
-                SectionTitle(
-                  tr('Analyses des ventes'),
-                  trailing: (me?.canManage ?? false)
-                      ? TextButton.icon(onPressed: () => _import(reload), icon: const Icon(Symbols.upload_file_rounded), label: Text(tr('Importer un historique')))
-                      : null,
+                PageHeader(
+                  title: tr('Analyses des ventes'),
+                  subtitle: tr('Ce qui se vend, quand, et ce que cela rapporte'),
+                  actions: [
+                    if (me?.canManage ?? false)
+                      TextButton.icon(onPressed: () => _import(reload), icon: const Icon(Symbols.upload_file_rounded), label: Text(tr('Importer un historique'))),
+                  ],
                 ),
                 Wrap(
                   spacing: Space.xs,

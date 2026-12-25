@@ -96,7 +96,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
     final api = SessionScope.api(context);
     final label = monthLabel(_month);
     return Scaffold(
-      appBar: AppBar(
+      appBar: HeroBar(
         title: Text(tr('Lancer la paie')),
         actions: [
           IconButton(
@@ -424,7 +424,7 @@ class _PayslipsScreenState extends State<PayslipsScreen> {
     final api = SessionScope.api(context);
     final label = monthLabel(_month);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Bulletins de paie'))),
+      appBar: HeroBar(title: Text(tr('Bulletins de paie'))),
       body: Column(
         children: [
           PayPeriodBar(month: _month, onChanged: _go),
@@ -974,7 +974,7 @@ class PayHistoryScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Historique de paie'))),
+      appBar: HeroBar(title: Text(tr('Historique de paie'))),
       body: Loader<Json>(
         load: () async => await api.get('/api/employees/$employeeId/payroll', {'month': month}) as Json,
         builder: (context, h, _) => ScreenList(

@@ -396,7 +396,7 @@ class _TablesScreenState extends State<TablesScreen> {
     final data = _data;
     if (data == null) {
       return Scaffold(
-        appBar: AppBar(title: Text(tr('Tables et QR codes'))),
+        appBar: HeroBar(title: Text(tr('Tables et QR codes'))),
         body: Center(
           child: _error == null ? const CircularProgressIndicator() : OutlinedButton(onPressed: _load, child: Text(tr('Réessayer'))),
         ),

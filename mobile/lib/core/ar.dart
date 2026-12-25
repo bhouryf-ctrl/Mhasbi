@@ -1223,6 +1223,7 @@ const arabic = <String, String>{
   'Quel produit ?': 'أما منتوج ؟',
   'Qui travaille quand': 'شكون يخدم وقتاش',
   'Recevoir une facture': 'استلم فاتورة',
+  'Ce qui se vend, quand, et ce que cela rapporte': 'شنوة يتباع، وقتاش، وقداش يدخّل',
   'Finir': 'كمّل',
   'Commander': 'اطلب',
   'Restes': 'الباقي',

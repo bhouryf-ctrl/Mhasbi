@@ -116,7 +116,7 @@ class _ProductionScreenState extends State<ProductionScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: HeroBar(
         title: Text(tr('Production du jour')),
         actions: [
           IconButton(
@@ -229,7 +229,7 @@ class _CakeOrdersScreenState extends State<CakeOrdersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Commandes de gâteaux'))),
+      appBar: HeroBar(title: Text(tr('Commandes de gâteaux'))),
       floatingActionButton: FloatingActionButton.extended(onPressed: () => _edit(), icon: const Icon(Symbols.add_rounded), label: Text(tr('Nouvelle commande'))),
       body: Loader<List<Json>>(
         key: _loader,

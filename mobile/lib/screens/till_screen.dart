@@ -325,7 +325,7 @@ class _TillScreenState extends State<TillScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: HeroBar(
         title: Text(tr('Caisse')),
         actions: [
           IconButton(

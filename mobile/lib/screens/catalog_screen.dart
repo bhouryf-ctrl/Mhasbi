@@ -547,7 +547,7 @@ class _ArticleEditorState extends State<ArticleEditor> {
     // Marge sur le prix hors taxes
     final priceExclTax = price / (1 + _vat / 100);
     return Scaffold(
-      appBar: AppBar(title: Text(a == null ? tr('Nouvel article') : a.name)),
+      appBar: HeroBar(title: Text(a == null ? tr('Nouvel article') : a.name)),
       body: Form(
         key: _form,
         child: ScreenList(

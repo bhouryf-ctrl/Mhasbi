@@ -41,7 +41,7 @@ class AccountsScreen extends StatelessWidget {
     final loader = GlobalKey<LoaderState<List<Json>>>();
     Future<void> reload() async => loader.currentState?.reload();
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Comptes et accès'))),
+      appBar: HeroBar(title: Text(tr('Comptes et accès'))),
       floatingActionButton: !owner
           ? null
           : FloatingActionButton.extended(onPressed: () => _edit(context, reload), icon: const Icon(Symbols.person_add_alt_rounded), label: Text(tr('Ajouter un compte'))),
@@ -337,7 +337,7 @@ class _MyAccountScreenState extends State<MyAccountScreen> {
   Widget build(BuildContext context) {
     final me = SessionScope.of(context).me!;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Mon compte'))),
+      appBar: HeroBar(title: Text(tr('Mon compte'))),
       body: ScreenList(
         children: [
           RowsCard(
