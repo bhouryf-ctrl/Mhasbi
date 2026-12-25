@@ -110,6 +110,8 @@ class _ClosureScreenState extends State<ClosureScreen> {
     'lines': _lines.map((l) => l.toJson()).toList(),
   };
 
+  Future<void> _readAgain() async => _apply(Closure.fromJson(await _api.post('$_path/read') as Json));
+
   Future<void> _save() async {
     if (!_form.currentState!.validate()) throw ApiException(0, [tr('Corrigez les champs signalés en rouge.')]);
     _apply(Closure.fromJson(await _api.put(_path, _draft()) as Json));
@@ -454,7 +456,8 @@ class _ClosureScreenState extends State<ClosureScreen> {
       children: [
         PagesStrip(basePath: _path, count: c.pageCount),
         if (c.pageCount > 0) const SizedBox(height: 12),
-        IssuesBox(issues: c.issues),
+        ReadingFailedBox(error: c.readingError, onRetry: _readAgain),
+        if (c.readingError == null) IssuesBox(issues: c.issues),
         Row(
           children: [
             SizedBox(

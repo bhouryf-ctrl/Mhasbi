@@ -165,6 +165,34 @@ class _WithPagesState extends State<WithPages> {
   }
 }
 
+/// La lecture automatique n'a rien donné : dire pourquoi, et proposer de relire la même photo.
+class ReadingFailedBox extends StatelessWidget {
+  const ReadingFailedBox({super.key, required this.error, required this.onRetry});
+
+  final String? error;
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    if (error == null) return const SizedBox.shrink();
+    final text = switch (error) {
+      'unreadable' => tr('La photo n\'a pas pu être lue : elle est peut-être floue, sombre ou coupée. Relisez-la, reprenez une photo, ou remplissez les champs à la main.'),
+      'file' => tr('La photo est introuvable sur le serveur. Supprimez ce document et reprenez la photo, ou remplissez les champs à la main.'),
+      _ => tr('La lecture automatique n\'a pas répondu. Réessayez dans un moment, ou remplissez les champs à la main.'),
+    };
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Notice(text, tone: Tone.warn),
+          if (error != 'file') ...[const SizedBox(height: 8), ActionButton(label: tr('Relire la photo'), icon: Symbols.refresh_rounded, onPressed: onRetry)],
+        ],
+      ),
+    );
+  }
+}
+
 /// Liste des points à vérifier renvoyés par l'API.
 class IssuesBox extends StatelessWidget {
   const IssuesBox({super.key, required this.issues});

@@ -77,6 +77,8 @@ final class InvoiceController extends ApiController
             throw new BusinessRuleException(['Cette facture ne peut plus être modifiée.']);
         }
         $in = Payload::fromRequest($request);
+        // Corrigé à la main : plus rien à relire
+        $invoice->setReadingError(null);
 
         if ($in->has('supplierId')) {
             $supplierId = $in->int('supplierId');
@@ -169,6 +171,25 @@ final class InvoiceController extends ApiController
         $this->em->flush();
 
         return $this->json($this->presenter->invoice($invoice));
+    }
+
+    /** Relance la lecture automatique quand elle a échoué ; ce que le gérant a déjà saisi n'est jamais écrasé. */
+    #[Route('/{id}/read', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function readAgain(int $id, MessageBusInterface $bus): JsonResponse
+    {
+        $invoice = $this->own(Invoice::class, $id);
+        if (DocumentStatus::ToVerify !== $invoice->getStatus() || null === $invoice->getReadingError() || [] === $invoice->getPages()) {
+            throw new BusinessRuleException(['Ce document n\'a pas besoin d\'être relu.']);
+        }
+        $this->uploadQuota?->reserve($this->cafe()->getId(), \count($invoice->getPages()), 0);
+        $invoice->clearLines();
+        $invoice->setReadingError(null);
+        $invoice->setStatus(DocumentStatus::Reading);
+        $this->em->flush();
+        $bus->dispatch(new ReadDocument(ReadDocument::INVOICE, $id));
+        $this->em->refresh($invoice);
+
+        return $this->json($this->presenter->invoice($invoice), Response::HTTP_ACCEPTED);
     }
 
     #[Route('/{id}/validate', methods: ['POST'], requirements: ['id' => '\d+'])]

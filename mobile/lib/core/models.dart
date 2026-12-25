@@ -324,6 +324,7 @@ class Invoice {
       stampDuty = _int(j['stampDuty']) ?? 0,
       totalInclTax = _int(j['totalInclTax']),
       pageCount = j['pageCount'] as int? ?? 0,
+      readingError = j['readingError'] as String?,
       lines = _list(j['lines']).map(InvoiceLine.fromJson).toList(),
       issues = _list(j['issues']).map(Issue.fromJson).toList();
 
@@ -343,6 +344,9 @@ class Invoice {
   final int stampDuty;
   final int? totalInclTax;
   final int pageCount;
+
+  /// Lecture automatique ratée : service, unreadable ou file ; null si tout va bien
+  final String? readingError;
   final List<InvoiceLine> lines;
   final List<Issue> issues;
 
@@ -398,6 +402,7 @@ class Closure {
       openingFloat = _int(j['openingFloat']),
       drawerOuts = _int(j['drawerOuts']) ?? 0,
       pageCount = j['pageCount'] as int? ?? 0,
+      readingError = j['readingError'] as String?,
       lines = _list(j['lines']).map(SaleLine.fromJson).toList(),
       paymentChanges = _list(j['paymentChanges']),
       issues = _list(j['issues']).map(Issue.fromJson).toList();
@@ -422,6 +427,9 @@ class Closure {
   final int? openingFloat;
   final int drawerOuts;
   final int pageCount;
+
+  /// Lecture automatique ratée : service, unreadable ou file ; null si tout va bien
+  final String? readingError;
   final List<SaleLine> lines;
 
   /// Tickets et commandes dont le paiement a été changé après la vente (historique complet)

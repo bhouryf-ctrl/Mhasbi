@@ -2,17 +2,20 @@
 
 namespace App\MessageHandler;
 
+use App\Entity\Cafe;
 use App\Entity\CashClosure;
 use App\Entity\Invoice;
 use App\Entity\InvoiceLine;
 use App\Entity\SaleLine;
 use App\Enum\DocumentStatus;
+use App\Enum\Feature;
 use App\Message\ReadDocument;
 use App\Repository\SupplierRepository;
 use App\Service\Document\MappingSuggester;
 use App\Service\Reading\ClosureReading;
 use App\Service\Reading\DocumentReader;
 use App\Service\Reading\InvoiceReading;
+use App\Service\Reading\ManualEntryReader;
 use App\Service\Reading\ReadField;
 use App\Service\Reading\ReadingFailed;
 use App\Service\Storage\DocumentStorage;
@@ -53,16 +56,15 @@ final class ReadDocumentHandler
         if (null === $invoice || DocumentStatus::Reading !== $invoice->getStatus()) {
             return;
         }
-        try {
-            // Lecture fermée par l'éditeur : le document passe en vérification, à remplir à la main
-            $reading = $invoice->getCafe()->hasFeature(\App\Enum\Feature::PhotoReading)
-                ? $this->reader->readInvoice($this->images($invoice->getPages()))
-                : new InvoiceReading();
-        } catch (ReadingFailed $e) {
-            // Le document n'est jamais bloqué : il passe en vérification, à remplir à la main
-            $this->logger->warning('Lecture de la facture {id} impossible : {reason}', ['id' => $id, 'reason' => $e->getMessage()]);
-            $reading = new InvoiceReading();
-        }
+        [$reading, $error] = $this->attempt(
+            $invoice->getCafe(),
+            $invoice->getPages(),
+            $this->reader->readInvoice(...),
+            new InvoiceReading(),
+            'Lecture de la facture {id} impossible : {reason}',
+            $id,
+        );
+        $invoice->setReadingError($error);
         $this->applyInvoiceReading($invoice, $reading);
         $this->suggester->suggestForInvoice($invoice);
         $invoice->setStatus(DocumentStatus::ToVerify);
@@ -75,18 +77,54 @@ final class ReadDocumentHandler
         if (null === $closure || DocumentStatus::Reading !== $closure->getStatus()) {
             return;
         }
-        try {
-            $reading = $closure->getCafe()->hasFeature(\App\Enum\Feature::PhotoReading)
-                ? $this->reader->readClosure($this->images($closure->getPages()))
-                : new ClosureReading();
-        } catch (ReadingFailed $e) {
-            $this->logger->warning('Lecture de la clôture {id} impossible : {reason}', ['id' => $id, 'reason' => $e->getMessage()]);
-            $reading = new ClosureReading();
-        }
+        [$reading, $error] = $this->attempt(
+            $closure->getCafe(),
+            $closure->getPages(),
+            $this->reader->readClosure(...),
+            new ClosureReading(),
+            'Lecture de la clôture {id} impossible : {reason}',
+            $id,
+        );
+        $closure->setReadingError($error);
         $this->applyClosureReading($closure, $reading);
         $this->suggester->suggestForClosure($closure);
         $closure->setStatus(DocumentStatus::ToVerify);
         $this->em->flush();
+    }
+
+    /**
+     * Le document n'est jamais bloqué : quoi qu'il arrive, il passe en vérification, à remplir à la main.
+     *
+     * @template T of InvoiceReading|ClosureReading
+     *
+     * @param list<string>            $pages
+     * @param callable(list<string>): T $read
+     * @param T                       $empty
+     *
+     * @return array{T, ?string} lecture, et motif de l'échec s'il y en a un
+     */
+    private function attempt(Cafe $cafe, array $pages, callable $read, InvoiceReading|ClosureReading $empty, string $log, int $id): array
+    {
+        // Lecture fermée par l'éditeur ou pas branchée sur ce serveur : saisie à la main, sans rien signaler
+        if (!$cafe->hasFeature(Feature::PhotoReading) || $this->reader instanceof ManualEntryReader) {
+            return [$empty, null];
+        }
+        try {
+            $images = $this->images($pages);
+        } catch (\Throwable $e) {
+            $this->logger->error($log, ['id' => $id, 'reason' => $e->getMessage()]);
+
+            return [$empty, 'file'];
+        }
+        try {
+            $reading = $read($images);
+        } catch (\Throwable $e) {
+            $this->logger->log($e instanceof ReadingFailed ? 'warning' : 'error', $log, ['id' => $id, 'reason' => $e->getMessage()]);
+
+            return [$empty, 'service'];
+        }
+
+        return [$reading, $reading == $empty ? 'unreadable' : null];
     }
 
     private function applyInvoiceReading(Invoice $invoice, InvoiceReading $r): void

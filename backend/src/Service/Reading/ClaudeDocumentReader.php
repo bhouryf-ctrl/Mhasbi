@@ -174,6 +174,9 @@ final class ClaudeDocumentReader implements DocumentReader
     private static function page(string $bytes): array
     {
         $type = (new \finfo(\FILEINFO_MIME_TYPE))->buffer($bytes) ?: '';
+        if (str_starts_with($type, 'image/')) {
+            [$bytes, $type] = PhotoPreparer::prepare($bytes, $type);
+        }
         $source = ['type' => 'base64', 'mediaType' => $type, 'data' => base64_encode($bytes)];
         if ('application/pdf' === $type) {
             return ['type' => 'document', 'source' => $source];
