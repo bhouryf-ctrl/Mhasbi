@@ -47,7 +47,7 @@ final class TableController extends ApiController
         }
         $paid = $service->payBill($table, $payments);
 
-        return $this->json($this->billView($table, []) + ['paidTotal' => array_sum(array_map(static fn ($o) => $o->getTotal(), $paid))]);
+        return $this->json($this->billView($table, []) + ['paidTotal' => array_sum(array_map(static fn ($o) => $o->getDue(), $paid))]);
     }
 
     /** Les clients changent de table : { toTableId }. Commandes en cours et addition suivent. */
@@ -80,7 +80,10 @@ final class TableController extends ApiController
             'table' => $table->getDisplayName(),
             'orders' => array_map($this->presenter->order(...), $orders),
             'lines' => array_values($lines),
-            'total' => array_sum(array_map(static fn ($o) => $o->getTotal(), $orders)),
+            'discount' => array_sum(array_map(static fn ($o) => $o->getDiscount(), $orders)),
+            // Facturé au mois au partenaire : le client ne le paie pas
+            'partnerBilled' => array_sum(array_map(static fn ($o) => $o->getNet() - $o->getDue(), $orders)),
+            'total' => array_sum(array_map(static fn ($o) => $o->getDue(), $orders)),
         ];
     }
 

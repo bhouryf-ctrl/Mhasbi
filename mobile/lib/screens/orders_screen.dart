@@ -679,6 +679,14 @@ class _OrderCard extends StatelessWidget {
               child: Text(tr('Motif : {0}', [order['reason']]), style: TypeScale.small.copyWith(color: p.dangerInk)),
             ),
           Divider(height: Space.l, color: p.border),
+          if ((order['discount'] as int? ?? 0) > 0)
+            Text(
+              [
+                tr('Remise partenaire {0}', [dt(-(order['discount'] as int))]),
+                if (order['partnerBilled'] == true) tr('facturée au partenaire, rien à encaisser'),
+              ].join(' · '),
+              style: TypeScale.small.copyWith(fontWeight: FontWeight.w600),
+            ),
           Row(
             children: [
               Expanded(

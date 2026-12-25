@@ -3,6 +3,7 @@
 namespace App\Service\Register;
 
 use App\Entity\Article;
+use App\Entity\CakeOrder;
 use App\Entity\Cafe;
 use App\Entity\CashClosure;
 use App\Entity\CustomerAccount;
@@ -135,15 +136,82 @@ final class RegisterSales
             throw new BusinessRuleException([sprintf('Plafond de crédit dépassé pour %s : il doit déjà %s.', $customer->getName(), \App\Service\Money::format($this->credits->owed($customer)))]);
         }
 
-        return $this->em->wrapInTransaction(function () use ($cafe, $seller, $items, $payment, $received, $customer, $clientRef): RegisterTicket {
+        return $this->ticket($cafe, $seller, array_values($items), $payment, $received, $customer, $clientRef);
+    }
+
+    /**
+     * Argent reçu pour une commande de gâteau (acompte, puis solde) : un ticket de caisse, donc compté
+     * dans le tiroir, la trésorerie et la TVA du jour où il est versé.
+     */
+    public function payCake(CakeOrder $order, int $amount, string $payment, ?User $seller, ?string $clientRef = null): RegisterTicket
+    {
+        $cafe = $order->getCafe();
+        if (!$cafe->hasFeature(Feature::Register)) {
+            throw new BusinessRuleException(['La caisse n\'est pas ouverte : choisissez le mode de vente « Caisse » dans les réglages.']);
+        }
+        if (null !== $seller && !$cafe->allowsTill($seller)) {
+            throw new BusinessRuleException(['Le propriétaire n\'a pas ouvert la caisse à votre compte.']);
+        }
+        if (!\in_array($payment, ['cash', 'card', 'd17'], true)) {
+            throw new BusinessRuleException(['Paiement attendu : espèces, carte ou D17.']);
+        }
+        $clientRef = null === $clientRef || '' === trim($clientRef) ? null : mb_substr(trim($clientRef), 0, 40);
+
+        return $this->em->wrapInTransaction(function () use ($cafe, $order, $amount, $payment, $seller, $clientRef): RegisterTicket {
+            // Verrou sur l'établissement : deux appuis à la suite n'encaissent pas deux fois
+            $this->em->lock($cafe, LockMode::PESSIMISTIC_WRITE);
+            $this->em->refresh($order);
+            $done = null === $clientRef ? null : $this->em->getRepository(RegisterTicket::class)->findOneBy(['cafe' => $cafe, 'clientRef' => $clientRef]);
+            if (null !== $done) {
+                return $done;
+            }
+            if ('cancelled' === $order->getStatus()) {
+                throw new BusinessRuleException(['Cette commande est annulée : rien à encaisser.']);
+            }
+            if ($amount <= 0 || $amount > $order->getBalance()) {
+                throw new BusinessRuleException([sprintf('Montant attendu : de 0,001 DT à %s, le reste à payer.', \App\Service\Money::format($order->getBalance()))]);
+            }
+            $label = mb_substr(sprintf('%s gâteau · %s', $amount === $order->getBalance() ? (0 === $order->getDeposit() ? 'Commande' : 'Solde') : 'Acompte', $order->getCustomerName()), 0, 120);
+            $order->setDeposit($order->getDeposit() + $amount);
+
+            return $this->ticket($cafe, $seller, [['articleId' => $this->cakeArticle($cafe, $order->getVatRate())->getId(), 'label' => $label, 'quantity' => 1, 'unitPrice' => $amount, 'vatRate' => $order->getVatRate()]], $payment, null, null, $clientRef, $order);
+        });
+    }
+
+    /** Article caché de la carte et de la caisse, un par taux : les ventes de gâteaux sur commande s'y regroupent */
+    private function cakeArticle(Cafe $cafe, int $vatRate): Article
+    {
+        $name = sprintf('Gâteaux sur commande (TVA %d %%)', $vatRate);
+        $article = $this->em->getRepository(Article::class)->findOneBy(['cafe' => $cafe, 'name' => $name]);
+        if (null === $article) {
+            $article = (new Article($cafe, $name, 0))->setCategory('Gâteaux sur commande')->setVisibleOnMenu(false);
+            $article->setVatRate($vatRate);
+            $this->em->persist($article);
+            $this->em->flush();
+        }
+
+        return $article;
+    }
+
+    /** @return list<RegisterTicket> tickets encaissés pour cette commande de gâteau */
+    public function cakeTickets(CakeOrder $order): array
+    {
+        return $this->em->getRepository(RegisterTicket::class)->findBy(['cakeOrder' => $order, 'status' => RegisterTicket::PAID], ['id' => 'ASC']);
+    }
+
+    /** @param list<array{articleId: ?int, label: string, quantity: int, unitPrice: int, vatRate: int}> $items */
+    private function ticket(Cafe $cafe, ?User $seller, array $items, string $payment, ?int $received, ?CustomerAccount $customer, ?string $clientRef, ?CakeOrder $cake = null): RegisterTicket
+    {
+        return $this->em->wrapInTransaction(function () use ($cafe, $seller, $items, $payment, $received, $customer, $clientRef, $cake): RegisterTicket {
             // Verrou sur l'établissement : les numéros de ticket se suivent sans doublon ni trou
             $this->em->lock($cafe, LockMode::PESSIMISTIC_WRITE);
             $last = (int) $this->em->createQuery('SELECT MAX(t.ticketNumber) FROM App\Entity\RegisterTicket t WHERE t.cafe = :cafe')
                 ->setParameter('cafe', $cafe)->getSingleScalarResult();
-            $ticket = new RegisterTicket($cafe, $last + 1, $seller, array_values($items), $payment, $received);
+            $ticket = new RegisterTicket($cafe, $last + 1, $seller, $items, $payment, $received);
             $ticket->setBusinessDate($cafe->businessDay());
             $ticket->setCustomer($customer);
             $ticket->setClientRef($clientRef);
+            $ticket->setCakeOrder($cake);
             $closure = $this->todaysSale($cafe);
             $ticket->setClosure($closure);
             $this->em->persist($ticket);
@@ -166,6 +234,9 @@ final class RegisterSales
         }
         $this->em->wrapInTransaction(function () use ($ticket, $by, $reason): void {
             $ticket->cancel($by, $reason);
+            // Acompte ou solde d'un gâteau annulé : il est de nouveau à payer
+            $cake = $ticket->getCakeOrder();
+            $cake?->setDeposit($cake->getDeposit() - $ticket->getTotal());
             $this->em->flush();
             if (null !== $ticket->getClosure()) {
                 $this->refreshSale($ticket->getClosure());

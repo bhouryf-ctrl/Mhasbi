@@ -114,7 +114,11 @@ class TableOrder
     #[ORM\Column(length: 30, nullable: true)]
     private ?string $partnerIdentifier = null;
 
-    /** Référence donnée par le téléphone du serveur : un double envoi (réseau lent) ne fait qu'une commande */
+    /** Convention facturée au mois : le client ne paie rien, le partenaire reçoit la facture */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $partnerBilled = false;
+
+    /** Référence donnée par le téléphone (serveur ou client) : un double envoi (réseau lent) ne fait qu'une commande */
     #[ORM\Column(length: 40, nullable: true)]
     private ?string $clientRef = null;
 
@@ -212,6 +216,43 @@ class TableOrder
         }
 
         return $total;
+    }
+
+    /** Remise partenaire de la commande */
+    public function getDiscount(): int
+    {
+        $discount = 0;
+        foreach ($this->lines as $line) {
+            $discount += $line->getDiscount();
+        }
+
+        return $discount;
+    }
+
+    /** Montant de la vente, remise partenaire retirée */
+    public function getNet(): int
+    {
+        return $this->getTotal() - $this->getDiscount();
+    }
+
+    /** Ce que la table doit payer : rien si le partenaire est facturé au mois */
+    public function getDue(): int
+    {
+        return $this->partnerBilled ? 0 : $this->getNet();
+    }
+
+    public function isPartnerBilled(): bool
+    {
+        return $this->partnerBilled;
+    }
+
+    /** @param list<int> $discounts remise de chaque ligne, dans l'ordre ; vide : aucune remise */
+    public function setPartnerDiscount(array $discounts, bool $billed): void
+    {
+        foreach (array_values($this->lines->toArray()) as $i => $line) {
+            $line->setDiscount($discounts[$i] ?? 0);
+        }
+        $this->partnerBilled = $billed && [] !== $discounts;
     }
 
     public function getCreatedAt(): \DateTimeImmutable
@@ -382,7 +423,7 @@ class TableOrder
     public function amountsByMethod(): array
     {
         if (null === $this->payments) {
-            return [$this->getPaymentMethod() => $this->getTotal()];
+            return [$this->getPaymentMethod() => $this->getDue()];
         }
         $out = [];
         foreach ($this->payments as $p) {

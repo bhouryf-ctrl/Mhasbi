@@ -57,6 +57,11 @@ class RegisterTicket
     #[ORM\JoinColumn(nullable: true, onDelete: 'RESTRICT')]
     private ?CustomerAccount $customer = null;
 
+    /** Acompte ou solde d'une commande de gâteau */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?CakeOrder $cakeOrder = null;
+
     /** Référence donnée par l'appareil : une vente envoyée deux fois (réseau coupé) ne fait qu'un ticket */
     #[ORM\Column(length: 40, nullable: true)]
     private ?string $clientRef = null;
@@ -187,6 +192,16 @@ class RegisterTicket
     public function setCustomer(?CustomerAccount $customer): void
     {
         $this->customer = $customer;
+    }
+
+    public function getCakeOrder(): ?CakeOrder
+    {
+        return $this->cakeOrder;
+    }
+
+    public function setCakeOrder(?CakeOrder $order): void
+    {
+        $this->cakeOrder = $order;
     }
 
     public function getClientRef(): ?string

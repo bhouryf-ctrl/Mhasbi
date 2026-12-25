@@ -11,6 +11,7 @@ use App\Exception\BusinessRuleException;
 use App\Repository\ArticleRepository;
 use App\Repository\ProductRepository;
 use App\Repository\SupplierRepository;
+use App\Service\Stock\StockLedger;
 use App\Service\Storage\DocumentStorage;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -145,12 +146,13 @@ final class CatalogController extends ApiController
     }
 
     #[Route('/articles', methods: ['POST'])]
-    public function createArticle(Request $request): JsonResponse
+    public function createArticle(Request $request, StockLedger $ledger): JsonResponse
     {
         $in = Payload::fromRequest($request);
         $article = new Article($this->cafe(), $in->requiredString('name', 120));
         $this->applyArticle($article, $in);
         $this->em->persist($article);
+        $this->applyStock($article, $in, $ledger);
         $this->flushUnique('Un article porte déjà ce nom.');
 
         return $this->json($this->presenter->article($article), Response::HTTP_CREATED);
@@ -158,7 +160,7 @@ final class CatalogController extends ApiController
 
     /** Modifie un article et, si « recipe » est fourni, remplace toute sa fiche recette. */
     #[Route('/articles/{id}', methods: ['PATCH'], requirements: ['id' => '\d+'])]
-    public function updateArticle(int $id, Request $request, \App\Service\Accounting\SalesVat $salesVat): JsonResponse
+    public function updateArticle(int $id, Request $request, \App\Service\Accounting\SalesVat $salesVat, StockLedger $ledger): JsonResponse
     {
         $article = $this->own(Article::class, $id);
         $in = Payload::fromRequest($request);
@@ -167,6 +169,7 @@ final class CatalogController extends ApiController
         }
         $oldRate = $article->getVatRate();
         $this->applyArticle($article, $in);
+        $this->applyStock($article, $in, $ledger);
         $this->flushUnique('Un article porte déjà ce nom.');
         $salesVat->articleRateChanged($this->cafe(), [$id], $oldRate, $article->getVatRate());
 
@@ -296,6 +299,52 @@ final class CatalogController extends ApiController
                 $article->setIngredient($product, $quantity);
             }
         }
+    }
+
+    /**
+     * Commerce qui revend sans transformer : { stock: { quantity?, unitCost? } } relie l'article à un produit du stock
+     * du même nom (créé s'il n'existe pas), et chaque vente en retire un. { stock: null } arrête le suivi.
+     * quantity : ce qu'il y a en rayon aujourd'hui ; unitCost : prix d'achat en millimes (au kilo si vendu au poids).
+     */
+    private function applyStock(Article $article, Payload $in, StockLedger $ledger): void
+    {
+        if (!$in->has('stock')) {
+            return;
+        }
+        if ($in->isNull('stock')) {
+            foreach ($article->getRecipe()->toArray() as $line) {
+                $article->setIngredient($line->getProduct(), 0);
+            }
+
+            return;
+        }
+        $stock = Payload::fromArray($in->map('stock'));
+        $unit = $article->isSoldByWeight() ? Unit::Gram : Unit::Piece;
+        $current = 1 === $article->getRecipe()->count() ? $article->getRecipe()->first()->getProduct() : null;
+        $product = $current ?? $this->em->getRepository(Product::class)->findOneBy(['cafe' => $this->cafe(), 'name' => $article->getName()]);
+        if (null !== $product && $product->getUnit() !== $unit) {
+            throw new BusinessRuleException([sprintf('Le produit « %s » du stock se compte en %s : changez le nom de l\'article, ou la vente au poids.', $product->getName(), $product->getUnit()->label())]);
+        }
+        $new = null === $product;
+        if ($new) {
+            $product = new Product($this->cafe(), $article->getName(), $unit);
+            $this->em->persist($product);
+        }
+        if ([] === $article->getRecipe()->toArray()) {
+            $article->setIngredient($product, 1);
+        }
+        $quantity = $stock->positiveInt('quantity');
+        if (null === $quantity || 0 === $quantity) {
+            return;
+        }
+        // Stock de départ seulement : ensuite, ce sont les factures et les inventaires qui le changent
+        if (!$new && [] !== $this->em->getRepository(\App\Entity\StockMovement::class)->findBy(['product' => $product], null, 1)) {
+            throw new BusinessRuleException([sprintf('« %s » a déjà un stock : corrigez-le avec un inventaire.', $product->getName())]);
+        }
+        $cost = (int) $stock->positiveInt('unitCost', 0);
+        $product->setLastCost(Unit::Gram === $unit ? $cost / 1000 : (float) $cost);
+        $this->flushUnique('Un article ou un produit porte déjà ce nom.');
+        $ledger->adjustTo($product, $quantity, new \DateTimeImmutable('today'), 'Stock de départ');
     }
 
     private function flushUnique(string $message): void

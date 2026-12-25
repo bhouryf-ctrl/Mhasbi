@@ -58,9 +58,14 @@ final class ExpressOrders
      * @param list<array{articleId: int, quantity: int, options?: list<array{group: string, choice: string}>, note?: ?string}> $lines
      * @param array{latitude: float, longitude: float}|null $position
      */
-    public function place(DiningTable $table, array $lines, ?string $note, ?array $position = null, ?string $partner = null): TableOrder
+    public function place(DiningTable $table, array $lines, ?string $note, ?array $position = null, ?string $partner = null, ?string $clientRef = null): TableOrder
     {
         $cafe = $table->getCafe();
+        // Réponse perdue en route : le téléphone renvoie la même commande, qui ne part qu'une fois
+        $clientRef = null === $clientRef || '' === trim($clientRef) ? null : mb_substr(trim($clientRef), 0, 40);
+        if (null !== $clientRef && null !== $done = $this->orders->findOneBy(['cafe' => $cafe, 'clientRef' => $clientRef])) {
+            return $done;
+        }
         if (!$table->isActive() || !$cafe->hasFeature(Feature::ExpressOrder)) {
             throw new BusinessRuleException(['La commande depuis la table n\'est pas ouverte pour le moment : appelez le serveur.']);
         }
@@ -104,22 +109,33 @@ final class ExpressOrders
                 throw new BusinessRuleException(array_merge(['Remise partenaire :'], $check['errors'], ['Corrigez le code ou décochez la remise.']));
             }
             $order->setPartnerIdentifier(mb_substr($partner, 0, 30));
+            // Déjà montrée au client et à l'équipe ; recalculée à la validation
+            $who = $this->partners->identify($cafe, $partner);
+            if (null !== $who) {
+                $quote = $this->partners->quote($who['partner'], self::partnerLines($order));
+                $order->setPartnerDiscount(array_column($quote['lines'], 'discount'), \App\Entity\Partner::PAY_MONTHLY === $who['partner']->getPayment());
+            }
         }
         if (\count($seen) > self::MAX_LINES) {
             throw new BusinessRuleException([sprintf('%d articles différents au plus par commande.', self::MAX_LINES)]);
         }
 
-        $this->em->wrapInTransaction(function () use ($table, $order): void {
+        $order->setClientRef($clientRef);
+
+        return $this->em->wrapInTransaction(function () use ($table, $order, $cafe, $clientRef): TableOrder {
             // Verrou sur la table : deux envois simultanés ne dépassent pas la limite
             $this->em->lock($table, LockMode::PESSIMISTIC_WRITE);
+            if (null !== $clientRef && null !== $done = $this->orders->findOneBy(['cafe' => $cafe, 'clientRef' => $clientRef])) {
+                return $done;
+            }
             if ($this->orders->countPendingAt($table) >= self::MAX_PENDING_PER_TABLE) {
                 throw new BusinessRuleException(['Plusieurs commandes de cette table attendent déjà : patientez qu\'elles soient prises en compte.']);
             }
             $this->em->persist($order);
             $this->em->flush();
-        });
 
-        return $order;
+            return $order;
+        });
     }
 
     /**
@@ -357,16 +373,17 @@ final class ExpressOrders
     }
 
     /**
-     * Addition de la table : les commandes acceptées ou servies, pas encore réglées (deux derniers jours).
+     * Addition de la table : les commandes acceptées, pas encore réglées (deux derniers jours).
+     * Une commande servie est déjà réglée (serve) : elle ne revient jamais sur l'addition.
      *
      * @return list<TableOrder>
      */
     public function openBill(DiningTable $table): array
     {
         return $this->em->createQueryBuilder()->select('o')->from(TableOrder::class, 'o')
-            ->where('o.diningTable = :table AND o.status IN (:open) AND o.paidAt IS NULL AND o.createdAt >= :since')
+            ->where('o.diningTable = :table AND o.status = :open AND o.paidAt IS NULL AND o.createdAt >= :since')
             ->setParameter('table', $table)
-            ->setParameter('open', [OrderStatus::Validated, OrderStatus::Served])
+            ->setParameter('open', OrderStatus::Validated)
             ->setParameter('since', $table->getCafe()->businessDay()->modify('-1 day'))
             ->orderBy('o.createdAt', 'ASC')
             ->getQuery()->getResult();
@@ -388,7 +405,7 @@ final class ExpressOrders
             if ([] === $orders) {
                 throw new BusinessRuleException(['Rien à régler pour cette table.']);
             }
-            $total = array_sum(array_map(static fn (TableOrder $o) => $o->getTotal(), $orders));
+            $total = array_sum(array_map(static fn (TableOrder $o) => $o->getDue(), $orders));
             $queue = [];
             foreach ($payments as $p) {
                 if (!\in_array($p['method'], ['cash', 'card', 'd17'], true)) {
@@ -405,7 +422,7 @@ final class ExpressOrders
             }
             $closures = [];
             foreach ($orders as $o) {
-                $left = $o->getTotal();
+                $left = $o->getDue();
                 $share = [];
                 while ($left > 0 && [] !== $queue) {
                     $take = min($left, $queue[0]['amount']);
@@ -439,12 +456,15 @@ final class ExpressOrders
     /** Remise partenaire demandée par le client sur le menu : vérifiée à la validation, sinon notée sur la commande. */
     private function applyPartner(TableOrder $order, ?User $by): void
     {
+        $order->setPartnerDiscount([], false);
         $identifier = $order->getPartnerIdentifier();
         if (null === $identifier || '' === $identifier || !$order->getCafe()->hasFeature(Feature::Partners)) {
             return;
         }
         try {
-            $this->partners->record($order->getCafe(), $identifier, self::partnerLines($order), self::REGISTER, \App\Entity\PartnerUse::SOURCE_MENU, new \DateTimeImmutable(), $by, $order);
+            $use = $this->partners->record($order->getCafe(), $identifier, self::partnerLines($order), self::REGISTER, \App\Entity\PartnerUse::SOURCE_MENU, new \DateTimeImmutable(), $by, $order);
+            $order->setPartnerDiscount(array_column($use->getLines(), 'discount'), \App\Entity\Partner::PAY_MONTHLY === $use->getPayment());
+            $this->em->flush();
         } catch (BusinessRuleException $e) {
             $order->addAdjustment('Remise partenaire non appliquée : '.implode(' ', $e->getErrors()));
             $this->em->flush();
@@ -512,7 +532,10 @@ final class ExpressOrders
         foreach ($orders as $o) {
             // Table servie mais pas encore réglée, ou partie sans payer : vendue, mais pas d'argent dans le tiroir
             if ((OrderStatus::Validated === $o->getStatus() && null === $o->getPaidAt()) || 'unpaid' === $o->getPaymentMethod()) {
-                $open += $o->getTotal();
+                // Remise partenaire : pas à encaisser ; côté espèces, où la caisse attendue la retire
+                $deduction = $o->getTotal() - $o->getDue();
+                $open += $o->getTotal() - $deduction;
+                $cash += $deduction;
                 foreach ($o->getLines() as $line) {
                     $key = $line->getArticle()?->getId() ?? 'l:'.$line->getLabel();
                     $sales[$key] ??= ['label' => $line->getLabel(), 'article' => $line->getArticle(), 'quantity' => 0, 'amount' => 0];
@@ -527,9 +550,10 @@ final class ExpressOrders
             // Addition partagée : chaque moyen compte pour sa part (carte et D17 arrivent en banque)
             $by = $o->amountsByMethod();
             $bank = ($by['card'] ?? 0) + ($by['d17'] ?? 0);
-            $kept = min($deduction, $bank);
-            $card += $bank - $kept;
-            $cash += ($by['cash'] ?? 0) + $kept;
+            // Anciennes commandes : le paiement était noté au prix normal, la remise en est retirée ici
+            $bank -= min($bank, max(0, array_sum($by) - ($o->getTotal() - $deduction)));
+            $card += $bank;
+            $cash += $o->getTotal() - $bank;
             foreach ($o->getLines() as $line) {
                 $key = $line->getArticle()?->getId() ?? 'l:'.$line->getLabel();
                 $sales[$key] ??= ['label' => $line->getLabel(), 'article' => $line->getArticle(), 'quantity' => 0, 'amount' => 0];
@@ -601,7 +625,7 @@ final class ExpressOrders
             if (OrderStatus::Validated === $order->getStatus()) {
                 $order->markServed();
             }
-            $order->markPaid([['method' => 'unpaid', 'amount' => $order->getTotal()]]);
+            $order->markPaid([['method' => 'unpaid', 'amount' => $order->getDue()]]);
             $order->addAdjustment(sprintf('Impayé noté par %s%s', $by?->getDisplayName() ?? 'l\'équipe', null !== $reason && '' !== trim($reason) ? ' : '.trim($reason) : ''));
             $this->em->flush();
             if (null !== $order->getClosure()) {
@@ -625,7 +649,7 @@ final class ExpressOrders
         // Addition pas encore réglée : le paiement indiqué la règle (et l'argent est attendu dans le tiroir)
         if (null === $order->getPaidAt() && OrderStatus::Validated === $order->getStatus()) {
             $this->em->wrapInTransaction(function () use ($order, $method): void {
-                $order->markPaid([['method' => $method, 'amount' => $order->getTotal()]]);
+                $order->markPaid([['method' => $method, 'amount' => $order->getDue()]]);
                 $this->em->flush();
                 if (null !== $order->getClosure()) {
                     $this->refreshSale($order->getClosure());
@@ -648,7 +672,7 @@ final class ExpressOrders
         $document = FiscalJournal::table($order);
         $this->journal->assertPaymentOpen($order->getCafe(), $document);
         $this->em->wrapInTransaction(function () use ($order, $method, $by, $document): void {
-            $this->journal->paymentChange($order->getCafe(), $document, $order->amountsByMethod(), [$method => $order->getTotal()]);
+            $this->journal->paymentChange($order->getCafe(), $document, $order->amountsByMethod(), [$method => $order->getDue()]);
             $order->notePaymentChange($order->getPaymentMethod() ?? 'cash', $method, $by);
             $order->setPaymentMethod($method);
             $this->em->flush();
@@ -685,9 +709,9 @@ final class ExpressOrders
                     if (!\in_array($paymentMethod, ['cash', 'card', 'd17'], true)) {
                         throw new BusinessRuleException(['Paiement attendu : espèces, carte ou D17.']);
                     }
-                    $order->setPaymentMethod($paymentMethod);
-                    $this->em->flush();
                 }
+                $order->markPaid([['method' => $paymentMethod ?? $order->getPaymentMethod(), 'amount' => $order->getDue()]]);
+                $this->em->flush();
                 $this->journal->tableSale($order);
             } elseif (null !== $paymentMethod) {
                 $this->setPayment($order, $paymentMethod);
