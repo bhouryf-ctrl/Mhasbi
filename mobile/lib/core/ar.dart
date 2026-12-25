@@ -1649,7 +1649,7 @@ const arabic = <String, String>{
   'À quoi sert chaque page et comment s\'en servir': 'كل صفحة علاش تصلح وكيفاش تستعملها',
   'Touchez une ligne pour ouvrir la page.': 'انزل على سطر باش تحلّ الصفحة.',
   'Revoir la présentation': 'عاود شوف التقديم',
-  'Une question ? Touchez la boule de Pastrami, sur tous les écrans.': 'عندك سؤال ؟ انزل على كورة Pastrami، في الشاشات الكل.',
+  'Une question ? Touchez « Aide » dans le menu : Pastrami vous répond.': 'عندك سؤال ؟ انزل على « معاونة » في المينو : Pastrami يجاوبك.',
   'Pour bien démarrer': 'باش تبدا مليح',
   'Masquer cette liste': 'خبّي القائمة هاذي',
   'Service': 'الخدمة',

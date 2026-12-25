@@ -489,7 +489,7 @@ class UserGuideScreen extends StatelessWidget {
                   ),
               ]),
           ],
-          InfoHint(tr('Une question ? Touchez la boule de Pastrami, sur tous les écrans.'), icon: Symbols.help_rounded),
+          InfoHint(tr('Une question ? Touchez « Aide » dans le menu : Pastrami vous répond.'), icon: Symbols.help_rounded),
         ],
       ),
     );
