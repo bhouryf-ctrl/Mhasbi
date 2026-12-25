@@ -216,13 +216,7 @@ class _BodyState extends State<_Body> {
           text: toVerify == 1 ? tr('1 document à vérifier') : tr('{0} documents à vérifier', [toVerify]),
           onTap: () => open(const DocumentsScreen(onlyToVerify: true)),
         ),
-      if (dashboard['dayComplete'] == false && now.hour >= 18)
-        _Todo(
-          icon: Symbols.point_of_sale_rounded,
-          color: p.primary,
-          text: tr('Finir ma journée'),
-          onTap: () => open(const FinishDayScreen()),
-        ),
+      if (dashboard['dayComplete'] == false && now.hour >= 18) _Todo(icon: Symbols.point_of_sale_rounded, color: p.primary, text: tr('Finir ma journée'), onTap: () => open(const FinishDayScreen())),
       for (final l in (alerts['leaks'] as List? ?? const []).cast<Json>().take(2))
         _Todo(icon: Symbols.shield_rounded, color: p.terracotta, text: tr('Fuite probable : {0} ({1})', [l['product'], dt(l['gapValue'] as int)]), onTap: () => open(const LeakScreen())),
       if ((alerts['staffRequests'] as int? ?? 0) > 0)
@@ -282,7 +276,10 @@ class _BodyState extends State<_Body> {
             ],
           ),
         ),
-        GuideTarget('home.close', child: FilledButton(onPressed: () => openQuickAction(context, finish), child: Text(finish.button.label))),
+        GuideTarget(
+          'home.close',
+          child: FilledButton(onPressed: () => openQuickAction(context, finish), child: Text(finish.button.label)),
+        ),
       ],
     );
     final balances = d.treasury?['balances'] as Json?;
@@ -637,7 +634,13 @@ class _DayFigures extends StatelessWidget {
         children: [
           main,
           const SizedBox(height: Space.l),
-          for (final o in others) ...[Divider(height: 1, color: p.border), Padding(padding: const EdgeInsets.symmetric(vertical: Space.s), child: o)],
+          for (final o in others) ...[
+            Divider(height: 1, color: p.border),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: Space.s),
+              child: o,
+            ),
+          ],
           Divider(height: 1, color: p.border),
         ],
       );
@@ -647,12 +650,7 @@ class _DayFigures extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(flex: 5, child: main),
-          for (final o in others) ...[
-            const SizedBox(width: Space.l),
-            VerticalDivider(width: 1, color: p.border),
-            const SizedBox(width: Space.l),
-            Expanded(flex: 3, child: o),
-          ],
+          for (final o in others) ...[const SizedBox(width: Space.l), VerticalDivider(width: 1, color: p.border), const SizedBox(width: Space.l), Expanded(flex: 3, child: o)],
         ],
       ),
     );
@@ -672,7 +670,13 @@ class _TodoStrip extends StatelessWidget {
       title: tr('À faire maintenant'),
       icon: Symbols.notifications_active_rounded,
       trailing: BentoCount(todo.length),
-      child: wide && todo.length > 1 ? _Grid(columns: 2, children: todo) : Column(children: [for (final (i, t) in todo.indexed) ...[if (i > 0) const Divider(), t]]),
+      child: wide && todo.length > 1
+          ? _Grid(columns: 2, children: todo)
+          : Column(
+              children: [
+                for (final (i, t) in todo.indexed) ...[if (i > 0) const Divider(), t],
+              ],
+            ),
     );
   }
 }
@@ -1078,7 +1082,9 @@ class _CategoryTile extends StatelessWidget {
                       children: [
                         Row(
                           children: [
-                            Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.table)),
+                            Expanded(
+                              child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.table),
+                            ),
                             Text(percent((100 * amount / total).roundToDouble()), style: TypeScale.small),
                             const SizedBox(width: Space.s),
                             Text(dt(amount), style: TypeScale.number),
@@ -1138,7 +1144,7 @@ class _CashTile extends StatelessWidget {
               child: Sparkline(series, height: 54, color: p.primary),
             ),
             const SizedBox(height: 4),
-            Text(tr('Solde depuis le {0}', [date(since)]), style: TypeScale.small.copyWith(fontSize: 11)),
+            Text(tr('Solde depuis le {0}', [date(since)]), style: TypeScale.small.copyWith(fontSize: 13)),
           ],
           if (due > 0) ...[
             const SizedBox(height: Space.xs),
@@ -1295,7 +1301,7 @@ class _TeamTile extends StatelessWidget {
                           backgroundColor: p.primarySoft,
                           child: Text(
                             (s['employee'] as String? ?? '?').characters.first.toUpperCase(),
-                            style: TypeScale.plex(12, weight: FontWeight.w700).copyWith(color: p.isDark ? p.ink : p.primary),
+                            style: TypeScale.plex(12, weight: FontWeight.w600).copyWith(color: p.isDark ? p.ink : p.primary),
                           ),
                         ),
                         const SizedBox(width: Space.xs),
@@ -1502,7 +1508,7 @@ class _NowMark extends StatelessWidget {
             width: 46,
             child: Text(
               time,
-              style: TypeScale.plex(12, weight: FontWeight.w700).copyWith(color: p.terracottaInk),
+              style: TypeScale.plex(12, weight: FontWeight.w600).copyWith(color: p.terracottaInk),
             ),
           ),
           Container(
@@ -1763,12 +1769,7 @@ class _Todo extends StatelessWidget {
           children: [
             Icon(icon, size: 22, color: color),
             const SizedBox(width: Space.s),
-            Expanded(
-              child: Text(
-                text,
-                style: TypeScale.body,
-              ),
-            ),
+            Expanded(child: Text(text, style: TypeScale.body)),
             Icon(Directionality.of(context) == TextDirection.rtl ? Symbols.chevron_left_rounded : Symbols.chevron_right_rounded, size: 20, color: p.inkMuted),
           ],
         ),

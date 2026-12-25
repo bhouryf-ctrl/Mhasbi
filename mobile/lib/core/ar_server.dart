@@ -5,7 +5,8 @@ library;
 
 /// Textes fixes.
 const serverArabic = <String, String>{
-  'L\'acompte passe par la caisse : touchez « Encaisser » pour en ajouter, ou annulez son ticket dans « Caisse ».': 'التسبقة تتعدّى بالكاسة: انزل على « خلّص » باش تزيد، ولا الغي التيكي متاعها في « الكاسة ».',
+  'L\'acompte passe par la caisse : touchez « Encaisser » pour en ajouter, ou annulez son ticket dans « Caisse ».':
+      'التسبقة تتعدّى بالكاسة: انزل على « خلّص » باش تزيد، ولا الغي التيكي متاعها في « الكاسة ».',
   'Un ticket est déjà fait pour ce gâteau : son taux de TVA ne change plus.': 'تعمل تيكي للقاطو هذا: نسبة الـTVA ما عادش تتبدّل.',
   'Demandez au gérant de rendre l\'acompte : il annule le ticket de caisse.': 'اطلب من المسيّر يرجّع التسبقة: هو يلغي تيكي الكاسة.',
   'Cette commande est annulée : rien à encaisser.': 'الكوموند هذي ملغية: ما فمّا شي يتخلّص.',
@@ -153,9 +154,11 @@ const serverArabic = <String, String>{
   'Cette commande n\'est plus en préparation.': 'الكومند هاذي ما عادش قاعدة تتحضّر.',
   'Cette ligne est déjà pointée.': 'السطر هذا مثبّت ديجا.',
   'Cette table n\'est plus en service.': 'الطاولة هاذي ما عادش تخدم.',
-  'Cette vente regroupe les tickets de caisse du jour : elle ne se rouvre pas. Pour la corriger, annulez le ticket concerné dans « Caisse », avec un motif.': 'البيعة هاذي تلمّ تيكيات الكاسة متاع النهار وما تتحلّش من جديد. باش تصلّحها، بطّل التيكي المعني في « Caisse » واكتب السبب.',
+  'Cette vente regroupe les tickets de caisse du jour : elle ne se rouvre pas. Pour la corriger, annulez le ticket concerné dans « Caisse », avec un motif.':
+      'البيعة هاذي تلمّ تيكيات الكاسة متاع النهار وما تتحلّش من جديد. باش تصلّحها، بطّل التيكي المعني في « Caisse » واكتب السبب.',
   'Choisissez une autre table.': 'اختار طاولة أخرى.',
-  'Colonnes introuvables : le relevé doit avoir une ligne de titres avec Date, Libellé, puis Débit et Crédit (ou Montant).': 'الكولونات ما تلقاوش : الكشف لازم فيه سطر عناوين بـ Date، Libellé، ومبعد Débit و Crédit (ولا Montant).',
+  'Colonnes introuvables : le relevé doit avoir une ligne de titres avec Date, Libellé, puis Débit et Crédit (ou Montant).':
+      'الكولونات ما تلقاوش : الكشف لازم فيه سطر عناوين بـ Date، Libellé، ومبعد Débit و Crédit (ولا Montant).',
   'Commission attendue : de 0 à 5 %.': 'العمولة لازم بين 0 و 5 %.',
   'Formats acceptés : Excel (.xlsx) ou .csv, téléchargé depuis le site de votre banque.': 'الملفات المقبولة : Excel (.xlsx) ولا .csv، منزّل من سيت البنكة متاعك.',
   'Indiquez le montant de la ligne.': 'اكتب المبلغ متاع السطر.',
@@ -209,9 +212,15 @@ final serverPatterns = <(RegExp, String Function(RegExpMatch))>[
   (RegExp(r'^(\w+) : obligatoire$'), (m) => '${m[1]}: لازم'),
   (RegExp(r'^(.+) : épuisé, retiré de la commande$'), (m) => '${m[1]} : كمّل، تنحّى من الكومند'),
   (RegExp(r'^(.+) : (\d+) au lieu de (\d+)$'), (m) => '${m[1]} : ${m[2]} في بلاصة ${m[3]}'),
-  (RegExp(r'^Ce ticket est dans la clôture (.+) : son paiement ne change plus\. Annulez-le avec un motif et refaites la vente\.$'), (m) => 'التيكي هذا في التسكيرة ${m[1]} : الخلاص متاعو ما عادش يتبدّل. بطّلو بسبب وعاود البيعة.'),
+  (
+    RegExp(r'^Ce ticket est dans la clôture (.+) : son paiement ne change plus\. Annulez-le avec un motif et refaites la vente\.$'),
+    (m) => 'التيكي هذا في التسكيرة ${m[1]} : الخلاص متاعو ما عادش يتبدّل. بطّلو بسبب وعاود البيعة.',
+  ),
   (RegExp(r'^Les mouvements choisis font (.+), la banque a noté (.+) : il manque (.+)\.$'), (m) => 'الحركات اللي اخترتهم يعملو ${m[1]}، والبنكة كتبت ${m[2]} : ناقص ${m[3]}.'),
-  (RegExp(r'^Plat déjà prêt, ou commande envoyée depuis plus de (\d+) minutes : demandez au gérant de le retirer\.$'), (m) => 'الطبق حاضر، ولا الكومند تبعثت عندها أكثر من ${m[1]} دقايق : اطلب من الجيرون ينحّيه.'),
+  (
+    RegExp(r'^Plat déjà prêt, ou commande envoyée depuis plus de (\d+) minutes : demandez au gérant de le retirer\.$'),
+    (m) => 'الطبق حاضر، ولا الكومند تبعثت عندها أكثر من ${m[1]} دقايق : اطلب من الجيرون ينحّيه.',
+  ),
   (RegExp(r'^Quantité à retirer : de 1 à (\d+)\.$'), (m) => 'الكمية اللي تتنحّى : من 1 لـ ${m[1]}.'),
   (RegExp(r'^« (.+) » : choisissez « (.+) »\.$'), (m) => '« ${m[1]} » : اختار « ${m[2]} ».'),
   (RegExp(r'^« (.+) » : un choix n.est plus proposé, rechargez la carte\.$'), (m) => '« ${m[1]} » : اختيار ما عادش موجود، عاود حلّ الكارطة.'),

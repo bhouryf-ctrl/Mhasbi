@@ -96,7 +96,13 @@ class _KitchenScreenState extends State<KitchenScreen> {
       final bytes = await SessionScope.api(context).bytes('/api/orders/${order['id']}/kitchen-ticket$suffix');
       if (printHtml(bytes)) return;
       final name = 'cuisine-${order['ticketNumber']}.html';
-      await SharePlus.instance.share(ShareParams(files: [XFile.fromData(bytes, mimeType: 'text/html', name: name)], fileNameOverrides: [name], subject: tr('Bon de cuisine')));
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile.fromData(bytes, mimeType: 'text/html', name: name)],
+          fileNameOverrides: [name],
+          subject: tr('Bon de cuisine'),
+        ),
+      );
     } catch (e) {
       if (mounted) showError(context, e);
     }
@@ -106,7 +112,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
   Widget build(BuildContext context) {
     final orders = _orders;
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: orders == null
           ? (_error == null
                 ? const PageSkeleton()
@@ -146,7 +152,10 @@ class _KitchenScreenState extends State<KitchenScreen> {
     final at = DateTime.tryParse(o['validatedAt'] as String? ?? '')?.toLocal();
     final minutes = at == null ? 0 : DateTime.now().difference(at).inMinutes;
     final late = minutes >= 15;
-    final waiting = {for (final l in lines) if (l['ready'] != true) l['station'] as String};
+    final waiting = {
+      for (final l in lines)
+        if (l['ready'] != true) l['station'] as String,
+    };
     return Surface(
       border: late ? p.danger : null,
       child: Column(
@@ -159,7 +168,13 @@ class _KitchenScreenState extends State<KitchenScreen> {
               IconButton(tooltip: tr('Imprimer le bon'), onPressed: () => _print(o), icon: const Icon(Symbols.print_rounded)),
             ],
           ),
-          Text([tr('n° {0}', [o['ticketNumber']]), if (o['takenBy'] != null) o['takenBy']].join(' · '), style: TypeScale.small),
+          Text(
+            [
+              tr('n° {0}', [o['ticketNumber']]),
+              if (o['takenBy'] != null) o['takenBy'],
+            ].join(' · '),
+            style: TypeScale.small,
+          ),
           const SizedBox(height: Space.s),
           for (final l in lines)
             Padding(
@@ -167,16 +182,26 @@ class _KitchenScreenState extends State<KitchenScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(width: 38, child: Text('${l['quantity']}×', style: TypeScale.plex(18, weight: FontWeight.w700))),
+                  SizedBox(
+                    width: 38,
+                    child: Text('${l['quantity']}×', style: TypeScale.plex(18, weight: FontWeight.w600)),
+                  ),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           l['label'] as String,
-                          style: TypeScale.plex(18, weight: FontWeight.w600).copyWith(decoration: l['ready'] == true ? TextDecoration.lineThrough : null, color: l['ready'] == true ? p.inkMuted : null),
+                          style: TypeScale.plex(
+                            18,
+                            weight: FontWeight.w600,
+                          ).copyWith(decoration: l['ready'] == true ? TextDecoration.lineThrough : null, color: l['ready'] == true ? p.inkMuted : null),
                         ),
-                        if ((l['detail'] as String? ?? '').isNotEmpty) Text(l['detail'] as String, style: TypeScale.plex(16, weight: FontWeight.w600).copyWith(color: p.warningInk)),
+                        if ((l['detail'] as String? ?? '').isNotEmpty)
+                          Text(
+                            l['detail'] as String,
+                            style: TypeScale.plex(16, weight: FontWeight.w600).copyWith(color: p.warningInk),
+                          ),
                       ],
                     ),
                   ),
@@ -184,7 +209,11 @@ class _KitchenScreenState extends State<KitchenScreen> {
               ),
             ),
           if (o['note'] != null) Notice('« ${o['note']} »', icon: Symbols.chat_rounded),
-          for (final c in (o['changes'] as List).cast<String>()) Text(trServer(c), style: TypeScale.small.copyWith(color: p.dangerInk, fontWeight: FontWeight.w600)),
+          for (final c in (o['changes'] as List).cast<String>())
+            Text(
+              trServer(c),
+              style: TypeScale.small.copyWith(color: p.dangerInk, fontWeight: FontWeight.w600),
+            ),
           const SizedBox(height: Space.s),
           for (final s in ['kitchen', 'bar'])
             if (waiting.contains(s))

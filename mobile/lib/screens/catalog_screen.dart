@@ -54,7 +54,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     final transforms = me?.transformsProducts ?? true;
     final title = transforms ? tr('Carte et prix') : tr('Articles et prix');
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: Loader<(List<Article>, List<Product>)>(
         key: _loader,
         load: () async {
@@ -482,6 +482,7 @@ class _ArticleEditorState extends State<ArticleEditor> {
   late bool _visible = widget.article?.visibleOnMenu ?? true;
   late bool _byWeight = widget.article?.soldByWeight ?? false;
   late final _options = [for (final g in widget.article?.options ?? const <Json>[]) OptionGroup.fromJson(g)];
+
   /// Commerce qui revend : chaque vente retire un article du stock
   late bool _stocked = widget.article == null || widget.article!.recipe.isNotEmpty;
   final _inStock = TextEditingController();
@@ -563,7 +564,7 @@ class _ArticleEditorState extends State<ArticleEditor> {
     // Marge sur le prix hors taxes
     final priceExclTax = price / (1 + _vat / 100);
     return Scaffold(
-      appBar: HeroBar(title: Text(a == null ? tr('Nouvel article') : a.name)),
+      appBar: PageBar(title: Text(a == null ? tr('Nouvel article') : a.name)),
       body: Form(
         key: _form,
         child: ScreenList(
@@ -660,7 +661,10 @@ class _ArticleEditorState extends State<ArticleEditor> {
                 initialValue: _station,
                 decoration: InputDecoration(labelText: tr('Où est-il préparé ?')),
                 items: [
-                  DropdownMenuItem(value: null, child: Text(a?.defaultStation == null ? tr('D\'après la catégorie') : tr('D\'après la catégorie ({0})', [a!.defaultStation == 'bar' ? tr('Bar') : tr('Cuisine')]))),
+                  DropdownMenuItem(
+                    value: null,
+                    child: Text(a?.defaultStation == null ? tr('D\'après la catégorie') : tr('D\'après la catégorie ({0})', [a!.defaultStation == 'bar' ? tr('Bar') : tr('Cuisine')])),
+                  ),
                   DropdownMenuItem(value: 'kitchen', child: Text(tr('Cuisine'))),
                   DropdownMenuItem(value: 'bar', child: Text(tr('Bar'))),
                   DropdownMenuItem(value: 'none', child: Text(tr('Rien à préparer'))),
@@ -746,11 +750,14 @@ class _ArticleEditorState extends State<ArticleEditor> {
                       ),
                     ),
                     const SizedBox(width: Space.s),
-                    Expanded(child: MoneyField(controller: _unitCost, label: _byWeight ? tr('Prix d\'achat au kilo') : tr('Prix d\'achat'), required: false)),
+                    Expanded(
+                      child: MoneyField(controller: _unitCost, label: _byWeight ? tr('Prix d\'achat au kilo') : tr('Prix d\'achat'), required: false),
+                    ),
                   ],
                 ),
               ],
-              if (_recipe.isNotEmpty && _product(_recipe.first.productId) != null) Text(tr('Produit du stock : {0}', [_product(_recipe.first.productId)!.name]), style: TextStyle(color: AppColors.muted)),
+              if (_recipe.isNotEmpty && _product(_recipe.first.productId) != null)
+                Text(tr('Produit du stock : {0}', [_product(_recipe.first.productId)!.name]), style: TextStyle(color: AppColors.muted)),
             ],
             const SizedBox(height: 20),
             ActionButton(label: a == null ? tr('Créer l\'article') : tr('Enregistrer'), icon: Symbols.check_rounded, onPressed: _save),

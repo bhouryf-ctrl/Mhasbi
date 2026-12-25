@@ -1242,8 +1242,10 @@ const arabic = <String, String>{
   'Comptes': 'حسابات',
   'Marges': 'هوامش الربح',
   'Relire la photo': 'عاود اقرا التصويرة',
-  'La photo n\'a pas pu être lue : elle est peut-être floue, sombre ou coupée. Relisez-la, reprenez une photo, ou remplissez les champs à la main.': 'ما نجّمناش نقراو التصويرة : بالك مضبّبة، مظلمة ولا مقصوصة. عاود اقراها، خوذ تصويرة أخرى، ولا عمّر الخانات بيدك.',
-  'La photo est introuvable sur le serveur. Supprimez ce document et reprenez la photo, ou remplissez les champs à la main.': 'التصويرة ما لقيناهاش في السرفور. فسّخ الوثيقة وعاود صوّر، ولا عمّر الخانات بيدك.',
+  'La photo n\'a pas pu être lue : elle est peut-être floue, sombre ou coupée. Relisez-la, reprenez une photo, ou remplissez les champs à la main.':
+      'ما نجّمناش نقراو التصويرة : بالك مضبّبة، مظلمة ولا مقصوصة. عاود اقراها، خوذ تصويرة أخرى، ولا عمّر الخانات بيدك.',
+  'La photo est introuvable sur le serveur. Supprimez ce document et reprenez la photo, ou remplissez les champs à la main.':
+      'التصويرة ما لقيناهاش في السرفور. فسّخ الوثيقة وعاود صوّر، ولا عمّر الخانات بيدك.',
   'La lecture automatique n\'a pas répondu. Réessayez dans un moment, ou remplissez les champs à la main.': 'القراية الأوتوماتيكية ما جاوبتش. عاود بعد شوية، ولا عمّر الخانات بيدك.',
   'Finir': 'كمّل',
   'Commander': 'اطلب',
@@ -1318,7 +1320,8 @@ const arabic = <String, String>{
   'Prix TTC, pour un établissement. Changez ou annulez à tout moment.': 'السوم بالأداءات، لمحلّ واحد. تنجم تبدّل ولا تلغي وقتلي تحب.',
   'Photos lues ce mois-ci : {0} sur {1}': 'التصاور اللي تقراو هالشهر: {0} من {1}',
   '{0} ({1} photos par mois)': '{0} ({1} تصويرة في الشهر)',
-  'Les photos lues ce mois-ci par votre formule sont toutes utilisées. Remplissez les champs à la main, ou choisissez une formule qui en comprend plus (Réglages > Abonnement).': 'كمّلت التصاور اللي تتقرا هالشهر في الاشتراك متاعك. عمّر الخانات بيدك، ولا اختار اشتراك فيه أكثر (الإعدادات > الاشتراك).',
+  'Les photos lues ce mois-ci par votre formule sont toutes utilisées. Remplissez les champs à la main, ou choisissez une formule qui en comprend plus (Réglages > Abonnement).':
+      'كمّلت التصاور اللي تتقرا هالشهر في الاشتراك متاعك. عمّر الخانات بيدك، ولا اختار اشتراك فيه أكثر (الإعدادات > الاشتراك).',
   'Prix général TTC, pour les activités sans prix propre': 'السوم العام بالأداءات، للأنشطة اللي ما عندهاش سوم خاص',
   'Pas proposée': 'موش معروضة',
   '{0} / mois': '{0} / الشهر',
@@ -1366,19 +1369,24 @@ const arabic = <String, String>{
   'Jour le plus fort : {0}, environ {1}. Prévoyez l\'équipe et le stock.': 'أقوى نهار : {0}، تقريب {1}. حضّر الفريق والستوك.',
   'L\'argent pourrait manquer à partir du {0}. Décalez un paiement ou réduisez les achats avant cette date.': 'الفلوس تنجّم تنقص من {0}. أخّر خلاص ولا نقّص الشراء قبل التاريخ هذا.',
   'Le stock suffit pour les ventes prévues, et aucun produit n\'est sous son seuil.': 'الستوك يكفي للمبيعات المتوقّعة، وحتى منتوج ما هو تحت الحد متاعو.',
-  'Les commandes en cours et l\'addition suivent les clients. Si l\'autre table a déjà une addition, les deux sont réunies.': 'الكومندات والحساب يمشيو مع الكليانات. كان الطاولة الأخرى عندها حساب، الزوز يتلمّو.',
+  'Les commandes en cours et l\'addition suivent les clients. Si l\'autre table a déjà une addition, les deux sont réunies.':
+      'الكومندات والحساب يمشيو مع الكليانات. كان الطاولة الأخرى عندها حساب، الزوز يتلمّو.',
   'Les plats à préparer, la commande la plus ancienne d\'abord': 'الأطباق اللي تتحضّر، الكومند الأقدم الأولى',
   'Les ventes de la caisse et des tables s\'écrivent ici toutes seules.': 'مبيعات الكاسة والطاولات تتكتب هنا وحدها.',
   'Manque dès aujourd\'hui': 'ناقص من اليوم',
   'Pas de réseau : la liste n\'est plus à jour.': 'ما فمّاش كونكسيون : القائمة موش محيّنة.',
   'Prévision fiable : {0} d\'écart en moyenne.': 'توقّع يتعوّل عليه : فرق {0} في المعدّل.',
   'Prévision à prendre avec prudence : {0} d\'écart en moyenne.': 'توقّع بالحذر : فرق {0} في المعدّل.',
-  'Quantités calculées d\'après vos ventes des mêmes jours et vos recettes, avec le seuil gardé en réserve. Sans vente prévue : le double du seuil. Ajustez-les, puis envoyez le message au fournisseur.': 'الكميات محسوبة حسب مبيعات نفس الأيام والوصفات متاعك، والحد يقعد احتياط. كان ما فمّاش بيع متوقّع : ضعف الحد. بدّلهم كيف ما تحب، وابعث الميساج للمزوّد.',
-  'Rapport de gestion : Mhasbi n\'est pas encore une caisse homologuée NACEF, ses tickets restent non fiscaux.': 'تقرير تسيير : Mhasbi مازال موش كاسة مصادق عليها من NACEF، والتيكيات متاعو موش جبائية.',
+  'Quantités calculées d\'après vos ventes des mêmes jours et vos recettes, avec le seuil gardé en réserve. Sans vente prévue : le double du seuil. Ajustez-les, puis envoyez le message au fournisseur.':
+      'الكميات محسوبة حسب مبيعات نفس الأيام والوصفات متاعك، والحد يقعد احتياط. كان ما فمّاش بيع متوقّع : ضعف الحد. بدّلهم كيف ما تحب، وابعث الميساج للمزوّد.',
+  'Rapport de gestion : Mhasbi n\'est pas encore une caisse homologuée NACEF, ses tickets restent non fiscaux.':
+      'تقرير تسيير : Mhasbi مازال موش كاسة مصادق عليها من NACEF، والتيكيات متاعو موش جبائية.',
   'Repère courant : 25 à 35 % des ventes hors taxe. Salaires et cotisations comptés à l\'heure.': 'المعمول بيه : 25 حتى 35 % من المبيعات بلا أداءات. الشهاري والمساهمات محسوبين بالساعة.',
-  'Téléchargez votre relevé depuis le site de votre banque (Excel ou CSV), puis importez-le ici. Mhasbi retrouve les lignes qu\'il connaît déjà.': 'نزّل الكشف من سيت البنكة متاعك (Excel ولا CSV)، وحطّو هنا. Mhasbi يلقى السطور اللي يعرفها.',
+  'Téléchargez votre relevé depuis le site de votre banque (Excel ou CSV), puis importez-le ici. Mhasbi retrouve les lignes qu\'il connaît déjà.':
+      'نزّل الكشف من سيت البنكة متاعك (Excel ولا CSV)، وحطّو هنا. Mhasbi يلقى السطور اللي يعرفها.',
   'd\'après les mêmes jours passés': 'حسب نفس الأيام اللي فاتو',
-  '{0} de ventes. Après la clôture, le paiement de ces tickets ne change plus ; un ticket faux s\'annule avec un motif.': '{0} مبيعات. بعد التسكيرة، خلاص التيكيات هاذم ما عادش يتبدّل ؛ التيكي الغالط يتبطّل بسبب.',
+  '{0} de ventes. Après la clôture, le paiement de ces tickets ne change plus ; un ticket faux s\'annule avec un motif.':
+      '{0} مبيعات. بعد التسكيرة، خلاص التيكيات هاذم ما عادش يتبدّل ؛ التيكي الغالط يتبطّل بسبب.',
   '{0} ligne(s) retrouvée(s) au millime près. Toucher ici pour les pointer d\'un coup.': '{0} سطر تلقاو بالمليم. انزل هنا باش تثبّتهم مرّة وحدة.',
   ' et {0} autres': ' و {0} أخرين',
   '60 jours': '60 يوم',
@@ -1566,7 +1574,8 @@ const arabic = <String, String>{
   'Prix, équipe et réglages se changent à tout moment.': 'الأسوام، الفريق والريغلاج تنجّم تبدّلهم وقت ما تحب.',
   'Se repérer': 'وين تلقى الحاجات',
   'En haut, le bandeau bleu garde les raccourcis de l\'espace ouvert.': 'الفوق، الشريط الأزرق فيه الاختصارات متاع القسم المحلول.',
-  'En bas, les espaces : Service pour le quotidien, puis les ressources humaines, la comptabilité, les analyses, les réservations et la configuration.': 'اللوطة، الأقسام : الخدمة متاع كل نهار، ومن بعد الخدّامة، المحاسبة، التحاليل، الحجوزات والإعدادات.',
+  'En bas, les espaces : Service pour le quotidien, puis les ressources humaines, la comptabilité, les analyses, les réservations et la configuration.':
+      'اللوطة، الأقسام : الخدمة متاع كل نهار، ومن بعد الخدّامة، المحاسبة، التحاليل، الحجوزات والإعدادات.',
   'Le menu montre toutes les pages de l\'espace.': 'المينو يورّيك الصفحات الكل متاع القسم.',
   'Préparez votre établissement': 'حضّر المحلّ متاعك',
   'Ajoutez ce que vous vendez, avec son prix.': 'زيد الحاجات اللي تبيعها، كل وحدة بسومها.',
@@ -1710,21 +1719,25 @@ const arabic = <String, String>{
   'Votre formule et son paiement.': 'الاشتراك متاعك والخلاص متاعو.',
   'Voyez ce que votre formule comprend et changez-la.': 'شوف شنوّا فيه الاشتراك متاعك وبدّلو.',
   'Suivre le stock d\'un article': 'تبّع ستوك منتوج',
-  'Ouvrez l\'article, activez « Suivre le stock de cet article », puis indiquez la quantité et le prix d\'achat. À faire une fois par article.': 'حل المنتوج، فعّل « تبّع ستوك المنتوج هذا »، وبعد حط الكمية وسوم الشراء. تعملها مرة برك لكل منتوج.',
+  'Ouvrez l\'article, activez « Suivre le stock de cet article », puis indiquez la quantité et le prix d\'achat. À faire une fois par article.':
+      'حل المنتوج، فعّل « تبّع ستوك المنتوج هذا »، وبعد حط الكمية وسوم الشراء. تعملها مرة برك لكل منتوج.',
   'Encaisser un gâteau commandé': 'خلّص قاطو بالكوموند',
-  'L\'acompte entre en caisse avec un ticket. Au retrait, touchez « Encaisser » : le reste à payer est déjà calculé.': 'التسبقة تدخل للكاسة بتيكي. وقت الاستلام، انزل على « خلّص »: الباقي محسوب من قبل.',
+  'L\'acompte entre en caisse avec un ticket. Au retrait, touchez « Encaisser » : le reste à payer est déjà calculé.':
+      'التسبقة تدخل للكاسة بتيكي. وقت الاستلام، انزل على « خلّص »: الباقي محسوب من قبل.',
   'Un client annule son gâteau': 'حريف يلغي القاطو متاعو',
   'Touchez « Annuler la commande », puis choisissez de garder ou de rendre l\'acompte.': 'انزل على « Annuler la commande »، وبعد اختار تخلّي التسبقة ولا ترجّعها.',
   'Corriger une vente': 'صلّح بيعة',
   'Touchez le ticket dans la liste du jour, puis « Annuler le ticket » avec le motif. Le stock est rendu.': 'انزل على التيكي في قايمة اليوم، وبعد « Annuler le ticket » ومعاه السبب. الستوك يرجع.',
   'Vendre à crédit': 'بيع بالكريدي',
-  'Choisissez « Crédit » et écrivez le nom du client. Ce qu\'il doit est dans « Crédits clients », en haut de la caisse.': 'اختار « Crédit » واكتب إسم الحريف. اللي لازمو يخلّصو تلقاه في « Crédits clients »، الفوق في الكاسة.',
+  'Choisissez « Crédit » et écrivez le nom du client. Ce qu\'il doit est dans « Crédits clients », en haut de la caisse.':
+      'اختار « Crédit » واكتب إسم الحريف. اللي لازمو يخلّصو تلقاه في « Crédits clients »، الفوق في الكاسة.',
   'Vendre sans réseau': 'بيع من غير ريزو',
   'Continuez : les ventes sont gardées sur le téléphone et partent au retour du réseau.': 'كمّل عادي: المبيعات تتسجّل في التليفون وتتبعث كي يرجع الريزو.',
   'Faire l\'addition': 'اعمل الحساب متاع الطاولة',
   'Touchez la table sur le plan, puis « Addition ». Un seul paiement, ou une part par personne.': 'انزل على الطاولة في البلان، وبعد « Addition ». خلاص واحد، ولا كل واحد بالنايب متاعو.',
   'Appliquer une remise partenaire': 'طبّق تخفيض شريك',
-  'Le client saisit son code en commandant avec le QR code. La remise est déduite de l\'addition et du ticket.': 'الحريف يكتب الكود متاعو كي يكوموندي بالـQR code. التخفيض يتنحّى من الحساب ومن التيكي.',
+  'Le client saisit son code en commandant avec le QR code. La remise est déduite de l\'addition et du ticket.':
+      'الحريف يكتب الكود متاعو كي يكوموندي بالـQR code. التخفيض يتنحّى من الحساب ومن التيكي.',
   'Un client perd le réseau': 'حريف تقصّ عليه الريزو',
   'Il peut renvoyer sa commande : elle n\'arrive qu\'une fois. Il garde son suivi à l\'écran.': 'ينجّم يعاود يبعث الكوموند: توصل مرة برك. والمتابعة تقعد قدّامو في الإيكران.',
   'Partenaire facturé au mois': 'شريك يتفوتر بالشهر',

@@ -155,7 +155,7 @@ class _PlanningScreenState extends State<PlanningScreen> {
     final sunday = DateTime(_monday.year, _monday.month, _monday.day + 6);
     final isCurrent = _monday == mondayOf(DateTime.now());
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: Loader<Json>(
         key: _loader,
         load: () async {
@@ -442,10 +442,10 @@ class _WeekGrid extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(e['name'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
-                          if (e['active'] != true) Text(tr('ne fait plus partie de l\'équipe'), style: TextStyle(fontSize: 11, color: AppColors.muted)),
+                          if (e['active'] != true) Text(tr('ne fait plus partie de l\'équipe'), style: TextStyle(fontSize: 13, color: AppColors.muted)),
                           Text(
                             '${hours(e['plannedMinutes'] as int)}${e['weeklyHours'] == null ? '' : ' / ${e['weeklyHours']} h'}',
-                            style: TextStyle(fontSize: 12, color: e['weeklyHours'] != null && (e['plannedMinutes'] as int) > (e['weeklyHours'] as int) * 60 ? AppColors.warn : AppColors.muted),
+                            style: TextStyle(fontSize: 13, color: e['weeklyHours'] != null && (e['plannedMinutes'] as int) > (e['weeklyHours'] as int) * 60 ? AppColors.warn : AppColors.muted),
                           ),
                         ],
                       ),
@@ -467,7 +467,7 @@ class _WeekGrid extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        Text(tr('Cliquez sur une case vide pour ajouter un service, sur un service pour le modifier.'), style: TextStyle(color: AppColors.muted, fontSize: 12)),
+        Text(tr('Cliquez sur une case vide pour ajouter un service, sur un service pour le modifier.'), style: TextStyle(color: AppColors.muted, fontSize: 13)),
       ],
     );
   }
@@ -519,14 +519,14 @@ class _GridCell extends StatelessWidget {
                             s['post'] as String,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.navySoft),
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.navySoft),
                           ),
                         if (s['note'] != null)
                           Text(
                             s['note'] as String,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 11, color: AppColors.muted),
+                            style: TextStyle(fontSize: 13, color: AppColors.muted),
                           ),
                       ],
                     ),
@@ -740,7 +740,7 @@ class TeamScreen extends StatelessWidget {
     final api = SessionScope.api(context);
     final loader = GlobalKey<LoaderState<List<Json>>>();
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Mon équipe'))),
+      appBar: PageBar(title: Text(tr('Mon équipe'))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _edit(context, () async => loader.currentState?.reload()),
         icon: const Icon(Symbols.person_add_alt_rounded),
@@ -886,7 +886,7 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
           ),
           const SizedBox(height: 14),
           Text(tr('Postes qu\'il ou elle peut tenir'), style: TextStyle(fontSize: 13, color: AppColors.muted)),
-          Text(tr('Le planning généré ne le place qu\'à ces postes. Aucun coché : tous les postes.'), style: TextStyle(fontSize: 12, color: AppColors.muted)),
+          Text(tr('Le planning généré ne le place qu\'à ces postes. Aucun coché : tous les postes.'), style: TextStyle(fontSize: 13, color: AppColors.muted)),
           const SizedBox(height: 4),
           Wrap(
             spacing: 6,
@@ -966,7 +966,7 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
               tilePadding: EdgeInsets.zero,
               childrenPadding: const EdgeInsets.only(bottom: 8),
               title: Text(tr('Pour le comptable')),
-              subtitle: Text(tr('Net ou brut, chef de famille, N° CNSS'), style: TextStyle(fontSize: 12, color: AppColors.muted)),
+              subtitle: Text(tr('Net ou brut, chef de famille, N° CNSS'), style: TextStyle(fontSize: 13, color: AppColors.muted)),
               children: [
                 SegmentedButton<String>(
                   segments: [
@@ -978,7 +978,7 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
                 ),
                 Text(
                   _basis == 'net' ? tr('Le salaire convenu est ce que la personne touche : le brut est calculé.') : tr('Le salaire convenu est le brut : la CNSS et l\'impôt sont retirés.'),
-                  style: TextStyle(fontSize: 12, color: AppColors.muted),
+                  style: TextStyle(fontSize: 13, color: AppColors.muted),
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -1216,18 +1216,18 @@ class _PostGrid extends StatelessWidget {
                           children: [
                             TextSpan(
                               text: s['employee'] as String,
-                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                             ),
                             if (byTeam && (s['post'] as String? ?? '').isNotEmpty)
                               TextSpan(
                                 text: '  ${s['post']}',
-                                style: TextStyle(fontSize: 11, color: AppColors.muted),
+                                style: TextStyle(fontSize: 13, color: AppColors.muted),
                               ),
                             // Horaire décalé par rapport au service : affiché à côté du nom
                             if (s['start'] != g.start || s['end'] != g.end)
                               TextSpan(
                                 text: '  ${ltr('${s['start']}–${s['end']}')}',
-                                style: TextStyle(fontSize: 11, color: AppColors.muted),
+                                style: TextStyle(fontSize: 13, color: AppColors.muted),
                               ),
                           ],
                         ),
@@ -1249,7 +1249,7 @@ class _PostGrid extends StatelessWidget {
           Row(
             children: [
               cell(
-                Text(byTeam ? tr('Équipe') : tr('Poste'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(byTeam ? tr('Équipe') : tr('Poste'), style: const TextStyle(fontWeight: FontWeight.w600)),
                 first: true,
                 color: AppColors.bg,
               ),
@@ -1257,7 +1257,7 @@ class _PostGrid extends StatelessWidget {
                 cell(
                   Text(
                     date(d, weekday: true),
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: d == today ? AppColors.accent : null),
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: d == today ? AppColors.accent : null),
                   ),
                   color: d == today ? AppColors.accentSoft : AppColors.bg,
                 ),
@@ -1269,7 +1269,7 @@ class _PostGrid extends StatelessWidget {
                 cell(
                   Text(
                     '${g.label}  ${ltr('${g.start}–${g.end}')}',
-                    style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.white, fontSize: 13),
+                    style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.white, fontSize: 13),
                   ),
                   width: labelWidth + 7 * cellWidth,
                   color: AppColors.slate,
@@ -1309,13 +1309,13 @@ class _PostGrid extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 cell(
-                  Text(tr('Repos'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text(tr('Repos'), style: const TextStyle(fontWeight: FontWeight.w600)),
                   first: true,
                   color: AppColors.warnSoft,
                 ),
                 for (final d in days)
                   cell(
-                    Text(restingOn(week, d).join(', '), style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
+                    Text(restingOn(week, d).join(', '), style: TextStyle(fontSize: 13, color: AppColors.muted)),
                     color: AppColors.warnSoft.withValues(alpha: .4),
                   ),
               ],

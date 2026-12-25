@@ -127,7 +127,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                         icon: const Icon(Symbols.remove_circle_rounded),
                         onPressed: quantities[l['id']]! == 0 ? null : () => setDialog(() => quantities[l['id'] as int] = quantities[l['id']]! - 1),
                       ),
-                      Text('${quantities[l['id']]}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                      Text('${quantities[l['id']]}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
                       IconButton(
                         tooltip: tr('Plus'),
                         icon: const Icon(Symbols.add_circle_rounded),
@@ -136,7 +136,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     ],
                   ),
                 const Divider(),
-                Text(tr('Total : {0}', [dt(lines.fold<int>(0, (sum, l) => sum + (l['unitPrice'] as int) * quantities[l['id']]!))]), style: const TextStyle(fontWeight: FontWeight.w800)),
+                Text(tr('Total : {0}', [dt(lines.fold<int>(0, (sum, l) => sum + (l['unitPrice'] as int) * quantities[l['id']]!))]), style: const TextStyle(fontWeight: FontWeight.w600)),
               ],
             ),
           ),
@@ -244,10 +244,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         title: Text(tr('Retirer un plat · {0}', [order['table']])),
         children: [
           for (final l in lines)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, l),
-              child: Text('${l['quantity']} × ${l['label']}${(l['detail'] as String? ?? '').isEmpty ? '' : ' (${l['detail']})'}'),
-            ),
+            SimpleDialogOption(onPressed: () => Navigator.pop(context, l), child: Text('${l['quantity']} × ${l['label']}${(l['detail'] as String? ?? '').isEmpty ? '' : ' (${l['detail']})'}')),
         ],
       ),
     );
@@ -325,7 +322,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   Widget build(BuildContext context) {
     final me = SessionScope.of(context).me;
     final manager = me?.canManage ?? false;
-    return Scaffold(appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null, body: _body(manager));
+    return Scaffold(appBar: backBar(context), body: _body(manager));
   }
 
   Widget _body(bool manager) {
@@ -628,7 +625,7 @@ class _OrderCard extends StatelessWidget {
                     child: Text(
                       '${l['quantity']}×',
                       textAlign: TextAlign.center,
-                      style: TypeScale.plex(13, weight: FontWeight.w700),
+                      style: TypeScale.plex(13, weight: FontWeight.w600),
                     ),
                   ),
                   const SizedBox(width: Space.xs),
@@ -637,7 +634,11 @@ class _OrderCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(l['label'] as String, style: TypeScale.body),
-                        if ((l['detail'] as String? ?? '').isNotEmpty) Text(l['detail'] as String, style: TypeScale.small.copyWith(color: p.warningInk, fontWeight: FontWeight.w600)),
+                        if ((l['detail'] as String? ?? '').isNotEmpty)
+                          Text(
+                            l['detail'] as String,
+                            style: TypeScale.small.copyWith(color: p.warningInk, fontWeight: FontWeight.w600),
+                          ),
                       ],
                     ),
                   ),
@@ -694,7 +695,12 @@ class _OrderCard extends StatelessWidget {
                   [
                     if (ticket != null) tr('Ticket n°{0}', [ticket]),
                     if (order['validatedBy'] != null) tr('validée par {0}', [order['validatedBy']]),
-                    if (status == 'served') switch (order['paymentMethod']) { 'card' => tr('payée par carte'), 'unpaid' => tr('impayée'), _ => tr('payée en espèces') },
+                    if (status == 'served')
+                      switch (order['paymentMethod']) {
+                        'card' => tr('payée par carte'),
+                        'unpaid' => tr('impayée'),
+                        _ => tr('payée en espèces'),
+                      },
                   ].join(' · '),
                   style: TypeScale.small,
                 ),
@@ -840,7 +846,7 @@ class FloorPlan extends StatelessWidget {
                               label,
                               textAlign: TextAlign.center,
                               maxLines: 2,
-                              style: TextStyle(fontWeight: FontWeight.w800, color: color),
+                              style: TextStyle(fontWeight: FontWeight.w600, color: color),
                             ),
                           ),
                         ),
@@ -854,7 +860,7 @@ class FloorPlan extends StatelessWidget {
                                 fit: BoxFit.scaleDown,
                                 child: Text(
                                   '${booking['at']}',
-                                  style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w700),
+                                  style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
                                 ),
                               ),
                             ),
@@ -872,7 +878,7 @@ class FloorPlan extends StatelessWidget {
                       backgroundColor: AppColors.warn,
                       child: Text(
                         '$pending',
-                        style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w700),
+                        style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
                       ),
                     ),
                   ),

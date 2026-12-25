@@ -54,7 +54,9 @@ class _ClockCardState extends State<ClockCard> {
     if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
       throw tr('Position refusée : autorisez-la pour Mhasbi, ou tapez le code affiché au café.');
     }
-    final pos = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 20)));
+    final pos = await Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 20)),
+    );
     return {'latitude': pos.latitude, 'longitude': pos.longitude, 'accuracy': pos.accuracy};
   }
 
@@ -78,7 +80,7 @@ class _ClockCardState extends State<ClockCard> {
               keyboardType: TextInputType.number,
               maxLength: 6,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700, letterSpacing: 8),
+              style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w600, letterSpacing: 8),
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               onSubmitted: (v) => Navigator.pop(ctx, v),
             ),
@@ -148,14 +150,11 @@ class _ClockCardState extends State<ClockCard> {
               ),
               if (c['action'] == 'out' && (c['lateMinutes'] as int? ?? 0) > 5) Text(tr('{0} min de retard', [c['lateMinutes']]), style: TypeScale.small.copyWith(color: p.warning)),
               if (_check != 'none')
-                Text(
-                  switch (_check) {
-                    'code' => tr('Pointage avec le code affiché au café.'),
-                    'position' => tr('Pointage sur place : la position du téléphone est vérifiée, sans être enregistrée.'),
-                    _ => tr('Pointage sur place : position du téléphone ou code affiché au café.'),
-                  },
-                  style: TypeScale.small,
-                ),
+                Text(switch (_check) {
+                  'code' => tr('Pointage avec le code affiché au café.'),
+                  'position' => tr('Pointage sur place : la position du téléphone est vérifiée, sans être enregistrée.'),
+                  _ => tr('Pointage sur place : position du téléphone ou code affiché au café.'),
+                }, style: TypeScale.small),
               const SizedBox(height: Space.s),
               SizedBox(
                 height: 56,
@@ -163,7 +162,7 @@ class _ClockCardState extends State<ClockCard> {
                   style: FilledButton.styleFrom(backgroundColor: c['action'] == 'in' ? p.success : p.primary),
                   onPressed: _busy ? null : () => _press(c['action'] as String),
                   icon: Icon(c['action'] == 'in' ? Symbols.login_rounded : Symbols.logout_rounded),
-                  label: Text(c['action'] == 'in' ? tr('Je commence') : tr('Je termine'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                  label: Text(c['action'] == 'in' ? tr('Je commence') : tr('Je termine'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
                 ),
               ),
             ],
@@ -195,7 +194,7 @@ class _MyTipsScreenState extends State<MyTipsScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Mes pourboires'))),
+      appBar: PageBar(title: Text(tr('Mes pourboires'))),
       body: Column(
         children: [
           _MonthBar(month: _month, onShift: _shift),
@@ -255,7 +254,7 @@ class _MonthBar extends StatelessWidget {
         child: Text(
           monthLabel(month),
           textAlign: TextAlign.center,
-          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
         ),
       ),
       IconButton(tooltip: tr('Mois suivant'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: month == currentMonth() ? null : () => onShift(1)),
@@ -311,7 +310,7 @@ class _TipsScreenState extends State<TipsScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: Navigator.canPop(context) ? HeroBar(title: Text(tr('Pourboires'))) : null,
+      appBar: Navigator.canPop(context) ? PageBar(title: Text(tr('Pourboires'))) : null,
       floatingActionButton: FloatingActionButton.extended(onPressed: _add, icon: const Icon(Symbols.add_rounded), label: Text(tr('Noter des pourboires'))),
       body: Column(
         children: [
@@ -644,7 +643,7 @@ class _LatenessScreenState extends State<LatenessScreen> {
     final api = SessionScope.api(context);
     final p = Palette.current;
     return Scaffold(
-      appBar: Navigator.canPop(context) ? HeroBar(title: Text(tr('Retards et heures en plus'))) : null,
+      appBar: Navigator.canPop(context) ? PageBar(title: Text(tr('Retards et heures en plus'))) : null,
       body: Column(
         children: [
           _MonthBar(month: _month, onShift: _shift),

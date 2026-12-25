@@ -31,6 +31,7 @@ class _TillScreenState extends State<TillScreen> {
   /// Référence de la vente en cours d'envoi, et le panier qu'elle couvre
   String? _ref;
   String? _refFor;
+
   /// Pesées des articles vendus au poids : (article, grammes), une ligne par pesée
   final _weighed = <(int, int)>[];
   String _payment = 'cash';
@@ -233,7 +234,10 @@ class _TillScreenState extends State<TillScreen> {
             children: [
               Text(tr('Ticket n°{0}', [ticket['number']]), style: AppText.h2),
               const SizedBox(height: 4),
-              Text('${_time(ticket['createdAt'] as String)} · ${ticket['seller']} · ${_payLabel(ticket['payment'] as String?)}${ticket['customer'] == null ? '' : ' · ${ticket['customer']}'}', style: TypeScale.small),
+              Text(
+                '${_time(ticket['createdAt'] as String)} · ${ticket['seller']} · ${_payLabel(ticket['payment'] as String?)}${ticket['customer'] == null ? '' : ' · ${ticket['customer']}'}',
+                style: TypeScale.small,
+              ),
               const SizedBox(height: Space.m),
               for (final l in (ticket['lines'] as List).cast<Json>())
                 Padding(
@@ -249,9 +253,9 @@ class _TillScreenState extends State<TillScreen> {
               Row(
                 children: [
                   Expanded(
-                    child: Text(tr('Total'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                    child: Text(tr('Total'), style: const TextStyle(fontWeight: FontWeight.w600)),
                   ),
-                  Text(dt(ticket['total'] as int), style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text(dt(ticket['total'] as int), style: const TextStyle(fontWeight: FontWeight.w600)),
                 ],
               ),
               if (ticket['cancelled'] == true) ...[
@@ -267,11 +271,7 @@ class _TillScreenState extends State<TillScreen> {
                   if (ticket['cancelled'] != true && ticket['payment'] != 'credit')
                     for (final m in const ['cash', 'card', 'd17'])
                       if (m != ticket['payment'])
-                        OutlinedButton.icon(
-                          onPressed: () => Navigator.pop(ctx, 'pay:$m'),
-                          icon: const Icon(Symbols.sync_alt_rounded),
-                          label: Text(tr('Payé en {0}', [_payLabel(m).toLowerCase()])),
-                        ),
+                        OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'pay:$m'), icon: const Icon(Symbols.sync_alt_rounded), label: Text(tr('Payé en {0}', [_payLabel(m).toLowerCase()]))),
                   if (canCancel && ticket['cancelled'] != true)
                     TextButton.icon(
                       onPressed: () => Navigator.pop(ctx, 'cancel'),
@@ -329,7 +329,7 @@ class _TillScreenState extends State<TillScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: HeroBar(
+      appBar: PageBar(
         title: Text(tr('Caisse')),
         actions: [
           IconButton(
@@ -342,10 +342,7 @@ class _TillScreenState extends State<TillScreen> {
       ),
       body: _data?['canSell'] == false
           ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(Space.l),
-                child: Notice(tr('Le propriétaire n\'a pas ouvert la caisse à votre compte. Demandez-lui dans Réglages, Caisse.')),
-              ),
+              child: Padding(padding: const EdgeInsets.all(Space.l), child: Notice(tr('Le propriétaire n\'a pas ouvert la caisse à votre compte. Demandez-lui dans Réglages, Caisse.'))),
             )
           : _data == null
           ? (_error == null ? const Center(child: CircularProgressIndicator()) : Center(child: Text(_error is ApiException ? _error.toString() : tr('Une erreur est survenue. Réessayez.'))))
@@ -458,10 +455,14 @@ class _TillScreenState extends State<TillScreen> {
           Row(
             children: [
               Expanded(child: Text(tr('Ticket en cours'), style: AppText.h2)),
-              if (!_isEmpty) TextButton(onPressed: () => changed(() {
-                _cart.clear();
-                _weighed.clear();
-              }), child: Text(tr('Vider'))),
+              if (!_isEmpty)
+                TextButton(
+                  onPressed: () => changed(() {
+                    _cart.clear();
+                    _weighed.clear();
+                  }),
+                  child: Text(tr('Vider')),
+                ),
             ],
           ),
           const SizedBox(height: Space.s),
@@ -509,7 +510,7 @@ class _TillScreenState extends State<TillScreen> {
                       child: Text(
                         '${e.quantity}',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ),
                     IconButton(tooltip: tr('Un de plus'), onPressed: () => changed(() => _step(e, 1)), icon: const Icon(Symbols.add_circle_rounded)),
@@ -593,16 +594,16 @@ class _TillScreenState extends State<TillScreen> {
           if (totals['total'] == null)
             Text(tr('{0} ticket(s) aujourd\'hui', [totals['count'] ?? 0]), style: TypeScale.small)
           else
-          Text(
-            [
-              tr('{0} ticket(s) · {1}', [totals['count'] ?? 0, dt(totals['total'] as int? ?? 0)]),
-              tr('espèces {0}', [dt(totals['cash'] as int? ?? 0)]),
-              tr('carte {0}', [dt(totals['card'] as int? ?? 0)]),
-              if ((totals['d17'] as int? ?? 0) > 0) tr('D17 {0}', [dt(totals['d17'] as int)]),
-              if ((totals['credit'] as int? ?? 0) > 0) tr('à crédit {0}', [dt(totals['credit'] as int)]),
-            ].join(' · '),
-            style: TypeScale.small,
-          ),
+            Text(
+              [
+                tr('{0} ticket(s) · {1}', [totals['count'] ?? 0, dt(totals['total'] as int? ?? 0)]),
+                tr('espèces {0}', [dt(totals['cash'] as int? ?? 0)]),
+                tr('carte {0}', [dt(totals['card'] as int? ?? 0)]),
+                if ((totals['d17'] as int? ?? 0) > 0) tr('D17 {0}', [dt(totals['d17'] as int)]),
+                if ((totals['credit'] as int? ?? 0) > 0) tr('à crédit {0}', [dt(totals['credit'] as int)]),
+              ].join(' · '),
+              style: TypeScale.small,
+            ),
           const SizedBox(height: Space.s),
           for (final t in tickets.take(30))
             ListTile(
@@ -611,7 +612,14 @@ class _TillScreenState extends State<TillScreen> {
               onTap: () => _openTicket(t),
               leading: Icon(_payIcon(t['payment'] as String?), color: t['cancelled'] == true ? AppColors.muted : null),
               title: Text(tr('n°{0} · {1}', [t['number'], _time(t['createdAt'] as String)]), style: TextStyle(decoration: t['cancelled'] == true ? TextDecoration.lineThrough : null)),
-              subtitle: Text(t['cancelled'] == true ? tr('Annulé') : [t['seller'] as String, if (t['customer'] != null) tr('crédit de {0}', [t['customer']])].join(' · ')),
+              subtitle: Text(
+                t['cancelled'] == true
+                    ? tr('Annulé')
+                    : [
+                        t['seller'] as String,
+                        if (t['customer'] != null) tr('crédit de {0}', [t['customer']]),
+                      ].join(' · '),
+              ),
               trailing: Text(dt(t['total'] as int), style: const TextStyle(fontWeight: FontWeight.w600)),
             ),
         ],
@@ -733,7 +741,7 @@ class _ArticleGrid extends StatelessWidget {
                                           ),
                                           child: Text(
                                             '$count',
-                                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
                                           ),
                                         ),
                                       ),

@@ -85,11 +85,7 @@ class _SalesTableViewState extends State<SalesTableView> {
           ],
         ),
         const SizedBox(height: Space.s),
-        Loader<Json>(
-          key: ValueKey('${_query}_$_families'),
-          load: () async => await api.get('/api/analytics/table', _query) as Json,
-          builder: (context, data, reload) => _table(data),
-        ),
+        Loader<Json>(key: ValueKey('${_query}_$_families'), load: () async => await api.get('/api/analytics/table', _query) as Json, builder: (context, data, reload) => _table(data)),
       ],
     );
   }
@@ -221,7 +217,10 @@ class _SalesTableViewState extends State<SalesTableView> {
       height: _rowHeight,
       alignment: align == TextAlign.left ? Alignment.centerLeft : Alignment.centerRight,
       padding: const EdgeInsets.symmetric(horizontal: Space.xs),
-      decoration: BoxDecoration(color: bg, border: Border(bottom: BorderSide(color: AppColors.line, width: 0.5))),
+      decoration: BoxDecoration(
+        color: bg,
+        border: Border(bottom: BorderSide(color: AppColors.line, width: 0.5)),
+      ),
       child: Text(
         text == '0' ? '·' : text,
         maxLines: 1,
@@ -229,7 +228,7 @@ class _SalesTableViewState extends State<SalesTableView> {
         textAlign: align,
         style: TypeScale.small.copyWith(
           color: text == '0' ? AppColors.faint : (kind == _Kind.sub ? AppColors.muted : AppColors.text),
-          fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
+          fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
@@ -244,12 +243,22 @@ class _SalesTableViewState extends State<SalesTableView> {
     final api = SessionScope.api(context);
     try {
       final bytes = await api.bytes('/api/analytics/table', {..._query, 'format': 'csv'});
-      final name = 'mhasbi-ventes-${_view == 'month' ? (_month ?? 'mois') : _view == 'year' ? '12-mois' : _weekdays[_weekday - 1].toLowerCase()}.csv';
+      final name =
+          'mhasbi-ventes-${_view == 'month'
+              ? (_month ?? 'mois')
+              : _view == 'year'
+              ? '12-mois'
+              : _weekdays[_weekday - 1].toLowerCase()}.csv';
       if (downloadFile(bytes, name, 'text/csv')) {
         if (mounted) showDone(context, tr('{0} enregistré dans vos téléchargements.', [name]));
         return;
       }
-      await SharePlus.instance.share(ShareParams(files: [XFile.fromData(bytes, mimeType: 'text/csv', name: name)], fileNameOverrides: [name]));
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile.fromData(bytes, mimeType: 'text/csv', name: name)],
+          fileNameOverrides: [name],
+        ),
+      );
     } catch (e) {
       if (mounted) showError(context, e);
     }
@@ -326,7 +335,11 @@ class _CategoryFamiliesDialogState extends State<_CategoryFamiliesDialog> {
                 shrinkWrap: true,
                 children: [
                   Text(tr('Choisissez la famille de chaque catégorie de la carte. « Auto » la reconnaît d\'après son nom.'), style: TypeScale.small),
-                  if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: TypeScale.small.copyWith(color: AppColors.danger))),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(_error!, style: TypeScale.small.copyWith(color: AppColors.danger)),
+                    ),
                   if (rows.isEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(tr('Aucune catégorie sur la carte.'))),
                   for (final r in rows)
                     Padding(

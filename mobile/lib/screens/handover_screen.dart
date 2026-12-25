@@ -78,7 +78,7 @@ class _HandoverScreenState extends State<HandoverScreen> {
     final api = SessionScope.api(context);
     final manager = SessionScope.of(context).me?.canManage ?? true;
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Ce qui reste et la casse'))),
+      appBar: PageBar(title: Text(tr('Ce qui reste et la casse'))),
       body: Loader<Json>(
         key: _loader,
         load: () async {
@@ -386,7 +386,7 @@ class _HandoverResult extends StatelessWidget {
     final missing = rows.where((r) => (r['gap'] as int) < 0).toList();
     final leaks = rows.where((r) => r['leak'] is Json && ['leak', 'watch'].contains((r['leak'] as Json)['status'])).toList();
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Fin de service · {0}', [result['service']]))),
+      appBar: PageBar(title: Text(tr('Fin de service · {0}', [result['service']]))),
       body: ScreenList(
         children: [
           Row(

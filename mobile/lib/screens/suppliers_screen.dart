@@ -79,7 +79,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: Loader<(List<Supplier>, List<Invoice>)>(
         key: _loader,
         load: () async {
@@ -288,7 +288,7 @@ class _SupplierScreenState extends State<_SupplierScreen> {
     final t = widget.totals;
     final invoices = [...t.invoices]..sort((a, b) => (b.issuedOn ?? '').compareTo(a.issuedOn ?? ''));
     return Scaffold(
-      appBar: HeroBar(
+      appBar: PageBar(
         title: Text(_supplier.name),
         actions: [
           IconButton(

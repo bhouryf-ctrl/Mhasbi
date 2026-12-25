@@ -33,10 +33,7 @@ class _CashForecastCardState extends State<CashForecastCard> {
   @override
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
-    return Loader<Json>(
-      load: () async => await api.get('/api/treasury/forecast') as Json,
-      builder: (context, f, _) => _content(context, f),
-    );
+    return Loader<Json>(load: () async => await api.get('/api/treasury/forecast') as Json, builder: (context, f, _) => _content(context, f));
   }
 
   Widget _content(BuildContext context, Json f) {
@@ -72,7 +69,11 @@ class _CashForecastCardState extends State<CashForecastCard> {
           ),
           const SizedBox(height: Space.xs),
           if (negative != null)
-            Notice(tr('L\'argent pourrait manquer à partir du {0}. Décalez un paiement ou réduisez les achats avant cette date.', [date(negative['date'] as String, long: true)]), tone: Tone.danger, icon: Symbols.trending_down_rounded)
+            Notice(
+              tr('L\'argent pourrait manquer à partir du {0}. Décalez un paiement ou réduisez les achats avant cette date.', [date(negative['date'] as String, long: true)]),
+              tone: Tone.danger,
+              icon: Symbols.trending_down_rounded,
+            )
           else
             Text(tr('Au plus bas : {0} le {1}', [dt(low['balance'] as int), date(low['date'] as String, long: true)]), style: TypeScale.small),
           const SizedBox(height: Space.s),
@@ -97,7 +98,10 @@ class _CashForecastCardState extends State<CashForecastCard> {
                     Icon(e.value.$2, size: 18, color: p.inkMuted),
                     const SizedBox(width: Space.s),
                     Expanded(child: Text(e.value.$1, style: TypeScale.plex(14))),
-                    Text(dt(map[e.key] as int, sign: true), style: TypeScale.plex(14, weight: FontWeight.w600).copyWith(color: (map[e.key] as int) > 0 ? p.successInk : null)),
+                    Text(
+                      dt(map[e.key] as int, sign: true),
+                      style: TypeScale.plex(14, weight: FontWeight.w600).copyWith(color: (map[e.key] as int) > 0 ? p.successInk : null),
+                    ),
                   ],
                 ),
               ),

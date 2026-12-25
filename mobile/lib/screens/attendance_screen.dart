@@ -74,7 +74,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       ],
     );
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: Loader<Json>(
         key: _loader,
         load: () async {
@@ -296,7 +296,7 @@ class _AttendanceRow extends StatelessWidget {
             backgroundColor: p.primarySoft,
             child: Text(
               name.isEmpty ? '?' : name.characters.first.toUpperCase(),
-              style: TypeScale.plex(14, weight: FontWeight.w700).copyWith(color: p.primary),
+              style: TypeScale.plex(14, weight: FontWeight.w600).copyWith(color: p.primary),
             ),
           ),
           const SizedBox(width: Space.s),
@@ -398,21 +398,21 @@ class _ClockControlCardState extends State<ClockControlCard> {
                 groupValue: choice,
                 onChanged: (v) => set(() => choice = v ?? choice),
                 child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  option('none', tr('Libre'), tr('L\'employé pointe de n\'importe où.')),
-                  option('code', tr('Code affiché au café'), tr('Un code à 6 chiffres, affiché sur la tablette ou l\'ordinateur du café, change chaque minute. L\'employé le tape pour pointer.')),
-                  option(
-                    'position',
-                    tr('Position du téléphone'),
-                    hasLocation
-                        ? tr('Le téléphone doit être à {0} m au plus du café. La position est vérifiée, jamais enregistrée.', [s['radius']])
-                        : tr('Enregistrez d\'abord l\'emplacement du café (Tables et QR codes › Emplacement).'),
-                    enabled: hasLocation,
-                  ),
-                  option('any', tr('L\'un ou l\'autre'), tr('La position d\'abord ; si elle ne marche pas (pas de GPS, refusée), le code affiché au café.')),
-                ],
-              ),
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    option('none', tr('Libre'), tr('L\'employé pointe de n\'importe où.')),
+                    option('code', tr('Code affiché au café'), tr('Un code à 6 chiffres, affiché sur la tablette ou l\'ordinateur du café, change chaque minute. L\'employé le tape pour pointer.')),
+                    option(
+                      'position',
+                      tr('Position du téléphone'),
+                      hasLocation
+                          ? tr('Le téléphone doit être à {0} m au plus du café. La position est vérifiée, jamais enregistrée.', [s['radius']])
+                          : tr('Enregistrez d\'abord l\'emplacement du café (Tables et QR codes › Emplacement).'),
+                      enabled: hasLocation,
+                    ),
+                    option('any', tr('L\'un ou l\'autre'), tr('La position d\'abord ; si elle ne marche pas (pas de GPS, refusée), le code affiché au café.')),
+                  ],
+                ),
               ),
             ),
             actions: [
@@ -531,7 +531,7 @@ class _ClockCodeScreenState extends State<ClockCodeScreen> {
   Widget build(BuildContext context) {
     final code = _code;
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Code de pointage'))),
+      appBar: PageBar(title: Text(tr('Code de pointage'))),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(Space.l),
@@ -552,7 +552,10 @@ class _ClockCodeScreenState extends State<ClockCodeScreen> {
                   ),
                 ),
                 const SizedBox(height: Space.m),
-                SizedBox(width: 280, child: LinearProgressIndicator(value: _left / 60, minHeight: 6, borderRadius: BorderRadius.circular(3))),
+                SizedBox(
+                  width: 280,
+                  child: LinearProgressIndicator(value: _left / 60, minHeight: 6, borderRadius: BorderRadius.circular(3)),
+                ),
                 const SizedBox(height: Space.s),
                 Text(tr('Nouveau code dans {0} s', [_left]), style: TypeScale.small),
                 const SizedBox(height: Space.l),

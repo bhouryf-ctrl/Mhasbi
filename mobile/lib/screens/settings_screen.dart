@@ -80,7 +80,7 @@ class SettingsScreen extends StatelessWidget {
     );
 
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: PageBody(
         children: [
           PageHeader(
@@ -147,7 +147,12 @@ class SettingsScreen extends StatelessWidget {
                       onChanged: (v) => _patch(context, {'managerSeesMoney': v}),
                       secondary: const _IconBox(Symbols.account_balance_rounded),
                       title: Text(tr('Le gérant voit l\'argent'), style: TypeScale.plex(15, weight: FontWeight.w600)),
-                      subtitle: Text(tr('Bilan du mois, banque et caisse, comptabilité, analyses des ventes, export pour le comptable. Sans cela, il garde les ventes et les sorties du jour, utiles à son travail.'), style: TypeScale.small),
+                      subtitle: Text(
+                        tr(
+                          'Bilan du mois, banque et caisse, comptabilité, analyses des ventes, export pour le comptable. Sans cela, il garde les ventes et les sorties du jour, utiles à son travail.',
+                        ),
+                        style: TypeScale.small,
+                      ),
                     ),
                     if (me.has('handover'))
                       SwitchListTile(
@@ -438,7 +443,12 @@ class _SalesModeSectionState extends State<_SalesModeSection> {
       ('count', Symbols.calculate_rounded, tr('Comptage des ventes'), tr('Sans caisse : on compte les articles vendus à la fin de chaque service.')),
       ('tables', Symbols.qr_code_2_rounded, tr('Tables et QR code'), tr('Le client commande depuis sa table, l\'équipe valide et encaisse.')),
       ('register', Symbols.point_of_sale_rounded, tr('Caisse'), tr('Le serveur saisit chaque vente : ticket, espèces ou carte, monnaie à rendre.')),
-      ('room', Symbols.table_restaurant_rounded, tr('Salle et caisse (restaurant)'), tr('Le serveur prend la commande à la table, la cuisine la voit, l\'addition se règle par table et peut se partager. La caisse reste ouverte pour la vente au comptoir.')),
+      (
+        'room',
+        Symbols.table_restaurant_rounded,
+        tr('Salle et caisse (restaurant)'),
+        tr('Le serveur prend la commande à la table, la cuisine la voit, l\'addition se règle par table et peut se partager. La caisse reste ouverte pour la vente au comptoir.'),
+      ),
     ];
     return Surface(
       padding: EdgeInsets.zero,

@@ -81,7 +81,7 @@ class _AdminScreenState extends State<AdminScreen> {
             children: [
               Text(result['email'] as String),
               const SizedBox(height: 12),
-              SelectableText(result['temporaryPassword'] as String, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: 1)),
+              SelectableText(result['temporaryPassword'] as String, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: 1)),
             ],
           ),
           actions: [FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Terminé')))],
@@ -229,7 +229,13 @@ class _AdminScreenState extends State<AdminScreen> {
                 children: [
                   _cafesTab(),
                   _requestsTab(),
-                  _PlansTab(plans: _plans, features: _features, activities: (_data!['businessTypes'] as List? ?? const []).cast<Json>(), instructions: _data!['paymentInstructions'] as String? ?? '', onSaved: _load),
+                  _PlansTab(
+                    plans: _plans,
+                    features: _features,
+                    activities: (_data!['businessTypes'] as List? ?? const []).cast<Json>(),
+                    instructions: _data!['paymentInstructions'] as String? ?? '',
+                    onSaved: _load,
+                  ),
                 ],
               ),
       ),
@@ -309,7 +315,7 @@ class _CafeCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       child: ExpansionTile(
         leading: const Icon(Symbols.storefront_rounded),
-        title: Text(cafe['name'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
+        title: Text(cafe['name'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -392,7 +398,7 @@ class _RequestCard extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: Text(request['cafe'] as String, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                  child: Text(request['cafe'] as String, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
                 ),
                 Badge2(label, tone: tone),
               ],
@@ -409,9 +415,9 @@ class _RequestCard extends StatelessWidget {
             ),
             Text(
               '${date((request['createdAt'] as String).substring(0, 10))} · ${breakableEmail(request['requestedBy'] as String)}${reference == null ? '' : ' · ${tr('Réf. {0}', [reference])}'}',
-              style: TextStyle(color: AppColors.muted, fontSize: 12.5),
+              style: TextStyle(color: AppColors.muted, fontSize: 13),
             ),
-            if (request['note'] != null) Text(request['note'] as String, style: TextStyle(color: AppColors.danger, fontSize: 12.5)),
+            if (request['note'] != null) Text(request['note'] as String, style: TextStyle(color: AppColors.danger, fontSize: 13)),
             if (onConfirm != null) ...[
               const SizedBox(height: 10),
               Wrap(
@@ -505,7 +511,7 @@ class _PlanCard extends StatelessWidget {
         children: [
           TextSpan(
             text: dt(amount),
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: AppColors.navy),
+            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 18, color: AppColors.navy),
           ),
           TextSpan(
             text: ' $per',
@@ -530,7 +536,7 @@ class _PlanCard extends StatelessWidget {
                     children: [
                       Text(
                         trServer(plan['name'] as String),
-                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: AppColors.navy),
+                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 17, color: AppColors.navy),
                       ),
                       if (tagline.isNotEmpty)
                         Padding(
@@ -551,10 +557,7 @@ class _PlanCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Wrap(spacing: 18, runSpacing: 4, children: [price(plan['monthlyPrice'] as int, tr('/ mois')), price(plan['yearlyPrice'] as int, tr('/ an'))]),
-            Text(
-              tr('Prix général TTC, pour les activités sans prix propre'),
-              style: TextStyle(color: AppColors.muted, fontSize: 12.5),
-            ),
+            Text(tr('Prix général TTC, pour les activités sans prix propre'), style: TextStyle(color: AppColors.muted, fontSize: 13)),
             const SizedBox(height: 10),
             for (final a in activities)
               if (own[a['value']] case final Json p)
@@ -570,11 +573,14 @@ class _PlanCard extends StatelessWidget {
                     ],
                   ),
                 ),
-            if (plan['photosPerMonth'] != null) ...[const SizedBox(height: 6), Text(tr('Photos lues par mois : {0}', [plan['photosPerMonth']]))],
+            if (plan['photosPerMonth'] != null) ...[
+              const SizedBox(height: 6),
+              Text(tr('Photos lues par mois : {0}', [plan['photosPerMonth']])),
+            ],
             const SizedBox(height: 10),
             Text(
               tr('{0} fonctionnalité(s) sur {1}', [included.length, features.length]),
-              style: TextStyle(color: AppColors.muted, fontSize: 12.5, fontWeight: FontWeight.w600),
+              style: TextStyle(color: AppColors.muted, fontSize: 13, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 6),
             Wrap(
@@ -635,13 +641,18 @@ class _PlanDialogState extends State<_PlanDialog> {
   late final Set<String> _included = (widget.plan['features'] as List).cast<String>().toSet();
 
   /// Prix par activité : proposée ou non, prix au mois et à l'année (vides : le prix général).
-  late final _activities = {
-    for (final a in widget.activities) a['value'] as String: _ActivityPrice(a['label'] as String, (widget.plan['activityPrices'] as Json? ?? const {})[a['value']] as Json?),
-  };
+  late final _activities = {for (final a in widget.activities) a['value'] as String: _ActivityPrice(a['label'] as String, (widget.plan['activityPrices'] as Json? ?? const {})[a['value']] as Json?)};
 
   @override
   void dispose() {
-    for (final c in [_name, _tagline, _monthly, _yearly, _photos, for (final a in _activities.values) ...[a.monthly, a.yearly]]) {
+    for (final c in [
+      _name,
+      _tagline,
+      _monthly,
+      _yearly,
+      _photos,
+      for (final a in _activities.values) ...[a.monthly, a.yearly],
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -716,7 +727,7 @@ class _PlanDialogState extends State<_PlanDialog> {
               decoration: InputDecoration(labelText: tr('Photos lues par mois'), helperText: tr('Vide : pas de limite')),
             ),
             SectionTitle(tr('Prix par activité')),
-            Text(tr('Prix TTC. Vide : le prix général ci-dessus.'), style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
+            Text(tr('Prix TTC. Vide : le prix général ci-dessus.'), style: TextStyle(color: AppColors.muted, fontSize: 13)),
             for (final a in _activities.values) ...[
               SwitchListTile(
                 value: a.offered,

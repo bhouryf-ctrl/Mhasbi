@@ -83,7 +83,7 @@ class _StaffRequestsScreenState extends State<StaffRequestsScreen> {
     final owner = me?.isOwner ?? false;
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: HeroBar(title: Text(owner ? tr('Demandes à valider') : (manages ? tr('Demandes de l\'équipe') : tr('Mes demandes')))),
+      appBar: PageBar(title: Text(owner ? tr('Demandes à valider') : (manages ? tr('Demandes de l\'équipe') : tr('Mes demandes')))),
       body: Loader<Json>(
         key: _loader,
         load: () async => await api.get('/api/staff-requests') as Json,
@@ -318,7 +318,7 @@ class _NewRequestState extends State<_NewRequest> {
           backgroundColor: AppColors.navy,
           child: Text(
             '$n',
-            style: TypeScale.plex(12, weight: FontWeight.w700).copyWith(color: AppColors.onNavy),
+            style: TypeScale.plex(12, weight: FontWeight.w600).copyWith(color: AppColors.onNavy),
           ),
         ),
         const SizedBox(width: 8),
@@ -873,7 +873,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
         if (!didPop) Navigator.pop(context, _changed);
       },
       child: Scaffold(
-        appBar: HeroBar(title: Text(tr('Bulletin de paie'))),
+        appBar: PageBar(title: Text(tr('Bulletin de paie'))),
         body: Column(
           children: [
             Padding(
@@ -921,7 +921,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
                               Text(tr('Net à payer'), style: TypeScale.small.copyWith(color: AppColors.onNavy)),
                               Text(
                                 dt(net),
-                                style: TypeScale.number.copyWith(fontSize: 32, color: AppColors.onNavy, fontWeight: FontWeight.w800),
+                                style: TypeScale.number.copyWith(fontSize: 32, color: AppColors.onNavy, fontWeight: FontWeight.w600),
                               ),
                               Text(tr('Brut {0} · coût employeur {1}', [dt(s['gross'] as int), dt(s['employerCost'] as int)]), style: TypeScale.small.copyWith(color: AppColors.onNavy)),
                             ],
@@ -1034,7 +1034,7 @@ class _ReverseCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label.toUpperCase(), style: TypeScale.label),
+          Text(label, style: TypeScale.label),
           const SizedBox(height: Space.xxs),
           Amount(value, size: strong ? 22 : 18),
         ],
@@ -1095,12 +1095,12 @@ class _SlipTable extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: Space.xs),
         child: Row(
           children: [
-            cell(tr('Rubrique').toUpperCase(), end: false, style: head, w: 250),
-            cell(tr('Base').toUpperCase(), style: head, w: 100),
-            cell(tr('Taux sal.').toUpperCase(), style: head, w: 80),
-            cell(tr('Part salariale').toUpperCase(), style: head, w: 110),
-            cell(tr('Taux pat.').toUpperCase(), style: head, w: 80),
-            cell(tr('Part patronale').toUpperCase(), style: head, w: 110),
+            cell(tr('Rubrique'), end: false, style: head, w: 250),
+            cell(tr('Base'), style: head, w: 100),
+            cell(tr('Taux sal.'), style: head, w: 80),
+            cell(tr('Part salariale'), style: head, w: 110),
+            cell(tr('Taux pat.'), style: head, w: 80),
+            cell(tr('Part patronale'), style: head, w: 110),
           ],
         ),
       ),
@@ -1109,7 +1109,7 @@ class _SlipTable extends StatelessWidget {
       final kind = l['kind'] as String;
       final strong = kind == 'total' || kind == 'net' || kind == 'cost';
       final net = kind == 'net';
-      final st = TypeScale.number.copyWith(fontSize: net ? 15 : 13, fontWeight: strong ? FontWeight.w700 : FontWeight.w500, color: net ? p.onPrimary : null);
+      final st = TypeScale.number.copyWith(fontSize: net ? 15 : 13, fontWeight: strong ? FontWeight.w600 : FontWeight.w500, color: net ? p.onPrimary : null);
       rows.add(
         Container(
           decoration: BoxDecoration(
@@ -1124,7 +1124,7 @@ class _SlipTable extends StatelessWidget {
                 trServer(l['label'] as String),
                 end: false,
                 w: 250,
-                style: TypeScale.plex(13, weight: strong ? FontWeight.w700 : FontWeight.w500).copyWith(color: net ? p.onPrimary : null),
+                style: TypeScale.plex(13, weight: strong ? FontWeight.w600 : FontWeight.w500).copyWith(color: net ? p.onPrimary : null),
               ),
               cell(base(l), w: 100, style: st),
               cell(l['employeeRateLabel'] as String? ?? '', w: 80, style: st),
@@ -1165,7 +1165,7 @@ class _Steps extends StatelessWidget {
             backgroundColor: active ? AppColors.navy : AppColors.accentSoft,
             child: Text(
               n,
-              style: TypeScale.plex(13, weight: FontWeight.w700).copyWith(color: active ? AppColors.onNavy : AppColors.navy),
+              style: TypeScale.plex(13, weight: FontWeight.w600).copyWith(color: active ? AppColors.onNavy : AppColors.navy),
             ),
           ),
           const SizedBox(width: 8),

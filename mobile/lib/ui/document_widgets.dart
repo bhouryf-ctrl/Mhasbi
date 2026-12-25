@@ -153,7 +153,7 @@ class _WithPagesState extends State<WithPages> {
                 ),
                 Padding(
                   padding: EdgeInsets.all(6),
-                  child: Text(tr('Molette ou pincement pour zoomer'), style: TextStyle(color: Colors.white54, fontSize: 12)),
+                  child: Text(tr('Molette ou pincement pour zoomer'), style: TextStyle(color: Colors.white54, fontSize: 13)),
                 ),
               ],
             ),
@@ -214,7 +214,7 @@ class IssuesBox extends StatelessWidget {
           children: [
             Text(
               tr('{0} point{1} à vérifier', [issues.length, issues.length > 1 ? 's' : '']),
-              style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.warn),
+              style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.warn),
             ),
             const SizedBox(height: 6),
             for (final issue in issues)

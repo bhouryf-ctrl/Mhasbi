@@ -10,7 +10,7 @@ import '../core/format.dart';
 import 'kit.dart';
 import 'tokens.dart';
 
-export 'hero.dart';
+export 'page_bar.dart';
 export 'kit.dart';
 export 'tokens.dart';
 export 'layout.dart';
@@ -155,9 +155,8 @@ ThemeData buildTheme() {
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
-      toolbarHeight: 64,
-      shape: Border(bottom: BorderSide(color: p.border)),
-      titleTextStyle: TypeScale.bricolage(22, weight: 650).copyWith(color: p.isDark ? p.ink : p.primary, fontFeatures: const []),
+      toolbarHeight: 56,
+      titleTextStyle: TypeScale.h2,
       iconTheme: IconThemeData(color: p.isDark ? p.ink : p.primary, size: 24, weight: 400, opticalSize: 24),
     ),
     iconTheme: IconThemeData(color: p.inkSecondary, size: 20, weight: 400, fill: 0, opticalSize: 24, grade: 0),
@@ -243,17 +242,14 @@ ThemeData buildTheme() {
       unselectedLabelStyle: _ui(15, FontWeight.w500),
       indicatorSize: TabBarIndicatorSize.label,
       dividerColor: p.border,
-      indicator: UnderlineTabIndicator(
-        borderSide: BorderSide(color: p.accent, width: 3),
-        borderRadius: BorderRadius.circular(2),
-      ),
+      indicator: UnderlineTabIndicator(borderSide: BorderSide(color: p.isDark ? p.ink : p.primary, width: 2)),
     ),
     chipTheme: ChipThemeData(
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Radii.pill),
+        borderRadius: BorderRadius.circular(Radii.field),
         side: BorderSide(color: p.borderStrong),
       ),
-      labelStyle: _ui(14, FontWeight.w600).copyWith(color: p.isDark ? p.ink : p.primary),
+      labelStyle: _ui(15, FontWeight.w500).copyWith(color: p.isDark ? p.ink : p.primary),
       selectedColor: p.primarySoft,
       checkmarkColor: p.isDark ? p.ink : p.primary,
       backgroundColor: p.surface,
@@ -268,22 +264,15 @@ ThemeData buildTheme() {
       elevation: 0,
       height: 68,
       iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(size: 24, color: s.contains(WidgetState.selected) ? (p.isDark ? p.accent : p.primary) : p.inkSecondary)),
-      labelTextStyle: WidgetStateProperty.resolveWith((s) => _ui(13, s.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w400).copyWith(color: s.contains(WidgetState.selected) ? (p.isDark ? p.ink : p.primary) : p.inkSecondary)),
-    ),
-    navigationRailTheme: NavigationRailThemeData(
-      backgroundColor: p.sidebar,
-      indicatorColor: p.primarySoft,
-      selectedIconTheme: IconThemeData(color: p.primary),
-      unselectedIconTheme: const IconThemeData(color: Color(0xCCFFFFFF)),
-      selectedLabelTextStyle: _ui(14, FontWeight.w600).copyWith(color: Colors.white),
-      unselectedLabelTextStyle: _ui(14, FontWeight.w500).copyWith(color: const Color(0xDDFFFFFF)),
-      indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.pill)),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (s) => _ui(13, s.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w400).copyWith(color: s.contains(WidgetState.selected) ? (p.isDark ? p.ink : p.primary) : p.inkSecondary),
+      ),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: p.surface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.hero)),
-      titleTextStyle: _title(22).copyWith(color: p.isDark ? p.ink : p.primary),
+      titleTextStyle: TypeScale.h2,
       contentTextStyle: _ui(15, FontWeight.w400).copyWith(color: p.ink),
     ),
     drawerTheme: DrawerThemeData(backgroundColor: p.surface, surfaceTintColor: Colors.transparent, shape: const RoundedRectangleBorder()),
@@ -332,7 +321,7 @@ ThemeData buildTheme() {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
     ),
     radioTheme: RadioThemeData(fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? p.primary : p.inkSecondary)),
-    progressIndicatorTheme: ProgressIndicatorThemeData(color: p.accent, linearTrackColor: p.border, circularTrackColor: p.border),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: p.primary, linearTrackColor: p.border, circularTrackColor: p.border),
     dividerTheme: DividerThemeData(color: p.border, space: 1, thickness: 1),
     popupMenuTheme: PopupMenuThemeData(
       color: p.surface,
@@ -527,7 +516,7 @@ class SectionTitle extends StatelessWidget {
   );
 }
 
-/// Barre de période (jour, semaine, mois) : une pilule centrée, flèches dans des ronds.
+/// Barre de période (jour, semaine, mois) : flèches et libellé, sans cadre.
 class PeriodBar extends StatelessWidget {
   const PeriodBar({super.key, required this.children});
 
@@ -535,32 +524,15 @@ class PeriodBar extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-    child: Center(
+  Widget build(BuildContext context) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: Space.xxs),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            color: AppColors.card,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(Radii.pill),
-              side: BorderSide(color: AppColors.line),
-            ),
-            shadows: Shadows.sm,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(Space.xxs),
-            child: IconButtonTheme(
-              data: IconButtonThemeData(
-                style: IconButton.styleFrom(backgroundColor: AppColors.surfaceAlt, foregroundColor: AppColors.navy, disabledBackgroundColor: Colors.transparent, shape: const CircleBorder()),
-              ),
-              child: DefaultTextStyle.merge(
-                style: TypeScale.h3.copyWith(color: AppColors.navy),
-                child: Row(children: children),
-              ),
-            ),
-          ),
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: DefaultTextStyle.merge(
+          style: TypeScale.h3,
+          child: Row(children: children),
         ),
       ),
     ),
@@ -645,7 +617,7 @@ class InfoRow extends StatelessWidget {
   }
 }
 
-/// Grand chiffre de synthèse.
+/// Chiffre de synthèse, sous un filet.
 class StatCard extends StatelessWidget {
   const StatCard({super.key, required this.label, required this.value, this.note, this.noteColor, this.compact = false});
 
@@ -654,27 +626,13 @@ class StatCard extends StatelessWidget {
   final String? note;
   final Color? noteColor;
 
-  /// Chiffre plus petit, pour deux cartes côte à côte.
+  /// Chiffre plus petit, pour deux blocs côte à côte.
   final bool compact;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(Space.m),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label.toUpperCase(), style: TypeScale.label),
-          const SizedBox(height: Space.xs),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(value, maxLines: 1, style: TypeScale.bricolage(compact ? 24 : 32, weight: 700).copyWith(color: AppColors.text)),
-          ),
-          if (note != null) Text(note!, style: TypeScale.small.copyWith(color: noteColor ?? AppColors.muted)),
-        ],
-      ),
-    ),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: Space.s),
+    child: FigureBlock(rule: compact, label: label, value: value, note: note, noteColor: noteColor),
   );
 }
 
@@ -686,6 +644,7 @@ Color _fg(Tone t) => switch (t) {
   Tone.warn => AppColors.warn,
   Tone.danger => AppColors.danger,
 };
+
 Color _bg(Tone t) => switch (t) {
   Tone.info => AppColors.accentSoft,
   Tone.ok => AppColors.okSoft,
@@ -724,34 +683,35 @@ class Notice extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: Space.s),
-    child: Material(
-      color: _bg(tone),
-      borderRadius: BorderRadius.circular(Radii.card),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(Radii.card),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.s),
-          child: Row(
-            children: [
-              Icon(icon ?? (tone == Tone.ok ? Symbols.check_circle_rounded : Symbols.warning_amber_rounded), color: _fg(tone), size: 24),
-              const SizedBox(width: Space.s),
-              Expanded(
-                child: Text(
-                  text,
-                  style: TypeScale.plex(15, weight: FontWeight.w500).copyWith(color: _fg(tone)),
-                ),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(Radii.field),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: Space.xs),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              icon ??
+                  switch (tone) {
+                    Tone.ok => Symbols.check_circle_rounded,
+                    Tone.info => Symbols.info_rounded,
+                    Tone.danger => Symbols.error_rounded,
+                    Tone.warn => Symbols.warning_amber_rounded,
+                  },
+              color: _fg(tone),
+              size: 22,
+            ),
+            const SizedBox(width: Space.s),
+            Expanded(
+              child: Text(text, style: TypeScale.table.copyWith(color: tone == Tone.info ? AppColors.text : _fg(tone))),
+            ),
+            if (onTap != null)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: Space.xs),
+                child: Icon(Directionality.of(context) == TextDirection.rtl ? Symbols.chevron_left_rounded : Symbols.chevron_right_rounded, size: 22, color: _fg(tone)),
               ),
-              if (onTap != null)
-                Container(
-                  width: 30,
-                  height: 30,
-                  margin: const EdgeInsetsDirectional.only(start: 8),
-                  decoration: BoxDecoration(color: AppColors.card, shape: BoxShape.circle),
-                  child: Icon(Directionality.of(context) == TextDirection.rtl ? Symbols.chevron_left_rounded : Symbols.chevron_right_rounded, size: 20, color: _fg(tone)),
-                ),
-            ],
-          ),
+          ],
         ),
       ),
     ),
@@ -896,27 +856,25 @@ class _SortableTableState<T> extends State<SortableTable<T>> {
       final key = widget.columns[_column!].sortKey;
       rows.sort((a, b) => _ascending ? key(a).compareTo(key(b)) : key(b).compareTo(key(a)));
     }
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: SizedBox(
-        width: double.infinity,
-        child: DataTable(
-          sortColumnIndex: _column,
-          sortAscending: _ascending,
-          showCheckboxColumn: false,
-          headingTextStyle: TypeScale.label,
-          headingRowHeight: 44,
-          dataRowMinHeight: 56,
-          dataRowMaxHeight: 64,
-          dividerThickness: 1,
-          columns: [
-            for (final (i, c) in widget.columns.indexed)
-              DataColumn(label: Text(c.label.toUpperCase()), numeric: c.numeric, onSort: (_, _) => setState(() => (_ascending = _column == i ? !_ascending : true, _column = i))),
-          ],
-          rows: [
-            for (final r in rows) DataRow(onSelectChanged: widget.onTap == null ? null : (_) => widget.onTap!(r), cells: [for (final c in widget.columns) DataCell(c.cell(r))]),
-          ],
-        ),
+    return SizedBox(
+      width: double.infinity,
+      child: DataTable(
+        horizontalMargin: 0,
+        sortColumnIndex: _column,
+        sortAscending: _ascending,
+        showCheckboxColumn: false,
+        headingTextStyle: TypeScale.label,
+        headingRowHeight: 44,
+        dataRowMinHeight: 48,
+        dataRowMaxHeight: 64,
+        dividerThickness: 1,
+        columns: [
+          for (final (i, c) in widget.columns.indexed)
+            DataColumn(label: Text(c.label), numeric: c.numeric, onSort: (_, _) => setState(() => (_ascending = _column == i ? !_ascending : true, _column = i))),
+        ],
+        rows: [
+          for (final r in rows) DataRow(onSelectChanged: widget.onTap == null ? null : (_) => widget.onTap!(r), cells: [for (final c in widget.columns) DataCell(c.cell(r))]),
+        ],
       ),
     );
   }

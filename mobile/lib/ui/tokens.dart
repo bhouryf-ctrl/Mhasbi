@@ -229,26 +229,14 @@ abstract final class Breakpoints {
   static const content = 1200.0;
 }
 
-/// Directions typographiques proposées à Fares (?typo=a, b ou c dans l'adresse) ; une seule restera après son choix.
-enum Typo {
-  a('Alexandria', 'IBMPlexSans', ['IBMPlexSansArabic', 'NotoSansArabic']),
-  b('ReadexPro', 'ReadexPro', ['NotoSansArabic']),
-  c('Rubik', 'Rubik', ['NotoSansArabic']);
-
-  const Typo(this.display, this.body, this.fallback);
-
-  final String display;
-  final String body;
-  final List<String> fallback;
-
-  static final current = values.asNameMap()[Uri.base.queryParameters['typo']] ?? a;
-}
-
-/// Polices : titres et grands chiffres ; textes et tableaux.
+/// Polices embarquées : Alexandria pour les titres et grands chiffres, IBM Plex pour les textes et tableaux.
 abstract final class Fonts {
-  static String get display => Typo.current.display;
-  static String get body => Typo.current.body;
-  static List<String> get fallback => Typo.current.fallback;
+  static const display = 'Alexandria';
+  static const body = 'IBMPlexSans';
+  static const fallback = ['IBMPlexSansArabic', 'NotoSansArabic'];
+
+  /// Logo seulement.
+  static const logo = 'Audiowide';
 }
 
 /// Échelle typographique : trois graisses (400, 500, 600), rien sous 13 px, chiffres à largeur fixe.
@@ -258,15 +246,8 @@ abstract final class TypeScale {
   /// Téléphone : chiffre principal et titre de page plus petits (réglé au-dessus de tous les écrans).
   static bool phone = false;
 
-  static TextStyle _style(String family, double size, FontWeight weight, double height, {Color? color}) => TextStyle(
-    fontFamily: family,
-    fontFamilyFallback: Fonts.fallback,
-    fontSize: size,
-    fontWeight: weight,
-    height: height,
-    letterSpacing: 0,
-    color: color ?? Palette.current.ink,
-  );
+  static TextStyle _style(String family, double size, FontWeight weight, double height, {Color? color}) =>
+      TextStyle(fontFamily: family, fontFamilyFallback: Fonts.fallback, fontSize: size, fontWeight: weight, height: height, letterSpacing: 0, color: color ?? Palette.current.ink);
 
   static TextStyle _title(double size, double line, {FontWeight weight = FontWeight.w600}) => _style(Fonts.display, size, weight, line / size);
   static TextStyle _text(double size, double line, {FontWeight weight = FontWeight.w400}) => _style(Fonts.body, size, weight, line / size);
@@ -300,6 +281,5 @@ abstract final class TypeScale {
 
   /// Tailles libres des écrans pas encore repris (étape 4) ; rien sous 13 px.
   static TextStyle bricolage(double size, {double weight = 650}) => _title(size < 13 ? 13 : size, (size < 13 ? 13 : size) * 1.2).copyWith(fontFeatures: _tabular);
-  static TextStyle plex(double size, {FontWeight weight = FontWeight.w400}) =>
-      _text(size < 13 ? 13 : size, (size < 13 ? 13 : size) * 1.45, weight: weight.value > 600 ? FontWeight.w600 : weight);
+  static TextStyle plex(double size, {FontWeight weight = FontWeight.w400}) => _text(size < 13 ? 13 : size, (size < 13 ? 13 : size) * 1.45, weight: weight.value > 600 ? FontWeight.w600 : weight);
 }

@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/format.dart';
 import '../core/i18n.dart';
-import 'hero.dart';
 import 'tokens.dart';
 
 /// Composants du design system de Mhasbi (cartes de chiffres, montants, motif zellige, états vides,
@@ -66,33 +65,116 @@ class MainAmount extends StatelessWidget {
   final Color? color;
 
   @override
-  Widget build(BuildContext context) => CountUp(value: millimes, builder: (_, v) => Amount(v.round(), size: TypeScale.display.fontSize!, color: color));
+  Widget build(BuildContext context) => CountUp(
+    value: millimes,
+    builder: (_, v) => Amount(v.round(), size: TypeScale.display.fontSize!, color: color),
+  );
 }
 
-/// Chiffre secondaire : libellé, montant ou texte, précision ; cliquable si [onTap].
+/// Un nombre et son unité : « DT » plus petit et discret.
+class FigureText extends StatelessWidget {
+  const FigureText(this.value, {super.key, this.color, this.size = 24});
+
+  final String value;
+  final Color? color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    final unit = value.endsWith(' $currency');
+    final style = size == 24 ? TypeScale.kpi : TypeScale.bricolage(size);
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: unit ? value.substring(0, value.length - currency.length - 1) : value,
+            style: style.copyWith(color: color ?? p.ink),
+          ),
+          if (unit)
+            TextSpan(
+              text: ' $currency',
+              style: TypeScale.plex(size * 0.5).copyWith(color: p.inkSecondary),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Chiffre d'une page ou d'une bande d'indicateurs : libellé, valeur, précision, sans cadre.
+/// Un filet au début le sépare du chiffre d'avant ; choisi comme filtre, le filet devient bleu nuit.
 class FigureBlock extends StatelessWidget {
-  const FigureBlock({super.key, required this.label, this.amount, this.value, this.note, this.color, this.onTap});
+  const FigureBlock({super.key, required this.label, this.amount, this.value, this.note, this.color, this.onTap, this.selected = false, this.rule = false, this.trailing, this.child, this.noteColor});
 
   final String label;
   final int? amount;
   final String? value;
   final String? note;
   final Color? color;
+  final Color? noteColor;
   final VoidCallback? onTap;
+  final bool selected;
+
+  /// Filet au début du bloc (bande d'indicateurs).
+  final bool rule;
+  final Widget? trailing;
+  final Widget? child;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    final content = Column(
+    final money = amount == null && (value?.endsWith(' $currency') ?? false);
+    final Widget figure = amount != null
+        ? CountUp(
+            value: amount!,
+            builder: (_, v) => Amount(v.round(), size: 24, color: color),
+          )
+        : (money
+              ? FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FigureText(value!, color: color),
+                )
+              : FigureText(value ?? '—', color: color));
+    Widget content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Text(label, style: TypeScale.table.copyWith(color: p.inkSecondary)),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: TypeScale.table.copyWith(color: selected ? p.ink : p.inkSecondary, fontWeight: selected ? FontWeight.w600 : null),
+              ),
+            ),
+            ?trailing,
+          ],
+        ),
         const SizedBox(height: Space.xxs),
-        amount != null ? Amount(amount!, size: 24, color: color) : Text(value ?? '—', style: TypeScale.kpi.copyWith(color: color)),
-        if (note != null) ...[const SizedBox(height: Space.xxs), Text(note!, style: TypeScale.small)],
+        figure,
+        if (note != null) ...[const SizedBox(height: Space.xxs), Text(note!, style: TypeScale.small.copyWith(color: noteColor))],
+        if (child != null) ...[const SizedBox(height: Space.xs), child!],
       ],
     );
-    return onTap == null ? content : InkWell(onTap: onTap, borderRadius: BorderRadius.circular(Radii.field), child: content);
+    if (rule) {
+      content = Container(
+        padding: const EdgeInsetsDirectional.only(start: Space.m, end: Space.xs, top: Space.xxs, bottom: Space.xxs),
+        decoration: BoxDecoration(
+          border: BorderDirectional(
+            start: BorderSide(color: selected ? p.primary : p.border, width: selected ? 2 : 1),
+          ),
+        ),
+        child: content,
+      );
+    }
+    return Semantics(
+      button: onTap != null,
+      selected: onTap != null && selected,
+      child: onTap == null ? content : InkWell(onTap: onTap, borderRadius: BorderRadius.circular(Radii.field), child: content),
+    );
   }
 }
 
@@ -119,20 +201,9 @@ class CountUp extends StatelessWidget {
 // Surfaces
 // ---------------------------------------------------------------------------------------------
 
-/// Carte de base : surface blanche, coins 14 px, bordure fine. Cliquable : élévation sm → md et
-/// légère montée de 2 px au survol, échelle 0,98 à l'appui.
-class Surface extends StatefulWidget {
-  const Surface({
-    super.key,
-    required this.child,
-    this.onTap,
-    this.padding = const EdgeInsets.all(Space.m),
-    this.color,
-    this.border,
-    this.radius = Radii.card,
-    this.elevated = false,
-    this.semanticLabel,
-  });
+/// Zone de contenu. Simple : un filet au-dessus, sans cadre. Cliquable, colorée ou mise en avant : un cadre fin.
+class Surface extends StatelessWidget {
+  const Surface({super.key, required this.child, this.onTap, this.padding = const EdgeInsets.all(Space.m), this.color, this.border, this.radius = Radii.card, this.framed = false, this.semanticLabel});
 
   final Widget child;
   final VoidCallback? onTap;
@@ -141,49 +212,45 @@ class Surface extends StatefulWidget {
   final Color? border;
   final double radius;
 
-  /// Ombre douce permanente (carte mise en avant).
-  final bool elevated;
+  /// Garde le cadre même sans action (choix, aperçu).
+  final bool framed;
   final String? semanticLabel;
-
-  @override
-  State<Surface> createState() => _SurfaceState();
-}
-
-class _SurfaceState extends State<Surface> {
-  bool _hover = false;
-  bool _down = false;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    final clickable = widget.onTap != null;
-    final lift = clickable && _hover && !Motion.reduced(context);
-    final shadows = widget.elevated || lift ? (lift ? Shadows.md : Shadows.sm) : const <BoxShadow>[];
-    Widget card = AnimatedContainer(
-      duration: Motion.of(context, Motion.hover),
-      curve: Motion.curve,
-      transform: Matrix4.translationValues(0, lift ? -2 : 0, 0),
-      decoration: BoxDecoration(
-        color: widget.color ?? p.surface,
-        borderRadius: BorderRadius.circular(widget.radius),
-        border: Border.all(color: widget.border ?? p.border),
-        boxShadow: shadows,
-      ),
+    final open = onTap == null && color == null && border == null && !framed;
+    if (open) {
+      final inside = padding.resolve(Directionality.of(context));
+      return Semantics(
+        label: semanticLabel,
+        child: Container(
+          width: double.infinity,
+          padding: EdgeInsets.only(top: inside.top, bottom: inside.bottom),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: p.border)),
+          ),
+          child: child,
+        ),
+      );
+    }
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(radius),
+      side: BorderSide(color: border ?? p.border),
+    );
+    return Semantics(
+      button: onTap != null,
+      label: semanticLabel,
       child: Material(
-        type: MaterialType.transparency,
+        color: color ?? p.surface,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(widget.radius),
-          onTap: widget.onTap,
-          onHover: clickable ? (h) => setState(() => _hover = h) : null,
-          onHighlightChanged: clickable ? (d) => setState(() => _down = d) : null,
-          child: Padding(padding: widget.padding, child: widget.child),
+          onTap: onTap,
+          child: Padding(padding: padding, child: child),
         ),
       ),
     );
-    if (clickable) {
-      card = AnimatedScale(scale: _down && !Motion.reduced(context) ? 0.98 : 1, duration: Motion.of(context, Motion.hover), child: card);
-    }
-    return Semantics(button: clickable, label: widget.semanticLabel, child: card);
   }
 }
 
@@ -357,8 +424,7 @@ Path smoothPath(List<Offset> pts) {
   return path;
 }
 
-/// Carte de chiffre : étiquette, gros chiffre, variation, mini-courbe sur 7 jours.
-/// [accent] : carte safran (ex. « Stock bas »), avec une liste courte sous le chiffre.
+/// Chiffre clé avec sa variation et sa petite courbe.
 class KpiCard extends StatelessWidget {
   const KpiCard({
     super.key,
@@ -389,84 +455,32 @@ class KpiCard extends StatelessWidget {
   final VoidCallback? onTap;
   final bool accent;
 
-  /// Lignes courtes sous le chiffre (carte safran).
+  /// Lignes courtes sous le chiffre.
   final List<String> items;
 
   /// Couleur du chiffre quand il signale quelque chose (retard, à vérifier).
   final Color? tone;
 
   @override
-  Widget build(BuildContext context) {
-    final p = Palette.current;
-    final bg = accent ? p.accentSoft : p.surface;
-    final border = accent ? p.accent.withValues(alpha: 0.55) : p.border;
-    return Surface(
-      onTap: onTap,
-      color: bg,
-      border: border,
-      padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, Space.s),
-      semanticLabel: label,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
+  Widget build(BuildContext context) => FigureBlock(
+    rule: true,
+    label: label,
+    amount: money ? value.round() : null,
+    value: money ? null : ltr('${value.round()}'),
+    color: tone,
+    note: note,
+    onTap: onTap,
+    trailing: delta == null ? null : DeltaPill(delta!, upIsGood: upIsGood),
+    child: items.isEmpty && (spark?.length ?? 0) < 2
+        ? null
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (icon != null) ...[
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(color: accent ? p.accent.withValues(alpha: 0.25) : p.surfaceAlt, borderRadius: BorderRadius.circular(Radii.field)),
-                  child: Icon(icon, size: 20, color: accent ? p.accentInk : (tone ?? p.inkSecondary)),
-                ),
-                const SizedBox(width: Space.xs),
-              ],
-              Expanded(child: Text(label.toUpperCase(), style: TypeScale.label, maxLines: 2)),
-              if (delta != null) DeltaPill(delta!, upIsGood: upIsGood),
+              for (final i in items.take(3)) Text(i, maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.small),
+              if ((spark?.length ?? 0) > 1) Sparkline(spark!, height: 32),
             ],
           ),
-          const SizedBox(height: Space.s),
-          CountUp(
-            value: value,
-            builder: (context, v) => money
-                ? Amount(v.round(), size: 30, color: tone)
-                : FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(ltr('${v.round()}'), style: TypeScale.kpi.copyWith(color: tone ?? p.ink)),
-                  ),
-          ),
-          if (note != null) ...[const SizedBox(height: Space.xxs), Text(note!, style: TypeScale.small, maxLines: 2, overflow: TextOverflow.ellipsis)],
-          if (items.isNotEmpty) ...[
-            const SizedBox(height: Space.xs),
-            for (final i in items.take(3))
-              Padding(
-                padding: const EdgeInsets.only(bottom: 2),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
-                    ),
-                    const SizedBox(width: Space.xs),
-                    Expanded(
-                      child: Text(
-                        i,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TypeScale.plex(13, weight: FontWeight.w500),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-          if (spark != null && spark!.length > 1) ...[const SizedBox(height: Space.xs), Sparkline(spark!, height: 32)] else const SizedBox(height: Space.xxs),
-        ],
-      ),
-    );
-  }
+  );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -556,33 +570,23 @@ class EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(Radii.card),
-      child: Container(
-        decoration: BoxDecoration(
-          color: p.surfaceAlt,
-          borderRadius: BorderRadius.circular(Radii.card),
-          border: Border.all(color: p.border),
-        ),
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: Space.l, vertical: compact ? Space.l : Space.xl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: compact ? 56 : 80,
-                height: compact ? 56 : 80,
-                child: CustomPaint(painter: _ArtPainter(art, p.isDark ? p.primary : p.primary, p.accent)),
-              ),
-              SizedBox(height: compact ? Space.s : Space.m),
-              Text(title, textAlign: TextAlign.center, style: TypeScale.h3),
-              if (message != null) ...[const SizedBox(height: Space.xxs), Text(message!, textAlign: TextAlign.center, style: TypeScale.small)],
-              if (action != null && onAction != null) ...[
-                const SizedBox(height: Space.m),
-                FilledButton.icon(onPressed: onAction, icon: const Icon(Symbols.add_rounded, size: 20), label: Text(action!)),
-              ],
-            ],
-          ),
+    return SizedBox(
+      width: double.infinity,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: Space.m, vertical: compact ? Space.m : Space.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: compact ? 56 : 80,
+              height: compact ? 56 : 80,
+              child: CustomPaint(painter: _ArtPainter(art, p.isDark ? p.primary : p.primary, p.accent)),
+            ),
+            SizedBox(height: compact ? Space.s : Space.m),
+            Text(title, textAlign: TextAlign.center, style: TypeScale.h3),
+            if (message != null) ...[const SizedBox(height: Space.xxs), Text(message!, textAlign: TextAlign.center, style: TypeScale.small)],
+            if (action != null && onAction != null) ...[const SizedBox(height: Space.m), FilledButton.icon(onPressed: onAction, icon: const Icon(Symbols.add_rounded, size: 20), label: Text(action!))],
+          ],
         ),
       ),
     );
@@ -735,11 +739,9 @@ class PageSkeleton extends StatelessWidget {
         Widget card(double h) => Container(
           height: h,
           decoration: BoxDecoration(
-            color: Palette.current.surface,
-            borderRadius: BorderRadius.circular(Radii.card),
-            border: Border.all(color: Palette.current.border),
+            border: Border(top: BorderSide(color: Palette.current.border)),
           ),
-          padding: const EdgeInsets.all(Space.m),
+          padding: const EdgeInsets.symmetric(vertical: Space.m),
           child: const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -783,15 +785,12 @@ class PageSkeleton extends StatelessWidget {
 
 /// En-tête de page : titre, une phrase d'aide si nécessaire, l'action principale à droite (dessous sur téléphone).
 class PageHeader extends StatelessWidget {
-  const PageHeader({super.key, required this.title, this.subtitle, this.actions = const [], this.crumbs = const [], this.pills});
+  const PageHeader({super.key, required this.title, this.subtitle, this.actions = const [], this.crumbs = const []});
 
   final String title;
   final String? subtitle;
   final List<Widget> actions;
   final List<String> crumbs;
-
-  /// Les vues de la page (Analyses), en attendant leur passage dans le menu.
-  final HeroPills? pills;
 
   @override
   Widget build(BuildContext context) {
@@ -829,14 +828,13 @@ class PageHeader extends StatelessWidget {
             texts,
             if (actions.isNotEmpty) ...[const SizedBox(height: Space.m), buttons],
           ],
-          if (pills != null) ...[const SizedBox(height: Space.m), pills!],
         ],
       ),
     );
   }
 }
 
-/// Grosse tuile iconée (raccourci, action principale).
+/// Action secondaire : icône, libellé, précision, dans un cadre fin.
 class ActionTile extends StatelessWidget {
   const ActionTile({super.key, required this.icon, required this.label, this.sub, required this.onTap, this.color, this.highlight = false});
 
@@ -846,33 +844,32 @@ class ActionTile extends StatelessWidget {
   final VoidCallback? onTap;
   final Color? color;
 
-  /// Mise en valeur (fond safran doux).
+  /// Action la plus attendue : libellé en gras.
   final bool highlight;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    final c = color ?? (p.isDark ? p.primary : p.primary);
     return Surface(
+      framed: true,
       onTap: onTap,
-      color: highlight ? p.accentSoft : null,
-      border: highlight ? p.accent.withValues(alpha: 0.5) : null,
-      padding: const EdgeInsets.all(Space.m),
+      radius: Radii.field,
+      padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.s),
       semanticLabel: label,
       child: Row(
         children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(color: highlight ? p.accent.withValues(alpha: 0.28) : c.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(Radii.field + 4)),
-            child: Icon(icon, size: 24, color: highlight ? p.accentInk : c),
-          ),
+          Icon(icon, size: 24, color: color ?? (p.isDark ? p.ink : p.primary)),
           const SizedBox(width: Space.s),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: TypeScale.h3.copyWith(fontSize: 15), maxLines: 2, overflow: TextOverflow.ellipsis),
+                Text(
+                  label,
+                  style: TypeScale.table.copyWith(fontWeight: highlight ? FontWeight.w600 : FontWeight.w500),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 if (sub != null) Text(sub!, style: TypeScale.small, maxLines: 2, overflow: TextOverflow.ellipsis),
               ],
             ),
@@ -1086,92 +1083,42 @@ class PeriodSwitcher extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    final wide = MediaQuery.sizeOf(context).width >= 700;
-    Widget arrow(IconData icon, String? text, VoidCallback? onTap, {bool after = false}) {
-      final style = TextButton.styleFrom(
-        foregroundColor: p.primary,
-        disabledForegroundColor: p.inkMuted.withValues(alpha: 0.5),
-        minimumSize: const Size(48, 48),
-        padding: EdgeInsets.symmetric(horizontal: wide && text != null ? 14 : 8),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.pill)),
-        textStyle: TypeScale.plex(14, weight: FontWeight.w600),
-      );
-      final ic = Icon(icon, size: 22);
-      if (!wide || text == null) return TextButton(onPressed: onTap, style: style, child: ic);
-      return TextButton(
-        onPressed: onTap,
-        style: style,
-        child: Row(mainAxisSize: MainAxisSize.min, children: after ? [Text(text), const SizedBox(width: 4), ic] : [ic, const SizedBox(width: 4), Text(text)]),
-      );
-    }
-
-    final middle = InkWell(
-      borderRadius: BorderRadius.circular(Radii.field),
-      onTap: onTapLabel,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TypeScale.h3.copyWith(fontSize: 17, color: p.ink),
+    final strong = p.isDark ? p.ink : p.primary;
+    Widget arrow(IconData icon, String? text, VoidCallback? onTap) => IconButton(onPressed: onTap, tooltip: text, color: strong, icon: Icon(icon, size: 24));
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.xs),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: Space.xs,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              arrow(Symbols.chevron_left_rounded, prevLabel, onPrev),
+              Flexible(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(Radii.field),
+                  onTap: onTapLabel,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: 10),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(child: Text(label, style: TypeScale.h3)),
+                        if (onTapLabel != null) ...[const SizedBox(width: Space.xs), Icon(Symbols.calendar_month_rounded, size: 20, color: p.inkSecondary)],
+                      ],
+                    ),
                   ),
                 ),
-                if (onTapLabel != null) ...[const SizedBox(width: 6), Icon(Symbols.calendar_month_rounded, size: 18, color: p.inkSecondary)],
-              ],
-            ),
-            if (current && currentLabel != null)
-              Text(
-                currentLabel!,
-                style: TypeScale.small.copyWith(color: p.successInk, fontWeight: FontWeight.w600),
-              )
-            else if (!current && onCurrent != null && backLabel != null)
-              GestureDetector(
-                onTap: onCurrent,
-                child: Text(
-                  backLabel!,
-                  style: TypeScale.small.copyWith(color: p.primary, fontWeight: FontWeight.w600, decoration: TextDecoration.underline),
-                ),
               ),
-          ],
-        ),
-      ),
-    );
-
-    return Padding(
-      padding: const EdgeInsets.only(top: Space.s, bottom: Space.xs),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: DecoratedBox(
-            decoration: ShapeDecoration(
-              color: p.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(Radii.pill),
-                side: BorderSide(color: p.border),
-              ),
-              shadows: Shadows.sm,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: Row(
-                children: [
-                  arrow(Symbols.chevron_left_rounded, prevLabel, onPrev),
-                  Expanded(child: Center(child: middle)),
-                  arrow(Symbols.chevron_right_rounded, nextLabel, onNext, after: true),
-                ],
-              ),
-            ),
+              arrow(Symbols.chevron_right_rounded, nextLabel, onNext),
+            ],
           ),
-        ),
+          if (current && currentLabel != null)
+            Text(currentLabel!, style: TypeScale.small)
+          else if (!current && onCurrent != null && backLabel != null)
+            TextButton(onPressed: onCurrent, child: Text(backLabel!)),
+        ],
       ),
     );
   }

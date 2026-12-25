@@ -311,7 +311,10 @@ class _HomeShellState extends State<HomeShell> {
     setState(() => _page = label);
     _screen.value = _all().where((e) => e.label == label).firstOrNull?.id;
     final content = _content.currentState;
-    final route = MaterialPageRoute<Object>(settings: RouteSettings(name: _screen.value), builder: (_) => screen());
+    final route = MaterialPageRoute<Object>(
+      settings: RouteSettings(name: _screen.value),
+      builder: (_) => screen(),
+    );
     final Future<Object?> closed;
     if (content == null) {
       closed = Navigator.push(context, route);
@@ -399,7 +402,9 @@ class _HomeShellState extends State<HomeShell> {
     final here = entries.indexWhere((e) => (e.$1.id != 'home' || service) && _isCurrent(e.$1));
     final pending = PendingOrders.of(context)?.count ?? 0;
     return DecoratedBox(
-      decoration: BoxDecoration(border: Border(top: BorderSide(color: Palette.current.border))),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: Palette.current.border)),
+      ),
       child: NavigationBar(
         selectedIndex: here < 0 ? entries.length : here,
         onDestinationSelected: (i) => i == entries.length ? _scaffold.currentState?.openDrawer() : _openFrom(_spaced(me) ? 'service' : 'all', entries[i].$1),
@@ -609,7 +614,7 @@ class _CommandPaletteState extends State<_CommandPalette> {
                                       borderRadius: BorderRadius.circular(Radii.pill),
                                       border: Border.all(color: p.border),
                                     ),
-                                    child: Text(space, style: AppText.small.copyWith(fontSize: 11.5, color: p.inkSecondary)),
+                                    child: Text(space, style: AppText.small.copyWith(fontSize: 13, color: p.inkSecondary)),
                                   ),
                                 if (e.locked) ...[const SizedBox(width: Space.xs), const LockMark()],
                               ],
@@ -691,7 +696,18 @@ const _hrPages = {'planning', 'staff_requests', 'hr', 'contracts', 'team_hr', 'p
 const _reservationPages = {'reservations', 'reservations_all'};
 const _comptaPages = {'summary', 'accounting', 'treasury', 'bank_statement', 'expenses'};
 const _configPages = {'accounts', 'settings', 'subscription', 'guide'};
-const _analyticsPages = {'analytics_products', 'analytics_goals', 'analytics_report', 'analytics_types', 'analytics_table', 'analytics_team'};
+const _analyticsPages = {
+  'analytics_products',
+  'analytics_goals',
+  'analytics_report',
+  'analytics_types',
+  'analytics_table',
+  'analytics_team',
+  'analytics_decisions',
+  'analytics_profit',
+  'analytics_matrix',
+  'analytics_calendar',
+};
 
 String _spaceOf(String id) => _hrPages.contains(id)
     ? 'hr'
@@ -733,7 +749,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
           (icon: Symbols.insights_rounded, title: tr('Résultats'), entries: pick(['summary', 'accounting', 'vat'])),
           (icon: Symbols.account_balance_wallet_rounded, title: tr('Argent'), entries: pick(['treasury', 'bank_statement', 'expenses', 'documents'])),
           (icon: Symbols.shield_rounded, title: tr('Contrôles'), entries: pick(['leak'])),
-          (icon: Symbols.badge_rounded, title: tr('Paie et déclarations'), entries: pick(['payslips', 'declarations'])),
+          (icon: Symbols.badge_rounded, title: tr('Paie et déclarations'), entries: pick(['payslips', 'declarations', 'taxes'])),
         ],
       );
     case 'analytics':
@@ -742,7 +758,9 @@ String _spaceOf(String id) => _hrPages.contains(id)
       return (
         top: [board(tr('Vue d\'ensemble des ventes'))],
         groups: [
-          (icon: Symbols.monitoring_rounded, title: tr('Analyses'), entries: pick(['analytics_report', 'analytics_team', 'analytics_types', 'analytics_products', 'analytics_goals', 'analytics_table'])),
+          (icon: Symbols.monitoring_rounded, title: tr('Produits et marges'), entries: pick(['analytics_products', 'analytics_profit', 'analytics_matrix', 'analytics_types'])),
+          (icon: Symbols.compare_arrows_rounded, title: tr('Ventes'), entries: pick(['analytics_report', 'analytics_table', 'analytics_team', 'analytics_calendar'])),
+          (icon: Symbols.flag_rounded, title: tr('Agir'), entries: pick(['analytics_goals', 'analytics_decisions'])),
         ],
       );
     case 'reservations':
@@ -812,7 +830,8 @@ String _spaceOf(String id) => _hrPages.contains(id)
     page('day', Symbols.today_rounded, tr('Ma journée'), () => const DayScreen(), sub: tr('Ventes, dépenses et résumé du jour')),
     if (shows('register')) feature('till', 'register', Symbols.point_of_sale_rounded, tr('Caisse'), () => const TillScreen(), sub: tr('Encaisser une vente, tickets du jour')),
     if (shows('express_order')) tab('orders', Symbols.room_service_rounded, tr('Commandes des tables'), HomeShell.orders, sub: tr('Valider, servir, encaisser'), badge: true),
-    if (shows('express_order')) feature('kitchen', 'express_order', Symbols.skillet_rounded, tr('Cuisine et bar'), () => const KitchenScreen(), sub: tr('Les plats à préparer, à laisser ouvert sur une tablette')),
+    if (shows('express_order'))
+      feature('kitchen', 'express_order', Symbols.skillet_rounded, tr('Cuisine et bar'), () => const KitchenScreen(), sub: tr('Les plats à préparer, à laisser ouvert sur une tablette')),
   ];
   final groups = <_Group>[
     (
@@ -821,10 +840,18 @@ String _spaceOf(String id) => _hrPages.contains(id)
       entries: [
         if ((me?.canCountSales ?? false) || locked('sales_count'))
           feature('count', 'sales_count', Symbols.calculate_rounded, tr('Compter les ventes'), () => const CountScreen(), sub: tr('Sans caisse, service par service')),
-        if (shows('handover')) feature('handover', 'handover', Symbols.swap_horiz_rounded, tr('Ce qui reste et la casse'), () => const HandoverScreen(), sub: tr('Verres, chichas… à chaque fin de service')),
+        if (shows('handover'))
+          feature('handover', 'handover', Symbols.swap_horiz_rounded, tr('Ce qui reste et la casse'), () => const HandoverScreen(), sub: tr('Verres, chichas… à chaque fin de service')),
         tab('closure', Symbols.lock_clock_rounded, tr('Photo du ticket de caisse'), HomeShell.scan, argument: DocKind.closure, sub: tr('Le ticket « Z » de fin de journée')),
         if (money && (shows('register') || shows('express_order')))
-          feature('fiscal', shows('register') && !locked('register') ? 'register' : 'express_order', Symbols.lock_rounded, tr('Clôture Z et journal'), () => const FiscalScreen(), sub: tr('Clôturer la journée, chaque vente et annulation')),
+          feature(
+            'fiscal',
+            shows('register') && !locked('register') ? 'register' : 'express_order',
+            Symbols.lock_rounded,
+            tr('Clôture Z et journal'),
+            () => const FiscalScreen(),
+            sub: tr('Clôturer la journée, chaque vente et annulation'),
+          ),
         if (pastries) page('production', Symbols.bakery_dining_rounded, tr('Production du jour'), () => const ProductionScreen(), sub: tr('Préparé, invendu, quantité conseillée pour demain')),
         if (pastries) page('cakes', Symbols.cake_rounded, tr('Commandes de gâteaux'), () => const CakeOrdersScreen(), sub: tr('Retrait, acompte, rappel la veille')),
         if (shows('reservations'))
@@ -842,12 +869,82 @@ String _spaceOf(String id) => _hrPages.contains(id)
         if (shows('purchase_order'))
           feature('purchase_order', 'purchase_order', Symbols.shopping_cart_rounded, tr('Commandes fournisseurs'), () => const PurchaseOrderScreen(), sub: tr('Ce qu\'il faut racheter')),
         page('suppliers', Symbols.contacts_rounded, tr('Fournisseurs'), () => const SuppliersScreen(), sub: tr('Contacts et achats')),
-        if (money && shows('analytics')) feature('analytics_products', 'analytics', Symbols.trending_up_rounded, tr('Produits et tendances'), () => const AnalyticsScreen(initialView: 'products'), sub: tr('Chaque produit mois par mois')),
-        if (money && shows('analytics')) feature('analytics_goals', 'analytics', Symbols.flag_rounded, tr('Objectifs du jour'), () => const AnalyticsScreen(initialView: 'goals'), sub: tr('À vendre aujourd\'hui, par serveur')),
-        if (money && shows('analytics')) feature('analytics_report', 'analytics', Symbols.compare_arrows_rounded, tr('Comparer et agir'), () => const AnalyticsScreen(initialView: 'report'), sub: tr('Comparer les jours, semaines, mois, années ; pistes pour vendre plus')),
-        if (money && shows('analytics')) feature('analytics_types', 'analytics', Symbols.sunny_rounded, tr('Types et saisons'), () => const AnalyticsScreen(initialView: 'types'), sub: tr('Plats, vins, bières… et ce qui se vend plus l\'été ou l\'hiver')),
-        if (money && shows('analytics')) feature('analytics_table', 'analytics', Symbols.table_chart_rounded, tr('Tableaux des ventes'), () => const AnalyticsScreen(initialView: 'table'), sub: tr('Jour par jour, mois par mois, par jour de la semaine')),
-        if (money && shows('analytics')) feature('analytics_team', 'analytics', Symbols.groups_rounded, tr('Équipe et prévision'), () => const AnalyticsScreen(initialView: 'team'), sub: tr('Marge, ventes par heure, ventes attendues')),
+        if (money && shows('analytics'))
+          feature(
+            'analytics_products',
+            'analytics',
+            Symbols.trending_up_rounded,
+            tr('Produits et tendances'),
+            () => const AnalyticsScreen(initialView: 'products'),
+            sub: tr('Chaque produit mois par mois'),
+          ),
+        if (money && shows('analytics'))
+          feature('analytics_goals', 'analytics', Symbols.flag_rounded, tr('Objectifs du jour'), () => const AnalyticsScreen(initialView: 'goals'), sub: tr('À vendre aujourd\'hui, par serveur')),
+        if (money && shows('analytics'))
+          feature(
+            'analytics_report',
+            'analytics',
+            Symbols.compare_arrows_rounded,
+            tr('Comparer et agir'),
+            () => const AnalyticsScreen(initialView: 'report'),
+            sub: tr('Comparer les jours, semaines, mois, années ; pistes pour vendre plus'),
+          ),
+        if (money && shows('analytics'))
+          feature(
+            'analytics_types',
+            'analytics',
+            Symbols.sunny_rounded,
+            tr('Types et saisons'),
+            () => const AnalyticsScreen(initialView: 'types'),
+            sub: tr('Plats, vins, bières… et ce qui se vend plus l\'été ou l\'hiver'),
+          ),
+        if (money && shows('analytics'))
+          feature(
+            'analytics_table',
+            'analytics',
+            Symbols.table_chart_rounded,
+            tr('Tableaux des ventes'),
+            () => const AnalyticsScreen(initialView: 'table'),
+            sub: tr('Jour par jour, mois par mois, par jour de la semaine'),
+          ),
+        if (money && shows('analytics'))
+          feature(
+            'analytics_team',
+            'analytics',
+            Symbols.groups_rounded,
+            tr('Équipe et prévision'),
+            () => const AnalyticsScreen(initialView: 'team'),
+            sub: tr('Marge, ventes par heure, ventes attendues'),
+          ),
+        if (money && shows('analytics'))
+          feature('analytics_profit', 'analytics', Symbols.savings_rounded, tr('Marges'), () => const AnalyticsScreen(initialView: 'profit'), sub: tr('Ce que chaque produit rapporte vraiment')),
+        if (money && shows('analytics'))
+          feature(
+            'analytics_matrix',
+            'analytics',
+            Symbols.grid_view_rounded,
+            tr('Classement de la carte'),
+            () => const AnalyticsScreen(initialView: 'matrix'),
+            sub: tr('Les articles à garder, à pousser ou à revoir'),
+          ),
+        if (money && shows('analytics'))
+          feature(
+            'analytics_calendar',
+            'analytics',
+            Symbols.calendar_month_rounded,
+            tr('Calendrier tunisien'),
+            () => const AnalyticsScreen(initialView: 'calendar'),
+            sub: tr('Les fêtes et saisons qui changent vos ventes'),
+          ),
+        if (money && shows('analytics'))
+          feature(
+            'analytics_decisions',
+            'analytics',
+            Symbols.task_alt_rounded,
+            tr('Décisions à confirmer'),
+            () => const AnalyticsScreen(initialView: 'decisions'),
+            sub: tr('Ce que Mhasbi vous propose de changer'),
+          ),
         // Hors formule, l'écran montre lui-même un aperçu flouté et la formule qui l'ouvre
         if (shows('leak_control'))
           (
@@ -897,8 +994,10 @@ String _spaceOf(String id) => _hrPages.contains(id)
       title: tr('Finances'),
       entries: [
         if (money) tab('summary', Symbols.insights_rounded, tr('Bilan du mois'), HomeShell.management, sub: tr('Gagné ou perdu ce mois-ci')),
-        if (money && shows('accounting')) feature('accounting', 'accounting', Symbols.menu_book_rounded, tr('Comptabilité'), () => const AccountingScreen(), sub: tr('Grand livre, balance des comptes, bilan, envoi au comptable')),
-        if (money && shows('accounting')) feature('vat', 'accounting', Symbols.percent_rounded, tr('Déclaration de TVA'), () => const VatReturnScreen(), sub: tr('Par taux, crédit reporté, à payer chaque mois')),
+        if (money && shows('accounting'))
+          feature('accounting', 'accounting', Symbols.menu_book_rounded, tr('Comptabilité'), () => const AccountingScreen(), sub: tr('Grand livre, balance des comptes, bilan, envoi au comptable')),
+        if (money && shows('accounting'))
+          feature('vat', 'accounting', Symbols.percent_rounded, tr('Déclaration de TVA'), () => const VatReturnScreen(), sub: tr('Par taux, crédit reporté, à payer chaque mois')),
         if (money && shows('accounting') && (me?.isOwner ?? false))
           feature('taxes', 'accounting', Symbols.event_upcoming_rounded, tr('Impôts et échéances'), () => const TaxCalendarScreen(), sub: tr('Retenues à la source, TCL, acomptes, calendrier')),
         if (shows('treasury')) feature('expenses', 'treasury', Symbols.payments_rounded, tr('Dépenses'), () => const ExpensesScreen(), sub: tr('Loyer, frais fixes, achats payés')),
@@ -1057,12 +1156,12 @@ class _SideMenuState extends State<_SideMenu> {
               padding: const EdgeInsetsDirectional.fromSTEB(Space.m, Space.m, Space.xs, Space.xs),
               child: extended ? _brand(me) : Center(child: Column(children: [_logo(), _collapse(false)])),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Space.s, 0, Space.s, Space.xs),
-              child: _search(extended),
-            ),
+            Padding(padding: const EdgeInsets.fromLTRB(Space.s, 0, Space.s, Space.xs), child: _search(extended)),
             Expanded(
-              child: ListView(padding: const EdgeInsets.symmetric(horizontal: Space.s), children: list),
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: Space.s),
+                children: list,
+              ),
             ),
             Divider(height: 1, color: p.border),
             Padding(padding: const EdgeInsets.all(Space.s), child: _foot(me, extended)),
@@ -1092,7 +1191,10 @@ class _SideMenuState extends State<_SideMenu> {
             children: [
               Row(
                 children: [
-                  Text('Mhasbi', style: TextStyle(fontFamily: 'Audiowide', fontSize: 17, height: 1.3, color: p.isDark ? p.ink : p.primary)),
+                  Text(
+                    'Mhasbi',
+                    style: TextStyle(fontFamily: 'Audiowide', fontSize: 17, height: 1.3, color: p.isDark ? p.ink : p.primary),
+                  ),
                   const SizedBox(width: Space.xs),
                   Text(
                     'محاسبي',
@@ -1127,11 +1229,7 @@ class _SideMenuState extends State<_SideMenu> {
           mainAxisAlignment: extended ? MainAxisAlignment.start : MainAxisAlignment.center,
           children: [
             const Icon(Symbols.search_rounded, size: 20),
-            if (extended) ...[
-              const SizedBox(width: Space.xs),
-              Expanded(child: Text(tr('Rechercher…'), maxLines: 1)),
-              if (!widget.inDrawer) Text('Ctrl K', style: TypeScale.small),
-            ],
+            if (extended) ...[const SizedBox(width: Space.xs), Expanded(child: Text(tr('Rechercher…'), maxLines: 1)), if (!widget.inDrawer) Text('Ctrl K', style: TypeScale.small)],
           ],
         ),
       ),

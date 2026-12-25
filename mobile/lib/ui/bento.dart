@@ -4,8 +4,8 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/i18n.dart';
-import 'hero.dart';
 import 'kit.dart';
+import 'layout.dart';
 import 'tokens.dart';
 
 /// Grille « bento » commune aux tableaux de bord des espaces : 12 colonnes sur ordinateur, 2 sur tablette,
@@ -195,7 +195,7 @@ class BentoPositive extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: TypeScale.plex(15, weight: FontWeight.w700).copyWith(color: p.successInk),
+                  style: TypeScale.plex(15, weight: FontWeight.w600).copyWith(color: p.successInk),
                 ),
                 Text(text, style: TypeScale.small.copyWith(color: p.ink)),
               ],
@@ -228,7 +228,9 @@ class BentoPanel extends StatelessWidget {
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.only(top: Space.m),
-          decoration: BoxDecoration(border: Border(top: BorderSide(color: p.border))),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: p.border)),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -263,85 +265,42 @@ class BentoCount extends StatelessWidget {
       decoration: BoxDecoration(color: p.terracottaSoft, borderRadius: BorderRadius.circular(Radii.pill)),
       child: Text(
         ltr('$n'),
-        style: TypeScale.plex(12, weight: FontWeight.w700).copyWith(color: p.terracottaInk),
+        style: TypeScale.plex(12, weight: FontWeight.w600).copyWith(color: p.terracottaInk),
       ),
     );
   }
 }
 
-/// En-tête d'un espace (RH, Réservations, Configuration) : bandeau bleu avec le titre, une phrase tirée des chiffres
-/// et les raccourcis de l'espace.
+/// En-tête d'un tableau de bord : titre, phrase, et la part atteinte s'il y en a une.
 class SpaceHero extends StatelessWidget {
-  const SpaceHero({super.key, required this.icon, required this.title, required this.sentence, this.glow, this.side, this.color, this.shortcuts = true});
+  const SpaceHero({super.key, required this.title, required this.sentence, this.share, this.actions = const []});
 
-  final IconData icon;
   final String title;
   final String sentence;
-  final Color? glow;
+  final List<Widget> actions;
 
-  /// Élément à droite (anneau, gros chiffre).
-  final Widget? side;
-
-  /// Fond, si la carte n'est pas le bandeau du haut de l'écran.
-  final Color? color;
-  final bool shortcuts;
+  /// Part atteinte (paie réglée, mois dernier…), écrite avec son pourcentage.
+  final ShareGauge? share;
 
   @override
-  Widget build(BuildContext context) {
-    final p = Palette.current;
-    final narrow = MediaQuery.sizeOf(context).width < Breakpoints.tablet;
-    const onHero = Color(0xFFFFFFFF), onHeroSoft = Color(0xD9FFFFFF);
-    final texts = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          children: [
-            Icon(icon, size: 22, color: onHeroTint(glow ?? p.accent)),
-            const SizedBox(width: Space.xs),
-            Flexible(
-              child: Semantics(
-                header: true,
-                child: Text(title, style: TypeScale.bricolage(narrow ? 24 : 32, weight: 700).copyWith(color: onHero, letterSpacing: -0.4, height: 1.15)),
-              ),
-            ),
-          ],
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      PageHeader(title: title, subtitle: sentence, actions: actions),
+      if (share != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: Space.m),
+          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 360), child: share),
         ),
-        const SizedBox(height: Space.xs),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Text(sentence, style: TypeScale.plex(narrow ? 14 : 16).copyWith(color: onHeroSoft, height: 1.4)),
-        ),
-      ],
-    );
-    final pills = shortcuts && HeroPills.shown(context);
-    return HeroCard(
-      color: color,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (side == null)
-            texts
-          else
-            Row(
-              children: [
-                Expanded(child: texts),
-                SizedBox(width: narrow ? Space.s : Space.l),
-                // Téléphone : l'anneau en petit, à côté du titre
-                narrow ? SizedBox.square(dimension: 96, child: FittedBox(child: side)) : side!,
-              ],
-            ),
-          if (pills) ...[SizedBox(height: narrow ? Space.s : Space.m), const HeroPills()],
-        ],
-      ),
-    );
-  }
+    ],
+  );
 }
 
-/// Chiffre clé d'une tuile : libellé, gros nombre, note ; cliquable.
+/// Chiffre clé d'une tuile : libellé, nombre, note ; cliquable.
 class BentoStat extends StatelessWidget {
   const BentoStat({super.key, required this.icon, required this.label, required this.value, this.note, this.onTap, this.alert = false, this.tone});
 
+  /// Gardée pour les écrans qui la donnent ; le libellé suffit, elle n'est pas dessinée.
   final IconData icon;
   final String label;
   final String value;
@@ -351,40 +310,7 @@ class BentoStat extends StatelessWidget {
   final Color? tone;
 
   @override
-  Widget build(BuildContext context) {
-    final p = Palette.current;
-    final c = tone ?? (alert ? p.terracotta : p.accentInk);
-    return Surface(
-      onTap: onTap,
-      semanticLabel: '$label : $value${note == null ? '' : ', $note'}',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(color: c.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(Radii.field)),
-                child: Icon(icon, size: 17, color: c),
-              ),
-              const SizedBox(width: Space.xs),
-              Expanded(
-                child: Text(label.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.label),
-              ),
-            ],
-          ),
-          const SizedBox(height: Space.s),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(value, style: TypeScale.bricolage(34, weight: 700).copyWith(color: alert ? p.terracottaInk : null, letterSpacing: -0.5)),
-          ),
-          if (note != null) Text(note!, style: TypeScale.small),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => FigureBlock(rule: true, label: label, value: value, note: note, onTap: onTap, color: tone ?? (alert ? Palette.current.warningInk : null));
 }
 
 /// Mise en page commune d'un tableau de bord d'espace : en-tête puis grille, centrés sur 1280 px.

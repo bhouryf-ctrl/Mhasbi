@@ -58,7 +58,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
     final day = isoDate(_day);
     final label = date(day, weekday: true);
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: Loader<Json>(
         key: _loader,
         load: () async => await api.get('/api/reservations', {'date': day}) as Json,
@@ -195,7 +195,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
         backgroundColor: AppColors.accentSoft,
         child: Text(
           '${r['partySize']}',
-          style: TextStyle(color: AppColors.accent, fontWeight: FontWeight.w700),
+          style: TextStyle(color: AppColors.accent, fontWeight: FontWeight.w600),
         ),
       ),
       label: '$when · ${r['name']}',
@@ -399,7 +399,15 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
             ),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Annuler'))),
-              FilledButton(onPressed: chosen.length < 2 ? null : () => Navigator.pop(ctx, [for (final t in tables) if (chosen.contains(t['id'])) t['id'] as int]), child: Text(tr('Enregistrer'))),
+              FilledButton(
+                onPressed: chosen.length < 2
+                    ? null
+                    : () => Navigator.pop(ctx, [
+                        for (final t in tables)
+                          if (chosen.contains(t['id'])) t['id'] as int,
+                      ]),
+                child: Text(tr('Enregistrer')),
+              ),
             ],
           );
         },
@@ -484,10 +492,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => _SettingsForm(
-        settings: data['settings'] as Json,
-        seats: ((data['tables'] as List?) ?? const []).fold<int>(0, (sum, t) => sum + (((t as Json)['seats'] as int?) ?? 0)),
-      ),
+      builder: (_) => _SettingsForm(settings: data['settings'] as Json, seats: ((data['tables'] as List?) ?? const []).fold<int>(0, (sum, t) => sum + (((t as Json)['seats'] as int?) ?? 0))),
     );
     if (saved == true) await _reload();
   }
@@ -708,7 +713,10 @@ class _SettingsFormState extends State<_SettingsForm> {
 
   Future<String?> _time(String? current, String fallback) async {
     final c = current ?? fallback;
-    final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: int.parse(c.substring(0, 2)), minute: int.parse(c.substring(3))));
+    final t = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: int.parse(c.substring(0, 2)), minute: int.parse(c.substring(3))),
+    );
     return t == null ? null : '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
   }
 
@@ -717,7 +725,12 @@ class _SettingsFormState extends State<_SettingsForm> {
     final d = await showDatePicker(context: context, firstDate: now, lastDate: now.add(const Duration(days: 365)), initialDate: now);
     if (d == null) return;
     final v = isoDate(d);
-    if (!_closedDates.contains(v)) setState(() => _closedDates..add(v)..sort());
+    if (!_closedDates.contains(v))
+      setState(
+        () => _closedDates
+          ..add(v)
+          ..sort(),
+      );
   }
 
   Future<void> _pick(bool from) async {
@@ -740,7 +753,7 @@ class _SettingsFormState extends State<_SettingsForm> {
         child: Text(
           text(value),
           textAlign: TextAlign.center,
-          style: const TextStyle(fontWeight: FontWeight.w700),
+          style: const TextStyle(fontWeight: FontWeight.w600),
         ),
       ),
       IconButton(onPressed: value + step <= max ? () => onChanged(value + step) : null, icon: const Icon(Symbols.add_circle_rounded)),
@@ -773,7 +786,7 @@ class _SettingsFormState extends State<_SettingsForm> {
           ),
           Text(tr('En ligne, dernière arrivée 30 minutes avant la fermeture. Si vous fermez après minuit, les heures de la nuit comptent pour la soirée choisie.'), style: TypeScale.small),
           const SizedBox(height: Space.m),
-          Text(tr('Jours de fermeture'), style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(tr('Jours de fermeture'), style: const TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 4),
           Wrap(
             spacing: 6,
@@ -796,7 +809,9 @@ class _SettingsFormState extends State<_SettingsForm> {
           const SizedBox(height: Space.s),
           Row(
             children: [
-              Expanded(child: Text(tr('Dates fermées (Aïd, congés)'), style: const TextStyle(fontWeight: FontWeight.w700))),
+              Expanded(
+                child: Text(tr('Dates fermées (Aïd, congés)'), style: const TextStyle(fontWeight: FontWeight.w600)),
+              ),
               TextButton.icon(onPressed: _addClosedDate, icon: const Icon(Symbols.add_rounded), label: Text(tr('Ajouter'))),
             ],
           ),
@@ -811,7 +826,9 @@ class _SettingsFormState extends State<_SettingsForm> {
           const SizedBox(height: Space.s),
           Row(
             children: [
-              Expanded(child: Text(tr('Heures pendant le Ramadan'), style: const TextStyle(fontWeight: FontWeight.w700))),
+              Expanded(
+                child: Text(tr('Heures pendant le Ramadan'), style: const TextStyle(fontWeight: FontWeight.w600)),
+              ),
               TextButton(
                 onPressed: () async {
                   final v = await _time(_ramadanFrom, '20:00');

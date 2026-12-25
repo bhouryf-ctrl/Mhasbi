@@ -56,7 +56,7 @@ class _DayScreenState extends State<DayScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: Loader<Json>(
         key: ValueKey(_day),
         load: () async => await api.get('/api/day', {'date': _day}) as Json,
@@ -284,11 +284,11 @@ class _WeekStrip extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.fade,
                 softWrap: false,
-                style: TextStyle(fontSize: 11, color: isSelected ? Colors.white70 : AppColors.muted),
+                style: TextStyle(fontSize: 13, color: isSelected ? Colors.white70 : AppColors.muted),
               ),
               Text(
                 '${when.day}',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: fg),
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: fg),
               ),
               const SizedBox(height: 4),
               Container(
@@ -299,7 +299,7 @@ class _WeekStrip extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 revenue > 0 ? decimal(revenue / 1000, digits: 0) : '–',
-                style: TextStyle(fontSize: 11, color: isSelected ? Colors.white : AppColors.muted, fontFeatures: const [FontFeature.tabularFigures()]),
+                style: TextStyle(fontSize: 13, color: isSelected ? Colors.white : AppColors.muted, fontFeatures: const [FontFeature.tabularFigures()]),
               ),
             ],
           ),
@@ -366,7 +366,7 @@ class _ProductCard extends StatelessWidget {
                       decoration: BoxDecoration(color: Colors.black.withValues(alpha: .55), borderRadius: BorderRadius.circular(20)),
                       child: Text(
                         '× ${article['quantity']}',
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13),
                       ),
                     ),
                   ),
@@ -388,12 +388,12 @@ class _ProductCard extends StatelessWidget {
                     tr('{0} l\'unité', [dt(article['salePrice'] as int)]),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: AppColors.muted, fontSize: 12),
+                    style: TextStyle(color: AppColors.muted, fontSize: 13),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     dt(article['amount'] as int),
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, fontFeatures: [FontFeature.tabularFigures()]),
+                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16, fontFeatures: [FontFeature.tabularFigures()]),
                   ),
                   const SizedBox(height: 5),
                   Row(
@@ -405,7 +405,7 @@ class _ProductCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      Text(percent(share * 100), style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                      Text(percent(share * 100), style: TextStyle(fontSize: 13, color: AppColors.muted)),
                     ],
                   ),
                 ],

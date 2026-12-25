@@ -675,7 +675,7 @@ class _BriefingCard extends StatelessWidget {
               children: [
                 Icon(Symbols.wb_sunny_rounded, color: _saffron, size: 22),
                 const SizedBox(width: Space.xs),
-                Text('Briefing', style: TypeScale.plex(16, weight: FontWeight.w700)),
+                Text('Briefing', style: TypeScale.plex(16, weight: FontWeight.w600)),
               ],
             ),
             const SizedBox(height: Space.xs),

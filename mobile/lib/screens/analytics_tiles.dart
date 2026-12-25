@@ -32,7 +32,8 @@ class SalesOverviewBoard extends StatelessWidget {
     final articles = (data['articles'] as List).cast<Json>();
     final best = weekdays.reduce((a, b) => (a['average'] as int) >= (b['average'] as int) ? a : b);
     final mtd = s['monthToDate'] as int, previous = s['previousMonth'] as int;
-    final up = articles.where((a) => a['status'] == 'up' && (a['monthToDate'] as int) >= (a['weighed'] == true ? 5000 : 5)).toList()..sort((a, b) => ((b['trend'] as num?) ?? 0).compareTo((a['trend'] as num?) ?? 0));
+    final up = articles.where((a) => a['status'] == 'up' && (a['monthToDate'] as int) >= (a['weighed'] == true ? 5000 : 5)).toList()
+      ..sort((a, b) => ((b['trend'] as num?) ?? 0).compareTo((a['trend'] as num?) ?? 0));
     final down = articles.where((a) => a['status'] == 'down' && (a['previousMonthToDate'] as int) >= 10).toList()..sort((a, b) => ((a['trend'] as num?) ?? 0).compareTo((b['trend'] as num?) ?? 0));
     final monthName = months.last['label'] as String;
     final tone = trend == null || trend >= 0 ? p.success : p.danger;
@@ -46,27 +47,9 @@ class SalesOverviewBoard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SpaceHero(
-          icon: Symbols.monitoring_rounded,
           title: tr('Ventes de {0}', [monthName]),
           sentence: '$sentence.',
-          color: Charts.burgundy,
-          shortcuts: false,
-          side: previous <= 0
-              ? null
-              : GoalRing(
-                  value: math.min(1, mtd / previous),
-                  size: 132,
-                  track: const Color(0x26FFFFFF),
-                  color: p.accent,
-                  semantics: tr('{0} % du mois dernier déjà atteint', ['${(100 * mtd / previous).round()}']),
-                  center: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(ltr('${(100 * mtd / previous).round()} %'), style: TypeScale.bricolage(26, weight: 700).copyWith(color: const Color(0xFFFFFFFF))),
-                      Text(tr('du mois dernier'), style: TypeScale.plex(11).copyWith(color: const Color(0xD9FFFFFF))),
-                    ],
-                  ),
-                ),
+          share: previous <= 0 ? null : ShareGauge(value: mtd / previous, label: tr('du mois dernier'), semantics: tr('{0} % du mois dernier déjà atteint', ['${(100 * mtd / previous).round()}'])),
         ),
         if (onOpen != null) DecisionBoard(onOpen: onOpen!) else const SizedBox(height: Space.m),
         Bento(
@@ -235,11 +218,18 @@ class GaugeRow extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.plex(14, weight: FontWeight.w600))),
+                    Expanded(
+                      child: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TypeScale.plex(14, weight: FontWeight.w600),
+                      ),
+                    ),
                     Text(value, style: TypeScale.number.copyWith(fontSize: 13, color: valueColor)),
                   ],
                 ),
-                if (sub != null) Text(sub!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.small.copyWith(fontSize: 12)),
+                if (sub != null) Text(sub!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.small.copyWith(fontSize: 13)),
                 const SizedBox(height: 4),
                 ThresholdGauge(value: ratio.clamp(0, 1).toDouble(), height: 6, color: color ?? (rank == 1 ? Charts.main : Charts.curve)),
               ],
@@ -285,16 +275,14 @@ class _CategoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final entries = [
-      for (final c in cats) (c['name'] as String, (c['amounts'] as List).fold<int>(0, (t, v) => t + (v as int))),
-    ].where((e) => e.$2 > 0).toList()..sort((a, b) => b.$2.compareTo(a.$2));
-    return CategoryDonut(title: tr('Par catégorie'), trailing: tr('12 mois'), entries: entries);
+    final entries = [for (final c in cats) (c['name'] as String, (c['amounts'] as List).fold<int>(0, (t, v) => t + (v as int)))].where((e) => e.$2 > 0).toList()..sort((a, b) => b.$2.compareTo(a.$2));
+    return CategoryShares(title: tr('Par catégorie'), trailing: tr('12 mois'), entries: entries);
   }
 }
 
 /// Anneau des catégories, comme sur l'accueil : les 5 premières, le reste en « Autres ».
-class CategoryDonut extends StatelessWidget {
-  const CategoryDonut({super.key, required this.title, required this.entries, this.trailing});
+class CategoryShares extends StatelessWidget {
+  const CategoryShares({super.key, required this.title, required this.entries, this.trailing});
 
   final String title;
   final String? trailing;
@@ -305,28 +293,15 @@ class CategoryDonut extends StatelessWidget {
     final main = entries.take(5).toList();
     final rest = entries.skip(5).fold<int>(0, (s, e) => s + e.$2);
     final total = entries.fold<int>(0, (s, e) => s + e.$2);
-    final colors = Charts.series;
     return BentoPanel(
       title: title,
       icon: Symbols.donut_large_rounded,
       trailing: trailing == null ? null : Text(trailing!, style: TypeScale.small),
       child: entries.isEmpty
           ? EmptyState(compact: true, art: EmptyArt.cup, title: tr('Pas encore de ventes à répartir'))
-          : Center(
-              child: DonutChart(
-                size: 132,
-                slices: [for (final (i, e) in main.indexed) Slice(e.$1, e.$2, colors[i % colors.length]), if (rest > 0) Slice(tr('Autres'), rest, Palette.current.borderStrong)],
-                center: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 84,
-                      child: FittedBox(fit: BoxFit.scaleDown, child: Text(dtShort(total), style: TypeScale.bricolage(16, weight: 700))),
-                    ),
-                    Text(tr('en tout'), style: TypeScale.small.copyWith(fontSize: 11)),
-                  ],
-                ),
-              ),
+          : ShareBars(
+              slices: [for (final e in main) Slice(e.$1, e.$2, Palette.current.primary), if (rest > 0) Slice(tr('Autres'), rest, Palette.current.data)],
+              total: (tr('en tout'), dtShort(total)),
             ),
     );
   }

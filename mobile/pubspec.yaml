@@ -66,22 +66,6 @@ flutter:
           weight: 500
         - asset: assets/fonts/Alexandria-600.ttf
           weight: 600
-    - family: ReadexPro
-      fonts:
-        - asset: assets/fonts/ReadexPro-400.ttf
-          weight: 400
-        - asset: assets/fonts/ReadexPro-500.ttf
-          weight: 500
-        - asset: assets/fonts/ReadexPro-600.ttf
-          weight: 600
-    - family: Rubik
-      fonts:
-        - asset: assets/fonts/Rubik-400.ttf
-          weight: 400
-        - asset: assets/fonts/Rubik-500.ttf
-          weight: 500
-        - asset: assets/fonts/Rubik-600.ttf
-          weight: 600
     # Nom de marque « Mhasbi » (SIL Open Font License, voir assets/fonts/Audiowide-OFL.txt)
     - family: Audiowide
       fonts:

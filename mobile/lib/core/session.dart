@@ -42,7 +42,7 @@ class Session extends ChangeNotifier {
       if (token != null) {
         api.token = token;
         me = Me.fromJson(await api.get('/api/me'));
-    dayEndsAt = me!.dayEndsAt;
+        dayEndsAt = me!.dayEndsAt;
       }
     } catch (_) {
       api.token = null;

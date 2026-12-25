@@ -55,9 +55,10 @@ class PayrollCampaignCard extends StatelessWidget {
         tr('Primes, heures en plus, augmentations'),
         done: computed || closed,
         actions: [
-          if (!closed) _small(Symbols.redeem_rounded, tr('Prime pour tous'), () async {
-            if (await showBonusAllDialog(context, month) == true) await onChanged();
-          }),
+          if (!closed)
+            _small(Symbols.redeem_rounded, tr('Prime pour tous'), () async {
+              if (await showBonusAllDialog(context, month) == true) await onChanged();
+            }),
           _small(Symbols.trending_up_rounded, upcoming > 0 ? tr('Augmentations prévues ({0})', [upcoming]) : tr('Augmentations prévues'), () async {
             await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => UpcomingChangesScreen(changes: (c['upcomingChanges'] as List).cast<Json>())));
           }),
@@ -84,9 +85,15 @@ class PayrollCampaignCard extends StatelessWidget {
         done: validated || closed,
         actions: [
           if (!closed && !validated)
-            _main(Symbols.verified_rounded, tr('Valider'), () async {
-              if (await showValidateDialog(context, month, warnings) == true) await onChanged();
-            }, primary: computed, enabled: computed),
+            _main(
+              Symbols.verified_rounded,
+              tr('Valider'),
+              () async {
+                if (await showValidateDialog(context, month, warnings) == true) await onChanged();
+              },
+              primary: computed,
+              enabled: computed,
+            ),
         ],
       ),
       _Step(
@@ -108,13 +115,15 @@ class PayrollCampaignCard extends StatelessWidget {
     final rates = c['rates'] as Json;
 
     return Surface(
-      elevated: true,
+      framed: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Expanded(child: Text(tr('Campagne de paie'), style: TypeScale.plex(17, weight: FontWeight.w700))),
+              Expanded(
+                child: Text(tr('Campagne de paie'), style: TypeScale.plex(17, weight: FontWeight.w600)),
+              ),
               Badge2(closed ? tr('Clôturée') : (validated ? tr('Validée') : (computed ? tr('Calculée') : tr('À préparer'))), tone: closed || validated ? Tone.ok : (computed ? Tone.info : Tone.warn)),
             ],
           ),
@@ -127,7 +136,9 @@ class PayrollCampaignCard extends StatelessWidget {
                 children: [
                   Icon(Symbols.balance_rounded, size: 16, color: AppColors.muted),
                   const SizedBox(width: 6),
-                  Flexible(child: Text(tr('Barème : {0} (en vigueur depuis {1})', [rates['label'], rates['sinceLabel']]), style: TypeScale.small.copyWith(decoration: TextDecoration.underline))),
+                  Flexible(
+                    child: Text(tr('Barème : {0} (en vigueur depuis {1})', [rates['label'], rates['sinceLabel']]), style: TypeScale.small.copyWith(decoration: TextDecoration.underline)),
+                  ),
                 ],
               ),
             ),
@@ -139,7 +150,10 @@ class PayrollCampaignCard extends StatelessWidget {
               final tiles = [for (var i = 0; i < steps.length; i++) _StepTile(number: i + 1, step: steps[i], current: i == current, wide: wide)];
               if (!wide) return Column(children: tiles);
               return IntrinsicHeight(
-                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final t in tiles) Expanded(child: t)]),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [for (final t in tiles) Expanded(child: t)],
+                ),
               );
             },
           ),
@@ -192,18 +206,20 @@ class _StepTile extends StatelessWidget {
                 decoration: BoxDecoration(color: color, shape: BoxShape.circle),
                 child: step.done
                     ? const Icon(Symbols.check_rounded, size: 18, color: Colors.white)
-                    : Text('$number', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                    : Text(
+                        '$number',
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                      ),
               ),
               const SizedBox(width: 8),
-              Expanded(child: Text(step.title, style: TypeScale.plex(15, weight: FontWeight.w700))),
+              Expanded(
+                child: Text(step.title, style: TypeScale.plex(15, weight: FontWeight.w600)),
+              ),
             ],
           ),
           const SizedBox(height: 6),
           Text(step.status, style: TypeScale.small),
-          if (step.actions.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Wrap(spacing: 4, runSpacing: 4, children: step.actions),
-          ],
+          if (step.actions.isNotEmpty) ...[const SizedBox(height: 8), Wrap(spacing: 4, runSpacing: 4, children: step.actions)],
         ],
       ),
     );
@@ -226,7 +242,10 @@ Future<bool?> showBonusAllDialog(BuildContext context, String month) {
           children: [
             Text(tr('La même prime brute est ajoutée au bulletin de {0} de chaque salarié payé ce mois-ci. Elle est soumise à la CNSS et à l\'impôt.', [monthLabel(month)])),
             const SizedBox(height: Space.m),
-            TextField(controller: label, decoration: InputDecoration(labelText: tr('Libellé sur le bulletin'))),
+            TextField(
+              controller: label,
+              decoration: InputDecoration(labelText: tr('Libellé sur le bulletin')),
+            ),
             const SizedBox(height: Space.s),
             MoneyField(controller: amount, label: tr('Montant brut par salarié (DT)')),
           ],
@@ -315,7 +334,7 @@ Future<void> showChecks(BuildContext context, List<Json> checks) => showModalBot
         shrinkWrap: true,
         padding: const EdgeInsets.fromLTRB(Space.m, 0, Space.m, Space.m),
         children: [
-          Text(tr('Points à vérifier ({0})', [checks.length]), style: TypeScale.plex(17, weight: FontWeight.w700)),
+          Text(tr('Points à vérifier ({0})', [checks.length]), style: TypeScale.plex(17, weight: FontWeight.w600)),
           const SizedBox(height: Space.s),
           for (final c in checks)
             ListTile(
@@ -338,7 +357,7 @@ class UpcomingChangesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: HeroBar(title: Text(tr('Augmentations prévues'))),
+    appBar: PageBar(title: Text(tr('Augmentations prévues'))),
     body: ScreenList(
       children: [
         PageHeader(title: tr('Augmentations prévues'), subtitle: tr('Le nouveau salaire s\'applique tout seul à la paie du mois prévu.')),
@@ -372,7 +391,7 @@ class PayTableLike extends StatelessWidget {
           ListTile(
             title: Text(r.$1, style: TypeScale.plex(15, weight: FontWeight.w600)),
             subtitle: Text([r.$3, if (r.$2.isNotEmpty) r.$2].join(' · ')),
-            trailing: Text(r.$4, style: TypeScale.plex(15, weight: FontWeight.w700)),
+            trailing: Text(r.$4, style: TypeScale.plex(15, weight: FontWeight.w600)),
           ),
         ],
       ],
@@ -392,7 +411,7 @@ class PayrollRatesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Barème de paie'))),
+      appBar: PageBar(title: Text(tr('Barème de paie'))),
       body: Loader<Json>(
         load: () async => await api.get('/api/payroll/rates', {'month': month}) as Json,
         builder: (context, r, _) => ScreenList(
@@ -409,16 +428,15 @@ class PayrollRatesScreen extends StatelessWidget {
             PayTableLike(
               rows: [
                 for (final b in (r['brackets'] as List).cast<Json>())
-                  (
-                    b['to'] == null ? tr('Au-delà de {0} DT', [b['from']]) : tr('De {0} à {1} DT', [b['from'], b['to']]),
-                    '',
-                    '',
-                    '${_num(b['rate'] as num)} %',
-                  ),
+                  (b['to'] == null ? tr('Au-delà de {0} DT', [b['from']]) : tr('De {0} à {1} DT', [b['from'], b['to']]), '', '', '${_num(b['rate'] as num)} %'),
               ],
             ),
             SectionTitle(tr('Historique des barèmes')),
-            PayTableLike(rows: [for (final h in (r['history'] as List).cast<Json>()) (h['label'] as String, '', tr('depuis {0}', [h['sinceLabel']]), '')]),
+            PayTableLike(
+              rows: [
+                for (final h in (r['history'] as List).cast<Json>()) (h['label'] as String, '', tr('depuis {0}', [h['sinceLabel']]), ''),
+              ],
+            ),
           ],
         ),
       ),
@@ -441,7 +459,7 @@ class PayrollJournalScreen extends StatelessWidget {
     }
 
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Écriture comptable'))),
+      appBar: PageBar(title: Text(tr('Écriture comptable'))),
       body: Loader<Json>(
         load: () async => await api.get('/api/payroll/journal', {'month': month}) as Json,
         builder: (context, j, _) {
@@ -486,8 +504,12 @@ class _JournalTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    TextStyle head = TypeScale.small.copyWith(fontWeight: FontWeight.w700);
-    Widget amount(int v, {bool bold = false}) => Text(v == 0 ? '' : dt(v), textAlign: TextAlign.end, style: TypeScale.plex(14, weight: bold ? FontWeight.w700 : FontWeight.w500));
+    TextStyle head = TypeScale.small.copyWith(fontWeight: FontWeight.w600);
+    Widget amount(int v, {bool bold = false}) => Text(
+      v == 0 ? '' : dt(v),
+      textAlign: TextAlign.end,
+      style: TypeScale.plex(14, weight: bold ? FontWeight.w600 : FontWeight.w500),
+    );
     return LayoutBuilder(
       builder: (context, box) {
         final wide = box.maxWidth >= 640;
@@ -507,11 +529,17 @@ class _JournalTable extends StatelessWidget {
           padding: EdgeInsets.zero,
           child: Column(
             children: [
-              row(Text(tr('Compte'), style: head), Text(tr('Libellé'), style: head), Text(tr('Débit'), style: head, textAlign: TextAlign.end), Text(tr('Crédit'), style: head, textAlign: TextAlign.end), bg: AppColors.accentSoft),
+              row(
+                Text(tr('Compte'), style: head),
+                Text(tr('Libellé'), style: head),
+                Text(tr('Débit'), style: head, textAlign: TextAlign.end),
+                Text(tr('Crédit'), style: head, textAlign: TextAlign.end),
+                bg: AppColors.accentSoft,
+              ),
               for (final l in lines) ...[
                 Divider(height: 1, color: AppColors.line),
                 row(
-                  Text(l['account'] as String, style: TypeScale.plex(14, weight: FontWeight.w700)),
+                  Text(l['account'] as String, style: TypeScale.plex(14, weight: FontWeight.w600)),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -524,7 +552,13 @@ class _JournalTable extends StatelessWidget {
                 ),
               ],
               Divider(height: 1, color: AppColors.line),
-              row(const SizedBox(), Text(tr('Total'), style: TypeScale.plex(14, weight: FontWeight.w700)), amount(debit, bold: true), amount(credit, bold: true), bg: AppColors.okSoft),
+              row(
+                const SizedBox(),
+                Text(tr('Total'), style: TypeScale.plex(14, weight: FontWeight.w600)),
+                amount(debit, bold: true),
+                amount(credit, bold: true),
+                bg: AppColors.okSoft,
+              ),
             ],
           ),
         );
@@ -576,7 +610,11 @@ class HrAlertsCard extends StatelessWidget {
                     subtitle: Text(trServer(x['message'] as String), style: TypeScale.small),
                     trailing: x['date'] == null ? null : Text(date(x['date'] as String), style: TypeScale.small),
                   ),
-                if (alerts.length > 8) Padding(padding: const EdgeInsets.all(Space.s), child: Text(tr('… et {0} autre(s)', [alerts.length - 8]), style: TypeScale.small)),
+                if (alerts.length > 8)
+                  Padding(
+                    padding: const EdgeInsets.all(Space.s),
+                    child: Text(tr('… et {0} autre(s)', [alerts.length - 8]), style: TypeScale.small),
+                  ),
               ],
             ),
           ),

@@ -43,7 +43,10 @@ class _VatReturnScreenState extends State<VatReturnScreen> {
           children: [
             Text(tr('Les chiffres de ce mois seront gardés tels quels. Ses ventes, factures et charges ne pourront plus changer : une erreur se corrigera sur le mois en cours.')),
             const SizedBox(height: Space.s),
-            TextField(controller: ref, decoration: InputDecoration(labelText: tr('Référence du dépôt (facultatif)'))),
+            TextField(
+              controller: ref,
+              decoration: InputDecoration(labelText: tr('Référence du dépôt (facultatif)')),
+            ),
           ],
         ),
         actions: [
@@ -86,16 +89,12 @@ class _VatReturnScreenState extends State<VatReturnScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: HeroBar(
+      appBar: PageBar(
         title: Text(tr('Déclaration de TVA')),
         actions: [
           IconButton(tooltip: tr('Mois précédent'), onPressed: () => setState(() => _month = shiftMonth(_month, -1)), icon: const Icon(Symbols.chevron_left_rounded)),
           Center(child: Text(monthLabel(_month))),
-          IconButton(
-            tooltip: tr('Mois suivant'),
-            onPressed: _month == currentMonth() ? null : () => setState(() => _month = shiftMonth(_month, 1)),
-            icon: const Icon(Symbols.chevron_right_rounded),
-          ),
+          IconButton(tooltip: tr('Mois suivant'), onPressed: _month == currentMonth() ? null : () => setState(() => _month = shiftMonth(_month, 1)), icon: const Icon(Symbols.chevron_right_rounded)),
         ],
       ),
       body: Loader<Json>(
@@ -109,7 +108,11 @@ class _VatReturnScreenState extends State<VatReturnScreen> {
             if (r['applicable'] != true)
               Notice(trServer(r['message'] as String), tone: Tone.info)
             else ...[
-              for (final w in (r['warnings'] as List).cast<String>()) Padding(padding: const EdgeInsets.only(bottom: Space.s), child: Notice(trServer(w), tone: Tone.warn)),
+              for (final w in (r['warnings'] as List).cast<String>())
+                Padding(
+                  padding: const EdgeInsets.only(bottom: Space.s),
+                  child: Notice(trServer(w), tone: Tone.warn),
+                ),
               ResponsiveGrid(
                 phone: 2,
                 tablet: 4,
@@ -133,7 +136,10 @@ class _VatReturnScreenState extends State<VatReturnScreen> {
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         child: Row(
                           children: [
-                            SizedBox(width: 56, child: Text(ltr('${l['rate']} %'), style: const TextStyle(fontWeight: FontWeight.w700))),
+                            SizedBox(
+                              width: 56,
+                              child: Text(ltr('${l['rate']} %'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                            ),
                             Expanded(child: Text(tr('Base HT {0}', [dt(l['baseExclTax'] as int)]))),
                             Text(tr('TVA {0}', [dt(l['vat'] as int)])),
                           ],
@@ -153,7 +159,10 @@ class _VatReturnScreenState extends State<VatReturnScreen> {
               ],
               const SizedBox(height: Space.m),
               Notice(
-                tr('À déposer au plus tard le {0} (personne physique) ou le {1} (société).', [date((r['deadline'] as Json)['individual'] as String), date((r['deadline'] as Json)['company'] as String)]),
+                tr('À déposer au plus tard le {0} (personne physique) ou le {1} (société).', [
+                  date((r['deadline'] as Json)['individual'] as String),
+                  date((r['deadline'] as Json)['company'] as String),
+                ]),
                 tone: Tone.info,
               ),
               const SizedBox(height: Space.s),
@@ -193,11 +202,13 @@ class _VatReturnScreenState extends State<VatReturnScreen> {
         ),
         if (current == 'real') ...[
           const SizedBox(height: Space.m),
-          Text(tr('Taux de TVA de vos ventes'), style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(tr('Taux de TVA de vos ventes'), style: const TextStyle(fontWeight: FontWeight.w600)),
           Text(tr('Donné à chaque nouvel article. À confirmer avec votre comptable.'), style: TypeScale.small),
           const SizedBox(height: Space.xs),
           SegmentedButton<int>(
-            segments: [for (final t in const [7, 13, 19]) ButtonSegment(value: t, label: Text(ltr('$t %')))],
+            segments: [
+              for (final t in const [7, 13, 19]) ButtonSegment(value: t, label: Text(ltr('$t %'))),
+            ],
             selected: {?rate},
             emptySelectionAllowed: true,
             onSelectionChanged: (s) => s.isEmpty ? null : _setRate(s.first),

@@ -248,7 +248,7 @@ class _ScanScreenState extends State<ScanScreen> {
     };
     final canNext = _step != 1 || _pages.isNotEmpty;
     return Scaffold(
-      appBar: HeroBar(title: Text(_title)),
+      appBar: PageBar(title: Text(_title)),
       body: Column(
         children: [
           Expanded(

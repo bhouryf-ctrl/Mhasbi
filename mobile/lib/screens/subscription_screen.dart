@@ -150,7 +150,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     final api = SessionScope.api(context);
     final owner = SessionScope.of(context).me?.isOwner ?? false;
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Abonnement'))),
+      appBar: PageBar(title: Text(tr('Abonnement'))),
       body: !owner
           ? ScreenList(
               children: [
@@ -629,7 +629,7 @@ class _PlanCard extends StatelessWidget {
               children: [
                 Text(
                   _price(price),
-                  style: TextStyle(fontSize: _S.price, fontWeight: FontWeight.w700, color: AppColors.text, height: 1.1),
+                  style: TextStyle(fontSize: _S.price, fontWeight: FontWeight.w600, color: AppColors.text, height: 1.1),
                 ),
                 const SizedBox(width: 6),
                 Text(
@@ -680,7 +680,7 @@ class _Pill extends StatelessWidget {
       decoration: BoxDecoration(color: gold ? AppColors.gold : AppColors.okSoft, borderRadius: BorderRadius.circular(999)),
       child: Text(
         text ?? (gold ? tr('Recommandée') : tr('Formule actuelle')),
-        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: gold ? AppColors.navy : AppColors.ok),
+        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: gold ? AppColors.navy : AppColors.ok),
       ),
     );
   }
@@ -968,7 +968,7 @@ class _PendingCard extends StatelessWidget {
             Expanded(
               child: Text(
                 tr('Demande en attente du paiement'),
-                style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.accent),
+                style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.accent),
               ),
             ),
           ],
@@ -1052,13 +1052,13 @@ class _HistoryRow extends StatelessWidget {
               children: [
                 Text(
                   tr('Formule {0} · {1}', [trServer(request['planName'] as String), request['period'] == 'year' ? tr('un an') : tr('un mois')]),
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 Text(
                   '${date((request['createdAt'] as String).substring(0, 10))} · ${dt(request['amount'] as int)} · ${trServer(request['methodLabel'] as String)}',
-                  style: TextStyle(color: AppColors.muted, fontSize: 12.5),
+                  style: TextStyle(color: AppColors.muted, fontSize: 13),
                 ),
-                if (request['note'] != null) Text(request['note'] as String, style: TextStyle(color: AppColors.danger, fontSize: 12.5)),
+                if (request['note'] != null) Text(request['note'] as String, style: TextStyle(color: AppColors.danger, fontSize: 13)),
               ],
             ),
           ),
@@ -1133,7 +1133,7 @@ class _RequestSheetState extends State<_RequestSheet> {
             const SizedBox(height: 12),
             ActionButton(label: tr('Envoyer la demande'), icon: Symbols.send_rounded, onPressed: _send),
             const SizedBox(height: 8),
-            Text(tr('La formule est activée dès réception du paiement. Vous gardez l\'accès actuel en attendant.'), style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
+            Text(tr('La formule est activée dès réception du paiement. Vous gardez l\'accès actuel en attendant.'), style: TextStyle(color: AppColors.muted, fontSize: 13)),
           ],
         ),
       ),

@@ -35,12 +35,15 @@ class _ProfitViewState extends State<ProfitView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: bold ? const TextStyle(fontWeight: FontWeight.w700) : null),
+              Text(label, style: bold ? const TextStyle(fontWeight: FontWeight.w600) : null),
               if (sub != null) Text(sub, style: TypeScale.small),
             ],
           ),
         ),
-        Text(amount == null ? '—' : dt(amount), style: TextStyle(fontWeight: bold ? FontWeight.w700 : FontWeight.w500, color: (amount ?? 0) < 0 ? Theme.of(context).colorScheme.error : null)),
+        Text(
+          amount == null ? '—' : dt(amount),
+          style: TextStyle(fontWeight: bold ? FontWeight.w600 : FontWeight.w500, color: (amount ?? 0) < 0 ? Theme.of(context).colorScheme.error : null),
+        ),
       ],
     ),
   );
@@ -56,11 +59,7 @@ class _ProfitViewState extends State<ProfitView> {
           children: [
             IconButton(tooltip: tr('Mois précédent'), onPressed: () => setState(() => _month = shiftMonth(_month, -1)), icon: const Icon(Symbols.chevron_left_rounded)),
             Text(monthLabel(_month), style: TypeScale.h2),
-            IconButton(
-              tooltip: tr('Mois suivant'),
-              onPressed: _month == currentMonth() ? null : () => setState(() => _month = shiftMonth(_month, 1)),
-              icon: const Icon(Symbols.chevron_right_rounded),
-            ),
+            IconButton(tooltip: tr('Mois suivant'), onPressed: _month == currentMonth() ? null : () => setState(() => _month = shiftMonth(_month, 1)), icon: const Icon(Symbols.chevron_right_rounded)),
           ],
         ),
         Loader<Json>(
@@ -78,7 +77,10 @@ class _ProfitViewState extends State<ProfitView> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final w in (r['warnings'] as List? ?? const []).cast<String>())
-                    Padding(padding: const EdgeInsets.only(bottom: Space.s), child: Notice(trServer(w), tone: Tone.info)),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: Space.s),
+                      child: Notice(trServer(w), tone: Tone.info),
+                    ),
                   Surface(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -88,7 +90,7 @@ class _ProfitViewState extends State<ProfitView> {
                         _line(tr('Ventes (hors TVA)'), m['revenueExclTax'] as int),
                         _line(tr('Charges du mois'), -(m['charges'] as int), sub: tr('Loyer, salaires, électricité, factures de frais…')),
                         const Divider(),
-                        Text(tr('Vos produits les plus vendus, à mettre en recette :'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                        Text(tr('Vos produits les plus vendus, à mettre en recette :'), style: const TextStyle(fontWeight: FontWeight.w600)),
                         for (final n in (r['topWithoutRecipe'] as List).cast<String>()) Text('• $n'),
                       ],
                     ),
@@ -102,7 +104,10 @@ class _ProfitViewState extends State<ProfitView> {
               children: [
                 // Ce qui rend les chiffres moins sûrs, en premier
                 for (final w in (r['warnings'] as List? ?? const []).cast<String>())
-                  Padding(padding: const EdgeInsets.only(bottom: Space.s), child: Notice(trServer(w), tone: Tone.warn)),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: Space.s),
+                    child: Notice(trServer(w), tone: Tone.warn),
+                  ),
                 // Le mois : gain des produits − pertes − charges = ce qui reste
                 Surface(
                   child: Column(
@@ -168,8 +173,12 @@ class _ProfitViewState extends State<ProfitView> {
                     child: Column(
                       children: [
                         for (final f in families)
-                          _line(family(f['family'] as String), f['margin'] as int, bold: true,
-                              sub: tr('Ventes {0} · coût {1} · marge {2} %', [dt(f['revenueExclTax'] as int), dt(f['cost'] as int), f['marginRate'] ?? '—'])),
+                          _line(
+                            family(f['family'] as String),
+                            f['margin'] as int,
+                            bold: true,
+                            sub: tr('Ventes {0} · coût {1} · marge {2} %', [dt(f['revenueExclTax'] as int), dt(f['cost'] as int), f['marginRate'] ?? '—']),
+                          ),
                         if (families.isEmpty) Text(tr('Aucune vente ce mois-ci.'), style: TypeScale.small),
                       ],
                     ),
@@ -192,11 +201,7 @@ class _ProfitViewState extends State<ProfitView> {
                                     ],
                                   ),
                                 ),
-                                StatusPill(
-                                  tr('{0} après charges', [dt(d['afterCharges'] as int)]),
-                                  tone: (d['afterCharges'] as int) >= 0 ? PillTone.success : PillTone.danger,
-                                  dense: true,
-                                ),
+                                StatusPill(tr('{0} après charges', [dt(d['afterCharges'] as int)]), tone: (d['afterCharges'] as int) >= 0 ? PillTone.success : PillTone.danger, dense: true),
                               ],
                             ),
                           ),
@@ -212,8 +217,7 @@ class _ProfitViewState extends State<ProfitView> {
                         spacing: Space.xs,
                         children: [
                           FilterPill(label: tr('Tout'), selected: _family == null, onTap: () => setState(() => _family = null)),
-                          for (final f in families)
-                            FilterPill(label: family(f['family'] as String), selected: _family == f['family'], onTap: () => setState(() => _family = f['family'] as String)),
+                          for (final f in families) FilterPill(label: family(f['family'] as String), selected: _family == f['family'], onTap: () => setState(() => _family = f['family'] as String)),
                         ],
                       ),
                     ),
@@ -224,7 +228,8 @@ class _ProfitViewState extends State<ProfitView> {
                           _line(
                             p['name'] as String,
                             p['margin'] as int?,
-                            sub: (p['marginPerSale'] != null
+                            sub:
+                                (p['marginPerSale'] != null
                                     ? tr('{0} vendus · marge {1} par vente · {2} %', [p['quantity'], dt(p['marginPerSale'] as int), p['marginRate'] ?? '—'])
                                     : (p['soldByWeight'] == true ? tr('Vendu au poids · marge {0} %', [p['marginRate'] ?? '—']) : tr('{0} vendus', [p['quantity']]))) +
                                 (p['estimated'] == true ? tr(' · sans recette : marge estimée') : ''),

@@ -81,26 +81,20 @@ class _AccountingScreenState extends State<AccountingScreen> {
               PageHeader(
                 title: tr('Comptabilité'),
                 subtitle: tr('Tenue automatiquement à partir de vos ventes, factures, dépenses, paies et virements'),
-                actions: [
-                  if (me?.has('exports') ?? true)
-                    FilledButton.icon(onPressed: _export, icon: const Icon(Symbols.send_rounded, size: 20), label: Text(tr('Envoyer au comptable'))),
-                ],
+                actions: [if (me?.has('exports') ?? true) FilledButton.icon(onPressed: _export, icon: const Icon(Symbols.send_rounded, size: 20), label: Text(tr('Envoyer au comptable')))],
               ),
-              _Period(
-                year: _year,
-                label: _periodLabel,
-                current: isCurrent,
-                onYear: (v) => setState(() => _year = v),
-                onShift: _shift,
-                onCurrent: () => setState(() => _month = currentMonth()),
-              ),
+              _Period(year: _year, label: _periodLabel, current: isCurrent, onYear: (v) => setState(() => _year = v), onShift: _shift, onCurrent: () => setState(() => _month = currentMonth())),
               const SizedBox(height: Space.l),
               _Result(income: (data['statements'] as Json)['income'] as Json),
               const SizedBox(height: Space.l),
               for (final w in warnings) _Warning(trServer(w)),
               if (warnings.isNotEmpty) const SizedBox(height: Space.m),
               PageTabs(
-                labels: [tr('Résultat et bilan'), tr('Balance des comptes'), tr('Journal des écritures ({0})', [data['entryCount']])],
+                labels: [
+                  tr('Résultat et bilan'),
+                  tr('Balance des comptes'),
+                  tr('Journal des écritures ({0})', [data['entryCount']]),
+                ],
                 selected: _tab,
                 onSelect: (i) => setState(() => _tab = i),
               ),
@@ -152,10 +146,7 @@ class _AccountingScreenState extends State<AccountingScreen> {
                 Text(tr('Grand livre · compte {0}', [code]), style: TypeScale.label),
                 Text(trServer(account['label'] as String?), style: TypeScale.h2),
                 const SizedBox(height: Space.xs),
-                Text(
-                  tr('{0} au débit, {1} au crédit · solde {2}', [dt(account['debit'] as int), dt(account['credit'] as int), dt(account['balance'] as int)]),
-                  style: TypeScale.small,
-                ),
+                Text(tr('{0} au débit, {1} au crédit · solde {2}', [dt(account['debit'] as int), dt(account['credit'] as int), dt(account['balance'] as int)]), style: TypeScale.small),
                 const SizedBox(height: Space.m),
                 RowsCard(
                   empty: tr('Aucun mouvement sur ce compte.'),
@@ -197,7 +188,10 @@ class _Period extends StatelessWidget {
     children: [
       SegmentedButton<bool>(
         showSelectedIcon: false,
-        segments: [ButtonSegment(value: true, label: Text(tr('Année'))), ButtonSegment(value: false, label: Text(tr('Mois')))],
+        segments: [
+          ButtonSegment(value: true, label: Text(tr('Année'))),
+          ButtonSegment(value: false, label: Text(tr('Mois'))),
+        ],
         selected: {year},
         onSelectionChanged: (v) => onYear(v.first),
       ),
@@ -262,11 +256,20 @@ class _Result extends StatelessWidget {
         ],
       );
     }
-    Widget line() => Padding(padding: const EdgeInsets.symmetric(horizontal: Space.l), child: VerticalDivider(width: 1, color: p.border));
+    Widget line() => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Space.l),
+      child: VerticalDivider(width: 1, color: p.border),
+    );
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [Expanded(flex: 5, child: main), line(), Expanded(flex: 4, child: revenue), line(), Expanded(flex: 4, child: charges)],
+        children: [
+          Expanded(flex: 5, child: main),
+          line(),
+          Expanded(flex: 4, child: revenue),
+          line(),
+          Expanded(flex: 4, child: charges),
+        ],
       ),
     );
   }
@@ -286,7 +289,9 @@ class _Warning extends StatelessWidget {
       children: [
         Icon(Symbols.warning_rounded, size: 20, color: AppColors.warn),
         const SizedBox(width: Space.xs),
-        Expanded(child: Text(text, style: TypeScale.table.copyWith(color: AppColors.warn))),
+        Expanded(
+          child: Text(text, style: TypeScale.table.copyWith(color: AppColors.warn)),
+        ),
       ],
     ),
   );
@@ -321,7 +326,11 @@ class _DocLine extends StatelessWidget {
       ),
       child: Row(
         children: [
-          if (!phone) SizedBox(width: 72, child: Text(header ? tr('Compte') : (account ?? ''), style: header ? style : TypeScale.table.copyWith(color: p.inkSecondary))),
+          if (!phone)
+            SizedBox(
+              width: 72,
+              child: Text(header ? tr('Compte') : (account ?? ''), style: header ? style : TypeScale.table.copyWith(color: p.inkSecondary)),
+            ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -396,17 +405,30 @@ class _Statements extends StatelessWidget {
         _DocLine(label: result >= 0 ? tr('Résultat : bénéfice') : tr('Résultat : perte'), amount: result, result: true, color: result >= 0 ? p.success : p.danger),
         const SizedBox(height: Space.m),
         Text(
-          tr('Résultat comptable : les marchandises comptent le jour de la facture. Le « Bilan du mois » les compte quand elles sont utilisées : son résultat peut donc être un peu différent. Les salaires sont comptés pareil dans les deux pages.'),
+          tr(
+            'Résultat comptable : les marchandises comptent le jour de la facture. Le « Bilan du mois » les compte quand elles sont utilisées : son résultat peut donc être un peu différent. Les salaires sont comptés pareil dans les deux pages.',
+          ),
           style: TypeScale.small,
         ),
         const SizedBox(height: Space.xxl),
         title(tr('Bilan')),
         LayoutBuilder(
           builder: (context, c) => c.maxWidth < 900
-              ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [assets, const SizedBox(height: Space.xl), liabilities])
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    assets,
+                    const SizedBox(height: Space.xl),
+                    liabilities,
+                  ],
+                )
               : Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [Expanded(child: assets), const SizedBox(width: Space.xl), Expanded(child: liabilities)],
+                  children: [
+                    Expanded(child: assets),
+                    const SizedBox(width: Space.xl),
+                    Expanded(child: liabilities),
+                  ],
                 ),
         ),
       ],
@@ -443,7 +465,11 @@ class _Balance extends StatelessWidget {
                   label: '${a['account']}  ${trServer(a['label'] as String?)}',
                   sub: tr('débit {0} · crédit {1}', [dt(a['debit'] as int), dt(a['credit'] as int)]),
                   value: dt((a['balance'] as int).abs()),
-                  valueSub: (a['balance'] as int) > 0 ? tr('solde débiteur') : (a['balance'] as int) < 0 ? tr('solde créditeur') : tr('soldé'),
+                  valueSub: (a['balance'] as int) > 0
+                      ? tr('solde débiteur')
+                      : (a['balance'] as int) < 0
+                      ? tr('solde créditeur')
+                      : tr('soldé'),
                   onTap: () => onAccount(a),
                 ),
             ],
@@ -482,7 +508,9 @@ class _Entries extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: Space.m),
             child: Container(
               padding: const EdgeInsets.only(bottom: Space.m),
-              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Palette.current.border))),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: Palette.current.border)),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -497,8 +525,14 @@ class _Entries extends StatelessWidget {
                         children: [
                           SizedBox(width: 64, child: Text(l['account'] as String, style: TypeScale.small)),
                           Expanded(child: Text(trServer(l['accountLabel'] as String?), style: TypeScale.plex(14))),
-                          SizedBox(width: 120, child: Text((l['debit'] as int) > 0 ? dt(l['debit'] as int) : '', textAlign: TextAlign.end, style: TypeScale.number)),
-                          SizedBox(width: 120, child: Text((l['credit'] as int) > 0 ? dt(l['credit'] as int) : '', textAlign: TextAlign.end, style: TypeScale.number)),
+                          SizedBox(
+                            width: 120,
+                            child: Text((l['debit'] as int) > 0 ? dt(l['debit'] as int) : '', textAlign: TextAlign.end, style: TypeScale.number),
+                          ),
+                          SizedBox(
+                            width: 120,
+                            child: Text((l['credit'] as int) > 0 ? dt(l['credit'] as int) : '', textAlign: TextAlign.end, style: TypeScale.number),
+                          ),
                         ],
                       ),
                     ),

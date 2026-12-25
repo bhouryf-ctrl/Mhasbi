@@ -58,8 +58,7 @@ class TeamCostCard extends StatelessWidget {
                 if (rate != null) StatusPill(tooHigh ? tr('Élevé') : tr('Correct'), tone: tooHigh ? PillTone.warning : PillTone.success, dense: true),
               ],
             ),
-            if (rate != null)
-              Text(tr('Repère courant : 25 à 35 % des ventes hors taxe. Salaires et cotisations comptés à l\'heure.'), style: TypeScale.small),
+            if (rate != null) Text(tr('Repère courant : 25 à 35 % des ventes hors taxe. Salaires et cotisations comptés à l\'heure.'), style: TypeScale.small),
             const SizedBox(height: Space.s),
             Wrap(
               spacing: Space.l,
@@ -80,12 +79,7 @@ class TeamCostCard extends StatelessWidget {
             ],
             if (missing.isNotEmpty) ...[
               const SizedBox(height: Space.s),
-              Notice(
-                tr('Salaire à saisir pour un coût juste : {0}', [missing.join(', ')]),
-                tone: Tone.info,
-                icon: Symbols.payments_rounded,
-                onTap: onTeam,
-              ),
+              Notice(tr('Salaire à saisir pour un coût juste : {0}', [missing.join(', ')]), tone: Tone.info, icon: Symbols.payments_rounded, onTap: onTeam),
             ],
           ],
         ),
@@ -119,7 +113,12 @@ class TeamCostCard extends StatelessWidget {
               children: [
                 Expanded(
                   flex: 5,
-                  child: Text(narrow ? _short(d['date'] as String) : date(d['date'] as String, weekday: true), style: TypeScale.plex(14, weight: FontWeight.w500), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  child: Text(
+                    narrow ? _short(d['date'] as String) : date(d['date'] as String, weekday: true),
+                    style: TypeScale.plex(14, weight: FontWeight.w500),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
                 Expanded(
                   flex: 5,

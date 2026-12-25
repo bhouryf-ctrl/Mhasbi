@@ -27,7 +27,7 @@ class CountScreen extends StatelessWidget {
     final email = SessionScope.of(context).me?.email ?? '';
     return Scaffold(
       // Bandeau bleu nuit, comme en haut des autres écrans
-      appBar: HeroBar(
+      appBar: PageBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -312,12 +312,12 @@ class _CounterState extends State<_Counter> {
                               Expanded(
                                 child: Text(
                                   c.key,
-                                  style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+                                  style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.navy),
                                 ),
                               ),
                               Text(
                                 dt(c.value.amount),
-                                style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy),
+                                style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.navy),
                               ),
                             ],
                           ),
@@ -352,7 +352,7 @@ class _CounterState extends State<_Counter> {
                 ),
               ),
               const SizedBox(height: 10),
-              Text(tr('{0} articles · {1}', [_items, dt(_total)]), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+              Text(tr('{0} articles · {1}', [_items, dt(_total)]), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
               const SizedBox(height: 14),
               MoneyField(controller: float, label: tr('Fond de caisse du matin'), required: false),
               const SizedBox(height: 10),
@@ -607,10 +607,10 @@ class _CounterState extends State<_Counter> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(_items == 1 ? tr('1 article') : tr('{0} articles', [_items]), style: TextStyle(color: AppColors.muted, fontSize: 12)),
+        Text(_items == 1 ? tr('1 article') : tr('{0} articles', [_items]), style: TextStyle(color: AppColors.muted, fontSize: 13)),
         Text(
           dt(_total),
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: AppColors.navy),
+          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 18, color: AppColors.navy),
         ),
       ],
     );
@@ -751,13 +751,13 @@ class _CategoryHeader extends StatelessWidget {
             name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy, fontSize: 15),
+            style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.navy, fontSize: 15),
           ),
         ),
         if (sold != null)
           Text(
             sold!.items == 1 ? tr('{0} vendu · {1}', [1, dt(sold!.amount)]) : tr('{0} vendus · {1}', [sold!.items, dt(sold!.amount)]),
-            style: TextStyle(color: AppColors.accent, fontWeight: FontWeight.w700, fontSize: 13),
+            style: TextStyle(color: AppColors.accent, fontWeight: FontWeight.w600, fontSize: 13),
           ),
       ],
     ),
@@ -797,7 +797,7 @@ class _Tile extends StatelessWidget {
               child: Center(
                 child: DefaultTextStyle.merge(
                   // Police intégrée : sans elle, la version web va chercher Roboto en ligne (boutons vides hors ligne)
-                  style: TextStyle(fontFamily: 'IBMPlexSans', fontSize: 14, fontWeight: FontWeight.w700, color: filled ? Colors.white : (onTap == null ? AppColors.line : AppColors.navy)),
+                  style: TextStyle(fontFamily: 'IBMPlexSans', fontSize: 14, fontWeight: FontWeight.w600, color: filled ? Colors.white : (onTap == null ? AppColors.line : AppColors.navy)),
                   child: IconTheme.merge(
                     data: IconThemeData(size: 17, color: onTap == null ? AppColors.line : AppColors.muted),
                     child: child,
@@ -853,7 +853,7 @@ class _Tile extends StatelessWidget {
                           child: Text(
                             '$count',
                             textDirection: TextDirection.ltr,
-                            style: const TextStyle(fontFamily: 'IBMPlexSans', fontWeight: FontWeight.w800, fontSize: 16, height: 1, color: Colors.white),
+                            style: const TextStyle(fontFamily: 'IBMPlexSans', fontWeight: FontWeight.w600, fontSize: 16, height: 1, color: Colors.white),
                           ),
                         ),
                       ),
@@ -875,10 +875,10 @@ class _Tile extends StatelessWidget {
                               article['name'] as String,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, height: 1.2),
+                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, height: 1.2),
                             ),
                             const SizedBox(height: 2),
-                            Text(price, style: TextStyle(color: AppColors.muted, fontSize: 11.5)),
+                            Text(price, style: TextStyle(color: AppColors.muted, fontSize: 13)),
                             if (till > 0)
                               Row(
                                 children: [
@@ -889,7 +889,7 @@ class _Tile extends StatelessWidget {
                                       tr('{0} à la caisse', [till]),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(color: AppColors.navy, fontSize: 11.5, fontWeight: FontWeight.w700),
+                                      style: TextStyle(color: AppColors.navy, fontSize: 13, fontWeight: FontWeight.w600),
                                     ),
                                   ),
                                 ],

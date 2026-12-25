@@ -70,11 +70,7 @@ class _ProductionScreenState extends State<ProductionScreen> {
         'date': _iso,
         'lines': [
           for (final id in _made.keys)
-            {
-              'articleId': id,
-              'made': int.tryParse(_made[id]!.text.trim()) ?? 0,
-              if (_unsold[id] != null) 'unsold': _unsold[id]!.text.trim().isEmpty ? null : int.tryParse(_unsold[id]!.text.trim()),
-            },
+            {'articleId': id, 'made': int.tryParse(_made[id]!.text.trim()) ?? 0, if (_unsold[id] != null) 'unsold': _unsold[id]!.text.trim().isEmpty ? null : int.tryParse(_unsold[id]!.text.trim())},
         ],
       });
       if (!mounted) return;
@@ -116,7 +112,7 @@ class _ProductionScreenState extends State<ProductionScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: HeroBar(
+      appBar: PageBar(
         title: Text(tr('Production du jour')),
         actions: [
           IconButton(
@@ -141,14 +137,17 @@ class _ProductionScreenState extends State<ProductionScreen> {
         ],
       ),
       body: _day == null
-          ? (_error == null ? const PageSkeleton() : Center(child: EmptyState(title: tr('Production indisponible'), message: '$_error', art: EmptyArt.cup, action: tr('Réessayer'), onAction: _load)))
+          ? (_error == null
+                ? const PageSkeleton()
+                : Center(
+                    child: EmptyState(title: tr('Production indisponible'), message: '$_error', art: EmptyArt.cup, action: tr('Réessayer'), onAction: _load),
+                  ))
           : ListView(
               padding: const EdgeInsets.all(Space.m),
               children: [
                 Notice(tr('Le matin : notez les pièces préparées. Le soir : notez les invendus. Mhasbi conseille la quantité à préparer selon les mêmes jours des semaines passées.'), tone: Tone.info),
                 const SizedBox(height: Space.s),
-                if ((_day!['unsoldValue'] as int? ?? 0) > 0)
-                  Notice(tr('Invendus de ce jour : {0} au prix de vente.', [dt(_day!['unsoldValue'] as int)]), tone: Tone.warn),
+                if ((_day!['unsoldValue'] as int? ?? 0) > 0) Notice(tr('Invendus de ce jour : {0} au prix de vente.', [dt(_day!['unsoldValue'] as int)]), tone: Tone.warn),
                 for (final i in _items) _row(i),
                 const SizedBox(height: Space.s),
                 OutlinedButton.icon(onPressed: _addArticle, icon: const Icon(Symbols.add_rounded, size: 18), label: Text(tr('Ajouter un article'))),
@@ -166,29 +165,41 @@ class _ProductionScreenState extends State<ProductionScreen> {
       padding: const EdgeInsets.only(top: Space.s),
       child: Surface(
         child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(i['name'] as String, style: TypeScale.h2),
-          if (suggested != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(tr('Conseil : en préparer {0} ({1})', [suggested, i['why']]), style: TypeScale.small),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(i['name'] as String, style: TypeScale.h2),
+            if (suggested != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(tr('Conseil : en préparer {0} ({1})', [suggested, i['why']]), style: TypeScale.small),
+              ),
+            const SizedBox(height: Space.s),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _made[id],
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(labelText: tr('Préparées')),
+                  ),
+                ),
+                const SizedBox(width: Space.s),
+                Expanded(
+                  child: TextField(
+                    controller: _unsold[id],
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(labelText: tr('Invendues le soir')),
+                  ),
+                ),
+              ],
             ),
-          const SizedBox(height: Space.s),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(controller: _made[id], keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Préparées'))),
+            if (i['sold'] != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(tr('Vendues : {0}', [i['sold']]), style: TypeScale.small),
               ),
-              const SizedBox(width: Space.s),
-              Expanded(
-                child: TextField(controller: _unsold[id], keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Invendues le soir'))),
-              ),
-            ],
-          ),
-          if (i['sold'] != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(tr('Vendues : {0}', [i['sold']]), style: TypeScale.small)),
-        ],
-      ),
+          ],
+        ),
       ),
     );
   }
@@ -209,7 +220,11 @@ class _CakeOrdersScreenState extends State<CakeOrdersScreen> {
   static String _nextLabel(String s) => s == 'pending' ? tr('Marquer prête') : tr('Retirée par le client');
 
   Future<void> _edit([Json? order]) async {
-    final saved = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, builder: (_) => _CakeForm(order: order));
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _CakeForm(order: order),
+    );
     if (saved == true) _loader.currentState?.reload();
   }
 
@@ -289,7 +304,7 @@ class _CakeOrdersScreenState extends State<CakeOrdersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Commandes de gâteaux'))),
+      appBar: PageBar(title: Text(tr('Commandes de gâteaux'))),
       floatingActionButton: FloatingActionButton.extended(onPressed: () => _edit(), icon: const Icon(Symbols.add_rounded), label: Text(tr('Nouvelle commande'))),
       body: Loader<List<Json>>(
         key: _loader,
@@ -302,10 +317,7 @@ class _CakeOrdersScreenState extends State<CakeOrdersScreen> {
             children: [
               if (open.isEmpty) Notice(tr('Aucune commande à préparer. Touchez « Nouvelle commande » quand un client commande un gâteau.'), tone: Tone.info),
               for (final o in open) _card(o),
-              if (done.isNotEmpty) ...[
-                SectionTitle(tr('Retirées ou annulées (7 derniers jours)')),
-                for (final o in done) _card(o),
-              ],
+              if (done.isNotEmpty) ...[SectionTitle(tr('Retirées ou annulées (7 derniers jours)')), for (final o in done) _card(o)],
             ],
           );
         },
@@ -321,34 +333,34 @@ class _CakeOrdersScreenState extends State<CakeOrdersScreen> {
       padding: const EdgeInsets.only(bottom: Space.s),
       child: Surface(
         child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(child: Text(o['customerName'] as String, style: TypeScale.h2)),
-              StatusPill(trServer(o['statusLabel'] as String), tone: status == 'ready' ? PillTone.success : (status == 'pending' ? PillTone.warning : PillTone.neutral), dense: true),
-            ],
-          ),
-          Text(o['description'] as String),
-          const SizedBox(height: 4),
-          Text(
-            tr('Retrait : {0} à {1}', [date((o['pickupAt'] as String).substring(0, 10), weekday: true), (o['pickupAt'] as String).substring(11)]),
-            style: TextStyle(fontWeight: FontWeight.w600, color: soon ? AppColors.danger : null),
-          ),
-          Text(tr('Prix {0} · acompte {1} · reste {2}', [dt(o['price'] as int), dt(o['deposit'] as int), dt(o['balance'] as int)]), style: TypeScale.small),
-          if (o['phone'] != null) Text(ltr(o['phone'] as String), style: TypeScale.small),
-          const SizedBox(height: Space.s),
-          Wrap(
-            spacing: Space.xs,
-            children: [
-              if (_next[status] != null) FilledButton(onPressed: () => _status(o, _next[status]!), child: Text(_nextLabel(status))),
-              if (o['till'] == true && status != 'cancelled' && (o['balance'] as int) > 0) OutlinedButton(onPressed: () => _pay(o), child: Text(tr('Encaisser'))),
-              if (['pending', 'ready'].contains(status)) OutlinedButton(onPressed: () => _edit(o), child: Text(tr('Modifier'))),
-              if (['pending', 'ready'].contains(status)) TextButton(onPressed: () => _status(o, 'cancelled'), child: Text(tr('Annuler la commande'))),
-            ],
-          ),
-        ],
-      ),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text(o['customerName'] as String, style: TypeScale.h2)),
+                StatusPill(trServer(o['statusLabel'] as String), tone: status == 'ready' ? PillTone.success : (status == 'pending' ? PillTone.warning : PillTone.neutral), dense: true),
+              ],
+            ),
+            Text(o['description'] as String),
+            const SizedBox(height: 4),
+            Text(
+              tr('Retrait : {0} à {1}', [date((o['pickupAt'] as String).substring(0, 10), weekday: true), (o['pickupAt'] as String).substring(11)]),
+              style: TextStyle(fontWeight: FontWeight.w600, color: soon ? AppColors.danger : null),
+            ),
+            Text(tr('Prix {0} · acompte {1} · reste {2}', [dt(o['price'] as int), dt(o['deposit'] as int), dt(o['balance'] as int)]), style: TypeScale.small),
+            if (o['phone'] != null) Text(ltr(o['phone'] as String), style: TypeScale.small),
+            const SizedBox(height: Space.s),
+            Wrap(
+              spacing: Space.xs,
+              children: [
+                if (_next[status] != null) FilledButton(onPressed: () => _status(o, _next[status]!), child: Text(_nextLabel(status))),
+                if (o['till'] == true && status != 'cancelled' && (o['balance'] as int) > 0) OutlinedButton(onPressed: () => _pay(o), child: Text(tr('Encaisser'))),
+                if (['pending', 'ready'].contains(status)) OutlinedButton(onPressed: () => _edit(o), child: Text(tr('Modifier'))),
+                if (['pending', 'ready'].contains(status)) TextButton(onPressed: () => _status(o, 'cancelled'), child: Text(tr('Annuler la commande'))),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -448,9 +460,21 @@ class _CakeFormState extends State<_CakeForm> {
           children: [
             Text(widget.order == null ? tr('Nouvelle commande de gâteau') : tr('Modifier la commande'), style: TypeScale.h2),
             const SizedBox(height: Space.s),
-            TextField(controller: _name, decoration: InputDecoration(labelText: tr('Nom du client'))),
-            TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: tr('Téléphone (facultatif)'))),
-            TextField(controller: _description, maxLines: 3, maxLength: 500, decoration: InputDecoration(labelText: tr('Gâteau voulu (taille, parfum, inscription…)'))),
+            TextField(
+              controller: _name,
+              decoration: InputDecoration(labelText: tr('Nom du client')),
+            ),
+            TextField(
+              controller: _phone,
+              keyboardType: TextInputType.phone,
+              decoration: InputDecoration(labelText: tr('Téléphone (facultatif)')),
+            ),
+            TextField(
+              controller: _description,
+              maxLines: 3,
+              maxLength: 500,
+              decoration: InputDecoration(labelText: tr('Gâteau voulu (taille, parfum, inscription…)')),
+            ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Symbols.event_rounded),
@@ -459,10 +483,14 @@ class _CakeFormState extends State<_CakeForm> {
             ),
             Row(
               children: [
-                Expanded(child: MoneyField(controller: _price, label: tr('Prix'), required: false)),
+                Expanded(
+                  child: MoneyField(controller: _price, label: tr('Prix'), required: false),
+                ),
                 if (_editDeposit) ...[
                   const SizedBox(width: Space.s),
-                  Expanded(child: MoneyField(controller: _deposit, label: tr('Acompte versé'), required: false)),
+                  Expanded(
+                    child: MoneyField(controller: _deposit, label: tr('Acompte versé'), required: false),
+                  ),
                 ],
               ],
             ),

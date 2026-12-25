@@ -198,7 +198,11 @@ class _DeclarationsScreenState extends State<DeclarationsScreen> {
                 runSpacing: 8,
                 children: [
                   OutlinedButton.icon(onPressed: () => _paid('vat', tr('J\'ai payé la TVA'), null, ''), icon: const Icon(Symbols.task_alt_rounded), label: Text(tr('J\'ai payé la TVA'))),
-                  OutlinedButton.icon(onPressed: () => _paid('tfp', tr('J\'ai payé la TFP et le FOPROLOS'), null, ''), icon: const Icon(Symbols.task_alt_rounded), label: Text(tr('J\'ai payé la TFP et le FOPROLOS'))),
+                  OutlinedButton.icon(
+                    onPressed: () => _paid('tfp', tr('J\'ai payé la TFP et le FOPROLOS'), null, ''),
+                    icon: const Icon(Symbols.task_alt_rounded),
+                    label: Text(tr('J\'ai payé la TFP et le FOPROLOS')),
+                  ),
                 ],
               ),
               const SizedBox(height: 12),

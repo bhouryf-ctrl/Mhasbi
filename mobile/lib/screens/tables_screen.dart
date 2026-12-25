@@ -224,7 +224,7 @@ class _TablesScreenState extends State<TablesScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              title: Text(t['name'] as String, style: const TextStyle(fontWeight: FontWeight.w800)),
+              title: Text(t['name'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
             ),
             ListTile(leading: const Icon(Symbols.edit_rounded), title: Text(tr('Renommer (Terrasse 3…)')), onTap: () => Navigator.pop(context, 'rename')),
             ListTile(
@@ -396,7 +396,7 @@ class _TablesScreenState extends State<TablesScreen> {
     final data = _data;
     if (data == null) {
       return Scaffold(
-        appBar: HeroBar(title: Text(tr('Tables et QR codes'))),
+        appBar: PageBar(title: Text(tr('Tables et QR codes'))),
         body: Center(
           child: _error == null ? const CircularProgressIndicator() : OutlinedButton(onPressed: _load, child: Text(tr('Réessayer'))),
         ),
@@ -531,7 +531,7 @@ class _TablesScreenState extends State<TablesScreen> {
     ];
 
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: PageBody(
         children: [
           PageHeader(
@@ -604,7 +604,7 @@ class _TablesScreenState extends State<TablesScreen> {
                             backgroundColor: p.accentSoft,
                             child: Text(
                               ltr('$n'),
-                              style: TypeScale.plex(12, weight: FontWeight.w700).copyWith(color: p.accentInk),
+                              style: TypeScale.plex(12, weight: FontWeight.w600).copyWith(color: p.accentInk),
                             ),
                           ),
                           const SizedBox(width: Space.s),

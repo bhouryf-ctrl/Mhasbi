@@ -108,7 +108,9 @@ class PageTabs extends StatelessWidget {
     final p = Palette.current;
     final strong = p.isDark ? p.ink : p.primary;
     return DecoratedBox(
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.border))),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: p.border)),
+      ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
@@ -124,8 +126,13 @@ class PageTabs extends StatelessWidget {
                     child: Container(
                       constraints: const BoxConstraints(minHeight: 44),
                       alignment: Alignment.center,
-                      decoration: BoxDecoration(border: Border(bottom: BorderSide(width: 2, color: i == selected ? strong : Colors.transparent))),
-                      child: Text(label, style: TypeScale.table.copyWith(fontWeight: i == selected ? FontWeight.w600 : FontWeight.w400, color: i == selected ? strong : p.inkSecondary)),
+                      decoration: BoxDecoration(
+                        border: Border(bottom: BorderSide(width: 2, color: i == selected ? strong : Colors.transparent)),
+                      ),
+                      child: Text(
+                        label,
+                        style: TypeScale.table.copyWith(fontWeight: i == selected ? FontWeight.w600 : FontWeight.w400, color: i == selected ? strong : p.inkSecondary),
+                      ),
                     ),
                   ),
                 ),
@@ -243,60 +250,18 @@ class Kpi extends StatelessWidget {
   /// Contenu sous le chiffre (mini-graphique, barre).
   final Widget? child;
 
+  /// Les tons d'état colorent le chiffre ; les autres restent à l'encre.
+  static Color? inkOf(PillTone tone) => switch (tone) {
+    PillTone.neutral || PillTone.primary || PillTone.accent => null,
+    _ => StatusPill.colors(tone).$2,
+  };
+
   @override
-  Widget build(BuildContext context) {
-    final p = Palette.current;
-    final (soft, ink) = StatusPill.colors(tone);
-    final colored = tone != PillTone.neutral;
-    return Surface(
-      onTap: onTap,
-      color: selected ? soft : null,
-      border: selected ? ink.withValues(alpha: 0.6) : null,
-      padding: const EdgeInsets.all(Space.m),
-      semanticLabel: label,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              if (icon != null) ...[
-                Container(
-                  width: 30,
-                  height: 30,
-                  decoration: BoxDecoration(color: colored ? soft : p.surfaceAlt, borderRadius: BorderRadius.circular(Radii.field)),
-                  child: Icon(icon, size: 18, color: colored ? ink : p.inkSecondary),
-                ),
-                const SizedBox(width: Space.xs),
-              ],
-              Expanded(
-                child: Text(label.toUpperCase(), style: TypeScale.label, maxLines: 2, overflow: TextOverflow.ellipsis),
-              ),
-              if (onTap != null) Icon(Symbols.filter_list_rounded, size: 16, color: selected ? ink : p.inkMuted),
-            ],
-          ),
-          const SizedBox(height: Space.s),
-          if (money != null)
-            CountUp(
-              value: money!,
-              builder: (context, v) => Amount(v.round(), size: big ? 30 : 24, color: colored ? ink : null),
-            )
-          else
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerStart,
-              child: Text(value ?? '—', maxLines: 1, style: TypeScale.bricolage(big ? 30 : 24, weight: 700).copyWith(color: colored ? ink : p.ink)),
-            ),
-          if (note != null) ...[const SizedBox(height: Space.xxs), Text(note!, style: TypeScale.small, maxLines: 2, overflow: TextOverflow.ellipsis)],
-          if (child != null) ...[const SizedBox(height: Space.xs), child!],
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => FigureBlock(rule: true, label: label, amount: money, value: value, note: note, color: inkOf(tone), onTap: onTap, selected: selected, child: child);
 }
 
-/// Tuile d'action : icône dans une pastille colorée, titre, sous-titre d'une ligne, flèche.
-class ActionCard extends StatefulWidget {
+/// Action de la page : un bouton simple, avec sa précision au survol.
+class ActionCard extends StatelessWidget {
   const ActionCard({super.key, required this.icon, required this.title, this.sub, required this.onTap, this.tone = PillTone.primary, this.voice = false, this.locked = false, this.guideId});
 
   final IconData icon;
@@ -305,119 +270,20 @@ class ActionCard extends StatefulWidget {
   final VoidCallback? onTap;
   final PillTone tone;
 
-  /// Action à la voix : pastille micro mise en valeur, onde au survol.
+  /// Action à la voix.
   final bool voice;
   final bool locked;
   final String? guideId;
 
   @override
-  State<ActionCard> createState() => _ActionCardState();
-}
-
-class _ActionCardState extends State<ActionCard> with SingleTickerProviderStateMixin {
-  late final _wave = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
-
-  @override
-  void dispose() {
-    _wave.dispose();
-    super.dispose();
-  }
-
-  void _hover(bool on) {
-    if (!widget.voice || Motion.reduced(context)) return;
-    on
-        ? _wave.repeat()
-        : (_wave
-            ..stop()
-            ..value = 0);
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final p = Palette.current;
-    final (soft, ink) = StatusPill.colors(widget.tone);
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    final pastille = SizedBox(
-      width: 48,
-      height: 48,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          if (widget.voice)
-            AnimatedBuilder(
-              animation: _wave,
-              builder: (context, _) => CustomPaint(size: const Size(48, 48), painter: _WavePainter(_wave.value, ink)),
-            ),
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: widget.voice ? p.accent : soft,
-              borderRadius: BorderRadius.circular(Radii.card),
-            ),
-            child: Icon(widget.locked ? Symbols.lock_rounded : widget.icon, size: 24, color: widget.voice ? const Color(0xFF1F1B16) : ink),
-          ),
-        ],
-      ),
-    );
-    final card = MouseRegion(
-      onEnter: (_) => _hover(true),
-      onExit: (_) => _hover(false),
-      child: Surface(
-        onTap: widget.onTap,
-        padding: const EdgeInsets.all(Space.m),
-        semanticLabel: widget.title,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                pastille,
-                const Spacer(),
-                Icon(rtl ? Symbols.arrow_back_rounded : Symbols.arrow_forward_rounded, size: 20, color: p.inkMuted),
-              ],
-            ),
-            const SizedBox(height: Space.s),
-            Text(widget.title, style: TypeScale.h3.copyWith(fontSize: 15), maxLines: 2, overflow: TextOverflow.ellipsis),
-            if (widget.sub != null) Text(widget.sub!, style: TypeScale.small, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ],
-        ),
-      ),
-    );
-    return widget.guideId == null ? card : GuideTarget(widget.guideId!, child: card);
+    final button = OutlinedButton.icon(onPressed: onTap, icon: Icon(locked ? Symbols.lock_rounded : icon, size: 20), label: Text(title));
+    final card = sub == null ? button : Tooltip(message: sub!, child: button);
+    return guideId == null ? card : GuideTarget(guideId!, child: card);
   }
 }
 
-class _WavePainter extends CustomPainter {
-  _WavePainter(this.t, this.color);
-
-  final double t;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (t == 0) return;
-    final c = size.center(Offset.zero);
-    for (final k in [0.0, 0.5]) {
-      final v = (t + k) % 1;
-      canvas.drawCircle(
-        c,
-        22 + v * 12,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..color = color.withValues(alpha: (1 - v) * 0.5),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_WavePainter old) => old.t != t;
-}
-
-/// Grille de tuiles d'action : 2 par ligne sur téléphone, jusqu'à 4 sur ordinateur.
+/// Les actions de la page, sur une ligne qui passe à la suivante.
 class ActionGrid extends StatelessWidget {
   const ActionGrid({super.key, required this.children});
 
@@ -425,8 +291,8 @@ class ActionGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: Space.m, bottom: Space.m),
-    child: ResponsiveGrid(phone: 2, tablet: children.length >= 4 ? 4 : children.length, desktop: math.min(4, children.length), children: children),
+    padding: const EdgeInsets.symmetric(vertical: Space.xs),
+    child: Wrap(spacing: Space.xs, runSpacing: Space.xs, children: children),
   );
 }
 
@@ -451,7 +317,7 @@ class TwoPane extends StatelessWidget {
             flex: 2,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: main),
           ),
-          const SizedBox(width: Space.l),
+          const SizedBox(width: Space.xxl),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: side),
           ),
@@ -473,27 +339,13 @@ class SideCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (soft, ink) = StatusPill.colors(tone);
     return Padding(
       padding: const EdgeInsets.only(top: Space.m),
       child: Surface(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                if (icon != null) ...[
-                  Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(color: soft, borderRadius: BorderRadius.circular(Radii.field)),
-                    child: Icon(icon, size: 18, color: ink),
-                  ),
-                  const SizedBox(width: Space.xs),
-                ],
-                Expanded(child: Text(title, style: TypeScale.h3)),
-              ],
-            ),
+            Semantics(header: true, child: Text(title, style: TypeScale.h3)),
             const SizedBox(height: Space.s),
             ...children,
             if (action != null) ...[const SizedBox(height: Space.s), action!],
@@ -515,29 +367,18 @@ class InfoHint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    return Container(
-      margin: const EdgeInsets.only(bottom: Space.s),
-      padding: const EdgeInsets.all(Space.s),
-      decoration: BoxDecoration(
-        color: p.surfaceAlt,
-        borderRadius: BorderRadius.circular(Radii.card),
-        border: Border.all(color: p.border),
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Space.s),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 28,
-            height: 28,
-            decoration: BoxDecoration(color: p.primarySoft, shape: BoxShape.circle),
-            child: Icon(icon, size: 16, color: p.isDark ? p.primary : p.primaryHover),
-          ),
-          const SizedBox(width: Space.s),
+          Icon(icon, size: 18, color: p.inkSecondary),
+          const SizedBox(width: Space.xs),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (title != null) Text(title!, style: TypeScale.plex(14, weight: FontWeight.w600)),
+                if (title != null) Text(title!, style: TypeScale.table.copyWith(fontWeight: FontWeight.w600)),
                 Text(text, style: TypeScale.small),
               ],
             ),
@@ -570,19 +411,23 @@ class FilterPill extends StatelessWidget {
       padding: const EdgeInsetsDirectional.only(end: Space.xs),
       child: Material(
         color: selected ? (p.isDark ? p.primary : p.primary) : p.surface,
-        shape: StadiumBorder(side: BorderSide(color: selected ? Colors.transparent : p.border)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Radii.field),
+          side: BorderSide(color: selected ? p.primary : p.borderStrong),
+        ),
         child: InkWell(
-          customBorder: const StadiumBorder(),
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: 7),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 40),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: Space.s),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (icon != null) ...[Icon(icon, size: 16, color: fg), const SizedBox(width: Space.xxs)],
                 Text(
                   label,
-                  style: TypeScale.plex(13, weight: FontWeight.w600).copyWith(color: fg, height: 1.2),
+                  style: TypeScale.table.copyWith(color: fg, fontWeight: FontWeight.w500),
                 ),
                 if (count != null) ...[
                   const SizedBox(width: Space.xxs),
@@ -732,66 +577,44 @@ class LevelGauge extends StatelessWidget {
   }
 }
 
-/// Jauge circulaire (fiabilité, progression) avec le pourcentage au centre.
-class RingGauge extends StatelessWidget {
-  const RingGauge({super.key, required this.value, this.size = 96, this.color, this.label, this.stroke = 9});
+/// Part atteinte (fiabilité, objectif) : le pourcentage, puis une barre.
+class ShareGauge extends StatelessWidget {
+  const ShareGauge({super.key, required this.value, this.label, this.color, this.semantics});
 
   final double value;
-  final double size;
-  final Color? color;
+
+  /// Ce que mesure le pourcentage (« de l'objectif »).
   final String? label;
-  final double stroke;
+  final Color? color;
+  final String? semantics;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    final v = value.clamp(0, 1).toDouble();
-    final c = color ?? (v >= 0.7 ? p.success : (v >= 0.4 ? p.accent : p.danger));
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: v),
-      duration: Motion.of(context, Motion.count),
-      curve: Motion.curve,
-      builder: (context, t, _) => SizedBox(
-        width: size,
-        height: size,
-        child: CustomPaint(
-          painter: _RingPainter(t, c, p.surfaceAlt, stroke),
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(ltr('${(t * 100).round()} %'), style: TypeScale.bricolage(size * 0.22, weight: 700)),
-                if (label != null) Text(label!, style: TypeScale.small.copyWith(fontSize: 11)),
-              ],
-            ),
+    return Semantics(
+      label: semantics,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.end,
+            spacing: Space.xs,
+            children: [
+              Text(ltr('${(value * 100).round()} %'), style: TypeScale.kpi),
+              if (label != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
+                  child: Text(label!, style: TypeScale.small),
+                ),
+            ],
           ),
-        ),
+          const SizedBox(height: Space.xxs),
+          LevelGauge(value: value, color: color ?? p.primary, height: 6),
+        ],
       ),
     );
   }
-}
-
-class _RingPainter extends CustomPainter {
-  _RingPainter(this.v, this.color, this.track, this.stroke);
-
-  final double v;
-  final Color color;
-  final Color track;
-  final double stroke;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final r = Rect.fromLTWH(stroke / 2, stroke / 2, size.width - stroke, size.height - stroke);
-    final base = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..strokeCap = StrokeCap.round;
-    canvas.drawArc(r, 0, math.pi * 2, false, base..color = track);
-    if (v > 0) canvas.drawArc(r, -math.pi / 2, math.pi * 2 * v, false, base..color = color);
-  }
-
-  @override
-  bool shouldRepaint(_RingPainter old) => old.v != v || old.color != color;
 }
 
 /// Part d'un graphique (anneau, barre segmentée).
@@ -803,95 +626,69 @@ class Slice {
   final Color color;
 }
 
-/// Graphique en anneau avec légende.
-class DonutChart extends StatelessWidget {
-  const DonutChart({super.key, required this.slices, this.size = 140, this.center});
+/// Répartition : une barre par part, de la plus grande à la plus petite. La première ressort, les autres restent grises.
+class ShareBars extends StatelessWidget {
+  const ShareBars({super.key, required this.slices, this.format, this.total});
 
   final List<Slice> slices;
-  final double size;
-  final Widget? center;
+
+  /// Valeur écrite avant le pourcentage (montant).
+  final String Function(num value)? format;
+
+  /// Ligne du total, sous les barres.
+  final (String, String)? total;
 
   @override
   Widget build(BuildContext context) {
-    final total = slices.fold<num>(0, (a, s) => a + s.value);
-    final ring = TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: Motion.of(context, Motion.count),
-      curve: Motion.curve,
-      builder: (context, t, _) => SizedBox(
-        width: size,
-        height: size,
-        child: CustomPaint(
-          painter: _DonutPainter(slices, total, t, Palette.current.surfaceAlt),
-          child: Center(child: center),
-        ),
-      ),
-    );
-    return Wrap(
-      spacing: Space.l,
-      runSpacing: Space.m,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    final p = Palette.current;
+    final sum = slices.fold<num>(0, (a, s) => a + math.max(0, s.value));
+    final top = slices.fold<num>(0, (a, s) => math.max(a, s.value));
+    final rows = [...slices]..sort((a, b) => b.value.compareTo(a.value));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        ring,
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 260),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final s in slices)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(color: s.color, shape: BoxShape.circle),
+        for (final (i, s) in rows.indexed)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(s.label, style: TypeScale.table, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                    if (format != null)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: Space.s),
+                        child: Text(format!(s.value), style: TypeScale.number),
                       ),
-                      const SizedBox(width: Space.xs),
-                      Expanded(
-                        child: Text(s.label, style: TypeScale.plex(13), maxLines: 1, overflow: TextOverflow.ellipsis),
-                      ),
-                      Text(ltr(total == 0 ? '0 %' : '${(s.value * 100 / total).round()} %'), style: TypeScale.number.copyWith(fontSize: 13)),
-                    ],
-                  ),
+                    SizedBox(
+                      width: 44,
+                      child: Text(ltr(sum == 0 ? '0 %' : '${(s.value * 100 / sum).round()} %'), textAlign: TextAlign.end, style: TypeScale.small),
+                    ),
+                  ],
                 ),
+                const SizedBox(height: Space.xxs),
+                LevelGauge(value: top == 0 ? 0 : s.value / top, color: i == 0 ? p.primary : p.data, height: 6),
+              ],
+            ),
+          ),
+        if (total case (final label, final value)) ...[
+          const Divider(height: Space.m),
+          Row(
+            children: [
+              Expanded(
+                child: Text(label, style: TypeScale.table.copyWith(fontWeight: FontWeight.w600)),
+              ),
+              Text(value, style: TypeScale.number.copyWith(fontWeight: FontWeight.w600)),
             ],
           ),
-        ),
+        ],
       ],
     );
   }
-}
-
-class _DonutPainter extends CustomPainter {
-  _DonutPainter(this.slices, this.total, this.t, this.track);
-
-  final List<Slice> slices;
-  final num total;
-  final double t;
-  final Color track;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const stroke = 18.0;
-    final r = Rect.fromLTWH(stroke / 2, stroke / 2, size.width - stroke, size.height - stroke);
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke;
-    canvas.drawArc(r, 0, math.pi * 2, false, paint..color = track);
-    if (total <= 0) return;
-    var start = -math.pi / 2;
-    for (final s in slices) {
-      final sweep = math.pi * 2 * (s.value / total) * t;
-      if (sweep > 0) canvas.drawArc(r, start, math.max(0, sweep - 0.02), false, paint..color = s.color);
-      start += sweep;
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DonutPainter old) => old.t != t || old.total != total;
 }
 
 /// Barre segmentée (répartition caisse / banque, part des ingrédients).
@@ -1038,12 +835,10 @@ class KindDot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (soft, ink) = StatusPill.colors(kind.tone);
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(color: soft, borderRadius: BorderRadius.circular(size * 0.3)),
-      child: Icon(kind.icon, size: size * 0.55, color: ink),
+    final p = Palette.current;
+    return SizedBox.square(
+      dimension: size,
+      child: Icon(kind.icon, size: size * 0.6, color: p.inkSecondary),
     );
   }
 }
@@ -1154,7 +949,7 @@ class StepHeader extends StatelessWidget {
                   duration: Motion.of(context, Motion.open),
                   height: 2,
                   margin: const EdgeInsets.symmetric(horizontal: Space.xxs),
-                  color: i <= current ? p.accent : p.border,
+                  color: i <= current ? p.primary : p.border,
                 ),
               ),
             InkWell(
@@ -1177,14 +972,14 @@ class StepHeader extends StatelessWidget {
                         ? Icon(Symbols.check_rounded, size: 16, color: p.onPrimary)
                         : Text(
                             ltr('${i + 1}'),
-                            style: TypeScale.plex(13, weight: FontWeight.w700).copyWith(color: i == current ? p.onPrimary : p.inkSecondary, height: 1),
+                            style: TypeScale.plex(13, weight: FontWeight.w600).copyWith(color: i == current ? p.onPrimary : p.inkSecondary, height: 1),
                           ),
                   ),
                   if (!compact || i == current) ...[
                     const SizedBox(width: Space.xs),
                     Text(
                       steps[i],
-                      style: TypeScale.plex(13, weight: i == current ? FontWeight.w700 : FontWeight.w500).copyWith(color: i == current ? p.ink : p.inkSecondary),
+                      style: TypeScale.plex(13, weight: i == current ? FontWeight.w600 : FontWeight.w500).copyWith(color: i == current ? p.ink : p.inkSecondary),
                     ),
                   ],
                 ],
@@ -1211,7 +1006,6 @@ class StickyBar extends StatelessWidget {
         decoration: BoxDecoration(
           color: p.surface,
           border: Border(top: BorderSide(color: p.border)),
-          boxShadow: Shadows.md,
         ),
         child: SafeArea(
           top: false,
@@ -1241,21 +1035,16 @@ class ChoiceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    final (soft, ink) = StatusPill.colors(tone);
+    final ink = selected ? (p.isDark ? p.ink : p.primary) : p.inkSecondary;
     return Surface(
       onTap: onTap,
-      color: selected ? soft : null,
-      border: selected ? ink : null,
+      color: selected ? p.primarySoft : null,
+      border: selected ? p.primary : null,
       padding: const EdgeInsets.all(Space.l),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(color: selected ? p.surface : soft, shape: BoxShape.circle),
-            child: Icon(icon, size: 34, color: ink),
-          ),
+          Icon(icon, size: 32, color: ink),
           const SizedBox(height: Space.s),
           Text(title, textAlign: TextAlign.center, style: TypeScale.h2.copyWith(fontSize: 18)),
           if (sub != null) Text(sub!, textAlign: TextAlign.center, style: TypeScale.small),

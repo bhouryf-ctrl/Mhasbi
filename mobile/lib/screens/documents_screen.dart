@@ -57,7 +57,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     final api = SessionScope.api(context);
     final status = widget.onlyToVerify ? {'status': 'to_verify'} : null;
     return Scaffold(
-      appBar: Navigator.canPop(context) ? AppBar(toolbarHeight: 48) : null,
+      appBar: backBar(context),
       body: Loader<(List<Invoice>, List<Closure>)>(
         key: ValueKey('$_invoicePages-$_closurePages'),
         load: () async {

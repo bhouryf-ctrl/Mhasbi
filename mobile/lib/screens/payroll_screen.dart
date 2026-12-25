@@ -96,7 +96,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
     final api = SessionScope.api(context);
     final label = monthLabel(_month);
     return Scaffold(
-      appBar: HeroBar(
+      appBar: PageBar(
         title: Text(tr('Lancer la paie')),
         actions: [
           IconButton(
@@ -122,7 +122,10 @@ class _PayrollScreenState extends State<PayrollScreen> {
             child: Loader<Json>(
               key: _loader,
               load: () async {
-                final results = await Future.wait([api.get('/api/payroll', {'month': _month}), api.get('/api/payroll/campaign', {'month': _month})]);
+                final results = await Future.wait([
+                  api.get('/api/payroll', {'month': _month}),
+                  api.get('/api/payroll/campaign', {'month': _month}),
+                ]);
                 return {...(results[0] as Json), 'campaign': results[1]};
               },
               builder: (context, p, _) {
@@ -159,7 +162,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
                     if (stale > 0) ...[
                       const SizedBox(height: Space.s),
                       Notice(
-                        tr('{0} bulletin(s) ont changé depuis le dernier calcul (absences, heures, augmentation…). Touchez ici pour recalculer : le « Reste à payer » suivra le net du bulletin.', [stale]),
+                        tr('{0} bulletin(s) ont changé depuis le dernier calcul (absences, heures, augmentation…). Touchez ici pour recalculer : le « Reste à payer » suivra le net du bulletin.', [
+                          stale,
+                        ]),
                         tone: Tone.warn,
                         icon: Symbols.refresh_rounded,
                         onTap: _compute,
@@ -231,8 +236,11 @@ class PayTable extends StatelessWidget {
     builder: (context, box) {
       final wide = box.maxWidth >= 640;
       final head = TypeScale.label.copyWith(color: AppColors.muted);
-      Widget money(String v, {bool bold = false, Color? color}) =>
-          Text(v, textAlign: TextAlign.end, style: TypeScale.plex(14, weight: bold ? FontWeight.w700 : FontWeight.w500).copyWith(color: color, fontFeatures: const [FontFeature.tabularFigures()]));
+      Widget money(String v, {bool bold = false, Color? color}) => Text(
+        v,
+        textAlign: TextAlign.end,
+        style: TypeScale.plex(14, weight: bold ? FontWeight.w600 : FontWeight.w500).copyWith(color: color, fontFeatures: const [FontFeature.tabularFigures()]),
+      );
       if (!wide) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -251,7 +259,9 @@ class PayTable extends StatelessWidget {
                         children: [
                           Row(
                             children: [
-                              Expanded(child: Text(r.title, style: TypeScale.plex(16, weight: FontWeight.w600))),
+                              Expanded(
+                                child: Text(r.title, style: TypeScale.plex(16, weight: FontWeight.w600)),
+                              ),
                               ?r.badge,
                               if (r.onTap != null) const Icon(Symbols.chevron_right_rounded),
                             ],
@@ -321,22 +331,22 @@ class PayTable extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Flexible(child: Text(r.title, style: TypeScale.plex(15, weight: FontWeight.w600))),
+                        Flexible(
+                          child: Text(r.title, style: TypeScale.plex(15, weight: FontWeight.w600)),
+                        ),
                         if (r.badge != null) ...[const SizedBox(width: 8), r.badge!],
                       ],
                     ),
                     if (r.sub != null) Text(r.sub!, style: TypeScale.small, maxLines: 2, overflow: TextOverflow.ellipsis),
                   ],
                 ),
-                [
-                  for (var i = 0; i < r.cells.length; i++) money(r.cells[i], bold: i == r.cells.length - 1, color: i == r.cells.length - 1 && r.done ? AppColors.ok : null),
-                ],
+                [for (var i = 0; i < r.cells.length; i++) money(r.cells[i], bold: i == r.cells.length - 1, color: i == r.cells.length - 1 && r.done ? AppColors.ok : null)],
                 onTap: r.onTap,
               ),
             ],
             if (totals != null) ...[
               const Divider(height: 1),
-              line(Text(tr('Total'), style: TypeScale.plex(15, weight: FontWeight.w700)), [for (final t in totals!) money(t, bold: true)], background: AppColors.surfaceAlt),
+              line(Text(tr('Total'), style: TypeScale.plex(15, weight: FontWeight.w600)), [for (final t in totals!) money(t, bold: true)], background: AppColors.surfaceAlt),
             ],
           ],
         ),
@@ -371,7 +381,11 @@ class PayPeriodBar extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Flexible(
-                    child: Text(tr('Période : {0}', [label[0].toUpperCase() + label.substring(1)]), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    child: Text(
+                      tr('Période : {0}', [label[0].toUpperCase() + label.substring(1)]),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+                    ),
                   ),
                   const SizedBox(width: 6),
                   const Icon(Symbols.calendar_month_rounded, size: 18),
@@ -424,7 +438,7 @@ class _PayslipsScreenState extends State<PayslipsScreen> {
     final api = SessionScope.api(context);
     final label = monthLabel(_month);
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Bulletins de paie'))),
+      appBar: PageBar(title: Text(tr('Bulletins de paie'))),
       body: Column(
         children: [
           PayPeriodBar(month: _month, onChanged: _go),
@@ -442,14 +456,18 @@ class _PayslipsScreenState extends State<PayslipsScreen> {
                   children: [
                     Row(
                       children: [
-                        Expanded(child: PageHeader(title: tr('Bulletins de {0}', [label]), subtitle: tr('{0} bulletin(s)', [all.length]))),
+                        Expanded(
+                          child: PageHeader(title: tr('Bulletins de {0}', [label]), subtitle: tr('{0} bulletin(s)', [all.length])),
+                        ),
                         Badge2(closed ? tr('Clôturée') : tr('En cours'), tone: closed ? Tone.ok : Tone.warn),
                       ],
                     ),
                     Notice(
                       closed
                           ? tr('Période clôturée : ces bulletins sont figés, ce sont ceux remis aux salariés.')
-                          : tr('Période en cours : les montants sont calculés aujourd\'hui et peuvent encore changer (absences, congés, primes). Clôturez la période depuis « Lancer la paie » pour les figer.'),
+                          : tr(
+                              'Période en cours : les montants sont calculés aujourd\'hui et peuvent encore changer (absences, congés, primes). Clôturez la période depuis « Lancer la paie » pour les figer.',
+                            ),
                       tone: closed ? Tone.ok : Tone.info,
                       icon: closed ? Symbols.lock_rounded : Symbols.info_rounded,
                     ),
@@ -501,7 +519,9 @@ class _PayslipsScreenState extends State<PayslipsScreen> {
                               cells: [dt(r['gross'] as int), dt(r['cnss'] as int), dt(r['tax'] as int), dt(r['net'] as int)],
                               onTap: () async {
                                 await Navigator.of(context).push(
-                                  MaterialPageRoute<void>(builder: (_) => PayslipScreen(employeeId: r['employeeId'] as int, name: r['name'] as String, month: _month)),
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => PayslipScreen(employeeId: r['employeeId'] as int, name: r['name'] as String, month: _month),
+                                  ),
                                 );
                                 if (mounted && !closed) setState(() => _loader = GlobalKey());
                               },
@@ -700,7 +720,7 @@ class _EmployeePayState extends State<_EmployeePay> {
                     const SizedBox(height: 4),
                     Text(
                       due == null ? '—' : dt(due),
-                      style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: due != null && due <= 0 ? AppColors.ok : null),
+                      style: TextStyle(fontSize: 30, fontWeight: FontWeight.w600, color: due != null && due <= 0 ? AppColors.ok : null),
                     ),
                   ],
                 ),
@@ -897,7 +917,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
             Text(
               dt(_max ?? 0),
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w600),
             ),
           ] else ...[
             MoneyField(controller: _amount, label: tr('Combien ?')),
@@ -974,7 +994,7 @@ class PayHistoryScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Historique de paie'))),
+      appBar: PageBar(title: Text(tr('Historique de paie'))),
       body: Loader<Json>(
         load: () async => await api.get('/api/employees/$employeeId/payroll', {'month': month}) as Json,
         builder: (context, h, _) => ScreenList(
@@ -1028,7 +1048,7 @@ Future<String?> pickMonth(BuildContext context, String current) {
                     child: Text(
                       '$year',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 18),
                     ),
                   ),
                   IconButton(tooltip: tr('Année suivante'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: year >= maxYear ? null : () => setState(() => year++)),

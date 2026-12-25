@@ -249,7 +249,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: Text(
                         tr('Créer un compte'),
-                        style: TextStyle(color: AppColors.navySoft, fontWeight: FontWeight.w700, fontSize: 14, decoration: TextDecoration.underline, decorationColor: AppColors.navySoft),
+                        style: TextStyle(color: AppColors.navySoft, fontWeight: FontWeight.w600, fontSize: 14, decoration: TextDecoration.underline, decorationColor: AppColors.navySoft),
                       ),
                     ),
                   ),
@@ -288,7 +288,7 @@ Widget _tagline({required Color color, required double size, bool oneLine = fals
     ],
   ),
   textAlign: align,
-  style: TextStyle(color: color, fontSize: size, fontWeight: FontWeight.w800, height: 1.2),
+  style: TextStyle(color: color, fontSize: size, fontWeight: FontWeight.w600, height: 1.2),
 );
 
 /// Panneau sombre : accroche et les trois atouts.
@@ -312,7 +312,7 @@ class _Showcase extends StatelessWidget {
           const SizedBox(height: 22),
           const _Benefits(dark: true),
           const Spacer(flex: 2),
-          Text(tr('Sur téléphone et ordinateur · En français et en tounsi'), style: const TextStyle(color: Color(0xFFB9C8F0), fontSize: 12.5)),
+          Text(tr('Sur téléphone et ordinateur · En français et en tounsi'), style: const TextStyle(color: Color(0xFFB9C8F0), fontSize: 13)),
         ],
       ),
     ),
@@ -356,7 +356,7 @@ class _Benefits extends StatelessWidget {
                       children: [
                         Text(
                           title,
-                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: dark ? 14 : 15, color: dark ? Colors.white : _navy),
+                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: dark ? 14 : 15, color: dark ? Colors.white : _navy),
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -398,7 +398,7 @@ class _Brand extends StatelessWidget {
           Text(
             'محاسبي',
             textDirection: TextDirection.rtl,
-            style: TextStyle(fontFamily: 'NotoSansArabic', fontWeight: FontWeight.w700, fontSize: 17, height: 1.25, color: light ? _gold : AppColors.goldDark),
+            style: TextStyle(fontFamily: 'NotoSansArabic', fontWeight: FontWeight.w600, fontSize: 17, height: 1.25, color: light ? _gold : AppColors.goldDark),
           ),
         ],
       ),
@@ -423,7 +423,7 @@ class _BigBrand extends StatelessWidget {
       Text(
         'محاسبي',
         textDirection: TextDirection.rtl,
-        style: TextStyle(fontFamily: 'NotoSansArabic', fontWeight: FontWeight.w700, fontSize: 30, height: 1.3, color: _gold),
+        style: TextStyle(fontFamily: 'NotoSansArabic', fontWeight: FontWeight.w600, fontSize: 30, height: 1.3, color: _gold),
       ),
     ],
   );
@@ -468,6 +468,6 @@ class _Footer extends StatelessWidget {
   Widget build(BuildContext context) => Text(
     tr('Mhasbi · le comptable de poche des cafés et restaurants'),
     textAlign: TextAlign.center,
-    style: TextStyle(color: AppColors.muted, fontSize: 12),
+    style: TextStyle(color: AppColors.muted, fontSize: 13),
   );
 }

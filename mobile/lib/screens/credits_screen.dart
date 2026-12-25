@@ -22,7 +22,7 @@ class _CreditsScreenState extends State<CreditsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: HeroBar(title: Text(tr('Crédits clients'))),
+    appBar: PageBar(title: Text(tr('Crédits clients'))),
     body: Loader<Json>(
       key: _loader,
       load: () async => await SessionScope.api(context).get('/api/till/credits') as Json,
@@ -52,7 +52,10 @@ class _CreditsScreenState extends State<CreditsScreen> {
                       if (c['creditLimit'] != null) tr('plafond {0}', [dt(c['creditLimit'] as int)]),
                     ].join(' · '),
                   ),
-                  trailing: Text(dt(c['owed'] as int), style: TextStyle(fontWeight: FontWeight.w700, color: (c['owed'] as int) > 0 ? AppColors.danger : null)),
+                  trailing: Text(
+                    dt(c['owed'] as int),
+                    style: TextStyle(fontWeight: FontWeight.w600, color: (c['owed'] as int) > 0 ? AppColors.danger : null),
+                  ),
                 ),
               ),
           ],
@@ -84,7 +87,7 @@ class _CustomerScreenState extends State<_CustomerScreen> {
     final me = SessionScope.of(context).me;
     final manager = me != null && !me.isEmployee;
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Client'))),
+      appBar: PageBar(title: Text(tr('Client'))),
       body: Loader<Json>(
         key: _loader,
         load: () async => await SessionScope.api(context).get('/api/till/credits/${widget.id}') as Json,
@@ -186,7 +189,11 @@ class _CustomerScreenState extends State<_CustomerScreen> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: phone, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: tr('Téléphone'))),
+            TextField(
+              controller: phone,
+              keyboardType: TextInputType.phone,
+              decoration: InputDecoration(labelText: tr('Téléphone')),
+            ),
             const SizedBox(height: Space.m),
             MoneyField(controller: limit, label: tr('Plafond de crédit (vide : sans plafond)'), required: false),
           ],

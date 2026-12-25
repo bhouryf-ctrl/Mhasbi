@@ -38,10 +38,7 @@ class _SalesTypesViewState extends State<SalesTypesView> {
   @override
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
-    return Loader<Json>(
-      load: () async => await api.get('/api/analytics/seasons') as Json,
-      builder: (context, data, reload) => _board(data),
-    );
+    return Loader<Json>(load: () async => await api.get('/api/analytics/seasons') as Json, builder: (context, data, reload) => _board(data));
   }
 
   Widget _board(Json data) {
@@ -62,7 +59,10 @@ class _SalesTypesViewState extends State<SalesTypesView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(tr('Les 12 derniers mois (du {0} au {1}) ; les saisons sont comparées en moyenne par jour de vente', [date(data['from'] as String, long: true), date(data['to'] as String, long: true)]), style: TypeScale.small),
+        Text(
+          tr('Les 12 derniers mois (du {0} au {1}) ; les saisons sont comparées en moyenne par jour de vente', [date(data['from'] as String, long: true), date(data['to'] as String, long: true)]),
+          style: TypeScale.small,
+        ),
         const SizedBox(height: Space.s),
         Bento(
           columns: bentoColumns(context),
@@ -111,7 +111,7 @@ class _SalesTypesViewState extends State<SalesTypesView> {
             (
               id: 'donut',
               span: 4,
-              child: CategoryDonut(title: tr('Les types : {0}', [familyLabel]), trailing: tr('12 mois'), entries: [for (final t in types) (t['name'] as String, t['amount'] as int)]),
+              child: CategoryShares(title: tr('Les types : {0}', [familyLabel]), trailing: tr('12 mois'), entries: [for (final t in types) (t['name'] as String, t['amount'] as int)]),
             ),
             (
               id: 'types',
@@ -213,7 +213,10 @@ class _SalesTypesViewState extends State<SalesTypesView> {
               name: x['name'] as String,
               value: dtShort(x['amount'] as int),
               ratio: (x['amount'] as int) / max,
-              sub: [tr('{0} vendus', [qtyOf(x, x['quantity'] as num)]), if (x['peak'] != null) tr('surtout {0}', [season(x['peak'] as String)])].join(' · '),
+              sub: [
+                tr('{0} vendus', [qtyOf(x, x['quantity'] as num)]),
+                if (x['peak'] != null) tr('surtout {0}', [season(x['peak'] as String)]),
+              ].join(' · '),
             ),
         ],
       ),

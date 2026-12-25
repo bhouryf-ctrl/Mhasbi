@@ -375,6 +375,10 @@ List<_Chapter> _chapters(Me me) => [
       'analytics_goals': tr('Suivez ce qu\'il faut vendre aujourd\'hui, par serveur.'),
       'analytics_types': tr('Voyez ce qui se vend plus en été ou en hiver.'),
       'analytics_team': tr('Regardez la marge, les ventes par heure et les ventes attendues.'),
+      'analytics_profit': tr('Voyez ce que chaque produit rapporte une fois les ingrédients payés.'),
+      'analytics_matrix': tr('Repérez les articles à garder, à pousser ou à revoir.'),
+      'analytics_calendar': tr('Préparez les fêtes et les saisons qui changent vos ventes.'),
+      'analytics_decisions': tr('Confirmez ou refusez ce que Mhasbi vous propose de changer.'),
       'analytics_table': tr('Retrouvez les ventes jour par jour et mois par mois.'),
     },
   ),
@@ -452,7 +456,7 @@ class UserGuideScreen extends StatelessWidget {
       ),
     );
     return Scaffold(
-      appBar: HeroBar(title: Text(tr('Guide d\'utilisation'))),
+      appBar: PageBar(title: Text(tr('Guide d\'utilisation'))),
       body: PageBody(
         children: [
           Text(tr('Touchez une ligne pour ouvrir la page.'), style: TypeScale.body),

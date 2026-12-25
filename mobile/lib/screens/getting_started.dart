@@ -71,7 +71,12 @@ class _GettingStartedCardState extends State<GettingStartedCard> {
     return Padding(
       padding: const EdgeInsets.only(bottom: Space.l),
       child: DecoratedBox(
-        decoration: BoxDecoration(border: Border(top: BorderSide(color: Palette.current.border), bottom: BorderSide(color: Palette.current.border))),
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: Palette.current.border),
+            bottom: BorderSide(color: Palette.current.border),
+          ),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -85,9 +90,16 @@ class _GettingStartedCardState extends State<GettingStartedCard> {
                       child: Text.rich(
                         TextSpan(
                           children: [
-                            TextSpan(text: tr('Pour bien démarrer'), style: const TextStyle(fontWeight: FontWeight.w500)),
+                            TextSpan(
+                              text: tr('Pour bien démarrer'),
+                              style: const TextStyle(fontWeight: FontWeight.w500),
+                            ),
                             TextSpan(text: '  ${ltr('${data['done']} / ${data['total']}')}'),
-                            if (next != null && !TypeScale.phone) TextSpan(text: '  ·  ${trServer(next['title'] as String)}', style: TextStyle(color: AppColors.muted)),
+                            if (next != null && !TypeScale.phone)
+                              TextSpan(
+                                text: '  ·  ${trServer(next['title'] as String)}',
+                                style: TextStyle(color: AppColors.muted),
+                              ),
                           ],
                         ),
                         maxLines: 1,
@@ -101,26 +113,29 @@ class _GettingStartedCardState extends State<GettingStartedCard> {
               ),
             ),
             if (_open) ...[
-            for (final s in steps)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                onTap: s['done'] == true ? null : () => _openStep(s['key'] as String),
-                leading: Icon(s['done'] == true ? Symbols.check_circle_rounded : Symbols.radio_button_unchecked_rounded, color: s['done'] == true ? AppColors.ok : AppColors.accent),
-                title: Text(trServer(s['title'] as String), style: TextStyle(fontWeight: FontWeight.w600, decoration: s['done'] == true ? TextDecoration.lineThrough : null)),
-                subtitle: Text(trServer(s['detail'] as String)),
-                trailing: s['done'] == true ? null : const Icon(Symbols.chevron_right_rounded),
-              ),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              children: [
-                TextButton.icon(
-                  onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const UserGuideScreen())),
-                  icon: const Icon(Symbols.menu_book_rounded, size: 18),
-                  label: Text(tr('Guide d\'utilisation')),
+              for (final s in steps)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  onTap: s['done'] == true ? null : () => _openStep(s['key'] as String),
+                  leading: Icon(s['done'] == true ? Symbols.check_circle_rounded : Symbols.radio_button_unchecked_rounded, color: s['done'] == true ? AppColors.ok : AppColors.accent),
+                  title: Text(
+                    trServer(s['title'] as String),
+                    style: TextStyle(fontWeight: FontWeight.w600, decoration: s['done'] == true ? TextDecoration.lineThrough : null),
+                  ),
+                  subtitle: Text(trServer(s['detail'] as String)),
+                  trailing: s['done'] == true ? null : const Icon(Symbols.chevron_right_rounded),
                 ),
-                TextButton(onPressed: _hide, child: Text(tr('Masquer cette liste'))),
-              ],
-            ),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const UserGuideScreen())),
+                    icon: const Icon(Symbols.menu_book_rounded, size: 18),
+                    label: Text(tr('Guide d\'utilisation')),
+                  ),
+                  TextButton(onPressed: _hide, child: Text(tr('Masquer cette liste'))),
+                ],
+              ),
             ],
           ],
         ),

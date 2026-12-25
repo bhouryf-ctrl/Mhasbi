@@ -14,10 +14,7 @@ class TeamReportView extends StatelessWidget {
   const TeamReportView({super.key});
 
   @override
-  Widget build(BuildContext context) => Loader<Json>(
-    load: () async => await SessionScope.api(context).get('/api/analytics/team') as Json,
-    builder: (context, d, _) => _build(context, d),
-  );
+  Widget build(BuildContext context) => Loader<Json>(load: () async => await SessionScope.api(context).get('/api/analytics/team') as Json, builder: (context, d, _) => _build(context, d));
 
   Widget _build(BuildContext context, Json d) {
     final p = Palette.current;
@@ -90,7 +87,11 @@ class TeamReportView extends StatelessWidget {
                       labels: [for (final w in weeks) date(w['weekStart'] as String)],
                       tips: [
                         for (final w in weeks)
-                          [tr('Semaine du {0}', [date(w['weekStart'] as String)]), if (w['materialPercent'] != null) tr('produits {0}', [percent(w['materialPercent'] as num)]), if (w['staffPercent'] != null) tr('équipe {0}', [percent(w['staffPercent'] as num)])].join(' · '),
+                          [
+                            tr('Semaine du {0}', [date(w['weekStart'] as String)]),
+                            if (w['materialPercent'] != null) tr('produits {0}', [percent(w['materialPercent'] as num)]),
+                            if (w['staffPercent'] != null) tr('équipe {0}', [percent(w['staffPercent'] as num)]),
+                          ].join(' · '),
                       ],
                       format: (v) => percent(v),
                       color: prime && (lastCost ?? 0) > limit ? p.warning : null,
@@ -118,7 +119,9 @@ class TeamReportView extends StatelessWidget {
             ),
             _tile(
               tr('Ventes attendues, 14 jours'),
-              best == null ? tr('Pas encore assez de ventes passées pour prévoir.') : tr('Jour le plus fort : {0}, environ {1}. Prévoyez l\'équipe et le stock.', [date(best['date'] as String, weekday: true), dt(best['revenue'] as int)]),
+              best == null
+                  ? tr('Pas encore assez de ventes passées pour prévoir.')
+                  : tr('Jour le plus fort : {0}, environ {1}. Prévoyez l\'équipe et le stock.', [date(best['date'] as String, weekday: true), dt(best['revenue'] as int)]),
               best == null
                   ? null
                   : BarChart(
@@ -176,7 +179,13 @@ class TeamReportView extends StatelessWidget {
         const SizedBox(height: Space.xxs),
         Text(text, style: TypeScale.small),
         // Hauteur fixe : la grille mesure ses cases avant de dessiner les courbes
-        if (chart != null) ...[const SizedBox(height: Space.s), SizedBox(height: 184, child: Align(alignment: Alignment.bottomCenter, child: chart))],
+        if (chart != null) ...[
+          const SizedBox(height: Space.s),
+          SizedBox(
+            height: 184,
+            child: Align(alignment: Alignment.bottomCenter, child: chart),
+          ),
+        ],
         if (extra != null) ...[const SizedBox(height: Space.xs), extra],
       ],
     ),

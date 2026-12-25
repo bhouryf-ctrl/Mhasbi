@@ -50,7 +50,10 @@ class MenuMatrixView extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(r['article'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
-                                    Text(tr('{0} vendus · {1} % des ventes de la famille « {3} » · coût {2} %', [r['quantitySold'], r['share'], r['costRate'] ?? '—', trServer(r['family'] as String)]), style: TypeScale.small),
+                                    Text(
+                                      tr('{0} vendus · {1} % des ventes de la famille « {3} » · coût {2} %', [r['quantitySold'], r['share'], r['costRate'] ?? '—', trServer(r['family'] as String)]),
+                                      style: TypeScale.small,
+                                    ),
                                   ],
                                 ),
                               ),
@@ -63,8 +66,7 @@ class MenuMatrixView extends StatelessWidget {
                 ),
                 const SizedBox(height: Space.m),
               ],
-            if ((m['withoutRecipe'] as List).isNotEmpty)
-              Notice(tr('Sans recette, donc non classés : {0}', [(m['withoutRecipe'] as List).join(', ')]), tone: Tone.warn),
+            if ((m['withoutRecipe'] as List).isNotEmpty) Notice(tr('Sans recette, donc non classés : {0}', [(m['withoutRecipe'] as List).join(', ')]), tone: Tone.warn),
             const SizedBox(height: Space.s),
             Text(trServer(m['notice'] as String), style: TypeScale.small),
           ],
@@ -109,7 +111,9 @@ class TunisianCalendarView extends StatelessWidget {
                       children: [
                         Row(
                           children: [
-                            Expanded(child: Text(trServer(e['name'] as String), style: const TextStyle(fontWeight: FontWeight.w700))),
+                            Expanded(
+                              child: Text(trServer(e['name'] as String), style: const TextStyle(fontWeight: FontWeight.w600)),
+                            ),
                             StatusPill(tr('jour {0}', [e['day']]), tone: PillTone.warning, dense: true),
                           ],
                         ),
@@ -134,7 +138,9 @@ class TunisianCalendarView extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          Expanded(child: Text(trServer(e['name'] as String), style: const TextStyle(fontWeight: FontWeight.w700))),
+                          Expanded(
+                            child: Text(trServer(e['name'] as String), style: const TextStyle(fontWeight: FontWeight.w600)),
+                          ),
                           StatusPill(tr('dans {0} j', [e['inDays']]), tone: PillTone.primary, dense: true),
                         ],
                       ),
