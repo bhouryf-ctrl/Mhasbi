@@ -91,7 +91,7 @@ class HrDashboardScreen extends StatelessWidget {
                         value: (total - toPay) / total,
                         size: 132,
                         track: const Color(0x26FFFFFF),
-                        color: p.success,
+                        color: onHeroTint(p.success),
                         semantics: tr('Paie du mois : {0} réglés sur {1}', [dt(total - toPay), dt(total)]),
                         center: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -715,7 +715,7 @@ class ConfigDashboardScreen extends StatelessWidget {
                         value: (daysLeft / 30).clamp(0, 1).toDouble(),
                         size: 120,
                         track: const Color(0x26FFFFFF),
-                        color: daysLeft <= 5 ? p.terracotta : p.accent,
+                        color: onHeroTint(daysLeft <= 5 ? p.terracotta : p.accent),
                         semantics: tr('{0} jour(s) d\'essai restants', [daysLeft]),
                         center: Column(
                           mainAxisSize: MainAxisSize.min,

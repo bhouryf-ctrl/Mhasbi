@@ -304,7 +304,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
                       title: tr('Répartition'),
                       icon: Symbols.donut_large_rounded,
                       children: [
-                        Center(child: DonutChart(size: 130, slices: [Slice(tr('Caisse'), cash.toDouble(), p.accent), Slice(tr('Banque'), bank.toDouble(), p.primary)])),
+                        Center(child: DonutChart(size: 130, slices: [Slice(tr('Caisse'), cash.toDouble(), Charts.main), Slice(tr('Banque'), bank.toDouble(), Charts.curve)])),
                       ],
                     ),
                   SideCard(

@@ -241,7 +241,7 @@ class _SalesTypesViewState extends State<SalesTypesView> {
                     value: x['ratio'] == null ? (strong == 'summer' ? tr('l\'été seulement') : tr('l\'hiver seulement')) : '×${decimal(x['ratio'] as num, digits: 1)}',
                     valueColor: strong == 'summer' ? p.accentInk : AppColors.accent,
                     ratio: ((x[strong] ?? 0) as num) / max,
-                    color: strong == 'summer' ? p.accent : Charts.series.first,
+                    color: strong == 'summer' ? Charts.main : Charts.curve,
                     sub: tr('{0} · {1} par jour {2}, {3} {4}', [x['category'] as String, q(x[strong] as num?), season(strong), q(x[weak] as num?), season(weak)]),
                   ),
               ],

@@ -269,6 +269,12 @@ class BentoCount extends StatelessWidget {
   }
 }
 
+/// La même teinte, assez claire et vive pour ressortir sur le bandeau bleu nuit.
+Color onHeroTint(Color c) {
+  final h = HSLColor.fromColor(c);
+  return h.withLightness(h.lightness.clamp(0.58, 0.75)).withSaturation(h.saturation.clamp(0.6, 1.0)).toColor();
+}
+
 /// En-tête d'un espace (RH, Réservations, Configuration) : bandeau bleu nuit uni,
 /// titre, phrase tirée des chiffres et pastilles d'actions rapides.
 class SpaceHero extends StatelessWidget {
@@ -286,6 +292,7 @@ class SpaceHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
+    final tint = onHeroTint(glow ?? p.accent);
     final narrow = MediaQuery.sizeOf(context).width < 600;
     const onHero = Color(0xFFFFFFFF), onHeroSoft = Color(0xD9FFFFFF);
     final texts = Column(
@@ -294,7 +301,7 @@ class SpaceHero extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(icon, size: 22, color: glow ?? p.accent),
+            Icon(icon, size: 22, color: tint),
             const SizedBox(width: Space.xs),
             Flexible(
               child: Semantics(
@@ -317,8 +324,8 @@ class SpaceHero extends StatelessWidget {
             children: [
               for (final (i, a) in actions.indexed)
                 Material(
-                  color: i == 0 ? (glow ?? p.accent) : const Color(0x1FFFFFFF),
-                  shape: StadiumBorder(side: BorderSide(color: i == 0 ? (glow ?? p.accent) : const Color(0x40FFFFFF))),
+                  color: i == 0 ? tint : const Color(0x1FFFFFFF),
+                  shape: StadiumBorder(side: BorderSide(color: i == 0 ? tint : const Color(0x40FFFFFF))),
                   child: InkWell(
                     customBorder: const StadiumBorder(),
                     onTap: a.$3,

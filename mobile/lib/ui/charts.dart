@@ -18,20 +18,27 @@ abstract final class Charts {
   static const barRadius = 6.0;
   static const reveal = Duration(milliseconds: 700);
 
-  /// Couleurs des séries, toujours dans cet ordre.
-  static List<Color> get series {
-    final p = Palette.current;
-    return [p.primary, p.data, p.accent, p.success, p.inkMuted, p.warning];
-  }
+  /// Couleurs des séries, toujours dans cet ordre : bleu, orange, vert, violet, rose, turquoise.
+  /// Deux voisines restent distinctes pour un daltonien, et chacune ressort sur le fond des cartes, clair ou sombre.
+  static const _light = [Color(0xFF2563EB), Color(0xFFEA7000), Color(0xFF0E9F6E), Color(0xFF8B3FE0), Color(0xFFE0356B), Color(0xFF0891B2)];
+  static const _dark = [Color(0xFF4C8DFF), Color(0xFFDE7C0B), Color(0xFF0C8F5E), Color(0xFFA46BF5), Color(0xFFE8518A), Color(0xFF0EA5C0)];
+  static List<Color> get series => Palette.current.isDark ? _dark : _light;
 
-  /// Couleur mise en avant : la barre ou la ligne à regarder.
-  static Color get main => Palette.current.accent;
+  /// Couleur mise en avant : la barre ou la ligne à regarder (orange).
+  static Color get main => series[1];
 
-  /// Couleur d'une courbe (bleu nuit).
-  static Color get curve => Palette.current.primary;
+  /// Couleur d'une courbe et des barres ordinaires (bleu vif).
+  static Color get curve => series[0];
 
   /// Couleur de la période de comparaison.
   static Color get compare => Palette.current.inkMuted;
+
+  /// Ce qui monte (vert) et ce qui baisse (rouge).
+  static Color get good => series[2];
+  static Color get bad => Palette.current.isDark ? const Color(0xFFF05252) : const Color(0xFFDC2626);
+
+  /// Carte de chaleur : du bleu très clair au bleu soutenu.
+  static (Color, Color) get heat => Palette.current.isDark ? (const Color(0xFF1C2B4D), const Color(0xFF4C8DFF)) : (const Color(0xFFDCE8FF), const Color(0xFF1D4ED8));
 
   static TextStyle get axis => TypeScale.plex(11).copyWith(color: Palette.current.inkMuted);
 }
@@ -530,7 +537,7 @@ class _BarChartState extends State<BarChart> {
                                           duration: Motion.of(context, Motion.hover),
                                           height: math.max(widget.values[i] > 0 ? 3 : 0, h),
                                           decoration: BoxDecoration(
-                                            color: active ? Charts.main : (widget.highlight == null || widget.color != null ? color : p.data),
+                                            color: active ? Charts.main : color,
                                             borderRadius: const BorderRadius.vertical(top: Radius.circular(Charts.barRadius), bottom: Radius.circular(2)),
                                           ),
                                         ),
@@ -592,7 +599,7 @@ class HeatGrid extends StatelessWidget {
       if (v == null) return p.surfaceAlt;
       if (v <= 0) return p.border.withValues(alpha: 0.6);
       final k = maxV == minV ? 1.0 : math.pow((v - minV) / (maxV - minV), 1.6).toDouble();
-      return Color.lerp(p.primarySoft, p.primary, 0.08 + 0.92 * k)!;
+      return Color.lerp(Charts.heat.$1, Charts.heat.$2, k)!;
     }
 
     return Semantics(
@@ -674,7 +681,7 @@ class GoalRing extends StatelessWidget {
           width: size,
           height: size,
           child: CustomPaint(
-            painter: _GoalPainter(t, color ?? p.accent, track ?? p.surfaceAlt, stroke, Directionality.of(context) == TextDirection.rtl),
+            painter: _GoalPainter(t, color ?? Charts.main, track ?? p.surfaceAlt, stroke, Directionality.of(context) == TextDirection.rtl),
             child: Center(child: center),
           ),
         ),
@@ -702,8 +709,7 @@ class _GoalPainter extends CustomPainter {
     canvas.drawArc(r, 0, math.pi * 2, false, base..color = track);
     final sweep = math.pi * 2 * math.min(v, 1);
     if (sweep > 0) {
-      base.shader = SweepGradient(startAngle: 0, endAngle: math.pi * 2, colors: [color.withValues(alpha: 0.65), color], transform: const GradientRotation(-math.pi / 2)).createShader(r);
-      canvas.drawArc(r, -math.pi / 2, rtl ? -sweep : sweep, false, base);
+      canvas.drawArc(r, -math.pi / 2, rtl ? -sweep : sweep, false, base..color = color);
     }
     if (v > 1) {
       // Dépassement : un second tour plus fin
