@@ -71,7 +71,7 @@ class TeamCostCard extends StatelessWidget {
                 if (prime != null) _figure(tr('Équipe et produits'), tr('{0} des ventes', [percent(prime)])),
               ],
             ),
-            if (sales != null) ...[const SizedBox(height: Space.m), _days(days, high, p)],
+            if (sales != null) ...[const SizedBox(height: Space.m), _days(days, high, p, narrow: MediaQuery.sizeOf(context).width < 520)],
             if (slots.isNotEmpty) ...[
               const SizedBox(height: Space.m),
               Text(tr('Heures à revoir'), style: TypeScale.plex(14, weight: FontWeight.w600)),
@@ -102,8 +102,14 @@ class TeamCostCard extends StatelessWidget {
     ],
   );
 
+  /// « lun 21 » : la place manque sur un téléphone.
+  static String _short(String iso) {
+    final d = DateTime.parse(iso);
+    return '${shortDay(d.weekday)} ${d.day}';
+  }
+
   /// Une ligne par jour : ventes, heures, part du coût.
-  Widget _days(List<Json> days, num high, Palette p) => Column(
+  Widget _days(List<Json> days, num high, Palette p, {required bool narrow}) => Column(
     children: [
       for (final d in days)
         if ((d['minutes'] as int) > 0 || (d['sales'] as int? ?? 0) > 0)
@@ -113,13 +119,15 @@ class TeamCostCard extends StatelessWidget {
               children: [
                 Expanded(
                   flex: 5,
-                  child: Text(date(d['date'] as String, weekday: true), style: TypeScale.plex(14, weight: FontWeight.w500), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  child: Text(narrow ? _short(d['date'] as String) : date(d['date'] as String, weekday: true), style: TypeScale.plex(14, weight: FontWeight.w500), maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
                 Expanded(
-                  flex: 4,
+                  flex: 5,
                   child: Text(
                     d['sales'] == null ? '–' : (d['actual'] == true ? dt(d['sales'] as int) : tr('≈ {0}', [dt(d['sales'] as int)])),
                     textAlign: TextAlign.end,
+                    maxLines: 1,
+                    softWrap: false,
                     style: TypeScale.plex(14, weight: FontWeight.w500),
                   ),
                 ),

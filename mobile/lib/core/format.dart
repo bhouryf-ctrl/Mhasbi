@@ -105,6 +105,9 @@ String date(String? iso, {bool long = false, bool weekday = false}) {
   return '$day${d.day} ${_shortMonths[d.month - 1]}';
 }
 
+/// Jour de la semaine (1 = lundi) sur trois lettres ; entier en arabe, où trois lettres ne suffisent pas.
+String shortDay(int weekday) => lang.isArabic ? _days[weekday - 1] : _days[weekday - 1].substring(0, 3);
+
 /// Date et heure d'un instant, à l'heure du téléphone : « 5 déc. 14:30 ».
 String dateTime(String? iso) {
   final d = DateTime.tryParse(iso ?? '')?.toLocal();

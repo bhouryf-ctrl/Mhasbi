@@ -1,6 +1,6 @@
 # Homologation de Mhasbi comme caisse enregistreuse (NACEF)
 
-Note du 19 décembre 2026. Elle sert à préparer la voie B du ticket fiscalisé de la commande express : faire homologuer Mhasbi.
+Note du 19 décembre 2026, mise à jour le 25 décembre 2026 (contenu du décret, journal de caisse et clôture Z). Elle sert à préparer la voie B du ticket fiscalisé de la commande express : faire homologuer Mhasbi.
 
 Les exigences techniques détaillées ne sont pas publiques. Elles se trouvent dans le cahier des charges qu'on télécharge depuis l'espace fournisseur, après inscription. Cette note distingue donc ce qui est confirmé par la presse et l'administration, ce que disent seulement des éditeurs, et ce qui reste à vérifier.
 
@@ -40,23 +40,40 @@ Le critère est la consommation sur place, quelle que soit la taille de l'établ
 
 Attention : selon un article spécialisé, l'« approbation » mise en avant par certains éditeurs porte parfois seulement sur la **signature électronique** (délivrée par l'ANCE / TunTrust), pas sur la caisse elle-même. L'homologation NACEF est une démarche à part.
 
-## Ce que Mhasbi a déjà
+## Ce que demande le décret n° 2019-1126
 
-| Exigence probable | Dans Mhasbi aujourd'hui |
+Résumé fait à partir du texte publié par jibaya.tn, lu par un outil automatique : à relire sur le texte officiel avant de s'y fier. Le cahier des charges technique, lui, n'a été trouvé nulle part en accès public.
+
+| Article | Demande |
 | --- | --- |
-| Numéro de ticket qui se suit sans trou | Oui (commande express), verrou contre les doublons |
-| Une vente validée n'est jamais effacée | En partie : l'annulation émet un ticket d'annulation et garde le numéro. Mais une clôture validée peut encore être rouverte et corrigée |
-| Ticket avec établissement, matricule fiscal, date, TVA par taux, total | Oui |
-| Journal de toutes les opérations (qui, quand) | En partie : envoi, validation, refus, annulation, avec la personne et l'heure |
-| Rapport de clôture journalière | En partie : clôtures et résumé du jour, mais pas un rapport « Z » au format attendu |
+| 4 | Communication permanente avec la plateforme ; aucune modification ni suppression d'une opération ; rien ne change entre la saisie et l'impression du ticket ; traces du logiciel et du système ; alertes en cas de mauvais usage |
+| 5 | Opérations prévues : achat, remboursement, formation |
+| 6 | Rapport électronique de clôture chaque jour, avec les recettes et les ventes |
+| 7 | Ticket : numéro, identifiant du module fiscal, date, raison sociale, nom commercial, matricule fiscal, type d'opération, type de ticket (normal, copie avec un autre numéro, pro forma), articles avec quantités et prix hors taxe, total, taxes et taux, moyen de paiement, montant reçu et rendu, QR code |
+| 8 à 12 | Fournisseurs accrédités seulement ; certificat électronique par caisse ; caisse déclarée au ministère avant usage ; un identifiant par agent |
 
-## Ce qui manquerait probablement
+## Ce que Mhasbi a maintenant
 
-1. **Journal inaltérable** : chaque vente chaînée à la précédente (empreinte) pour qu'aucune modification ne passe inaperçue. Les ventes encaissées ne doivent plus pouvoir être rouvertes, seulement annulées par une opération visible.
-2. **Signature de chaque ticket** avec un certificat, et le **QR code réglementaire** sur le ticket.
-3. **Connexion au système central NACEF** : envoi des ventes, reprise automatique après une coupure de réseau, mode de secours sans réseau.
-4. **Rapport Z** et mentions du ticket au format exact du cahier des charges.
-5. **Toutes les ventes** passent par la caisse homologuée : la commande express, mais aussi les ventes au comptoir. Mhasbi deviendrait alors une vraie caisse, avec un écran de vente au comptoir et l'impression des tickets.
+| Demande | Dans Mhasbi |
+| --- | --- |
+| Numéro de ticket qui se suit sans trou | Oui, comptoir et tables |
+| Aucune opération modifiée ni effacée | Oui : journal de caisse où chaque ligne porte l'empreinte de la précédente. La base refuse de modifier ou d'effacer une ligne ; « Vérifier le journal » contrôle toute la chaîne |
+| Correction seulement par une opération visible | Oui : un ticket faux s'annule avec un motif. Après la clôture Z, son paiement ne change plus. Une journée faite de tickets ne se rouvre plus |
+| Rapport de clôture | Oui : clôture Z numérotée (ventes, annulations, paiements, TVA par taux, vendeurs, total depuis le début), imprimable en 80 mm |
+| Mentions du ticket | En partie : établissement, matricule fiscal, date, type d'opération, articles, total hors taxe, TVA par taux, paiement, reçu et rendu |
+| Export | Oui, le journal en CSV |
+
+Une « remise à zéro » des données par le propriétaire reste possible : elle laisse une ligne dans le journal.
+
+**Les tickets et les clôtures Z portent la mention « non fiscal » tant que Mhasbi n'est pas homologué.**
+
+## Ce qui manque encore
+
+1. **Signature de chaque ticket** avec un certificat, et le **QR code réglementaire**.
+2. **Connexion au système central NACEF** : envoi des ventes, reprise après une coupure, mode de secours sans réseau.
+3. **Identifiant du module fiscal** et déclaration de chaque caisse au ministère.
+4. **Tickets copie et pro forma** avec leur propre numérotation, **mode formation**, prix hors taxe par article.
+5. **Format exact** du rapport Z et du ticket : à reprendre du cahier des charges.
 6. **La société éditrice** dépose la demande. Il faut donc une structure juridique pour Mhasbi, et sans doute un certificat de signature au nom de cette société.
 
 ## Prochaines étapes

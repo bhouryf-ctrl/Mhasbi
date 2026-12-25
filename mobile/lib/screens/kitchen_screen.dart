@@ -118,6 +118,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
               child: PageBody(
                 children: [
                   PageHeader(title: tr('Cuisine et bar'), subtitle: tr('Les plats à préparer, la commande la plus ancienne d\'abord')),
+                  const SizedBox(height: Space.s),
                   Wrap(
                     runSpacing: Space.xs,
                     children: [

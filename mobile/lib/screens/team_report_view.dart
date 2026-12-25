@@ -110,7 +110,7 @@ class TeamReportView extends StatelessWidget {
                   ? null
                   : BarChart(
                       values: [for (final w in weekdays) (w['salesPerHour'] as int? ?? 0).toDouble()],
-                      labels: [for (final w in weekdays) _day(w['weekday'] as int).substring(0, 3)],
+                      labels: [for (final w in weekdays) shortDay(w['weekday'] as int)],
                       highlight: weekdays.indexWhere((w) => w['weekday'] == ranked.first['weekday']),
                       semantics: tr('Ventes par heure travaillée, jour par jour.'),
                     ),
