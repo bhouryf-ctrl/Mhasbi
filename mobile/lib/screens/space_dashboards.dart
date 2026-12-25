@@ -79,12 +79,6 @@ class HrDashboardScreen extends StatelessWidget {
                 title: tr('Ressources humaines'),
                 sentence: sentence,
                 glow: p.accent,
-                actions: [
-                  (Symbols.diversity_3_rounded, tr('Salariés et contrats'), () => go('hr')),
-                  (Symbols.contract_rounded, tr('Tous les contrats'), () => go('contracts')),
-                  (Symbols.badge_rounded, tr('Lancer la paie'), () => go('payroll')),
-                  (Symbols.receipt_long_rounded, tr('Bulletins de paie'), () => go('payslips')),
-                ],
                 side: total <= 0
                     ? null
                     : GoalRing(
@@ -279,13 +273,6 @@ Widget _comptaBoard(BuildContext context, Json report, Me? me) {
       title: tr('Comptabilité'),
       sentence: sentence,
       glow: result >= 0 ? p.success : p.danger,
-      actions: [
-        (Symbols.insights_rounded, tr('Bilan du mois'), () => go('summary')),
-        (Symbols.menu_book_rounded, tr('Grand livre et bilan'), () => go('accounting')),
-        (Symbols.account_balance_wallet_rounded, tr('Banque et caisse'), () => go('treasury')),
-        if (me?.shows('leak_control') ?? false) (Symbols.shield_rounded, tr('Anti-fuite'), () => go('leak')),
-        if (me?.has('payroll') ?? false) (Symbols.account_balance_rounded, tr('Déclarations'), () => go('declarations')),
-      ],
     ),
     top: (me?.isOwner ?? false) && (me?.has('payroll') ?? false) ? const HrAlertsCard(cafeOnly: true) : null,
     tiles: [
@@ -439,11 +426,6 @@ class _ReservationsDashboardScreenState extends State<ReservationsDashboardScree
                 title: tr('Réservations'),
                 sentence: sentence,
                 glow: p.terracotta,
-                actions: [
-                  (Symbols.event_seat_rounded, tr('Carnet du jour'), () => go('reservations')),
-                  (Symbols.list_alt_rounded, tr('Toutes les réservations'), () => go('reservations_all')),
-                  (Symbols.table_restaurant_rounded, tr('Tables et QR codes'), () => go('tables')),
-                ],
               ),
               tiles: [
                 (
@@ -704,11 +686,6 @@ class ConfigDashboardScreen extends StatelessWidget {
                 title: tr('Configuration'),
                 sentence: sentence,
                 glow: const Color(0xFF8FA6D9),
-                actions: [
-                  (Symbols.manage_accounts_rounded, tr('Comptes et accès'), () => go('accounts')),
-                  (Symbols.settings_rounded, tr('Réglages'), () => go('settings')),
-                  (Symbols.workspace_premium_rounded, tr('Mon abonnement'), () => go('subscription')),
-                ],
                 side: sub == null || daysLeft == null || sub['trial'] != true
                     ? null
                     : GoalRing(

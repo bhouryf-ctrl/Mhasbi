@@ -36,6 +36,21 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   String _search = '';
   final _loader = GlobalKey<LoaderState<Json>>();
 
+  /// Les vues, en pastilles dans le bandeau bleu.
+  List<HeroShortcut> _views(bool money) => [
+    (id: 'overview', icon: Symbols.monitoring_rounded, label: tr('Vue d\'ensemble'), short: tr('Vue d\'ensemble')),
+    if (money) (id: 'decisions', icon: Symbols.task_alt_rounded, label: tr('Décisions à confirmer'), short: tr('Décisions')),
+    (id: 'products', icon: Symbols.trending_up_rounded, label: tr('Produits'), short: tr('Produits')),
+    (id: 'goals', icon: Symbols.flag_rounded, label: tr('Objectifs du jour'), short: tr('Objectifs')),
+    (id: 'types', icon: Symbols.sunny_rounded, label: tr('Types et saisons'), short: tr('Saisons')),
+    if (money) (id: 'profit', icon: Symbols.savings_rounded, label: tr('Marges'), short: tr('Marges')),
+    if (money) (id: 'matrix', icon: Symbols.grid_view_rounded, label: tr('Classement de la carte'), short: tr('Carte')),
+    if (money) (id: 'team', icon: Symbols.groups_rounded, label: tr('Équipe et prévision'), short: tr('Équipe')),
+    (id: 'calendar', icon: Symbols.calendar_month_rounded, label: tr('Calendrier tunisien'), short: tr('Calendrier')),
+    (id: 'report', icon: Symbols.compare_arrows_rounded, label: tr('Comparer et agir'), short: tr('Comparer')),
+    (id: 'table', icon: Symbols.table_chart_rounded, label: tr('Tableaux des ventes'), short: tr('Tableaux')),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
@@ -54,30 +69,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 PageHeader(
                   title: tr('Analyses des ventes'),
                   subtitle: tr('Ce qui se vend, quand, et ce que cela rapporte'),
+                  pills: HeroPills(items: _views(me?.canSeeMoney ?? true), selected: _view, onSelect: (v) => setState(() => _view = v)),
                   actions: [
                     if (me?.canManage ?? false)
                       TextButton.icon(onPressed: () => _import(reload), icon: const Icon(Symbols.upload_file_rounded), label: Text(tr('Importer un historique'))),
-                  ],
-                ),
-                Wrap(
-                  spacing: Space.xs,
-                  runSpacing: Space.xs,
-                  children: [
-                    FilterPill(label: tr('Vue d\'ensemble'), icon: Symbols.monitoring_rounded, selected: _view == 'overview', onTap: () => setState(() => _view = 'overview')),
-                    if (me?.canSeeMoney ?? true)
-                      FilterPill(label: tr('Décisions à confirmer'), icon: Symbols.task_alt_rounded, selected: _view == 'decisions', onTap: () => setState(() => _view = 'decisions')),
-                    FilterPill(label: tr('Produits'), icon: Symbols.trending_up_rounded, selected: _view == 'products', onTap: () => setState(() => _view = 'products')),
-                    FilterPill(label: tr('Objectifs du jour'), icon: Symbols.flag_rounded, selected: _view == 'goals', onTap: () => setState(() => _view = 'goals')),
-                    FilterPill(label: tr('Types et saisons'), icon: Symbols.sunny_rounded, selected: _view == 'types', onTap: () => setState(() => _view = 'types')),
-                    if (me?.canSeeMoney ?? true)
-                      FilterPill(label: tr('Marges'), icon: Symbols.savings_rounded, selected: _view == 'profit', onTap: () => setState(() => _view = 'profit')),
-                    if (me?.canSeeMoney ?? true)
-                      FilterPill(label: tr('Classement de la carte'), icon: Symbols.grid_view_rounded, selected: _view == 'matrix', onTap: () => setState(() => _view = 'matrix')),
-                    if (me?.canSeeMoney ?? true)
-                      FilterPill(label: tr('Équipe et prévision'), icon: Symbols.groups_rounded, selected: _view == 'team', onTap: () => setState(() => _view = 'team')),
-                    FilterPill(label: tr('Calendrier tunisien'), icon: Symbols.calendar_month_rounded, selected: _view == 'calendar', onTap: () => setState(() => _view = 'calendar')),
-                    FilterPill(label: tr('Comparer et agir'), icon: Symbols.compare_arrows_rounded, selected: _view == 'report', onTap: () => setState(() => _view = 'report')),
-                    FilterPill(label: tr('Tableaux des ventes'), icon: Symbols.table_chart_rounded, selected: _view == 'table', onTap: () => setState(() => _view = 'table')),
                   ],
                 ),
                 const SizedBox(height: Space.m),
