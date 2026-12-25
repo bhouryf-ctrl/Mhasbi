@@ -221,7 +221,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Pour commencer'), findsOneWidget);
     // Chaque page citée par le guide existe dans le menu : aucun chapitre ne manque
-    for (final title in ['Chaque jour', 'Achats et stock', 'Équipe et paie', 'Argent et comptabilité', 'Analyses', 'Réservations']) {
+    for (final title in ['Chaque jour', 'Cas pratiques', 'Achats et stock', 'Équipe et paie', 'Argent et comptabilité', 'Analyses', 'Réservations']) {
       expect(
         find.descendant(of: find.byType(UserGuideScreen), matching: find.text(title)),
         findsOneWidget,
@@ -243,6 +243,13 @@ void main() {
       for (final id in ids)
         if (!shell.contains("('$id'") && !shell.contains("id: '$id'") && !RegExp("feature\\(\\s*'$id'").hasMatch(shell)) id,
     ], isEmpty);
+    // Et chaque page du menu est expliquée, sauf l'accueil et le guide lui-même
+    final menu = {
+      for (final m in RegExp(r"(?:tab|page|feature)\(\s*'([a-z_]+)'").allMatches(shell)) m.group(1)!,
+      for (final m in RegExp(r"^ +id: '([a-z_]+)',$", multiLine: true).allMatches(shell)) m.group(1)!,
+    };
+    expect(menu.length, greaterThan(40));
+    expect(menu.difference({'home', 'guide'}).where((id) => !guide.contains("'$id': ")), isEmpty);
   });
 
   testWidgets('jeton périmé : retour à la connexion', (tester) async {
