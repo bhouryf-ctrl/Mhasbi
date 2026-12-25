@@ -100,6 +100,9 @@ final class ReservationPageController extends AbstractController
             'cafe' => $cafe, 'r' => $r, 'token' => $token, 'qr' => $qr,
             'pushKey' => \in_array($r->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true) && $push->enabled() ? $push->publicKey() : null,
             'canChange' => \in_array($r->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true) && $r->getStartsAt() > Reservations::now()->modify('+2 hours'),
+            // Après minuit, le formulaire demande la date de la soirée, comme à la réservation
+            'serviceDay' => $day = Reservations::serviceDay($cafe, $r->getStartsAt()),
+            'pastMidnight' => null !== ($hours = Reservations::hoursFor($cafe, $day)) && $hours[0] > $hours[1],
             'maxPartySize' => $cafe->getReservationSettings()['maxPartySize'],
             'canConfirm' => Reservation::CONFIRMED === $r->getStatus() && null === $r->getCustomerConfirmedAt() && $r->getStartsAt() > Reservations::now()->modify('-30 minutes'),
             'canCancel' => \in_array($r->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true) && $r->getStartsAt() > Reservations::now(),

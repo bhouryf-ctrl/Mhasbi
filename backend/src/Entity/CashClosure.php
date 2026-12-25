@@ -374,13 +374,33 @@ class CashClosure
     {
         $line->attachTo($this, $this->lines->count());
         $this->lines->add($line);
+        $kept = $this->keptVatRates[$line->getArticle()?->getId() ?? 0] ?? null;
+        if (null !== $kept) {
+            $line->freezeVatRate($kept);
+        }
 
         return $this;
     }
 
+    /** @var array<int, int> taux de TVA déjà retenus, par article, quand les lignes sont remplacées */
+    private array $keptVatRates = [];
+
     public function clearLines(): void
     {
+        foreach ($this->lines as $line) {
+            if ($line->isVatRateFrozen() && null !== $line->getArticle()?->getId()) {
+                $this->keptVatRates[$line->getArticle()->getId()] = $line->getVatRate();
+            }
+        }
         $this->lines->clear();
+    }
+
+    /** À la validation : chaque vente garde son taux de TVA, même si l'article en change plus tard */
+    public function freezeVatRates(): void
+    {
+        foreach ($this->lines as $line) {
+            $line->freezeVatRate($line->getVatRate());
+        }
     }
 
     public function getCreatedAt(): \DateTimeImmutable

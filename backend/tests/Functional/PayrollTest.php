@@ -142,6 +142,43 @@ final class PayrollTest extends ApiTestCase
         self::assertResponseStatusCodeSame(422);
     }
 
+    public function testSpreadAdvanceIsFullyTakenBackWhenTheEmployeeLeaves(): void
+    {
+        $this->loginAs($this->createCafe());
+        $id = $this->api('POST', '/api/employees', ['name' => 'Hédi', 'monthlySalary' => 1_300_000, 'salaryBasis' => 'gross', 'hiredOn' => '2024-01-01'])['id'];
+        // 600 DT donnés en décembre, retirés sur décembre, janvier et février
+        $this->api('POST', '/api/salary-payments', ['employeeId' => $id, 'kind' => 'advance', 'amount' => 600_000, 'months' => 3, 'date' => '2026-12-05', 'month' => '2026-12']);
+        self::assertResponseStatusCodeSame(201);
+
+        // Il part le 15 décembre : les parts de janvier et de février sont retirées du solde de tout compte
+        $url = '/api/payroll/'.$id.'/departure';
+        $d = $this->api('GET', $url.'?leftOn=2026-12-15&reason=resignation');
+        self::assertSame([200_000, 400_000, $d['slip']['net'] - 600_000], [$d['paid'], $d['laterAdvances'], $d['remaining']]);
+        $this->api('POST', $url, ['leftOn' => '2026-12-15', 'reason' => 'resignation']);
+        self::assertResponseStatusCodeSame(201);
+        $row = $this->api('GET', '/api/payroll?month=2026-12')['employees'][0];
+        self::assertSame([600_000, $d['remaining']], [$row['paid'], $row['remaining']]);
+        self::assertSame([], $this->api('GET', '/api/payroll?month=2027-01')['employees']);
+        $this->rawGet($url.'/receipt');
+        self::assertStringContainsString('parts des mois suivants', (string) $this->client->getResponse()->getContent());
+        // Le solde ne peut pas dépasser ce qui reste vraiment dû
+        $this->api('POST', '/api/salary-payments', ['employeeId' => $id, 'kind' => 'balance', 'amount' => $d['remaining'] + 1, 'month' => '2026-12', 'date' => '2026-12-15']);
+        self::assertResponseStatusCodeSame(422);
+
+        // Départ annulé : chaque part revient à son mois
+        $this->api('DELETE', $url);
+        self::assertSame(200_000, $this->api('GET', '/api/payroll?month=2026-12')['employees'][0]['paid']);
+        self::assertSame(200_000, $this->api('GET', '/api/payroll?month=2027-02')['employees'][0]['paid']);
+
+        // Avance plus grande que le net de sortie : le reste est dû par le salarié
+        $d = $this->api('GET', $url.'?leftOn=2026-12-01&reason=resignation&noticePay=0');
+        $this->api('POST', '/api/salary-payments', ['employeeId' => $id, 'kind' => 'advance', 'amount' => 900_000, 'months' => 2, 'date' => '2026-12-06', 'month' => '2027-03']);
+        $after = $this->api('GET', $url.'?leftOn=2026-12-01&reason=resignation&noticePay=0');
+        self::assertSame($d['remaining'] - 900_000, $after['remaining']);
+        self::assertLessThan(0, $after['remaining']);
+        self::assertStringContainsString('doit encore', $after['notes'][0]);
+    }
+
     public function testPayrollCampaignChecksValidationBonusChangesAndJournal(): void
     {
         $this->loginAs($this->createCafe('Café Campagne'));

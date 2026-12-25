@@ -168,6 +168,8 @@ class _DepartureScreenState extends State<DepartureScreen> {
 
   List<Widget> _summary(Json d) {
     final slip = d['slip'] as Json;
+    final laterAdvances = (d['laterAdvances'] as int?) ?? 0;
+    final remaining = d['remaining'] as int;
     final withheld = (slip['cnss'] as int) + (slip['irpp'] as int) + (slip['css'] as int);
     return [
       SectionTitle(tr('Solde de tout compte')),
@@ -184,10 +186,12 @@ class _DepartureScreenState extends State<DepartureScreen> {
           InfoRow(label: tr('Retenues CNSS, IRPP et CSS'), value: dt(-withheld)),
           if ((d['severance'] as int) > 0) InfoRow(label: tr('Indemnité de licenciement'), value: dt(d['severance'] as int)),
           InfoRow(label: tr('Net à payer'), value: dt(slip['net'] as int), bold: true, valueColor: AppColors.ok),
-          if ((d['paid'] as int) > 0) ...[
-            InfoRow(label: tr('Déjà versé ce mois-ci (avances)'), value: dt(-(d['paid'] as int))),
-            InfoRow(label: tr('Reste à verser au départ'), value: dt(d['remaining'] as int), bold: true),
-          ],
+          if ((d['paid'] as int) > 0) InfoRow(label: tr('Déjà versé ce mois-ci (avances)'), value: dt(-(d['paid'] as int))),
+          if (laterAdvances > 0) InfoRow(label: tr('Avance étalée, parts des mois suivants'), sub: tr('Déjà reçues, retirées du solde'), value: dt(-laterAdvances)),
+          if ((d['paid'] as int) > 0 || laterAdvances > 0)
+            remaining < 0
+                ? InfoRow(label: tr('Reste dû par le salarié'), value: dt(-remaining), bold: true, valueColor: AppColors.danger)
+                : InfoRow(label: tr('Reste à verser au départ'), value: dt(remaining), bold: true),
         ],
       ),
       const SizedBox(height: Space.s),

@@ -61,7 +61,7 @@ final class AccountingReport
     }
 
     /**
-     * TVA collectée sur une clôture : chaque vente porte le taux de son article.
+     * TVA collectée sur une clôture : chaque vente porte son taux, celui de l'article au moment de la vente.
      * Le montant TTC est celui du bordereau, ou à défaut quantité × prix de vente.
      */
     public function closureVat(CashClosure $closure): int
@@ -87,7 +87,7 @@ final class AccountingReport
         $out = [];
         foreach ($c->getLines() as $line) {
             $article = $line->getArticle();
-            $rate = $article?->getVatRate() ?? 0;
+            $rate = $line->getVatRate();
             $amount = $line->getAmount() ?? $line->getQuantity() * ($article?->getSalePrice() ?? 0);
             $out[$rate] = ($out[$rate] ?? 0) + $amount;
         }
@@ -292,7 +292,7 @@ final class AccountingReport
             }
         }
         $paid = 0;
-        foreach ($this->em->getRepository(SalaryPayment::class)->findBy(['cafe' => $cafe, 'month' => $month]) as $payment) {
+        foreach ($this->em->getRepository(SalaryPayment::class)->forMonth($cafe, $month) as $payment) {
             $paid += $payment->getAmount();
         }
         $linked = [];

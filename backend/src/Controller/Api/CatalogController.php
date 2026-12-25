@@ -158,15 +158,17 @@ final class CatalogController extends ApiController
 
     /** Modifie un article et, si « recipe » est fourni, remplace toute sa fiche recette. */
     #[Route('/articles/{id}', methods: ['PATCH'], requirements: ['id' => '\d+'])]
-    public function updateArticle(int $id, Request $request): JsonResponse
+    public function updateArticle(int $id, Request $request, \App\Service\Accounting\SalesVat $salesVat): JsonResponse
     {
         $article = $this->own(Article::class, $id);
         $in = Payload::fromRequest($request);
         if ($in->has('name')) {
             $article->setName($in->requiredString('name', 120));
         }
+        $oldRate = $article->getVatRate();
         $this->applyArticle($article, $in);
         $this->flushUnique('Un article porte déjà ce nom.');
+        $salesVat->articleRateChanged($this->cafe(), [$id], $oldRate, $article->getVatRate());
 
         return $this->json($this->presenter->article($article));
     }

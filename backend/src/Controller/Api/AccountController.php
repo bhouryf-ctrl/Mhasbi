@@ -199,7 +199,7 @@ final class AccountController extends ApiController
      * accès : { managerSeesMoney, staffHandover }.
      */
     #[Route('/settings', methods: ['PATCH'])]
-    public function updateSettings(Request $request): JsonResponse
+    public function updateSettings(Request $request, \App\Service\Accounting\SalesVat $salesVat): JsonResponse
     {
         $in = Payload::fromRequest($request);
         if ($in->has('valuationMethod')) {
@@ -250,8 +250,11 @@ final class AccountController extends ApiController
             $rate = $in->int('salesVatRate');
             $this->cafe()->setSalesVatRate($rate);
             if (null !== $rate && $rate > 0 && $in->bool('applyVatToZero', false)) {
+                $ids = array_map('intval', $this->em->createQuery('SELECT a.id FROM App\Entity\Article a WHERE a.cafe = :cafe AND a.vatRate = 0')
+                    ->setParameter('cafe', $this->cafe())->getSingleColumnResult());
                 $this->em->createQuery('UPDATE App\Entity\Article a SET a.vatRate = :rate WHERE a.cafe = :cafe AND a.vatRate = 0')
                     ->setParameter('rate', $rate)->setParameter('cafe', $this->cafe())->execute();
+                $salesVat->articleRateChanged($this->cafe(), $ids, 0, $rate);
             }
         }
         if ($in->has('managerSeesMoney')) {

@@ -36,6 +36,10 @@ class SaleLine
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?Article $article = null;
 
+    /** Taux de TVA retenu à la validation : changer l'article ensuite ne touche plus les mois passés. Null : pas encore validée. */
+    #[ORM\Column(nullable: true)]
+    private ?int $vatRate = null;
+
     /** @var array<string, float> */
     #[ORM\Column(type: 'json')]
     private array $confidence = [];
@@ -88,9 +92,29 @@ class SaleLine
 
     public function setArticle(?Article $article): static
     {
+        if ($article !== $this->article) {
+            $this->vatRate = null;
+        }
         $this->article = $article;
 
         return $this;
+    }
+
+    /** Taux de la vente ; tant qu'elle n'est pas validée, celui de l'article */
+    public function getVatRate(): int
+    {
+        return $this->vatRate ?? $this->article?->getVatRate() ?? 0;
+    }
+
+    /** @internal garde le taux pour toujours (voir CashClosure::freezeVatRates) */
+    public function freezeVatRate(int $rate): void
+    {
+        $this->vatRate ??= $rate;
+    }
+
+    public function isVatRateFrozen(): bool
+    {
+        return null !== $this->vatRate;
     }
 
     /** @return array<string, float> */
