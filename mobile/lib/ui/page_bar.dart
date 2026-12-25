@@ -32,7 +32,6 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final p = Palette.current;
     final back = showsBack(context);
-    final rtl = Directionality.of(context) == TextDirection.rtl;
     return Material(
       color: p.background,
       child: SafeArea(
@@ -50,7 +49,7 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
                       IconButton(
                         tooltip: MaterialLocalizations.of(context).backButtonTooltip,
                         onPressed: () => Navigator.maybePop(context),
-                        icon: Icon(rtl ? Symbols.arrow_forward_rounded : Symbols.arrow_back_rounded, size: 24, color: p.ink),
+                        icon: Icon(Symbols.arrow_back_rounded, size: 24, color: p.ink),
                       ),
                       const SizedBox(width: Space.xxs),
                     ],
