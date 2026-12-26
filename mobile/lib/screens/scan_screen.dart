@@ -15,14 +15,18 @@ import '../core/format.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
 import 'documents_screen.dart';
+import 'invoice_scan_screen.dart';
 
 enum DocKind { invoice, closure }
 
 /// Photographier une facture fournisseur ou un bordereau de clôture, page par page.
 class ScanScreen extends StatefulWidget {
-  const ScanScreen({super.key, this.initialKind = DocKind.invoice});
+  const ScanScreen({super.key, this.initialKind = DocKind.invoice, this.order});
 
   final DocKind initialKind;
+
+  /// Livraison d'une commande : sa facture lui sera rattachée
+  final DeliveredOrder? order;
 
   @override
   State<ScanScreen> createState() => _ScanScreenState();
@@ -46,9 +50,7 @@ class _ScanScreenState extends State<ScanScreen> {
 
   Future<void> _add(ImageSource source) async {
     try {
-      final files = source == ImageSource.camera
-          ? [?await _picker.pickImage(source: source, imageQuality: 85, maxWidth: 2400)]
-          : await _picker.pickMultiImage(imageQuality: 85, maxWidth: 2400);
+      final files = source == ImageSource.camera ? [?await _picker.pickImage(source: source, imageQuality: 85, maxWidth: 2400)] : await _picker.pickMultiImage(imageQuality: 85, maxWidth: 2400);
       for (final f in files) {
         final page = UploadPage(f.name, await f.readAsBytes(), _mime(f));
         setState(() => _pages.add(page));
@@ -247,6 +249,8 @@ class _ScanScreenState extends State<ScanScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // La facture d'un fournisseur a sa propre page
+    if (_kind == DocKind.invoice) return InvoiceScanScreen(order: widget.order);
     final steps = [tr('Type'), tr('Photos'), tr('Infos'), tr('Vérifier')];
     final body = switch (_step) {
       0 => _typeStep(),
@@ -358,9 +362,7 @@ class _ScanScreenState extends State<ScanScreen> {
   Widget _pagesStep() {
     final wide = isWide(context);
     final hint = switch ((_kind, _manager)) {
-      (DocKind.invoice, true) => tr(
-        'Photographiez chaque page de la facture à plat et bien éclairée, ou ajoutez le PDF reçu par e-mail. Les achats entreront en stock après votre vérification.',
-      ),
+      (DocKind.invoice, true) => tr('Photographiez chaque page de la facture à plat et bien éclairée, ou ajoutez le PDF reçu par e-mail. Les achats entreront en stock après votre vérification.'),
       (DocKind.closure, true) => tr(
         'Scannez le bordereau imprimé par la caisse à la clôture. Il est lu automatiquement : les produits vendus sont reconnus et sortent du stock après votre vérification.',
       ),
@@ -433,11 +435,7 @@ class _ScanScreenState extends State<ScanScreen> {
           PositionedDirectional(
             end: 0,
             top: 0,
-            child: IconButton.filledTonal(
-              tooltip: tr('Retirer la page {0}', [i + 1]),
-              icon: const Icon(Symbols.close_rounded, size: 20),
-              onPressed: () => setState(() => _pages.removeAt(i)),
-            ),
+            child: IconButton.filledTonal(tooltip: tr('Retirer la page {0}', [i + 1]), icon: const Icon(Symbols.close_rounded, size: 20), onPressed: () => setState(() => _pages.removeAt(i))),
           ),
         ],
       ),
