@@ -51,6 +51,19 @@ class StockMovement
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?CashClosure $closure = null;
 
+    /** Perte ou inventaire annulé : le mouvement et son inverse restent dans l'historique, sans compter nulle part. */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $cancelled = false;
+
+    /** Mouvement que celui-ci annule. */
+    #[ORM\OneToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?StockMovement $reversalOf = null;
+
+    /** Inventaire qui a fait ce mouvement : tous ses comptages s'annulent ensemble. */
+    #[ORM\Column(length: 16, nullable: true)]
+    private ?string $batch = null;
+
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
 
@@ -69,6 +82,21 @@ class StockMovement
     public function getId(): ?int
     {
         return $this->id;
+    }
+
+    public function isCancelled(): bool { return $this->cancelled; }
+    public function getReversalOf(): ?self { return $this->reversalOf; }
+    public function getBatch(): ?string { return $this->batch; }
+    public function setBatch(?string $batch): void { $this->batch = $batch; }
+    public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }
+
+    /** Marque ce mouvement comme l'inverse d'un autre : aucun des deux ne compte plus. */
+    public function reverses(self $movement): static
+    {
+        $this->reversalOf = $movement;
+        $this->cancelled = $movement->cancelled = true;
+
+        return $this;
     }
 
     public function getProduct(): Product

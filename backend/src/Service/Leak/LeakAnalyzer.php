@@ -69,7 +69,7 @@ final class LeakAnalyzer
         $sold = [];
         /** @var list<StockMovement> $movements */
         $movements = $this->em->createQuery(
-            'SELECT m, c FROM App\Entity\StockMovement m LEFT JOIN m.closure c WHERE m.cafe = :cafe AND m.occurredOn BETWEEN :start AND :to ORDER BY m.occurredOn ASC, m.id ASC'
+            'SELECT m, c FROM App\Entity\StockMovement m LEFT JOIN m.closure c WHERE m.cafe = :cafe AND m.cancelled = false AND m.occurredOn BETWEEN :start AND :to ORDER BY m.occurredOn ASC, m.id ASC'
         )->setParameter('cafe', $cafe)->setParameter('start', $start, 'date_immutable')->setParameter('to', $to, 'date_immutable')->getResult();
         foreach ($movements as $m) {
             $pid = $m->getProduct()->getId();
@@ -97,7 +97,7 @@ final class LeakAnalyzer
         }
         /** @var list<StockCount> $stockCounts */
         $stockCounts = $this->em->createQuery(
-            'SELECT s FROM App\Entity\StockCount s WHERE s.cafe = :cafe AND s.countedOn BETWEEN :start AND :to ORDER BY s.countedOn ASC, s.id ASC'
+            'SELECT s FROM App\Entity\StockCount s WHERE s.cafe = :cafe AND s.cancelled = false AND s.countedOn BETWEEN :start AND :to ORDER BY s.countedOn ASC, s.id ASC'
         )->setParameter('cafe', $cafe)->setParameter('start', $start, 'date_immutable')->setParameter('to', $to, 'date_immutable')->getResult();
         foreach ($stockCounts as $s) {
             $pid = $s->getProduct()->getId();
@@ -191,7 +191,7 @@ final class LeakAnalyzer
         foreach ($groups as $pid => $list) {
             $first = $list[0];
             $out[] = ['productId' => $pid, 'product' => $first['productName'], 'unit' => $first['unit'], 'tolerance' => $first['tolerance'], 'periods' => \count($list)]
-                + LeakCalculator::total($list, $first['tolerance']);
+                + LeakCalculator::total($list, $first['tolerance']) + ['equation' => LeakCalculator::equation($list)];
         }
         usort($out, static fn ($a, $b) => [$b['gapValue'], $b['gap']] <=> [$a['gapValue'], $a['gap']]);
 

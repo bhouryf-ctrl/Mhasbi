@@ -42,10 +42,18 @@ class StockCount
     #[ORM\Column]
     private int $expected;
 
+    /** Inventaire annulé : le comptage reste noté mais ne compte plus. */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $cancelled = false;
+
+    /** Inventaire dont ce comptage fait partie. */
+    #[ORM\Column(length: 16, nullable: true)]
+    private ?string $batch;
+
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
 
-    public function __construct(Product $product, \DateTimeImmutable $countedOn, ?string $service, int $counted, int $expected)
+    public function __construct(Product $product, \DateTimeImmutable $countedOn, ?string $service, int $counted, int $expected, ?string $batch = null)
     {
         $this->cafe = $product->getCafe();
         $this->product = $product;
@@ -53,6 +61,7 @@ class StockCount
         $this->service = $service;
         $this->counted = $counted;
         $this->expected = $expected;
+        $this->batch = $batch;
         $this->createdAt = new \DateTimeImmutable();
     }
 
@@ -62,4 +71,7 @@ class StockCount
     public function getService(): ?string { return $this->service; }
     public function getCounted(): int { return $this->counted; }
     public function getExpected(): int { return $this->expected; }
+    public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }
+    public function isCancelled(): bool { return $this->cancelled; }
+    public function cancel(): void { $this->cancelled = true; }
 }

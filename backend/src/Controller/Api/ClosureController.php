@@ -125,7 +125,7 @@ final class ClosureController extends ApiController
     private const COUNT_DAYS_BACK = 3;
 
     #[Route('/count', methods: ['POST'])]
-    public function count(Request $request, ClosureValidator $validator, CashClosureRepository $closures, Partners $partners, ServiceDrawer $drawer): JsonResponse
+    public function count(Request $request, ClosureValidator $validator, CashClosureRepository $closures, Partners $partners, ServiceDrawer $drawer, \App\Service\Treasury\DrawerPayments $drawerPayments): JsonResponse
     {
         $this->denyUnlessCounter();
         $in = Payload::fromRequest($request);
@@ -178,7 +178,7 @@ final class ClosureController extends ApiController
             $user = $this->getUser();
             $closure->setCountedCash($counted, $user instanceof \App\Entity\User ? $user : null);
             // Le fond de caisse resté dans le tiroir n'est pas une vente
-            $closure->setDrawer($in->positiveInt('openingFloat'), 0);
+            $closure->setDrawer($in->positiveInt('openingFloat'), $drawerPayments->attach($closure));
         }
         $closure->setStatus(DocumentStatus::ToVerify);
         $partners->syncClosure($closure);
@@ -401,7 +401,7 @@ final class ClosureController extends ApiController
 
     /** Contrôle de caisse, possible aussi après validation : { countedCash, cardAmount? (ventes comptées par service), openingFloat?, outs?, tips? } en millimes. */
     #[Route('/{id}/cash-count', methods: ['POST'], requirements: ['id' => '\d+'])]
-    public function cashCount(int $id, Request $request, \App\Service\Hr\Tips $tips, \App\Service\Orders\ExpressOrders $orders, ServiceDrawer $drawer): JsonResponse
+    public function cashCount(int $id, Request $request, \App\Service\Hr\Tips $tips, \App\Service\Orders\ExpressOrders $orders, ServiceDrawer $drawer, \App\Service\Treasury\DrawerPayments $drawerPayments): JsonResponse
     {
         $closure = $this->own(CashClosure::class, $id);
         // « Salle et caisse » : un seul tiroir, compté sur la vente de la caisse (qui attend aussi les espèces des tables)
@@ -435,12 +435,13 @@ final class ClosureController extends ApiController
         $closure->setCountedCash($counted, $user instanceof \App\Entity\User ? $user : null);
         $drawer->attach($closure);
         // Fond de caisse resté dans le tiroir, et espèces sorties pour payer un achat : notées en dépenses payées en espèces
-        $outs = $closure->getDrawerOuts();
+        $outs = $closure->getDrawerOuts() + $drawerPayments->attach($closure);
         // Tiroir déjà compté sur la vente des tables, avant la première vente au comptoir : ce comptage le remplace
         $tables = 'room' === $this->cafe()->getSalesMode() && \App\Service\Register\RegisterSales::REGISTER === $closure->getRegister()
             ? $this->em->getRepository(CashClosure::class)->findOneBy(['cafe' => $this->cafe(), 'businessDate' => $closure->getBusinessDate(), 'register' => \App\Service\Orders\ExpressOrders::REGISTER]) : null;
         if (null !== $tables && null !== $tables->getCountedCash()) {
             $outs += $tables->getDrawerOuts();
+            $drawerPayments->move($tables, $closure);
             $tables->setCountedCash(null);
             $tables->setDrawer(null, 0);
         }

@@ -24,6 +24,7 @@ final class InvoiceValidator
         private readonly StockLedger $ledger,
         private readonly EntityManagerInterface $em,
         private readonly \App\Service\Accounting\DeclaredMonths $declared,
+        private readonly \App\Service\Stock\PurchaseOrders $orders,
     ) {
     }
 
@@ -33,6 +34,8 @@ final class InvoiceValidator
         $this->assertValidatable($invoice);
 
         $this->em->wrapInTransaction(function () use ($invoice): void {
+            $invoice->settleIfCovered();
+            $this->orders->follow($invoice, true);
             if ($invoice->isOverhead()) {
                 // Frais généraux : aucun mouvement de stock, la facture va au journal des achats.
                 $invoice->setStatus(DocumentStatus::Validated);
@@ -41,6 +44,9 @@ final class InvoiceValidator
             }
             $supplier = $invoice->getSupplier();
             foreach ($invoice->getLines() as $line) {
+                if (!$line->isTracked()) {
+                    continue;
+                }
                 $product = $line->getProduct();
                 $conversion = $line->getConversion();
                 \assert(null !== $product && null !== $conversion && null !== $supplier);
@@ -72,6 +78,11 @@ final class InvoiceValidator
         $this->em->wrapInTransaction(function () use ($invoice): void {
             foreach ($this->em->getRepository(StockMovement::class)->findBy(['invoice' => $invoice]) as $movement) {
                 $this->ledger->cancel($movement);
+            }
+            $this->orders->follow($invoice, false);
+            // Paiements notés un par un : ils restent, et la facture corrigée dira s'ils la couvrent encore
+            if (!$invoice->getPayments()->isEmpty() && 0 === $invoice->getSettledRest()) {
+                $invoice->markUnpaid();
             }
             $invoice->setStatus(DocumentStatus::ToVerify);
         });
@@ -111,7 +122,9 @@ final class InvoiceValidator
             $errors[] = 'La facture n\'a aucune ligne.';
         }
         foreach ($invoice->isOverhead() ? [] : $invoice->getLines() as $i => $line) {
-            if (null === $line->getProduct() || null === $line->getConversion() || $line->getConversion() <= 0) {
+            if (!$line->isTracked()) {
+                // Ligne hors stock : seulement son montant
+            } elseif (null === $line->getProduct() || null === $line->getConversion() || $line->getConversion() <= 0) {
                 $errors[] = sprintf('Ligne %d (« %s ») : associez un produit et sa conversion.', $i + 1, $line->getDesignation());
             } elseif ($line->getBaseQuantity() <= 0) {
                 $errors[] = sprintf('Ligne %d (« %s ») : la quantité doit être positive.', $i + 1, $line->getDesignation());
@@ -119,6 +132,9 @@ final class InvoiceValidator
             if ($line->getTotal() < 0 || $line->getUnitPrice() < 0) {
                 $errors[] = sprintf('Ligne %d (« %s ») : le montant ne peut pas être négatif.', $i + 1, $line->getDesignation());
             }
+        }
+        if ($invoice->getPaymentsTotal() > $invoice->getAmountToPay()) {
+            $errors[] = sprintf('%s déjà payés sur cette facture : le total ne peut pas être plus bas. Annulez d\'abord un paiement.', \App\Service\Money::format($invoice->getPaymentsTotal()));
         }
         if ([] === $errors && null !== $duplicate = $this->invoices->findDuplicate($invoice)) {
             $errors[] = sprintf(

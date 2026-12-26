@@ -155,6 +155,8 @@ final class AccountingReport
             'dueDate' => $i->getDueDate()?->format('Y-m-d'),
             'paidOn' => $i->getPaidOn()?->format('Y-m-d'),
             'paymentMethod' => $i->getPaymentMethod()?->value,
+            'paidAmount' => $i->getPaidAmount(),
+            'remaining' => $i->getRemaining(),
         ], $this->invoices($cafe, $p));
     }
 

@@ -6,6 +6,7 @@ use App\Entity\Cafe;
 use App\Entity\CashClosure;
 use App\Entity\Expense;
 use App\Entity\Invoice;
+use App\Entity\InvoicePayment;
 use App\Entity\TreasuryTransfer;
 use App\Enum\DocumentStatus;
 use App\Enum\TreasuryAccount;
@@ -97,12 +98,31 @@ final class TreasuryService
             ->where('i.cafe = :cafe AND i.status = :v AND i.paidOn > :from AND i.paidOn <= :to')
             ->setParameters(QueryParams::of([...$params, 'v' => DocumentStatus::Validated]))->getQuery()->getResult();
         foreach ($invoices as $i) {
+            // Payée en plusieurs fois : chaque paiement est compté à son jour, plus bas
+            if (0 === $rest = $i->getSettledRest()) {
+                continue;
+            }
             $out[] = [
                 'key' => 'invoice:'.$i->getId(),
                 'date' => $i->getPaidOn()->format('Y-m-d'),
                 'account' => $i->getPaymentMethod()->account()->value,
-                'amount' => -($i->getTotalInclTax() ?? 0),
+                'amount' => -$rest,
                 'label' => sprintf('Facture %s n° %s', $i->getSupplier()?->getName() ?? '', $i->getNumber()),
+            ];
+        }
+
+        /** @var list<InvoicePayment> $payments */
+        $payments = $this->em->createQueryBuilder()->select('p', 'i')->from(InvoicePayment::class, 'p')->join('p.invoice', 'i')
+            ->where('i.cafe = :cafe AND i.status = :v AND p.paidOn > :from AND p.paidOn <= :to')
+            ->setParameters(QueryParams::of([...$params, 'v' => DocumentStatus::Validated]))->getQuery()->getResult();
+        foreach ($payments as $p) {
+            $i = $p->getInvoice();
+            $out[] = [
+                'key' => 'invoice-payment:'.$p->getId(),
+                'date' => $p->getPaidOn()->format('Y-m-d'),
+                'account' => $p->getMethod()->account()->value,
+                'amount' => -$p->getAmount(),
+                'label' => sprintf('Facture %s n° %s', $i->getSupplier()?->getName() ?? '', $i->getNumber()).($p->getAmount() < $i->getAmountToPay() ? ' (en partie)' : ''),
             ];
         }
 
@@ -154,7 +174,7 @@ final class TreasuryService
         foreach ($invoices as $i) {
             $due = $i->getDueOn();
             if ($due <= $limit) {
-                $items[] = self::item('invoice', $i->getId(), sprintf('%s n° %s', $i->getSupplier()?->getName() ?? 'Facture', $i->getNumber()), $due, $i->getTotalInclTax() ?? 0, $today)
+                $items[] = self::item('invoice', $i->getId(), sprintf('%s n° %s', $i->getSupplier()?->getName() ?? 'Facture', $i->getNumber()), $due, $i->getRemaining(), $today)
                     + ['dueDateGuessed' => null === $i->getDueDate()];
             }
         }

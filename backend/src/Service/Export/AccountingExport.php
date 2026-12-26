@@ -30,11 +30,12 @@ final class AccountingExport
         }
 
         $zip->addFromString('journal-achats.csv', self::csv(
-            ['Date', 'Fournisseur', 'N° facture', 'Nature', 'Catégorie', 'Compte', 'HT', 'TVA', 'Timbre', 'TTC', 'Échéance', 'Payée le', 'Mode de paiement'],
+            ['Date', 'Fournisseur', 'N° facture', 'Nature', 'Catégorie', 'Compte', 'HT', 'TVA', 'Timbre', 'TTC', 'Échéance', 'Payée le', 'Mode de paiement', 'Déjà payé', 'Reste à payer'],
             array_map(static fn (array $r) => [
                 $r['date'], $r['supplier'], $r['number'], 'goods' === $r['kind'] ? 'Marchandises' : 'Frais généraux',
                 $r['category'], $r['accountCode'], self::dt($r['totalExclTax']), self::dt($r['vat']), self::dt($r['stampDuty']),
                 self::dt($r['totalInclTax']), $r['dueDate'], $r['paidOn'], $r['paymentMethod'],
+                self::dt($r['paidAmount']), self::dt($r['remaining']),
             ], $this->report->purchaseJournal($cafe, $period)),
         ));
 

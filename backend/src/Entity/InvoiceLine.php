@@ -48,6 +48,14 @@ class InvoiceLine
     #[ORM\Column(type: 'decimal', precision: 12, scale: 3, nullable: true)]
     private ?string $conversion = null;
 
+    /** Faux : cette ligne n'entre pas dans le stock (choix du gérant). */
+    #[ORM\Column(options: ['default' => true])]
+    private bool $tracked = true;
+
+    /** Taux de TVA de la ligne, quand le gérant l'a saisi. */
+    #[ORM\Column(type: 'smallint', nullable: true)]
+    private ?int $vatRate = null;
+
     /** @var array<string, float> */
     #[ORM\Column(type: 'json')]
     private array $confidence = [];
@@ -124,6 +132,30 @@ class InvoiceLine
     {
         $this->product = $product;
         $this->conversion = null === $conversion ? null : number_format($conversion, 3, '.', '');
+
+        return $this;
+    }
+
+    public function isTracked(): bool
+    {
+        return $this->tracked;
+    }
+
+    public function setTracked(bool $tracked): static
+    {
+        $this->tracked = $tracked;
+
+        return $this;
+    }
+
+    public function getVatRate(): ?int
+    {
+        return $this->vatRate;
+    }
+
+    public function setVatRate(?int $vatRate): static
+    {
+        $this->vatRate = $vatRate;
 
         return $this;
     }

@@ -123,6 +123,7 @@ final class LeakController extends ApiController
             'from' => $from->format('Y-m-d'),
             'to' => $to->format('Y-m-d'),
             'totals' => LeakCalculator::total($rows, $product->getLeakTolerance()),
+            'equation' => LeakCalculator::equation($rows),
             'series' => array_values($series),
             'periods' => array_map(self::row(...), array_reverse($rows)),
             'articles' => $articles,

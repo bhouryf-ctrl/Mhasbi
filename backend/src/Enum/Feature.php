@@ -134,7 +134,7 @@ enum Feature: string
             1 === preg_match('#^/api/closures/count(-sheet)?$#', $path) => self::SalesCount,
             1 === preg_match('#^/api/(planning|shifts|my-planning)(/|$)#', $path) => self::Planning,
             '/api/handover' === $path => self::Handover,
-            '/api/purchase-order' === $path => self::PurchaseOrder,
+            1 === preg_match('#^/api/purchase-orders?(/|$)#', $path) => self::PurchaseOrder,
             // L'import du stock et des recettes sert à la mise en route : ouvert à toutes les formules
             1 === preg_match('#^/api/analytics/(?!stock-import$)#', $path) => self::Analytics,
             1 === preg_match('#^/api/(accounting/|exports/ledger$)#', $path) => self::Accounting,

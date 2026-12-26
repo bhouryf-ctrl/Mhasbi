@@ -136,9 +136,16 @@ final class GeneralLedger
             ]);
         }
         foreach ($this->paidInvoices($cafe, $p) as $i) {
-            $total = (int) ($i->getTotalInclTax() ?? (int) $i->getTotalExclTax() + (int) $i->getTotalTax() + $i->getStampDuty());
+            $total = $i->getSettledRest();
             $supplier = $i->getSupplier()?->getName() ?? $i->getReadSupplierName() ?? 'Fournisseur';
             $add('TR', $i->getPaidOn(), 'REG-FACT-'.($i->getNumber() ?? $i->getId()), 'Paiement '.$supplier, [['401', $total, 0], [$treasury($i->getPaymentMethod()), 0, $total]]);
+        }
+
+        // Facture payée en plusieurs fois : chaque paiement solde sa part de la dette
+        foreach ($this->invoicePayments($cafe, $p) as $pay) {
+            $i = $pay->getInvoice();
+            $supplier = $i->getSupplier()?->getName() ?? $i->getReadSupplierName() ?? 'Fournisseur';
+            $add('TR', $pay->getPaidOn(), 'REG-FACT-'.($i->getNumber() ?? $i->getId()), 'Paiement '.$supplier, [['401', $pay->getAmount(), 0], [$treasury($pay->getMethod()), 0, $pay->getAmount()]]);
         }
 
         // Charges : constatées à leur date ; les versements de salaires soldent la paie (425)
@@ -470,6 +477,15 @@ final class GeneralLedger
     {
         return $this->em->createQueryBuilder()->select('i')->from(\App\Entity\Invoice::class, 'i')
             ->where('i.cafe = :cafe AND i.status = :v AND i.paidOn BETWEEN :from AND :to')
+            ->setParameters(QueryParams::of(['cafe' => $cafe, 'v' => \App\Enum\DocumentStatus::Validated, 'from' => $p->from, 'to' => $p->to]))
+            ->getQuery()->getResult();
+    }
+
+    /** @return list<\App\Entity\InvoicePayment> paiements de factures notés un par un pendant la période */
+    private function invoicePayments(Cafe $cafe, Period $p): array
+    {
+        return $this->em->createQueryBuilder()->select('p', 'i')->from(\App\Entity\InvoicePayment::class, 'p')->join('p.invoice', 'i')
+            ->where('i.cafe = :cafe AND i.status = :v AND p.paidOn BETWEEN :from AND :to')
             ->setParameters(QueryParams::of(['cafe' => $cafe, 'v' => \App\Enum\DocumentStatus::Validated, 'from' => $p->from, 'to' => $p->to]))
             ->getQuery()->getResult();
     }

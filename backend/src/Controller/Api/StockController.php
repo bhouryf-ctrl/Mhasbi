@@ -5,7 +5,10 @@ namespace App\Controller\Api;
 use App\Api\Payload;
 use App\Entity\PlanningRules;
 use App\Entity\Product;
+use App\Entity\PurchaseOrder;
 use App\Entity\StockCount;
+use App\Entity\StockMovement;
+use App\Entity\Supplier;
 use App\Enum\DocumentStatus;
 use App\Enum\MovementType;
 use App\Exception\BusinessRuleException;
@@ -13,6 +16,7 @@ use App\Repository\CashClosureRepository;
 use App\Repository\InvoiceRepository;
 use App\Repository\ProductRepository;
 use App\Repository\StockMovementRepository;
+use App\Service\Stock\PurchaseOrders;
 use App\Service\Stock\StockLedger;
 use Doctrine\DBAL\LockMode;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -26,18 +30,20 @@ use Symfony\Component\Routing\Attribute\Route;
 final class StockController extends ApiController
 {
     #[Route('/stock', methods: ['GET'])]
-    public function stock(ProductRepository $products): JsonResponse
+    public function stock(ProductRepository $products, PurchaseOrders $orders): JsonResponse
     {
-        $items = array_map($this->presenter->product(...), $products->forCafe($this->cafe()));
+        // « À commander » : la même liste que l'écran Produits à commander, sans ce qui est déjà commandé
+        $ordered = $orders->ordered($this->cafe());
+        $items = array_map(fn (Product $p) => $this->presenter->product($p) + ['ordered' => $ordered[$p->getId()] ?? 0, 'toOrder' => PurchaseOrders::isToOrder($p, $ordered)], $products->forCafe($this->cafe()));
 
         // Repères en lecture seule pour l'en-tête de l'écran : pertes du mois et dernier inventaire
         $month = new \DateTimeImmutable('first day of this month');
         $q = $this->em->createQueryBuilder()->from(\App\Entity\StockMovement::class, 'm')->join('m.product', 'p')
-            ->where('p.cafe = :cafe AND m.type = :type')->setParameter('cafe', $this->cafe());
+            ->where('p.cafe = :cafe AND m.type = :type AND m.cancelled = false')->setParameter('cafe', $this->cafe());
         $losses = (int) (clone $q)->select('COALESCE(SUM(ABS(m.value)), 0)')->andWhere('m.occurredOn >= :from')
             ->setParameter('type', MovementType::Loss)->setParameter('from', $month)->getQuery()->getSingleScalarResult();
         // Un vrai inventaire, même sans écart ; le comptage d'une fin de service n'en est pas un
-        $last = $this->em->createQuery('SELECT MAX(s.countedOn) FROM App\Entity\StockCount s WHERE s.cafe = :cafe AND s.service IS NULL')
+        $last = $this->em->createQuery('SELECT MAX(s.countedOn) FROM App\Entity\StockCount s WHERE s.cafe = :cafe AND s.service IS NULL AND s.cancelled = false')
             ->setParameter('cafe', $this->cafe())->getSingleScalarResult();
 
         return $this->json([
@@ -46,7 +52,73 @@ final class StockController extends ApiController
             'monthLosses' => $losses,
             'lastInventory' => null === $last ? null : substr((string) $last, 0, 10),
             'products' => $items,
+            // Pertes du jour, avec de quoi annuler une saisie faite par erreur
+            'dayLosses' => array_map(fn (StockMovement $m) => $this->presenter->movement($m) + ['productId' => $m->getProduct()->getId(), 'product' => $m->getProduct()->getName(), 'unit' => $m->getProduct()->getUnit()->value],
+                $this->em->getRepository(StockMovement::class)->findBy(['cafe' => $this->cafe(), 'type' => MovementType::Loss, 'cancelled' => false, 'occurredOn' => $this->cafe()->businessDay()], ['id' => 'DESC'], 100)),
         ]);
+    }
+
+    /** Annule une perte notée par erreur : le stock revient, l'historique garde la perte et son annulation. */
+    #[Route('/stock/movements/{id}/cancel', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function cancelLoss(int $id, StockLedger $ledger): JsonResponse
+    {
+        $movement = $this->own(StockMovement::class, $id);
+        $reverse = $this->em->wrapInTransaction(function () use ($movement, $ledger): StockMovement {
+            $this->em->lock($this->cafe(), LockMode::PESSIMISTIC_WRITE);
+            $this->em->refresh($movement);
+            if (MovementType::Loss !== $movement->getType()) {
+                throw new BusinessRuleException(['Seule une perte peut être annulée ici.']);
+            }
+            if ($movement->isCancelled()) {
+                throw new BusinessRuleException(['Cette perte est déjà annulée.']);
+            }
+            $this->assertNotCountedSince([$movement->getProduct()], $movement->getCreatedAt());
+
+            return $ledger->reverse($movement);
+        });
+
+        return $this->json($this->presenter->movement($reverse), 201);
+    }
+
+    /** Annule un inventaire enregistré par erreur : le stock d'avant revient, les comptages restent notés comme annulés. */
+    #[Route('/inventory/{batch}/cancel', methods: ['POST'], requirements: ['batch' => '[a-f0-9]{16}'])]
+    public function cancelInventory(string $batch, StockLedger $ledger): JsonResponse
+    {
+        $cancelled = $this->em->wrapInTransaction(function () use ($batch, $ledger): int {
+            $this->em->lock($this->cafe(), LockMode::PESSIMISTIC_WRITE);
+            $counts = $this->em->getRepository(StockCount::class)->findBy(['cafe' => $this->cafe(), 'batch' => $batch]);
+            if ([] === $counts) {
+                throw $this->createNotFoundException();
+            }
+            if ($counts[0]->isCancelled()) {
+                throw new BusinessRuleException(['Cet inventaire est déjà annulé.']);
+            }
+            $this->assertNotCountedSince(array_map(static fn (StockCount $c) => $c->getProduct(), $counts), max(array_map(static fn (StockCount $c) => $c->getCreatedAt(), $counts)), $batch);
+            foreach ($counts as $count) {
+                $count->cancel();
+            }
+            foreach ($this->em->getRepository(StockMovement::class)->findBy(['cafe' => $this->cafe(), 'batch' => $batch, 'cancelled' => false]) as $movement) {
+                $ledger->reverse($movement);
+            }
+
+            return \count($counts);
+        });
+
+        return $this->json(['cancelled' => $cancelled]);
+    }
+
+    /**
+     * Compté depuis : le stock affiché est celui du comptage, l'annulation le rendrait faux.
+     *
+     * @param list<Product> $products
+     */
+    private function assertNotCountedSince(array $products, \DateTimeImmutable $since, ?string $batch = null): void
+    {
+        $count = $this->em->createQuery('SELECT s FROM App\Entity\StockCount s WHERE s.product IN (:products) AND s.cancelled = false AND s.createdAt > :since AND (s.batch IS NULL OR s.batch <> :batch) ORDER BY s.id ASC')
+            ->setParameter('products', $products)->setParameter('since', $since, 'datetime_immutable')->setParameter('batch', $batch ?? '')->setMaxResults(1)->getOneOrNullResult();
+        if (null !== $count) {
+            throw new BusinessRuleException([sprintf('« %s » a été compté depuis : le stock est déjà juste, il n\'y a rien à annuler.', $count->getProduct()->getName())]);
+        }
     }
 
     #[Route('/stock/{id}/movements', methods: ['GET'], requirements: ['id' => '\d+'])]
@@ -89,8 +161,9 @@ final class StockController extends ApiController
         $in = Payload::fromRequest($request);
         $date = $in->date('date') ?? $this->cafe()->businessDay();
         $gaps = [];
+        $batch = bin2hex(random_bytes(8));
 
-        $this->em->wrapInTransaction(function () use ($in, $ledger, $date, &$gaps): void {
+        $this->em->wrapInTransaction(function () use ($in, $ledger, $date, $batch, &$gaps): void {
             foreach ($in->list('counts') as $count) {
                 $product = $this->own(Product::class, $count->int('productId'));
                 $counted = (int) $count->positiveInt('counted');
@@ -99,8 +172,9 @@ final class StockController extends ApiController
                 }
                 $theoretical = $product->getQuantity();
                 // Comptage gardé tel quel pour le contrôle anti-fuite (même sans écart)
-                $this->em->persist(new StockCount($product, $date, null, $counted, $theoretical));
+                $this->em->persist(new StockCount($product, $date, null, $counted, $theoretical, $batch));
                 $movement = $ledger->adjustTo($product, $counted, $date);
+                $movement?->setBatch($batch);
                 $gaps[] = [
                     'productId' => $product->getId(),
                     'product' => $product->getName(),
@@ -115,6 +189,7 @@ final class StockController extends ApiController
 
         return $this->json([
             'date' => $date->format('Y-m-d'),
+            'batch' => $batch,
             'totalGapValue' => array_sum(array_column($gaps, 'value')),
             'gaps' => $gaps,
         ]);
@@ -247,6 +322,55 @@ final class StockController extends ApiController
         return $this->json($planner->order($this->cafe(), max(1, min(30, $request->query->getInt('days', 7)))));
     }
 
+    /** Commandes envoyées et pas encore reçues. */
+    #[Route('/purchase-orders', methods: ['GET'])]
+    public function sentOrders(PurchaseOrders $orders): JsonResponse
+    {
+        return $this->json(array_map(PurchaseOrders::present(...), $orders->waiting($this->cafe())));
+    }
+
+    /**
+     * Note une commande envoyée au fournisseur : { supplierId?, lines: [{ productId, quantity (unité de base), packs, designation?, unitPrice? }] }.
+     */
+    #[Route('/purchase-orders', methods: ['POST'])]
+    public function sendOrder(Request $request): JsonResponse
+    {
+        $in = Payload::fromRequest($request);
+        $supplier = null === $in->int('supplierId') ? null : $this->own(Supplier::class, $in->int('supplierId'));
+        $lines = [];
+        foreach ($in->list('lines') as $l) {
+            $product = $this->own(Product::class, $l->int('productId'));
+            $quantity = (int) $l->positiveInt('quantity', 0);
+            if ($quantity <= 0) {
+                continue;
+            }
+            $lines[] = ['productId' => $product->getId(), 'product' => $product->getName(), 'unit' => $product->getUnit()->value, 'quantity' => $quantity,
+                'packs' => (float) $l->quantity('packs', $quantity), 'designation' => $l->string('designation'), 'unitPrice' => $l->positiveInt('unitPrice')];
+        }
+        if ([] === $lines) {
+            throw new BusinessRuleException(['Ajoutez au moins un produit à la commande.']);
+        }
+        $order = new PurchaseOrder($this->cafe(), $supplier, $lines);
+        $this->em->persist($order);
+        $this->em->flush();
+
+        return $this->json(PurchaseOrders::present($order), 201);
+    }
+
+    /** Commande annulée : ses produits redeviennent « à commander », la commande reste notée. */
+    #[Route('/purchase-orders/{id}/cancel', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function cancelOrder(int $id): JsonResponse
+    {
+        $order = $this->own(PurchaseOrder::class, $id);
+        if (!$order->isWaiting()) {
+            throw new BusinessRuleException(['Cette commande est déjà reçue ou annulée.']);
+        }
+        $order->cancel();
+        $this->em->flush();
+
+        return $this->json(PurchaseOrders::present($order));
+    }
+
     /** Hausses de prix des fournisseurs sur les dernières factures, avec les articles de la carte touchés. */
     #[Route('/price-alerts', methods: ['GET'])]
     public function priceAlerts(\App\Service\Stock\PurchasePlanner $planner): JsonResponse
@@ -256,14 +380,15 @@ final class StockController extends ApiController
 
     /** Alertes : produits sous le seuil, documents en attente de validation, paiements à faire. */
     #[Route('/alerts', methods: ['GET'])]
-    public function alerts(ProductRepository $products, InvoiceRepository $invoices, CashClosureRepository $closures, \App\Service\Treasury\TreasuryService $treasury, \App\Service\Leak\LeakAnalyzer $leaks, \App\Service\Payroll\StaffRequestAccess $staff, \App\Service\Hr\ContractAlerts $contracts, \App\Service\Reservations\Reservations $reservations, \App\Service\Stock\PurchasePlanner $planner): JsonResponse
+    public function alerts(ProductRepository $products, InvoiceRepository $invoices, CashClosureRepository $closures, \App\Service\Treasury\TreasuryService $treasury, \App\Service\Leak\LeakAnalyzer $leaks, \App\Service\Payroll\StaffRequestAccess $staff, \App\Service\Hr\ContractAlerts $contracts, \App\Service\Reservations\Reservations $reservations, \App\Service\Stock\PurchasePlanner $planner, PurchaseOrders $orders): JsonResponse
     {
         $cafe = $this->cafe();
+        $ordered = $orders->ordered($cafe);
         // Échéances dans les 3 jours ou en retard
         $due = $treasury->schedule($cafe, new \DateTimeImmutable('today'), 3);
 
         return $this->json([
-            'lowStock' => array_map($this->presenter->product(...), $products->belowThreshold($cafe)),
+            'lowStock' => array_map($this->presenter->product(...), array_values(array_filter($products->belowThreshold($cafe), static fn (Product $p) => PurchaseOrders::isToOrder($p, $ordered)))),
             'invoicesToVerify' => \count($invoices->forCafe($cafe, DocumentStatus::ToVerify, 500)),
             'closuresToVerify' => \count($closures->forCafe($cafe, DocumentStatus::ToVerify, 500)),
             'paymentsDue' => $due,
