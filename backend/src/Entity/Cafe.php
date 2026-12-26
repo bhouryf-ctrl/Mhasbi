@@ -233,6 +233,10 @@ class Cafe
     #[ORM\Column(type: 'json', nullable: true)]
     private ?array $salaryGrid = null;
 
+    /** @var list<array{since: string, label: string, rates: array<string, mixed>, savedAt: string, savedBy: string|null}>|null taux de paie saisis par le propriétaire, chacun à partir de son mois */
+    #[ORM\Column(type: 'json', nullable: true)]
+    private ?array $payrollRates = null;
+
     /** Emplacement de l'établissement (GPS) : la commande depuis la table n'est possible que sur place */
     #[ORM\Column(nullable: true)]
     private ?float $latitude = null;
@@ -844,6 +848,32 @@ class Cafe
     public function getAddress(): ?string { return $this->address; }
     public function getEmployerCnss(): ?string { return $this->employerCnss; }
     public function getWorkAccidentRate(): ?float { return $this->workAccidentRate; }
+
+    /** @return list<array{since: string, label: string, rates: array<string, mixed>, savedAt: string, savedBy: string|null}> du plus ancien au plus récent */
+    public function getPayrollRates(): array
+    {
+        return array_map(static function (array $entry): array {
+            // La dernière tranche de l'impôt n'a pas de plafond : écrite null dans la base
+            foreach ($entry['rates']['brackets'] ?? [] as $i => [$ceiling, $rate]) {
+                $entry['rates']['brackets'][$i] = [$ceiling ?? \PHP_INT_MAX, (float) $rate];
+            }
+
+            return $entry;
+        }, $this->payrollRates ?? []);
+    }
+
+    /** @param list<array{since: string, label: string, rates: array<string, mixed>, savedAt: string, savedBy: string|null}> $entries */
+    public function setPayrollRates(array $entries): void
+    {
+        usort($entries, static fn (array $a, array $b) => $a['since'] <=> $b['since']);
+        foreach ($entries as &$entry) {
+            foreach ($entry['rates']['brackets'] ?? [] as $i => [$ceiling, $rate]) {
+                $entry['rates']['brackets'][$i] = [\PHP_INT_MAX === $ceiling ? null : $ceiling, $rate];
+            }
+        }
+        unset($entry);
+        $this->payrollRates = [] === $entries ? null : $entries;
+    }
 
     /** @return list<array{code: string, label: string, minGross: int, transportAllowance: int, attendanceBonus: int}> */
     public function getSalaryGrid(): array { return $this->salaryGrid ?? []; }

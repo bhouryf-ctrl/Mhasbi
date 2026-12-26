@@ -45,6 +45,7 @@ final class TeamCost
             'karama' => TunisianPayroll::REGIME_KARAMA,
             default => TunisianPayroll::REGIME_GENERAL,
         };
+        TunisianPayroll::forMonth(null, $e->getCafe()->getPayrollRates());
         $slip = 'gross' === $e->getSalaryBasis()
             ? TunisianPayroll::fromGross($salary, 0, $e->isHeadOfFamily(), $e->getChildren(), $workAccidentRate, 0, $regime)
             : TunisianPayroll::fromNet($salary, 0, $e->isHeadOfFamily(), $e->getChildren(), $workAccidentRate, 0, $regime);

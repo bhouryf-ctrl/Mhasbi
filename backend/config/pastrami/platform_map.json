@@ -1187,6 +1187,46 @@
       "space": "Ressources humaines"
     },
     {
+      "id": "payroll_rates",
+      "name": "Taux de paie",
+      "group": "Équipe",
+      "roles": [
+        "owner"
+      ],
+      "feature": "payroll",
+      "purpose": "Les taux qui servent à calculer la paie : CNSS salariale et patronale, TFP, FOPROLOS, CSS, tranches IRPP et SMIG. Le propriétaire peut saisir de nouveaux taux avec leur mois de début : chaque bulletin prend les taux de son mois, et un mois clôturé ne change plus.",
+      "actions": [],
+      "tasks": [
+        {
+          "name": "Saisir de nouveaux taux",
+          "steps": [
+            "Ouvre Taux de paie.",
+            "Touche Nouveaux taux et choisis le mois de début.",
+            "Change seulement les taux qui changent, touche Vérifier et enregistrer, puis confirme."
+          ]
+        }
+      ],
+      "limits": [
+        "Réservé au propriétaire.",
+        "Impossible de changer les taux d'un mois déjà clôturé.",
+        "Le taux accident du travail se règle dans les informations employeur.",
+        "Faire valider les taux par le comptable."
+      ],
+      "words": [
+        "taux",
+        "barème",
+        "TFP",
+        "FOPROLOS",
+        "IRPP",
+        "CSS",
+        "SMIG",
+        "taux CNSS",
+        "cotisations",
+        "النسب"
+      ],
+      "space": "Ressources humaines"
+    },
+    {
       "id": "staff_requests",
       "name": "Demandes du personnel",
       "group": "Équipe",

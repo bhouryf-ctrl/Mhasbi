@@ -9,6 +9,7 @@ import '../ui/bento.dart';
 import '../ui/widgets.dart';
 import 'hr_extra_screens.dart';
 import 'home_shell.dart';
+import 'payroll_rates_screen.dart';
 import '../ui/trend.dart';
 
 /// Une étape de la campagne de paie.
@@ -398,51 +399,6 @@ class PayTableLike extends StatelessWidget {
       ],
     ),
   );
-}
-
-/// Barème de paie en vigueur pour le mois : taux datés, tranches de l'impôt.
-class PayrollRatesScreen extends StatelessWidget {
-  const PayrollRatesScreen({super.key, required this.month});
-
-  final String month;
-
-  static String _num(num v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2).replaceAll('.', ',');
-
-  @override
-  Widget build(BuildContext context) {
-    final api = SessionScope.api(context);
-    return Scaffold(
-      appBar: PageBar(title: Text(tr('Barème de paie'))),
-      body: Loader<Json>(
-        load: () async => await api.get('/api/payroll/rates', {'month': month}) as Json,
-        builder: (context, r, _) => ScreenList(
-          children: [
-            PageHeader(title: tr('Barème de {0}', [r['monthLabel']]), subtitle: tr('{0} · en vigueur depuis {1}', [r['label'], r['sinceLabel']])),
-            Notice(
-              tr('Chaque bulletin se calcule avec les taux de son mois : un ancien bulletin garde ses taux, même après une réforme. À faire valider par votre comptable.'),
-              tone: Tone.info,
-              icon: Symbols.info_rounded,
-            ),
-            SectionTitle(tr('Cotisations et déductions')),
-            PayTableLike(rows: [for (final x in (r['rates'] as List).cast<Json>()) (x['label'] as String, '', '', '${_num(x['value'] as num)} ${x['unit']}')]),
-            SectionTitle(tr('Impôt sur le revenu (IRPP), barème annuel')),
-            PayTableLike(
-              rows: [
-                for (final b in (r['brackets'] as List).cast<Json>())
-                  (b['to'] == null ? tr('Au-delà de {0} DT', [b['from']]) : tr('De {0} à {1} DT', [b['from'], b['to']]), '', '', '${_num(b['rate'] as num)} %'),
-              ],
-            ),
-            SectionTitle(tr('Historique des barèmes')),
-            PayTableLike(
-              rows: [
-                for (final h in (r['history'] as List).cast<Json>()) (h['label'] as String, '', tr('depuis {0}', [h['sinceLabel']]), ''),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 /// Écriture comptable de la paie : équilibrée, ventilée par poste, à remettre au comptable.

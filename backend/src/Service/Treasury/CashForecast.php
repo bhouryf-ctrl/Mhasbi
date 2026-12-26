@@ -148,7 +148,8 @@ final class CashForecast
     private function staff(Cafe $cafe, \DateTimeImmutable $today, \DateTimeImmutable $end, callable $add): bool
     {
         $known = false;
-        $social = 0;
+        /** @var array<string, int> $social cotisations CNSS par mois */
+        $social = [];
         /** @var list<Employee> $employees */
         $employees = $this->em->getRepository(Employee::class)->findBy(['cafe' => $cafe, 'active' => true]);
         foreach ($employees as $e) {
@@ -160,9 +161,16 @@ final class CashForecast
             $args = [$salary, 0, $e->isHeadOfFamily(), $e->getChildren(), null, 0, match ($e->getContractType()) {
                 'sivp' => TunisianPayroll::REGIME_SIVP, 'karama' => TunisianPayroll::REGIME_KARAMA, default => TunisianPayroll::REGIME_GENERAL,
             }];
-            $slip = 'gross' === $e->getSalaryBasis() ? TunisianPayroll::fromGross(...$args) : TunisianPayroll::fromNet(...$args);
-            $net = (int) $slip['net'] + $e->getTransportAllowance() + $e->getAttendanceBonus();
-            $social += (int) ($slip['cnss'] ?? 0) + (int) ($slip['cnssEmployer'] ?? 0) + (int) ($slip['workAccident'] ?? 0);
+            // Taux du mois de chaque salaire : une réforme (ou un taux saisi) change la prévision à partir de son mois
+            $slipOf = static function (string $month) use ($e, $args, $cafe): array {
+                TunisianPayroll::forMonth($month, $cafe->getPayrollRates());
+
+                return 'gross' === $e->getSalaryBasis() ? TunisianPayroll::fromGross(...$args) : TunisianPayroll::fromNet(...$args);
+            };
+            for ($m = $today->modify('first day of -3 months'); $m <= $end; $m = $m->modify('+1 month')) {
+                $slip = $slipOf($m->format('Y-m'));
+                $social[$m->format('Y-m')] = ($social[$m->format('Y-m')] ?? 0) + (int) ($slip['cnss'] ?? 0) + (int) ($slip['cnssEmployer'] ?? 0) + (int) ($slip['workAccident'] ?? 0);
+            }
             // Le mois passé seulement s'il a commencé d'être payé dans Mhasbi : sinon il l'a sans doute été hors de Mhasbi
             for ($m = $today->modify('first day of last month'); $m <= $end; $m = $m->modify('+1 month')) {
                 $month = $m->format('Y-m');
@@ -171,13 +179,15 @@ final class CashForecast
                 if (($last < $today && 0 === $paid) || (null !== $e->getHiredOn() && $e->getHiredOn() > $last)) {
                     continue;
                 }
+                $net = (int) $slipOf($month)['net'] + $e->getTransportAllowance() + $e->getAttendanceBonus();
                 $add($last, 'salaries', 'Salaires de '.self::month($m), -max(0, $net - $paid));
             }
         }
         for ($m = $today->modify('first day of this month'); $m <= $end; $m = $m->modify('+1 month')) {
             $due = $m->modify('+14 days');
             if (\in_array((int) $m->format('n'), [1, 4, 7, 10], true) && $due >= $today) {
-                $add($due, 'social', 'CNSS du trimestre (estimation)', -3 * $social);
+                $quarter = array_map(static fn (int $k) => $social[$m->modify("-$k months")->format('Y-m')] ?? 0, [1, 2, 3]);
+                $add($due, 'social', 'CNSS du trimestre (estimation)', -array_sum($quarter));
             }
         }
 

@@ -1036,17 +1036,17 @@ class PayHistoryScreen extends StatelessWidget {
   }
 }
 
-/// Choisir un mois de paie : l'année, puis le mois (les mois à venir ne sont pas proposés).
-Future<String?> pickMonth(BuildContext context, String current) {
+/// Choisir un mois de paie : l'année, puis le mois (sans [last], les mois à venir ne sont pas proposés).
+Future<String?> pickMonth(BuildContext context, String current, {String? title, String? first, String? last}) {
   var year = int.parse(current.substring(0, 4));
-  final now = currentMonth();
+  final now = last ?? currentMonth();
   final maxYear = int.parse(now.substring(0, 4));
   const names = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
   return showDialog<String>(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
-        title: Text(tr('Mois de paie')),
+        title: Text(title ?? tr('Mois de paie')),
         content: SizedBox(
           width: 320,
           child: Column(
@@ -1078,7 +1078,7 @@ Future<String?> pickMonth(BuildContext context, String current) {
                     Builder(
                       builder: (context) {
                         final value = '$year-${m.toString().padLeft(2, '0')}';
-                        final future = value.compareTo(now) > 0;
+                        final future = value.compareTo(now) > 0 || (first != null && value.compareTo(first) < 0);
                         final selected = value == current;
                         return selected
                             ? FilledButton(onPressed: () => Navigator.pop(context, value), child: Text(tr(names[m - 1])))
