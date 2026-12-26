@@ -143,7 +143,7 @@ final class Subscriptions
     public function cheapestPlanFor(Feature $feature, Cafe $cafe): ?Plan
     {
         foreach ($this->plansFor($cafe) as $plan) {
-            if ($feature->existsFor($cafe->getBusinessType()) && $plan->includes($feature)) {
+            if ($feature->existsFor($cafe->getBusinessType()) && $plan->includes($feature, $cafe->getBusinessType())) {
                 return $plan;
             }
         }
@@ -178,6 +178,7 @@ final class Subscriptions
             'activityPrices' => (object) $plan->getActivityPrices(),
             'photosPerMonth' => $plan->getPhotosPerMonth(),
             'features' => $plan->getFeatures(),
+            'extraFeatures' => (object) $plan->getExtraFeatures(),
             // Ce que chaque activité reçoit vraiment, montré à l'éditeur
             'activityFeatures' => array_combine(array_column(\App\Enum\BusinessType::cases(), 'value'),
                 array_map(static fn (\App\Enum\BusinessType $t) => self::featuresFor($plan, $t), \App\Enum\BusinessType::cases())),
@@ -189,7 +190,7 @@ final class Subscriptions
     {
         $type = $cafe->getBusinessType();
         $json = ['monthlyPrice' => $plan->price('month', $type), 'yearlyPrice' => $plan->price('year', $type)] + self::planJson($plan);
-        unset($json['activityPrices'], $json['activityFeatures']);
+        unset($json['activityPrices'], $json['extraFeatures'], $json['activityFeatures']);
         $json['features'] = self::featuresFor($plan, $type);
 
         return $json;
@@ -198,7 +199,7 @@ final class Subscriptions
     /** @return list<string> ce que l'activité reçoit vraiment de cette formule */
     public static function featuresFor(Plan $plan, \App\Enum\BusinessType $type): array
     {
-        return array_values(array_filter($plan->getFeatures(), static fn (string $f) => Feature::from($f)->existsFor($type)));
+        return array_values(array_map(static fn (Feature $f) => $f->value, array_filter(Feature::forActivity($type), static fn (Feature $f) => $plan->includes($f, $type))));
     }
 
     /** @return array<string, mixed> état de l'abonnement d'un établissement */

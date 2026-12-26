@@ -33,6 +33,9 @@ final class ActivityTest extends ApiTestCase
         'other' => ['handover', 'express_order', 'reservations'],
     ];
 
+    /** Fonctions ouvertes en plus par l'Essentiel, activité par activité */
+    private const ESSENTIEL_EXTRA = ['bakery' => ['register'], 'shop' => ['register']];
+
     private function em(): EntityManagerInterface
     {
         return static::getContainer()->get(EntityManagerInterface::class);
@@ -69,7 +72,7 @@ final class ActivityTest extends ApiTestCase
     {
         $owner = $this->createCafe('Établissement '.$type->value, type: $type);
         $absent = self::ABSENT[$type->value];
-        foreach (['essentiel' => self::ESSENTIEL, 'pro' => self::PRO, 'complet' => self::COMPLET] as $code => $features) {
+        foreach (['essentiel' => [...self::ESSENTIEL, ...self::ESSENTIEL_EXTRA[$type->value] ?? []], 'pro' => self::PRO, 'complet' => self::COMPLET] as $code => $features) {
             $this->plan($owner, $code);
             $this->loginAs($owner);
             $me = $this->api('GET', '/api/me');
@@ -262,6 +265,47 @@ final class ActivityTest extends ApiTestCase
     {
         foreach (BusinessType::cases() as $type) {
             self::assertEqualsCanonicalizing(self::ABSENT[$type->value], array_values(array_diff(array_column(Feature::cases(), 'value'), array_map(static fn (Feature $f) => $f->value, Feature::forActivity($type)))));
+        }
+    }
+
+    public function testBakerySellsAtTheTillWithTheFirstPlan(): void
+    {
+        $owner = $this->createCafe('Boulangerie du Coin', type: BusinessType::Bakery);
+        $this->plan($owner, 'essentiel');
+        $this->loginAs($owner);
+        $this->api('PATCH', '/api/settings', ['salesMode' => 'register']);
+        self::assertResponseIsSuccessful();
+        $article = $this->api('POST', '/api/articles', ['name' => 'Baguette maison', 'category' => 'Pains', 'salePrice' => 190])['id'];
+        $this->api('POST', '/api/till/sell', ['lines' => [['articleId' => $article, 'quantity' => 2]], 'payment' => 'cash']);
+        self::assertResponseStatusCodeSame(201);
+        $this->api('GET', '/api/fiscal');
+        self::assertResponseIsSuccessful();
+        self::assertContains('register', array_column($this->api('GET', '/api/subscription')['plans'], 'features', 'code')['essentiel']);
+
+        // Un café en Essentiel garde le cadenas
+        $cafe = $this->createCafe('Café du Coin');
+        $this->plan($cafe, 'essentiel');
+        $this->loginAs($cafe);
+        $this->api('GET', '/api/till');
+        self::assertResponseStatusCodeSame(403);
+    }
+
+    public function testEditorChoosesTheExtraFunctionsOfAnActivity(): void
+    {
+        $this->loginAs($this->createAdmin());
+        $before = array_column($this->api('GET', '/api/admin/cafes')['plans'], null, 'code')['essentiel'];
+        $base = array_intersect_key($before, ['name' => 1, 'tagline' => 1, 'monthlyPrice' => 1, 'yearlyPrice' => 1]);
+        try {
+            $after = $this->api('PUT', '/api/admin/plans/essentiel', $base + ['extraFeatures' => ['grocery' => ['register'], 'shop' => []]]);
+            self::assertSame(['bakery' => ['register'], 'grocery' => ['register']], $after['extraFeatures']);
+            self::assertContains('register', $after['activityFeatures']['grocery']);
+            self::assertNotContains('register', $after['activityFeatures']['shop']);
+            $this->api('PUT', '/api/admin/plans/essentiel', $base + ['extraFeatures' => ['bakery' => ['reservations']]]);
+            self::assertResponseStatusCodeSame(422);
+            // Sans le champ : rien ne change
+            self::assertSame($after['extraFeatures'], $this->api('PUT', '/api/admin/plans/essentiel', $base)['extraFeatures']);
+        } finally {
+            $this->api('PUT', '/api/admin/plans/essentiel', $base + ['extraFeatures' => ['bakery' => ['register'], 'shop' => ['register'], 'grocery' => []]]);
         }
     }
 }

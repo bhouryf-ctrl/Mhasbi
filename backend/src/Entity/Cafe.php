@@ -507,7 +507,7 @@ class Cafe
     /** Ouverte : existe pour l'activité, comprise dans la formule active, et pas fermée par l'éditeur. */
     public function hasFeature(\App\Enum\Feature $feature): bool
     {
-        return $feature->existsFor($this->businessType) && !$this->isClosedByEditor($feature) && !$this->isHiddenBySalesMode($feature) && $this->isPlanActive() && $this->getPlan()->includes($feature);
+        return $feature->existsFor($this->businessType) && !$this->isClosedByEditor($feature) && !$this->isHiddenBySalesMode($feature) && $this->isPlanActive() && $this->getPlan()->includes($feature, $this->businessType);
     }
 
     /** room : « Salle et caisse » (restaurants) : commandes des tables et caisse ensemble */
@@ -606,7 +606,7 @@ class Cafe
     /** Comme hasFeature, sans tenir compte du mode de vente choisi */
     private function isIncluded(\App\Enum\Feature $feature): bool
     {
-        return $feature->existsFor($this->businessType) && !$this->isClosedByEditor($feature) && $this->isPlanActive() && $this->getPlan()->includes($feature);
+        return $feature->existsFor($this->businessType) && !$this->isClosedByEditor($feature) && $this->isPlanActive() && $this->getPlan()->includes($feature, $this->businessType);
     }
 
     /**

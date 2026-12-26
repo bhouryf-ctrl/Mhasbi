@@ -23,7 +23,7 @@ Sources lues : la carte de la plateforme (`backend/config/pastrami/platform_map.
 - L'année revient à 10 mois payés (« 2 mois offerts » sur la page des formules).
 - **Inclus dans toutes les formules** : stock, factures, clôtures de caisse, tableau de bord, Ma journée, articles et prix, fournisseurs, demandes RH, Pastrami, le **bilan du mois avec la TVA**. La **comptabilité générale** (grand livre, balance, bilan) et **l'espace Analyses** sont dans Pro et Premium ; les déclarations restent dans Premium (liées à la paie).
 - **Ce que chaque formule ajoute** :
-  - **Essentiel** : carte en ligne (QR code), bon de commande fournisseur, export comptable, comptage des ventes.
+  - **Essentiel** : carte en ligne (QR code), bon de commande fournisseur, export comptable, comptage des ventes ; caisse (tickets) en plus pour une boulangerie ou une boutique.
   - **Pro** = Essentiel + lecture des photos, passation de service (fin de service), trésorerie et charges, commande express à table, caisse (tickets), réservations, contrôle anti-fuite, résumé du soir sur WhatsApp, partenaires et remises.
   - **Premium** = Pro + planning et présence, paie, anti-fuite par équipe et alertes.
 

@@ -61,7 +61,7 @@ final class ActivityImpactCommand extends Command
         $rows = [];
         foreach ($cafes as $cafe) {
             $lost = array_filter(Feature::cases(), static fn (Feature $f) => !$f->existsFor($cafe->getBusinessType()) && !$cafe->isClosedByEditor($f)
-                && $cafe->isPlanActive() && $cafe->getPlan()->includes($f));
+                && $cafe->isPlanActive() && $cafe->getPlan()->includes($f, $cafe->getBusinessType()));
             if ([] === $lost) {
                 continue;
             }

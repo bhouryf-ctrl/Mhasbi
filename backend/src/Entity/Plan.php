@@ -52,6 +52,14 @@ class Plan
     #[ORM\Column(type: 'json', options: ['default' => '{}'])]
     private array $activityPrices = [];
 
+    /**
+     * Fonctions ouvertes en plus à une activité (la caisse dès l'Essentiel pour une boulangerie).
+     *
+     * @var array<string, list<string>>
+     */
+    #[ORM\Column(type: 'json', options: ['default' => '{}'])]
+    private array $extraFeatures = [];
+
     /** Photos lues automatiquement par mois ; null : pas de limite. */
     #[ORM\Column(nullable: true)]
     private ?int $photosPerMonth = null;
@@ -111,12 +119,28 @@ class Plan
         $this->photosPerMonth = $photos;
     }
 
-    public function includes(Feature $feature): bool
+    /** La formule ouvre-t-elle cette fonction à cette activité ? */
+    public function includes(Feature $feature, BusinessType $type): bool
     {
-        return \in_array($feature->value, $this->features, true);
+        return \in_array($feature->value, [...$this->features, ...$this->extraFeatures[$type->value] ?? []], true);
     }
 
-    /** @return list<string> */
+    /** @return array<string, list<string>> */
+    public function getExtraFeatures(): array
+    {
+        return $this->extraFeatures;
+    }
+
+    /** @param list<Feature> $features */
+    public function setExtraFeatures(BusinessType $type, array $features): void
+    {
+        unset($this->extraFeatures[$type->value]);
+        if ([] !== $features) {
+            $this->extraFeatures[$type->value] = array_values(array_unique(array_map(static fn (Feature $f) => $f->value, $features)));
+        }
+    }
+
+    /** @return list<string> fonctions ouvertes à toutes les activités */
     public function getFeatures(): array
     {
         return array_values(array_filter(array_map(static fn (Feature $f) => $f->value, Feature::cases()), fn (string $f) => \in_array($f, $this->features, true)));
