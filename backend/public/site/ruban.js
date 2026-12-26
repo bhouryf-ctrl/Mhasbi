@@ -67,18 +67,30 @@
     return 0;
   };
 
+  // Planning : cinq volets en accordéon, un par personne (le premier porte les jours)
   // Facture : trois lignes, chacune cache un pli qui devient une étagère
-  const D = .36, RAIL = .125, HEAD = .56, INVOICE = EDGE + 1.7;
+  const D = .36, RAIL = .125, HEAD = .56;
+  const PLAN = EDGE + 1.5, ROW = .34, ROWS = 5, INVOICE = PLAN + ROW * ROWS + .55;
   const PLEAT = 2 * D + RAIL + D; // dessus, bord, dessous, fond
   const pleats = [0, 1, 2].map(i => INVOICE + HEAD + i * PLEAT);
-  const FOOT = pleats[2] + PLEAT, TICKET = FOOT + .22, TICKET_L = 1.42, END = TICKET + TICKET_L + 4.6;
+  const FOOT = pleats[2] + PLEAT, TICKET = FOOT + .22, TICKET_L = 1.42;
+  // Salle : le même pli, en grand. Le dessus devient le sol, le fond devient le mur.
+  const ROOM = TICKET + TICKET_L + .55, RD = 1.2, RR = .17, ROOM_END = ROOM + 3 * RD + RR;
+  // Ventes : le papier part vers l'avant et sa pente dessine la courbe de la journée
+  const CURVE = ROOM_END + .7, BEND = .45, SLOPES = [[0.0, 8], [0.3, 38], [0.55, 5], [0.85, 58], [1.18, 50], [1.37, 0], [1.55, -56], [1.85, -40], [2.11, 12], [2.4, 34], [2.66, 0], [2.96, -44], [3.18, -20]], CL = 3.2, PEAK = CURVE + BEND + 1.38, CURVE_END = CURVE + 2 * BEND + CL;
+  // Dossier : la fin du ruban se replie en pile, la couverture devant
+  const FILE = CURVE_END + 1.1, FH = 1.25, FN = 5, END = FILE + FH * FN;
+  const rise = d => { for (let i = 1; i < SLOPES.length; i++) if (d <= SLOPES[i][0]) { const [a, x] = SLOPES[i - 1], [b, y] = SLOPES[i]; return x + (y - x) * smooth(a, b, d); } return SLOPES[SLOPES.length - 1][1]; };
+  const curveAngle = d => d < BEND ? smooth(0, BEND, d) * (90 + 8) * RAD : d < BEND + CL ? (90 + rise(d - BEND)) * RAD : (1 - smooth(BEND + CL, 2 * BEND + CL, d)) * (90 - 20) * RAD;
 
   // Échantillons : serrés dans les plis et dans la partie qui s'enroule
   const folds = pleats.flatMap(s => [[s, .03], [s + D, .03], [s + D + RAIL, .05], [s + 2 * D + RAIL, .05]]);
+  const roomFolds = [[ROOM, .04], [ROOM + RD, .04], [ROOM + RD + RR, .06], [ROOM + 2 * RD + RR, .06]];
+  const planFolds = Array.from({ length: ROWS + 1 }, (_, i) => [PLAN + i * ROW, .03]), fileFolds = Array.from({ length: FN - 1 }, (_, i) => [FILE + (i + 1) * FH, .07]);
   const cuts = [INVOICE, INVOICE + HEAD, FOOT, TICKET, TICKET + TICKET_L, 1.05, 1.75, ...pleats.map(s => s + D + RAIL / 2 + .05)];
-  let S = [...cuts, ...folds.flatMap(([c, w]) => Array.from({ length: 11 }, (_, i) => c - w / 2 + w * i / 10))];
+  let S = [...cuts, PLAN, PLAN + ROW * ROWS, ROOM + RD - .16, ROOM + RD + RR / 2 + .06, CURVE + BEND, CURVE + BEND + CL, FILE, FILE + FH, PEAK, ...[...folds, ...roomFolds, ...planFolds, ...fileFolds].flatMap(([c, w]) => Array.from({ length: 11 }, (_, i) => c - w / 2 + w * i / 10))];
   for (let s = 0; s < 8.5; s += .045) S.push(s);
-  for (let s = 8.5; s <= END; s += .022) S.push(s);
+  for (let s = 8.5; s <= END; s += .03) S.push(s);
   S = S.sort((a, b) => a - b).filter((s, i, a) => !i || s - a[i - 1] > 1e-5);
   const N = S.length, index = s => { let i = S.findIndex(v => v >= s - 1e-6); return i < 0 ? N - 1 : i; };
 
@@ -89,20 +101,27 @@
     const f = i * 4, a = open * PI / 2, b = a - PI;
     return a * turn(s, folds[f]) - a * turn(s, folds[f + 1]) + b * turn(s, folds[f + 2]) - b * turn(s, folds[f + 3]);
   };
+  const plan = (s, o) => { let t = 0; for (let i = 0; i < ROWS; i++) t += (i % 2 ? -1 : 1) * (turn(s, planFolds[i]) - turn(s, planFolds[i + 1])); return t * o * 24 * RAD; };
+  const room = (s, o) => { const a = o * PI / 2, b = a - PI, f = roomFolds; return a * turn(s, f[0]) - a * turn(s, f[1]) + b * turn(s, f[2]) - b * turn(s, f[3]); };
+  const file = (s, o) => { let t = 0; fileFolds.forEach((f, i) => { t += (i % 2 ? 1 : -1) * turn(s, f); }); return t * PI * .985 * o; };
+  // Zone de chaque échantillon : 3 planning, 4 salle, 5 courbe, 6 dossier
+  const zoneOf = s => s > PLAN - .03 && s < PLAN + ROW * ROWS + .03 ? 3 : s > ROOM - .04 && s < ROOM_END + .04 ? 4 : s > CURVE && s < CURVE_END ? 5 : s > FILE + FH / 2 ? 6 : -1;
+  which.forEach((w, i) => { if (w < 0) which[i] = zoneOf(S[i]); });
+  const closed = (s, w) => w < 0 ? 0 : w < 3 ? foldAngle(s, w, 0) : w === 4 ? room(s, 0) : 0;
   // Avancée visible du papier quand les plis sont fermés
   const U = new Float32Array(N);
-  for (let i = 1; i < N; i++) { const m = (S[i] + S[i - 1]) / 2, p = pleatAt(m); U[i] = U[i - 1] + (S[i] - S[i - 1]) * (p < 0 ? 1 : cos(foldAngle(m, p, 0))); }
+  for (let i = 1; i < N; i++) { const m = (S[i] + S[i - 1]) / 2; U[i] = U[i - 1] + (S[i] - S[i - 1]) * cos(closed(m, pleatAt(m) < 0 ? zoneOf(m) : pleatAt(m))); }
   const uOf = s => U[index(s)], UEND = U[N - 1];
 
   const PY = new Float32Array(N), PZ = new Float32Array(N), TH = new Float32Array(N);
-  const TURNS = .034 / PI; // épaisseur apparente d'un tour de rouleau
-  function shape(front, open, sway) {
+  const TURNS = .0085 / PI; // épaisseur apparente d'un tour de rouleau
+  function shape(front, open, sway, k) {
     const A = .011 + (UEND - front) * TURNS, sA = sqrt(A), bf = base(front);
     for (let i = 0; i < N; i++) {
       const u = U[i], w = which[i];
       let t = u < front ? base(u) : bf + 2 / TURNS * (sA - sqrt(max(1e-5, A - (u - front) * TURNS)));
       if (u > EDGE) t += sway * sin((min(u, front) - EDGE) * 1.15);
-      if (w >= 0) t += foldAngle(S[i], w, open[w]);
+      if (w >= 0) t += w < 3 ? foldAngle(S[i], w, open[w]) : w === 3 ? plan(S[i], k.plan) : w === 4 ? room(S[i], k.room) : w === 5 ? k.curve * curveAngle(S[i] - CURVE) : file(S[i], k.file);
       TH[i] = t;
     }
     PY[0] = ORIGIN.y; PZ[0] = ORIGIN.z;
@@ -180,6 +199,10 @@
     return { k, i, x: (c - (g.cols - 1) / 2) * g.dx, z: (g.rows - 1) * g.dz / 2 - r * g.dz, on: 1, ry: ((i * 37) % 11 - 5) * .012 };
   }));
 
+  const top0 = lathe([[0, .15], [.125, .15], [.13, .157], [.125, .165], [0, .165]]), foot = lathe([[.06, 0], [.06, .008], [.014, .016], [.014, .15]]), stool = lathe([[0, 0], [.036, 0], [.036, .075], [.03, .082], [0, .082]]);
+  const TABLES = [[-.3, -.42], [.02, -.42], [.33, -.42], [-.3, 0], [.33, 0], [.02, .33]], HELD = 4;
+  const pin = lathe(Array.from({ length: 13 }, (_, i) => [.085 * sin(i * PI / 12), .085 - .085 * cos(i * PI / 12)])), stem = lathe([[.009, 0], [.009, .34]]);
+
   /* ---------- 3. Ce qui est imprimé ---------- */
 
   const TW = min(1024, innerWidth < 700 ? 768 : 1024), MONO = '"IBM Plex Mono", monospace', INK = '#0E1630', GREY = '#5B6785';
@@ -210,6 +233,15 @@
       g.fillStyle = '#FFC432'; g.beginPath(); g.arc(500, 330, 190, 0, 7); g.fill();
       g.strokeStyle = INK; g.lineWidth = 46; g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(415, 335); g.lineTo(478, 398); g.lineTo(592, 268); g.stroke();
     }, true),
+    zone(PLAN, PLAN + ROW * ROWS, g => {
+      const days = ['L', 'M', 'M', 'J', 'V', 'S', 'D'], R = ROW * 1000, X = i => 300 + i * 92;
+      text(g, 'Semaine 52', 60, 105, 58, { bold: 1 }); text(g, 'Exemple', 60, 185, 44, { color: GREY });
+      days.forEach((d, i) => text(g, d, X(i) + 40, 270, 54, { bold: 1, align: 'center' }));
+      [['Amine', '1101110'], ['Sarra', '1110011'], ['Youssef', '0111101'], ['Ines', '1011011']].forEach(([n, w], k) => {
+        const y = R * (k + 1); text(g, n, 60, y + R / 2 + 18, 52, { bold: 1 });
+        for (let i = 0; i < 7; i++) { const on = +w[i]; g.fillStyle = on ? INK : '#fff'; g.strokeStyle = on ? INK : '#AEB9CF'; g.lineWidth = 4; g.beginPath(); g.roundRect(X(i), y + 100, 80, 140, 12); g.fill(); g.stroke(); if (on) text(g, k % 2 ? '15h' : '07h', X(i) + 40, y + 184, 34, { bold: 1, align: 'center', color: '#fff' }); }
+      });
+    }),
     zone(INVOICE, INVOICE + HEAD, g => {
       text(g, 'FACTURE', 70, 110, 84, { bold: 1 }); text(g, '10:30', 930, 110, 84, { bold: 1, align: 'right' });
       text(g, 'Grossiste Exemple', 70, 200, 52); text(g, 'N° 118', 930, 200, 52, { align: 'right' });
@@ -234,8 +266,20 @@
       text(g, 'Table 4', 510, 870, 56, { bold: 1 }); ['Scannez', 'pour voir la carte', 'et commander.'].forEach((t, i) => text(g, t, 510, 950 + i * 62, 42));
       rule(g, 1255); text(g, 'Ticket non fiscal, exemple', 500, 1345, 46, { color: GREY, align: 'center' });
     }),
+    zone(ROOM + RD - .16, ROOM + RD + RR / 2 + .06, g => { text(g, 'Table 5', 60, 268, 66, { bold: 1 }); text(g, '20:30, 4 pers.', 940, 268, 60, { bold: 1, align: 'right' }); }),
+    zone(CURVE + BEND, CURVE + BEND + CL, g => {
+      // De 7 h à 21 h ; 13 h tombe sur le sommet de la courbe
+      for (let h = 7; h <= 21; h++) { const y = 1380 + (h - 13) * 222; g.fillStyle = '#C9D2E3'; g.fillRect(0, y - 111, 1000, 5); if (h % 2) text(g, h + 'h', 500, y + 45, 130, { bold: 1, align: 'center' }); }
+    }),
+    zone(FILE, FILE + FH, g => {
+      g.lineWidth = 8; g.strokeStyle = INK; g.strokeRect(45, 45, 910, 1160);
+      text(g, 'Clôture du jour', 100, 175, 72, { bold: 1 }); text(g, '23:00, exemple', 100, 255, 48, { color: GREY });
+      rule(g, 310); [['Ventes DT', tnd(612300 + total())], ['Express vendus', String(96 + sold.express)], ['Écart de caisse', '0,000'], ['TVA par taux', 'prête'], ['Pour le comptable', 'prêt']].forEach(([a, b], i) => { text(g, a, 100, 400 + i * 88, 50); text(g, b, 900, 400 + i * 88, 50, { bold: 1, align: 'right' }); });
+      rule(g, 805);
+      g.fillStyle = '#FFC432'; g.beginPath(); g.arc(500, 1000, 145, 0, 7); g.fill(); g.strokeStyle = INK; g.lineWidth = 34; g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(436, 1004); g.lineTo(484, 1052); g.lineTo(570, 952); g.stroke();
+    }),
   ];
-  const RAILS = zones.slice(2, 5), TICK = zones[6];
+  const RAILS = zones.slice(3, 6), TICK = zones[7], SEAT = zones[8], COVER = zones[10];
 
 
   /* ---------- 4. Rendu ---------- */
@@ -332,55 +376,72 @@
     let at = 0; for (const z of zones) { run(at, z.a); run(z.a, z.b, z); at = z.b; } run(at, N - 1);
     use(floorP); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     gl.uniform1f(floorP.u.soft, .16); gl.uniform1f(floorP.u.power, .26); gl.uniform4f(floorP.u.fade, -7, WALL + .1, 0, 1); gl.bindVertexArray(table.vao); gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
-    gl.uniform1f(floorP.u.soft, .12); gl.uniform1f(floorP.u.power, .16); gl.uniform4f(floorP.u.fade, -40, .1, 0, 0); gl.bindVertexArray(wall.vao); gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
+    gl.uniform1f(floorP.u.soft, .12); gl.uniform1f(floorP.u.power, .16); gl.uniform4f(floorP.u.fade, -40, .1, 0, 0); gl.uniform1f(floorP.u.power, .16 * (1 - cam.free)); gl.uniformMatrix4fv(floorP.u.M, false, place(0, 0, cam.wall)); gl.bindVertexArray(wall.vao); gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
     gl.depthMask(true); gl.disable(gl.BLEND);
+    return VP;
   }
 
   /* ---------- 5. Le défilement ---------- */
 
-  // p : 0 ouverture · 1→2 la facture · 3→4 la vente · 5 sortie
-  const [c1, c2] = document.querySelectorAll('.heure'), stage = document.querySelector('.journee');
+  // p : 0 ouverture, puis chaque heure i occupe [2i-1, 2i] ; 13 : sortie
+  const hours = [...document.querySelectorAll('.heure')], stage = document.querySelector('.journee'), LAST = hours.length * 2 + 1;
   let marks = [], wide = true;
-  const yAt = u => PATH_Y - (u - EDGE), PATH_Y = ORIGIN.y + 1.75 - 2.03 - .42 - .3;
-  const uF = uOf(FOOT), uT = uOf(TICKET + TICKET_L), yInv = yAt((uOf(INVOICE) + uF) / 2);
   const track = (p, keys) => { for (let i = 1; i < keys.length; i++) if (p <= keys[i][0]) { const [a, x] = keys[i - 1], [b, y] = keys[i], t = smooth(a, b, p); return x + (y - x) * t; } return keys[keys.length - 1][1]; };
-  let K = {};
+  // Point visé : une position sur le papier, suivie même quand les plis d'au-dessus bougent
+  const at = (s, dy = 0, dz = 0) => { const i = index(s); return () => [PY[i] + dy, PZ[i] + dz]; };
+  const AIM = [[0, null], [1, at(PLAN + ROW * ROWS / 2)], [2, at(PLAN + ROW * ROWS / 2)], [3, at(INVOICE, -1.02)], [4, at(INVOICE, -1.04)], [5, at(TICKET + TICKET_L, 1.3)], [6, at(TICKET + TICKET_L, 1.3)], [7, at(ROOM, -.42, .5)], [8, at(ROOM, -.42, .5)], [9, at(PEAK, -.42, .12)], [10, at(PEAK, -.42, .12)], [11, at(FILE + FH / 2)], [LAST, at(FILE + FH / 2)]];
+  const aim = p => { for (let i = 1; i < AIM.length; i++) if (p <= AIM[i][0]) { const [a, f] = AIM[i - 1], [b, g] = AIM[i], t = smooth(a, b, p), A = f ? f() : [heroY, -.1], B = g(); return [lerp(A[0], B[0], t), lerp(A[1], B[1], t)]; } return AIM[AIM.length - 1][1](); };
+  let K = {}, heroY = 1.3;
   function layout() {
     const vw = canvas.clientWidth, vh = canvas.clientHeight, dpr = min(devicePixelRatio || 1, vw < 700 ? 2 : 1.75), top = e => e.getBoundingClientRect().top + scrollY;
     if (canvas.width !== round(vw * dpr) || canvas.height !== round(vh * dpr)) { canvas.width = round(vw * dpr); canvas.height = round(vh * dpr); }
     wide = vw >= 900;
-    marks = [0, top(c1), top(c1) + c1.offsetHeight - vh, top(c2), top(c2) + c2.offsetHeight - vh, top(stage) + stage.offsetHeight];
-    const ar = vw / vh, D2R = RAD;
-    // Sur téléphone, le ruban sort de sous le texte : on cadre l'espace qui reste en dessous
-    const free = ['.ouverture', '.heure', '.vente'].map(q => { const e = document.querySelector(q + ' .texte'), b = min(vh * .72, e.offsetHeight + 72); return [vh / (vh - b), -b / vh]; });
-    const [[f0, m0], [f1, m1], [f2, m2]] = free, h0 = max(4.3 * f0, 3.7 / ar), h1 = max(2.45 * f1, 1.7 / ar), h2 = max(2.3 * f2, 1.7 / ar);
+    marks = [0, ...hours.flatMap(h => [top(h), top(h) + h.offsetHeight - vh]), top(stage) + stage.offsetHeight];
+    const ar = vw / vh, deg = keys => keys.map(([p, v]) => [p, v * RAD]);
     // [p, valeur] : cadrage de chaque étape, sur ordinateur puis sur téléphone
-    K = wide ? {
-      H: [[0, max(5.3, 8.2 / ar)], [.5, max(5.1, 7.9 / ar)], [1, 2.95], [2, 2.95], [3, 3.3], [5, 3.3]], y: [[0, 1.3], [1, yInv], [2, yInv - .02], [3, yAt(uT) + 1.3], [4, yAt(uT) + 1.3], [5, yAt(uT) + .4]],
-      sx: [[0, .46], [2.22, .46], [2.72, -.46], [5, -.46]], sy: [[0, -.04], [1, -.05], [5, -.05]],
-      yaw: [[0, -34 * D2R], [1, -20 * D2R], [2, -24 * D2R], [3, 17 * D2R], [4, 13 * D2R], [5, 10 * D2R]], pitch: [[0, 17 * D2R], [1, 9 * D2R], [1.4, 17 * D2R], [2, 17 * D2R], [3, 13 * D2R], [5, 12 * D2R]],
-    } : {
-      H: [[0, h0], [.6, h0 * .8], [1, h1], [2, h1], [3, h2], [5, h2]], y: [[0, 1.42], [1, yInv], [2, yInv], [3, yAt(uT) + 1.08], [4, yAt(uT) + 1.08], [5, yAt(uT) + .4]],
-      sx: [[0, 0], [5, 0]], sy: [[0, m0], [.6, .1], [1, m1], [2, m1], [3, m2], [5, m2]],
-      yaw: [[0, -34 * D2R], [1, -16 * D2R], [2, -20 * D2R], [3, 13 * D2R], [5, 9 * D2R]], pitch: [[0, 17 * D2R], [1, 9 * D2R], [1.4, 18 * D2R], [3, 13 * D2R], [5, 12 * D2R]],
-    };
+    if (wide) {
+      const cw = max(4, 6.9 / ar);
+      heroY = 1.3;
+      K = {
+        H: [[0, max(5.3, 8.2 / ar)], [.5, max(5.1, 7.9 / ar)], [1, 2.6], [2, 2.6], [3, 2.95], [4, 2.95], [5, 3.3], [6, 3.3], [7, 3.1], [8, 3.1], [9, cw], [10, cw], [11, 2.3], [LAST, 2.3]],
+        sx: [[0, .46], [4.22, .46], [4.72, -.46], [8.22, -.46], [8.8, .47], [LAST, .47]], sy: [[0, -.04], [LAST, -.05]],
+        yaw: deg([[0, -34], [1, -24], [2, -24], [3, -20], [4, -24], [5, 17], [6, 13], [7, 26], [8, 20], [9, -64], [10, -58], [11, -20], [12, -14], [LAST, -12]]),
+        pitch: deg([[0, 17], [1, 6], [2, 6], [3, 9], [3.4, 17], [4, 17], [5, 13], [6, 12], [6.6, 14], [7.5, 38], [8, 38], [9, 16], [10, 14], [11, 8], [LAST, 8]]),
+      };
+    } else {
+      // Sur téléphone, le ruban sort de sous le texte : on cadre l'espace qui reste en dessous
+      const free = [document.querySelector('.ouverture'), ...hours].map(h => { const b = min(vh * .72, h.querySelector('.texte').offsetHeight + 72); return [vh / (vh - b), -b / vh]; });
+      const need = [[4.3, 3.7], [2.1, 1.75], [2.45, 1.7], [2.3, 1.7], [2.4, 2], [3, 3.7], [1.75, 1.7]].map(([h, w], i) => max(h * free[i][0], w / ar));
+      const both = v => [[0, v[0]], ...v.slice(1).flatMap((x, i) => [[2 * i + 1, x], [2 * i + 2, x]]), [LAST, v[v.length - 1]]];
+      heroY = 1.42;
+      K = {
+        H: both(need), sx: [[0, 0], [LAST, 0]], sy: both(free.map(f => f[1])),
+        yaw: deg([[0, -34], [1, -20], [2, -20], [3, -16], [4, -20], [5, 13], [6, 9], [7, 24], [8, 20], [9, -64], [10, -58], [11, -18], [LAST, -12]]),
+        pitch: deg([[0, 17], [1, 6], [2, 6], [3, 9], [3.4, 18], [4, 18], [5, 13], [6, 12], [6.6, 14], [7.5, 38], [8, 38], [9, 16], [10, 14], [11, 8], [LAST, 8]]),
+      };
+      K.sy.splice(1, 0, [.6, .1]);
+    }
+    AIM[5][1] = AIM[6][1] = at(TICKET + TICKET_L, wide ? 1.3 : 1.08);
     dirty = true;
   }
-  const FRONT = [[0, EDGE - 1.25], [.42, EDGE + .15], [1, uF + .22], [2.15, uF + .22], [3, uT + .16], [4, uT + .16], [5, uT + 1.2]];
-  const progress = () => { const y = scrollY; for (let i = 1; i < marks.length; i++) if (y < marks[i]) return i - 1 + (y - marks[i - 1]) / (marks[i] - marks[i - 1]); return 5; };
+  const uE = s => uOf(s);
+  const FRONT = [[0, EDGE - 1.25], [.42, EDGE + .15], [1, uE(PLAN + ROW * ROWS) + .25], [2.1, uE(PLAN + ROW * ROWS) + .25], [3, uE(FOOT) + .22], [4.15, uE(FOOT) + .22], [5, uE(TICKET + TICKET_L) + .16], [6.1, uE(TICKET + TICKET_L) + .16], [7, uE(ROOM_END) + .3], [8.1, uE(ROOM_END) + .3], [8.75, uE(CURVE_END) + .5], [10.1, uE(CURVE_END) + .5], [10.8, UEND], [LAST, UEND]];
+  const progress = () => { const y = scrollY; for (let i = 1; i < marks.length; i++) if (y < marks[i]) return i - 1 + (y - marks[i - 1]) / (marks[i] - marks[i - 1]); return LAST; };
 
+  const tag = document.querySelector('#pointe');
   let dirty = true, p = 0, sway = 0, swayV = 0, last = 0, px = 0, pxT = 0, visible = true;
   const pulse = [0, 0, 0], open = [0, 0, 0]; let tPulse = 0;
-  const step = i => 1.12 + i * .27; // moment où la ligne i est lue
+  const step = i => 1.12 + i * .27 + 2; // moment où la ligne i est lue
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = min(.05, (now - last) / 1000 || .016); last = now;
+    const goal = progress(); root.classList.toggle('nuit', goal > 10.6); root.classList.toggle('apres', goal > LAST - .09);
     if (!visible) return;
-    const goal = progress(), old = p; p += (goal - p) * (1 - Math.exp(-dt * 9)); if (abs(goal - p) < .0004) p = goal;
+    const old = p; p += (goal - p) * (1 - Math.exp(-dt * 9)); if (abs(goal - p) < .0004) p = goal;
     px += (pxT - px) * (1 - Math.exp(-dt * 5));
     swayV += (-60 * sway - 7 * swayV + clamp((p - old) / dt, -1.5, 1.5) * 1.6) * dt; sway += swayV * dt;
     const moving = p !== old || abs(sway) > .0008 || abs(swayV) > .004 || abs(pxT - px) > .001;
-    if (p > 3.02 && !started) { started = true; if (!total()) sell('express'); }
+    if (p > 5.02 && !started) { started = true; if (!total()) sell('express'); }
     if (!moving && !dirty && !busy()) return;
     dirty = false; draw(dt);
   }
@@ -396,7 +457,8 @@
     }
     if (reveal.t < 1) { reveal.t = min(1, reveal.t + dt / .32); TICK.draw(); }
     tPulse = max(0, tPulse - dt / 1.1); TICK.glow = min(1, tPulse * 2);
-    shape(track(p, FRONT), open, sway); weave();
+    const seat = smooth(7.45, 7.6, p); SEAT.glow = seat * (1 - smooth(8.3, 8.6, p));
+    shape(track(p, FRONT), open, sway * (p < 6.2 ? 1 : 0), { plan: smooth(1.02, 1.5, p), room: smooth(6.75, 7.35, p) * .99 + .01, curve: smooth(8.45, 9.25, p), file: smooth(11.05, 11.75, p) }); weave();
 
     const extras = [];
     items.forEach(o => {
@@ -406,29 +468,42 @@
       const y = PY[a] + THICK, z = PZ[a] + o.z + .01;
       for (const [m, col, dy] of goods[o.k].parts) extras.push([m, col, place(o.x, y + dy * k + (1 - g) * .06, z, k, 0, o.ry)]);
     });
+    // La salle : les tables se lèvent du sol, une seule s'allume
+    const lift = smooth(7.15, 7.45, p) * (p < 9.4);
+    if (lift > .01) {
+      const f = index(ROOM + RD / 2), y = PY[f] + THICK, z = PZ[f];
+      TABLES.forEach(([x, tz], i) => {
+        const k = lift, on = i === HELD; extras.push([foot, NIGHT, place(x, y, z + tz, k)], [top0, on && seat > .5 ? YELLOW : ICE, place(x, y, z + tz, k * (on ? 1 + .12 * sin(seat * PI) : 1))]);
+        for (const [a, b] of [[-.155, 0], [.155, 0], [0, -.155], [0, .155]]) extras.push([stool, NIGHT2, place(x + a * .92, y, z + tz + b * .92, k)]);
+      });
+    }
+    // Le point fort des ventes
+    const high = smooth(9.2, 9.4, p) * (1 - smooth(10.3, 10.6, p));
+    if (high > .01) { const f = index(PEAK); extras.push([stem, NIGHT, place(0, PY[f], PZ[f], high)], [pin, YELLOW, place(0, PY[f] + .33 * high, PZ[f], high)]); }
     // Le viseur de l'appareil photo et la ligne de lecture
-    const v = smooth(.92, 1.04, p) * (1 - smooth(1.86, 1.95, p));
+    const v = smooth(2.92, 3.04, p) * (1 - smooth(3.86, 3.95, p));
     if (v > .01) {
       const top = PY[index(INVOICE)] + .04, bot = PY[index(FOOT)] + .06, X = .6 + (1 - v) * .12, z = HANG + .02, e = .016 * v, l = .17;
       for (const x of [-1, 1]) for (const [y, d] of [[top, -1], [bot, 1]]) {
         extras.push([unit, NIGHT, place(x * (X - l / 2), y, z, 1, 0, 0, [l, e, e]), 1], [unit, NIGHT, place(x * X, y + d * l / 2, z, 1, 0, 0, [e, l, e]), 1]);
       }
-      const r = i => PY[index(pleats[i] + D + RAIL)] - .012, sy = track(p, [[1.02, top], [step(0), r(0)], [step(0) + .19, r(0)], [step(1), r(1)], [step(1) + .19, r(1)], [step(2), r(2)], [step(2) + .1, r(2)], [1.84, bot]]);
+      const r = i => PY[index(pleats[i] + D + RAIL)] - .012, sy = track(p, [[3.02, top], [step(0), r(0)], [step(0) + .19, r(0)], [step(1), r(1)], [step(1) + .19, r(1)], [step(2), r(2)], [step(2) + .1, r(2)], [3.84, bot]]);
       extras.push([unit, YELLOW, place(0, sy, HANG + .05, 1, 0, 0, [1.2 * v, .016, .01]), 1]);
     }
     const c = {}; for (const k in K) c[k] = track(p, K[k]);
-    c.z = lerp(-.1, HANG, smooth(.15, .9, p)); c.yaw += px * .06;
-    render(c, extras);
+    [c.y, c.z] = aim(p); c.free = max(smooth(8.3, 8.6, p) * (1 - smooth(10.5, 10.9, p)), .45 * smooth(6.6, 7, p) * (1 - smooth(8.3, 8.6, p))); c.wall = p > 8.6 ? PZ[index(FILE)] - HANG : 0; c.yaw += px * .06;
+    const VP = render(c, extras);
+    if (tag) { const f = index(PEAK), v = [0, PY[f] + .56, PZ[f]], q = i => VP[i] * v[0] + VP[4 + i] * v[1] + VP[8 + i] * v[2] + VP[12 + i]; tag.style.opacity = high; tag.style.transform = `translate(${(q(0) / q(3) * .5 + .5) * canvas.clientWidth}px,${(.5 - q(1) / q(3) * .5) * canvas.clientHeight}px) translate(-50%,-100%)`; }
   }
 
   printed = a => {
     reveal = { a, t: 0 }; const y = 325 + Object.keys(sold).filter(k => sold[k]).indexOf(a) * 92, h = TICKET_L * 1000;
     TICK.hot = [.05, (y - 64) / h, .95, (y + 22) / h]; tPulse = 1;
-    MENU[a].uses.forEach(([i]) => { pulse[i] = 1; RAILS[i].draw(); }); dirty = true;
+    MENU[a].uses.forEach(([i]) => { pulse[i] = 1; RAILS[i].draw(); }); COVER.draw(); dirty = true;
   };
-  cleared = () => { reveal = { a: null, t: 1 }; tPulse = 0; TICK.draw(); RAILS.forEach(z => z.draw()); dirty = true; };
+  cleared = () => { reveal = { a: null, t: 1 }; tPulse = 0; TICK.draw(); COVER.draw(); RAILS.forEach(z => z.draw()); dirty = true; };
 
-  RAILS.forEach(z => { z.hot = [.6, .52, .95, .93]; });
+  RAILS.forEach(z => { z.hot = [.6, .52, .95, .93]; }); SEAT.hot = [.36, .56, .96, .97];
   addEventListener('resize', layout); if (matchMedia('(hover: hover)').matches) addEventListener('pointermove', e => { pxT = e.clientX / innerWidth * 2 - 1; }, { passive: true });
   new IntersectionObserver(e => { visible = e[0].isIntersecting; dirty = true; }).observe(stage);
   Promise.all([document.fonts.load('600 40px "IBM Plex Mono"'), document.fonts.load('400 40px "IBM Plex Mono"')]).catch(() => {}).then(() => {
