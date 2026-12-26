@@ -9,6 +9,8 @@ use Doctrine\ORM\Mapping as ORM;
 class PlatformSetting
 {
     public const PAYMENT_INSTRUCTIONS = 'payment_instructions';
+    /** « 1 » : les plans de salle en photo sont lus par l'IA ; éteint tant que l'éditeur ne l'a pas ouvert */
+    public const FLOOR_PLAN_READING = 'floor_plan_reading';
 
     #[ORM\Id]
     #[ORM\Column(length: 40)]

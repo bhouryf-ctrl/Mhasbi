@@ -108,6 +108,10 @@ class Reservation
     #[ORM\Column(type: 'json', options: ['default' => '[]'])]
     private array $extraTables = [];
 
+    /** Table choisie par le client sur le plan, en ligne */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $tableChosen = false;
+
     public function __construct(Cafe $cafe, string $customerName, string $phone, int $partySize, \DateTimeImmutable $startsAt, int $durationMinutes, ?string $note, string $source)
     {
         $this->cafe = $cafe;
@@ -142,7 +146,18 @@ class Reservation
         $this->diningTable = $table;
         if (null === $table) {
             $this->extraTables = [];
+            $this->tableChosen = false;
         }
+    }
+
+    public function isTableChosen(): bool
+    {
+        return $this->tableChosen;
+    }
+
+    public function markTableChosen(): void
+    {
+        $this->tableChosen = true;
     }
 
     /** @return list<int> */

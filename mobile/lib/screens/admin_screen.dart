@@ -113,7 +113,10 @@ class _AdminScreenState extends State<AdminScreen> {
     try {
       final preview = await api.get('/api/admin/cafes/${cafe['id']}/activity', {'to': to}) as Json;
       if (!mounted) return;
-      final ok = await showDialog<bool>(context: context, builder: (_) => _ActivityPreview(name: cafe['name'] as String, preview: preview));
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (_) => _ActivityPreview(name: cafe['name'] as String, preview: preview),
+      );
       if (ok != true || !mounted) return;
       final result = await api.put('/api/admin/cafes/${cafe['id']}/activity', {'businessType': to, 'from': preview['from'], 'confirmed': true}) as Json;
       if (!mounted) return;
@@ -266,6 +269,7 @@ class _AdminScreenState extends State<AdminScreen> {
                     features: _features,
                     activities: (_data!['businessTypes'] as List? ?? const []).cast<Json>(),
                     instructions: _data!['paymentInstructions'] as String? ?? '',
+                    planReading: _data!['floorPlanReading'] as Json? ?? const {},
                     onSaved: _load,
                   ),
                 ],
@@ -295,7 +299,14 @@ class _AdminScreenState extends State<AdminScreen> {
         Text(tr('{0} établissement(s)', [cafes.length]), style: const TextStyle(fontWeight: FontWeight.w600)),
         const SizedBox(height: 8),
         for (final cafe in cafes)
-          _CafeCard(cafe: cafe, features: _features, onToggle: (key, open) => _toggle(cafe, key, open), onEditPlan: () => _editPlan(cafe), onOwnerPassword: () => _ownerPassword(cafe), onChangeActivity: () => _changeActivity(cafe)),
+          _CafeCard(
+            cafe: cafe,
+            features: _features,
+            onToggle: (key, open) => _toggle(cafe, key, open),
+            onEditPlan: () => _editPlan(cafe),
+            onOwnerPassword: () => _ownerPassword(cafe),
+            onChangeActivity: () => _changeActivity(cafe),
+          ),
       ],
     );
   }
@@ -344,7 +355,10 @@ class _CafeCard extends StatelessWidget {
     final subscription = cafe['subscription'] as Json;
     final (status, tone) = _status(subscription);
     // Une fonction qui n'existe pas pour cette activité n'est ni montrée ni ouvrable
-    final existing = [for (final f in features) if ((f['activities'] as List).contains(cafe['businessType'])) f];
+    final existing = [
+      for (final f in features)
+        if ((f['activities'] as List).contains(cafe['businessType'])) f,
+    ];
     final count = existing.where((f) => effective[f['key']] == true).length;
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -542,7 +556,7 @@ class _RequestCard extends StatelessWidget {
 
 /// Formules (prix, fonctionnalités) et coordonnées de paiement montrées aux propriétaires.
 class _PlansTab extends StatefulWidget {
-  const _PlansTab({required this.plans, required this.features, required this.activities, required this.instructions, required this.onSaved});
+  const _PlansTab({required this.plans, required this.features, required this.activities, required this.instructions, required this.planReading, required this.onSaved});
 
   final List<Json> plans;
   final List<Json> features;
@@ -550,6 +564,9 @@ class _PlansTab extends StatefulWidget {
   /// Activités : { value, label }
   final List<Json> activities;
   final String instructions;
+
+  /// Lecture des plans de salle en photo : { on, connected }
+  final Json planReading;
   final Future<void> Function() onSaved;
 
   @override
@@ -558,6 +575,7 @@ class _PlansTab extends StatefulWidget {
 
 class _PlansTabState extends State<_PlansTab> {
   late final _instructions = TextEditingController(text: widget.instructions);
+  late bool _planReading = widget.planReading['on'] == true;
 
   @override
   void dispose() {
@@ -588,6 +606,25 @@ class _PlansTabState extends State<_PlansTab> {
           await SessionScope.api(context).put('/api/admin/settings', {'paymentInstructions': _instructions.text.trim()});
           if (context.mounted) showDone(context, tr('Enregistré.'));
         },
+      ),
+      SectionTitle(tr('Lecture par l\'IA')),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        value: _planReading,
+        onChanged: (on) async {
+          try {
+            await SessionScope.api(context).put('/api/admin/settings', {'floorPlanReading': on});
+            if (mounted) setState(() => _planReading = on);
+          } catch (e) {
+            if (context.mounted) showError(context, e);
+          }
+        },
+        title: Text(tr('Lecture des plans de salle en photo')),
+        subtitle: Text(
+          widget.planReading['connected'] == true
+              ? tr('Pour les formules avec lecture des photos : 5 plans par mois et par établissement. Chaque lecture est payante pour vous.')
+              : tr('Aucune clé d\'IA sur le serveur : même allumée, la lecture reste fermée.'),
+        ),
       ),
       SectionTitle(tr('Formules')),
       for (final p in widget.plans) _PlanCard(plan: p, features: widget.features, activities: widget.activities, onEdit: () => _edit(p)),
@@ -702,8 +739,7 @@ class _PlanCard extends StatelessWidget {
               runSpacing: 6,
               children: [
                 for (final f in features)
-                  if (included.contains(f['key']))
-                    Badge2(trServer(f['label'] as String), tone: Tone.info),
+                  if (included.contains(f['key'])) Badge2(trServer(f['label'] as String), tone: Tone.info),
               ],
             ),
             const SizedBox(height: 10),

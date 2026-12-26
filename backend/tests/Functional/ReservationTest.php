@@ -473,11 +473,13 @@ final class ReservationTest extends ApiTestCase
         $confirmed = $this->api('POST', '/api/reservations/'.$id.'/confirm', ['tableId' => $t1]);
         self::assertSame(['confirmed', [$t1, $t2]], [$confirmed['status'], $confirmed['tableIds']]);
 
-        // Une des tables est retirée de la salle : message clair au lieu d'une table perdue
-        $this->api('PUT', '/api/tables', ['count' => 1]);
-        $error = $this->api('PUT', '/api/reservations/'.$id, ['name' => 'Leila', 'phone' => '55123456', 'partySize' => 7, 'startsAt' => $this->at('+2 days', '20:00'), 'tableId' => $t1]);
+        // Une des tables réunies ne peut pas être retirée de la salle tant que le groupe l'attend
+        $error = $this->api('PUT', '/api/tables', ['count' => 1]);
         self::assertResponseStatusCodeSame(422);
-        self::assertStringContainsString('Table 2 n\'est plus en service', json_encode($error, \JSON_UNESCAPED_UNICODE));
+        self::assertStringContainsString('Table 2 est réservée le', json_encode($error, \JSON_UNESCAPED_UNICODE));
+        self::assertCount(3, $this->api('GET', '/api/tables')['tables']);
+        $kept = $this->api('PUT', '/api/reservations/'.$id, ['name' => 'Leila', 'phone' => '55123456', 'partySize' => 8, 'startsAt' => $this->at('+2 days', '20:00'), 'tableId' => $t1]);
+        self::assertSame([$t1, $t2], $kept['tableIds']);
     }
 
     public function testJoinedTablesCustomerChangeAndAutomaticReminder(): void

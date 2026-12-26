@@ -25,14 +25,14 @@ use Symfony\Component\Routing\Attribute\Route;
 final class ReservationPageController extends AbstractController
 {
     #[Route('/menu/{token}/reserver', name: 'reservation_form', requirements: ['token' => '[0-9a-f]{32}'], methods: ['GET'])]
-    public function form(string $token, CafeRepository $cafes): Response
+    public function form(string $token, CafeRepository $cafes, \App\Service\Room\RoomPlan $room): Response
     {
         $cafe = $this->open($token, $cafes);
         $settings = $cafe->getReservationSettings();
         $now = Reservations::now();
 
         return $this->render('reservations/form.html.twig', [
-            'cafe' => $cafe, 'token' => $token, 'settings' => $settings,
+            'cafe' => $cafe, 'token' => $token, 'settings' => $settings, 'choosesTable' => $room->offersChoice($cafe),
             'times' => self::times($settings['openFrom'], $settings['openTo']),
             'minDate' => $now->format('Y-m-d'), 'maxDate' => $now->modify(sprintf('+%d days', $settings['daysAhead']))->format('Y-m-d'),
         ]);
@@ -57,7 +57,20 @@ final class ReservationPageController extends AbstractController
         return new JsonResponse(['closed' => false, 'times' => $times, 'full' => $reservations->fullTimes($cafe, $day, $times, $request->query->getInt('size', 2))]);
     }
 
-    /** { name, phone, partySize, startsAt: "AAAA-MM-JJTHH:MM", note? } */
+    /** Tables à choisir sur le plan : ?date=AAAA-MM-JJ&time=HH:MM&size=N → { offered, tables, options, landmarks } ; jamais le nom d'un client */
+    #[Route('/menu/{token}/reservations/tables', requirements: ['token' => '[0-9a-f]{32}'], methods: ['GET'])]
+    public function tables(string $token, Request $request, CafeRepository $cafes, Reservations $reservations): JsonResponse
+    {
+        $cafe = $this->open($token, $cafes);
+        $at = Reservations::parse($request->query->get('date', '').'T'.$request->query->get('time', ''));
+        $choice = null === $at ? null : $reservations->tableChoice($cafe, $at, $request->query->getInt('size', 2));
+        $response = new JsonResponse(null === $choice ? ['offered' => false] : ['offered' => true] + $choice);
+        $response->headers->set('Cache-Control', 'no-store');
+
+        return $response;
+    }
+
+    /** { name, phone, partySize, startsAt: "AAAA-MM-JJTHH:MM", note?, tableIds? } */
     #[Route('/menu/{token}/reservations', requirements: ['token' => '[0-9a-f]{32}'], methods: ['POST'])]
     public function request(string $token, Request $request, CafeRepository $cafes, Reservations $reservations, RateLimiterFactory $reservationRequestLimiter): JsonResponse
     {
@@ -76,7 +89,7 @@ final class ReservationPageController extends AbstractController
                 return new JsonResponse(['errors' => ['Demande refusée. Appelez l\'établissement.']], Response::HTTP_UNPROCESSABLE_ENTITY);
             }
             $r = $reservations->request($cafe, (string) $in->string('name', '', 120), (string) $in->string('phone', '', 30), (int) $in->int('partySize', 0),
-                Reservations::parse((string) $in->string('startsAt', '', 30)), $in->string('note', null, 400));
+                Reservations::parse((string) $in->string('startsAt', '', 30)), $in->string('note', null, 400), \array_slice($in->ints('tableIds'), 0, 3));
         } catch (BusinessRuleException $e) {
             return new JsonResponse(['errors' => $e->getErrors()], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
@@ -99,6 +112,7 @@ final class ReservationPageController extends AbstractController
         }
         $response = $this->render('reservations/track.html.twig', [
             'cafe' => $cafe, 'r' => $r, 'token' => $token, 'qr' => $qr,
+            'tables' => implode(' + ', array_filter(array_map(static fn (int $id) => $em->find(\App\Entity\DiningTable::class, $id)?->getDisplayName(), $r->getTableIds()))),
             'pushKey' => \in_array($r->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true) && $push->enabled() ? $push->publicKey() : null,
             'canChange' => \in_array($r->getStatus(), [Reservation::PENDING, Reservation::CONFIRMED], true) && $r->getStartsAt() > Reservations::now()->modify('+2 hours'),
             // Après minuit, le formulaire demande la date de la soirée, comme à la réservation

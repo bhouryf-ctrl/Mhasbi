@@ -176,7 +176,13 @@ class Cafe
     /** Réservations : carte en ligne ouverte aux demandes, taille de groupe, durée gardée, heures, jours à l'avance, délai minimum */
     // Jours fermés (1 = lundi … 7 = dimanche), dates fermées (AAAA-MM-JJ), heures pendant le Ramadan (dates du calendrier tunisien)
     public const RESERVATION_DEFAULTS = ['online' => true, 'maxPartySize' => 12, 'durationMinutes' => 90, 'openFrom' => '12:00', 'openTo' => '23:00', 'daysAhead' => 30, 'noticeMinutes' => 60, 'maxCovers' => 0,
-        'closedWeekdays' => [], 'closedDates' => [], 'ramadanFrom' => null, 'ramadanTo' => null, 'autoReminders' => true];
+        'closedWeekdays' => [], 'closedDates' => [], 'ramadanFrom' => null, 'ramadanTo' => null, 'autoReminders' => true,
+        // Le client choisit sa table sur le plan : ouvert par le gérant, une fois son plan prêt
+        'chooseTable' => false];
+
+    /** @var list<array{type: string, x: float, y: float, w: float, h: float}> repères du plan de salle : entrée, bar, terrasse… */
+    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
+    private array $floorLandmarks = [];
 
     /** Version des réglages par défaut déjà appliqués (voir CafeDefaults) : ne les réapplique pas à chaque démarrage. */
     #[ORM\Column(options: ['default' => 0])]
@@ -506,6 +512,20 @@ class Cafe
 
     /** room : « Salle et caisse » (restaurants) : commandes des tables et caisse ensemble */
     public const SALES_MODES = ['count', 'tables', 'register', 'room'];
+
+    /** @return list<array{type: string, x: float, y: float, w: float, h: float}> */
+    public function getFloorLandmarks(): array
+    {
+        return $this->floorLandmarks;
+    }
+
+    /** @param list<array{type: string, x: float, y: float, w: float, h: float}> $landmarks */
+    public function setFloorLandmarks(array $landmarks): static
+    {
+        $this->floorLandmarks = array_values($landmarks);
+
+        return $this;
+    }
 
     /** @return array{online: bool, maxPartySize: int, durationMinutes: int, openFrom: string, openTo: string, daysAhead: int, noticeMinutes: int} */
     public function getReservationSettings(): array

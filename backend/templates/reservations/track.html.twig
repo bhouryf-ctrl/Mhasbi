@@ -28,7 +28,7 @@
             <dt>Date</dt><dd>{{ r.startsAt|date('d/m/Y') }} à {{ r.startsAt|date('H:i') }}</dd>
             <dt>Personnes</dt><dd>{{ r.partySize }}{% if r.arrivedGuests > 0 %} · {{ r.arrivedGuests }} déjà entrée(s){% endif %}</dd>
             <dt>Nom</dt><dd>{{ r.customerName }}</dd>
-            {% if r.diningTable and r.status == 'confirmed' %}<dt>Table</dt><dd>{{ r.diningTable.displayName }}</dd>{% endif %}
+            {% if tables and r.status == 'confirmed' %}<dt>Table</dt><dd>{{ tables }}</dd>{% elseif tables and r.status == 'pending' and r.tableChosen %}<dt>Table choisie</dt><dd>{{ tables }}, gardée en attendant la réponse</dd>{% endif %}
         </dl>
         {% if qr %}
             <div class="arrival">

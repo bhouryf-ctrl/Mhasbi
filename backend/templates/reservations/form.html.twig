@@ -40,6 +40,7 @@
             <select id="size">
                 {% for n in 1..settings.maxPartySize %}<option value="{{ n }}"{% if n == 2 %} selected{% endif %}>{{ n }}</option>{% endfor %}
             </select>
+            {% if choosesTable %}{{ include('reservations/_room.html.twig') }}{% endif %}
             <label for="name">Votre nom</label>
             <input id="name" autocomplete="name" maxlength="80" required>
             <label for="phone">Votre téléphone</label>
@@ -89,10 +90,12 @@ async function refreshFull() {
             if (free) select.value = free.value;
         }
     } catch (_) {}
+    {% if choosesTable %}await room.refresh();{% endif %}
 }
 for (const o of document.getElementById('time').options) o.dataset.label = o.textContent;
 document.getElementById('date').addEventListener('change', refreshFull);
 document.getElementById('size').addEventListener('change', refreshFull);
+{% if choosesTable %}document.getElementById('time').addEventListener('change', () => room.refresh());{% endif %}
 refreshFull();
 document.getElementById('f').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -109,6 +112,7 @@ document.getElementById('f').addEventListener('submit', async (e) => {
                 phone: document.getElementById('phone').value,
                 note: document.getElementById('note').value,
                 website: document.getElementById('website').value,
+                {% if choosesTable %}tableIds: room.ids(),{% endif %}
             }),
         });
         const data = await res.json().catch(() => ({}));
@@ -118,6 +122,7 @@ document.getElementById('f').addEventListener('submit', async (e) => {
         errors.textContent = 'Pas de connexion. Réessayez.';
     }
     btn.disabled = false;
+    {% if choosesTable %}room.refresh();{% endif %}
 });
 </script>
 </body>
