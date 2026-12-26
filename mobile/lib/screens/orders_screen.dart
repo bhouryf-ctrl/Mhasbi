@@ -531,10 +531,12 @@ class _OrdersScreenState extends State<OrdersScreen> {
             landmarks: ((_info!['landmarks'] as List?) ?? const []).cast<Json>(),
             size: _info!['planSize'] as int? ?? 40,
             selected: _table,
-            tint: _tint,
+            // Une table servie n'est jamais montrée comme libre
+            tint: (t) => busy.any((b) => b.id == t['id']) && (t['pendingOrders'] as int? ?? 0) == 0 ? roomTint(RoomState.seated) : _tint(t),
             note: (t) => (t['reservation'] as Json?)?['at'] as String?,
             badge: (t) => t['pendingOrders'] as int? ?? 0,
             describe: (t) => [
+              if (busy.any((b) => b.id == t['id'])) tr('occupée'),
               if ((t['pendingOrders'] as int? ?? 0) > 0) tr('{0} commande(s) en attente', [t['pendingOrders']]),
               if (t['reservation'] case final Json b) tr('réservée à {0} pour {1}', [b['at'], b['name']]),
             ].join(', '),
