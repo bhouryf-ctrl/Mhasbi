@@ -29,7 +29,7 @@ int? recipeCost(Iterable<(int, int)> recipe, List<Product> products, {bool byWei
 /// Marge du produit : (prix hors taxe − coût) ÷ prix hors taxe.
 String marginText(int price, int cost, int vatRate) {
   final net = price / (1 + vatRate / 100);
-  return net <= 0 ? '–' : '${decimal((net - cost) / net * 100, digits: 0)} %';
+  return net <= 0 ? '–' : '${decimal((net - cost) / net * 100, digits: 0)}\u00a0%';
 }
 
 /// Montant écrit : (millimes, null) ou (null, raison).

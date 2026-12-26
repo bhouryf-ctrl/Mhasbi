@@ -90,7 +90,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
     ),
   );
 
-  static String _dueText(Invoice i) => i.dueOn == null ? tr('Sans échéance') : date(i.dueOn!);
+  static String _dueText(Invoice i) => i.dueOn == null ? tr('Sans échéance') : dayMonth(i.dueOn!);
 
   void _open(Invoice i, _Data data) => openSheet<void>(
     context,
@@ -106,7 +106,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
           Text(dt(i.remaining > 0 ? i.remaining : i.totalInclTax), style: Txt.big),
           Text(i.remaining > 0 ? '${tr('À payer le')} ${_dueText(i)}, ${_when(i)}' : tr('Payée'), style: Txt.body.copyWith(color: i.remaining > 0 && i.overdue ? p.dangerInk : null)),
           const SizedBox(height: 14),
-          if (i.issuedOn != null) Pair(tr('Date de la facture'), date(i.issuedOn!)),
+          if (i.issuedOn != null) Pair(tr('Date de la facture'), dayMonth(i.issuedOn!)),
           Pair(tr('Total'), dt(i.totalInclTax)),
           Pair(tr('Déjà payé'), dt((i.totalInclTax ?? 0) - i.remaining)),
           for (final x in i.payments) _payment(c, i, x),
@@ -146,7 +146,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
   /// Un paiement déjà fait, avec son annulation.
   Widget _payment(BuildContext sheet, Invoice i, Json x) => Row(
     children: [
-      Expanded(child: Text('${date(x['paidOn'] as String)}, ${x['fromDrawer'] == true ? tr('Espèces du tiroir') : paymentMethods[x['method']] ?? ''}', style: Txt.muted)),
+      Expanded(child: Text('${dayMonth(x['paidOn'] as String)}, ${x['fromDrawer'] == true ? tr('Espèces du tiroir') : paymentMethods[x['method']] ?? ''}', style: Txt.muted)),
       Text(dt(x['amount'] as int), style: Txt.body),
       IconButton(
         tooltip: '${tr('Annuler ce paiement')} : ${dt(x['amount'] as int)}',
@@ -349,12 +349,12 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
     final suppliers = [
       for (final s in data.suppliers)
         if (matches(s.name, _query)) s,
-    ];
+    ]..sort((a, b) => (data.totals[b.id]?['due'] as int? ?? 0).compareTo(data.totals[a.id]?['due'] as int? ?? 0));
     final columns = width >= Breakpoints.tablet && width < Breakpoints.desktop ? 3 : 1;
     Widget card(Supplier s) {
       final t = data.totals[s.id];
       final due = t?['due'] as int? ?? 0, next = t?['nextDue'] as String?;
-      final sub = due == 0 || next == null ? tr('Rien à payer') : '${(t?['overdue'] as int? ?? 0) > 0 ? tr('En retard depuis le') : tr('À payer le')} ${date(next)}';
+      final sub = due == 0 || next == null ? tr('Rien à payer') : '${(t?['overdue'] as int? ?? 0) > 0 ? tr('En retard depuis le') : tr('À payer le')} ${dayMonth(next)}';
       final amount = Text(dt(due), style: Txt.mid.copyWith(fontSize: columns == 1 ? 18 : 20));
       return Semantics(
         button: true,
@@ -435,9 +435,9 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
   }
 }
 
-/// Jour et mois séparés, pour la case de date : (« 28 », « déc. »).
+/// Jour et mois séparés, pour la case de date : (« 28 », « décembre »).
 (String, String) _dayAndMonth(String iso) {
-  final text = date(iso);
+  final text = dayMonth(iso);
   final cut = text.indexOf(' ');
   return cut < 0 ? (text, '') : (text.substring(0, cut), text.substring(cut + 1));
 }
@@ -478,7 +478,7 @@ class _SupplierSheetState extends State<_SupplierSheet> {
           children: [
             Text(tr('Vous devez'), style: Txt.body.copyWith(color: Palette.current.inkSecondary)),
             Text(dt(t?['due'] as int? ?? 0), style: Txt.big),
-            if (next != null) Text('${tr('Prochain paiement le')} ${date(next)}', style: Txt.body),
+            if (next != null) Text('${tr('Prochain paiement le')} ${dayMonth(next)}', style: Txt.body),
             const SizedBox(height: 14),
             if (r.hasError)
               Text(tr('Chargement impossible'), style: Txt.body)
@@ -498,7 +498,7 @@ class _SupplierSheetState extends State<_SupplierSheet> {
                       sub: !i.validated
                           ? tr('À vérifier')
                           : i.remaining > 0
-                          ? '${i.dueOn == null ? tr('Sans échéance') : date(i.dueOn!)}, ${_when(i)}'
+                          ? '${i.dueOn == null ? tr('Sans échéance') : dayMonth(i.dueOn!)}, ${_when(i)}'
                           : tr('Payée'),
                       value: dt(i.remaining > 0 ? i.remaining : i.totalInclTax),
                       onTap: () => widget.onOpen(i),

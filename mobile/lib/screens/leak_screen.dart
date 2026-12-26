@@ -46,6 +46,9 @@ class _LeakScreenState extends State<LeakScreen> {
 
   Future<Json> _load() async {
     final data = await SessionScope.api(context).get('/api/leaks', {'period': _period, 'date': isoDate(businessToday()), 'service': ?_service}) as Json;
+    if (!mounted) return data;
+    data['all'] = await SessionScope.api(context).get('/api/products');
+    if (!mounted) return data;
     _details.clear();
     if (_shown(data) case final p?) await _loadDetail(p['productId'] as int);
     return data;
@@ -63,6 +66,14 @@ class _LeakScreenState extends State<LeakScreen> {
   Future<void> _reload() async => _loader.currentState?.reload();
 
   static List<Json> _measured(Json data) => (data['products'] as List).cast<Json>().where((p) => (p['complete'] as int) > 0).toList();
+
+  static List<String> _notMeasured(Json data) {
+    final done = {for (final p in _measured(data)) p['productId']};
+    return [
+      for (final p in (data['all'] as List).cast<Json>())
+        if (!done.contains(p['id'])) p['name'] as String,
+    ];
+  }
 
   /// Produit affiché : celui choisi, sinon le plus gros écart.
   Json? _shown(Json data) {
@@ -122,7 +133,7 @@ class _LeakScreenState extends State<LeakScreen> {
       builder: (context, data, reload) {
         final shown = _shown(data);
         final measured = _measured(data).where((p) => p != shown).toList();
-        final others = (data['products'] as List).cast<Json>().where((p) => (p['complete'] as int) == 0).toList();
+        final others = _notMeasured(data);
         return BandPage(
           title: title,
           onRefresh: reload,
@@ -133,8 +144,8 @@ class _LeakScreenState extends State<LeakScreen> {
               Solo(
                 child: Blank(icon: Symbols.hourglass_empty_rounded, title: tr('Pas encore mesurable'), text: tr('Il faut deux inventaires du même produit.')),
               ),
-              _filters(data),
               if (others.isNotEmpty) _notYet(others),
+              _filters(data),
             ] else
               _columns(
                 Panel(children: [_filters(data), ..._answer(shown)]),
@@ -257,7 +268,7 @@ class _LeakScreenState extends State<LeakScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(p['product'] as String, style: Txt.strong.copyWith(fontSize: 18)),
-                if (e != null) Text(tr('Du {0} au {1}', [date(e['from'] as String), date(e['to'] as String)]), style: Txt.muted),
+                if (e != null) Text(tr('Du {0} au {1}', [dayMonth(e['from'] as String), dayMonth(e['to'] as String)]), style: Txt.muted),
               ],
             ),
           ),
@@ -283,12 +294,12 @@ class _LeakScreenState extends State<LeakScreen> {
       Column(
         children: [
           if (e != null) ...[
-            _step('', tr('Au départ'), amountOf(e['start'] as int, unit), sub: date(e['from'] as String, long: true), first: true),
+            _step('', tr('Au départ'), amountOf(e['start'] as int, unit), sub: dayMonth(e['from'] as String), first: true),
             _step('+', tr('Acheté'), amountOf(e['bought'] as int, unit)),
             _step('−', trade.hasRecipes ? tr('Vendu selon les recettes') : tr('Vendu'), amountOf(e['sold'] as int, unit)),
             _step('−', tr('Pertes notées'), amountOf(e['losses'] as int, unit)),
             _step('=', tr('Devrait rester'), amountOf(e['left'] as int, unit), strong: true),
-            _step('', tr('Compté'), amountOf(e['counted'] as int, unit), sub: date(e['to'] as String, long: true)),
+            _step('', tr('Compté'), amountOf(e['counted'] as int, unit), sub: dayMonth(e['to'] as String)),
           ] else ...[
             // Périodes qui ne se suivent pas : les sorties sont comparées sans stock de départ
             _step('', tr('Sorti du stock'), amountOf(p['real'] as int, unit), first: true),
@@ -430,11 +441,11 @@ class _LeakScreenState extends State<LeakScreen> {
     ],
   );
 
-  Widget _notYet(List<Json> list) => Panel(
+  Widget _notYet(List<String> list) => Panel(
     gap: 8,
     children: [
       CountTitle(tr('Pas encore mesurables'), list.length),
-      Text(list.map((p) => p['product']).join(lang.isArabic ? '، ' : ', '), style: Txt.body.copyWith(height: 1.6)),
+      Text(list.join(lang.isArabic ? '، ' : ', '), style: Txt.body.copyWith(height: 1.6)),
       Text(tr('Il faut deux inventaires du même produit.'), style: Txt.muted),
     ],
   );

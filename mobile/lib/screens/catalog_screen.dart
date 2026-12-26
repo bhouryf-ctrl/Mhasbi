@@ -289,9 +289,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
     if (a.recipe.isEmpty) return trade.hasRecipes ? tr('Recette à compléter') : tr('Stock non suivi');
     final cost = recipeCost([for (final r in a.recipe) (r['productId'] as int, r['quantity'] as int)], products, byWeight: a.soldByWeight);
     if (cost == null) return tr('Coût inconnu');
-    final wide = MediaQuery.sizeOf(context).width;
+    final width = MediaQuery.sizeOf(context).width;
     final margin = '${tr('Marge')} ${marginText(a.salePrice, cost, a.vatRate)}';
-    return wide >= 900 && wide < 1280 ? margin : '${tr('Coût')} ${dtPlain(cost)}   $margin';
+    return width < 600 || (width >= 900 && width < 1280) ? margin : '${tr('Coût')} ${dtPlain(cost)}   $margin';
   }
 
   /// Ce qui manque sur la carte, en bas de page.
@@ -390,8 +390,8 @@ class _PriceCellState extends State<_PriceCell> {
           textInputAction: TextInputAction.done,
           style: Txt.strong,
           decoration: InputDecoration(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-            suffixText: widget.article.soldByWeight ? '$currency/kg' : currency,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+            suffixText: widget.article.soldByWeight ? ' $currency/kg' : '  $currency',
             suffixStyle: Txt.muted,
           ),
         ),

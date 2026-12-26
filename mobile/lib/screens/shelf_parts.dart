@@ -245,7 +245,7 @@ class FootBar extends StatelessWidget {
       return Row(
         children: [
           Expanded(child: lead),
-          for (final b in children) ...[const SizedBox(width: 10), b],
+          for (final b in children) ...[const SizedBox(width: 10), IntrinsicWidth(child: b)],
         ],
       );
     },
@@ -276,6 +276,13 @@ class Stack2 extends StatelessWidget {
       ],
     );
   }
+}
+
+/// « 29 décembre » : le jour et le mois en entier, sans l'année.
+String dayMonth(String iso) {
+  final text = date(iso, long: true);
+  final cut = text.lastIndexOf(' ');
+  return cut < 0 ? text : text.substring(0, cut);
 }
 
 /// Nombre à côté d'un titre : « À commander 3 ».

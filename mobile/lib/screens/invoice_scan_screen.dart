@@ -372,7 +372,7 @@ class _InvoiceScanScreenState extends State<InvoiceScanScreen> {
                         ? tr('Payée')
                         : i.dueOn == null
                         ? tr('À payer')
-                        : '${i.paidAmount > 0 ? tr('Reste à payer le') : tr('À payer le')} ${date(i.dueOn!)}',
+                        : '${i.paidAmount > 0 ? tr('Reste à payer le') : tr('À payer le')} ${dayMonth(i.dueOn!)}',
                     value: dt(i.remaining > 0 ? i.remaining : i.totalInclTax),
                     onTap: () => _open(i.id),
                   ),

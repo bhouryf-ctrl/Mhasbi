@@ -635,7 +635,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           )
         else
           _head(),
-        for (final (n, p) in _points.indexed) p.done ? _solved(p) : (p == current ? _point(p, n) : const SizedBox.shrink()),
+        for (final (n, p) in _points.indexed)
+          if (p.done) _solved(p) else if (p == current) _point(p, n),
         _allLines(current),
         if (_touched)
           Align(
@@ -658,7 +659,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(missing ?? tr('Total'), style: Txt.muted),
+            Text(missing ?? tr('Total'), style: Txt.muted, maxLines: 2),
             Text(dt(_total), style: Txt.mid),
           ],
         ),
@@ -707,22 +708,15 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
         Row(
           children: [
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Wrap(
+                spacing: 14,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(supplier ?? _invoice!.readSupplierName ?? tr('Fournisseur à choisir'), style: Txt.strong),
-                  if (supplier == null) Text(tr('Fournisseur à choisir'), style: Txt.body.copyWith(color: p.dangerInk)),
-                  Wrap(
-                    spacing: 14,
-                    children: [
-                      Text(
-                        [_number.text.isEmpty ? tr('Numéro à saisir') : ltr(_number.text), _issuedOn == null ? tr('Date à choisir') : date(_issuedOn!, long: true)].join(', '),
-                        style: Txt.body.copyWith(color: p.inkSecondary),
-                      ),
-                      Text(_dueText(), style: Txt.body.copyWith(color: p.inkSecondary)),
-                      if (_kind == 'overhead') Text(tr('Frais généraux'), style: Txt.body.copyWith(color: p.inkSecondary)),
-                    ],
-                  ),
+                  if (supplier == null && _invoice!.readSupplierName != null) Text(tr('Fournisseur à choisir'), style: Txt.body.copyWith(color: p.dangerInk)),
+                  Text([_number.text.isEmpty ? tr('Numéro à saisir') : ltr(_number.text), _issuedOn == null ? tr('Date à choisir') : _numeric(_issuedOn!)].join(', '), style: Txt.muted),
+                  Text(_dueText(), style: Txt.muted),
+                  if (_kind == 'overhead') Text(tr('Frais généraux'), style: Txt.muted),
                 ],
               ),
             ),
@@ -733,12 +727,15 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     );
   }
 
+  /// « 24/12/2026 », comme sur la facture
+  static String _numeric(String iso) => ltr(iso.split('-').reversed.join('/'));
+
   String _dueText() {
     if (_paidWith != null) return tr('Payée à la livraison');
-    if (_dueDate != null) return '${tr('À payer le')} ${date(_dueDate!)}';
+    if (_dueDate != null) return '${tr('À payer le')} ${dayMonth(_dueDate!)}';
     if (_issuedOn == null) return tr('Échéance à choisir');
     final d = DateTime.parse(_issuedOn!);
-    return '${tr('À payer le')} ${date(isoDate(DateTime(d.year, d.month, d.day + 30)))}';
+    return '${tr('À payer le')} ${dayMonth(isoDate(DateTime(d.year, d.month, d.day + 30)))}';
   }
 
   // --- Points à vérifier
@@ -758,7 +755,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
             Icon(Symbols.check_circle_rounded, size: 22, color: Palette.current.successInk),
             const SizedBox(width: 10),
             Expanded(
-              child: Text('${l?.designation ?? tr('Facture')} : $text', style: Txt.body.copyWith(fontWeight: FontWeight.w500)),
+              child: Text('${l?.designation ?? tr('En-tête')} : $text', style: Txt.body.copyWith(fontWeight: FontWeight.w500)),
             ),
             Quiet(
               tr('Modifier'),
@@ -791,11 +788,10 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     final c = Palette.current, l = p.line;
     final top = Row(
       children: [
-        Expanded(
-          child: Text(tr('À vérifier : {0} sur {1}', [n + 1, _points.length]), style: Txt.strong.copyWith(fontSize: 14, color: c.accentInk)),
-        ),
+        Text(tr('À vérifier : {0} sur {1}', [n + 1, _points.length]), style: Txt.strong.copyWith(fontSize: 14, color: c.accentInk)),
+        const SizedBox(width: 12),
         if (l != null)
-          Flexible(
+          Expanded(
             child: Text(
               l.designation,
               textAlign: TextAlign.end,
@@ -805,29 +801,35 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       ],
     );
     final title = Txt.h2.copyWith(fontSize: 19, height: 1.4);
-    return Panel(
+    return Container(
       key: ValueKey('point-$n'),
-      gap: 14,
-      children: [
-        top,
-        ...switch (p.ask) {
-          _Ask.doubt => [
-            Text(p.text ?? '', style: title),
-            FilledButton(onPressed: () => _edit(() => p.done = true), child: Text(tr('C\'est juste'))),
-            Quiet(
-              tr('Modifier'),
-              icon: Symbols.edit_rounded,
-              onTap: () async {
-                if (l != null) return _editLine(l);
-                await _headSheet();
-                _edit(() => p.done = true);
-              },
-            ),
-          ],
-          _Ask.sum => _sum(p, title),
-          _Ask.item => _item(p, title),
-        },
-      ],
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(Radii.card),
+        border: Border.all(color: c.borderStrong),
+      ),
+      child: Panel(
+        gap: 14,
+        children: [
+          top,
+          ...switch (p.ask) {
+            _Ask.doubt => [
+              Text(p.text ?? '', style: title),
+              FilledButton(onPressed: () => _edit(() => p.done = true), child: Text(tr('C\'est juste'))),
+              Quiet(
+                tr('Modifier'),
+                icon: Symbols.edit_rounded,
+                onTap: () async {
+                  if (l != null) return _editLine(l);
+                  await _headSheet();
+                  _edit(() => p.done = true);
+                },
+              ),
+            ],
+            _Ask.sum => _sum(p, title),
+            _Ask.item => _item(p, title),
+          },
+        ],
+      ),
     );
   }
 
@@ -844,32 +846,51 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
             ..total = total;
           p.done = true;
         }),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Expanded(child: Text(dtPlain(total), style: Txt.strong.copyWith(fontSize: 18))),
-                Text('$q × ${dtPlain(unitPrice)}', style: Txt.muted),
-              ],
-            ),
-            if (gap != null) ...[
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  if (right) ...[Icon(Symbols.check_rounded, size: 18, color: Palette.current.successInk), const SizedBox(width: 4)],
-                  Expanded(
-                    child: Text(
-                      right ? tr('Tombe juste avec le total du papier') : tr('Écart avec le papier : {0}, TVA comprise', [dt(gap, sign: true)]),
-                      style: Txt.muted.copyWith(fontWeight: FontWeight.w500, color: right ? Palette.current.successInk : null),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final amount = Text(dtPlain(total), style: Txt.strong.copyWith(fontSize: 18));
+            final how = Text('$q × ${dtPlain(unitPrice)}', style: Txt.muted);
+            final note = gap == null
+                ? null
+                : Text.rich(
+                    TextSpan(
+                      children: [
+                        if (right)
+                          WidgetSpan(
+                            alignment: PlaceholderAlignment.middle,
+                            child: Padding(
+                              padding: const EdgeInsetsDirectional.only(end: 4),
+                              child: Icon(Symbols.check_rounded, size: 18, color: Palette.current.successInk),
+                            ),
+                          ),
+                        TextSpan(text: right ? tr('Tombe juste avec le total du papier') : tr('Écart avec le papier : {0}, TVA comprise', [dt(gap, sign: true)])),
+                      ],
                     ),
-                  ),
+                    textAlign: box.maxWidth >= 440 ? TextAlign.end : TextAlign.start,
+                    style: Txt.muted.copyWith(fontWeight: FontWeight.w500, color: right ? Palette.current.successInk : null),
+                  );
+            if (box.maxWidth >= 440) {
+              return Row(
+                children: [
+                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [amount, how]),
+                  const SizedBox(width: 12),
+                  Expanded(child: note ?? const SizedBox.shrink()),
                 ],
-              ),
-            ],
-          ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: amount),
+                    how,
+                  ],
+                ),
+                if (note != null) ...[const SizedBox(height: 4), note],
+              ],
+            );
+          },
         ),
       );
     }
@@ -878,7 +899,9 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       Text(tr('{0} × {1} = {2}. La facture dit {3}. Lequel est juste ?', [q, dtPlain(l.unitPrice), dtPlain(computed), dtPlain(l.total)]), style: title),
       option(l.total, (l.total / l.quantity).round()),
       option(computed, l.unitPrice),
-      Quiet(tr('Corriger la quantité ou le prix'), icon: Symbols.edit_rounded, onTap: () => _editLine(l)),
+      Center(
+        child: Quiet(tr('Corriger la quantité ou le prix'), icon: Symbols.edit_rounded, onTap: () => _editLine(l)),
+      ),
     ];
   }
 
@@ -1179,13 +1202,13 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
                 if (i.paid)
                   Text(
                     [
-                      tr('Payée le {0}', [date(i.paidOn!)]),
+                      tr('Payée le {0}', [dayMonth(i.paidOn!)]),
                       if (i.payments.isEmpty && i.paymentMethod != null) paymentMethods[i.paymentMethod]!,
                     ].join(', '),
                     style: Txt.body,
                   )
                 else ...[
-                  Text(i.dueOn == null ? tr('À payer') : '${tr('À payer le')} ${date(i.dueOn!)}', style: Txt.body.copyWith(color: i.overdue ? p.dangerInk : null)),
+                  Text(i.dueOn == null ? tr('À payer') : '${tr('À payer le')} ${dayMonth(i.dueOn!)}', style: Txt.body.copyWith(color: i.overdue ? p.dangerInk : null)),
                   if (i.paidAmount > 0) Text('${tr('Reste à payer')} : ${dt(i.remaining)}', style: Txt.strong),
                 ],
               ],

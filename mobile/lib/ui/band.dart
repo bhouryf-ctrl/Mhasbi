@@ -212,9 +212,10 @@ class PageBand extends StatelessWidget {
                     Expanded(child: head),
                     if (pills != null) ...[
                       const SizedBox(width: Space.m),
-                      Expanded(
-                        flex: 3,
-                        child: Align(alignment: AlignmentDirectional.centerEnd, child: pills),
+                      // Le titre prend la place que les boutons laissent
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: width * .62),
+                        child: pills,
                       ),
                     ],
                     const SizedBox(width: Space.xs),

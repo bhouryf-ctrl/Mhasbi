@@ -491,62 +491,87 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
         setState(() => _errors[i.id] = error ?? tr('Écrivez une quantité.'));
       },
     );
+    final amount = Text(money == null ? '–' : dt(money), textAlign: TextAlign.end, style: Txt.strong);
+    final name = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(i.name, style: Txt.strong),
+        Text(tr('Reste {0}, minimum {1}', [amountOf(i.stock, i.unit), amountOf(i.min, i.unit)]), style: Txt.muted),
+        if (i.daysLeft != null)
+          Text(
+            _lasts(i.daysLeft!),
+            style: Txt.muted.copyWith(color: i.daysLeft! <= 1 ? p.dangerInk : p.warningInk, fontWeight: FontWeight.w600),
+          ),
+      ],
+    );
+    final remove = IconButton(
+      tooltip: '${tr('Enlever')} : ${i.name}',
+      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+      icon: const Icon(Symbols.close_rounded, size: 22),
+      onPressed: () => _remove(i),
+    );
+    final under = _errors[i.id] != null
+        ? Problem(_errors[i.id]!)
+        : about != null
+        ? Text(about, style: Txt.muted)
+        : null;
     return Padding(
       key: ValueKey('order-${i.id}'),
       padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
+          // Assez large : tout tient sur une ligne
+          if (box.maxWidth >= 580 * scale) {
+            return Row(
+              children: [
+                ProductThumb(i.name, size: 44),
+                const SizedBox(width: 12),
+                Expanded(child: name),
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 206 * scale,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      stepper,
+                      if (under != null) ...[const SizedBox(height: 4), under],
+                    ],
+                  ),
+                ),
+                SizedBox(width: 112 * scale, child: amount),
+                remove,
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ProductThumb(i.name, size: 44),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Row(
+                children: [
+                  ProductThumb(i.name, size: 44),
+                  const SizedBox(width: 12),
+                  Expanded(child: name),
+                  remove,
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (box.maxWidth < 330 * scale) ...[
+                stepper,
+                const SizedBox(height: 6),
+                amount,
+              ] else
+                Row(
                   children: [
-                    Text(i.name, style: Txt.strong),
-                    Text(tr('Reste {0}, minimum {1}', [amountOf(i.stock, i.unit), amountOf(i.min, i.unit)]), style: Txt.muted),
-                    if (i.daysLeft != null)
-                      Text(
-                        _lasts(i.daysLeft!),
-                        style: Txt.muted.copyWith(color: i.daysLeft! <= 1 ? p.dangerInk : p.warningInk, fontWeight: FontWeight.w600),
-                      ),
+                    SizedBox(width: 224 * scale, child: stepper),
+                    const SizedBox(width: 12),
+                    Expanded(child: amount),
                   ],
                 ),
-              ),
-              IconButton(
-                tooltip: '${tr('Enlever')} : ${i.name}',
-                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-                icon: const Icon(Symbols.close_rounded, size: 22),
-                onPressed: () => _remove(i),
-              ),
+              if (under != null) ...[const SizedBox(height: 4), under],
             ],
-          ),
-          const SizedBox(height: 8),
-          LayoutBuilder(
-            builder: (context, box) {
-              final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
-              final amount = Text(money == null ? '–' : dt(money), textAlign: TextAlign.end, style: Txt.strong);
-              return box.maxWidth < 330 * scale
-                  ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [stepper, const SizedBox(height: 6), amount])
-                  : Row(
-                      children: [
-                        SizedBox(width: 224 * scale, child: stepper),
-                        const SizedBox(width: 12),
-                        Expanded(child: amount),
-                      ],
-                    );
-            },
-          ),
-          if (_errors[i.id] != null)
-            Padding(padding: const EdgeInsets.only(top: 6), child: Problem(_errors[i.id]!))
-          else if (about != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(about, style: Txt.muted),
-            ),
-        ],
+          );
+        },
       ),
     );
   }

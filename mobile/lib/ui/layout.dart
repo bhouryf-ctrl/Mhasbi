@@ -1113,6 +1113,7 @@ class StickyBar extends StatelessWidget {
         child: SafeArea(
           top: false,
           child: Center(
+            heightFactor: 1,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: Breakpoints.content),
               child: Padding(padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, Space.s), child: child),
