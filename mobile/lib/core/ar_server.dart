@@ -425,4 +425,5 @@ final serverPatterns = <(RegExp, String Function(RegExpMatch))>[
   (RegExp(r'^IRPP, tranche (\d+) : son plafond doit dépasser celui de la tranche précédente\.$'), (m) => 'IRPP، الشريحة ${m[1]}: السقف لازم يفوت سقف الشريحة اللي قبلها.'),
   (RegExp(r'^IRPP, tranche (\d+) : son taux ne peut pas être plus bas que celui de la tranche précédente\.$'), (m) => 'IRPP، الشريحة ${m[1]}: النسبة ما تنجّمش تكون أقل من الشريحة اللي قبلها.'),
   (RegExp(r'^(.+) : indiquez un nombre entre (.+) et (.+) (DT|%)\.$'), (m) => '${serverArabic[m[1]] ?? m[1]}: حطّ رقم بين ${m[2]} و ${m[3]} ${m[4] == 'DT' ? 'د.ت' : '%'}.'),
+  (RegExp(r'^« (.+) » n.existe pas pour l.activité « (.+) »\.$'), (m) => '« ${serverArabic[m[1]] ?? m[1]} » ما فمّاش للنشاط « ${serverArabic[m[2]] ?? m[2]} ».'),
 ];

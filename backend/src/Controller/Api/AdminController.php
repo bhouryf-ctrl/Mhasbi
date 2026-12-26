@@ -235,10 +235,17 @@ final class AdminController extends AbstractController
         $in = Payload::fromRequest($request);
         $plan->update($in->requiredString('name', 40), (string) $in->string('tagline', '', 160), (int) $in->positiveInt('monthlyPrice'), (int) $in->positiveInt('yearlyPrice'));
         if ($in->has('features')) {
-            $plan->setFeatures(array_map(
-                static fn (string $k) => Feature::tryFrom($k) ?? throw new BusinessRuleException([sprintf('Fonctionnalité inconnue : %s.', $k)]),
-                $in->strings('features'),
-            ));
+            $plan->setFeatures(self::features($in->strings('features')));
+        }
+        foreach ($in->has('extraFeatures') ? $in->map('extraFeatures') : [] as $key => $keys) {
+            $type = BusinessType::tryFrom((string) $key) ?? throw new BusinessRuleException([sprintf('Activité inconnue : %s.', $key)]);
+            $extra = self::features(Payload::fromArray(['keys' => $keys])->strings('keys'));
+            foreach ($extra as $feature) {
+                if (!$feature->existsFor($type)) {
+                    throw new BusinessRuleException([sprintf('« %s » n\'existe pas pour l\'activité « %s ».', $feature->label(), $type->label())]);
+                }
+            }
+            $plan->setExtraFeatures($type, $extra);
         }
         if ($in->has('photosPerMonth')) {
             $plan->setPhotosPerMonth($in->positiveInt('photosPerMonth'));
@@ -270,6 +277,12 @@ final class AdminController extends AbstractController
         $this->em->flush();
 
         return $this->json(['paymentInstructions' => $this->subscriptions->paymentInstructions(), 'floorPlanReading' => ['on' => $plans->isOn(), 'connected' => $plans->isConnected()]]);
+    }
+
+    /** @param list<string> $keys @return list<Feature> */
+    private static function features(array $keys): array
+    {
+        return array_map(static fn (string $k) => Feature::tryFrom($k) ?? throw new BusinessRuleException([sprintf('Fonctionnalité inconnue : %s.', $k)]), $keys);
     }
 
     private function pending(int $id): SubscriptionRequest

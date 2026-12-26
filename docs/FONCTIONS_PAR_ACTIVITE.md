@@ -19,7 +19,7 @@ On peut aussi ouvrir ou fermer une fonction pour un seul établissement, mais ja
 | Comptabilité générale |  | ✔ | ✔ |
 | Analyses des ventes |  | ✔ | ✔ |
 | Tables et commandes par QR code |  | ✔ | ✔ |
-| Caisse (tickets) |  | ✔ | ✔ |
+| Caisse (tickets) | boulangerie et boutique | ✔ | ✔ |
 | Réservations |  | ✔ | ✔ |
 | Contrôle anti-fuite |  | ✔ | ✔ |
 | Résumé du soir sur WhatsApp |  | ✔ | ✔ |
@@ -28,6 +28,7 @@ On peut aussi ouvrir ou fermer une fonction pour un seul établissement, mais ja
 | Paie |  |  | ✔ |
 | Anti-fuite par équipe et alertes |  |  | ✔ |
 
+Une formule peut ouvrir une fonction en plus à certaines activités (back-office, formule, « Caisse en plus pour »).
 La formule dit ce qui est payé ; l'activité dit ce qui existe. Une fonction s'affiche si les deux sont d'accord.
 
 ### Quand la formule ou l'essai se termine
@@ -45,7 +46,7 @@ Le propriétaire choisit dans **Réglages → Mode de vente** comment les ventes
 
 1. **Comptage des ventes** : sans caisse, on compte les articles vendus à la fin de chaque service. C'est le mode le plus simple (Essentiel).
 2. **Tables et QR code** : le client commande depuis sa table, l'équipe valide et encaisse (Pro et Premium ; café, salon de thé et restaurant seulement).
-3. **Caisse** : le serveur saisit chaque vente (ticket, espèces ou carte, monnaie à rendre) (Pro et Premium).
+3. **Caisse** : le serveur saisit chaque vente (ticket, espèces ou carte, monnaie à rendre) (Pro et Premium ; dès l'Essentiel pour une boulangerie ou une boutique).
 
 Les deux autres modes disparaissent du menu. Tant qu'aucun mode n'est choisi, tout reste visible comme avant.
 Dans les trois cas, les ventes font baisser le stock par les recettes et servent au contrôle anti-fuite.

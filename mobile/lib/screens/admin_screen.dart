@@ -649,7 +649,15 @@ class _PlanCard extends StatelessWidget {
         if ((plan['features'] as List).contains(f['key']) && !received.contains(f['key'])) trServer(f['label'] as String),
     ];
     final name = trServer(activity['label'] as String);
-    return missing.isEmpty ? tr('{0} : {1} fonctions', [name, received.length]) : tr('{0} : {1} fonctions, sans : {2}', [name, received.length, missing.join(', ')]);
+    final extra = [
+      for (final f in features)
+        if (received.contains(f['key']) && !(plan['features'] as List).contains(f['key'])) trServer(f['label'] as String),
+    ];
+    return [
+      tr('{0} : {1} fonctions', [name, received.length]),
+      if (extra.isNotEmpty) tr('en plus : {0}', [extra.join(', ')]),
+      if (missing.isNotEmpty) tr('sans : {0}', [missing.join(', ')]),
+    ].join(', ');
   }
 
   @override
@@ -795,6 +803,11 @@ class _PlanDialogState extends State<_PlanDialog> {
   late final _photos = TextEditingController(text: '${widget.plan['photosPerMonth'] ?? ''}');
   late final Set<String> _included = (widget.plan['features'] as List).cast<String>().toSet();
 
+  /// Activités qui ont la caisse en plus dans cette formule ; leurs autres fonctions en plus sont gardées.
+  late final Map<String, List<String>> _extra = {
+    for (final a in widget.activities) a['value'] as String: ((widget.plan['extraFeatures'] as Json? ?? const {})[a['value']] as List? ?? const []).cast<String>().toList(),
+  };
+
   /// Prix par activité : proposée ou non, prix au mois et à l'année (vides : le prix général).
   late final _activities = {for (final a in widget.activities) a['value'] as String: _ActivityPrice(a['label'] as String, (widget.plan['activityPrices'] as Json? ?? const {})[a['value']] as Json?)};
 
@@ -830,6 +843,7 @@ class _PlanDialogState extends State<_PlanDialog> {
         'yearlyPrice': yearly,
         'photosPerMonth': photos,
         'activityPrices': own,
+        'extraFeatures': _extra,
         'features': [
           for (final f in widget.features)
             if (_included.contains(f['key'])) f['key'],
@@ -915,6 +929,22 @@ class _PlanDialogState extends State<_PlanDialog> {
                 dense: true,
                 contentPadding: EdgeInsets.zero,
               ),
+            // La caisse est l'outil principal d'un commerce de comptoir : on peut l'ouvrir à certaines activités seulement
+            if (!_included.contains('register')) ...[
+              SectionTitle(tr('Caisse en plus pour')),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final a in widget.activities)
+                    FilterChip(
+                      label: Text(trServer(a['label'] as String)),
+                      selected: _extra[a['value']]!.contains('register'),
+                      onSelected: (on) => setState(() => on ? _extra[a['value']]!.add('register') : _extra[a['value']]!.remove('register')),
+                    ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
