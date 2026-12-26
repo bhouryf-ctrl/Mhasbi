@@ -224,6 +224,8 @@ final class Subscriptions
             'active' => $active,
             'endsOn' => $endsOn?->format('Y-m-d'),
             'daysLeft' => $active ? (int) $today->diff($endsOn)->days + 1 : 0,
+            'readOnly' => $cafe->isReadOnly($today),
+            'readOnlyFrom' => $cafe->getReadOnlyFrom($today)?->format('Y-m-d'),
             'pendingRequest' => null !== $pending,
         ];
     }

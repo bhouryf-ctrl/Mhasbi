@@ -14,10 +14,14 @@ use Symfony\Component\HttpKernel\KernelEvents;
 /**
  * Ferme les adresses de l'API d'une fonctionnalité que l'éditeur n'a pas ouverte à l'établissement ou qui n'existe pas pour son activité,
  * et tout sauf « Mon compte » tant que le mot de passe provisoire n'est pas changé.
+ * Refuse aussi toute saisie quand la formule est finie depuis plus de 15 jours (consultation seule).
  * Passe après le pare-feu (priorité 8) : l'utilisateur est déjà connu.
  */
 final class FeatureGuardSubscriber implements EventSubscriberInterface
 {
+    /** Écritures permises en consultation seule : payer, gérer son compte, couper un accès, se déconnecter */
+    private const ALWAYS_WRITABLE = '#^/api/(login|logout|register|me|push|subscription|accounts/\d+)(/|$)#';
+
     public function __construct(private readonly Security $security, private readonly \App\Service\Billing\Subscriptions $subscriptions)
     {
     }
@@ -44,6 +48,11 @@ final class FeatureGuardSubscriber implements EventSubscriberInterface
             return;
         }
         $cafe = $user instanceof User ? $user->getCafe() : null;
+        if (null !== $cafe && !$event->getRequest()->isMethodSafe() && $cafe->isReadOnly() && 1 !== preg_match(self::ALWAYS_WRITABLE, $path)) {
+            $event->setResponse(new JsonResponse(['errors' => ['L\'abonnement est terminé : vos données restent visibles, mais on ne peut plus rien saisir. Le propriétaire peut choisir une formule dans Réglages > Abonnement.']], Response::HTTP_FORBIDDEN));
+
+            return;
+        }
         // L'argent du mois : le gérant seulement si le propriétaire le veut
         if (null !== $cafe && $user instanceof User && (preg_match('#^/api/(reports/month|treasury|fiscal|exports/accounting|exports/ledger|accounting/ledger)(/|$)#', $path) || preg_match('#^/api/analytics/(?!stock-import$)#', $path)) && !$cafe->showsMoneyTo($user)) {
             $event->setResponse(new JsonResponse(['errors' => ['Le propriétaire n\'a pas ouvert l\'argent du mois au gérant (Réglages > Équipe et accès).']], Response::HTTP_FORBIDDEN));
