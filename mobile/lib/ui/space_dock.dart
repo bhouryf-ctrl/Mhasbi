@@ -181,11 +181,14 @@ class _DockButtonState extends State<_DockButton> {
                 const SizedBox(height: 3),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontFamily: Fonts.body, fontFamilyFallback: Fonts.fallback, fontSize: 13, height: 1.1, color: fg, fontWeight: on ? FontWeight.w600 : FontWeight.w500),
+                  // Sur un petit écran, le nom rétrécit au lieu d'être coupé
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: TextStyle(fontFamily: Fonts.body, fontFamilyFallback: Fonts.fallback, fontSize: 13, height: 1.1, color: fg, fontWeight: on ? FontWeight.w600 : FontWeight.w500),
+                    ),
                   ),
                 ),
               ],

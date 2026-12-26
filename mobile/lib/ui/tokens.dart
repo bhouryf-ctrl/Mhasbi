@@ -345,3 +345,47 @@ abstract final class TypeScale {
   static TextStyle bricolage(double size, {double weight = 650}) => _title(size < 13 ? 13 : size, (size < 13 ? 13 : size) * 1.2).copyWith(fontFeatures: _tabular);
   static TextStyle plex(double size, {FontWeight weight = FontWeight.w400}) => _text(size < 13 ? 13 : size, (size < 13 ? 13 : size) * 1.45, weight: weight.value > 600 ? FontWeight.w600 : weight);
 }
+
+/// Taille des textes selon la largeur de l'écran.
+///
+/// Les petits textes (12 px et moins) ne bougent pas, pour rester lisibles ; plus un texte est grand, plus il est
+/// resserré. Le réglage de taille choisi dans le téléphone s'ajoute ensuite, jusqu'à [maxSystemScale].
+class ScreenTextScaler extends TextScaler {
+  const ScreenTextScaler({required this.tightness, this.system = TextScaler.noScaling});
+
+  /// Réglage pour un écran de cette largeur.
+  factory ScreenTextScaler.forWidth(double width, {TextScaler system = TextScaler.noScaling}) =>
+      ScreenTextScaler(tightness: tightnessFor(width), system: system.clamp(maxScaleFactor: maxSystemScale));
+
+  static const floor = 12.0;
+  static const maxSystemScale = 1.3;
+
+  /// Part gardée au-dessus de [floor] : 1 = taille d'origine.
+  final double tightness;
+  final TextScaler system;
+
+  static const _steps = [(320.0, 0.45), (390.0, 0.5), (600.0, 0.65), (1440.0, 0.7), (1920.0, 1.0)];
+
+  static double tightnessFor(double width) {
+    if (width <= _steps.first.$1) return _steps.first.$2;
+    for (var i = 1; i < _steps.length; i++) {
+      final (from, low) = _steps[i - 1];
+      final (to, high) = _steps[i];
+      if (width <= to) return low + (high - low) * (width - from) / (to - from);
+    }
+    return _steps.last.$2;
+  }
+
+  @override
+  double scale(double fontSize) => system.scale(fontSize <= floor ? fontSize : floor + (fontSize - floor) * tightness);
+
+  @override
+  @Deprecated('Exigé par TextScaler ; utiliser scale.')
+  double get textScaleFactor => scale(16) / 16;
+
+  @override
+  bool operator ==(Object other) => other is ScreenTextScaler && other.tightness == tightness && other.system == system;
+
+  @override
+  int get hashCode => Object.hash(tightness, system);
+}
