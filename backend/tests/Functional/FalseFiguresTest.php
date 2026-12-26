@@ -236,6 +236,40 @@ final class FalseFiguresTest extends ApiTestCase
         self::assertSame([], $this->api('GET', '/api/orders/kitchen'));
     }
 
+    public function testDeliveredTableKeepsItsBillOpen(): void
+    {
+        $this->api('PATCH', '/api/settings', ['salesMode' => 'room']);
+        $this->api('PUT', '/api/tables', ['count' => 2]);
+        $table = $this->api('GET', '/api/tables')['tables'][0]['id'];
+        $order = $this->api('POST', '/api/orders', ['tableId' => $table, 'lines' => [['articleId' => $this->articles['Expresso'], 'quantity' => 2]]]);
+        $at = '/api/orders/'.$order['id'];
+        // Un seul plat touché, puis retiré
+        self::assertTrue($this->api('POST', $at.'/ready', ['line' => $order['lines'][0]['id']])['lines'][0]['ready']);
+        self::assertFalse($this->api('POST', $at.'/ready', ['line' => $order['lines'][0]['id'], 'ready' => false])['lines'][0]['ready']);
+        // Servie : plus rien à préparer, mais rien n'est payé et l'argent n'est pas attendu
+        $served = $this->api('POST', $at.'/delivered');
+        self::assertSame(['validated', false, true], [$served['status'], $served['paid'], null !== $served['servedAt']]);
+        self::assertSame([], $this->api('GET', '/api/orders/kitchen'));
+        self::assertSame(2_000, $this->api('GET', '/api/tables/'.$table.'/bill')['total']);
+        self::assertNull($this->api('POST', $at.'/delivered', ['delivered' => false])['servedAt']);
+        $this->api('POST', $at.'/ready', ['ready' => false]);
+        // Payée avant d'être prête : elle reste à préparer puis à servir
+        $this->api('POST', '/api/tables/'.$table.'/bill', ['payments' => [['method' => 'card', 'amount' => 2_000]]]);
+        $kitchen = $this->api('GET', '/api/orders/kitchen');
+        self::assertSame([true], array_column($kitchen, 'paid'));
+        $ready = $this->api('POST', $at.'/ready');
+        self::assertSame([true, null], [$ready['paid'], $ready['servedAt']]);
+        $done = $this->api('POST', $at.'/delivered');
+        self::assertSame(['served', 'card', true], [$done['status'], $done['paymentMethod'], null !== $done['servedAt']]);
+        self::assertSame(0, $this->api('GET', '/api/tables/'.$table.'/bill')['total']);
+        // Lieu inconnu, commande annulée : refusés
+        $this->api('POST', $at.'/ready', ['station' => 'toit']);
+        self::assertResponseStatusCodeSame(422);
+        $this->api('POST', $at.'/cancel', ['reason' => 'Erreur']);
+        $this->api('POST', $at.'/delivered');
+        self::assertResponseStatusCodeSame(422);
+    }
+
     public function testDebtAndGapsCoverEveryDocument(): void
     {
         // Sans échéance écrite, une facture de plus de 30 jours est en retard, comme dans l'échéancier

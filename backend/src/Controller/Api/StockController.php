@@ -16,6 +16,8 @@ use App\Repository\CashClosureRepository;
 use App\Repository\InvoiceRepository;
 use App\Repository\ProductRepository;
 use App\Repository\StockMovementRepository;
+use App\Service\Register\DayState;
+use App\Service\Stock\HandoverCorrection;
 use App\Service\Stock\PurchaseOrders;
 use App\Service\Stock\StockLedger;
 use Doctrine\DBAL\LockMode;
@@ -197,7 +199,7 @@ final class StockController extends ApiController
 
     /** Services de la journée proposés à la passation (sans dépendre du planning, qui peut être fermé). */
     #[Route('/handover', methods: ['GET'])]
-    public function handoverServices(): JsonResponse
+    public function handoverServices(DayState $state): JsonResponse
     {
         $this->assertHandover();
         $rules = $this->em->getRepository(PlanningRules::class)->findOneBy(['cafe' => $this->cafe()]) ?? new PlanningRules($this->cafe());
@@ -205,6 +207,9 @@ final class StockController extends ApiController
 
         return $this->json([
             'services' => array_map(static fn (array $s) => ['label' => $s['label'], 'start' => $s['start'], 'end' => $s['end']], $rules->getShifts()),
+            // Déjà noté aujourd'hui, à relire ou à corriger
+            'recorded' => $state->handovers($this->cafe(), $this->cafe()->businessDay(), $this->isGranted('ROLE_MANAGER')),
+            'closing' => ['closed' => null !== $state->closing($this->cafe(), $this->cafe()->businessDay())],
             // Produits à compter, sans le restant attendu : on compte ce qu'on voit, sans être influencé
             'products' => array_map(static fn (Product $p) => ['id' => $p->getId(), 'name' => $p->getName(), 'unit' => $p->getUnit()->value, 'shiftCheck' => true, 'display' => ''], $products),
         ]);
@@ -220,30 +225,43 @@ final class StockController extends ApiController
 
     /**
      * Passation de fin de service pour les produits suivis à chaque service (verres, chicha…) :
-     * { date?, service: « Matin »…, counts: [{ productId, remaining?, broken? }] }.
+     * { date?, service: « Matin »…, counts: [{ productId, remaining?, broken? }], replace? }.
+     * « replace » (gérant, ou casse seule à compléter) remplace ce qui était noté pour ce service ; une liste vide l'annule.
      * La casse est enregistrée en perte, puis le stock est ajusté au restant compté ;
      * l'écart (restant compté – restant attendu après casse) est renvoyé pour chaque produit.
      */
     #[Route('/handover', methods: ['POST'])]
-    public function handover(Request $request, StockLedger $ledger, \App\Service\Leak\LeakAnalyzer $leaks): JsonResponse
+    public function handover(Request $request, StockLedger $ledger, \App\Service\Leak\LeakAnalyzer $leaks, DayState $state, HandoverCorrection $correction): JsonResponse
     {
         $this->assertHandover();
         $in = Payload::fromRequest($request);
         $date = $in->date('date') ?? $this->cafe()->businessDay();
         $service = $in->string('service', null, 30) ?: 'Service';
         $rows = [];
-        $this->em->wrapInTransaction(function () use ($in, $ledger, $date, $service, &$rows): void {
+        $state->assertOpen($this->cafe(), $date);
+        $replace = true === $in->bool('replace');
+        $user = $this->getUser();
+        $user = $user instanceof \App\Entity\User ? $user : null;
+        $this->em->wrapInTransaction(function () use ($in, $ledger, $date, $service, $replace, $user, $correction, &$rows): void {
             // Verrou sur l'établissement : deux envois simultanés passent l'un après l'autre, le second est refusé
             $this->em->lock($this->cafe(), LockMode::PESSIMISTIC_WRITE);
             // Un double envoi (double appui sur un téléphone lent) compterait la casse deux fois
-            $already = (int) $this->em->createQuery(
+            // Un compte juste ne laisse aucun mouvement de stock : le comptage lui-même suffit
+            $already = $correction->counted($this->cafe(), $date, $service) || 0 < (int) $this->em->createQuery(
                 'SELECT COUNT(m.id) FROM App\Entity\StockMovement m WHERE m.cafe = :cafe AND m.occurredOn = :date AND LOWER(m.reason) IN (:reasons)'
             )
                 ->setParameter('cafe', $this->cafe())
                 ->setParameter('date', $date, 'date_immutable')
                 ->setParameter('reasons', [mb_strtolower("Casse · $service"), mb_strtolower("Passation · $service")])
                 ->getSingleScalarResult();
-            if ($already > 0) {
+            $old = [];
+            if ($already && $replace) {
+                // Un employé complète la casse déjà notée ; corriger des restants comptés revient au gérant
+                if (!$this->isGranted('ROLE_MANAGER') && $correction->counted($this->cafe(), $date, $service)) {
+                    throw new BusinessRuleException(['Les restants sont déjà comptés. Demandez au gérant de les corriger.']);
+                }
+                $old = $correction->undo($this->cafe(), $date, $service);
+            } elseif ($already) {
                 throw new BusinessRuleException([sprintf('La passation du service « %s » est déjà enregistrée pour le %s.', $service, $date->format('d/m/Y'))]);
             }
 
@@ -257,7 +275,7 @@ final class StockController extends ApiController
                 if (($remaining ?? 0) < 0 || $broken < 0) {
                     throw new BusinessRuleException([sprintf('« %s » : les quantités ne peuvent pas être négatives.', $product->getName())]);
                 }
-                $before = $product->getQuantity();
+                $start = $product->getQuantity();
                 $lossValue = 0;
                 if ($broken > 0) {
                     $lossValue = $ledger->loss($product, $broken, $date, "Casse · $service")->getValue();
@@ -265,17 +283,19 @@ final class StockController extends ApiController
                 $expected = $product->getQuantity();
                 if (null === $remaining) {
                     // Casse seule : la perte est notée, le reste n'a pas été compté
-                    $rows[] = ['productId' => $product->getId(), 'product' => $product->getName(), 'unit' => $product->getUnit()->value, 'before' => $before,
+                    $rows[] = ['productId' => $product->getId(), 'product' => $product->getName(), 'unit' => $product->getUnit()->value, 'before' => $start,
                         'broken' => $broken, 'brokenValue' => -$lossValue, 'expected' => $expected, 'remaining' => null, 'gap' => 0, 'gapValue' => 0];
                     continue;
                 }
-                $this->em->persist(new StockCount($product, $date, $service, $remaining, $expected));
-                $movement = $ledger->adjustTo($product, $remaining, $date, "Passation · $service");
+                $target = HandoverCorrection::target($old[$product->getId()] ?? null, $remaining);
+                $expected += $remaining - $target;
+                $this->em->persist((new StockCount($product, $date, $service, $remaining, $expected))->setCountedBy($user));
+                $movement = $ledger->adjustTo($product, $target, $date, "Passation · $service");
                 $rows[] = [
                     'productId' => $product->getId(),
                     'product' => $product->getName(),
                     'unit' => $product->getUnit()->value,
-                    'before' => $before,
+                    'before' => $start,
                     'broken' => $broken,
                     'brokenValue' => -$lossValue,
                     'expected' => $expected,
@@ -284,8 +304,9 @@ final class StockController extends ApiController
                     'gapValue' => $movement?->getValue() ?? 0,
                 ];
             }
+            $correction->settle($old);
         });
-        if ([] === $rows) {
+        if ([] === $rows && !$replace) {
             throw new BusinessRuleException(['Indiquez le restant ou la casse d\'au moins un produit.']);
         }
         // Contrôle anti-fuite : écart du service comparé à ce que les ventes auraient dû consommer

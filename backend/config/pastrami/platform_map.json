@@ -12,17 +12,12 @@
         "manager"
       ],
       "feature": null,
-      "purpose": "Le résumé du jour : ventes validées, articles à commander, documents à vérifier, paiements en retard, anti-fuite du mois, ventes par article et phrases d'analyse.",
+      "purpose": "La journée en un coup d'œil : ventes du jour, étapes du soir à faire, achats et stock à voir, et ce qui attend une réponse. Les graphiques sont dans « Plus de chiffres ».",
       "actions": [
         {
-          "guide_id": "home.receive",
-          "label": "Facture fournisseur",
-          "what": "ouvre l'ajout d'une facture fournisseur"
-        },
-        {
           "guide_id": "home.close",
-          "label": "Fermer la caisse",
-          "what": "ouvre l'ajout du ticket de clôture"
+          "label": "Clôturer la journée",
+          "what": "ouvre la clôture de la journée"
         }
       ],
       "tasks": [
@@ -30,8 +25,8 @@
           "name": "Voir où on en est aujourd'hui",
           "steps": [
             "Ouvre Accueil.",
-            "Regarde les tuiles Ventes du jour, Stock bas, À vérifier.",
-            "Touche une tuile pour aller au détail."
+            "Regarde Ventes du jour, puis À faire.",
+            "Touche une ligne pour aller au détail."
           ]
         }
       ],
@@ -61,13 +56,13 @@
       "actions": [
         {
           "guide_id": "orders.pending",
-          "label": "À valider",
-          "what": "les commandes qui attendent ta validation"
+          "label": "Tables en cours",
+          "what": "les commandes à valider, à servir ou à encaisser"
         },
         {
           "guide_id": "orders.plan",
-          "label": "Plan de salle",
-          "what": "les tables et leurs commandes"
+          "label": "Tables libres",
+          "what": "ouvrir une table"
         }
       ],
       "tasks": [
@@ -75,8 +70,8 @@
           "name": "Valider une commande de table",
           "steps": [
             "Ouvre Commandes des tables.",
-            "Dans À valider, vérifie les articles.",
-            "Touche Valider, puis Servie quand c'est servi et payé."
+            "Touche la table, vérifie les articles et touche Valider.",
+            "Touche Servi quand c'est servi, puis Encaisser."
           ]
         }
       ],
@@ -105,26 +100,26 @@
         "manager"
       ],
       "feature": null,
-      "purpose": "Jour par jour : ventes, sorties d'argent, solde et état de la caisse ; résumé du jour à partager.",
+      "purpose": "Jour par jour : ventes de chaque service, dépenses, tiroir compté ou non, articles les plus vendus ; résumé du jour à partager.",
       "actions": [
         {
           "guide_id": "day.close",
-          "label": "Fermer la caisse",
-          "what": "ajoute le ticket de clôture du jour"
+          "label": "Compter le tiroir",
+          "what": "compter ou corriger le tiroir du jour"
         },
         {
           "guide_id": "day.summary",
-          "label": "Résumé",
+          "label": "Partager",
           "what": "le résumé du jour à partager"
         }
       ],
       "tasks": [
         {
-          "name": "Voir le solde d'un jour",
+          "name": "Voir un autre jour",
           "steps": [
             "Ouvre Suivi de la journée.",
-            "Choisis le jour avec les flèches ou Choisir un jour.",
-            "Lis Ventes, Sorties et Solde en haut."
+            "Touche un jour de la semaine, ou Autre jour.",
+            "Lis les ventes, les dépenses et le tiroir."
           ]
         }
       ],
@@ -151,7 +146,7 @@
         "employee"
       ],
       "feature": "sales_count",
-      "purpose": "Saisir les ventes article par article pour un service (Matin ou Soir), quand il n'y a pas de caisse enregistreuse, puis Valider le service. Mode « Vente partenaire » : reconnaître un client partenaire et appliquer sa remise.",
+      "purpose": "Saisir les ventes article par article pour un service (Matin ou Soir), quand il n'y a pas de caisse enregistreuse, puis Enregistrer. Mode « Vente partenaire » : reconnaître un client partenaire et appliquer sa remise.",
       "actions": [
         {
           "guide_id": "count.services",
@@ -160,7 +155,7 @@
         },
         {
           "guide_id": "count.validate",
-          "label": "Valider le service",
+          "label": "Enregistrer",
           "what": "enregistre les ventes du service"
         }
       ],
@@ -170,7 +165,7 @@
           "steps": [
             "Ouvre Comptage des ventes.",
             "Choisis Matin.",
-            "Touche chaque article vendu (ou tape la quantité), puis Valider le service."
+            "Touche chaque article vendu ; en bas, corrige le dernier avec −1, +5 ou la quantité. Puis Enregistrer."
           ]
         }
       ],
@@ -208,17 +203,17 @@
         {
           "guide_id": "handover.service",
           "label": "Matin / Soir",
-          "what": "étape 1, choisir le service"
+          "what": "choisir le service"
         },
         {
           "guide_id": "handover.count",
-          "label": "Compter",
-          "what": "étape 2, Restant et Casse et pertes par produit"
+          "label": "Ce qui reste, Cassé ou perdu",
+          "what": "noter les quantités par produit"
         },
         {
           "guide_id": "handover.validate",
-          "label": "Valider la fin de service",
-          "what": "dernière étape, après vérification"
+          "label": "Enregistrer",
+          "what": "enregistre les restants et la casse"
         }
       ],
       "tasks": [
@@ -226,8 +221,8 @@
           "name": "Faire la fin de service",
           "steps": [
             "Ouvre Restants et casse et choisis le service.",
-            "Pour chaque produit, mets le Restant et, s'il y en a, le Casse et pertes.",
-            "Vérifie les écarts puis Valider la fin de service."
+            "Note ce qui reste et, s'il y en a, ce qui est cassé ou perdu.",
+            "Touche Enregistrer."
           ]
         }
       ],
@@ -261,31 +256,26 @@
         "manager"
       ],
       "feature": null,
-      "purpose": "Ajouter le ticket ou bordereau de clôture de caisse (photos ou PDF) en 4 étapes : Type, Photos, Infos, Vérifier.",
+      "purpose": "Photographier le ticket de fin de journée de la caisse (Z), ou recopier ses articles à la main.",
       "actions": [
         {
-          "guide_id": "scan.kind",
-          "label": "Type de document",
-          "what": "Clôture de caisse ou Facture fournisseur"
-        },
-        {
-          "guide_id": "scan.photos",
-          "label": "Photos ou PDF",
+          "guide_id": "ticket.photos",
+          "label": "Photographier le ticket",
           "what": "ajouter les pages du ticket"
         },
         {
-          "guide_id": "scan.send",
+          "guide_id": "ticket.send",
           "label": "Envoyer",
-          "what": "dernière étape"
+          "what": "envoie le ticket"
         }
       ],
       "tasks": [
         {
-          "name": "Fermer la caisse du jour",
+          "name": "Envoyer le ticket de caisse",
           "steps": [
             "Ouvre Ticket de caisse (Z).",
-            "Prends en photo le ticket de clôture (ou ajoute le PDF).",
-            "Remplis les infos (journée, montant) puis envoie."
+            "Touche Photographier le ticket, ou recopie les articles.",
+            "Touche Envoyer."
           ]
         }
       ],
@@ -367,22 +357,22 @@
         "manager"
       ],
       "feature": null,
-      "purpose": "La valeur du stock, les produits avec leur niveau par rapport au seuil, l'inventaire, la fin de service et les pertes ou casses.",
+      "purpose": "Les produits qui restent, ceux à commander, les derniers mouvements, l'inventaire et les pertes.",
       "actions": [
         {
+          "guide_id": "stock.loss",
+          "label": "Noter une perte",
+          "what": "produit jeté, cassé, périmé"
+        },
+        {
           "guide_id": "stock.inventory",
-          "label": "Faire un inventaire",
-          "what": "compter tout le stock"
+          "label": "Inventaire",
+          "what": "compter le stock"
         },
         {
           "guide_id": "stock.handover",
           "label": "Restants et casse",
           "what": "compter ce qui reste"
-        },
-        {
-          "guide_id": "stock.loss",
-          "label": "Déclarer une perte ou une casse",
-          "what": "produit jeté, cassé, périmé"
         },
         {
           "guide_id": "stock.voice",
@@ -395,15 +385,15 @@
           "name": "Faire un inventaire",
           "steps": [
             "Ouvre Stock et pertes.",
-            "Touche Faire un inventaire.",
-            "Compte chaque produit et valide."
+            "Touche Inventaire.",
+            "Choisis les produits, compte-les et enregistre."
           ]
         },
         {
-          "name": "Déclarer une casse",
+          "name": "Noter une perte",
           "steps": [
             "Ouvre Stock et pertes.",
-            "Touche Déclarer une perte ou une casse.",
+            "Touche Noter une perte.",
             "Choisis le produit, la quantité, la raison."
           ]
         }
@@ -428,18 +418,18 @@
     },
     {
       "id": "purchase_order",
-      "name": "Commandes fournisseurs",
+      "name": "Produits à commander",
       "group": "Stock",
       "roles": [
         "owner",
         "manager"
       ],
       "feature": "purchase_order",
-      "purpose": "Les quantités à commander, proposées automatiquement pour revenir au-dessus du seuil, regroupées par fournisseur, à envoyer.",
+      "purpose": "Les produits à racheter, regroupés par fournisseur avec la quantité proposée, et les commandes déjà envoyées.",
       "actions": [
         {
           "guide_id": "purchase.send",
-          "label": "Envoyer la commande",
+          "label": "Envoyer à…",
           "what": "envoie la commande au fournisseur"
         }
       ],
@@ -447,9 +437,9 @@
         {
           "name": "Commander chez un fournisseur",
           "steps": [
-            "Ouvre Commandes fournisseurs.",
-            "Ajuste les quantités avec − et +.",
-            "Touche Envoyer la commande."
+            "Ouvre Produits à commander.",
+            "Change les quantités si besoin.",
+            "Touche Envoyer."
           ]
         }
       ],
@@ -479,19 +469,14 @@
       "purpose": "Ajouter une facture fournisseur (photos ou PDF) ; les achats entrent en stock après vérification.",
       "actions": [
         {
-          "guide_id": "scan.kind",
-          "label": "Type de document",
-          "what": "Facture fournisseur"
-        },
-        {
           "guide_id": "scan.photos",
-          "label": "Photos ou PDF",
+          "label": "Photo de la facture",
           "what": "les pages de la facture"
         },
         {
           "guide_id": "scan.send",
-          "label": "Envoyer",
-          "what": "dernière étape"
+          "label": "Continuer",
+          "what": "vérifier puis enregistrer"
         }
       ],
       "tasks": [
@@ -595,21 +580,29 @@
         "manager"
       ],
       "feature": null,
-      "purpose": "La liste des fournisseurs avec ce qu'il reste à leur payer, ceux en retard, les achats.",
+      "purpose": "Les factures à payer par date (en retard, cette semaine, plus tard) et la liste des fournisseurs.",
       "actions": [
         {
           "guide_id": "suppliers.new",
-          "label": "Nouveau fournisseur",
+          "label": "Nouveau",
           "what": "ajouter un fournisseur"
         }
       ],
       "tasks": [
         {
+          "name": "Payer une facture",
+          "steps": [
+            "Ouvre Fournisseurs.",
+            "Touche Payer et choisis la facture.",
+            "Choisis le montant et le moyen de paiement."
+          ]
+        },
+        {
           "name": "Ajouter un fournisseur",
           "steps": [
             "Ouvre Fournisseurs.",
-            "Touche Nouveau fournisseur.",
-            "Mets le nom et le téléphone, puis enregistre."
+            "Dans Par fournisseur, touche Nouveau.",
+            "Écris le nom et le téléphone, puis enregistre."
           ]
         }
       ],
@@ -1360,8 +1353,8 @@
         {
           "screen": "count",
           "guide_id": "count.validate",
-          "text": "Ba3d ma t7ott el kmeyet, Valider le service.",
-          "text_ar": "بعد ما تحط الكميات، Valider le service."
+          "text": "Ba3d ma t7ott el kmeyet, enzel 3al Enregistrer.",
+          "text_ar": "بعد ما تحط الكميات، انزل على Enregistrer."
         }
       ]
     },
@@ -1379,8 +1372,8 @@
         {
           "screen": "handover",
           "guide_id": "handover.count",
-          "text": "3add chnouwa b9a, w ken famma 7aja tkassret 7otha fi Casse et pertes.",
-          "text_ar": "عد شنوة بقى، وكان فما حاجة تكسرت حطها في Casse et pertes."
+          "text": "3add chnouwa b9a, w ken famma 7aja tkassret 7otha fi Cassé ou perdu.",
+          "text_ar": "عد شنوة بقى، وكان فما حاجة تكسرت حطها في Cassé ou perdu."
         }
       ]
     },
@@ -1391,15 +1384,15 @@
       "steps": [
         {
           "screen": "closure",
-          "guide_id": "scan.kind",
-          "text": "Ekhtar Clôture de caisse.",
-          "text_ar": "اختار Clôture de caisse."
+          "guide_id": "ticket.photos",
+          "text": "Sawwer el ticket mta3 el caisse.",
+          "text_ar": "صور التيكي متاع الكاسة."
         },
         {
           "screen": "closure",
-          "guide_id": "scan.photos",
-          "text": "Sawwer el ticket wala zid el PDF.",
-          "text_ar": "صور التيكي ولا زيد الـ PDF."
+          "guide_id": "ticket.send",
+          "text": "Ba3d, enzel 3al Envoyer.",
+          "text_ar": "بعد، انزل على Envoyer."
         }
       ]
     },
@@ -1408,12 +1401,6 @@
       "title": "Facture fournisseur",
       "title_ar": "نستلم سلعة",
       "steps": [
-        {
-          "screen": "delivery",
-          "guide_id": "scan.kind",
-          "text": "Ekhtar Facture fournisseur.",
-          "text_ar": "اختار Facture fournisseur."
-        },
         {
           "screen": "delivery",
           "guide_id": "scan.photos",
@@ -1430,8 +1417,8 @@
         {
           "screen": "stock",
           "guide_id": "stock.inventory",
-          "text": "Enzel 3al Faire un inventaire w 3add kol produit.",
-          "text_ar": "انزل على Faire un inventaire وعد كل برودوي."
+          "text": "Enzel 3al Inventaire w 3add kol produit.",
+          "text_ar": "انزل على Inventaire وعد كل برودوي."
         }
       ]
     },

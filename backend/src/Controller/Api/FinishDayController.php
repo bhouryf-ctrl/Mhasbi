@@ -2,18 +2,24 @@
 
 namespace App\Controller\Api;
 
+use App\Api\Payload;
 use App\Entity\CashClosure;
+use App\Entity\Expense;
 use App\Entity\PlanningRules;
 use App\Entity\Product;
 use App\Entity\StockCount;
 use App\Entity\User;
 use App\Enum\Feature;
+use App\Exception\BusinessRuleException;
 use App\Service\Analytics\SalesHistoryImport;
 use App\Service\Orders\ExpressOrders;
+use App\Service\Register\DayState;
+use App\Service\Register\DrawerExpenses;
 use App\Service\Register\RegisterSales;
 use App\Service\Register\ServiceDrawer;
 use App\Service\Summary\DayReport;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -26,7 +32,7 @@ final class FinishDayController extends ApiController
     private const HABIT_DAYS = 14;
 
     #[Route('/api/day/finish', methods: ['GET'])]
-    public function finish(DayReport $report, ExpressOrders $orderService): JsonResponse
+    public function finish(DayReport $report, ExpressOrders $orderService, DayState $state): JsonResponse
     {
         $cafe = $this->cafe();
         $user = $this->getUser();
@@ -35,10 +41,7 @@ final class FinishDayController extends ApiController
         $mode = $cafe->getSalesMode();
 
         /** @var list<CashClosure> $closures */
-        $closures = array_values(array_filter(
-            $this->em->getRepository(CashClosure::class)->findBy(['cafe' => $cafe, 'businessDate' => $day], ['id' => 'ASC']),
-            static fn (CashClosure $c) => SalesHistoryImport::REGISTER !== $c->getRegister(),
-        ));
+        $closures = $state->closures($cafe, $day);
         $steps = [];
 
         // 1. Les ventes du jour, selon le mode de vente choisi
@@ -113,7 +116,89 @@ final class FinishDayController extends ApiController
         }
         $steps[] = ['key' => 'summary', 'title' => 'Résumé de la journée', 'done' => array_reduce($steps, static fn (bool $all, array $s) => $all && $s['done'], true), 'detail' => $money ? 'Ventes, sorties d\'argent et solde.' : 'Votre journée de travail.'];
 
-        return $this->json(['date' => $day->format('Y-m-d'), 'dayEndsAt' => $cafe->getDayEndsAt(), 'steps' => $steps, 'summary' => $summary]);
+        $manager = $this->isGranted('ROLE_MANAGER');
+        $handover = null !== $account && $cafe->hasFeature(Feature::Handover) && $cafe->allowsHandover($account);
+
+        return $this->json(['date' => $day->format('Y-m-d'), 'dayEndsAt' => $cafe->getDayEndsAt(), 'steps' => $steps, 'summary' => $summary,
+            'services' => $state->services($cafe, $day, $closures, $manager),
+            'handovers' => $handover ? $state->handovers($cafe, $day, $this->isGranted('ROLE_MANAGER')) : [],
+            // L'attendu n'est montré qu'à l'équipe de gestion : un employé compte sans être influencé
+            'drawers' => $manager ? $state->drawers($cafe, $day, $closures) : [],
+            'closing' => DayState::view($state->closing($cafe, $day)),
+        ]);
+    }
+
+    /** La journée est-elle clôturée ? Demandé avant de vendre ou de corriger. */
+    #[Route('/api/day/closing', methods: ['GET'])]
+    public function closing(DayState $state): JsonResponse
+    {
+        $closing = DayState::view($state->closing($this->cafe(), $this->cafe()->businessDay()));
+
+        return $this->json($this->isGranted('ROLE_MANAGER') ? $closing : ['taken' => null, 'kept' => null] + $closing);
+    }
+
+    /** Clôture de la journée : { date?, taken?, kept? } en millimes. L'un donne l'autre. */
+    #[Route('/api/day/close', methods: ['POST'])]
+    public function close(Request $request, DayState $state): JsonResponse
+    {
+        $in = Payload::fromRequest($request);
+        $user = $this->getUser();
+
+        return $this->json(DayState::view($state->close($this->cafe(), $this->day($in), $user instanceof User ? $user : null, $in->positiveInt('taken'), $in->positiveInt('kept'))));
+    }
+
+    /** Rouvre la journée (gérant ou propriétaire) : { date?, keepCount? }. keepCount : annulation tout de suite après la clôture. */
+    #[Route('/api/day/reopen', methods: ['POST'])]
+    public function reopen(Request $request, DayState $state, ServiceDrawer $drawer): JsonResponse
+    {
+        $in = Payload::fromRequest($request);
+        $state->reopen($this->cafe(), $this->day($in), $drawer, true === $in->bool('keepCount'));
+
+        return $this->json(DayState::view(null));
+    }
+
+    /** Dépense oubliée, payée avec l'argent du tiroir : { label, amount } en millimes. */
+    #[Route('/api/day/expense', methods: ['POST'])]
+    public function addExpense(Request $request, DayState $state, DrawerExpenses $expenses): JsonResponse
+    {
+        $in = Payload::fromRequest($request);
+        $day = $this->cafe()->businessDay();
+        $state->assertOpen($this->cafe(), $day);
+        $label = $in->requiredString('label', 120);
+        $amount = (int) $in->positiveInt('amount', 0);
+        if ($amount <= 0) {
+            throw new BusinessRuleException(['Indiquez le montant de la dépense.']);
+        }
+        $expense = $expenses->create($this->cafe(), $label, $day, $amount, Expense::FROM_CLOSING);
+        $this->em->flush();
+
+        return $this->json(['id' => $expense->getId()], 201);
+    }
+
+    /** Enlève une dépense ajoutée pendant la clôture. */
+    #[Route('/api/day/expense/{id}', methods: ['DELETE'], requirements: ['id' => '\d+'])]
+    public function removeExpense(int $id, DayState $state): JsonResponse
+    {
+        $expense = $this->own(Expense::class, $id);
+        if (Expense::FROM_CLOSING !== $expense->getOrigin()) {
+            throw new BusinessRuleException(['Cette dépense se corrige dans « Dépenses ».']);
+        }
+        $state->assertOpen($this->cafe(), $expense->getPaidOn());
+        $this->em->remove($expense);
+        $this->em->flush();
+
+        return new JsonResponse(null, 204);
+    }
+
+    private function day(Payload $in): \DateTimeImmutable
+    {
+        $today = $this->cafe()->businessDay();
+        $day = $in->date('date') ?? $today;
+        if ($day > $today) {
+            throw new BusinessRuleException(['Cette journée n\'a pas encore commencé.']);
+        }
+
+        return $day;
     }
 
     /**

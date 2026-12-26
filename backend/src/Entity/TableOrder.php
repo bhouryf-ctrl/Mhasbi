@@ -312,10 +312,22 @@ class TableOrder
     public function markServed(?string $paymentMethod = null): void
     {
         $this->status = OrderStatus::Served;
-        $this->servedAt = new \DateTimeImmutable();
+        $this->servedAt ??= new \DateTimeImmutable();
         if (null !== $paymentMethod) {
             $this->paymentMethod = $paymentMethod;
         }
+    }
+
+    /** Réglée : la vente est finie, même si la commande n'est pas encore portée à table. */
+    public function markSettled(): void
+    {
+        $this->status = OrderStatus::Served;
+    }
+
+    /** Portée à table (ou retour en arrière), réglée ou non. */
+    public function setDelivered(bool $delivered): void
+    {
+        $this->servedAt = $delivered ? ($this->servedAt ?? new \DateTimeImmutable()) : null;
     }
 
     public function getPaymentMethod(): string

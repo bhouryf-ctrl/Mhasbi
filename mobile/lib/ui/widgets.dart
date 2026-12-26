@@ -124,6 +124,8 @@ ThemeData buildTheme() {
   return ThemeData(
     brightness: p.brightness,
     colorScheme: scheme,
+    // Même taille de boutons sur le web que dans l'application : jamais sous 44 px
+    visualDensity: VisualDensity.standard,
     // Polices embarquées dans l'application (voir Fonts dans tokens.dart)
     fontFamily: Fonts.body,
     fontFamilyFallback: Fonts.fallback,

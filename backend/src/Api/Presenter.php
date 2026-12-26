@@ -173,6 +173,7 @@ final class Presenter
             'creditAmount' => $c->getCreditAmount(),
             'openingFloat' => $c->getOpeningFloat(),
             'drawerOuts' => $c->getDrawerOuts(),
+            'dayOuts' => $c->getDayOuts(),
             'countedCash' => $c->getCountedCash(),
             'countedBy' => $c->getCountedBy()?->getDisplayName(),
             'countedWith' => $c->getCountedWith()?->getRegister(),
@@ -363,6 +364,7 @@ final class Presenter
             'note' => $o->getNote(),
             'takenBy' => $o->getTakenBy()?->getDisplayName(),
             'validatedAt' => $o->getValidatedAt()?->format(\DATE_ATOM),
+            'paid' => null !== $o->getPaidAt(),
             'lines' => $lines,
             'changes' => $o->getAdjustments(),
         ];

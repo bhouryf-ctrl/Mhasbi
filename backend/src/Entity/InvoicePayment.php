@@ -33,7 +33,7 @@ class InvoicePayment
     #[ORM\Column(options: ['default' => false])]
     private bool $fromDrawer;
 
-    /** Vente sur laquelle le tiroir a été compté : cette sortie y est déjà déduite. Null tant que le tiroir n'est pas compté. */
+    /** Vente sur laquelle le tiroir a été compté : cette sortie en est déduite (DayOuts). Null tant que le tiroir n'est pas compté. */
     #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?CashClosure $closure = null;
@@ -57,6 +57,6 @@ class InvoicePayment
     public function getPaidOn(): \DateTimeImmutable { return $this->paidOn; }
     public function getMethod(): PaymentMethod { return $this->method; }
     public function isFromDrawer(): bool { return $this->fromDrawer; }
-    public function getClosure(): ?CashClosure { return $this->closure; }
-    public function setClosure(?CashClosure $closure): void { $this->closure = $closure; }
+    public function getDrawer(): ?CashClosure { return $this->closure; }
+    public function setDrawer(?CashClosure $closure): void { $this->closure = $closure; }
 }

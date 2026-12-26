@@ -74,6 +74,14 @@ class Expense
     #[ORM\Column(options: ['default' => true])]
     private bool $vatGrandfathered = false;
 
+    /** Notée en comptant le tiroir : son montant est déjà dans les sorties de ce comptage */
+    public const FROM_COUNT = 'count';
+    /** Ajoutée pendant la clôture de la journée : elle peut y être enlevée */
+    public const FROM_CLOSING = 'closing';
+
+    #[ORM\Column(length: 10, nullable: true)]
+    private ?string $origin = null;
+
     /** Taux de la retenue, en pour cent (pour le certificat) */
     #[ORM\Column(type: 'float', nullable: true)]
     private ?float $withholdingRate = null;
@@ -223,6 +231,18 @@ class Expense
     public function getChargeAmount(): int
     {
         return $this->amountExclTax + $this->vat - $this->getDeductibleVat();
+    }
+
+    public function getOrigin(): ?string
+    {
+        return $this->origin;
+    }
+
+    public function setOrigin(?string $origin): static
+    {
+        $this->origin = $origin;
+
+        return $this;
     }
 
     public function getWithholding(): int

@@ -199,13 +199,29 @@ final class PurchasesAndStockTest extends ApiTestCase
 
         // 25,000 restent dans le tiroir : aucun écart, et la trésorerie ne compte la sortie qu'une fois
         $counted = $this->api('POST', '/api/closures/'.$sale['id'].'/cash-count', ['countedCash' => 25_000]);
-        self::assertSame([0, 15_000], [$counted['cashGap'], $counted['drawerOuts']]);
+        self::assertSame([0, 15_000, 0], [$counted['cashGap'], $counted['dayOuts'], $counted['drawerOuts']]);
         self::assertSame([25_000, 0], $this->money());
         self::assertFalse($this->api('GET', '/api/invoices/drawer')['open']);
 
         // Paiement annulé : l'argent n'était donc pas sorti, il manque dans le tiroir
         $this->api('DELETE', '/api/invoices/'.$id.'/payments/'.$paid['payments'][0]['id']);
         self::assertSame(-15_000, $this->api('GET', '/api/closures/'.$sale['id'])['cashGap']);
+    }
+
+    public function testInvoiceCashOutsideTheDrawerDoesNotTouchIt(): void
+    {
+        $this->api('PATCH', '/api/settings', ['salesMode' => 'count']);
+        $expresso = array_column($this->api('GET', '/api/articles'), 'id', 'name')['Expresso'];
+        $this->api('PATCH', '/api/articles/'.$expresso, ['salePrice' => 1_000]);
+        $sale = $this->api('POST', '/api/closures/count', ['register' => 'Matin', 'lines' => [['articleId' => $expresso, 'quantity' => 100]]]);
+        $first = $this->invoice()['id'];
+        // Payée en entier, dont une partie seulement avec l'argent du tiroir
+        $this->api('POST', '/api/invoices/'.$first.'/payment', ['paymentMethod' => 'cash', 'amount' => 50_000, 'fromDrawer' => false]);
+        $this->api('POST', '/api/invoices/'.$first.'/payment', ['paymentMethod' => 'cash', 'amount' => 14_000, 'fromDrawer' => true]);
+        self::assertSame(86_000, $this->api('GET', '/api/invoices/drawer')['available']);
+        self::assertSame(86_000, $this->api('GET', '/api/day/finish')['drawers'][0]['expected']);
+        $counted = $this->api('POST', '/api/closures/'.$sale['id'].'/cash-count', ['countedCash' => 86_000]);
+        self::assertSame([0, 14_000], [$counted['cashGap'], $counted['dayOuts']]);
     }
 
     public function testSameListInStockAndInPurchaseOrder(): void

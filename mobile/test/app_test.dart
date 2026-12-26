@@ -119,16 +119,23 @@ void main() {
     await tester.tap(find.byTooltip('Menu'));
     await tester.pumpAndSettle();
     for (final section in ['Accueil', 'Autres espaces', 'Ressources humaines', 'Comptabilité', 'Analyses', 'Réservations', 'Configuration']) {
-      expect(find.descendant(of: find.byKey(const ValueKey('menu')), matching: find.text(section)), findsOneWidget, reason: section);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('menu')), matching: find.text(section)),
+        findsOneWidget,
+        reason: section,
+      );
     }
     Navigator.of(tester.element(find.byKey(const ValueKey('menu')))).pop();
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Café Test'), findsOneWidget);
-    expect(find.text('1 document à vérifier'), findsOneWidget);
-    expect(find.text('Stock à surveiller'), findsWidgets);
+    expect(find.text('Facture à vérifier'), findsOneWidget);
+    expect(find.text('Produits à commander'), findsWidgets);
     expect(find.textContaining('Lait'), findsWidgets);
     // Les 7 derniers jours : total et variation honnête par rapport à la semaine d'avant
+    await tester.ensureVisible(find.text('Plus de chiffres'));
+    await tester.tap(find.text('Plus de chiffres'));
+    await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: find.byType(SegmentedButton<String>), matching: find.text('7 jours')));
     await tester.pumpAndSettle();
     expect(find.textContaining('144,300 DT'), findsOneWidget);

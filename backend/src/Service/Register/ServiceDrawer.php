@@ -12,7 +12,7 @@ use Doctrine\ORM\EntityManagerInterface;
  * Ventes comptées par service (« Matin », « Soir »…) : un seul tiroir pour la journée.
  * Quand le tiroir est compté, il contient aussi les espèces des services pas encore comptés : ils sont
  * rattachés à ce comptage, et leurs espèces y sont attendues en plus (sharedCash).
- * Un ticket photographié (caisse 1, caisse 2…) a son propre tiroir et se compte seul.
+ * Un ticket photographié pour un service y entre aussi ; celui d'une caisse (1, 2…) a son propre tiroir et se compte seul.
  */
 final class ServiceDrawer
 {
@@ -24,7 +24,7 @@ final class ServiceDrawer
 
     public static function isService(CashClosure $closure): bool
     {
-        return null !== $closure->getBusinessDate() && [] === $closure->getPages() && !\in_array($closure->getRegister(), self::OTHERS, true);
+        return null !== $closure->getBusinessDate() && ($closure->isForService() || [] === $closure->getPages()) && !\in_array($closure->getRegister(), self::OTHERS, true);
     }
 
     /**

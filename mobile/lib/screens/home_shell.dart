@@ -43,6 +43,7 @@ import 'planning_screen.dart';
 import 'purchase_order_screen.dart';
 import 'reservations_screen.dart';
 import 'scan_screen.dart';
+import 'ticket_screen.dart';
 import 'settings_screen.dart';
 import 'space_dashboards.dart';
 import 'staff_screen.dart';
@@ -453,6 +454,7 @@ class _HomeShellState extends State<HomeShell> {
     final tab = _tab == HomeShell.more ? HomeShell.home : _tab;
     Widget screen(int tab) => switch (tab) {
       HomeShell.stock => const StockScreen(),
+      HomeShell.scan when _argument == DocKind.closure => const TicketScreen(),
       HomeShell.scan => ScanScreen(initialKind: _argument is DocKind ? _argument as DocKind : DocKind.invoice),
       HomeShell.documents => const DocumentsScreen(),
       HomeShell.management => const ManagementScreen(),

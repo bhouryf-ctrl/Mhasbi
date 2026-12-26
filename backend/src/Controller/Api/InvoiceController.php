@@ -213,15 +213,12 @@ final class InvoiceController extends ApiController
 
     /** Supprime un document envoyé par erreur (photo floue, doublon…) ; validé, son effet sur le stock est annulé. */
     #[Route('/{id}', methods: ['DELETE'], requirements: ['id' => '\d+'])]
-    public function delete(int $id, DocumentStorage $storage, InvoiceValidator $validator, DrawerPayments $drawer): JsonResponse
+    public function delete(int $id, DocumentStorage $storage, InvoiceValidator $validator): JsonResponse
     {
         $document = $this->own(Invoice::class, $id);
         if (DocumentStatus::Validated === $document->getStatus()) {
             // Document validé annulé : son effet sur le stock est d'abord défait
             $validator->reopen($document);
-        }
-        foreach ($document->getPayments() as $payment) {
-            $drawer->release($payment);
         }
         $pages = $document->getPages();
         $this->em->remove($document);
@@ -297,7 +294,6 @@ final class InvoiceController extends ApiController
             $this->em->refresh($invoice);
             if (false === $in->bool('paid')) {
                 foreach ($invoice->getPayments()->toArray() as $payment) {
-                    $drawer->release($payment);
                     $invoice->removePayment($payment);
                 }
                 $invoice->markUnpaid();
@@ -362,14 +358,13 @@ final class InvoiceController extends ApiController
 
     /** Annule un seul paiement (« 0 » : celui d'une facture réglée d'un coup) ; les autres restent. */
     #[Route('/{id}/payments/{payment}', methods: ['DELETE'], requirements: ['id' => '\d+', 'payment' => '\d+'])]
-    public function cancelPayment(int $id, int $payment, DrawerPayments $drawer): JsonResponse
+    public function cancelPayment(int $id, int $payment): JsonResponse
     {
         $invoice = $this->own(Invoice::class, $id);
         if (0 === $payment) {
             $invoice->markUnpaid();
         } else {
             $found = $invoice->getPayments()->findFirst(static fn (int $k, InvoicePayment $p) => $p->getId() === $payment) ?? throw $this->createNotFoundException();
-            $drawer->release($found);
             $invoice->removePayment($found);
         }
         $this->em->flush();

@@ -484,7 +484,7 @@ class Closure {
       cashGap = _int(j['cashGap']),
       creditAmount = _int(j['creditAmount']) ?? 0,
       openingFloat = _int(j['openingFloat']),
-      drawerOuts = _int(j['drawerOuts']) ?? 0,
+      drawerOuts = (_int(j['drawerOuts']) ?? 0) + (_int(j['dayOuts']) ?? 0),
       pageCount = j['pageCount'] as int? ?? 0,
       readingError = j['readingError'] as String?,
       lines = _list(j['lines']).map(SaleLine.fromJson).toList(),

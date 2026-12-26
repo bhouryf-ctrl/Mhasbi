@@ -4,16 +4,21 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mhasbi/core/api.dart';
 import 'package:mhasbi/core/session.dart';
 import 'package:mhasbi/screens/closure_screen.dart';
 import 'package:mhasbi/screens/handover_screen.dart';
 import 'package:mhasbi/screens/suppliers_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Chiffres calculés dans l'application : montant qui suit la quantité, casse seule, dette de tous les fournisseurs.
 void main() {
-  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+  });
 
   final sent = <String, Object?>{};
   var pages = 0;
@@ -41,6 +46,28 @@ void main() {
       '/api/suppliers' => json([
         {'id': 1, 'name': 'Gros montant'},
         {'id': 2, 'name': 'Plus ancien'},
+      ]),
+      // 81 factures à payer, la plus urgente d'abord : toutes comptent dans la dette
+      '/api/invoices' when request.url.queryParameters['unpaid'] == '1' => json([
+        {
+          'id': 100,
+          'status': 'validated',
+          'supplier': {'id': 2, 'name': 'Plus ancien'},
+          'dueOn': '2026-11-20',
+          'overdue': true,
+          'remaining': 5000,
+          'totalInclTax': 5000,
+        },
+        for (var i = 0; i < 80; i++)
+          {
+            'id': i,
+            'status': 'validated',
+            'supplier': {'id': 1, 'name': 'Gros montant'},
+            'dueOn': '2099-01-20',
+            'overdue': false,
+            'remaining': 11250,
+            'totalInclTax': 11250,
+          },
       ]),
       '/api/suppliers/balances' => json([
         {'supplierId': 1, 'invoices': 80, 'bought': 900000, 'due': 900000, 'overdue': 0, 'nextDue': '2027-01-20', 'last': '2026-12-20'},
@@ -108,26 +135,24 @@ void main() {
   testWidgets('fournisseurs : dette entière, et le plus ancien à payer en premier', (tester) async {
     await show(tester, const Scaffold(body: SuppliersScreen()));
     expect(find.textContaining('905,000', findRichText: true), findsWidgets);
-    final first = tester.getTopLeft(find.text('Plus ancien').last).dy;
-    expect(first, lessThan(tester.getTopLeft(find.text('Gros montant').last).dy));
+    final first = tester.getTopLeft(find.text('Plus ancien').first).dy;
+    expect(first, lessThan(tester.getTopLeft(find.text('Gros montant').first).dy));
   });
 
   testWidgets('fin de service : la casse seule est envoyée', (tester) async {
     await show(tester, const HandoverScreen());
-    await tester.tap(find.text('Matin').first);
-    await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Casse et pertes'), '2');
+    await tester.tap(find.byIcon(Symbols.add_rounded).last);
     await tester.pump();
-    await tester.tap(find.text('Suivant'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Valider la fin de service'));
-    await tester.pumpAndSettle();
-    expect(sent['/api/handover'], {
-      'service': 'Matin',
-      'counts': [
-        {'productId': 3, 'broken': 2},
-      ],
-    });
-    expect(find.textContaining('pas compté'), findsWidgets);
+    await tester.tap(find.byIcon(Symbols.add_rounded).last);
+    await tester.pump();
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 10));
+    // Ce qui reste n'est pas noté : rien d'inventé à sa place
+    final body = sent['/api/handover'] as Map;
+    expect(body['service'], 'Matin');
+    expect(body['counts'], [
+      {'productId': 3, 'broken': 2, 'clientName': 'Verres'},
+    ]);
   });
 }

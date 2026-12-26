@@ -1,937 +1,826 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
+import 'package:material_ui/material_ui.dart';
 
-import '../core/i18n.dart';
 import '../core/api.dart';
 import '../core/format.dart';
+import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
-import '../core/trade.dart';
-import '../ui/article_image.dart';
+import '../ui/band.dart';
+import '../ui/pieces.dart';
 import '../ui/widgets.dart';
+import 'closure_screen.dart';
+import 'finish_day_screen.dart';
+import 'home_shell.dart';
 import 'partners_screen.dart' show showPartnerSale;
+import 'service_kit.dart';
 
-/// Comptage des ventes d'un service, pour un établissement sans caisse :
-/// remplace la feuille où l'on coche les consommations de 5 en 5.
-/// Chaque article est une case : un appui sur le produit ajoute 1, « +5 » ajoute 5, le crayon permet de
-/// saisir le nombre. Le comptage est gardé sur l'appareil jusqu'à la validation ; à la fin
-/// du service, il devient les ventes du jour et le stock est déduit par les recettes.
-class CountScreen extends StatelessWidget {
-  const CountScreen({super.key});
+/// Comptage des ventes d'un service : un appui sur un article ajoute 1, la barre du bas corrige le dernier touché.
+/// La saisie reste sur l'appareil jusqu'à « Enregistrer » ; elle devient alors les ventes du service et le stock suit les recettes.
+class CountScreen extends StatefulWidget {
+  const CountScreen({super.key, this.service, this.correct = false});
 
-  @override
-  Widget build(BuildContext context) {
-    final api = SessionScope.api(context);
-    final email = SessionScope.of(context).me?.email ?? '';
-    return Scaffold(
-      appBar: PageBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(tr('Comptage des ventes'), style: TypeScale.h2),
-            Text(tr('Touchez un produit pour l\'ajouter'), style: TypeScale.small),
-          ],
-        ),
-      ),
-      body: Loader<Json>(
-        // Feuille de comptage : articles de la carte et services du planning (ouverte aussi aux employés choisis)
-        load: () async => await api.get('/api/closures/count-sheet') as Json,
-        builder: (context, data, _) => _Counter(
-          articles: (data['articles'] as List).cast<Json>(),
-          services: (data['services'] as List).cast<Json>(),
-          tableOrders: (data['tableOrders'] as List? ?? const []).cast<Json>(),
-          tillSales: {for (final t in (data['tillSales'] as List? ?? const []).cast<Json>()) t['articleId'] as int: t['quantity'] as int},
-          api: api,
-          draftKey: 'count-draft:$email',
-        ),
-      ),
-    );
-  }
-}
+  /// Service ouvert en arrivant
+  final String? service;
 
-class _Counter extends StatefulWidget {
-  const _Counter({required this.articles, required this.services, required this.api, required this.draftKey, this.tableOrders = const [], this.tillSales = const {}});
-
-  /// Sorti par la caisse aujourd'hui (article → quantité) : déjà dans les ventes, compté d'office et impossible à retirer
-  final Map<int, int> tillSales;
-
-  final List<Json> articles;
-  final List<Json> services;
-
-  /// Déjà enregistré aujourd'hui par les commandes à table : à ne pas recompter.
-  final List<Json> tableOrders;
-  final Api api;
-
-  /// Comptage en cours, gardé sur l'appareil (par compte) : rien n'est perdu si l'application se ferme.
-  final String draftKey;
+  /// Ouvre directement la correction de ce service
+  final bool correct;
 
   @override
-  State<_Counter> createState() => _CounterState();
+  State<CountScreen> createState() => _CountScreenState();
 }
 
-/// Filtre « articles comptés » parmi les onglets de catégorie.
-const _sold = '\u0000sold';
+class _CountScreenState extends State<CountScreen> {
+  Json? _sheet;
+  Object? _error;
+  DayView? _dayView;
 
-class _CounterState extends State<_Counter> {
-  final Map<int, int> _counts = {};
-  String _day = isoDate(businessToday());
-  late String _service = _currentService();
+  String _day = '';
+  String _service = '';
 
-  /// Dernières actions, pour « Annuler » : article et quantité d'avant.
-  final List<(int, int)> _undo = [];
+  /// Comptages en cours : service → article → quantité
+  final _drafts = <String, Map<int, int>>{};
+  final _cards = <String, int>{};
 
-  final _search = TextEditingController();
-  String _query = '';
-  bool _searching = false;
+  /// Correction en cours : la vente d'origine, et les quantités changées
+  Json? _editing;
+  Map<int, int> _edit = {};
+  int? _editCard;
 
-  /// Catégorie affichée sur téléphone (une à la fois) ; _sold = articles comptés.
-  String? _category;
+  final _filter = MenuFilter();
+  final _qty = TextEditingController();
+  final _qtyFocus = FocusNode();
+  int? _last;
+  bool _resumed = false;
+  bool _failed = false;
+  bool _busy = false;
 
-  /// Sur grand écran : seulement les articles comptés.
-  bool _onlySold = false;
-
-  late final Map<int, Json> _byId = {for (final a in widget.articles) a['id'] as int: a};
+  Api get _api => SessionScope.api(context);
+  String get _email => SessionScope.of(context).me?.email ?? '';
+  bool get _boss => SessionScope.of(context).me?.canManage ?? false;
+  bool get _money => SessionScope.of(context).me?.canSeeMoney ?? _boss;
+  bool get _isToday => _day == isoDate(businessToday());
 
   @override
   void initState() {
     super.initState();
-    _applyTill();
-    _restore();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load(first: true));
   }
 
   @override
   void dispose() {
-    _search.dispose();
+    _filter.dispose();
+    _qty.dispose();
+    _qtyFocus.dispose();
     super.dispose();
   }
 
-  Future<void> _restore() async {
-    final saved = await widget.api.storage.read(widget.draftKey);
-    if (saved == null || !mounted) return;
+  Future<void> _load({bool first = false}) async {
+    if (!mounted) return;
     try {
-      final d = jsonDecode(saved) as Map<String, dynamic>;
-      final counts = <int, int>{
-        for (final e in (d['counts'] as Map<String, dynamic>).entries)
-          if (_byId.containsKey(int.parse(e.key)) && (e.value as int) > 0) int.parse(e.key): e.value as int,
-      };
-      if (counts.isEmpty) return;
+      final sheet = jsonDecode(jsonEncode(await _api.get('/api/closures/count-sheet'))) as Json;
+      if (!mounted) return;
+      _overlayPending(sheet);
+      if (first) {
+        _day = isoDate(businessToday());
+        await _readDrafts();
+      }
+      if (!mounted) return;
       setState(() {
-        _counts.addAll(counts);
-        _day = d['day'] as String? ?? _day;
-        _service = d['service'] as String? ?? _service;
-        _applyTill();
+        _sheet = sheet;
+        _error = null;
+        if (first) {
+          _service = widget.service != null && _services.contains(widget.service) ? widget.service! : _currentService();
+          _applyTill();
+          _resumed = _typed > 0;
+          final old = _recorded(_service);
+          if (widget.correct && old != null && old['pend'] != true) _startEdit(old);
+        }
       });
-      _toast(tr('Comptage en cours repris : {0} articles.', [_items]));
+      await _refreshDay();
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  /// La suite du soir (« Noter les restants »…), pour le bouton après l'enregistrement.
+  Future<void> _refreshDay() async {
+    try {
+      final day = await loadDay(context);
+      if (mounted) setState(() => _dayView = day);
     } catch (_) {}
   }
 
-  /// Message court, au-dessus de la barre du bas sur téléphone (sans cacher « Valider »).
-  void _toast(String message) {
-    final narrow = MediaQuery.sizeOf(context).width < 640;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 2),
-          margin: narrow ? const EdgeInsets.fromLTRB(12, 0, 12, 84) : null,
-          width: narrow ? null : 420,
-        ),
-      );
+  /// Comptages gardés hors connexion : déjà affichés comme enregistrés.
+  void _overlayPending(Json sheet) {
+    final names = {for (final a in (sheet['articles'] as List).cast<Json>()) a['id']: a};
+    final recorded = (sheet['recorded'] as List? ?? []).cast<Json>().toList();
+    for (final p in _api.status.pending.where((p) => p.path == '/api/closures/count')) {
+      final b = (p.body as Map).cast<String, dynamic>();
+      if (b['businessDate'] != isoDate(businessToday())) continue;
+      recorded
+        ..removeWhere((r) => r['label'] == b['register'])
+        ..add({
+          'label': b['register'],
+          'pend': true,
+          'status': 'validated',
+          'by': SessionScope.of(context).me?.displayName,
+          'at': b['clientAt'],
+          'total': b['clientTotal'],
+          'cardAmount': b['cardAmount'] ?? 0,
+          'lines': [
+            for (final l in (b['lines'] as List).cast<Map>())
+              if (names[l['articleId']] case final a?) {'articleId': a['id'], 'label': a['name'], 'quantity': l['quantity'], 'amount': (a['salePrice'] as int) * (l['quantity'] as int)},
+          ],
+        });
+    }
+    sheet['recorded'] = recorded;
   }
 
-  void _save() => widget.api.storage.write(
-    widget.draftKey,
-    _counts.isEmpty
-        ? null
-        : jsonEncode({
-            'day': _day,
-            'service': _service,
-            'counts': {for (final e in _counts.entries) '${e.key}': e.value},
-          }),
-  );
+  // ----- saisie gardée -----
 
-  /// Service en cours : le dernier commencé avant maintenant (Matin le matin, Soir l'après-midi).
+  String get _draftKey => _isToday ? ServiceDrafts.countKey(_email) : '${ServiceDrafts.countKey(_email)}:$_day';
+
+  Future<void> _readDrafts() async {
+    _drafts.clear();
+    _cards.clear();
+    final raw = await _api.storage.read(_draftKey);
+    if (raw == null) return;
+    try {
+      final d = jsonDecode(raw) as Json;
+      if (d['day'] != _day) return;
+      final all = d['services'] as Json? ?? (d['service'] == null ? const {} : {d['service'] as String: d['counts']});
+      for (final e in all.entries) {
+        _drafts[e.key] = {
+          for (final q in (e.value as Json).entries)
+            if ((q.value as int) > 0) int.parse(q.key): q.value as int,
+        };
+      }
+      for (final e in (d['cards'] as Json? ?? const {}).entries) {
+        _cards[e.key] = e.value as int;
+      }
+    } catch (_) {}
+  }
+
+  void _keep() {
+    if (_editing != null) return;
+    final full = {
+      for (final e in _drafts.entries)
+        if (e.value.entries.any((q) => q.value > _till(q.key))) e.key: {for (final q in e.value.entries) '${q.key}': q.value},
+    };
+    _api.storage.write(_draftKey, full.isEmpty ? null : jsonEncode({'day': _day, 'services': full, 'cards': _cards}));
+  }
+
+  // ----- lecture -----
+
+  List<Json> get _articles => (_sheet!['articles'] as List).cast<Json>();
+  late final Map<int, Json> _byId = {for (final a in _articles) a['id'] as int: a};
+  List<String> get _services {
+    final s = [for (final s in (_sheet!['services'] as List).cast<Json>()) s['label'] as String];
+    return s.isEmpty ? ['Journée'] : s;
+  }
+
+  Json? _recorded(String service) => !_isToday ? null : (_sheet!['recorded'] as List).cast<Json>().where((r) => (r['label'] as String).toLowerCase() == service.toLowerCase()).firstOrNull;
+
+  /// Déjà encaissé à la caisse : compris d'office, on ne descend pas dessous.
+  int _till(int id) {
+    if (!_isToday || _editing != null) return 0;
+    for (final t in (_sheet!['tillSales'] as List? ?? const []).cast<Json>()) {
+      if (t['articleId'] == id) return t['quantity'] as int;
+    }
+    return 0;
+  }
+
+  int get _tillItems => _editing != null || !_isToday ? 0 : _counts.keys.fold(0, (a, id) => a + _till(id));
+
+  /// Le dernier service commencé et pas encore enregistré.
   String _currentService() {
-    if (widget.services.isEmpty) return tr('Journée');
+    final all = (_sheet!['services'] as List).cast<Json>();
+    if (all.isEmpty) return 'Journée';
     final now = DateTime.now().hour * 60 + DateTime.now().minute;
     int m(Object? t) => int.parse((t as String).substring(0, 2)) * 60 + int.parse(t.substring(3));
-    final started = widget.services.where((s) => m(s['start']) <= now).toList();
-    return (started.isEmpty ? widget.services.last : started.last)['label'] as String;
+    final open = [
+      for (final s in all)
+        if (_recorded(s['label'] as String) == null) s,
+    ];
+    if (open.isEmpty) return all.last['label'] as String;
+    final started = open.where((s) => m(s['start']) <= now);
+    return (started.isEmpty ? open.first : started.last)['label'] as String;
   }
 
-  /// Minimum d'un article : ce qui est sorti par la caisse aujourd'hui (rien pour un autre jour)
-  int _till(int id) => _day == isoDate(businessToday()) ? (widget.tillSales[id] ?? 0) : 0;
-
-  /// Remet les ventes de la caisse dans le comptage (au moins ce qui est sorti par la caisse)
-  void _applyTill() {
-    for (final e in widget.tillSales.entries) {
-      if (!_byId.containsKey(e.key)) continue;
-      final min = _till(e.key);
-      if ((_counts[e.key] ?? 0) < min) _counts[e.key] = min;
-    }
-  }
-
+  Map<int, int> get _counts => _editing != null ? _edit : _drafts.putIfAbsent(_service, () => {});
   int get _items => _counts.values.fold(0, (a, b) => a + b);
-  int get _total => _counts.entries.fold(0, (sum, e) => sum + (_byId[e.key]!['salePrice'] as int) * e.value);
+  int get _typed => _items - _tillItems;
 
-  String _categoryOf(Json a) => (a['category'] as String?) ?? tr('Autres');
+  /// Une correction garde les prix du jour de la vente.
+  int _price(int id) {
+    final old = (_editing?['lines'] as List?)?.cast<Json>().where((l) => l['articleId'] == id).firstOrNull;
+    if (old != null && (old['quantity'] as int) > 0) return (old['amount'] as int) ~/ (old['quantity'] as int);
+    return _byId[id]?['salePrice'] as int? ?? 0;
+  }
 
-  /// Ventes par catégorie (nombre d'articles, montant), dans l'ordre de la carte.
-  Map<String, ({int items, int amount})> get _byCategory {
-    final out = <String, ({int items, int amount})>{};
-    for (final a in widget.articles) {
-      final n = _counts[a['id']] ?? 0;
-      if (n == 0) continue;
-      final was = out[_categoryOf(a)] ?? (items: 0, amount: 0);
-      out[_categoryOf(a)] = (items: was.items + n, amount: was.amount + n * (a['salePrice'] as int));
+  int get _total => _counts.entries.fold(0, (a, e) => a + _price(e.key) * e.value);
+  int get _card => _editing != null ? (_editCard ?? 0) : (_cards[_service] ?? 0);
+
+  void _applyTill() {
+    if (_recorded(_service) != null) return;
+    for (final a in _articles) {
+      final id = a['id'] as int;
+      final min = _till(id);
+      if (min > 0 && (_counts[id] ?? 0) < min) _counts[id] = min;
     }
-    return out;
   }
 
-  void _set(Json a, int value) {
-    final id = a['id'] as int;
-    final before = _counts[id] ?? 0;
-    final min = _till(id);
-    if (value < min) {
-      _toast(tr('{0} : {1} sorti(s) par la caisse, impossible de descendre en dessous.', [a['name'], min]));
+  // ----- gestes -----
+
+  void _set(int id, int value, {bool typing = false}) => setState(() {
+    final v = math.max(_till(id), math.min(9999, value));
+    v > 0 ? _counts[id] = v : _counts.remove(id);
+    _last = id;
+    if (!typing) _qty.text = '$v';
+    _keep();
+  });
+
+  void _bump(int id, int by) => _set(id, (_counts[id] ?? 0) + by);
+
+  String? get _qtyError {
+    if (_last == null) return null;
+    final e = wholeError(_qty.text);
+    if (e != null || _qty.text.trim().isEmpty) return e;
+    final min = _till(_last!);
+    return int.parse(_qty.text.trim()) < min ? tr('{0} déjà encaissés', [min]) : null;
+  }
+
+  void _type(String text) {
+    if (wholeError(text) == null) {
+      _set(_last!, int.tryParse(text.trim()) ?? 0, typing: true);
+    } else {
+      setState(() {});
     }
-    final v = value < min ? min : value;
-    if (v == before) return;
-    setState(() {
-      _undo.add((id, before));
-      if (_undo.length > 100) _undo.removeAt(0);
-      v == 0 ? _counts.remove(id) : _counts[id] = v;
-    });
-    _save();
   }
 
-  void _add(Json a, int delta) {
-    HapticFeedback.selectionClick();
-    _set(a, (_counts[a['id']] ?? 0) + delta);
-  }
+  void _pickService(String s) => setState(() {
+    _service = s;
+    _last = null;
+    _failed = false;
+    _applyTill();
+    _resumed = _recorded(s) == null && _typed > 0;
+  });
 
-  void _undoLast() {
-    if (_undo.isEmpty) return;
-    HapticFeedback.lightImpact();
-    final (id, before) = _undo.removeLast();
-    final now = _counts[id] ?? 0;
-    setState(() => before == 0 ? _counts.remove(id) : _counts[id] = before);
-    _save();
-    final delta = before - now;
-    _toast(tr('Annulé : {0} {1}', [_byId[id]!['name'], delta > 0 ? '+$delta' : '$delta']));
-  }
-
-  Future<void> _type(Json a) async {
-    final c = TextEditingController(text: '${_counts[a['id']] ?? ''}');
-    c.selection = TextSelection(baseOffset: 0, extentOffset: c.text.length);
-    final v = await showDialog<int>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(a['name'] as String),
-        content: TextField(
-          controller: c,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: InputDecoration(labelText: tr('Quantité vendue')),
-          onSubmitted: (t) => Navigator.pop(context, int.tryParse(t) ?? 0),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Annuler'))),
-          FilledButton(onPressed: () => Navigator.pop(context, int.tryParse(c.text) ?? 0), child: Text(tr('OK'))),
-        ],
-      ),
-    );
-    if (v != null) _set(a, v);
-  }
-
-  Future<void> _restart() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(tr('Recommencer le comptage ?')),
-        content: Text(tr('Toutes les quantités comptées seront remises à zéro, sauf ce qui est sorti par la caisse.')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Annuler'))),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Remettre à zéro'))),
-        ],
-      ),
-    );
-    if (ok != true) return;
+  void _erase() {
+    final before = Map.of(_counts);
     setState(() {
       _counts.clear();
-      _undo.clear();
       _applyTill();
+      _resumed = false;
+      _last = null;
+      _keep();
     });
-    _save();
-  }
-
-  Future<void> _validate() async {
-    if (_counts.isEmpty) throw ApiException(0, [tr('Comptez au moins un article vendu.')]);
-    if (!_counts.entries.any((e) => e.value > _till(e.key))) {
-      throw ApiException(0, [
-        tr('Rien de plus à enregistrer : ce qui est sorti par la caisse est déjà dans les ventes. Ajoutez seulement ce qui a été vendu en dehors de la caisse.'),
-      ]);
-    }
-    final cash = TextEditingController();
-    final card = TextEditingController();
-    final usual = SessionScope.of(context).me?.cashFloat ?? 0;
-    final float = TextEditingController(text: usual > 0 ? dtInput(usual) : '');
-    final byCategory = _byCategory;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(tr('Valider le comptage ?')),
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(tr('{0} · {1}', [_service, date(_day, weekday: true)]), style: TextStyle(color: AppColors.muted)),
-              const SizedBox(height: 10),
-              // Détail article par article, pour relire avant d'envoyer
-              Flexible(
-                child: Container(
-                  decoration: BoxDecoration(
-                    border: Border.all(color: AppColors.line),
-                    borderRadius: BorderRadius.circular(Radii.field),
-                  ),
-                  child: ListView(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    children: [
-                      for (final c in byCategory.entries) ...[
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(10, 6, 10, 2),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  c.key,
-                                  style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.navy),
-                                ),
-                              ),
-                              Text(
-                                dt(c.value.amount),
-                                style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.navy),
-                              ),
-                            ],
-                          ),
-                        ),
-                        for (final a in widget.articles)
-                          if (_categoryOf(a) == c.key && (_counts[a['id']] ?? 0) > 0)
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(18, 2, 10, 2),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      _till(a['id'] as int) > 0 ? '${a['name']} · ${tr('dont {0} à la caisse', [_till(a['id'] as int)])}' : a['name'] as String,
-                                      style: const TextStyle(fontSize: 13.5),
-                                    ),
-                                  ),
-                                  Text(
-                                    '× ${_counts[a['id']]}',
-                                    textDirection: TextDirection.ltr,
-                                    style: TextStyle(color: AppColors.muted, fontSize: 13),
-                                  ),
-                                  SizedBox(
-                                    width: 96,
-                                    child: Text(dt(_counts[a['id']]! * (a['salePrice'] as int)), textAlign: TextAlign.right, style: const TextStyle(fontSize: 13.5)),
-                                  ),
-                                ],
-                              ),
-                            ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(tr('{0} articles · {1}', [_items, dt(_total)]), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
-              const SizedBox(height: 14),
-              MoneyField(controller: float, label: tr('Fond de caisse du matin'), required: false),
-              const SizedBox(height: 10),
-              MoneyField(controller: card, label: tr('Payé par carte ou D17'), required: false),
-              const SizedBox(height: 10),
-              MoneyField(controller: cash, label: tr('Espèces comptées dans la caisse (facultatif)'), required: false),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Continuer à compter'))),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Valider'))),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    final counted = cash.text.trim().isEmpty ? null : parseDt(cash.text);
-    final closure = await widget.api.post('/api/closures/count', {
-      'businessDate': _day,
-      'register': _service,
-      'lines': [
-        // Ce qui est sorti par la caisse est déjà enregistré : seul le reste compté est envoyé
-        for (final e in _counts.entries)
-          if (e.value - _till(e.key) > 0) {'articleId': e.key, 'quantity': e.value - _till(e.key)},
-      ],
-      'cardAmount': ?parseDt(card.text),
-      'countedCash': counted,
-      if (counted != null) 'openingFloat': ?parseDt(float.text),
-    }) as Json;
-    if (!mounted) return;
-    // Écart du serveur : fond de caisse retiré, remises partenaires du service déjà comptées
-    final gap = closure['cashGap'] as int?;
     showDone(
       context,
-      // Compté par un employé : envoyé au gérant, qui vérifie avant validation
-      closure['status'] == 'to_verify'
-          ? tr('Comptage envoyé au gérant pour vérification : {0}.', [dt(closure['totalCollected'] as int)])
-          : gap == null || gap == 0
-          ? tr('Ventes du service enregistrées : {0}.', [dt(closure['totalCollected'] as int)])
-          : tr('Ventes enregistrées : {0}. Écart de caisse : {1}.', [dt(closure['totalCollected'] as int), dt(gap, sign: true)]),
+      _tillItems > 0 ? tr('Saisie effacée, les {0} encaissés restent', [_tillItems]) : tr('Saisie effacée'),
+      onUndo: () => setState(() {
+        _counts
+          ..clear()
+          ..addAll(before);
+        _resumed = true;
+        _keep();
+      }),
     );
-    setState(() {
-      _counts.clear();
-      _undo.clear();
-      _applyTill();
-      _onlySold = false;
-      if (_category == _sold) _category = null;
-    });
-    _save();
-    await showStockWarnings(context, closure['stockWarnings']);
   }
 
-  /// « Vente partenaire » : seulement pour le service du jour (la remise est notée aujourd'hui).
-  bool get _partners => (SessionScope.of(context).me?.has('partners') ?? false) && _day == isoDate(businessToday());
+  void _startEdit(Json old) {
+    _editing = old;
+    _edit = {
+      for (final l in (old['lines'] as List).cast<Json>())
+        if (l['articleId'] != null) l['articleId'] as int: l['quantity'] as int,
+    };
+    _editCard = old['cardAmount'] as int?;
+    _service = old['label'] as String;
+    _last = null;
+    _filter.reset();
+  }
 
+  Future<void> _correct(Json old) async {
+    if (old['ticket'] == true) {
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ClosureScreen(closureId: old['closureId'] as int)));
+      await _load();
+      return;
+    }
+    await whenDayOpen(context, () async => setState(() => _startEdit(old)));
+  }
+
+  void _stopEdit() {
+    final (old, kept, card) = (_editing!, _edit, _editCard);
+    setState(() => (_editing = null, _last = null));
+    showDone(
+      context,
+      tr('Correction abandonnée'),
+      onUndo: () => setState(() {
+        _editing = old;
+        _edit = kept;
+        _editCard = card;
+      }),
+    );
+  }
+
+  Json _body(Iterable<MapEntry<int, int>> counts, int card, {Json? correct}) => {
+    'businessDate': _day,
+    'register': _service,
+    if (correct != null) 'closureId': correct['closureId'],
+    'lines': [
+      for (final e in counts)
+        if (e.value - _till(e.key) > 0) {'articleId': e.key, 'quantity': e.value - _till(e.key)},
+    ],
+    'cardAmount': card,
+  };
+
+  Future<void> _save() => whenDayOpen(context, () async {
+    if (_busy) return;
+    if (_typed == 0) {
+      showError(context, ApiException(0, [tr('Tout est déjà encaissé. Ajoutez seulement ce qui a été vendu hors de la caisse.')]));
+      return;
+    }
+    if (_card > _total) {
+      showError(context, ApiException(0, [tr('Le montant payé par carte dépasse le total.')]));
+      return;
+    }
+    final old = _editing;
+    final sent = _body(_counts.entries, _card, correct: old);
+    final service = _service;
+    setState(() => (_busy = true, _failed = false));
+    try {
+      final result = await _api.postOrQueue('/api/closures/count', {
+        ...sent,
+        'clientTotal': _counts.entries.fold<int>(0, (a, e) => a + _price(e.key) * (e.value - _till(e.key))),
+        'clientAt': DateTime.now().toIso8601String(),
+      }, label: '${tr('Comptage')} · ${trServer(service)}') as Json?;
+      if (!mounted) return;
+      final counted = Map.of(_counts);
+      _editing = null;
+      _drafts.remove(service);
+      _cards.remove(service);
+      _keep();
+      _last = null;
+      _resumed = false;
+      _filter.reset();
+      if (!_isToday) {
+        _day = isoDate(businessToday());
+        await _readDrafts();
+      }
+      await _load();
+      if (!mounted) return;
+      if (result == null) {
+        showDone(context, tr('Gardé ici, envoi au retour du réseau'));
+        return;
+      }
+      showDone(
+        context,
+        old != null
+            ? tr('Correction enregistrée')
+            : result['status'] == 'to_verify'
+            ? tr('Envoyé au gérant : {0}', [salesOf(service)])
+            : savedOf(service),
+        onUndo: !_boss
+            ? null
+            : () => _undo(() async {
+                if (old != null) {
+                  await _api.post('/api/closures/count', {
+                    'closureId': old['closureId'],
+                    'register': service,
+                    'cardAmount': old['cardAmount'],
+                    'lines': [
+                      for (final l in (old['lines'] as List).cast<Json>()) {'articleId': l['articleId'], 'quantity': l['quantity']},
+                    ],
+                  });
+                } else {
+                  await _api.delete('/api/closures/${result['id']}');
+                  _drafts[service] = counted;
+                  _cards[service] = sent['cardAmount'] as int;
+                  _keep();
+                }
+              }),
+      );
+      await showStockWarnings(context, result['stockWarnings']);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _failed = true);
+        showError(context, e);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  });
+
+  Future<void> _undo(Future<void> Function() send) async {
+    try {
+      await send();
+      await _load();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  Future<void> _pickDay() async {
+    final now = businessToday();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: DateTime.parse(_day),
+      firstDate: now.subtract(Duration(days: _boss ? 60 : 3)),
+      lastDate: now,
+    );
+    if (picked == null || !mounted) return;
+    _day = isoDate(picked);
+    await _readDrafts();
+    if (mounted) _pickService(_service);
+  }
+
+  /// Les articles d'un client partenaire font partie des ventes du service, au prix normal.
   Future<void> _partnerSale() async {
-    final sold = await showPartnerSale(context, articles: widget.articles, register: _service);
+    final sold = await showPartnerSale(context, articles: _articles, register: _service);
     if (sold == null || sold.isEmpty || !mounted) return;
-    // Les articles du client partenaire font partie des ventes du service : ajoutés au comptage, au prix normal
     setState(() {
       for (final e in sold.entries) {
         _counts[e.key] = (_counts[e.key] ?? 0) + e.value;
       }
-      _undo.clear();
+      _keep();
     });
-    _save();
   }
 
-  bool _matches(Json a) {
-    if (_query.isEmpty) return true;
-    String fold(String s) => s
-        .toLowerCase()
-        .replaceAll(RegExp('[àâä]'), 'a')
-        .replaceAll(RegExp('[éèêë]'), 'e')
-        .replaceAll(RegExp('[îï]'), 'i')
-        .replaceAll(RegExp('[ôö]'), 'o')
-        .replaceAll(RegExp('[ùûü]'), 'u')
-        .replaceAll('ç', 'c');
-    return fold(a['name'] as String).contains(fold(_query));
-  }
+  // ----- écran -----
 
-  Widget _tiles(List<Json> articles, {bool shrink = false}) {
-    if (articles.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.all(24),
-        child: Center(
-          child: Text(_query.isNotEmpty ? tr('Aucun article ne correspond.') : tr('Aucun article compté pour le moment.'), style: TextStyle(color: AppColors.muted)),
+  @override
+  Widget build(BuildContext context) {
+    final sheet = _sheet;
+    final saved = sheet == null || _editing != null ? null : _recorded(_service);
+    final counting = sheet != null && _articles.isNotEmpty && saved == null;
+    final me = SessionScope.of(context).me;
+    final side = counting && MediaQuery.sizeOf(context).width >= 1200;
+    final title = tr('Comptage des ventes');
+    final sub = _editing != null
+        ? correctionOf(_service)
+        : sheet != null && !_isToday
+        ? tr('Journée du {0}', [date(_day, long: true)])
+        : null;
+    final actions = [
+      if (_editing != null)
+        BandAction(icon: Symbols.close_rounded, label: tr('Abandonner la correction'), onTap: _stopEdit)
+      else if (sheet != null && _articles.isNotEmpty) ...[
+        BandAction(icon: Symbols.event_rounded, label: _isToday ? tr('Autre jour') : date(_day), onTap: _pickDay),
+        if (counting && _isToday && (me?.has('partners') ?? false)) BandAction(icon: Symbols.handshake_rounded, label: tr('Vente partenaire'), guide: 'count.partner', onTap: _partnerSale),
+      ],
+    ];
+    final content = <Widget>[
+      if (sheet == null)
+        _error == null ? const SizedBox(height: 320, child: PageSkeleton()) : FailNote(tr('La carte ne se charge pas.'), onRetry: () => _load(first: true))
+      else if (_articles.isEmpty)
+        Blank(
+          icon: Symbols.menu_book_rounded,
+          title: tr('Aucun article à compter'),
+          action: _boss ? FilledButton(onPressed: () => HomeShell.open(context, 'catalog'), child: Text(tr('Ajouter un article'))) : null,
+        )
+      else ...[
+        ..._notes(),
+        if (_editing == null || counting) _tools(finder: counting),
+        if (saved != null) _savedCards(saved) else if (counting) _tiles(),
+      ],
+    ];
+    if (!side) return BandPage(title: title, sub: sub, actions: actions, onRefresh: _load, bar: counting ? _bar() : null, children: content);
+    return BandPage(
+      title: title,
+      sub: sub,
+      actions: actions,
+      bar: _bar(),
+      body: Align(
+        alignment: AlignmentDirectional.topStart,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1280),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsetsDirectional.fromSTEB(Space.l, 20, 0, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (i, c) in content.indexed) ...[if (i > 0) const SizedBox(height: 18), c],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 18),
+              SizedBox(
+                width: 300,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(0, 20, 0, 24),
+                  child: Panel(
+                    title: salesOf(_service),
+                    children: [
+                      if (_counts.isEmpty) Text(tr('Rien de compté'), style: Txt.muted) else ...[_lines(), _cardLine()],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: Space.l),
+            ],
+          ),
         ),
-      );
+      ),
+    );
+  }
+
+  List<Widget> _notes() {
+    final orders = _isToday && _editing == null ? (_sheet!['tableOrders'] as List? ?? const []).cast<Json>() : const <Json>[];
+    return [
+      if (_failed)
+        FailNote(tr('L\'enregistrement n\'est pas passé. Le comptage est gardé ici.'), onRetry: _save)
+      else if (_resumed && _editing == null && _typed > 0 && _recorded(_service) == null)
+        KeptNote(tr('{0} déjà comptés', [articles(_typed)]), onErase: _erase),
+      if (orders.isNotEmpty && _recorded(_service) == null)
+        Note(tr('Déjà dans les ventes, par les tables : {0}. Ne les recomptez pas.', [orders.map((o) => '${o['quantity']} ${o['article']}').join(', ')])),
+    ];
+  }
+
+  Widget _tools({required bool finder}) {
+    final seg = _editing != null
+        ? null
+        : GuideTarget(
+            'count.services',
+            child: Seg<String>(options: [for (final s in _services) (s, checked(trServer(s), _recorded(s) != null))], value: _service, onPick: _pickService),
+          );
+    final find = finder ? MenuFinder(filter: _filter, articles: _articles, onChanged: () => setState(() {})) : null;
+    final wide = MediaQuery.sizeOf(context).width >= 600;
+    if (seg == null || find == null || !wide || _services.length > 3) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [?seg, if (seg != null && find != null) const SizedBox(height: 10), ?find]);
     }
-    return GridView.builder(
-      shrinkWrap: shrink,
-      physics: shrink ? const NeverScrollableScrollPhysics() : null,
-      padding: shrink ? EdgeInsets.zero : const EdgeInsets.fromLTRB(10, 4, 10, 16),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 210, mainAxisExtent: 210, crossAxisSpacing: 8, mainAxisSpacing: 8),
-      itemCount: articles.length,
-      itemBuilder: (context, i) {
-        final a = articles[i];
-        return _Tile(article: a, count: _counts[a['id']] ?? 0, till: _till(a['id'] as int), onAdd: (d) => _add(a, d), onType: () => _type(a));
+    return Row(
+      children: [
+        SizedBox(width: 130.0 * _services.length, child: seg),
+        const SizedBox(width: 16),
+        Expanded(child: find),
+      ],
+    );
+  }
+
+  Widget _tiles() {
+    final shown = _filter.pick(_articles);
+    final large = MediaQuery.sizeOf(context).width >= 1200;
+    return TileGrid(
+      count: shown.length,
+      height: large ? 92 : 84,
+      minWidth: large ? 188 : 172,
+      gap: large ? 10 : 8,
+      builder: (context, i) {
+        final id = shown[i]['id'] as int;
+        return CountTile(article: shown[i], count: _counts[id] ?? 0, last: _last == id, onTap: () => _bump(id, 1));
       },
     );
   }
 
-  /// Téléphone : onglets de catégorie (avec le nombre compté), une catégorie à la fois.
-  Widget _phoneSheet(Map<String, List<Json>> categories) {
-    final names = categories.keys.toList();
-    final current = _category == _sold || names.contains(_category) ? _category! : names.first;
-    final sold = _byCategory;
-    final List<Json> shown = _query.isNotEmpty
-        ? widget.articles.where(_matches).toList()
-        : current == _sold
-        ? widget.articles.where((a) => (_counts[a['id']] ?? 0) > 0).toList()
-        : categories[current]!;
-    return Column(
-      children: [
-        SizedBox(
-          height: 50,
-          child: _searching
-              ? Padding(padding: const EdgeInsets.fromLTRB(10, 6, 10, 4), child: _searchField(autofocus: true))
-              : ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.fromLTRB(6, 6, 10, 4),
-                  children: [
-                    IconButton(tooltip: tr('Rechercher un article'), icon: const Icon(Symbols.search_rounded), onPressed: () => setState(() => _searching = true)),
-                    for (final n in names)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 6),
-                        child: ChoiceChip(label: Text(sold[n] == null ? n : '$n · ${sold[n]!.items}'), selected: n == current, onSelected: (_) => setState(() => _category = n)),
-                      ),
-                    if (_counts.isNotEmpty)
-                      ChoiceChip(
-                        avatar: const Icon(Symbols.checklist_rounded, size: 20),
-                        label: Text(tr('Comptés · {0}', [_items])),
-                        selected: current == _sold,
-                        onSelected: (_) => setState(() => _category = _sold),
-                      ),
-                  ],
-                ),
-        ),
-        Expanded(child: _tiles(shown)),
-      ],
-    );
-  }
-
-  /// Grand écran : toutes les catégories l'une sous l'autre, en cases.
-  Widget _wideSheet(Map<String, List<Json>> categories) {
-    final sold = _byCategory;
-    final sections = <MapEntry<String, List<Json>>>[
-      for (final e in categories.entries)
-        if (e.value.where((a) => _matches(a) && (!_onlySold || (_counts[a['id']] ?? 0) > 0)).toList() case final items when items.isNotEmpty) MapEntry(e.key, items),
-    ];
-    if (sections.isEmpty) return _tiles(const []);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(14, 6, 14, 20),
-      children: [
-        for (final s in sections) ...[_CategoryHeader(name: s.key, sold: sold[s.key]), _tiles(s.value, shrink: true), const SizedBox(height: 8)],
-      ],
-    );
-  }
-
-  Widget _searchField({bool autofocus = false}) => TextField(
-    controller: _search,
-    autofocus: autofocus,
-    onChanged: (v) => setState(() => _query = v.trim()),
-    style: TypeScale.plex(15, weight: FontWeight.w500),
-    decoration: InputDecoration(
-      isDense: true,
-      filled: true,
-      fillColor: AppColors.card,
-      hintText: trade['searchItem'],
-      hintStyle: TypeScale.plex(15).copyWith(color: AppColors.muted),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(Radii.pill),
-        borderSide: BorderSide(color: AppColors.lineStrong),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(Radii.pill),
-        borderSide: BorderSide(color: AppColors.lineStrong),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(Radii.pill),
-        borderSide: BorderSide(color: AppColors.navy, width: 2),
-      ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      prefixIcon: Icon(Symbols.search_rounded, size: 22, color: AppColors.navy),
-      suffixIcon: _searching || _query.isNotEmpty
-          ? IconButton(
-              tooltip: tr('Effacer'),
-              icon: const Icon(Symbols.close_rounded, size: 20),
-              onPressed: () => setState(() {
-                _search.clear();
-                _query = '';
-                _searching = false;
-              }),
-            )
-          : null,
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final categories = <String, List<Json>>{};
-    for (final a in widget.articles) {
-      categories.putIfAbsent(_categoryOf(a), () => []).add(a);
-    }
-    final services = widget.services.isEmpty ? [tr('Journée')] : [for (final s in widget.services) s['label'] as String];
-    final narrow = MediaQuery.sizeOf(context).width < 640;
-
-    final choices = GuideTarget(
-      'count.services',
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final s in services)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 6),
-              child: ChoiceChip(
-                label: Text(s),
-                selected: _service == s,
-                onSelected: (_) {
-                  setState(() => _service = s);
-                  _save();
-                },
-              ),
-            ),
-          TextButton.icon(
-            icon: const Icon(Symbols.event_rounded, size: 20),
-            label: Text(_day == isoDate(businessToday()) ? tr('Aujourd\'hui') : date(_day)),
-            onPressed: () async {
-              final now = DateTime.now();
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: DateTime.parse(_day),
-                firstDate: now.subtract(Duration(days: SessionScope.of(context).me?.isEmployee ?? false ? 3 : 60)),
-                lastDate: now,
-              );
-              if (picked != null) {
-                setState(() {
-                  _day = isoDate(picked);
-                  _applyTill();
-                });
-                _save();
-              }
+  /// Articles comptés, dans l'ordre de la carte pour ne pas bouger sous le doigt.
+  Widget _lines([VoidCallback? after]) => Lines(
+    children: [
+      for (final a in _articles)
+        if ((_counts[a['id']] ?? 0) > 0)
+          ItemLine(
+            name: a['name'] as String,
+            count: _counts[a['id']]!,
+            min: _till(a['id'] as int),
+            sub: [
+              if (_money) dt(_counts[a['id']]! * _price(a['id'] as int)),
+              if (_till(a['id'] as int) > 0) tr('dont {0} encaissés', [_till(a['id'] as int)]),
+            ].join(' · '),
+            onChanged: (d) {
+              _bump(a['id'] as int, d);
+              after?.call();
             },
           ),
-          if (_partners)
-            GuideTarget(
-              'count.partner',
-              child: TextButton.icon(icon: const Icon(Symbols.handshake_rounded, size: 20), label: Text(tr('Vente partenaire')), onPressed: _partnerSale),
-            ),
-        ],
-      ),
-    );
-    final total = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(_items == 1 ? tr('1 article') : tr('{0} articles', [_items]), style: TextStyle(color: AppColors.muted, fontSize: 13)),
-        Text(
-          dt(_total),
-          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 18, color: AppColors.navy),
-        ),
-      ],
-    );
-    final undo = IconButton.outlined(
-      tooltip: _undo.isEmpty ? tr('Annuler la dernière action') : tr('Annuler : {0}', [_byId[_undo.last.$1]!['name']]),
-      icon: const Icon(Symbols.undo_rounded),
-      onPressed: _undo.isEmpty ? null : _undoLast,
-    );
-    final restart = IconButton(tooltip: tr('Recommencer le comptage'), icon: const Icon(Symbols.restart_alt_rounded), onPressed: _counts.isEmpty ? null : _restart);
-    final validate = GuideTarget(
-      'count.validate',
-      child: ActionButton(label: narrow ? tr('Valider') : tr('Valider le service'), icon: Symbols.check_rounded, onPressed: _counts.isEmpty ? null : _validate),
-    );
+    ],
+  );
 
-    final body = widget.articles.isEmpty
-        ? Padding(
-            padding: const EdgeInsets.all(16),
-            child: Notice(tr('Ajoutez d\'abord vos articles.'), tone: Tone.info),
-          )
-        : narrow
-        ? _phoneSheet(categories)
-        : _wideSheet(categories);
-    final qr = widget.tableOrders.isEmpty || _day != isoDate(businessToday())
-        ? null
-        : Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-            child: Notice(
-              tr('Déjà compté par les commandes à table : {0}. Ne les recomptez pas.', [widget.tableOrders.map((o) => '${o['quantity']} × ${o['article']}').join(', ')]),
-              tone: Tone.info,
-              icon: Symbols.qr_code_2_rounded,
-            ),
-          );
+  Widget _cardLine([VoidCallback? after]) => Line(
+    title: tr('Payé par carte ou D17'),
+    value: dt(_card),
+    onTap: () async {
+      final v = await askMoney(context, title: tr('Payé par carte ou D17'), value: _card, max: _total);
+      if (v == null || !mounted) return;
+      setState(() {
+        if (_editing != null) {
+          _editCard = v;
+        } else {
+          v == 0 ? _cards.remove(_service) : _cards[_service] = v;
+          _keep();
+        }
+      });
+      after?.call();
+    },
+  );
 
-    if (narrow) {
-      return Column(
-        children: [
-          Material(
-            color: Colors.white,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: choices),
-              ),
-            ),
-          ),
-          const Divider(height: 1),
-          ?qr,
-          Expanded(child: body),
-          // En bas, sous le pouce : annuler, total, validation
-          BottomBarPresence(
-            child: Material(
-              color: Colors.white,
-              elevation: 6,
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
-                  child: Row(
-                    children: [
-                      undo,
-                      restart,
-                      const SizedBox(width: 4),
-                      Expanded(child: total),
-                      SizedBox(width: 140, child: validate),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-
-    return Column(
-      children: [
-        Material(
-          color: Colors.white,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: choices),
-                ),
-                const SizedBox(width: 8),
-                undo,
-                restart,
-                const SizedBox(width: 10),
-                total,
-                const SizedBox(width: 14),
-                SizedBox(width: 210, child: validate),
-              ],
-            ),
-          ),
-        ),
-        const Divider(height: 1),
-        // Recherche sur sa propre ligne, large et bien visible
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 2),
-          child: Row(
-            children: [
-              Expanded(
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: _searchField()),
-                ),
-              ),
-              if (_counts.isNotEmpty) ...[
-                const SizedBox(width: 10),
-                FilterChip(label: Text(tr('Seulement les comptés · {0}', [_items])), selected: _onlySold, onSelected: (v) => setState(() => _onlySold = v)),
-              ],
-            ],
-          ),
-        ),
-        ?qr,
-        Expanded(child: body),
-      ],
-    );
-  }
-}
-
-/// Titre d'une catégorie, avec son total (articles vendus, montant), comme au bas des blocs de la feuille.
-class _CategoryHeader extends StatelessWidget {
-  const _CategoryHeader({required this.name, required this.sold});
-
-  final String name;
-  final ({int items, int amount})? sold;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(2, 10, 2, 8),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.navy, fontSize: 15),
-          ),
-        ),
-        if (sold != null)
-          Text(
-            sold!.items == 1 ? tr('{0} vendu · {1}', [1, dt(sold!.amount)]) : tr('{0} vendus · {1}', [sold!.items, dt(sold!.amount)]),
-            style: TextStyle(color: AppColors.accent, fontWeight: FontWeight.w600, fontSize: 13),
-          ),
-      ],
+  void _detail() => openSheet<void>(
+    context,
+    title: salesOf(_service),
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) {
+        void again() => _counts.isEmpty ? Navigator.pop(c) : set(() {});
+        return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [_lines(again), const SizedBox(height: 4), _cardLine(again)]);
+      },
     ),
   );
-}
 
-/// Une case par article : un appui sur le produit ajoute 1 ; en bas, −1, saisie du nombre et +5.
-class _Tile extends StatelessWidget {
-  const _Tile({required this.article, required this.count, required this.onAdd, required this.onType, this.till = 0});
-
-  final Json article;
-  final int count;
-
-  /// Sorti par la caisse : compté d'office, on ne peut pas descendre en dessous
-  final int till;
-  final ValueChanged<int> onAdd;
-  final VoidCallback onType;
-
-  @override
-  Widget build(BuildContext context) {
-    final on = count > 0;
-    final price = dt(article['salePrice'] as int);
-    Widget small(Widget child, VoidCallback? onTap, {bool filled = false, String? tooltip}) => Expanded(
-      child: Tooltip(
-        message: tooltip ?? '',
-        child: SizedBox(
-          height: 40,
-          child: Material(
-            color: filled ? AppColors.navy : Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(Radii.field),
-              side: BorderSide(color: filled ? AppColors.navy : AppColors.line),
+  Widget _bar() {
+    final total = _total;
+    final (int diff, int more) = _editing == null
+        ? (0, 0)
+        : (total - (_editing!['total'] as int? ?? total), _items - (_editing!['lines'] as List).cast<Json>().fold<int>(0, (a, l) => a + (l['quantity'] as int)));
+    final sum = BarSum(
+      value: _money ? dt(total) : articles(_items),
+      sub: [
+        _money ? articles(_items) : trServer(_service),
+        if (_tillItems > 0) tr('dont {0} encaissés', [_tillItems]),
+        if (_money && diff != 0) dt(diff, sign: true) else if (!_money && more != 0) '${more > 0 ? '+' : ''}$more',
+      ].join(' · '),
+      onTap: _items == 0 ? null : _detail,
+    );
+    final save = GuideTarget(
+      'count.validate',
+      child: FilledButton.icon(onPressed: _items == 0 || _qtyError != null || _busy ? null : _save, icon: const Icon(Symbols.check_rounded, size: 20), label: Text(tr('Enregistrer'))),
+    );
+    final end = Row(
+      children: [
+        Expanded(child: sum),
+        const SizedBox(width: 12),
+        save,
+      ],
+    );
+    return LayoutBuilder(
+      builder: (context, box) => box.maxWidth < 640
+          ? Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [_lastRow(), const SizedBox(height: 8), end])
+          : Row(
+              children: [
+                Expanded(child: _lastRow()),
+                const SizedBox(width: 20),
+                Expanded(child: end),
+              ],
             ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onTap,
-              child: Center(
-                child: DefaultTextStyle.merge(
-                  // Police intégrée : sans elle, la version web va chercher Roboto en ligne (boutons vides hors ligne)
-                  style: TextStyle(
-                    fontFamily: 'IBMPlexSans',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: filled ? Colors.white : (onTap == null ? AppColors.line : AppColors.navy),
-                  ),
-                  child: IconTheme.merge(
-                    data: IconThemeData(size: 17, color: onTap == null ? AppColors.line : AppColors.muted),
-                    child: child,
-                  ),
-                ),
+    );
+  }
+
+  /// Le dernier article touché, toujours à la même place : −1, la quantité, +5.
+  Widget _lastRow() {
+    final p = Palette.current;
+    final id = _last;
+    if (id == null || (_items == 0 && !_qtyFocus.hasFocus)) {
+      return SizedBox(
+        height: 50,
+        child: Row(
+          children: [
+            Icon(Symbols.touch_app_rounded, size: 24, color: p.primary),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                tr('Touchez un article, corrigez ici'),
+                style: Txt.body.copyWith(color: p.inkSecondary, fontWeight: FontWeight.w500),
               ),
             ),
+          ],
+        ),
+      );
+    }
+    final name = _byId[id]!['name'] as String;
+    final value = _counts[id] ?? 0;
+    final min = _till(id);
+    final error = _qtyError;
+    Widget button(String text, String label, VoidCallback? onTap) => SizedBox(
+      width: 48,
+      height: 46,
+      child: Semantics(
+        label: '$name, $label',
+        button: true,
+        excludeSemantics: true,
+        onTap: onTap,
+        child: OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            padding: EdgeInsets.zero,
+            minimumSize: const Size(48, 46),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           ),
+          onPressed: onTap,
+          child: Text(text, textDirection: TextDirection.ltr),
         ),
       ),
     );
-
-    return Semantics(
-      button: true,
-      label: tr('{0} : {1} vendus. Toucher pour ajouter 1.', [article['name'], count]),
-      child: Material(
-        color: on ? AppColors.accentSoft : Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Radii.field),
-          side: BorderSide(color: on ? AppColors.accent.withValues(alpha: .45) : AppColors.line, width: on ? 1.4 : 1),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => onAdd(1),
-          onLongPress: onType,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Photo de l'article (ou photo d'illustration), avec le nombre compté posé dessus
-              SizedBox(
-                height: 92,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ArticleImage(
-                      articleId: article['id'] as int,
-                      name: article['name'] as String,
-                      category: article['category'] as String?,
-                      hasPhoto: article['hasPhoto'] == true,
-                      iconSize: 36,
-                    ),
-                    if (!on) DecoratedBox(decoration: BoxDecoration(color: Colors.white.withValues(alpha: .08))),
-                    PositionedDirectional(
-                      top: 6,
-                      end: 6,
-                      child: Bump(
-                        value: count,
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          constraints: const BoxConstraints(minWidth: 34),
-                          height: 34,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: on ? AppColors.accent : Colors.black.withValues(alpha: .45),
-                            borderRadius: BorderRadius.circular(Radii.pill),
-                            border: Border.all(color: Colors.white, width: 2),
-                          ),
-                          child: Text(
-                            '$count',
-                            textDirection: TextDirection.ltr,
-                            style: const TextStyle(fontFamily: 'IBMPlexSans', fontWeight: FontWeight.w600, fontSize: 16, height: 1, color: Colors.white),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 6, 8, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              article['name'] as String,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, height: 1.2),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(price, style: TextStyle(color: AppColors.muted, fontSize: 13)),
-                            if (till > 0)
-                              Row(
-                                children: [
-                                  Icon(Symbols.lock_rounded, size: 12, color: AppColors.navy),
-                                  const SizedBox(width: 3),
-                                  Flexible(
-                                    child: Text(
-                                      tr('{0} à la caisse', [till]),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(color: AppColors.navy, fontSize: 13, fontWeight: FontWeight.w600),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                          ],
-                        ),
-                      ),
-                      Row(
-                        children: [
-                          // « −1 » et « +5 » restent ainsi en arabe (de droite à gauche, ils deviendraient « 1− », « 5+ »)
-                          small(const Text('−1', textDirection: TextDirection.ltr), count <= till ? null : () => onAdd(-1)),
-                          const SizedBox(width: 5),
-                          small(const Icon(Symbols.edit_rounded), onType, tooltip: tr('Saisir la quantité')),
-                          const SizedBox(width: 5),
-                          small(const Text('+5', textDirection: TextDirection.ltr), () => onAdd(5), filled: true),
-                        ],
-                      ),
-                    ],
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 50),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, maxLines: error == null ? 2 : 1, overflow: TextOverflow.ellipsis, style: Txt.strong.copyWith(height: 1.2)),
+                if (error != null)
+                  Text(error, style: Txt.muted.copyWith(color: p.dangerInk, height: 1.2))
+                else if (min > 0)
+                  Text(tr('dont {0} encaissés', [min]), style: Txt.muted.copyWith(height: 1.2)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          button('−1', tr('enlever 1'), value > min ? () => _bump(id, -1) : null),
+          const SizedBox(width: 6),
+          SizedBox(
+            width: 64,
+            height: 46,
+            child: Semantics(
+              label: '$name, ${tr('quantité')}',
+              child: TextField(
+                controller: _qty,
+                focusNode: _qtyFocus,
+                onTap: () => _qty.selection = TextSelection(baseOffset: 0, extentOffset: _qty.text.length),
+                onChanged: _type,
+                textAlign: TextAlign.center,
+                textAlignVertical: TextAlignVertical.center,
+                keyboardType: TextInputType.number,
+                inputFormatters: [LengthLimitingTextInputFormatter(6)],
+                cursorColor: error == null ? Colors.white : p.dangerInk,
+                style: Txt.h2.copyWith(fontSize: 20, fontWeight: FontWeight.w700, height: 1.1, color: error == null ? Colors.white : p.dangerInk),
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: true,
+                  fillColor: error == null ? p.hero : p.dangerSoft,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: error == null ? BorderSide.none : BorderSide(color: p.danger, width: 2),
                   ),
                 ),
               ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          button('+5', tr('ajouter 5'), () => _bump(id, 5)),
+        ],
+      ),
+    );
+  }
+
+  Widget _savedCards(Json r) {
+    final lines = (r['lines'] as List).cast<Json>();
+    final n = lines.fold<num>(0, (a, l) => a + (l['quantity'] as num));
+    final verify = r['status'] == 'to_verify';
+    final head = Panel(
+      gap: 10,
+      children: [
+        SavedHead(title: savedOf(_service), by: r['by'] as String?, at: r['at'] as String?, pending: r['pend'] == true),
+        if (_money) Text(dt(r['total'] as int?), style: Txt.big),
+        Text(articles(n), style: _money ? Txt.muted : Txt.mid),
+        if (_money && (r['cardAmount'] as int? ?? 0) > 0) Text(tr('dont {0} par carte ou D17', [dt(r['cardAmount'] as int)]), style: Txt.muted),
+        if (verify)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Tag(_boss ? tr('À vérifier') : tr('Le gérant doit vérifier'), mood: Mood.warn),
+          ),
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              if (verify && _boss)
+                FilledButton(
+                  onPressed: () async {
+                    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ClosureScreen(closureId: r['closureId'] as int)));
+                    await _load();
+                  },
+                  child: Text(tr('Vérifier')),
+                )
+              else
+                NextButton(_dayView),
+              if (_boss && r['pend'] != true) OutlinedButton.icon(onPressed: () => _correct(r), icon: const Icon(Symbols.edit_rounded, size: 20), label: Text(tr('Corriger'))),
             ],
           ),
         ),
-      ),
+      ],
+    );
+    final detail = Panel(
+      title: tr('Détail'),
+      children: [SoldLines(lines, money: _money)],
+    );
+    if (MediaQuery.sizeOf(context).width < 900) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [head, const SizedBox(height: 14), detail]);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(flex: 10, child: head),
+        const SizedBox(width: 18),
+        Expanded(flex: 13, child: detail),
+      ],
     );
   }
 }

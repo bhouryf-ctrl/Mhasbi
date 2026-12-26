@@ -20,6 +20,7 @@ final class DayReport
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly \App\Service\Leak\LeakAnalyzer $leaks,
+        private readonly \App\Service\Register\DayState $state,
     ) {
     }
 
@@ -127,6 +128,10 @@ final class DayReport
             'expenses' => $expenses,
             'expensesByCategory' => array_map(static fn ($k, $v) => ['category' => $k, 'amount' => $v], array_keys($byCategory), $byCategory),
             'week' => $this->week($cafe, $day),
+            'services' => $this->state->services($cafe, $day, $sold = $this->state->closures($cafe, $day), true),
+            'drawers' => $this->state->drawers($cafe, $day, $sold),
+            'closing' => \App\Service\Register\DayState::view($this->state->closing($cafe, $day)),
+            'recent' => $this->recent($cafe, $day),
             'leak' => $this->leak($cafe, $day),
         ];
     }
@@ -177,6 +182,24 @@ final class DayReport
         }
 
         return array_values($days);
+    }
+
+    /** Les sept derniers jours, celui demandé compris ; aujourd'hui en dernier quand il en fait partie. */
+    private function recent(Cafe $cafe, \DateTimeImmutable $day): array
+    {
+        $today = $cafe->businessDay();
+        $to = $day <= $today && $day > $today->modify('-7 days') ? $today : $day;
+        $days = [];
+        for ($d = $to->modify('-6 days'); $d <= $to; $d = $d->modify('+1 day')) {
+            $days[$d->format('Y-m-d')] = 0;
+        }
+        foreach ($this->closures($cafe, $to->modify('-6 days'), $to) as $c) {
+            if ($c->isValidated()) {
+                $days[$c->getBusinessDate()->format('Y-m-d')] += $c->getNetCollected() ?? 0;
+            }
+        }
+
+        return array_map(static fn ($k, $v) => ['date' => $k, 'revenue' => $v], array_keys($days), $days);
     }
 
     /** @return list<CashClosure> clôtures lues (vérifiées ou non) */
