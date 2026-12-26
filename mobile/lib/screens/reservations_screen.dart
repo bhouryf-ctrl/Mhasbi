@@ -505,6 +505,7 @@ class _ReservationFormState extends State<_ReservationForm> {
   late TimeOfDay _time = _parseTime((widget.reservation?['startsAt'] as String?)?.substring(11, 16) ?? '20:00');
   late int _duration = widget.reservation?['durationMinutes'] as int? ?? widget.durationMinutes;
   late int? _table = widget.reservation?['tableId'] as int?;
+  bool get _joined => ((widget.reservation?['tableIds'] as List?) ?? const []).length > 1;
   bool _busy = false;
 
   static TimeOfDay _parseTime(String hhmm) => TimeOfDay(hour: int.parse(hhmm.substring(0, 2)), minute: int.parse(hhmm.substring(3, 5)));
@@ -615,10 +616,13 @@ class _ReservationFormState extends State<_ReservationForm> {
               const SizedBox(height: Space.s),
               DropdownButtonFormField<int?>(
                 initialValue: _table,
+                isExpanded: true,
                 decoration: InputDecoration(labelText: tr('Table')),
                 items: [
                   DropdownMenuItem<int?>(value: null, child: Text(tr('Sans table pour l\'instant'))),
-                  for (final t in widget.tables) DropdownMenuItem<int?>(value: t['id'] as int, child: Text(t['name'] as String)),
+                  for (final t in widget.tables)
+                    // Tables réunies : « Table 4 + Table 5 » tant qu'on garde la table principale
+                    DropdownMenuItem<int?>(value: t['id'] as int, child: Text(_joined && t['id'] == widget.reservation!['tableId'] ? widget.reservation!['table'] as String : t['name'] as String)),
                 ],
                 onChanged: (v) => setState(() => _table = v),
               ),

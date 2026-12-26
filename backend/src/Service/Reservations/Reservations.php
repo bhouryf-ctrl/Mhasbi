@@ -121,7 +121,10 @@ final class Reservations
         return $reservation;
     }
 
-    /** Modification par l'équipe (nom, téléphone, groupe, heure, durée, remarque, table) */
+    /**
+     * Modification par l'équipe (nom, téléphone, groupe, heure, durée, remarque, table).
+     * Même table principale : les tables réunies restent gardées, et sont revérifiées si l'heure ou le groupe change.
+     */
     public function update(Reservation $reservation, string $name, string $phone, int $partySize, ?\DateTimeImmutable $startsAt, ?string $note, ?DiningTable $table, ?int $duration = null): void
     {
         if (!$reservation->holdsTable()) {
@@ -130,7 +133,7 @@ final class Reservations
         [$name, $phone, $partySize, $startsAt, $duration] = $this->checkStaff($reservation->getCafe(), $name, $phone, $partySize, $startsAt, $note, $duration, $reservation);
         $this->em->wrapInTransaction(function () use ($reservation, $name, $phone, $partySize, $startsAt, $duration, $note, $table): void {
             $reservation->update($name, $phone, $partySize, $startsAt, $duration, $note);
-            $this->assign($reservation, $table);
+            $this->assignKeepingJoined($reservation, $table);
             $this->em->flush();
         });
     }
@@ -142,7 +145,7 @@ final class Reservations
         }
         $this->em->wrapInTransaction(function () use ($reservation, $by, $table): void {
             $reservation->setStatus(Reservation::CONFIRMED, $by);
-            $this->assign($reservation, $table);
+            $this->assignKeepingJoined($reservation, $table);
             $this->em->flush();
         });
         // Le client qui suit sa demande depuis sa page est prévenu sur son téléphone
@@ -565,10 +568,37 @@ final class Reservations
         });
     }
 
+    /**
+     * Garde les tables réunies quand la table principale ne change pas. Une autre table, ou aucune, les libère.
+     */
+    private function assignKeepingJoined(Reservation $reservation, ?DiningTable $table): void
+    {
+        $extra = $reservation->getExtraTableIds();
+        if (null === $table || [] === $extra || $reservation->getDiningTable() !== $table) {
+            $this->assign($reservation, $table);
+
+            return;
+        }
+        $tables = [$table];
+        foreach ($extra as $id) {
+            $joined = $this->em->find(DiningTable::class, $id);
+            if (null === $joined || !$joined->isActive()) {
+                throw new BusinessRuleException([sprintf('%s n\'est plus en service : choisissez de nouveau les tables de cette réservation (bouton « Table »).', $joined?->getDisplayName() ?? 'Une des tables réunies')]);
+            }
+            $tables[] = $joined;
+        }
+        $this->assignMany($reservation, $tables);
+    }
+
     /** @param list<DiningTable> $tables */
     private function assignMany(Reservation $reservation, array $tables): void
     {
-        $tables = array_values(array_filter($tables));
+        // Une table envoyée deux fois ne compte qu'une fois ses places
+        $byId = [];
+        foreach (array_filter($tables) as $table) {
+            $byId[$table->getId()] = $table;
+        }
+        $tables = array_values($byId);
         if (\count($tables) <= 1) {
             $this->assign($reservation, $tables[0] ?? null);
 
@@ -577,8 +607,11 @@ final class Reservations
         if (\count($tables) > 6) {
             throw new BusinessRuleException(['6 tables au plus pour une réservation.']);
         }
+        // Verrous toujours pris dans le même ordre : deux réservations simultanées s'attendent au lieu de se bloquer
+        $ordered = $tables;
+        usort($ordered, static fn (DiningTable $a, DiningTable $b) => $a->getId() <=> $b->getId());
         $seats = 0;
-        foreach ($tables as $table) {
+        foreach ($ordered as $table) {
             if ($table->getCafe() !== $reservation->getCafe() || !$table->isActive()) {
                 throw new BusinessRuleException(['Table introuvable.']);
             }

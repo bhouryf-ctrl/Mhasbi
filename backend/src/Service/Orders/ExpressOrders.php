@@ -38,6 +38,7 @@ final class ExpressOrders
     public const ORDER_RADIUS = 50;
     /** Caisse de la vente du jour où s'ajoutent toutes les commandes à table validées */
     public const REGISTER = 'Commandes à table';
+    private const PAID_PREPARATION_HOURS = 2;
 
     public function __construct(
         private readonly EntityManagerInterface $em,
@@ -347,21 +348,33 @@ final class ExpressOrders
 
     /**
      * Commandes à préparer par un poste (cuisine ou bar), la plus ancienne d'abord.
+     * Une table qui paie avant d'être servie garde ses plats en préparation.
      *
      * @return list<TableOrder>
      */
     public function toPrepare(\App\Entity\Cafe $cafe, ?string $station): array
     {
-        $orders = $this->orders->forCafe($cafe, [OrderStatus::Validated], $cafe->businessDayStart());
+        $orders = array_filter($this->orders->forCafe($cafe, [OrderStatus::Validated, OrderStatus::Served], $cafe->businessDayStart()), self::inPreparation(...));
 
         return array_values(array_filter(array_reverse($orders), static fn (TableOrder $o) => $o->getLines()->exists(
             static fn ($i, OrderLine $l) => null === $l->getReadyAt() && ArticleOptions::NONE !== $l->getStation() && (null === $station || $l->getStation() === $station))));
     }
 
+    /**
+     * Acceptée et pas encore servie, ou payée d'avance depuis peu : passé ce délai, elle a été servie
+     * sans que la cuisine touche « C'est prêt ».
+     */
+    private static function inPreparation(TableOrder $order): bool
+    {
+        return OrderStatus::Validated === $order->getStatus()
+            || (OrderStatus::Served === $order->getStatus() && null !== $order->getPaidAt() && 'unpaid' !== $order->getPaymentMethod()
+                && $order->getValidatedAt() >= new \DateTimeImmutable('-'.self::PAID_PREPARATION_HOURS.' hours'));
+    }
+
     /** « C'est prêt » (ou retour en arrière) pour les plats d'un poste. */
     public function markReady(TableOrder $order, string $station, bool $ready): void
     {
-        if (OrderStatus::Validated !== $order->getStatus()) {
+        if (!self::inPreparation($order)) {
             throw new BusinessRuleException(['Cette commande n\'est plus en préparation.']);
         }
         foreach ($order->getLines() as $line) {
@@ -702,6 +715,10 @@ final class ExpressOrders
         $this->em->wrapInTransaction(function () use ($order, $paymentMethod): void {
             $new = !FiscalJournal::isSold($order);
             $order->markServed();
+            // Portée à table : plus rien à préparer
+            foreach ($order->getLines() as $line) {
+                $line->setReady(true);
+            }
             $this->em->flush();
             if ($new) {
                 // La vente entre au journal avec le paiement indiqué, d'un seul coup

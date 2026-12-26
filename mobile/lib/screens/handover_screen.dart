@@ -94,7 +94,9 @@ class _HandoverScreenState extends State<HandoverScreen> {
           final services = [for (final s in (data['services'] as List).cast<Json>()) s['label'] as String];
           if (tracked.isEmpty && !manager) {
             return ScreenList(
-              children: [Notice(tr('Aucun produit à compter pour le moment. Le gérant choisit les produits à compter à chaque service.'), tone: Tone.info, icon: Symbols.swap_horiz_rounded)],
+              children: [
+                Notice(tr('Aucun produit à compter pour le moment. Le gérant choisit les produits à compter à chaque service.'), tone: Tone.info, icon: Symbols.swap_horiz_rounded),
+              ],
             );
           }
           if (tracked.isEmpty) {
@@ -154,22 +156,24 @@ class _HandoverFormState extends State<_HandoverForm> {
     final counts = <Json>[];
     for (final p in widget.products) {
       final text = _remaining[p.id]!.text.trim();
-      if (text.isEmpty) continue;
-      final remaining =
-          parseCount(text, p.unit) ??
-          (throw ApiException(0, [
-            tr('« {0} » : quantité illisible.', [p.name]),
-          ]));
       final brokenText = _broken[p.id]!.text.trim();
+      if (text.isEmpty && brokenText.isEmpty) continue;
+      // Casse seule : la perte est notée, le reste n'est pas compté
+      final remaining = text.isEmpty
+          ? null
+          : parseCount(text, p.unit) ??
+                (throw ApiException(0, [
+                  tr('« {0} » : quantité illisible.', [p.name]),
+                ]));
       final broken = brokenText.isEmpty
           ? 0
           : parseCount(brokenText, p.unit) ??
                 (throw ApiException(0, [
                   tr('« {0} » : casse illisible.', [p.name]),
                 ]));
-      counts.add({'productId': p.id, 'remaining': remaining, 'broken': broken});
+      counts.add({'productId': p.id, 'remaining': ?remaining, 'broken': broken});
     }
-    if (counts.isEmpty) throw ApiException(0, [tr('Indiquez le restant d\'au moins un produit.')]);
+    if (counts.isEmpty) throw ApiException(0, [tr('Indiquez le restant ou la casse d\'au moins un produit.')]);
     final result = await widget.api.post('/api/handover', {'service': _service, 'counts': counts}) as Json;
     if (!mounted) return;
     await Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => _HandoverResult(result: result)));
@@ -177,8 +181,10 @@ class _HandoverFormState extends State<_HandoverForm> {
 
   int _step = 0;
 
-  /// Produits dont le restant a été saisi.
-  int get _filled => widget.products.where((p) => _remaining[p.id]!.text.trim().isNotEmpty).length;
+  bool _entered(Product p) => _remaining[p.id]!.text.trim().isNotEmpty || _broken[p.id]!.text.trim().isNotEmpty;
+
+  /// Produits dont le restant ou la casse a été saisi.
+  int get _filled => widget.products.where(_entered).length;
 
   void _go(int step) => setState(() => _step = step);
 
@@ -216,7 +222,11 @@ class _HandoverFormState extends State<_HandoverForm> {
                 child: Text(_step == 1 ? tr('{0} / {1} produits comptés', [_filled, widget.products.length]) : _service, style: TypeScale.small, overflow: TextOverflow.ellipsis),
               ),
               if (_step < 2)
-                FilledButton.icon(onPressed: _step == 1 && _filled == 0 ? null : () => _go(_step + 1), icon: const Icon(Symbols.arrow_forward_rounded, size: 18), label: Text(tr('Suivant')))
+                FilledButton.icon(
+                  onPressed: _step == 1 && _filled == 0 ? null : () => _go(_step + 1),
+                  icon: const Icon(Symbols.arrow_forward_rounded, size: 18),
+                  label: Text(tr('Suivant')),
+                )
               else
                 Flexible(
                   flex: 2,
@@ -330,7 +340,7 @@ class _HandoverFormState extends State<_HandoverForm> {
 
   Widget _checkStep() {
     final p = Palette.current;
-    final filled = widget.products.where((x) => _remaining[x.id]!.text.trim().isNotEmpty).toList();
+    final filled = widget.products.where(_entered).toList();
     final skipped = widget.products.length - filled.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -352,7 +362,7 @@ class _HandoverFormState extends State<_HandoverForm> {
                       ProductThumb(x.name, size: 32),
                       const SizedBox(width: Space.s),
                       Expanded(child: Text(x.name, style: TypeScale.body)),
-                      Text('${_remaining[x.id]!.text.trim()} ${countUnit(x.unit)}', style: TypeScale.number),
+                      if (_remaining[x.id]!.text.trim().isNotEmpty) Text('${_remaining[x.id]!.text.trim()} ${countUnit(x.unit)}', style: TypeScale.number),
                       if (_broken[x.id]!.text.trim().isNotEmpty) ...[
                         const SizedBox(width: Space.s),
                         StatusPill(tr('cassé {0}', ['${_broken[x.id]!.text.trim()} ${countUnit(x.unit)}']), tone: PillTone.danger),
@@ -408,7 +418,9 @@ class _HandoverResult extends StatelessWidget {
           ),
           if (missing.isNotEmpty)
             Notice(
-              tr('Il manque : {0}. À vérifier avec l\'équipe du service.', [missing.map((r) => '${r['product']} (${quantity(-(r['gap'] as int), r['unit'] as String)})').join(', ')]),
+              tr('Il manque : {0}. À vérifier avec l\'équipe du service.', [
+                missing.map((r) => '${r['product']} (${quantity(-(r['gap'] as int), r['unit'] as String)})').join(', '),
+              ]),
               tone: Tone.danger,
               icon: Symbols.report_rounded,
             ),
@@ -454,11 +466,15 @@ class _HandoverResult extends StatelessWidget {
                 InfoRow(
                   label: r['product'] as String,
                   sub: [
-                    tr('restant {0}', [quantity(r['remaining'] as int, r['unit'] as String)]),
+                    if (r['remaining'] != null) tr('restant {0}', [quantity(r['remaining'] as int, r['unit'] as String)]),
                     if ((r['broken'] as int) > 0) tr('cassé {0}', [quantity(r['broken'] as int, r['unit'] as String)]),
-                    tr('attendu {0}', [quantity(r['expected'] as int, r['unit'] as String)]),
+                    if (r['remaining'] != null) tr('attendu {0}', [quantity(r['expected'] as int, r['unit'] as String)]),
                   ].join(' · '),
-                  value: (r['gap'] as int) == 0 ? tr('OK') : '${(r['gap'] as int) > 0 ? '+' : ''}${quantity(r['gap'] as int, r['unit'] as String)}',
+                  value: r['remaining'] == null
+                      ? tr('pas compté')
+                      : (r['gap'] as int) == 0
+                      ? tr('OK')
+                      : '${(r['gap'] as int) > 0 ? '+' : ''}${quantity(r['gap'] as int, r['unit'] as String)}',
                   valueColor: (r['gap'] as int) < 0 ? AppColors.danger : ((r['gap'] as int) > 0 ? AppColors.ok : AppColors.ok),
                 ),
             ],

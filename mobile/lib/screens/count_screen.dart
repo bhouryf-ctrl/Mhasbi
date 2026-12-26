@@ -275,9 +275,12 @@ class _CounterState extends State<_Counter> {
   Future<void> _validate() async {
     if (_counts.isEmpty) throw ApiException(0, [tr('Comptez au moins un article vendu.')]);
     if (!_counts.entries.any((e) => e.value > _till(e.key))) {
-      throw ApiException(0, [tr('Rien de plus à enregistrer : ce qui est sorti par la caisse est déjà dans les ventes. Ajoutez seulement ce qui a été vendu en dehors de la caisse.')]);
+      throw ApiException(0, [
+        tr('Rien de plus à enregistrer : ce qui est sorti par la caisse est déjà dans les ventes. Ajoutez seulement ce qui a été vendu en dehors de la caisse.'),
+      ]);
     }
     final cash = TextEditingController();
+    final card = TextEditingController();
     final usual = SessionScope.of(context).me?.cashFloat ?? 0;
     final float = TextEditingController(text: usual > 0 ? dtInput(usual) : '');
     final byCategory = _byCategory;
@@ -356,6 +359,8 @@ class _CounterState extends State<_Counter> {
               const SizedBox(height: 14),
               MoneyField(controller: float, label: tr('Fond de caisse du matin'), required: false),
               const SizedBox(height: 10),
+              MoneyField(controller: card, label: tr('Payé par carte ou D17'), required: false),
+              const SizedBox(height: 10),
               MoneyField(controller: cash, label: tr('Espèces comptées dans la caisse (facultatif)'), required: false),
             ],
           ),
@@ -376,6 +381,7 @@ class _CounterState extends State<_Counter> {
         for (final e in _counts.entries)
           if (e.value - _till(e.key) > 0) {'articleId': e.key, 'quantity': e.value - _till(e.key)},
       ],
+      'cardAmount': ?parseDt(card.text),
       'countedCash': counted,
       if (counted != null) 'openingFloat': ?parseDt(float.text),
     }) as Json;
@@ -797,7 +803,12 @@ class _Tile extends StatelessWidget {
               child: Center(
                 child: DefaultTextStyle.merge(
                   // Police intégrée : sans elle, la version web va chercher Roboto en ligne (boutons vides hors ligne)
-                  style: TextStyle(fontFamily: 'IBMPlexSans', fontSize: 14, fontWeight: FontWeight.w600, color: filled ? Colors.white : (onTap == null ? AppColors.line : AppColors.navy)),
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSans',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: filled ? Colors.white : (onTap == null ? AppColors.line : AppColors.navy),
+                  ),
                   child: IconTheme.merge(
                     data: IconThemeData(size: 17, color: onTap == null ? AppColors.line : AppColors.muted),
                     child: child,
@@ -832,7 +843,13 @@ class _Tile extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    ArticleImage(articleId: article['id'] as int, name: article['name'] as String, category: article['category'] as String?, hasPhoto: article['hasPhoto'] == true, iconSize: 36),
+                    ArticleImage(
+                      articleId: article['id'] as int,
+                      name: article['name'] as String,
+                      category: article['category'] as String?,
+                      hasPhoto: article['hasPhoto'] == true,
+                      iconSize: 36,
+                    ),
                     if (!on) DecoratedBox(decoration: BoxDecoration(color: Colors.white.withValues(alpha: .08))),
                     PositionedDirectional(
                       top: 6,

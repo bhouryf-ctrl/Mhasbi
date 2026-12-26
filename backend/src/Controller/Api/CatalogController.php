@@ -65,6 +65,66 @@ final class CatalogController extends ApiController
         return $this->json(array_map($this->presenter->supplier(...), $suppliers->findBy(['cafe' => $this->cafe()], ['name' => 'ASC'])));
     }
 
+    /**
+     * Achats, dette et retard de chaque fournisseur, sur toutes ses factures validées : la liste des factures
+     * arrive par pages et ne suffit pas à faire ces totaux.
+     */
+    #[Route('/suppliers/balances', methods: ['GET'])]
+    public function supplierBalances(): JsonResponse
+    {
+        $out = [];
+        $invoices = $this->em->getRepository(\App\Entity\Invoice::class)->findBy(['cafe' => $this->cafe(), 'status' => \App\Enum\DocumentStatus::Validated]);
+        foreach ($invoices as $i) {
+            if (null === $id = $i->getSupplier()?->getId()) {
+                continue;
+            }
+            $out[$id] ??= ['supplierId' => $id, 'invoices' => 0, 'bought' => 0, 'due' => 0, 'overdue' => 0, 'nextDue' => null, 'last' => null];
+            $amount = $i->getTotalInclTax() ?? 0;
+            ++$out[$id]['invoices'];
+            $out[$id]['bought'] += $amount;
+            $day = $i->getIssuedOn()?->format('Y-m-d');
+            $out[$id]['last'] = max($out[$id]['last'], $day);
+            if (null !== $i->getPaidOn()) {
+                continue;
+            }
+            $out[$id]['due'] += $amount;
+            $out[$id]['overdue'] += $i->isOverdue() ? $amount : 0;
+            $due = $i->getDueOn()?->format('Y-m-d');
+            $out[$id]['nextDue'] = null === $out[$id]['nextDue'] ? $due : min($out[$id]['nextDue'], $due ?? $out[$id]['nextDue']);
+        }
+
+        return $this->json(array_values($out));
+    }
+
+    /** Totaux de la page Documents, sur tous les documents et pas seulement ceux déjà affichés. */
+    #[Route('/documents/totals', methods: ['GET'])]
+    public function documentTotals(): JsonResponse
+    {
+        $t = ['invoicesToVerify' => 0, 'closuresToVerify' => 0, 'unpaid' => 0, 'unpaidCount' => 0, 'overdue' => 0, 'overdueCount' => 0, 'cashMissing' => 0, 'cashSurplus' => 0, 'gapCount' => 0];
+        foreach ($this->em->getRepository(\App\Entity\Invoice::class)->findBy(['cafe' => $this->cafe()]) as $i) {
+            $amount = $i->getTotalInclTax() ?? 0;
+            $t['invoicesToVerify'] += \App\Enum\DocumentStatus::ToVerify === $i->getStatus() ? 1 : 0;
+            if ($i->isValidated() && null === $i->getPaidOn()) {
+                $t['unpaid'] += $amount;
+                ++$t['unpaidCount'];
+            }
+            if ($i->isOverdue()) {
+                $t['overdue'] += $amount;
+                ++$t['overdueCount'];
+            }
+        }
+        foreach ($this->em->getRepository(\App\Entity\CashClosure::class)->findBy(['cafe' => $this->cafe()]) as $c) {
+            $t['closuresToVerify'] += \App\Enum\DocumentStatus::ToVerify === $c->getStatus() ? 1 : 0;
+            // Ce qui manque un jour n'est pas effacé par un surplus un autre jour
+            $gap = $c->getCashGap() ?? 0;
+            $t['cashMissing'] += max(0, -$gap);
+            $t['cashSurplus'] += max(0, $gap);
+            $t['gapCount'] += 0 !== $gap ? 1 : 0;
+        }
+
+        return $this->json($t);
+    }
+
     #[Route('/suppliers', methods: ['POST'])]
     public function createSupplier(Request $request): JsonResponse
     {

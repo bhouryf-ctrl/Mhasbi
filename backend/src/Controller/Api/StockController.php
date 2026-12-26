@@ -36,7 +36,9 @@ final class StockController extends ApiController
             ->where('p.cafe = :cafe AND m.type = :type')->setParameter('cafe', $this->cafe());
         $losses = (int) (clone $q)->select('COALESCE(SUM(ABS(m.value)), 0)')->andWhere('m.occurredOn >= :from')
             ->setParameter('type', MovementType::Loss)->setParameter('from', $month)->getQuery()->getSingleScalarResult();
-        $last = (clone $q)->select('MAX(m.occurredOn)')->setParameter('type', MovementType::Inventory)->getQuery()->getSingleScalarResult();
+        // Un vrai inventaire, même sans écart ; le comptage d'une fin de service n'en est pas un
+        $last = $this->em->createQuery('SELECT MAX(s.countedOn) FROM App\Entity\StockCount s WHERE s.cafe = :cafe AND s.service IS NULL')
+            ->setParameter('cafe', $this->cafe())->getSingleScalarResult();
 
         return $this->json([
             'valuationMethod' => $this->cafe()->getValuationMethod()->value,
@@ -143,7 +145,7 @@ final class StockController extends ApiController
 
     /**
      * Passation de fin de service pour les produits suivis à chaque service (verres, chicha…) :
-     * { date?, service: « Matin »…, counts: [{ productId, remaining, broken? }] }.
+     * { date?, service: « Matin »…, counts: [{ productId, remaining?, broken? }] }.
      * La casse est enregistrée en perte, puis le stock est ajusté au restant compté ;
      * l'écart (restant compté – restant attendu après casse) est renvoyé pour chaque produit.
      */
@@ -174,10 +176,10 @@ final class StockController extends ApiController
                 $product = $this->own(Product::class, $count->int('productId'));
                 $remaining = $count->positiveInt('remaining');
                 $broken = (int) $count->positiveInt('broken', 0);
-                if (null === $remaining) {
+                if (null === $remaining && 0 === $broken) {
                     continue;
                 }
-                if ($remaining < 0 || $broken < 0) {
+                if (($remaining ?? 0) < 0 || $broken < 0) {
                     throw new BusinessRuleException([sprintf('« %s » : les quantités ne peuvent pas être négatives.', $product->getName())]);
                 }
                 $before = $product->getQuantity();
@@ -186,6 +188,12 @@ final class StockController extends ApiController
                     $lossValue = $ledger->loss($product, $broken, $date, "Casse · $service")->getValue();
                 }
                 $expected = $product->getQuantity();
+                if (null === $remaining) {
+                    // Casse seule : la perte est notée, le reste n'a pas été compté
+                    $rows[] = ['productId' => $product->getId(), 'product' => $product->getName(), 'unit' => $product->getUnit()->value, 'before' => $before,
+                        'broken' => $broken, 'brokenValue' => -$lossValue, 'expected' => $expected, 'remaining' => null, 'gap' => 0, 'gapValue' => 0];
+                    continue;
+                }
                 $this->em->persist(new StockCount($product, $date, $service, $remaining, $expected));
                 $movement = $ledger->adjustTo($product, $remaining, $date, "Passation · $service");
                 $rows[] = [
@@ -203,7 +211,7 @@ final class StockController extends ApiController
             }
         });
         if ([] === $rows) {
-            throw new BusinessRuleException(['Indiquez le restant d\'au moins un produit.']);
+            throw new BusinessRuleException(['Indiquez le restant ou la casse d\'au moins un produit.']);
         }
         // Contrôle anti-fuite : écart du service comparé à ce que les ventes auraient dû consommer
         if ($this->cafe()->hasFeature(\App\Enum\Feature::LeakControl)) {

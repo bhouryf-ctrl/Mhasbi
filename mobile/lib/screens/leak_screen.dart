@@ -84,7 +84,11 @@ class _LeakScreenState extends State<LeakScreen> {
       appBar: backBar(context),
       body: locked
           ? LockedPreview(plan: 'Pro', feature: 'leak_control', child: _content(context, _sample, () async {}))
-          : Loader<Json>(key: ValueKey('$_period|$_service'), load: () async => (await api.get('/api/leaks', {'period': _period, 'date': _date, 'service': ?_service})) as Json, builder: _content),
+          : Loader<Json>(
+              key: ValueKey('$_period|$_service'),
+              load: () async => (await api.get('/api/leaks', {'period': _period, 'date': _date, 'service': ?_service})) as Json,
+              builder: _content,
+            ),
     );
   }
 
@@ -127,7 +131,9 @@ class _LeakScreenState extends State<LeakScreen> {
     final topCard = _Panel(
       title: tr('Les 5 plus gros écarts'),
       child: top.isEmpty
-          ? EmptyState(compact: true, art: EmptyArt.notebook, title: tr('Aucun écart de stock'), message: tr('Les produits comptés sont dans leurs tolérances.'))
+          ? hero['stockMeasured'] == true
+                ? EmptyState(compact: true, art: EmptyArt.notebook, title: tr('Aucun écart de stock'), message: tr('Les produits comptés sont dans leurs tolérances.'))
+                : EmptyState(compact: true, art: EmptyArt.notebook, title: tr('Pas encore mesuré'), message: tr('Il faut deux comptages du même produit pour voir un écart.'))
           : Column(children: [for (final p in top) _TopRow(p)]),
     );
     final heatCard = _Panel(
@@ -449,7 +455,9 @@ class _Heatmap extends StatelessWidget {
                       message: '${date(d)} · ${s == null ? tr('Journée') : trServer(s)}${cell(d, s) == null ? '' : ' · ${dt(cell(d, s)!['value'] as int)}'}',
                       child: InkWell(
                         borderRadius: BorderRadius.circular(Radii.tag),
-                        onTap: cell(d, s) == null ? null : () => openLeakDetail(context, '${date(d, long: true)} · ${s == null ? tr('Journée') : trServer(s)}', LeakServiceTicket(day: d, service: s)),
+                        onTap: cell(d, s) == null
+                            ? null
+                            : () => openLeakDetail(context, '${date(d, long: true)} · ${s == null ? tr('Journée') : trServer(s)}', LeakServiceTicket(day: d, service: s)),
                         child: Container(
                           width: size,
                           height: size,
@@ -530,7 +538,10 @@ class LeakProductView extends StatelessWidget {
             ),
             const SizedBox(height: Space.xxs),
             Text(
-              tr('{0} derniers jours · tolérance {1} %', [periods.isEmpty ? 30 : DateTime.parse(d['to'] as String).difference(DateTime.parse(d['from'] as String)).inDays + 1, d['tolerance']]),
+              tr('{0} derniers jours · tolérance {1} %', [
+                periods.isEmpty ? 30 : DateTime.parse(d['to'] as String).difference(DateTime.parse(d['from'] as String)).inDays + 1,
+                d['tolerance'],
+              ]),
               style: TypeScale.small,
             ),
             const SizedBox(height: Space.m),
@@ -541,7 +552,11 @@ class LeakProductView extends StatelessWidget {
                 _Figure(tr('Attendu'), quantity(totals['expected'] as int, unit)),
                 _Figure(tr('Réel'), quantity(totals['real'] as int, unit)),
                 _Figure(tr('Pertes déclarées'), quantity(totals['losses'] as int, unit)),
-                _Figure(tr('Écart non expliqué'), '${quantity(totals['gap'] as int, unit)}${totals['gapPct'] == null ? '' : ' · ${percent(totals['gapPct'] as num)}'}', color: p.terracottaInk),
+                _Figure(
+                  tr('Écart non expliqué'),
+                  '${quantity(totals['gap'] as int, unit)}${totals['gapPct'] == null ? '' : ' · ${percent(totals['gapPct'] as num)}'}',
+                  color: p.terracottaInk,
+                ),
                 _Figure(tr('Valeur'), dt(totals['gapValue'] as int), color: p.terracottaInk),
               ],
             ),
@@ -574,7 +589,10 @@ class LeakProductView extends StatelessWidget {
                       semantics: tr('Attendu et réel sur {0} jours.', [series.length]),
                     ),
                   const SizedBox(height: Space.xs),
-                  Wrap(spacing: Space.m, children: [_Legend(p.primary, tr('Attendu (ventes × composition + pertes déclarées)')), _Legend(p.terracotta, tr('Réel (sorti du stock)'))]),
+                  Wrap(
+                    spacing: Space.m,
+                    children: [_Legend(p.primary, tr('Attendu (ventes × composition + pertes déclarées)')), _Legend(p.terracotta, tr('Réel (sorti du stock)'))],
+                  ),
                 ],
               ),
             ),
@@ -689,7 +707,9 @@ class _ToleranceEditorState extends State<_ToleranceEditor> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          tr('Un écart jusqu\'à {0} % de la consommation attendue est normal (mousse de lait, purge du moulin…). Jusqu\'au double : à surveiller. Au-delà : fuite probable.', [_value.round()]),
+          tr('Un écart jusqu\'à {0} % de la consommation attendue est normal (mousse de lait, purge du moulin…). Jusqu\'au double : à surveiller. Au-delà : fuite probable.', [
+            _value.round(),
+          ]),
           style: TypeScale.small.copyWith(fontSize: 14),
         ),
         Row(
@@ -833,7 +853,11 @@ class LeakServiceTicket extends StatelessWidget {
               ),
             ),
             const SizedBox(height: Space.m),
-            Text(tr('Un écart n\'est pas une preuve : vérifiez d\'abord les compositions, les comptages et les pertes non déclarées.'), style: TypeScale.small, textAlign: TextAlign.center),
+            Text(
+              tr('Un écart n\'est pas une preuve : vérifiez d\'abord les compositions, les comptages et les pertes non déclarées.'),
+              style: TypeScale.small,
+              textAlign: TextAlign.center,
+            ),
           ],
         );
       },
@@ -921,7 +945,11 @@ class LeakTeamScreen extends StatelessWidget {
                         ),
                       ),
                       const Spacer(),
-                      StatusPill(tr('{0} / service', [dt(g['average'] as int)]), tone: (g['average'] as int) > average * 1.5 && average > 0 ? PillTone.terracotta : PillTone.neutral, dense: true),
+                      StatusPill(
+                        tr('{0} / service', [dt(g['average'] as int)]),
+                        tone: (g['average'] as int) > average * 1.5 && average > 0 ? PillTone.terracotta : PillTone.neutral,
+                        dense: true,
+                      ),
                     ],
                   ),
                   const SizedBox(height: Space.xs),
@@ -991,7 +1019,9 @@ class LockedPreview extends StatelessWidget {
                     const SizedBox(height: Space.xs),
                     Text(
                       feature == 'partners'
-                          ? tr('Proposez des remises aux entreprises, clubs et écoles voisins : cartes membres, codes, rapport du mois et facturation, sans jamais fausser la caisse.')
+                          ? tr(
+                              'Proposez des remises aux entreprises, clubs et écoles voisins : cartes membres, codes, rapport du mois et facturation, sans jamais fausser la caisse.',
+                            )
                           : feature == 'evening_summary'
                           ? tr('Chaque soir, vos ventes, vos sorties d\'argent, la caisse et la fuite estimée arrivent sur votre WhatsApp.')
                           : feature == 'leak_team'

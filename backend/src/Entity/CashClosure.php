@@ -64,9 +64,14 @@ class CashClosure
     #[ORM\Column(options: ['default' => 0])]
     private int $drawerOuts = 0;
 
-    /** « Salle et caisse » : espèces des tables tombées dans le même tiroir, attendues en plus au comptage (millimes) */
+    /** Espèces d'autres ventes tombées dans le même tiroir (tables, autres services du jour), attendues en plus au comptage (millimes) */
     #[ORM\Column(options: ['default' => 0])]
     private int $sharedCash = 0;
+
+    /** Vente dont le comptage du tiroir contient aussi les espèces de celle-ci (« Matin » compté avec « Soir ») */
+    #[ORM\ManyToOne(targetEntity: self::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?self $countedWith = null;
 
     /** Additions des tables pas encore réglées : vendues, mais pas encore dans le tiroir (millimes) */
     #[ORM\Column(options: ['default' => 0])]
@@ -246,6 +251,18 @@ class CashClosure
     public function setSharedCash(int $amount): static
     {
         $this->sharedCash = max(0, $amount);
+
+        return $this;
+    }
+
+    public function getCountedWith(): ?self
+    {
+        return $this->countedWith;
+    }
+
+    public function setCountedWith(?self $closure): static
+    {
+        $this->countedWith = $closure;
 
         return $this;
     }

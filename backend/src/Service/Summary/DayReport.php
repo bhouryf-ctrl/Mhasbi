@@ -28,7 +28,10 @@ final class DayReport
     {
         $day = $day->setTime(0, 0);
 
-        $closures = $this->closures($cafe, $day, $day);
+        // Une vente pas encore vérifiée n'entre dans aucun total : son montant lu peut être faux (même règle que l'accueil et les factures)
+        $read = $this->closures($cafe, $day, $day);
+        $closures = array_values(array_filter($read, static fn (CashClosure $c) => $c->isValidated()));
+        $waiting = array_filter($read, static fn (CashClosure $c) => !$c->isValidated());
         $articles = [];
         $unmatched = [];
         foreach ($closures as $closure) {
@@ -115,8 +118,10 @@ final class DayReport
             'covers' => $covers,
             'averageTicket' => null === $covers ? null : intdiv($coveredRevenue, $covers),
             'itemsSold' => array_sum(array_column($articles, 'quantity')) + array_sum(array_column($unmatched, 'quantity')),
-            'closures' => \count($closures) - \count($tableOrders),
-            'closuresToVerify' => \count(array_filter($closures, static fn (CashClosure $c) => DocumentStatus::Validated !== $c->getStatus())),
+            'closures' => \count($read) - \count($tableOrders),
+            'pendingRevenue' => array_sum(array_map(static fn (CashClosure $c) => $c->getNetCollected() ?? 0, $waiting)),
+            'closuresToVerify' => \count($waiting),
+            'drawersToCount' => \count(array_filter(\App\Service\Register\ServiceDrawer::drawers($read), static fn (CashClosure $c) => null === $c->getCountedCash())),
             'articles' => $articles,
             'unmatched' => array_values($unmatched),
             'expenses' => $expenses,
@@ -153,6 +158,9 @@ final class DayReport
             $days[$d->format('Y-m-d')] = ['date' => $d->format('Y-m-d'), 'revenue' => 0, 'spent' => 0];
         }
         foreach ($this->closures($cafe, $monday, $sunday) as $c) {
+            if (!$c->isValidated()) {
+                continue;
+            }
             $days[$c->getBusinessDate()->format('Y-m-d')]['revenue'] += $c->getNetCollected() ?? 0;
         }
         foreach ($this->expenses($cafe, $monday, $sunday) as $e) {

@@ -5,6 +5,7 @@ namespace App\Service\Document;
 use App\Entity\Article;
 use App\Entity\ArticleAlias;
 use App\Entity\CashClosure;
+use App\Entity\PlanningRules;
 use App\Enum\DocumentStatus;
 use App\Exception\BusinessRuleException;
 use App\Repository\ArticleAliasRepository;
@@ -41,7 +42,13 @@ final class ClosureValidator
         $this->partners->syncClosure($closure);
         $this->em->wrapInTransaction(function () use ($closure): void {
             $date = $closure->getBusinessDate();
+            $counted = $this->countedAfter($closure);
             foreach ($this->exploder->explode($closure->getLines()) as $consumption) {
+                // Ce qui reste a été compté avant l'enregistrement des ventes : elles sont déjà dans le comptage.
+                // L'écart noté à ce moment-là est réduit d'autant, et le stock reste ce qui a été compté.
+                if (null !== $service = $counted[$consumption['product']->getId()] ?? null) {
+                    $this->ledger->adjustTo($consumption['product'], $consumption['product']->getQuantity() + $consumption['quantity'], $date, "Passation · $service")?->setClosure($closure);
+                }
                 $this->ledger->sale($consumption['product'], $consumption['quantity'], $date, $closure);
             }
 
@@ -78,11 +85,53 @@ final class ClosureValidator
         }
 
         $this->em->wrapInTransaction(function () use ($closure): void {
+            $counted = $this->countedAfter($closure);
+            $back = [];
             foreach ($this->em->getRepository(StockMovement::class)->findBy(['closure' => $closure]) as $movement) {
+                $product = $movement->getProduct();
+                $back[$product->getId()] = [$product, ($back[$product->getId()][1] ?? 0) - $movement->getQuantity()];
                 $this->ledger->cancel($movement);
+            }
+            // Compté depuis : le stock reste ce qui a été compté, l'écart du comptage reprend ces ventes
+            foreach ($back as $id => [$product, $quantity]) {
+                if (0 !== $quantity && isset($counted[$id])) {
+                    $this->ledger->adjustTo($product, $product->getQuantity() - $quantity, $closure->getBusinessDate(), "Passation · {$counted[$id]}");
+                }
             }
             $closure->setStatus(DocumentStatus::ToVerify);
         });
+    }
+
+    /**
+     * Produits comptés en fin de service, ce jour-là, pour le service de cette vente ou un service suivant.
+     *
+     * @return array<int, string> produit => premier service compté qui contient ces ventes
+     */
+    private function countedAfter(CashClosure $closure): array
+    {
+        $key = static fn (string $s) => mb_strtolower(trim($s));
+        $counts = $this->em->createQuery('SELECT s FROM App\Entity\StockCount s WHERE s.cafe = :cafe AND s.countedOn = :day AND s.service IS NOT NULL ORDER BY s.id ASC')
+            ->setParameter('cafe', $closure->getCafe())->setParameter('day', $closure->getBusinessDate(), 'date_immutable')->getResult();
+        if ([] === $counts) {
+            return [];
+        }
+        $rules = $this->em->getRepository(PlanningRules::class)->findOneBy(['cafe' => $closure->getCafe()]) ?? new PlanningRules($closure->getCafe());
+        $order = array_flip(array_map(static fn (array $s) => $key((string) $s['label']), array_values($rules->getShifts())));
+        $sold = $key($closure->getRegister());
+        $found = [];
+        foreach ($counts as $c) {
+            $service = $key((string) $c->getService());
+            $rank = $order[$service] ?? 0;
+            if ($service !== $sold && (!isset($order[$service], $order[$sold]) || $rank < $order[$sold])) {
+                continue;
+            }
+            $id = $c->getProduct()->getId();
+            if (!isset($found[$id]) || $rank < $found[$id][0]) {
+                $found[$id] = [$rank, (string) $c->getService()];
+            }
+        }
+
+        return array_map(static fn (array $f) => $f[1], $found);
     }
 
     /**
