@@ -110,6 +110,16 @@ final class OrderController extends ApiController
         return $this->json($this->presenter->order($order));
     }
 
+    /** Portée à table, l'addition reste ouverte : { delivered?: true }. false : appui par erreur. */
+    #[Route('/{id}/delivered', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function delivered(int $id, Request $request, ExpressOrders $service): JsonResponse
+    {
+        $order = $this->own(TableOrder::class, $id);
+        $service->deliver($order, (bool) Payload::fromRequest($request)->bool('delivered', true));
+
+        return $this->json($this->presenter->order($order));
+    }
+
     /** Moyen de paiement corrigé après coup : { payment: "cash"|"card" }. */
     #[Route('/{id}/payment', methods: ['POST'], requirements: ['id' => '\d+'])]
     public function payment(int $id, Request $request, ExpressOrders $service): JsonResponse
@@ -152,14 +162,18 @@ final class OrderController extends ApiController
         return $this->json(array_map(fn (TableOrder $o) => $this->presenter->kitchenOrder($o, $station), $service->toPrepare($this->cafe(), $station)));
     }
 
-    /** « C'est prêt » : { station: kitchen|bar, ready?: true }. false : appui par erreur. */
+    /** « C'est prêt » : { station?: kitchen|bar, line?: id, ready?: true }. Sans station : tout. false : appui par erreur. */
     #[Route('/{id}/ready', methods: ['POST'], requirements: ['id' => '\d+'])]
     public function ready(int $id, Request $request, ExpressOrders $service): JsonResponse
     {
         $order = $this->own(TableOrder::class, $id);
         $in = Payload::fromRequest($request);
-        $station = $this->station($in->string('station')) ?? throw new BusinessRuleException(['Lieu de préparation inconnu.']);
-        $service->markReady($order, $station, (bool) $in->bool('ready', true));
+        $asked = $in->string('station');
+        $station = $this->station($asked);
+        if (null === $station && null !== $asked && '' !== $asked) {
+            throw new BusinessRuleException(['Lieu de préparation inconnu.']);
+        }
+        $service->markReady($order, $station, (bool) $in->bool('ready', true), $in->int('line'));
 
         return $this->json($this->presenter->order($order));
     }

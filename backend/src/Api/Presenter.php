@@ -353,6 +353,7 @@ final class Presenter
             'note' => $o->getNote(),
             'takenBy' => $o->getTakenBy()?->getDisplayName(),
             'validatedAt' => $o->getValidatedAt()?->format(\DATE_ATOM),
+            'paid' => null !== $o->getPaidAt(),
             'lines' => $lines,
             'changes' => $o->getAdjustments(),
         ];
