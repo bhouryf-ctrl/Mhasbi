@@ -245,8 +245,8 @@ final class PayrollTest extends ApiTestCase
         self::assertTrue(array_values(array_filter($alerts, static fn ($a) => 'trial' === $a['kind']))[0]['urgent']);
 
         // Barème lisible
-        $rates = $this->api('GET', '/api/payroll/rates?month='.$month);
-        self::assertSame(9.18, round($rates['rates'][0]['value'], 2));
+        $rates = $this->api('GET', '/api/payroll/rates');
+        self::assertSame(['cnss', 9.18], [$rates['tables'][0]['key'], round($rates['tables'][0]['rows'][0]['values'][0], 2)]);
     }
 
     public function testHireMonthIsPaidFromTheArrivalDay(): void

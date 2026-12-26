@@ -32,6 +32,17 @@ final class PayrollRates
         'smig48' => ['SMIG mensuel, régime 48 h', 'DT', 100, 10_000],
         'smig40' => ['SMIG mensuel, régime 40 h', 'DT', 100, 10_000],
     ];
+    /** Tableaux de la page, chacun avec ses propres dates d'effet : [titre, colonnes (taux => en-tête)]. L'impôt a ses tranches. */
+    public const TABLES = [
+        'cnss' => ['CNSS', ['cnssEmployee' => 'Taux salarial', 'cnssEmployer' => 'Taux patronal']],
+        'tfp' => ['TFP, formation professionnelle', ['tfp' => 'Taux patronal']],
+        'foprolos' => ['FOPROLOS, logement social', ['foprolos' => 'Taux patronal']],
+        'css' => ['CSS, contribution sociale de solidarité', ['cssRate' => 'Taux salarial', 'cssThreshold' => 'Revenu annuel non soumis']],
+        'irpp' => ['IRPP, impôt sur le revenu', []],
+        'professional' => ['Frais professionnels déduits', ['professionalRate' => 'Taux', 'professionalCap' => 'Plafond par an']],
+        'family' => ['Déductions familiales par an', ['headOfFamily' => 'Chef de famille', 'perChild' => 'Par enfant']],
+        'smig' => ['SMIG mensuel', ['smig48' => 'Régime 48 h', 'smig40' => 'Régime 40 h']],
+    ];
     private const MAX_BRACKET_RATE = 50;
     private const MAX_BRACKETS = 12;
     /** Montant brut de l'exemple montré avant d'enregistrer (millimes) */
@@ -48,21 +59,23 @@ final class PayrollRates
     }
 
     /**
-     * Prépare une saisie sans l'enregistrer : la nouvelle liste de taux et ce qui change.
+     * Prépare la saisie d'un tableau sans l'enregistrer : la nouvelle liste de taux et ce qui change.
      *
      * @param array<string, mixed> $values   taux en % et montants en DT, tels que saisis
-     * @param mixed                $brackets tranches de l'impôt : [{ to: DT ou null, rate: % }], null : inchangées
-     * @param string|null          $replaces mois de la saisie modifiée, null : nouvelle saisie
+     * @param mixed                $brackets tranches de l'impôt (tableau « irpp ») : [{ to: DT ou null, rate: % }]
+     * @param string|null          $replaces date d'effet de la saisie modifiée, null : nouvelle saisie
      *
      * @return array{entries: list<array<string, mixed>>, changes: list<array{label: string, before: string, after: string}>, example: array{gross: int, before: int, after: int}}
      */
-    public function draft(Cafe $cafe, string $since, ?string $label, array $values, mixed $brackets, ?string $replaces, ?string $by): array
+    public function draft(Cafe $cafe, string $table, string $since, ?string $label, array $values, mixed $brackets, ?string $replaces, ?string $by): array
     {
-        $entries = $cafe->getPayrollRates();
-        if (null !== $replaces && !\in_array($replaces, array_column($entries, 'since'), true)) {
+        $keys = self::keys($table);
+        $entries = self::entries($cafe);
+        $mine = static fn (array $e, ?string $month): bool => $e['since'] === $month && \in_array(array_key_first($e['rates']), $keys, true);
+        if (null !== $replaces && [] === array_filter($entries, static fn (array $e) => $mine($e, $replaces))) {
             throw new BusinessRuleException(['Ces taux n\'existent plus : rouvrez la page.']);
         }
-        if ($since !== $replaces && \in_array($since, array_column($entries, 'since'), true)) {
+        if ($since !== $replaces && [] !== array_filter($entries, static fn (array $e) => $mine($e, $since))) {
             throw new BusinessRuleException([sprintf('Des taux sont déjà saisis à partir de %s : modifiez-les.', self::label($since))]);
         }
         $first = array_key_first(TunisianPayroll::RATE_SCHEDULE);
@@ -72,15 +85,13 @@ final class PayrollRates
         }
         $this->assertOpen($cafe, null === $replaces ? $since : min($since, $replaces));
 
-        $others = array_values(array_filter($entries, static fn (array $e) => $e['since'] !== $replaces));
+        $others = array_values(array_filter($entries, static fn (array $e) => !$mine($e, $replaces)));
         $base = TunisianPayroll::ratesFor($since, $others);
         $errors = [];
         $rates = $changes = [];
-        foreach (self::FIELDS as $key => [$name, $unit, $min, $max]) {
-            if (!\array_key_exists($key, $values)) {
-                continue;
-            }
-            $number = self::number($values[$key]);
+        foreach (self::TABLES[$table][1] as $key => $column) {
+            [$name, $unit, $min, $max] = self::FIELDS[$key];
+            $number = self::number($values[$key] ?? null);
             if (null === $number || $number < $min || $number > $max) {
                 $errors[] = sprintf('%s : indiquez un nombre entre %s et %s %s.', $name, $min, number_format($max, 0, ',', ' '), $unit);
                 continue;
@@ -91,7 +102,7 @@ final class PayrollRates
                 $changes[] = ['label' => $name, 'before' => self::display($key, $base[$key]), 'after' => self::display($key, $value)];
             }
         }
-        if (null !== $brackets) {
+        if ('irpp' === $table) {
             [$rows, $problem] = self::brackets($brackets);
             if (null !== $problem) {
                 $errors[] = $problem;
@@ -115,10 +126,12 @@ final class PayrollRates
             'example' => ['gross' => self::EXAMPLE, 'before' => self::net($since, $entries), 'after' => self::net($since, $others)]];
     }
 
-    public function remove(Cafe $cafe, string $since): void
+    /** Retire la saisie d'un seul tableau : les autres taux du même mois restent. */
+    public function remove(Cafe $cafe, string $table, string $since): void
     {
-        $entries = $cafe->getPayrollRates();
-        $left = array_values(array_filter($entries, static fn (array $e) => $e['since'] !== $since));
+        $keys = self::keys($table);
+        $entries = self::entries($cafe);
+        $left = array_values(array_filter($entries, static fn (array $e) => $e['since'] !== $since || !\in_array(array_key_first($e['rates']), $keys, true)));
         if (\count($left) === \count($entries)) {
             throw new BusinessRuleException(['Ces taux n\'existent plus : rouvrez la page.']);
         }
@@ -127,42 +140,110 @@ final class PayrollRates
     }
 
     /**
-     * Barème d'un mois, pour l'écran : valeurs affichées, valeurs à modifier, historique des saisies et des lois intégrées.
+     * La page : un tableau par cotisation, une ligne par date d'effet, de la plus récente à la plus ancienne.
      *
      * @return array<string, mixed>
      */
-    public function view(Cafe $cafe, string $month): array
+    public function view(Cafe $cafe): array
     {
-        $entries = $cafe->getPayrollRates();
-        $r = TunisianPayroll::ratesFor($month, $entries);
+        $entries = self::entries($cafe);
         $closed = $this->lastClosedMonth($cafe);
-        $custom = static fn (string $key): ?string => $r['custom'][$key] ?? null;
-        $rows = [];
-        foreach (self::FIELDS as $key => [$name, $unit]) {
-            $value = '%' === $unit ? round($r[$key] * 100, 3) : $r[$key] / 1000;
-            $rows[] = ['key' => $key, 'label' => $name, 'value' => $value, 'unit' => $unit, 'customSince' => $custom($key)];
+        $now = TunisianPayroll::ratesFor(date('Y-m'), $entries);
+        $tables = [];
+        foreach (self::TABLES as $table => [$title, $columns]) {
+            $tables[] = ['key' => $table, 'label' => $title,
+                'columns' => array_map(static fn (string $key, string $name) => ['key' => $key, 'label' => $name, 'unit' => self::FIELDS[$key][1]], array_keys($columns), $columns),
+                'rows' => self::rows($table, $entries, $closed)];
         }
 
         return [
-            'month' => $month, 'monthLabel' => self::label($month), 'since' => $r['since'], 'sinceLabel' => self::label($r['since']), 'label' => $r['label'],
-            'rates' => $rows,
+            'tables' => $tables,
             // Le taux « accident du travail » dépend de l'activité de l'établissement : il se règle dans les informations employeur
-            'workAccident' => round(($cafe->getWorkAccidentRate() ?? $r['workAccident']) * 100, 3), 'workAccidentCustom' => null !== $cafe->getWorkAccidentRate(),
-            'brackets' => array_map(static fn (array $b, int $i) => ['from' => 0 === $i ? 0 : $r['brackets'][$i - 1][0], 'to' => \PHP_INT_MAX === $b[0] ? null : $b[0], 'rate' => round($b[1] * 100, 3)],
-                $r['brackets'], array_keys($r['brackets'])),
-            'bracketsCustomSince' => $custom('brackets'),
+            'workAccident' => round(($cafe->getWorkAccidentRate() ?? $now['workAccident']) * 100, 3), 'workAccidentCustom' => null !== $cafe->getWorkAccidentRate(),
             'firstMonth' => array_key_first(TunisianPayroll::RATE_SCHEDULE), 'lastMonth' => self::latest(),
             'closedUntil' => $closed, 'closedUntilLabel' => null === $closed ? null : self::label($closed),
-            'entries' => array_map(fn (array $e) => [
-                'since' => $e['since'], 'sinceLabel' => self::label($e['since']), 'label' => $e['label'], 'by' => $e['savedBy'], 'at' => $e['savedAt'],
-                'locked' => null !== $closed && $e['since'] <= $closed,
-                'changes' => array_map(static fn (string $key) => 'brackets' === $key
-                    ? ['key' => $key, 'label' => 'IRPP, barème annuel', 'value' => self::displayBrackets($e['rates'][$key])]
-                    : ['key' => $key, 'label' => self::FIELDS[$key][0], 'value' => self::display($key, $e['rates'][$key])], array_keys($e['rates'])),
-            ], array_reverse($entries)),
-            'history' => array_map(static fn (string $since) => ['since' => $since, 'sinceLabel' => self::label($since), 'label' => TunisianPayroll::RATE_SCHEDULE[$since]['label']],
-                array_reverse(array_keys(TunisianPayroll::RATE_SCHEDULE))),
         ];
+    }
+
+    /**
+     * Les dates d'effet d'un tableau : celles où un de ses taux change, dans les lois intégrées ou les saisies.
+     *
+     * @param list<array<string, mixed>> $entries
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function rows(string $table, array $entries, ?string $closed): array
+    {
+        $keys = self::keys($table);
+        $custom = [];
+        foreach ($entries as $e) {
+            if (\in_array(array_key_first($e['rates']), $keys, true)) {
+                $custom[$e['since']] = $e;
+            }
+        }
+        $dates = array_unique([...array_keys(TunisianPayroll::RATE_SCHEDULE), ...array_map(static fn (int $year) => $year.'-01', array_keys(TunisianPayroll::SMIG_48)), ...array_keys($custom)]);
+        sort($dates);
+        $rows = [];
+        $previous = $current = null;
+        foreach ($dates as $since) {
+            $rates = TunisianPayroll::ratesFor($since, $entries);
+            $values = array_intersect_key($rates, array_flip($keys));
+            if ($values == $previous && !isset($custom[$since])) {
+                continue;
+            }
+            $previous = $values;
+            if ($since <= date('Y-m')) {
+                $current = \count($rows);
+            }
+            $entry = $custom[$since] ?? null;
+            // Seuls l'impôt et la CSS viennent de la loi de finances ; CNSS, TFP, FOPROLOS et SMIG ont leurs propres textes
+            $law = \in_array($table, ['css', 'irpp', 'professional', 'family'], true) ? TunisianPayroll::RATE_SCHEDULE[$since]['label'] ?? null : null;
+            $row = ['since' => $since, 'custom' => null !== $entry, 'label' => $entry['label'] ?? $law ?? 'Barème Mhasbi',
+                'by' => $entry['savedBy'] ?? null, 'locked' => null !== $closed && $since <= $closed];
+            if ('irpp' === $table) {
+                $b = $rates['brackets'];
+                $row['brackets'] = array_map(static fn (array $x, int $i) => ['from' => 0 === $i ? 0 : $b[$i - 1][0], 'to' => \PHP_INT_MAX === $x[0] ? null : $x[0], 'rate' => round($x[1] * 100, 3)], $b, array_keys($b));
+            } else {
+                $row['values'] = array_map(static fn (string $key) => '%' === self::FIELDS[$key][1] ? round($rates[$key] * 100, 3) : $rates[$key] / 1000, $keys);
+            }
+            $rows[] = $row;
+        }
+        foreach ($rows as $i => &$row) {
+            $row['status'] = $i === $current ? 'current' : ($i > $current ? 'future' : 'past');
+        }
+        unset($row);
+
+        return array_reverse($rows);
+    }
+
+    /** @return list<string> taux d'un tableau */
+    private static function keys(string $table): array
+    {
+        if (!isset(self::TABLES[$table])) {
+            throw new BusinessRuleException(['Ce tableau n\'existe pas : rouvrez la page.']);
+        }
+
+        return 'irpp' === $table ? ['brackets'] : array_keys(self::TABLES[$table][1]);
+    }
+
+    /**
+     * Les saisies, une par tableau et par date : une saisie faite d'un bloc est séparée, pour que chaque tableau se modifie seul.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function entries(Cafe $cafe): array
+    {
+        $list = [];
+        foreach ($cafe->getPayrollRates() as $e) {
+            foreach (array_keys(self::TABLES) as $table) {
+                $rates = array_intersect_key($e['rates'], array_flip(self::keys($table)));
+                if ([] !== $rates) {
+                    $list[] = ['rates' => $rates] + $e;
+                }
+            }
+        }
+
+        return $list;
     }
 
     /** On prépare une réforme au plus deux ans à l'avance : au-delà, c'est une faute de frappe. */

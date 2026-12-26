@@ -461,7 +461,9 @@ class _HomeShellState extends State<HomeShell> {
     );
 
     final spaces = _spaced(me) ? _available(me) : const <_Space>[];
-    final body = spaces.isEmpty ? content : _DockedArea(popup: _popup, badges: _badges, spaces: spaces, space: space, phone: width < Breakpoints.tablet, onSpace: _setSpace, child: content);
+    final body = spaces.isEmpty
+        ? content
+        : _DockedArea(screen: _screen, popup: _popup, badges: _badges, spaces: spaces, space: space, phone: width < Breakpoints.tablet, onSpace: _setSpace, child: content);
 
     return PastramiHost(
       screen: _screen,
@@ -535,9 +537,12 @@ class _PopupObserver extends NavigatorObserver {
 /// La zone de contenu avec le dock des espaces posé en bas, et une marge pour qu'il ne cache rien.
 /// Le dock se cache pendant une saisie (clavier, barre de validation collante, fenêtre ouverte).
 class _DockedArea extends StatelessWidget {
-  const _DockedArea({required this.child, required this.popup, required this.badges, required this.spaces, required this.space, required this.phone, required this.onSpace});
+  const _DockedArea({required this.child, required this.screen, required this.popup, required this.badges, required this.spaces, required this.space, required this.phone, required this.onSpace});
 
   final Widget child;
+
+  /// Page ouverte : celle qui a son propre fond le garde jusque sous le dock.
+  final ValueNotifier<String?> screen;
   final ValueNotifier<bool> popup;
   final ValueNotifier<Map<String, int>> badges;
   final List<_Space> spaces;
@@ -551,7 +556,7 @@ class _DockedArea extends StatelessWidget {
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     final pending = PendingOrders.of(context)?.count ?? 0;
     return ListenableBuilder(
-      listenable: Listenable.merge([popup, badges, BottomBarPresence.count]),
+      listenable: Listenable.merge([screen, popup, badges, BottomBarPresence.count]),
       builder: (context, _) {
         final on = !keyboard && !popup.value && BottomBarPresence.count.value == 0;
         final band = SpaceDock.height + Space.m + (phone ? Space.xs : Space.m) + safe;
@@ -574,6 +579,7 @@ class _DockedArea extends StatelessWidget {
         );
         return Stack(
           children: [
+            if (screen.value == 'payroll_rates') Positioned.fill(child: ColoredBox(color: PayrollRatesScreen.background)),
             Positioned.fill(
               child: AnimatedPadding(
                 duration: Motion.of(context, Motion.page),

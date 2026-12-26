@@ -1194,15 +1194,15 @@
         "owner"
       ],
       "feature": "payroll",
-      "purpose": "Les taux qui servent à calculer la paie : CNSS salariale et patronale, TFP, FOPROLOS, CSS, tranches IRPP et SMIG. Le propriétaire peut saisir de nouveaux taux avec leur mois de début : chaque bulletin prend les taux de son mois, et un mois clôturé ne change plus.",
+      "purpose": "Les taux qui servent à calculer la paie : CNSS salariale et patronale, TFP, FOPROLOS, CSS, tranches IRPP et SMIG. Un tableau par cotisation, une ligne par date d'effet. Le propriétaire peut ajouter ou modifier une ligne : chaque bulletin prend les taux de son mois, et un mois clôturé ne change plus.",
       "actions": [],
       "tasks": [
         {
           "name": "Saisir de nouveaux taux",
           "steps": [
             "Ouvre Taux de paie.",
-            "Touche Nouveaux taux et choisis le mois de début.",
-            "Change seulement les taux qui changent, touche Vérifier et enregistrer, puis confirme."
+            "Dans le tableau de la cotisation, touche Ajouter et choisis la date d'effet.",
+            "Mets les nouveaux taux, touche Enregistrer, puis Confirmer."
           ]
         }
       ],
