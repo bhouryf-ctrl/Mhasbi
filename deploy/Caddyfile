@@ -21,8 +21,15 @@
 	@api path /api/*
 	header @api Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; sandbox"
 
+	# Page vitrine à la racine du domaine (fichiers dans public/site)
+	@vitrine path /
+	handle @vitrine {
+		rewrite * /site/index.html
+		header Cache-Control "no-cache"
+		file_server
+	}
+
 	# L'application web vit sous /app/
-	redir / /app/ 302
 	redir /app /app/ 301
 	handle /app/* {
 		try_files {path} /app/index.html

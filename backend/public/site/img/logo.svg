@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Logo Mhasbi : une caisse qui imprime un ticket coché, le compte est juste -->
+  <rect width="512" height="512" rx="112" fill="#1F3A5F"/>
+<g transform="translate(256 262) scale(1.22) translate(-256 -253)">
+  <path d="M196 84 H316 V228 H196 Z" fill="#FFC432"/>
+  <path d="M196 228 V84 H316 V228" fill="none"/>
+  <path d="M224 150 L248 174 L290 124" fill="none" stroke="#1F3A5F" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M120 200 H392 L412 344 H100 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="16" stroke-linejoin="round"/>
+  <rect x="176" y="196" width="160" height="14" rx="7" fill="#1F3A5F"/>
+  <g fill="#C9D3E0">
+    <rect x="150" y="236" width="50" height="34" rx="9"/><rect x="216" y="236" width="50" height="34" rx="9"/><rect x="282" y="236" width="50" height="34" rx="9"/>
+    <rect x="144" y="286" width="50" height="34" rx="9"/><rect x="212" y="286" width="50" height="34" rx="9"/><rect x="280" y="286" width="50" height="34" rx="9"/>
+  </g>
+  <rect x="346" y="236" width="36" height="84" rx="9" fill="#FFC432"/>
+  <rect x="92" y="358" width="328" height="64" rx="14" fill="#FFFFFF"/>
+  <rect x="226" y="380" width="60" height="12" rx="6" fill="#1F3A5F"/>
+</g>
+</svg>
