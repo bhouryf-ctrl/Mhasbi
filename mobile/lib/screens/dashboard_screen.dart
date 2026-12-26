@@ -86,7 +86,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }
     }
 
-    Future<Object?> get(String path, [Map<String, String>? q]) => soft(api.get(path, q).then<Object?>((v) => v as Object?));
+    Future<Object?> get(String path, [Map<String, String>? q]) => soft<Object?>(api.get(path, q));
     final day = soft(loadDay(context));
     final r = await Future.wait<Object?>([
       get('/api/dashboard', {'from': isoDate(now.subtract(const Duration(days: 30))), 'to': isoDate(now)}),
