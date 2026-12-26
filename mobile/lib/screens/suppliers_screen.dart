@@ -73,7 +73,6 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: backBar(context),
       body: Loader<(List<Supplier>, Map<int, _Totals>)>(
         key: _loader,
         load: () async {
@@ -197,13 +196,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                     onSearch: (v) => setState(() => _query = v.trim()),
                     filters: [
                       FilterPill(label: tr('Tous'), count: suppliers.length, selected: _filter == 'all', onTap: () => setState(() => _filter = 'all')),
-                      FilterPill(
-                        label: tr('À payer'),
-                        icon: Symbols.schedule_rounded,
-                        count: toPay.length,
-                        selected: _filter == 'due',
-                        onTap: () => setState(() => _filter = 'due'),
-                      ),
+                      FilterPill(label: tr('À payer'), icon: Symbols.schedule_rounded, count: toPay.length, selected: _filter == 'due', onTap: () => setState(() => _filter = 'due')),
                       FilterPill(
                         label: tr('En retard'),
                         icon: Symbols.warning_amber_rounded,
@@ -288,8 +281,7 @@ class _SupplierScreenState extends State<_SupplierScreen> {
   late final Future<List<Invoice>> _invoices = _load();
 
   /// Toutes les factures du fournisseur, à vérifier comprises
-  Future<List<Invoice>> _load() async =>
-      (await SessionScope.api(context).get('/api/invoices', {'supplier': '${widget.supplier.id}'}) as List).cast<Json>().map(Invoice.fromJson).toList();
+  Future<List<Invoice>> _load() async => (await SessionScope.api(context).get('/api/invoices', {'supplier': '${widget.supplier.id}'}) as List).cast<Json>().map(Invoice.fromJson).toList();
 
   @override
   Widget build(BuildContext context) {

@@ -34,7 +34,12 @@ class SettingsScreen extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(tr('Matricule fiscal')),
-        content: TextField(controller: c, autofocus: true, maxLength: 30, decoration: InputDecoration(labelText: tr('Imprimé sur les tickets'), hintText: '1234567/A/M/000')),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          maxLength: 30,
+          decoration: InputDecoration(labelText: tr('Imprimé sur les tickets'), hintText: '1234567/A/M/000'),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Annuler'))),
           FilledButton(onPressed: () => Navigator.pop(context, c.text), child: Text(tr('Enregistrer'))),
@@ -98,7 +103,6 @@ class SettingsScreen extends StatelessWidget {
     );
 
     return Scaffold(
-      appBar: backBar(context),
       body: PageBody(
         children: [
           PageHeader(
@@ -495,13 +499,13 @@ class _SalesModeSectionState extends State<_SalesModeSection> {
                   for (final (id, icon, label, sub) in modes)
                     // Une activité sans tables ne voit pas les modes de vente avec tables
                     if (me.tablesExist || !const ['tables', 'room'].contains(id))
-                    RadioListTile<String>(
-                      value: id,
-                      enabled: !_busy && me.salesModes[id] != false,
-                      secondary: Icon(icon),
-                      title: Text(label),
-                      subtitle: Text(me.salesModes[id] == false ? '$sub ${tr('(pas dans votre formule)')}' : sub),
-                    ),
+                      RadioListTile<String>(
+                        value: id,
+                        enabled: !_busy && me.salesModes[id] != false,
+                        secondary: Icon(icon),
+                        title: Text(label),
+                        subtitle: Text(me.salesModes[id] == false ? '$sub ${tr('(pas dans votre formule)')}' : sub),
+                      ),
                 ],
               ),
             ),

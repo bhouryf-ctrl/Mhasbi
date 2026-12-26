@@ -47,7 +47,7 @@ class Palette {
 
   final Brightness brightness;
 
-  /// Fond de page et surfaces : blanc pur. « surfaceAlt » : survol et squelettes seulement.
+  /// Fond de page (gris très clair) et surfaces blanches. « surfaceAlt » : survol et squelettes seulement.
   final Color background;
   final Color surface;
   final Color surfaceAlt;
@@ -104,11 +104,11 @@ class Palette {
 
   static const light = Palette(
     brightness: Brightness.light,
-    background: Color(0xFFFFFFFF),
+    background: Color(0xFFF6F7F9),
     surface: Color(0xFFFFFFFF),
     surfaceAlt: Color(0xFFF6F7F9),
     border: Color(0xFFE6E8EC),
-    borderStrong: Color(0xFFC5CAD3),
+    borderStrong: Color(0xFF858DA0),
     ink: Color(0xFF141B2D),
     inkSecondary: Color(0xFF566074),
     inkMuted: Color(0xFF566074),
@@ -144,7 +144,7 @@ class Palette {
     surface: Color(0xFF1A1D25),
     surfaceAlt: Color(0xFF20242E),
     border: Color(0xFF2C313D),
-    borderStrong: Color(0xFF3A4050),
+    borderStrong: Color(0xFF6F788B),
     ink: Color(0xFFEEF0F4),
     inkSecondary: Color(0xFFB3BAC6),
     inkMuted: Color(0xFF8F97A5),
@@ -192,7 +192,7 @@ abstract final class Space {
 
 /// Rayons : champs et boutons, cartes, modales et cartes héros, pilules.
 abstract final class Radii {
-  static const field = 8.0;
+  static const field = 12.0;
   static const card = 12.0;
   static const hero = 12.0;
   static const pill = 999.0;
@@ -232,9 +232,9 @@ abstract final class Breakpoints {
   static const content = 1200.0;
 }
 
-/// Polices embarquées : Alexandria pour les titres et grands chiffres, IBM Plex pour les textes et tableaux.
+/// Police embarquée : IBM Plex Sans partout, titres et chiffres compris.
 abstract final class Fonts {
-  static const display = 'Alexandria';
+  static const display = 'IBMPlexSans';
   static const body = 'IBMPlexSans';
   static const fallback = ['IBMPlexSansArabic', 'NotoSansArabic'];
 

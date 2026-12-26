@@ -116,7 +116,6 @@ class _KitchenScreenState extends State<KitchenScreen> {
   Widget build(BuildContext context) {
     final orders = _orders;
     return Scaffold(
-      appBar: widget.full ? null : backBar(context),
       body: orders == null
           ? (_error == null
                 ? const PageSkeleton()

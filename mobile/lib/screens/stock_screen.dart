@@ -157,7 +157,6 @@ class _StockScreenState extends State<StockScreen> {
     final canHandover = me?.shows('handover') ?? true;
     final canOrder = me?.shows('purchase_order') ?? true;
     return Scaffold(
-      appBar: backBar(context),
       body: Loader<Json>(
         key: _loader,
         load: () async => await api.get('/api/stock') as Json,

@@ -52,6 +52,7 @@ class DashboardScreen extends StatelessWidget {
     final me = session.me;
     return Scaffold(
       body: SafeArea(
+        top: false,
         bottom: false,
         child: Loader<_Data>(
           skeleton: const _BentoSkeleton(),
@@ -217,7 +218,8 @@ class _BodyState extends State<_Body> {
           text: toVerify == 1 ? tr('1 document à vérifier') : tr('{0} documents à vérifier', [toVerify]),
           onTap: () => open(const DocumentsScreen(onlyToVerify: true)),
         ),
-      if (dashboard['dayComplete'] == false && now.hour >= 18) _Todo(icon: Symbols.point_of_sale_rounded, color: p.primary, text: tr('Clôture de la journée'), onTap: () => open(const FinishDayScreen())),
+      if (dashboard['dayComplete'] == false && now.hour >= 18)
+        _Todo(icon: Symbols.point_of_sale_rounded, color: p.primary, text: tr('Clôture de la journée'), onTap: () => open(const FinishDayScreen())),
       for (final l in (alerts['leaks'] as List? ?? const []).cast<Json>().take(2))
         _Todo(icon: Symbols.shield_rounded, color: p.terracotta, text: tr('Fuite probable : {0} ({1})', [l['product'], dt(l['gapValue'] as int)]), onTap: () => open(const LeakScreen())),
       if ((alerts['staffRequests'] as int? ?? 0) > 0)
@@ -368,14 +370,12 @@ class _BodyState extends State<_Body> {
       builder: (context, layout, _) {
         final order = layout.visible.where(available.containsKey).map((id) => available[id]!).toList();
         final columns = width >= 1100 ? 12 : (width >= 640 ? 2 : 1);
-        final side = width >= 1100 ? Space.xl : Space.m;
         var step = 0;
         Widget enter(Widget w) => Enter(index: step++, child: w);
         final content = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SubscriptionBanner(),
-            header,
             if (me?.isOwner ?? false) const GettingStartedCard(),
             enter(figures),
             if (todo.isNotEmpty) ...[const SizedBox(height: Space.xl), enter(_TodoStrip(todo: todo))],
@@ -392,14 +392,7 @@ class _BodyState extends State<_Body> {
         );
         return Stack(
           children: [
-            ListView(
-              padding: EdgeInsets.fromLTRB(side, width >= 1100 ? Space.xl : Space.m, side, Space.xxl),
-              children: [
-                Center(
-                  child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1280), child: content),
-                ),
-              ],
-            ),
+            PageBody(children: [header, content]),
             if (_confetti) Positioned.fill(child: _Confetti(onDone: () => setState(() => _confetti = false))),
           ],
         );

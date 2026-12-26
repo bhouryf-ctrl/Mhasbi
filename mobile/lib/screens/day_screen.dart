@@ -57,7 +57,6 @@ class _DayScreenState extends State<DayScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: backBar(context),
       body: Loader<Json>(
         key: ValueKey(_day),
         load: () async => await api.get('/api/day', {'date': _day}) as Json,
@@ -77,8 +76,7 @@ class _DayBody extends StatelessWidget {
   final ValueChanged<int> onShift;
   final VoidCallback onPick;
 
-  void _closeRegister(BuildContext context) =>
-      Navigator.of(context).canPop() ? Navigator.pop(context, DocKind.closure) : HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure);
+  void _closeRegister(BuildContext context) => Navigator.of(context).canPop() ? Navigator.pop(context, DocKind.closure) : HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure);
 
   void _summary(BuildContext context) => Navigator.push(context, MaterialPageRoute(builder: (_) => const SummaryScreen()));
 
@@ -131,9 +129,7 @@ class _DayBody extends StatelessWidget {
             money: data['revenue'] as int,
             icon: Symbols.point_of_sale_rounded,
             big: true,
-            note: data['covers'] == null
-                ? tr('{0} articles vendus', [data['itemsSold']])
-                : tr('{0} couverts · ticket moyen {1}', [data['covers'], dt(data['averageTicket'] as int?)]),
+            note: data['covers'] == null ? tr('{0} articles vendus', [data['itemsSold']]) : tr('{0} couverts · ticket moyen {1}', [data['covers'], dt(data['averageTicket'] as int?)]),
           ),
           Kpi(
             label: tr('Sorties d\'argent'),
@@ -210,10 +206,7 @@ class _DayBody extends StatelessWidget {
                 label: Text(tr('Export Excel')),
               ),
       ),
-      if (articles.isEmpty && unmatched.isEmpty)
-        RowsCard(empty: tr('Aucune vente ce jour-là.'), children: const [])
-      else
-        SoldProductsGrid(articles: articles, onPhotoChanged: onPhotoChanged),
+      if (articles.isEmpty && unmatched.isEmpty) RowsCard(empty: tr('Aucune vente ce jour-là.'), children: const []) else SoldProductsGrid(articles: articles, onPhotoChanged: onPhotoChanged),
       if (unmatched.isNotEmpty) ...[
         SectionTitle(tr('Lignes de ticket non reliées à un article')),
         RowsCard(
@@ -317,10 +310,7 @@ class _WeekStrip extends StatelessWidget {
               Container(
                 height: 4 + 18 * revenue / max,
                 width: 6,
-                decoration: BoxDecoration(
-                  color: isSelected ? AppColors.gold : (revenue > 0 ? AppColors.accent.withValues(alpha: .45) : AppColors.line),
-                  borderRadius: BorderRadius.circular(3),
-                ),
+                decoration: BoxDecoration(color: isSelected ? AppColors.gold : (revenue > 0 ? AppColors.accent.withValues(alpha: .45) : AppColors.line), borderRadius: BorderRadius.circular(3)),
               ),
               const SizedBox(height: 4),
               Text(
@@ -383,13 +373,7 @@ class _ProductCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  ArticleImage(
-                    articleId: article['articleId'] as int,
-                    name: article['name'] as String,
-                    category: article['category'] as String?,
-                    hasPhoto: article['hasPhoto'] == true,
-                    iconSize: 34,
-                  ),
+                  ArticleImage(articleId: article['articleId'] as int, name: article['name'] as String, category: article['category'] as String?, hasPhoto: article['hasPhoto'] == true, iconSize: 34),
                   PositionedDirectional(
                     top: 6,
                     start: 6,

@@ -6,6 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/format.dart';
 import '../core/i18n.dart';
+import 'band.dart';
+import 'layout.dart';
+import 'toast.dart';
 import 'tokens.dart';
 import 'trend.dart';
 
@@ -808,7 +811,7 @@ class PageSkeleton extends StatelessWidget {
 // ---------------------------------------------------------------------------------------------
 
 /// En-tête de page : titre, une phrase d'aide si nécessaire, l'action principale à droite (dessous sur téléphone).
-class PageHeader extends StatelessWidget {
+class PageHeader extends StatelessWidget implements BandHeader {
   const PageHeader({super.key, required this.title, this.subtitle, this.actions = const [], this.section = false});
 
   final String title;
@@ -819,6 +822,12 @@ class PageHeader extends StatelessWidget {
   final bool section;
 
   @override
+  Widget? band(BuildContext context) => section ? null : PageBand(title: title, sub: subtitle, others: actions);
+
+  @override
+  Widget? get below => null;
+
+  @override
   Widget build(BuildContext context) {
     // Trois boutons à côté du titre ne tiennent que sur un écran large.
     final wide = MediaQuery.sizeOf(context).width >= (actions.length > 2 ? 960 : Breakpoints.tablet);
@@ -826,7 +835,7 @@ class PageHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Semantics(header: true, child: Text(title, style: section ? TypeScale.h2 : TypeScale.h1)),
+        Semantics(header: true, child: Text(title, style: TypeScale.h2)),
         if (subtitle != null) ...[
           const SizedBox(height: Space.xxs),
           ConstrainedBox(
@@ -945,7 +954,7 @@ class InitialsAvatar extends StatelessWidget {
 // Validation animée
 // ---------------------------------------------------------------------------------------------
 
-/// Coche animée au centre de l'écran (service validé, commande envoyée), puis message en bas.
+/// Coche animée au centre de l'écran (service validé, commande envoyée), puis message sous le bandeau.
 Future<void> showSuccess(BuildContext context, String message) async {
   HapticFeedback.mediumImpact();
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
@@ -956,20 +965,7 @@ Future<void> showSuccess(BuildContext context, String message) async {
     overlay.insert(entry);
     Future.delayed(const Duration(milliseconds: 900), entry.remove);
   }
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  messenger
-    ?..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            Icon(Symbols.check_circle_rounded, color: Palette.current.isDark ? Palette.current.success : const Color(0xFF7FD6B1), size: 20),
-            const SizedBox(width: Space.xs),
-            Expanded(child: Text(message)),
-          ],
-        ),
-      ),
-    );
+  Toast.show(context, message);
 }
 
 class _SuccessCheck extends StatefulWidget {

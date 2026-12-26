@@ -217,7 +217,6 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: backBar(context),
       body: Loader<Json>(
         key: _loader,
         load: () async => await SessionScope.api(context).get('/api/treasury/statement') as Json,

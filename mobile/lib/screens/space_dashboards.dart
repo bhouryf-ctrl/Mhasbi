@@ -25,8 +25,8 @@ class HrDashboardScreen extends StatelessWidget {
     final api = SessionScope.api(context);
     final month = currentMonth();
     return Scaffold(
-      appBar: backBar(context),
       body: SafeArea(
+        top: false,
         bottom: false,
         child: Loader<List<Json>>(
           load: () async {
@@ -223,8 +223,8 @@ class ComptaDashboardScreen extends StatelessWidget {
     final me = SessionScope.of(context).me;
     final month = currentMonth();
     return Scaffold(
-      appBar: backBar(context),
       body: SafeArea(
+        top: false,
         bottom: false,
         child: Loader<Json>(
           load: () async => await api.get('/api/reports/month', {'month': month}) as Json,
@@ -353,8 +353,8 @@ class _ReservationsDashboardScreenState extends State<ReservationsDashboardScree
     final now = DateTime.now();
     final tomorrow = isoDate(now.add(const Duration(days: 1)));
     return Scaffold(
-      appBar: backBar(context),
       body: SafeArea(
+        top: false,
         bottom: false,
         child: Loader<List<Json>>(
           key: ValueKey(_days),
@@ -621,8 +621,8 @@ class ConfigDashboardScreen extends StatelessWidget {
     final api = session.api;
     final me = session.me;
     return Scaffold(
-      appBar: backBar(context),
       body: SafeArea(
+        top: false,
         bottom: false,
         child: Loader<(Json?, List<Json>)>(
           load: () async {

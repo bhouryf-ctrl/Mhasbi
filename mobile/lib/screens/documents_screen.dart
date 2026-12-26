@@ -54,7 +54,6 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     final api = SessionScope.api(context);
     final status = widget.onlyToVerify ? {'status': 'to_verify'} : null;
     return Scaffold(
-      appBar: backBar(context),
       body: Loader<(List<Invoice>, List<Closure>)>(
         key: ValueKey('$_invoicePages-$_closurePages'),
         load: () async {
@@ -187,10 +186,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     Widget invoiceRow(Invoice i) {
       final late = i.overdue;
       return row(
-        leading: iconBox(
-          i.kind == 'overhead' ? Symbols.payments_rounded : Symbols.receipt_long_rounded,
-          i.toVerify ? PillTone.warning : (late ? PillTone.danger : PillTone.primary),
-        ),
+        leading: iconBox(i.kind == 'overhead' ? Symbols.payments_rounded : Symbols.receipt_long_rounded, i.toVerify ? PillTone.warning : (late ? PillTone.danger : PillTone.primary)),
         title: i.supplierName,
         sub: [if (i.number != null) 'n° ${i.number}', date(i.issuedOn), if (i.kind == 'overhead') tr('frais généraux')].join(' · '),
         pills: [
@@ -212,11 +208,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         pills: [
           if (!narrow || c.status != 'validated' || c.cashGap == null) _statusPill(c.status),
           if (c.cashGap != null)
-            StatusPill(
-              gap == 0 ? tr('Caisse juste') : tr('Écart {0}', [dt(gap, sign: true)]),
-              tone: gap == 0 ? PillTone.success : (gap < 0 ? PillTone.danger : PillTone.warning),
-              dense: true,
-            ),
+            StatusPill(gap == 0 ? tr('Caisse juste') : tr('Écart {0}', [dt(gap, sign: true)]), tone: gap == 0 ? PillTone.success : (gap < 0 ? PillTone.danger : PillTone.warning), dense: true),
         ],
         amount: Amount(c.totalCollected ?? 0, size: 15),
         onTap: () => openClosure(c),
@@ -381,10 +373,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                 if (toCheck.length > 6) Text(tr('et {0} autres', [toCheck.length - 6]), style: TypeScale.small),
               ],
             ),
-            InfoHint(
-              tr('Une facture validée met le stock à jour et apparaît dans Banque et caisse. Une clôture validée compte les ventes du jour.'),
-              icon: Symbols.lightbulb_rounded,
-            ),
+            InfoHint(tr('Une facture validée met le stock à jour et apparaît dans Banque et caisse. Une clôture validée compte les ventes du jour.'), icon: Symbols.lightbulb_rounded),
           ],
         ),
       ],

@@ -51,10 +51,9 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final api = SessionScope.api(context);
     final day = isoDate(_day);
     final label = date(day, weekday: true);
-    final header = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final header = HeaderBlock(
+      header: PageHeader(title: tr('Pointage'), subtitle: tr('Présents, retards et absents')),
       children: [
-        PageHeader(title: tr('Pointage'), subtitle: tr('Présents, retards et absents')),
         PeriodSwitcher(
           label: label[0].toUpperCase() + label.substring(1),
           prevLabel: tr('Jour précédent'),
@@ -75,7 +74,6 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       ],
     );
     return Scaffold(
-      appBar: backBar(context),
       body: Loader<Json>(
         key: _loader,
         load: () async {
@@ -402,7 +400,11 @@ class _ClockControlCardState extends State<ClockControlCard> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     option('none', tr('Libre'), tr('L\'employé pointe de n\'importe où.')),
-                    option('code', tr('Code affiché sur place'), tr('Un code à 6 chiffres, affiché sur une tablette ou un ordinateur sur place, change chaque minute. L\'employé le tape pour pointer.')),
+                    option(
+                      'code',
+                      tr('Code affiché sur place'),
+                      tr('Un code à 6 chiffres, affiché sur une tablette ou un ordinateur sur place, change chaque minute. L\'employé le tape pour pointer.'),
+                    ),
                     option(
                       'position',
                       tr('Position du téléphone'),
@@ -459,16 +461,27 @@ class _ClockControlCardState extends State<ClockControlCard> {
     final check = s['check'] as String;
     final owner = SessionScope.of(context).me?.isOwner ?? false;
     return Surface(
-      child: Row(
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 12,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Icon(check == 'none' ? Symbols.lock_open_rounded : Symbols.verified_user_rounded, color: check == 'none' ? AppColors.muted : AppColors.ok),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Text(tr('Contrôle du pointage'), style: TypeScale.plex(15, weight: FontWeight.w600)),
-                Text(_label(check), style: TypeScale.small),
+                Icon(check == 'none' ? Symbols.lock_open_rounded : Symbols.verified_user_rounded, color: check == 'none' ? AppColors.muted : AppColors.ok),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(tr('Contrôle du pointage'), style: TypeScale.plex(15, weight: FontWeight.w600)),
+                      Text(_label(check), style: TypeScale.small),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),

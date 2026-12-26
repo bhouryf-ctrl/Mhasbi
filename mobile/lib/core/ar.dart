@@ -1493,8 +1493,9 @@ const arabic = <String, String>{
   'Six sections : Service pour le quotidien, puis les ressources humaines, la comptabilité, les analyses, les réservations et la configuration.':
       'ستة أقسام : الخدمة متاع كل يوم، ومبعد الخدّامة، الحسابات، التحاليل، الحجوزات والإعدادات.',
   'Vous cherchez une page ? Tapez son nom dans « Rechercher ».': 'تلوّج على صفحة ؟ أكتب اسمها في « لوّج ».',
-  'Touchez « Aide » dans le menu et posez votre question à Pastrami.': 'انزل على « معاونة » في المينو واسأل Pastrami.',
-  'Un seul menu : à gauche sur ordinateur, en bas sur téléphone (« Plus » ouvre tout le menu).': 'مينو واحد : على الجنب في الأورديناتور، والوطا في التليفون (« زيد » تحل المينو الكل).',
+  'Touchez la boule jaune en haut de la page et posez votre question à Pastrami.': 'انزل على الكويرة الصفراء الفوق في الصفحة واسأل Pastrami.',
+  'Un seul menu : à gauche sur ordinateur, en bas sur téléphone. Touchez les trois traits en haut pour voir toutes les pages.':
+      'مينو واحد : على الجنب في الأورديناتور، والوطا في التليفون. انزل على الثلاثة خطوط الفوق باش تشوف الصفحات الكل.',
   'En bas, les espaces : Service pour le quotidien, puis les ressources humaines, la comptabilité, les analyses, les réservations et la configuration.':
       'اللوطة، الأقسام : الخدمة متاع كل نهار، ومن بعد الخدّامة، المحاسبة، التحاليل، الحجوزات والإعدادات.',
   'Le menu montre toutes les pages de l\'espace.': 'المينو يورّيك الصفحات الكل متاع القسم.',
@@ -1559,7 +1560,7 @@ const arabic = <String, String>{
   'À quoi sert chaque page et comment s\'en servir': 'كل صفحة علاش تصلح وكيفاش تستعملها',
   'Touchez une ligne pour ouvrir la page.': 'انزل على سطر باش تحلّ الصفحة.',
   'Revoir la présentation': 'عاود شوف التقديم',
-  'Une question ? Touchez « Aide » dans le menu : Pastrami vous répond.': 'عندك سؤال ؟ انزل على « معاونة » في المينو : Pastrami يجاوبك.',
+  'Une question ? Touchez la boule jaune en haut de la page : Pastrami vous répond.': 'عندك سؤال ؟ انزل على الكويرة الصفراء الفوق في الصفحة : Pastrami يجاوبك.',
   'Pour bien démarrer': 'باش تبدا مليح',
   'Masquer cette liste': 'خبّي القائمة هاذي',
   'Service': 'الخدمة',
@@ -2001,7 +2002,8 @@ const arabic = <String, String>{
   'l\'établissement perd de l\'argent': 'المحلّ خاسر',
   'Mhasbi · le comptable de poche des cafés, restaurants et commerces': 'محاسبي · محاسب الجيب للقهاوي والمطاعم والحوانت',
   'Votre établissement, votre compte et vos préférences': 'المحلّ متاعك، الحساب والاختيارات',
-  'Placez-vous dans l\'établissement et autorisez la localisation : l\'emplacement est enregistré automatiquement. Le client ne pourra commander que s\'il est à moins de {0} mètres.': 'اوقف في المحلّ واسمح بالموقع : البلاصة تتسجّل وحدها. الحريف ما ينجمش يكومندي كان إذا كان على أقل من {0} متر.',
+  'Placez-vous dans l\'établissement et autorisez la localisation : l\'emplacement est enregistré automatiquement. Le client ne pourra commander que s\'il est à moins de {0} mètres.':
+      'اوقف في المحلّ واسمح بالموقع : البلاصة تتسجّل وحدها. الحريف ما ينجمش يكومندي كان إذا كان على أقل من {0} متر.',
   'Emplacement de l\'établissement': 'بلاصة المحلّ',
   'Commande seulement à moins de {0} m de l\'établissement': 'الكومند كان على أقل من {0} متر من المحلّ',
   'Écrivez pourquoi cet article est retiré : le motif reste sur la commande.': 'اكتب علاش تنحّى الطبق : السبب يقعد في الكومند.',
@@ -2015,7 +2017,8 @@ const arabic = <String, String>{
   'Visible en ligne par les clients': 'يبان في المنيو العام',
   'Remarque pour cet article (facultatif)': 'ملاحظة على الطبق هذا (اختياري)',
   'Choix proposés à la commande : cuisson, sucre, suppléments payants.': 'اللي يختارو الكليان ولا السرفور وقت الكومند : الطياب، السكّر، الزيادات بالفلوس.',
-  'Choisissez les produits à compter à chaque fin de service : ceux qui se cassent ou se perdent facilement.': 'اختار السلع اللي تتحسب في آخر كل خدمة : الكيسان، العال، الألومينيوم، المعطّر، المعسّل، الفحم… اللي تتكسّر ولا تضيع بالساهل.',
+  'Choisissez les produits à compter à chaque fin de service : ceux qui se cassent ou se perdent facilement.':
+      'اختار السلع اللي تتحسب في آخر كل خدمة : الكيسان، العال، الألومينيوم، المعطّر، المعسّل، الفحم… اللي تتكسّر ولا تضيع بالساهل.',
   'Restant et casse notés à la fin de service.': 'كيسان، شيشة، فحم… : اللي قعد والكسور يتكتبو في آخر الخدمة.',
   'Bon de préparation': 'بون التحضير',
   'Les commandes à préparer, la plus ancienne d\'abord': 'الأطباق اللي تتحضّر، الكومند الأقدم الأولى',
@@ -2024,7 +2027,8 @@ const arabic = <String, String>{
   'Retirer un article · {0}': 'نحّي طبق · {0}',
   'Article retiré : vente et stock corrigés.': 'الطبق تنحّى : البيع والستوك تصلّحو.',
   'Retirer un article': 'نحّي طبق',
-  'Décrivez les services de la journée et le nombre de personnes nécessaires chaque jour, au besoin poste par poste. Le planning du mois est ensuite généré en respectant ces règles et la situation de chacun.': 'حدّد خدمات النهار وعدد الأشخاص اللازمين كل يوم، وإذا لزم حسب كل مركز (كاسة، سرفور، شيشة…). بعد ذلك يتولّد بلانينغ الشهر حسب هذه القواعد ووضعية كل واحد.',
+  'Décrivez les services de la journée et le nombre de personnes nécessaires chaque jour, au besoin poste par poste. Le planning du mois est ensuite généré en respectant ces règles et la situation de chacun.':
+      'حدّد خدمات النهار وعدد الأشخاص اللازمين كل يوم، وإذا لزم حسب كل مركز (كاسة، سرفور، شيشة…). بعد ذلك يتولّد بلانينغ الشهر حسب هذه القواعد ووضعية كل واحد.',
   'Aucun salarié pour l\'instant. Ajoutez votre équipe.': 'حتّى حدّ للتوّا. زيد السرفورات، الكاسييات، الكوجينييات…',
   'Au-dessus du repère : revoyez les heures des jours calmes ou le prix des articles les plus chers à produire.': 'فوق الحد : راجع سوايع الأيام الفارغة ولا سوم الأطباق اللي تكلّف أكثر.',
   'Laissez cette page ouverte sur une tablette : les commandes à préparer s\'affichent seules.': 'خلّي الصفحة هذي محلولة على تابلات: الماكلة اللي لازم تتحضّر تظهر وحدها.',
@@ -2052,13 +2056,17 @@ const arabic = <String, String>{
   'L\'établissement': 'المحلّ',
   'La période déjà payée ne change pas. Le nouveau prix s\'applique au prochain paiement.': 'المدّة اللي تخلّصت ما تتبدّلش. السوم الجديد يتحسب في الخلاص الجاي.',
   'L\'équipe saisit chaque vente : ticket, espèces ou carte, monnaie à rendre.': 'الفريق يسجّل كل بيعة : تيكي، كاش ولا كارت، والصرف.',
-  'L\'équipe prend la commande à la table et la prépare. L\'addition se règle par table et peut se partager. La caisse reste ouverte pour la vente au comptoir.': 'الفريق ياخذ الكومند من الطاولة ويحضّرها. الحساب يتخلّص بالطاولة وينجّم يتقسم. والكاسة تبقى محلولة للبيع في الكونتوار.',
-  'Placez-vous dans l\'établissement et autorisez la localisation : l\'emplacement est enregistré automatiquement. Il sert au pointage et à la commande sur place.': 'كون في المحلّ واسمح بالموقع : البلاصة تتسجّل وحدها. نستعملوها في الحضور وفي الكومند على عين المكان.',
+  'L\'équipe prend la commande à la table et la prépare. L\'addition se règle par table et peut se partager. La caisse reste ouverte pour la vente au comptoir.':
+      'الفريق ياخذ الكومند من الطاولة ويحضّرها. الحساب يتخلّص بالطاولة وينجّم يتقسم. والكاسة تبقى محلولة للبيع في الكونتوار.',
+  'Placez-vous dans l\'établissement et autorisez la localisation : l\'emplacement est enregistré automatiquement. Il sert au pointage et à la commande sur place.':
+      'كون في المحلّ واسمح بالموقع : البلاصة تتسجّل وحدها. نستعملوها في الحضور وفي الكومند على عين المكان.',
   'Le téléphone doit être à {0} m au plus de l\'établissement. La position est vérifiée, jamais enregistrée.': 'التليفون لازم يكون على {0} م من المحلّ بالأكثر. الموقع يتثبّت وما يتسجّل جملة.',
   'La position d\'abord ; si elle ne marche pas (pas de GPS, refusée), le code affiché sur place.': 'الموقع الأوّل ؛ وكان ما خدمش، الكود المعروض في المحلّ.',
-  'Les employés touchent « Pointer l\'arrivée » et « Pointer le départ » dans leur appli. Au-delà de {0} min, l\'arrivée est notée en retard. Rien n\'est retiré du salaire automatiquement.': 'الخدّامة ينزلو على « سجّل الدخول » و « سجّل الخروج » في التطبيق. بعد {0} دقايق، يتسجّل روطار. ما يتنحّى شي من الشهرية وحدو.',
+  'Les employés touchent « Pointer l\'arrivée » et « Pointer le départ » dans leur appli. Au-delà de {0} min, l\'arrivée est notée en retard. Rien n\'est retiré du salaire automatiquement.':
+      'الخدّامة ينزلو على « سجّل الدخول » و « سجّل الخروج » في التطبيق. بعد {0} دقايق، يتسجّل روطار. ما يتنحّى شي من الشهرية وحدو.',
   'Tapez le code affiché sur l\'écran de pointage. Il change chaque minute.': 'اكتب الكود المعروض في شاشة الحضور. يتبدّل كل دقيقة.',
-  'Un code à 6 chiffres, affiché sur une tablette ou un ordinateur sur place, change chaque minute. L\'employé le tape pour pointer.': 'كود بـ 6 أرقام، معروض على تابلات ولا أورديناتور في المحلّ، يتبدّل كل دقيقة. الخدّام يكتبو باش يسجّل حضورو.',
+  'Un code à 6 chiffres, affiché sur une tablette ou un ordinateur sur place, change chaque minute. L\'employé le tape pour pointer.':
+      'كود بـ 6 أرقام، معروض على تابلات ولا أورديناتور في المحلّ، يتبدّل كل دقيقة. الخدّام يكتبو باش يسجّل حضورو.',
   'Ventes par type d\'article, été et hiver': 'المبيعات حسب نوع الصنف، صيف وشتاء',
   'pour l\'établissement, charges comprises': 'على المحلّ، بالمصاريف',
   'coût pour l\'établissement, CNSS comprise': 'الكلفة على المحلّ، بالـ CNSS',
@@ -2075,7 +2083,8 @@ const arabic = <String, String>{
   'Aucune catégorie.': 'ما فمّا حتى نوع.',
   'Ce que Mhasbi prépare pour vous': 'اللي يحضّرهولك Mhasbi',
   'Choix de la table : {0}': 'اختيار الطاولة : {0}',
-  'Cinq sections : Service pour le quotidien, puis les ressources humaines, la comptabilité, les analyses et la configuration.': 'خمسة أقسام : الخدمة لكل يوم، ومبعد الموارد البشرية، المحاسبة، التحاليل والإعدادات.',
+  'Cinq sections : Service pour le quotidien, puis les ressources humaines, la comptabilité, les analyses et la configuration.':
+      'خمسة أقسام : الخدمة لكل يوم، ومبعد الموارد البشرية، المحاسبة، التحاليل والإعدادات.',
   'Client à risque : plusieurs absences. Appelez-le pour confirmer, ou gardez la table moins longtemps.': 'حريف موش مضمون : غاب برشا مرّات. كلّمو باش يأكّد، ولا خلّيلو الطاولة وقت أقل.',
   'Client à risque : {0} absence(s), {1} venue(s)': 'حريف موش مضمون : غاب {0}، وجا {1}',
   'Code affiché sur place': 'كود معروض في المحلّ',
@@ -2139,11 +2148,16 @@ const arabic = <String, String>{
   'Le prix de vente est au kilo ; la caisse demande les grammes.': 'سوم البيع بالكيلو ؛ والكاسة تطلب الغرامات.',
   'Tous vos articles ont un stock suivi et votre photo.': 'الأصناف الكل عندها ستوك متابع وتصويرة.',
   'Activez le suivi du stock de vos articles pour savoir lesquels pousser.': 'شعّل متابعة الستوك باش تعرف أما أصناف تدزّ عليهم.',
-  'Quantités calculées d\'après vos ventes des mêmes jours, avec le seuil gardé en réserve. Sans vente prévue : le double du seuil. Ajustez-les, puis envoyez le message au fournisseur.': 'الكميات محسوبة على مبيعات نفس الأيامات، مع الحد الأدنى محفوظ احتياط. كان ما ثماش بيع متوقّع : الحد مرتين. عدّلها، وبعد ابعث الميساج للمزوّد.',
+  'Quantités calculées d\'après vos ventes des mêmes jours, avec le seuil gardé en réserve. Sans vente prévue : le double du seuil. Ajustez-les, puis envoyez le message au fournisseur.':
+      'الكميات محسوبة على مبيعات نفس الأيامات، مع الحد الأدنى محفوظ احتياط. كان ما ثماش بيع متوقّع : الحد مرتين. عدّلها، وبعد ابعث الميساج للمزوّد.',
   ' · stock non suivi : marge estimée': ' · ستوك موش متابع : هامش تقديري',
   'Activez le suivi du stock de chaque article. Sans lui, le contrôle anti-fuite ne voit pas cet article.': 'شعّل متابعة الستوك لكل صنف. بلاش بيها، مراقبة الضياع ما تراش الصنف هذا.',
   'Aucun article suivi en stock vendu sur la période. Activez le suivi du stock pour calculer les marges.': 'ما تباع حتى صنف متابع في الستوك في المدة هذي. شعّل متابعة الستوك باش تحسب الهوامش.',
   'Stock non suivi, donc non classés : {0}': 'ستوك موش متابع، على هذاكا موش مرتّبين : {0}',
   'Stock non suivi, marge estimée : {0}. Activez leur suivi pour un chiffre sûr.': 'ستوك موش متابع، هامش تقديري : {0}. شعّل المتابعة متاعهم باش يكون الرقم صحيح.',
   'Vos produits les plus vendus, à suivre en stock :': 'أكثر منتوجات تتباع عندك، لازمها متابعة ستوك :',
+  'Autres espaces': 'فضاءات أخرى',
+  'Demander à Pastrami': 'اسأل بسترامي',
+  'Menu': 'القائمة',
+  'Revenir': 'رجوع',
 };

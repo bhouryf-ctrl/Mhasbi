@@ -55,7 +55,6 @@ class _CatalogScreenState extends State<CatalogScreen> {
     final transforms = me?.transformsProducts ?? true;
     final title = trade['listTitle'];
     return Scaffold(
-      appBar: backBar(context),
       body: Loader<(List<Article>, List<Product>)>(
         key: _loader,
         load: () async {
@@ -149,7 +148,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
                       icon: Symbols.checklist_rounded,
                       tone: noRecipe.isEmpty && noPhoto.isEmpty ? PillTone.success : PillTone.accent,
                       children: [
-                        if (noRecipe.isEmpty && noPhoto.isEmpty) Text((trade.hasRecipes ? tr('Tous vos articles ont une recette et votre photo.') : tr('Tous vos articles ont un stock suivi et votre photo.')), style: TypeScale.small),
+                        if (noRecipe.isEmpty && noPhoto.isEmpty)
+                          Text((trade.hasRecipes ? tr('Tous vos articles ont une recette et votre photo.') : tr('Tous vos articles ont un stock suivi et votre photo.')), style: TypeScale.small),
                         if (noRecipe.isNotEmpty) ...[
                           Text(transforms ? tr('Sans recette') : tr('Stock non suivi'), style: TypeScale.plex(13, weight: FontWeight.w600)),
                           for (final a in noRecipe.take(4)) _sideRow(a.name, dt(a.salePrice), () => _edit(a, articles, products)),
@@ -161,7 +161,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
                         ],
                       ],
                     ),
-                    InfoHint((trade.hasRecipes ? tr('La recette dit ce qui sort du stock à chaque vente. Sans elle, le stock et le contrôle anti-fuite ne voient pas cet article.') : tr('Activez le suivi du stock de chaque article. Sans lui, le contrôle anti-fuite ne voit pas cet article.')), icon: Symbols.lightbulb_rounded),
+                    InfoHint(
+                      (trade.hasRecipes
+                          ? tr('La recette dit ce qui sort du stock à chaque vente. Sans elle, le stock et le contrôle anti-fuite ne voient pas cet article.')
+                          : tr('Activez le suivi du stock de chaque article. Sans lui, le contrôle anti-fuite ne voit pas cet article.')),
+                      icon: Symbols.lightbulb_rounded,
+                    ),
                   ],
                 ],
               ),
@@ -654,27 +659,31 @@ class _ArticleEditorState extends State<ArticleEditor> {
               value: _byWeight,
               onChanged: (v) => setState(() => _byWeight = v),
               title: Text(tr('Vendu au poids')),
-              subtitle: Text((trade.hasRecipes ? tr('Le prix de vente est au kilo ; la caisse demande les grammes. La recette est pour 1 g vendu.') : tr('Le prix de vente est au kilo ; la caisse demande les grammes.'))),
+              subtitle: Text(
+                (trade.hasRecipes
+                    ? tr('Le prix de vente est au kilo ; la caisse demande les grammes. La recette est pour 1 g vendu.')
+                    : tr('Le prix de vente est au kilo ; la caisse demande les grammes.')),
+              ),
             ),
             if (!_byWeight) ...[
               SectionTitle(tr('Options à la commande')),
               OptionsEditor(groups: _options),
               if (SessionScope.of(context).me?.tablesExist ?? false) ...[
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String?>(
-                initialValue: _station,
-                decoration: InputDecoration(labelText: tr('Lieu de préparation')),
-                items: [
-                  DropdownMenuItem(
-                    value: null,
-                    child: Text(a?.defaultStation == null ? tr('D\'après la catégorie') : tr('D\'après la catégorie ({0})', [trade[a!.defaultStation == 'bar' ? 'bar' : 'kitchen']])),
-                  ),
-                  DropdownMenuItem(value: 'kitchen', child: Text(trade['kitchen'])),
-                  DropdownMenuItem(value: 'bar', child: Text(trade['bar'])),
-                  DropdownMenuItem(value: 'none', child: Text(tr('Rien à préparer'))),
-                ],
-                onChanged: (v) => setState(() => _station = v),
-              ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String?>(
+                  initialValue: _station,
+                  decoration: InputDecoration(labelText: tr('Lieu de préparation')),
+                  items: [
+                    DropdownMenuItem(
+                      value: null,
+                      child: Text(a?.defaultStation == null ? tr('D\'après la catégorie') : tr('D\'après la catégorie ({0})', [trade[a!.defaultStation == 'bar' ? 'bar' : 'kitchen']])),
+                    ),
+                    DropdownMenuItem(value: 'kitchen', child: Text(trade['kitchen'])),
+                    DropdownMenuItem(value: 'bar', child: Text(trade['bar'])),
+                    DropdownMenuItem(value: 'none', child: Text(tr('Rien à préparer'))),
+                  ],
+                  onChanged: (v) => setState(() => _station = v),
+                ),
               ],
             ],
             if (transforms) ...[

@@ -113,9 +113,10 @@ class _TablesScreenState extends State<TablesScreen> {
   Future<void> _setLocation() async {
     final result = await askLocation(
       context,
-      explain: tr('Placez-vous dans l\'établissement et autorisez la localisation : l\'emplacement est enregistré automatiquement. Le client ne pourra commander que s\'il est à moins de {0} mètres.', [
-        _data?['orderRadius'] ?? 50,
-      ]),
+      explain: tr(
+        'Placez-vous dans l\'établissement et autorisez la localisation : l\'emplacement est enregistré automatiquement. Le client ne pourra commander que s\'il est à moins de {0} mètres.',
+        [_data?['orderRadius'] ?? 50],
+      ),
       saved: _data?['location'] != null,
     );
     if (result == null || !mounted) return;
@@ -461,7 +462,6 @@ class _TablesScreenState extends State<TablesScreen> {
     ];
 
     return Scaffold(
-      appBar: backBar(context),
       body: PageBody(
         children: [
           PageHeader(

@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/i18n.dart';
+import 'band.dart';
 import 'kit.dart';
 import 'layout.dart';
 import 'tokens.dart';
@@ -285,7 +286,7 @@ class BentoCount extends StatelessWidget {
 }
 
 /// En-tête d'un tableau de bord : titre, phrase, et la part atteinte s'il y en a une.
-class SpaceHero extends StatelessWidget {
+class SpaceHero extends StatelessWidget implements BandHeader {
   const SpaceHero({super.key, required this.title, required this.sentence, this.share, this.actions = const []});
 
   final String title;
@@ -294,6 +295,17 @@ class SpaceHero extends StatelessWidget {
 
   /// Part atteinte (paie réglée, mois dernier…), écrite avec son pourcentage.
   final ShareGauge? share;
+
+  @override
+  Widget band(BuildContext context) => PageBand(title: title, sub: sentence, others: actions);
+
+  @override
+  Widget? get below => share == null
+      ? null
+      : Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 360), child: share),
+        );
 
   @override
   Widget build(BuildContext context) => Column(
@@ -338,27 +350,14 @@ class SpaceBoard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 1100;
     var i = 0;
-    return ListView(
-      padding: EdgeInsets.fromLTRB(wide ? Space.l : Space.m, wide ? Space.l : Space.s, wide ? Space.l : Space.m, Space.xl),
+    return PageBody(
       children: [
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1280),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Enter(index: i++, child: hero),
-                const SizedBox(height: Space.m),
-                if (top != null) ...[top!, const SizedBox(height: Space.m)],
-                Bento(
-                  columns: bentoColumns(context),
-                  tiles: [for (final t in tiles) (id: t.id, span: t.span, child: Enter(index: i++, child: t.child))],
-                ),
-              ],
-            ),
-          ),
+        hero,
+        if (top != null) ...[top!, const SizedBox(height: Space.m)],
+        Bento(
+          columns: bentoColumns(context),
+          tiles: [for (final t in tiles) (id: t.id, span: t.span, child: Enter(index: i++, child: t.child))],
         ),
       ],
     );

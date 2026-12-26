@@ -57,77 +57,76 @@ class _SignupScreenState extends State<SignupScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: backBar(context),
       body: Loader<List<Json>>(
         load: () async => (await api.get('/api/business-types') as List).cast<Json>(),
         builder: (context, types, reload) {
           final chosen = types.where((t) => t['value'] == _type).firstOrNull;
           final words = Trade(chosen?['words'] as Json? ?? const {});
           return Form(
-          key: _form,
-          child: ScreenList(
-            maxWidth: 640,
-            children: [
-              PageHeader(title: tr('Créer un compte')),
-              SectionTitle(tr('Votre activité')),
-              GridView(
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 200, mainAxisSpacing: Space.s, crossAxisSpacing: Space.s, mainAxisExtent: 104),
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                children: [
-                  for (final t in types)
-                    _TypeCard(
-                      icon: SignupScreen.icons[t['value']] ?? Symbols.category_rounded,
-                      label: trServer(t['label'] as String),
-                      selected: _type == t['value'],
-                      onTap: () => setState(() => _type = t['value'] as String),
-                    ),
-                ],
-              ),
-              if (chosen != null) _Promises(activity: chosen),
-              SectionTitle(tr('Votre établissement')),
-              TextFormField(
-                controller: _name,
-                textCapitalization: TextCapitalization.words,
-                decoration: InputDecoration(labelText: tr('Nom de l\'établissement'), hintText: tr('Ex. : {0}', [words['exampleName']])),
-                validator: (v) => (v ?? '').trim().isEmpty ? tr('Nom obligatoire') : null,
-              ),
-              SectionTitle(tr('Vous')),
-              TextFormField(
-                controller: _firstName,
-                textCapitalization: TextCapitalization.words,
-                autofillHints: const [AutofillHints.givenName],
-                decoration: InputDecoration(labelText: tr('Votre prénom'), helperText: tr('Pour que l\'application vous appelle par votre prénom')),
-              ),
-              SectionTitle(tr('Votre accès')),
-              TextFormField(
-                controller: _email,
-                keyboardType: TextInputType.emailAddress,
-                autofillHints: const [AutofillHints.email],
-                decoration: InputDecoration(labelText: tr('Adresse e-mail'), prefixIcon: Icon(Symbols.mail_rounded)),
-                validator: (v) => (v ?? '').contains('@') ? null : tr('Adresse e-mail attendue'),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _password,
-                obscureText: _hidden,
-                autofillHints: const [AutofillHints.newPassword],
-                decoration: InputDecoration(
-                  labelText: tr('Mot de passe'),
-                  helperText: tr('12 caractères minimum'),
-                  prefixIcon: const Icon(Symbols.lock_rounded),
-                  suffixIcon: IconButton(
-                    tooltip: _hidden ? tr('Afficher') : tr('Masquer'),
-                    icon: Icon(_hidden ? Symbols.visibility_rounded : Symbols.visibility_off_rounded),
-                    onPressed: () => setState(() => _hidden = !_hidden),
-                  ),
+            key: _form,
+            child: ScreenList(
+              maxWidth: 640,
+              children: [
+                PageHeader(title: tr('Créer un compte')),
+                SectionTitle(tr('Votre activité')),
+                GridView(
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 200, mainAxisSpacing: Space.s, crossAxisSpacing: Space.s, mainAxisExtent: 104),
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: [
+                    for (final t in types)
+                      _TypeCard(
+                        icon: SignupScreen.icons[t['value']] ?? Symbols.category_rounded,
+                        label: trServer(t['label'] as String),
+                        selected: _type == t['value'],
+                        onTap: () => setState(() => _type = t['value'] as String),
+                      ),
+                  ],
                 ),
-                validator: (v) => (v ?? '').length >= 12 ? null : tr('12 caractères minimum'),
-              ),
-              const SizedBox(height: 24),
-              ActionButton(label: tr('Créer mon compte'), onPressed: _submit),
-            ],
-          ),
+                if (chosen != null) _Promises(activity: chosen),
+                SectionTitle(tr('Votre établissement')),
+                TextFormField(
+                  controller: _name,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: InputDecoration(labelText: tr('Nom de l\'établissement'), hintText: tr('Ex. : {0}', [words['exampleName']])),
+                  validator: (v) => (v ?? '').trim().isEmpty ? tr('Nom obligatoire') : null,
+                ),
+                SectionTitle(tr('Vous')),
+                TextFormField(
+                  controller: _firstName,
+                  textCapitalization: TextCapitalization.words,
+                  autofillHints: const [AutofillHints.givenName],
+                  decoration: InputDecoration(labelText: tr('Votre prénom'), helperText: tr('Pour que l\'application vous appelle par votre prénom')),
+                ),
+                SectionTitle(tr('Votre accès')),
+                TextFormField(
+                  controller: _email,
+                  keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.email],
+                  decoration: InputDecoration(labelText: tr('Adresse e-mail'), prefixIcon: Icon(Symbols.mail_rounded)),
+                  validator: (v) => (v ?? '').contains('@') ? null : tr('Adresse e-mail attendue'),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _password,
+                  obscureText: _hidden,
+                  autofillHints: const [AutofillHints.newPassword],
+                  decoration: InputDecoration(
+                    labelText: tr('Mot de passe'),
+                    helperText: tr('12 caractères minimum'),
+                    prefixIcon: const Icon(Symbols.lock_rounded),
+                    suffixIcon: IconButton(
+                      tooltip: _hidden ? tr('Afficher') : tr('Masquer'),
+                      icon: Icon(_hidden ? Symbols.visibility_rounded : Symbols.visibility_off_rounded),
+                      onPressed: () => setState(() => _hidden = !_hidden),
+                    ),
+                  ),
+                  validator: (v) => (v ?? '').length >= 12 ? null : tr('12 caractères minimum'),
+                ),
+                const SizedBox(height: 24),
+                ActionButton(label: tr('Créer mon compte'), onPressed: _submit),
+              ],
+            ),
           );
         },
       ),

@@ -137,7 +137,6 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
     final api = SessionScope.api(context);
     final cafe = SessionScope.of(context).me?.cafe ?? '';
     return Scaffold(
-      appBar: backBar(context),
       body: Loader<_Orders>(
         key: _loader,
         load: () async {

@@ -58,8 +58,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     final api = SessionScope.api(context);
     final me = SessionScope.of(context).me;
     return Scaffold(
-      appBar: backBar(context),
       body: SafeArea(
+        top: false,
         bottom: false,
         child: Loader<Json>(
           key: _loader,

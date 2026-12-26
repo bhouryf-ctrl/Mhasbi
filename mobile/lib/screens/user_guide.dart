@@ -49,7 +49,7 @@ List<_WelcomeStep> _welcomeSteps(Me me) => [
     icon: Symbols.explore_rounded,
     title: tr('Se repérer'),
     lines: [
-      tr('Un seul menu : à gauche sur ordinateur, en bas sur téléphone (« Plus » ouvre tout le menu).'),
+      tr('Un seul menu : à gauche sur ordinateur, en bas sur téléphone. Touchez les trois traits en haut pour voir toutes les pages.'),
       me.shows('reservations')
           ? tr('Six sections : Service pour le quotidien, puis les ressources humaines, la comptabilité, les analyses, les réservations et la configuration.')
           : tr('Cinq sections : Service pour le quotidien, puis les ressources humaines, la comptabilité, les analyses et la configuration.'),
@@ -92,7 +92,7 @@ List<_WelcomeStep> _welcomeSteps(Me me) => [
     icon: Symbols.help_rounded,
     title: tr('Aide'),
     lines: [
-      tr('Touchez « Aide » dans le menu et posez votre question à Pastrami.'),
+      tr('Touchez la boule jaune en haut de la page et posez votre question à Pastrami.'),
       tr('Sur l\'accueil, la liste « Pour bien démarrer » vous dit quoi faire en premier.'),
       tr('Le guide d\'utilisation explique chaque page. Il est toujours dans la configuration.'),
     ],
@@ -168,8 +168,9 @@ class _WelcomeGuideState extends State<_WelcomeGuide> {
           Expanded(
             child: Semantics(
               label: tr('Étape {0} sur {1}', [_step + 1, steps.length]),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                runSpacing: 4,
                 children: [
                   for (var i = 0; i < steps.length; i++)
                     AnimatedContainer(
@@ -240,10 +241,10 @@ class _ScreenSketch extends StatelessWidget {
         Symbols.tune_rounded,
       ].indexed)
         if (reservations || icon != Symbols.event_seat_rounded)
-        Padding(
-          padding: const EdgeInsets.all(3),
-          child: Icon(icon, size: 18, color: i == 0 ? p.primary : p.inkMuted),
-        ),
+          Padding(
+            padding: const EdgeInsets.all(3),
+            child: Icon(icon, size: 18, color: i == 0 ? p.primary : p.inkMuted),
+          ),
     ];
     final page = Padding(
       padding: const EdgeInsets.all(Space.s),
@@ -493,7 +494,7 @@ class UserGuideScreen extends StatelessWidget {
                   ),
               ]),
           ],
-          InfoHint(tr('Une question ? Touchez « Aide » dans le menu : Pastrami vous répond.'), icon: Symbols.help_rounded),
+          InfoHint(tr('Une question ? Touchez la boule jaune en haut de la page : Pastrami vous répond.'), icon: Symbols.help_rounded),
         ],
       ),
     );

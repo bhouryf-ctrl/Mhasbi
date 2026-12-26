@@ -1,6 +1,6 @@
-import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'band.dart';
 import 'tokens.dart';
 
 /// Un raccourci : page du menu, icône, libellé, un ou deux mots pour le téléphone.
@@ -13,64 +13,18 @@ bool showsBack(BuildContext context) {
   return route?.settings.name == null || MediaQuery.sizeOf(context).width < Breakpoints.desktop;
 }
 
-/// Flèche de retour seule, au-dessus d'une page qui a son propre titre.
-PreferredSizeWidget? backBar(BuildContext context) => showsBack(context) ? AppBar(toolbarHeight: 44) : null;
-
-/// Titre d'une page sans autre en-tête : même taille et même marge que [PageHeader], actions à droite.
+/// Bandeau d'une page à titre simple : titre sur une ligne, actions à droite, puis Pastrami.
 class PageBar extends StatelessWidget implements PreferredSizeWidget {
   const PageBar({super.key, required this.title, this.actions});
 
   final Widget title;
   final List<Widget>? actions;
 
-  static const _height = 72.0;
+  @override
+  Size get preferredSize => const Size.fromHeight(64);
 
   @override
-  Size get preferredSize => const Size.fromHeight(_height);
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.current;
-    final back = showsBack(context);
-    return Material(
-      color: p.background,
-      child: SafeArea(
-        bottom: false,
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final side = box.maxWidth > Breakpoints.content + 2 * Space.l ? (box.maxWidth - Breakpoints.content) / 2 : (box.maxWidth >= Breakpoints.tablet ? Space.l : Space.m);
-            return SizedBox(
-              height: _height,
-              child: Padding(
-                padding: EdgeInsetsDirectional.only(start: back ? side - Space.s : side, end: actions == null ? side : side - Space.xs, top: Space.xs),
-                child: Row(
-                  children: [
-                    if (back) ...[
-                      IconButton(
-                        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                        onPressed: () => Navigator.maybePop(context),
-                        icon: Icon(Symbols.arrow_back_rounded, size: 24, color: p.ink),
-                      ),
-                      const SizedBox(width: Space.xxs),
-                    ],
-                    Expanded(
-                      child: DefaultTextStyle.merge(
-                        style: back ? TypeScale.h1.copyWith(fontSize: TypeScale.phone ? 22 : 26, height: 1.25) : TypeScale.h1,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        child: Semantics(header: true, child: title),
-                      ),
-                    ),
-                    ...?actions,
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => BandBar(title: title, actions: actions ?? const []);
 }
 
 /// Action principale d'une page à en-tête simple : libellé complet, ou icône seule quand la place manque.
@@ -89,12 +43,8 @@ class PageAction extends StatelessWidget {
         : IconButton.filled(
             onPressed: onPressed,
             tooltip: label,
-            style: IconButton.styleFrom(
-              backgroundColor: Palette.current.primary,
-              foregroundColor: Palette.current.onPrimary,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.field)),
-            ),
-            icon: Icon(icon, size: 24, color: Palette.current.onPrimary),
+            style: IconButton.styleFrom(backgroundColor: Palette.current.accent, foregroundColor: const Color(0xFF1F1B16)),
+            icon: Icon(icon, size: 24, color: const Color(0xFF1F1B16)),
           ),
   );
 }

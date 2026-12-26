@@ -323,7 +323,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   Widget build(BuildContext context) {
     final me = SessionScope.of(context).me;
     final manager = me?.canManage ?? false;
-    return Scaffold(appBar: backBar(context), body: _body(manager));
+    return Scaffold(body: _body(manager));
   }
 
   Widget _body(bool manager) {

@@ -74,10 +74,8 @@ class _AccountingScreenState extends State<AccountingScreen> {
         load: () async => await api.get('/api/accounting/ledger', {'from': _from, 'to': _to}) as Json,
         builder: (context, data, reload) {
           final warnings = (data['warnings'] as List).cast<String>();
-          final phone = MediaQuery.sizeOf(context).width < Breakpoints.tablet;
-          final side = phone ? Space.m : Space.xl;
-          return ListView(
-            padding: EdgeInsets.fromLTRB(side, phone ? Space.m : Space.xl, side, Space.xxl),
+          return PageBody(
+            bottom: Space.xxl,
             children: [
               PageHeader(
                 title: tr('Comptabilité'),

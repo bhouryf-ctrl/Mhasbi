@@ -61,7 +61,6 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: backBar(context),
       body: Loader<(List<Expense>, List<RecurringExpense>, List<Category>)>(
         key: _loader,
         load: () async {

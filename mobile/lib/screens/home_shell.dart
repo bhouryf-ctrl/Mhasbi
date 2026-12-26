@@ -10,7 +10,9 @@ import '../core/pending_orders.dart';
 import '../core/session.dart';
 import '../core/web_address.dart';
 import '../core/trade.dart';
+import '../ui/band.dart';
 import '../ui/pastrami.dart';
+import '../ui/pieces.dart';
 import '../ui/widgets.dart';
 import 'accounting_screen.dart';
 import 'accounts_screen.dart';
@@ -58,7 +60,7 @@ import '../ui/trend.dart';
 /// Navigation principale, avec des mots simples, rangée comme la journée d'un café.
 /// Ordinateur : un seul menu latéral, avec les six sections (Service, Ressources humaines, Comptabilité,
 /// Analyses, Réservations, Configuration) et leurs pages.
-/// Tablette et téléphone : une barre du bas fixe (quatre pages et « Plus », qui ouvre le même menu).
+/// Tablette et téléphone : une barre du bas fixe, les cinq espaces ; le menu s'ouvre par le bandeau ou l'espace en cours.
 /// Partout : Ctrl+K (⌘K) cherche dans tous les espaces ; Alt+1 à Alt+6 change d'espace.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -88,9 +90,6 @@ class _HomeShellState extends State<HomeShell> {
 
   /// Dernier écran ouvert dans chaque espace (identifiant de la carte de Pastrami)
   final _lastBySpace = <String, String>{};
-
-  /// Tiroir du menu (tablette, téléphone)
-  final _scaffold = GlobalKey<ScaffoldState>();
 
   /// Ce qui attend dans chaque section du menu
   final _badges = ValueNotifier<Map<String, int>>(const {});
@@ -298,7 +297,7 @@ class _HomeShellState extends State<HomeShell> {
 
   void select(int tab, {Object? argument}) {
     if (tab == HomeShell.more) {
-      _scaffold.currentState?.openDrawer();
+      unawaited(_openMenu());
       return;
     }
     // Un onglet referme la page ouverte par-dessus
@@ -376,63 +375,73 @@ class _HomeShellState extends State<HomeShell> {
   /// La page affichée est-elle celle de cette entrée ?
   bool _isCurrent(_Entry e) => e.tab != null ? _page == null && e.tab == _tab && (e.argument == null || e.argument == (_argument ?? DocKind.invoice)) : e.label == _page;
 
-  /// Menu latéral : il referme le tiroir avant d'ouvrir la page (tablette, téléphone)
-  Widget _side(Me? me, {required bool drawer}) {
-    void close() {
-      if (drawer) _scaffold.currentState?.closeDrawer();
-    }
+  /// Menu latéral bleu nuit (ordinateur)
+  Widget _side(Me? me) =>
+      _SideMenu(spaces: _spaced(me) ? _available(me) : const [], space: _spaceFor(me), badges: _badges, isCurrent: _isCurrent, onEntry: _openFrom, onSpace: _setSpace, onSearch: _palette);
 
-    return _SideMenu(
-      spaces: _spaced(me) ? _available(me) : const [],
-      space: _spaceFor(me),
-      badges: _badges,
-      isCurrent: _isCurrent,
-      onEntry: (space, e) {
-        close();
-        _openFrom(space, e);
+  /// Menu du téléphone et de la tablette : les pages de l'espace en cours, puis les autres espaces.
+  Future<void> _openMenu() async {
+    final me = SessionScope.of(context).me;
+    final space = _spaceFor(me);
+    await openSheet<void>(
+      context,
+      title: me?.cafe ?? 'Mhasbi',
+      builder: (sheet) {
+        void then(VoidCallback go) {
+          Navigator.pop(sheet);
+          go();
+        }
+
+        return _MenuSheet(
+          spaces: _spaced(me) ? _available(me) : const [],
+          space: space,
+          badges: _badges,
+          pending: PendingOrders.of(context)?.count ?? 0,
+          isCurrent: _isCurrent,
+          onEntry: (space, e) => then(() => _openFrom(space, e)),
+          onSpace: (id) => then(() => _setSpace(id)),
+          onSearch: () => then(_palette),
+        );
       },
-      onSpace: _setSpace,
-      onSearch: () {
-        close();
-        _palette();
-      },
-      onClose: close,
-      inDrawer: drawer,
     );
   }
 
-  /// Barre du bas (tablette, téléphone) : l'accueil, deux ou trois pages du quotidien, et « Plus ».
-  Widget _bottomBar(Me? me) {
-    final all = {for (final e in _all()) e.id: e};
-    _Entry? pick(List<String> ids) => ids.map((id) => all[id]).where((e) => e != null && !e.locked).firstOrNull;
-    final entries = <(_Entry, String)>[
-      if (all['home'] case final e?) (e, tr('Accueil')),
-      if (pick(['till', 'count', 'day']) case final e?) (e, e.id == 'till' ? tr('Caisse') : (e.id == 'count' ? tr('Compter') : tr('Journée'))),
-      if (pick(['orders', 'delivery']) case final e?) (e, e.id == 'orders' ? tr('Commandes') : tr('Facture')),
-      if (all['stock'] case final e?) (e, tr('Stock')),
-    ];
-    final service = _spaceFor(me) == 'service' || _spaceFor(me) == 'all';
-    final here = entries.indexWhere((e) => (e.$1.id != 'home' || service) && _isCurrent(e.$1));
+  /// Barre du bas (tablette, téléphone) : les cinq espaces. Toucher l'espace en cours ouvre ses pages.
+  Widget? _bottomBar(Me? me) {
+    if (!_spaced(me)) return null;
+    final spaces = _available(me).where((s) => s.id != 'reservations').toList();
+    final current = _spaceFor(me);
+    final here = spaces.indexWhere((s) => s.id == current);
     final pending = PendingOrders.of(context)?.count ?? 0;
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: Palette.current.border)),
       ),
-      child: NavigationBar(
-        selectedIndex: here < 0 ? entries.length : here,
-        onDestinationSelected: (i) => i == entries.length ? _scaffold.currentState?.openDrawer() : _openFrom(_spaced(me) ? 'service' : 'all', entries[i].$1),
-        destinations: [
-          for (final (e, label) in entries)
-            NavigationDestination(
-              icon: Badge(isLabelVisible: e.badge && pending > 0, label: Text('$pending'), backgroundColor: Palette.current.danger, child: Icon(e.icon)),
-              selectedIcon: Icon(e.icon, fill: 1),
-              label: label,
-            ),
-          NavigationDestination(icon: const Icon(Symbols.menu_rounded), label: tr('Plus')),
-        ],
+      child: ValueListenableBuilder(
+        valueListenable: _badges,
+        builder: (context, badges, _) => NavigationBar(
+          // Les réservations se tiennent au service
+          selectedIndex: here < 0 ? 0 : here,
+          onDestinationSelected: (i) => spaces[i].id == current ? unawaited(_openMenu()) : _setSpace(spaces[i].id),
+          destinations: [
+            for (final s in spaces)
+              NavigationDestination(
+                icon: _spaceMark(s, s.id == 'service' ? pending : (badges[s.id] ?? 0), false),
+                selectedIcon: _spaceMark(s, s.id == 'service' ? pending : (badges[s.id] ?? 0), true),
+                label: s.id == 'compta' ? tr('Compta') : s.label,
+              ),
+          ],
+        ),
       ),
     );
   }
+
+  Widget _spaceMark(_Space s, int count, bool on) => Badge(
+    isLabelVisible: count > 0,
+    label: Text('$count'),
+    backgroundColor: Palette.current.danger,
+    child: Icon(s.icon, fill: on ? 1 : 0),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -484,20 +493,22 @@ class _HomeShellState extends State<HomeShell> {
       openScreen: openById,
       child: PendingOrdersWatcher(
         onOpen: () => select(HomeShell.orders),
-        child: shortcuts(
-          Scaffold(
-            key: _scaffold,
-            drawer: desktop ? null : Drawer(width: 304, child: _side(me, drawer: true)),
-            // Clavier ouvert : la barre laisse la place à la saisie
-            bottomNavigationBar: desktop || MediaQuery.viewInsetsOf(context).bottom > 0 ? null : _bottomBar(me),
-            body: desktop
-                ? Row(
-                    children: [
-                      _side(me, drawer: false),
-                      Expanded(child: content),
-                    ],
-                  )
-                : content,
+        child: ShellScope(
+          openMenu: desktop ? null : () => unawaited(_openMenu()),
+          titleOf: (id) => _all().where((e) => e.id == id).firstOrNull?.label,
+          child: shortcuts(
+            Scaffold(
+              // Clavier ouvert : la barre laisse la place à la saisie
+              bottomNavigationBar: desktop || MediaQuery.viewInsetsOf(context).bottom > 0 ? null : _bottomBar(me),
+              body: desktop
+                  ? Row(
+                      children: [
+                        _side(me),
+                        Expanded(child: content),
+                      ],
+                    )
+                  : content,
+            ),
           ),
         ),
       ),
@@ -872,8 +883,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
     page('day', Symbols.today_rounded, tr('Suivi de la journée'), () => const DayScreen(), sub: tr('Ventes, dépenses et résumé du jour')),
     if (shows('register')) feature('till', 'register', Symbols.point_of_sale_rounded, tr('Caisse'), () => const TillScreen(), sub: tr('Encaisser une vente, tickets du jour')),
     if (shows('express_order')) tab('orders', Symbols.room_service_rounded, tr('Commandes des tables'), HomeShell.orders, sub: tr('Valider, servir, encaisser'), badge: true),
-    if (shows('express_order'))
-      feature('kitchen', 'express_order', Symbols.skillet_rounded, trade['stations'], () => const KitchenScreen(), sub: trade['stationsSub']),
+    if (shows('express_order')) feature('kitchen', 'express_order', Symbols.skillet_rounded, trade['stations'], () => const KitchenScreen(), sub: trade['stationsSub']),
   ];
   final groups = <_Group>[
     (
@@ -882,8 +892,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
       entries: [
         if ((me?.canCountSales ?? false) || locked('sales_count'))
           feature('count', 'sales_count', Symbols.calculate_rounded, tr('Comptage des ventes'), () => const CountScreen(), sub: tr('Sans caisse, service par service')),
-        if (shows('handover'))
-          feature('handover', 'handover', Symbols.swap_horiz_rounded, tr('Restants et casse'), () => const HandoverScreen(), sub: trade['breakage']),
+        if (shows('handover')) feature('handover', 'handover', Symbols.swap_horiz_rounded, tr('Restants et casse'), () => const HandoverScreen(), sub: trade['breakage']),
         tab('closure', Symbols.lock_clock_rounded, tr('Ticket de caisse (Z)'), HomeShell.scan, argument: DocKind.closure, sub: tr('Le ticket « Z » de fin de journée')),
         if (money && (shows('register') || shows('express_order')))
           feature(
@@ -972,14 +981,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
             sub: tr('Les fêtes et saisons qui changent vos ventes'),
           ),
         if (money && shows('analytics'))
-          feature(
-            'analytics_decisions',
-            'analytics',
-            Symbols.task_alt_rounded,
-            tr('Décisions à confirmer'),
-            () => const AnalyticsScreen(initialView: 'decisions'),
-            sub: tr('Propositions de Mhasbi'),
-          ),
+          feature('analytics_decisions', 'analytics', Symbols.task_alt_rounded, tr('Décisions à confirmer'), () => const AnalyticsScreen(initialView: 'decisions'), sub: tr('Propositions de Mhasbi')),
         // Hors formule, l'écran montre lui-même un aperçu flouté et la formule qui l'ouvre
         if (shows('leak_control'))
           (
@@ -1001,14 +1003,7 @@ String _spaceOf(String id) => _hrPages.contains(id)
       entries: [
         page('catalog', Symbols.restaurant_menu_rounded, trade['listTitle'], () => const CatalogScreen(), sub: trade['listSub']),
         if (shows('express_order') || (me?.managesTables ?? false))
-          feature(
-            'tables',
-            'express_order',
-            Symbols.table_restaurant_rounded,
-            tr('Tables et QR codes'),
-            () => const TablesScreen(),
-            sub: tr('Plan de salle, QR codes à imprimer'),
-          ),
+          feature('tables', 'express_order', Symbols.table_restaurant_rounded, tr('Tables et QR codes'), () => const TablesScreen(), sub: tr('Plan de salle, QR codes à imprimer')),
         // Hors formule, l'écran montre lui-même un aperçu flouté et la formule qui l'ouvre
         if (shows('partners'))
           (
@@ -1052,7 +1047,8 @@ String _spaceOf(String id) => _hrPages.contains(id)
         else if (shows('planning'))
           tab('planning', Symbols.calendar_month_rounded, tr('Planning'), HomeShell.planning, sub: tr('Horaires de l\'équipe')),
         if (shows('planning')) feature('attendance', 'planning', Symbols.how_to_reg_rounded, tr('Pointage'), () => const AttendanceScreen(), sub: tr('Présents, absents, retards')),
-        if (shows('planning')) feature('lateness', 'planning', Symbols.more_time_rounded, tr('Retards et heures supplémentaires'), () => const LatenessScreen(), sub: tr('Pointage des employés sur le mois')),
+        if (shows('planning'))
+          feature('lateness', 'planning', Symbols.more_time_rounded, tr('Retards et heures supplémentaires'), () => const LatenessScreen(), sub: tr('Pointage des employés sur le mois')),
         page('staff_requests', Symbols.inbox_rounded, tr('Demandes du personnel'), () => const StaffRequestsScreen(), sub: tr('Congés, arrêts maladie, avances, documents')),
         if (shows('payroll')) feature('hr', 'payroll', Symbols.diversity_3_rounded, tr('Salariés et contrats'), () => const HrScreen(), sub: tr('Contrats, bulletins, congés, départ, attestations')),
         if (shows('payroll'))
@@ -1070,20 +1066,10 @@ String _spaceOf(String id) => _hrPages.contains(id)
   return (top: top, groups: groups);
 }
 
-/// Le menu, blanc : recherche, les six sections et leurs pages, puis l'aide et le compte.
+/// Le menu de l'ordinateur, bleu nuit : recherche, les sections et leurs pages, puis le compte.
 /// Une seule section est ouverte à la fois, en plus de celle de la page affichée.
 class _SideMenu extends StatefulWidget {
-  const _SideMenu({
-    required this.spaces,
-    required this.space,
-    required this.badges,
-    required this.isCurrent,
-    required this.onEntry,
-    required this.onSpace,
-    required this.onSearch,
-    required this.onClose,
-    this.inDrawer = false,
-  });
+  const _SideMenu({required this.spaces, required this.space, required this.badges, required this.isCurrent, required this.onEntry, required this.onSpace, required this.onSearch});
 
   /// Les sections de ce compte ; vide : un menu d'un seul tenant
   final List<_Space> spaces;
@@ -1096,12 +1082,6 @@ class _SideMenu extends StatefulWidget {
   final ValueChanged<String> onSpace;
   final VoidCallback onSearch;
 
-  /// Referme le tiroir (sans effet sur ordinateur)
-  final VoidCallback onClose;
-
-  /// Dans le tiroir (tablette, téléphone) : toujours déplié
-  final bool inDrawer;
-
   @override
   State<_SideMenu> createState() => _SideMenuState();
 }
@@ -1110,7 +1090,7 @@ class _SideMenuState extends State<_SideMenu> {
   /// Section ouverte à la main ; '' : la section en cours, refermée
   String? _opened;
 
-  /// Menu réduit aux icônes, choisi par l'utilisateur ; null : selon la largeur de l'écran.
+  /// Menu réduit aux icônes, choisi par l'utilisateur.
   bool? _compact;
 
   @override
@@ -1123,7 +1103,7 @@ class _SideMenuState extends State<_SideMenu> {
   Widget build(BuildContext context) {
     final p = Palette.current;
     final me = SessionScope.of(context).me;
-    final extended = widget.inDrawer || !(_compact ?? MediaQuery.sizeOf(context).width < 1100);
+    final extended = !(_compact ?? false);
     final pending = PendingOrders.of(context)?.count ?? 0;
 
     Widget item(String space, _Entry e) => _MenuItem(
@@ -1143,7 +1123,7 @@ class _SideMenuState extends State<_SideMenu> {
           if (m.groups.length > 1 && extended)
             Padding(
               padding: const EdgeInsets.fromLTRB(Space.s, Space.s, Space.s, Space.xxs),
-              child: Text(g.title, style: TypeScale.small),
+              child: Text(g.title, style: TypeScale.small.copyWith(color: _NightInk.soft)),
             ),
           for (final e in g.entries) item(space, e),
         ],
@@ -1178,11 +1158,8 @@ class _SideMenuState extends State<_SideMenu> {
           ];
 
     return Container(
-      width: widget.inDrawer ? null : (extended ? 264 : 72),
-      decoration: BoxDecoration(
-        color: p.surface,
-        border: BorderDirectional(end: BorderSide(color: p.border)),
-      ),
+      width: extended ? 248 : 72,
+      color: p.sidebar,
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1198,7 +1175,7 @@ class _SideMenuState extends State<_SideMenu> {
                 children: list,
               ),
             ),
-            Divider(height: 1, color: p.border),
+            const Divider(height: 1, color: _NightInk.line),
             Padding(padding: const EdgeInsets.all(Space.s), child: _foot(me, extended)),
           ],
         ),
@@ -1211,126 +1188,175 @@ class _SideMenuState extends State<_SideMenu> {
   Widget _collapse(bool extended) => IconButton(
     tooltip: extended ? tr('Réduire le menu') : tr('Agrandir le menu'),
     onPressed: () => setState(() => _compact = extended),
+    color: _NightInk.soft,
     icon: Icon(extended ? Symbols.left_panel_close_rounded : Symbols.left_panel_open_rounded, size: 20),
   );
 
-  Widget _brand(Me? me) {
-    final p = Palette.current;
-    return Row(
-      children: [
-        _logo(),
-        const SizedBox(width: Space.s),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    'Mhasbi',
-                    style: TextStyle(fontFamily: 'Audiowide', fontSize: 17, height: 1.3, color: p.isDark ? p.ink : p.primary),
-                  ),
-                  const SizedBox(width: Space.xs),
-                  Text(
-                    'محاسبي',
-                    textDirection: TextDirection.rtl,
-                    style: TextStyle(fontFamily: 'IBMPlexSansArabic', fontWeight: FontWeight.w600, fontSize: 15, height: 1.3, color: p.isDark ? p.ink : p.primary),
-                  ),
-                ],
-              ),
-              if (me != null) Text(me.cafe, maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.small),
-            ],
-          ),
-        ),
-        if (!widget.inDrawer) _collapse(true),
-      ],
-    );
-  }
-
-  Widget _search(bool extended) {
-    final p = Palette.current;
-    return Tooltip(
-      message: tr('Rechercher une page (Ctrl+K)'),
-      child: OutlinedButton(
-        onPressed: widget.onSearch,
-        style: OutlinedButton.styleFrom(
-          foregroundColor: p.inkSecondary,
-          minimumSize: const Size(44, 44),
-          padding: const EdgeInsets.symmetric(horizontal: Space.s),
-          side: BorderSide(color: p.border),
-          textStyle: TypeScale.table,
-        ),
-        child: Row(
-          mainAxisAlignment: extended ? MainAxisAlignment.start : MainAxisAlignment.center,
+  Widget _brand(Me? me) => Row(
+    children: [
+      _logo(),
+      const SizedBox(width: Space.s),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Symbols.search_rounded, size: 20),
-            if (extended) ...[const SizedBox(width: Space.xs), Expanded(child: Text(tr('Rechercher…'), maxLines: 1)), if (!widget.inDrawer) Text('Ctrl K', style: TypeScale.small)],
+            const Text(
+              'Mhasbi',
+              style: TextStyle(fontFamily: 'Audiowide', fontSize: 17, height: 1.3, color: Colors.white),
+            ),
+            if (me != null)
+              Text(
+                me.cafe,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TypeScale.small.copyWith(color: _NightInk.soft),
+              ),
           ],
         ),
       ),
-    );
-  }
+      _collapse(true),
+    ],
+  );
 
-  /// Aide (Pastrami), puis le compte connecté : réglages et déconnexion.
+  Widget _search(bool extended) => Tooltip(
+    message: tr('Rechercher une page (Ctrl+K)'),
+    child: OutlinedButton(
+      onPressed: widget.onSearch,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: _NightInk.text,
+        backgroundColor: Colors.transparent,
+        minimumSize: const Size(44, 44),
+        padding: const EdgeInsets.symmetric(horizontal: Space.s),
+        side: const BorderSide(color: _NightInk.edge),
+        textStyle: TypeScale.table,
+      ),
+      child: Row(
+        mainAxisAlignment: extended ? MainAxisAlignment.start : MainAxisAlignment.center,
+        children: [
+          const Icon(Symbols.search_rounded, size: 20),
+          if (extended) ...[const SizedBox(width: Space.xs), Expanded(child: Text(tr('Rechercher…'), maxLines: 1)), Text('Ctrl K', style: TypeScale.small.copyWith(color: _NightInk.soft))],
+        ],
+      ),
+    ),
+  );
+
+  /// Le compte connecté : réglages et déconnexion.
   Widget _foot(Me? me, bool extended) {
-    final p = Palette.current;
     final session = SessionScope.of(context);
     final settings = IconButton(
       tooltip: tr('Réglages'),
+      color: _NightInk.text,
       icon: const Icon(Symbols.settings_rounded, size: 20),
       onPressed: () => widget.onEntry(widget.spaces.any((s) => s.id == 'config') ? 'config' : widget.space, _settingsEntry()),
     );
-    final logout = IconButton(tooltip: tr('Se déconnecter'), icon: const Icon(Symbols.logout_rounded, size: 20), onPressed: session.logout);
-    final help = PastramiHelp(
-      builder: (context, open, news) => _MenuItem(
-        icon: Symbols.help_rounded,
-        label: tr('Aide'),
-        selected: false,
-        extended: extended,
-        dot: news,
-        onTap: () {
-          widget.onClose();
-          open();
-        },
+    final logout = IconButton(tooltip: tr('Se déconnecter'), color: _NightInk.text, icon: const Icon(Symbols.logout_rounded, size: 20), onPressed: session.logout);
+    if (!extended) return Column(children: [settings, logout]);
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: Space.s),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  me?.displayName ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TypeScale.table.copyWith(fontWeight: FontWeight.w500, color: Colors.white),
+                ),
+                Text(
+                  me?.roleLabel ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TypeScale.small.copyWith(color: _NightInk.soft),
+                ),
+              ],
+            ),
+          ),
+          settings,
+          logout,
+        ],
       ),
     );
-    if (!extended) return Column(children: [help, settings, logout]);
+  }
+}
+
+/// Couleurs du menu bleu nuit, les mêmes en clair et en sombre.
+abstract final class _NightInk {
+  static const text = Color(0xFFE4E8F2);
+  static const soft = Color(0xFFB9C2D8);
+  static const line = Color(0x26FFFFFF);
+  static const edge = Color(0x73FFFFFF);
+  static const here = Color(0x1FFFFFFF);
+}
+
+/// Le menu du téléphone, dans une feuille : pages de l'espace en cours, autres espaces, puis le compte.
+class _MenuSheet extends StatelessWidget {
+  const _MenuSheet({
+    required this.spaces,
+    required this.space,
+    required this.badges,
+    required this.pending,
+    required this.isCurrent,
+    required this.onEntry,
+    required this.onSpace,
+    required this.onSearch,
+  });
+
+  final List<_Space> spaces;
+  final String space;
+  final ValueNotifier<Map<String, int>> badges;
+  final int pending;
+  final bool Function(_Entry e) isCurrent;
+  final void Function(String space, _Entry e) onEntry;
+  final ValueChanged<String> onSpace;
+  final VoidCallback onSearch;
+
+  @override
+  Widget build(BuildContext context) {
+    final me = SessionScope.of(context).me;
+    final m = _menu(me, space);
+    Widget item(_Entry e) =>
+        _MenuItem(icon: e.icon, label: e.label, locked: e.locked, badge: e.badge ? pending : 0, selected: isCurrent(e), extended: true, night: false, onTap: () => onEntry(space, e));
+    Widget title(String text) => Padding(
+      padding: const EdgeInsets.fromLTRB(Space.s, Space.s, Space.s, 2),
+      child: Text(text, style: Txt.h3.copyWith(color: Palette.current.inkSecondary)),
+    );
     return Column(
+      key: const ValueKey('menu'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        help,
-        const SizedBox(height: Space.xxs),
-        Padding(
-          padding: const EdgeInsetsDirectional.only(start: Space.s),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      me?.displayName ?? '',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TypeScale.table.copyWith(fontWeight: FontWeight.w500, color: p.ink),
-                    ),
-                    Text(me?.roleLabel ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.small),
-                  ],
-                ),
-              ),
-              settings,
-              logout,
-            ],
-          ),
+        _MenuItem(icon: Symbols.search_rounded, label: tr('Rechercher…'), selected: false, extended: true, night: false, onTap: onSearch),
+        for (final e in m.top) item(e),
+        for (final g in m.groups) ...[if (m.groups.length > 1) title(g.title), for (final e in g.entries) item(e)],
+        if (spaces.length > 1) ...[
+          title(tr('Autres espaces')),
+          for (final s in spaces)
+            if (s.id != space) _MenuItem(icon: s.icon, label: _spaceTitle(s), badge: badges.value[s.id] ?? 0, selected: false, extended: true, night: false, onTap: () => onSpace(s.id)),
+        ],
+        const SizedBox(height: Space.xs),
+        const Divider(height: 1),
+        _MenuItem(
+          icon: Symbols.logout_rounded,
+          label: tr('Se déconnecter'),
+          selected: false,
+          extended: true,
+          night: false,
+          onTap: () {
+            Navigator.pop(context);
+            SessionScope.of(context).logout();
+          },
         ),
       ],
     );
   }
 }
 
-/// Une page du menu. Page affichée : texte plus gras, fond léger et trait bleu nuit.
+/// Une page du menu. Page affichée : texte plus gras, fond léger. [night] : posée sur le menu bleu nuit.
 class _MenuItem extends StatelessWidget {
-  const _MenuItem({required this.icon, required this.label, required this.selected, required this.extended, required this.onTap, this.locked = false, this.badge = 0, this.dot = false});
+  const _MenuItem({required this.icon, required this.label, required this.selected, required this.extended, required this.onTap, this.locked = false, this.badge = 0, this.night = true});
 
   final IconData icon;
   final String label;
@@ -1342,19 +1368,17 @@ class _MenuItem extends StatelessWidget {
   /// Nombre à signaler (commandes en attente) ; 0 : rien.
   final int badge;
 
-  /// Du nouveau, sans nombre (conseil ou résumé du matin).
-  final bool dot;
+  final bool night;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    final strong = p.isDark ? p.ink : p.primary;
-    final color = selected ? strong : p.inkSecondary;
+    final strong = night ? Colors.white : (p.isDark ? p.ink : p.primary);
+    final color = night ? (selected ? p.accent : _NightInk.text) : (selected ? strong : p.inkSecondary);
     final mark = Badge(
-      isLabelVisible: dot || (!extended && badge > 0),
-      label: dot ? null : Text('$badge'),
-      smallSize: 8,
-      backgroundColor: dot ? p.accent : p.danger,
+      isLabelVisible: !extended && badge > 0,
+      label: Text('$badge'),
+      backgroundColor: p.danger,
       child: Icon(icon, color: color, size: extended ? 20 : 24, fill: selected ? 1 : 0),
     );
     return Semantics(
@@ -1363,13 +1387,13 @@ class _MenuItem extends StatelessWidget {
       child: Tooltip(
         message: extended ? '' : label,
         child: Material(
-          color: selected ? p.primarySoft : Colors.transparent,
+          color: selected ? (night ? _NightInk.here : p.primarySoft) : Colors.transparent,
           borderRadius: BorderRadius.circular(Radii.field),
           child: InkWell(
             borderRadius: BorderRadius.circular(Radii.field),
             onTap: onTap,
             child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: widgetHeight(context)),
+              constraints: const BoxConstraints(minHeight: 44),
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: extended ? Space.s : 0, vertical: 6),
                 child: extended
@@ -1381,10 +1405,10 @@ class _MenuItem extends StatelessWidget {
                             child: Text(
                               label,
                               maxLines: 2,
-                              style: TypeScale.table.copyWith(color: selected ? strong : p.ink, fontWeight: selected ? FontWeight.w600 : FontWeight.w400),
+                              style: TypeScale.table.copyWith(color: selected ? strong : (night ? _NightInk.text : p.ink), fontWeight: selected ? FontWeight.w600 : FontWeight.w500),
                             ),
                           ),
-                          if (locked) LockMark(color: p.inkSecondary),
+                          if (locked) LockMark(color: night ? _NightInk.soft : p.inkSecondary),
                           if (badge > 0) Badge(label: Text('$badge'), backgroundColor: p.danger),
                         ],
                       )
@@ -1396,9 +1420,6 @@ class _MenuItem extends StatelessWidget {
       ),
     );
   }
-
-  /// Au doigt, 44 px ; à la souris, un peu moins, pour voir plus de pages d'un coup.
-  static double widgetHeight(BuildContext context) => MediaQuery.sizeOf(context).width < Breakpoints.desktop ? 44 : 36;
 }
 
 /// Titre d'une section du menu : l'ouvre ou la ferme (menu réduit : ouvre sa dernière page).
@@ -1416,7 +1437,6 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    final strong = p.isDark ? p.ink : p.primary;
     if (!extended) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
@@ -1436,11 +1456,11 @@ class _SectionHeader extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(
-                  child: Text(title, style: TypeScale.h3.copyWith(color: strong)),
+                  child: Text(title, style: TypeScale.h3.copyWith(color: Colors.white)),
                 ),
                 if (badge > 0 && !open) Badge(label: Text('$badge'), backgroundColor: p.danger),
                 const SizedBox(width: Space.xs),
-                Icon(open ? Symbols.expand_less_rounded : Symbols.expand_more_rounded, size: 20, color: p.inkSecondary),
+                Icon(open ? Symbols.expand_less_rounded : Symbols.expand_more_rounded, size: 20, color: _NightInk.soft),
               ],
             ),
           ),

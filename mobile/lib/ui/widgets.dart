@@ -8,7 +8,8 @@ import '../core/appearance.dart';
 import '../core/format.dart';
 
 import 'kit.dart';
-import 'page_bar.dart';
+import 'layout.dart';
+import 'toast.dart';
 import 'tokens.dart';
 
 export 'page_bar.dart';
@@ -192,28 +193,28 @@ ThemeData buildTheme() {
         foregroundColor: p.onPrimary,
         disabledBackgroundColor: p.border,
         disabledForegroundColor: p.inkSecondary,
-        minimumSize: const Size(64, 44),
+        minimumSize: const Size(64, 48),
         padding: const EdgeInsets.symmetric(horizontal: Space.l),
-        textStyle: _ui(15, FontWeight.w500),
+        textStyle: _ui(16, FontWeight.w600),
         shape: box,
       ).copyWith(elevation: pressed, overlayColor: WidgetStatePropertyAll(Colors.white.withValues(alpha: 0.08))),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
-      style: ElevatedButton.styleFrom(elevation: 0, minimumSize: const Size(64, 44), shape: box, textStyle: _ui(15, FontWeight.w500)),
+      style: ElevatedButton.styleFrom(elevation: 0, minimumSize: const Size(64, 48), shape: box, textStyle: _ui(16, FontWeight.w600)),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: p.isDark ? p.ink : p.primary,
         backgroundColor: p.surface,
-        minimumSize: const Size(64, 44),
+        minimumSize: const Size(64, 48),
         padding: const EdgeInsets.symmetric(horizontal: Space.m),
-        textStyle: _ui(15, FontWeight.w500),
+        textStyle: _ui(16, FontWeight.w600),
         shape: box,
         side: BorderSide(color: p.borderStrong),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(foregroundColor: p.isDark ? p.primary : p.primaryHover, minimumSize: const Size(44, 44), textStyle: _ui(15, FontWeight.w500), shape: box),
+      style: TextButton.styleFrom(foregroundColor: p.isDark ? p.primary : p.primaryHover, minimumSize: const Size(44, 44), textStyle: _ui(16, FontWeight.w600), shape: box),
     ),
     iconButtonTheme: IconButtonThemeData(style: IconButton.styleFrom(minimumSize: const Size(44, 44))),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
@@ -364,28 +365,13 @@ class SoftPageTransitions extends PageTransitionsBuilder {
   }
 }
 
-void showError(BuildContext context, Object error) {
-  final message = error is ApiException ? error.toString() : tr('Une erreur est survenue. Réessayez.');
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message), backgroundColor: Palette.current.danger, behavior: SnackBarBehavior.floating));
-}
+void showError(BuildContext context, Object error) => Toast.show(context, error is ApiException ? error.toString() : tr('Une erreur est survenue. Réessayez.'), error: true);
 
 /// Saisie gardée sur l'appareil faute de réseau.
 void showSavedOffline(BuildContext context) => showDone(context, tr('Pas de réseau : enregistré sur le téléphone, envoyé automatiquement au retour du réseau.'));
 
-/// Message de confirmation en bas de l'écran, avec « Annuler » quand c'est possible.
-void showDone(BuildContext context, String message, {VoidCallback? onUndo}) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-        action: onUndo == null ? null : SnackBarAction(label: tr('Annuler'), onPressed: onUndo),
-      ),
-    );
-}
+/// Message de confirmation sous le bandeau, avec « Annuler » quand c'est possible.
+void showDone(BuildContext context, String message, {VoidCallback? onUndo}) => Toast.show(context, message, onUndo: onUndo);
 
 /// Après une validation qui a fait passer des produits sous zéro : prévient le gérant, sans bloquer.
 Future<void> showStockWarnings(BuildContext context, Object? warnings) async {
@@ -443,19 +429,22 @@ class LoaderState<T> extends State<Loader<T>> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return widget.skeleton ?? const PageSkeleton();
+    if (_loading) return PageFrame.waiting(context, widget.skeleton ?? const PageSkeleton());
     if (_data == null) {
-      return Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Padding(
-            padding: const EdgeInsets.all(Space.l),
-            child: EmptyState(
-              art: EmptyArt.cup,
-              title: _error is ApiException ? '$_error' : tr('Impossible de charger les données.'),
-              message: tr('Vérifiez la connexion, puis réessayez.'),
-              action: tr('Réessayer'),
-              onAction: reload,
+      return PageFrame.waiting(
+        context,
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Padding(
+              padding: const EdgeInsets.all(Space.l),
+              child: EmptyState(
+                art: EmptyArt.cup,
+                title: _error is ApiException ? '$_error' : tr('Impossible de charger les données.'),
+                message: tr('Vérifiez la connexion, puis réessayez.'),
+                action: tr('Réessayer'),
+                onAction: reload,
+              ),
             ),
           ),
         ),
@@ -485,13 +474,23 @@ class ScreenList extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final side = sideMargin(box.maxWidth, max: maxWidth);
       // Tout est gardé construit : en remontant, rien ne se recharge et la page ne saute plus
       // (une ListView défait ce qui sort de l'écran, puis le reconstruit et recharge ses données).
-      return SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(side, showsBack(context) ? Space.xs : Space.l, side, bottom),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+      final (band, rest) = PageFrame.split(context, children);
+      return PageFrame(
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ?band,
+              Padding(
+                padding: PageFrame.margins(context, box.maxWidth, max: maxWidth, bottom: bottom),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rest),
+              ),
+            ],
+          ),
+        ),
       );
     },
   );

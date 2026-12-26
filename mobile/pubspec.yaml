@@ -58,14 +58,6 @@ flutter:
           weight: 600
         - asset: assets/fonts/IBMPlexSansArabic-700.ttf
           weight: 700
-    # Trois directions typographiques à comparer (SIL Open Font License, voir assets/fonts/*-OFL.txt) ;
-    # seule celle que Fares choisit restera.
-    - family: Alexandria
-      fonts:
-        - asset: assets/fonts/Alexandria-500.ttf
-          weight: 500
-        - asset: assets/fonts/Alexandria-600.ttf
-          weight: 600
     # Nom de marque « Mhasbi » (SIL Open Font License, voir assets/fonts/Audiowide-OFL.txt)
     - family: Audiowide
       fonts:
