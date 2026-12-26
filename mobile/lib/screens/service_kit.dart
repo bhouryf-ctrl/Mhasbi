@@ -38,6 +38,13 @@ String countSalesOf(String service) => switch (service.trim().toLowerCase()) {
   _ => tr('Compter : {0}', [trServer(service)]),
 };
 
+/// Le même geste, en entier, sur le grand bouton du salarié.
+String countNow(String service) => switch (service.trim().toLowerCase()) {
+  'matin' => tr('Compter les ventes du matin'),
+  'soir' => tr('Compter les ventes du soir'),
+  _ => tr('Compter les ventes : {0}', [trServer(service)]),
+};
+
 String savedOf(String service) => switch (service.trim().toLowerCase()) {
   'matin' => tr('Matin enregistré'),
   'soir' => tr('Soir enregistré'),
@@ -1225,4 +1232,27 @@ class _FoldState extends State<Fold> {
       if (_open) Padding(padding: const EdgeInsets.only(top: 8), child: widget.builder(context)),
     ],
   );
+}
+
+/// Contour en pointillés : une place vide ou une saisie commencée.
+class DashedBorder extends CustomPainter {
+  const DashedBorder(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()..addRRect(RRect.fromRectAndRadius((Offset.zero & size).deflate(.5), const Radius.circular(Radii.card)));
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke;
+    for (final m in path.computeMetrics()) {
+      for (var at = 0.0; at < m.length; at += 7) {
+        canvas.drawPath(m.extractPath(at, at + 4), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(DashedBorder old) => old.color != color;
 }

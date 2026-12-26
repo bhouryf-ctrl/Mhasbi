@@ -400,23 +400,28 @@ class _TicketScreenState extends State<TicketScreen> {
             InkWell(
               onTap: _full ? null : _photo,
               borderRadius: BorderRadius.circular(10),
-              child: Container(
-                constraints: BoxConstraints(minHeight: wide ? 200 : 64),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: _dragging ? p.primary : p.borderStrong, width: _dragging ? 2 : 1),
-                ),
-                child: Flex(
-                  direction: wide ? Axis.vertical : Axis.horizontal,
-                  mainAxisAlignment: wide ? MainAxisAlignment.center : MainAxisAlignment.start,
-                  children: [
-                    Icon(Symbols.receipt_long_rounded, size: wide ? 34 : 24, color: p.inkSecondary),
-                    const SizedBox(width: 12, height: 12),
-                    Flexible(
-                      child: Text(_full ? tr('Recopiez le ticket à la main') : tr('Aucune page'), style: Txt.body.copyWith(color: p.inkSecondary)),
-                    ),
-                  ],
+              child: CustomPaint(
+                foregroundPainter: _dragging ? null : DashedBorder(p.borderStrong),
+                child: Container(
+                  constraints: BoxConstraints(minHeight: wide ? 200 : 64),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                  foregroundDecoration: _dragging
+                      ? BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: p.primary, width: 2),
+                        )
+                      : null,
+                  child: Flex(
+                    direction: wide ? Axis.vertical : Axis.horizontal,
+                    mainAxisAlignment: wide ? MainAxisAlignment.center : MainAxisAlignment.start,
+                    children: [
+                      Icon(Symbols.receipt_long_rounded, size: wide ? 34 : 24, color: p.inkSecondary),
+                      const SizedBox(width: 12, height: 12),
+                      Flexible(
+                        child: Text(_full ? tr('Recopiez le ticket à la main') : tr('Aucune page'), style: Txt.body.copyWith(color: p.inkSecondary)),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             )
