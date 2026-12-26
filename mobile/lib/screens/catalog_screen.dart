@@ -163,7 +163,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       return BandPage(
         title: trade['listTitle'],
         onRefresh: reload,
-        actions: [BandAction(icon: Symbols.add_rounded, label: trade['addItem'], primary: true, guide: 'catalog.new', onTap: () => _open(null, data))],
+        actions: [BandAction(icon: Symbols.add_rounded, label: trade['addItem'], primary: true, guideId: 'catalog.new', onTap: () => _open(null, data))],
         children: [
           if (_pending != null)
             Column(

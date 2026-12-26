@@ -8,7 +8,7 @@ import 'kit.dart';
 import 'tokens.dart';
 
 /// Graphiques communs de Mhasbi : mêmes règles partout.
-/// - palette fixe (bleu nuit, gris, safran pour le point à regarder, menthe) ;
+/// - palette fixe (bleu nuit, moutarde pour le point à regarder, bordeaux) ;
 /// - traits de 2,5 px, barres arrondies de 6 px, période de comparaison en pointillé ;
 /// - info-bulle au survol ou au toucher, annotations, ligne « maintenant » ;
 /// - mode sombre, droite-à-gauche (l'axe du temps se lit de droite à gauche en arabe),
@@ -18,19 +18,19 @@ abstract final class Charts {
   static const barRadius = 6.0;
   static const reveal = Duration(milliseconds: 700);
 
-  /// Nuances d'une répartition, de la plus forte à la plus discrète : une seule couleur, le bleu nuit.
+  /// Couleurs d'une répartition : moutarde, bleu nuit, bordeaux, puis deux bleus plus clairs.
   static List<Color> get series {
     final p = Palette.current;
-    return [
-      p.primary,
-      for (final t in const [0.42, 0.62, 0.78, 0.88]) Color.lerp(p.primary, p.surface, t)!,
-    ];
+    return [p.accent, p.primary, p.isDark ? p.roseInk : p.burgundy, p.nightBar, p.data];
   }
 
-  /// Couleur mise en avant : la barre ou la ligne à regarder (bleu nuit).
+  /// Barres d'un classement (les meilleurs articles, les plus grosses dépenses).
+  static Color get rank => Palette.current.accent;
+
+  /// Couleur d'une jauge ou d'une ligne à regarder (bleu nuit).
   static Color get main => Palette.current.primary;
 
-  /// Couleur d'une courbe (bleu nuit) ; les barres ordinaires sont grises.
+  /// Couleur d'une courbe (bleu nuit) ; les barres aussi, la barre à regarder est moutarde.
   static Color get curve => Palette.current.primary;
 
   /// Couleur de la période de comparaison.
@@ -500,7 +500,7 @@ class _BarChartState extends State<BarChart> {
     final fmt = widget.format ?? (v) => dt(v.round());
     final n = widget.values.length;
     final maxV = math.max(1.0, [...widget.values, ...?widget.compare?.whereType<double>()].fold<double>(0, math.max) * 1.1);
-    final color = widget.color ?? p.data;
+    final color = widget.color ?? p.primary;
     return Semantics(
       label: widget.semantics ?? tr('Graphique en barres de {0} valeurs.', [n]),
       child: TweenAnimationBuilder<double>(
@@ -540,7 +540,7 @@ class _BarChartState extends State<BarChart> {
                                           duration: Motion.of(context, Motion.hover),
                                           height: math.max(widget.values[i] > 0 ? 3 : 0, h),
                                           decoration: BoxDecoration(
-                                            color: active ? Charts.main : color,
+                                            color: active ? p.accent : color,
                                             borderRadius: const BorderRadius.vertical(top: Radius.circular(Charts.barRadius), bottom: Radius.circular(2)),
                                           ),
                                         ),

@@ -53,7 +53,7 @@ class _PushCardState extends State<PushCard> {
     if (state == null || state == PushState.unsupported) return const SizedBox.shrink();
     if (state == PushState.denied) {
       return Padding(
-        padding: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.symmetric(vertical: 12),
         child: Notice(
           tr(
             'Les notifications sont bloquées pour Mhasbi dans ce navigateur. Autorisez-les dans les réglages du site (le cadenas à côté de l\'adresse) pour être prévenu des demandes et des réponses.',
@@ -64,7 +64,7 @@ class _PushCardState extends State<PushCard> {
       );
     }
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Surface(
         child: SwitchListTile(
           contentPadding: EdgeInsets.zero,

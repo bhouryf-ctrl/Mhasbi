@@ -12,6 +12,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import 'kit.dart';
 import 'layout.dart';
+import 'space_dock.dart';
 import 'tokens.dart';
 
 /// Pastrami : le guide de l'application, une boule safran flottante qui parle en derja.
@@ -358,9 +359,8 @@ class _Ball extends StatelessWidget {
         final bars = BottomBarPresence.count.value;
         final phone = _phone(context);
         final safe = MediaQuery.paddingOf(context).bottom;
-        final size = MediaQuery.sizeOf(context);
-        // Au-dessus de la barre du bas (téléphone, tablette) et des barres collantes (validation, total)
-        final bottom = (size.width < Breakpoints.desktop ? 68 + safe : 0) + (bars > 0 ? 76.0 : 0) + Space.m;
+        // Au-dessus du dock des espaces, ou de la barre collante qui le remplace (validation, total)
+        final bottom = (bars > 0 ? 76.0 : SpaceDock.height + Space.l) + safe + Space.m;
         final side = phone ? Space.m : Space.l;
         return Directionality(
           textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,

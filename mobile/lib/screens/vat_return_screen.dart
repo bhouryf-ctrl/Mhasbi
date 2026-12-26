@@ -115,18 +115,21 @@ class _VatReturnScreenState extends State<VatReturnScreen> {
                   padding: const EdgeInsets.only(bottom: Space.s),
                   child: Notice(trServer(w), tone: Tone.warn),
                 ),
-              ResponsiveGrid(
-                phone: 2,
-                tablet: 4,
-                desktop: 4,
-                children: [
-                  StatCard(label: tr('TVA collectée'), value: dt(r['collected'] as int), compact: true),
-                  StatCard(label: tr('TVA déductible'), value: dt(r['deductible'] as int), compact: true),
-                  StatCard(label: tr('Crédit du mois d\'avant'), value: dt(r['carriedCredit'] as int), compact: true),
-                  (r['toPay'] as int) > 0
-                      ? StatCard(label: tr('À payer'), value: dt(r['toPay'] as int), compact: true)
-                      : StatCard(label: tr('Crédit à reporter'), value: dt(r['creditToCarry'] as int), compact: true),
-                ],
+              CardBox(
+                tone: BlockTone.sun,
+                child: ResponsiveGrid(
+                  phone: 2,
+                  tablet: 4,
+                  desktop: 4,
+                  children: [
+                    StatCard(label: tr('TVA collectée'), value: dt(r['collected'] as int), compact: true),
+                    StatCard(label: tr('TVA déductible'), value: dt(r['deductible'] as int), compact: true),
+                    StatCard(label: tr('Crédit du mois d\'avant'), value: dt(r['carriedCredit'] as int), compact: true),
+                    (r['toPay'] as int) > 0
+                        ? StatCard(label: tr('À payer'), value: dt(r['toPay'] as int), compact: true)
+                        : StatCard(label: tr('Crédit à reporter'), value: dt(r['creditToCarry'] as int), compact: true),
+                  ],
+                ),
               ),
               const SizedBox(height: Space.m),
               SectionTitle(tr('Ventes par taux de TVA')),

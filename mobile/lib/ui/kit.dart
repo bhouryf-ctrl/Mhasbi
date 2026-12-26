@@ -21,7 +21,10 @@ import 'trend.dart';
 
 /// « 7 348,639 DT » : le nombre en grand (Bricolage, chiffres tabulaires), « DT » plus petit et plus léger.
 class Amount extends StatelessWidget {
-  const Amount(this.millimes, {super.key, this.size = 40, this.color, this.sign = false, this.whole = false});
+  const Amount(this.millimes, {super.key, this.size = 40, this.color, this.sign = false, this.whole = false, this.unitColor});
+
+  /// Couleur de « DT » sur un fond de couleur.
+  final Color? unitColor;
 
   final int millimes;
   final double size;
@@ -51,7 +54,7 @@ class Amount extends StatelessWidget {
             ),
             TextSpan(
               text: ' $unit',
-              style: TypeScale.plex(size * 0.42).copyWith(color: p.inkSecondary),
+              style: TypeScale.plex(size * 0.42).copyWith(color: unitColor ?? p.inkSecondary),
             ),
           ],
         ),
@@ -63,7 +66,9 @@ class Amount extends StatelessWidget {
 
 /// Le chiffre principal d'une page (un seul) : « DT » plus petit et discret, jamais coupé sur deux lignes.
 class MainAmount extends StatelessWidget {
-  const MainAmount(this.millimes, {super.key, this.color});
+  const MainAmount(this.millimes, {super.key, this.color, this.unitColor});
+
+  final Color? unitColor;
 
   final int millimes;
   final Color? color;
@@ -71,7 +76,7 @@ class MainAmount extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CountUp(
     value: millimes,
-    builder: (_, v) => Amount(v.round(), size: TypeScale.display.fontSize!, color: color),
+    builder: (_, v) => Amount(v.round(), size: TypeScale.display.fontSize!, color: color, unitColor: unitColor),
   );
 }
 
@@ -223,6 +228,72 @@ class CountUp extends StatelessWidget {
 // ---------------------------------------------------------------------------------------------
 
 /// Zone de contenu. Simple : un filet au-dessus, sans cadre. Cliquable, colorée ou mise en avant : un cadre fin.
+/// Couleur d'un bloc : pâle, jaune (l'argent) ou rose (les achats, ce qui attend).
+enum BlockTone { plain, sun, rose }
+
+/// Carte posée sur la page. Dans une autre carte, elle ne se redessine pas : un filet suffit.
+class CardBox extends StatelessWidget {
+  const CardBox({super.key, required this.child, this.padding = const EdgeInsets.all(Space.m), this.tone = BlockTone.plain, this.onTap, this.rule = true});
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final BlockTone tone;
+  final VoidCallback? onTap;
+
+  /// Filet au-dessus quand le bloc est déjà dans une carte.
+  final bool rule;
+
+  /// Déjà dans une carte, une feuille ou une fenêtre.
+  static bool inside(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<InCard>() != null || context.findAncestorWidgetOfExactType<Dialog>() != null || context.findAncestorWidgetOfExactType<BottomSheet>() != null;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    if (inside(context)) {
+      final inner = padding.resolve(Directionality.of(context));
+      final flat = Container(
+        width: double.infinity,
+        padding: EdgeInsets.only(top: rule ? inner.top : 0, bottom: inner.bottom),
+        decoration: rule
+            ? BoxDecoration(
+                border: Border(top: BorderSide(color: p.border)),
+              )
+            : null,
+        child: child,
+      );
+      return onTap == null ? flat : InkWell(onTap: onTap, child: flat);
+    }
+    final (back, line) = switch (tone) {
+      BlockTone.plain => (p.surface, p.border),
+      BlockTone.sun => (p.sun, p.sunLine),
+      BlockTone.rose => (p.rose, p.roseLine),
+    };
+    return InCard(
+      child: Material(
+        color: back,
+        borderRadius: BorderRadius.circular(Radii.card),
+        clipBehavior: Clip.antiAlias,
+        child: DividerTheme(
+          data: DividerTheme.of(context).copyWith(color: line),
+          child: InkWell(
+            onTap: onTap,
+            child: Container(width: double.infinity, padding: padding, child: child),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Repère posé par une carte pour ce qu'elle contient.
+class InCard extends InheritedWidget {
+  const InCard({super.key, required super.child});
+
+  @override
+  bool updateShouldNotify(InCard old) => false;
+}
+
 class Surface extends StatelessWidget {
   const Surface({super.key, required this.child, this.onTap, this.padding = const EdgeInsets.all(Space.m), this.color, this.border, this.radius = Radii.card, this.framed = false, this.semanticLabel});
 
@@ -242,16 +313,13 @@ class Surface extends StatelessWidget {
     final p = Palette.current;
     final open = onTap == null && color == null && border == null && !framed;
     if (open) {
-      final inside = padding.resolve(Directionality.of(context));
+      // Deux blocs de suite ne se touchent pas
+      final gap = CardBox.inside(context) ? 0.0 : Space.s;
       return Semantics(
         label: semanticLabel,
-        child: Container(
-          width: double.infinity,
-          padding: EdgeInsets.only(top: inside.top, bottom: inside.bottom),
-          decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: p.border)),
-          ),
-          child: child,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: gap),
+          child: CardBox(padding: padding, child: child),
         ),
       );
     }
@@ -266,9 +334,11 @@ class Surface extends StatelessWidget {
         color: color ?? p.surface,
         shape: shape,
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(padding: padding, child: child),
+        child: InCard(
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(padding: padding, child: child),
+          ),
         ),
       ),
     );
@@ -765,10 +835,8 @@ class PageSkeleton extends StatelessWidget {
         final side = box.maxWidth > Breakpoints.content + 32 ? (box.maxWidth - Breakpoints.content) / 2 : Space.m;
         Widget card(double h) => Container(
           height: h,
-          decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: Palette.current.border)),
-          ),
-          padding: const EdgeInsets.symmetric(vertical: Space.m),
+          decoration: BoxDecoration(color: Palette.current.surface, borderRadius: BorderRadius.circular(Radii.card)),
+          padding: const EdgeInsets.all(Space.m),
           child: const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

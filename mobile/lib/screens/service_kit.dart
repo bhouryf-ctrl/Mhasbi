@@ -525,9 +525,12 @@ class SumRow {
 }
 
 class SumList extends StatelessWidget {
-  const SumList(this.rows, {super.key});
+  const SumList(this.rows, {super.key, this.line});
 
   final List<SumRow> rows;
+
+  /// Couleur des filets sur un bloc de couleur.
+  final Color? line;
 
   @override
   Widget build(BuildContext context) {
@@ -542,7 +545,7 @@ class SumList extends StatelessWidget {
             decoration: i == 0
                 ? null
                 : BoxDecoration(
-                    border: Border(top: BorderSide(color: r.total ? p.ink : p.border)),
+                    border: Border(top: BorderSide(color: r.total ? p.ink : line ?? p.border)),
                   ),
             child: Row(
               children: [

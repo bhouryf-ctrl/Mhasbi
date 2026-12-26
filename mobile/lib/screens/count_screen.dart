@@ -471,7 +471,7 @@ class _CountScreenState extends State<CountScreen> {
         BandAction(icon: Symbols.close_rounded, label: tr('Abandonner la correction'), onTap: _stopEdit)
       else if (sheet != null && _articles.isNotEmpty) ...[
         BandAction(icon: Symbols.event_rounded, label: _isToday ? tr('Autre jour') : date(_day), onTap: _pickDay),
-        if (counting && _isToday && (me?.has('partners') ?? false)) BandAction(icon: Symbols.handshake_rounded, label: tr('Vente partenaire'), guide: 'count.partner', onTap: _partnerSale),
+        if (counting && _isToday && (me?.has('partners') ?? false)) BandAction(icon: Symbols.handshake_rounded, label: tr('Vente partenaire'), guideId: 'count.partner', onTap: _partnerSale),
       ],
     ];
     final content = <Widget>[

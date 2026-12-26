@@ -410,7 +410,7 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
               icon: Symbols.send_rounded,
               label: tr('Envoyer à {0}', [groups[first]!.first.supplier!.name]),
               primary: true,
-              guide: 'purchase.send',
+              guideId: 'purchase.send',
               onTap: () => _send(groups[first]!.first.supplier, groups[first]!),
             )
           else if (kept.isEmpty)

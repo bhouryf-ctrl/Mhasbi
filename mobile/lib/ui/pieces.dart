@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/i18n.dart';
 import '../core/offline.dart';
+import 'kit.dart' show BlockTone, InCard;
 import 'pastrami.dart';
 import 'tokens.dart';
 
@@ -39,9 +40,12 @@ abstract final class Txt {
 // Cartes et lignes
 // ---------------------------------------------------------------------------------------------
 
-/// Carte blanche : des blocs empilés, 12 px entre eux.
+/// Carte : des blocs empilés, 12 px entre eux.
 class Panel extends StatelessWidget {
-  const Panel({super.key, required this.children, this.title, this.trailing, this.gap = 12, this.padding = const EdgeInsets.all(Space.m)});
+  const Panel({super.key, required this.children, this.title, this.trailing, this.gap = 12, this.padding = const EdgeInsets.all(Space.m), this.tone = BlockTone.plain});
+
+  /// Jaune : l'argent ; rose : ce qui attend, les achats.
+  final BlockTone tone;
 
   final String? title;
 
@@ -66,21 +70,31 @@ class Panel extends StatelessWidget {
         ),
       ...children,
     ];
+    final (back, line) = switch (tone) {
+      BlockTone.plain => (p.surface, p.border),
+      BlockTone.sun => (p.sun, p.sunLine),
+      BlockTone.rose => (p.rose, p.roseLine),
+    };
     return Material(
-      color: p.surface,
+      color: back,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Radii.card),
-        side: BorderSide(color: p.border),
+        side: BorderSide(color: line),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: padding,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (i, b) in blocks.indexed) ...[if (i > 0) SizedBox(height: gap), b],
-          ],
+      child: DividerTheme(
+        data: DividerTheme.of(context).copyWith(color: line),
+        child: InCard(
+          child: Padding(
+            padding: padding,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, b) in blocks.indexed) ...[if (i > 0) SizedBox(height: gap), b],
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -98,7 +112,7 @@ class Lines extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      for (final (i, c) in children.indexed) ...[if (i > 0) Divider(height: 1, color: Palette.current.border), c],
+      for (final (i, c) in children.indexed) ...[if (i > 0) const Divider(height: 1), c],
     ],
   );
 }

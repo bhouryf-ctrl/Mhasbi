@@ -196,7 +196,7 @@ class PageTabs extends StatelessWidget {
     final strong = p.isDark ? p.ink : p.primary;
     return DecoratedBox(
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: p.border)),
+        border: Border(bottom: BorderSide(color: p.pageLine)),
       ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -322,8 +322,10 @@ class KpiStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: Space.m, bottom: Space.m),
-    child: ResponsiveGrid(phone: 2, tablet: items.length > 3 ? 2 : 3, desktop: items.length, children: items),
+    padding: const EdgeInsets.only(bottom: Space.m),
+    child: CardBox(
+      child: ResponsiveGrid(phone: 2, tablet: items.length > 3 ? 2 : 3, desktop: items.length, gap: Space.m, children: items),
+    ),
   );
 }
 
@@ -442,8 +444,10 @@ class SideCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(top: Space.m),
-      child: Surface(
+      padding: const EdgeInsets.only(top: Space.m, bottom: Space.xs),
+      child: CardBox(
+        // Le contexte de la page se détache en jaune
+        tone: BlockTone.sun,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -749,7 +753,7 @@ class ShareBars extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final (i, s) in rows.indexed)
+        for (final s in rows)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Column(
@@ -772,7 +776,7 @@ class ShareBars extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: Space.xxs),
-                LevelGauge(value: top == 0 ? 0 : s.value / top, color: i == 0 ? p.primary : p.data, height: 6),
+                LevelGauge(value: top == 0 ? 0 : s.value / top, color: p.accent, height: 8),
               ],
             ),
           ),

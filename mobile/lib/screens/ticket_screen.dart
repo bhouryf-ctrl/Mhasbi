@@ -336,7 +336,7 @@ class _TicketScreenState extends State<TicketScreen> {
             icon: Symbols.photo_camera_rounded,
             label: _pages.isEmpty ? tr('Photographier le ticket') : tr('Ajouter la page {0}', [_pages.length + 1]),
             primary: _pages.isEmpty && !_full,
-            guide: 'ticket.photos',
+            guideId: 'ticket.photos',
             onTap: _photo,
           ),
         if (ready && MediaQuery.sizeOf(context).width < Breakpoints.desktop) BandAction(icon: Symbols.photo_library_rounded, label: tr('Galerie'), onTap: () => _take(ImageSource.gallery)),

@@ -13,6 +13,7 @@ import '../core/trade.dart';
 import '../ui/band.dart';
 import '../ui/pastrami.dart';
 import '../ui/pieces.dart';
+import '../ui/space_dock.dart';
 import '../ui/widgets.dart';
 import 'accounting_screen.dart';
 import 'accounts_screen.dart';
@@ -160,6 +161,10 @@ class _HomeShellState extends State<HomeShell> {
   /// Navigation de la zone de contenu : les pages s'y ouvrent, le menu et le dock restent autour.
   final _content = GlobalKey<NavigatorState>();
 
+  /// Une fenêtre ou un volet est ouvert dans la zone de contenu : le dock se cache.
+  final _popup = ValueNotifier(false);
+  late final _popups = _PopupObserver(_popup);
+
   /// Libellé de la page ouverte depuis le menu, pour la mettre en avant ; null : un onglet.
   String? _page;
   int _pageId = 0;
@@ -260,6 +265,7 @@ class _HomeShellState extends State<HomeShell> {
     if (WebAddress.onOpen == openById) WebAddress.onOpen = null;
     _screen.dispose();
     _badges.dispose();
+    _popup.dispose();
     super.dispose();
   }
 
@@ -377,8 +383,7 @@ class _HomeShellState extends State<HomeShell> {
   bool _isCurrent(_Entry e) => e.tab != null ? _page == null && e.tab == _tab && (e.argument == null || e.argument == (_argument ?? DocKind.invoice)) : e.label == _page;
 
   /// Menu latéral bleu nuit (ordinateur)
-  Widget _side(Me? me) =>
-      _SideMenu(spaces: _spaced(me) ? _available(me) : const [], space: _spaceFor(me), badges: _badges, isCurrent: _isCurrent, onEntry: _openFrom, onSpace: _setSpace, onSearch: _palette);
+  Widget _side(Me? me) => _SideMenu(spaces: _spaced(me) ? _available(me) : const [], space: _spaceFor(me), isCurrent: _isCurrent, onEntry: _openFrom, onSearch: _palette);
 
   /// Menu du téléphone et de la tablette : les pages de l'espace en cours, puis les autres espaces.
   Future<void> _openMenu() async {
@@ -406,43 +411,6 @@ class _HomeShellState extends State<HomeShell> {
       },
     );
   }
-
-  /// Barre du bas (tablette, téléphone) : les cinq espaces. Toucher l'espace en cours ouvre ses pages.
-  Widget? _bottomBar(Me? me) {
-    if (!_spaced(me)) return null;
-    final spaces = _available(me).where((s) => s.id != 'reservations').toList();
-    final current = _spaceFor(me);
-    final here = spaces.indexWhere((s) => s.id == current);
-    final pending = PendingOrders.of(context)?.count ?? 0;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: Palette.current.border)),
-      ),
-      child: ValueListenableBuilder(
-        valueListenable: _badges,
-        builder: (context, badges, _) => NavigationBar(
-          // Les réservations se tiennent au service
-          selectedIndex: here < 0 ? 0 : here,
-          onDestinationSelected: (i) => spaces[i].id == current ? unawaited(_openMenu()) : _setSpace(spaces[i].id),
-          destinations: [
-            for (final s in spaces)
-              NavigationDestination(
-                icon: _spaceMark(s, s.id == 'service' ? pending : (badges[s.id] ?? 0), false),
-                selectedIcon: _spaceMark(s, s.id == 'service' ? pending : (badges[s.id] ?? 0), true),
-                label: s.id == 'compta' ? tr('Compta') : s.label,
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _spaceMark(_Space s, int count, bool on) => Badge(
-    isLabelVisible: count > 0,
-    label: Text('$count'),
-    backgroundColor: Palette.current.danger,
-    child: Icon(s.icon, fill: on ? 1 : 0),
-  );
 
   @override
   Widget build(BuildContext context) {
@@ -484,11 +452,15 @@ class _HomeShellState extends State<HomeShell> {
         onPopWithResult: (_) => _content.currentState?.maybePop(),
         child: Navigator(
           key: _content,
+          observers: [_popups],
           pages: [MaterialPage<void>(key: key, name: _tabId(tab, _argument), child: screen(tab))],
           onDidRemovePage: (_) {},
         ),
       ),
     );
+
+    final spaces = _spaced(me) ? _available(me) : const <_Space>[];
+    final body = spaces.isEmpty ? content : _DockedArea(popup: _popup, badges: _badges, spaces: spaces, space: space, phone: width < Breakpoints.tablet, onSpace: _setSpace, child: content);
 
     return PastramiHost(
       screen: _screen,
@@ -496,20 +468,19 @@ class _HomeShellState extends State<HomeShell> {
       child: PendingOrdersWatcher(
         onOpen: () => select(HomeShell.orders),
         child: ShellScope(
+          shortcuts: _spaceShortcuts(me, space, openById),
           openMenu: desktop ? null : () => unawaited(_openMenu()),
           titleOf: (id) => _all().where((e) => e.id == id).firstOrNull?.label,
           child: shortcuts(
             Scaffold(
-              // Clavier ouvert : la barre laisse la place à la saisie
-              bottomNavigationBar: desktop || MediaQuery.viewInsetsOf(context).bottom > 0 ? null : _bottomBar(me),
               body: desktop
                   ? Row(
                       children: [
                         _side(me),
-                        Expanded(child: content),
+                        Expanded(child: body),
                       ],
                     )
-                  : content,
+                  : body,
             ),
           ),
         ),
@@ -520,6 +491,118 @@ class _HomeShellState extends State<HomeShell> {
 
 /// Début de l'identifiant d'un tableau de bord dans la recherche.
 const _boardPrefix = 'board_';
+
+/// Suit les fenêtres et volets ouverts dans la zone de contenu, pour y cacher le dock.
+class _PopupObserver extends NavigatorObserver {
+  _PopupObserver(this.open);
+
+  final ValueNotifier<bool> open;
+  final _stack = <Route<dynamic>>[];
+
+  void _update() => open.value = _stack.isNotEmpty && _stack.last is PopupRoute;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _stack.add(route);
+    _update();
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _stack.remove(route);
+    _update();
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _stack.remove(route);
+    _update();
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final i = oldRoute == null ? -1 : _stack.indexOf(oldRoute);
+    if (i >= 0 && newRoute != null) {
+      _stack[i] = newRoute;
+    } else if (newRoute != null) {
+      _stack.add(newRoute);
+    }
+    _update();
+  }
+}
+
+/// La zone de contenu avec le dock des espaces posé en bas, et une marge pour qu'il ne cache rien.
+/// Le dock se cache pendant une saisie (clavier, barre de validation collante, fenêtre ouverte).
+class _DockedArea extends StatelessWidget {
+  const _DockedArea({required this.child, required this.popup, required this.badges, required this.spaces, required this.space, required this.phone, required this.onSpace});
+
+  final Widget child;
+  final ValueNotifier<bool> popup;
+  final ValueNotifier<Map<String, int>> badges;
+  final List<_Space> spaces;
+  final String space;
+  final bool phone;
+  final ValueChanged<String> onSpace;
+
+  @override
+  Widget build(BuildContext context) {
+    final safe = MediaQuery.paddingOf(context).bottom;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final pending = PendingOrders.of(context)?.count ?? 0;
+    return ListenableBuilder(
+      listenable: Listenable.merge([popup, badges, BottomBarPresence.count]),
+      builder: (context, _) {
+        final on = !keyboard && !popup.value && BottomBarPresence.count.value == 0;
+        final band = SpaceDock.height + Space.m + (phone ? Space.xs : Space.m) + safe;
+        final dock = SpaceDock(
+          fullWidth: phone,
+          compact: MediaQuery.sizeOf(context).width < Breakpoints.desktop,
+          current: space,
+          onSelect: onSpace,
+          spaces: [
+            for (final s in spaces)
+              (
+                id: s.id,
+                icon: s.icon,
+                label: _spaceTitle(s),
+                short: phone && s.id == 'reservations' ? tr('Résas') : (phone && s.id == 'compta' ? tr('Compta') : s.label),
+                description: s.sub,
+                badge: s.id == 'service' ? pending : (badges.value[s.id] ?? 0),
+              ),
+          ],
+        );
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: AnimatedPadding(
+                duration: Motion.of(context, Motion.page),
+                curve: Motion.curve,
+                padding: EdgeInsets.only(bottom: on ? band : 0),
+                child: child,
+              ),
+            ),
+            Positioned(
+              left: phone ? Space.s : 0,
+              right: phone ? Space.s : 0,
+              bottom: (phone ? Space.xs : Space.m) + safe,
+              child: Center(
+                child: IgnorePointer(
+                  ignoring: !on,
+                  child: AnimatedSlide(
+                    offset: on ? Offset.zero : const Offset(0, 1.6),
+                    duration: Motion.of(context, Motion.page),
+                    curve: Motion.curve,
+                    child: AnimatedOpacity(opacity: on ? 1 : 0, duration: Motion.of(context, Motion.open), child: dock),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
 
 class _CommandPalette extends StatefulWidget {
   const _CommandPalette({required this.entries, this.spaceOf});
@@ -773,6 +856,50 @@ String _spaceOf(String id) => _hrPages.contains(id)
     : _configPages.contains(id)
     ? 'config'
     : 'service';
+
+/// Raccourcis d'un espace, dans le bandeau de son tableau de bord ; le Service a ceux de l'accueil.
+List<BandAction> _spaceShortcuts(Me? me, String space, ValueChanged<String> open) {
+  final names = switch (space) {
+    'hr' => {
+      'hr': tr('Salariés'),
+      'team_hr': tr('Équipe'),
+      'contracts': tr('Contrats'),
+      'payroll': tr('Paie'),
+      'payslips': tr('Bulletins'),
+      'planning': tr('Planning'),
+      'staff_requests': tr('Demandes'),
+    },
+    'compta' => {
+      'summary': tr('Bilan'),
+      'accounting': tr('Grand livre'),
+      'treasury': tr('Banque'),
+      'expenses': tr('Dépenses'),
+      'vat': tr('TVA'),
+      'leak': tr('Anti-fuite'),
+      'declarations': tr('Déclarations'),
+    },
+    'analytics' => {
+      'analytics_report': tr('Comparer'),
+      'analytics_team': tr('Équipe'),
+      'analytics_types': tr('Saisons'),
+      'analytics_products': tr('Produits'),
+      'analytics_goals': tr('Objectifs'),
+      'analytics_table': tr('Tableaux'),
+    },
+    'reservations' => {'reservations': tr('Carnet'), 'reservations_all': tr('Toutes'), 'tables': tr('Tables')},
+    'config' => {'accounts': tr('Comptes'), 'settings': tr('Réglages'), 'subscription': tr('Abonnement'), 'guide': tr('Guide')},
+    _ => const <String, String>{},
+  };
+  if (names.isEmpty) return const [];
+  final pages = {
+    for (final g in _menu(me, space).groups)
+      for (final e in g.entries) e.id: e,
+  };
+  return [
+    for (final MapEntry(key: id, value: short) in names.entries)
+      if (pages[id] case final e?) BandAction(icon: e.icon, label: short, onTap: () => open(id)),
+  ];
+}
 
 /// Menu d'un espace du propriétaire ; sans espace (ou pour le gérant) : tout le menu.
 ({List<_Entry> top, List<_Group> groups}) _menu(Me? me, [String? space]) {
@@ -1071,17 +1198,15 @@ String _spaceOf(String id) => _hrPages.contains(id)
 /// Le menu de l'ordinateur, bleu nuit : recherche, les sections et leurs pages, puis le compte.
 /// Une seule section est ouverte à la fois, en plus de celle de la page affichée.
 class _SideMenu extends StatefulWidget {
-  const _SideMenu({required this.spaces, required this.space, required this.badges, required this.isCurrent, required this.onEntry, required this.onSpace, required this.onSearch});
+  const _SideMenu({required this.spaces, required this.space, required this.isCurrent, required this.onEntry, required this.onSearch});
 
   /// Les sections de ce compte ; vide : un menu d'un seul tenant
   final List<_Space> spaces;
 
   /// Section en cours ('all' : tout le menu)
   final String space;
-  final ValueNotifier<Map<String, int>> badges;
   final bool Function(_Entry e) isCurrent;
   final void Function(String space, _Entry e) onEntry;
-  final ValueChanged<String> onSpace;
   final VoidCallback onSearch;
 
   @override
@@ -1089,17 +1214,8 @@ class _SideMenu extends StatefulWidget {
 }
 
 class _SideMenuState extends State<_SideMenu> {
-  /// Section ouverte à la main ; '' : la section en cours, refermée
-  String? _opened;
-
   /// Menu réduit aux icônes, choisi par l'utilisateur.
   bool? _compact;
-
-  @override
-  void didUpdateWidget(_SideMenu old) {
-    super.didUpdateWidget(old);
-    if (old.space != widget.space) _opened = null;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -1132,32 +1248,9 @@ class _SideMenuState extends State<_SideMenu> {
       ];
     }
 
-    final list = widget.spaces.isEmpty
-        ? pages('all')
-        : [
-            for (final s in widget.spaces)
-              ValueListenableBuilder(
-                valueListenable: widget.badges,
-                builder: (context, badges, _) {
-                  final open = extended && (_opened == null ? s.id == widget.space : _opened == s.id);
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _SectionHeader(
-                        icon: s.icon,
-                        title: _spaceTitle(s),
-                        open: open,
-                        active: s.id == widget.space,
-                        extended: extended,
-                        badge: s.id == 'service' ? pending : (badges[s.id] ?? 0),
-                        onTap: () => extended ? setState(() => _opened = open ? '' : s.id) : widget.onSpace(s.id),
-                      ),
-                      if (open) ...[...pages(s.id), const SizedBox(height: Space.s)],
-                    ],
-                  );
-                },
-              ),
-          ];
+    // Le menu montre l'espace en cours ; on en change avec le dock
+    final here = widget.spaces.where((s) => s.id == widget.space).firstOrNull;
+    final list = [if (here != null) _SpaceName(space: here, extended: extended), ...pages(widget.space)];
 
     return Container(
       width: extended ? 248 : 72,
@@ -1290,7 +1383,7 @@ abstract final class _NightInk {
   static const soft = Color(0xFFB9C2D8);
   static const line = Color(0x26FFFFFF);
   static const edge = Color(0x73FFFFFF);
-  static const here = Color(0x1FFFFFFF);
+  static const here = Color(0xFF2C3B66);
 }
 
 /// Le menu du téléphone, dans une feuille : pages de l'espace en cours, autres espaces, puis le compte.
@@ -1424,49 +1517,33 @@ class _MenuItem extends StatelessWidget {
   }
 }
 
-/// Titre d'une section du menu : l'ouvre ou la ferme (menu réduit : ouvre sa dernière page).
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.icon, required this.title, required this.open, required this.active, required this.extended, required this.badge, required this.onTap});
+/// Nom de l'espace en cours, en tête de ses pages.
+class _SpaceName extends StatelessWidget {
+  const _SpaceName({required this.space, required this.extended});
 
-  final IconData icon;
-  final String title;
-  final bool open;
-  final bool active;
+  final _Space space;
   final bool extended;
-  final int badge;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.current;
-    if (!extended) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: _MenuItem(icon: icon, label: title, selected: active, extended: false, badge: badge, onTap: onTap),
-      );
-    }
+    final icon = Icon(space.icon, size: 20, color: Palette.current.accent, fill: 1);
     return Semantics(
-      button: true,
-      expanded: open,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(Radii.field),
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.s),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(title, style: TypeScale.h3.copyWith(color: Colors.white)),
-                ),
-                if (badge > 0 && !open) Badge(label: Text('$badge'), backgroundColor: p.danger),
-                const SizedBox(width: Space.xs),
-                Icon(open ? Symbols.expand_less_rounded : Symbols.expand_more_rounded, size: 20, color: _NightInk.soft),
-              ],
-            ),
-          ),
-        ),
+      header: true,
+      label: tr('Espace {0}', [_spaceTitle(space)]),
+      excludeSemantics: true,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(extended ? Space.s : 0, Space.xs, extended ? Space.s : 0, Space.xs),
+        child: extended
+            ? Row(
+                children: [
+                  icon,
+                  const SizedBox(width: Space.xs),
+                  Expanded(
+                    child: Text(_spaceTitle(space), style: TypeScale.h3.copyWith(color: Colors.white)),
+                  ),
+                ],
+              )
+            : Tooltip(message: _spaceTitle(space), child: icon),
       ),
     );
   }

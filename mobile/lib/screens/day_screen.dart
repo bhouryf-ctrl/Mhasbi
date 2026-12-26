@@ -100,7 +100,7 @@ class _DayScreenState extends State<DayScreen> {
     return BandPage(
       title: tr('Suivi de la journée'),
       actions: [
-        if (data != null) BandAction(icon: Symbols.share_rounded, label: tr('Partager'), guide: 'day.summary', onTap: _share),
+        if (data != null) BandAction(icon: Symbols.share_rounded, label: tr('Partager'), guideId: 'day.summary', onTap: _share),
         BandAction(icon: Symbols.calendar_month_rounded, label: tr('Autre jour'), onTap: _pick),
       ],
       onRefresh: _load,

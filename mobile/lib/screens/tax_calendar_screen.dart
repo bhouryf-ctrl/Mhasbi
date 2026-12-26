@@ -127,26 +127,34 @@ class _TaxCalendarScreenState extends State<TaxCalendarScreen> {
               ),
               const SizedBox(height: Space.m),
               SectionTitle(tr('Acomptes provisionnels {0}', [advances['year']])),
-              InfoRow(
-                label: tr('Impôt de l\'an passé'),
-                value: cal['lastYearTax'] == null ? tr('à indiquer') : dt(cal['lastYearTax'] as int),
-                sub: advances['each'] == null ? null : tr('3 acomptes de {0} (30 %)', [dt(advances['each'] as int)]),
-                onTap: () => _lastYearTax(cal['lastYearTax'] as int?),
+              RowsCard(
+                children: [
+                  InfoRow(
+                    label: tr('Impôt de l\'an passé'),
+                    value: cal['lastYearTax'] == null ? tr('à indiquer') : dt(cal['lastYearTax'] as int),
+                    sub: advances['each'] == null ? null : tr('3 acomptes de {0} (30 %)', [dt(advances['each'] as int)]),
+                    onTap: () => _lastYearTax(cal['lastYearTax'] as int?),
+                  ),
+                ],
               ),
               const SizedBox(height: Space.m),
               SectionTitle(tr('Prochaines échéances')),
-              for (final e in (cal['events'] as List).cast<Json>().take(14))
-                InfoRow(
-                  leading: Icon(switch (e['kind']) {
-                    'cnss' => Symbols.groups_rounded,
-                    'advance_tax' => Symbols.account_balance_rounded,
-                    'annual' => Symbols.event_note_rounded,
-                    _ => Symbols.receipt_long_rounded,
-                  }),
-                  label: trServer(e['label'] as String),
-                  value: date(e['date'] as String),
-                  valueSub: e['amount'] == null ? null : dt(e['amount'] as int),
-                ),
+              RowsCard(
+                children: [
+                  for (final e in (cal['events'] as List).cast<Json>().take(14))
+                    InfoRow(
+                      leading: Icon(switch (e['kind']) {
+                        'cnss' => Symbols.groups_rounded,
+                        'advance_tax' => Symbols.account_balance_rounded,
+                        'annual' => Symbols.event_note_rounded,
+                        _ => Symbols.receipt_long_rounded,
+                      }),
+                      label: trServer(e['label'] as String),
+                      value: date(e['date'] as String),
+                      valueSub: e['amount'] == null ? null : dt(e['amount'] as int),
+                    ),
+                ],
+              ),
               const SizedBox(height: Space.m),
               SectionTitle(
                 tr('Retenues à la source de {0}', [monthLabel(_month)]),
@@ -165,15 +173,20 @@ class _TaxCalendarScreenState extends State<TaxCalendarScreen> {
               Text(tr('À déclarer et verser avant le {0}.', [_deadline(w['deadline'] as Json)]), style: TypeScale.small),
               const SizedBox(height: Space.s),
               if ((w['items'] as List).isEmpty) Text(tr('Aucune retenue gardée sur les paiements de ce mois.'), style: TypeScale.small),
-              for (final i in (w['items'] as List).cast<Json>())
-                InfoRow(
-                  label: i['label'] as String,
-                  sub: tr('{0} · payé {1} sur {2}', [i['category'], dt(i['net'] as int), dt(i['gross'] as int)]),
-                  value: dt(i['withholding'] as int),
-                  valueSub: tr('{0} % · certificat', [i['rate']]),
-                  onTap: () => _certificate(i['expenseId'] as int),
+              if ((w['items'] as List).isNotEmpty)
+                RowsCard(
+                  children: [
+                    for (final i in (w['items'] as List).cast<Json>())
+                      InfoRow(
+                        label: i['label'] as String,
+                        sub: tr('{0} · payé {1} sur {2}', [i['category'], dt(i['net'] as int), dt(i['gross'] as int)]),
+                        value: dt(i['withholding'] as int),
+                        valueSub: tr('{0} % · certificat', [i['rate']]),
+                        onTap: () => _certificate(i['expenseId'] as int),
+                      ),
+                    if ((w['items'] as List).isNotEmpty) InfoRow(label: tr('Total retenu'), value: dt(w['total'] as int), bold: true),
+                  ],
                 ),
-              if ((w['items'] as List).isNotEmpty) InfoRow(label: tr('Total retenu'), value: dt(w['total'] as int), bold: true),
               if ((w['bigInvoices'] as List).isNotEmpty) ...[
                 const SizedBox(height: Space.s),
                 Notice(
@@ -183,18 +196,30 @@ class _TaxCalendarScreenState extends State<TaxCalendarScreen> {
                   ]),
                   tone: Tone.warn,
                 ),
-                for (final i in (w['bigInvoices'] as List).cast<Json>())
-                  InfoRow(label: '${i['supplier'] ?? ''} · ${i['number'] ?? ''}', sub: date(i['issuedOn'] as String?), value: dt(i['withholding'] as int), valueSub: dt(i['gross'] as int)),
+                RowsCard(
+                  children: [
+                    for (final i in (w['bigInvoices'] as List).cast<Json>())
+                      InfoRow(label: '${i['supplier'] ?? ''} · ${i['number'] ?? ''}', sub: date(i['issuedOn'] as String?), value: dt(i['withholding'] as int), valueSub: dt(i['gross'] as int)),
+                  ],
+                ),
               ],
               const SizedBox(height: Space.m),
               SectionTitle(tr('Retenue gardée sur chaque paiement')),
               Text(tr('Au régime réel, ce pourcentage est retenu sur chaque paiement de la catégorie et reversé à l\'État. Touchez pour changer.'), style: TypeScale.small),
-              for (final c in categories.where((c) => c['withholdingRate'] != null || RegExp('loyer|honoraire|comptable|avocat', caseSensitive: false).hasMatch(c['name'] as String? ?? '')))
-                InfoRow(label: c['name'] as String, value: c['withholdingRate'] == null ? tr('aucune') : '${c['withholdingRate']} %', onTap: () => _categoryRate(c)),
+              RowsCard(
+                children: [
+                  for (final c in categories.where((c) => c['withholdingRate'] != null || RegExp('loyer|honoraire|comptable|avocat', caseSensitive: false).hasMatch(c['name'] as String? ?? '')))
+                    InfoRow(label: c['name'] as String, value: c['withholdingRate'] == null ? tr('aucune') : '${c['withholdingRate']} %', onTap: () => _categoryRate(c)),
+                ],
+              ),
               const SizedBox(height: Space.m),
               SectionTitle(tr('TCL de {0}', [monthLabel(_month)])),
               if (tcl['applies'] == true)
-                InfoRow(label: tr('0,2 % des ventes TTC ({0})', [dt(tcl['sales'] as int)]), value: dt(tcl['amount'] as int), bold: true)
+                RowsCard(
+                  children: [
+                    InfoRow(label: tr('0,2 % des ventes TTC ({0})', [dt(tcl['sales'] as int)]), value: dt(tcl['amount'] as int), bold: true),
+                  ],
+                )
               else
                 Text(tr('Au régime forfaitaire, la TCL est comprise dans l\'impôt forfaitaire (à vérifier avec votre comptable).'), style: TypeScale.small),
               const SizedBox(height: Space.s),

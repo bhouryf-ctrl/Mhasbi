@@ -139,7 +139,7 @@ class _FinishDayScreenState extends State<FinishDayScreen> {
         if (day != null)
           day.closed
               ? BandAction(icon: Symbols.today_rounded, label: tr('Voir la journée'), primary: true, onTap: () => _push(const DayScreen()))
-              : BandAction(icon: Symbols.nightlight_rounded, label: tr('Clôturer la journée'), guide: 'finish.close', primary: _ready(day), onTap: _busy ? null : _close),
+              : BandAction(icon: Symbols.nightlight_rounded, label: tr('Clôturer la journée'), guideId: 'finish.close', primary: _ready(day), onTap: _busy ? null : _close),
       ],
       onRefresh: _load,
       children: [

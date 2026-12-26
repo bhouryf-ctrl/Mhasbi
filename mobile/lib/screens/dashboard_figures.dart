@@ -200,6 +200,7 @@ class _TilesState extends State<_Tiles> {
           span: 4,
           child: BentoPanel(
             title: tr('À payer sous 3 jours'),
+            tone: BlockTone.sun,
             icon: Symbols.event_upcoming_rounded,
             child: Column(
               children: [
@@ -266,7 +267,6 @@ class _SalesTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.current;
     final wide = MediaQuery.sizeOf(context).width >= 1100;
     final now = DateTime.now();
     final days = {for (final d in history) d['date'] as String: (d['revenue'] as int).toDouble()};
@@ -401,7 +401,7 @@ class _SalesTile extends StatelessWidget {
           ],
           if (range == 'day' && split.isNotEmpty) ...[
             const SizedBox(height: Space.s),
-            SegmentBar(slices: [for (final (i, e) in split.indexed) Slice(e.key, e.value, i == 0 ? p.primary : p.data)]),
+            SegmentBar(slices: [for (final (i, e) in split.indexed) Slice(e.key, e.value, Charts.series[i % Charts.series.length])]),
           ],
         ],
       ),
@@ -582,7 +582,7 @@ class _TopTile extends StatelessWidget {
                                   ],
                                 ),
                                 const SizedBox(height: 4),
-                                ThresholdGauge(value: (a['amount'] as int) / max, height: 6, color: i == 0 ? p.primary : p.data),
+                                ThresholdGauge(value: (a['amount'] as int) / max, height: 8, color: Charts.rank),
                               ],
                             ),
                           ),
@@ -615,7 +615,6 @@ class _CategoryTile extends StatelessWidget {
     final main = entries.take(5).toList();
     final rest = entries.skip(5).fold<int>(0, (s, e) => s + e.value);
     final total = entries.fold<int>(0, (s, e) => s + e.value);
-    final p = Palette.current;
     final rows = [for (final e in main) (e.key, e.value), if (rest > 0) (tr('Autres'), rest)];
     return BentoPanel(
       title: tr('Ventes par catégorie'),
@@ -624,7 +623,7 @@ class _CategoryTile extends StatelessWidget {
           ? EmptyState(compact: true, art: EmptyArt.cup, title: tr('Pas encore de ventes à répartir'))
           : Column(
               children: [
-                for (final (i, (name, amount)) in rows.indexed)
+                for (final (name, amount) in rows)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Column(
@@ -641,7 +640,7 @@ class _CategoryTile extends StatelessWidget {
                           ],
                         ),
                         const SizedBox(height: Space.xxs),
-                        ThresholdGauge(value: amount / rows.first.$2, height: 6, color: i == 0 ? p.primary : p.data),
+                        ThresholdGauge(value: amount / rows.first.$2, height: 8, color: Charts.rank),
                       ],
                     ),
                   ),
@@ -679,6 +678,7 @@ class _CashTile extends StatelessWidget {
     final due = treasury['dueWithin30Days'] as int? ?? 0;
     return BentoPanel(
       title: tr('Banque et caisse'),
+      tone: BlockTone.sun,
       icon: Symbols.account_balance_wallet_rounded,
       onTap: onTap,
       child: Column(
@@ -726,6 +726,7 @@ class _StockTile extends StatelessWidget {
     final p = Palette.current;
     return BentoPanel(
       title: tr('Stock à surveiller'),
+      tone: BlockTone.rose,
       icon: Symbols.inventory_2_rounded,
       trailing: low.isEmpty ? null : BentoCount(low.length),
       onTap: onTap,

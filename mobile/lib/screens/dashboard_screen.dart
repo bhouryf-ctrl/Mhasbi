@@ -143,6 +143,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       home: true,
       title: greeting(me),
       sub: homeSub(me),
+      ring: _percent == null ? null : (_percent! / 100, tr('objectif')),
       actions: _actions(me),
       onRefresh: _load,
       children: [
@@ -183,7 +184,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         BandAction(
           icon: Symbols.bedtime_rounded,
           label: tr('Clôturer la journée'),
-          guide: 'home.close',
+          guideId: 'home.close',
           primary: _day != null && _day!.missing.isEmpty,
           onTap: () => HomeShell.open(context, 'finish'),
         ),
@@ -194,7 +195,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         else
           BandAction(icon: Symbols.room_service_rounded, label: tr('Commandes des tables'), onTap: () => HomeShell.open(context, 'orders')),
       if (closed)
-        BandAction(icon: Symbols.bedtime_rounded, label: tr('Clôture'), guide: 'home.close', onTap: () => HomeShell.open(context, 'finish'))
+        BandAction(icon: Symbols.bedtime_rounded, label: tr('Clôture'), guideId: 'home.close', onTap: () => HomeShell.open(context, 'finish'))
       else
         BandAction(icon: Symbols.today_rounded, label: tr('Suivi'), onTap: () => HomeShell.open(context, 'day')),
       if (me?.has('purchase_order') ?? true) BandAction(icon: Symbols.shopping_cart_rounded, label: tr('Commander du stock'), onTap: () => HomeShell.open(context, 'purchase_order')),
@@ -220,7 +221,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     ];
     final money = _money(me);
     final error = failed ? FailNote(tr('Les chiffres du jour ne se chargent pas.'), onRetry: _load) : null;
-    if (width < Breakpoints.tablet) return stack([?error, _salesLine(), ...left, ?money]);
+    if (width < Breakpoints.tablet) return stack([?error, _salesCard(), ...left, ?money]);
     return stack([
       ?error,
       Row(
@@ -240,131 +241,95 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _yesterday() => _push(DayScreen(initialDay: isoDate(businessToday().subtract(const Duration(days: 1)))));
 
-  Widget _yesterdayButton({required bool stacked}) {
-    final p = Palette.current;
-    final ink = p.isDark ? p.ink : p.primary;
-    final value = Text(_sales == null ? '–' : dt(_back(1) ?? 0), style: Txt.strong.copyWith(fontSize: 15, color: ink));
-    final arrow = Icon(Directionality.of(context) == TextDirection.rtl ? Symbols.chevron_left_rounded : Symbols.chevron_right_rounded, size: 22, color: p.inkSecondary);
-    final word = Text(tr('Hier'), style: Txt.muted.copyWith(fontWeight: FontWeight.w500));
-    return Semantics(
-      button: true,
-      child: InkWell(
-        onTap: _yesterday,
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
-          padding: const EdgeInsetsDirectional.only(start: 8),
-          child: stacked
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    word,
-                    Row(mainAxisSize: MainAxisSize.min, children: [value, const SizedBox(width: 4), arrow]),
-                  ],
-                )
-              : Row(mainAxisSize: MainAxisSize.min, children: [word, const SizedBox(width: 5), value, const SizedBox(width: 5), arrow]),
-        ),
-      ),
-    );
-  }
-
-  Widget _salesLine() => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 2),
-    child: Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                [
-                  tr('Ventes du jour'),
-                  if (_percent != null) tr('{0} de l\'objectif', [ltr('$_percent\u00a0%')]),
-                ].join(' · '),
-                style: Txt.muted,
-              ),
-              Text(_sold == null ? '–' : dt(_sold), style: Txt.mid),
-              if (_toVerify > 0) Text(tr('+ {0} à vérifier', [dt(_toVerify)]), style: Txt.muted.copyWith(color: Palette.current.warningInk)),
-            ],
-          ),
-        ),
-        const SizedBox(width: 10),
-        _yesterdayButton(stacked: true),
-      ],
-    ),
-  );
-
+  /// Le chiffre du jour, et la semaine : aujourd'hui en moutarde.
   Widget _salesCard() {
     final p = Palette.current;
     final waiting = _day == null || _day!.closed ? const <Json>[] : _day!.salesServices.where((s) => s['done'] != true);
-    final percent = _percent;
-    return Panel(
-      padding: _pad,
-      gap: 14,
-      children: [
-        Row(
+    final days = [for (var k = 6; k >= 0; k--) _back(k) ?? 0];
+    final top = days.fold(1, math.max);
+    final names = shortDays();
+    final small = Txt.muted.copyWith(color: p.nightInk);
+    final counted = _day == null
+        ? null
+        : [
+            articles(_day!.items),
+            for (final s in waiting) tr('{0} à compter', [trServer(s['label'] as String).toLowerCase()]),
+          ].join(' · ');
+    return Material(
+      color: p.night,
+      borderRadius: BorderRadius.circular(Radii.card),
+      child: Padding(
+        padding: _pad,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(child: Text(tr('Ventes du jour'), style: Txt.h2)),
-            _yesterdayButton(stacked: false),
-          ],
-        ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(_sold == null ? '–' : dt(_sold), style: Txt.big),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _day == null
-                  ? '–'
-                  : [
-                      articles(_day!.items),
-                      for (final s in waiting) tr('{0} à compter', [trServer(s['label'] as String).toLowerCase()]),
-                    ].join(' · '),
-              style: Txt.muted,
-            ),
-            if (_toVerify > 0) Text(tr('+ {0} à vérifier', [dt(_toVerify)]), style: Txt.muted.copyWith(color: p.warningInk)),
-          ],
-        ),
-        if (percent != null)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: math.min(1, percent / 100),
-                  minHeight: 8,
-                  color: p.isDark ? p.primary : p.hero,
-                  backgroundColor: p.primarySoft,
-                  semanticsLabel: tr('Objectif du jour'),
+            Text(tr('Ventes du jour'), style: Txt.h2.copyWith(color: Colors.white)),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(_sold == null ? '–' : dt(_sold), style: Txt.big.copyWith(color: Colors.white)),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(
-                            text: ltr('$percent\u00a0%'),
-                            style: TextStyle(color: p.ink, fontWeight: FontWeight.w700),
-                          ),
-                          TextSpan(text: ' ${tr('de l\'objectif')}'),
-                        ],
-                      ),
-                      style: Txt.muted,
+                const SizedBox(width: 10),
+                Semantics(
+                  button: true,
+                  child: InkWell(
+                    onTap: _yesterday,
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Text('${tr('Hier')} ${_sales == null ? '–' : dt(_back(1) ?? 0)}', style: small),
                     ),
                   ),
-                  Text(dt(_goal), style: Txt.muted),
+                ),
+              ],
+            ),
+            if (counted != null) Text(counted, style: small),
+            if (_toVerify > 0) Text(tr('+ {0} à vérifier', [dt(_toVerify)]), style: Txt.muted.copyWith(color: p.accent)),
+            const SizedBox(height: 14),
+            if (_sales != null)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (final (i, v) in days.indexed) ...[
+                    if (i > 0) const SizedBox(width: 10),
+                    Expanded(
+                      child: Semantics(
+                        label: '${names[businessToday().subtract(Duration(days: 6 - i)).weekday - 1]} ${dt(v)}',
+                        excludeSemantics: true,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              height: v == 0 ? 2 : math.max(4, 84 * v / top),
+                              decoration: BoxDecoration(
+                                color: i == 6 ? p.accent : p.nightBar,
+                                borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                names[businessToday().subtract(Duration(days: 6 - i)).weekday - 1],
+                                style: small.copyWith(color: i == 6 ? Colors.white : null, fontWeight: i == 6 ? FontWeight.w700 : null),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
-            ],
-          ),
-      ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -418,7 +383,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (late > 0 && money)
         _Row(
           icon: Symbols.event_busy_rounded,
-          bad: true,
           title: late == 1 ? tr('1 facture en retard') : tr('{0} factures en retard', [late]),
           sub: dt(_totals!['overdue'] as int),
           onTap: () => _push(const SuppliersScreen()),
@@ -440,6 +404,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ? null
         : Panel(
             title: tr('Achats et stock'),
+            tone: BlockTone.rose,
             padding: _pad,
             children: [Lines(children: rows)],
           );
@@ -458,7 +423,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (requests > 0) _Row(icon: Symbols.inbox_rounded, title: tr('Demandes du personnel'), sub: '$requests', onTap: () => _push(const StaffRequestsScreen())),
       if (bookings > 0) _Row(icon: Symbols.event_seat_rounded, title: tr('Réservations à confirmer'), sub: '$bookings', onTap: () => _push(const ReservationsScreen())),
       for (final l in ((_alerts['leaks'] as List?) ?? const []).cast<Json>().take(2))
-        _Row(icon: Symbols.shield_rounded, bad: true, title: tr('Fuite probable : {0}', [l['product']]), sub: dt(l['gapValue'] as int), onTap: () => _push(const LeakScreen())),
+        _Row(icon: Symbols.shield_rounded, title: tr('Fuite probable : {0}', [l['product']]), sub: dt(l['gapValue'] as int), onTap: () => _push(const LeakScreen())),
       for (final c in ((_alerts['contractsEnding'] as List?) ?? const []).cast<Json>())
         _Row(
           icon: Symbols.event_busy_rounded,
@@ -495,9 +460,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final open = (me?.isOwner ?? false) && (me?.shows('treasury') ?? false);
     return Panel(
       title: tr('Argent'),
+      tone: BlockTone.sun,
       padding: _pad,
       trailing: open ? QuietButton(label: tr('Voir'), onTap: () => openFeature(context, 'treasury', const TreasuryScreen())) : null,
-      children: [SumList(rows)],
+      children: [SumList(rows, line: Palette.current.sunLine)],
     );
   }
 }
@@ -601,19 +567,23 @@ class TablesCard extends StatelessWidget {
 }
 
 class _Row extends StatelessWidget {
-  const _Row({required this.icon, required this.title, this.sub, required this.onTap, this.bad = false});
+  const _Row({required this.icon, required this.title, this.sub, required this.onTap});
 
   final IconData icon;
   final String title;
   final String? sub;
-  final bool bad;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
     return Line(
-      lead: Icon(icon, size: 24, color: bad ? p.danger : (p.isDark ? p.ink : p.primary)),
+      lead: Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(color: p.burgundy, borderRadius: BorderRadius.circular(9)),
+        child: Icon(icon, size: 20, color: Colors.white),
+      ),
       title: title,
       sub: sub,
       onTap: onTap,
