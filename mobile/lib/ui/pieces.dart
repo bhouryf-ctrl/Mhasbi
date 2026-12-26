@@ -600,32 +600,45 @@ class PickField<T> extends StatelessWidget {
 // Feuilles et confirmations
 // ---------------------------------------------------------------------------------------------
 
+/// Couleur d'une feuille : fond du titre, encre (titre et bouton principal), icône.
+typedef SheetTint = ({Color back, Color ink, IconData icon});
+
 /// Une feuille : en bas sur téléphone, au milieu sur un écran plus large.
 /// Les bulles de Pastrami se cachent pendant ce temps : elles couvriraient ses boutons.
-Future<T?> openSheet<T>(BuildContext context, {required String title, required WidgetBuilder builder}) async {
+Future<T?> openSheet<T>(BuildContext context, {required String title, required WidgetBuilder builder, SheetTint? tint}) async {
   final quiet = PastramiDock.quiet.value;
   PastramiDock.quiet.value = true;
   try {
-    return await _sheet<T>(context, title, builder);
+    return await _sheet<T>(context, title, builder, tint);
   } finally {
     PastramiDock.quiet.value = quiet;
   }
 }
 
-Future<T?> _sheet<T>(BuildContext context, String title, WidgetBuilder builder) {
+Future<T?> _sheet<T>(BuildContext context, String title, WidgetBuilder builder, SheetTint? tint) {
   final phone = MediaQuery.sizeOf(context).width < Breakpoints.tablet;
-  Widget frame(BuildContext c) => Column(
+  Widget column(BuildContext c) => Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 8, 6),
+      Container(
+        color: tint?.back,
+        margin: EdgeInsets.only(bottom: tint == null ? 0 : 8),
+        padding: EdgeInsetsDirectional.fromSTEB(16, tint == null ? 12 : 8, 8, tint == null ? 6 : 8),
         child: Row(
           children: [
+            if (tint != null) ...[Icon(tint.icon, size: 24, color: tint.ink), const SizedBox(width: 10)],
             Expanded(
-              child: Semantics(header: true, child: Text(title, style: Txt.h2.copyWith(fontSize: 20))),
+              child: Semantics(
+                header: true,
+                child: Text(title, style: Txt.h2.copyWith(fontSize: 20, color: tint?.ink)),
+              ),
             ),
-            IconButton(tooltip: tr('Fermer'), onPressed: () => Navigator.pop(c), icon: const Icon(Symbols.close_rounded, size: 22)),
+            IconButton(
+              tooltip: tr('Fermer'),
+              onPressed: () => Navigator.pop(c),
+              icon: Icon(Symbols.close_rounded, size: 22, color: tint?.ink),
+            ),
           ],
         ),
       ),
@@ -634,6 +647,16 @@ Future<T?> _sheet<T>(BuildContext context, String title, WidgetBuilder builder) 
       ),
     ],
   );
+  Widget frame(BuildContext c) {
+    if (tint == null) return column(c);
+    final theme = Theme.of(c);
+    final button = FilledButton.styleFrom(backgroundColor: tint.ink, foregroundColor: tint.back);
+    return Theme(
+      data: theme.copyWith(filledButtonTheme: FilledButtonThemeData(style: button.merge(theme.filledButtonTheme.style))),
+      child: column(c),
+    );
+  }
+
   if (phone) {
     return showModalBottomSheet<T>(
       context: context,
@@ -641,6 +664,7 @@ Future<T?> _sheet<T>(BuildContext context, String title, WidgetBuilder builder) 
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: false,
+      clipBehavior: tint == null ? null : Clip.antiAlias,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.88),
       builder: (c) => Padding(
@@ -653,6 +677,7 @@ Future<T?> _sheet<T>(BuildContext context, String title, WidgetBuilder builder) 
     context: context,
     builder: (c) => Dialog(
       insetPadding: const EdgeInsets.all(20),
+      clipBehavior: tint == null ? null : Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 600), child: frame(c)),
     ),
@@ -660,10 +685,11 @@ Future<T?> _sheet<T>(BuildContext context, String title, WidgetBuilder builder) 
 }
 
 /// Une seule confirmation, qui dit ce qui va être enregistré. true : confirmé.
-Future<bool> confirmSheet(BuildContext context, {required String title, String? text, Widget? content, required String ok, String? cancel, bool danger = false}) async =>
+Future<bool> confirmSheet(BuildContext context, {required String title, String? text, Widget? content, required String ok, String? cancel, bool danger = false, SheetTint? tint}) async =>
     await openSheet<bool>(
       context,
       title: title,
+      tint: tint,
       builder: (c) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,

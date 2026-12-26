@@ -131,6 +131,9 @@ void main() {
     await open(tester);
     await tester.tap(find.text('Ajouter').first);
     await tester.pumpAndSettle();
+    // La fenêtre et son bouton ont la couleur du tableau
+    final button = tester.widget<Material>(find.descendant(of: find.widgetWithText(FilledButton, 'Enregistrer'), matching: find.byType(Material)).first);
+    expect(button.color, const Color(0xFF0E4F59));
     await tester.enterText(find.widgetWithText(TextField, '9,68'), '9,9');
     await check(tester);
     expect(sent, hasLength(1));

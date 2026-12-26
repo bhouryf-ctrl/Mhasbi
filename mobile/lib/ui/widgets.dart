@@ -822,7 +822,10 @@ class _ActionButtonState extends State<ActionButton> {
               Flexible(child: Text(widget.label)),
             ],
           );
-    final style = ButtonStyle(minimumSize: const WidgetStatePropertyAll(Size.fromHeight(48)), backgroundColor: _busy && !widget.secondary ? WidgetStatePropertyAll(AppColors.navy) : null);
+    final style = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size.fromHeight(48)),
+      backgroundColor: _busy && !widget.secondary ? WidgetStatePropertyAll(Theme.of(context).filledButtonTheme.style?.backgroundColor?.resolve(const {}) ?? AppColors.navy) : null,
+    );
     return PressScale(
       child: widget.secondary ? OutlinedButton(onPressed: onPressed, style: style, child: child) : FilledButton(onPressed: onPressed, style: style, child: child),
     );

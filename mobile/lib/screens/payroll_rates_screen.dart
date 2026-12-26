@@ -46,6 +46,11 @@ abstract final class _Tint {
     return Palette.current.isDark ? (ink, back, icon) : (back, ink, icon);
   }
 
+  static SheetTint sheet(String table) {
+    final (back, ink, icon) = of(table);
+    return (back: back, ink: ink, icon: icon);
+  }
+
   static Color get page => Palette.current.isDark ? Palette.current.background : const Color(0xFFF1F1EF);
   static Color get card => Palette.current.isDark ? Palette.current.surface : const Color(0xFFFFFFFF);
   static Color get line => Palette.current.isDark ? Palette.current.border : const Color(0xFFDEDEDA);
@@ -86,6 +91,7 @@ class _RatesPageState extends State<_RatesPage> {
     final done = await openSheet<bool>(
       context,
       title: trServer(table['label'] as String),
+      tint: _Tint.sheet(table['key'] as String),
       builder: (_) => _RatesForm(page: page, table: table, row: row),
     );
     if (done == true && mounted) await _loader.currentState?.reload();
@@ -509,6 +515,7 @@ class _RatesFormState extends State<_RatesForm> {
     final ok = await confirmSheet(
       context,
       title: tr('Taux à partir de {0}', [monthLabel(_since)]),
+      tint: _Tint.sheet(widget.table['key'] as String),
       ok: tr('Confirmer'),
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -544,6 +551,7 @@ class _RatesFormState extends State<_RatesForm> {
       context,
       title: tr('Retirer les taux de {0}', [monthLabel(since)]),
       text: tr('Les taux d\'avant s\'appliquent de nouveau. Les bulletins pas encore clôturés depuis ce mois seront recalculés.'),
+      tint: _Tint.sheet(widget.table['key'] as String),
       ok: tr('Retirer'),
       danger: true,
     );
