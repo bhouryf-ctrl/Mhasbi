@@ -15,6 +15,7 @@ use App\Service\Document\ClosureValidator;
 use App\Service\Document\DocumentChecker;
 use App\Service\Document\MappingSuggester;
 use App\Api\Presenter;
+use App\Service\Register\DayOuts;
 use App\Service\Register\DayState;
 use App\Service\Register\DrawerExpenses;
 use App\Service\Register\ServiceDrawer;
@@ -567,6 +568,10 @@ final class ClosureController extends ApiController
             $pool = $tips->recordForClosure($closure, (int) $in->positiveInt('tips'), $user instanceof \App\Entity\User ? $user : null);
         }
         $this->em->flush();
+        // Recompté : les dépenses en espèces notées depuis le premier comptage sortent de ce tiroir
+        if (null !== $closure->getCountedCash() && null !== $closure->getBusinessDate() && DayOuts::sync($this->em, $this->cafe(), $closure->getBusinessDate(), [$closure])) {
+            $this->em->flush();
+        }
 
         return $this->json($this->presenter->closure($closure) + ['tips' => null === $pool ? null : [
             'amount' => $pool->getAmount(), 'payout' => $pool->getPayout(), 'shares' => $pool->getShares(),

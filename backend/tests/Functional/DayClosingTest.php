@@ -107,10 +107,18 @@ final class DayClosingTest extends ApiTestCase
         $this->api('DELETE', '/api/day/expense/'.$paid['id']);
         self::assertResponseStatusCodeSame(422);
 
+        // Payée après le comptage : l'argent est sorti ensuite, l'écart ne bouge pas ; recompter la prend en compte
+        $late = $this->api('POST', '/api/expenses', ['categoryId' => $category, 'label' => 'Gaz', 'incurredOn' => date('Y-m-d'), 'amountExclTax' => 3_000, 'vat' => 0, 'paidOn' => date('Y-m-d'), 'paymentMethod' => 'cash']);
+        self::assertSame([0, 40_000], [$this->finish()['drawers'][0]['gap'], $this->cash()]);
+        self::assertSame(0, $this->api('POST', '/api/closures/'.$sale['id'].'/cash-count', ['countedCash' => 40_000])['cashGap']);
+        self::assertSame(40_000, $this->cash());
+        $this->api('DELETE', '/api/expenses/'.$late['id']);
+        self::assertSame(-3_000, $this->finish()['drawers'][0]['gap']);
+
         // Supprimée sur la page Dépenses : l'attendu remonte
         $this->api('DELETE', '/api/expenses/'.$paid['id']);
         self::assertResponseIsSuccessful();
-        self::assertSame(-5_000, $this->finish()['drawers'][0]['gap']);
+        self::assertSame(-8_000, $this->finish()['drawers'][0]['gap']);
     }
 
     public function testExpenseStaysInOneDrawerWhenTwoAreCounted(): void

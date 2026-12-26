@@ -30,6 +30,12 @@ final class Version20270122090001 extends AbstractMigration
             $this->addSql("ALTER TABLE $table ADD CONSTRAINT $fk FOREIGN KEY ($column) REFERENCES \"user\" (id) ON DELETE SET NULL NOT DEFERRABLE");
             $this->addSql("CREATE INDEX $index ON $table ($column)");
         }
+        $this->addSql('ALTER TABLE expense ADD drawer_id INT DEFAULT NULL');
+        $this->addSql('ALTER TABLE invoice ADD drawer_id INT DEFAULT NULL');
+        $this->addSql('ALTER TABLE invoice ADD CONSTRAINT FK_906517443BF1A4CB FOREIGN KEY (drawer_id) REFERENCES cash_closure (id) ON DELETE SET NULL NOT DEFERRABLE');
+        $this->addSql('CREATE INDEX IDX_906517443BF1A4CB ON invoice (drawer_id)');
+        $this->addSql('ALTER TABLE expense ADD CONSTRAINT FK_2D3A8DA63BF1A4CB FOREIGN KEY (drawer_id) REFERENCES cash_closure (id) ON DELETE SET NULL NOT DEFERRABLE');
+        $this->addSql('CREATE INDEX IDX_2D3A8DA63BF1A4CB ON expense (drawer_id)');
         $this->addSql('ALTER TABLE day_closing ADD CONSTRAINT FK_AD879B366710CC07 FOREIGN KEY (cafe_id) REFERENCES cafe (id) ON DELETE CASCADE NOT DEFERRABLE');
         $this->addSql('CREATE UNIQUE INDEX UNIQ_AD879B366710CC07E5A02990 ON day_closing (cafe_id, day)');
         $this->addSql('CREATE INDEX IDX_AD879B366710CC07 ON day_closing (cafe_id)');
@@ -39,7 +45,8 @@ final class Version20270122090001 extends AbstractMigration
     {
         $this->addSql('DROP TABLE day_closing');
         $this->addSql('ALTER TABLE cash_closure DROP day_outs, DROP gap_reason, DROP for_service, DROP recorded_by_id');
-        $this->addSql('ALTER TABLE expense DROP origin');
+        $this->addSql('ALTER TABLE expense DROP origin, DROP drawer_id');
+        $this->addSql('ALTER TABLE invoice DROP drawer_id');
         $this->addSql('ALTER TABLE stock_count DROP counted_by_id');
     }
 }

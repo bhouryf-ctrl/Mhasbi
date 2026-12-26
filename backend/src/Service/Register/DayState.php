@@ -127,8 +127,8 @@ final class DayState
                 'open' => $sum(static fn (CashClosure $m) => $m->getOpenAmount()), 'partners' => $sum(static fn (CashClosure $m) => $m->getPartnerDeduction())];
             $repaid = $sum(static fn (CashClosure $m) => $m->getCreditRepaid());
             $start = null === $c->getCountedCash() ? ($c->getOpeningFloat() ?? $float) : ($c->getOpeningFloat() ?? 0);
-            $expenses = self::match(DayOuts::of($this->em, $cafe, $day), $c->getDayOuts());
-            $counted = array_values(array_filter(DayOuts::of($this->em, $cafe, $day, true), static fn (array $e) => Expense::FROM_COUNT === $e['origin']));
+            $counted = array_map(static fn (Expense $e) => ['id' => $e->getId(), 'label' => $e->getLabel(), 'amount' => $e->getAmountPaid(), 'removable' => false],
+                $this->em->getRepository(Expense::class)->findBy(['cafe' => $cafe, 'paidOn' => $day, 'origin' => Expense::FROM_COUNT], ['id' => 'ASC']));
             $out[] = [
                 'closureId' => $c->getId(), 'label' => $c->getRegister(), 'shared' => ServiceDrawer::isService($c) || RegisterSales::REGISTER === $c->getRegister(),
                 'float' => $start,
@@ -136,7 +136,7 @@ final class DayState
                 ...$minus, 'repaid' => $repaid,
                 // Ticket dont les espèces et la carte ne font pas le total
                 'other' => $cash - ($sales - array_sum($minus) + $repaid),
-                'expenses' => [...$expenses, ...self::match($counted, $c->getDrawerOuts())],
+                'expenses' => [...self::match(DayOuts::of($this->em, $c), $c->getDayOuts()), ...self::match($counted, $c->getDrawerOuts())],
                 'expected' => $start + $cash - $c->getDrawerOuts() - $c->getDayOuts(),
                 'counted' => $c->getCountedCash(), 'countedBy' => $c->getCountedBy()?->getDisplayName(), 'gap' => $c->getCashGap(), 'reason' => $c->getGapReason(),
             ];
@@ -155,7 +155,7 @@ final class DayState
     private static function match(array $list, int $amount): array
     {
         if ($amount === array_sum(array_column($list, 'amount'))) {
-            return array_map(static fn (array $e) => ['id' => $e['id'], 'label' => $e['label'], 'amount' => $e['amount'], 'removable' => Expense::FROM_CLOSING === $e['origin']], $list);
+            return $list;
         }
 
         return 0 === $amount ? [] : [['id' => null, 'label' => 'Dépenses payées en espèces', 'amount' => $amount, 'removable' => false]];
