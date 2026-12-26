@@ -128,9 +128,29 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
     _apply(Invoice.fromJson(await _api.put(_path, _draft()) as Json));
   }
 
+  /// Montants qui ne se recoupent pas ou produit reçu à 0,000 : le serveur demande une confirmation.
+  List<String> get _warnings => _invoice?.warnings ?? const [];
+
   Future<void> _validate() async {
     await _save();
-    final validated = Invoice.fromJson(await _api.post('$_path/validate') as Json);
+    var confirmed = false;
+    if (_warnings.isNotEmpty) {
+      if (!mounted) return;
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(tr('Les montants ne se recoupent pas')),
+          content: SingleChildScrollView(child: Text([..._warnings, tr('Le stock et la dette suivront ces montants. Valider quand même ?')].join('\n\n'))),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Corriger'))),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Valider quand même'))),
+          ],
+        ),
+      );
+      if (go != true) return;
+      confirmed = true;
+    }
+    final validated = Invoice.fromJson(await _api.post('$_path/validate', {if (confirmed) 'confirm': true}) as Json);
     _apply(validated);
     if (mounted) {
       showDone(context, validated.kind == 'goods' ? tr('Facture validée : le stock est à jour.') : tr('Facture validée : charge enregistrée.'));
@@ -530,7 +550,16 @@ class _LinesTotalHint extends StatelessWidget {
 
 /// Une ligne de facture : désignation, quantités, prix et rattachement à un produit du stock.
 class _LineEditor extends StatefulWidget {
-  const _LineEditor({super.key, required this.line, required this.index, required this.products, required this.issues, required this.onChanged, required this.onCreateProduct, required this.onRemove});
+  const _LineEditor({
+    super.key,
+    required this.line,
+    required this.index,
+    required this.products,
+    required this.issues,
+    required this.onChanged,
+    required this.onCreateProduct,
+    required this.onRemove,
+  });
 
   final InvoiceLine line;
   final int index;

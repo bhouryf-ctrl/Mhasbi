@@ -33,7 +33,8 @@ class Subscription {
   final Json? next;
 
   /// « Ensuite : Pro du 1 janv. au 31 janv. », ou null.
-  String? get nextText => next == null ? null : tr('Ensuite : {0} du {1} au {2}', [trServer(next!['planName'] as String?), date(next!['startsOn'] as String?), date(next!['endsOn'] as String?)]);
+  String? get nextText =>
+      next == null ? null : tr('Ensuite : {0} du {1} au {2}', [trServer(next!['planName'] as String?), date(next!['startsOn'] as String?), date(next!['endsOn'] as String?)]);
 
   /// À rappeler au propriétaire : essai ou abonnement qui se termine bientôt, ou terminé.
   bool get needsAttention => next == null && (!active || daysLeft <= 7);
@@ -313,6 +314,7 @@ class Invoice {
       kind = j['kind'] as String? ?? 'goods',
       category = j['category'] == null ? null : Category.fromJson(j['category'] as Json),
       dueDate = j['dueDate'] as String?,
+      overdue = j['overdue'] == true,
       paidOn = j['paidOn'] as String?,
       paymentMethod = j['paymentMethod'] as String?,
       supplier = j['supplier'] == null ? null : Supplier.fromJson(j['supplier'] as Json),
@@ -323,6 +325,7 @@ class Invoice {
       totalTax = _int(j['totalTax']),
       stampDuty = _int(j['stampDuty']) ?? 0,
       totalInclTax = _int(j['totalInclTax']),
+      warnings = [for (final w in j['warnings'] as List? ?? const []) trServer(w as String)],
       pageCount = j['pageCount'] as int? ?? 0,
       readingError = j['readingError'] as String?,
       lines = _list(j['lines']).map(InvoiceLine.fromJson).toList(),
@@ -333,6 +336,9 @@ class Invoice {
   final String kind;
   final Category? category;
   final String? dueDate;
+
+  /// Pas payée à temps, calculé par le serveur (sans échéance écrite : 30 jours après la date de facture)
+  final bool overdue;
   final String? paidOn;
   final String? paymentMethod;
   final Supplier? supplier;
@@ -343,6 +349,9 @@ class Invoice {
   final int? totalTax;
   final int stampDuty;
   final int? totalInclTax;
+
+  /// À confirmer avant de valider (montants incohérents, produit reçu à 0,000)
+  final List<String> warnings;
   final int pageCount;
 
   /// Lecture automatique ratée : service, unreadable ou file ; null si tout va bien
@@ -397,6 +406,8 @@ class Closure {
       covers = _int(j['covers']),
       averageTicket = _int(j['averageTicket']),
       expectedCash = _int(j['expectedCash']),
+      sharedCash = _int(j['sharedCash']) ?? 0,
+      countedWith = j['countedWith'] as String?,
       cashGap = _int(j['cashGap']),
       creditAmount = _int(j['creditAmount']) ?? 0,
       openingFloat = _int(j['openingFloat']),
@@ -418,6 +429,12 @@ class Closure {
   final int? covers;
   final int? averageTicket;
   final int? expectedCash;
+
+  /// Espèces d'autres ventes du jour tombées dans le même tiroir, comprises dans l'attendu
+  final int sharedCash;
+
+  /// Service avec lequel le tiroir de cette vente a déjà été compté
+  final String? countedWith;
   final int? cashGap;
 
   /// Vendu à crédit ce jour-là (le client paiera plus tard)
@@ -439,6 +456,9 @@ class Closure {
   bool get reading => status == 'reading';
   bool get toVerify => status == 'to_verify';
   bool get validated => status == 'validated';
+
+  /// Vente comptée à la main (pas de ticket photographié) : les montants viennent des quantités
+  bool get handCounted => pageCount == 0;
 }
 
 class SaleLine {

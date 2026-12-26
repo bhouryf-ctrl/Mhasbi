@@ -290,6 +290,11 @@ final class StockLoopTest extends ApiTestCase
         $this->api('PUT', '/api/invoices/'.$invoice['id'], ['totalExclTax' => 64_000, 'lines' => [
             ['designation' => 'Café grain Lavazza 1 kg', 'quantity' => 2, 'unit' => 'u', 'unitPrice' => 32_000, 'total' => 64_000, 'productId' => $this->products['Café en grain'], 'conversion' => 1000],
         ]]);
+        // Le total TTC est resté celui de 3 kg : refusé tant que le gérant ne le corrige pas
+        $refused = $this->api('POST', '/api/invoices/'.$invoice['id'].'/validate');
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('TTC', $refused['errors'][0]);
+        $this->api('PUT', '/api/invoices/'.$invoice['id'], ['totalTax' => 12_160, 'totalInclTax' => 64_000 + 12_160 + 1_000]);
         $this->api('POST', '/api/invoices/'.$invoice['id'].'/validate');
         self::assertResponseIsSuccessful();
         self::assertSame(2000 - 280, $this->stock('Café en grain')['quantity']);
@@ -308,6 +313,9 @@ final class StockLoopTest extends ApiTestCase
         self::assertSame(12, $closure['covers']);
         self::assertSame(7_500, $closure['averageTicket']);
 
+        // À vérifier : pas encore dans les chiffres du jour
+        self::assertNull($this->api('GET', '/api/day?date=2026-12-02')['covers']);
+        $this->api('POST', '/api/closures/'.$closure['id'].'/validate', ['confirm' => true]);
         // Ticket moyen du jour : seulement sur la caisse où les couverts sont indiqués
         $day = $this->api('GET', '/api/day?date=2026-12-02');
         self::assertSame(12, $day['covers']);
@@ -406,24 +414,26 @@ final class StockLoopTest extends ApiTestCase
 
         $day = $this->api('GET', '/api/day?date=2026-12-02');
         self::assertResponseIsSuccessful();
-        self::assertSame(80_000, $day['revenue']);
+        // La caisse 2 attend d'être vérifiée : ses 15,000 DT sont annoncés à part
+        self::assertSame([65_000, 15_000], [$day['revenue'], $day['pendingRevenue']]);
         self::assertSame(50_000, $day['spent']);
         self::assertSame(20_000, $day['pendingSpent']);
-        self::assertSame(30_000, $day['balance']);
+        self::assertSame(15_000, $day['balance']);
         self::assertTrue($day['expenses'][1]['toVerify']);
-        self::assertSame(48, $day['itemsSold']);
+        self::assertSame(45, $day['itemsSold']);
         self::assertSame([2, 1], [$day['closures'], $day['closuresToVerify']]);
         self::assertSame(['Expresso', 'Thé'], array_column($day['articles'], 'name'));
         self::assertSame(40, $day['articles'][0]['quantity']);
-        self::assertSame(0.75, $day['articles'][0]['share']);
+        self::assertSame(0.923, $day['articles'][0]['share']);
         self::assertFalse($day['articles'][0]['hasPhoto']);
-        self::assertSame([['label' => 'Gaufre maison', 'quantity' => 3, 'amount' => 15_000]], $day['unmatched']);
+        self::assertSame([], $day['unmatched']);
+        self::assertSame(2, $day['drawersToCount']);
         self::assertSame([['category' => 'Loyer', 'amount' => 50_000]], $day['expensesByCategory']);
         self::assertCount(7, $day['week']);
         self::assertSame(['date' => '2026-11-30', 'revenue' => 0, 'spent' => 0], $day['week'][0]);
         // La facture du 1er décembre compte dans les dépenses de ce jour-là
         self::assertSame(64_000 + 12_160 + 1_000, $day['week'][1]['spent']);
-        self::assertSame(80_000, $day['week'][2]['revenue']);
+        self::assertSame(65_000, $day['week'][2]['revenue']);
         self::assertSame(50_000, $day['week'][2]['spent']);
 
         // Jour sans activité

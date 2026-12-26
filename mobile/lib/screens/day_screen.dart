@@ -77,7 +77,8 @@ class _DayBody extends StatelessWidget {
   final ValueChanged<int> onShift;
   final VoidCallback onPick;
 
-  void _closeRegister(BuildContext context) => Navigator.of(context).canPop() ? Navigator.pop(context, DocKind.closure) : HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure);
+  void _closeRegister(BuildContext context) =>
+      Navigator.of(context).canPop() ? Navigator.pop(context, DocKind.closure) : HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure);
 
   void _summary(BuildContext context) => Navigator.push(context, MaterialPageRoute(builder: (_) => const SummaryScreen()));
 
@@ -90,6 +91,8 @@ class _DayBody extends StatelessWidget {
     final byCategory = (data['expensesByCategory'] as List).cast<Json>();
     final closures = data['closures'] as int;
     final toVerify = data['closuresToVerify'] as int;
+    final toCount = (data['drawersToCount'] as int?) ?? 0;
+    final waiting = (data['pendingRevenue'] as int?) ?? 0;
     final balance = data['balance'] as int;
     final pending = (data['pendingSpent'] as int?) ?? 0;
 
@@ -99,7 +102,8 @@ class _DayBody extends StatelessWidget {
     final hasSales = articles.isNotEmpty || unmatched.isNotEmpty;
     final cash = switch ((closures, toVerify)) {
       (0, _) => (isToday ? tr('À fermer') : tr('Pas fermée'), isToday ? tr('Touchez pour fermer la caisse') : tr('Aucun ticket ce jour-là'), PillTone.warning),
-      (_, > 0) => (tr('À vérifier'), tr('Les chiffres peuvent encore changer'), PillTone.warning),
+      (_, > 0) => (tr('À vérifier'), waiting > 0 ? tr('{0} pas encore dans les ventes', [dt(waiting)]) : tr('Les chiffres peuvent encore changer'), PillTone.warning),
+      _ when toCount > 0 => (tr('Tiroir à compter'), isToday ? tr('Touchez pour finir la journée') : tr('Les ventes sont validées'), PillTone.warning),
       _ => (tr('Fermée'), tr('{0} clôture(s) validée(s)', [closures]), PillTone.success),
     };
 
@@ -127,7 +131,9 @@ class _DayBody extends StatelessWidget {
             money: data['revenue'] as int,
             icon: Symbols.point_of_sale_rounded,
             big: true,
-            note: data['covers'] == null ? tr('{0} articles vendus', [data['itemsSold']]) : tr('{0} couverts · ticket moyen {1}', [data['covers'], dt(data['averageTicket'] as int?)]),
+            note: data['covers'] == null
+                ? tr('{0} articles vendus', [data['itemsSold']])
+                : tr('{0} couverts · ticket moyen {1}', [data['covers'], dt(data['averageTicket'] as int?)]),
           ),
           Kpi(
             label: tr('Sorties d\'argent'),
@@ -143,7 +149,20 @@ class _DayBody extends StatelessWidget {
             tone: balance >= 0 ? PillTone.success : PillTone.danger,
             note: tr('Ventes moins sorties d\'argent'),
           ),
-          Kpi(label: tr('Caisse'), value: cash.$1, icon: Symbols.receipt_long_rounded, tone: cash.$3, note: cash.$2, onTap: closures == 0 && isToday ? () => _closeRegister(context) : null),
+          Kpi(
+            label: tr('Caisse'),
+            value: cash.$1,
+            icon: Symbols.receipt_long_rounded,
+            tone: cash.$3,
+            note: cash.$2,
+            onTap: !isToday
+                ? null
+                : closures == 0
+                ? () => _closeRegister(context)
+                : toVerify == 0 && toCount > 0
+                ? () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FinishDayScreen()))
+                : null,
+          ),
         ],
       ),
       const SizedBox(height: Space.s),
@@ -191,7 +210,10 @@ class _DayBody extends StatelessWidget {
                 label: Text(tr('Export Excel')),
               ),
       ),
-      if (articles.isEmpty && unmatched.isEmpty) RowsCard(empty: tr('Aucune vente ce jour-là.'), children: const []) else SoldProductsGrid(articles: articles, onPhotoChanged: onPhotoChanged),
+      if (articles.isEmpty && unmatched.isEmpty)
+        RowsCard(empty: tr('Aucune vente ce jour-là.'), children: const [])
+      else
+        SoldProductsGrid(articles: articles, onPhotoChanged: onPhotoChanged),
       if (unmatched.isNotEmpty) ...[
         SectionTitle(tr('Lignes de ticket non reliées à un article')),
         RowsCard(
@@ -295,7 +317,10 @@ class _WeekStrip extends StatelessWidget {
               Container(
                 height: 4 + 18 * revenue / max,
                 width: 6,
-                decoration: BoxDecoration(color: isSelected ? AppColors.gold : (revenue > 0 ? AppColors.accent.withValues(alpha: .45) : AppColors.line), borderRadius: BorderRadius.circular(3)),
+                decoration: BoxDecoration(
+                  color: isSelected ? AppColors.gold : (revenue > 0 ? AppColors.accent.withValues(alpha: .45) : AppColors.line),
+                  borderRadius: BorderRadius.circular(3),
+                ),
               ),
               const SizedBox(height: 4),
               Text(
@@ -358,7 +383,13 @@ class _ProductCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  ArticleImage(articleId: article['articleId'] as int, name: article['name'] as String, category: article['category'] as String?, hasPhoto: article['hasPhoto'] == true, iconSize: 34),
+                  ArticleImage(
+                    articleId: article['articleId'] as int,
+                    name: article['name'] as String,
+                    category: article['category'] as String?,
+                    hasPhoto: article['hasPhoto'] == true,
+                    iconSize: 34,
+                  ),
                   PositionedDirectional(
                     top: 6,
                     start: 6,

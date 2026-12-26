@@ -14,6 +14,7 @@ use App\Enum\DocumentStatus;
 use App\Exception\BusinessRuleException;
 use App\Message\ReadDocument;
 use App\Repository\InvoiceRepository;
+use App\Service\Document\DocumentChecker;
 use App\Service\Document\InvoiceValidator;
 use App\Service\Document\MappingSuggester;
 use App\Service\Storage\DocumentStorage;
@@ -35,6 +36,13 @@ final class InvoiceController extends ApiController
     public function list(Request $request, InvoiceRepository $invoices): JsonResponse
     {
         $status = DocumentStatus::tryFrom((string) $request->query->get('status'));
+
+        // Fiche d'un fournisseur : toutes ses factures (?supplier=…)
+        if ($request->query->has('supplier')) {
+            $supplier = $this->own(Supplier::class, $request->query->getInt('supplier'));
+
+            return $this->json(array_map($this->presenter->invoice(...), $invoices->findBy(['cafe' => $this->cafe(), 'supplier' => $supplier], ['issuedOn' => 'DESC', 'id' => 'DESC'], 1000)));
+        }
 
         // Par pages de 50 (?page=2…) ; l'en-tête X-Has-More dit s'il en reste
         $page = max(1, min(1000, $request->query->getInt('page', 1)));
@@ -194,9 +202,13 @@ final class InvoiceController extends ApiController
     }
 
     #[Route('/{id}/validate', methods: ['POST'], requirements: ['id' => '\d+'])]
-    public function validate(int $id, InvoiceValidator $validator): JsonResponse
+    public function validate(int $id, Request $request, InvoiceValidator $validator, DocumentChecker $checker): JsonResponse
     {
         $invoice = $this->own(Invoice::class, $id);
+        $warnings = DocumentStatus::ToVerify === $invoice->getStatus() ? $checker->invoiceWarnings($invoice) : [];
+        if ([] !== $warnings && true !== Payload::fromRequest($request)->bool('confirm')) {
+            throw new BusinessRuleException([...$warnings, 'Corrigez la facture, ou confirmez pour valider quand même.']);
+        }
         $validator->validate($invoice);
         $this->em->flush();
 

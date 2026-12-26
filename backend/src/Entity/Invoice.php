@@ -177,6 +177,20 @@ class Invoice
         return $this->issuedOn;
     }
 
+    /** Délai de paiement retenu pour une facture sans échéance écrite : l'usage le plus courant. */
+    public const DEFAULT_TERM_DAYS = 30;
+
+    /** Jour où la facture doit être payée : l'échéance écrite, sinon 30 jours après la date de facture. */
+    public function getDueOn(): ?\DateTimeImmutable
+    {
+        return $this->getDueDate() ?? $this->issuedOn?->modify('+'.self::DEFAULT_TERM_DAYS.' days');
+    }
+
+    public function isOverdue(): bool
+    {
+        return $this->isValidated() && null === $this->getPaidOn() && null !== $this->getDueOn() && $this->getDueOn() < new \DateTimeImmutable('today');
+    }
+
     public function setIssuedOn(?\DateTimeImmutable $issuedOn): static
     {
         $this->issuedOn = $issuedOn;

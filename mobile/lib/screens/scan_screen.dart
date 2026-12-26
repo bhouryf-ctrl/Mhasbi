@@ -46,7 +46,9 @@ class _ScanScreenState extends State<ScanScreen> {
 
   Future<void> _add(ImageSource source) async {
     try {
-      final files = source == ImageSource.camera ? [?await _picker.pickImage(source: source, imageQuality: 85, maxWidth: 2400)] : await _picker.pickMultiImage(imageQuality: 85, maxWidth: 2400);
+      final files = source == ImageSource.camera
+          ? [?await _picker.pickImage(source: source, imageQuality: 85, maxWidth: 2400)]
+          : await _picker.pickMultiImage(imageQuality: 85, maxWidth: 2400);
       for (final f in files) {
         final page = UploadPage(f.name, await f.readAsBytes(), _mime(f));
         setState(() => _pages.add(page));
@@ -134,6 +136,8 @@ class _ScanScreenState extends State<ScanScreen> {
 
   /// Employé : après le bordereau de clôture, compter les espèces du tiroir (le gérant voit l'écart).
   Future<void> _countCash(int closureId) async {
+    final me = SessionScope.of(context).me;
+    final float = TextEditingController(text: (me?.cashFloat ?? 0) > 0 ? dtInput(me!.cashFloat) : '');
     final amount = TextEditingController();
     final tipsField = TextEditingController();
     final counted = await showDialog<int>(
@@ -143,14 +147,16 @@ class _ScanScreenState extends State<ScanScreen> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(tr('Combien d\'espèces y a-t-il dans le tiroir, fond de caisse retiré ?')),
+            Text(tr('Comptez toutes les espèces du tiroir, avec le fond de caisse.')),
             const SizedBox(height: 12),
             TextField(
               controller: amount,
               autofocus: true,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(labelText: tr('Espèces comptées'), suffixText: currency),
+              decoration: InputDecoration(labelText: tr('Espèces comptées (tout le tiroir)'), suffixText: currency),
             ),
+            const SizedBox(height: 12),
+            MoneyField(controller: float, label: tr('Fond de caisse du matin'), required: false),
             const SizedBox(height: 12),
             TextField(
               controller: tipsField,
@@ -172,7 +178,9 @@ class _ScanScreenState extends State<ScanScreen> {
       ),
     );
     final tips = parseDt(tipsField.text);
+    final opening = parseDt(float.text);
     amount.dispose();
+    float.dispose();
     tipsField.dispose();
     if (!mounted) return;
     if (counted == null) {
@@ -180,7 +188,7 @@ class _ScanScreenState extends State<ScanScreen> {
       return;
     }
     try {
-      final res = await SessionScope.api(context).post('/api/closures/$closureId/cash-count', {'countedCash': counted, 'tips': ?tips}) as Map;
+      final res = await SessionScope.api(context).post('/api/closures/$closureId/cash-count', {'countedCash': counted, 'openingFloat': ?opening, 'tips': ?tips}) as Map;
       if (mounted) showDone(context, [tr('Merci ! Ticket et caisse enregistrés.'), ?tipsMessage(res['tips'])].join(' '));
     } catch (e) {
       if (mounted) showError(context, e);
@@ -350,7 +358,9 @@ class _ScanScreenState extends State<ScanScreen> {
   Widget _pagesStep() {
     final wide = isWide(context);
     final hint = switch ((_kind, _manager)) {
-      (DocKind.invoice, true) => tr('Photographiez chaque page de la facture à plat et bien éclairée, ou ajoutez le PDF reçu par e-mail. Les achats entreront en stock après votre vérification.'),
+      (DocKind.invoice, true) => tr(
+        'Photographiez chaque page de la facture à plat et bien éclairée, ou ajoutez le PDF reçu par e-mail. Les achats entreront en stock après votre vérification.',
+      ),
       (DocKind.closure, true) => tr(
         'Scannez le bordereau imprimé par la caisse à la clôture. Il est lu automatiquement : les produits vendus sont reconnus et sortent du stock après votre vérification.',
       ),
@@ -423,7 +433,11 @@ class _ScanScreenState extends State<ScanScreen> {
           PositionedDirectional(
             end: 0,
             top: 0,
-            child: IconButton.filledTonal(tooltip: tr('Retirer la page {0}', [i + 1]), icon: const Icon(Symbols.close_rounded, size: 20), onPressed: () => setState(() => _pages.removeAt(i))),
+            child: IconButton.filledTonal(
+              tooltip: tr('Retirer la page {0}', [i + 1]),
+              icon: const Icon(Symbols.close_rounded, size: 20),
+              onPressed: () => setState(() => _pages.removeAt(i)),
+            ),
           ),
         ],
       ),

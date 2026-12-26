@@ -172,6 +172,8 @@ const serverArabic = <String, String>{
   'Vente': 'بيعة',
   'Commande acceptée': 'كومند مقبولة',
   'Paiement corrigé': 'خلاص تصلّح',
+  'Corrigez la facture, ou confirmez pour valider quand même.': 'صلّح الفاتورة، ولا أكّد باش تتسجّل هكاكة.',
+  'Indiquez le restant ou la casse d\'au moins un produit.': 'اكتب اللي بقى ولا اللي تكسّر من سلعة وحدة على الأقل.',
 };
 
 const _days = {'lun.': 'الاثنين', 'mar.': 'الثلاثاء', 'mer.': 'الأربعاء', 'jeu.': 'الخميس', 'ven.': 'الجمعة', 'sam.': 'السبت', 'dim.': 'الأحد'};
@@ -236,4 +238,12 @@ final serverPatterns = <(RegExp, String Function(RegExpMatch))>[
   ),
   (RegExp(r'^Montant attendu : de 0,001 DT à (.+), le reste à payer\.$'), (m) => 'المبلغ لازم بين 0,001 د.ت و ${m[1]}، الباقي للخلاص.'),
   (RegExp(r'^« (.+) » a déjà un stock : corrigez-le avec un inventaire\.$'), (m) => '« ${m[1]} » عندو ستوك: صلّحو بالجرد.'),
+  (RegExp(r'^Reste à compter : (.+)\.$'), (m) => 'مازال تتحسب : ${m[1]}.'),
+  (RegExp(r'^Manque (.+), en trop (.+)\.$'), (m) => 'ناقص ${m[1]}، وزايد ${m[2]}.'),
+  (RegExp(r'^Le tiroir a déjà été compté avec le service « (.+) » : corrigez le montant sur cette vente\.$'), (m) => 'الكاسة تحسبت ديجا مع سرفيس « ${m[1]} » : صلّح المبلغ في البيعة هاذيكا.'),
+  (RegExp(r'^Le montant payé par carte ne peut pas dépasser les ventes \((.+)\)\.$'), (m) => 'المبلغ بالكارت ما ينجّمش يفوت المبيعات (${m[1]}).'),
+  (RegExp(r'^Ligne (\d+) : quantité × prix = (.+), mais le total lu est (.+)\.$'), (m) => 'السطر ${m[1]} : الكمية × السوم = ${m[2]}، أما المجموع المقري ${m[3]}.'),
+  (RegExp(r'^La somme des lignes \((.+)\) ne correspond pas au total HT \((.+)\)\.$'), (m) => 'مجموع السطور (${m[1]}) موش كيف المجموع من غير تافا (${m[2]}).'),
+  (RegExp(r'^HT \+ TVA \+ timbre = (.+), mais le TTC lu est (.+)\.$'), (m) => 'من غير تافا + تافا + تامبر = ${m[1]}، أما المجموع المقري ${m[2]}.'),
+  (RegExp(r'^Ligne (\d+) \(« (.+) »\) : reçu à (.+), le coût du produit serait faux\.$'), (m) => 'السطر ${m[1]} (« ${m[2]} ») : داخل بـ ${m[3]}، كلفة السلعة باش تكون غالطة.'),
 ];

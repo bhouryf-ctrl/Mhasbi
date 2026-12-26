@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -110,6 +111,13 @@ class _ClosureScreenState extends State<ClosureScreen> {
     'lines': _lines.map((l) => l.toJson()).toList(),
   };
 
+  /// Vente comptée à la main : le total suit les lignes, et ce qui n'est pas payé par carte est en espèces.
+  void _totalFromLines() {
+    final total = _lines.fold(0, (sum, l) => sum + (l.amount ?? 0));
+    _total.text = dtInput(total);
+    _cash.text = dtInput(math.max(0, total - (parseDt(_card.text) ?? 0)));
+  }
+
   Future<void> _readAgain() async => _apply(Closure.fromJson(await _api.post('$_path/read') as Json));
 
   Future<void> _save() async {
@@ -215,12 +223,20 @@ class _ClosureScreenState extends State<ClosureScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (c.countedWith != null) ...[
+                  Notice(tr('Tiroir déjà compté avec le service « {0} ».', [c.countedWith])),
+                  const SizedBox(height: 8),
+                ],
                 Text(tr('Espèces attendues : {0}', [dt(c.expectedCash)]), style: const TextStyle(fontWeight: FontWeight.w600)),
+                if (c.sharedCash > 0)
+                  Text(tr('dont {0} des autres ventes du jour, dans le même tiroir', [dt(c.sharedCash)]), style: TextStyle(color: AppColors.muted, fontSize: 13)),
                 if (c.paymentChanges.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Notice(
                     c.paymentChanges.any((p) => p['cashToOther'] == true)
-                        ? tr('{0} paiement(s) changé(s) après la vente, dont des espèces passées en carte ou D17 : vérifiez avec le terminal de paiement.', [c.paymentChanges.length])
+                        ? tr('{0} paiement(s) changé(s) après la vente, dont des espèces passées en carte ou D17 : vérifiez avec le terminal de paiement.', [
+                            c.paymentChanges.length,
+                          ])
                         : tr('{0} paiement(s) changé(s) après la vente.', [c.paymentChanges.length]),
                     tone: c.paymentChanges.any((p) => p['cashToOther'] == true) ? Tone.warn : Tone.info,
                   ),
@@ -234,7 +250,10 @@ class _ClosureScreenState extends State<ClosureScreen> {
                     ),
                 ],
                 const SizedBox(height: 4),
-                Text(tr('Comptez les espèces du tiroir et saisissez le montant : l\'écart éventuel est suivi en trésorerie.'), style: TextStyle(color: AppColors.muted, fontSize: 13)),
+                Text(
+                  tr('Comptez les espèces du tiroir et saisissez le montant : l\'écart éventuel est suivi en trésorerie.'),
+                  style: TextStyle(color: AppColors.muted, fontSize: 13),
+                ),
                 const SizedBox(height: 10),
                 MoneyField(controller: _float, label: tr('Fond de caisse du matin (la monnaie laissée)'), required: false),
                 const SizedBox(height: 10),
@@ -403,7 +422,10 @@ class _ClosureScreenState extends State<ClosureScreen> {
                 Badge2(tr('Validée'), tone: Tone.ok),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text('${date(c.businessDate, long: true, weekday: true)} · ${tr('Caisse {0}', [c.register])}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                  child: Text(
+                    '${date(c.businessDate, long: true, weekday: true)} · ${tr('Caisse {0}', [c.register])}',
+                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                  ),
                 ),
               ],
             ),
@@ -524,8 +546,12 @@ class _ClosureScreenState extends State<ClosureScreen> {
             line: _lines[i],
             articles: _articles,
             issues: c.issues.where((issue) => issue.line == i).toList(),
-            onRemove: () => setState(() => _lines = [..._lines]..removeAt(i)),
+            onRemove: () {
+              setState(() => _lines = [..._lines]..removeAt(i));
+              if (c.handCounted) _totalFromLines();
+            },
             onCreateArticle: _createArticle,
+            onAmount: c.handCounted ? _totalFromLines : null,
           ),
         _cashControl(c),
         const SizedBox(height: 12),
@@ -545,13 +571,17 @@ class _ClosureScreenState extends State<ClosureScreen> {
 }
 
 class _SaleLineEditor extends StatefulWidget {
-  const _SaleLineEditor({super.key, required this.line, required this.articles, required this.issues, required this.onRemove, required this.onCreateArticle});
+  const _SaleLineEditor({super.key, required this.line, required this.articles, required this.issues, required this.onRemove, required this.onCreateArticle, this.onAmount});
 
   final SaleLine line;
   final List<Article> articles;
   final List<Issue> issues;
   final VoidCallback onRemove;
   final Future<Article?> Function(SaleLine line) onCreateArticle;
+
+  /// Vente comptée à la main : la quantité change le montant, puis le total. Null pour un ticket photographié,
+  /// où le montant imprimé fait foi.
+  final VoidCallback? onAmount;
 
   /// Valeur de la liste qui ouvre la création d'un article.
   static const newArticle = -1;
@@ -565,6 +595,32 @@ class _SaleLineEditorState extends State<_SaleLineEditor> {
   late final _quantity = TextEditingController(text: '${widget.line.quantity}');
   late final _amount = TextEditingController(text: dtInput(widget.line.amount));
   int _resets = 0;
+
+  /// Prix d'une unité, gardé quand la quantité passe par zéro pendant la saisie
+  double? _unitPrice;
+
+  @override
+  void initState() {
+    super.initState();
+    _unitPrice = _price();
+  }
+
+  double? _price() => widget.line.amount == null || widget.line.quantity <= 0 ? null : widget.line.amount! / widget.line.quantity;
+
+  void _setQuantity(String text) {
+    final line = widget.line;
+    line.quantity = int.tryParse(text) ?? 0;
+    if (widget.onAmount == null || _unitPrice == null) return;
+    line.amount = (_unitPrice! * line.quantity).round();
+    _amount.text = dtInput(line.amount);
+    widget.onAmount!();
+  }
+
+  void _setAmount(String text) {
+    widget.line.amount = parseDt(text);
+    _unitPrice = _price() ?? _unitPrice;
+    widget.onAmount?.call();
+  }
 
   @override
   void dispose() {
@@ -614,13 +670,13 @@ class _SaleLineEditorState extends State<_SaleLineEditor> {
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: InputDecoration(labelText: tr('Qté')),
-                      onChanged: (v) => line.quantity = int.tryParse(v) ?? 0,
+                      onChanged: _setQuantity,
                     ),
                   ),
                   const SizedBox(width: 8),
                   SizedBox(
                     width: 120,
-                    child: MoneyField(controller: _amount, label: tr('Montant'), required: false, onChanged: (v) => line.amount = parseDt(v)),
+                    child: MoneyField(controller: _amount, label: tr('Montant'), required: false, onChanged: _setAmount),
                   ),
                   const SizedBox(width: 8),
                   Expanded(

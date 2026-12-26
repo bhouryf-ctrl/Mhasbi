@@ -112,6 +112,9 @@ final class Presenter
             'kind' => $i->getKind()->value,
             'category' => $i->getCategory() ? $this->category($i->getCategory()) : null,
             'dueDate' => $i->getDueDate()?->format('Y-m-d'),
+            // Sans échéance écrite : 30 jours après la date de facture, comme dans l'échéancier
+            'dueOn' => $i->getDueOn()?->format('Y-m-d'),
+            'overdue' => $i->isOverdue(),
             'paidOn' => $i->getPaidOn()?->format('Y-m-d'),
             'paymentMethod' => $i->getPaymentMethod()?->value,
             'supplier' => $i->getSupplier() ? $this->supplier($i->getSupplier()) : null,
@@ -126,6 +129,7 @@ final class Presenter
             'readingError' => $i->getReadingError(),
             'lines' => $lines,
             'issues' => $i->isValidated() ? [] : $this->checker->checkInvoice($i),
+            'warnings' => $i->isValidated() ? [] : $this->checker->invoiceWarnings($i),
             'createdAt' => $i->getCreatedAt()->format(\DATE_ATOM),
             'validatedAt' => $i->getValidatedAt()?->format(\DATE_ATOM),
         ];
@@ -163,6 +167,7 @@ final class Presenter
             'drawerOuts' => $c->getDrawerOuts(),
             'countedCash' => $c->getCountedCash(),
             'countedBy' => $c->getCountedBy()?->getDisplayName(),
+            'countedWith' => $c->getCountedWith()?->getRegister(),
             'expectedCash' => $c->getExpectedCash(),
             'cashGap' => $c->getCashGap(),
             'partnerDiscount' => $c->getPartnerDiscount(),

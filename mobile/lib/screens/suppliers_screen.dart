@@ -18,37 +18,31 @@ class SuppliersScreen extends StatefulWidget {
 
 /// Chiffres d'un fournisseur, calculés à partir de ses factures validées.
 class _Totals {
-  int bought = 0;
-  int due = 0;
-  int overdue = 0;
-  String? last;
-  final invoices = <Invoice>[];
+  const _Totals() : invoices = 0, bought = 0, due = 0, overdue = 0, nextDue = null, last = null;
+
+  _Totals.fromJson(Json j)
+    : invoices = j['invoices'] as int,
+      bought = j['bought'] as int,
+      due = j['due'] as int,
+      overdue = j['overdue'] as int,
+      nextDue = j['nextDue'] as String?,
+      last = j['last'] as String?;
+
+  /// Factures validées
+  final int invoices;
+  final int bought;
+  final int due;
+  final int overdue;
+
+  /// Échéance la plus ancienne parmi les factures à payer
+  final String? nextDue;
+  final String? last;
 }
 
 class _SuppliersScreenState extends State<SuppliersScreen> {
-  var _loader = GlobalKey<LoaderState<(List<Supplier>, List<Invoice>)>>();
+  var _loader = GlobalKey<LoaderState<(List<Supplier>, Map<int, _Totals>)>>();
 
   void _reload() => setState(() => _loader = GlobalKey());
-
-  static Map<int, _Totals> _totals(List<Invoice> invoices) {
-    final today = isoDate(DateTime.now());
-    final out = <int, _Totals>{};
-    for (final i in invoices) {
-      final s = i.supplier;
-      if (s == null) continue;
-      final t = out.putIfAbsent(s.id, _Totals.new)..invoices.add(i);
-      if (!i.validated) continue;
-      final amount = i.totalInclTax ?? 0;
-      t.bought += amount;
-      if (!i.paid) {
-        t.due += amount;
-        if (i.dueDate != null && i.dueDate!.compareTo(today) < 0) t.overdue += amount;
-      }
-      final day = i.issuedOn;
-      if (day != null && (t.last == null || day.compareTo(t.last!) > 0)) t.last = day;
-    }
-    return out;
-  }
 
   Future<void> _edit(Supplier? supplier) async {
     final changed = await showSupplierForm(context, supplier);
@@ -80,16 +74,15 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
     final api = SessionScope.api(context);
     return Scaffold(
       appBar: backBar(context),
-      body: Loader<(List<Supplier>, List<Invoice>)>(
+      body: Loader<(List<Supplier>, Map<int, _Totals>)>(
         key: _loader,
         load: () async {
-          final r = await Future.wait([api.get('/api/suppliers'), api.get('/api/invoices')]);
-          return ((r[0] as List).cast<Json>().map(Supplier.fromJson).toList(), (r[1] as List).cast<Json>().map(Invoice.fromJson).toList());
+          final r = await Future.wait([api.get('/api/suppliers'), api.get('/api/suppliers/balances')]);
+          return ((r[0] as List).cast<Json>().map(Supplier.fromJson).toList(), {for (final b in (r[1] as List).cast<Json>()) b['supplierId'] as int: _Totals.fromJson(b)});
         },
         builder: (context, data, reload) {
-          final (suppliers, invoices) = data;
-          final totals = _totals(invoices);
-          _Totals of(Supplier s) => totals[s.id] ?? _Totals();
+          final (suppliers, totals) = data;
+          _Totals of(Supplier s) => totals[s.id] ?? const _Totals();
           final due = totals.values.fold(0, (sum, t) => sum + t.due);
           final overdue = totals.values.fold(0, (sum, t) => sum + t.overdue);
           final bought = totals.values.fold(0, (sum, t) => sum + t.bought);
@@ -109,7 +102,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
               _ => of(b).bought.compareTo(of(a).bought),
             },
           );
-          final toPay = suppliers.where((s) => of(s).due > 0).toList()..sort((a, b) => (of(b).overdue * 10 + of(b).due).compareTo(of(a).overdue * 10 + of(a).due));
+          final toPay = suppliers.where((s) => of(s).due > 0).toList()..sort((a, b) => (of(a).nextDue ?? '9999').compareTo(of(b).nextDue ?? '9999'));
 
           Widget row(Supplier s) {
             final t = of(s);
@@ -133,7 +126,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                           ),
                           Text(
                             [
-                              tr('{0} facture(s)', [t.invoices.length]),
+                              tr('{0} facture(s)', [t.invoices]),
                               if (t.last != null) tr('dernière le {0}', [date(t.last!)]),
                             ].join(' · '),
                             style: TypeScale.small,
@@ -187,7 +180,12 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                     onTap: () => setState(() => _filter = _filter == 'late' ? 'all' : 'late'),
                   ),
                   Kpi(label: tr('Acheté au total'), money: bought, icon: Symbols.local_shipping_rounded, note: tr('factures validées')),
-                  Kpi(label: tr('Fournisseurs'), value: ltr('${suppliers.length}'), icon: Symbols.storefront_rounded, note: tr('{0} facture(s)', [invoices.length])),
+                  Kpi(
+                    label: tr('Fournisseurs'),
+                    value: ltr('${suppliers.length}'),
+                    icon: Symbols.storefront_rounded,
+                    note: tr('{0} facture(s)', [totals.values.fold<int>(0, (sum, t) => sum + t.invoices)]),
+                  ),
                 ],
               ),
               TwoPane(
@@ -199,7 +197,13 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                     onSearch: (v) => setState(() => _query = v.trim()),
                     filters: [
                       FilterPill(label: tr('Tous'), count: suppliers.length, selected: _filter == 'all', onTap: () => setState(() => _filter = 'all')),
-                      FilterPill(label: tr('À payer'), icon: Symbols.schedule_rounded, count: toPay.length, selected: _filter == 'due', onTap: () => setState(() => _filter = 'due')),
+                      FilterPill(
+                        label: tr('À payer'),
+                        icon: Symbols.schedule_rounded,
+                        count: toPay.length,
+                        selected: _filter == 'due',
+                        onTap: () => setState(() => _filter = 'due'),
+                      ),
                       FilterPill(
                         label: tr('En retard'),
                         icon: Symbols.warning_amber_rounded,
@@ -281,11 +285,15 @@ class _SupplierScreen extends StatefulWidget {
 
 class _SupplierScreenState extends State<_SupplierScreen> {
   late Supplier _supplier = widget.supplier;
+  late final Future<List<Invoice>> _invoices = _load();
+
+  /// Toutes les factures du fournisseur, à vérifier comprises
+  Future<List<Invoice>> _load() async =>
+      (await SessionScope.api(context).get('/api/invoices', {'supplier': '${widget.supplier.id}'}) as List).cast<Json>().map(Invoice.fromJson).toList();
 
   @override
   Widget build(BuildContext context) {
     final t = widget.totals;
-    final invoices = [...t.invoices]..sort((a, b) => (b.issuedOn ?? '').compareTo(a.issuedOn ?? ''));
     return Scaffold(
       appBar: PageBar(
         title: Text(_supplier.name),
@@ -311,7 +319,7 @@ class _SupplierScreenState extends State<_SupplierScreen> {
           Row(
             children: [
               Expanded(
-                child: StatCard(compact: true, label: tr('Total acheté'), value: dt(t.bought), note: tr('{0} facture(s)', [invoices.length])),
+                child: StatCard(compact: true, label: tr('Total acheté'), value: dt(t.bought), note: tr('{0} facture(s)', [t.invoices])),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -326,20 +334,27 @@ class _SupplierScreenState extends State<_SupplierScreen> {
             ],
           ),
           SectionTitle(tr('Factures')),
-          RowsCard(
-            empty: tr('Aucune facture pour ce fournisseur.'),
-            children: [
-              for (final i in invoices)
-                InfoRow(
-                  label: i.number == null ? tr('Facture sans numéro') : tr('Facture {0}', [i.number]),
-                  sub: [
-                    if (i.issuedOn != null) date(i.issuedOn!),
-                    if (!i.validated) tr('à vérifier') else if (i.paid) tr('payée') else if (i.dueDate != null) tr('échéance {0}', [date(i.dueDate!)]) else tr('à payer'),
-                  ].join(' · '),
-                  value: dt(i.totalInclTax),
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => InvoiceScreen(invoiceId: i.id))),
-                ),
-            ],
+          FutureBuilder<List<Invoice>>(
+            future: _invoices,
+            builder: (context, snapshot) => snapshot.hasError
+                ? Notice('${snapshot.error}', tone: Tone.danger)
+                : !snapshot.hasData
+                ? const Center(child: CircularProgressIndicator())
+                : RowsCard(
+                    empty: tr('Aucune facture pour ce fournisseur.'),
+                    children: [
+                      for (final i in snapshot.data!)
+                        InfoRow(
+                          label: i.number == null ? tr('Facture sans numéro') : tr('Facture {0}', [i.number]),
+                          sub: [
+                            if (i.issuedOn != null) date(i.issuedOn!),
+                            if (!i.validated) tr('à vérifier') else if (i.paid) tr('payée') else if (i.dueDate != null) tr('échéance {0}', [date(i.dueDate!)]) else tr('à payer'),
+                          ].join(' · '),
+                          value: dt(i.totalInclTax),
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => InvoiceScreen(invoiceId: i.id))),
+                        ),
+                    ],
+                  ),
           ),
         ],
       ),

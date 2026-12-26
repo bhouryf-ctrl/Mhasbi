@@ -87,6 +87,31 @@ final class DocumentChecker
         return $issues;
     }
 
+    /**
+     * Ce qui rendrait le stock ou la dette faux sans bloquer : montants qui ne se recoupent pas, produit reçu à 0,000.
+     * Validé seulement si le gérant le confirme (produit offert, arrondi du fournisseur…).
+     *
+     * @return list<string>
+     */
+    public function invoiceWarnings(Invoice $invoice): array
+    {
+        $warnings = [];
+        foreach ($this->checkInvoice($invoice) as $issue) {
+            if (\in_array($issue->field, ['totalExclTax', 'totalInclTax'], true) || preg_match('/^lines\.\d+\.total$/', $issue->field)) {
+                if (!str_contains($issue->message, 'lecture incertaine')) {
+                    $warnings[] = $issue->message;
+                }
+            }
+        }
+        foreach ($invoice->isOverhead() ? [] : $invoice->getLines() as $i => $line) {
+            if (0 === $line->getTotal() && $line->getQuantity() > 0) {
+                $warnings[] = sprintf('Ligne %d (« %s ») : reçu à %s, le coût du produit serait faux.', $i + 1, $line->getDesignation(), Money::format(0));
+            }
+        }
+
+        return $warnings;
+    }
+
     /** @return list<Issue> */
     public function checkClosure(CashClosure $closure): array
     {

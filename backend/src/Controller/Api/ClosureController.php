@@ -14,6 +14,7 @@ use App\Repository\CashClosureRepository;
 use App\Service\Document\ClosureValidator;
 use App\Service\Document\DocumentChecker;
 use App\Service\Document\MappingSuggester;
+use App\Service\Register\ServiceDrawer;
 use App\Service\Storage\DocumentStorage;
 use Doctrine\DBAL\LockMode;
 use App\Service\Partners\Partners;
@@ -67,7 +68,7 @@ final class ClosureController extends ApiController
 
     /**
      * Comptage des ventes d'un service, sans caisse ni photo (feuille à cocher remplacée) :
-     * { businessDate, register: « Matin », « Soir »…, lines: [{articleId, quantity}], countedCash?, openingFloat? }.
+     * { businessDate, register: « Matin », « Soir »…, lines: [{articleId, quantity}], cardAmount?, countedCash?, openingFloat? }.
      * Le montant de chaque ligne vient du prix de la carte ; la clôture est validée aussitôt
      * (stock déduit par les recettes). Elle reste modifiable : la rouvrir pour corriger.
      */
@@ -124,7 +125,7 @@ final class ClosureController extends ApiController
     private const COUNT_DAYS_BACK = 3;
 
     #[Route('/count', methods: ['POST'])]
-    public function count(Request $request, ClosureValidator $validator, CashClosureRepository $closures, Partners $partners): JsonResponse
+    public function count(Request $request, ClosureValidator $validator, CashClosureRepository $closures, Partners $partners, ServiceDrawer $drawer): JsonResponse
     {
         $this->denyUnlessCounter();
         $in = Payload::fromRequest($request);
@@ -165,7 +166,10 @@ final class ClosureController extends ApiController
         if ($total > Payload::MAX_INT) {
             throw new BusinessRuleException(['Total trop élevé : vérifiez les quantités et les prix.']);
         }
-        $closure->setAmounts($total, $total, 0);
+        // Payé par carte ou D17 : cet argent arrive en banque, il n'est pas attendu dans le tiroir
+        $card = (int) $in->positiveInt('cardAmount', 0);
+        self::assertCard($card, $total);
+        $closure->setAmounts($total, $total - $card, $card);
         $counted = $in->positiveInt('countedCash');
         if (null !== $counted) {
             if ($counted < 0) {
@@ -178,7 +182,7 @@ final class ClosureController extends ApiController
         }
         $closure->setStatus(DocumentStatus::ToVerify);
         $partners->syncClosure($closure);
-        $this->em->wrapInTransaction(function () use ($closure, $validator, $closures): void {
+        $this->em->wrapInTransaction(function () use ($closure, $validator, $closures, $drawer): void {
             // Verrou sur l'établissement : deux envois simultanés (double appui) passent l'un après l'autre
             $this->em->lock($this->cafe(), LockMode::PESSIMISTIC_WRITE);
             $same = $closures->findDuplicate($closure, [DocumentStatus::Validated, DocumentStatus::ToVerify]);
@@ -194,9 +198,20 @@ final class ClosureController extends ApiController
                 $validator->validate($closure);
             }
             $this->em->flush();
+            if (null !== $closure->getCountedCash()) {
+                $drawer->attach($closure);
+                $this->em->flush();
+            }
         });
 
         return $this->json($this->presenter->closure($closure) + ['stockWarnings' => self::stockWarnings($closure)], Response::HTTP_CREATED);
+    }
+
+    private static function assertCard(int $card, int $total): void
+    {
+        if ($card < 0 || $card > $total) {
+            throw new BusinessRuleException([sprintf('Le montant payé par carte ne peut pas dépasser les ventes (%s).', \App\Service\Money::format($total))]);
+        }
     }
 
     private function denyUnlessCounter(): void
@@ -216,7 +231,7 @@ final class ClosureController extends ApiController
     }
 
     #[Route('/{id}', methods: ['PUT'], requirements: ['id' => '\d+'])]
-    public function update(int $id, Request $request, MappingSuggester $suggester, Partners $partners): JsonResponse
+    public function update(int $id, Request $request, MappingSuggester $suggester, Partners $partners, ServiceDrawer $drawer): JsonResponse
     {
         $closure = $this->own(CashClosure::class, $id);
         $this->assertNotFromTickets($closure);
@@ -270,6 +285,7 @@ final class ClosureController extends ApiController
         }
         $suggester->suggestForClosure($closure);
         $partners->syncClosure($closure);
+        $drawer->sync($closure);
         $this->em->flush();
 
         return $this->json($this->presenter->closure($closure));
@@ -277,7 +293,7 @@ final class ClosureController extends ApiController
 
     /** Supprime un document envoyé par erreur (photo floue, doublon…) ; validé, son effet sur le stock est annulé. */
     #[Route('/{id}', methods: ['DELETE'], requirements: ['id' => '\d+'])]
-    public function delete(int $id, DocumentStorage $storage, ClosureValidator $validator): JsonResponse
+    public function delete(int $id, DocumentStorage $storage, ClosureValidator $validator, ServiceDrawer $drawer): JsonResponse
     {
         $document = $this->own(CashClosure::class, $id);
         $this->assertNotFromTickets($document);
@@ -286,6 +302,10 @@ final class ClosureController extends ApiController
             $validator->reopen($document);
         }
         $pages = $document->getPages();
+        if (null !== $with = $document->getCountedWith()) {
+            $document->setCountedWith(null);
+            $drawer->sync($with);
+        }
         $this->em->remove($document);
         $this->em->flush();
         foreach ($pages as $key) {
@@ -332,7 +352,7 @@ final class ClosureController extends ApiController
     }
 
     #[Route('/{id}/validate', methods: ['POST'], requirements: ['id' => '\d+'])]
-    public function validate(int $id, Request $request, ClosureValidator $validator, DocumentChecker $checker): JsonResponse
+    public function validate(int $id, Request $request, ClosureValidator $validator, DocumentChecker $checker, ServiceDrawer $drawer): JsonResponse
     {
         $closure = $this->own(CashClosure::class, $id);
         // Totaux qui ne se recoupent pas : le stock sortirait pour un chiffre différent de celui encaissé
@@ -341,6 +361,7 @@ final class ClosureController extends ApiController
             throw new BusinessRuleException([...array_map(static fn ($i) => $i->message, $mismatch), 'Corrigez les montants, ou confirmez pour valider quand même.']);
         }
         $validator->validate($closure);
+        $drawer->sync($closure);
         $this->em->flush();
 
         return $this->json($this->presenter->closure($closure) + ['stockWarnings' => self::stockWarnings($closure)]);
@@ -378,9 +399,9 @@ final class ClosureController extends ApiController
         return array_values($products);
     }
 
-    /** Contrôle de caisse, possible aussi après validation : { countedCash } en millimes. */
+    /** Contrôle de caisse, possible aussi après validation : { countedCash, cardAmount? (ventes comptées par service), openingFloat?, outs?, tips? } en millimes. */
     #[Route('/{id}/cash-count', methods: ['POST'], requirements: ['id' => '\d+'])]
-    public function cashCount(int $id, Request $request, \App\Service\Hr\Tips $tips, \App\Service\Orders\ExpressOrders $orders): JsonResponse
+    public function cashCount(int $id, Request $request, \App\Service\Hr\Tips $tips, \App\Service\Orders\ExpressOrders $orders, ServiceDrawer $drawer): JsonResponse
     {
         $closure = $this->own(CashClosure::class, $id);
         // « Salle et caisse » : un seul tiroir, compté sur la vente de la caisse (qui attend aussi les espèces des tables)
@@ -388,6 +409,9 @@ final class ClosureController extends ApiController
         if ('room' === $this->cafe()->getSalesMode() && \App\Service\Orders\ExpressOrders::REGISTER === $closure->getRegister()
             && null !== $this->em->getRepository(CashClosure::class)->findOneBy(['cafe' => $this->cafe(), 'businessDate' => $closure->getBusinessDate(), 'register' => \App\Service\Register\RegisterSales::REGISTER])) {
             throw new BusinessRuleException(['En « Salle et caisse », comptez le tiroir une seule fois, sur la vente de la caisse : les espèces des tables y sont déjà attendues.']);
+        }
+        if (null !== $with = $closure->getCountedWith()) {
+            throw new BusinessRuleException([sprintf('Le tiroir a déjà été compté avec le service « %s » : corrigez le montant sur cette vente.', $with->getRegister())]);
         }
         if (null !== $closure->getBusinessDate()) {
             $orders->syncSharedDrawer($this->cafe(), $closure->getBusinessDate());
@@ -402,7 +426,14 @@ final class ClosureController extends ApiController
             throw new BusinessRuleException(['La caisse a déjà été comptée. Demandez au gérant de corriger le montant.']);
         }
         $user = $this->getUser();
+        if ($in->has('cardAmount') && ServiceDrawer::isService($closure)) {
+            $total = (int) $closure->getTotalCollected();
+            $card = (int) $in->positiveInt('cardAmount', 0);
+            self::assertCard($card, $total);
+            $closure->setAmounts($total, $total - $card, $card);
+        }
         $closure->setCountedCash($counted, $user instanceof \App\Entity\User ? $user : null);
+        $drawer->attach($closure);
         // Fond de caisse resté dans le tiroir, et espèces sorties pour payer un achat : notées en dépenses payées en espèces
         $outs = $closure->getDrawerOuts();
         // Tiroir déjà compté sur la vente des tables, avant la première vente au comptoir : ce comptage le remplace

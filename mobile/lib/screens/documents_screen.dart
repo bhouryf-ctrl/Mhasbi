@@ -40,12 +40,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   bool _moreInvoices = false;
   bool _moreClosures = false;
 
-  String get _today {
-    final n = DateTime.now();
-    return '${n.year}-${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}';
-  }
-
-  bool _overdue(Invoice i) => i.validated && !i.paid && i.dueDate != null && i.dueDate!.compareTo(_today) < 0;
+  /// Totaux du serveur, sur tous les documents et pas seulement ceux déjà affichés
+  Json _totals = const {};
+  int _sum(String key) => _totals[key] as int? ?? 0;
 
   void _show({required bool closures, required String filter}) => setState(() {
     _closures = closures;
@@ -63,6 +60,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         load: () async {
           final (invoices, moreInvoices) = await fetchPages(api, '/api/invoices', status, _invoicePages);
           final (closures, moreClosures) = await fetchPages(api, '/api/closures', status, _closurePages);
+          _totals = await api.get('/api/documents/totals') as Json;
           _moreInvoices = moreInvoices;
           _moreClosures = moreClosures;
           return (invoices.map(Invoice.fromJson).toList(), closures.map(Closure.fromJson).toList());
@@ -78,10 +76,11 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     final toVerifyInvoices = invoices.where((i) => i.toVerify).toList();
     final toVerifyClosures = closures.where((c) => c.status == 'to_verify').toList();
     final unpaid = invoices.where((i) => i.validated && !i.paid).toList();
-    final unpaidTotal = unpaid.fold(0, (sum, i) => sum + (i.totalInclTax ?? 0));
-    final overdue = invoices.where(_overdue).toList();
+    final overdue = invoices.where((i) => i.overdue).toList();
     final withGap = closures.where((c) => (c.cashGap ?? 0) != 0).toList();
-    final gapTotal = withGap.fold(0, (sum, c) => sum + (c.cashGap ?? 0));
+    // Ce qui manque et ce qui est en trop restent séparés : l'un n'efface pas l'autre
+    final (missing, surplus) = (_sum('cashMissing'), _sum('cashSurplus'));
+    final waiting = _sum('invoicesToVerify') + _sum('closuresToVerify');
     final q = _query.trim().toLowerCase();
 
     Future<void> openInvoice(Invoice i) async {
@@ -104,7 +103,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       final keep = switch (_filter) {
         'to_verify' => i.toVerify,
         'unpaid' => i.validated && !i.paid,
-        'overdue' => _overdue(i),
+        'overdue' => i.overdue,
         'paid' => i.paid,
         _ => true,
       };
@@ -186,9 +185,12 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     );
 
     Widget invoiceRow(Invoice i) {
-      final late = _overdue(i);
+      final late = i.overdue;
       return row(
-        leading: iconBox(i.kind == 'overhead' ? Symbols.payments_rounded : Symbols.receipt_long_rounded, i.toVerify ? PillTone.warning : (late ? PillTone.danger : PillTone.primary)),
+        leading: iconBox(
+          i.kind == 'overhead' ? Symbols.payments_rounded : Symbols.receipt_long_rounded,
+          i.toVerify ? PillTone.warning : (late ? PillTone.danger : PillTone.primary),
+        ),
         title: i.supplierName,
         sub: [if (i.number != null) 'n° ${i.number}', date(i.issuedOn), if (i.kind == 'overhead') tr('frais généraux')].join(' · '),
         pills: [
@@ -210,7 +212,11 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         pills: [
           if (!narrow || c.status != 'validated' || c.cashGap == null) _statusPill(c.status),
           if (c.cashGap != null)
-            StatusPill(gap == 0 ? tr('Caisse juste') : tr('Écart {0}', [dt(gap, sign: true)]), tone: gap == 0 ? PillTone.success : (gap < 0 ? PillTone.danger : PillTone.warning), dense: true),
+            StatusPill(
+              gap == 0 ? tr('Caisse juste') : tr('Écart {0}', [dt(gap, sign: true)]),
+              tone: gap == 0 ? PillTone.success : (gap < 0 ? PillTone.danger : PillTone.warning),
+              dense: true,
+            ),
         ],
         amount: Amount(c.totalCollected ?? 0, size: 15),
         onTap: () => openClosure(c),
@@ -255,36 +261,36 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           items: [
             Kpi(
               label: tr('À vérifier'),
-              value: '${toVerifyInvoices.length + toVerifyClosures.length}',
+              value: '$waiting',
               icon: Symbols.fact_check_rounded,
-              tone: toVerifyInvoices.isEmpty && toVerifyClosures.isEmpty ? PillTone.success : PillTone.warning,
-              note: tr('Factures {0} · Clôtures {1}', [toVerifyInvoices.length, toVerifyClosures.length]),
+              tone: waiting == 0 ? PillTone.success : PillTone.warning,
+              note: tr('Factures {0} · Clôtures {1}', [_sum('invoicesToVerify'), _sum('closuresToVerify')]),
               selected: _filter == 'to_verify',
               onTap: () => _show(closures: toVerifyInvoices.isEmpty && toVerifyClosures.isNotEmpty, filter: 'to_verify'),
             ),
             Kpi(
               label: tr('Factures à payer'),
-              money: unpaidTotal,
+              money: _sum('unpaid'),
               icon: Symbols.payments_rounded,
-              note: tr('{0} factures', [unpaid.length]),
+              note: tr('{0} factures', [_sum('unpaidCount')]),
               selected: !_closures && _filter == 'unpaid',
               onTap: () => _show(closures: false, filter: 'unpaid'),
             ),
             Kpi(
               label: tr('En retard'),
-              value: '${overdue.length}',
+              value: '${_sum('overdueCount')}',
               icon: Symbols.schedule_rounded,
-              tone: overdue.isEmpty ? PillTone.neutral : PillTone.danger,
-              note: overdue.isEmpty ? tr('Aucun retard') : tr('factures à payer'),
+              tone: _sum('overdueCount') == 0 ? PillTone.neutral : PillTone.danger,
+              note: _sum('overdueCount') == 0 ? tr('Aucun retard') : tr('factures à payer'),
               selected: !_closures && _filter == 'overdue',
               onTap: () => _show(closures: false, filter: 'overdue'),
             ),
             Kpi(
               label: tr('Écarts de caisse'),
-              money: gapTotal,
+              money: missing > 0 ? -missing : surplus,
               icon: Symbols.point_of_sale_rounded,
-              tone: gapTotal < 0 ? PillTone.danger : PillTone.neutral,
-              note: tr('{0} clôtures', [withGap.length]),
+              tone: missing > 0 ? PillTone.danger : PillTone.neutral,
+              note: missing > 0 && surplus > 0 ? tr('manque ; en trop ailleurs : {0}', [dt(surplus)]) : tr('{0} clôtures', [_sum('gapCount')]),
               selected: _closures && _filter == 'gap',
               onTap: () => _show(closures: true, filter: 'gap'),
             ),
@@ -375,7 +381,10 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                 if (toCheck.length > 6) Text(tr('et {0} autres', [toCheck.length - 6]), style: TypeScale.small),
               ],
             ),
-            InfoHint(tr('Une facture validée met le stock à jour et apparaît dans Banque et caisse. Une clôture validée compte les ventes du jour.'), icon: Symbols.lightbulb_rounded),
+            InfoHint(
+              tr('Une facture validée met le stock à jour et apparaît dans Banque et caisse. Une clôture validée compte les ventes du jour.'),
+              icon: Symbols.lightbulb_rounded,
+            ),
           ],
         ),
       ],

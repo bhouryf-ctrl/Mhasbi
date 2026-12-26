@@ -43,7 +43,11 @@ final class WeeklyDecisions
         $today = $today->setTime(0, 0);
         $decisions = [];
         $matrix = $this->matrix->build($cafe, $today, 90);
-        $weeks = $matrix['days'] / 7;
+        // Établissement récent : les ventes par semaine se comptent sur les jours où il a vraiment vendu, une semaine au moins
+        $first = $this->em->createQuery('SELECT MIN(c.businessDate) FROM App\Entity\CashClosure c WHERE c.cafe = :cafe AND c.status = :v')
+            ->setParameter('cafe', $cafe)->setParameter('v', \App\Enum\DocumentStatus::Validated)->getSingleScalarResult();
+        $days = null === $first ? $matrix['days'] : max(7, min($matrix['days'], (int) (new \DateTimeImmutable((string) $first))->diff($today)->days + 1));
+        $weeks = $days / 7;
 
         // 1. Prix : le gros vendeur peu rentable qui rapporterait le plus avec une petite hausse
         $best = null;
@@ -70,7 +74,7 @@ final class WeeklyDecisions
                     'title' => sprintf('Passer %s de %s à %s', $r['article'], self::dt($price), self::dt($newPrice)),
                     'why' => 'Il se vend bien mais rapporte peu par vente. Une petite hausse passe souvent inaperçue.',
                     'basis' => array_values(array_filter([
-                        ['label' => sprintf('Vendus en %d jours', $matrix['days']), 'value' => sprintf('%d (≈ %s par semaine)', $r['quantitySold'], self::count($perWeek))],
+                        ['label' => sprintf('Vendus en %d jours', $days), 'value' => sprintf('%d (≈ %s par semaine)', $r['quantitySold'], self::count($perWeek))],
                         ['label' => 'Prix actuel', 'value' => self::dt($price)],
                         ['label' => 'Coût matière par vente', 'value' => self::dt((int) $r['recipeCost'])],
                         ['label' => 'Marge par vente', 'value' => self::dt((int) $r['margin'])],

@@ -471,7 +471,8 @@ final class AccountingTest extends ApiTestCase
         $byKind = array_column($d['decisions'], null, 'kind');
         // L'expresso : très vendu, peu rentable → 1,500 DT passe à 1,600 DT (+5 % arrondi à 100 millimes)
         self::assertSame('Passer Expresso de 1,500 DT à 1,600 DT', $byKind['price']['title']);
-        self::assertSame((int) round(40 / (90 / 7) * round(100 * 100 / 119)), $byKind['price']['gain']);
+        // Première vente aujourd'hui : les 40 ventes comptent pour une semaine, pas pour 90 jours
+        self::assertSame((int) round(40 * round(100 * 100 / 119)), $byKind['price']['gain']);
         self::assertSame('catalog', $byKind['price']['action']['screen']);
         // Les chiffres utilisés sont donnés, et une décision répondue n'est plus proposée
         self::assertContains('Prix actuel', array_column($byKind['price']['basis'], 'label'));

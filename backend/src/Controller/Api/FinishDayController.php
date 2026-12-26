@@ -3,6 +3,7 @@
 namespace App\Controller\Api;
 
 use App\Entity\CashClosure;
+use App\Entity\PlanningRules;
 use App\Entity\Product;
 use App\Entity\StockCount;
 use App\Entity\User;
@@ -10,6 +11,7 @@ use App\Enum\Feature;
 use App\Service\Analytics\SalesHistoryImport;
 use App\Service\Orders\ExpressOrders;
 use App\Service\Register\RegisterSales;
+use App\Service\Register\ServiceDrawer;
 use App\Service\Summary\DayReport;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
@@ -20,6 +22,9 @@ use Symfony\Component\Routing\Attribute\Route;
  */
 final class FinishDayController extends ApiController
 {
+    /** Un service jamais compté sur ce recul, alors que d'autres le sont, n'est pas attendu ce soir */
+    private const HABIT_DAYS = 14;
+
     #[Route('/api/day/finish', methods: ['GET'])]
     public function finish(DayReport $report, ExpressOrders $orderService): JsonResponse
     {
@@ -44,28 +49,43 @@ final class FinishDayController extends ApiController
             default => ['key' => 'photo', 'title' => 'Photo du ticket de caisse', 'register' => null],
         };
         $mine = null === $sales['register'] ? $closures : array_values(array_filter($closures, static fn (CashClosure $c) => $sales['register'] === $c->getRegister()));
+        // En comptage, chaque service se compte : le matin seul ne termine pas la journée
+        $left = 'count' === $sales['key'] && [] !== $mine ? $this->missingServices($day, CashClosure::class, 'register', 'businessDate') : [];
         $steps[] = [
-            'key' => $sales['key'], 'title' => $sales['title'], 'done' => [] !== $mine,
-            'detail' => [] === $mine ? 'Aucune vente enregistrée pour l\'instant.' : sprintf('%d vente(s) du jour enregistrée(s).', \count($mine)),
+            'key' => $sales['key'], 'title' => $sales['title'], 'done' => [] !== $mine && [] === $left, 'missing' => $left,
+            'detail' => match (true) {
+                [] === $mine => 'Aucune vente enregistrée pour l\'instant.',
+                [] !== $left => sprintf('Reste à compter : %s.', implode(', ', $left)),
+                default => sprintf('%d vente(s) du jour enregistrée(s).', \count($mine)),
+            },
         ];
 
         // 2. Ce qui reste et la casse (produits suivis à chaque service)
         if ($cafe->hasFeature(Feature::Handover) && null !== $account && $cafe->allowsHandover($account)
             && [] !== $this->em->getRepository(Product::class)->findBy(['cafe' => $cafe, 'shiftCheck' => true], null, 1)) {
-            $counts = $this->em->getRepository(StockCount::class)->count(['cafe' => $cafe, 'countedOn' => $day]);
-            $steps[] = ['key' => 'handover', 'title' => 'Ce qui reste et la casse', 'done' => $counts > 0,
-                'detail' => $counts > 0 ? 'Comptage du service fait.' : 'Comptez les verres, chichas… et notez la casse.'];
+            // Un inventaire du stock n'est pas une fin de service : seuls les comptages par service comptent
+            $counts = (int) $this->em->createQuery('SELECT COUNT(s.id) FROM '.StockCount::class.' s WHERE s.cafe = :cafe AND s.countedOn = :day AND s.service IS NOT NULL')
+                ->setParameter('cafe', $cafe)->setParameter('day', $day, 'date_immutable')->getSingleScalarResult();
+            $left = $counts > 0 ? $this->missingServices($day, StockCount::class, 'service', 'countedOn') : [];
+            $steps[] = ['key' => 'handover', 'title' => 'Ce qui reste et la casse', 'done' => $counts > 0 && [] === $left, 'missing' => $left,
+                'detail' => match (true) {
+                    0 === $counts => 'Comptez les verres, chichas… et notez la casse.',
+                    [] !== $left => sprintf('Reste à compter : %s.', implode(', ', $left)),
+                    default => 'Comptage du service fait.',
+                }];
         }
 
-        // 3. L'argent de la caisse : la vente du jour à compter (la caisse d'abord, puis le ticket photographié)
-        $pick = static fn (callable $test) => array_values(array_filter($closures, $test))[0] ?? null;
-        $toCount = $pick(static fn (CashClosure $c) => RegisterSales::REGISTER === $c->getRegister())
-            ?? $pick(static fn (CashClosure $c) => ExpressOrders::REGISTER !== $c->getRegister())
-            ?? $pick(static fn (CashClosure $c) => true);
-        if (null !== $toCount) {
+        // 3. L'argent de la caisse : chaque tiroir de la journée
+        if ([] !== $closures) {
             $orderService->syncSharedDrawer($cafe, $day);
         }
-        $counted = null !== $toCount && null !== $toCount->getCountedCash();
+        $drawers = ServiceDrawer::drawers($closures);
+        $toCount = array_values(array_filter($drawers, static fn (CashClosure $c) => null === $c->getCountedCash()))[0] ?? null;
+        $counted = [] !== $drawers && null === $toCount;
+        $gaps = $counted ? array_values(array_filter(array_map(static fn (CashClosure $c) => $c->getCashGap(), $drawers), static fn (?int $g) => null !== $g)) : [];
+        $missing = -array_sum(array_filter($gaps, static fn (int $g) => $g < 0));
+        $surplus = array_sum(array_filter($gaps, static fn (int $g) => $g > 0));
+        $toCount ??= [] === $drawers ? null : $drawers[\count($drawers) - 1];
         // Tables servies pas encore réglées : leur argent n'est pas dans le tiroir
         $open = $cafe->hasFeature(Feature::ExpressOrder) ? $orderService->openTables($cafe, $day) : [];
         $openTotal = array_sum(array_map(static fn ($o) => $o->getDue(), $open));
@@ -76,9 +96,11 @@ final class FinishDayController extends ApiController
             'detail' => match (true) {
                 null === $toCount => 'Enregistrez d\'abord les ventes du jour.',
                 !$counted => 'Comptez le tiroir : fond de caisse, sorties, espèces.',
-                0 === $toCount->getCashGap() => 'Caisse juste.',
-                null === $toCount->getCashGap() => 'Comptage fait.',
-                default => sprintf('Écart de %s.', \App\Service\Money::format((int) $toCount->getCashGap())),
+                [] === $gaps => 'Comptage fait.',
+                0 === $missing && 0 === $surplus => 'Caisse juste.',
+                // Un surplus dans un tiroir n'efface pas un manque dans un autre
+                $missing > 0 && $surplus > 0 => sprintf('Manque %s, en trop %s.', \App\Service\Money::format($missing), \App\Service\Money::format($surplus)),
+                default => sprintf('Écart de %s.', \App\Service\Money::format($surplus - $missing)),
             },
         ];
 
@@ -92,5 +114,38 @@ final class FinishDayController extends ApiController
         $steps[] = ['key' => 'summary', 'title' => 'Résumé de la journée', 'done' => array_reduce($steps, static fn (bool $all, array $s) => $all && $s['done'], true), 'detail' => $money ? 'Ventes, sorties d\'argent et ce qu\'il reste.' : 'Ce que vous avez fait aujourd\'hui.'];
 
         return $this->json(['date' => $day->format('Y-m-d'), 'dayEndsAt' => $cafe->getDayEndsAt(), 'steps' => $steps, 'summary' => $summary]);
+    }
+
+    /**
+     * Services du planning pas encore comptés aujourd'hui. Un comptage de la journée entière les couvre tous ;
+     * un service que l'établissement ne compte jamais n'est pas réclamé.
+     *
+     * @param class-string $class
+     *
+     * @return list<string>
+     */
+    private function missingServices(\DateTimeImmutable $day, string $class, string $label, string $date): array
+    {
+        $rules = $this->em->getRepository(PlanningRules::class)->findOneBy(['cafe' => $this->cafe()]) ?? new PlanningRules($this->cafe());
+        $services = [];
+        foreach ($rules->shiftsOn($day) as $s) {
+            $services[mb_strtolower(trim((string) $s['label']))] = (string) $s['label'];
+        }
+        $done = $habit = [];
+        $rows = $this->em->createQuery("SELECT DISTINCT x.$label AS label, x.$date AS day FROM $class x WHERE x.cafe = :cafe AND x.$date BETWEEN :from AND :day AND x.$label IS NOT NULL")
+            ->setParameter('cafe', $this->cafe())->setParameter('from', $day->modify('-'.self::HABIT_DAYS.' days'), 'date_immutable')->setParameter('day', $day, 'date_immutable')->getArrayResult();
+        foreach ($rows as $r) {
+            $key = mb_strtolower(trim((string) $r['label']));
+            if ($r['day']->format('Y-m-d') === $day->format('Y-m-d')) {
+                if (!isset($services[$key]) && !\in_array($r['label'], [RegisterSales::REGISTER, ExpressOrders::REGISTER, SalesHistoryImport::REGISTER], true)) {
+                    return [];
+                }
+                $done[$key] = true;
+            } elseif (isset($services[$key])) {
+                $habit[$key] = true;
+            }
+        }
+
+        return array_values(array_filter($services, static fn (string $k) => !isset($done[$k]) && ([] === $habit || isset($habit[$k])), \ARRAY_FILTER_USE_KEY));
     }
 }
