@@ -49,7 +49,9 @@ final class AdminController extends AbstractController
         $cafes = $this->em->getRepository(Cafe::class)->findBy([], ['createdAt' => 'DESC']);
 
         return $this->json([
-            'features' => array_map(static fn (Feature $f) => ['key' => $f->value, 'label' => $f->label(), 'description' => $f->description()], Feature::cases()),
+            'features' => array_map(static fn (Feature $f) => ['key' => $f->value, 'label' => $f->label(), 'description' => $f->description(),
+                // Activités où la fonction existe : l'éditeur ne peut pas l'ouvrir ailleurs
+                'activities' => array_values(array_map(static fn (BusinessType $t) => $t->value, array_filter(BusinessType::cases(), $f->existsFor(...))))], Feature::cases()),
             'plans' => array_map(Subscriptions::planJson(...), $this->subscriptions->plans()),
             'businessTypes' => array_map(static fn (BusinessType $t) => ['value' => $t->value, 'label' => $t->label()], BusinessType::cases()),
             'pendingRequests' => $this->em->getRepository(SubscriptionRequest::class)->count(['status' => 'pending']),
@@ -88,6 +90,9 @@ final class AdminController extends AbstractController
             if (!\is_bool($open)) {
                 throw new BusinessRuleException(['Indiquez true ou false pour chaque fonctionnalité.']);
             }
+            if (!$feature->existsFor($cafe->getBusinessType())) {
+                throw new BusinessRuleException([sprintf('« %s » n\'existe pas pour l\'activité « %s ». Changez d\'abord l\'activité de l\'établissement.', $feature->label(), $cafe->getBusinessType()->label())]);
+            }
             $cafe->setFeature($feature, $open);
         }
         $this->em->flush();
@@ -95,7 +100,66 @@ final class AdminController extends AbstractController
         return $this->json(['features' => $cafe->getFeatures(), 'subscription' => $this->subscriptions->status($cafe)]);
     }
 
-    /** Demandes d'abonnement : ?status=pending pour celles à traiter (les 200 plus récentes). */
+    /** ?to=tearoom : ce qu'un changement d'activité ouvre, ferme et change au prix, avant de le confirmer. */
+    #[Route('/cafes/{id}/activity', requirements: ['id' => '\d+'], methods: ['GET'])]
+    public function previewActivity(int $id, Request $request): JsonResponse
+    {
+        $cafe = $this->em->find(Cafe::class, $id) ?? throw new NotFoundHttpException();
+
+        return $this->json($this->activityChange($cafe, self::activity((string) $request->query->get('to'))));
+    }
+
+    /**
+     * { businessType, from, confirmed: true } : change l'activité. Ni les articles, ni les ventes, ni la formule
+     * et la période déjà payées ne changent ; le nouveau prix vaut à partir du prochain paiement.
+     */
+    #[Route('/cafes/{id}/activity', requirements: ['id' => '\d+'], methods: ['PUT'])]
+    public function changeActivity(int $id, Request $request): JsonResponse
+    {
+        $cafe = $this->em->find(Cafe::class, $id) ?? throw new NotFoundHttpException();
+        $in = Payload::fromRequest($request);
+        $to = self::activity((string) $in->string('businessType', '', 20));
+        if (true !== $in->bool('confirmed', false)) {
+            throw new BusinessRuleException(['Confirmez le changement d\'activité.']);
+        }
+        if ($in->string('from', '', 20) !== $cafe->getBusinessType()->value) {
+            throw new BusinessRuleException(['L\'activité a changé entre-temps : actualisez la page.']);
+        }
+        $change = $this->activityChange($cafe, $to);
+        $cafe->setBusinessType($to);
+        $this->em->flush();
+
+        return $this->json($change + ['cafe' => [
+            'businessType' => $to->value, 'businessTypeLabel' => $to->label(), 'features' => $cafe->getFeatures(), 'subscription' => $this->subscriptions->status($cafe),
+        ]]);
+    }
+
+    private static function activity(string $value): BusinessType
+    {
+        return BusinessType::tryFrom($value) ?? throw new BusinessRuleException(['Activité inconnue.']);
+    }
+
+    /** @return array<string, mixed> */
+    private function activityChange(Cafe $cafe, BusinessType $to): array
+    {
+        $from = $cafe->getBusinessType();
+        $after = (clone $cafe)->setBusinessType($to);
+        $names = static fn (Cafe $has, Cafe $hasNot, BusinessType $type) => array_values(array_map(static fn (Feature $f) => $f->label($type),
+            array_filter(Feature::cases(), static fn (Feature $f) => $has->hasFeature($f) && !$hasNot->hasFeature($f))));
+        $plan = $cafe->getPlan();
+        $price = static fn (BusinessType $type) => null === $plan ? null : ['month' => $plan->price('month', $type), 'year' => $plan->price('year', $type)];
+
+        return [
+            'from' => $from->value, 'to' => $to->value, 'fromLabel' => $from->label(), 'toLabel' => $to->label(),
+            'opens' => $names($after, $cafe, $to), 'closes' => $names($cafe, $after, $from),
+            'planName' => $plan?->getName(), 'priceBefore' => $price($from), 'priceAfter' => $price($to),
+            // La formule en cours reste jusqu'à sa fin, même si l'activité ne peut plus la choisir ensuite
+            'planOffered' => null === $plan || $plan->isOfferedTo($to), 'planEndsOn' => $cafe->getPlanEndsOn()?->format('Y-m-d'),
+            'upcomingReservations' => $this->em->createQuery('SELECT COUNT(r.id) FROM App\Entity\Reservation r WHERE r.cafe = :cafe AND r.startsAt > :now AND r.status IN (:open)')
+                ->setParameters(['cafe' => $cafe, 'now' => \App\Service\Reservations\Reservations::now(), 'open' => [\App\Entity\Reservation::PENDING, \App\Entity\Reservation::CONFIRMED]])->getSingleScalarResult(),
+        ];
+    }
+
     /**
      * Aide client : le propriétaire a oublié son mot de passe. Un mot de passe provisoire est créé,
      * à lui dicter au téléphone ; il en choisira un autre à la connexion. Ses appareils sont déconnectés.
@@ -122,6 +186,7 @@ final class AdminController extends AbstractController
         return $this->json(['email' => $owner->getUserIdentifier(), 'temporaryPassword' => $password]);
     }
 
+    /** Demandes d'abonnement : ?status=pending pour celles à traiter (les 200 plus récentes). */
     #[Route('/requests', methods: ['GET'])]
     public function requests(Request $request): JsonResponse
     {

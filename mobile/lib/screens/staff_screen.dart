@@ -83,7 +83,7 @@ class _StaffRequestsScreenState extends State<StaffRequestsScreen> {
     final owner = me?.isOwner ?? false;
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: PageBar(title: Text(owner ? tr('Demandes à valider') : (manages ? tr('Demandes de l\'équipe') : tr('Mes demandes')))),
+      appBar: PageBar(title: Text(owner || manages ? tr('Demandes du personnel') : tr('Mes demandes'))),
       body: Loader<Json>(
         key: _loader,
         load: () async => await api.get('/api/staff-requests') as Json,
@@ -102,7 +102,7 @@ class _StaffRequestsScreenState extends State<StaffRequestsScreen> {
               Text(
                 owner
                     ? tr(
-                        'Les serveurs et le gérant envoient leurs demandes. Le gérant donne d\'abord son avis sur celles des employés, puis vous seul les acceptez ou les refusez. Vous pouvez revenir en arrière à tout moment. Les journées acceptées passent dans le bulletin de paie.',
+                        'Les employés et le gérant envoient leurs demandes. Le gérant donne d\'abord son avis sur celles des employés, puis vous seul les acceptez ou les refusez. Vous pouvez revenir en arrière à tout moment. Les journées acceptées passent dans le bulletin de paie.',
                       )
                     : manages
                     ? tr(
@@ -130,7 +130,7 @@ class _StaffRequestsScreenState extends State<StaffRequestsScreen> {
               if (data['canRequest'] != false) ActionButton(label: tr('Nouvelle demande'), icon: Symbols.add_rounded, onPressed: () => _new(data)),
               if (manages) ...[
                 _Steps(owner: owner),
-                SectionTitle(owner ? tr('À décider ({0})', [toDecide.length]) : tr('À donner mon avis ({0})', [toDecide.length])),
+                SectionTitle(owner ? tr('À valider ({0})', [toDecide.length]) : tr('En attente de mon avis ({0})', [toDecide.length])),
                 RowsCard(empty: owner ? tr('Aucune demande à décider.') : tr('Aucune demande n\'attend votre avis.'), children: [for (final r in toDecide) _row(r, showPerson: true)]),
                 if (owner && waitingReview.isNotEmpty) ...[
                   SectionTitle(tr('En attente de l\'avis du gérant ({0})', [waitingReview.length])),
@@ -207,7 +207,7 @@ class _NewRequestState extends State<_NewRequest> {
     'sick' => tr('Avec le certificat médical'),
     'unpaid' => tr('Jours non payés'),
     'advance' => tr('Une partie du salaire du mois, versée avant la paie'),
-    _ => tr('Envoyer un papier au patron'),
+    _ => tr('Envoyer un document'),
   };
 
   @override
@@ -383,7 +383,7 @@ class _NewRequestState extends State<_NewRequest> {
             Text(tr('Elle part au propriétaire, qui l\'accepte ou la refuse.'), style: TypeScale.small),
 
             if (widget.canChooseEmployee && _employees != null && _employees!.isNotEmpty) ...[
-              _step(n++, tr('Pour qui ?')),
+              _step(n++, tr('Salarié concerné')),
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
@@ -394,7 +394,7 @@ class _NewRequestState extends State<_NewRequest> {
               ),
             ],
 
-            _step(n++, tr('Que demandez-vous ?')),
+            _step(n++, tr('Type de demande')),
             LayoutBuilder(
               builder: (context, c) {
                 final two = c.maxWidth >= 420;
@@ -408,7 +408,7 @@ class _NewRequestState extends State<_NewRequest> {
             ),
 
             if (days) ...[
-              _step(n++, tr('Quels jours ?')),
+              _step(n++, tr('Dates')),
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
@@ -452,7 +452,7 @@ class _NewRequestState extends State<_NewRequest> {
             ],
 
             if (kind == 'advance') ...[
-              _step(n++, tr('Combien ?')),
+              _step(n++, tr('Montant')),
               TextField(
                 controller: _amount,
                 autofocus: true,
@@ -469,14 +469,14 @@ class _NewRequestState extends State<_NewRequest> {
                 minLines: 1,
                 maxLines: 3,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: InputDecoration(labelText: tr('Un mot pour le patron (facultatif)')),
+                decoration: InputDecoration(labelText: tr('Message (facultatif)')),
               ),
             ],
 
             if (kind != null && kind != 'advance') ...[
-              _step(n++, kind == 'document' ? tr('Le document') : (kind == 'sick' ? tr('Le certificat médical') : tr('Un papier à joindre ? (facultatif)'))),
+              _step(n++, kind == 'document' ? tr('Le document') : (kind == 'sick' ? tr('Le certificat médical') : tr('Pièce jointe (facultatif)'))),
               if (kind == 'sick') ...[
-                Notice(tr('Prenez en photo le certificat. Les jours d\'arrêt ne sont pas payés par le café : la CNSS peut verser des indemnités.'), tone: Tone.info, icon: Symbols.info_rounded),
+                Notice(tr('Prenez en photo le certificat. Les jours d\'arrêt ne sont pas payés par l\'employeur : la CNSS peut verser des indemnités.'), tone: Tone.info, icon: Symbols.info_rounded),
                 const SizedBox(height: 8),
               ],
               Wrap(
@@ -503,7 +503,7 @@ class _NewRequestState extends State<_NewRequest> {
                 minLines: 1,
                 maxLines: 3,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: InputDecoration(labelText: tr('Un mot pour le patron (facultatif)')),
+                decoration: InputDecoration(labelText: tr('Message (facultatif)')),
               ),
             ],
 
@@ -723,7 +723,7 @@ class _RequestDetailState extends State<_RequestDetail> {
               if (_r['kind'] == 'advance') ...[
                 Notice(tr('En acceptant, l\'avance est notée comme versée et retirée du salaire du mois.'), tone: Tone.info, icon: Symbols.payments_rounded),
                 const SizedBox(height: 8),
-                Text(tr('Versée comment ?'), style: TypeScale.plex(14, weight: FontWeight.w600)),
+                Text(tr('Mode de versement'), style: TypeScale.plex(14, weight: FontWeight.w600)),
                 const SizedBox(height: 6),
                 Wrap(
                   spacing: 6,

@@ -217,14 +217,14 @@ class _BodyState extends State<_Body> {
           text: toVerify == 1 ? tr('1 document à vérifier') : tr('{0} documents à vérifier', [toVerify]),
           onTap: () => open(const DocumentsScreen(onlyToVerify: true)),
         ),
-      if (dashboard['dayComplete'] == false && now.hour >= 18) _Todo(icon: Symbols.point_of_sale_rounded, color: p.primary, text: tr('Finir ma journée'), onTap: () => open(const FinishDayScreen())),
+      if (dashboard['dayComplete'] == false && now.hour >= 18) _Todo(icon: Symbols.point_of_sale_rounded, color: p.primary, text: tr('Clôture de la journée'), onTap: () => open(const FinishDayScreen())),
       for (final l in (alerts['leaks'] as List? ?? const []).cast<Json>().take(2))
         _Todo(icon: Symbols.shield_rounded, color: p.terracotta, text: tr('Fuite probable : {0} ({1})', [l['product'], dt(l['gapValue'] as int)]), onTap: () => open(const LeakScreen())),
       if ((alerts['staffRequests'] as int? ?? 0) > 0)
         _Todo(
           icon: Symbols.inbox_rounded,
           color: p.primary,
-          text: alerts['staffRequests'] == 1 ? tr('1 demande de l\'équipe à traiter') : tr('{0} demandes de l\'équipe à traiter', [alerts['staffRequests']]),
+          text: alerts['staffRequests'] == 1 ? tr('1 demande du personnel à traiter') : tr('{0} demandes du personnel à traiter', [alerts['staffRequests']]),
           onTap: () => open(const StaffRequestsScreen()),
         ),
       if ((alerts['reservationsToConfirm'] as int? ?? 0) > 0)
@@ -937,7 +937,7 @@ class _HeatTile extends StatelessWidget {
       icon: Symbols.grid_view_rounded,
       trailing: Text(tr('5 semaines'), style: TypeScale.small),
       child: !has
-          ? EmptyState(compact: true, art: EmptyArt.notebook, title: tr('Pas encore assez de jours'), message: tr('La carte se remplit avec les clôtures validées.'))
+          ? EmptyState(compact: true, art: EmptyArt.notebook, title: tr('Pas encore assez de jours'), message: tr('Ce tableau se remplit avec les clôtures validées.'))
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

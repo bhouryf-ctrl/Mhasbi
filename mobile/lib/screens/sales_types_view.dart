@@ -7,12 +7,13 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/trade.dart';
 import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'analytics_tiles.dart';
 
-/// « Types et saisons » : les ventes de chaque type (plats, entrées froides, vins, bières…) et ce qui se vend
+/// « Types et saisons » : les ventes de chaque catégorie et ce qui se vend
 /// plus l'été ou l'hiver, pour préparer le stock avant chaque saison.
 class SalesTypesView extends StatefulWidget {
   const SalesTypesView({super.key});
@@ -48,13 +49,15 @@ class _SalesTypesViewState extends State<SalesTypesView> {
     final allTypes = (data['types'] as List).cast<Json>();
     if (allTypes.isEmpty) return Notice(tr('Pas encore de ventes sur les 12 derniers mois.'), tone: Tone.info);
     if (!families.any((f) => f['name'] == _family)) _family = families.first['name'] as String;
-    final types = allTypes.where((t) => t['family'] == _family).toList();
+    // Sans familles (épicerie, boutique…) : toutes les catégories ensemble
+    bool shown(Json x) => !trade.splitsByFamily || x['family'] == _family;
+    final types = allTypes.where(shown).toList();
     final type = types.firstWhere((t) => t['name'] == _type, orElse: () => types.first);
     final best = seasons.reduce((a, b) => (a['perDay'] as int) >= (b['perDay'] as int) ? a : b);
-    final summer = (data['summer'] as List).cast<Json>().where((x) => x['family'] == _family).take(8).toList();
-    final winter = (data['winter'] as List).cast<Json>().where((x) => x['family'] == _family).take(8).toList();
+    final summer = (data['summer'] as List).cast<Json>().where(shown).take(8).toList();
+    final winter = (data['winter'] as List).cast<Json>().where(shown).take(8).toList();
     final maxType = types.fold<int>(1, (m, t) => math.max(m, t['amount'] as int));
-    final familyLabel = _family.toLowerCase();
+    final familyLabel = trade.splitsByFamily ? trade.family(_family) : tr('Toutes les catégories');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -91,9 +94,9 @@ class _SalesTypesViewState extends State<SalesTypesView> {
           spacing: Space.xs,
           runSpacing: Space.xs,
           children: [
-            for (final f in families)
+            for (final f in trade.splitsByFamily ? families : const <Json>[])
               FilterPill(
-                label: '${f['name']} · ${decimal(f['share'] as num)} %',
+                label: '${trade.family(f['name'] as String)} · ${decimal(f['share'] as num)} %',
                 icon: switch (f['name']) {
                   'Cuisine' => Symbols.restaurant_rounded,
                   'Boissons' => Symbols.local_bar_rounded,
@@ -111,13 +114,13 @@ class _SalesTypesViewState extends State<SalesTypesView> {
             (
               id: 'donut',
               span: 4,
-              child: CategoryShares(title: tr('Les types : {0}', [familyLabel]), trailing: tr('12 mois'), entries: [for (final t in types) (t['name'] as String, t['amount'] as int)]),
+              child: CategoryShares(title: tr('Répartition : {0}', [familyLabel]), trailing: tr('12 mois'), entries: [for (final t in types) (t['name'] as String, t['amount'] as int)]),
             ),
             (
               id: 'types',
               span: 8,
               child: BentoPanel(
-                title: tr('Chaque type de {0}', [familyLabel]),
+                title: tr('Détail : {0}', [familyLabel]),
                 icon: Symbols.category_rounded,
                 trailing: Text(tr('touchez un type pour le détail'), style: TypeScale.small),
                 child: Column(

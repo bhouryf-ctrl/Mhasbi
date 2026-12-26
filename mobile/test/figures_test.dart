@@ -116,7 +116,7 @@ void main() {
     await show(tester, const HandoverScreen());
     await tester.tap(find.text('Matin').first);
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Cassé / perdu'), '2');
+    await tester.enterText(find.widgetWithText(TextField, 'Casse et pertes'), '2');
     await tester.pump();
     await tester.tap(find.text('Suivant'));
     await tester.pumpAndSettle();

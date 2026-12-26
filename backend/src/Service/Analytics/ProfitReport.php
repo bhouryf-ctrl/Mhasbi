@@ -136,12 +136,18 @@ final class ProfitReport
         $top = $products;
         usort($top, static fn ($x, $y) => $y['revenueExclTax'] <=> $x['revenueExclTax']);
         $warnings = [];
+        // Une épicerie ou une boutique n'a pas de recette : le coût vient de l'article suivi en stock
+        $recipes = 'recipe' === \App\Service\Trade\Lexicon::for($cafe->getBusinessType())['costFrom'];
         if ($noRecipe) {
-            $warnings[] = 'Ajoutez les recettes de vos 5 produits les plus vendus pour voir votre marge : sans aucune recette, le coût des produits n\'est pas connu.';
+            $warnings[] = $recipes
+                ? 'Ajoutez les recettes de vos 5 produits les plus vendus pour voir votre marge : sans aucune recette, le coût des produits n\'est pas connu.'
+                : 'Activez le suivi du stock de vos 5 produits les plus vendus pour voir votre marge : sans lui, leur coût n\'est pas connu.';
             $estimatedRevenue = 0;
         }
         if ($estimatedRevenue > 0 && !$noRecipe) {
-            $warnings[] = sprintf('%s %% de vos ventes n\'ont pas de recette : leur marge est estimée d\'après les autres produits de la même famille. Ajoutez leur recette pour un chiffre sûr.',
+            $warnings[] = sprintf($recipes
+                ? '%s %% de vos ventes n\'ont pas de recette : leur marge est estimée d\'après les autres produits de la même famille. Ajoutez leur recette pour un chiffre sûr.'
+                : '%s %% de vos ventes viennent d\'articles sans suivi du stock : leur marge est estimée d\'après les autres produits. Activez leur suivi pour un chiffre sûr.',
                 str_replace('.', ',', (string) round($estimatedRevenue / max(1, $revenue) * 100, 1)));
         }
         if ($current) {
@@ -177,7 +183,7 @@ final class ProfitReport
             'products' => array_values($products),
             'withoutRecipe' => array_values(array_map(static fn ($r) => $r['name'], array_filter($products, static fn ($r) => $r['estimated']))),
             'warnings' => $warnings,
-            'notice' => 'Marge = prix de vente HT (remises partenaires retirées) moins le coût de la recette au coût moyen actuel des produits. Charges du mois : factures de frais, dépenses et salaires. Pertes : casse et écarts d\'inventaire. La marge d\'un jour après charges retire à chaque jour de vente une part égale des charges, répartie sur les jours de vente attendus du mois.',
+            'notice' => 'Marge = prix de vente HT (remises partenaires retirées) moins leur coût, au coût moyen actuel des produits. Charges du mois : factures de frais, dépenses et salaires. Pertes : casse et écarts d\'inventaire. La marge d\'un jour après charges retire à chaque jour de vente une part égale des charges, répartie sur les jours de vente attendus du mois.',
         ];
     }
 }

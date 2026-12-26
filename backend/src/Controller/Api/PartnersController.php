@@ -350,7 +350,7 @@ final class PartnersController extends ApiController
                 'all' => [],
                 'categories' => array_values(array_intersect($in->strings('scopeItems'), $this->categories())),
                 'articles' => array_values(array_map(static fn (Article $a) => $a->getId(), array_filter($this->articles(), static fn (Article $a) => \in_array($a->getId(), $in->ints('scopeItems'), true)))),
-                default => throw new BusinessRuleException(['Remise sur : toute la carte, des catégories ou des articles.']),
+                default => throw new BusinessRuleException(['Remise sur : tous les articles, des catégories ou des articles choisis.']),
             };
             if ('all' !== $scope && [] === $items) {
                 throw new BusinessRuleException(['Choisissez au moins une catégorie ou un article pour la remise.']);

@@ -13,7 +13,7 @@ final class HumanResourcesTest extends ApiTestCase
         // Sans éléments variables : brut = salaire de base reconstitué
         $plain = $this->api('GET', '/api/payroll/'.$sami.'/payslip?month=2026-11');
         self::assertSame(0, $plain['slip']['extrasTotal']);
-        self::assertContains('Complétez l\'adresse du café et le n° CNSS employeur (Salariés et contrats › Informations employeur) pour qu\'ils figurent sur le bulletin.', $plain['notes']);
+        self::assertContains('Complétez l\'adresse de l\'établissement et le n° CNSS employeur (Salariés et contrats › Informations employeur) pour qu\'ils figurent sur le bulletin.', $plain['notes']);
 
         // Contrat et primes fixes, puis heures sup et prime du mois
         $this->api('PUT', '/api/payroll/'.$sami.'/details', ['category' => 'Serveur – catégorie 3', 'contractType' => 'cdd', 'contractEnd' => '2027-02-28', 'transportAllowance' => 36.112, 'attendanceBonus' => 2.08]);

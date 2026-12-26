@@ -174,7 +174,7 @@ final class AnalyticsController extends ApiController
         if ('csv' !== $request->query->get('format')) {
             return $this->json($table);
         }
-        $response = new Response($tables->csv($table));
+        $response = new Response($tables->csv($table, $this->cafe()));
         $response->headers->set('Content-Type', 'text/csv; charset=UTF-8');
         $response->headers->set('Content-Disposition', 'attachment; filename="mhasbi-ventes.csv"');
 

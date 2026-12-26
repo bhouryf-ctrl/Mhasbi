@@ -52,6 +52,11 @@ final class AccountController extends ApiController
             'businessType' => $cafe->getBusinessType()->value,
             'businessTypeLabel' => $cafe->getBusinessType()->label(),
             'transformsProducts' => $cafe->getBusinessType()->transformsProducts(),
+            // Les mots du métier (App\Service\Trade\Lexicon) : l'application n'en garde pas de copie
+            'words' => \App\Service\Trade\Lexicon::for($cafe->getBusinessType()),
+            'makesPastries' => $cafe->getBusinessType()->makesPastries(),
+            // Plan de salle et QR codes des tables : ouverts à ce compte ?
+            'managesTables' => $cafe->managesTables(),
             'menuUrl' => $this->menuUrl($baseUrl),
             // Lecture automatique des photos disponible ? Sinon l'application prévient : saisie à la main
             'autoReading' => '' !== trim($readerKey) && $cafe->hasFeature(Feature::PhotoReading),
@@ -221,12 +226,17 @@ final class AccountController extends ApiController
         if ($in->has('salesMode')) {
             $mode = (string) $in->string('salesMode', '', 10);
             if ('' !== $mode && !\in_array($mode, \App\Entity\Cafe::SALES_MODES, true)) {
-                throw new BusinessRuleException(['Mode de vente attendu : comptage, tables et QR code, ou caisse.']);
+                throw new BusinessRuleException(['Mode de vente inconnu.']);
             }
             if ('' !== $mode && !$this->cafe()->allowsSalesMode($mode)) {
-                throw new BusinessRuleException(['Ce mode de vente n\'est pas compris dans votre formule.']);
+                $tables = \in_array($mode, ['tables', 'room'], true) && !Feature::ExpressOrder->existsFor($this->cafe()->getBusinessType());
+                throw new BusinessRuleException([$tables ? Feature::ExpressOrder->notForActivity() : 'Ce mode de vente n\'est pas compris dans votre formule.']);
             }
             $this->cafe()->setSalesMode('' === $mode ? null : $mode);
+        }
+        // Matricule fiscal imprimé sur les tickets : ici aussi, une activité sans tables n'a pas leur page
+        if ($in->has('taxId')) {
+            $this->cafe()->setTaxId($in->string('taxId', null, 30));
         }
         if ($in->has('legalForm')) {
             $form = (string) $in->string('legalForm', '', 12);
@@ -288,6 +298,26 @@ final class AccountController extends ApiController
         return $this->json($this->settings());
     }
 
+    /** Emplacement de l'établissement, pour le pointage et la commande sur place : { latitude, longitude } | null. */
+    #[Route('/location', methods: ['GET'])]
+    public function location(): JsonResponse
+    {
+        $cafe = $this->cafe();
+
+        return $this->json(['location' => $cafe->hasLocation() ? ['latitude' => $cafe->getLatitude(), 'longitude' => $cafe->getLongitude()] : null]);
+    }
+
+    /** { location: { latitude, longitude } | null } */
+    #[Route('/location', methods: ['PUT'])]
+    public function saveLocation(Request $request): JsonResponse
+    {
+        $location = Payload::fromRequest($request)->position('location');
+        $this->cafe()->setLocation($location['latitude'] ?? null, $location['longitude'] ?? null);
+        $this->em->flush();
+
+        return $this->location();
+    }
+
     /** QR code du menu, à imprimer : il ne change jamais, seul le contenu du menu change. */
     #[Route('/menu/qr', methods: ['GET'])]
     public function qr(#[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): Response
@@ -321,6 +351,7 @@ final class AccountController extends ApiController
             'tipsTo' => $this->cafe()->getTipsTo(),
             'tipsPayout' => $this->cafe()->getTipsPayout(),
             'salesMode' => $this->cafe()->getSalesMode(),
+            'taxId' => $this->cafe()->getTaxId(),
             'taxRegime' => $this->cafe()->getTaxRegime(),
             'salesVatRate' => $this->cafe()->getSalesVatRate(),
             'legalForm' => $this->cafe()->getLegalForm(),

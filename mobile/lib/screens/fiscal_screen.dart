@@ -111,7 +111,7 @@ class _FiscalScreenState extends State<FiscalScreen> {
           return PageBody(
             children: [
               PageHeader(
-                title: tr('Clôture Z et journal'),
+                title: tr('Journal de caisse (Z)'),
                 subtitle: tr('Chaque vente, annulation et correction reste écrite, dans l\'ordre'),
                 actions: [
                   OutlinedButton.icon(onPressed: _verify, icon: const Icon(Symbols.verified_user_rounded, size: 18), label: Text(tr('Vérifier le journal'))),

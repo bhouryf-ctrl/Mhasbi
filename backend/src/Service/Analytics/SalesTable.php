@@ -9,6 +9,7 @@ use App\Enum\DocumentStatus;
 use App\Service\Export\AccountingExport;
 use App\Service\Text;
 use Doctrine\ORM\EntityManagerInterface;
+use App\Service\Trade\Lexicon;
 
 /**
  * Tableaux de ventes à la manière d'un classeur de restaurant : quantités vendues par produit, rangées par
@@ -164,27 +165,34 @@ final class SalesTable
     }
 
     /** Le même tableau en CSV pour Excel (« ; », virgule décimale), sous-totaux par catégorie compris. */
-    public function csv(array $table): string
+    public function csv(array $table, Cafe $cafe): string
     {
         $labels = array_column($table['columns'], 'label');
-        $header = ['Famille', 'Catégorie', 'Produit', ...$labels, 'Total', 'Moyenne'];
+        // Les mots suivent l'activité ; sans familles (épicerie, boutique…), le détail est par catégorie
+        $words = Lexicon::for($cafe->getBusinessType());
+        $families = 'family' === $words['splitBy'];
+        $label = static fn (string $family): string => self::FOOD === $family ? $words['food'] : $family;
+        $header = [...($families ? ['Famille'] : []), 'Catégorie', 'Produit', ...$labels, 'Total', 'Moyenne'];
         $money = static fn (int $m): string => number_format($m / 1000, 3, ',', '');
         $pct = static fn (?float $p): string => null === $p ? '' : number_format($p, 1, ',', '').' %';
         $num = static fn (float $v): string => str_replace('.', ',', (string) $v);
         $r = $table['revenue'];
         $rows = [
             ['', '', 'Chiffre d\'affaires TTC', ...array_map($money, $r['all']), $money($r['total']), $money($r['average'])],
-            ['', '', 'CA cuisine', ...array_map($money, $r['food']), $money($r['foodTotal']), ''],
-            ['', '', '% cuisine', ...array_map($pct, $r['foodShare']), $pct($r['total'] > 0 ? round($r['foodTotal'] / $r['total'] * 100, 1) : null), ''],
+            ['', '', 'CA '.mb_strtolower($words['food']), ...array_map($money, $r['food']), $money($r['foodTotal']), ''],
+            ['', '', '% '.mb_strtolower($words['food']), ...array_map($pct, $r['foodShare']), $pct($r['total'] > 0 ? round($r['foodTotal'] / $r['total'] * 100, 1) : null), ''],
             ['', '', 'CA boissons', ...array_map($money, $r['drinks']), $money($r['drinksTotal']), ''],
             ['', '', '% boissons', ...array_map($pct, $r['drinksShare']), $pct($r['total'] > 0 ? round($r['drinksTotal'] / $r['total'] * 100, 1) : null), ''],
             [],
         ];
+        if (!$families) {
+            $rows = [\array_slice($rows[0], 1), []];
+        }
         foreach ($table['groups'] as $g) {
             foreach ($g['categories'] as $c) {
-                $rows[] = [$g['family'], $c['name'], 'Total '.$c['name'], ...array_map('strval', $c['values']), (string) $c['total'], $num($c['average'])];
+                $rows[] = [...($families ? [$label($g['family'])] : []), $c['name'], 'Total '.$c['name'], ...array_map('strval', $c['values']), (string) $c['total'], $num($c['average'])];
                 foreach ($c['items'] as $item) {
-                    $rows[] = [$g['family'], $c['name'], $item['name'], ...array_map('strval', $item['values']), (string) $item['total'], $num($item['average'])];
+                    $rows[] = [...($families ? [$label($g['family'])] : []), $c['name'], $item['name'], ...array_map('strval', $item['values']), (string) $item['total'], $num($item['average'])];
                 }
             }
         }

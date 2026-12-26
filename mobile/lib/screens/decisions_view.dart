@@ -59,7 +59,7 @@ class _DecisionsTileState extends State<DecisionsTile> {
           ? BentoPositive(
               icon: Symbols.verified_rounded,
               title: tr('Rien d\'autre à décider cette semaine'),
-              text: tr('Les prix, la carte, la caisse et les charges ne montrent rien à corriger. Ajoutez les recettes pour des conseils plus précis.'),
+              text: tr('Les prix, les ventes, la caisse et les charges ne montrent rien à corriger.'),
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -121,7 +121,7 @@ class _DecisionsTileState extends State<DecisionsTile> {
                               spacing: Space.xs,
                               runSpacing: Space.xs,
                               children: [
-                                FilledButton.tonalIcon(onPressed: () => _answer(d, 'confirmed'), icon: const Icon(Symbols.check_rounded), label: Text(tr('Je le fais'))),
+                                FilledButton.tonalIcon(onPressed: () => _answer(d, 'confirmed'), icon: const Icon(Symbols.check_rounded), label: Text(tr('Retenir'))),
                                 TextButton(onPressed: () => _answer(d, 'dismissed'), child: Text(tr('Pas maintenant'))),
                                 TextButton(onPressed: () => widget.onOpen((d['action'] as Json)['screen'] as String), child: Text(trServer((d['action'] as Json)['label'] as String))),
                               ],

@@ -102,14 +102,14 @@ final class WeeklyDecisions
                 $best = [
                     'key' => 'menu:'.$r['articleId'], 'kind' => 'menu', 'gain' => $gain, 'articleId' => $r['articleId'],
                     'title' => sprintf('Mettre en avant %s', $r['article']),
-                    'why' => 'Il rapporte bien mais se vend peu. Mettez-le en haut de la carte et demandez à l\'équipe de le proposer.',
+                    'why' => 'Il rapporte bien mais se vend peu. Mettez-le en avant et demandez à l\'équipe de le proposer.',
                     'basis' => [
                         ['label' => 'Marge par vente', 'value' => self::dt((int) $r['margin'])],
                         ['label' => sprintf('Marge moyenne « %s »', $r['family']), 'value' => self::dt((int) $r['familyAverageMargin'])],
                         ['label' => 'Ventes par semaine', 'value' => self::count($perWeek)],
                         ['label' => 'Calcul du gain', 'value' => sprintf('1 vente de plus sur 4 (au moins 1) × %s', self::dt((int) $r['margin']))],
                     ],
-                    'action' => ['screen' => 'menu', 'label' => 'Ouvrir la carte'],
+                    'action' => ['screen' => 'menu', 'label' => 'Ouvrir les articles et prix'],
                 ];
             }
         }

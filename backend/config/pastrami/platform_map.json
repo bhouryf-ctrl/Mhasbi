@@ -1,7 +1,7 @@
 {
   "version": 1,
   "about": "Carte de Mhasbi pour Pastrami. Les identifiants d'écran (id) sont ceux du menu de l'application (mobile/lib/screens/home_shell.dart, pastramiScreens) ; les guide_id sont posés dans le code Flutter avec GuideTarget ou ActionCard(guideId:). Un test Flutter vérifie que chaque identifiant existe bien dans le code.",
-  "navigation": "L'application est rangée en 4 espaces, dans un dock flottant en bas de l'écran : Service (ventes, caisse, stock, finances, pointage), Ressources humaines (planning, demandes, contrats, paie), Réservations (carnet, demandes en ligne, tables) et Configuration (comptes et accès, réglages, abonnement). Le menu de gauche (dans un tiroir sur téléphone et tablette, ouvert par le bouton ☰ du dock) ne montre que les pages de l'espace choisi. Chaque espace a son tableau de bord, sauf Configuration. Ctrl+K cherche dans tous les espaces ; Alt+1 à Alt+4 change d'espace. Quand Pastrami ouvre une page, l'application passe d'elle-même dans le bon espace. Pour dire où est une page, nomme son espace puis la page.",
+  "navigation": "Un seul menu : à gauche sur ordinateur, en bas sur téléphone, où « Plus » ouvre tout le menu. Sections : Service (ventes, caisse, stock), Ressources humaines (planning, demandes, contrats, paie), Comptabilité (résultats, argent, contrôles), Analyses, {reservations}Configuration (comptes et accès, réglages, abonnement). Ctrl+K cherche dans toutes les pages. Quand Pastrami ouvre une page, l'application passe d'elle-même dans la bonne section. Pour dire où est une page, nomme sa section puis la page.",
   "screens": [
     {
       "id": "home",
@@ -16,7 +16,7 @@
       "actions": [
         {
           "guide_id": "home.receive",
-          "label": "Recevoir une facture",
+          "label": "Facture fournisseur",
           "what": "ouvre l'ajout d'une facture fournisseur"
         },
         {
@@ -81,7 +81,7 @@
         }
       ],
       "limits": [
-        "La commande arrive seulement si le client est dans le café (position vérifiée)."
+        "La commande arrive seulement si le client est sur place (position vérifiée)."
       ],
       "words": [
         "commande",
@@ -98,7 +98,7 @@
     },
     {
       "id": "day",
-      "name": "Ma journée",
+      "name": "Suivi de la journée",
       "group": null,
       "roles": [
         "owner",
@@ -122,7 +122,7 @@
         {
           "name": "Voir le solde d'un jour",
           "steps": [
-            "Ouvre Ma journée.",
+            "Ouvre Suivi de la journée.",
             "Choisis le jour avec les flèches ou Choisir un jour.",
             "Lis Ventes, Sorties et Solde en haut."
           ]
@@ -130,6 +130,7 @@
       ],
       "limits": [],
       "words": [
+        "ma journée",
         "nhar",
         "journée",
         "lyoum",
@@ -142,7 +143,7 @@
     },
     {
       "id": "count",
-      "name": "Compter les ventes",
+      "name": "Comptage des ventes",
       "group": "Caisse et ventes",
       "roles": [
         "owner",
@@ -167,7 +168,7 @@
         {
           "name": "Enregistrer les ventes du matin",
           "steps": [
-            "Ouvre Compter les ventes.",
+            "Ouvre Comptage des ventes.",
             "Choisis Matin.",
             "Touche chaque article vendu (ou tape la quantité), puis Valider le service."
           ]
@@ -177,6 +178,7 @@
         "Un employé ne compte que si le propriétaire le lui a permis."
       ],
       "words": [
+        "compter les ventes",
         "bi3",
         "el bi3",
         "nsajjel el bi3",
@@ -193,7 +195,7 @@
     },
     {
       "id": "handover",
-      "name": "Fin de service",
+      "name": "Restants et casse",
       "group": "Caisse et ventes",
       "roles": [
         "owner",
@@ -201,7 +203,7 @@
         "employee"
       ],
       "feature": "handover",
-      "purpose": "À chaque fin de service, compter ce qui reste (Restant) et ce qui est cassé ou perdu pour les produits suivis (charbon, verres, chicha…). Sert aussi au contrôle anti-fuite.",
+      "purpose": "À chaque fin de service, compter ce qui reste (Restant) et ce qui est cassé ou perdu pour les produits suivis (verres, vaisselle, articles fragiles…). Sert aussi au contrôle anti-fuite.",
       "actions": [
         {
           "guide_id": "handover.service",
@@ -211,7 +213,7 @@
         {
           "guide_id": "handover.count",
           "label": "Compter",
-          "what": "étape 2, Restant et Cassé / perdu par produit"
+          "what": "étape 2, Restant et Casse et pertes par produit"
         },
         {
           "guide_id": "handover.validate",
@@ -223,8 +225,8 @@
         {
           "name": "Faire la fin de service",
           "steps": [
-            "Ouvre Fin de service et choisis le service.",
-            "Pour chaque produit, mets le Restant et, s'il y en a, le Cassé / perdu.",
+            "Ouvre Restants et casse et choisis le service.",
+            "Pour chaque produit, mets le Restant et, s'il y en a, le Casse et pertes.",
             "Vérifie les écarts puis Valider la fin de service."
           ]
         }
@@ -252,7 +254,7 @@
     },
     {
       "id": "closure",
-      "name": "Fermer la caisse",
+      "name": "Ticket de caisse (Z)",
       "group": "Caisse et ventes",
       "roles": [
         "owner",
@@ -281,7 +283,7 @@
         {
           "name": "Fermer la caisse du jour",
           "steps": [
-            "Ouvre Fermer la caisse.",
+            "Ouvre Ticket de caisse (Z).",
             "Prends en photo le ticket de clôture (ou ajoute le PDF).",
             "Remplis les infos (journée, montant) puis envoie."
           ]
@@ -291,6 +293,7 @@
         "La lecture automatique des photos est indisponible pour l'instant : les informations se saisissent à la main."
       ],
       "words": [
+        "fermer la caisse",
         "caisse",
         "el caisse",
         "nsakker el caisse",
@@ -305,7 +308,7 @@
     },
     {
       "id": "expenses",
-      "name": "Sorties d'argent",
+      "name": "Dépenses",
       "group": "Caisse et ventes",
       "roles": [
         "owner",
@@ -321,7 +324,7 @@
         },
         {
           "guide_id": "expenses.voice",
-          "label": "Dire une dépense",
+          "label": "Saisie vocale",
           "what": "la dicter"
         },
         {
@@ -334,7 +337,7 @@
         {
           "name": "Ajouter une dépense",
           "steps": [
-            "Ouvre Sorties d'argent.",
+            "Ouvre Dépenses.",
             "Touche Ajouter une dépense.",
             "Mets le montant, la catégorie et enregistre."
           ]
@@ -342,6 +345,7 @@
       ],
       "limits": [],
       "words": [
+        "sorties d'argent",
         "masrouf",
         "masarif",
         "dépense",
@@ -352,7 +356,7 @@
         "مصاريف",
         "كراء"
       ],
-      "space": "Service"
+      "space": "Comptabilité"
     },
     {
       "id": "stock",
@@ -372,7 +376,7 @@
         },
         {
           "guide_id": "stock.handover",
-          "label": "Fin de service",
+          "label": "Restants et casse",
           "what": "compter ce qui reste"
         },
         {
@@ -382,7 +386,7 @@
         },
         {
           "guide_id": "stock.voice",
-          "label": "Perte à la voix",
+          "label": "Saisie vocale",
           "what": "dicter une perte"
         }
       ],
@@ -431,7 +435,7 @@
         "manager"
       ],
       "feature": "purchase_order",
-      "purpose": "Les quantités à racheter, proposées automatiquement pour revenir au-dessus du seuil, regroupées par fournisseur, à envoyer.",
+      "purpose": "Les quantités à commander, proposées automatiquement pour revenir au-dessus du seuil, regroupées par fournisseur, à envoyer.",
       "actions": [
         {
           "guide_id": "purchase.send",
@@ -464,7 +468,7 @@
     },
     {
       "id": "delivery",
-      "name": "Recevoir une livraison",
+      "name": "Facture fournisseur",
       "group": "Stock",
       "roles": [
         "owner",
@@ -494,7 +498,7 @@
         {
           "name": "Ajouter une facture fournisseur",
           "steps": [
-            "Ouvre Recevoir une livraison.",
+            "Ouvre Facture fournisseur.",
             "Prends la facture en photo ou ajoute le PDF.",
             "Remplis fournisseur, date, montant et lignes, puis envoie."
           ]
@@ -504,6 +508,8 @@
         "La lecture automatique des factures est indisponible pour l'instant : saisie à la main."
       ],
       "words": [
+        "recevoir une facture",
+        "recevoir une livraison",
         "facture",
         "el facture",
         "fatoura",
@@ -578,7 +584,7 @@
         "سرقة",
         "فرق"
       ],
-      "space": "Service"
+      "space": "Comptabilité"
     },
     {
       "id": "suppliers",
@@ -649,7 +655,7 @@
           "name": "Changer le prix d'un article",
           "steps": [
             "Ouvre Articles et prix.",
-            "Touche l'article (par exemple Capucin).",
+            "Touche l'article concerné.",
             "Change le prix et enregistre."
           ]
         },
@@ -811,7 +817,7 @@
         {
           "name": "Appliquer une remise",
           "steps": [
-            "Ouvre Compter les ventes puis Vente partenaire.",
+            "Ouvre Comptage des ventes puis Vente partenaire.",
             "Scanne la carte membre, ou tape le code ou le téléphone.",
             "Ajoute les articles : la remise est calculée et vérifiée toute seule."
           ]
@@ -887,7 +893,7 @@
         "الحصيلة",
         "الشهر"
       ],
-      "space": "Service"
+      "space": "Comptabilité"
     },
     {
       "id": "treasury",
@@ -929,7 +935,7 @@
         "البنك",
         "الفلوس"
       ],
-      "space": "Service"
+      "space": "Comptabilité"
     },
     {
       "id": "documents",
@@ -961,7 +967,7 @@
         "الفواتير",
         "وثائق"
       ],
-      "space": "Service"
+      "space": "Comptabilité"
     },
     {
       "id": "planning",
@@ -1049,7 +1055,7 @@
         "employee"
       ],
       "feature": "register",
-      "purpose": "Écran de caisse : le serveur touche les articles vendus, choisit espèces ou carte (avec la somme reçue, la monnaie à rendre s'affiche), puis encaisse. Chaque ticket est numéroté et peut s'imprimer. Les tickets du jour forment la vente du jour « Caisse » : le stock baisse aussitôt et l'anti-fuite s'en sert. Le propriétaire choisit un seul mode de vente dans Réglages : comptage des ventes, tables et QR code, ou caisse ; les autres sont masqués.",
+      "purpose": "Écran de caisse : l'équipe touche les articles vendus, choisit espèces ou carte (avec la somme reçue, la monnaie à rendre s'affiche), puis encaisse. Chaque ticket est numéroté et peut s'imprimer. Les tickets du jour forment la vente du jour « Caisse » : le stock baisse aussitôt et l'anti-fuite s'en sert. Le propriétaire choisit un seul mode de vente dans Réglages : comptage des ventes, tables et QR code, ou caisse ; les autres sont masqués.",
       "actions": [],
       "tasks": [
         {
@@ -1096,7 +1102,7 @@
     },
     {
       "id": "hr",
-      "name": "Ressources humaines",
+      "name": "Salariés et contrats",
       "group": "Équipe",
       "roles": [
         "owner"
@@ -1108,7 +1114,7 @@
         {
           "name": "Faire un contrat de travail",
           "steps": [
-            "Ouvre Ressources humaines.",
+            "Ouvre Salariés et contrats.",
             "Touche le salarié.",
             "Touche « Contrat de travail », remplis le formulaire, puis « Préparer le contrat à imprimer »."
           ]
@@ -1116,7 +1122,7 @@
         {
           "name": "Prolonger un CDD",
           "steps": [
-            "Ouvre Ressources humaines.",
+            "Ouvre Salariés et contrats.",
             "Touche le salarié dont le contrat se termine.",
             "Touche « Prolonger » et choisis la durée."
           ]
@@ -1152,7 +1158,7 @@
     },
     {
       "id": "payroll",
-      "name": "Salaires",
+      "name": "Préparation de la paie",
       "group": "Équipe",
       "roles": [
         "owner"
@@ -1164,7 +1170,7 @@
         {
           "name": "Voir les salaires du mois",
           "steps": [
-            "Ouvre Salaires.",
+            "Ouvre Préparation de la paie.",
             "Choisis le mois.",
             "Ouvre un employé pour son bulletin."
           ]
@@ -1175,6 +1181,7 @@
         "Pour les cotisations et l'impôt, vérifier avec le comptable."
       ],
       "words": [
+        "salaires",
         "salaire",
         "chhriya",
         "paie",
@@ -1188,7 +1195,7 @@
     },
     {
       "id": "staff_requests",
-      "name": "Demandes de l'équipe",
+      "name": "Demandes du personnel",
       "group": "Équipe",
       "roles": [
         "owner",
@@ -1196,13 +1203,13 @@
         "employee"
       ],
       "feature": null,
-      "purpose": "Congés, arrêts maladie et documents : les serveurs et le gérant envoient leurs demandes. Parcours guidé : le gérant donne d'abord son avis (favorable ou défavorable) sur celles des employés, puis seul le propriétaire les accepte ou les refuse (il peut décider sans attendre l'avis), et peut revenir en arrière (remettre en attente).",
+      "purpose": "Congés, arrêts maladie et documents : les employés et le gérant envoient leurs demandes. Parcours guidé : le gérant donne d'abord son avis (favorable ou défavorable) sur celles des employés, puis seul le propriétaire les accepte ou les refuse (il peut décider sans attendre l'avis), et peut revenir en arrière (remettre en attente).",
       "actions": [],
       "tasks": [
         {
           "name": "Demander un congé",
           "steps": [
-            "Ouvre Mes demandes (employé) ou Demandes de l'équipe.",
+            "Ouvre Mes demandes (employé) ou Demandes du personnel.",
             "Ajoute une demande de congé avec les dates.",
             "Attends la réponse du propriétaire ou du gérant."
           ]
@@ -1210,6 +1217,7 @@
       ],
       "limits": [],
       "words": [
+        "demandes de l'équipe",
         "congé",
         "conji",
         "malade",
@@ -1340,7 +1348,7 @@
     },
     {
       "id": "count_sales",
-      "title": "Compter les ventes",
+      "title": "Comptage des ventes",
       "title_ar": "نحسب البيع",
       "steps": [
         {
@@ -1359,7 +1367,7 @@
     },
     {
       "id": "handover",
-      "title": "Fin de service",
+      "title": "Restants et casse",
       "title_ar": "نهاية الخدمة",
       "steps": [
         {
@@ -1371,8 +1379,8 @@
         {
           "screen": "handover",
           "guide_id": "handover.count",
-          "text": "3add chnouwa b9a, w ken famma 7aja tkassret 7otha fi Cassé / perdu.",
-          "text_ar": "عد شنوة بقى، وكان فما حاجة تكسرت حطها في Cassé / perdu."
+          "text": "3add chnouwa b9a, w ken famma 7aja tkassret 7otha fi Casse et pertes.",
+          "text_ar": "عد شنوة بقى، وكان فما حاجة تكسرت حطها في Casse et pertes."
         }
       ]
     },
@@ -1397,7 +1405,7 @@
     },
     {
       "id": "delivery",
-      "title": "Recevoir une livraison",
+      "title": "Facture fournisseur",
       "title_ar": "نستلم سلعة",
       "steps": [
         {

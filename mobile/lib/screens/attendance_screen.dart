@@ -8,6 +8,7 @@ import '../core/api.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../ui/location_dialog.dart';
 import '../ui/widgets.dart';
 import 'planning_screen.dart';
 
@@ -53,7 +54,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final header = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        PageHeader(title: tr('Pointage'), subtitle: tr('Qui est venu, qui est en retard, qui est absent')),
+        PageHeader(title: tr('Pointage'), subtitle: tr('Présents, retards et absents')),
         PeriodSwitcher(
           label: label[0].toUpperCase() + label.substring(1),
           prevLabel: tr('Jour précédent'),
@@ -207,7 +208,7 @@ class _SheetState extends State<_Sheet> {
                 for (final (icon, color, text) in [
                   (Symbols.check_rounded, p.success, tr('Présent : la personne est venue à l\'heure.')),
                   (Symbols.schedule_rounded, p.warning, tr('En retard : venue, mais après l\'heure prévue.')),
-                  (Symbols.close_rounded, p.danger, tr('Absent : pas venue.')),
+                  (Symbols.close_rounded, p.danger, tr('Absence notée.')),
                 ])
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: Space.xxs),
@@ -370,9 +371,9 @@ class _ClockControlCardState extends State<ClockControlCard> {
   }
 
   static String _label(String check) => switch (check) {
-    'code' => tr('code affiché au café'),
+    'code' => tr('code affiché sur place'),
     'position' => tr('position du téléphone'),
-    'any' => tr('position du téléphone ou code affiché au café'),
+    'any' => tr('position du téléphone ou code affiché sur place'),
     _ => tr('libre (aucun contrôle)'),
   };
 
@@ -401,16 +402,16 @@ class _ClockControlCardState extends State<ClockControlCard> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     option('none', tr('Libre'), tr('L\'employé pointe de n\'importe où.')),
-                    option('code', tr('Code affiché au café'), tr('Un code à 6 chiffres, affiché sur la tablette ou l\'ordinateur du café, change chaque minute. L\'employé le tape pour pointer.')),
+                    option('code', tr('Code affiché sur place'), tr('Un code à 6 chiffres, affiché sur une tablette ou un ordinateur sur place, change chaque minute. L\'employé le tape pour pointer.')),
                     option(
                       'position',
                       tr('Position du téléphone'),
                       hasLocation
-                          ? tr('Le téléphone doit être à {0} m au plus du café. La position est vérifiée, jamais enregistrée.', [s['radius']])
-                          : tr('Enregistrez d\'abord l\'emplacement du café (Tables et QR codes › Emplacement).'),
+                          ? tr('Le téléphone doit être à {0} m au plus de l\'établissement. La position est vérifiée, jamais enregistrée.', [s['radius']])
+                          : tr('Enregistrez d\'abord l\'emplacement de l\'établissement avec le bouton « Emplacement ».'),
                       enabled: hasLocation,
                     ),
-                    option('any', tr('L\'un ou l\'autre'), tr('La position d\'abord ; si elle ne marche pas (pas de GPS, refusée), le code affiché au café.')),
+                    option('any', tr('L\'un ou l\'autre'), tr('La position d\'abord ; si elle ne marche pas (pas de GPS, refusée), le code affiché sur place.')),
                   ],
                 ),
               ),
@@ -429,6 +430,23 @@ class _ClockControlCardState extends State<ClockControlCard> {
       if (!mounted) return;
       setState(() => _settings = saved);
       showDone(context, tr('Pointage : {0}.', [_label(picked)]));
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  /// Emplacement de l'établissement, nécessaire pour pointer avec la position du téléphone.
+  Future<void> _location() async {
+    final result = await askLocation(
+      context,
+      explain: tr('Placez-vous dans l\'établissement et autorisez la localisation : l\'emplacement est enregistré automatiquement. Il sert au pointage et à la commande sur place.'),
+      saved: _settings?['hasLocation'] == true,
+    );
+    if (result == null || !mounted) return;
+    try {
+      await SessionScope.api(context).put('/api/location', {'location': result == false ? null : result});
+      await _load();
+      if (mounted) showDone(context, result == false ? tr('Emplacement retiré.') : tr('Emplacement enregistré.'));
     } catch (e) {
       if (mounted) showError(context, e);
     }
@@ -465,6 +483,7 @@ class _ClockControlCardState extends State<ClockControlCard> {
                   label: Text(tr('Afficher le code')),
                 ),
               if (owner) OutlinedButton.icon(onPressed: _edit, icon: const Icon(Symbols.tune_rounded, size: 20), label: Text(tr('Régler'))),
+              if (owner) OutlinedButton.icon(onPressed: _location, icon: const Icon(Symbols.location_on_rounded, size: 20), label: Text(tr('Emplacement'))),
             ],
           ),
         ],
@@ -559,7 +578,7 @@ class _ClockCodeScreenState extends State<ClockCodeScreen> {
                 const SizedBox(height: Space.s),
                 Text(tr('Nouveau code dans {0} s', [_left]), style: TypeScale.small),
                 const SizedBox(height: Space.l),
-                Text(tr('Laissez cet écran ouvert sur la tablette ou l\'ordinateur du café.'), style: TypeScale.small, textAlign: TextAlign.center),
+                Text(tr('Laissez cet écran ouvert sur une tablette ou un ordinateur, sur place.'), style: TypeScale.small, textAlign: TextAlign.center),
               ],
             ],
           ),

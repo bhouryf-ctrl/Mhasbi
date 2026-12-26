@@ -77,7 +77,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
       if (r['bulletinNet'] != null && r['salary'] != null && r['bulletinNet'] != r['salary']) parts.add(tr('retenu au dernier calcul {0}', [dt(r['salary'] as int)]));
     }
     if (r['payFrequency'] == 'week') parts.add(tr('payé chaque semaine'));
-    if ((r['paid'] as int? ?? 0) > 0) parts.add(tr('déjà donné {0}', [dt(r['paid'] as int)]));
+    if ((r['paid'] as int? ?? 0) > 0) parts.add(tr('déjà versé {0}', [dt(r['paid'] as int)]));
     return parts.join(' · ');
   }
 
@@ -97,7 +97,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
     final label = monthLabel(_month);
     return Scaffold(
       appBar: PageBar(
-        title: Text(tr('Lancer la paie')),
+        title: Text(tr('Préparation de la paie')),
         actions: [
           IconButton(
             tooltip: tr('Mon équipe (salaires convenus)'),
@@ -178,13 +178,13 @@ class _PayrollScreenState extends State<PayrollScreen> {
                     ResponsiveGrid(
                       children: [
                         StatCard(label: tr('Net des bulletins'), value: dt(total), compact: true, note: tr('ce que touche l\'équipe pour le mois')),
-                        StatCard(label: tr('Déjà donné'), value: dt(paid), compact: true, note: tr('avances, semaines, salaires')),
-                        StatCard(label: tr('Reste à payer'), value: dt(toPay), compact: true, noteColor: AppColors.ok, note: toPay <= 0 ? tr('Tout le monde est payé') : null),
+                        StatCard(label: tr('Déjà versé'), value: dt(paid), compact: true, note: tr('avances, semaines, salaires')),
+                        StatCard(label: tr('Reste à payer'), value: dt(toPay), compact: true, noteColor: AppColors.ok, note: toPay <= 0 ? tr('Tous les salaires sont versés') : null),
                       ],
                     ),
                     SectionTitle(tr('Salariés de la période ({0})', [rows.length])),
                     PayTable(
-                      columns: [tr('Salarié'), tr('Net du bulletin'), tr('Déjà donné'), tr('Reste à payer')],
+                      columns: [tr('Salarié'), tr('Net du bulletin'), tr('Déjà versé'), tr('Reste à payer')],
                       rows: [
                         for (final r in rows)
                           PayTableRow(
@@ -202,7 +202,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                       totals: [dt(total), dt(paid), dt(toPay)],
                     ),
                     const SizedBox(height: Space.s),
-                    Text(tr('Touchez un salarié pour noter une avance ou un versement. L\'argent donné est noté dans les dépenses « Salaires ».'), style: TypeScale.small),
+                    Text(tr('Touchez un salarié pour noter une avance ou un versement. Les versements sont notés dans les dépenses « Salaires ».'), style: TypeScale.small),
                   ],
                 );
               },
@@ -470,7 +470,7 @@ class _PayslipsScreenState extends State<PayslipsScreen> {
                       closed
                           ? tr('Période clôturée : ces bulletins sont figés, ce sont ceux remis aux salariés.')
                           : tr(
-                              'Période en cours : les montants sont calculés aujourd\'hui et peuvent encore changer (absences, congés, primes). Clôturez la période depuis « Lancer la paie » pour les figer.',
+                              'Période en cours : les montants sont calculés aujourd\'hui et peuvent encore changer (absences, congés, primes). Clôturez la période dans « Préparation de la paie » pour les figer.',
                             ),
                       tone: closed ? Tone.ok : Tone.info,
                       icon: closed ? Symbols.lock_rounded : Symbols.info_rounded,
@@ -618,10 +618,10 @@ class _EmployeePayState extends State<_EmployeePay> {
     showDone(
       context,
       switch (kind) {
-        'advance' when payment['months'] != null => tr('✓ Avance de {0} donnée à {1} ({2}). Elle sera retirée sur {3} salaires.', [amount, name, how.toLowerCase(), payment['months']]),
-        'advance' => tr('✓ Avance de {0} donnée à {1} ({2}). Elle sera retirée de son salaire. Il lui reste {3} à toucher.', [amount, name, how.toLowerCase(), dt(left)]),
-        'week' => tr('✓ {0} donnés à {1} ({2}) pour la semaine. La semaine est payée.', [amount, name, how.toLowerCase()]),
-        _ => left <= 0 ? tr('✓ {0} est payé pour {1}. Il ne reste rien à lui donner.', [name, monthLabel(widget.month)]) : tr('✓ {0} donnés à {1}. Il reste {2}.', [amount, name, dt(left)]),
+        'advance' when payment['months'] != null => tr('✓ Avance de {0} versée à {1} ({2}). Elle sera déduite sur {3} salaires.', [amount, name, how.toLowerCase(), payment['months']]),
+        'advance' => tr('✓ Avance de {0} versée à {1} ({2}). Elle sera déduite de son salaire. Reste à verser : {3}.', [amount, name, how.toLowerCase(), dt(left)]),
+        'week' => tr('✓ {0} versés à {1} ({2}) pour la semaine. La semaine est payée.', [amount, name, how.toLowerCase()]),
+        _ => left <= 0 ? tr('✓ {0} est payé pour {1}. Il ne reste rien à verser.', [name, monthLabel(widget.month)]) : tr('✓ {0} versés à {1}. Reste à verser : {2}.', [amount, name, dt(left)]),
       },
       onUndo: () async {
         for (final p in (payment['parts'] as List?)?.cast<Json>() ?? [payment]) {
@@ -645,7 +645,7 @@ class _EmployeePayState extends State<_EmployeePay> {
           children: [
             Text(trServer(payment['kindLabel'] as String?), style: AppText.h2),
             const SizedBox(height: 8),
-            Text(tr('{0} donnés le {1} · {2}', [dt(payment['amount'] as int), date(payment['date'] as String), trServer(payment['paymentMethodLabel'] as String?)])),
+            Text(tr('{0} versés le {1} · {2}', [dt(payment['amount'] as int), date(payment['date'] as String), trServer(payment['paymentMethodLabel'] as String?)])),
             const SizedBox(height: 20),
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(foregroundColor: Palette.current.danger),
@@ -666,7 +666,7 @@ class _EmployeePayState extends State<_EmployeePay> {
           context: context,
           builder: (context) => AlertDialog(
             title: Text(tr('Vous êtes sûr ?')),
-            content: Text(tr('Ce paiement de {0} du {1} sera effacé, comme si l\'argent n\'avait pas été donné.', [dt(payment['amount'] as int), date(payment['date'] as String)])),
+            content: Text(tr('Ce versement de {0} du {1} sera effacé, comme s\'il n\'avait pas eu lieu.', [dt(payment['amount'] as int), date(payment['date'] as String)])),
             actions: [
               TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Non, garder'))),
               FilledButton(
@@ -713,14 +713,14 @@ class _EmployeePayState extends State<_EmployeePay> {
             children: [
               Text('${_row['name']} · ${monthLabel(widget.month)}', style: AppText.h2),
               const SizedBox(height: 6),
-              Text('$explain ${tr('Déjà donné : {0}.', [dt(paid)])}', style: TextStyle(color: AppColors.muted)),
+              Text('$explain ${tr('Déjà versé : {0}.', [dt(paid)])}', style: TextStyle(color: AppColors.muted)),
               const SizedBox(height: 14),
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(color: (due ?? 0) <= 0 ? AppColors.ok.withValues(alpha: .1) : Palette.current.surfaceAlt, borderRadius: BorderRadius.circular(Radii.card)),
                 child: Column(
                   children: [
-                    Text(due != null && due <= 0 ? tr('Tout est payé') : tr('Il reste à lui donner'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Text(due != null && due <= 0 ? tr('Tout est payé') : tr('Reste à verser'), style: const TextStyle(fontWeight: FontWeight.w600)),
                     const SizedBox(height: 4),
                     Text(
                       due == null ? '—' : dt(due),
@@ -743,7 +743,7 @@ class _EmployeePayState extends State<_EmployeePay> {
                   onPressed: () async => unawaited(_pay('balance')),
                 ),
               const SizedBox(height: 10),
-              ActionButton(label: tr('Donner une avance'), icon: Symbols.payments_rounded, secondary: true, onPressed: () async => unawaited(_pay('advance'))),
+              ActionButton(label: tr('Verser une avance'), icon: Symbols.payments_rounded, secondary: true, onPressed: () async => unawaited(_pay('advance'))),
               if (weekly && _weeks != null) ...[
                 SectionTitle(tr('Les semaines')),
                 RowsCard(
@@ -753,7 +753,7 @@ class _EmployeePayState extends State<_EmployeePay> {
                         label: tr('Du {0} au {1}', [dayMonth(w['from'] as String), dayMonth(w['end'] as String)]),
                         sub: [
                           tr('{0} jour(s) travaillé(s)', [w['workedDays']]),
-                          if ((w['advanceDeducted'] as int) > 0) tr('avance retirée {0}', [dt(w['advanceDeducted'] as int)]),
+                          if ((w['advanceDeducted'] as int) > 0) tr('avance déduite {0}', [dt(w['advanceDeducted'] as int)]),
                         ].join(' · '),
                         value: (w['due'] as int) > 0 ? dt(w['due'] as int) : ((w['earned'] as int) > 0 ? tr('✓ payé') : '—'),
                         valueSub: (w['due'] as int) > 0 ? tr('à payer') : null,
@@ -763,9 +763,9 @@ class _EmployeePayState extends State<_EmployeePay> {
                   ],
                 ),
               ],
-              SectionTitle(tr('Argent déjà donné')),
+              SectionTitle(tr('Versements effectués')),
               RowsCard(
-                empty: tr('Rien de donné pour l\'instant ce mois-ci.'),
+                empty: tr('Aucun versement ce mois-ci.'),
                 children: [
                   for (final p in payments)
                     InfoRow(
@@ -805,7 +805,7 @@ class _EmployeePayState extends State<_EmployeePay> {
                     const SizedBox(height: 8),
                     TextField(
                       controller: _note,
-                      decoration: InputDecoration(labelText: tr('Pourquoi (heures en plus, absence, prime…)')),
+                      decoration: InputDecoration(labelText: tr('Motif (heures supplémentaires, absence, prime…)')),
                     ),
                     const SizedBox(height: 10),
                     ActionButton(label: tr('Changer le montant du mois'), secondary: true, onPressed: _saveSalary),
@@ -916,7 +916,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
         children: [
           if (widget.kind == 'week') ...[
             Text(tr('Du {0} au {1} : {2} jour(s) travaillé(s).', [dayMonth(widget.week!['from'] as String), dayMonth(widget.week!['end'] as String), widget.week!['workedDays']])),
-            if ((widget.week!['advanceDeducted'] as int) > 0) Text(tr('Avance déjà donnée, retirée : {0}', [dt(widget.week!['advanceDeducted'] as int)]), style: TypeScale.small),
+            if ((widget.week!['advanceDeducted'] as int) > 0) Text(tr('Avance déjà versée, déduite : {0}', [dt(widget.week!['advanceDeducted'] as int)]), style: TypeScale.small),
             const SizedBox(height: 8),
             Text(
               dt(_max ?? 0),
@@ -924,7 +924,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
               style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w600),
             ),
           ] else ...[
-            MoneyField(controller: _amount, label: tr('Combien ?')),
+            MoneyField(controller: _amount, label: tr('Montant')),
             if (widget.kind == 'advance') ...[
               const SizedBox(height: 8),
               Wrap(
@@ -936,7 +936,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
               if (_max != null && _months == 1)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: Text(tr('Au plus {0} (ce qu\'il a déjà gagné).', [dt(_max)]), style: TypeScale.small),
+                  child: Text(tr('Maximum : {0} (salaire déjà acquis).', [dt(_max)]), style: TypeScale.small),
                 ),
               const SizedBox(height: 10),
               Text(tr('Retirée du salaire'), style: TypeScale.small),
@@ -952,14 +952,14 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
-                    tr('L\'argent est donné aujourd\'hui, puis retiré en {0} parts égales sur les salaires de {1} et des mois suivants.', [_months, monthLabel(widget.month)]),
+                    tr('L\'avance est versée aujourd\'hui, puis déduite en {0} parts égales sur les salaires de {1} et des mois suivants.', [_months, monthLabel(widget.month)]),
                     style: TypeScale.small,
                   ),
                 ),
             ],
           ],
           const SizedBox(height: 14),
-          Text(tr('Donné en'), style: TypeScale.small),
+          Text(tr('Mode de versement'), style: TypeScale.small),
           const SizedBox(height: 4),
           Wrap(
             spacing: 8,

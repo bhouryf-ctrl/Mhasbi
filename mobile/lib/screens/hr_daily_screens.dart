@@ -48,11 +48,11 @@ class _ClockCardState extends State<ClockCard> {
 
   /// Position du téléphone, pour prouver qu'on est au café (elle n'est pas enregistrée)
   Future<Json> _position() async {
-    if (!await Geolocator.isLocationServiceEnabled()) throw tr('La localisation est coupée sur ce téléphone : activez-la, ou tapez le code affiché au café.');
+    if (!await Geolocator.isLocationServiceEnabled()) throw tr('La localisation est coupée sur ce téléphone : activez-la, ou tapez le code affiché sur place.');
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
     if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
-      throw tr('Position refusée : autorisez-la pour Mhasbi, ou tapez le code affiché au café.');
+      throw tr('Position refusée : autorisez-la pour Mhasbi, ou tapez le code affiché sur place.');
     }
     final pos = await Geolocator.getCurrentPosition(
       locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 20)),
@@ -72,7 +72,7 @@ class _ClockCardState extends State<ClockCard> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (reason != null) ...[Notice(reason, tone: Tone.warn, icon: Symbols.location_off_rounded), const SizedBox(height: Space.s)],
-            Text(tr('Tapez le code affiché sur l\'écran du café. Il change chaque minute.')),
+            Text(tr('Tapez le code affiché sur l\'écran de pointage. Il change chaque minute.')),
             const SizedBox(height: Space.s),
             TextField(
               controller: c,
@@ -151,9 +151,9 @@ class _ClockCardState extends State<ClockCard> {
               if (c['action'] == 'out' && (c['lateMinutes'] as int? ?? 0) > 5) Text(tr('{0} min de retard', [c['lateMinutes']]), style: TypeScale.small.copyWith(color: p.warning)),
               if (_check != 'none')
                 Text(switch (_check) {
-                  'code' => tr('Pointage avec le code affiché au café.'),
+                  'code' => tr('Pointage avec le code affiché sur place.'),
                   'position' => tr('Pointage sur place : la position du téléphone est vérifiée, sans être enregistrée.'),
-                  _ => tr('Pointage sur place : position du téléphone ou code affiché au café.'),
+                  _ => tr('Pointage sur place : position du téléphone ou code affiché.'),
                 }, style: TypeScale.small),
               const SizedBox(height: Space.s),
               SizedBox(
@@ -162,7 +162,7 @@ class _ClockCardState extends State<ClockCard> {
                   style: FilledButton.styleFrom(backgroundColor: c['action'] == 'in' ? p.success : p.primary),
                   onPressed: _busy ? null : () => _press(c['action'] as String),
                   icon: Icon(c['action'] == 'in' ? Symbols.login_rounded : Symbols.logout_rounded),
-                  label: Text(c['action'] == 'in' ? tr('Je commence') : tr('Je termine'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                  label: Text(c['action'] == 'in' ? tr('Pointer l\'arrivée') : tr('Pointer le départ'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
                 ),
               ),
             ],
@@ -493,7 +493,7 @@ class _NewTipsState extends State<_NewTips> {
               decoration: InputDecoration(labelText: tr('Montant total du pot'), suffixText: 'DT'),
             ),
             const SizedBox(height: 12),
-            Text(tr('Comment partager ?'), style: TypeScale.plex(14, weight: FontWeight.w600)),
+            Text(tr('Mode de partage'), style: TypeScale.plex(14, weight: FontWeight.w600)),
             const SizedBox(height: 6),
             Wrap(
               spacing: 6,
@@ -517,7 +517,7 @@ class _NewTipsState extends State<_NewTips> {
               ],
             ),
             const SizedBox(height: 12),
-            Text(tr('Qui se partage le pot ?'), style: TypeScale.plex(14, weight: FontWeight.w600)),
+            Text(tr('Répartition des pourboires'), style: TypeScale.plex(14, weight: FontWeight.w600)),
             Text(tr('Par défaut : les personnes au planning ce jour-là, sans les absents.'), style: TypeScale.small),
             const SizedBox(height: 6),
             Wrap(
@@ -634,7 +634,7 @@ class _LatenessScreenState extends State<LatenessScreen> {
         'bonus': (extra['bonus'] as int? ?? 0) / 1000,
         'bonusLabel': extra['bonusLabel'] as String? ?? '',
       });
-      if (mounted) showDone(context, tr('{0} d\'heures en plus reportées sur le bulletin de {1}.', [hours(minutes), person['name']]));
+      if (mounted) showDone(context, tr('{0} d\'heures supplémentaires reportées sur le bulletin de {1}.', [hours(minutes), person['name']]));
     } catch (e) {
       if (mounted) showError(context, e);
     }
@@ -645,7 +645,7 @@ class _LatenessScreenState extends State<LatenessScreen> {
     final api = SessionScope.api(context);
     final p = Palette.current;
     return Scaffold(
-      appBar: Navigator.canPop(context) ? PageBar(title: Text(tr('Retards et heures en plus'))) : null,
+      appBar: Navigator.canPop(context) ? PageBar(title: Text(tr('Retards et heures supplémentaires'))) : null,
       body: Column(
         children: [
           _MonthBar(month: _month, onShift: _shift),
@@ -680,7 +680,7 @@ class _LatenessScreenState extends State<LatenessScreen> {
                     ),
                     InfoHint(
                       tr(
-                        'Les employés touchent « Je commence » et « Je termine » dans leur appli. Au-delà de {0} min, l\'arrivée est notée en retard. Rien n\'est retiré du salaire automatiquement.',
+                        'Les employés touchent « Pointer l\'arrivée » et « Pointer le départ » dans leur appli. Au-delà de {0} min, l\'arrivée est notée en retard. Rien n\'est retiré du salaire automatiquement.',
                         [r['tolerance']],
                       ),
                       icon: Symbols.info_rounded,
@@ -747,5 +747,5 @@ String? tipsMessage(Object? tips) {
   if (tips is! Map || (tips['shares'] as List).isEmpty) return null;
   final shares = (tips['shares'] as List).cast<Map>();
   final who = shares.map((s) => '${s['name']} ${dt(s['amount'] as int)}').join(', ');
-  return tips['payout'] == 'payslip' ? tr('Pourboires ajoutés à la paie : {0}.', [who]) : tr('Pourboires à donner maintenant en espèces : {0}.', [who]);
+  return tips['payout'] == 'payslip' ? tr('Pourboires ajoutés à la paie : {0}.', [who]) : tr('Pourboires à verser en espèces : {0}.', [who]);
 }

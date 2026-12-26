@@ -160,7 +160,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
                 actions: [
                   OutlinedButton.icon(
                     icon: const Icon(Symbols.rule_rounded, size: 18),
-                    label: Text(tr('Relevé de la banque')),
+                    label: Text(tr('Relevé bancaire')),
                     onPressed: () async {
                       await Navigator.push(context, MaterialPageRoute(builder: (_) => const BankStatementScreen()));
                       reload();
@@ -233,7 +233,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
               TwoPane(
                 main: [
                   // Elle montre les salaires : pour le propriétaire
-                  if (owner) ...[Text(tr('Argent prévu'), style: TypeScale.h2), const SizedBox(height: Space.s), const CashForecastCard(), const SizedBox(height: Space.l)],
+                  if (owner) ...[Text(tr('Trésorerie prévisionnelle'), style: TypeScale.h2), const SizedBox(height: Space.s), const CashForecastCard(), const SizedBox(height: Space.l)],
                   if (_BalanceCurve.points(balances['total'] as int, movements).$1.length > 1) ...[
                     _BalanceCurve(total: balances['total'] as int, movements: movements),
                     const SizedBox(height: Space.l),

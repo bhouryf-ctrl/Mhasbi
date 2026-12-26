@@ -7,6 +7,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/trade.dart';
 import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
@@ -88,7 +89,7 @@ class DecisionBoard extends StatelessWidget {
                   ),
                 ],
               ),
-              _more('report', tr('Comparer et agir')),
+              _more('report', tr('Comparaisons et conseils')),
             ],
           ),
         ),
@@ -241,22 +242,24 @@ class DecisionBoard extends StatelessWidget {
         id: 'basket',
         span: 4,
         child: BentoPanel(
-          title: tr('Vendre plus à chaque table'),
+          title: tr('Vendre plus à chaque client'),
           icon: Symbols.add_shopping_cart_rounded,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               BentoPositive(icon: Symbols.add_shopping_cart_rounded, title: tr('+{0} par mois', [dtShort(basket['impact'] as int)]), text: basket['title'] as String),
+              if (trade.splitsByFamily) ...[
               const SizedBox(height: Space.s),
-              Text(tr('Part de la cuisine et des boissons (12 mois)'), style: TypeScale.small),
+              Text(tr('Part de chaque famille (12 mois)'), style: TypeScale.small),
               const SizedBox(height: 4),
               SegmentBar(
                 slices: [
-                  Slice(tr('Cuisine'), share('Cuisine'), Charts.series[0]),
+                  Slice(trade['food'], share('Cuisine'), Charts.series[0]),
                   Slice(tr('Boissons'), share('Boissons'), Charts.series[1 % Charts.series.length]),
                   if (share('Autres') > 0) Slice(tr('Autres'), share('Autres'), p.borderStrong),
                 ],
               ),
+              ],
               _more('types', tr('Voir par type')),
             ],
           ),

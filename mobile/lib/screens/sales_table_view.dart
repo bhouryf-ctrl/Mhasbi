@@ -7,6 +7,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/trade.dart';
 import '../ui/widgets.dart';
 
 /// Tableaux des ventes comme dans le classeur Excel d'un restaurant : quantités vendues par produit,
@@ -73,7 +74,7 @@ class _SalesTableViewState extends State<SalesTableView> {
                 onChanged: (v) => setState(() => _weekday = v ?? _weekday),
               ),
             TextButton.icon(onPressed: _export, icon: const Icon(Symbols.download_rounded), label: Text(tr('Exporter pour Excel'))),
-            if (SessionScope.of(context).me?.isOwner ?? false)
+            if (trade.splitsByFamily && (SessionScope.of(context).me?.isOwner ?? false))
               TextButton.icon(
                 onPressed: () async {
                   final changed = await showDialog<bool>(context: context, builder: (_) => const _CategoryFamiliesDialog());
@@ -109,13 +110,15 @@ class _SalesTableViewState extends State<SalesTableView> {
     // Lignes : [libellé, valeurs, total, moyenne, style, clé de catégorie]
     final rows = <_Row>[
       _Row(tr('Chiffre d\'affaires TTC'), ints(r['all']).map(_money).toList(), _money(total), _money(r['average'] as int), _Kind.revenue),
-      _Row(tr('CA cuisine'), ints(r['food']).map(_money).toList(), _money(r['foodTotal'] as int), '', _Kind.sub),
-      _Row(tr('% cuisine'), pcts(r['foodShare']), share(r['foodTotal'] as int), '', _Kind.sub),
-      _Row(tr('CA boissons'), ints(r['drinks']).map(_money).toList(), _money(r['drinksTotal'] as int), '', _Kind.sub),
-      _Row(tr('% boissons'), pcts(r['drinksShare']), share(r['drinksTotal'] as int), '', _Kind.sub),
+      if (trade.splitsByFamily) ...[
+      _Row(tr('Ventes : {0}', [trade['food']]), ints(r['food']).map(_money).toList(), _money(r['foodTotal'] as int), '', _Kind.sub),
+      _Row(tr('Part : {0}', [trade['food']]), pcts(r['foodShare']), share(r['foodTotal'] as int), '', _Kind.sub),
+      _Row(tr('Ventes : {0}', [tr('Boissons')]), ints(r['drinks']).map(_money).toList(), _money(r['drinksTotal'] as int), '', _Kind.sub),
+      _Row(tr('Part : {0}', [tr('Boissons')]), pcts(r['drinksShare']), share(r['drinksTotal'] as int), '', _Kind.sub),
+      ],
     ];
     for (final g in groups) {
-      rows.add(_Row(tr(g['family'] as String), const [], '', '', _Kind.family));
+      if (trade.splitsByFamily) rows.add(_Row(trade.family(g['family'] as String), const [], '', '', _Kind.family));
       for (final c in (g['categories'] as List).cast<Json>()) {
         final key = '${g['family']}/${c['name']}';
         final open = !_totalsOnly && !_collapsed.contains(key);
@@ -142,15 +145,15 @@ class _SalesTableViewState extends State<SalesTableView> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             for (final f in ['', 'Cuisine', 'Boissons', 'Autres'])
-              if (f.isEmpty || (data['groups'] as List).any((g) => (g as Json)['family'] == f))
-                FilterPill(label: f.isEmpty ? tr('Tout') : tr(f), selected: _family == f, onTap: () => setState(() => _family = f)),
+              if (f.isEmpty || trade.splitsByFamily && (data['groups'] as List).any((g) => (g as Json)['family'] == f))
+                FilterPill(label: f.isEmpty ? tr('Tout') : trade.family(f), selected: _family == f, onTap: () => setState(() => _family = f)),
             FilterPill(label: tr('Sous-totaux seulement'), icon: Symbols.functions_rounded, selected: _totalsOnly, onTap: () => setState(() => _totalsOnly = !_totalsOnly)),
           ],
         ),
         const SizedBox(height: Space.xs),
         Text(
           _view == 'weekday'
-              ? tr('Chaque {0} des 12 derniers mois ; la moyenne compte les jours où le restaurant a vendu ({1}).', [tr(_weekdays[_weekday - 1]).toLowerCase(), '${r['openColumns']}'])
+              ? tr('Chaque {0} des 12 derniers mois ; la moyenne compte les jours de vente ({1}).', [tr(_weekdays[_weekday - 1]).toLowerCase(), '${r['openColumns']}'])
               : tr('Quantités vendues ; touchez une catégorie pour l\'ouvrir ou la fermer. Moyenne sur {0} jours ou mois de vente.', ['${r['openColumns']}']),
           style: TypeScale.small,
         ),
@@ -334,13 +337,13 @@ class _CategoryFamiliesDialogState extends State<_CategoryFamiliesDialog> {
             : ListView(
                 shrinkWrap: true,
                 children: [
-                  Text(tr('Choisissez la famille de chaque catégorie de la carte. « Auto » la reconnaît d\'après son nom.'), style: TypeScale.small),
+                  Text(tr('Choisissez la famille de chaque catégorie. « Auto » la reconnaît d\'après son nom.'), style: TypeScale.small),
                   if (_error != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(_error!, style: TypeScale.small.copyWith(color: AppColors.danger)),
                     ),
-                  if (rows.isEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(tr('Aucune catégorie sur la carte.'))),
+                  if (rows.isEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(tr('Aucune catégorie.'))),
                   for (final r in rows)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
@@ -351,8 +354,8 @@ class _CategoryFamiliesDialogState extends State<_CategoryFamiliesDialog> {
                             value: r['chosen'] == true ? r['family'] as String : '',
                             underline: const SizedBox.shrink(),
                             items: [
-                              DropdownMenuItem(value: '', child: Text(tr('Auto ({0})', [tr(r['guessed'] as String)]))),
-                              for (final f in families) DropdownMenuItem(value: f, child: Text(tr(f))),
+                              DropdownMenuItem(value: '', child: Text(tr('Auto ({0})', [trade.family(r['guessed'] as String)]))),
+                              for (final f in families) DropdownMenuItem(value: f, child: Text(trade.family(f))),
                             ],
                             onChanged: (v) => _set(r['category'] as String, v == null || v.isEmpty ? null : v),
                           ),

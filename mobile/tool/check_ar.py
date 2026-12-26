@@ -15,6 +15,9 @@ table = {value(m.group(1)) for m in re.finditer(r"^  " + LIT + ": ", open('lib/c
 used = set()
 for f in glob.glob('lib/**/*.dart', recursive=True):
     used |= {value(m.group(1)) for m in re.finditer(r"\btr\(\s*" + LIT, open(f).read())}
+# Les mots de l'activité viennent du serveur : ils servent aussi, sans tr('...')
+lexicon = {value(m.group(1)) for m in re.finditer(LIT, open('../backend/src/Service/Trade/Lexicon.php').read())}
+table -= lexicon - used
 missing, unused = sorted(used - table), sorted(table - used)
 for k in missing:
     print('sans traduction :', repr(k))

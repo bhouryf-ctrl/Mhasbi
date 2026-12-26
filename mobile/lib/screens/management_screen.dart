@@ -7,6 +7,7 @@ import '../core/download.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/trade.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'month_export.dart';
@@ -60,7 +61,7 @@ class _ManagementScreenState extends State<ManagementScreen> {
             children: [
               PageHeader(
                 title: tr('Bilan du mois'),
-                subtitle: tr('Gagné ou perdu, d\'après les documents validés'),
+                subtitle: tr('Résultat calculé avec les documents validés'),
                 actions: [
                   MoreMenu(
                     label: tr('Exporter'),
@@ -138,7 +139,7 @@ class _Report extends StatelessWidget {
           trServer(o['category'] as String?),
           o['category'] == 'Salaires'
               ? [
-                  if (salaries?['employerCost'] != null) tr('coût pour le café, CNSS et taxes comprises'),
+                  if (salaries?['employerCost'] != null) tr('coût pour l\'établissement, CNSS et taxes comprises'),
                   if (((salaries?['pending'] as int?) ?? 0) > 0) tr('dont {0} pas encore versés', [dt(salaries!['pending'] as int)]),
                 ].join(' · ')
               : null,
@@ -239,9 +240,9 @@ class _Report extends StatelessWidget {
               ),
             ),
             const SizedBox(height: Space.l),
-            Text(tr('Ingrédients : {0} du prix de vente', [percent(material['rate'] as num?)]), style: TypeScale.h2),
+            Text((trade.hasRecipes ? tr('Ingrédients : {0} du prix de vente', [percent(material['rate'] as num?)]) : tr('Achats : {0} du prix de vente', [percent(material['rate'] as num?)])), style: TypeScale.h2),
             const SizedBox(height: Space.xxs),
-            Text(tr('Au-delà de 35 %, l\'article rapporte peu : revoyez son prix ou sa recette.'), style: TypeScale.small),
+            Text((trade.hasRecipes ? tr('Au-delà de 35 %, l\'article rapporte peu : revoyez son prix ou sa recette.') : tr('Part du prix de vente qui sert à racheter les articles vendus.')), style: TypeScale.small),
             const SizedBox(height: Space.s),
             if (articles.isEmpty)
               EmptyState(title: tr('Aucune vente ce mois-ci.'), art: EmptyArt.cup, compact: true)
@@ -270,7 +271,7 @@ class _Report extends StatelessWidget {
                                         children: [
                                           Text(a['article'] as String, style: TypeScale.plex(15, weight: FontWeight.w600)),
                                           Text(
-                                            tr('Ingrédients {0} · prix {1} HT · {2} vendus', [dt(a['recipeCost'] as int), dt(a['salePriceExclTax'] as int), a['quantitySold']]),
+                                            (trade.hasRecipes ? tr('Ingrédients {0} · prix {1} HT · {2} vendus', [dt(a['recipeCost'] as int), dt(a['salePriceExclTax'] as int), a['quantitySold']]) : tr('Achat {0} · prix {1} HT · {2} vendus', [dt(a['recipeCost'] as int), dt(a['salePriceExclTax'] as int), a['quantitySold']])),
                                             style: TypeScale.small,
                                           ),
                                         ],

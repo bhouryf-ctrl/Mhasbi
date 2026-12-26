@@ -36,12 +36,12 @@ final class GettingStartedController extends ApiController
                     $free > 0 => sprintf('%d article(s) encore à 0 DT : mettez le vrai prix de vente.', $free),
                     default => 'Tous les articles ont un prix.',
                 }],
-            ['key' => 'salesMode', 'title' => 'Comment vous vendez', 'done' => null !== $cafe->getSalesMode(),
-                'detail' => null !== $cafe->getSalesMode() ? 'Mode de vente choisi.' : 'Caisse, commandes des tables ou comptage des ventes : choisissez-en un.'],
+            ['key' => 'salesMode', 'title' => 'Mode de vente', 'done' => null !== $cafe->getSalesMode(),
+                'detail' => null !== $cafe->getSalesMode() ? 'Mode de vente choisi.' : ($cafe->managesTables() ? 'Caisse, commandes des tables ou comptage des ventes : choisissez-en un.' : 'Caisse ou comptage des ventes : choisissez-en un.')],
             ['key' => 'team', 'title' => 'Votre équipe', 'done' => $team > 0,
                 'detail' => $team > 0 ? sprintf('%d compte(s) dans l\'équipe.', $team) : 'Créez les comptes du gérant et des employés.'],
             ['key' => 'firstSale', 'title' => 'Votre première journée', 'done' => $sold,
-                'detail' => $sold ? 'Première journée enregistrée.' : 'Le soir, touchez « Finir ma journée ».'],
+                'detail' => $sold ? 'Première journée enregistrée.' : 'Le soir, touchez « Clôture de la journée ».'],
         ];
 
         return $this->json(['steps' => $steps, 'done' => \count(array_filter($steps, static fn ($s) => $s['done'])), 'total' => \count($steps)]);

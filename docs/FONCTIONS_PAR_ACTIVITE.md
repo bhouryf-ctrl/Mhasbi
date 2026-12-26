@@ -2,7 +2,7 @@
 
 Ce document sert à composer les formules (packs) selon le type de commerce.
 Les formules se modifient dans le back-office (Formules → cocher les fonctions de chaque formule).
-On peut aussi ouvrir ou fermer une fonction pour un seul établissement.
+On peut aussi ouvrir ou fermer une fonction pour un seul établissement, mais jamais ouvrir une fonction qui n'existe pas pour son activité (voir la partie 2).
 
 ## 1. Les formules aujourd'hui
 
@@ -12,25 +12,30 @@ On peut aussi ouvrir ou fermer une fonction pour un seul établissement.
 | Carte en ligne (QR code) | ✔ | ✔ | ✔ |
 | Bon de commande | ✔ | ✔ | ✔ |
 | Export comptable | ✔ | ✔ | ✔ |
-| Comptage des ventes | ✔ (nouveau) | ✔ | ✔ |
-| Lecture des photos | | ✔ | ✔ |
-| Passation de service | | ✔ | ✔ |
-| Trésorerie et charges | | ✔ | ✔ |
-| Commande à table (tables et QR code) | | ✔ | ✔ |
-| Caisse (tickets) | | ✔ (nouveau) | ✔ (nouveau) |
-| Contrôle anti-fuite | | ✔ | ✔ |
-| Résumé du soir sur WhatsApp | | ✔ | ✔ |
-| Partenaires et remises | | ✔ | ✔ |
-| Planning et présence | | | ✔ |
-| Paie et ressources humaines (bulletins, contrats, attestations, alerte de fin de CDD) | | | ✔ |
-| Anti-fuite par équipe et alertes | | | ✔ |
+| Comptage des ventes | ✔ | ✔ | ✔ |
+| Lecture des photos |  | ✔ | ✔ |
+| Restants et casse |  | ✔ | ✔ |
+| Trésorerie et charges |  | ✔ | ✔ |
+| Comptabilité générale |  | ✔ | ✔ |
+| Analyses des ventes |  | ✔ | ✔ |
+| Tables et commandes par QR code |  | ✔ | ✔ |
+| Caisse (tickets) |  | ✔ | ✔ |
+| Réservations |  | ✔ | ✔ |
+| Contrôle anti-fuite |  | ✔ | ✔ |
+| Résumé du soir sur WhatsApp |  | ✔ | ✔ |
+| Partenaires et remises |  | ✔ | ✔ |
+| Planning et présence |  |  | ✔ |
+| Paie |  |  | ✔ |
+| Anti-fuite par équipe et alertes |  |  | ✔ |
+
+La formule dit ce qui est payé ; l'activité dit ce qui existe. Une fonction s'affiche si les deux sont d'accord.
 
 ### Le mode de vente : un seul à la fois
 
 Le propriétaire choisit dans **Réglages → Mode de vente** comment les ventes sont enregistrées :
 
 1. **Comptage des ventes** : sans caisse, on compte les articles vendus à la fin de chaque service. C'est le mode le plus simple (Essentiel).
-2. **Tables et QR code** : le client commande depuis sa table, l'équipe valide et encaisse (Pro et Premium).
+2. **Tables et QR code** : le client commande depuis sa table, l'équipe valide et encaisse (Pro et Premium ; café, salon de thé et restaurant seulement).
 3. **Caisse** : le serveur saisit chaque vente (ticket, espèces ou carte, monnaie à rendre) (Pro et Premium).
 
 Les deux autres modes disparaissent du menu. Tant qu'aucun mode n'est choisi, tout reste visible comme avant.
@@ -38,24 +43,53 @@ Dans les trois cas, les ventes font baisser le stock par les recettes et servent
 
 ## 2. Les fonctions selon l'activité
 
-✔ = utile · ~ = utile parfois · – = peu utile
+✔ = la fonction existe pour cette activité · – = elle n'existe pas
 
-| Fonction | Café | Restaurant | Boulangerie | Épicerie | Boutique |
-|---|:-:|:-:|:-:|:-:|:-:|
-| Recettes (le stock baisse par les ingrédients) | ✔ | ✔ | ✔ | – | – |
-| Comptage des ventes | ✔ | ~ | ✔ | – | – |
-| Tables et QR code | ✔ | ✔ | – | – | – |
-| Caisse (tickets) | ✔ | ✔ | ✔ | ✔ | ✔ |
-| Carte en ligne | ✔ | ✔ | ✔ | ~ | ~ |
-| Passation de service | ✔ | ✔ | ~ | – | – |
-| Contrôle anti-fuite | ✔ | ✔ | ✔ | ~ | ~ |
-| Lecture des photos (factures) | ✔ | ✔ | ✔ | ✔ | ✔ |
-| Bon de commande | ✔ | ✔ | ✔ | ✔ | ✔ |
-| Trésorerie et charges | ✔ | ✔ | ✔ | ✔ | ✔ |
-| Partenaires et remises | ✔ | ✔ | ~ | ~ | ✔ |
-| Résumé du soir sur WhatsApp | ✔ | ✔ | ✔ | ✔ | ✔ |
-| Planning et présence | ✔ | ✔ | ✔ | ~ | ~ |
-| Paie et ressources humaines | ✔ | ✔ | ✔ | ✔ | ✔ |
+Tableau validé le 25 décembre 2026. La règle est écrite à un seul endroit du code : `Feature::existsFor()`
+(`backend/src/Enum/Feature.php`). Si ce tableau change, changer aussi cette règle, et l'inverse.
+
+| Fonction | Café | Salon de thé | Restaurant | Boulangerie | Épicerie | Boutique | Autre |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| **Réservations** | – | ✔ | ✔ | – | – | – | – |
+| **Tables et commandes par QR code** | ✔ | ✔ | ✔ | – | – | – | – |
+| **Restants et casse** (changement de service) | ✔ | ✔ | ✔ | ✔ | – | – | – |
+| Comptage des ventes | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Caisse (tickets) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Carte en ligne | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Bon de commande | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Lecture des photos | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Trésorerie et charges | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Comptabilité générale | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Analyses des ventes | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Export comptable | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Contrôle anti-fuite | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Anti-fuite par équipe et alertes | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Résumé du soir sur WhatsApp | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Partenaires et remises | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Planning et présence | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Paie | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+
+Une fonction qui n'existe pas pour l'activité est **absente**, pas verrouillée : ni menu, ni recherche, ni guide,
+ni Pastrami, ni abonnement, ni carte en ligne. Son adresse directe est refusée par le serveur
+(« Les réservations ne sont pas proposées pour votre activité. »), sans conseiller une autre formule.
+Les données déjà enregistrées (réservations, tables) restent dans la base.
+
+### Les mots de chaque activité
+
+Les mots (carte ou produits, serveur ou vendeur, exemples, catégories suggérées) viennent d'un seul lexique :
+`backend/src/Service/Trade/Lexicon.php`. Les écrans, les exports, le guide et Pastrami le lisent.
+Les catégories suggérées ne sont que des suggestions : rien n'est renommé ni effacé dans un établissement existant.
+
+### Changer l'activité d'un établissement
+
+Dans le back-office, fiche de l'établissement. Avant de confirmer, l'écran montre ce qui s'ouvre, ce qui se ferme,
+le nouveau prix et les réservations à venir. Le changement ne touche ni les articles, ni les ventes, ni la formule payée.
+
+### Avant la mise en ligne : qui est touché ?
+
+`php bin/console app:activity-impact` compte les établissements touchés et liste les réservations à venir des
+activités sans réservations. La commande lit seulement, elle ne modifie rien.
+Ajouter `--contacts` pour voir le nom et le téléphone des clients qui ont réservé.
 
 ### Mode de vente conseillé
 
@@ -69,16 +103,12 @@ Dans les trois cas, les ventes font baisser le stock par les recettes et servent
 
 ## 3. Fonctions à ajouter plus tard (propositions)
 
-Ces fonctions n'existent pas encore. Elles permettraient des options par activité :
+Ajoutées depuis la première version de ce document : réservations, écran des commandes en cuisine, gâteaux sur commande,
+production du jour et crédit client. Celles-ci n'existent pas encore :
 
 | Activité | Fonction proposée | Ce qu'elle ferait | Formule conseillée |
 |---|---|---|---|
-| Restaurant | **Réservations** | Le client réserve une table (date, heure, nombre de personnes) depuis la carte en ligne ; l'équipe confirme ; la table est bloquée sur le plan de salle | Option Pro / Premium |
-| Restaurant | Commande en cuisine | Les commandes validées s'affichent sur un écran en cuisine, plat par plat | Premium |
-| Boulangerie | Commandes spéciales | Gâteaux sur commande : date de retrait, acompte, rappel la veille | Option Pro |
-| Boulangerie | Production du jour | Quantités à préparer chaque matin selon les ventes des semaines passées | Premium |
 | Épicerie | Lecture des codes-barres | Le téléphone lit le code-barres pour vendre ou recevoir un produit | Option Pro |
-| Épicerie | Crédit client (« kridi ») | Ce que chaque client doit, ses paiements, rappel sur WhatsApp | Option Pro |
 | Boutique | Tailles et couleurs | Un même article en plusieurs tailles ou couleurs, chacune avec son stock | Option Pro |
 | Boutique | Retours et échanges | Ticket de retour, avoir, remise en stock | Option Pro |
 

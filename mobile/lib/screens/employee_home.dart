@@ -90,7 +90,7 @@ class _EmployeeHomeState extends State<EmployeeHome> {
             if (till) NavigationDestination(icon: const Icon(Symbols.point_of_sale_rounded), label: tr('Caisse')),
             NavigationDestination(icon: const Icon(Symbols.bedtime_rounded), label: tr('Finir')),
             NavigationDestination(icon: const Icon(Symbols.photo_camera_rounded), selectedIcon: const Icon(Symbols.photo_camera_rounded), label: tr('Photo')),
-            NavigationDestination(icon: const Icon(Symbols.person_rounded), selectedIcon: const Icon(Symbols.person_rounded), label: tr('Moi')),
+            NavigationDestination(icon: const Icon(Symbols.person_rounded), selectedIcon: const Icon(Symbols.person_rounded), label: tr('Mon espace')),
           ],
         ),
       ),
@@ -106,7 +106,7 @@ class _Me extends StatelessWidget {
   Widget build(BuildContext context) {
     final me = SessionScope.of(context).me;
     return Scaffold(
-      appBar: PageBar(title: Text(me?.displayName ?? tr('Moi'))),
+      appBar: PageBar(title: Text(me?.displayName ?? tr('Mon espace'))),
       body: ScreenList(
         children: [
           const TeamGoalsCard(),

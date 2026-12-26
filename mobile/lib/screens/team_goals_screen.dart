@@ -8,6 +8,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/trade.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
 
@@ -390,7 +391,7 @@ class _EditorState extends State<_Editor> {
                 ),
               ),
             ),
-          if (widget.raise > 0 && push.isEmpty) Text(tr('Ajoutez les recettes de vos articles pour savoir lesquels pousser.'), style: TypeScale.small),
+          if (widget.raise > 0 && push.isEmpty) Text((trade.hasRecipes ? tr('Ajoutez les recettes de vos articles pour savoir lesquels pousser.') : tr('Activez le suivi du stock de vos articles pour savoir lesquels pousser.')), style: TypeScale.small),
         ],
 
         _step(3, tr('Pour l\'équipe')),
@@ -411,14 +412,14 @@ class _EditorState extends State<_Editor> {
             contentPadding: EdgeInsets.zero,
             value: _split,
             onChanged: (v) => setState(() => _split = v),
-            title: Text(tr('Répartir entre les serveurs')),
+            title: Text(tr('Répartir entre les personnes')),
             subtitle: Text(tr('{0} : la même part pour chacun, le reste tiré au hasard. Chacun suit sa part.', [_servers.join(', ')])),
           )
         else
           Text(
             _servers.isEmpty
-                ? tr('Aucun serveur au planning : l\'objectif est pour toute la salle. Notez le poste « Serveur » au planning pour le répartir.')
-                : tr('Un seul serveur au planning : {0}.', [_servers.first]),
+                ? tr('Personne au planning à ce poste : l\'objectif est pour toute l\'équipe.')
+                : tr('Une seule personne au planning : {0}.', [_servers.first]),
             style: TypeScale.small,
           ),
 
@@ -442,7 +443,7 @@ class _EditorState extends State<_Editor> {
             ],
           ),
         ),
-        if (_validated != null) ...[const SizedBox(height: Space.m), SectionTitle(tr('Où en est l\'équipe')), const TeamGoalsCard()],
+        if (_validated != null) ...[const SizedBox(height: Space.m), SectionTitle(tr('Avancement de l\'équipe')), const TeamGoalsCard()],
         const SizedBox(height: Space.m),
         _Basis(data: widget.data, sameDays: _sameDays),
       ],
@@ -481,7 +482,7 @@ class _Basis extends StatelessWidget {
             children: [
               const Icon(Symbols.insights_rounded),
               const SizedBox(width: Space.xs),
-              Expanded(child: Text(tr('Comment j\'ai choisi ces produits'), style: Theme.of(context).textTheme.titleMedium)),
+              Expanded(child: Text(tr('Méthode de calcul'), style: Theme.of(context).textTheme.titleMedium)),
             ],
           ),
           if (dates.isEmpty) ...[
@@ -636,7 +637,7 @@ class _GoalCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     LinearProgressIndicator(value: (i['progress'] as int) / 100, minHeight: 6, borderRadius: BorderRadius.circular(3)),
-                    if (i['perServer'] != null && goal['shares'] == null) Text(tr('Soit {0} chacun ({1} serveurs)', ['${i['perServer']}', '${goal['servers']}']), style: TypeScale.small),
+                    if (i['perServer'] != null && goal['shares'] == null) Text(tr('Soit {0} chacun ({1} personnes)', ['${i['perServer']}', '${goal['servers']}']), style: TypeScale.small),
                   ],
                 ),
               ),

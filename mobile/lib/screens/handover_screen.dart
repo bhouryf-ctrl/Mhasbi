@@ -78,7 +78,7 @@ class _HandoverScreenState extends State<HandoverScreen> {
     final api = SessionScope.api(context);
     final manager = SessionScope.of(context).me?.canManage ?? true;
     return Scaffold(
-      appBar: PageBar(title: Text(tr('Ce qui reste et la casse'))),
+      appBar: PageBar(title: Text(tr('Restants et casse'))),
       body: Loader<Json>(
         key: _loader,
         load: () async {
@@ -103,9 +103,7 @@ class _HandoverScreenState extends State<HandoverScreen> {
             return ScreenList(
               children: [
                 Notice(
-                  tr(
-                    'Choisissez les produits à compter à chaque fin de service : verres, 3al, aluminium, moatter, maassel, charbon… Ceux qui se cassent ou se perdent facilement.',
-                  ),
+                  tr('Choisissez les produits à compter à chaque fin de service : ceux qui se cassent ou se perdent facilement.'),
                   tone: Tone.info,
                   icon: Symbols.swap_horiz_rounded,
                 ),
@@ -249,7 +247,7 @@ class _HandoverFormState extends State<_HandoverForm> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(tr('Fin de quel service ?'), style: TypeScale.h2),
+        Text(tr('Service terminé'), style: TypeScale.h2),
         const SizedBox(height: Space.xxs),
         Text(tr('Choisissez le service qui se termine.'), style: TypeScale.small),
         const SizedBox(height: Space.m),
@@ -284,7 +282,7 @@ class _HandoverFormState extends State<_HandoverForm> {
       children: [
         Row(
           children: [
-            Expanded(child: Text(tr('Comptez ce qui reste'), style: TypeScale.h2)),
+            Expanded(child: Text(tr('Comptage des restants'), style: TypeScale.h2)),
             if (widget.onChoose != null) TextButton.icon(onPressed: widget.onChoose, icon: const Icon(Symbols.tune_rounded, size: 20), label: Text(tr('Produits'))),
           ],
         ),
@@ -326,7 +324,7 @@ class _HandoverFormState extends State<_HandoverForm> {
                             controller: _broken[p.id],
                             onChanged: (_) => setState(() {}),
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: InputDecoration(isDense: true, labelText: tr('Cassé / perdu'), suffixText: countUnit(p.unit)),
+                            decoration: InputDecoration(isDense: true, labelText: tr('Casse et pertes'), suffixText: countUnit(p.unit)),
                           ),
                         ),
                       ],

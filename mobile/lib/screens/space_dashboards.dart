@@ -8,6 +8,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/trade.dart';
 import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
@@ -85,7 +86,7 @@ class HrDashboardScreen extends StatelessWidget {
                 (
                   id: 'pay',
                   span: 3,
-                  child: BentoStat(icon: Symbols.payments_rounded, label: tr('À payer maintenant'), value: dt(toPay), note: tr('déjà donné {0}', [dt(paid)]), onTap: () => go('payroll')),
+                  child: BentoStat(icon: Symbols.payments_rounded, label: tr('À payer maintenant'), value: dt(toPay), note: tr('déjà versé {0}', [dt(paid)]), onTap: () => go('payroll')),
                 ),
                 (
                   id: 'requests',
@@ -247,7 +248,7 @@ Widget _comptaBoard(BuildContext context, Json report, Me? me) {
   final overhead = (s['overhead'] as List? ?? const []).cast<Json>();
   void go(String page) => HomeShell.open(context, page);
   final sentence = [
-    result >= 0 ? tr('Ce mois-ci, le café gagne {0} pour l\'instant.', [dt(result)]) : tr('Ce mois-ci, le café perd {0} pour l\'instant.', [dt(-result)]),
+    result >= 0 ? tr('Ce mois-ci, l\'établissement gagne {0} pour l\'instant.', [dt(result)]) : tr('Ce mois-ci, l\'établissement perd {0} pour l\'instant.', [dt(-result)]),
     vatDue > 0 ? tr('TVA à payer : {0}.', [dt(vatDue)]) : tr('Pas de TVA à payer ce mois-ci.'),
   ].join(' ');
   final top = [...overhead]..sort((a, b) => (b['amount'] as int).compareTo(a['amount'] as int));
@@ -291,7 +292,7 @@ Widget _comptaBoard(BuildContext context, Json report, Me? me) {
           icon: Symbols.badge_rounded,
           label: tr('Salaires du mois'),
           value: dt(salaryCost),
-          note: tr('coût pour le café, CNSS comprise'),
+          note: tr('coût pour l\'établissement, CNSS comprise'),
           onTap: () => go(me?.has('payroll') ?? false ? 'payroll' : 'summary'),
         ),
       ),
@@ -482,7 +483,7 @@ class _ReservationsDashboardScreenState extends State<ReservationsDashboardScree
                                 children: [
                                   _Mini(label: tr('Réservations'), value: '$total'),
                                   _Mini(label: tr('Personnes attendues'), value: '${st['people']}'),
-                                  _Mini(label: tr('Clients pas venus'), value: ltr('${st['noShowRate']} %'), alert: (st['noShowRate'] as int) >= 15),
+                                  _Mini(label: tr('Clients absents'), value: ltr('${st['noShowRate']} %'), alert: (st['noShowRate'] as int) >= 15),
                                   _Mini(label: tr('Reçues en ligne'), value: ltr(total == 0 ? '0 %' : '${(100 * online / total).round()} %')),
                                 ],
                               ),
@@ -497,13 +498,13 @@ class _ReservationsDashboardScreenState extends State<ReservationsDashboardScree
                     id: 'status',
                     span: 4,
                     child: BentoPanel(
-                      title: tr('Ce que deviennent les réservations'),
+                      title: tr('Suivi des réservations'),
                       icon: Symbols.donut_large_rounded,
                       child: ShareBars(
                         slices: [
                           Slice(tr('Venus'), (byStatus['arrived'] ?? 0) + (byStatus['left'] ?? 0), p.success),
                           Slice(tr('À venir ou à confirmer'), (byStatus['confirmed'] ?? 0) + (byStatus['pending'] ?? 0), Charts.series.first),
-                          Slice(tr('Pas venus'), byStatus['no_show'] ?? 0, p.terracotta),
+                          Slice(tr('Absents'), byStatus['no_show'] ?? 0, p.terracotta),
                           Slice(tr('Annulées ou refusées'), (byStatus['cancelled'] ?? 0) + (byStatus['refused'] ?? 0), p.borderStrong),
                         ],
                         total: (tr('Total'), '$total'),
@@ -689,7 +690,7 @@ class ConfigDashboardScreen extends StatelessWidget {
                     id: 'menu',
                     span: 12,
                     child: BentoPanel(
-                      title: tr('Carte en ligne'),
+                      title: trade['onlineList'],
                       icon: Symbols.qr_code_2_rounded,
                       child: Wrap(
                         crossAxisAlignment: WrapCrossAlignment.center,

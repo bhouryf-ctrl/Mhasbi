@@ -45,8 +45,8 @@ final class FinishDayController extends ApiController
         $sales = match (true) {
             \in_array($mode, ['register', 'room'], true) && $cafe->hasFeature(Feature::Register) => ['key' => 'till', 'title' => 'Ventes à la caisse', 'register' => RegisterSales::REGISTER],
             'tables' === $mode && $cafe->hasFeature(Feature::ExpressOrder) => ['key' => 'orders', 'title' => 'Commandes des tables', 'register' => ExpressOrders::REGISTER],
-            'count' === $mode && $cafe->hasFeature(Feature::SalesCount) && null !== $account && $cafe->allowsSalesCount($account) => ['key' => 'count', 'title' => 'Compter les ventes', 'register' => null],
-            default => ['key' => 'photo', 'title' => 'Photo du ticket de caisse', 'register' => null],
+            'count' === $mode && $cafe->hasFeature(Feature::SalesCount) && null !== $account && $cafe->allowsSalesCount($account) => ['key' => 'count', 'title' => 'Comptage des ventes', 'register' => null],
+            default => ['key' => 'photo', 'title' => 'Ticket de caisse (Z)', 'register' => null],
         };
         $mine = null === $sales['register'] ? $closures : array_values(array_filter($closures, static fn (CashClosure $c) => $sales['register'] === $c->getRegister()));
         // En comptage, chaque service se compte : le matin seul ne termine pas la journée
@@ -67,9 +67,9 @@ final class FinishDayController extends ApiController
             $counts = (int) $this->em->createQuery('SELECT COUNT(s.id) FROM '.StockCount::class.' s WHERE s.cafe = :cafe AND s.countedOn = :day AND s.service IS NOT NULL')
                 ->setParameter('cafe', $cafe)->setParameter('day', $day, 'date_immutable')->getSingleScalarResult();
             $left = $counts > 0 ? $this->missingServices($day, StockCount::class, 'service', 'countedOn') : [];
-            $steps[] = ['key' => 'handover', 'title' => 'Ce qui reste et la casse', 'done' => $counts > 0 && [] === $left, 'missing' => $left,
+            $steps[] = ['key' => 'handover', 'title' => 'Restants et casse', 'done' => $counts > 0 && [] === $left, 'missing' => $left,
                 'detail' => match (true) {
-                    0 === $counts => 'Comptez les verres, chichas… et notez la casse.',
+                    0 === $counts => 'Comptez les articles suivis et notez la casse.',
                     [] !== $left => sprintf('Reste à compter : %s.', implode(', ', $left)),
                     default => 'Comptage du service fait.',
                 }];
@@ -111,7 +111,7 @@ final class FinishDayController extends ApiController
             $r = $report->build($cafe, $day);
             $summary = ['revenue' => $r['revenue'], 'cashOut' => $r['cashOut'], 'balance' => $r['balance'], 'itemsSold' => $r['itemsSold'], 'toVerify' => $r['closuresToVerify']];
         }
-        $steps[] = ['key' => 'summary', 'title' => 'Résumé de la journée', 'done' => array_reduce($steps, static fn (bool $all, array $s) => $all && $s['done'], true), 'detail' => $money ? 'Ventes, sorties d\'argent et ce qu\'il reste.' : 'Ce que vous avez fait aujourd\'hui.'];
+        $steps[] = ['key' => 'summary', 'title' => 'Résumé de la journée', 'done' => array_reduce($steps, static fn (bool $all, array $s) => $all && $s['done'], true), 'detail' => $money ? 'Ventes, sorties d\'argent et solde.' : 'Votre journée de travail.'];
 
         return $this->json(['date' => $day->format('Y-m-d'), 'dayEndsAt' => $cafe->getDayEndsAt(), 'steps' => $steps, 'summary' => $summary]);
     }

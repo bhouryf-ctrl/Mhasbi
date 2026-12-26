@@ -828,7 +828,7 @@ class Kind {
 Kind productKind(String name) {
   final n = name.toLowerCase();
   bool has(List<String> words) => words.any(n.contains);
-  if (has(['charbon', 'chicha', 'jirak', 'tabac', 'mo3assel', 'narguil', 'foil', 'aluminium'])) return Kind('chicha', tr('Chicha'), Symbols.local_fire_department_rounded, PillTone.terracotta);
+  if (has(['charbon', 'chicha', 'jirak', 'tabac', 'mo3assel', 'narguil', 'foil', 'aluminium'])) return Kind('chicha', tr('Charbon et accessoires'), Symbols.local_fire_department_rounded, PillTone.terracotta);
   if (has(['café', 'cafe', 'expresso', 'espresso', 'capucin', 'grain', 'nescaf'])) return Kind('cafe', tr('Café'), Symbols.coffee_rounded, PillTone.accent);
   if (has(['thé', 'the ', 'menthe', 'verveine', 'tisane', 'infusion']) || n == 'thé' || n.startsWith('the')) return Kind('the', tr('Thé'), Symbols.eco_rounded, PillTone.success);
   if (has(['lait', 'crème', 'creme', 'chantilly', 'yaourt', 'beurre', 'fromage'])) return Kind('lait', tr('Lait et crème'), Symbols.water_drop_rounded, PillTone.primary);

@@ -11,6 +11,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/trade.dart';
 import '../ui/widgets.dart';
 import 'departure_screen.dart';
 import 'hr_extra_screens.dart';
@@ -107,7 +108,7 @@ class _HrScreenState extends State<HrScreen> {
                     note: ending.isEmpty ? tr('aucun dans les 30 jours') : tr('dans les 30 jours'),
                   ),
                   Kpi(
-                    label: tr('Demandes à décider'),
+                    label: tr('Demandes à valider'),
                     value: ltr('${data['toDecide']}'),
                     note: tr('celles qui attendent votre réponse'),
                     icon: Symbols.inbox_rounded,
@@ -148,7 +149,7 @@ class _HrScreenState extends State<HrScreen> {
                     tone: PillTone.accent,
                     onTap: () => _open(const PayrollScreen()),
                   ),
-                  ActionCard(icon: Symbols.inbox_rounded, title: tr('Demandes de l\'équipe'), sub: tr('Congés, arrêts maladie, documents'), onTap: () => _open(const StaffRequestsScreen())),
+                  ActionCard(icon: Symbols.inbox_rounded, title: tr('Demandes du personnel'), sub: tr('Congés, arrêts maladie, documents'), onTap: () => _open(const StaffRequestsScreen())),
                   ActionCard(icon: Symbols.storefront_rounded, title: tr('Informations employeur'), sub: tr('Adresse, n° CNSS, accident du travail'), onTap: () => showEmployerSheet(context)),
                   ActionCard(
                     icon: Symbols.request_quote_rounded,
@@ -653,7 +654,7 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
             Kpi(label: tr('En attente'), value: tr('{0} j', [b['pending']]), icon: Symbols.hourglass_top_rounded),
           ],
         ),
-        SectionTitle(tr('Demandes')),
+        SectionTitle(tr('Demandes du personnel')),
         RowsCard(
           empty: tr('Aucune demande pour l\'instant.'),
           children: [
@@ -939,7 +940,7 @@ class _RaiseCost extends StatelessWidget {
         // L'essentiel en trois chiffres
         ResponsiveGrid(
           children: [
-            StatCard(label: tr('Coût en plus par mois'), value: dt(d['employerCost'] as int), note: tr('pour le café, charges comprises'), noteColor: AppColors.danger),
+            StatCard(label: tr('Coût en plus par mois'), value: dt(d['employerCost'] as int), note: tr('pour l\'établissement, charges comprises'), noteColor: AppColors.danger),
             StatCard(label: tr('Par jour'), value: dt(cost['perDay'] as int), note: tr('sur 26 jours travaillés')),
             StatCard(label: tr('Par an'), value: dt(cost['perYear'] as int), note: tr('12 mois')),
           ],
@@ -957,11 +958,11 @@ class _RaiseCost extends StatelessWidget {
               section(tr('Le salaire'), tr('Ce que le contrat prévoit et ce que touche le salarié')),
               line(tr('Salaire brut'), 'gross'),
               line(tr('Net touché par le salarié'), 'net', bold: true, color: AppColors.ok),
-              section(tr('Retenues sur le salaire'), tr('Prises sur le brut, versées par le café à la CNSS et aux impôts')),
+              section(tr('Retenues sur le salaire'), tr('Prises sur le brut, versées par l\'employeur à la CNSS et aux impôts')),
               line(tr('CNSS salarié'), 'cnss'),
               line(tr('Impôt sur le revenu (IRPP)'), 'irpp'),
               line(tr('Contribution sociale (CSS)'), 'css'),
-              section(tr('Charges du café'), tr('Payées en plus du brut par le café')),
+              section(tr('Charges de l\'employeur'), tr('Payées en plus du brut par l\'employeur')),
               line(tr('CNSS employeur'), 'cnssEmployer', color: AppColors.danger),
               line(tr('Accident du travail'), 'workAccident', color: AppColors.danger),
               line(tr('Formation professionnelle (TFP)'), 'tfp', color: AppColors.danger),
@@ -970,12 +971,12 @@ class _RaiseCost extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: Space.s),
                 decoration: BoxDecoration(color: AppColors.accentSoft, borderRadius: BorderRadius.circular(Radii.field)),
-                child: line(tr('Coût total pour le café'), 'employerCost', bold: true, color: AppColors.danger),
+                child: line(tr('Coût total pour l\'établissement'), 'employerCost', bold: true, color: AppColors.danger),
               ),
               const SizedBox(height: Space.m),
               Text(
                 [
-                  tr('Le salarié touche {0} de plus par mois ; le café paie {1} de plus.', [dt(d['net'] as int), dt(d['employerCost'] as int)]),
+                  tr('Le salarié touche {0} de plus par mois ; l\'établissement paie {1} de plus.', [dt(d['net'] as int), dt(d['employerCost'] as int)]),
                   if (grossRate != null) tr('Hausse du brut : {0} %.', [grossRate.toStringAsFixed(1).replaceAll('.', ',')]),
                 ].join(' '),
                 style: TypeScale.plex(14, weight: FontWeight.w600),
@@ -1142,7 +1143,7 @@ class _DetailsSheetState extends State<_DetailsSheet> {
             TextField(
               controller: _category,
               onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(labelText: tr('Catégorie / qualification (sur le bulletin)'), hintText: tr('ex. Serveur – catégorie 3')),
+              decoration: InputDecoration(labelText: tr('Catégorie / qualification (sur le bulletin)'), hintText: tr('ex. Vendeur – catégorie 3')),
             ),
             if (_grid.isNotEmpty) ...[
               const SizedBox(height: 8),
@@ -1174,7 +1175,7 @@ class _DetailsSheetState extends State<_DetailsSheet> {
             TextField(
               controller: _transport,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(labelText: tr('Indemnité de transport par mois (DT)'), helperText: tr('Grille des cafés : souvent 36,112 DT')),
+              decoration: InputDecoration(labelText: tr('Indemnité de transport par mois (DT)'), helperText: tr('Convention des cafés et restaurants : souvent 36,112 DT')),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -1255,7 +1256,7 @@ class _EmployerSheetState extends State<_EmployerSheet> {
           const SizedBox(height: 12),
           TextField(
             controller: _address,
-            decoration: InputDecoration(labelText: tr('Adresse du café')),
+            decoration: InputDecoration(labelText: tr('Adresse de l\'établissement')),
           ),
           const SizedBox(height: 12),
           TextField(
@@ -1685,12 +1686,12 @@ class _ContractFormScreenState extends State<ContractFormScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _person('employer'),
-              _text('cafeName', tr('Nom du café (comme sur la patente)'), rtl: true),
+              _text('cafeName', tr('Nom de l\'établissement (comme sur la patente)'), rtl: true),
               Row(
                 children: [
-                  Expanded(child: _text('cafeCategory', tr('Catégorie du café'), hint: '1')),
+                  Expanded(child: _text('cafeCategory', tr('Catégorie de l\'établissement'), hint: '1')),
                   const SizedBox(width: 12),
-                  Expanded(flex: 2, child: _text('cafeAddress', tr('Adresse du café'), rtl: true)),
+                  Expanded(flex: 2, child: _text('cafeAddress', tr('Adresse de l\'établissement'), rtl: true)),
                 ],
               ),
               SwitchListTile(
@@ -1712,9 +1713,9 @@ class _ContractFormScreenState extends State<ContractFormScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _text('job', tr('Poste'), hint: _lang == 'ar' ? 'نادل، قهواجي، طباخ…' : tr('serveur, barman, cuisinier…'), rtl: true),
+              _text('job', tr('Poste'), hint: _lang == 'ar' ? 'نادل، قهواجي، طباخ…' : '${trade.list('posts').map((x) => x.toLowerCase()).join(', ')}…', rtl: true),
               _text('employeeCategory', tr('Catégorie dans la convention collective (facultatif)'), hint: '3'),
-              _text('duties', tr('Tâches (facultatif)'), hint: _lang == 'ar' ? 'تحضير وتقديم المشروبات، تنظيف المحل…' : tr('préparer et servir les boissons, nettoyer la salle…'), rtl: true),
+              _text('duties', tr('Tâches (facultatif)'), hint: _lang == 'ar' ? 'تحضير وتقديم المشروبات، تنظيف المحل…' : tr('accueillir les clients, tenir le poste propre…'), rtl: true),
               Text(tr('Heures par semaine'), style: TypeScale.small),
               const SizedBox(height: 6),
               Wrap(
@@ -2117,7 +2118,7 @@ class _RaiseScreenState extends State<_RaiseScreen> {
               child: Text(
                 _error != null
                     ? (_error is ApiException ? _error.toString() : tr('Une erreur est survenue. Réessayez.'))
-                    : (next != null && next > 0 ? tr('Calcul du coût pour le café…') : tr('Tapez le montant : le calcul complet s\'affiche ici (net, retenues, charges du café, coût total).')),
+                    : (next != null && next > 0 ? tr('Calcul du coût pour l\'établissement…') : tr('Tapez le montant : le calcul complet s\'affiche ici (net, retenues, charges de l\'employeur, coût total).')),
                 style: TypeScale.small,
               ),
             ),

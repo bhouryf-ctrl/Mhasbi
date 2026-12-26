@@ -109,7 +109,7 @@ class _DayBody extends StatelessWidget {
 
     final summary = <Widget>[
       PageHeader(
-        title: tr('Ma journée'),
+        title: tr('Suivi de la journée'),
         subtitle: [date(day, long: true, weekday: true), ?tag].join(' · '),
         actions: [
           IconButton.outlined(tooltip: tr('Jour précédent'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => onShift(-1)),
@@ -178,7 +178,7 @@ class _DayBody extends StatelessWidget {
               ActionCard(
                 guideId: 'day.close',
                 icon: Symbols.point_of_sale_rounded,
-                title: tr('Finir ma journée'),
+                title: tr('Clôture de la journée'),
                 sub: tr('Ventes, reste et casse, argent de la caisse, résumé'),
                 tone: PillTone.accent,
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FinishDayScreen())),

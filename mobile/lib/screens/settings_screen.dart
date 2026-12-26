@@ -16,6 +16,7 @@ import 'subscription_screen.dart';
 import 'evening_summary.dart';
 import 'tables_screen.dart';
 import '../core/format.dart';
+import '../core/trade.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -25,6 +26,23 @@ class SettingsScreen extends StatelessWidget {
     'wavg': tr('Prix moyen d\'achat'),
     'lifo': tr('Dernier acheté, premier vendu (pour la gestion seulement)'),
   };
+
+  /// Matricule fiscal imprimé sur les tickets, avec ou sans tables.
+  static Future<void> _setTaxId(BuildContext context, Me me) async {
+    final c = TextEditingController(text: me.taxId ?? '');
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('Matricule fiscal')),
+        content: TextField(controller: c, autofocus: true, maxLength: 30, decoration: InputDecoration(labelText: tr('Imprimé sur les tickets'), hintText: '1234567/A/M/000')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Annuler'))),
+          FilledButton(onPressed: () => Navigator.pop(context, c.text), child: Text(tr('Enregistrer'))),
+        ],
+      ),
+    );
+    if (value != null && context.mounted) await _patch(context, {'taxId': value});
+  }
 
   static Future<void> _patch(BuildContext context, Json body) async {
     final session = SessionScope.of(context);
@@ -85,7 +103,7 @@ class SettingsScreen extends StatelessWidget {
         children: [
           PageHeader(
             title: tr('Réglages'),
-            subtitle: tr('Votre café, votre compte et vos préférences'),
+            subtitle: tr('Votre établissement, votre compte et vos préférences'),
             actions: [
               OutlinedButton.icon(
                 icon: const Icon(Symbols.logout_rounded, size: 18),
@@ -128,13 +146,15 @@ class SettingsScreen extends StatelessWidget {
                       onTap: () => push(const EveningSummarySettingsScreen()),
                     ),
                   if (me.isOwner) _LinkRow(icon: Symbols.workspace_premium_rounded, label: tr('Abonnement'), sub: _subscriptionText(me.subscription), onTap: () => push(const SubscriptionScreen())),
-                  if (me.canManage && me.has('express_order'))
+                  if (me.canManage && me.managesTables)
                     _LinkRow(
                       icon: Symbols.table_restaurant_rounded,
                       label: tr('Tables et QR codes'),
                       sub: tr('Nombre de tables, plan de salle, QR codes à imprimer'),
                       onTap: () => push(const TablesScreen()),
                     ),
+                  if (me.canManage)
+                    _LinkRow(icon: Symbols.badge_rounded, label: tr('Matricule fiscal'), sub: me.taxId ?? tr('Imprimé sur les tickets : à indiquer'), onTap: () => _setTaxId(context, me)),
                 ],
               ),
               if (me.canManage) const PushCard(),
@@ -146,7 +166,7 @@ class SettingsScreen extends StatelessWidget {
                       value: me.managerSeesMoney,
                       onChanged: (v) => _patch(context, {'managerSeesMoney': v}),
                       secondary: const _IconBox(Symbols.account_balance_rounded),
-                      title: Text(tr('Le gérant voit l\'argent'), style: TypeScale.plex(15, weight: FontWeight.w600)),
+                      title: Text(tr('Montants visibles par le gérant'), style: TypeScale.plex(15, weight: FontWeight.w600)),
                       subtitle: Text(
                         tr(
                           'Bilan du mois, banque et caisse, comptabilité, analyses des ventes, export pour le comptable. Sans cela, il garde les ventes et les sorties du jour, utiles à son travail.',
@@ -160,7 +180,7 @@ class SettingsScreen extends StatelessWidget {
                         onChanged: (v) => _patch(context, {'staffHandover': v}),
                         secondary: const _IconBox(Symbols.swap_horiz_rounded),
                         title: Text(tr('Les employés font la fin de service'), style: TypeScale.plex(15, weight: FontWeight.w600)),
-                        subtitle: Text(tr('Ils comptent ce qui reste et la casse, sans voir le stock.'), style: TypeScale.small),
+                        subtitle: Text(tr('Ils comptent les restants et la casse, sans voir le stock.'), style: TypeScale.small),
                       ),
                   ],
                 ),
@@ -171,18 +191,18 @@ class SettingsScreen extends StatelessWidget {
                   children: [
                     Text(tr('Notés à la fermeture de la caisse.'), style: TypeScale.small),
                     const SizedBox(height: 10),
-                    Text(tr('Pour qui ?'), style: TypeScale.plex(14, weight: FontWeight.w600)),
+                    Text(tr('Répartition des pourboires'), style: TypeScale.plex(14, weight: FontWeight.w600)),
                     const SizedBox(height: 6),
                     SegmentedButton<String>(
                       segments: [
-                        ButtonSegment(value: 'server', label: Text(tr('Le serveur qui ferme la caisse'))),
+                        ButtonSegment(value: 'server', label: Text(tr('La personne qui ferme la caisse'))),
                         ButtonSegment(value: 'team', label: Text(tr('Partagés entre l\'équipe du jour'))),
                       ],
                       selected: {me.tipsTo},
                       onSelectionChanged: (v) => _patch(context, {'tipsTo': v.first}),
                     ),
                     const SizedBox(height: 12),
-                    Text(tr('Donnés comment ?'), style: TypeScale.plex(14, weight: FontWeight.w600)),
+                    Text(tr('Mode de versement'), style: TypeScale.plex(14, weight: FontWeight.w600)),
                     const SizedBox(height: 6),
                     SegmentedButton<String>(
                       segments: [
@@ -252,7 +272,7 @@ class SettingsScreen extends StatelessWidget {
             side: [
               if (me.has('public_menu'))
                 SideCard(
-                  title: me.transformsProducts ? tr('Carte et prix · QR code') : tr('Articles et prix · QR code'),
+                  title: '${trade['onlineList']} · ${tr('QR code')}',
                   icon: Symbols.qr_code_2_rounded,
                   children: [
                     Text(tr('À afficher en salle, en vitrine ou au comptoir : vos clients voient vos articles et vos prix à jour.'), style: TypeScale.small),
@@ -267,7 +287,7 @@ class SettingsScreen extends StatelessWidget {
                           borderRadius: BorderRadius.circular(Radii.field),
                           border: Border.all(color: p.border),
                         ),
-                        child: PageImage(path: '/api/menu/qr', fit: BoxFit.contain, label: tr('QR code du menu')),
+                        child: PageImage(path: '/api/menu/qr', fit: BoxFit.contain, label: tr('QR code à imprimer')),
                       ),
                     ),
                     if (me.menuUrl != null) ...[
@@ -279,7 +299,7 @@ class SettingsScreen extends StatelessWidget {
                           label: Text(tr('Copier le lien')),
                           onPressed: () {
                             Clipboard.setData(ClipboardData(text: me.menuUrl!));
-                            showDone(context, tr('Lien du menu copié'));
+                            showDone(context, tr('Lien copié'));
                           },
                         ),
                       ),
@@ -442,12 +462,12 @@ class _SalesModeSectionState extends State<_SalesModeSection> {
     final modes = [
       ('count', Symbols.calculate_rounded, tr('Comptage des ventes'), tr('Sans caisse : on compte les articles vendus à la fin de chaque service.')),
       ('tables', Symbols.qr_code_2_rounded, tr('Tables et QR code'), tr('Le client commande depuis sa table, l\'équipe valide et encaisse.')),
-      ('register', Symbols.point_of_sale_rounded, tr('Caisse'), tr('Le serveur saisit chaque vente : ticket, espèces ou carte, monnaie à rendre.')),
+      ('register', Symbols.point_of_sale_rounded, tr('Caisse'), tr('L\'équipe saisit chaque vente : ticket, espèces ou carte, monnaie à rendre.')),
       (
         'room',
         Symbols.table_restaurant_rounded,
-        tr('Salle et caisse (restaurant)'),
-        tr('Le serveur prend la commande à la table, la cuisine la voit, l\'addition se règle par table et peut se partager. La caisse reste ouverte pour la vente au comptoir.'),
+        tr('Salle et caisse'),
+        tr('L\'équipe prend la commande à la table et la prépare. L\'addition se règle par table et peut se partager. La caisse reste ouverte pour la vente au comptoir.'),
       ),
     ];
     return Surface(
@@ -473,6 +493,8 @@ class _SalesModeSectionState extends State<_SalesModeSection> {
               child: Column(
                 children: [
                   for (final (id, icon, label, sub) in modes)
+                    // Une activité sans tables ne voit pas les modes de vente avec tables
+                    if (me.tablesExist || !const ['tables', 'room'].contains(id))
                     RadioListTile<String>(
                       value: id,
                       enabled: !_busy && me.salesModes[id] != false,

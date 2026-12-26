@@ -5,6 +5,7 @@ import '../core/i18n.dart';
 import '../core/api.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/trade.dart';
 import '../ui/widgets.dart';
 
 /// Inscription : le gérant choisit son activité, nomme son établissement et crée son accès.
@@ -19,17 +20,6 @@ class SignupScreen extends StatefulWidget {
     'grocery': Symbols.local_grocery_store_rounded,
     'shop': Symbols.storefront_rounded,
     'other': Symbols.category_rounded,
-  };
-
-  /// Ce que l'application prépare au départ, selon l'activité.
-  static Map<String, String> get starters => {
-    'cafe': tr('Boissons chaudes et fraîches avec leurs recettes (café, lait, thé…).'),
-    'restaurant': tr('Quelques plats types avec leurs ingrédients, à adapter à votre carte.'),
-    'tea_room': tr('Thés, cafés et pâtisseries (millefeuille, baklawa au kilo…), production du jour et commandes de gâteaux.'),
-    'bakery': tr('Pains, viennoiseries et pâtisseries avec farine, beurre, sucre…'),
-    'grocery': tr('Produits courants revendus à l\'unité (eau, lait, huile, pâtes…).'),
-    'shop': tr('Catalogue vide : ajoutez vos propres articles.'),
-    'other': tr('Catalogue vide : ajoutez vos propres articles.'),
   };
 
   @override
@@ -70,7 +60,10 @@ class _SignupScreenState extends State<SignupScreen> {
       appBar: backBar(context),
       body: Loader<List<Json>>(
         load: () async => (await api.get('/api/business-types') as List).cast<Json>(),
-        builder: (context, types, reload) => Form(
+        builder: (context, types, reload) {
+          final chosen = types.where((t) => t['value'] == _type).firstOrNull;
+          final words = Trade(chosen?['words'] as Json? ?? const {});
+          return Form(
           key: _form,
           child: ScreenList(
             maxWidth: 640,
@@ -91,12 +84,12 @@ class _SignupScreenState extends State<SignupScreen> {
                     ),
                 ],
               ),
-              if (_type != null) ...[const SizedBox(height: 10), Notice(SignupScreen.starters[_type] ?? '', tone: Tone.info, icon: Symbols.auto_awesome_rounded)],
+              if (chosen != null) _Promises(activity: chosen),
               SectionTitle(tr('Votre établissement')),
               TextFormField(
                 controller: _name,
                 textCapitalization: TextCapitalization.words,
-                decoration: InputDecoration(labelText: tr('Nom de l\'établissement'), hintText: tr('Ex. : Café des Amis')),
+                decoration: InputDecoration(labelText: tr('Nom de l\'établissement'), hintText: tr('Ex. : {0}', [words['exampleName']])),
                 validator: (v) => (v ?? '').trim().isEmpty ? tr('Nom obligatoire') : null,
               ),
               SectionTitle(tr('Vous')),
@@ -135,6 +128,49 @@ class _SignupScreenState extends State<SignupScreen> {
               ActionButton(label: tr('Créer mon compte'), onPressed: _submit),
             ],
           ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Ce que l'activité choisie reçoit, avec ses mots à elle (le serveur les donne).
+class _Promises extends StatelessWidget {
+  const _Promises({required this.activity});
+
+  final Json activity;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    final words = Trade(activity['words'] as Json? ?? const {});
+    final plan = activity['trialPlan'] as String?;
+    return Padding(
+      padding: const EdgeInsets.only(top: Space.m),
+      child: Surface(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Ce que Mhasbi prépare pour vous'), style: TypeScale.h3),
+            const SizedBox(height: Space.s),
+            for (final promise in [...words.list('promises'), words['starter']])
+              Padding(
+                padding: const EdgeInsets.only(bottom: Space.xs),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Symbols.check_circle_rounded, size: 20, color: p.success),
+                    const SizedBox(width: Space.s),
+                    Expanded(child: Text(promise, style: TypeScale.body)),
+                  ],
+                ),
+              ),
+            if (plan != null) ...[
+              const SizedBox(height: Space.xs),
+              Text(tr('Pendant 30 jours, vous essayez gratuitement la formule {0}.', [trServer(plan)]), style: TypeScale.small),
+            ],
+          ],
         ),
       ),
     );

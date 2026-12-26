@@ -159,7 +159,7 @@ final class Briefing
 
         if (\count($lines) < 3) {
             if ('employee' !== $role) {
-                $action('day', 'Ma journée');
+                $action('day', 'Suivi de la journée');
             }
             $lines[] = ['key' => 'ok', 'text' => [] === $lines ? 'Kol chay mrigel, nhar zin !' : 'El ba9i mrigel, nhar zin !'];
         }
@@ -167,7 +167,7 @@ final class Briefing
             $lines[] = ['key' => 'tip', 'text' => 'Ken t7eb, es2alni 3la ay 7aja fel app.'];
         }
         if ('employee' !== $role) {
-            $action('day', 'Ma journée');
+            $action('day', 'Suivi de la journée');
         }
 
         $name = $user->getName() ? ' '.explode(' ', $user->getName())[0] : '';

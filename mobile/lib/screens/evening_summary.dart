@@ -41,7 +41,7 @@ const _sampleLines = [
   {'text': '💸 Flous kharjet : 310,500 DT', 'alert': false},
   {'text': '🏦 Solde mta3 lyoum : 929,500 DT', 'alert': false},
   {'text': '🧮 Caisse : Matin s7i7a · Soir écart −8,000 DT ⚠️', 'alert': true},
-  {'text': '🛡️ Fuite estimée : 21,400 DT – akther produit : Café moulu', 'alert': true},
+  {'text': '🛡️ Fuite estimée : 21,400 DT – akther produit : Produit A', 'alert': true},
 ];
 
 /// Carte « Résumé du soir » de Ma journée (propriétaire) : le résumé du jour tel qu'il part
@@ -364,7 +364,7 @@ class _SettingsBodyState extends State<_SettingsBody> {
         Padding(
           padding: const EdgeInsets.only(top: Space.m),
           child: InfoHint(
-            tr('L\'envoi WhatsApp n\'est pas encore branché sur le serveur. En attendant, le résumé est dans Ma journée (bouton « Partager sur WhatsApp ») et par e-mail.'),
+            tr('L\'envoi WhatsApp n\'est pas encore branché sur le serveur. En attendant, le résumé est dans « Suivi de la journée » (bouton « Partager sur WhatsApp ») et par e-mail.'),
             icon: Symbols.info_rounded,
           ),
         ),

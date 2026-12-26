@@ -2,6 +2,7 @@
 
 namespace App\Tests\Functional;
 
+use App\Enum\BusinessType;
 use App\Entity\User;
 use App\Service\Onboarding\CafeOnboarding;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -22,11 +23,11 @@ abstract class ApiTestCase extends WebTestCase
         static::getContainer()->get('cache.rate_limiter')->clear();
     }
 
-    protected function createCafe(string $name = 'Café du Port', ?string $email = null): User
+    protected function createCafe(string $name = 'Café du Port', ?string $email = null, BusinessType $type = BusinessType::Cafe): User
     {
         $email ??= sprintf('gerant-%s@example.test', bin2hex(random_bytes(4)));
 
-        return static::getContainer()->get(CafeOnboarding::class)->create($name, $email, self::PASSWORD);
+        return static::getContainer()->get(CafeOnboarding::class)->create($name, $email, self::PASSWORD, $type);
     }
 
     /** Campagne de paie : calculer puis valider (mot de passe) un mois, avant de le clôturer. */

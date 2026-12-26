@@ -53,7 +53,7 @@ class PayrollCampaignCard extends StatelessWidget {
     final steps = <_Step>[
       _Step(
         tr('Préparer'),
-        tr('Primes, heures en plus, augmentations'),
+        tr('Primes, heures supplémentaires, augmentations'),
         done: computed || closed,
         actions: [
           if (!closed)
@@ -341,7 +341,7 @@ Future<void> showChecks(BuildContext context, List<Json> checks) => showModalBot
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(c['level'] == 'warn' ? Symbols.warning_amber_rounded : Symbols.info_rounded, color: c['level'] == 'warn' ? AppColors.warn : AppColors.accent),
-              title: Text(c['name'] as String? ?? tr('Le café')),
+              title: Text(c['name'] as String? ?? tr('L\'établissement')),
               subtitle: Text(c['message'] as String),
             ),
         ],

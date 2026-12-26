@@ -6,6 +6,7 @@ import '../core/api.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/trade.dart';
 import '../ui/widgets.dart';
 import 'planning_screen.dart' show hours;
 
@@ -60,7 +61,7 @@ class _RulesFormState extends State<_RulesForm> {
   /// Avec des postes, l'effectif du jour est la somme des postes.
   List<int> _staff(Json s) => _posts(s).isEmpty ? s['staff'] as List<int> : [for (var d = 0; d < 7; d++) _posts(s).fold<int>(0, (sum, p) => sum + (p['staff'] as List<int>)[d])];
 
-  static List<String> get commonPosts => [tr('Caissier'), tr('Comptoiriste'), tr('Serveur'), tr('Chicha'), tr('Barman'), tr('Cuisinier'), tr('Plongeur')];
+  static List<String> get commonPosts => trade.list('posts');
 
   /// Horaires spéciaux (Ramadan…) : mêmes services et effectifs, autres heures, entre deux dates.
   late final List<Json> _periods = [
@@ -148,7 +149,7 @@ class _RulesFormState extends State<_RulesForm> {
       children: [
         Text(
           tr(
-            'Décrivez les services de la journée et le nombre de personnes nécessaires chaque jour, au besoin poste par poste (caissier, serveur, chicha…). Le planning du mois est ensuite généré en respectant ces règles et la situation de chacun.',
+            'Décrivez les services de la journée et le nombre de personnes nécessaires chaque jour, au besoin poste par poste. Le planning du mois est ensuite généré en respectant ces règles et la situation de chacun.',
           ),
           style: TextStyle(color: AppColors.muted),
         ),
@@ -622,7 +623,7 @@ class _GenerateMonthScreenState extends State<GenerateMonthScreen> {
         ],
       ),
       if (missing.isNotEmpty) ...[
-        SectionTitle(tr('Il manque du monde')),
+        SectionTitle(tr('Effectif insuffisant')),
         Notice(
           tr('Pas assez de personnes disponibles en respectant les règles. Ajoutez quelqu\'un à l\'équipe, réduisez l\'effectif demandé ou complétez à la main après l\'enregistrement.'),
           tone: Tone.danger,

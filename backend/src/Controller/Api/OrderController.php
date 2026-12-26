@@ -158,7 +158,7 @@ final class OrderController extends ApiController
     {
         $order = $this->own(TableOrder::class, $id);
         $in = Payload::fromRequest($request);
-        $station = $this->station($in->string('station')) ?? throw new BusinessRuleException(['Poste attendu : cuisine ou bar.']);
+        $station = $this->station($in->string('station')) ?? throw new BusinessRuleException(['Lieu de préparation inconnu.']);
         $service->markReady($order, $station, (bool) $in->bool('ready', true));
 
         return $this->json($this->presenter->order($order));
@@ -174,7 +174,7 @@ final class OrderController extends ApiController
         }
         $station = $this->station($request->query->get('station'));
 
-        return $this->render('orders/kitchen_ticket.html.twig', ['order' => $this->presenter->kitchenOrder($order, $station), 'station' => $station, 'validatedAt' => $order->getValidatedAt()]);
+        return $this->render('orders/kitchen_ticket.html.twig', ['words' => \App\Service\Trade\Lexicon::for($this->cafe()->getBusinessType()), 'order' => $this->presenter->kitchenOrder($order, $station), 'station' => $station, 'validatedAt' => $order->getValidatedAt()]);
     }
 
     private function station(mixed $value): ?string
