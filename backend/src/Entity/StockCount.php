@@ -45,6 +45,10 @@ class StockCount
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
 
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?User $countedBy = null;
+
     public function __construct(Product $product, \DateTimeImmutable $countedOn, ?string $service, int $counted, int $expected)
     {
         $this->cafe = $product->getCafe();
@@ -62,4 +66,14 @@ class StockCount
     public function getService(): ?string { return $this->service; }
     public function getCounted(): int { return $this->counted; }
     public function getExpected(): int { return $this->expected; }
+    public function setExpected(int $expected): void { $this->expected = $expected; }
+    public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }
+    public function getCountedBy(): ?User { return $this->countedBy; }
+
+    public function setCountedBy(?User $user): static
+    {
+        $this->countedBy = $user;
+
+        return $this;
+    }
 }
