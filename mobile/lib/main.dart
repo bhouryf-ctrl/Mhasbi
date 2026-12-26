@@ -43,6 +43,7 @@ class MhasbiApp extends StatelessWidget {
         // Bandeau hors ligne au-dessus de tous les écrans
         builder: (context, child) {
           TypeScale.phone = MediaQuery.sizeOf(context).width < Breakpoints.tablet;
+          TypeScale.desktop = MediaQuery.sizeOf(context).width >= Breakpoints.desktop;
           return OfflineBanner(api: session.api, child: child ?? const SizedBox());
         },
         home: const _Gate(),

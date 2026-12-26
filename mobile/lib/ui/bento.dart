@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/i18n.dart';
+import 'band.dart';
 import 'kit.dart';
 import 'layout.dart';
 import 'tokens.dart';
@@ -30,7 +31,7 @@ class Bento extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const gap = Space.xl;
+    final gap = columns == 12 ? 18.0 : 14.0;
     // Téléphone : les chiffres vont par deux, le reste prend toute la largeur
     final phone = columns == 1;
     final cols = phone ? 2 : columns;
@@ -49,7 +50,7 @@ class Bento extends StatelessWidget {
     // Une rangée incomplète : sa dernière tuile prend la place qui reste, sauf une bande de chiffres
     for (final r in rows) {
       final free = cols - r.fold<int>(0, (a, t) => a + t.span);
-      if (free > 0 && !stat(r.last.child)) r.last = (id: r.last.id, span: r.last.span + free, child: r.last.child);
+      if (free > 0 && (phone || !stat(r.last.child))) r.last = (id: r.last.id, span: r.last.span + free, child: r.last.child);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -220,12 +221,13 @@ class BentoPositive extends StatelessWidget {
   }
 }
 
-/// Bloc de page sans cadre : un filet, le titre, un élément à droite, le contenu ; cliquable si [onTap].
+/// Bloc de page : une carte, le titre, un élément à droite, le contenu ; cliquable si [onTap].
 class BentoPanel extends StatelessWidget {
-  const BentoPanel({super.key, required this.title, required this.child, this.trailing, this.icon, this.onTap});
+  const BentoPanel({super.key, required this.title, required this.child, this.trailing, this.icon, this.onTap, this.tone = BlockTone.plain});
 
   final String title;
   final Widget child;
+  final BlockTone tone;
   final Widget? trailing;
 
   /// Gardée pour les écrans qui la donnent encore ; le titre suffit, elle n'est plus dessinée.
@@ -234,31 +236,25 @@ class BentoPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.current;
     return Semantics(
       button: onTap != null,
-      child: InkWell(
+      child: CardBox(
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.only(top: Space.m),
-          decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: p.border)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Semantics(header: true, child: Text(title, style: TypeScale.h2)),
-                  ),
-                  ?trailing,
-                ],
-              ),
-              const SizedBox(height: Space.s),
-              child,
-            ],
-          ),
+        tone: tone,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Semantics(header: true, child: Text(title, style: TypeScale.h2)),
+                ),
+                ?trailing,
+              ],
+            ),
+            const SizedBox(height: Space.s),
+            child,
+          ],
         ),
       ),
     );
@@ -285,8 +281,12 @@ class BentoCount extends StatelessWidget {
 }
 
 /// En-tête d'un tableau de bord : titre, phrase, et la part atteinte s'il y en a une.
-class SpaceHero extends StatelessWidget {
-  const SpaceHero({super.key, required this.title, required this.sentence, this.share, this.actions = const []});
+class SpaceHero extends StatelessWidget implements BandHeader {
+  const SpaceHero({super.key, required this.title, required this.sentence, this.share, this.actions = const [], this.shortcuts, this.ring});
+
+  /// Boutons du bandeau ; null : les raccourcis de l'espace en cours.
+  final List<BandAction>? shortcuts;
+  final (double, String)? ring;
 
   final String title;
   final String sentence;
@@ -294,6 +294,20 @@ class SpaceHero extends StatelessWidget {
 
   /// Part atteinte (paie réglée, mois dernier…), écrite avec son pourcentage.
   final ShareGauge? share;
+
+  @override
+  Widget band(BuildContext context) => PageBand(title: title, sub: sentence, actions: shortcuts ?? ShellScope.of(context)?.shortcuts ?? const [], others: actions, home: true, ring: ring);
+
+  @override
+  Widget? get below => share == null
+      ? null
+      : Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: Space.m),
+            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 360), child: share),
+          ),
+        );
 
   @override
   Widget build(BuildContext context) => Column(
@@ -323,7 +337,10 @@ class BentoStat extends StatelessWidget {
   final Color? tone;
 
   @override
-  Widget build(BuildContext context) => FigureBlock(rule: true, label: label, value: value, note: note, onTap: onTap, color: tone ?? (alert ? Palette.current.warningInk : null));
+  Widget build(BuildContext context) => CardBox(
+    onTap: onTap,
+    child: FigureBlock(label: label, value: value, note: note, color: tone ?? (alert ? Palette.current.warningInk : null)),
+  );
 }
 
 /// Mise en page commune d'un tableau de bord d'espace : en-tête puis grille, centrés sur 1280 px.
@@ -338,27 +355,14 @@ class SpaceBoard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 1100;
     var i = 0;
-    return ListView(
-      padding: EdgeInsets.fromLTRB(wide ? Space.l : Space.m, wide ? Space.l : Space.s, wide ? Space.l : Space.m, Space.xl),
+    return PageBody(
       children: [
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1280),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Enter(index: i++, child: hero),
-                const SizedBox(height: Space.m),
-                if (top != null) ...[top!, const SizedBox(height: Space.m)],
-                Bento(
-                  columns: bentoColumns(context),
-                  tiles: [for (final t in tiles) (id: t.id, span: t.span, child: Enter(index: i++, child: t.child))],
-                ),
-              ],
-            ),
-          ),
+        hero,
+        if (top != null) ...[top!, const SizedBox(height: Space.m)],
+        Bento(
+          columns: bentoColumns(context),
+          tiles: [for (final t in tiles) (id: t.id, span: t.span, child: Enter(index: i++, child: t.child))],
         ),
       ],
     );

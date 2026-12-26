@@ -156,7 +156,6 @@ class _PlanningScreenState extends State<PlanningScreen> {
     final sunday = DateTime(_monday.year, _monday.month, _monday.day + 6);
     final isCurrent = _monday == mondayOf(DateTime.now());
     return Scaffold(
-      appBar: backBar(context),
       body: Loader<Json>(
         key: _loader,
         load: () async {

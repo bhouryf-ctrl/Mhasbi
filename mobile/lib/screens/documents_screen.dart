@@ -6,10 +6,12 @@ import '../core/i18n.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../ui/band.dart';
 import '../ui/widgets.dart';
 import 'closure_screen.dart';
 import 'invoice_screen.dart';
 import 'scan_screen.dart';
+import 'shelf_parts.dart';
 
 export 'closure_screen.dart';
 export 'invoice_screen.dart';
@@ -49,28 +51,28 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     _filter = filter;
   });
 
+  String get _title => widget.onlyToVerify ? tr('À vérifier') : tr('Factures et documents');
+
   @override
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     final status = widget.onlyToVerify ? {'status': 'to_verify'} : null;
-    return Scaffold(
-      appBar: backBar(context),
-      body: Loader<(List<Invoice>, List<Closure>)>(
-        key: ValueKey('$_invoicePages-$_closurePages'),
-        load: () async {
-          final (invoices, moreInvoices) = await fetchPages(api, '/api/invoices', status, _invoicePages);
-          final (closures, moreClosures) = await fetchPages(api, '/api/closures', status, _closurePages);
-          _totals = await api.get('/api/documents/totals') as Json;
-          _moreInvoices = moreInvoices;
-          _moreClosures = moreClosures;
-          return (invoices.map(Invoice.fromJson).toList(), closures.map(Closure.fromJson).toList());
-        },
-        builder: (context, data, reload) => _build(context, data.$1, data.$2, reload),
-      ),
+    return BandLoader<(List<Invoice>, List<Closure>)>(
+      key: ValueKey('$_invoicePages-$_closurePages'),
+      title: _title,
+      load: () async {
+        final (invoices, moreInvoices) = await fetchPages(api, '/api/invoices', status, _invoicePages);
+        final (closures, moreClosures) = await fetchPages(api, '/api/closures', status, _closurePages);
+        _totals = await api.get('/api/documents/totals') as Json;
+        _moreInvoices = moreInvoices;
+        _moreClosures = moreClosures;
+        return (invoices.map(Invoice.fromJson).toList(), closures.map(Closure.fromJson).toList());
+      },
+      builder: (context, data, reload) => _build(context, data.$1, data.$2, reload),
     );
   }
 
-  Widget _build(BuildContext context, List<Invoice> invoices, List<Closure> closures, VoidCallback reload) {
+  Widget _build(BuildContext context, List<Invoice> invoices, List<Closure> closures, Future<void> Function() reload) {
     final p = Palette.current;
     final narrow = MediaQuery.sizeOf(context).width < Breakpoints.tablet;
     final toVerifyInvoices = invoices.where((i) => i.toVerify).toList();
@@ -145,7 +147,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       );
     }
 
-    String payment(Invoice i) => !i.validated ? '' : (i.paid ? tr('Payée') : (i.dueDate == null ? tr('À payer') : tr('Échéance {0}', [date(i.dueDate)])));
+    String payment(Invoice i) => !i.validated ? '' : (i.paid ? tr('Payée') : (i.dueOn == null ? tr('À payer') : tr('Échéance {0}', [date(i.dueOn)])));
 
     Widget row({required Widget leading, required String title, required String sub, required List<Widget> pills, required Widget amount, required VoidCallback onTap}) => InkWell(
       onTap: onTap,
@@ -187,10 +189,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     Widget invoiceRow(Invoice i) {
       final late = i.overdue;
       return row(
-        leading: iconBox(
-          i.kind == 'overhead' ? Symbols.payments_rounded : Symbols.receipt_long_rounded,
-          i.toVerify ? PillTone.warning : (late ? PillTone.danger : PillTone.primary),
-        ),
+        leading: iconBox(i.kind == 'overhead' ? Symbols.payments_rounded : Symbols.receipt_long_rounded, i.toVerify ? PillTone.warning : (late ? PillTone.danger : PillTone.primary)),
         title: i.supplierName,
         sub: [if (i.number != null) 'n° ${i.number}', date(i.issuedOn), if (i.kind == 'overhead') tr('frais généraux')].join(' · '),
         pills: [
@@ -198,7 +197,17 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           if (!narrow || !i.validated) _statusPill(i.status),
           if (i.validated) StatusPill(late ? tr('En retard') : payment(i), tone: late ? PillTone.danger : (i.paid ? PillTone.neutral : PillTone.accent), dense: true),
         ],
-        amount: Amount(i.totalInclTax ?? 0, size: 15),
+        // Payée en partie : le reste à payer
+        amount: i.paidAmount > 0 && !i.paid
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Amount(i.remaining, size: 15),
+                  Text(tr('sur {0}', [dt(i.totalInclTax)]), style: TypeScale.small),
+                ],
+              )
+            : Amount(i.totalInclTax ?? 0, size: 15),
         onTap: () => openInvoice(i),
       );
     }
@@ -212,11 +221,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         pills: [
           if (!narrow || c.status != 'validated' || c.cashGap == null) _statusPill(c.status),
           if (c.cashGap != null)
-            StatusPill(
-              gap == 0 ? tr('Caisse juste') : tr('Écart {0}', [dt(gap, sign: true)]),
-              tone: gap == 0 ? PillTone.success : (gap < 0 ? PillTone.danger : PillTone.warning),
-              dense: true,
-            ),
+            StatusPill(gap == 0 ? tr('Caisse juste') : tr('Écart {0}', [dt(gap, sign: true)]), tone: gap == 0 ? PillTone.success : (gap < 0 ? PillTone.danger : PillTone.warning), dense: true),
         ],
         amount: Amount(c.totalCollected ?? 0, size: 15),
         onTap: () => openClosure(c),
@@ -247,16 +252,14 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       for (final c in toVerifyClosures) (date(c.businessDate, weekday: true), tr('Caisse {0}', [c.register]), Symbols.point_of_sale_rounded, () => openClosure(c)),
     ];
 
-    return PageBody(
+    return BandPage(
+      title: _title,
+      onRefresh: reload,
+      actions: [
+        BandAction(icon: Symbols.add_a_photo_rounded, label: tr('Ajouter une facture'), primary: true, onTap: () => scan(DocKind.invoice)),
+        BandAction(icon: Symbols.point_of_sale_rounded, label: tr('Ticket de caisse'), onTap: () => scan(DocKind.closure)),
+      ],
       children: [
-        PageHeader(
-          title: widget.onlyToVerify ? tr('À vérifier') : tr('Factures et documents'),
-          subtitle: tr('Factures des fournisseurs et clôtures de caisse, à vérifier puis valider'),
-          actions: [
-            OutlinedButton.icon(icon: const Icon(Symbols.point_of_sale_rounded, size: 18), label: Text(tr('Ticket de caisse')), onPressed: () => scan(DocKind.closure)),
-            FilledButton.icon(icon: const Icon(Symbols.add_a_photo_rounded, size: 20), label: Text(tr('Ajouter une facture')), onPressed: () => scan(DocKind.invoice)),
-          ],
-        ),
         KpiStrip(
           items: [
             Kpi(
@@ -290,7 +293,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
               money: missing > 0 ? -missing : surplus,
               icon: Symbols.point_of_sale_rounded,
               tone: missing > 0 ? PillTone.danger : PillTone.neutral,
-              note: missing > 0 && surplus > 0 ? tr('manque ; en trop ailleurs : {0}', [dt(surplus)]) : tr('{0} clôtures', [_sum('gapCount')]),
+              note: missing > 0 && surplus > 0 ? tr('manque ; en trop ailleurs : {0}', [dt(surplus)]) : _sum('gapCount') == 1 ? tr('1 clôture') : tr('{0} clôtures', [_sum('gapCount')]),
               selected: _closures && _filter == 'gap',
               onTap: () => _show(closures: true, filter: 'gap'),
             ),
@@ -381,10 +384,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                 if (toCheck.length > 6) Text(tr('et {0} autres', [toCheck.length - 6]), style: TypeScale.small),
               ],
             ),
-            InfoHint(
-              tr('Une facture validée met le stock à jour et apparaît dans Banque et caisse. Une clôture validée compte les ventes du jour.'),
-              icon: Symbols.lightbulb_rounded,
-            ),
+            InfoHint(tr('Une facture validée met le stock à jour et apparaît dans Banque et caisse. Une clôture validée compte les ventes du jour.'), icon: Symbols.lightbulb_rounded),
           ],
         ),
       ],

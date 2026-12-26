@@ -84,15 +84,40 @@ final class StockLedger
         if ($quantity > 0) {
             $this->valuator->withdraw($product, $quantity, $movement->getValue() / $quantity, $movement->getOccurredOn());
         } elseif ($quantity < 0) {
-            $lastCost = $product->getLastCost();
-            $unitCost = 0 !== $movement->getValue() ? $movement->getValue() / $quantity : $product->getAverageCost();
-            $lot = $this->valuator->receive($product, -$quantity, $unitCost, $movement->getOccurredOn());
-            if (null !== $lot) {
-                $this->em->persist($lot);
-            }
-            $product->setLastCost($lastCost);
+            $this->putBack($movement);
         }
         $this->em->remove($movement);
+    }
+
+    /**
+     * Annule une perte ou un écart d'inventaire noté par erreur : le stock revient, et l'historique garde
+     * le mouvement et son inverse.
+     */
+    public function reverse(StockMovement $movement): StockMovement
+    {
+        $product = $movement->getProduct();
+        $quantity = $movement->getQuantity();
+        if ($quantity > 0) {
+            $this->valuator->withdraw($product, $quantity, $movement->getValue() / $quantity, $movement->getOccurredOn());
+        } elseif ($quantity < 0) {
+            $this->putBack($movement);
+        }
+
+        return $this->record((new StockMovement($product, $movement->getType(), -$quantity, -$movement->getValue(), $movement->getOccurredOn(),
+            mb_substr('Annulation · '.$movement->getReason(), 0, 255)))->reverses($movement));
+    }
+
+    /** Remet en stock ce qu'un mouvement a sorti, au même coût, sans changer le dernier prix d'achat. */
+    private function putBack(StockMovement $movement): void
+    {
+        $product = $movement->getProduct();
+        $lastCost = $product->getLastCost();
+        $unitCost = 0 !== $movement->getValue() ? $movement->getValue() / $movement->getQuantity() : $product->getAverageCost();
+        $lot = $this->valuator->receive($product, -$movement->getQuantity(), $unitCost, $movement->getOccurredOn());
+        if (null !== $lot) {
+            $this->em->persist($lot);
+        }
+        $product->setLastCost($lastCost);
     }
 
     private function record(StockMovement $movement): StockMovement

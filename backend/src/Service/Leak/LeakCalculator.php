@@ -108,6 +108,11 @@ final class LeakCalculator
                 'expectedValue' => (int) round($s['sales'] * ($unitCosts[$p] ?? 0)),
                 'status' => null,
                 'incomplete' => null,
+                // Les deux comptages de la période, pour montrer le calcul au gérant
+                'startDay' => $s['start']['day'] ?? null,
+                'startSlot' => $s['start']['slot'] ?? null,
+                'startCounted' => $s['start']['qty'] ?? null,
+                'counted' => $e['qty'] ?? null,
             ];
             if (null === $s['start']) {
                 $row['incomplete'] = 'Pas de comptage au début de la période';
@@ -237,6 +242,36 @@ final class LeakCalculator
         $t['status'] = $t['complete'] > 0 ? self::status($t['gap'], $t['expected'], $tolerance) : null;
 
         return $t;
+    }
+
+    /**
+     * Le calcul en clair, du premier au dernier comptage : au départ + acheté − vendu − pertes = devrait rester, puis compté.
+     * Null si les périodes ne se suivent pas ou si un comptage n'est connu que par son écart.
+     *
+     * @param list<array<string, mixed>> $rows périodes d'un même produit, dans l'ordre
+     *
+     * @return array{from: string, to: string, start: int, bought: int, sold: int, losses: int, left: int, counted: int, missing: int}|null
+     */
+    public static function equation(array $rows): ?array
+    {
+        $rows = array_values(array_filter($rows, static fn (array $r) => null === $r['incomplete']));
+        if ([] === $rows) {
+            return null;
+        }
+        $previous = null;
+        foreach ($rows as $r) {
+            if (null === $r['startCounted'] || null === $r['counted'] || (null !== $previous && [$previous['day'], $previous['slot']] !== [$r['startDay'], $r['startSlot']])) {
+                return null;
+            }
+            $previous = $r;
+        }
+        $bought = array_sum(array_column($rows, 'purchases'));
+        $sold = array_sum(array_column($rows, 'expected'));
+        $losses = array_sum(array_column($rows, 'losses'));
+        $left = $rows[0]['startCounted'] + $bought - $sold - $losses;
+
+        return ['from' => $rows[0]['startDay'], 'to' => $previous['day'], 'start' => $rows[0]['startCounted'], 'bought' => $bought, 'sold' => $sold,
+            'losses' => $losses, 'left' => $left, 'counted' => $previous['counted'], 'missing' => $left - $previous['counted']];
     }
 
     /** @return list<string> articles sans composition vendus entre deux comptages (début exclu, fin incluse) */

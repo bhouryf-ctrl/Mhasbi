@@ -113,6 +113,7 @@ final class DataReset
             foreach ([
                 'DELETE FROM stock_movement WHERE cafe_id = :cafe',
                 "DELETE FROM lot WHERE product_id IN ($products)",
+                'DELETE FROM purchase_order WHERE cafe_id = :cafe',
                 'DELETE FROM invoice WHERE cafe_id = :cafe',
                 'DELETE FROM cash_closure WHERE cafe_id = :cafe',
                 'DELETE FROM salary_payment WHERE cafe_id = :cafe',

@@ -26,20 +26,27 @@ final class PurchasePlanner
         private readonly EntityManagerInterface $em,
         private readonly ProductRepository $products,
         private readonly SalesForecast $forecast,
+        private readonly PurchaseOrders $orders,
     ) {
     }
 
     /**
      * Bon de commande proposé, regroupé par dernier fournisseur : de quoi tenir $days jours de ventes prévues et
      * garder le seuil en réserve. Un produit sous son seuil sans vente prévue remonte au double du seuil.
+     * « toOrder » marque la liste à commander, la même que dans Stock ; les autres lignes sont seulement à prévoir
+     * pour ces jours de ventes. Ce qui est déjà commandé n'est pas proposé une deuxième fois.
      *
      * @return list<array<string, mixed>>
      */
     public function order(Cafe $cafe, int $days): array
     {
         $needs = $days > 0 ? $this->needs($cafe, $days) : [];
+        $ordered = $this->orders->ordered($cafe);
         $wanted = [];
         foreach ($this->products->forCafe($cafe) as $product) {
+            if (isset($ordered[$product->getId()])) {
+                continue;
+            }
             $daily = $needs[$product->getId()] ?? [];
             $need = (int) ceil(array_sum($daily));
             $below = $product->isBelowThreshold();
@@ -56,9 +63,9 @@ final class PurchasePlanner
         foreach ($wanted as [$product, $missing, $need, $below, $daysLeft]) {
             $last = $lastLines[$product->getId()][0] ?? null;
             $conversion = $last?->getConversion();
-            $supplier = $last?->getInvoice()->getSupplier();
+            $supplier = $product->getSupplier() ?? $last?->getInvoice()->getSupplier();
             $key = $supplier?->getId() ?? 0;
-            $groups[$key] ??= ['supplier' => null === $supplier ? null : ['id' => $supplier->getId(), 'name' => $supplier->getName()], 'lines' => []];
+            $groups[$key] ??= ['supplier' => null === $supplier ? null : ['id' => $supplier->getId(), 'name' => $supplier->getName(), 'phone' => $supplier->getPhone()], 'lines' => []];
             $groups[$key]['lines'][] = [
                 'productId' => $product->getId(),
                 'product' => $product->getName(),
@@ -73,6 +80,7 @@ final class PurchasePlanner
                 // Ventes prévues : besoin sur la période (unité de base) et jours tenus avec le stock actuel
                 'need' => $need,
                 'belowThreshold' => $below,
+                'toOrder' => PurchaseOrders::isToOrder($product, $ordered),
                 'daysLeft' => $daysLeft,
             ];
         }

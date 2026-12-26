@@ -9,7 +9,16 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/pastrami.dart';
 import '../ui/widgets.dart';
+import '../core/trade.dart';
+import '../ui/band.dart';
+import '../ui/pieces.dart';
 import 'accounts_screen.dart';
+import 'dashboard_screen.dart';
+import 'handover_screen.dart';
+import 'kitchen_screen.dart';
+import 'service_kit.dart';
+import 'table_service.dart';
+import 'ticket_screen.dart';
 import 'count_screen.dart';
 import 'finish_day_screen.dart';
 import 'hr_daily_screens.dart';
@@ -21,7 +30,8 @@ import 'staff_screen.dart';
 import 'team_goals_screen.dart';
 import 'till_screen.dart';
 
-/// Application d'un employé : envoyer les tickets et factures, compter la caisse, voir son planning.
+/// Accueil d'un salarié, « Mon service » : un grand bouton pour ce qu'il a à faire maintenant, les autres dessous.
+/// Pas de barre du bas : chaque écran s'ouvre par-dessus et revient ici.
 class EmployeeHome extends StatefulWidget {
   const EmployeeHome({super.key});
 
@@ -30,68 +40,252 @@ class EmployeeHome extends StatefulWidget {
 }
 
 class _EmployeeHomeState extends State<EmployeeHome> {
-  int _tab = 0;
-  final _screen = ValueNotifier<String?>(null);
-  List<String> _ids = const [];
+  final _screen = ValueNotifier<String?>('home');
+  DayView? _day;
+  List<Json> _orders = const [];
+  Object? _error;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    // Les commandes des clients arrivent sans que l'écran soit touché
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (_screen.value == 'home') _load();
+    });
+  }
 
   @override
   void dispose() {
+    _timer?.cancel();
     _screen.dispose();
     super.dispose();
   }
 
-  /// Ouvre un écran demandé par Pastrami (le guide) : un onglet, ou une page par-dessus.
-  Future<void> _open(String id) async {
-    // La fin de service se fait maintenant dans « Finir ma journée »
-    final i = _ids.indexOf(id == 'handover' ? 'finish' : id);
-    if (i >= 0) {
-      setState(() => _tab = i);
-    } else if (id == 'planning' || id == 'staff_requests') {
-      _screen.value = id;
-      unawaited(
-        Navigator.push(context, MaterialPageRoute(builder: (_) => id == 'planning' ? const MyPlanningScreen() : const StaffRequestsScreen())).then((_) {
-          if (mounted) _screen.value = _ids[_tab.clamp(0, _ids.length - 1)];
-        }),
-      );
+  Me? get _me => SessionScope.of(context).me;
+  bool get _hasOrders => _me?.has('express_order') ?? false;
+  bool get _hasTill => (_me?.has('register') ?? false) && (_me?.canUseTill ?? false);
+  bool get _counts => _me?.canCountSales ?? false;
+
+  Future<void> _load() async {
+    final api = SessionScope.api(context);
+    final orders = _hasOrders;
+    try {
+      final day = await loadDay(context);
+      final list = orders ? (await api.get('/api/orders', {'status': 'today'}) as List).cast<Json>() : const <Json>[];
+      if (mounted) setState(() => (_day = day, _orders = list, _error = null));
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
     }
+  }
+
+  Widget? _page(String id) => switch (id) {
+    'orders' when _hasOrders => const OrdersScreen(),
+    'kitchen' when _hasOrders => const KitchenScreen(),
+    'till' when _hasTill => const TillScreen(),
+    'count' when _counts => const CountScreen(),
+    'handover' when _me?.canHandover ?? false => const HandoverScreen(),
+    'closure' => const TicketScreen(),
+    'delivery' => const ScanScreen(),
+    'planning' => const MyPlanningScreen(),
+    'staff_requests' => const StaffRequestsScreen(),
+    'me' => const _Me(),
+    _ => null,
+  };
+
+  /// Ouvre un écran, aussi à la demande de Pastrami (le guide).
+  Future<void> _open(String id) async {
+    // La fin de service se fait ici, sur « Mon service »
+    if (id == 'home' || id == 'finish') return Navigator.popUntil(context, (r) => r.isFirst);
+    final page = _page(id);
+    if (page == null) return;
+    unawaited(_push(id, page));
     await Future<void>.delayed(const Duration(milliseconds: 400));
+  }
+
+  Future<void> _push(String id, Widget page) async {
+    _screen.value = id;
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
+    if (!mounted) return;
+    _screen.value = 'home';
+    await _load();
+  }
+
+  /// Service à compter maintenant : le premier qui manque, sinon le dernier fait.
+  DayStep? get _count {
+    final all = _day?.steps.where((s) => s.kind == StepKind.sales && s.service != null && s.go == 'count').toList() ?? const <DayStep>[];
+    return all.where((s) => !s.done).firstOrNull ?? all.lastOrNull;
+  }
+
+  Future<void> _drawer(int closureId) => whenDayOpen(context, () async {
+    if (mounted && await employeeDrawer(context, closureId)) await _load();
+  });
+
+  List<Widget> _buttons() {
+    final restaurant = _me?.businessType == 'restaurant';
+    final count = _counts ? _count : null;
+    final left = _day?.steps.where((s) => s.kind == StepKind.leftovers).firstOrNull;
+    final busy = BusyTable.of([..._orders]).length;
+    final cash = _day?.step('cash');
+    final drawer = cash == null ? null : cash['closureId'] as int?;
+    final closed = _day?.closed ?? false;
+    final entries = <(IconData, String, String?, bool, VoidCallback)>[
+      if (restaurant && _hasOrders) (Symbols.room_service_rounded, tr('Commandes des tables'), tr('{0} en cours', [busy]), false, () => _open('orders')),
+      if (count != null)
+        (
+          count.done ? Symbols.check_circle_rounded : Symbols.checklist_rounded,
+          count.done ? count.title : countNow(count.service!),
+          count.sub,
+          count.done,
+          () => _push('count', CountScreen(service: count.service)),
+        )
+      else if (_counts)
+        (Symbols.checklist_rounded, tr('Compter les ventes'), null, false, () => _open('count')),
+      if (_hasTill && _count == null) (Symbols.point_of_sale_rounded, tr('Caisse'), null, false, () => _open('till')),
+      if (left != null && (_me?.canHandover ?? false)) (left.done ? Symbols.check_circle_rounded : Symbols.swap_horiz_rounded, left.title, left.sub, left.done, () => _open('handover')),
+      if (drawer != null)
+        (
+          cash!['done'] == true ? Symbols.check_circle_rounded : Symbols.savings_rounded,
+          tr('Compter le tiroir'),
+          cash['done'] == true ? tr('Tiroir compté') : (closed ? tr('Pas compté') : tr('À compter')),
+          cash['done'] == true,
+          cash['done'] == true ? () => showDone(context, tr('Le gérant peut le corriger')) : () => _drawer(drawer),
+        ),
+    ];
+    if (entries.isEmpty) entries.add((Symbols.photo_camera_rounded, tr('Photographier le ticket'), tr('Ticket de caisse (Z)'), false, () => _open('closure')));
+    return [for (final (i, (icon, title, sub, done, tap)) in entries.indexed) _ServiceButton(icon: icon, title: title, sub: sub, done: done, main: i == 0 && !done, onTap: tap)];
   }
 
   @override
   Widget build(BuildContext context) {
-    final me = SessionScope.of(context).me;
-    // Comptage des ventes, caisse : seulement si le propriétaire les a ouverts à ce compte
-    final counts = me?.canCountSales ?? false;
-    final orders = me?.has('express_order') ?? false;
-    final till = (me?.has('register') ?? false) && (me?.canUseTill ?? false);
-    final pages = [
-      if (orders) const OrdersScreen(),
-      if (till) const TillScreen(),
-      if (counts) const CountScreen(),
-      const FinishDayScreen(),
-      const ScanScreen(initialKind: DocKind.closure),
-      const _Me(),
-    ];
-    _ids = [if (orders) 'orders', if (till) 'till', if (counts) 'count', 'finish', 'closure', 'me'];
-    final current = _ids[_tab.clamp(0, _ids.length - 1)];
-    if (_screen.value != current) WidgetsBinding.instance.addPostFrameCallback((_) => _screen.value = current);
+    final me = _me;
+    final width = MediaQuery.sizeOf(context).width;
+    final restaurant = me?.businessType == 'restaurant';
+    final desktop = width >= Breakpoints.desktop;
+    final gap = desktop ? 18.0 : 14.0;
+    Widget stack(List<Widget> all) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, w) in all.indexed) ...[if (i > 0) SizedBox(height: gap), w],
+      ],
+    );
+    final left = stack([
+      Semantics(header: true, child: Text(tr('Mon service'), style: Txt.h2)),
+      if (_error != null) FailNote(tr('Le service du jour ne se charge pas.'), onRetry: _load),
+      if (_day != null)
+        ..._buttons()
+      else if (_error == null)
+        const Center(
+          child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()),
+        ),
+    ]);
+    final right = stack([
+      if (_hasOrders) TablesCard(BusyTable.of([..._orders]), onTable: (t) => _push('orders', OrdersScreen(table: t?.id))),
+      _mine(me),
+    ]);
     return PastramiHost(
       screen: _screen,
       openScreen: _open,
-      child: Scaffold(
-        body: pages[_tab.clamp(0, pages.length - 1)],
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _tab.clamp(0, pages.length - 1),
-          onDestinationSelected: (i) => setState(() => _tab = i),
-          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-          destinations: [
-            if (orders) NavigationDestination(icon: const Icon(Symbols.room_service_rounded), selectedIcon: const Icon(Symbols.room_service_rounded), label: tr('Commandes')),
-            if (counts) NavigationDestination(icon: const Icon(Symbols.calculate_rounded), selectedIcon: const Icon(Symbols.calculate_rounded), label: tr('Compter')),
-            if (till) NavigationDestination(icon: const Icon(Symbols.point_of_sale_rounded), label: tr('Caisse')),
-            NavigationDestination(icon: const Icon(Symbols.bedtime_rounded), label: tr('Finir')),
-            NavigationDestination(icon: const Icon(Symbols.photo_camera_rounded), selectedIcon: const Icon(Symbols.photo_camera_rounded), label: tr('Photo')),
-            NavigationDestination(icon: const Icon(Symbols.person_rounded), selectedIcon: const Icon(Symbols.person_rounded), label: tr('Mon espace')),
+      child: BandPage(
+        title: greeting(me),
+        sub: homeSub(context, me),
+        onRefresh: _load,
+        actions: [
+          if (_hasTill) BandAction(icon: Symbols.point_of_sale_rounded, label: tr('Caisse'), onTap: () => _open('till')),
+          if (_hasOrders && !restaurant) BandAction(icon: Symbols.room_service_rounded, label: tr('Commandes des tables'), onTap: () => _open('orders')),
+          if (_hasOrders) BandAction(icon: restaurant ? Symbols.skillet_rounded : Symbols.local_cafe_rounded, label: trade['stations'], onTap: () => _open('kitchen')),
+        ],
+        children: [
+          if (width < Breakpoints.tablet)
+            stack([left, right])
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: desktop ? 150 : 125, child: left),
+                SizedBox(width: gap),
+                Expanded(flex: 100, child: right),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Photos à envoyer, planning, demandes et compte.
+  Widget _mine(Me? me) {
+    final p = Palette.current;
+    Widget row(IconData icon, String title, String id) => Line(
+      lead: Icon(icon, size: 24, color: p.isDark ? p.ink : p.primary),
+      title: title,
+      onTap: () => _open(id),
+    );
+    return Panel(
+      padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: 8),
+      children: [
+        Lines(
+          children: [
+            row(Symbols.photo_camera_rounded, tr('Photographier le ticket de caisse'), 'closure'),
+            row(Symbols.local_shipping_rounded, tr('Photographier une facture'), 'delivery'),
+            if (me?.has('planning') ?? true) row(Symbols.calendar_month_rounded, tr('Mon planning'), 'planning'),
+            row(Symbols.inbox_rounded, tr('Mes demandes'), 'staff_requests'),
+            row(Symbols.person_rounded, tr('Mon espace'), 'me'),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Grand bouton d'un service : bleu nuit pour le premier, blanc ensuite, coche quand c'est fait.
+class _ServiceButton extends StatelessWidget {
+  const _ServiceButton({required this.icon, required this.title, required this.sub, required this.done, required this.main, required this.onTap});
+
+  final IconData icon;
+  final String title;
+  final String? sub;
+  final bool done;
+  final bool main;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    final ink = main ? Colors.white : (p.isDark ? p.ink : p.primary);
+    return Semantics(
+      button: true,
+      child: Material(
+        color: main ? p.hero : p.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: main ? p.hero : p.borderStrong),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            constraints: BoxConstraints(minHeight: main ? 104 : 84),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+            child: Row(
+              children: [
+                Icon(icon, size: 30, color: done ? p.success : ink),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: Txt.h2.copyWith(fontSize: 19, height: 1.25, color: ink)),
+                      if (sub != null) Text(sub!, style: Txt.muted.copyWith(fontSize: 15, color: main ? const Color(0xFFD3D9E8) : p.inkSecondary)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Icon(Directionality.of(context) == TextDirection.rtl ? Symbols.arrow_back_rounded : Symbols.arrow_forward_rounded, size: 24, color: ink),
+              ],
+            ),
+          ),
         ),
       ),
     );

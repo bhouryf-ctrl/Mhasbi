@@ -8,16 +8,22 @@ use App\Entity\ExpenseCategory;
 use App\Enum\InvoiceKind;
 use App\Entity\Invoice;
 use App\Entity\InvoiceLine;
+use App\Entity\InvoicePayment;
 use App\Entity\Product;
+use App\Entity\PurchaseOrder;
 use App\Entity\Supplier;
 use App\Enum\DocumentStatus;
+use App\Enum\PaymentMethod;
 use App\Exception\BusinessRuleException;
 use App\Message\ReadDocument;
 use App\Repository\InvoiceRepository;
 use App\Service\Document\DocumentChecker;
 use App\Service\Document\InvoiceValidator;
 use App\Service\Document\MappingSuggester;
+use App\Service\Money;
 use App\Service\Storage\DocumentStorage;
+use App\Service\Treasury\DrawerPayments;
+use Doctrine\DBAL\LockMode;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -44,6 +50,14 @@ final class InvoiceController extends ApiController
             return $this->json(array_map($this->presenter->invoice(...), $invoices->findBy(['cafe' => $this->cafe(), 'supplier' => $supplier], ['issuedOn' => 'DESC', 'id' => 'DESC'], 1000)));
         }
 
+        // Toutes les factures qui restent à payer (?unpaid=1), la plus urgente d'abord
+        if ($request->query->getBoolean('unpaid')) {
+            $due = array_filter($invoices->findBy(['cafe' => $this->cafe(), 'status' => DocumentStatus::Validated, 'paidOn' => null]), static fn (Invoice $i) => $i->getRemaining() > 0);
+            usort($due, static fn (Invoice $a, Invoice $b) => [$a->getDueOn(), $a->getId()] <=> [$b->getDueOn(), $b->getId()]);
+
+            return $this->json(array_map($this->presenter->invoice(...), $due));
+        }
+
         // Par pages de 50 (?page=2…) ; l'en-tête X-Has-More dit s'il en reste
         $page = max(1, min(1000, $request->query->getInt('page', 1)));
         $items = $invoices->forCafe($this->cafe(), $status, 51, ($page - 1) * 50);
@@ -58,14 +72,56 @@ final class InvoiceController extends ApiController
     public function upload(Request $request, DocumentStorage $storage, MessageBusInterface $bus): JsonResponse
     {
         $cafe = $this->cafe();
+        // Réception d'une commande : la facture lui est rattachée, et la validation la note reçue
+        $order = $this->orderToReceive($request);
         $invoice = new Invoice($cafe, $this->storePages($request, $storage, $cafe->getId()));
         $this->em->persist($invoice);
+        $order?->setInvoice($invoice);
+        // « Saisir à la main » avec des photos : elles sont gardées, rien n'est lu
+        if ($request->request->getBoolean('manual')) {
+            $invoice->setStatus(DocumentStatus::ToVerify);
+            $invoice->setIssuedOn($cafe->businessDay());
+            $invoice->setSupplier($order?->getSupplier());
+            $this->em->flush();
+
+            return $this->json($this->presenter->invoice($invoice), Response::HTTP_CREATED);
+        }
         $this->em->flush();
 
         $bus->dispatch(new ReadDocument(ReadDocument::INVOICE, $invoice->getId()));
         $this->em->refresh($invoice);
 
         return $this->json($this->presenter->invoice($invoice), Response::HTTP_ACCEPTED);
+    }
+
+    /** Facture saisie à la main, sans photo : { orderId? }. Rien à lire, elle est tout de suite « à vérifier ». */
+    #[Route('/manual', methods: ['POST'])]
+    public function manual(Request $request): JsonResponse
+    {
+        $order = $this->orderToReceive($request);
+        $invoice = new Invoice($this->cafe());
+        $invoice->setStatus(DocumentStatus::ToVerify);
+        $invoice->setIssuedOn($this->cafe()->businessDay());
+        $invoice->setSupplier($order?->getSupplier());
+        $this->em->persist($invoice);
+        $order?->setInvoice($invoice);
+        $this->em->flush();
+
+        return $this->json($this->presenter->invoice($invoice), Response::HTTP_CREATED);
+    }
+
+    private function orderToReceive(Request $request): ?PurchaseOrder
+    {
+        $id = $request->request->getInt('orderId') ?: (int) (Payload::fromRequest($request)->int('orderId') ?? 0);
+        if (0 === $id || !$this->isGranted('ROLE_MANAGER')) {
+            return null;
+        }
+        $order = $this->own(PurchaseOrder::class, $id);
+        if (!$order->isWaiting()) {
+            throw new BusinessRuleException(['Cette commande est déjà reçue ou annulée.']);
+        }
+
+        return $order;
     }
 
     #[Route('/{id}', methods: ['GET'], requirements: ['id' => '\d+'])]
@@ -129,7 +185,15 @@ final class InvoiceController extends ApiController
                     (int) $l->positiveInt('unitPrice', 0),
                     (int) $l->positiveInt('total', 0),
                 );
-                $productId = $l->int('productId');
+                if ($l->has('vatRate') && !$l->isNull('vatRate')) {
+                    $rate = $l->int('vatRate');
+                    if (!\in_array($rate, [0, 7, 13, 19], true)) {
+                        throw new BusinessRuleException(['Le taux de TVA doit être 0, 7, 13 ou 19 %.']);
+                    }
+                    $line->setVatRate($rate);
+                }
+                $line->setTracked($l->bool('tracked', true) ?? true);
+                $productId = $line->isTracked() ? $l->int('productId') : null;
                 if (null !== $productId) {
                     $line->mapTo($this->own(Product::class, $productId), $l->quantity('conversion'));
                 }
@@ -216,13 +280,93 @@ final class InvoiceController extends ApiController
     }
 
     /**
-     * Règlement d'une facture validée : { paymentMethod, paidOn? } ou { paid: false }.
+     * Paiement d'une facture : { paymentMethod, paidOn?, amount? (tout le reste sans montant), fromDrawer? },
+     * ou { paid: false } pour la remettre entièrement à payer.
      */
     #[Route('/{id}/payment', methods: ['POST'], requirements: ['id' => '\d+'])]
-    public function payment(int $id, Request $request): JsonResponse
+    public function payment(int $id, Request $request, DrawerPayments $drawer): JsonResponse
     {
         $invoice = $this->own(Invoice::class, $id);
-        PaymentInput::apply($invoice, Payload::fromRequest($request));
+        $in = Payload::fromRequest($request);
+        $this->em->wrapInTransaction(function () use ($invoice, $in, $drawer): void {
+            // Verrou : deux paiements envoyés en même temps ne dépassent pas ce qui est dû
+            $this->em->lock($invoice->getCafe(), LockMode::PESSIMISTIC_WRITE);
+            $this->em->refresh($invoice);
+            if (false === $in->bool('paid')) {
+                foreach ($invoice->getPayments()->toArray() as $payment) {
+                    $invoice->removePayment($payment);
+                }
+                $invoice->markUnpaid();
+
+                return;
+            }
+            // Le mode ou la date d'une facture déjà réglée d'un coup, ou pas encore validée
+            if (!$in->has('amount') && !$in->bool('fromDrawer', false)) {
+                if ($invoice->getPayments()->isEmpty() || !$invoice->isPaid()) {
+                    PaymentInput::apply($invoice, $in);
+
+                    return;
+                }
+                throw new BusinessRuleException(['Cette facture est déjà payée. Annulez d\'abord son paiement.']);
+            }
+            $this->pay($invoice, $in, $drawer);
+        });
+
+        return $this->json($this->presenter->invoice($invoice));
+    }
+
+    private function pay(Invoice $invoice, Payload $in, DrawerPayments $drawer): void
+    {
+        if (!$invoice->isValidated()) {
+            throw new BusinessRuleException(['Validez d\'abord cette facture.']);
+        }
+        $rest = $invoice->getRemaining();
+        if ($rest <= 0) {
+            throw new BusinessRuleException(['Cette facture est déjà payée.']);
+        }
+        $amount = (int) $in->positiveInt('amount', $rest);
+        if ($amount <= 0) {
+            throw new BusinessRuleException(['Indiquez le montant payé.']);
+        }
+        if ($amount > $rest) {
+            throw new BusinessRuleException([sprintf('Il reste seulement %s à payer.', Money::format($rest))]);
+        }
+        $method = PaymentMethod::tryFrom((string) $in->string('paymentMethod'))
+            ?? throw new BusinessRuleException(['Mode de paiement attendu : cash, transfer, card ou cheque.']);
+        $today = $this->cafe()->businessDay();
+        $date = $in->date('paidOn') ?? $today;
+        $fromDrawer = PaymentMethod::Cash === $method && true === $in->bool('fromDrawer');
+        if ($fromDrawer) {
+            $date = $today;
+            $state = $drawer->drawer($this->cafe(), $today);
+            if (!$state['open']) {
+                throw new BusinessRuleException(['Le tiroir du jour est déjà compté. Choisissez un autre mode de paiement.']);
+            }
+            if (null !== $state['available'] && $amount > $state['available']) {
+                throw new BusinessRuleException([sprintf('Il y a seulement %s dans le tiroir.', Money::format($state['available']))]);
+            }
+        }
+        $invoice->addPayment(new InvoicePayment($invoice, $amount, $date, $method, $fromDrawer));
+    }
+
+    /** Espèces disponibles dans le tiroir du jour, pour payer une facture. */
+    #[Route('/drawer', methods: ['GET'])]
+    public function drawer(DrawerPayments $drawer): JsonResponse
+    {
+        return $this->json($drawer->drawer($this->cafe(), $this->cafe()->businessDay()));
+    }
+
+    /** Annule un seul paiement (« 0 » : celui d'une facture réglée d'un coup) ; les autres restent. */
+    #[Route('/{id}/payments/{payment}', methods: ['DELETE'], requirements: ['id' => '\d+', 'payment' => '\d+'])]
+    public function cancelPayment(int $id, int $payment): JsonResponse
+    {
+        $invoice = $this->own(Invoice::class, $id);
+        if (0 === $payment) {
+            $invoice->markUnpaid();
+        } else {
+            $found = $invoice->getPayments()->findFirst(static fn (int $k, InvoicePayment $p) => $p->getId() === $payment) ?? throw $this->createNotFoundException();
+            $invoice->removePayment($found);
+        }
         $this->em->flush();
 
         return $this->json($this->presenter->invoice($invoice));

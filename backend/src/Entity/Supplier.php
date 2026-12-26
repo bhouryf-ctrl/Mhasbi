@@ -25,6 +25,10 @@ class Supplier
     #[ORM\Column(length: 40, nullable: true)]
     private ?string $taxId = null;
 
+    /** Téléphone, pour l'appeler et lui envoyer les commandes. */
+    #[ORM\Column(length: 30, nullable: true)]
+    private ?string $phone = null;
+
     public function __construct(Cafe $cafe, string $name)
     {
         $this->cafe = $cafe;
@@ -49,6 +53,18 @@ class Supplier
     public function setName(string $name): static
     {
         $this->name = $name;
+
+        return $this;
+    }
+
+    public function getPhone(): ?string
+    {
+        return $this->phone;
+    }
+
+    public function setPhone(?string $phone): static
+    {
+        $this->phone = $phone;
 
         return $this;
     }

@@ -71,7 +71,7 @@ security:
         - { path: ^/api/tables$, methods: [GET], roles: ROLE_EMPLOYEE }
         # Addition par table (et partagée) : toute l'équipe
         - { path: ^/api/tables/\d+/(bill|move)$, roles: ROLE_EMPLOYEE }
-        - { path: ^/api/orders(/\d+(/(validate|reject|served|payment|ticket|kitchen-ticket|ready|lines/\d+/remove))?)?$, roles: ROLE_EMPLOYEE }
+        - { path: ^/api/orders(/\d+(/(validate|reject|served|delivered|payment|ticket|kitchen-ticket|ready|lines/\d+/remove))?)?$, roles: ROLE_EMPLOYEE }
         - { path: ^/api/orders/(articles|kitchen)$, methods: [GET], roles: ROLE_EMPLOYEE }
         # Production du jour et commandes de gâteaux : toute l'équipe (pâtissier, vendeur)
         - { path: ^/api/(production(/articles)?|cake-orders(/\d+(/pay)?)?)$, roles: ROLE_EMPLOYEE }
@@ -85,7 +85,7 @@ security:
         # Fin de service : les employés si le propriétaire l'ouvre (contrôle dans StockController)
         - { path: ^/api/handover$, roles: ROLE_EMPLOYEE }
         # « Finir ma journée » : chacun voit ses étapes du soir (les chiffres seulement pour qui voit l'argent)
-        - { path: ^/api/day/finish$, roles: ROLE_EMPLOYEE }
+        - { path: ^/api/day/(finish|closing)$, roles: ROLE_EMPLOYEE }
         # Comptes : le gérant active ou désactive les employés, le propriétaire gère tout (contrôles dans AccountsController)
         - { path: ^/api/accounts, roles: ROLE_MANAGER }
         # Propriétaire : les réglages de l'établissement

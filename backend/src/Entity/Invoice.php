@@ -82,6 +82,11 @@ class Invoice
     #[ORM\OrderBy(['position' => 'ASC'])]
     private Collection $lines;
 
+    /** @var Collection<int, InvoicePayment> paiements notés un par un ; une facture marquée payée d'un coup n'en a pas */
+    #[ORM\OneToMany(targetEntity: InvoicePayment::class, mappedBy: 'invoice', cascade: ['persist', 'remove'], orphanRemoval: true)]
+    #[ORM\OrderBy(['id' => 'ASC'])]
+    private Collection $payments;
+
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
 
@@ -94,6 +99,7 @@ class Invoice
         $this->cafe = $cafe;
         $this->pages = $pages;
         $this->lines = new ArrayCollection();
+        $this->payments = new ArrayCollection();
         $this->createdAt = new \DateTimeImmutable();
     }
 
@@ -189,6 +195,66 @@ class Invoice
     public function isOverdue(): bool
     {
         return $this->isValidated() && null === $this->getPaidOn() && null !== $this->getDueOn() && $this->getDueOn() < new \DateTimeImmutable('today');
+    }
+
+    /** Ce que la facture coûte en tout, timbre compris. */
+    public function getAmountToPay(): int
+    {
+        return $this->totalInclTax ?? (int) $this->totalExclTax + (int) $this->totalTax + $this->stampDuty;
+    }
+
+    /** @return Collection<int, InvoicePayment> */
+    public function getPayments(): Collection
+    {
+        return $this->payments;
+    }
+
+    public function getPaymentsTotal(): int
+    {
+        return array_sum($this->payments->map(static fn (InvoicePayment $p) => $p->getAmount())->toArray());
+    }
+
+    /** Part réglée d'un coup (« payée le… ») en plus des paiements notés un par un. */
+    public function getSettledRest(): int
+    {
+        return $this->isPaid() ? max(0, $this->getAmountToPay() - $this->getPaymentsTotal()) : 0;
+    }
+
+    public function getPaidAmount(): int
+    {
+        return $this->isPaid() ? $this->getAmountToPay() : $this->getPaymentsTotal();
+    }
+
+    /** Ce qui reste dû au fournisseur. */
+    public function getRemaining(): int
+    {
+        return $this->getAmountToPay() - $this->getPaidAmount();
+    }
+
+    /** Note un paiement ; quand tout est payé, la facture est réglée à la date de ce paiement. */
+    public function addPayment(InvoicePayment $payment): static
+    {
+        $this->payments->add($payment);
+
+        return $this->settleIfCovered();
+    }
+
+    public function removePayment(InvoicePayment $payment): static
+    {
+        $this->payments->removeElement($payment);
+
+        return $this->markUnpaid();
+    }
+
+    /** Les paiements notés couvrent toute la facture : elle est réglée à la date du dernier. */
+    public function settleIfCovered(): static
+    {
+        if (!$this->payments->isEmpty() && !$this->isPaid() && $this->getPaymentsTotal() >= $this->getAmountToPay()) {
+            $last = $this->payments->last();
+            $this->markPaid($last->getPaidOn(), $last->getMethod());
+        }
+
+        return $this;
     }
 
     public function setIssuedOn(?\DateTimeImmutable $issuedOn): static

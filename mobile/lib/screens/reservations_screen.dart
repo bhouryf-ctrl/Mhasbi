@@ -58,7 +58,6 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
     final day = isoDate(_day);
     final label = date(day, weekday: true);
     return Scaffold(
-      appBar: backBar(context),
       body: Loader<Json>(
         key: _loader,
         load: () async => await api.get('/api/reservations', {'date': day}) as Json,
@@ -280,8 +279,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
                     FilledButton.icon(onPressed: () => Navigator.pop(ctx, 'send'), icon: const Icon(Symbols.send_rounded), label: Text(tr('Envoyer la confirmation'))),
                   if (manage && status == 'pending') FilledButton.icon(onPressed: () => Navigator.pop(ctx, 'confirm'), icon: const Icon(Symbols.check_rounded), label: Text(tr('Confirmer'))),
                   if (open) FilledButton.tonalIcon(onPressed: () => Navigator.pop(ctx, 'arrived'), icon: const Icon(Symbols.how_to_reg_rounded), label: Text(tr('Client arrivé'))),
-                  if (status == 'arrived')
-                    FilledButton.tonalIcon(onPressed: () => Navigator.pop(ctx, 'left'), icon: const Icon(Symbols.logout_rounded), label: Text(tr('Libérer la table'))),
+                  if (status == 'arrived') FilledButton.tonalIcon(onPressed: () => Navigator.pop(ctx, 'left'), icon: const Icon(Symbols.logout_rounded), label: Text(tr('Libérer la table'))),
                   if (manage && open) OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'table'), icon: const Icon(Symbols.table_restaurant_rounded), label: Text(tr('Choisir la table'))),
                   if (manage && (open || status == 'arrived')) OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'edit'), icon: const Icon(Symbols.edit_rounded), label: Text(tr('Modifier'))),
                   if (manage && status == 'confirmed') OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'no-show'), icon: const Icon(Symbols.person_off_rounded), label: Text(tr('Absent'))),

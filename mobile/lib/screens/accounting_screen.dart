@@ -74,10 +74,8 @@ class _AccountingScreenState extends State<AccountingScreen> {
         load: () async => await api.get('/api/accounting/ledger', {'from': _from, 'to': _to}) as Json,
         builder: (context, data, reload) {
           final warnings = (data['warnings'] as List).cast<String>();
-          final phone = MediaQuery.sizeOf(context).width < Breakpoints.tablet;
-          final side = phone ? Space.m : Space.xl;
-          return ListView(
-            padding: EdgeInsets.fromLTRB(side, phone ? Space.m : Space.xl, side, Space.xxl),
+          return PageBody(
+            bottom: Space.xxl,
             children: [
               PageHeader(
                 title: tr('Comptabilité'),
@@ -100,15 +98,21 @@ class _AccountingScreenState extends State<AccountingScreen> {
                 onSelect: (i) => setState(() => _tab = i),
               ),
               const SizedBox(height: Space.l),
-              if (_tab == 0) _Statements(data: data, period: _periodLabel, cafe: me?.cafe ?? ''),
-              if (_tab == 1) _Balance(data: data, onAccount: (a) => _openAccount(a)),
+              if (_tab == 0)
+                CardBox(
+                  child: _Statements(data: data, period: _periodLabel, cafe: me?.cafe ?? ''),
+                ),
+              if (_tab == 1)
+                CardBox(
+                  child: _Balance(data: data, onAccount: (a) => _openAccount(a)),
+                ),
               if (_tab == 2) ...[
                 if ((data['entryCount'] as int) > (data['entries'] as List).length)
                   Padding(
                     padding: const EdgeInsets.only(bottom: Space.s),
                     child: Text(tr('Les {0} dernières écritures. Le dossier envoyé au comptable les contient toutes.', [(data['entries'] as List).length]), style: TypeScale.small),
                   ),
-                _Entries(entries: (data['entries'] as List).cast<Json>().reversed.toList()),
+                CardBox(child: _Entries(entries: (data['entries'] as List).cast<Json>().reversed.toList())),
               ],
               const SizedBox(height: Space.m),
               Text(trServer(data['notice'] as String?), style: TypeScale.small),
@@ -242,35 +246,41 @@ class _Result extends StatelessWidget {
     final revenue = FigureBlock(label: tr('Produits (ventes HT)'), amount: income['revenue'] as int);
     final charges = FigureBlock(label: tr('Charges'), amount: income['totalCharges'] as int);
     if (MediaQuery.sizeOf(context).width < Breakpoints.desktop) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          main,
-          const SizedBox(height: Space.m),
-          const Divider(),
-          const SizedBox(height: Space.s),
-          revenue,
-          const SizedBox(height: Space.s),
-          const Divider(),
-          const SizedBox(height: Space.s),
-          charges,
-        ],
+      return CardBox(
+        tone: BlockTone.sun,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            main,
+            const SizedBox(height: Space.m),
+            const Divider(),
+            const SizedBox(height: Space.s),
+            revenue,
+            const SizedBox(height: Space.s),
+            const Divider(),
+            const SizedBox(height: Space.s),
+            charges,
+          ],
+        ),
       );
     }
     Widget line() => Padding(
       padding: const EdgeInsets.symmetric(horizontal: Space.l),
-      child: VerticalDivider(width: 1, color: p.border),
+      child: VerticalDivider(width: 1, color: p.sunLine),
     );
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(flex: 5, child: main),
-          line(),
-          Expanded(flex: 4, child: revenue),
-          line(),
-          Expanded(flex: 4, child: charges),
-        ],
+    return CardBox(
+      tone: BlockTone.sun,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(flex: 5, child: main),
+            line(),
+            Expanded(flex: 4, child: revenue),
+            line(),
+            Expanded(flex: 4, child: charges),
+          ],
+        ),
       ),
     );
   }

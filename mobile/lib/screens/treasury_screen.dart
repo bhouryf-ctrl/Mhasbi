@@ -30,7 +30,6 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
     final api = SessionScope.api(context);
     final p = Palette.current;
     return Scaffold(
-      appBar: backBar(context),
       body: Loader<Json>(
         load: () async => await api.get('/api/treasury') as Json,
         builder: (context, data, reload) {

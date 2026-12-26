@@ -49,32 +49,30 @@ class _ManagementScreenState extends State<ManagementScreen> {
     final isCurrent = _month == currentMonth();
     final label = monthLabel(_month);
     return Scaffold(
-      appBar: backBar(context),
       body: Loader<Json>(
         key: ValueKey(_month),
         load: () async => await api.get('/api/reports/month', {'month': _month}) as Json,
         builder: (context, report, reload) => _Report(
           report: report,
           inProgress: isCurrent,
-          header: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          header: HeaderBlock(
+            header: PageHeader(
+              title: tr('Bilan du mois'),
+              subtitle: tr('Résultat calculé avec les documents validés'),
+              actions: [
+                MoreMenu(
+                  label: tr('Exporter'),
+                  items: [
+                    MoreItem(Symbols.table_chart_rounded, tr('Activité du mois (Excel)'), () => exportMonth(context, _month, report)),
+                    if (SessionScope.of(context).me?.has('exports') ?? true)
+                      MoreItem(Symbols.ios_share_rounded, tr('Exporter le mois (ZIP)'), _export)
+                    else if (SessionScope.of(context).me?.locked('exports') ?? false)
+                      MoreItem(Symbols.lock_rounded, tr('Exporter le mois (ZIP)'), () => openFeature(context, 'exports', const SizedBox())),
+                  ],
+                ),
+              ],
+            ),
             children: [
-              PageHeader(
-                title: tr('Bilan du mois'),
-                subtitle: tr('Résultat calculé avec les documents validés'),
-                actions: [
-                  MoreMenu(
-                    label: tr('Exporter'),
-                    items: [
-                      MoreItem(Symbols.table_chart_rounded, tr('Activité du mois (Excel)'), () => exportMonth(context, _month, report)),
-                      if (SessionScope.of(context).me?.has('exports') ?? true)
-                        MoreItem(Symbols.ios_share_rounded, tr('Exporter le mois (ZIP)'), _export)
-                      else if (SessionScope.of(context).me?.locked('exports') ?? false)
-                        MoreItem(Symbols.lock_rounded, tr('Exporter le mois (ZIP)'), () => openFeature(context, 'exports', const SizedBox())),
-                    ],
-                  ),
-                ],
-              ),
               PeriodSwitcher(
                 label: label[0].toUpperCase() + label.substring(1),
                 prevLabel: tr('Mois précédent'),
@@ -240,9 +238,15 @@ class _Report extends StatelessWidget {
               ),
             ),
             const SizedBox(height: Space.l),
-            Text((trade.hasRecipes ? tr('Ingrédients : {0} du prix de vente', [percent(material['rate'] as num?)]) : tr('Achats : {0} du prix de vente', [percent(material['rate'] as num?)])), style: TypeScale.h2),
+            Text(
+              (trade.hasRecipes ? tr('Ingrédients : {0} du prix de vente', [percent(material['rate'] as num?)]) : tr('Achats : {0} du prix de vente', [percent(material['rate'] as num?)])),
+              style: TypeScale.h2,
+            ),
             const SizedBox(height: Space.xxs),
-            Text((trade.hasRecipes ? tr('Au-delà de 35 %, l\'article rapporte peu : revoyez son prix ou sa recette.') : tr('Part du prix de vente qui sert à racheter les articles vendus.')), style: TypeScale.small),
+            Text(
+              (trade.hasRecipes ? tr('Au-delà de 35 %, l\'article rapporte peu : revoyez son prix ou sa recette.') : tr('Part du prix de vente qui sert à racheter les articles vendus.')),
+              style: TypeScale.small,
+            ),
             const SizedBox(height: Space.s),
             if (articles.isEmpty)
               EmptyState(title: tr('Aucune vente ce mois-ci.'), art: EmptyArt.cup, compact: true)
@@ -271,7 +275,9 @@ class _Report extends StatelessWidget {
                                         children: [
                                           Text(a['article'] as String, style: TypeScale.plex(15, weight: FontWeight.w600)),
                                           Text(
-                                            (trade.hasRecipes ? tr('Ingrédients {0} · prix {1} HT · {2} vendus', [dt(a['recipeCost'] as int), dt(a['salePriceExclTax'] as int), a['quantitySold']]) : tr('Achat {0} · prix {1} HT · {2} vendus', [dt(a['recipeCost'] as int), dt(a['salePriceExclTax'] as int), a['quantitySold']])),
+                                            (trade.hasRecipes
+                                                ? tr('Ingrédients {0} · prix {1} HT · {2} vendus', [dt(a['recipeCost'] as int), dt(a['salePriceExclTax'] as int), a['quantitySold']])
+                                                : tr('Achat {0} · prix {1} HT · {2} vendus', [dt(a['recipeCost'] as int), dt(a['salePriceExclTax'] as int), a['quantitySold']])),
                                             style: TypeScale.small,
                                           ),
                                         ],

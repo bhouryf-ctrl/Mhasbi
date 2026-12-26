@@ -28,7 +28,7 @@ final class MappingSuggester
             return;
         }
         foreach ($invoice->getLines() as $line) {
-            if (null !== $line->getProduct()) {
+            if (null !== $line->getProduct() || !$line->isTracked()) {
                 continue;
             }
             $mapping = $this->supplierMappings->findFor($supplier, $line->getDesignation());

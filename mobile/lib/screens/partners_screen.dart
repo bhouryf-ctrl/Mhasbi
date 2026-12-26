@@ -120,7 +120,6 @@ class PartnersScreen extends StatelessWidget {
     final api = SessionScope.api(context);
     final locked = !(me?.has('partners') ?? true);
     return Scaffold(
-      appBar: backBar(context),
       body: locked
           ? LockedPreview(plan: 'Pro', feature: 'partners', child: _content(context, _sample, () async {}))
           : Loader<Json>(load: () async => await api.get('/api/partners') as Json, builder: _content),

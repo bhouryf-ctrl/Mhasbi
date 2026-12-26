@@ -4,8 +4,8 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/i18n.dart';
+import 'band.dart';
 import 'kit.dart';
-import 'page_bar.dart';
 import 'tokens.dart';
 
 /// Structure des écrans internes : en-tête riche, bande d'indicateurs, tuiles d'action en grille,
@@ -90,15 +90,96 @@ class PageBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final side = box.maxWidth > Breakpoints.content + 2 * Space.l ? (box.maxWidth - Breakpoints.content) / 2 : (box.maxWidth >= Breakpoints.tablet ? Space.l : Space.m);
-      return ListView(
-        controller: controller,
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(side, top ?? (showsBack(context) ? Space.xs : Space.l), side, bottom),
-        children: children,
+      final (band, rest) = PageFrame.split(context, children);
+      final m = PageFrame.margins(context, box.maxWidth, bottom: bottom, top: top);
+      final sides = EdgeInsets.only(left: m.left, right: m.right);
+      return PageFrame(
+        child: ListView(
+          controller: controller,
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.only(bottom: m.bottom),
+          children: [
+            ?band,
+            SizedBox(height: m.top),
+            for (final c in rest) Padding(key: c.key == null ? null : ValueKey(c.key), padding: sides, child: c),
+          ],
+        ),
       );
     },
   );
+}
+
+/// Un en-tête qui se dessine en bandeau quand il ouvre la page.
+abstract interface class BandHeader {
+  Widget? band(BuildContext context);
+
+  /// Ce qui reste sous le bandeau ; null : rien.
+  Widget? get below;
+}
+
+/// Un en-tête suivi de ses réglages (période, filtres), passés d'un bloc à la page.
+class HeaderBlock extends StatelessWidget implements BandHeader {
+  const HeaderBlock({super.key, required this.header, required this.children});
+
+  final PageHeader header;
+  final List<Widget> children;
+
+  @override
+  Widget? band(BuildContext context) => header.band(context);
+
+  @override
+  Widget get below => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [header, ...children]);
+}
+
+/// Une page qui n'a pas de barre au-dessus : son en-tête devient le bandeau bleu nuit, sur toute la largeur.
+class PageFrame extends InheritedWidget {
+  const PageFrame({super.key, required super.child});
+
+  /// Le bandeau s'il y en a un, et le reste de la page.
+  static (Widget?, List<Widget>) split(BuildContext context, List<Widget> children) {
+    if (children.isEmpty || !_bare(context)) return (null, children);
+    final first = children.first;
+    if (first is! BandHeader) return (null, children);
+    final header = first as BandHeader;
+    final band = header.band(context);
+    if (band == null) return (null, children);
+    return (band, [?header.below, ...children.skip(1)]);
+  }
+
+  /// Page d'un écran sans barre, pas encore dans une autre page (ni dans une feuille).
+  static bool _bare(BuildContext context) {
+    final scaffold = Scaffold.maybeOf(context);
+    return scaffold != null && scaffold.widget.appBar == null && Scrollable.maybeOf(context) == null && context.getInheritedWidgetOfExactType<PageFrame>() == null;
+  }
+
+  /// Pendant le chargement, ou si la page ne s'ouvre pas : le bandeau est déjà là, avec le retour.
+  static Widget waiting(BuildContext context, Widget child) {
+    if (!_bare(context)) return child;
+    final id = ModalRoute.of(context)?.settings.name;
+    return Column(
+      children: [
+        PageBand(title: ShellScope.of(context)?.titleOf(id) ?? ''),
+        Expanded(child: child),
+      ],
+    );
+  }
+
+  /// Marges du contenu : aligné sur le titre du bandeau ; les pages étroites restent centrées.
+  static EdgeInsets margins(BuildContext context, double width, {double max = Breakpoints.content, double bottom = Space.xl, double? top}) {
+    final side = width >= Breakpoints.tablet ? Space.l : Space.m;
+    final spare = width - max - 2 * side;
+    final above = top ?? (width >= Breakpoints.tablet ? Space.l : Space.m);
+    if (spare <= 0) return EdgeInsets.fromLTRB(side, above, side, bottom);
+    if (max < Breakpoints.content) return EdgeInsets.fromLTRB(side + spare / 2, above, side + spare / 2, bottom);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return EdgeInsets.fromLTRB(rtl ? side + spare : side, above, rtl ? side : side + spare, bottom);
+  }
+
+  @override
+  bool updateShouldNotify(PageFrame old) => false;
 }
 
 /// Onglets d'une page : du texte, un trait bleu nuit sous l'onglet ouvert.
@@ -115,7 +196,7 @@ class PageTabs extends StatelessWidget {
     final strong = p.isDark ? p.ink : p.primary;
     return DecoratedBox(
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: p.border)),
+        border: Border(bottom: BorderSide(color: p.pageLine)),
       ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -241,8 +322,10 @@ class KpiStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: Space.m, bottom: Space.m),
-    child: ResponsiveGrid(phone: 2, tablet: items.length > 3 ? 2 : 3, desktop: items.length, children: items),
+    padding: const EdgeInsets.only(bottom: Space.m),
+    child: CardBox(
+      child: ResponsiveGrid(phone: 2, tablet: items.length > 3 ? 2 : 3, desktop: items.length, gap: Space.m, children: items),
+    ),
   );
 }
 
@@ -361,8 +444,10 @@ class SideCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(top: Space.m),
-      child: Surface(
+      padding: const EdgeInsets.only(top: Space.m, bottom: Space.xs),
+      child: CardBox(
+        // Le contexte de la page se détache en jaune
+        tone: BlockTone.sun,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -668,7 +753,7 @@ class ShareBars extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final (i, s) in rows.indexed)
+        for (final s in rows)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Column(
@@ -691,7 +776,7 @@ class ShareBars extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: Space.xxs),
-                LevelGauge(value: top == 0 ? 0 : s.value / top, color: i == 0 ? p.primary : p.data, height: 6),
+                LevelGauge(value: top == 0 ? 0 : s.value / top, color: p.accent, height: 8),
               ],
             ),
           ),
@@ -828,7 +913,9 @@ class Kind {
 Kind productKind(String name) {
   final n = name.toLowerCase();
   bool has(List<String> words) => words.any(n.contains);
-  if (has(['charbon', 'chicha', 'jirak', 'tabac', 'mo3assel', 'narguil', 'foil', 'aluminium'])) return Kind('chicha', tr('Charbon et accessoires'), Symbols.local_fire_department_rounded, PillTone.terracotta);
+  if (has(['charbon', 'chicha', 'jirak', 'tabac', 'mo3assel', 'narguil', 'foil', 'aluminium'])) {
+    return Kind('chicha', tr('Charbon et accessoires'), Symbols.local_fire_department_rounded, PillTone.terracotta);
+  }
   if (has(['café', 'cafe', 'expresso', 'espresso', 'capucin', 'grain', 'nescaf'])) return Kind('cafe', tr('Café'), Symbols.coffee_rounded, PillTone.accent);
   if (has(['thé', 'the ', 'menthe', 'verveine', 'tisane', 'infusion']) || n == 'thé' || n.startsWith('the')) return Kind('the', tr('Thé'), Symbols.eco_rounded, PillTone.success);
   if (has(['lait', 'crème', 'creme', 'chantilly', 'yaourt', 'beurre', 'fromage'])) return Kind('lait', tr('Lait et crème'), Symbols.water_drop_rounded, PillTone.primary);
@@ -1030,6 +1117,7 @@ class StickyBar extends StatelessWidget {
         child: SafeArea(
           top: false,
           child: Center(
+            heightFactor: 1,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: Breakpoints.content),
               child: Padding(padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, Space.s), child: child),

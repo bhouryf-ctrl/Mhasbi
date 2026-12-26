@@ -97,7 +97,6 @@ class _FiscalScreenState extends State<FiscalScreen> {
   Widget build(BuildContext context) {
     final p = Palette.current;
     return Scaffold(
-      appBar: backBar(context),
       body: Loader<Json>(
         key: _loader,
         load: () async => await SessionScope.api(context).get('/api/fiscal') as Json,

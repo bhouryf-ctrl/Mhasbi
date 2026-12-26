@@ -3,8 +3,8 @@ import 'package:material_ui/material_ui.dart';
 /// Design tokens de Mhasbi : « le carnet du gérant de café ».
 ///
 /// Toutes les couleurs, tailles, rayons, ombres et durées de l'application viennent d'ici.
-/// Deux palettes : claire (bleu nuit, blanc, gris) et sombre. Le safran est réservé au point à regarder :
-/// un seul par carte ou par graphique.
+/// Deux palettes : claire (« Bleu nuit » : bandeau bleu nuit, page blanche, blocs bleu pâle, jaune et rose) et sombre.
+/// Le safran est réservé au bouton principal et au point à regarder.
 /// La palette en cours est choisie au démarrage et à chaque changement d'apparence
 /// (Réglages > Apparence, ou le réglage du téléphone).
 @immutable
@@ -43,11 +43,23 @@ class Palette {
     required this.sidebar,
     required this.sidebarDeep,
     required this.shadow,
+    required this.field,
+    required this.sun,
+    required this.sunInk,
+    required this.sunLine,
+    required this.rose,
+    required this.roseInk,
+    required this.roseLine,
+    required this.burgundy,
+    required this.pageLine,
+    required this.night,
+    required this.nightInk,
+    required this.nightBar,
   });
 
   final Brightness brightness;
 
-  /// Fond de page et surfaces : blanc pur. « surfaceAlt » : survol et squelettes seulement.
+  /// Fond de page (blanc) et cartes (bleu pâle : la couleur vient des blocs). « surfaceAlt » : survol, zones douces, squelettes.
   final Color background;
   final Color surface;
   final Color surfaceAlt;
@@ -100,42 +112,74 @@ class Palette {
   /// Teinte des ombres (bleu nuit en clair, noir en sombre).
   final Color shadow;
 
+  /// Fond des champs de saisie, un cran plus clair que la carte.
+  final Color field;
+
+  /// Blocs de couleur : jaune pour l'argent, rose pour les achats, bordeaux pour ce qui attend une décision.
+  final Color sun;
+  final Color sunInk;
+  final Color sunLine;
+  final Color rose;
+  final Color roseInk;
+  final Color roseLine;
+  final Color burgundy;
+
+  /// Trait posé directement sur la page (« border » ne se voit que dans une carte).
+  final Color pageLine;
+
+  /// Carte bleu nuit : son fond, son texte discret, ses barres ordinaires.
+  final Color night;
+  final Color nightInk;
+  final Color nightBar;
+
   bool get isDark => brightness == Brightness.dark;
 
   static const light = Palette(
     brightness: Brightness.light,
     background: Color(0xFFFFFFFF),
-    surface: Color(0xFFFFFFFF),
-    surfaceAlt: Color(0xFFF6F7F9),
-    border: Color(0xFFE6E8EC),
-    borderStrong: Color(0xFFC5CAD3),
+    surface: Color(0xFFE9EEF9),
+    surfaceAlt: Color(0xFFDCE4F3),
+    border: Color(0xFFCBD5EA),
+    borderStrong: Color(0xFF7C88A4),
     ink: Color(0xFF141B2D),
-    inkSecondary: Color(0xFF566074),
-    inkMuted: Color(0xFF566074),
-    data: Color(0xFFC5CAD3),
+    inkSecondary: Color(0xFF46526B),
+    inkMuted: Color(0xFF46526B),
+    data: Color(0xFF9FB0D3),
     primary: Color(0xFF1E2B50),
     primaryHover: Color(0xFF2A3A68),
-    primarySoft: Color(0xFFEEF0F5),
+    primarySoft: Color(0xFFD3DDF1),
     onPrimary: Color(0xFFFFFFFF),
     accent: Color(0xFFDFA320),
-    accentSoft: Color(0xFFFBF3E0),
-    accentInk: Color(0xFF8A5A00),
-    terracotta: Color(0xFF8A5A00),
-    terracottaSoft: Color(0xFFFBF3E0),
-    terracottaInk: Color(0xFF8A5A00),
-    success: Color(0xFF1B7A4B),
-    successSoft: Color(0xFFE6F2EB),
-    successInk: Color(0xFF1B7A4B),
-    warning: Color(0xFF8A5A00),
-    warningSoft: Color(0xFFFBF3E0),
-    warningInk: Color(0xFF8A5A00),
-    danger: Color(0xFFB3261E),
-    dangerSoft: Color(0xFFFBEAE9),
-    dangerInk: Color(0xFFB3261E),
+    accentSoft: Color(0xFFF7E3B0),
+    accentInk: Color(0xFF704700),
+    terracotta: Color(0xFF704700),
+    terracottaSoft: Color(0xFFF7E3B0),
+    terracottaInk: Color(0xFF704700),
+    success: Color(0xFF17683F),
+    successSoft: Color(0xFFD3E8DC),
+    successInk: Color(0xFF17683F),
+    warning: Color(0xFF704700),
+    warningSoft: Color(0xFFF7E3B0),
+    warningInk: Color(0xFF704700),
+    danger: Color(0xFFA3212F),
+    dangerSoft: Color(0xFFF1D3D8),
+    dangerInk: Color(0xFFA3212F),
     hero: Color(0xFF1E2B50),
     sidebar: Color(0xFF17223F),
     sidebarDeep: Color(0xFF111A33),
     shadow: Color(0xFF141B2D),
+    field: Color(0xFFFFFFFF),
+    sun: Color(0xFFF7E3B0),
+    sunInk: Color(0xFF5A4308),
+    sunLine: Color(0xFFE2C67F),
+    rose: Color(0xFFEBCFD8),
+    roseInk: Color(0xFF632036),
+    roseLine: Color(0xFFD3A9B7),
+    burgundy: Color(0xFF7A1F3D),
+    pageLine: Color(0xFFCBD5EA),
+    night: Color(0xFF1E2B50),
+    nightInk: Color(0xFFC5CFE6),
+    nightBar: Color(0xFF6F86BE),
   );
 
   static const dark = Palette(
@@ -144,7 +188,7 @@ class Palette {
     surface: Color(0xFF1A1D25),
     surfaceAlt: Color(0xFF20242E),
     border: Color(0xFF2C313D),
-    borderStrong: Color(0xFF3A4050),
+    borderStrong: Color(0xFF6F788B),
     ink: Color(0xFFEEF0F4),
     inkSecondary: Color(0xFFB3BAC6),
     inkMuted: Color(0xFF8F97A5),
@@ -172,6 +216,18 @@ class Palette {
     sidebar: Color(0xFF0F172E),
     sidebarDeep: Color(0xFF0A1124),
     shadow: Color(0xFF000000),
+    field: Color(0xFF14171E),
+    sun: Color(0xFF3A2E14),
+    sunInk: Color(0xFFEBCB82),
+    sunLine: Color(0xFF5C4A20),
+    rose: Color(0xFF3A1D28),
+    roseInk: Color(0xFFEBB4C5),
+    roseLine: Color(0xFF5E3242),
+    burgundy: Color(0xFF7A1F3D),
+    pageLine: Color(0xFF3A4152),
+    night: Color(0xFF1E2A4A),
+    nightInk: Color(0xFFC5CFE6),
+    nightBar: Color(0xFF6F86BE),
   );
 
   /// Palette en cours (voir [Appearance]).
@@ -192,9 +248,9 @@ abstract final class Space {
 
 /// Rayons : champs et boutons, cartes, modales et cartes héros, pilules.
 abstract final class Radii {
-  static const field = 8.0;
-  static const card = 12.0;
-  static const hero = 12.0;
+  static const field = 12.0;
+  static const card = 16.0;
+  static const hero = 18.0;
   static const pill = 999.0;
 
   /// Petites étiquettes et créneaux du planning.
@@ -232,9 +288,9 @@ abstract final class Breakpoints {
   static const content = 1200.0;
 }
 
-/// Polices embarquées : Alexandria pour les titres et grands chiffres, IBM Plex pour les textes et tableaux.
+/// Police embarquée : IBM Plex Sans partout, titres et chiffres compris.
 abstract final class Fonts {
-  static const display = 'Alexandria';
+  static const display = 'IBMPlexSans';
   static const body = 'IBMPlexSans';
   static const fallback = ['IBMPlexSansArabic', 'NotoSansArabic'];
 
@@ -248,6 +304,9 @@ abstract final class TypeScale {
 
   /// Téléphone : chiffre principal et titre de page plus petits (réglé au-dessus de tous les écrans).
   static bool phone = false;
+
+  /// Ordinateur : le bandeau est un bloc posé dans la page, avec une marge au-dessus.
+  static bool desktop = false;
 
   static TextStyle _style(String family, double size, FontWeight weight, double height, {Color? color}) =>
       TextStyle(fontFamily: family, fontFamilyFallback: Fonts.fallback, fontSize: size, fontWeight: weight, height: height, letterSpacing: 0, color: color ?? Palette.current.ink);

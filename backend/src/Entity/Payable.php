@@ -20,6 +20,23 @@ trait Payable
     #[ORM\Column(length: 20, nullable: true, enumType: PaymentMethod::class)]
     private ?PaymentMethod $paymentMethod = null;
 
+    /** Tiroir compté dont ce paiement en espèces est sorti ; null : payé autrement, ou après le comptage */
+    #[ORM\ManyToOne(targetEntity: CashClosure::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?CashClosure $drawer = null;
+
+    public function getDrawer(): ?CashClosure
+    {
+        return $this->drawer;
+    }
+
+    public function setDrawer(?CashClosure $drawer): static
+    {
+        $this->drawer = $drawer;
+
+        return $this;
+    }
+
     public function getDueDate(): ?\DateTimeImmutable
     {
         return $this->dueDate;

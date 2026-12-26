@@ -51,7 +51,7 @@ final class DailySummary
         /** @var list<StockMovement> $losses */
         $losses = $this->em->createQueryBuilder()
             ->select('m', 'p')->from(StockMovement::class, 'm')->join('m.product', 'p')
-            ->where('p.cafe = :cafe AND m.type = :loss AND m.occurredOn >= :a AND m.occurredOn < :b')
+            ->where('p.cafe = :cafe AND m.type = :loss AND m.cancelled = false AND m.occurredOn >= :a AND m.occurredOn < :b')
             ->setParameter('cafe', $cafe)
             ->setParameter('loss', MovementType::Loss)
             ->setParameter('a', $day)

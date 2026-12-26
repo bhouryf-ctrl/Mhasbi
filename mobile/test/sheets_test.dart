@@ -4,17 +4,21 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mhasbi/core/api.dart';
+import 'package:mhasbi/core/models.dart';
 import 'package:mhasbi/core/session.dart';
 import 'package:mhasbi/screens/attendance_screen.dart';
 import 'package:mhasbi/screens/count_screen.dart';
 import 'package:mhasbi/ui/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Feuilles du salon de thé : comptage des ventes et feuille de présence.
 void main() {
-  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+  });
 
   final sent = <String, Object?>{};
   final today = DateTime.now();
@@ -101,7 +105,7 @@ void main() {
     tester.view.physicalSize = const Size(900, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final session = Session(Api(baseUrl: 'http://api.test', client: server()));
+    final session = Session(Api(baseUrl: 'http://api.test', client: server()))..me = Me.fromJson({'email': 'gerant@cafe.tn', 'canSeeMoney': true});
     await tester.pumpWidget(
       SessionScope(
         session: session,
@@ -111,41 +115,47 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('comptage : un appui sur la case ajoute 1, +5, annuler, puis validation du service', (tester) async {
+  testWidgets('comptage : un appui sur la case ajoute 1, +5, −1, puis enregistrement du service', (tester) async {
     sent.clear();
     await open(tester, const CountScreen());
     expect(find.text('Express'), findsOneWidget);
 
-    await tester.tap(find.text('+5').first);
-    await tester.tap(find.text('Express'));
-    await tester.tap(find.text('Thé menthe'));
-    // Erreur de doigt, aussitôt annulée
-    await tester.tap(find.text('+5').last);
-    await tester.pump();
-    await tester.tap(find.byIcon(Symbols.undo_rounded));
-    await tester.pump();
-    expect(find.text('6'), findsOneWidget);
-    expect(find.text('11,000 DT'), findsOneWidget);
-    // Total de chaque catégorie, comme au bas des blocs de la feuille papier
-    expect(find.text('6 vendus · 9,000 DT'), findsOneWidget);
-    expect(find.text('1 vendu · 2,000 DT'), findsOneWidget);
-
     await tester.tap(find.text('Soir'));
-    await tester.tap(find.text('Valider le service'));
-    // Le bouton tourne tant que la fenêtre de confirmation est ouverte
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.text('Valider'));
+    await tester.pump();
+    await tester.tap(find.text('Thé menthe'));
+    await tester.pump();
+    await tester.tap(find.text('Express'));
+    await tester.pump();
+    // Le dernier article touché se corrige en bas : +5, puis une erreur de doigt, aussitôt corrigée
+    await tester.tap(find.text('+5'));
+    await tester.pump();
+    await tester.tap(find.text('Express').first);
+    await tester.pump();
+    await tester.tap(find.text('−1'));
+    await tester.pump();
+    expect(find.text('6'), findsWidgets);
+    expect(find.text('11,000 DT'), findsOneWidget);
+    expect(find.textContaining('7 articles'), findsOneWidget);
+    // Montant de chaque article compté
+    await tester.tap(find.text('11,000 DT'));
+    await tester.pumpAndSettle();
+    expect(find.text('9,000 DT'), findsOneWidget);
+    expect(find.text('2,000 DT'), findsWidgets);
+    await tester.tapAt(const Offset(450, 5));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Enregistrer'));
     await tester.pump(const Duration(seconds: 1));
-    // Le message « Annulé » laisse la place à celui de l'enregistrement
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Ventes du service enregistrées : 9,500 DT.'), findsOneWidget);
+    expect(find.text('Soir enregistré'), findsWidgets);
+    await tester.pump(const Duration(seconds: 10));
 
     final body = sent['/api/closures/count'] as Map;
     expect(body['register'], 'Soir');
     expect(body['lines'], [
-      {'articleId': 1, 'quantity': 6},
       {'articleId': 2, 'quantity': 1},
+      {'articleId': 1, 'quantity': 6},
     ]);
+    expect(body['cardAmount'], 0);
   });
 
   testWidgets('présence : chacun est pointé présent ou absent', (tester) async {

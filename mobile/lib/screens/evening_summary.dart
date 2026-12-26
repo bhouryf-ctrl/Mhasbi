@@ -127,7 +127,6 @@ class EveningSummarySettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: backBar(context),
       body: Loader<Json>(
         load: () async => await api.get('/api/evening-summary') as Json,
         builder: (context, data, reload) => data['locked'] == true

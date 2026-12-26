@@ -175,12 +175,15 @@ class _PayrollScreenState extends State<PayrollScreen> {
                       ),
                     ],
                     const SizedBox(height: Space.m),
-                    ResponsiveGrid(
-                      children: [
-                        StatCard(label: tr('Net des bulletins'), value: dt(total), compact: true, note: tr('ce que touche l\'équipe pour le mois')),
-                        StatCard(label: tr('Déjà versé'), value: dt(paid), compact: true, note: tr('avances, semaines, salaires')),
-                        StatCard(label: tr('Reste à payer'), value: dt(toPay), compact: true, noteColor: AppColors.ok, note: toPay <= 0 ? tr('Tous les salaires sont versés') : null),
-                      ],
+                    CardBox(
+                      tone: BlockTone.sun,
+                      child: ResponsiveGrid(
+                        children: [
+                          StatCard(label: tr('Net des bulletins'), value: dt(total), compact: true, note: tr('ce que touche l\'équipe pour le mois')),
+                          StatCard(label: tr('Déjà versé'), value: dt(paid), compact: true, note: tr('avances, semaines, salaires')),
+                          StatCard(label: tr('Reste à payer'), value: dt(toPay), compact: true, noteColor: AppColors.ok, note: toPay <= 0 ? tr('Tous les salaires sont versés') : null),
+                        ],
+                      ),
                     ),
                     SectionTitle(tr('Salariés de la période ({0})', [rows.length])),
                     PayTable(
@@ -322,8 +325,9 @@ class PayTable extends StatelessWidget {
           ),
         ),
       );
-      return Material(
-        type: MaterialType.transparency,
+      return CardBox(
+        rule: false,
+        padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.xxs),
         child: Column(
           children: [
             line(Text(columns.first, style: head), [for (final c in columns.skip(1)) Text(c, textAlign: TextAlign.right, style: head)]),
@@ -479,13 +483,16 @@ class _PayslipsScreenState extends State<PayslipsScreen> {
                     if (all.isEmpty)
                       Notice(tr('Aucun salarié payé sur cette période.'), tone: Tone.info, icon: Symbols.receipt_long_rounded)
                     else ...[
-                      ResponsiveGrid(
-                        children: [
-                          StatCard(label: tr('Brut'), value: dt(t['gross'] as int), compact: true, note: tr('coût total employeur : {0}', [dt(t['employerCost'] as int)])),
-                          StatCard(label: tr('Retenues CNSS'), value: dt(t['cnss'] as int), compact: true),
-                          StatCard(label: tr('Impôt (IRPP + CSS)'), value: dt(t['tax'] as int), compact: true),
-                          StatCard(label: tr('Net à payer'), value: dt(t['net'] as int), compact: true),
-                        ],
+                      CardBox(
+                        tone: BlockTone.sun,
+                        child: ResponsiveGrid(
+                          children: [
+                            StatCard(label: tr('Brut'), value: dt(t['gross'] as int), compact: true, note: tr('coût total employeur : {0}', [dt(t['employerCost'] as int)])),
+                            StatCard(label: tr('Retenues CNSS'), value: dt(t['cnss'] as int), compact: true),
+                            StatCard(label: tr('Impôt (IRPP + CSS)'), value: dt(t['tax'] as int), compact: true),
+                            StatCard(label: tr('Net à payer'), value: dt(t['net'] as int), compact: true),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: Space.m),
                       Row(

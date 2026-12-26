@@ -1,21 +1,25 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:material_symbols_icons/symbols.dart';
-import 'package:share_plus/share_plus.dart';
+import 'dart:async';
 
-import '../core/api.dart';
-import '../core/download.dart';
+import 'package:flutter/services.dart';
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:material_ui/material_ui.dart';
+
 import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/article_image.dart';
+import '../ui/band.dart';
+import '../ui/pieces.dart';
 import '../ui/widgets.dart';
 import 'credits_screen.dart';
 import 'dish_options.dart';
+import 'home_shell.dart';
+import 'checkout_sheet.dart';
+import 'service_kit.dart';
 
-/// Caisse (mode de vente « Caisse ») : le serveur touche les articles vendus, choisit espèces
-/// ou carte, puis encaisse. Chaque ticket est numéroté ; les tickets du jour forment la vente
-/// du jour « Caisse » et le stock baisse aussitôt.
+/// Caisse (mode de vente « Caisse ») : on touche les articles vendus, puis on encaisse. Chaque ticket est numéroté ;
+/// les tickets du jour forment la vente « Caisse » et le stock baisse aussitôt. Le ticket commencé reste sur l'appareil.
 class TillScreen extends StatefulWidget {
   const TillScreen({super.key});
 
@@ -23,23 +27,20 @@ class TillScreen extends StatefulWidget {
   State<TillScreen> createState() => _TillScreenState();
 }
 
+/// Article vendu au poids : une ligne par pesée.
+typedef _Weighing = ({int id, int grams});
+
 class _TillScreenState extends State<TillScreen> {
   Json? _data;
   Object? _error;
   final _cart = <DishLine>[];
+  final _weighed = <_Weighing>[];
+  final _filter = MenuFilter();
+  Draft? _draft;
 
-  /// Référence de la vente en cours d'envoi, et le panier qu'elle couvre
+  /// Référence de la vente en cours d'envoi, et le ticket qu'elle couvre
   String? _ref;
   String? _refFor;
-
-  /// Pesées des articles vendus au poids : (article, grammes), une ligne par pesée
-  final _weighed = <(int, int)>[];
-  String _payment = 'cash';
-  final _received = TextEditingController();
-  final _customer = TextEditingController();
-  String _search = '';
-  String? _category;
-  bool _busy = false;
 
   @override
   void initState() {
@@ -49,780 +50,544 @@ class _TillScreenState extends State<TillScreen> {
 
   @override
   void dispose() {
-    _received.dispose();
-    _customer.dispose();
+    _draft?.flush(_draftValue);
+    _filter.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
+    final api = SessionScope.api(context);
     try {
-      final data = await SessionScope.api(context).get('/api/till') as Json;
-      if (mounted) {
-        setState(() {
-          _data = data;
-          _error = null;
-        });
-      }
+      final data = await api.get('/api/till') as Json;
+      if (!mounted) return;
+      final first = _data == null;
+      _data = data;
+      if (first) await _restore();
+      if (mounted) setState(() => _error = null);
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
   }
 
   List<Json> get _articles => ((_data?['articles'] as List?) ?? const []).cast<Json>();
+  List<Json> get _tickets => ((_data?['tickets'] as List?) ?? const []).cast<Json>();
   Json? _article(int id) => _articles.where((a) => a['id'] == id).firstOrNull;
-  int _weighedAmount(int id, int grams) => (((_article(id)?['salePrice'] as int?) ?? 0) * grams / 1000).round();
-  int get _total => _cart.fold(0, (sum, l) => sum + l.amount) + _weighed.fold(0, (sum, w) => sum + _weighedAmount(w.$1, w.$2));
-  bool get _isEmpty => _cart.isEmpty && _weighed.isEmpty;
+  int _weighedAmount(_Weighing w) => ((_article(w.id)?['salePrice'] as int? ?? 0) * w.grams / 1000).round();
+  int get _total => _cart.fold(0, (s, l) => s + l.amount) + _weighed.fold(0, (s, w) => s + _weighedAmount(w));
+  int get _count => _cart.fold(0, (s, l) => s + l.quantity) + _weighed.length;
 
-  /// Article vendu au poids : le vendeur tape les grammes lus sur la balance
-  Future<void> _weigh(int id) async {
-    final a = _article(id);
-    final grams = TextEditingController();
-    final value = await showDialog<int>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('{0} : poids', [a?['name'] ?? ''])),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(tr('Prix au kilo : {0}', [dt(a?['salePrice'] as int? ?? 0)]), style: TypeScale.small),
-            const SizedBox(height: Space.s),
-            TextField(
-              controller: grams,
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: tr('Grammes lus sur la balance'), suffixText: 'g'),
-              onSubmitted: (v) => Navigator.pop(ctx, int.tryParse(v.trim())),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Annuler'))),
-          FilledButton(onPressed: () => Navigator.pop(ctx, int.tryParse(grams.text.trim())), child: Text(tr('Ajouter'))),
-        ],
-      ),
-    );
-    grams.dispose();
-    if (value != null && value > 0 && value <= 20000) setState(() => _weighed.add((id, value)));
+  // ---- Ticket gardé sur l'appareil
+
+  Json _draftValue() => {
+    'day': isoDate(businessToday()),
+    'lines': [
+      for (final l in _cart) {'id': l.articleId, 'options': l.options, 'note': l.note, 'quantity': l.quantity},
+    ],
+    'weighed': [
+      for (final w in _weighed) {'id': w.id, 'grams': w.grams},
+    ],
+  };
+
+  Future<void> _restore() async {
+    final me = SessionScope.of(context).me;
+    _draft = Draft(SessionScope.api(context).storage, 'till-draft:${me?.email ?? ''}');
+    final saved = await _draft!.read();
+    if (saved == null || saved['day'] != isoDate(businessToday()) || _count > 0) return;
+    for (final l in (saved['lines'] as List).cast<Json>()) {
+      final a = _article(l['id'] as int);
+      if (a != null) _cart.add(DishLine(a, options: (l['options'] as List).cast<Json>(), note: l['note'] as String, quantity: l['quantity'] as int));
+    }
+    for (final w in (saved['weighed'] as List).cast<Json>()) {
+      if (_article(w['id'] as int) != null) _weighed.add((id: w['id'] as int, grams: w['grams'] as int));
+    }
   }
 
-  static String _grams(int g) => g >= 1000 ? '${(g / 1000).toStringAsFixed(3).replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '').replaceAll('.', ',')} kg' : '$g g';
-  int? get _receivedAmount => _payment == 'cash' ? parseDt(_received.text) : null;
+  void _change(VoidCallback f) {
+    setState(f);
+    _draft?.save(_draftValue);
+  }
 
-  /// Article touché : ajouté tel quel, ou après le choix de ses options
-  Future<void> _add(int id) async {
-    final a = _article(id);
-    if (a == null) return;
+  // ---- Ticket en cours
+
+  Future<void> _add(Json a) async {
+    unawaited(HapticFeedback.selectionClick());
+    if (a['soldByWeight'] == true) return _weigh(a);
     final line = optionsOf(a).isEmpty ? DishLine(a) : await askOptions(context, a, withNote: false);
-    if (line != null && mounted) setState(() => addDish(_cart, line));
+    if (line != null && mounted) _change(() => addDish(_cart, line));
   }
 
-  void _step(DishLine l, int delta) => setState(() {
-    l.quantity += delta;
+  void _step(DishLine l, int by) => _change(() {
+    l.quantity += by;
     if (l.quantity <= 0) _cart.remove(l);
   });
 
-  /// Quantité par article, toutes options confondues (pastilles de la grille)
-  Map<int, int> get _counts {
-    final out = <int, int>{};
-    for (final l in _cart) {
-      out[l.articleId] = (out[l.articleId] ?? 0) + l.quantity;
-    }
-    return out;
-  }
-
-  Future<void> _sell() async {
-    if (_isEmpty || _busy) return;
-    final received = _receivedAmount;
-    if (received != null && received < _total) {
-      showError(context, tr('La somme reçue est plus petite que le total.'));
-      return;
-    }
-    final customer = _customer.text.trim();
-    if (_payment == 'credit' && customer.isEmpty) {
-      showError(context, tr('Vente à crédit : écrivez le nom du client.'));
-      return;
-    }
-    setState(() => _busy = true);
-    try {
-      // Référence de l'appareil : si le réseau coupe, la vente attend sur le téléphone
-      // et, renvoyée plus tard, ne fait qu'un seul ticket.
-      // Gardée tant que la vente n'est pas passée : un second appui après un réseau lent ne fait pas un second ticket
-      final sig = '${_cart.map((l) => '${l.key}x${l.quantity}').join(',')}|${_weighed.map((w) => '${w.$1}g${w.$2}').join(',')}|$_payment';
-      if (_refFor != sig) {
-        _ref = 'till-${DateTime.now().microsecondsSinceEpoch}-${_cart.length}';
-        _refFor = sig;
-      }
-      final ref = _ref!;
-      final total = _total;
-      final sent = await SessionScope.api(context).postOrQueue('/api/till/sell', {
-        'lines': [
-          for (final l in _cart) l.body,
-          for (final w in _weighed) {'articleId': w.$1, 'grams': w.$2},
-        ],
-        'payment': _payment,
-        'received': ?received,
-        if (_payment == 'credit') 'customer': customer,
-        'clientRef': ref,
-      }, label: tr('Vente caisse {0}', [dt(total)]));
-      setState(() {
-        _ref = null;
-        _refFor = null;
-        _cart.clear();
-        _weighed.clear();
-        _received.clear();
-        _customer.clear();
-        _payment = 'cash';
-      });
-      if (sent == null) {
-        if (mounted) showDone(context, tr('Pas de réseau : la vente est gardée sur le téléphone et sera envoyée dès le retour du réseau.'));
-        return;
-      }
-      final ticket = sent as Json;
-      await _load();
-      if (!mounted) return;
-      final change = ticket['change'] as int?;
-      // Le message du ticket d'avant (et sa monnaie à rendre) laisse la place au nouveau
-      ScaffoldMessenger.of(context).clearSnackBars();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          duration: const Duration(seconds: 6),
-          persist: false,
-          content: Text(
-            change != null && change > 0 ? tr('Ticket n°{0} encaissé · rendre {1}', [ticket['number'], dt(change)]) : tr('Ticket n°{0} encaissé · {1}', [ticket['number'], dt(ticket['total'] as int)]),
-          ),
-          action: SnackBarAction(label: tr('Imprimer'), onPressed: () => _print(ticket)),
-        ),
-      );
-    } catch (e) {
-      if (mounted) showError(context, e);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _print(Json ticket) async {
-    final api = SessionScope.api(context);
-    try {
-      final bytes = await api.bytes('/api/till/tickets/${ticket['id']}/ticket');
-      final name = 'ticket-${ticket['number']}.html';
-      if (printHtml(bytes)) return;
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile.fromData(bytes, mimeType: 'text/html', name: name)],
-          fileNameOverrides: [name],
-          subject: tr('Ticket'),
-        ),
-      );
-    } catch (e) {
-      if (mounted) showError(context, e);
-    }
-  }
-
-  Future<void> _openTicket(Json ticket) async {
-    final canCancel = _data?['canCancel'] == true;
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.l),
-          child: Column(
+  /// Le vendeur écrit les grammes lus sur la balance.
+  Future<void> _weigh(Json a) async {
+    final c = TextEditingController();
+    final grams = await openSheet<int>(
+      context,
+      title: a['name'] as String,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, set) {
+          final v = int.tryParse(c.text.trim());
+          final ok = v != null && v > 0 && v <= 20000;
+          return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(tr('Ticket n°{0}', [ticket['number']]), style: AppText.h2),
-              const SizedBox(height: 4),
-              Text(
-                '${_time(ticket['createdAt'] as String)} · ${ticket['seller']} · ${_payLabel(ticket['payment'] as String?)}${ticket['customer'] == null ? '' : ' · ${ticket['customer']}'}',
-                style: TypeScale.small,
+              Text(tr('{0} le kilo', [dt(a['salePrice'] as int)]), style: Txt.muted),
+              const SizedBox(height: 14),
+              Field(
+                label: tr('Grammes lus sur la balance'),
+                controller: c,
+                unit: 'g',
+                whole: true,
+                autofocus: true,
+                error: wholeError(c.text) ?? (v != null && v > 20000 ? tr('20 kg au plus') : null),
+                onChanged: (_) => set(() {}),
               ),
-              const SizedBox(height: Space.m),
-              for (final l in (ticket['lines'] as List).cast<Json>())
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Row(
-                    children: [
-                      Expanded(child: Text('${l['quantity']} × ${l['label']}')),
-                      Text(dt(l['amount'] as int)),
-                    ],
+              const SizedBox(height: 14),
+              FilledButton(onPressed: ok ? () => Navigator.pop(sheet, v) : null, child: Text(ok ? tr('Ajouter · {0}', [dt(((a['salePrice'] as int) * v / 1000).round())]) : tr('Ajouter'))),
+            ],
+          );
+        },
+      ),
+    );
+    Future<void>.delayed(const Duration(seconds: 1), c.dispose);
+    if (grams != null && mounted) _change(() => _weighed.add((id: a['id'] as int, grams: grams)));
+  }
+
+  void _empty() {
+    final cart = [..._cart], weighed = [..._weighed];
+    _change(() {
+      _cart.clear();
+      _weighed.clear();
+    });
+    showDone(
+      context,
+      tr('Ticket vidé'),
+      onUndo: () => _change(() {
+        _cart.addAll(cart);
+        _weighed.addAll(weighed);
+      }),
+    );
+  }
+
+  Future<void> _pay() => whenDayOpen(context, () async {
+    if (!mounted || _count == 0) return;
+    await openPay(
+      context,
+      title: tr('Encaisser'),
+      total: _total,
+      methods: const ['cash', 'card', 'd17', 'credit'],
+      customers: ((_data?['customers'] as List?) ?? const []).cast<String>(),
+      done: tr('Nouveau ticket'),
+      pay: _sell,
+    );
+  });
+
+  Future<Paid> _sell(Payment p) async {
+    final api = SessionScope.api(context);
+    final total = _total;
+    // Référence gardée tant que la vente n'est pas passée : renvoyée après une coupure, elle ne fait qu'un seul ticket
+    final sig = '${_cart.map((l) => '${l.key}x${l.quantity}').join(',')}|$_weighed|${p.method}';
+    if (_refFor != sig) {
+      _ref = 'till-${DateTime.now().microsecondsSinceEpoch}-${_cart.length}';
+      _refFor = sig;
+    }
+    final ticket = await api.postOrQueue('/api/till/sell', {
+      'lines': [
+        for (final l in _cart) l.body,
+        for (final w in _weighed) {'articleId': w.id, 'grams': w.grams},
+      ],
+      'payment': p.method,
+      'received': ?p.received,
+      if (p.method == 'credit') 'customer': p.customer,
+      'clientRef': _ref,
+    }, label: tr('Vente caisse {0}', [dt(total)])) as Json?;
+    _ref = _refFor = null;
+    if (mounted) {
+      _change(() {
+        _cart.clear();
+        _weighed.clear();
+      });
+      unawaited(_load());
+    }
+    return ticket == null ? (label: null, total: total, print: null) : (label: _name(ticket), total: ticket['total'] as int, print: () => _print(ticket));
+  }
+
+  // ---- Tickets du jour
+
+  String _name(Json t) => tr('Ticket {0}', [int.tryParse('${t['number']}') ?? t['number']]);
+
+  Future<void> _print(Json t) => printPage(context, () => SessionScope.api(context).bytes('/api/till/tickets/${t['id']}/ticket'), 'ticket-${t['number']}.html', tr('Ticket'));
+
+  Future<void> _history() async {
+    unawaited(_load());
+    final totals = (_data?['totals'] as Json?) ?? const {};
+    final picked = await openSheet<Json>(
+      context,
+      title: tr('Derniers tickets'),
+      builder: (c) => _tickets.isEmpty
+          ? Blank(icon: Symbols.receipt_rounded, title: tr('Aucun ticket aujourd\'hui'))
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (totals['total'] != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      [
+                        dt(totals['total'] as int),
+                        for (final m in const ['cash', 'card', 'd17', 'credit'])
+                          if ((totals[m] as int? ?? 0) > 0) '${payLabel(m)} ${dt(totals[m] as int)}',
+                      ].join(' · '),
+                      style: Txt.muted,
+                    ),
+                  ),
+                Lines(
+                  children: [
+                    for (final t in _tickets)
+                      Line(
+                        title: _name(t),
+                        sub: [
+                          clock(t['createdAt'] as String),
+                          articles((t['lines'] as List).cast<Json>().fold<num>(0, (a, l) => a + (l['quantity'] as num))),
+                          payLabel(t['payment'] as String?),
+                          if (t['customer'] != null) t['customer'],
+                        ].join(' · '),
+                        trailing: t['cancelled'] == true ? Tag(tr('Annulé'), mood: Mood.bad) : Text(dt(t['total'] as int), style: Txt.body),
+                        onTap: () => Navigator.pop(c, t),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+    );
+    if (picked != null && mounted) await _openTicket(picked);
+  }
+
+  Future<void> _openTicket(Json t) async {
+    final cancelled = t['cancelled'] == true;
+    final method = t['payment'] as String?;
+    final received = t['received'] as int?;
+    final action = await openSheet<String>(
+      context,
+      title: _name(t),
+      builder: (c) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text('${clock(t['createdAt'] as String)} · ${t['seller']}', style: Txt.muted),
+              if (cancelled) Tag(tr('Annulé'), mood: Mood.bad),
+            ],
+          ),
+          if (cancelled && t['reason'] != null) Text(tr('Motif : {0}', [t['reason']]), style: Txt.muted),
+          const SizedBox(height: 14),
+          SoldLines((t['lines'] as List).cast<Json>()),
+          const SizedBox(height: 8),
+          SumList([
+            SumRow(tr('Total'), dt(t['total'] as int), total: true),
+            SumRow([payLabel(method), if (t['customer'] != null) t['customer']].join(' · '), dt(received ?? t['total'] as int)),
+            if ((t['change'] as int? ?? 0) > 0) SumRow(tr('Rendu'), dt(t['change'] as int)),
+          ]),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              if (!cancelled && _data?['canCancel'] == true) ...[
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(c, 'cancel'),
+                    child: Text(tr('Annuler ce ticket'), textAlign: TextAlign.center),
                   ),
                 ),
-              const Divider(),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(tr('Total'), style: const TextStyle(fontWeight: FontWeight.w600)),
-                  ),
-                  Text(dt(ticket['total'] as int), style: const TextStyle(fontWeight: FontWeight.w600)),
-                ],
-              ),
-              if (ticket['cancelled'] == true) ...[
-                const SizedBox(height: Space.s),
-                Notice(tr('Ticket annulé{0}', [ticket['reason'] == null ? '' : ' : ${ticket['reason']}']), tone: Tone.danger),
+                const SizedBox(width: 10),
               ],
-              const SizedBox(height: Space.m),
-              Wrap(
-                spacing: Space.s,
-                runSpacing: Space.s,
-                children: [
-                  OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'print'), icon: const Icon(Symbols.print_rounded), label: Text(tr('Imprimer'))),
-                  if (ticket['cancelled'] != true && ticket['payment'] != 'credit')
-                    for (final m in const ['cash', 'card', 'd17'])
-                      if (m != ticket['payment'])
-                        OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'pay:$m'), icon: const Icon(Symbols.sync_alt_rounded), label: Text(tr('Payé en {0}', [_payLabel(m).toLowerCase()]))),
-                  if (canCancel && ticket['cancelled'] != true)
-                    TextButton.icon(
-                      onPressed: () => Navigator.pop(ctx, 'cancel'),
-                      icon: const Icon(Symbols.cancel_rounded),
-                      label: Text(tr('Annuler le ticket')),
-                      style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-                    ),
-                ],
+              Expanded(
+                child: FilledButton.icon(onPressed: () => Navigator.pop(c, 'print'), icon: const Icon(Symbols.print_rounded, size: 22), label: Text(tr('Réimprimer'))),
               ),
             ],
           ),
-        ),
+          // Erreur de saisie au moment de payer
+          if (!cancelled && method != 'credit')
+            Wrap(
+              alignment: WrapAlignment.center,
+              children: [
+                for (final m in const ['cash', 'card', 'd17'])
+                  if (m != method) QuietButton(label: tr('Payé en {0}', [payLabel(m).toLowerCase()]), onTap: () => Navigator.pop(c, 'pay:$m')),
+              ],
+            ),
+        ],
       ),
     );
     if (!mounted || action == null) return;
-    final api = SessionScope.api(context);
-    try {
-      switch (action) {
-        case 'print':
-          await _print(ticket);
-        case final String m when m.startsWith('pay:'):
-          await api.post('/api/till/tickets/${ticket['id']}/payment', {'payment': m.substring(4)});
-          await _load();
-        case 'cancel':
-          final reason = await _askReason();
+    if (action == 'print') return _print(t);
+    await whenDayOpen(context, () async {
+      final api = SessionScope.api(context);
+      try {
+        if (action == 'cancel') {
+          final reason = await askReason(
+            context,
+            title: tr('Annuler le {0} ?', [_name(t).toLowerCase()]),
+            text: method == 'credit'
+                ? tr('À enlever du crédit de {0} : {1}', [t['customer'], dt(t['total'] as int)])
+                : tr('À rendre au client ({0}) : {1}', [payLabel(method).toLowerCase(), dt(t['total'] as int)]),
+            initial: tr('Erreur de saisie'),
+            ok: tr('Annuler le ticket'),
+          );
           if (reason == null) return;
-          await api.post('/api/till/tickets/${ticket['id']}/cancel', {'reason': reason});
-          await _load();
-          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Ticket annulé : vente retirée, stock rendu.'))));
+          await api.post('/api/till/tickets/${t['id']}/cancel', {'reason': reason});
+          if (mounted) showDone(context, tr('Ticket annulé'));
+        } else {
+          await api.post('/api/till/tickets/${t['id']}/payment', {'payment': action.substring(4)});
+          if (mounted) showDone(context, tr('Paiement corrigé'));
+        }
+        await _load();
+      } catch (e) {
+        if (mounted) showError(context, e);
       }
-    } catch (e) {
-      if (mounted) showError(context, e);
-    }
+    });
   }
 
-  Future<String?> _askReason() {
-    final controller = TextEditingController(text: tr('Erreur de saisie'));
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Annuler le ticket')),
-        content: TextField(
-          controller: controller,
-          decoration: InputDecoration(labelText: tr('Motif')),
-          maxLength: 200,
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Retour'))),
-          FilledButton(onPressed: () => Navigator.pop(ctx, controller.text), child: Text(tr('Annuler le ticket'))),
-        ],
-      ),
-    );
-  }
+  // ---- Écran
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: PageBar(
-        title: Text(tr('Caisse')),
-        actions: [
-          IconButton(
-            tooltip: tr('Crédits clients'),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CreditsScreen())).then((_) => _load()),
-            icon: const Icon(Symbols.menu_book_rounded),
+    final width = MediaQuery.sizeOf(context).width;
+    final ready = _data != null && _data!['canSell'] != false && _articles.isNotEmpty;
+    final wide = width >= 900;
+    final actions = [
+      BandAction(icon: Symbols.history_rounded, label: tr('Derniers tickets'), onTap: _data == null ? null : _history),
+      BandAction(
+        icon: Symbols.menu_book_rounded,
+        label: tr('Crédits clients'),
+        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CreditsScreen())).then((_) => _load()),
+      ),
+    ];
+    final late = _error != null && _data != null ? FailNote(tr('La caisse ne se met plus à jour.'), onRetry: _load) : null;
+    if (!ready) return BandPage(title: tr('Caisse'), actions: actions, onRefresh: _load, children: [_notReady()]);
+    final keys = [?late, MenuFinder(filter: _filter, articles: _articles, onChanged: () => setState(() {})), _keys(width)];
+    if (!wide) {
+      return BandPage(
+        title: tr('Caisse'),
+        actions: actions,
+        onRefresh: _load,
+        bar: Row(
+          children: [
+            Expanded(
+              child: BarSum(value: dt(_total), sub: articles(_count), link: tr('Voir le ticket'), onTap: _count == 0 ? null : _showCart),
+            ),
+            const SizedBox(width: 12),
+            FilledButton(onPressed: _count == 0 ? null : _pay, child: Text(tr('Encaisser'))),
+          ],
+        ),
+        children: keys,
+      );
+    }
+    final side = width >= Breakpoints.desktop ? Space.l : 20.0;
+    return BandPage(
+      title: tr('Caisse'),
+      actions: actions,
+      body: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: ListView(
+              padding: EdgeInsetsDirectional.fromSTEB(side, 20, 18, 24),
+              children: [
+                for (final (i, k) in keys.indexed) ...[if (i > 0) const SizedBox(height: 14), k],
+              ],
+            ),
           ),
-          IconButton(tooltip: tr('Actualiser'), onPressed: _load, icon: const Icon(Symbols.refresh_rounded)),
+          SizedBox(
+            width: (width >= 1200 ? 340.0 : 280.0) + side,
+            child: Padding(padding: EdgeInsetsDirectional.fromSTEB(0, 20, side, 24), child: _aside()),
+          ),
         ],
       ),
-      body: _data?['canSell'] == false
-          ? Center(
-              child: Padding(padding: const EdgeInsets.all(Space.l), child: Notice(tr('Le propriétaire n\'a pas ouvert la caisse à votre compte. Demandez-lui dans Réglages, Caisse.'))),
-            )
-          : _data == null
-          ? (_error == null ? const Center(child: CircularProgressIndicator()) : Center(child: Text(_error is ApiException ? _error.toString() : tr('Une erreur est survenue. Réessayez.'))))
-          : LayoutBuilder(
-              builder: (context, box) {
-                final wide = box.maxWidth >= 900;
-                final grid = _ArticleGrid(
-                  articles: _filtered(),
-                  categories: _categories(),
-                  category: _category,
-                  cart: _counts,
-                  onSearch: (v) => setState(() => _search = v),
-                  onCategory: (c) => setState(() => _category = c),
-                  onAdd: (id) => _article(id)?['soldByWeight'] == true ? _weigh(id) : _add(id),
-                );
-                if (wide) {
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(child: grid),
-                      SizedBox(width: 400, child: _ticketPanel()),
-                    ],
-                  );
-                }
-                return Column(
-                  children: [
-                    Expanded(child: grid),
-                    _phoneBar(),
-                  ],
-                );
-              },
-            ),
     );
   }
 
-  List<String> _categories() => {for (final a in _articles) (a['category'] as String?) ?? tr('Autres')}.toList();
-
-  List<Json> _filtered() {
-    final q = _search.trim().toLowerCase();
-    return _articles.where((a) {
-      final cat = (a['category'] as String?) ?? tr('Autres');
-      if (_category != null && cat != _category) return false;
-      return q.isEmpty || (a['name'] as String).toLowerCase().contains(q);
-    }).toList();
+  Widget _notReady() {
+    if (_data == null) return _error == null ? const PageSkeleton() : FailNote(tr('La caisse ne se charge pas.'), onRetry: _load);
+    if (_data!['canSell'] == false) return Blank(icon: Symbols.lock_rounded, title: tr('Caisse fermée à ce compte'), text: tr('Le propriétaire l\'ouvre dans Réglages, Caisse.'));
+    final manager = SessionScope.of(context).me?.canManage ?? false;
+    return Blank(
+      icon: Symbols.menu_book_rounded,
+      title: tr('Aucun article à vendre'),
+      text: tr('Il faut un prix de vente.'),
+      action: manager ? FilledButton(onPressed: () => HomeShell.open(context, 'catalog'), child: Text(tr('Ajouter un article'))) : null,
+    );
   }
 
-  Widget _phoneBar() => Material(
-    color: AppColors.card,
-    shape: Border(top: BorderSide(color: AppColors.line)),
-    child: SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, Space.s),
+  Widget _keys(double width) {
+    final counts = <int, int>{};
+    for (final l in _cart) {
+      counts[l.articleId] = (counts[l.articleId] ?? 0) + l.quantity;
+    }
+    for (final w in _weighed) {
+      counts[w.id] = (counts[w.id] ?? 0) + 1;
+    }
+    final shown = _filter.pick(_articles);
+    final photo = width >= 900 ? 84.0 : 58.0;
+    return TileGrid(
+      count: shown.length,
+      phone: width < 340 ? 2 : 3,
+      minWidth: width >= 1200 ? 146 : 128,
+      gap: width >= 900 ? 10 : 8,
+      height: photo + 76,
+      builder: (_, i) => _Key(article: shown[i], count: counts[shown[i]['id']] ?? 0, photo: photo, onTap: () => _add(shown[i])),
+    );
+  }
+
+  List<Widget> _lines(void Function(VoidCallback) change) => [
+    for (final w in _weighed)
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
           children: [
             Expanded(
               child: Column(
-                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(tr('{0} article(s)', [_cart.fold<int>(0, (a, l) => a + l.quantity) + _weighed.length]), style: TypeScale.small),
-                  Text(dt(_total), style: AppText.h2),
+                  Text(_article(w.id)?['name'] as String? ?? '', style: Txt.strong.copyWith(height: 1.25)),
+                  Text('${quantity(w.grams, 'g')} · ${dt(_weighedAmount(w))}', style: Txt.muted),
                 ],
               ),
             ),
-            FilledButton.icon(
-              onPressed: _isEmpty
-                  ? null
-                  : () => showModalBottomSheet(
-                      context: context,
-                      isScrollControlled: true,
-                      showDragHandle: true,
-                      builder: (ctx) => StatefulBuilder(
-                        builder: (ctx, setSheet) => Padding(
-                          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-                          child: SizedBox(
-                            height: MediaQuery.of(ctx).size.height * .8,
-                            child: _ticketPanel(onChanged: () => setSheet(() {}), onDone: () => Navigator.pop(ctx)),
-                          ),
-                        ),
-                      ),
-                    ),
-              icon: const Icon(Symbols.receipt_long_rounded),
-              label: Text(tr('Voir le ticket')),
-            ),
+            IconButton(tooltip: tr('Retirer'), onPressed: () => change(() => _change(() => _weighed.remove(w))), icon: const Icon(Symbols.delete_rounded, size: 22)),
           ],
         ),
+      ),
+    for (final l in _cart)
+      ItemLine(name: l.article['name'] as String, sub: [if (l.detail.isNotEmpty) l.detail, dt(l.amount)].join(' · '), count: l.quantity, onChanged: (by) => change(() => _step(l, by))),
+  ];
+
+  Future<void> _showCart() => openSheet<void>(
+    context,
+    title: tr('Ticket en cours'),
+    builder: (sheet) => StatefulBuilder(
+      builder: (sheet, set) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Lines(
+            children: _lines((f) {
+              f();
+              _count == 0 ? Navigator.pop(sheet) : set(() {});
+            }),
+          ),
+          const SizedBox(height: 14),
+          Center(
+            child: QuietButton(
+              icon: Symbols.delete_rounded,
+              label: tr('Vider le ticket'),
+              onTap: () {
+                Navigator.pop(sheet);
+                _empty();
+              },
+            ),
+          ),
+        ],
       ),
     ),
   );
 
-  Widget _ticketPanel({VoidCallback? onChanged, VoidCallback? onDone}) {
-    void changed(VoidCallback f) {
-      setState(f);
-      onChanged?.call();
-    }
-
-    final totals = (_data?['totals'] as Json?) ?? const {};
-    final tickets = ((_data?['tickets'] as List?) ?? const []).cast<Json>();
-    final received = _receivedAmount;
-    final change = received == null ? null : received - _total;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        border: BorderDirectional(start: BorderSide(color: AppColors.line)),
+  Widget _aside() {
+    final p = Palette.current;
+    return Material(
+      color: p.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Radii.card),
+        side: BorderSide(color: p.border),
       ),
-      child: ListView(
-        padding: const EdgeInsets.all(Space.m),
-        children: [
-          Row(
-            children: [
-              Expanded(child: Text(tr('Ticket en cours'), style: AppText.h2)),
-              if (!_isEmpty)
-                TextButton(
-                  onPressed: () => changed(() {
-                    _cart.clear();
-                    _weighed.clear();
-                  }),
-                  child: Text(tr('Vider')),
-                ),
-            ],
-          ),
-          const SizedBox(height: Space.s),
-          for (final (i, w) in _weighed.indexed)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              height: 44,
               child: Row(
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('${_article(w.$1)?['name'] ?? ''} · ${_grams(w.$2)}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                        Text(dt(_weighedAmount(w.$1, w.$2)), style: TypeScale.small),
-                      ],
-                    ),
-                  ),
-                  IconButton(tooltip: tr('Retirer'), onPressed: () => changed(() => _weighed.removeAt(i)), icon: const Icon(Symbols.delete_rounded)),
+                  Expanded(child: Text(tr('Ticket'), style: Txt.h2)),
+                  if (_count > 0) QuietButton(label: tr('Vider'), onTap: _empty),
                 ],
               ),
             ),
-          if (_isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: Space.m),
-              child: Text(tr('Touchez un article pour l\'ajouter au ticket.'), style: TextStyle(color: AppColors.muted)),
-            )
-          else
-            for (final e in [..._cart])
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(e.article['name'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
-                          Text([if (e.detail.isNotEmpty) e.detail, dt(e.amount)].join(' · '), style: TypeScale.small),
-                        ],
-                      ),
-                    ),
-                    IconButton(tooltip: tr('Un de moins'), onPressed: () => changed(() => _step(e, -1)), icon: const Icon(Symbols.remove_circle_rounded)),
-                    SizedBox(
-                      width: 28,
-                      child: Text(
-                        '${e.quantity}',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    IconButton(tooltip: tr('Un de plus'), onPressed: () => changed(() => _step(e, 1)), icon: const Icon(Symbols.add_circle_rounded)),
-                  ],
-                ),
-              ),
-          const Divider(height: Space.l),
-          Row(
-            children: [
-              Expanded(child: Text(tr('Total'), style: AppText.h2)),
-              Flexible(child: MainAmount(_total)),
-            ],
-          ),
-          const SizedBox(height: Space.m),
-          Text(tr('Mode de paiement'), style: TypeScale.table.copyWith(color: AppColors.muted)),
-          const SizedBox(height: Space.xs),
-          ResponsiveGrid(
-            phone: 2,
-            tablet: 4,
-            desktop: 4,
-            gap: Space.xs,
-            children: [
-              for (final m in const ['cash', 'card', 'd17', 'credit']) _PayMode(icon: _payIcon(m), label: _payLabel(m), selected: _payment == m, onTap: () => changed(() => _payment = m)),
-            ],
-          ),
-          if (_payment == 'credit') ...[
-            const SizedBox(height: Space.m),
-            TextField(
-              controller: _customer,
-              textCapitalization: TextCapitalization.words,
-              decoration: InputDecoration(labelText: tr('Nom du client'), helperText: tr('Il paiera plus tard : la somme s\'ajoute à ce qu\'il doit.')),
-              onChanged: (_) => changed(() {}),
+            const SizedBox(height: 8),
+            Expanded(
+              child: _count == 0 ? Text(tr('Touchez un article'), style: Txt.muted) : SingleChildScrollView(child: Lines(children: _lines((f) => f()))),
             ),
-            const SizedBox(height: Space.s),
-            Wrap(
-              spacing: Space.s,
-              runSpacing: Space.s,
-              children: [
-                for (final n in ((_data?['customers'] as List?) ?? const []).cast<String>().where((n) => n.toLowerCase().contains(_customer.text.trim().toLowerCase())).take(6))
-                  ActionChip(label: Text(n), onPressed: () => changed(() => _customer.text = n)),
-              ],
-            ),
+            const SizedBox(height: 12),
+            TotalRow(_total, rule: true),
+            const SizedBox(height: 12),
+            FilledButton(onPressed: _count == 0 ? null : _pay, child: Text(tr('Encaisser'))),
           ],
-          if (_payment == 'cash') ...[
-            const SizedBox(height: Space.m),
-            TextField(
-              controller: _received,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(labelText: tr('Somme reçue (facultatif)'), suffixText: 'DT'),
-              onChanged: (_) => changed(() {}),
-            ),
-            const SizedBox(height: Space.s),
-            Wrap(
-              spacing: Space.s,
-              runSpacing: Space.s,
-              children: [
-                if (_total > 0) ActionChip(label: Text(tr('Somme exacte')), onPressed: () => changed(() => _received.text = dtInput(_total))),
-                for (final note in [5000, 10000, 20000, 50000])
-                  if (note >= _total) ActionChip(label: Text(dt(note)), onPressed: () => changed(() => _received.text = dtInput(note))),
-              ],
-            ),
-            if (change != null && !_isEmpty) ...[
-              const SizedBox(height: Space.s),
-              Notice(change < 0 ? tr('Il manque {0}.', [dt(-change)]) : tr('Monnaie à rendre : {0}', [dt(change)]), tone: change < 0 ? Tone.danger : Tone.ok),
-            ],
-          ],
-          const SizedBox(height: Space.m),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56), textStyle: TypeScale.h3),
-            onPressed: _isEmpty || _busy
-                ? null
-                : () async {
-                    await _sell();
-                    onDone?.call();
-                  },
-            icon: const Icon(Symbols.point_of_sale_rounded),
-            label: Text(_isEmpty ? tr('Encaisser') : tr('Encaisser {0}', [dt(_total)])),
-          ),
-          const SizedBox(height: Space.l),
-          SectionTitle(tr('Aujourd\'hui')),
-          if (totals['total'] == null)
-            Text(tr('{0} ticket(s) aujourd\'hui', [totals['count'] ?? 0]), style: TypeScale.small)
-          else
-            Text(
-              [
-                tr('{0} ticket(s) · {1}', [totals['count'] ?? 0, dt(totals['total'] as int? ?? 0)]),
-                tr('espèces {0}', [dt(totals['cash'] as int? ?? 0)]),
-                tr('carte {0}', [dt(totals['card'] as int? ?? 0)]),
-                if ((totals['d17'] as int? ?? 0) > 0) tr('D17 {0}', [dt(totals['d17'] as int)]),
-                if ((totals['credit'] as int? ?? 0) > 0) tr('à crédit {0}', [dt(totals['credit'] as int)]),
-              ].join(' · '),
-              style: TypeScale.small,
-            ),
-          const SizedBox(height: Space.s),
-          for (final t in tickets.take(30))
-            ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              onTap: () => _openTicket(t),
-              leading: Icon(_payIcon(t['payment'] as String?), color: t['cancelled'] == true ? AppColors.muted : null),
-              title: Text(tr('n°{0} · {1}', [t['number'], _time(t['createdAt'] as String)]), style: TextStyle(decoration: t['cancelled'] == true ? TextDecoration.lineThrough : null)),
-              subtitle: Text(
-                t['cancelled'] == true
-                    ? tr('Annulé')
-                    : [
-                        t['seller'] as String,
-                        if (t['customer'] != null) tr('crédit de {0}', [t['customer']]),
-                      ].join(' · '),
-              ),
-              trailing: Text(dt(t['total'] as int), style: const TextStyle(fontWeight: FontWeight.w600)),
-            ),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// Un mode de paiement : icône au-dessus du mot, jamais coupé.
-class _PayMode extends StatelessWidget {
-  const _PayMode({required this.icon, required this.label, required this.selected, required this.onTap});
+/// Touche de la caisse : photo, nom, prix, et le nombre déjà au ticket.
+class _Key extends StatelessWidget {
+  const _Key({required this.article, required this.count, required this.photo, required this.onTap});
 
-  final IconData icon;
-  final String label;
-  final bool selected;
+  final Json article;
+  final int count;
+  final double photo;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    final fg = selected ? p.onPrimary : p.ink;
+    final name = article['name'] as String;
+    final price = dt(article['salePrice'] as int);
     return Semantics(
       button: true,
-      selected: selected,
+      label: tr('{0}, ajouter 1, {1}', [name, count]),
+      excludeSemantics: true,
       child: Material(
-        color: selected ? p.primary : p.surface,
+        color: p.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Radii.field),
-          side: BorderSide(color: selected ? p.primary : p.borderStrong),
+          borderRadius: BorderRadius.circular(Radii.card),
+          side: BorderSide(color: count > 0 ? p.primary : p.border, width: count > 0 ? 2 : 1),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.xxs, vertical: Space.xs),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: 24, color: fg),
-                const SizedBox(height: Space.xxs),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    label,
-                    style: TypeScale.table.copyWith(color: fg, fontWeight: FontWeight.w500),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-String _payLabel(String? m) => switch (m) {
-  'card' => tr('Carte'),
-  'd17' => tr('D17'),
-  'credit' => tr('Crédit'),
-  _ => tr('Espèces'),
-};
-
-IconData _payIcon(String? m) => switch (m) {
-  'card' => Symbols.credit_card_rounded,
-  'd17' => Symbols.phone_iphone_rounded,
-  'credit' => Symbols.menu_book_rounded,
-  _ => Symbols.payments_rounded,
-};
-
-String _time(String iso) {
-  final d = DateTime.parse(iso).toLocal();
-  return '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-}
-
-class _ArticleGrid extends StatelessWidget {
-  const _ArticleGrid({required this.articles, required this.categories, required this.category, required this.cart, required this.onSearch, required this.onCategory, required this.onAdd});
-
-  final List<Json> articles;
-  final List<String> categories;
-  final String? category;
-  final Map<int, int> cart;
-  final ValueChanged<String> onSearch;
-  final ValueChanged<String?> onCategory;
-  final ValueChanged<int> onAdd;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(Space.m, Space.xs, Space.m, Space.s),
-          child: TextField(
-            onChanged: onSearch,
-            decoration: InputDecoration(prefixIcon: const Icon(Symbols.search_rounded), hintText: tr('Chercher un article')),
-          ),
-        ),
-        SizedBox(
-          height: 44,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: Space.m),
+          child: Stack(
             children: [
-              Padding(
-                padding: const EdgeInsetsDirectional.only(end: 6),
-                child: ChoiceChip(label: Text(tr('Tout')), selected: category == null, onSelected: (_) => onCategory(null)),
-              ),
-              for (final c in categories)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 6),
-                  child: ChoiceChip(label: Text(c), selected: category == c, onSelected: (_) => onCategory(c)),
+              Positioned.fill(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      height: photo,
+                      child: ArticleImage(articleId: article['id'] as int, name: name, category: article['category'] as String?, hasPhoto: article['hasPhoto'] == true, iconSize: 28),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(8, 7, 8, 0),
+                        child: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: Txt.strong.copyWith(fontSize: 15, height: 1.2)),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(8, 0, 8, 8),
+                      child: Text(article['soldByWeight'] == true ? tr('{0} le kilo', [price]) : price, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.muted),
+                    ),
+                  ],
                 ),
+              ),
+              if (count > 0) PositionedDirectional(top: 6, end: 6, child: CountBadge(count)),
             ],
           ),
         ),
-        Expanded(
-          child: articles.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(Space.l),
-                    child: Text(tr('Aucun article avec un prix de vente. Ajoutez les prix dans « Articles et prix ».'), textAlign: TextAlign.center),
-                  ),
-                )
-              : GridView.builder(
-                  padding: const EdgeInsets.all(Space.m),
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 190, mainAxisExtent: 152, crossAxisSpacing: Space.s, mainAxisSpacing: Space.s),
-                  itemCount: articles.length,
-                  itemBuilder: (context, i) {
-                    final a = articles[i];
-                    final id = a['id'] as int;
-                    final count = cart[id] ?? 0;
-                    return Semantics(
-                      button: true,
-                      label: tr('{0}, {1}. Toucher pour ajouter 1.', [a['name'], dt(a['salePrice'] as int)]),
-                      child: Material(
-                        color: count > 0 ? AppColors.accentSoft : AppColors.card,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(Radii.field),
-                          side: BorderSide(color: count > 0 ? AppColors.accent.withValues(alpha: .45) : AppColors.line, width: count > 0 ? 1.4 : 1),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () => onAdd(id),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              SizedBox(
-                                height: 64,
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    ArticleImage(articleId: id, name: a['name'] as String, category: a['category'] as String?, hasPhoto: a['hasPhoto'] == true, iconSize: 28, stock: false),
-                                    if (count > 0)
-                                      PositionedDirectional(
-                                        top: 6,
-                                        end: 6,
-                                        child: Container(
-                                          constraints: const BoxConstraints(minWidth: 30),
-                                          height: 30,
-                                          alignment: Alignment.center,
-                                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                                          decoration: BoxDecoration(
-                                            color: AppColors.accent,
-                                            borderRadius: BorderRadius.circular(Radii.pill),
-                                            border: Border.all(color: Colors.white, width: 2),
-                                          ),
-                                          child: Text(
-                                            '$count',
-                                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.fromLTRB(Space.s, Space.xs, Space.xs, Space.xs),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        a['name'] as String,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TypeScale.table.copyWith(fontWeight: FontWeight.w500, height: 1.25),
-                                      ),
-                                      const Spacer(),
-                                      Text(a['soldByWeight'] == true ? tr('{0} le kilo', [dt(a['salePrice'] as int)]) : dt(a['salePrice'] as int), style: TypeScale.h3),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-        ),
-      ],
+      ),
     );
   }
 }

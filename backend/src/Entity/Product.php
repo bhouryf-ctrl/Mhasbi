@@ -62,6 +62,11 @@ class Product
     #[ORM\Column(type: 'smallint', options: ['default' => 5])]
     private int $leakTolerance = 5;
 
+    /** Fournisseur choisi par le gérant ; sans choix, celui de la dernière facture. */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?Supplier $supplier = null;
+
     /** @var Collection<int, Lot> */
     #[ORM\OneToMany(targetEntity: Lot::class, mappedBy: 'product', cascade: ['persist'])]
     #[ORM\OrderBy(['receivedAt' => 'ASC', 'id' => 'ASC'])]
@@ -131,6 +136,18 @@ class Product
     public function setLastCost(float $lastCost): void
     {
         $this->lastCost = $lastCost;
+    }
+
+    public function getSupplier(): ?Supplier
+    {
+        return $this->supplier;
+    }
+
+    public function setSupplier(?Supplier $supplier): static
+    {
+        $this->supplier = $supplier;
+
+        return $this;
     }
 
     public function getMinThreshold(): int

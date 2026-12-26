@@ -64,6 +64,23 @@ class CashClosure
     #[ORM\Column(options: ['default' => 0])]
     private int $drawerOuts = 0;
 
+    /** Dépenses et factures du jour payées en espèces, notées ailleurs qu'au comptage : retirées de l'attendu une seule fois (millimes) */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $dayOuts = 0;
+
+    /** Motif de l'écart choisi en comptant le tiroir : monnaie, depense, vente */
+    #[ORM\Column(length: 20, nullable: true)]
+    private ?string $gapReason = null;
+
+    /** Ticket photographié pour un service (« Matin », « Soir ») : il partage le tiroir de la journée */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $forService = false;
+
+    /** Qui a enregistré cette vente */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?User $recordedBy = null;
+
     /** Espèces d'autres ventes tombées dans le même tiroir (tables, autres services du jour), attendues en plus au comptage (millimes) */
     #[ORM\Column(options: ['default' => 0])]
     private int $sharedCash = 0;
@@ -243,6 +260,54 @@ class CashClosure
         return $this->drawerOuts;
     }
 
+    public function getDayOuts(): int
+    {
+        return $this->dayOuts;
+    }
+
+    public function setDayOuts(int $amount): static
+    {
+        $this->dayOuts = max(0, $amount);
+
+        return $this;
+    }
+
+    public function getGapReason(): ?string
+    {
+        return $this->gapReason;
+    }
+
+    public function setGapReason(?string $reason): static
+    {
+        $this->gapReason = $reason;
+
+        return $this;
+    }
+
+    public function isForService(): bool
+    {
+        return $this->forService;
+    }
+
+    public function setForService(bool $forService): static
+    {
+        $this->forService = $forService;
+
+        return $this;
+    }
+
+    public function getRecordedBy(): ?User
+    {
+        return $this->recordedBy;
+    }
+
+    public function setRecordedBy(?User $user): static
+    {
+        $this->recordedBy = $user;
+
+        return $this;
+    }
+
     public function getSharedCash(): int
     {
         return $this->sharedCash;
@@ -364,7 +429,7 @@ class CashClosure
     /** Espèces venues des ventes : le compté, moins le fond de caisse, plus ce qui a été sorti du tiroir */
     public function getCountedSalesCash(): ?int
     {
-        return null === $this->countedCash ? null : $this->countedCash - ($this->openingFloat ?? 0) + $this->drawerOuts;
+        return null === $this->countedCash ? null : $this->countedCash - ($this->openingFloat ?? 0) + $this->drawerOuts + $this->dayOuts;
     }
 
     public function getCashGap(): ?int

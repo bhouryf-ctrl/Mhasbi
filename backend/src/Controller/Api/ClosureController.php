@@ -14,9 +14,14 @@ use App\Repository\CashClosureRepository;
 use App\Service\Document\ClosureValidator;
 use App\Service\Document\DocumentChecker;
 use App\Service\Document\MappingSuggester;
+use App\Api\Presenter;
+use App\Service\Register\DayOuts;
+use App\Service\Register\DayState;
+use App\Service\Register\DrawerExpenses;
 use App\Service\Register\ServiceDrawer;
 use App\Service\Storage\DocumentStorage;
 use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\EntityManagerInterface;
 use App\Service\Partners\Partners;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -31,6 +36,11 @@ use Symfony\Component\Routing\Attribute\Route;
 final class ClosureController extends ApiController
 {
     use DocumentUploads;
+
+    public function __construct(EntityManagerInterface $em, Presenter $presenter, private readonly DayState $state)
+    {
+        parent::__construct($em, $presenter);
+    }
 
     #[Route('', methods: ['GET'])]
     public function list(Request $request, CashClosureRepository $closures): JsonResponse
@@ -57,6 +67,11 @@ final class ClosureController extends ApiController
         $form = Payload::fromArray($request->request->all());
         $closure = new CashClosure($cafe, $form->string('register', '1', 30) ?: '1', $this->storePages($request, $storage, $cafe->getId()));
         $closure->setBusinessDate($form->date('businessDate'));
+        $this->state->assertOpen($cafe, $closure->getBusinessDate());
+        $user = $this->getUser();
+        $closure->setRecordedBy($user instanceof \App\Entity\User ? $user : null);
+        // Ticket d'un service (« Soir ») : il partage le tiroir de la journée, au contraire de celui d'une caisse
+        $closure->setForService(null !== $closure->getBusinessDate() && '1' === $form->string('forService', null, 1));
         $this->em->persist($closure);
         $this->em->flush();
 
@@ -86,14 +101,27 @@ final class ClosureController extends ApiController
 
         return $this->json([
             'articles' => array_map(static fn (Article $a) => [
-                'id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'position' => $a->getPosition(),
+                'id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'position' => $a->getPosition(), 'hasPhoto' => null !== $a->getPhoto(),
             ], $articles),
             'services' => array_map(static fn (array $s) => ['label' => $s['label'], 'start' => $s['start'], 'end' => $s['end']], $rules->getShifts()),
+            // Services déjà enregistrés aujourd'hui : à relire ou à corriger
+            'recorded' => $this->recordedToday(),
+            'closing' => DayState::view($this->state->closing($cafe, $cafe->businessDay())),
             // Déjà enregistré aujourd'hui par les commandes à table (QR code) : à ne pas recompter
             'tableOrders' => $this->tableOrdersToday(),
             // Sorti par la caisse aujourd'hui : déjà dans les ventes, repris dans le comptage et impossible à retirer
             'tillSales' => $this->tillSalesToday(),
         ]);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function recordedToday(): array
+    {
+        return array_values(array_map(static fn (CashClosure $c) => [
+            'label' => $c->getRegister(), 'closureId' => $c->getId(), 'status' => $c->getStatus()->value, 'ticket' => [] !== $c->getPages(),
+            'by' => $c->getRecordedBy()?->getDisplayName(), 'at' => $c->getCreatedAt()->format(\DATE_ATOM), 'total' => $c->getTotalCollected(), 'cardAmount' => $c->getCardAmount() ?? 0,
+            'lines' => array_values($c->getLines()->map(static fn (SaleLine $l) => ['articleId' => $l->getArticle()?->getId(), 'label' => $l->getArticle()?->getName() ?? $l->getLabel(), 'quantity' => $l->getQuantity(), 'amount' => $l->getAmount() ?? 0])->toArray()),
+        ], array_filter($this->state->closures($this->cafe(), $this->cafe()->businessDay()), ServiceDrawer::isService(...))));
     }
 
     /** @return list<array{articleId: int, article: string, quantity: int}> */
@@ -137,8 +165,19 @@ final class ClosureController extends ApiController
         if (!$this->isGranted('ROLE_MANAGER') && $date < new \DateTimeImmutable('-'.self::COUNT_DAYS_BACK.' days midnight')) {
             throw new BusinessRuleException([sprintf('Comptage possible pour les %d derniers jours seulement : demandez au gérant pour une date plus ancienne.', self::COUNT_DAYS_BACK)]);
         }
-        $closure = new CashClosure($this->cafe(), $in->string('register', null, 30) ?: 'Service', []);
-        $closure->setBusinessDate($date);
+        $this->state->assertOpen($this->cafe(), $date);
+        $user = $this->getUser();
+        $user = $user instanceof \App\Entity\User ? $user : null;
+        $old = null === $in->int('closureId') ? null : $this->correctable((int) $in->int('closureId'));
+        $closure = $old ?? (new CashClosure($this->cafe(), $in->string('register', null, 30) ?: 'Service', []))->setBusinessDate($date)->setRecordedBy($user);
+        // Une correction garde les prix du jour de la vente
+        $prices = [];
+        foreach ($old?->getLines() ?? [] as $l) {
+            if (null !== $l->getArticle() && null !== $l->getAmount() && $l->getQuantity() > 0) {
+                $prices[$l->getArticle()->getId()] = intdiv($l->getAmount(), $l->getQuantity());
+            }
+        }
+        $sold = [];
         $total = 0;
         $seen = [];
         foreach ($in->list('lines') as $l) {
@@ -154,10 +193,10 @@ final class ClosureController extends ApiController
                 throw new BusinessRuleException([sprintf('« %s » apparaît deux fois.', $article->getName())]);
             }
             $seen[$article->getId()] = true;
-            $amount = $article->getSalePrice() * $quantity;
+            $amount = ($prices[$article->getId()] ?? $article->getSalePrice()) * $quantity;
             $line = new SaleLine($article->getName(), $quantity, $amount);
             $line->setArticle($article);
-            $closure->addLine($line);
+            $sold[] = $line;
             $total += $amount;
         }
         if ([] === $seen) {
@@ -169,14 +208,19 @@ final class ClosureController extends ApiController
         // Payé par carte ou D17 : cet argent arrive en banque, il n'est pas attendu dans le tiroir
         $card = (int) $in->positiveInt('cardAmount', 0);
         self::assertCard($card, $total);
+        if (null !== $old) {
+            return $this->correctCount($old, $sold, $total, $card, $validator, $partners, $drawer);
+        }
+        foreach ($sold as $line) {
+            $closure->addLine($line);
+        }
         $closure->setAmounts($total, $total - $card, $card);
         $counted = $in->positiveInt('countedCash');
         if (null !== $counted) {
             if ($counted < 0) {
                 throw new BusinessRuleException(['Le montant compté ne peut pas être négatif.']);
             }
-            $user = $this->getUser();
-            $closure->setCountedCash($counted, $user instanceof \App\Entity\User ? $user : null);
+            $closure->setCountedCash($counted, $user);
             // Le fond de caisse resté dans le tiroir n'est pas une vente
             $closure->setDrawer($in->positiveInt('openingFloat'), 0);
         }
@@ -205,6 +249,47 @@ final class ClosureController extends ApiController
         });
 
         return $this->json($this->presenter->closure($closure) + ['stockWarnings' => self::stockWarnings($closure)], Response::HTTP_CREATED);
+    }
+
+    /** Comptage déjà enregistré à corriger : gérant ou propriétaire. */
+    private function correctable(int $id): CashClosure
+    {
+        $this->denyAccessUnlessGranted('ROLE_MANAGER');
+        $closure = $this->own(CashClosure::class, $id);
+        $this->state->assertOpen($this->cafe(), $closure->getBusinessDate());
+        $this->assertNotFromTickets($closure);
+        if ([] !== $closure->getPages() || !ServiceDrawer::isService($closure)) {
+            throw new BusinessRuleException(['Cette vente vient d\'un ticket : corrigez-la sur le ticket.']);
+        }
+
+        return $closure;
+    }
+
+    /**
+     * Rouvre, remplace les quantités et valide de nouveau, d'un seul coup : jamais une vente à moitié corrigée.
+     *
+     * @param list<SaleLine> $lines
+     */
+    private function correctCount(CashClosure $closure, array $lines, int $total, int $card, ClosureValidator $validator, Partners $partners, ServiceDrawer $drawer): JsonResponse
+    {
+        $this->em->wrapInTransaction(function () use ($closure, $lines, $total, $card, $validator, $partners, $drawer): void {
+            $this->em->lock($this->cafe(), LockMode::PESSIMISTIC_WRITE);
+            if ($closure->isValidated()) {
+                $validator->reopen($closure);
+            }
+            $closure->clearLines();
+            $this->em->flush();
+            foreach ($lines as $line) {
+                $closure->addLine($line);
+            }
+            $closure->setAmounts($total, $total - $card, $card);
+            $partners->syncClosure($closure);
+            $validator->validate($closure);
+            $drawer->sync($closure->getCountedWith() ?? $closure);
+            $this->em->flush();
+        });
+
+        return $this->json($this->presenter->closure($closure) + ['stockWarnings' => self::stockWarnings($closure)]);
     }
 
     private static function assertCard(int $card, int $total): void
@@ -296,6 +381,7 @@ final class ClosureController extends ApiController
     public function delete(int $id, DocumentStorage $storage, ClosureValidator $validator, ServiceDrawer $drawer): JsonResponse
     {
         $document = $this->own(CashClosure::class, $id);
+        $this->state->assertOpen($this->cafe(), $document->getBusinessDate());
         $this->assertNotFromTickets($document);
         if (DocumentStatus::Validated === $document->getStatus()) {
             // Document validé annulé : son effet sur le stock est d'abord défait
@@ -324,6 +410,7 @@ final class ClosureController extends ApiController
     public function reopen(int $id, ClosureValidator $validator): JsonResponse
     {
         $closure = $this->own(CashClosure::class, $id);
+        $this->state->assertOpen($this->cafe(), $closure->getBusinessDate());
         $this->assertNotFromTickets($closure);
         $validator->reopen($closure);
         $this->em->flush();
@@ -399,11 +486,12 @@ final class ClosureController extends ApiController
         return array_values($products);
     }
 
-    /** Contrôle de caisse, possible aussi après validation : { countedCash, cardAmount? (ventes comptées par service), openingFloat?, outs?, tips? } en millimes. */
+    /** Contrôle de caisse, possible aussi après validation : { countedCash, cardAmount? (ventes comptées par service), openingFloat?, outs?, tips?, reason? } en millimes. */
     #[Route('/{id}/cash-count', methods: ['POST'], requirements: ['id' => '\d+'])]
-    public function cashCount(int $id, Request $request, \App\Service\Hr\Tips $tips, \App\Service\Orders\ExpressOrders $orders, ServiceDrawer $drawer): JsonResponse
+    public function cashCount(int $id, Request $request, \App\Service\Hr\Tips $tips, \App\Service\Orders\ExpressOrders $orders, ServiceDrawer $drawer, DrawerExpenses $expenses): JsonResponse
     {
         $closure = $this->own(CashClosure::class, $id);
+        $this->state->assertOpen($this->cafe(), $closure->getBusinessDate());
         // « Salle et caisse » : un seul tiroir, compté sur la vente de la caisse (qui attend aussi les espèces des tables)
         // Sans vente au comptoir ce jour-là, il n'y a que la vente des tables : c'est elle qui se compte
         if ('room' === $this->cafe()->getSalesMode() && \App\Service\Orders\ExpressOrders::REGISTER === $closure->getRegister()
@@ -433,6 +521,13 @@ final class ClosureController extends ApiController
             $closure->setAmounts($total, $total - $card, $card);
         }
         $closure->setCountedCash($counted, $user instanceof \App\Entity\User ? $user : null);
+        if ($in->has('reason')) {
+            $reason = $in->string('reason', null, 20);
+            if (null !== $reason && !\in_array($reason, ['monnaie', 'depense', 'vente'], true)) {
+                throw new BusinessRuleException(['Motif attendu : erreur de monnaie, dépense oubliée ou vente mal comptée.']);
+            }
+            $closure->setGapReason($reason);
+        }
         $drawer->attach($closure);
         // Fond de caisse resté dans le tiroir, et espèces sorties pour payer un achat : notées en dépenses payées en espèces
         $outs = $closure->getDrawerOuts();
@@ -449,8 +544,8 @@ final class ClosureController extends ApiController
             if ($amount <= 0) {
                 continue;
             }
-            $category = null !== $o->int('categoryId') ? $this->own(\App\Entity\ExpenseCategory::class, (int) $o->int('categoryId')) : $this->drawerCategory();
-            if (null !== $category->getSystemKey()) {
+            $category = null !== $o->int('categoryId') ? $this->own(\App\Entity\ExpenseCategory::class, (int) $o->int('categoryId')) : null;
+            if (null !== $category?->getSystemKey()) {
                 throw new BusinessRuleException(['Choisissez une catégorie de dépense ordinaire pour cette sortie.']);
             }
             $day = $closure->getBusinessDate() ?? new \DateTimeImmutable('today');
@@ -462,9 +557,7 @@ final class ClosureController extends ApiController
                 }
                 $label .= ' – notée par '.($user instanceof \App\Entity\User ? $user->getDisplayName() : 'un employé').', à vérifier';
             }
-            $expense = new \App\Entity\Expense($category, mb_substr('' === $label ? 'Sortie de caisse' : $label, 0, 160).' (sortie de caisse)', $day, $amount);
-            $expense->markPaid($day, \App\Enum\PaymentMethod::Cash);
-            $this->em->persist($expense);
+            $expenses->create($this->cafe(), mb_substr('' === $label ? 'Sortie de caisse' : $label, 0, 160 - 20).' (sortie de caisse)', $day, $amount, \App\Entity\Expense::FROM_COUNT, $category);
             $outs += $amount;
         }
         $float = $in->has('openingFloat') ? (int) $in->positiveInt('openingFloat', 0) : $closure->getOpeningFloat();
@@ -475,29 +568,14 @@ final class ClosureController extends ApiController
             $pool = $tips->recordForClosure($closure, (int) $in->positiveInt('tips'), $user instanceof \App\Entity\User ? $user : null);
         }
         $this->em->flush();
+        // Recompté : les dépenses en espèces notées depuis le premier comptage sortent de ce tiroir
+        if (null !== $closure->getCountedCash() && null !== $closure->getBusinessDate() && DayOuts::sync($this->em, $this->cafe(), $closure->getBusinessDate(), [$closure])) {
+            $this->em->flush();
+        }
 
         return $this->json($this->presenter->closure($closure) + ['tips' => null === $pool ? null : [
             'amount' => $pool->getAmount(), 'payout' => $pool->getPayout(), 'shares' => $pool->getShares(),
         ]]);
-    }
-
-    /** Catégorie des sorties de caisse sans catégorie choisie : « Autres charges », sinon la première ordinaire */
-    private function drawerCategory(): \App\Entity\ExpenseCategory
-    {
-        $all = $this->em->getRepository(\App\Entity\ExpenseCategory::class)->findBy(['cafe' => $this->cafe(), 'systemKey' => null], ['name' => 'ASC']);
-        foreach ($all as $c) {
-            if ('Autres charges' === $c->getName()) {
-                return $c;
-            }
-        }
-        if ([] === $all) {
-            $c = new \App\Entity\ExpenseCategory($this->cafe(), 'Autres charges', '658');
-            $this->em->persist($c);
-
-            return $c;
-        }
-
-        return $all[0];
     }
 
     #[Route('/{id}/pages/{page}', methods: ['GET'], requirements: ['id' => '\d+', 'page' => '\d+'])]

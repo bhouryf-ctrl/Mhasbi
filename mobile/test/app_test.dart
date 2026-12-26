@@ -116,19 +116,26 @@ void main() {
 
     // Plus de page de choix : l'espace Service s'ouvre, et le menu range les six sections
     expect(find.text('Où voulez-vous aller ?'), findsNothing);
-    await tester.tap(find.widgetWithText(NavigationDestination, 'Plus'));
+    await tester.tap(find.byTooltip('Menu'));
     await tester.pumpAndSettle();
-    for (final section in ['Service', 'Ressources humaines', 'Comptabilité', 'Analyses', 'Réservations', 'Configuration']) {
-      expect(find.descendant(of: find.byType(Drawer), matching: find.text(section)), findsOneWidget, reason: section);
+    for (final section in ['Accueil', 'Autres espaces', 'Ressources humaines', 'Comptabilité', 'Analyses', 'Réservations', 'Configuration']) {
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('menu')), matching: find.text(section)),
+        findsOneWidget,
+        reason: section,
+      );
     }
-    Navigator.of(tester.element(find.byType(Drawer))).pop();
+    Navigator.of(tester.element(find.byKey(const ValueKey('menu')))).pop();
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Café Test'), findsOneWidget);
-    expect(find.text('1 document à vérifier'), findsOneWidget);
-    expect(find.text('Stock à surveiller'), findsWidgets);
+    expect(find.text('Facture à vérifier'), findsOneWidget);
+    expect(find.text('Produits à commander'), findsWidgets);
     expect(find.textContaining('Lait'), findsWidgets);
     // Les 7 derniers jours : total et variation honnête par rapport à la semaine d'avant
+    await tester.ensureVisible(find.text('Plus de chiffres'));
+    await tester.tap(find.text('Plus de chiffres'));
+    await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: find.byType(SegmentedButton<String>), matching: find.text('7 jours')));
     await tester.pumpAndSettle();
     expect(find.textContaining('144,300 DT'), findsOneWidget);
@@ -160,23 +167,28 @@ void main() {
     addTearDown(tester.view.reset);
     FlutterSecureStorage.setMockInitialValues({'mhasbi_token': 'jeton'});
     await startApp(tester, fakeServer());
-    Finder inMenu(String label) => find.descendant(of: find.byType(Drawer), matching: find.text(label));
+    Finder inMenu(String label) => find.descendant(of: find.byKey(const ValueKey('menu')), matching: find.text(label));
 
-    await tester.tap(find.widgetWithText(NavigationDestination, 'Plus'));
+    await tester.tap(find.byTooltip('Menu'));
     await tester.pumpAndSettle();
     expect(inMenu('Facture fournisseur'), findsOneWidget);
     expect(inMenu('Clôture de la journée'), findsOneWidget);
 
-    // Une autre section s'ouvre dans le même menu
+    // Un autre espace s'ouvre ; le menu montre alors ses pages
     await tester.ensureVisible(inMenu('Configuration'));
+    await tester.pumpAndSettle();
     await tester.tap(inMenu('Configuration'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('menu')), findsNothing);
+    await tester.tap(find.byTooltip('Menu'));
     await tester.pumpAndSettle();
     expect(inMenu('Comptes et accès'), findsOneWidget);
     await tester.ensureVisible(inMenu('Mon abonnement'));
+    await tester.pumpAndSettle();
     await tester.tap(inMenu('Mon abonnement'));
     await tester.pumpAndSettle();
     expect(find.byType(SubscriptionScreen), findsOneWidget);
-    expect(find.byType(Drawer), findsNothing);
+    expect(find.byKey(const ValueKey('menu')), findsNothing);
   });
 
   for (final (label, open) in [('café', false), ('restaurant', true)]) {
@@ -186,9 +198,9 @@ void main() {
       addTearDown(tester.view.reset);
       FlutterSecureStorage.setMockInitialValues({'mhasbi_token': 'jeton'});
       await startApp(tester, fakeServer(features: {'express_order': true, 'reservations': open}));
-      Finder inMenu(String label) => find.descendant(of: find.byType(Drawer), matching: find.text(label));
+      Finder inMenu(String label) => find.descendant(of: find.byKey(const ValueKey('menu')), matching: find.text(label));
 
-      await tester.tap(find.widgetWithText(NavigationDestination, 'Plus'));
+      await tester.tap(find.byTooltip('Menu'));
       await tester.pumpAndSettle();
       expect(inMenu('Tables et QR codes'), findsOneWidget);
       expect(inMenu('Réservations'), open ? findsOneWidget : findsNothing);
@@ -231,8 +243,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Aide'), findsNothing);
 
-    expect(find.textContaining('Café Test'), findsOneWidget); // tableau de bord du compte connecté
+    // Tableau de bord du compte connecté : sur téléphone, l'établissement est nommé dans le menu
     expect(find.text('Créer mon compte'), findsNothing);
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Café Test'), findsOneWidget);
   });
 
   testWidgets('présentation : une seule fois, puis le guide d\'utilisation ouvre les pages', (tester) async {
@@ -249,13 +264,15 @@ void main() {
     expect(find.text('Bienvenue sur Mhasbi'), findsNothing);
     expect((await SharedPreferences.getInstance()).getString(Session.welcomeKey), isNull);
 
-    await tester.tap(find.widgetWithText(NavigationDestination, 'Plus'));
+    await tester.tap(find.byTooltip('Menu'));
     await tester.pumpAndSettle();
-    final menuConfig = find.descendant(of: find.byType(Drawer), matching: find.text('Configuration'));
+    final menuConfig = find.descendant(of: find.byKey(const ValueKey('menu')), matching: find.text('Configuration'));
     await tester.ensureVisible(menuConfig);
     await tester.tap(menuConfig);
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byType(Drawer), matching: find.text('Guide d\'utilisation')));
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byKey(const ValueKey('menu')), matching: find.text('Guide d\'utilisation')));
     await tester.pumpAndSettle();
     expect(find.text('Pour commencer'), findsOneWidget);
     // Chaque page citée par le guide existe dans le menu : aucun chapitre ne manque

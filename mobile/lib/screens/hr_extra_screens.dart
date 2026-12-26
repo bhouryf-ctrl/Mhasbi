@@ -112,7 +112,6 @@ class _DeclarationsScreenState extends State<DeclarationsScreen> {
     final now = DateTime.now();
     final isCurrent = _year == now.year && _quarter == (now.month - 1) ~/ 3 + 1;
     return Scaffold(
-      appBar: backBar(context),
       body: Loader<Json>(
         key: _loader,
         load: () async => {
@@ -302,7 +301,6 @@ class _SalaryGridScreenState extends State<SalaryGridScreen> {
   Widget build(BuildContext context) {
     final rows = _rows;
     return Scaffold(
-      appBar: backBar(context),
       body: rows == null
           ? const Center(child: CircularProgressIndicator())
           : PageBody(
@@ -359,7 +357,6 @@ class TeamHrScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: backBar(context),
       body: Loader<Json>(
         load: () async => await api.get('/api/team-hr') as Json,
         builder: (context, d, _) {

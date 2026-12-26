@@ -61,7 +61,7 @@ final class DocumentChecker
                     Money::format($line->getTotal()),
                 ));
             }
-            if (!$invoice->isOverhead() && (null === $line->getProduct() || null === $line->getConversion())) {
+            if (!$invoice->isOverhead() && $line->isTracked() && (null === $line->getProduct() || null === $line->getConversion())) {
                 $issues[] = new Issue("lines.$i.product", sprintf('Ligne %d (« %s ») : produit à associer.', $i + 1, $line->getDesignation()));
             }
         }
@@ -104,7 +104,7 @@ final class DocumentChecker
             }
         }
         foreach ($invoice->isOverhead() ? [] : $invoice->getLines() as $i => $line) {
-            if (0 === $line->getTotal() && $line->getQuantity() > 0) {
+            if ($line->isTracked() && 0 === $line->getTotal() && $line->getQuantity() > 0) {
                 $warnings[] = sprintf('Ligne %d (« %s ») : reçu à %s, le coût du produit serait faux.', $i + 1, $line->getDesignation(), Money::format(0));
             }
         }

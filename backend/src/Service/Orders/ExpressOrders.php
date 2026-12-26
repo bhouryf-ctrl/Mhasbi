@@ -371,15 +371,41 @@ final class ExpressOrders
                 && $order->getValidatedAt() >= new \DateTimeImmutable('-'.self::PAID_PREPARATION_HOURS.' hours'));
     }
 
-    /** « C'est prêt » (ou retour en arrière) pour les plats d'un poste. */
-    public function markReady(TableOrder $order, string $station, bool $ready): void
+    private static function allReady(TableOrder $order): bool
+    {
+        return !$order->getLines()->exists(static fn ($i, OrderLine $l) => null === $l->getReadyAt() && ArticleOptions::NONE !== $l->getStation());
+    }
+
+    /** « C'est prêt » (ou retour en arrière) : un plat, ceux d'un poste, ou toute la commande ($station null). */
+    public function markReady(TableOrder $order, ?string $station, bool $ready, ?int $lineId = null): void
     {
         if (!self::inPreparation($order)) {
             throw new BusinessRuleException(['Cette commande n\'est plus en préparation.']);
         }
         foreach ($order->getLines() as $line) {
-            if ($line->getStation() === $station) {
+            if ((null === $lineId || $line->getId() === $lineId) && (null === $station || $line->getStation() === $station)) {
                 $line->setReady($ready);
+            }
+        }
+        if (!$ready) {
+            $order->setDelivered(false);
+        }
+        $this->em->flush();
+    }
+
+    /** Portée à table, sans toucher à l'addition : elle se règle avant ou après. false : appui par erreur. */
+    public function deliver(TableOrder $order, bool $delivered): void
+    {
+        if (OrderStatus::Pending === $order->getStatus()) {
+            throw new BusinessRuleException(['Validez d\'abord la commande.']);
+        }
+        if (!self::inPreparation($order)) {
+            throw new BusinessRuleException(['Cette commande ne peut plus être servie.']);
+        }
+        $order->setDelivered($delivered);
+        if ($delivered) {
+            foreach ($order->getLines() as $line) {
+                $line->setReady(true);
             }
         }
         $this->em->flush();
@@ -446,8 +472,10 @@ final class ExpressOrders
                         array_shift($queue);
                     }
                 }
-                if (OrderStatus::Validated === $o->getStatus()) {
-                    $o->markServed();
+                // Payée avant d'être prête : la préparation continue, elle reste à servir
+                $o->markSettled();
+                if (self::allReady($o)) {
+                    $o->setDelivered(true);
                 }
                 $o->markPaid([] === $share ? [['method' => 'cash', 'amount' => 0]] : $share);
                 if (null !== $o->getClosure()) {

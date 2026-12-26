@@ -1,6 +1,3 @@
-import 'dart:math' as math;
-import 'dart:ui' as ui;
-
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,13 +5,22 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
-import '../ui/charts.dart';
+import '../core/trade.dart';
+import '../ui/band.dart';
+import '../ui/pieces.dart';
 import '../ui/widgets.dart';
+import 'article_form.dart';
+import 'day_screen.dart';
+import 'inventory_screen.dart';
+import 'leak_details.dart';
+import 'shelf_parts.dart';
+import 'stock_screen.dart';
 import 'subscription_screen.dart';
 
-/// Contrôle anti-fuite : ce que les ventes auraient dû consommer (ventes × compositions), comparé à
-/// ce qui est vraiment sorti du stock (comptage de début + livraisons − comptage de fin), pertes
-/// déclarées à part ; plus l'argent qui manque en caisse.
+export 'leak_details.dart';
+
+/// Contrôle anti-fuite : ce qui manque, le calcul en clair et les causes à vérifier, un produit à la fois ;
+/// plus bas, les autres produits, l'argent, les services et la fiabilité des comptages.
 class LeakScreen extends StatefulWidget {
   const LeakScreen({super.key});
 
@@ -22,1127 +28,508 @@ class LeakScreen extends StatefulWidget {
   State<LeakScreen> createState() => _LeakScreenState();
 }
 
-/// Libellé, ton et icône d'un statut anti-fuite.
-({String label, PillTone tone, IconData icon}) leakStatus(String? status) => switch (status) {
-  'leak' => (label: tr('Fuite probable'), tone: PillTone.terracotta, icon: Symbols.warning_rounded),
-  'watch' => (label: tr('À surveiller'), tone: PillTone.warning, icon: Symbols.visibility_rounded),
-  'normal' => (label: tr('Normal'), tone: PillTone.success, icon: Symbols.check_circle_rounded),
-  'unmeasured' => (label: tr('Stock pas compté'), tone: PillTone.neutral, icon: Symbols.help_rounded),
-  _ => (label: tr('Données incomplètes'), tone: PillTone.neutral, icon: Symbols.help_rounded),
-};
-
-Widget leakPill(String? status, {bool dense = true}) {
-  final s = leakStatus(status);
-  return StatusPill(s.label, tone: s.tone, icon: s.icon, dense: dense);
-}
-
-/// Sur téléphone, le détail s'ouvre dans une feuille du bas ; sur grand écran, en page.
-Future<void> openLeakDetail(BuildContext context, String title, Widget body) {
-  if (isWide(context)) {
-    return Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => Scaffold(
-          appBar: PageBar(title: Text(title)),
-          body: body,
-        ),
-      ),
-    );
-  }
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    builder: (_) => DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.85,
-      minChildSize: 0.5,
-      maxChildSize: 0.95,
-      builder: (context, scroll) => PrimaryScrollController(controller: scroll, child: body),
-    ),
-  );
-}
-
 class _LeakScreenState extends State<LeakScreen> {
+  var _loader = GlobalKey<BandLoaderState<Json>>();
+  final _scroll = ScrollController();
   String _period = 'month';
   String? _service;
-  final String _date = isoDate(businessToday());
+  int? _product;
 
-  String get _heroLabel => switch (_period) {
-    'service' => tr('Fuite estimée ce service'),
-    'day' => tr('Fuite estimée aujourd\'hui'),
-    'week' => tr('Fuite estimée cette semaine'),
-    _ => tr('Fuite estimée ce mois'),
-  };
+  /// Articles qui utilisent le produit affiché
+  final _details = <int, Json>{};
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<Json> _load() async {
+    final data = await SessionScope.api(context).get('/api/leaks', {'period': _period, 'date': isoDate(businessToday()), 'service': ?_service}) as Json;
+    if (!mounted) return data;
+    data['all'] = await SessionScope.api(context).get('/api/products');
+    if (!mounted) return data;
+    _details.clear();
+    if (_shown(data) case final p?) await _loadDetail(p['productId'] as int);
+    return data;
+  }
+
+  Future<void> _loadDetail(int id) async {
+    if (_details.containsKey(id)) return;
+    try {
+      _details[id] = await SessionScope.api(context).get('/api/leaks/products/$id') as Json;
+    } catch (_) {
+      // Le calcul reste affiché, sans la dose ni la recette
+    }
+  }
+
+  Future<void> _reload() async => _loader.currentState?.reload();
+
+  static List<Json> _measured(Json data) => (data['products'] as List).cast<Json>().where((p) => (p['complete'] as int) > 0).toList();
+
+  static List<String> _notMeasured(Json data) {
+    final done = {for (final p in _measured(data)) p['productId']};
+    return [
+      for (final p in (data['all'] as List).cast<Json>())
+        if (!done.contains(p['id'])) p['name'] as String,
+    ];
+  }
+
+  /// Produit affiché : celui choisi, sinon le plus gros écart.
+  Json? _shown(Json data) {
+    final list = _measured(data);
+    return list.where((p) => p['productId'] == _product).firstOrNull ?? list.firstOrNull;
+  }
+
+  void _filter(VoidCallback change) => setState(() {
+    change();
+    _loader = GlobalKey();
+  });
+
+  Future<void> _count([int? id]) async {
+    final products = await _products();
+    if (products == null || !mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => InventoryScreen(products: products, only: id),
+      ),
+    );
+    await _reload();
+  }
+
+  Future<List<Product>?> _products() async {
+    try {
+      return [for (final p in (await SessionScope.api(context).get('/api/products') as List).cast<Json>()) Product.fromJson(p)];
+    } catch (e) {
+      if (mounted) showError(context, e);
+      return null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final me = SessionScope.of(context).me;
-    final api = SessionScope.api(context);
-    final locked = !(me?.has('leak_control') ?? true);
-    return Scaffold(
-      appBar: backBar(context),
-      body: locked
-          ? LockedPreview(plan: 'Pro', feature: 'leak_control', child: _content(context, _sample, () async {}))
-          : Loader<Json>(
-              key: ValueKey('$_period|$_service'),
-              load: () async => (await api.get('/api/leaks', {'period': _period, 'date': _date, 'service': ?_service})) as Json,
-              builder: _content,
-            ),
-    );
-  }
-
-  Widget _content(BuildContext context, Json data, Future<void> Function() reload) {
-    final services = (data['services'] as List? ?? const []).cast<String>();
-    final hero = data['hero'] as Json;
-    final top = (data['top'] as List).cast<Json>();
-    final insights = (data['insights'] as List).cast<String>();
-    final reliability = data['reliability'] as Json;
-    final heat = data['heatmap'] as Json;
-
-    final me = SessionScope.of(context).me;
-    final periods = [('service', tr('Service')), ('day', tr('Jour')), ('week', tr('Semaine')), ('month', tr('Mois'))];
-    final filters = Wrap(
-      spacing: Space.xs,
-      runSpacing: Space.xs,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        for (final (key, label) in periods) FilterPill(label: label, selected: _period == key, onTap: () => setState(() => _period = key)),
-        if (services.isNotEmpty) ...[
-          Container(
-            width: 1,
-            height: 24,
-            margin: const EdgeInsets.symmetric(horizontal: Space.xs),
-            color: Palette.current.border,
-          ),
-          if (_period != 'service') FilterPill(label: tr('Tous les services'), selected: _service == null, onTap: () => setState(() => _service = null)),
-          for (final s in services)
-            FilterPill(
-              label: trServer(s),
-              icon: Symbols.schedule_rounded,
-              selected: _service == s || (_period == 'service' && _service == null && data['service'] == s),
-              onTap: () => setState(() => _service = s),
+    final title = tr('Contrôle anti-fuite');
+    if (!(me?.has('leak_control') ?? true)) {
+      return BandPage(
+        title: title,
+        actions: [
+          if (me?.isOwner ?? false)
+            BandAction(
+              icon: Symbols.workspace_premium_rounded,
+              label: tr('Voir les formules'),
+              primary: true,
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SubscriptionScreen(feature: 'leak_control'))),
             ),
         ],
-      ],
-    );
-
-    final heroCard = _Hero(label: _heroLabel, hero: hero);
-    final topCard = _Panel(
-      title: tr('Les 5 plus gros écarts'),
-      child: top.isEmpty
-          ? hero['stockMeasured'] == true
-                ? EmptyState(compact: true, art: EmptyArt.notebook, title: tr('Aucun écart de stock'), message: tr('Les produits comptés sont dans leurs tolérances.'))
-                : EmptyState(compact: true, art: EmptyArt.notebook, title: tr('Pas encore mesuré'), message: tr('Il faut deux comptages du même produit pour voir un écart.'))
-          : Column(children: [for (final p in top) _TopRow(p)]),
-    );
-    final heatCard = _Panel(
-      title: tr('Jours et services'),
-      trailing: Text(tr('Touchez une case'), style: TypeScale.small),
-      child: _Heatmap(heat),
-    );
-    final insightCard = _Panel(
-      title: tr('En une phrase'),
-      child: Column(
-        children: [
-          for (final s in insights)
-            Padding(
-              padding: const EdgeInsets.only(bottom: Space.xs),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        children: const [LeakLocked(feature: 'leak_control')],
+      );
+    }
+    return BandLoader<Json>(
+      key: _loader,
+      title: title,
+      load: _load,
+      builder: (context, data, reload) {
+        final shown = _shown(data);
+        final measured = _measured(data).where((p) => p != shown).toList();
+        final others = _notMeasured(data);
+        return BandPage(
+          title: title,
+          onRefresh: reload,
+          controller: _scroll,
+          actions: [BandAction(icon: Symbols.checklist_rounded, label: tr('Faire un inventaire'), primary: true, onTap: _count)],
+          children: [
+            if (shown == null) ...[
+              Solo(
+                child: Blank(icon: Symbols.hourglass_empty_rounded, title: tr('Pas encore mesurable'), text: tr('Il faut deux inventaires du même produit.')),
+              ),
+              if (others.isNotEmpty) _notYet(others),
+              _filters(data),
+            ] else
+              _columns(
+                Panel(children: [_filters(data), ..._answer(shown)]),
+                Stack2(
+                  children: [
+                    if ((shown['gap'] as int) > 0 && shown['status'] != 'normal') _causes(shown),
+                    if (measured.isNotEmpty) GuideTarget('leak.top', child: _others(measured)),
+                    if (others.isNotEmpty) _notYet(others),
+                  ],
+                ),
+              ),
+            _columns(
+              Stack2(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Icon(Symbols.lightbulb_rounded, size: 18, color: Palette.current.accentInk),
+                  _money(data),
+                  if ((data['insights'] as List).isNotEmpty)
+                    Panel(
+                      title: tr('À retenir'),
+                      gap: 8,
+                      children: [for (final s in (data['insights'] as List).cast<String>()) Text(trServer(s), style: Txt.body)],
+                    ),
+                ],
+              ),
+              Stack2(
+                children: [
+                  GuideTarget(
+                    'leak.heatmap',
+                    child: Panel(title: tr('Jours et services'), children: [LeakHeatmap(data['heatmap'] as Json)]),
                   ),
-                  const SizedBox(width: Space.xs),
-                  Expanded(child: Text(trServer(s), style: TypeScale.body)),
+                  GuideTarget('leak.reliability', child: _reliability(data['reliability'] as Json)),
                 ],
               ),
             ),
-          if (insights.isEmpty) Text(tr('Pas encore assez de données.'), style: TypeScale.small),
-        ],
-      ),
-    );
-
-    return PageBody(
-      children: [
-        PageHeader(
-          title: tr('Contrôle anti-fuite'),
-          subtitle: tr('Ce que les ventes auraient dû consommer, comparé à ce qui est vraiment sorti du stock.'),
-          actions: [
-            if ((me?.has('leak_control') ?? false) && (me?.shows('leak_team') ?? false))
-              GuideTarget(
-                'leak.team',
-                child: OutlinedButton.icon(
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LeakTeamScreen())),
-                  icon: Icon(me?.locked('leak_team') ?? false ? Symbols.lock_rounded : Symbols.groups_rounded, size: 20),
-                  label: Text(tr('Par équipe')),
-                ),
+            if (me?.shows('leak_team') ?? false)
+              MorePanel(
+                items: [
+                  MoreLine(
+                    Symbols.groups_rounded,
+                    tr('Écarts par équipe'),
+                    () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LeakTeamScreen())),
+                    guideId: 'leak.team',
+                    locked: me?.locked('leak_team') ?? false,
+                  ),
+                ],
               ),
           ],
-        ),
-        const SizedBox(height: Space.s),
-        GuideTarget('leak.filters', child: filters),
-        const SizedBox(height: Space.m),
-        TwoPane(
-          main: [
-            heroCard,
-            const SizedBox(height: Space.m),
-            GuideTarget('leak.heatmap', child: heatCard),
-            const SizedBox(height: Space.m),
-            GuideTarget('leak.top', child: topCard),
-          ],
-          side: [
-            GuideTarget('leak.reliability', child: _Reliability(reliability)),
-            const SizedBox(height: Space.m),
-            insightCard,
-          ],
-          sideFirstOnPhone: false,
-        ),
-      ],
+        );
+      },
     );
   }
-}
 
-class _Panel extends StatelessWidget {
-  const _Panel({required this.title, required this.child, this.trailing});
-
-  final String title;
-  final Widget child;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) => Surface(
-    padding: const EdgeInsets.all(Space.m),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+  Widget _columns(Widget a, Widget b) => MediaQuery.sizeOf(context).width < Breakpoints.desktop
+      ? Stack2(children: [a, b])
+      : Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: Text(title, style: TypeScale.h3)),
-            ?trailing,
+            Expanded(flex: 100, child: a),
+            const SizedBox(width: 18),
+            Expanded(flex: 105, child: b),
           ],
-        ),
-        const SizedBox(height: Space.s),
-        child,
-      ],
-    ),
-  );
-}
+        );
 
-class _Hero extends StatelessWidget {
-  const _Hero({required this.label, required this.hero});
-
-  final String label;
-  final Json hero;
-
-  @override
-  Widget build(BuildContext context) {
-    final change = (hero['change'] as num?)?.toDouble();
-    // Aucun comptage de stock : la fuite n'est pas mesurée (et non « 0 DT »)
-    final measured = hero['stockMeasured'] != false;
-    final nothing = !measured && (hero['money'] as int? ?? 0) == 0;
-    final soft = TypeScale.body.copyWith(color: Palette.current.inkSecondary);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: TypeScale.h3),
-        const SizedBox(height: Space.xxs),
-        if (nothing) ...[
-          Text(tr('Pas encore mesuré'), style: TypeScale.h1),
-          const SizedBox(height: Space.xs),
-          Text(tr('Faites un premier comptage du stock (Stock, puis Inventaire) : l\'anti-fuite compare ensuite ce qui a été vendu à ce qui manque vraiment.'), style: soft),
-        ] else
-          Row(
-            children: [
-              Flexible(child: MainAmount(hero['total'] as int)),
-              const SizedBox(width: Space.s),
-              if (change != null) DeltaPill(change, upIsGood: false),
-            ],
-          ),
-        const SizedBox(height: Space.xs),
-        Text('${tr('Stock')} : ${measured ? dt(hero['stock'] as int) : tr('pas encore mesuré')}  ·  ${tr('Caisse')} : ${dt(hero['money'] as int)}', style: soft),
-        if (hero['previous'] != null && (hero['previous'] as int) > 0) Text(tr('Période précédente : {0}', [dt(hero['previous'] as int)]), style: TypeScale.small),
-      ],
-    );
-  }
-}
-
-class _Reliability extends StatelessWidget {
-  const _Reliability(this.data);
-
-  final Json data;
-
-  @override
-  Widget build(BuildContext context) {
-    final level = data['level'] as String;
-    final reasons = (data['reasons'] as List).cast<Json>();
-    final score = (data['score'] as num?)?.toDouble() ?? 0;
-    final (label, tone) = switch (level) {
-      'good' => (tr('Fiables'), PillTone.success),
-      'partial' => (tr('En partie fiables'), PillTone.accent),
-      _ => (tr('Peu fiables'), PillTone.warning),
-    };
-    return _Panel(
-      title: tr('Fiabilité des données'),
-      trailing: StatusPill(label, tone: tone, dense: true),
+  Widget _filters(Json data) {
+    final services = (data['services'] as List? ?? const []).cast<String>();
+    return GuideTarget(
+      'leak.filters',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              SizedBox(
-                width: 110,
-                child: level == 'none' ? Text('—', style: TypeScale.kpi) : ShareGauge(value: score / 100, color: tone == PillTone.success ? null : Palette.current.warning),
-              ),
-              const SizedBox(width: Space.m),
-              Expanded(child: Text(trServer(data['message'] as String), style: TypeScale.small)),
-            ],
+          Seg<String>(
+            options: [if (services.isNotEmpty) ('service', tr('Service')), ('day', tr('Jour')), ('week', tr('Semaine')), ('month', tr('Mois'))],
+            value: _period,
+            onPick: (v) => _filter(() => _period = v),
           ),
-          if (reasons.isNotEmpty) ...[
-            const SizedBox(height: Space.s),
-            for (final r in reasons.take(3))
-              Padding(
-                padding: const EdgeInsets.only(top: Space.xxs),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Icon(Symbols.fact_check_rounded, size: 16, color: Palette.current.inkMuted),
-                    ),
-                    const SizedBox(width: Space.xs),
-                    Expanded(child: Text('${r['product']} : ${trServer(r['reason'] as String)}', style: TypeScale.small)),
-                  ],
-                ),
-              ),
+          if (services.length > 1) ...[
+            const SizedBox(height: 8),
+            Choices<String>(
+              options: [if (_period != 'service') ('', tr('Tous les services')), for (final s in services) (s, trServer(s))],
+              value: _service ?? (_period == 'service' ? data['service'] as String? : ''),
+              onPick: (v) => _filter(() => _service = v.isEmpty ? null : v),
+            ),
           ],
         ],
       ),
     );
   }
-}
 
-class _TopRow extends StatelessWidget {
-  const _TopRow(this.p);
+  // --- Le produit
 
-  final Json p;
+  /// L'article qui utilise le plus ce produit : (nom, quantité par vente, numéro).
+  (String, int, int)? _mainArticle(Json p) {
+    final list = (_details[p['productId']]?['articles'] as List? ?? const []).cast<Json>();
+    final a = list.firstOrNull;
+    return a == null || (a['perUnit'] as int) <= 1 ? null : (a['article'] as String, a['perUnit'] as int, a['articleId'] as int);
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    final pal = Palette.current;
+  static (String, Mood) _status(String? s) => switch (s) {
+    'leak' => (tr('Fuite probable'), Mood.bad),
+    'watch' => (tr('À surveiller'), Mood.warn),
+    'normal' => (tr('Normal'), Mood.ok),
+    _ => (tr('Données incomplètes'), Mood.plain),
+  };
+
+  List<Widget> _answer(Json p) {
+    final c = Palette.current;
     final unit = p['unit'] as String;
-    final expected = p['expected'] as int;
-    final real = p['real'] as int;
-    // Chaque produit à sa propre échelle : on compare l'attendu et le réel, pas des litres à des unités
-    final max = math.max(1, math.max(expected, real));
-    Widget bar(String label, int value, Color color) => Row(
-      children: [
-        SizedBox(width: 64, child: Text(label, style: TypeScale.small)),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, box) => Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0, end: value / max),
-                duration: Motion.of(context, Motion.count),
-                curve: Motion.curve,
-                builder: (context, t, _) => Container(
-                  height: 8,
-                  width: box.maxWidth * t.clamp(0, 1),
-                  decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(Radii.pill)),
-                ),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: Space.xs),
-        SizedBox(
-          width: 72,
-          child: Text(quantity(value, unit), style: TypeScale.small, textAlign: TextAlign.right),
-        ),
-      ],
-    );
-    return InkWell(
-      borderRadius: BorderRadius.circular(Radii.field),
-      onTap: () => openLeakDetail(context, p['product'] as String, LeakProductView(productId: p['productId'] as int)),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: Space.xs, horizontal: Space.xxs),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+    final gap = p['gap'] as int;
+    final e = p['equation'] as Json?;
+    final (label, mood) = _status(p['status'] as String?);
+    final main = trade.hasRecipes ? _mainArticle(p) : null;
+    final portions = main == null ? 0 : (gap.abs() / main.$2).round();
+    final value = dt((p['gapValue'] as int).abs());
+    return [
+      Row(
+        children: [
+          ProductThumb(p['product'] as String, size: 44),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Text(p['product'] as String, style: TypeScale.body.copyWith(fontWeight: FontWeight.w600)),
-                ),
-                leakPill(p['status'] as String?),
+                Text(p['product'] as String, style: Txt.strong.copyWith(fontSize: 18)),
+                if (e != null) Text(tr('Du {0} au {1}', [dayMonth(e['from'] as String), dayMonth(e['to'] as String)]), style: Txt.muted),
               ],
             ),
-            const SizedBox(height: Space.xxs),
-            bar(tr('Attendu'), expected, pal.primary.withValues(alpha: .55)),
-            const SizedBox(height: 3),
-            bar(tr('Réel'), real, pal.terracotta),
-            const SizedBox(height: Space.xxs),
-            Text(
-              '${tr('Écart')} : ${quantity(p['gap'] as int, unit)}${p['gapPct'] == null ? '' : ' (${percent(p['gapPct'] as num)})'} · ${dt(p['gapValue'] as int)}'
-              '${(p['losses'] as int) > 0 ? ' · ${tr('pertes déclarées')} ${quantity(p['losses'] as int, unit)}' : ''}',
-              style: TypeScale.small.copyWith(color: pal.inkSecondary),
-            ),
-          ],
+          ),
+          Tag(label, mood: mood),
+        ],
+      ),
+      Text.rich(
+        TextSpan(
+          children: gap == 0
+              ? [TextSpan(text: tr('Aucun écart'))]
+              : [
+                  TextSpan(text: '${gap > 0 ? tr('Il manque') : tr('Il y a en plus')} '),
+                  TextSpan(
+                    text: amountOf(gap.abs(), unit),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  TextSpan(text: portions > 0 ? '${tr(', soit {0} × {1}.', [portions, main!.$1])} ${tr('À l\'achat : {0}.', [value])}' : '. ${tr('À l\'achat : {0}.', [value])}'),
+                ],
         ),
+        style: Txt.mid.copyWith(fontSize: MediaQuery.sizeOf(context).width >= Breakpoints.desktop ? 24 : 22, height: 1.35, fontWeight: FontWeight.w600),
+      ),
+      if (p['gapPct'] != null) Text(tr('Écart de {0} des ventes. Normal jusqu\'à {1}.', [percent((p['gapPct'] as num).abs()), percent(p['tolerance'] as num)]), style: Txt.body),
+      Column(
+        children: [
+          if (e != null) ...[
+            _step('', tr('Au départ'), amountOf(e['start'] as int, unit), sub: dayMonth(e['from'] as String), first: true),
+            _step('+', tr('Acheté'), amountOf(e['bought'] as int, unit)),
+            _step('−', trade.hasRecipes ? tr('Vendu selon les recettes') : tr('Vendu'), amountOf(e['sold'] as int, unit)),
+            _step('−', tr('Pertes notées'), amountOf(e['losses'] as int, unit)),
+            _step('=', tr('Devrait rester'), amountOf(e['left'] as int, unit), strong: true),
+            _step('', tr('Compté'), amountOf(e['counted'] as int, unit), sub: dayMonth(e['to'] as String)),
+          ] else ...[
+            // Périodes qui ne se suivent pas : les sorties sont comparées sans stock de départ
+            _step('', tr('Sorti du stock'), amountOf(p['real'] as int, unit), first: true),
+            _step('−', trade.hasRecipes ? tr('Vendu selon les recettes') : tr('Vendu'), amountOf(p['expected'] as int, unit)),
+            _step('−', tr('Pertes notées'), amountOf(p['losses'] as int, unit)),
+          ],
+          if (gap != 0) _step('', gap > 0 ? tr('Il manque') : tr('En plus'), amountOf(gap.abs(), unit), result: p['status'] == 'normal' ? c.ink : c.dangerInk),
+        ],
+      ),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Quiet(
+          tr('Détail par jour et tolérance'),
+          icon: Symbols.show_chart_rounded,
+          onTap: () async {
+            await openLeakDetail(context, p['product'] as String, LeakProductView(productId: p['productId'] as int));
+            await _reload();
+          },
+        ),
+      ),
+    ];
+  }
+
+  Widget _step(String sign, String label, String value, {String? sub, bool strong = false, bool first = false, Color? result}) {
+    final c = Palette.current;
+    final style = result != null
+        ? Txt.strong.copyWith(fontSize: 18, fontWeight: FontWeight.w700, color: result)
+        : strong
+        ? Txt.strong
+        : Txt.body;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 46),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      decoration: BoxDecoration(
+        border: first
+            ? null
+            : Border(
+                top: BorderSide(color: strong ? c.ink : c.border, width: strong ? 1.5 : 1),
+              ),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 16,
+            child: Text(
+              sign,
+              textAlign: TextAlign.center,
+              style: Txt.strong.copyWith(fontSize: 18, color: c.inkSecondary),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: style),
+                if (sub != null) Text(sub, style: Txt.muted),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(value, style: style),
+        ],
       ),
     );
   }
-}
 
-Color _cellColor(Json? c) {
-  final p = Palette.current;
-  if (c == null) return p.surfaceAlt;
-  return switch (c['status'] as String?) {
-    'leak' => p.terracotta,
-    'watch' => p.accent,
-    'normal' => p.successSoft,
-    // Caisse juste mais stock pas compté : gris, pas vert
-    'unmeasured' => p.border,
-    _ => (c['incomplete'] as int? ?? 0) > 0 ? p.border : p.surfaceAlt,
-  };
-}
-
-/// Jours × services : une case par service, colorée par le pire statut ; défile à l'horizontale.
-class _Heatmap extends StatelessWidget {
-  const _Heatmap(this.heat);
-
-  final Json heat;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.current;
-    final days = (heat['days'] as List).cast<String>();
-    final cells = (heat['cells'] as List).cast<Json>();
-    final services = [...(heat['services'] as List).cast<String>()];
-    final hasDay = cells.any((c) => c['service'] == null);
-    final rows = [...services.map<String?>((s) => s), if (hasDay) null];
-    Json? cell(String day, String? s) => cells.where((c) => c['day'] == day && c['service'] == s).firstOrNull;
-    const size = 30.0;
-    final grid = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _causes(Json p) {
+    final id = p['productId'] as int, gap = p['gap'] as int, expected = p['expected'] as int;
+    final main = _mainArticle(p);
+    // Au-delà d'un quart en plus, la dose n'explique pas l'écart
+    final dose = trade.hasRecipes && main != null && p['unit'] != 'u' && expected > 0 && gap / expected <= .28 ? main.$2 * (1 + gap / expected) : null;
+    return Panel(
+      title: tr('Causes à vérifier'),
+      gap: 6,
       children: [
-        Row(
+        Lines(
           children: [
-            const SizedBox(width: 72),
-            for (final d in days)
-              SizedBox(
-                width: size + 4,
-                child: Text(d.substring(8), textAlign: TextAlign.center, style: TypeScale.small.copyWith(fontSize: 13)),
+            if (dose != null)
+              _Cause(
+                icon: Symbols.scale_rounded,
+                title: tr('Dose trop forte'),
+                text: tr('{0} {2} au lieu de {1} {2} par {3} expliquent tout l\'écart.', [decimal(dose, digits: 1), main!.$2, unitLabels[p['unit']], main.$1]),
+                action: tr('Voir la recette'),
+                onTap: () async {
+                  if (await openArticle(context, main.$3)) await _reload();
+                },
               ),
-          ],
-        ),
-        for (final s in rows)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 72,
-                  child: Text(s == null ? tr('Journée') : trServer(s), style: TypeScale.small, overflow: TextOverflow.fade, softWrap: false),
-                ),
-                for (final d in days)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    child: Tooltip(
-                      message: '${date(d)} · ${s == null ? tr('Journée') : trServer(s)}${cell(d, s) == null ? '' : ' · ${dt(cell(d, s)!['value'] as int)}'}',
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(Radii.tag),
-                        onTap: cell(d, s) == null
-                            ? null
-                            : () => openLeakDetail(context, '${date(d, long: true)} · ${s == null ? tr('Journée') : trServer(s)}', LeakServiceTicket(day: d, service: s)),
-                        child: Container(
-                          width: size,
-                          height: size,
-                          decoration: BoxDecoration(
-                            color: _cellColor(cell(d, s)),
-                            borderRadius: BorderRadius.circular(Radii.tag),
-                            border: Border.all(color: p.border.withValues(alpha: .6)),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+            _Cause(
+              icon: Symbols.remove_circle_rounded,
+              title: tr('Perte non notée'),
+              action: tr('Noter une perte'),
+              onTap: () async {
+                final products = await _products();
+                if (products == null || !mounted) return;
+                await noteLoss(context, products, only: products.where((x) => x.id == id).firstOrNull, onChanged: _reload);
+              },
             ),
-          ),
-        const SizedBox(height: Space.s),
-        Wrap(
-          spacing: Space.s,
-          runSpacing: Space.xxs,
-          children: [
-            for (final (status, label) in [
-              ('normal', tr('Normal')),
-              ('watch', tr('À surveiller')),
-              ('leak', tr('Fuite probable')),
-              ('unmeasured', tr('Stock pas compté')),
-              (null, tr('Pas de donnée')),
-            ])
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 12,
-                    height: 12,
-                    decoration: BoxDecoration(
-                      color: _cellColor(status == null ? null : {'status': status}),
-                      borderRadius: BorderRadius.circular(3),
-                      border: Border.all(color: p.border),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(label, style: TypeScale.small.copyWith(fontSize: 13)),
-                ],
-              ),
+            _Cause(
+              icon: Symbols.point_of_sale_rounded,
+              title: tr('Ventes non comptées'),
+              action: tr('Voir les ventes'),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DayScreen())),
+            ),
+            _Cause(icon: Symbols.checklist_rounded, title: tr('Erreur de comptage'), action: tr('Recompter'), onTap: () => _count(id)),
           ],
         ),
       ],
     );
-    return SingleChildScrollView(scrollDirection: Axis.horizontal, child: grid);
   }
-}
 
-/// Détail d'un produit : courbe attendu / réel (écart en terracotta), périodes, articles, tolérance.
-class LeakProductView extends StatelessWidget {
-  const LeakProductView({super.key, required this.productId});
-
-  final int productId;
-
-  @override
-  Widget build(BuildContext context) {
-    final api = SessionScope.api(context);
-    return Loader<Json>(
-      load: () async => (await api.get('/api/leaks/products/$productId')) as Json,
-      builder: (context, d, reload) {
-        final p = Palette.current;
-        final unit = d['unit'] as String;
-        final totals = d['totals'] as Json;
-        final series = (d['series'] as List).cast<Json>();
-        final periods = (d['periods'] as List).cast<Json>();
-        final articles = (d['articles'] as List).cast<Json>();
-        return ScreenList(
-          maxWidth: 900,
-          children: [
-            Row(
-              children: [
-                Expanded(child: Text(d['product'] as String, style: TypeScale.h2)),
-                leakPill(totals['status'] as String?, dense: false),
-              ],
-            ),
-            const SizedBox(height: Space.xxs),
-            Text(
-              tr('{0} derniers jours · tolérance {1} %', [
-                periods.isEmpty ? 30 : DateTime.parse(d['to'] as String).difference(DateTime.parse(d['from'] as String)).inDays + 1,
-                d['tolerance'],
-              ]),
-              style: TypeScale.small,
-            ),
-            const SizedBox(height: Space.m),
-            Wrap(
-              spacing: Space.l,
-              runSpacing: Space.s,
-              children: [
-                _Figure(tr('Attendu'), quantity(totals['expected'] as int, unit)),
-                _Figure(tr('Réel'), quantity(totals['real'] as int, unit)),
-                _Figure(tr('Pertes déclarées'), quantity(totals['losses'] as int, unit)),
-                _Figure(
-                  tr('Écart non expliqué'),
-                  '${quantity(totals['gap'] as int, unit)}${totals['gapPct'] == null ? '' : ' · ${percent(totals['gapPct'] as num)}'}',
-                  color: p.terracottaInk,
-                ),
-                _Figure(tr('Valeur'), dt(totals['gapValue'] as int), color: p.terracottaInk),
-              ],
-            ),
-            const SizedBox(height: Space.m),
-            Surface(
-              padding: const EdgeInsets.fromLTRB(Space.s, Space.m, Space.s, Space.s),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(tr('Attendu et réel, jour par jour'), style: TypeScale.h3),
-                  const SizedBox(height: Space.s),
-                  if (series.length < 2)
-                    SizedBox(
-                      height: 120,
-                      child: Center(
-                        child: Text(tr('Il faut au moins deux jours comptés pour tracer la courbe.'), style: TypeScale.small, textAlign: TextAlign.center),
-                      ),
-                    )
-                  else
-                    TrendChart(
-                      // Attendu = ventes × composition + pertes déclarées ; l'écart avec le réel est la fuite non expliquée
-                      values: [for (final s in series) (s['real'] as int).toDouble()],
-                      compare: [for (final s in series) ((s['expected'] as int) + (s['losses'] as int)).toDouble()],
-                      labels: [for (final s in series) date(s['day'] as String)],
-                      labelEvery: (series.length / 5).ceil().clamp(1, 31),
-                      color: p.terracotta,
-                      valueLabel: tr('Réel'),
-                      compareLabel: tr('Attendu'),
-                      height: 180,
-                      semantics: tr('Attendu et réel sur {0} jours.', [series.length]),
-                    ),
-                  const SizedBox(height: Space.xs),
-                  Wrap(
-                    spacing: Space.m,
-                    children: [_Legend(p.primary, tr('Attendu (ventes × composition + pertes déclarées)')), _Legend(p.terracotta, tr('Réel (sorti du stock)'))],
-                  ),
-                ],
-              ),
-            ),
-            SectionTitle(tr('Articles qui utilisent ce produit')),
-            if (articles.isEmpty)
-              Notice(tr('Aucun article vendu sur la période n\'utilise ce produit dans sa composition.'), tone: Tone.info, icon: Symbols.info_rounded)
-            else
-              Surface(
-                child: Column(
-                  children: [
-                    for (final a in articles)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: Space.xxs),
-                        child: Row(
-                          children: [
-                            Expanded(flex: 3, child: Text('${a['article']} · ${a['sold']} × ${quantity(a['perUnit'] as int, unit)}', style: TypeScale.body)),
-                            Expanded(
-                              flex: 2,
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(Radii.pill),
-                                child: LinearProgressIndicator(value: (a['share'] as num) / 100, minHeight: 8, color: p.accent, backgroundColor: p.surfaceAlt),
-                              ),
-                            ),
-                            SizedBox(
-                              width: 56,
-                              child: Text(percent(a['share'] as num), textAlign: TextAlign.right, style: TypeScale.small),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            SectionTitle(tr('Services')),
-            RowsCard(
-              empty: tr('Pas encore de comptage pour ce produit.'),
-              children: [
-                for (final r in periods)
-                  InfoRow(
-                    label: '${date(r['day'] as String, weekday: true)} · ${r['service'] == null ? tr('Journée') : trServer(r['service'] as String)}',
-                    sub: r['incomplete'] != null
-                        ? trServer(r['incomplete'] as String)
-                        : '${tr('Attendu')} ${quantity(r['expected'] as int, unit)} · ${tr('Réel')} ${quantity(r['real'] as int, unit)}${(r['losses'] as int) > 0 ? ' · ${tr('pertes')} ${quantity(r['losses'] as int, unit)}' : ''}',
-                    value: r['gap'] == null ? null : quantity(r['gap'] as int, unit),
-                    valueSub: r['gapValue'] == null ? null : dt(r['gapValue'] as int),
-                    leading: Icon(leakStatus(r['status'] as String?).icon, color: _cellColor({'status': r['status'], 'incomplete': 1}) == p.border ? p.inkMuted : null),
-                  ),
-              ],
-            ),
-            SectionTitle(tr('Tolérance')),
-            _ToleranceEditor(productId: productId, initial: d['tolerance'] as int, onSaved: reload),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _Figure extends StatelessWidget {
-  const _Figure(this.label, this.value, {this.color});
-
-  final String label;
-  final String value;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    mainAxisSize: MainAxisSize.min,
+  Widget _others(List<Json> list) => Panel(
+    title: tr('Autres produits mesurés'),
+    gap: 6,
     children: [
-      Text(label, style: TypeScale.small),
-      Text(value, style: TypeScale.bricolage(18, weight: 700).copyWith(color: color ?? Palette.current.ink)),
+      Lines(
+        children: [
+          for (final p in list)
+            Line(
+              title: p['product'] as String,
+              sub: (p['gap'] as int) == 0
+                  ? tr('Aucun écart')
+                  : '${(p['gap'] as int) > 0 ? tr('Il manque') : tr('En plus')} ${amountOf((p['gap'] as int).abs(), p['unit'] as String)}, ${dt((p['gapValue'] as int).abs())}',
+              trailing: Builder(
+                builder: (_) {
+                  final (label, mood) = _status(p['status'] as String?);
+                  return Tag(label, mood: mood);
+                },
+              ),
+              onTap: () async {
+                await _loadDetail(p['productId'] as int);
+                if (!mounted) return;
+                setState(() => _product = p['productId'] as int);
+                _scroll.jumpTo(0);
+              },
+            ),
+        ],
+      ),
     ],
   );
-}
 
-class _Legend extends StatelessWidget {
-  const _Legend(this.color, this.label);
-
-  final Color color;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
+  Widget _notYet(List<String> list) => Panel(
+    gap: 8,
     children: [
-      Container(width: 14, height: 3, color: color),
-      const SizedBox(width: 6),
-      Text(label, style: TypeScale.small.copyWith(fontSize: 13)),
+      CountTitle(tr('Pas encore mesurables'), list.length),
+      Text(list.join(lang.isArabic ? '، ' : ', '), style: Txt.body.copyWith(height: 1.6)),
+      Text(tr('Il faut deux inventaires du même produit.'), style: Txt.muted),
     ],
   );
-}
 
-class _ToleranceEditor extends StatefulWidget {
-  const _ToleranceEditor({required this.productId, required this.initial, required this.onSaved});
+  // --- La période
 
-  final int productId;
-  final int initial;
-  final Future<void> Function() onSaved;
-
-  @override
-  State<_ToleranceEditor> createState() => _ToleranceEditorState();
-}
-
-class _ToleranceEditorState extends State<_ToleranceEditor> {
-  late double _value = widget.initial.toDouble();
-  bool _saving = false;
-
-  @override
-  Widget build(BuildContext context) => Surface(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _money(Json data) {
+    final hero = data['hero'] as Json;
+    final measured = hero['stockMeasured'] != false;
+    final change = (hero['change'] as num?)?.toDouble();
+    return Panel(
+      title: tr('Montant estimé'),
+      gap: 6,
       children: [
-        Text(
-          tr('Un écart jusqu\'à {0} % de la consommation attendue est normal (mousse de lait, purge du moulin…). Jusqu\'au double : à surveiller. Au-delà : fuite probable.', [
-            _value.round(),
-          ]),
-          style: TypeScale.small.copyWith(fontSize: 14),
-        ),
-        Row(
-          children: [
-            Expanded(
-              child: Slider(value: _value, min: 1, max: 30, divisions: 29, label: '${_value.round()} %', onChanged: (v) => setState(() => _value = v)),
-            ),
-            Text('${_value.round()} %', style: TypeScale.h3),
-          ],
-        ),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: FilledButton(
-            onPressed: _saving || _value.round() == widget.initial
-                ? null
-                : () async {
-                    setState(() => _saving = true);
-                    try {
-                      await SessionScope.api(context).put('/api/leaks/products/${widget.productId}/tolerance', {'tolerance': _value.round()});
-                      if (context.mounted) showDone(context, tr('Tolérance enregistrée.'));
-                      await widget.onSaved();
-                    } catch (e) {
-                      if (context.mounted) showError(context, e);
-                    } finally {
-                      if (mounted) setState(() => _saving = false);
-                    }
-                  },
-            child: Text(tr('Enregistrer')),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-/// Un service en détail, présenté comme un ticket de caisse.
-class LeakServiceTicket extends StatelessWidget {
-  const LeakServiceTicket({super.key, required this.day, this.service});
-
-  final String day;
-  final String? service;
-
-  @override
-  Widget build(BuildContext context) {
-    final api = SessionScope.api(context);
-    return Loader<Json>(
-      load: () async => (await api.get('/api/leaks/service', {'date': day, 'service': ?service})) as Json,
-      builder: (context, d, reload) {
-        final p = Palette.current;
-        final team = (d['team'] as List).cast<Json>();
-        final products = (d['products'] as List).cast<Json>();
-        final money = (d['money'] as List).cast<Json>();
-        final mono = TypeScale.plex(14, weight: FontWeight.w500).copyWith(color: p.ink, fontFeatures: const [ui.FontFeature.tabularFigures()]);
-        Widget line(String left, String right, {Color? color, bool bold = false}) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        if (measured || (hero['money'] as int) > 0)
+          Wrap(
+            spacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
-                child: Text(left, style: mono.copyWith(fontWeight: bold ? FontWeight.w600 : null)),
-              ),
-              const SizedBox(width: Space.s),
-              Text(
-                right,
-                style: mono.copyWith(color: color, fontWeight: bold ? FontWeight.w600 : null),
-              ),
+              Text(dt(hero['total'] as int), style: Txt.mid),
+              if (change != null) DeltaPill(change, upIsGood: false),
             ],
           ),
-        );
-        return ScreenList(
-          maxWidth: 520,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(Space.l),
-              decoration: BoxDecoration(
-                color: p.surface,
-                borderRadius: BorderRadius.circular(Radii.field),
-                border: Border.all(color: p.border),
-                boxShadow: Shadows.md,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Icon(Symbols.receipt_long_rounded, color: p.inkSecondary),
-                  const SizedBox(height: Space.xs),
-                  Text(
-                    date(d['date'] as String, long: true, weekday: true).toUpperCase(),
-                    textAlign: TextAlign.center,
-                    style: mono.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                  Text(d['service'] == null ? tr('Journée entière') : tr('Service du {0}', [trServer(d['service'] as String)]), textAlign: TextAlign.center, style: mono),
-                  const SizedBox(height: Space.s),
-                  Center(child: leakPill(d['status'] as String?, dense: false)),
-                  const _Dashes(),
-                  Text(tr('Équipe'), style: mono.copyWith(color: p.inkSecondary)),
-                  const SizedBox(height: Space.xs),
-                  if (team.isEmpty)
-                    Text(tr('Personne au planning pour ce service.'), style: TypeScale.small)
-                  else
-                    Wrap(
-                      spacing: Space.s,
-                      runSpacing: Space.xs,
-                      children: [
-                        for (final m in team)
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              InitialsAvatar(m['name'] as String, size: 28),
-                              const SizedBox(width: 6),
-                              Text(m['name'] as String, style: TypeScale.body),
-                            ],
-                          ),
-                      ],
-                    ),
-                  const _Dashes(),
-                  Text(tr('Produits'), style: mono.copyWith(color: p.inkSecondary)),
-                  if (products.isEmpty) Text(tr('Aucun comptage pour ce service.'), style: TypeScale.small),
-                  for (final r in products)
-                    r['incomplete'] != null
-                        ? line(r['product'] as String, tr('incomplet'), color: p.inkMuted)
-                        : line(
-                            '${r['product']}  ${quantity(r['gap'] as int, r['unit'] as String)}${r['gapPct'] == null ? '' : ' (${percent(r['gapPct'] as num)})'}',
-                            dt(r['gapValue'] as int),
-                            color: r['status'] == 'leak' ? p.terracottaInk : (r['status'] == 'watch' ? p.warningInk : null),
-                          ),
-                  const _Dashes(),
-                  Text(tr('Caisse'), style: mono.copyWith(color: p.inkSecondary)),
-                  if (money.isEmpty) Text(tr('Caisse non comptée pour ce service.'), style: TypeScale.small),
-                  for (final m in money)
-                    line(
-                      '${tr('Attendu')} ${dt(m['expected'] as int?)} · ${tr('compté')} ${dt(m['counted'] as int?)}',
-                      dt(m['gap'] as int?, sign: true),
-                      color: (m['gap'] as int) < 0 ? p.terracottaInk : null,
-                    ),
-                  const _Dashes(),
-                  line(tr('Écart de stock'), dt(d['stock'] as int)),
-                  line(tr('Écart non expliqué'), dt(d['cash'] as int)),
-                  const SizedBox(height: Space.xxs),
-                  line(tr('TOTAL'), dt(d['total'] as int), bold: true, color: (d['total'] as int) > 0 ? p.terracottaInk : null),
-                ],
-              ),
-            ),
-            const SizedBox(height: Space.m),
-            Text(
-              tr('Un écart n\'est pas une preuve : vérifiez d\'abord les compositions, les comptages et les pertes non déclarées.'),
-              style: TypeScale.small,
-              textAlign: TextAlign.center,
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _Dashes extends StatelessWidget {
-  const _Dashes();
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: Space.s),
-    child: LayoutBuilder(
-      builder: (context, box) => Text(
-        List.filled((box.maxWidth / 4).floor(), '-').join(),
-        maxLines: 1,
-        overflow: TextOverflow.clip,
-        style: TypeScale.small.copyWith(color: Palette.current.borderStrong, letterSpacing: 1),
-      ),
-    ),
-  );
-}
-
-/// Écarts selon la composition de l'équipe (formule Premium, propriétaire et gérant).
-class LeakTeamScreen extends StatelessWidget {
-  const LeakTeamScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final me = SessionScope.of(context).me;
-    final api = SessionScope.api(context);
-    final locked = !(me?.has('leak_team') ?? true);
-    return Scaffold(
-      appBar: PageBar(title: Text(tr('Anti-fuite par équipe'))),
-      body: locked
-          ? LockedPreview(plan: 'Premium', feature: 'leak_team', child: _teamContent(context, _teamSample))
-          : Loader<Json>(load: () async => (await api.get('/api/leaks/team', {'weeks': '4'})) as Json, builder: (context, d, reload) => _teamContent(context, d)),
+        Pair(tr('Stock'), measured ? dt(hero['stock'] as int) : tr('pas encore mesuré')),
+        Pair(tr('Caisse'), dt(hero['money'] as int)),
+        if ((hero['previous'] as int? ?? 0) > 0) Pair(tr('Période précédente'), dt(hero['previous'] as int)),
+      ],
     );
   }
 
-  Widget _teamContent(BuildContext context, Json d) {
-    final p = Palette.current;
-    final groups = (d['groups'] as List).cast<Json>();
-    final average = d['average'] as int;
-    return ScreenList(
-      maxWidth: 900,
+  Widget _reliability(Json r) {
+    final (label, mood) = switch (r['level']) {
+      'good' => (tr('Fiables'), Mood.ok),
+      'partial' => (tr('En partie fiables'), Mood.warn),
+      _ => (tr('Peu fiables'), Mood.warn),
+    };
+    return Panel(
+      title: tr('Fiabilité des données'),
+      trailing: Tag(label, mood: mood),
+      gap: 8,
       children: [
-        Text(tr('Les 4 dernières semaines, selon qui travaillait pendant chaque service.'), style: TypeScale.small.copyWith(fontSize: 14)),
-        const SizedBox(height: Space.m),
-        Notice(trServer(d['note'] as String), tone: Tone.info, icon: Symbols.balance_rounded),
-        const SizedBox(height: Space.s),
-        Text(tr('Écart moyen sur tous les services : {0}', [dt(average)]), style: TypeScale.small.copyWith(fontSize: 14)),
-        const SizedBox(height: Space.s),
-        if (groups.isEmpty)
-          EmptyState(
-            art: EmptyArt.notebook,
-            title: tr('Pas encore assez de services comptés'),
-            message: tr('Faites la passation à chaque fin de service et remplissez le planning : les compositions apparaîtront ici.'),
-          ),
-        for (final g in groups)
-          Padding(
-            padding: const EdgeInsets.only(bottom: Space.s),
-            child: Surface(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      SizedBox(
-                        width: 32.0 + 22 * (math.min((g['team'] as List).length, 5) - 1),
-                        height: 32,
-                        child: Stack(
-                          children: [
-                            for (final (i, n) in (g['team'] as List).cast<String>().take(5).indexed)
-                              PositionedDirectional(
-                                start: 22.0 * i,
-                                child: Container(
-                                  padding: const EdgeInsets.all(2),
-                                  decoration: BoxDecoration(shape: BoxShape.circle, color: p.surface),
-                                  child: InitialsAvatar(n, size: 28),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      const Spacer(),
-                      StatusPill(
-                        tr('{0} / service', [dt(g['average'] as int)]),
-                        tone: (g['average'] as int) > average * 1.5 && average > 0 ? PillTone.terracotta : PillTone.neutral,
-                        dense: true,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: Space.xs),
-                  Text(trServer(g['sentence'] as String), style: TypeScale.body),
-                  const SizedBox(height: Space.xxs),
-                  Text(
-                    tr('{0} services · total {1}{2}', [
-                      g['services'],
-                      dt(g['total'] as int),
-                      (g['leaks'] as int) > 0 ? ' · ${tr('{0} avec fuite probable', [g['leaks']])}' : '',
-                    ]),
-                    style: TypeScale.small,
-                  ),
-                ],
-              ),
-            ),
-          ),
+        Text(trServer(r['message'] as String), style: Txt.body),
+        for (final x in (r['reasons'] as List).cast<Json>().take(3)) Text('${x['product']} : ${trServer(x['reason'] as String)}', style: Txt.muted),
       ],
     );
   }
 }
 
-/// Aperçu flouté d'un écran hors formule, avec la formule qui l'ouvre.
-class LockedPreview extends StatelessWidget {
-  const LockedPreview({super.key, required this.plan, required this.feature, required this.child});
+/// Une cause possible, avec le geste qui la vérifie.
+class _Cause extends StatelessWidget {
+  const _Cause({required this.icon, required this.title, required this.action, required this.onTap, this.text});
 
-  final String plan;
-  final String feature;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.current;
-    final owner = SessionScope.of(context).me?.isOwner ?? false;
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: IgnorePointer(
-            child: ExcludeSemantics(
-              child: ImageFiltered(
-                imageFilter: ui.ImageFilter.blur(sigmaX: 6, sigmaY: 6),
-                child: Opacity(opacity: .75, child: child),
-              ),
-            ),
-          ),
-        ),
-        Positioned.fill(child: ColoredBox(color: p.background.withValues(alpha: .35))),
-        Center(
-          child: Padding(
-            padding: const EdgeInsets.all(Space.l),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Surface(
-                framed: true,
-                padding: const EdgeInsets.all(Space.l),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(color: p.accentSoft, shape: BoxShape.circle),
-                      child: Icon(Symbols.shield_lock_rounded, color: p.accentInk, size: 30),
-                    ),
-                    const SizedBox(height: Space.m),
-                    Text(tr('Disponible dans la formule {0}', [plan]), style: TypeScale.h2, textAlign: TextAlign.center),
-                    const SizedBox(height: Space.xs),
-                    Text(
-                      feature == 'partners'
-                          ? tr(
-                              'Proposez des remises aux entreprises, clubs et écoles voisins : cartes membres, codes, rapport du mois et facturation, sans jamais fausser la caisse.',
-                            )
-                          : feature == 'evening_summary'
-                          ? tr('Chaque soir, vos ventes, vos sorties d\'argent, la caisse et la fuite estimée arrivent sur votre WhatsApp.')
-                          : feature == 'leak_team'
-                          ? tr('Voyez les écarts selon la composition de l\'équipe et recevez une alerte dès qu\'une fuite probable apparaît.')
-                          : tr('Mhasbi compare ce que vos ventes auraient dû consommer à ce qui est vraiment sorti du stock, et vous montre où part l\'argent.'),
-                      style: TypeScale.body.copyWith(color: p.inkSecondary),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: Space.l),
-                    if (owner)
-                      FilledButton.icon(
-                        onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SubscriptionScreen(feature: feature))),
-                        icon: const Icon(Symbols.workspace_premium_rounded),
-                        label: Text(tr('Voir les formules')),
-                      )
-                    else
-                      Text(tr('Demandez au propriétaire de choisir cette formule.'), style: TypeScale.small, textAlign: TextAlign.center),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Exemple affiché flouté derrière le cadenas.
-final Json _sample = {
-  'services': ['Matin', 'Soir'],
-  'hero': {'total': 186400, 'stock': 151400, 'money': 35000, 'previous': 210000, 'change': -11.2},
-  'top': [
-    {'productId': 0, 'product': 'Produit A', 'unit': 'g', 'expected': 18400, 'real': 20100, 'losses': 0, 'gap': 1700, 'gapPct': 9.2, 'gapValue': 54400, 'status': 'watch'},
-    {'productId': 0, 'product': 'Produit B', 'unit': 'u', 'expected': 900, 'real': 1040, 'losses': 0, 'gap': 140, 'gapPct': 15.6, 'gapValue': 42000, 'status': 'leak'},
-    {'productId': 0, 'product': 'Produit C', 'unit': 'ml', 'expected': 64000, 'real': 66500, 'losses': 1000, 'gap': 1500, 'gapPct': 2.3, 'gapValue': 2700, 'status': 'normal'},
-  ],
-  'insights': ['« Produit A » explique 36 % de la fuite de stock ce mois.', 'Le service du soir concentre 70 % des écarts de stock.'],
-  'reliability': {'level': 'good', 'score': 94, 'message': 'Données fiables : presque toutes les périodes ont un comptage au début et à la fin.', 'reasons': <Json>[]},
-  'heatmap': {
-    'days': [for (var i = 1; i <= 14; i++) '2026-12-${i.toString().padLeft(2, '0')}'],
-    'services': ['Matin', 'Soir'],
-    'cells': [
-      for (var i = 1; i <= 14; i++)
-        for (final s in ['Matin', 'Soir'])
-          {
-            'day': '2026-12-${i.toString().padLeft(2, '0')}',
-            'service': s,
-            'value': 0,
-            'status': (i * (s == 'Soir' ? 3 : 1)) % 7 == 0 ? 'leak' : ((i + (s == 'Soir' ? 1 : 0)) % 4 == 0 ? 'watch' : 'normal'),
-            'incomplete': 0,
-          },
-    ],
-  },
-};
-
-final Json _teamSample = {
-  'average': 6200,
-  'note': 'Un écart n\'est pas une preuve : vérifiez d\'abord les compositions, les comptages et les pertes non déclarées.',
-  'groups': [
-    {
-      'team': ['Ali', 'Sami'],
-      'services': 9,
-      'total': 99000,
-      'leaks': 3,
-      'average': 11000,
-      'sentence': 'Pendant les 9 services où travaillaient Ali et Sami, l\'écart moyen est de 11,000 DT par service.',
-    },
-    {
-      'team': ['Ines', 'Sami'],
-      'services': 12,
-      'total': 48000,
-      'leaks': 0,
-      'average': 4000,
-      'sentence': 'Pendant les 12 services où travaillaient Ines et Sami, l\'écart moyen est de 4,000 DT par service.',
-    },
-  ],
-};
-
-/// Ligne « Fuite estimée du jour » du résumé et de la journée ; rien si aucun comptage ni caisse comptée.
-class LeakDayLine extends StatelessWidget {
-  const LeakDayLine(this.leak, {super.key});
-
-  final Json? leak;
+  final IconData icon;
+  final String title;
+  final String? text;
+  final String action;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final l = leak;
-    if (l == null || ((l['counted'] as int? ?? 0) == 0 && (l['money'] as int? ?? 0) == 0)) return const SizedBox.shrink();
-    final p = Palette.current;
-    final total = l['total'] as int;
-    final products = (l['products'] as List? ?? const []).cast<Json>();
-    return Padding(
-      padding: const EdgeInsets.only(top: Space.xs),
-      child: Surface(
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LeakScreen())),
-        color: total > 0 ? p.terracottaSoft : null,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final button = OutlinedButton(onPressed: onTap, child: Text(action));
+      final words = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Txt.strong),
+          if (text != null) Text(text!, style: Txt.muted),
+        ],
+      );
+      final side = box.maxWidth >= 480;
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
         child: Row(
+          crossAxisAlignment: side ? CrossAxisAlignment.center : CrossAxisAlignment.start,
           children: [
-            Icon(Symbols.shield_rounded, color: total > 0 ? p.terracottaInk : p.successInk),
-            const SizedBox(width: Space.s),
+            Icon(icon, size: 24, color: Palette.current.inkSecondary),
+            const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(tr('Fuite estimée du jour'), style: TypeScale.label),
-                  Text(
-                    [
-                      tr('Stock {0} · Caisse {1}', [dt(l['stock'] as int), dt(l['money'] as int)]),
-                      if (products.isNotEmpty) products.map((p) => p['product']).join(', '),
-                    ].join(' · '),
-                    style: TypeScale.small,
-                  ),
-                ],
-              ),
+              child: side ? words : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [words, const SizedBox(height: 8), button]),
             ),
-            const SizedBox(width: Space.s),
-            Text(dt(total), style: TypeScale.bricolage(18, weight: 700).copyWith(color: total > 0 ? p.terracottaInk : p.ink)),
+            if (side) ...[const SizedBox(width: 12), button],
           ],
         ),
-      ),
-    );
-  }
+      );
+    },
+  );
 }

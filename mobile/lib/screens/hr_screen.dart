@@ -75,7 +75,6 @@ class _HrScreenState extends State<HrScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: backBar(context),
       body: Loader<Json>(
         key: _loader,
         load: () async {
@@ -433,7 +432,6 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: backBar(context),
       body: Loader<Json>(
         key: _loader,
         load: () async {
@@ -1829,7 +1827,6 @@ class _ContractsScreenState extends State<ContractsScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     return Scaffold(
-      appBar: backBar(context),
       body: Loader<Json>(
         key: _loader,
         load: () async => await api.get('/api/payroll/contracts') as Json,
@@ -2118,7 +2115,9 @@ class _RaiseScreenState extends State<_RaiseScreen> {
               child: Text(
                 _error != null
                     ? (_error is ApiException ? _error.toString() : tr('Une erreur est survenue. Réessayez.'))
-                    : (next != null && next > 0 ? tr('Calcul du coût pour l\'établissement…') : tr('Tapez le montant : le calcul complet s\'affiche ici (net, retenues, charges de l\'employeur, coût total).')),
+                    : (next != null && next > 0
+                          ? tr('Calcul du coût pour l\'établissement…')
+                          : tr('Tapez le montant : le calcul complet s\'affiche ici (net, retenues, charges de l\'employeur, coût total).')),
                 style: TypeScale.small,
               ),
             ),

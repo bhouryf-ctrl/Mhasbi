@@ -46,13 +46,14 @@ final class Presenter
             'belowThreshold' => $p->isBelowThreshold(),
             'containerSize' => $p->getContainerSize(),
             'shiftCheck' => $p->isShiftCheck(),
+            'supplierId' => $p->getSupplier()?->getId(),
         ];
     }
 
     /** @return array<string, mixed> */
     public function supplier(Supplier $s): array
     {
-        return ['id' => $s->getId(), 'name' => $s->getName(), 'taxId' => $s->getTaxId()];
+        return ['id' => $s->getId(), 'name' => $s->getName(), 'taxId' => $s->getTaxId(), 'phone' => $s->getPhone()];
     }
 
     /** @return array<string, mixed> */
@@ -102,6 +103,8 @@ final class Presenter
                 'product' => $line->getProduct()?->getName(),
                 'conversion' => $line->getConversion(),
                 'baseQuantity' => $line->getBaseQuantity(),
+                'tracked' => $line->isTracked(),
+                'vatRate' => $line->getVatRate(),
                 'confidence' => $line->getConfidence(),
             ];
         }
@@ -117,6 +120,11 @@ final class Presenter
             'overdue' => $i->isOverdue(),
             'paidOn' => $i->getPaidOn()?->format('Y-m-d'),
             'paymentMethod' => $i->getPaymentMethod()?->value,
+            'paidAmount' => $i->getPaidAmount(),
+            'remaining' => $i->getRemaining(),
+            'payments' => array_values($i->getPayments()->map(static fn (\App\Entity\InvoicePayment $p) => [
+                'id' => $p->getId(), 'amount' => $p->getAmount(), 'paidOn' => $p->getPaidOn()->format('Y-m-d'), 'method' => $p->getMethod()->value, 'fromDrawer' => $p->isFromDrawer(),
+            ])->toArray()),
             'supplier' => $i->getSupplier() ? $this->supplier($i->getSupplier()) : null,
             'readSupplierName' => $i->getReadSupplierName(),
             'number' => $i->getNumber(),
@@ -165,6 +173,7 @@ final class Presenter
             'creditAmount' => $c->getCreditAmount(),
             'openingFloat' => $c->getOpeningFloat(),
             'drawerOuts' => $c->getDrawerOuts(),
+            'dayOuts' => $c->getDayOuts(),
             'countedCash' => $c->getCountedCash(),
             'countedBy' => $c->getCountedBy()?->getDisplayName(),
             'countedWith' => $c->getCountedWith()?->getRegister(),
@@ -222,6 +231,8 @@ final class Presenter
             'reason' => $m->getReason(),
             'invoiceId' => $m->getInvoice()?->getId(),
             'closureId' => $m->getClosure()?->getId(),
+            'cancelled' => $m->isCancelled(),
+            'reversal' => null !== $m->getReversalOf(),
         ];
     }
 
@@ -353,6 +364,7 @@ final class Presenter
             'note' => $o->getNote(),
             'takenBy' => $o->getTakenBy()?->getDisplayName(),
             'validatedAt' => $o->getValidatedAt()?->format(\DATE_ATOM),
+            'paid' => null !== $o->getPaidAt(),
             'lines' => $lines,
             'changes' => $o->getAdjustments(),
         ];

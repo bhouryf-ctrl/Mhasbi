@@ -79,7 +79,7 @@ final class CatalogController extends ApiController
                 continue;
             }
             $out[$id] ??= ['supplierId' => $id, 'invoices' => 0, 'bought' => 0, 'due' => 0, 'overdue' => 0, 'nextDue' => null, 'last' => null];
-            $amount = $i->getTotalInclTax() ?? 0;
+            $amount = $i->getAmountToPay();
             ++$out[$id]['invoices'];
             $out[$id]['bought'] += $amount;
             $day = $i->getIssuedOn()?->format('Y-m-d');
@@ -87,8 +87,9 @@ final class CatalogController extends ApiController
             if (null !== $i->getPaidOn()) {
                 continue;
             }
-            $out[$id]['due'] += $amount;
-            $out[$id]['overdue'] += $i->isOverdue() ? $amount : 0;
+            // Payée en partie : seul le reste est dû
+            $out[$id]['due'] += $i->getRemaining();
+            $out[$id]['overdue'] += $i->isOverdue() ? $i->getRemaining() : 0;
             $due = $i->getDueOn()?->format('Y-m-d');
             $out[$id]['nextDue'] = null === $out[$id]['nextDue'] ? $due : min($out[$id]['nextDue'], $due ?? $out[$id]['nextDue']);
         }
@@ -102,7 +103,7 @@ final class CatalogController extends ApiController
     {
         $t = ['invoicesToVerify' => 0, 'closuresToVerify' => 0, 'unpaid' => 0, 'unpaidCount' => 0, 'overdue' => 0, 'overdueCount' => 0, 'cashMissing' => 0, 'cashSurplus' => 0, 'gapCount' => 0];
         foreach ($this->em->getRepository(\App\Entity\Invoice::class)->findBy(['cafe' => $this->cafe()]) as $i) {
-            $amount = $i->getTotalInclTax() ?? 0;
+            $amount = $i->getRemaining();
             $t['invoicesToVerify'] += \App\Enum\DocumentStatus::ToVerify === $i->getStatus() ? 1 : 0;
             if ($i->isValidated() && null === $i->getPaidOn()) {
                 $t['unpaid'] += $amount;
@@ -129,7 +130,7 @@ final class CatalogController extends ApiController
     public function createSupplier(Request $request): JsonResponse
     {
         $in = Payload::fromRequest($request);
-        $supplier = (new Supplier($this->cafe(), $in->requiredString('name', 120)))->setTaxId($in->string('taxId', null, 40));
+        $supplier = (new Supplier($this->cafe(), $in->requiredString('name', 120)))->setTaxId($in->string('taxId', null, 40))->setPhone(self::phone($in));
         $this->em->persist($supplier);
         $this->flushUnique('Ce fournisseur existe déjà.');
 
@@ -147,9 +148,26 @@ final class CatalogController extends ApiController
         if ($in->has('taxId')) {
             $supplier->setTaxId($in->string('taxId', null, 40));
         }
+        if ($in->has('phone')) {
+            $supplier->setPhone(self::phone($in));
+        }
         $this->flushUnique('Ce fournisseur existe déjà.');
 
         return $this->json($this->presenter->supplier($supplier));
+    }
+
+    /** Téléphone écrit comme on veut (espaces, +216), avec au moins 8 chiffres ; vide : aucun. */
+    private static function phone(Payload $in): ?string
+    {
+        $phone = trim((string) $in->string('phone', null, 30));
+        if ('' === $phone) {
+            return null;
+        }
+        if (1 !== preg_match('/^[+]?[0-9 .()\/-]+$/', $phone) || \strlen((string) preg_replace('/\D/', '', $phone)) < 8) {
+            throw new BusinessRuleException(['Numéro de téléphone incomplet.']);
+        }
+
+        return $phone;
     }
 
     #[Route('/articles', methods: ['GET'])]
@@ -293,6 +311,10 @@ final class CatalogController extends ApiController
     {
         if ($in->has('minThreshold')) {
             $product->setMinThreshold((int) $in->positiveInt('minThreshold'));
+        }
+        if ($in->has('supplierId')) {
+            $supplierId = $in->int('supplierId');
+            $product->setSupplier(null === $supplierId ? null : $this->own(Supplier::class, $supplierId));
         }
         if ($in->has('containerSize')) {
             $product->setContainerSize($in->positiveInt('containerSize'));

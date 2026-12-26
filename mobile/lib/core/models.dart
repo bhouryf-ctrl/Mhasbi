@@ -33,8 +33,7 @@ class Subscription {
   final Json? next;
 
   /// « Ensuite : Pro du 1 janv. au 31 janv. », ou null.
-  String? get nextText =>
-      next == null ? null : tr('Ensuite : {0} du {1} au {2}', [trServer(next!['planName'] as String?), date(next!['startsOn'] as String?), date(next!['endsOn'] as String?)]);
+  String? get nextText => next == null ? null : tr('Ensuite : {0} du {1} au {2}', [trServer(next!['planName'] as String?), date(next!['startsOn'] as String?), date(next!['endsOn'] as String?)]);
 
   /// À rappeler au propriétaire : essai ou abonnement qui se termine bientôt, ou terminé.
   bool get needsAttention => next == null && (!active || daysLeft <= 7);
@@ -222,6 +221,9 @@ class Product {
       minThreshold = _int(j['minThreshold']) ?? 0,
       belowThreshold = j['belowThreshold'] as bool? ?? false,
       containerSize = _int(j['containerSize']),
+      ordered = _int(j['ordered']) ?? 0,
+      toOrder = j['toOrder'] as bool? ?? false,
+      supplierId = j['supplierId'] as int?,
       shiftCheck = j['shiftCheck'] as bool? ?? false;
 
   final int id;
@@ -234,19 +236,40 @@ class Product {
   final bool belowThreshold;
   final int? containerSize;
 
+  /// Déjà commandé et pas encore reçu, en unité de base
+  final int ordered;
+
+  /// Sous le minimum et pas encore commandé : la même liste dans Stock et dans Produits à commander
+  final bool toOrder;
+
+  /// Fournisseur choisi pour ce produit
+  final int? supplierId;
+
+  /// Ce qui manque pour revenir au minimum
+  int get lack => minThreshold - quantity;
+
+  /// Prix d'achat d'une unité de base, null quand le stock est vide
+  double? get unitCost => quantity > 0 ? value / quantity : null;
+
   /// Compté à chaque fin de service (verres, chicha…).
   final bool shiftCheck;
 }
 
 class Movement {
   Movement.fromJson(Json j)
-    : type = j['type'] as String,
+    : id = j['id'] as int? ?? 0,
+      cancelled = j['cancelled'] == true,
+      type = j['type'] as String,
       quantity = _int(j['quantity']) ?? 0,
       value = _int(j['value']) ?? 0,
       date = j['date'] as String,
       reason = j['reason'] as String?,
       label = j['label'] as String?;
 
+  final int id;
+
+  /// Annulé (ou annulation) : gardé dans l'historique, ne compte plus
+  final bool cancelled;
   final String type;
   final int quantity;
   final int value;
@@ -258,11 +281,12 @@ class Movement {
 }
 
 class Supplier {
-  Supplier.fromJson(Json j) : id = j['id'] as int, name = j['name'] as String, taxId = j['taxId'] as String?;
+  Supplier.fromJson(Json j) : id = j['id'] as int, name = j['name'] as String, taxId = j['taxId'] as String?, phone = j['phone'] as String?;
 
   final int id;
   final String name;
   final String? taxId;
+  final String? phone;
 }
 
 class Category {
@@ -336,6 +360,10 @@ class Invoice {
       overdue = j['overdue'] == true,
       paidOn = j['paidOn'] as String?,
       paymentMethod = j['paymentMethod'] as String?,
+      dueOn = j['dueOn'] as String?,
+      paidAmount = _int(j['paidAmount']) ?? 0,
+      remaining = _int(j['remaining']) ?? 0,
+      payments = _list(j['payments']),
       supplier = j['supplier'] == null ? null : Supplier.fromJson(j['supplier'] as Json),
       readSupplierName = j['readSupplierName'] as String?,
       number = j['number'] as String?,
@@ -360,6 +388,14 @@ class Invoice {
   final bool overdue;
   final String? paidOn;
   final String? paymentMethod;
+
+  /// Jour où elle doit être payée : l'échéance écrite, sinon 30 jours après la date de facture
+  final String? dueOn;
+
+  /// Payée en plusieurs fois : déjà payé, et ce qui reste dû
+  final int paidAmount;
+  final int remaining;
+  final List<Json> payments;
   final Supplier? supplier;
   final String? readSupplierName;
   final String? number;
@@ -394,9 +430,11 @@ class InvoiceLine {
       unitPrice = _int(j['unitPrice']) ?? 0,
       total = _int(j['total']) ?? 0,
       productId = j['productId'] as int?,
-      conversion = _double(j['conversion']);
+      conversion = _double(j['conversion']),
+      tracked = j['tracked'] as bool? ?? true,
+      vatRate = j['vatRate'] as int?;
 
-  InvoiceLine({required this.designation, this.quantity = 1, this.unit, this.unitPrice = 0, this.total = 0, this.productId, this.conversion});
+  InvoiceLine({required this.designation, this.quantity = 1, this.unit, this.unitPrice = 0, this.total = 0, this.productId, this.conversion, this.tracked = true, this.vatRate});
 
   String designation;
   double quantity;
@@ -408,7 +446,23 @@ class InvoiceLine {
   /// Combien d'unités de base (g, ml, u) contient une unité facturée.
   double? conversion;
 
-  Json toJson() => {'designation': designation, 'quantity': quantity, 'unit': unit, 'unitPrice': unitPrice, 'total': total, 'productId': productId, 'conversion': conversion};
+  /// Faux : cette ligne n'entre pas dans le stock
+  bool tracked;
+
+  /// TVA de la ligne, quand elle a été saisie
+  int? vatRate;
+
+  Json toJson() => {
+    'designation': designation,
+    'quantity': quantity,
+    'unit': unit,
+    'unitPrice': unitPrice,
+    'total': total,
+    'productId': productId,
+    'conversion': conversion,
+    'tracked': tracked,
+    'vatRate': vatRate,
+  };
 }
 
 /// Bordereau de clôture de caisse.
@@ -430,7 +484,7 @@ class Closure {
       cashGap = _int(j['cashGap']),
       creditAmount = _int(j['creditAmount']) ?? 0,
       openingFloat = _int(j['openingFloat']),
-      drawerOuts = _int(j['drawerOuts']) ?? 0,
+      drawerOuts = (_int(j['drawerOuts']) ?? 0) + (_int(j['dayOuts']) ?? 0),
       pageCount = j['pageCount'] as int? ?? 0,
       readingError = j['readingError'] as String?,
       lines = _list(j['lines']).map(SaleLine.fromJson).toList(),

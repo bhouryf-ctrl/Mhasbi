@@ -8,7 +8,8 @@ import '../core/appearance.dart';
 import '../core/format.dart';
 
 import 'kit.dart';
-import 'page_bar.dart';
+import 'layout.dart';
+import 'toast.dart';
 import 'tokens.dart';
 
 export 'page_bar.dart';
@@ -123,6 +124,8 @@ ThemeData buildTheme() {
   return ThemeData(
     brightness: p.brightness,
     colorScheme: scheme,
+    // Même taille de boutons sur le web que dans l'application : jamais sous 44 px
+    visualDensity: VisualDensity.standard,
     // Polices embarquées dans l'application (voir Fonts dans tokens.dart)
     fontFamily: Fonts.body,
     fontFamilyFallback: Fonts.fallback,
@@ -172,7 +175,7 @@ ThemeData buildTheme() {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: p.surface,
+      fillColor: p.field,
       border: border(p.borderStrong),
       enabledBorder: border(p.borderStrong),
       focusedBorder: border(p.primary, 2),
@@ -192,28 +195,28 @@ ThemeData buildTheme() {
         foregroundColor: p.onPrimary,
         disabledBackgroundColor: p.border,
         disabledForegroundColor: p.inkSecondary,
-        minimumSize: const Size(64, 44),
+        minimumSize: const Size(64, 48),
         padding: const EdgeInsets.symmetric(horizontal: Space.l),
-        textStyle: _ui(15, FontWeight.w500),
+        textStyle: _ui(16, FontWeight.w600),
         shape: box,
       ).copyWith(elevation: pressed, overlayColor: WidgetStatePropertyAll(Colors.white.withValues(alpha: 0.08))),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
-      style: ElevatedButton.styleFrom(elevation: 0, minimumSize: const Size(64, 44), shape: box, textStyle: _ui(15, FontWeight.w500)),
+      style: ElevatedButton.styleFrom(elevation: 0, minimumSize: const Size(64, 48), shape: box, textStyle: _ui(16, FontWeight.w600)),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: p.isDark ? p.ink : p.primary,
-        backgroundColor: p.surface,
-        minimumSize: const Size(64, 44),
+        backgroundColor: Colors.transparent,
+        minimumSize: const Size(64, 48),
         padding: const EdgeInsets.symmetric(horizontal: Space.m),
-        textStyle: _ui(15, FontWeight.w500),
+        textStyle: _ui(16, FontWeight.w600),
         shape: box,
         side: BorderSide(color: p.borderStrong),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(foregroundColor: p.isDark ? p.primary : p.primaryHover, minimumSize: const Size(44, 44), textStyle: _ui(15, FontWeight.w500), shape: box),
+      style: TextButton.styleFrom(foregroundColor: p.isDark ? p.primary : p.primaryHover, minimumSize: const Size(44, 44), textStyle: _ui(16, FontWeight.w600), shape: box),
     ),
     iconButtonTheme: IconButtonThemeData(style: IconButton.styleFrom(minimumSize: const Size(44, 44))),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
@@ -364,28 +367,13 @@ class SoftPageTransitions extends PageTransitionsBuilder {
   }
 }
 
-void showError(BuildContext context, Object error) {
-  final message = error is ApiException ? error.toString() : tr('Une erreur est survenue. Réessayez.');
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message), backgroundColor: Palette.current.danger, behavior: SnackBarBehavior.floating));
-}
+void showError(BuildContext context, Object error) => Toast.show(context, error is ApiException ? error.toString() : tr('Une erreur est survenue. Réessayez.'), error: true);
 
 /// Saisie gardée sur l'appareil faute de réseau.
 void showSavedOffline(BuildContext context) => showDone(context, tr('Pas de réseau : enregistré sur le téléphone, envoyé automatiquement au retour du réseau.'));
 
-/// Message de confirmation en bas de l'écran, avec « Annuler » quand c'est possible.
-void showDone(BuildContext context, String message, {VoidCallback? onUndo}) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-        action: onUndo == null ? null : SnackBarAction(label: tr('Annuler'), onPressed: onUndo),
-      ),
-    );
-}
+/// Message de confirmation sous le bandeau, avec « Annuler » quand c'est possible.
+void showDone(BuildContext context, String message, {VoidCallback? onUndo}) => Toast.show(context, message, onUndo: onUndo);
 
 /// Après une validation qui a fait passer des produits sous zéro : prévient le gérant, sans bloquer.
 Future<void> showStockWarnings(BuildContext context, Object? warnings) async {
@@ -443,19 +431,22 @@ class LoaderState<T> extends State<Loader<T>> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return widget.skeleton ?? const PageSkeleton();
+    if (_loading) return PageFrame.waiting(context, widget.skeleton ?? const PageSkeleton());
     if (_data == null) {
-      return Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Padding(
-            padding: const EdgeInsets.all(Space.l),
-            child: EmptyState(
-              art: EmptyArt.cup,
-              title: _error is ApiException ? '$_error' : tr('Impossible de charger les données.'),
-              message: tr('Vérifiez la connexion, puis réessayez.'),
-              action: tr('Réessayer'),
-              onAction: reload,
+      return PageFrame.waiting(
+        context,
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Padding(
+              padding: const EdgeInsets.all(Space.l),
+              child: EmptyState(
+                art: EmptyArt.cup,
+                title: _error is ApiException ? '$_error' : tr('Impossible de charger les données.'),
+                message: tr('Vérifiez la connexion, puis réessayez.'),
+                action: tr('Réessayer'),
+                onAction: reload,
+              ),
             ),
           ),
         ),
@@ -485,13 +476,23 @@ class ScreenList extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final side = sideMargin(box.maxWidth, max: maxWidth);
       // Tout est gardé construit : en remontant, rien ne se recharge et la page ne saute plus
       // (une ListView défait ce qui sort de l'écran, puis le reconstruit et recharge ses données).
-      return SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(side, showsBack(context) ? Space.xs : Space.l, side, bottom),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+      final (band, rest) = PageFrame.split(context, children);
+      return PageFrame(
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ?band,
+              Padding(
+                padding: PageFrame.margins(context, box.maxWidth, max: maxWidth, bottom: bottom),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rest),
+              ),
+            ],
+          ),
+        ),
       );
     },
   );
@@ -540,7 +541,7 @@ class PeriodBar extends StatelessWidget {
   );
 }
 
-/// Lignes séparées par un filet, sans cadre.
+/// Carte de lignes séparées par un filet.
 class RowsCard extends StatelessWidget {
   const RowsCard({super.key, required this.children, this.empty});
 
@@ -550,16 +551,20 @@ class RowsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: Space.s),
-    child: children.isEmpty
-        ? Padding(
-            padding: const EdgeInsets.symmetric(vertical: Space.m),
-            child: Text(empty ?? tr('Rien à afficher.'), style: TypeScale.table.copyWith(color: AppColors.muted)),
-          )
-        : Column(
-            children: [
-              for (var i = 0; i < children.length; i++) ...[if (i > 0) const Divider(), children[i]],
-            ],
-          ),
+    child: CardBox(
+      rule: false,
+      padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.xxs),
+      child: children.isEmpty
+          ? Padding(
+              padding: const EdgeInsets.symmetric(vertical: Space.s),
+              child: Text(empty ?? tr('Rien à afficher.'), style: TypeScale.table.copyWith(color: AppColors.muted)),
+            )
+          : Column(
+              children: [
+                for (var i = 0; i < children.length; i++) ...[if (i > 0) const Divider(), children[i]],
+              ],
+            ),
+    ),
   );
 }
 
@@ -688,8 +693,9 @@ class Notice extends StatelessWidget {
     child: InkWell(
       borderRadius: BorderRadius.circular(Radii.field),
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: Space.xs),
+      child: Ink(
+        padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: 10),
+        decoration: BoxDecoration(color: tone == Tone.info ? Palette.current.surface : _bg(tone), borderRadius: BorderRadius.circular(Radii.field)),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -858,8 +864,9 @@ class _SortableTableState<T> extends State<SortableTable<T>> {
       final key = widget.columns[_column!].sortKey;
       rows.sort((a, b) => _ascending ? key(a).compareTo(key(b)) : key(b).compareTo(key(a)));
     }
-    return SizedBox(
-      width: double.infinity,
+    return CardBox(
+      rule: false,
+      padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.xxs),
       child: DataTable(
         horizontalMargin: 0,
         sortColumnIndex: _column,

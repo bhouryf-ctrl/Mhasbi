@@ -228,7 +228,7 @@ class GaugeRow extends StatelessWidget {
                 ),
                 if (sub != null) Text(sub!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.small.copyWith(fontSize: 13)),
                 const SizedBox(height: 4),
-                ThresholdGauge(value: ratio.clamp(0, 1).toDouble(), height: 6, color: color ?? (rank == 1 ? Charts.main : Charts.curve)),
+                ThresholdGauge(value: ratio.clamp(0, 1).toDouble(), height: 8, color: color ?? Charts.rank),
               ],
             ),
           ),

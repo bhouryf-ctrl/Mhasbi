@@ -1,6 +1,6 @@
-import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core/download.dart';
@@ -10,18 +10,17 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../core/xlsx.dart';
 import '../ui/article_image.dart';
+import '../ui/band.dart';
+import '../ui/pieces.dart';
 import '../ui/widgets.dart';
-import 'summary_screen.dart';
-import 'home_shell.dart';
-import 'scan_screen.dart';
-import 'leak_screen.dart';
+import 'closure_screen.dart';
 import 'evening_summary.dart';
 import 'finish_day_screen.dart';
-import '../ui/trend.dart';
+import 'leak_screen.dart';
+import 'service_kit.dart';
+import 'summary_screen.dart';
 
-/// « Ma journée » : tout ce qui a été vendu (avec l'image de chaque article) et dépensé
-/// un jour donné, avec les chiffres clés. On passe d'un jour à l'autre avec les flèches,
-/// la bande de la semaine ou le calendrier.
+/// Suivi de la journée : les sept derniers jours, puis le relevé du jour choisi (ventes par service, dépenses, tiroir).
 class DayScreen extends StatefulWidget {
   const DayScreen({super.key, this.initialDay});
 
@@ -34,303 +33,483 @@ class DayScreen extends StatefulWidget {
 
 class _DayScreenState extends State<DayScreen> {
   late String _day = widget.initialDay ?? isoDate(businessToday());
+  Json? _data;
 
-  String get _today => isoDate(businessToday());
+  /// Étapes du soir (aujourd'hui seulement)
+  DayView? _view;
+  Object? _error;
 
-  void _go(String day) {
-    if (day.compareTo(_today) > 0) return;
-    setState(() => _day = day);
+  bool get _today => _day == isoDate(businessToday());
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
-  void _shift(int days) {
-    final d = DateTime.parse(_day);
-    _go(isoDate(DateTime(d.year, d.month, d.day + days)));
+  Future<void> _load() async {
+    if (!mounted || (SessionScope.of(context).me?.isEmployee ?? false)) return;
+    final day = _day;
+    try {
+      final data = await SessionScope.api(context).get('/api/day', {'date': day}) as Json;
+      if (!mounted) return;
+      final view = _today ? await loadDay(context) : null;
+      if (!mounted || day != _day) return;
+      setState(() {
+        _data = data;
+        _view = view;
+        _error = null;
+      });
+    } catch (e) {
+      if (mounted && day == _day) setState(() => _error = e);
+    }
+  }
+
+  void _go(String day) {
+    if (day == _day || day.compareTo(isoDate(businessToday())) > 0) return;
+    setState(() => _day = day);
+    _load();
   }
 
   Future<void> _pick() async {
-    final now = DateTime.now();
+    final now = businessToday();
     final picked = await showDatePicker(context: context, initialDate: DateTime.parse(_day), firstDate: DateTime(now.year - 3), lastDate: now);
-    if (picked != null) _go(isoDate(picked));
+    if (picked != null && mounted) _go(isoDate(picked));
   }
+
+  Future<void> _push(Widget screen) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+    await _load();
+  }
+
+  static String? _word(String iso) {
+    final now = businessToday();
+    if (iso == isoDate(now)) return tr('Aujourd\'hui');
+    return iso == isoDate(DateTime(now.year, now.month, now.day - 1)) ? tr('Hier') : null;
+  }
+
+  static String _full(String iso) => date(iso, long: true, weekday: true);
 
   @override
   Widget build(BuildContext context) {
-    final api = SessionScope.api(context);
-    return Scaffold(
-      appBar: backBar(context),
-      body: Loader<Json>(
-        key: ValueKey(_day),
-        load: () async => await api.get('/api/day', {'date': _day}) as Json,
-        builder: (context, data, reload) => _DayBody(data: data, today: _today, onDay: _go, onPhotoChanged: reload, onShift: _shift, onPick: _pick),
-      ),
+    if (SessionScope.of(context).me?.isEmployee ?? false) return BandPage(title: tr('Suivi de la journée'), children: const [ManagersOnly()]);
+    final data = _data;
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final money = data == null ? null : _statement(data);
+    final top = data == null ? null : _best(data);
+    return BandPage(
+      title: tr('Suivi de la journée'),
+      actions: [
+        if (data != null) BandAction(icon: Symbols.share_rounded, label: tr('Partager'), guideId: 'day.summary', onTap: _share),
+        BandAction(icon: Symbols.calendar_month_rounded, label: tr('Autre jour'), onTap: _pick),
+      ],
+      onRefresh: _load,
+      children: [
+        if (_error != null) FailNote(tr('Les ventes de la semaine ne se chargent pas.'), onRetry: _load),
+        if (data == null)
+          if (_error == null) const SizedBox(height: 320, child: PageSkeleton()) else const SizedBox.shrink()
+        else ...[
+          _Week(days: (data['recent'] as List).cast<Json>(), selected: _day, onDay: _go),
+          if (((data['pendingRevenue'] as int?) ?? 0) > 0) Note(tr('{0} à vérifier, pas encore dans les ventes.', [dt(data['pendingRevenue'] as int)]), mood: Mood.warn),
+          if (wide)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 27, child: money!),
+                const SizedBox(width: 18),
+                Expanded(flex: 20, child: top!),
+              ],
+            )
+          else ...[
+            money!,
+            top!,
+          ],
+          Fold(title: tr('Plus de détails'), builder: (_) => _more(data)),
+        ],
+      ],
     );
   }
-}
 
-class _DayBody extends StatelessWidget {
-  const _DayBody({required this.data, required this.today, required this.onDay, required this.onPhotoChanged, required this.onShift, required this.onPick});
+  // ----- relevé -----
 
-  final Json data;
-  final String today;
-  final ValueChanged<String> onDay;
-  final Future<void> Function() onPhotoChanged;
-  final ValueChanged<int> onShift;
-  final VoidCallback onPick;
+  Widget _button(String label, VoidCallback onTap, {String? guide}) {
+    final b = OutlinedButton(
+      style: OutlinedButton.styleFrom(minimumSize: const Size(104, 44), padding: const EdgeInsets.symmetric(horizontal: 14), textStyle: Txt.h3),
+      onPressed: onTap,
+      child: Text(label),
+    );
+    return guide == null ? b : GuideTarget(guide, child: b);
+  }
 
-  void _closeRegister(BuildContext context) =>
-      Navigator.of(context).canPop() ? Navigator.pop(context, DocKind.closure) : HomeShell.goTo(context, HomeShell.scan, argument: DocKind.closure);
+  Future<void> _step(DayStep s, {bool correct = false}) => whenDayOpen(context, () async {
+    if (mounted) await _push(stepScreen(s, correct: correct) ?? FinishDayScreen(step: s.id));
+  });
 
-  void _summary(BuildContext context) => Navigator.push(context, MaterialPageRoute(builder: (_) => const SummaryScreen()));
+  Widget _statement(Json data) {
+    final closing = data['closing'] as Json? ?? const {};
+    final drawers = (data['drawers'] as List? ?? const []).cast<Json>();
+    final sum = {
+      for (final k in const ['card', 'credit', 'open']) k: drawers.fold<int>(0, (a, d) => a + (d[k] as int? ?? 0)),
+    };
+    final paid = (data['expenses'] as List).cast<Json>().where((e) => e['type'] == 'expense');
+    final word = _word(_day);
+    final sales = _view?.steps.where((s) => s.kind == StepKind.sales).toList();
+    final past = (data['services'] as List? ?? const []).cast<Json>().where((s) => s['done'] == true);
+    Widget amount(int v) => Text(dt(v), style: Txt.strong);
+    return Panel(
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text([?word, _full(_day)].join(', '), style: Txt.h2),
+            const SizedBox(height: 4),
+            Text(dt(data['revenue'] as int), style: Txt.big),
+            Text(
+              [
+                articles(data['itemsSold'] as num),
+                if (closing['closed'] == true) tr('clôturée à {0}', [clock(closing['at'] as String?)]),
+              ].join(' · '),
+              style: Txt.muted,
+            ),
+          ],
+        ),
+        Lines(
+          children: [
+            if (sales != null)
+              for (final s in sales)
+                Line(
+                  title: s.title,
+                  sub: s.done ? articles(s.data?['items'] as num? ?? 0) : s.sub,
+                  subWidget: s.pending ? Tag(tr('À envoyer'), mood: Mood.warn) : null,
+                  trailing: Wrap(
+                    spacing: 12,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (s.done) amount(s.data!['total'] as int? ?? 0),
+                      if (s.done && s.go == 'count' && !s.pending)
+                        _button(tr('Corriger'), () => _step(s, correct: true))
+                      else if (!s.done || s.go == 'photo')
+                        _button(s.done ? tr('Voir') : s.action, () => _step(s)),
+                    ],
+                  ),
+                )
+            else
+              for (final s in past)
+                Line(
+                  title: DayView.serviceTitle(s),
+                  sub: articles(s['items'] as num? ?? 0),
+                  value: dt(s['total'] as int?),
+                  onTap: () => _push(ClosureScreen(closureId: s['closureId'] as int)),
+                ),
+            if (sum['card'] != 0) Line(title: tr('Payé par carte ou D17'), trailing: amount(-sum['card']!)),
+            if (sum['credit'] != 0) Line(title: tr('Crédit client'), trailing: amount(-sum['credit']!)),
+            if (sum['open'] != 0) Line(title: tr('Tables pas encore réglées'), trailing: amount(-sum['open']!)),
+            for (final e in paid) Line(title: trServer(e['label'] as String), sub: trServer(e['category'] as String), trailing: amount(-(e['amount'] as int))),
+            if (_view != null)
+              for (final s in _view!.steps.where((s) => s.kind == StepKind.drawer)) _drawer(s.title, s.gap, s.done, s.sub, s.pending ? null : () => _step(s), guide: 'day.close')
+            else
+              for (final d in drawers)
+                _drawer(
+                  drawers.length == 1 ? tr('Tiroir') : tr('Tiroir : {0}', [trServer(d['label'] as String)]),
+                  d['gap'] as int?,
+                  d['counted'] != null,
+                  d['counted'] == null ? tr('Pas compté') : null,
+                  () => _push(ClosureScreen(closureId: d['closureId'] as int)),
+                ),
+          ],
+        ),
+      ],
+    );
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    final day = data['date'] as String;
+  Widget _drawer(String title, int? gap, bool counted, String? sub, VoidCallback? onTap, {String? guide}) => Line(
+    title: title,
+    subWidget: Text(gap == null ? (sub ?? '') : gapText(gap), style: Txt.muted.copyWith(color: gap == null ? null : gapColor(gap))),
+    trailing: onTap == null ? Tag(tr('À envoyer'), mood: Mood.warn) : _button(counted ? tr('Corriger') : tr('Compter'), onTap, guide: guide),
+  );
+
+  Widget _best(Json data) {
+    final sold = [
+      for (final a in (data['articles'] as List).cast<Json>()) (a['name'] as String, a['quantity'] as num),
+      for (final u in (data['unmatched'] as List).cast<Json>()) (u['label'] as String, u['quantity'] as num),
+    ]..sort((a, b) => b.$2.compareTo(a.$2));
+    final p = Palette.current;
+    return Panel(
+      title: tr('Les plus vendus'),
+      children: [
+        if (sold.isEmpty) Text(tr('Aucune vente comptée'), style: Txt.muted),
+        for (final (name, n) in sold.take(12))
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text(name, style: Txt.body)),
+                  const SizedBox(width: 12),
+                  Text(decimal(n), style: Txt.strong),
+                ],
+              ),
+              const SizedBox(height: 5),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: FractionallySizedBox(
+                  widthFactor: (n / sold.first.$2).clamp(.01, 1).toDouble(),
+                  child: Container(
+                    height: 4,
+                    decoration: BoxDecoration(color: p.primary.withValues(alpha: .45), borderRadius: BorderRadius.circular(2)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  // ----- le reste, sous le repli -----
+
+  Widget _more(Json data) {
     final articles = (data['articles'] as List).cast<Json>();
     final unmatched = (data['unmatched'] as List).cast<Json>();
     final expenses = (data['expenses'] as List).cast<Json>();
     final byCategory = (data['expensesByCategory'] as List).cast<Json>();
-    final closures = data['closures'] as int;
-    final toVerify = data['closuresToVerify'] as int;
-    final toCount = (data['drawersToCount'] as int?) ?? 0;
-    final waiting = (data['pendingRevenue'] as int?) ?? 0;
-    final balance = data['balance'] as int;
-    final pending = (data['pendingSpent'] as int?) ?? 0;
-
-    final isToday = day == today;
-    final yesterday = isoDate(DateTime.now().subtract(const Duration(days: 1)));
-    final tag = isToday ? tr('Aujourd\'hui') : (day == yesterday ? tr('Hier') : null);
-    final hasSales = articles.isNotEmpty || unmatched.isNotEmpty;
-    final cash = switch ((closures, toVerify)) {
-      (0, _) => (isToday ? tr('À fermer') : tr('Pas fermée'), isToday ? tr('Touchez pour fermer la caisse') : tr('Aucun ticket ce jour-là'), PillTone.warning),
-      (_, > 0) => (tr('À vérifier'), waiting > 0 ? tr('{0} pas encore dans les ventes', [dt(waiting)]) : tr('Les chiffres peuvent encore changer'), PillTone.warning),
-      _ when toCount > 0 => (tr('Tiroir à compter'), isToday ? tr('Touchez pour finir la journée') : tr('Les ventes sont validées'), PillTone.warning),
-      _ => (tr('Fermée'), tr('{0} clôture(s) validée(s)', [closures]), PillTone.success),
-    };
-
-    final summary = <Widget>[
-      PageHeader(
-        title: tr('Suivi de la journée'),
-        subtitle: [date(day, long: true, weekday: true), ?tag].join(' · '),
-        actions: [
-          IconButton.outlined(tooltip: tr('Jour précédent'), icon: const Icon(Symbols.chevron_left_rounded), onPressed: () => onShift(-1)),
-          IconButton.outlined(tooltip: tr('Jour suivant'), icon: const Icon(Symbols.chevron_right_rounded), onPressed: isToday ? null : () => onShift(1)),
-          if (!isToday) OutlinedButton(onPressed: () => onDay(today), child: Text(tr('Aujourd\'hui'))),
-          FilledButton.icon(onPressed: onPick, icon: const Icon(Symbols.calendar_month_rounded, size: 20), label: Text(tr('Choisir un jour'))),
-          MoreMenu(
-            items: [
-              MoreItem(Symbols.share_rounded, tr('Résumé à partager'), () => _summary(context)),
-              if (hasSales) MoreItem(Symbols.table_view_rounded, tr('Export Excel'), () => exportDay(context, data)),
-            ],
-          ),
-        ],
-      ),
-      KpiStrip(
-        items: [
-          Kpi(
-            label: tr('Ventes'),
-            money: data['revenue'] as int,
-            icon: Symbols.point_of_sale_rounded,
-            big: true,
-            note: data['covers'] == null
-                ? tr('{0} articles vendus', [data['itemsSold']])
-                : tr('{0} couverts · ticket moyen {1}', [data['covers'], dt(data['averageTicket'] as int?)]),
-          ),
-          Kpi(
-            label: tr('Sorties d\'argent'),
-            money: (data['cashOut'] ?? data['spent']) as int,
-            icon: Symbols.payments_rounded,
-            tone: PillTone.terracotta,
-            note: tr('{0} dépense(s) payée(s)', [data['cashOutCount'] ?? expenses.length]),
-          ),
-          Kpi(
-            label: tr('Solde de la journée'),
-            money: balance,
-            icon: balance >= 0 ? Trend.up : Trend.down,
-            tone: balance >= 0 ? PillTone.success : PillTone.danger,
-            note: tr('Ventes moins sorties d\'argent'),
-          ),
-          Kpi(
-            label: tr('Caisse'),
-            value: cash.$1,
-            icon: Symbols.receipt_long_rounded,
-            tone: cash.$3,
-            note: cash.$2,
-            onTap: !isToday
-                ? null
-                : closures == 0
-                ? () => _closeRegister(context)
-                : toVerify == 0 && toCount > 0
-                ? () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FinishDayScreen()))
-                : null,
-          ),
-        ],
-      ),
-      const SizedBox(height: Space.s),
-      _WeekStrip(days: (data['week'] as List).cast<Json>(), selected: day, today: today, onDay: onDay),
-      const SizedBox(height: Space.s),
-      LeakDayLine(data['leak'] as Json?),
-      EveningSummaryCard(day: day),
-      if (closures == 0 && isToday)
-        Padding(
-          padding: const EdgeInsets.only(bottom: Space.s),
-          child: ActionGrid(
-            children: [
-              ActionCard(
-                guideId: 'day.close',
-                icon: Symbols.point_of_sale_rounded,
-                title: tr('Clôture de la journée'),
-                sub: tr('Ventes, reste et casse, argent de la caisse, résumé'),
-                tone: PillTone.accent,
-                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FinishDayScreen())),
-              ),
-              ActionCard(guideId: 'day.summary', icon: Symbols.share_rounded, title: tr('Résumé à partager'), sub: tr('WhatsApp, e-mail…'), onTap: () => _summary(context)),
-            ],
-          ),
-        ),
-      if (((data['purchases'] as int?) ?? 0) > 0)
-        InfoHint(
-          tr('Achats reçus sur facture : {0}. Pas comptés dans le solde : ils se paient souvent plus tard (voir « Banque et caisse »).', [dt(data['purchases'] as int)]),
-          icon: Symbols.local_shipping_rounded,
-        ),
-      if (((data['partnerDiscounts'] as int?) ?? 0) > 0)
-        InfoHint(tr('Remises partenaires : {0}, déjà retirées des ventes et de la caisse attendue.', [dt(data['partnerDiscounts'] as int)]), icon: Symbols.handshake_rounded),
-      if (((data['tableOrders'] as int?) ?? 0) > 0) InfoHint(tr('Dont commandes à table : {0}.', [dt(data['tableOrders'] as int)]), icon: Symbols.table_restaurant_rounded),
-      if (pending > 0) InfoHint(tr('{0} de factures à vérifier, pas encore comptés dans les dépenses.', [dt(pending)]), icon: Symbols.receipt_long_rounded),
-    ];
-
-    final sales = <Widget>[
-      SectionTitle(
-        tr('Produits vendus · {0}', [articles.length]),
-        trailing: articles.isEmpty && unmatched.isEmpty
-            ? null
-            : TextButton.icon(
-                style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                onPressed: () => exportDay(context, data),
-                icon: const Icon(Symbols.table_view_rounded, size: 20),
-                label: Text(tr('Export Excel')),
-              ),
-      ),
-      if (articles.isEmpty && unmatched.isEmpty)
-        RowsCard(empty: tr('Aucune vente ce jour-là.'), children: const [])
-      else
-        SoldProductsGrid(articles: articles, onPhotoChanged: onPhotoChanged),
-      if (unmatched.isNotEmpty) ...[
-        SectionTitle(tr('Lignes de ticket non reliées à un article')),
-        RowsCard(
-          children: [
-            for (final u in unmatched) InfoRow(label: u['label'] as String, sub: tr('{0} vendus', [u['quantity']]), value: dt(u['amount'] as int)),
-          ],
-        ),
-      ],
-    ];
-
-    final spending = <Widget>[
-      SectionTitle(tr('Dépenses et achats')),
-      if (expenses.isEmpty)
-        RowsCard(empty: tr('Aucune dépense ce jour-là.'), children: const [])
-      else ...[
-        if (byCategory.isNotEmpty) ...[_CategoryBars(rows: byCategory, total: data['spent'] as int), const SizedBox(height: 8)],
-        RowsCard(
-          children: [
-            for (final e in expenses)
-              InfoRow(
-                leading: CircleAvatar(
-                  radius: 18,
-                  backgroundColor: AppColors.accentSoft,
-                  child: Icon(e['type'] == 'invoice' ? Symbols.receipt_long_rounded : Symbols.payments_rounded, size: 20, color: AppColors.accent),
-                ),
-                label: e['label'] as String,
-                sub: [
-                  trServer(e['category'] as String),
-                  if (e['number'] != null) tr('Facture {0}', [e['number']]),
-                  if (e['toVerify'] == true) tr('à vérifier'),
-                ].join(' · '),
-                value: dt(e['amount'] as int),
-              ),
-          ],
-        ),
-      ],
-    ];
-
-    return PageBody(
+    int n(String k) => data[k] as int? ?? 0;
+    final figures = Panel(
+      title: tr('Argent du jour'),
       children: [
-        ...summary,
-        const SizedBox(height: Space.s),
-        TwoPane(main: sales, side: spending),
+        SumList([
+          SumRow(tr('Ventes'), dt(n('revenue'))),
+          if (n('tableOrders') > 0) SumRow(tr('Dont commandes des tables'), dt(n('tableOrders'))),
+          if (n('partnerDiscounts') > 0) SumRow(tr('Remises partenaires, déjà retirées'), dt(n('partnerDiscounts'))),
+          SumRow(tr('Dépenses payées'), dt(-(data['cashOut'] as int? ?? n('spent')))),
+          SumRow(tr('Ventes moins dépenses'), dt(n('balance')), total: true),
+          if (n('purchases') > 0) SumRow(tr('Achats reçus sur facture'), dt(n('purchases'))),
+          if (n('pendingSpent') > 0) SumRow(tr('Factures à vérifier'), dt(n('pendingSpent'))),
+          if (data['covers'] != null) ...[SumRow(tr('Couverts'), '${data['covers']}'), SumRow(tr('Ticket moyen'), dt(data['averageTicket'] as int?))],
+        ]),
+        LeakDayLine(data['leak'] as Json?),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            OutlinedButton.icon(onPressed: () => _push(const SummaryScreen()), icon: const Icon(Symbols.summarize_rounded, size: 20), label: Text(tr('Résumé complet'))),
+            if (articles.isNotEmpty || unmatched.isNotEmpty)
+              OutlinedButton.icon(onPressed: () => exportDay(context, data), icon: const Icon(Symbols.table_view_rounded, size: 20), label: Text(tr('Export Excel'))),
+          ],
+        ),
       ],
+    );
+    final spending = Panel(
+      title: tr('Dépenses et achats'),
+      children: [
+        if (expenses.isEmpty)
+          Text(tr('Aucune dépense ce jour-là.'), style: Txt.muted)
+        else ...[
+          if (byCategory.length > 1) _CategoryBars(rows: byCategory, total: data['spent'] as int),
+          Lines(
+            children: [
+              for (final e in expenses)
+                Line(
+                  title: e['label'] as String,
+                  sub: [
+                    trServer(e['category'] as String),
+                    if (e['number'] != null) tr('Facture {0}', [e['number']]),
+                    if (e['toVerify'] == true) tr('à vérifier'),
+                  ].join(' · '),
+                  value: dt(e['amount'] as int),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+    final sold = Panel(
+      title: tr('Articles vendus'),
+      children: [
+        if (articles.isEmpty && unmatched.isEmpty) Text(tr('Aucune vente ce jour-là.'), style: Txt.muted),
+        if (articles.isNotEmpty) SoldProductsGrid(articles: articles, onPhotoChanged: _load),
+        if (unmatched.isNotEmpty) ...[Text(tr('Lignes de ticket non reliées à un article'), style: Txt.h3), SoldLines(unmatched)],
+      ],
+    );
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (wide)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: figures),
+              const SizedBox(width: 18),
+              Expanded(child: spending),
+            ],
+          )
+        else ...[
+          figures,
+          const SizedBox(height: 14),
+          spending,
+        ],
+        const SizedBox(height: 14),
+        sold,
+        const SizedBox(height: 14),
+        EveningSummaryCard(day: _day),
+      ],
+    );
+  }
+
+  // ----- partage -----
+
+  String _message() {
+    final data = _data!;
+    final cafe = SessionScope.of(context).me?.cafe ?? '';
+    final lines = <String>['$cafe, ${_full(_day)}'];
+    final sales = _view?.steps.where((s) => s.kind == StepKind.sales);
+    if (sales != null) {
+      for (final s in sales) {
+        lines.add('${s.title} : ${s.done ? dt(s.data!['total'] as int?) : tr('pas encore compté')}');
+      }
+    } else {
+      for (final s in (data['services'] as List? ?? const []).cast<Json>().where((s) => s['done'] == true)) {
+        lines.add('${DayView.serviceTitle(s)} : ${dt(s['total'] as int?)}');
+      }
+    }
+    lines.add('${tr('Total')} : ${dt(data['revenue'] as int)} (${articles(data['itemsSold'] as num)})');
+    final drawers = (data['drawers'] as List? ?? const []).cast<Json>();
+    final gap = drawers.isEmpty || drawers.any((d) => d['gap'] == null) ? null : drawers.fold<int>(0, (a, d) => a + (d['gap'] as int));
+    lines.add(gap == null ? tr('Tiroir : pas encore compté') : gapText(gap));
+    return lines.join('\n');
+  }
+
+  void _share() {
+    final text = _message();
+    openSheet<void>(
+      context,
+      title: tr('Partager la journée'),
+      builder: (c) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(color: Palette.current.primarySoft, borderRadius: BorderRadius.circular(Radii.card)),
+            child: SelectableText(text, style: Txt.body.copyWith(height: 1.7)),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: text));
+                    if (c.mounted) Navigator.pop(c);
+                    if (mounted) showDone(context, tr('Message copié'));
+                  },
+                  icon: const Icon(Symbols.content_copy_rounded, size: 20),
+                  label: Text(tr('Copier')),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: () {
+                    Navigator.pop(c);
+                    shareOnWhatsApp(context, 'https://wa.me/?text=${Uri.encodeComponent(text)}');
+                  },
+                  icon: const Icon(Symbols.send_rounded, size: 20),
+                  label: Text(tr('WhatsApp')),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
 
-/// Les sept jours de la semaine : ventes de chaque jour, touchez pour y aller.
-class _WeekStrip extends StatelessWidget {
-  const _WeekStrip({required this.days, required this.selected, required this.today, required this.onDay});
+/// Les sept derniers jours en colonnes ; toucher un jour l'ouvre dessous.
+class _Week extends StatelessWidget {
+  const _Week({required this.days, required this.selected, required this.onDay});
 
   final List<Json> days;
   final String selected;
-  final String today;
   final ValueChanged<String> onDay;
 
   @override
   Widget build(BuildContext context) {
-    final max = days.fold<int>(1, (m, d) => (d['revenue'] as int) > m ? d['revenue'] as int : m);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-        child: Row(children: [for (final d in days) Expanded(child: _weekDay(d, max))]),
-      ),
-    );
-  }
-
-  Widget _weekDay(Json d, int max) {
-    final iso = d['date'] as String;
-    final when = DateTime.parse(iso);
-    final future = iso.compareTo(today) > 0;
-    final isSelected = iso == selected;
-    final revenue = d['revenue'] as int;
-    final fg = isSelected ? Colors.white : (future ? AppColors.line : AppColors.text);
-    return Semantics(
-      button: !future,
-      selected: isSelected,
-      label: '${date(iso, weekday: true)} : ${dt(revenue)}',
-      child: InkWell(
-        borderRadius: BorderRadius.circular(Radii.field),
-        onTap: future ? null : () => onDay(iso),
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 2),
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          decoration: BoxDecoration(color: isSelected ? AppColors.navy : null, borderRadius: BorderRadius.circular(Radii.card)),
-          child: Column(
-            children: [
-              Text(
-                shortDays()[when.weekday - 1].replaceAll('.', ''),
-                maxLines: 1,
-                overflow: TextOverflow.fade,
-                softWrap: false,
-                style: TextStyle(fontSize: 13, color: isSelected ? Colors.white70 : AppColors.muted),
+    final p = Palette.current;
+    final width = MediaQuery.sizeOf(context).width;
+    final wide = width >= 900;
+    final top = days.fold<int>(1, (m, d) => (d['revenue'] as int) > m ? d['revenue'] as int : m);
+    final tall = wide ? 72.0 : 64.0;
+    Widget day(Json d) {
+      final iso = d['date'] as String;
+      final when = DateTime.parse(iso);
+      final on = iso == selected;
+      final revenue = d['revenue'] as int;
+      final word = iso == isoDate(businessToday()) ? tr('Auj.') : (_DayScreenState._word(iso) ?? shortDays()[when.weekday - 1].replaceAll('.', ''));
+      final ink = on ? (p.isDark ? p.ink : p.primary) : p.inkSecondary;
+      return Semantics(
+        button: true,
+        selected: on,
+        label: '${_DayScreenState._full(iso)} : ${dt(revenue)}',
+        excludeSemantics: true,
+        child: Material(
+          color: on ? p.surface : Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(color: on ? p.primary : Colors.transparent),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => onDay(iso),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+              child: Column(
+                children: [
+                  SizedBox(
+                    height: tall,
+                    width: wide ? 36 : 22,
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Container(
+                        height: tall * (revenue / top).clamp(.03, 1),
+                        decoration: BoxDecoration(
+                          color: on ? p.primary : p.primary.withValues(alpha: .4),
+                          borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      word,
+                      style: Txt.muted.copyWith(color: ink, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  Text('${when.day}', style: Txt.muted.copyWith(color: ink)),
+                  if (width >= 768)
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        dt(revenue),
+                        style: Txt.muted.copyWith(color: p.ink, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                ],
               ),
-              Text(
-                '${when.day}',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: fg),
-              ),
-              const SizedBox(height: 4),
-              Container(
-                height: 4 + 18 * revenue / max,
-                width: 6,
-                decoration: BoxDecoration(
-                  color: isSelected ? AppColors.gold : (revenue > 0 ? AppColors.accent.withValues(alpha: .45) : AppColors.line),
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                revenue > 0 ? decimal(revenue / 1000, digits: 0) : '–',
-                style: TextStyle(fontSize: 13, color: isSelected ? Colors.white : AppColors.muted, fontFeatures: const [FontFeature.tabularFigures()]),
-              ),
-            ],
+            ),
           ),
         ),
-      ),
+      );
+    }
+
+    return Row(
+      children: [
+        for (final (i, d) in days.indexed) ...[if (i > 0) SizedBox(width: width >= 768 ? 8 : 4), Expanded(child: day(d))],
+      ],
     );
   }
 }
@@ -383,13 +562,7 @@ class _ProductCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  ArticleImage(
-                    articleId: article['articleId'] as int,
-                    name: article['name'] as String,
-                    category: article['category'] as String?,
-                    hasPhoto: article['hasPhoto'] == true,
-                    iconSize: 34,
-                  ),
+                  ArticleImage(articleId: article['articleId'] as int, name: article['name'] as String, category: article['category'] as String?, hasPhoto: article['hasPhoto'] == true, iconSize: 34),
                   PositionedDirectional(
                     top: 6,
                     start: 6,
@@ -520,31 +693,26 @@ class _CategoryBars extends StatelessWidget {
   final int total;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        children: [
-          for (final r in rows) ...[
-            Row(
-              children: [
-                Expanded(child: Text(trServer(r['category'] as String), maxLines: 1, overflow: TextOverflow.ellipsis)),
-                Text(
-                  dt(r['amount'] as int),
-                  style: const TextStyle(fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()]),
-                ),
-              ],
+  Widget build(BuildContext context) => Column(
+    children: [
+      for (final r in rows) ...[
+        Row(
+          children: [
+            Expanded(child: Text(trServer(r['category'] as String), maxLines: 1, overflow: TextOverflow.ellipsis)),
+            Text(
+              dt(r['amount'] as int),
+              style: const TextStyle(fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()]),
             ),
-            const SizedBox(height: 4),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(3),
-              child: LinearProgressIndicator(value: total > 0 ? (r['amount'] as int) / total : 0, minHeight: 6, backgroundColor: AppColors.warnSoft, color: AppColors.warn),
-            ),
-            if (r != rows.last) const SizedBox(height: 12),
           ],
-        ],
-      ),
-    ),
+        ),
+        const SizedBox(height: 4),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: LinearProgressIndicator(value: total > 0 ? (r['amount'] as int) / total : 0, minHeight: 6, backgroundColor: AppColors.warnSoft, color: AppColors.warn),
+        ),
+        if (r != rows.last) const SizedBox(height: 12),
+      ],
+    ],
   );
 }
 
