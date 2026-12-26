@@ -2887,7 +2887,7 @@ const arabic = <String, String>{
   'DT': 'د.ت',
   'Accident du travail': 'حوادث الشغل',
   'Taux de votre établissement': 'نسبة المحلّ متاعك',
-  'Taux moyen. Le vôtre se règle dans « Informations employeur ».': 'نسبة متوسطة. نسبتك تتبدّل من « Informations employeur ».',
+  'Taux moyen. Le vôtre se règle dans Informations employeur.': 'نسبة متوسطة. نسبتك تتبدّل من معلومات المؤجّر.',
   'Impôt sur le revenu (IRPP), barème annuel': 'الضريبة على الدخل (IRPP)، جدول العام',
   'Au-delà de {0} DT': 'أكثر من {0} د.ت',
   'De {0} à {1} DT': 'من {0} لـ {1} د.ت',

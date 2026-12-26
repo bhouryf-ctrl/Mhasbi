@@ -15,6 +15,13 @@ String _num(num v) {
   return text.replaceAll('.', ',');
 }
 
+/// À lire : milliers séparés, et les dinars à trois décimales s'ils ont des millimes.
+String _shownNum(num v, {bool money = false}) {
+  final parts = (money && v != v.roundToDouble() ? v.toStringAsFixed(3).replaceAll('.', ',') : _num(v)).split(',');
+  final whole = parts[0].replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]}\u00A0');
+  return ltr([whole, ...parts.skip(1)].join(','));
+}
+
 /// Le mois qui suit « AAAA-MM ».
 String _next(String month) {
   final (y, m) = (int.parse(month.substring(0, 4)), int.parse(month.substring(5, 7)));
@@ -44,12 +51,15 @@ class _PayrollRatesScreenState extends State<PayrollRatesScreen> {
   }
 
   Future<void> _edit(Json r, [Json? entry]) async {
-    final saved = await Navigator.of(context).push<bool>(
+    final saved = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (_) => _RatesForm(view: r, entry: entry),
       ),
     );
-    if (saved == true) await _loader.currentState?.reload();
+    if (saved == null || !mounted) return;
+    // On montre le premier mois concerné : la personne voit ses taux appliqués
+    setState(() => _month = saved);
+    await _loader.currentState?.reload();
   }
 
   Future<void> _remove(Json entry) async {
@@ -93,6 +103,9 @@ class _PayrollRatesScreenState extends State<PayrollRatesScreen> {
                 tone: Tone.info,
                 icon: Symbols.info_rounded,
               ),
+              SectionTitle(tr('Taux saisis')),
+              if (entries.isEmpty) Notice(tr('Aucun taux saisi : la paie suit le barème de Mhasbi.'), tone: Tone.info, icon: Symbols.info_rounded),
+              for (final e in entries) _Entry(entry: e, onEdit: () => _edit(r, e), onRemove: () => _remove(e)),
               SectionTitle(
                 tr('Taux de {0}', [monthLabel(_month)]),
                 trailing: TextButton.icon(onPressed: () => _pick(r), icon: const Icon(Symbols.calendar_month_rounded, size: 20), label: Text(tr('Changer de mois'))),
@@ -104,12 +117,12 @@ class _PayrollRatesScreenState extends State<PayrollRatesScreen> {
                       trServer(x['label'] as String),
                       '',
                       x['customSince'] == null ? tr('Barème Mhasbi') : tr('Saisi, depuis {0}', [monthLabel(x['customSince'] as String)]),
-                      '${_num(x['value'] as num)} ${x['unit'] == '%' ? '%' : tr('DT')}',
+                      '${_shownNum(x['value'] as num, money: x['unit'] != '%')} ${x['unit'] == '%' ? '%' : tr('DT')}',
                     ),
                   (
                     tr('Accident du travail'),
                     '',
-                    r['workAccidentCustom'] == true ? tr('Taux de votre établissement') : tr('Taux moyen. Le vôtre se règle dans « Informations employeur ».'),
+                    r['workAccidentCustom'] == true ? tr('Taux de votre établissement') : tr('Taux moyen. Le vôtre se règle dans Informations employeur.'),
                     '${_num(r['workAccident'] as num)} %',
                   ),
                 ],
@@ -119,16 +132,13 @@ class _PayrollRatesScreenState extends State<PayrollRatesScreen> {
                 rows: [
                   for (final b in (r['brackets'] as List).cast<Json>())
                     (
-                      b['to'] == null ? tr('Au-delà de {0} DT', [b['from']]) : tr('De {0} à {1} DT', [b['from'], b['to']]),
+                      b['to'] == null ? tr('Au-delà de {0} DT', [_shownNum(b['from'] as num)]) : tr('De {0} à {1} DT', [_shownNum(b['from'] as num), _shownNum(b['to'] as num)]),
                       '',
                       custom ? tr('Saisi, depuis {0}', [monthLabel(r['bracketsCustomSince'] as String)]) : tr('Barème Mhasbi'),
                       '${_num(b['rate'] as num)} %',
                     ),
                 ],
               ),
-              SectionTitle(tr('Taux saisis')),
-              if (entries.isEmpty) Notice(tr('Aucun taux saisi : la paie suit le barème de Mhasbi.'), tone: Tone.info, icon: Symbols.info_rounded),
-              for (final e in entries) _Entry(entry: e, onEdit: () => _edit(r, e), onRemove: () => _remove(e)),
               SectionTitle(tr('Barèmes intégrés à Mhasbi')),
               PayTableLike(
                 rows: [
@@ -230,6 +240,11 @@ class _RatesFormState extends State<_RatesForm> {
     final closed = widget.view['closedUntil'] as String?;
     final next = _next(currentMonth());
     _since = widget.entry?['since'] as String? ?? (closed != null && _next(closed).compareTo(next) > 0 ? _next(closed) : next);
+    // Un mois qui a déjà sa saisie se modifie : pour une nouvelle, on propose le premier mois libre
+    final taken = {for (final e in (widget.view['entries'] as List).cast<Json>()) e['since']};
+    while (widget.entry == null && taken.contains(_since)) {
+      _since = _next(_since);
+    }
   }
 
   @override
@@ -338,7 +353,7 @@ class _RatesFormState extends State<_RatesForm> {
       await api.put('/api/payroll/rates', {...body, 'confirmed': true});
       if (!mounted) return;
       showDone(context, tr('Taux enregistrés.'));
-      Navigator.pop(context, true);
+      Navigator.pop(context, _since);
     } catch (e) {
       if (mounted) showError(context, e);
     }
