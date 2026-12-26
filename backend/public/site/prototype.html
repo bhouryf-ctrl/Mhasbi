@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="fr-TN" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototype du ruban Mhasbi</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="/site/img/logo.svg" type="image/svg+xml">
+<link rel="preload" href="/site/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/site/mhasbi.css">
+<script>if(window.WebGL2RenderingContext&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!(navigator.deviceMemory<2))document.documentElement.classList.add('ruban')</script>
+<noscript><style>.invite,.touches,.compte,#effet{display:none}</style></noscript>
+</head>
+<body>
+<a class="saut" href="#contenu">Aller au contenu</a>
+<header class="barre">
+  <a class="marque" href="/"><img src="/site/img/logo.svg" alt="" width="36" height="36">Mhasbi</a>
+  <nav aria-label="Navigation principale"><a href="#services">Services</a><a href="#metiers">Métiers</a><a href="#tarifs">Tarifs</a><a href="#questions">Questions</a></nav>
+  <a class="bouton contour" href="/app/">Connexion</a>
+  <a class="bouton essai" href="/app/">Essayer gratuitement</a>
+</header>
+
+<main id="contenu">
+<div class="journee">
+  <div class="scene" aria-hidden="true"><canvas id="ruban"></canvas></div>
+
+  <section class="ouverture">
+    <div class="texte">
+      <h1>La caisse, le stock et les comptes de votre commerce, enfin ensemble.</h1>
+      <p class="sous">Logiciel de gestion pour cafés, restaurants et commerces en Tunisie.</p>
+      <a class="bouton" href="/app/">Essayer gratuitement</a>
+      <small>30 jours d’essai gratuit.</small>
+    </div>
+    <figure class="image"><img src="/site/img/ruban-ouverture.webp" width="960" height="1120" loading="lazy" alt="Une caisse d’où sort un long ruban de papier"></figure>
+  </section>
+
+  <section class="heure" id="services"><div>
+    <div class="texte">
+      <h2><time>10:30</time> La facture remplit le stock.</h2>
+      <p>Prenez la facture en photo. Mhasbi lit les lignes, vous vérifiez, et chaque produit entre en stock.</p>
+      <p class="long">Vous voyez ce qui reste, ce qu’il faut commander et le prix payé à chaque fournisseur.</p>
+    </div>
+    <figure class="image"><img src="/site/img/ruban-stock.webp" width="960" height="1120" loading="lazy" alt="Une facture dont les lignes se déplient en étagères : lait, eau et café en grain"></figure>
+  </div></section>
+
+  <section class="heure vente"><div>
+    <div class="texte">
+      <h2><time>13:00</time> Chaque vente fait baisser le stock.</h2>
+      <p class="long">Le client commande au comptoir, ou avec le QR code de sa table. Vous encaissez, le stock suit la recette.</p>
+      <p class="invite">Essayez : touchez un article.</p>
+      <div class="touches" role="group" aria-label="Ajouter un article au ticket">
+        <button type="button" data-article="express">Express <span>1,200</span></button>
+        <button type="button" data-article="cappuccino">Cappuccino <span>2,500</span></button>
+        <button type="button" data-article="eau">Eau 0,5&nbsp;L <span>1,000</span></button>
+      </div>
+      <p class="compte"><span>Total <b id="total">0,000 DT</b></span> <button type="button" id="nouveau">Nouveau ticket</button></p>
+      <p id="effet" aria-live="polite">Touchez un article pour essayer. Données d’exemple.</p>
+    </div>
+    <figure class="image"><img src="/site/img/ruban-vente.webp" width="960" height="1120" loading="lazy" alt="Le ticket de la table 4, sous les étagères du stock"></figure>
+  </div></section>
+</div>
+
+<section class="fin"><h2>Fin du prototype.</h2><p>Les étapes de 07:00, 16:00, 19:00 et 23:00, les métiers, les tarifs et les questions viennent après votre accord.</p></section>
+</main>
+<script src="/site/ruban.js" defer></script>
+</body>
+</html>
