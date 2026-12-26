@@ -10,19 +10,18 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 
-/** Taux de paie (CNSS, TFP, FOPROLOS, CSS, IRPP, SMIG) : consulter un mois, saisir de nouveaux taux à partir d'un mois. Propriétaire seulement. */
+/** Taux de paie (CNSS, TFP, FOPROLOS, CSS, IRPP, SMIG) : un tableau par cotisation, avec ses dates d'effet. Propriétaire seulement. */
 #[Route('/api/payroll/rates')]
 final class PayrollRatesController extends ApiController
 {
-    /** Barème d'un mois : ?month=AAAA-MM (mois en cours par défaut) */
     #[Route('', methods: ['GET'])]
-    public function show(Request $request, PayrollRates $rates): JsonResponse
+    public function show(PayrollRates $rates): JsonResponse
     {
-        return $this->json($rates->view($this->cafe(), self::month($request->query->getString('month', date('Y-m')))));
+        return $this->json($rates->view($this->cafe()));
     }
 
     /**
-     * Saisir ou modifier des taux : { since: AAAA-MM, label?, rates: { cnssEmployee: "9,68", … }, brackets?: [{ to, rate }], replaces?: AAAA-MM, confirmed }.
+     * Saisir ou modifier un tableau : { table: "cnss", since: AAAA-MM, label?, rates: { cnssEmployee: "9,68", … } ou brackets: [{ to, rate }], replaces?: AAAA-MM, confirmed }.
      * Sans « confirmed », rien n'est enregistré : la réponse dit ce qui change.
      */
     #[Route('', methods: ['PUT'])]
@@ -33,7 +32,7 @@ final class PayrollRatesController extends ApiController
         $replaces = $in->string('replaces', null, 7);
         $body = $request->toArray();
         $user = $this->getUser();
-        $draft = $rates->draft($this->cafe(), $since, $in->string('label', null, 200), \is_array($body['rates'] ?? null) ? $body['rates'] : [], $body['brackets'] ?? null,
+        $draft = $rates->draft($this->cafe(), $in->requiredString('table', 20), $since, $in->string('label', null, 200), \is_array($body['rates'] ?? null) ? $body['rates'] : [], $body['brackets'] ?? null,
             null === $replaces ? null : self::month($replaces), $user instanceof User ? $user->getDisplayName() : null);
         $confirmed = true === $in->bool('confirmed', false);
         if ($confirmed) {
@@ -46,10 +45,10 @@ final class PayrollRatesController extends ApiController
             'recalculates' => min($since, $replaces ?? $since) <= date('Y-m')]);
     }
 
-    #[Route('/{since}', methods: ['DELETE'], requirements: ['since' => '\d{4}-\d{2}'])]
-    public function remove(string $since, PayrollRates $rates): JsonResponse
+    #[Route('/{table}/{since}', methods: ['DELETE'], requirements: ['table' => '[a-z]+', 'since' => '\d{4}-\d{2}'])]
+    public function remove(string $table, string $since, PayrollRates $rates): JsonResponse
     {
-        $rates->remove($this->cafe(), $since);
+        $rates->remove($this->cafe(), $table, $since);
         $this->em->flush();
 
         return $this->json(['removed' => $since]);

@@ -9,7 +9,6 @@ import '../ui/bento.dart';
 import '../ui/widgets.dart';
 import 'hr_extra_screens.dart';
 import 'home_shell.dart';
-import 'payroll_rates_screen.dart';
 import '../ui/trend.dart';
 
 /// Une étape de la campagne de paie.
@@ -131,7 +130,7 @@ class PayrollCampaignCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           InkWell(
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PayrollRatesScreen(month: month))),
+            onTap: () => HomeShell.open(context, 'payroll_rates'),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
               child: Row(
