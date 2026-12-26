@@ -19,7 +19,7 @@ void main() {
     };
     final missing = [
       for (final id in ids)
-        if (!RegExp("(GuideTarget\\(\\s*|guideId: )'${RegExp.escape(id)}'").hasMatch(code)) id,
+        if (!RegExp("(GuideTarget\\(\\s*|guideId: |guide: )'${RegExp.escape(id)}'").hasMatch(code)) id,
     ];
     expect(missing, isEmpty);
   });
