@@ -7,6 +7,7 @@ use App\Entity\DiningTable;
 use App\Exception\BusinessRuleException;
 use App\Repository\DiningTableRepository;
 use App\Repository\TableOrderRepository;
+use App\Service\Room\RoomPlan;
 use Endroid\QrCode\Builder\Builder;
 use Endroid\QrCode\Writer\PngWriter;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -22,7 +23,17 @@ use Symfony\Component\Routing\Attribute\Route;
 final class TableController extends ApiController
 {
     /** Nombre de tables au plus */
-    public const MAX_TABLES = 200;
+    public const MAX_TABLES = RoomPlan::MAX_TABLES;
+
+    private RoomPlan $room;
+    private \App\Service\Room\FloorPlanReading $reading;
+
+    #[\Symfony\Contracts\Service\Attribute\Required]
+    public function setRoom(RoomPlan $room, \App\Service\Room\FloorPlanReading $reading): void
+    {
+        $this->room = $room;
+        $this->reading = $reading;
+    }
 
     /** Addition de la table : commandes acceptées pas encore réglées, articles regroupés, total. */
     #[Route('/{id}/bill', methods: ['GET'], requirements: ['id' => '\d+'])]
@@ -116,16 +127,25 @@ final class TableController extends ApiController
             if ($count < 0 || $count > self::MAX_TABLES) {
                 throw new BusinessRuleException([sprintf('Nombre de tables attendu : de 0 à %d.', self::MAX_TABLES)]);
             }
-            $byNumber = [];
-            foreach ($tables->allFor($cafe) as $table) {
-                $byNumber[$table->getNumber()] = $table;
-                $table->setActive($table->getNumber() <= $count);
-            }
-            for ($n = 1; $n <= $count; ++$n) {
-                if (!isset($byNumber[$n])) {
-                    $this->em->persist(new DiningTable($cafe, $n));
+            $this->em->wrapInTransaction(function () use ($cafe, $tables, $count): void {
+                $this->room->lockPlan($cafe);
+                $byNumber = [];
+                foreach ($tables->allFor($cafe) as $table) {
+                    $byNumber[$table->getNumber()] = $table;
                 }
-            }
+                $active = array_filter($byNumber, static fn (DiningTable $t) => $t->isActive());
+                // Moins de tables : les plus grands numéros partent ; plus : les numéros manquants reviennent ou sont créés
+                krsort($active);
+                foreach (\array_slice($active, 0, max(0, \count($active) - $count)) as $table) {
+                    $this->room->retire($table);
+                }
+                for ($n = 1, $missing = $count - \count($active); $missing > 0; ++$n) {
+                    if (!isset($active[$n])) {
+                        isset($byNumber[$n]) ? $byNumber[$n]->setActive(true)->setBlocked(false) : $this->em->persist(new DiningTable($cafe, $n));
+                        --$missing;
+                    }
+                }
+            });
         }
         $this->em->flush();
 
@@ -134,32 +154,17 @@ final class TableController extends ApiController
 
     /**
      * Plan de salle : { tables: [{ id, x, y, label? }] }, x et y de 0 à PLAN_SIZE - 1 (null : pas placée).
-     * Deux tables ne peuvent pas occuper la même case.
+     * Deux tables ne peuvent pas être au même endroit. Sert aux petites corrections (nom, places) ; le plan entier s'enregistre par /plan.
      */
     #[Route('/layout', methods: ['PUT'])]
     public function layout(Request $request, DiningTableRepository $tables, TableOrderRepository $orders, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
     {
-        $taken = [];
-        foreach ($tables->activeFor($this->cafe()) as $table) {
-            if (null !== $table->getPlanX()) {
-                $taken[$table->getId()] = $table->getPlanX().':'.$table->getPlanY();
-            }
-        }
         foreach (Payload::fromRequest($request)->list('tables') as $t) {
             $table = $this->own(DiningTable::class, $t->int('id'));
-            $x = $t->int('x');
-            $y = $t->int('y');
-            foreach ([$x, $y] as $v) {
-                if (null !== $v && ($v < 0 || $v >= DiningTable::PLAN_SIZE)) {
-                    throw new BusinessRuleException([sprintf('Position attendue : de 0 à %d.', DiningTable::PLAN_SIZE - 1)]);
-                }
-            }
+            $x = $t->float('x');
+            $y = $t->float('y');
+            RoomPlan::assertInside($x, $y);
             $table->placeAt($x, $y);
-            if (null === $table->getPlanX()) {
-                unset($taken[$table->getId()]);
-            } else {
-                $taken[$table->getId()] = $table->getPlanX().':'.$table->getPlanY();
-            }
             if ($t->has('label')) {
                 $table->setLabel($t->string('label', null, 40));
             }
@@ -171,9 +176,26 @@ final class TableController extends ApiController
                 $table->setSeats($seats);
             }
         }
-        if (\count($taken) !== \count(array_unique($taken))) {
-            throw new BusinessRuleException(['Deux tables sont sur la même case du plan.']);
-        }
+        RoomPlan::assertApart($tables->activeFor($this->cafe()));
+        $this->em->flush();
+
+        return $this->json($this->payload($tables, $orders, $baseUrl));
+    }
+
+    /** Plan entier : tables ajoutées, déplacées, renumérotées ou retirées, et repères (voir RoomPlan::save). */
+    #[Route('/plan', methods: ['PUT'])]
+    public function plan(Request $request, DiningTableRepository $tables, TableOrderRepository $orders, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
+    {
+        $this->room->save($this->cafe(), Payload::fromRequest($request));
+
+        return $this->json($this->payload($tables, $orders, $baseUrl));
+    }
+
+    /** Table bloquée ou débloquée : { blocked }. Ses réservations déjà prises restent. */
+    #[Route('/{id}/block', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function block(int $id, Request $request, DiningTableRepository $tables, TableOrderRepository $orders, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
+    {
+        $this->own(DiningTable::class, $id)->setBlocked((bool) Payload::fromRequest($request)->bool('blocked', true));
         $this->em->flush();
 
         return $this->json($this->payload($tables, $orders, $baseUrl));
@@ -228,6 +250,10 @@ final class TableController extends ApiController
         $cafe = $this->cafe();
         $pending = $orders->pendingCountByTable($cafe);
         $booked = $this->nextReservations($cafe);
+        $upcoming = [];
+        foreach ($this->room->upcoming($cafe) as $r) {
+            $upcoming += array_fill_keys($r->getTableIds(), true);
+        }
         $list = [];
         foreach ($tables->activeFor($cafe) as $table) {
             $list[] = [
@@ -240,12 +266,22 @@ final class TableController extends ApiController
                 'url' => $this->tableUrl($table, $baseUrl),
                 'pendingOrders' => $pending[$table->getId()] ?? 0,
                 'seats' => $table->getSeats(),
+                'shape' => $table->getShape(),
+                'rotated' => $table->isRotated(),
+                'online' => $table->isOnline(),
+                'blocked' => $table->isBlocked(),
+                // Une réservation en cours ou à venir : la table ne peut pas être retirée
+                'booked' => isset($upcoming[$table->getId()]),
                 // Prochaine réservation du jour sur cette table : « réservée à 20:00 » sur le plan de salle
                 'reservation' => $booked[$table->getId()] ?? null,
             ];
         }
 
-        return ['count' => \count($list), 'planSize' => DiningTable::PLAN_SIZE, 'taxId' => $cafe->getTaxId(),
+        return ['count' => \count($list), 'planSize' => DiningTable::PLAN_SIZE, 'landmarks' => $cafe->getFloorLandmarks(),
+            // Ce que le plan permet ici : réserver une table, la laisser choisir au client, lire une photo du plan
+            'reservations' => $cafe->hasFeature(\App\Enum\Feature::Reservations), 'chooseTable' => $cafe->getReservationSettings()['chooseTable'],
+            'canReadPlan' => null !== $this->reading->reader($cafe), 'readingsLeft' => null !== $this->reading->reader($cafe) ? $this->reading->leftThisMonth($cafe) : 0,
+            'taxId' => $cafe->getTaxId(),
             'location' => $cafe->hasLocation() ? ['latitude' => $cafe->getLatitude(), 'longitude' => $cafe->getLongitude()] : null,
             'orderRadius' => \App\Service\Orders\ExpressOrders::ORDER_RADIUS, 'tables' => $list];
     }

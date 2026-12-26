@@ -1,0 +1,126 @@
+{# Plan de la salle : le client choisit sa table. Les tables prises sont grisées, sans dire par qui. #}
+<style>
+    #room { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
+    #room h3 { font-size: 17px; margin: 0; }
+    #room .count { margin: 4px 0 12px; font-size: 15px; }
+    #room .tabs { display: flex; margin-bottom: 12px; border: 1px solid var(--strong); border-radius: 8px; overflow: hidden; }
+    #room .tabs button { flex: 1; min-height: 44px; margin: 0; padding: 8px; border-radius: 0; background: #fff; color: var(--text); font-size: 15px; }
+    #room .tabs button[aria-pressed=true] { background: var(--action); color: #fff; }
+    #room .pan { overflow: auto; max-height: 62vh; border-radius: 12px; background: #e9eef9; -webkit-overflow-scrolling: touch; }
+    #room svg { display: block; margin: 0 auto; }
+    #room svg text { font-family: var(--sans); font-weight: 600; pointer-events: none; }
+    #room .t[role=button] { cursor: pointer; }
+    #room .t:focus { outline: none; } #room .t:focus-visible .b { stroke: #141b2d; stroke-width: 5; }
+    #room .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 14px; color: var(--muted); }
+    #room .legend i { display: inline-block; width: 14px; height: 14px; margin-inline-end: 6px; border: 2px solid; border-radius: 4px; vertical-align: -2px; }
+    #room .choices { margin: 0; padding: 0; list-style: none; max-height: 62vh; overflow: auto; }
+    #room .choices button { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 8px; text-align: start; background: #fff; color: var(--text); border: 1px solid var(--strong); }
+    #room .choices button[aria-pressed=true] { background: #dfa320; border-color: #dfa320; color: #1f1b16; }
+    #room .choices small { font-size: 14px; font-weight: 400; }
+    #room .picked { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: #fbf0d3; }
+    #room .picked span { flex: 1; } #room .picked button { width: auto; min-height: 44px; margin: 0; padding: 6px 14px; background: #fff; color: var(--text); border: 1px solid var(--strong); }
+</style>
+<div id="room" hidden>
+    <h3>Votre table</h3>
+    <p class="count" id="room-count" aria-live="polite"></p>
+    <div id="room-body">
+        <div class="tabs"><button type="button" data-view="plan" aria-pressed="true">Plan</button><button type="button" data-view="list" aria-pressed="false">Liste</button></div>
+        <div id="room-plan"><div class="pan"></div>
+            <ul class="legend"><li><i style="background:#d3e8dc;border-color:#17683f"></i>Libre</li><li><i style="background:#dfa320;border-color:#5a4308"></i>Votre choix</li><li><i style="background:#dde1e8;border-color:#b4bbc8"></i>Prise</li><li><i style="background:#fff;border-color:#8b93a3;border-style:dashed"></i>Trop petite</li></ul>
+        </div>
+        <ul class="choices" id="room-list" hidden></ul>
+    </div>
+    <div class="picked" id="room-picked"><span></span><button type="button" hidden>Retirer</button></div>
+</div>
+<script>
+const room = (() => {
+    const box = document.getElementById('room'), $ = (s) => box.querySelector(s);
+    const names = { entrance: 'Entrée', bar: 'Bar', kitchen: 'Cuisine', terrace: 'Terrasse', toilets: 'WC', window: 'Fenêtre' };
+    const colours = { free: ['#d3e8dc', '#17683f', '#0e4529'], picked: ['#dfa320', '#5a4308', '#1f1b16'], taken: ['#dde1e8', '#b4bbc8', '#5b6476'], small: ['#fff', '#8b93a3', '#5b6476'] };
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+    const plural = (n, w) => n + ' ' + w + (n > 1 ? 's' : '');
+    const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+    let data = null, picked = [], turn = 0;
+
+    // Une case = 100 unités ; la table est dessinée au milieu de sa case
+    const size = (t) => t.shape === 'round' ? [62, 62] : t.shape === 'long' ? (t.rotated ? [50, 92] : [92, 50]) : (t.rotated ? [52, 64] : [64, 52]);
+    function chairs(t, w, h) {
+        const n = Math.min(t.seats || 0, 20), out = [];
+        for (let i = 0; i < n; i++) {
+            if (t.shape === 'round') { const a = 2 * Math.PI * i / n - Math.PI / 2; out.push([Math.cos(a) * (w / 2 + 9), Math.sin(a) * (h / 2 + 9)]); continue; }
+            const first = Math.ceil(n / 2), side = i < first, k = side ? first : n - first, u = ((side ? i : i - first) + .5) / k - .5, s = side ? -1 : 1;
+            out.push(t.rotated ? [s * (w / 2 + 9), u * h] : [u * w, s * (h / 2 + 9)]);
+        }
+        return out;
+    }
+    function drawPlan() {
+        const all = [...data.tables.map((t) => [t.x, t.y, 1, 1]), ...data.landmarks.map((l) => [l.x, l.y, l.w, l.h])];
+        const x0 = Math.min(...all.map((a) => a[0])) - .25, y0 = Math.min(...all.map((a) => a[1])) - .25;
+        const w = Math.max(...all.map((a) => a[0] + a[2])) + .25 - x0, h = Math.max(...all.map((a) => a[1] + a[3])) + .25 - y0;
+        const cell = Math.min(90, Math.max(54, (box.clientWidth || 340) / w));
+        const marks = data.landmarks.map((l) => `<rect x="${l.x * 100}" y="${l.y * 100}" width="${l.w * 100}" height="${l.h * 100}" rx="8" fill="${l.type === 'terrace' ? '#dfeade' : '#fff'}" stroke="#9fb0d3" stroke-width="2"/><text x="${(l.x + l.w / 2) * 100}" y="${l.type === 'terrace' ? l.y * 100 + 22 : (l.y + l.h / 2) * 100 + 7}" font-size="20" text-anchor="middle" fill="#46526b">${names[l.type] || ''}</text>`).join('');
+        const tables = data.tables.map((t) => {
+            const chosen = picked.includes(t.id), state = chosen ? 'picked' : t.state, [bg, line, ink] = colours[state], [tw, th] = size(t);
+            const can = state === 'free' || chosen, what = { free: 'libre', picked: 'votre choix', taken: 'prise', small: 'trop petite' }[state];
+            const shape = t.shape === 'round' ? `<circle class="b" r="${tw / 2}"` : `<rect class="b" x="${-tw / 2}" y="${-th / 2}" width="${tw}" height="${th}" rx="8"`;
+            return `<g class="t" data-id="${t.id}" transform="translate(${t.x * 100 + 50} ${t.y * 100 + 50})" ${can ? `role="button" tabindex="0" aria-pressed="${chosen}"` : 'role="img"'} aria-label="${esc(t.name)}${t.seats ? ', ' + t.seats + ' places' : ''}, ${what}">
+                <rect x="-48" y="-48" width="96" height="96" fill="transparent"/>${chairs(t, tw, th).map(([x, y]) => `<circle cx="${x}" cy="${y}" r="6" fill="${bg}" stroke="${line}" stroke-width="2"/>`).join('')}
+                ${shape} fill="${bg}" stroke="${line}" stroke-width="3" ${state === 'small' ? 'stroke-dasharray="6 5"' : ''}/>
+                <text text-anchor="middle" y="${t.seats ? 1 : 8}" font-size="22" fill="${ink}">${t.number}</text>${t.seats ? `<text text-anchor="middle" y="18" font-size="14" fill="${ink}">${t.seats} pl.</text>` : ''}</g>`;
+        }).join('');
+        const pan = $('.pan'), [left, top] = [pan.scrollLeft, pan.scrollTop];
+        pan.innerHTML = `<svg viewBox="${x0 * 100} ${y0 * 100} ${w * 100} ${h * 100}" width="${Math.floor(w * cell)}" height="${Math.floor(h * cell)}" role="group" aria-label="Plan de la salle">${marks}${tables}</svg>`;
+        pan.scrollLeft = left; pan.scrollTop = top;
+    }
+    function draw() {
+        const people = Number(document.getElementById('size').value), alone = data.options.filter((o) => o.ids.length === 1).length;
+        $('#room-count').innerHTML = alone ? `<b>${plural(alone, 'table')} ${alone > 1 ? 'libres' : 'libre'}</b> pour ${plural(people, 'personne')} à cette heure.`
+            : data.options.length ? `Aucune table seule pour ${people} personnes. <b>Touchez une table verte</b> : on en réunit deux.`
+            : 'Aucune table à choisir à cette heure. Essayez une autre heure, ou envoyez votre demande : l\'établissement vous répondra.';
+        drawPlan();
+        $('#room-list').innerHTML = data.options.map((o, i) => `<li><button type="button" data-option="${i}" aria-pressed="${same(o.ids, picked)}"><span>${esc(o.label)}</span><small>${[o.seats ? o.seats + ' places' : '', o.near].filter(Boolean).map(esc).join(', ')}</small></button></li>`).join('');
+        const o = data.options.find((o) => same(o.ids, picked));
+        $('#room-picked span').innerHTML = o ? `<b>${esc(o.label)}</b>${o.seats ? ', ' + o.seats + ' places' : ''}` : 'Sans choix, l\'établissement choisit votre table.';
+        $('#room-picked button').hidden = !o;
+        document.getElementById('send').textContent = o ? 'Demander ' + o.label : 'Envoyer la demande';
+    }
+    function pick(id) {
+        // Déjà choisie : le deuxième appui propose un autre groupe avec elle, puis retire le choix
+        const mine = data.options.filter((o) => o.ids.includes(id)), at = mine.findIndex((o) => same(o.ids, picked));
+        picked = at + 1 < mine.length ? mine[at + 1].ids : [];
+        draw();
+    }
+    box.addEventListener('click', (e) => {
+        const table = e.target.closest('.t[role=button]'), option = e.target.closest('[data-option]'), view = e.target.closest('[data-view]');
+        if (table) pick(Number(table.dataset.id));
+        else if (option) { const ids = data.options[option.dataset.option].ids; picked = same(ids, picked) ? [] : ids; draw(); }
+        else if (view) {
+            box.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', b === view));
+            $('#room-plan').hidden = view.dataset.view !== 'plan'; $('#room-list').hidden = view.dataset.view === 'plan';
+        } else if (e.target.closest('#room-picked button')) { picked = []; draw(); }
+    });
+    box.addEventListener('keydown', (e) => {
+        const table = e.target.closest('.t[role=button]');
+        if (table && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); const id = table.dataset.id; pick(Number(id)); box.querySelector(`.t[data-id="${id}"]`)?.focus(); }
+    });
+    addEventListener('resize', () => data && draw());
+
+    async function refresh() {
+        const mine = ++turn, date = document.getElementById('date').value, time = document.getElementById('time').value, people = document.getElementById('size').value;
+        let next = null;
+        if (date && time) {
+            try { next = await (await fetch(`/menu/{{ token }}/reservations/tables?date=${encodeURIComponent(date)}&time=${encodeURIComponent(time)}&size=${encodeURIComponent(people)}`)).json(); } catch (_) {}
+        }
+        if (mine !== turn) return;
+        const offered = next && next.offered && next.tables.length;
+        box.hidden = !offered;
+        data = offered ? next : null;
+        if (!data) { picked = []; document.getElementById('send').textContent = 'Envoyer la demande'; return; }
+        // Le choix reste s'il est encore possible à la nouvelle heure
+        if (!data.options.some((o) => same(o.ids, picked))) picked = [];
+        $('#room-body').hidden = !data.options.length;
+        draw();
+    }
+    return { refresh, ids: () => picked };
+})();
+</script>

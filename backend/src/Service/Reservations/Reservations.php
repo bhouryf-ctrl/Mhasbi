@@ -9,7 +9,9 @@ use App\Entity\User;
 use App\Enum\AccountRole;
 use App\Enum\Feature;
 use App\Exception\BusinessRuleException;
+use App\Exception\TableTaken;
 use App\Service\Mail\Mails;
+use App\Service\Room\RoomPlan;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -31,6 +33,7 @@ final class Reservations
         private readonly EntityManagerInterface $em,
         private readonly Mails $mails,
         private readonly \App\Service\Push\WebPush $push,
+        private readonly RoomPlan $room,
         #[\Symfony\Component\DependencyInjection\Attribute\Autowire(env: 'PUBLIC_BASE_URL')] private readonly string $baseUrl = '',
     ) {
     }
@@ -49,8 +52,13 @@ final class Reservations
         return false === $d ? null : $d;
     }
 
-    /** Demande du client sur la carte en ligne : à confirmer par l'équipe. */
-    public function request(Cafe $cafe, string $name, string $phone, int $partySize, ?\DateTimeImmutable $startsAt, ?string $note): Reservation
+    /**
+     * Demande du client sur la carte en ligne : à confirmer par l'équipe.
+     * Une table choisie sur le plan est gardée dès la demande, le temps que l'équipe réponde.
+     *
+     * @param list<int> $tableIds table choisie, ou deux tables à réunir ; vide : l'équipe choisira
+     */
+    public function request(Cafe $cafe, string $name, string $phone, int $partySize, ?\DateTimeImmutable $startsAt, ?string $note, array $tableIds = []): Reservation
     {
         $settings = $cafe->getReservationSettings();
         if (!$cafe->hasFeature(Feature::Reservations) || !$settings['online']) {
@@ -99,8 +107,30 @@ final class Reservations
             throw new BusinessRuleException(['Trop de demandes en attente aujourd\'hui : appelez l\'établissement.']);
         }
         $reservation = new Reservation($cafe, $name, $phone, $partySize, $startsAt, $settings['durationMinutes'], $note, 'online');
-        $this->em->persist($reservation);
-        $this->em->flush();
+        if ([] === $tableIds) {
+            $this->em->persist($reservation);
+            $this->em->flush();
+        } else {
+            $around = $this->around($cafe, $startsAt);
+            foreach ($around as $other) {
+                // Un même numéro ne garde pas plusieurs tables à la même heure
+                if ($other->holdsTable() && null !== $other->getDiningTable() && \in_array($other->getPhone(), self::phoneVariants($phone), true) && $other->overlaps($startsAt, $reservation->getEndsAt())) {
+                    throw new BusinessRuleException(['Vous avez déjà une réservation à cette heure-là : changez-la depuis votre page de suivi, ou appelez l\'établissement.']);
+                }
+            }
+            $tables = $this->room->pick($cafe, $tableIds, $partySize, $around, $startsAt, $reservation->getEndsAt());
+            try {
+                $this->em->wrapInTransaction(function () use ($reservation, $tables): void {
+                    $this->em->persist($reservation);
+                    $this->assignMany($reservation, $tables);
+                    $reservation->markTableChosen();
+                    $this->em->flush();
+                });
+            } catch (TableTaken) {
+                // Prise à l'instant par quelqu'un d'autre : le client ne voit pas par qui
+                throw new BusinessRuleException(['Cette table vient d\'être prise : choisissez-en une autre.']);
+            }
+        }
         $this->notifyTeam($reservation);
 
         return $reservation;
@@ -274,16 +304,100 @@ final class Reservations
             throw new BusinessRuleException(['Complet à cette heure-là : choisissez une autre heure ou appelez l\'établissement.']);
         }
         $before = sprintf('%d pers. le %s à %s', $reservation->getPartySize(), $reservation->getStartsAt()->format('d/m'), $reservation->getStartsAt()->format('H:i'));
-        $reservation->update($reservation->getCustomerName(), $reservation->getPhone(), $partySize, $startsAt, $reservation->getDurationMinutes(), $reservation->getNote());
-        $reservation->setDiningTable(null);
-        $reservation->setStatus(Reservation::PENDING, null, 'Changée par le client (avant : '.$before.')');
-        $reservation->resetReminder();
-        $this->em->flush();
+        $kept = $reservation->isTableChosen() ? $this->stillFits($reservation, $partySize, $startsAt, $others) : [];
+        try {
+            $this->em->wrapInTransaction(function () use ($reservation, $partySize, $startsAt, $before, $kept): void {
+                $reservation->update($reservation->getCustomerName(), $reservation->getPhone(), $partySize, $startsAt, $reservation->getDurationMinutes(), $reservation->getNote());
+                if ([] === $kept) {
+                    $reservation->setDiningTable(null);
+                } else {
+                    // Table choisie par le client, encore libre à la nouvelle heure : elle le suit
+                    $this->assignMany($reservation, $kept);
+                }
+                $reservation->setStatus(Reservation::PENDING, null, 'Changée par le client (avant : '.$before.')');
+                $reservation->resetReminder();
+                $this->em->flush();
+            });
+        } catch (TableTaken) {
+            throw new BusinessRuleException(['Votre table vient d\'être prise à cette heure-là : choisissez une autre heure.']);
+        }
         $team = array_values(array_filter($this->em->getRepository(User::class)->findBy(['cafe' => $cafe]),
             static fn (User $u) => \in_array($u->getRole(), [AccountRole::Owner, AccountRole::Manager], true) && $u->isActive()));
         $this->push->notify($team, sprintf('Réservation changée par le client : %s', $reservation->getCustomerName()),
             sprintf('Maintenant %d personne(s), le %s à %s (avant : %s). Touchez pour la confirmer.', $partySize, $startsAt->format('d/m'), $startsAt->format('H:i'), $before),
             '/app/reservations', 'reservation-'.$reservation->getId());
+    }
+
+    /**
+     * Tables choisies par le client, si elles sont encore libres et assez grandes après son changement ; sinon aucune.
+     *
+     * @param list<Reservation> $others
+     *
+     * @return list<DiningTable>
+     */
+    private function stillFits(Reservation $reservation, int $partySize, \DateTimeImmutable $startsAt, array $others): array
+    {
+        $end = $startsAt->modify(sprintf('+%d minutes', $reservation->getDurationMinutes()));
+        $ids = $reservation->getTableIds();
+        foreach ($others as $other) {
+            if ($other->holdsTable() && $other->overlaps($startsAt, $end) && [] !== array_intersect($ids, $other->getTableIds())) {
+                return [];
+            }
+        }
+        $tables = [];
+        $seats = 0;
+        foreach ($ids as $id) {
+            $table = $this->em->find(DiningTable::class, $id);
+            if (null === $table || !$table->isActive()) {
+                return [];
+            }
+            $tables[] = $table;
+            $seats = null === $seats || null === $table->getSeats() ? null : $seats + $table->getSeats();
+        }
+
+        return null !== $seats && $seats < $partySize ? [] : $tables;
+    }
+
+    /**
+     * Tables à proposer au client pour un jour, une heure et un groupe ; null si le choix n'est pas ouvert ou l'heure impossible.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function tableChoice(Cafe $cafe, \DateTimeImmutable $at, int $partySize): ?array
+    {
+        $settings = $cafe->getReservationSettings();
+        $hours = self::hoursFor($cafe, $at);
+        if (null === $hours || $partySize < 1 || $partySize > $settings['maxPartySize'] || !$this->room->offersChoice($cafe)) {
+            return null;
+        }
+        $start = self::serviceTime($hours[0], $hours[1], $at);
+        if (!self::isOpenAt($hours[0], $hours[1], $start)) {
+            return null;
+        }
+
+        return $this->room->choice($cafe, $partySize, $this->around($cafe, $start), $start, $start->modify(sprintf('+%d minutes', $settings['durationMinutes'])));
+    }
+
+    /**
+     * La salle à une heure donnée, pour l'équipe : chaque table et la réservation qui l'empêche d'être prise à cette heure.
+     *
+     * @return array<int, Reservation>
+     */
+    public function holdersAt(Cafe $cafe, \DateTimeImmutable $at): array
+    {
+        $end = $at->modify(sprintf('+%d minutes', $cafe->getReservationSettings()['durationMinutes']));
+        $around = $this->around($cafe, $at);
+        usort($around, static fn (Reservation $a, Reservation $b) => $a->getStartsAt() <=> $b->getStartsAt());
+        $held = [];
+        foreach ($around as $r) {
+            if ($r->holdsTable() && $r->overlaps($at, $end)) {
+                foreach ($r->getTableIds() as $id) {
+                    $held[$id] ??= $r;
+                }
+            }
+        }
+
+        return $held;
     }
 
     /**
@@ -612,10 +726,7 @@ final class Reservations
         usort($ordered, static fn (DiningTable $a, DiningTable $b) => $a->getId() <=> $b->getId());
         $seats = 0;
         foreach ($ordered as $table) {
-            if ($table->getCafe() !== $reservation->getCafe() || !$table->isActive()) {
-                throw new BusinessRuleException(['Table introuvable.']);
-            }
-            $this->em->lock($table, LockMode::PESSIMISTIC_WRITE);
+            $this->hold($reservation, $table);
             $seats = null === $seats || null === $table->getSeats() ? null : $seats + $table->getSeats();
         }
         if (null !== $seats && $reservation->getPartySize() > $seats) {
@@ -628,24 +739,33 @@ final class Reservations
             }
             foreach (array_intersect($ids, $other->getTableIds()) as $taken) {
                 $name = array_values(array_filter($tables, static fn (DiningTable $t) => $t->getId() === $taken))[0]->getDisplayName();
-                throw new BusinessRuleException([sprintf('%s est déjà réservée de %s à %s (%s).', $name, $other->getStartsAt()->format('H:i'), $other->getEndsAt()->format('H:i'), $other->getCustomerName())]);
+                throw new TableTaken([sprintf('%s est déjà réservée de %s à %s (%s).', $name, $other->getStartsAt()->format('H:i'), $other->getEndsAt()->format('H:i'), $other->getCustomerName())]);
             }
         }
         $reservation->setDiningTable($tables[0]);
         $reservation->setExtraTableIds(\array_slice($ids, 1));
     }
 
+    /** Prend le verrou de la table et relit son état : retirée ou bloquée à l'instant, elle ne se réserve plus. */
+    private function hold(Reservation $reservation, DiningTable $table): void
+    {
+        $this->em->refresh($table, LockMode::PESSIMISTIC_WRITE);
+        if ($table->getCafe() !== $reservation->getCafe() || !$table->isActive()) {
+            throw new BusinessRuleException(['Table introuvable.']);
+        }
+        if ($table->isBlocked() && !\in_array($table->getId(), $reservation->getTableIds(), true)) {
+            throw new BusinessRuleException([sprintf('%s est bloquée : débloquez-la d\'abord, ou choisissez une autre table.', $table->getDisplayName())]);
+        }
+    }
+
     private function assign(Reservation $reservation, ?DiningTable $table): void
     {
         if (null !== $table) {
-            if ($table->getCafe() !== $reservation->getCafe() || !$table->isActive()) {
-                throw new BusinessRuleException(['Table introuvable.']);
-            }
+            // Verrou sur la table : deux réservations simultanées ne prennent pas le même créneau
+            $this->hold($reservation, $table);
             if (null !== $table->getSeats() && $reservation->getPartySize() > $table->getSeats()) {
                 throw new BusinessRuleException([sprintf('%s a %d places pour %d personnes : choisissez une plus grande table, ou plusieurs tables à réunir.', $table->getDisplayName(), $table->getSeats(), $reservation->getPartySize())]);
             }
-            // Verrou sur la table : deux réservations simultanées ne prennent pas le même créneau
-            $this->em->lock($table, LockMode::PESSIMISTIC_WRITE);
             $others = $this->em->getRepository(Reservation::class)->findBy(['diningTable' => $table]);
             // Et celles qui la gardent comme table réunie à une autre
             foreach ($this->around($reservation->getCafe(), $reservation->getStartsAt()) as $other) {
@@ -655,7 +775,7 @@ final class Reservations
             }
             foreach ($others as $other) {
                 if ($other !== $reservation && $other->holdsTable() && $other->overlaps($reservation->getStartsAt(), $reservation->getEndsAt())) {
-                    throw new BusinessRuleException([sprintf('%s est déjà réservée de %s à %s (%s).', $table->getDisplayName(), $other->getStartsAt()->format('H:i'), $other->getEndsAt()->format('H:i'), $other->getCustomerName())]);
+                    throw new TableTaken([sprintf('%s est déjà réservée de %s à %s (%s).', $table->getDisplayName(), $other->getStartsAt()->format('H:i'), $other->getEndsAt()->format('H:i'), $other->getCustomerName())]);
                 }
             }
         }
@@ -851,8 +971,9 @@ final class Reservations
     {
         $cafe = $r->getCafe();
         $text = sprintf(
-            "Nouvelle demande de réservation :\n\n%s, %d personne(s)\nLe %s à %s\nTéléphone : %s%s\n\nOuvrez Mhasbi → Réservations pour la confirmer ou la refuser.",
+            "Nouvelle demande de réservation :\n\n%s, %d personne(s)\nLe %s à %s\nTéléphone : %s%s%s\n\nOuvrez Mhasbi → Réservations pour la confirmer ou la refuser.",
             $r->getCustomerName(), $r->getPartySize(), $r->getStartsAt()->format('d/m/Y'), $r->getStartsAt()->format('H:i'), $r->getPhone(),
+            [] === $r->getTableIds() ? '' : "\nTable choisie : ".implode(' + ', array_map(fn (int $id) => $this->em->find(DiningTable::class, $id)?->getDisplayName() ?? '?', $r->getTableIds())),
             null === $r->getNote() ? '' : "\nRemarque : ".$r->getNote(),
         );
         $team = [];

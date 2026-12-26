@@ -12,8 +12,13 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\UniqueConstraint(name: 'dining_table_number', columns: ['cafe_id', 'number'])]
 class DiningTable
 {
-    /** Taille maximale du plan de salle, en cases */
+    /** Taille maximale du plan de salle, en cases (une table se pose aussi entre deux cases) */
     public const PLAN_SIZE = 40;
+
+    public const ROUND = 'round';
+    public const SQUARE = 'square';
+    public const LONG = 'long';
+    public const SHAPES = [self::ROUND, self::SQUARE, self::LONG];
 
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -37,10 +42,26 @@ class DiningTable
 
     /** Place sur le plan de salle (colonne, ligne), null tant que le gérant ne l'a pas placée */
     #[ORM\Column(nullable: true)]
-    private ?int $planX = null;
+    private ?float $planX = null;
 
     #[ORM\Column(nullable: true)]
-    private ?int $planY = null;
+    private ?float $planY = null;
+
+    /** Forme dessinée ; null : d'après le nombre de places */
+    #[ORM\Column(length: 6, nullable: true)]
+    private ?string $shape = null;
+
+    /** Tournée d'un quart de tour sur le plan */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $rotated = false;
+
+    /** Le client peut la choisir en ligne ; sinon elle ne se réserve que par l'équipe */
+    #[ORM\Column(options: ['default' => true])]
+    private bool $online = true;
+
+    /** Bloquée par l'équipe (cassée, gardée…) : aucune nouvelle réservation, ni en ligne ni par l'équipe */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $blocked = false;
 
     /** Nombre de places (null : non renseigné, pas de contrôle à la réservation) */
     #[ORM\Column(type: 'smallint', nullable: true)]
@@ -70,6 +91,14 @@ class DiningTable
     public function getNumber(): int
     {
         return $this->number;
+    }
+
+    /** Le QR code ne change pas : il est lié à la table, pas à son numéro. */
+    public function setNumber(int $number): static
+    {
+        $this->number = $number;
+
+        return $this;
     }
 
     public function getLabel(): ?string
@@ -103,17 +132,17 @@ class DiningTable
         return $this;
     }
 
-    public function getPlanX(): ?int
+    public function getPlanX(): ?float
     {
         return $this->planX;
     }
 
-    public function getPlanY(): ?int
+    public function getPlanY(): ?float
     {
         return $this->planY;
     }
 
-    public function placeAt(?int $x, ?int $y): static
+    public function placeAt(?float $x, ?float $y): static
     {
         $this->planX = null === $x || null === $y ? null : $x;
         $this->planY = null === $x || null === $y ? null : $y;
@@ -129,6 +158,48 @@ class DiningTable
     public function setSeats(?int $seats): static
     {
         $this->seats = null === $seats || $seats < 1 ? null : min($seats, 99);
+
+        return $this;
+    }
+
+    public function getShape(): string
+    {
+        return $this->shape ?? ($this->seats > 4 ? self::LONG : self::SQUARE);
+    }
+
+    public function draw(?string $shape, bool $rotated): static
+    {
+        $this->shape = \in_array($shape, self::SHAPES, true) ? $shape : null;
+        $this->rotated = $rotated;
+
+        return $this;
+    }
+
+    public function isRotated(): bool
+    {
+        return $this->rotated;
+    }
+
+    public function isOnline(): bool
+    {
+        return $this->online;
+    }
+
+    public function setOnline(bool $online): static
+    {
+        $this->online = $online;
+
+        return $this;
+    }
+
+    public function isBlocked(): bool
+    {
+        return $this->blocked;
+    }
+
+    public function setBlocked(bool $blocked): static
+    {
+        $this->blocked = $blocked;
 
         return $this;
     }

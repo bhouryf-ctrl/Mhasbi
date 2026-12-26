@@ -165,6 +165,39 @@ final class ReservationController extends ApiController
         ]);
     }
 
+    /**
+     * La salle à une heure : ?at=AAAA-MM-JJTHH:MM (maintenant par défaut). Chaque table est libre, à confirmer,
+     * réservée, occupée (client arrivé) ou bloquée, pour quelqu'un qui arriverait à cette heure.
+     */
+    #[Route('/room', methods: ['GET'])]
+    public function room(Request $request, Reservations $reservations, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
+    {
+        $cafe = $this->cafe();
+        $reservations->expireStale($cafe);
+        $at = Reservations::parse((string) $request->query->get('at', '')) ?? Reservations::now();
+        $held = $reservations->holdersAt($cafe, $at);
+        $customers = $reservations->customers($cafe, array_values($held));
+        $tables = [];
+        foreach ($this->em->getRepository(DiningTable::class)->findBy(['cafe' => $cafe, 'active' => true], ['number' => 'ASC']) as $t) {
+            $r = $held[$t->getId()] ?? null;
+            $tables[] = \App\Service\Room\RoomPlan::shapeJson($t) + [
+                'blocked' => $t->isBlocked(),
+                'state' => null !== $r ? $r->getStatus() : ($t->isBlocked() ? 'blocked' : 'free'),
+                'booking' => null === $r ? null : $this->view($r, $baseUrl, $customers),
+            ];
+        }
+        $settings = $cafe->getReservationSettings();
+        $pending = $reservations->pending($cafe);
+
+        return $this->json([
+            'at' => $at->format('Y-m-d\TH:i'), 'now' => Reservations::now()->format('Y-m-d\TH:i'),
+            'openFrom' => $settings['openFrom'], 'openTo' => $settings['openTo'],
+            'tables' => $tables, 'landmarks' => $cafe->getFloorLandmarks(),
+            'pending' => array_map(fn (Reservation $r) => $this->view($r, $baseUrl, $reservations->customers($cafe, $pending)), $pending),
+            'canManage' => $this->isGranted('ROLE_MANAGER'),
+        ]);
+    }
+
     /** Saisie par l'équipe : { name, phone, partySize, startsAt: "AAAA-MM-JJTHH:MM", note?, tableId?, durationMinutes? } */
     #[Route('', methods: ['POST'])]
     public function create(Request $request, Reservations $reservations, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
@@ -192,7 +225,9 @@ final class ReservationController extends ApiController
     public function confirm(int $id, Request $request, Reservations $reservations, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
     {
         $r = $this->own(Reservation::class, $id);
-        $reservations->confirm($r, $this->me(), $this->table(Payload::fromRequest($request)));
+        $in = Payload::fromRequest($request);
+        // Sans « tableId » : la table choisie par le client est gardée
+        $reservations->confirm($r, $this->me(), $in->has('tableId') ? $this->table($in) : $r->getDiningTable());
 
         return $this->json($this->view($r, $baseUrl) + ['warning' => $reservations->staffWarning($r)]);
     }
@@ -355,6 +390,9 @@ final class ReservationController extends ApiController
         if ($in->has('autoReminders')) {
             $s['autoReminders'] = (bool) $in->bool('autoReminders');
         }
+        if ($in->has('chooseTable')) {
+            $s['chooseTable'] = (bool) $in->bool('chooseTable');
+        }
         $this->cafe()->setReservationSettings($s);
         $this->em->flush();
 
@@ -406,7 +444,7 @@ final class ReservationController extends ApiController
         return [
             'code' => $r->getArrivalCode(),
             'ticketUrl' => $ticket,
-            'message' => null === $ticket ? null : self::message($r, $ticket),
+            'message' => null === $ticket ? null : self::message($r, $ticket, $this->tablesLabel($r)),
             'reminderMessage' => null === $ticket ? null : self::reminder($r, $ticket),
             'refusalMessage' => self::refusal($r),
             'remindedAt' => $r->getRemindedAt()?->format(\DateTimeInterface::ATOM),
@@ -429,18 +467,19 @@ final class ReservationController extends ApiController
             'tableId' => $r->getDiningTable()?->getId(),
             'table' => $this->tablesLabel($r),
             'tableIds' => $r->getTableIds(),
+            'tableChosen' => $r->isTableChosen(),
             'reason' => $r->getReason(),
             'handledBy' => $r->getHandledBy()?->getDisplayName(),
         ];
     }
 
     /** Message de confirmation envoyé au client (WhatsApp ou SMS) : le lien ouvre son QR code d'arrivée */
-    private static function message(Reservation $r, string $ticket): string
+    private static function message(Reservation $r, string $ticket, ?string $tables): string
     {
         return sprintf(
             "Bonjour %s, votre réservation chez %s est confirmée : %s à %s, %d pers.%s\nÀ votre arrivée, montrez ce QR code à l'accueil : %s\nCode : %s\nIl est valable pour %d personnes : vos invités qui arrivent après vous peuvent montrer ce même message.",
             $r->getCustomerName(), $r->getCafe()->getName(), $r->getStartsAt()->format('d/m/Y'), $r->getStartsAt()->format('H:i'), $r->getPartySize(),
-            null === $r->getDiningTable() ? '' : ', '.$r->getDiningTable()->getDisplayName(), $ticket, $r->getArrivalCode(), $r->getPartySize(),
+            null === $tables ? '' : ', '.$tables, $ticket, $r->getArrivalCode(), $r->getPartySize(),
         );
     }
 

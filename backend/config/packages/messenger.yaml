@@ -15,6 +15,7 @@ framework:
 
         routing:
             App\Message\ReadDocument: async
+            App\Message\ReadFloorPlan: async
 
 when@test:
     framework:

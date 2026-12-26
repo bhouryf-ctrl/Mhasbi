@@ -32,7 +32,7 @@ final class AdminController extends AbstractController
 
     /** { features: [{key, label, description}], cafes: [{id, name, businessType, owner, accounts, createdAt, features: {key: bool}}] } */
     #[Route('/cafes', methods: ['GET'])]
-    public function cafes(): JsonResponse
+    public function cafes(\App\Service\Room\FloorPlanReading $plans): JsonResponse
     {
         $accounts = [];
         $owners = [];
@@ -56,6 +56,7 @@ final class AdminController extends AbstractController
             'businessTypes' => array_map(static fn (BusinessType $t) => ['value' => $t->value, 'label' => $t->label()], BusinessType::cases()),
             'pendingRequests' => $this->em->getRepository(SubscriptionRequest::class)->count(['status' => 'pending']),
             'paymentInstructions' => $this->subscriptions->paymentInstructions(),
+            'floorPlanReading' => ['on' => $plans->isOn(), 'connected' => $plans->isConnected()],
             'cafes' => array_map(fn (Cafe $c) => $this->cafe($c, $owners, $accounts), $cafes),
         ]);
     }
@@ -255,14 +256,20 @@ final class AdminController extends AbstractController
         return $this->json(Subscriptions::planJson($plan));
     }
 
-    /** { paymentInstructions } : coordonnées de paiement montrées aux propriétaires (RIB, numéro D17…). */
+    /** { floorPlanReading } : lecture des plans de salle en photo, ouverte ou fermée pour tous. { paymentInstructions } : coordonnées de paiement montrées aux propriétaires (RIB, numéro D17…). */
     #[Route('/settings', methods: ['PUT'])]
-    public function settings(Request $request): JsonResponse
+    public function settings(Request $request, \App\Service\Room\FloorPlanReading $plans): JsonResponse
     {
-        $this->subscriptions->setPaymentInstructions((string) Payload::fromRequest($request)->string('paymentInstructions', '', 2000));
+        $in = Payload::fromRequest($request);
+        if ($in->has('paymentInstructions')) {
+            $this->subscriptions->setPaymentInstructions((string) $in->string('paymentInstructions', '', 2000));
+        }
+        if ($in->has('floorPlanReading')) {
+            $plans->turn((bool) $in->bool('floorPlanReading'));
+        }
         $this->em->flush();
 
-        return $this->json(['paymentInstructions' => $this->subscriptions->paymentInstructions()]);
+        return $this->json(['paymentInstructions' => $this->subscriptions->paymentInstructions(), 'floorPlanReading' => ['on' => $plans->isOn(), 'connected' => $plans->isConnected()]]);
     }
 
     private function pending(int $id): SubscriptionRequest
