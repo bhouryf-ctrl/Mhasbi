@@ -625,6 +625,23 @@ class Cafe
         return null !== $this->plan && null !== $this->planEndsOn && $this->planEndsOn >= $today;
     }
 
+    /** Jours où l'on peut encore saisir (écrans de base) après la fin de la formule ou de l'essai */
+    public const GRACE_DAYS = 15;
+
+    /** Premier jour en consultation seule, une fois la formule finie ; null tant qu'elle court ou sans formule. */
+    public function getReadOnlyFrom(?\DateTimeImmutable $today = null): ?\DateTimeImmutable
+    {
+        return $this->isPlanActive($today) || null === $this->plan ? null : $this->planEndsOn?->modify(sprintf('+%d days', self::GRACE_DAYS + 1));
+    }
+
+    /** Consultation seule : les données restent visibles, plus rien ne se saisit jusqu'au paiement d'une formule. */
+    public function isReadOnly(?\DateTimeImmutable $today = null): bool
+    {
+        $from = $this->getReadOnlyFrom($today);
+
+        return null !== $from && $from <= ($today ?? new \DateTimeImmutable('today'));
+    }
+
     public function getPlan(): ?Plan
     {
         $this->settle();

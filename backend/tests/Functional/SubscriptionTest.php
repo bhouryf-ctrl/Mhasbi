@@ -223,6 +223,49 @@ final class SubscriptionTest extends ApiTestCase
         self::assertResponseIsSuccessful();
     }
 
+    public function testFifteenDaysAfterTheEndTheDataCanOnlyBeRead(): void
+    {
+        $owner = $this->createCafe('Café fini');
+        $cafeId = $owner->getCafe()->getId();
+        $admin = $this->createAdmin();
+        $endedOn = function (string $day) use ($admin, $cafeId, $owner): void {
+            $this->loginAs($admin);
+            $this->api('PATCH', '/api/admin/cafes/'.$cafeId, ['planEndsOn' => (new \DateTimeImmutable($day))->format('Y-m-d')]);
+            $this->loginAs($owner);
+        };
+
+        // Fini depuis 15 jours : dernier jour où l'on peut encore saisir
+        $endedOn('today -15 days');
+        $state = $this->api('GET', '/api/me')['subscription'];
+        self::assertSame([false, false, (new \DateTimeImmutable('tomorrow'))->format('Y-m-d')], [$state['active'], $state['readOnly'], $state['readOnlyFrom']]);
+        $this->api('POST', '/api/products', ['name' => 'Sucre', 'baseUnit' => 'kg']);
+        self::assertNotSame(403, $this->client->getResponse()->getStatusCode());
+
+        // Le lendemain : tout se lit, rien ne se saisit
+        $endedOn('today -16 days');
+        self::assertTrue($this->api('GET', '/api/me')['subscription']['readOnly']);
+        foreach (['/api/stock', '/api/invoices', '/api/closures', '/api/reports/month', '/api/subscription'] as $path) {
+            $this->api('GET', $path);
+            self::assertResponseIsSuccessful($path);
+        }
+        foreach ([['POST', '/api/products'], ['POST', '/api/%69nvoices'], ['PATCH', '/api/settings'], ['POST', '/api/accounts'], ['POST', '/api/day/close']] as [$method, $path]) {
+            $refused = $this->api($method, $path, ['name' => 'X']);
+            self::assertResponseStatusCodeSame(403, $path);
+            self::assertStringContainsString('abonnement est terminé', $refused['errors'][0]);
+        }
+
+        // Payer reste possible, et rouvre tout
+        $demand = $this->api('POST', '/api/subscription/requests', ['plan' => 'pro', 'period' => 'month', 'method' => 'cash']);
+        self::assertResponseStatusCodeSame(201);
+        $this->loginAs($admin);
+        $this->api('POST', '/api/admin/requests/'.$demand['id'].'/confirm');
+        $this->loginAs($owner);
+        $state = $this->api('GET', '/api/me')['subscription'];
+        self::assertSame([true, false, null], [$state['active'], $state['readOnly'], $state['readOnlyFrom']]);
+        $this->api('PATCH', '/api/me', ['name' => 'Sami']);
+        self::assertResponseIsSuccessful();
+    }
+
     public function testEditorChangesPlansAndExpiredSubscriptionsKeepOnlyTheBasics(): void
     {
         $owner = $this->createCafe('Café échu');

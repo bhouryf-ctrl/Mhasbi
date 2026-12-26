@@ -30,6 +30,15 @@ On peut aussi ouvrir ou fermer une fonction pour un seul établissement, mais ja
 
 La formule dit ce qui est payé ; l'activité dit ce qui existe. Une fonction s'affiche si les deux sont d'accord.
 
+### Quand la formule ou l'essai se termine
+
+| Période | Écrans de base (stock, factures, clôtures, tableau de bord) | Autres fonctions |
+|---|---|---|
+| Pendant 15 jours | Ouverts, saisie possible | Fermées |
+| Ensuite | Consultation seule | Fermées |
+
+Le propriétaire peut toujours payer une formule, et chacun gérer son compte. Rien n'est effacé : tout rouvre dès le paiement confirmé.
+
 ### Le mode de vente : un seul à la fois
 
 Le propriétaire choisit dans **Réglages → Mode de vente** comment les ventes sont enregistrées :
