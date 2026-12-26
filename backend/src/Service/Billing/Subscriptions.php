@@ -47,12 +47,19 @@ final class Subscriptions
             ?? throw new BusinessRuleException([sprintf('Formule inconnue : %s.', $code)]);
     }
 
-    /** Essai gratuit de la formule la plus complète */
+    /** Formule de l'essai gratuit : la plus complète parmi celles proposées à l'activité */
+    public function trialPlan(\App\Enum\BusinessType $type): ?Plan
+    {
+        $plans = array_filter($this->plans(), static fn (Plan $p) => $p->isOfferedTo($type));
+
+        return [] === $plans ? null : end($plans);
+    }
+
     public function startTrial(Cafe $cafe): void
     {
-        $plans = $this->plans();
-        if ([] !== $plans) {
-            $cafe->setPlan(end($plans), new \DateTimeImmutable(sprintf('today +%d days', self::TRIAL_DAYS - 1)), trial: true);
+        $plan = $this->trialPlan($cafe->getBusinessType());
+        if (null !== $plan) {
+            $cafe->setPlan($plan, new \DateTimeImmutable(sprintf('today +%d days', self::TRIAL_DAYS - 1)), trial: true);
         }
     }
 
@@ -136,7 +143,7 @@ final class Subscriptions
     public function cheapestPlanFor(Feature $feature, Cafe $cafe): ?Plan
     {
         foreach ($this->plansFor($cafe) as $plan) {
-            if ($plan->includes($feature)) {
+            if ($feature->existsFor($cafe->getBusinessType()) && $plan->includes($feature)) {
                 return $plan;
             }
         }
@@ -171,17 +178,27 @@ final class Subscriptions
             'activityPrices' => (object) $plan->getActivityPrices(),
             'photosPerMonth' => $plan->getPhotosPerMonth(),
             'features' => $plan->getFeatures(),
+            // Ce que chaque activité reçoit vraiment, montré à l'éditeur
+            'activityFeatures' => array_combine(array_column(\App\Enum\BusinessType::cases(), 'value'),
+                array_map(static fn (\App\Enum\BusinessType $t) => self::featuresFor($plan, $t), \App\Enum\BusinessType::cases())),
         ];
     }
 
-    /** @return array<string, mixed> formule vue par un établissement : seulement le prix de son activité */
+    /** @return array<string, mixed> formule vue par un établissement : le prix et les fonctions de son activité */
     public static function planJsonFor(Plan $plan, Cafe $cafe): array
     {
         $type = $cafe->getBusinessType();
         $json = ['monthlyPrice' => $plan->price('month', $type), 'yearlyPrice' => $plan->price('year', $type)] + self::planJson($plan);
-        unset($json['activityPrices']);
+        unset($json['activityPrices'], $json['activityFeatures']);
+        $json['features'] = self::featuresFor($plan, $type);
 
         return $json;
+    }
+
+    /** @return list<string> ce que l'activité reçoit vraiment de cette formule */
+    public static function featuresFor(Plan $plan, \App\Enum\BusinessType $type): array
+    {
+        return array_values(array_filter($plan->getFeatures(), static fn (string $f) => Feature::from($f)->existsFor($type)));
     }
 
     /** @return array<string, mixed> état de l'abonnement d'un établissement */

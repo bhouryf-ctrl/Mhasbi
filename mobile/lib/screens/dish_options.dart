@@ -148,7 +148,7 @@ class _OptionsSheetState extends State<_OptionsSheet> {
                       TextField(
                         controller: _note,
                         maxLength: 120,
-                        decoration: InputDecoration(labelText: tr('Remarque pour ce plat (facultatif)')),
+                        decoration: InputDecoration(labelText: tr('Remarque pour cet article (facultatif)')),
                       ),
                     ],
                   ],
@@ -250,7 +250,7 @@ class _OptionsEditorState extends State<OptionsEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(tr('Ce que le client ou le serveur choisit en commandant : cuisson, sucre, suppléments payants.'), style: TextStyle(color: AppColors.muted)),
+        Text(tr('Choix proposés à la commande : cuisson, sucre, suppléments payants.'), style: TextStyle(color: AppColors.muted)),
         const SizedBox(height: Space.xs),
         for (final (i, g) in widget.groups.indexed)
           Padding(

@@ -216,7 +216,7 @@ final class GeneralLedger
         if ([] !== $open && $this->em->getRepository(\App\Entity\Employee::class)->count(['cafe' => $cafe]) > 0) {
             $list = array_map(static fn (string $m) => (new \DateTimeImmutable($m.'-01'))->format('m/Y'), $open);
             $warnings[] = (\count($list) > 3 ? sprintf('%d mois de paie à clôturer (de %s à %s)', \count($list), $list[0], end($list)) : 'Paie à clôturer : '.implode(', ', $list))
-                .(null !== $payslips ? ' : les salaires de ces mois sont estimés. Clôturez-les dans Paie > Lancer la paie.' : ' : seuls les salaires versés sont comptés.');
+                .(null !== $payslips ? ' : les salaires de ces mois sont estimés. Clôturez-les dans Ressources humaines, Préparation de la paie.' : ' : seuls les salaires versés sont comptés.');
         }
 
         // Crédits clients remboursés : ils soldent le compte client (411)

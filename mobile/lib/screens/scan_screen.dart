@@ -235,7 +235,7 @@ class _ScanScreenState extends State<ScanScreen> {
 
   bool get _manager => SessionScope.of(context).me?.canManage ?? true;
 
-  String get _title => _kind == DocKind.closure ? tr('Photo du ticket de caisse') : tr('Recevoir une facture');
+  String get _title => _kind == DocKind.closure ? tr('Ticket de caisse (Z)') : tr('Facture fournisseur');
 
   @override
   Widget build(BuildContext context) {
@@ -360,7 +360,7 @@ class _ScanScreenState extends State<ScanScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _stepTitle(_kind == DocKind.closure ? tr('Photo du ticket de caisse') : tr('Photo de la facture'), hint),
+        _stepTitle(_kind == DocKind.closure ? tr('Ticket de caisse (Z)') : tr('Photo de la facture'), hint),
         if (_pages.isEmpty && wide) _dropZone(),
         if (_pages.isEmpty && !wide)
           Surface(

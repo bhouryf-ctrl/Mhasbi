@@ -494,10 +494,10 @@ class Cafe
             && (\App\Enum\AccountRole::Owner === $user->getRole() || \in_array($user->getId(), $this->salesCountAccounts, true));
     }
 
-    /** Ouverte : comprise dans la formule active, et pas fermée par l'éditeur. */
+    /** Ouverte : existe pour l'activité, comprise dans la formule active, et pas fermée par l'éditeur. */
     public function hasFeature(\App\Enum\Feature $feature): bool
     {
-        return !$this->isClosedByEditor($feature) && !$this->isHiddenBySalesMode($feature) && $this->isPlanActive() && $this->getPlan()->includes($feature);
+        return $feature->existsFor($this->businessType) && !$this->isClosedByEditor($feature) && !$this->isHiddenBySalesMode($feature) && $this->isPlanActive() && $this->getPlan()->includes($feature);
     }
 
     /** room : « Salle et caisse » (restaurants) : commandes des tables et caisse ensemble */
@@ -531,8 +531,16 @@ class Cafe
         return $this;
     }
 
+    /**
+     * Mode de vente en cours. Un choix fait avec les tables, dans une activité qui n'en a pas, devient la caisse
+     * (« Salle et caisse ») ou aucun choix (« Tables ») : l'établissement garde toujours une façon de noter ses ventes.
+     */
     public function getSalesMode(): ?string
     {
+        if (\in_array($this->salesMode, ['tables', 'room'], true) && !\App\Enum\Feature::ExpressOrder->existsFor($this->businessType)) {
+            return 'room' === $this->salesMode ? 'register' : null;
+        }
+
         return $this->salesMode;
     }
 
@@ -548,11 +556,12 @@ class Cafe
     {
         $mode = $feature->salesMode();
 
-        if ('room' === $this->salesMode && \in_array($mode, ['tables', 'register'], true)) {
+        $chosen = $this->getSalesMode();
+        if ('room' === $chosen && \in_array($mode, ['tables', 'register'], true)) {
             return false;
         }
 
-        return null !== $mode && null !== $this->salesMode && $mode !== $this->salesMode;
+        return null !== $mode && null !== $chosen && $mode !== $chosen;
     }
 
     /** Mode de vente que la formule permet (sans tenir compte du mode choisi) */
@@ -563,11 +572,26 @@ class Cafe
         }
         foreach (\App\Enum\Feature::cases() as $f) {
             if ($f->salesMode() === $mode) {
-                return !$this->isClosedByEditor($f) && $this->isPlanActive() && $this->getPlan()->includes($f);
+                return $this->isIncluded($f);
             }
         }
 
         return false;
+    }
+
+    /** Comme hasFeature, sans tenir compte du mode de vente choisi */
+    private function isIncluded(\App\Enum\Feature $feature): bool
+    {
+        return $feature->existsFor($this->businessType) && !$this->isClosedByEditor($feature) && $this->isPlanActive() && $this->getPlan()->includes($feature);
+    }
+
+    /**
+     * Plan de salle et QR codes des tables : pour les réservations, ou pour les commandes à table
+     * même si un autre mode de vente est choisi (un café qui compte ses ventes prépare ses tables).
+     */
+    public function managesTables(): bool
+    {
+        return $this->hasFeature(\App\Enum\Feature::Reservations) || $this->isIncluded(\App\Enum\Feature::ExpressOrder);
     }
 
     /** Fermée dans le back-office, quelle que soit la formule */
@@ -576,12 +600,12 @@ class Cafe
         return \in_array($feature->value, $this->disabledFeatures, true);
     }
 
-    /** @return list<string> fonctionnalités qu'une autre formule ouvrirait (pas celles fermées par l'éditeur) */
+    /** @return list<string> fonctionnalités qu'une autre formule ouvrirait (ni celles fermées par l'éditeur, ni celles d'une autre activité) */
     public function getLockedFeatures(): array
     {
         $locked = [];
         foreach (\App\Enum\Feature::cases() as $f) {
-            if (!$this->isClosedByEditor($f) && !$this->isHiddenBySalesMode($f) && !$this->hasFeature($f)) {
+            if ($f->existsFor($this->businessType) && !$this->isClosedByEditor($f) && !$this->isHiddenBySalesMode($f) && !$this->hasFeature($f)) {
                 $locked[] = $f->value;
             }
         }

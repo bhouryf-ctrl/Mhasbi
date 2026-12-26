@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ station == 'bar' ? 'Bar' : 'Cuisine' }} – {{ order.table }}</title>
+    <title>{{ station == 'bar' ? words.bar : words.kitchen }} – {{ order.table }}</title>
     {% include 'print/_receipt.html.twig' %}
     <style>
         body { font-size: 15px; }
@@ -14,7 +14,7 @@
     </style>
 </head>
 <body>
-    <div class="center">{{ station == 'bar' ? 'Bar' : (station == 'kitchen' ? 'Cuisine' : 'Cuisine et bar') }}</div>
+    <div class="center">{{ station == 'bar' ? words.bar : (station == 'kitchen' ? words.kitchen : words.stations) }}</div>
     <h1>{{ order.table }}</h1>
     <div class="center">n° {{ order.ticketNumber }} · {{ validatedAt|date('H:i') }}{% if order.takenBy %} · {{ order.takenBy }}{% endif %}</div>
     <hr>

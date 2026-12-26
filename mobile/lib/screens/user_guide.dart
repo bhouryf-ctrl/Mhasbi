@@ -50,7 +50,9 @@ List<_WelcomeStep> _welcomeSteps(Me me) => [
     title: tr('Se repérer'),
     lines: [
       tr('Un seul menu : à gauche sur ordinateur, en bas sur téléphone (« Plus » ouvre tout le menu).'),
-      tr('Six sections : Service pour le quotidien, puis les ressources humaines, la comptabilité, les analyses, les réservations et la configuration.'),
+      me.shows('reservations')
+          ? tr('Six sections : Service pour le quotidien, puis les ressources humaines, la comptabilité, les analyses, les réservations et la configuration.')
+          : tr('Cinq sections : Service pour le quotidien, puis les ressources humaines, la comptabilité, les analyses et la configuration.'),
       tr('Vous cherchez une page ? Tapez son nom dans « Rechercher ».'),
     ],
     picture: const _ScreenSketch(),
@@ -61,7 +63,7 @@ List<_WelcomeStep> _welcomeSteps(Me me) => [
     lines: [
       // Boutiques et autres activités partent d'une liste vide
       const ['shop', 'other'].contains(me.businessType) ? tr('Ajoutez ce que vous vendez, avec son prix et son stock.') : tr('Des articles de départ sont déjà créés, à 0 DT : mettez vos vrais prix.'),
-      tr('Dans les réglages, choisissez comment vous vendez : comptage, tables ou caisse.'),
+      me.tablesExist ? tr('Dans les réglages, choisissez comment vous vendez : comptage, tables ou caisse.') : tr('Dans les réglages, choisissez comment vous vendez : comptage ou caisse.'),
       tr('Créez un accès pour votre gérant et pour vos employés.'),
     ],
     picture: null,
@@ -70,7 +72,7 @@ List<_WelcomeStep> _welcomeSteps(Me me) => [
     icon: Symbols.receipt_long_rounded,
     title: tr('Recevez vos achats'),
     lines: [
-      tr('Touchez « Recevoir une facture » et prenez-la en photo, ou ajoutez le PDF.'),
+      tr('Touchez « Facture fournisseur » et prenez-la en photo, ou ajoutez le PDF.'),
       me.autoReading ? tr('Mhasbi lit la facture. Relisez les lignes et corrigez si besoin.') : tr('Saisissez les lignes de la facture.'),
       tr('Une fois la facture validée, les achats entrent en stock.'),
     ],
@@ -80,7 +82,7 @@ List<_WelcomeStep> _welcomeSteps(Me me) => [
     icon: Symbols.bedtime_rounded,
     title: tr('Le soir, finissez la journée'),
     lines: [
-      tr('Touchez « Finir ma journée » et suivez les étapes.'),
+      tr('Touchez « Clôture de la journée » et suivez les étapes.'),
       tr('Vous enregistrez les ventes, puis l\'argent de la caisse.'),
       tr('Le résumé montre les ventes, les sorties d\'argent et ce qu\'il reste.'),
     ],
@@ -88,7 +90,7 @@ List<_WelcomeStep> _welcomeSteps(Me me) => [
   ),
   (
     icon: Symbols.help_rounded,
-    title: tr('Besoin d\'aide ?'),
+    title: tr('Aide'),
     lines: [
       tr('Touchez « Aide » dans le menu et posez votre question à Pastrami.'),
       tr('Sur l\'accueil, la liste « Pour bien démarrer » vous dit quoi faire en premier.'),
@@ -227,6 +229,7 @@ class _ScreenSketch extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       decoration: BoxDecoration(color: color ?? p.border, borderRadius: BorderRadius.circular(3)),
     );
+    final reservations = SessionScope.of(context).me!.shows('reservations');
     final icons = [
       for (final (i, icon) in const [
         Symbols.storefront_rounded,
@@ -236,6 +239,7 @@ class _ScreenSketch extends StatelessWidget {
         Symbols.event_seat_rounded,
         Symbols.tune_rounded,
       ].indexed)
+        if (reservations || icon != Symbols.event_seat_rounded)
         Padding(
           padding: const EdgeInsets.all(3),
           child: Icon(icon, size: 18, color: i == 0 ? p.primary : p.inkMuted),
@@ -313,24 +317,24 @@ List<_Chapter> _chapters(Me me) => [
       'production': tr('Le matin, notez les pièces préparées. Le soir, notez les invendus.'),
       'cakes': tr('Notez le gâteau, la date de retrait et l\'acompte. Le rappel arrive la veille.'),
       'orders': tr('Les commandes des tables arrivent ici : validez, servez, encaissez.'),
-      'kitchen': tr('Laissez cette page ouverte sur une tablette : les plats à préparer s\'affichent seuls.'),
+      'kitchen': tr('Laissez cette page ouverte sur une tablette : les commandes à préparer s\'affichent seules.'),
       'till': tr('Touchez les articles, puis encaissez : espèces, carte, D17 ou crédit. Chaque vente a son ticket.'),
       'count': tr('Sans caisse : touchez les articles vendus, puis notez le fond de caisse et l\'argent compté.'),
       'closure': tr('Vous avez déjà une caisse ? Prenez en photo son ticket de fin de journée.'),
-      'handover': tr('Comptez ce qui reste et ce qui est cassé à la fin du service.'),
+      'handover': tr('Comptez les restants et la casse à la fin du service.'),
       'finish': tr('Le soir, suivez les étapes : ventes, argent de la caisse, résumé.'),
       'day': tr('Relisez les ventes, les dépenses et le résumé de la journée.'),
       'fiscal': tr('Faites la clôture Z chaque soir. Chaque vente et chaque annulation restent écrites.'),
-      'lateness': tr('Voyez les retards et les heures en plus de chacun sur le mois.'),
+      'lateness': tr('Voyez les retards et les heures supplémentaires de chacun sur le mois.'),
     },
   ),
   (
     icon: Symbols.inventory_2_rounded,
     title: tr('Achats et stock'),
-    intro: tr('Savoir ce qu\'il reste et quoi racheter.'),
+    intro: tr('Suivre le stock et les commandes.'),
     pages: {
       'stock': tr('Regardez ce qu\'il reste, notez une perte et faites l\'inventaire.'),
-      'purchase_order': tr('Voyez ce qu\'il faut racheter et préparez la commande du fournisseur.'),
+      'purchase_order': tr('Voyez les produits à commander et préparez la commande du fournisseur.'),
       'suppliers': tr('Retrouvez vos fournisseurs et vos achats chez chacun.'),
       'leak': tr('Comparez ce qui est sorti du stock avec ce qui a été vendu.'),
     },
@@ -358,7 +362,7 @@ List<_Chapter> _chapters(Me me) => [
       'summary': tr('Voyez si le mois est gagnant ou perdant.'),
       'expenses': tr('Notez le loyer, les frais fixes et les achats payés.'),
       'treasury': tr('Entrez d\'abord vos soldes de départ. Vous suivez ensuite l\'argent et les paiements à venir.'),
-      'bank_statement': tr('Comparez le relevé de la banque avec vos paiements et la commission sur les cartes.'),
+      'bank_statement': tr('Comparez le relevé bancaire avec vos paiements et la commission sur les cartes.'),
       'documents': tr('Retrouvez vos factures et vos tickets, et ceux qui restent à vérifier.'),
       'vat': tr('Voyez la TVA à payer chaque mois.'),
       'taxes': tr('Suivez les retenues, les acomptes et les dates à ne pas manquer.'),
@@ -372,13 +376,13 @@ List<_Chapter> _chapters(Me me) => [
     pages: {
       'analytics_report': tr('Comparez deux jours, deux semaines, deux mois ou deux années.'),
       'analytics_products': tr('Voyez quels produits montent ou baissent, mois par mois.'),
-      'analytics_goals': tr('Suivez ce qu\'il faut vendre aujourd\'hui, par serveur.'),
+      'analytics_goals': tr('Suivez les ventes attendues aujourd\'hui, par personne.'),
       'analytics_types': tr('Voyez ce qui se vend plus en été ou en hiver.'),
       'analytics_team': tr('Regardez la marge, les ventes par heure et les ventes attendues.'),
-      'analytics_profit': tr('Voyez ce que chaque produit rapporte une fois les ingrédients payés.'),
+      'analytics_profit': tr('Voyez ce que chaque produit rapporte une fois son coût retiré.'),
       'analytics_matrix': tr('Repérez les articles à garder, à pousser ou à revoir.'),
       'analytics_calendar': tr('Préparez les fêtes et les saisons qui changent vos ventes.'),
-      'analytics_decisions': tr('Confirmez ou refusez ce que Mhasbi vous propose de changer.'),
+      'analytics_decisions': tr('Confirmez ou refusez les propositions de Mhasbi.'),
       'analytics_table': tr('Retrouvez les ventes jour par jour et mois par mois.'),
     },
   ),

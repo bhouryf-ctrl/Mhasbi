@@ -36,7 +36,7 @@ String partnerConditions(Json p) {
 String _scopeLabel(Json p) => switch (p['scope']) {
   'categories' => tr('Sur : {0}', [(p['scopeItems'] as List).map((c) => trServer(c as String)).join(', ')]),
   'articles' => tr('Sur {0} article(s)', [(p['scopeItems'] as List).length]),
-  _ => tr('Sur toute la carte'),
+  _ => tr('Sur tous les articles'),
 };
 
 /// Exemple flouté en formule Essentiel.
@@ -271,7 +271,7 @@ class PartnersScreen extends StatelessWidget {
             const SizedBox(height: Space.m),
             InfoHint(
               tr(
-                'L\'équipe applique la remise dans « Compter les ventes », bouton « Vente partenaire » : carte membre, code (ex. ORANGE20) ou téléphone. Sur la carte en ligne, le client coche « J\'ai une remise partenaire ».',
+                'L\'équipe applique la remise dans « Comptage des ventes », bouton « Vente partenaire » : carte membre, code (ex. ORANGE20) ou téléphone. Sur la page en ligne, le client coche « J\'ai une remise partenaire ».',
               ),
               title: tr('Comment ça marche'),
             ),
@@ -597,7 +597,7 @@ class _PartnerEditorState extends State<PartnerEditor> {
               _code,
               tr('Code du partenaire'),
               hint: 'ORANGE20',
-              helper: tr('Le client le donne au comptoir ou sur la carte en ligne. Vide : un code est créé à partir du nom.'),
+              helper: tr('Le client le donne sur place ou sur la page en ligne. Vide : un code est créé à partir du nom.'),
               formatters: [FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9-]')), _Upper()],
               maxLength: 20,
             ),
@@ -643,7 +643,7 @@ class _PartnerEditorState extends State<PartnerEditor> {
             Wrap(
               spacing: Space.xs,
               children: [
-                for (final (key, label) in [('all', tr('Sur toute la carte')), ('categories', tr('Sur des catégories')), ('articles', tr('Sur des articles'))])
+                for (final (key, label) in [('all', tr('Sur tous les articles')), ('categories', tr('Sur des catégories')), ('articles', tr('Sur des articles'))])
                   ChoiceChip(
                     label: Text(label),
                     selected: _scope == key,
@@ -1076,7 +1076,7 @@ class _Report extends StatelessWidget {
             Text(tr('Passages'), style: TypeScale.h3),
             const SizedBox(height: Space.xs),
             if (rows.isEmpty)
-              EmptyState(compact: true, title: tr('Aucun passage ce mois-ci'), message: tr('Les remises appliquées au comptoir ou sur la carte en ligne s\'affichent ici.'))
+              EmptyState(compact: true, title: tr('Aucun passage ce mois-ci'), message: tr('Les remises appliquées sur place ou sur la page en ligne s\'affichent ici.'))
             else
               Surface(
                 padding: EdgeInsets.zero,

@@ -28,7 +28,7 @@ class Reservation
         self::REFUSED => 'Refusée',
         self::CANCELLED => 'Annulée',
         self::ARRIVED => 'Client arrivé',
-        self::NO_SHOW => 'Pas venu',
+        self::NO_SHOW => 'Absent',
         self::LEFT => 'Terminée',
     ];
 

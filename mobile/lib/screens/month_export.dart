@@ -39,9 +39,9 @@ Uint8List monthWorkbook(String month, Json report, Json sales, String cafe) {
 
   final articles = (sales['salesByArticle'] as List).cast<Json>()..sort((a, b) => (b['amount'] as int).compareTo(a['amount'] as int));
   final soldTotal = articles.fold<int>(0, (s, a) => s + (a['amount'] as int));
-  final byArticle = XSheet(tr('Ventes par plat'), widths: [34, 12, 16, 14])
+  final byArticle = XSheet(tr('Ventes par article'), widths: [34, 12, 16, 14])
     ..add([
-      head('$cafe – ${tr('Ventes par plat, {0}', [label])}'),
+      head('$cafe – ${tr('Ventes par article, {0}', [label])}'),
     ])
     ..blank()
     ..add([head(tr('Article')), head(tr('Quantité')), head(tr('Montant TTC (DT)')), head(tr('Part des ventes'))]);

@@ -7,6 +7,7 @@ import '../core/api.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/trade.dart';
 import '../ui/widgets.dart';
 import 'planning_rules_screen.dart';
 import 'team_cost.dart';
@@ -641,7 +642,7 @@ class _ShiftEditorState extends State<ShiftEditor> {
             const SizedBox(height: 12),
             DropdownButtonFormField<int>(
               initialValue: _employee,
-              decoration: InputDecoration(labelText: tr('Qui ?'), prefixIcon: Icon(Symbols.person_rounded)),
+              decoration: InputDecoration(labelText: tr('Salarié'), prefixIcon: Icon(Symbols.person_rounded)),
               items: [for (final e in widget.employees) DropdownMenuItem(value: e['id'] as int, child: Text(e['role'] == null ? e['name'] as String : '${e['name']} · ${e['role']}'))],
               onChanged: (v) => setState(() => _employee = v),
             ),
@@ -752,7 +753,7 @@ class TeamScreen extends StatelessWidget {
           bottom: 96,
           children: [
             RowsCard(
-              empty: tr('Personne pour l\'instant. Ajoutez vos serveurs, caissiers, cuisiniers…'),
+              empty: tr('Aucun salarié pour l\'instant. Ajoutez votre équipe.'),
               children: [
                 for (final e in team)
                   InfoRow(
@@ -817,12 +818,12 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
   late final List<String> _posts = [...(widget.employee?['posts'] as List? ?? const []).cast<String>()];
   final _otherPost = TextEditingController();
 
-  /// Postes proposés pour un café ou un salon de thé.
-  static List<String> get postChoices => [tr('Caissier'), tr('Comptoiriste'), tr('Serveur'), tr('Chicha'), tr('Barman'), tr('Cuisinier'), tr('Plongeur')];
+  /// Postes proposés selon l'activité ; un poste déjà créé garde son nom.
+  static List<String> get postChoices => trade.list('posts');
 
   bool _has(String p) => _posts.any((x) => x.toLowerCase() == p.toLowerCase());
 
-  static List<String> get roles => [tr('Serveur'), tr('Barman'), tr('Caissier'), tr('Cuisinier'), tr('Plongeur'), tr('Vendeur'), tr('Livreur')];
+  static List<String> get roles => {...trade.list('posts'), tr('Livreur')}.toList();
 
   @override
   void dispose() {
@@ -942,7 +943,7 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
               decoration: InputDecoration(
                 labelText: tr('Salaire de la journée'),
                 suffixText: tr('{0} / jour', [currency]),
-                helperText: tr('Ex. serveur 25 à 30, chicha 25 à 40, comptoir 30 à 40. Le mois = ce montant × les jours travaillés au planning.'),
+                helperText: tr('Le mois = ce montant × les jours travaillés au planning.'),
                 helperMaxLines: 3,
               ),
             ),
@@ -956,7 +957,7 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(tr('Payé chaque semaine')),
-              subtitle: Text(_weekly ? tr('Vous lui donnez sa paie à la fin de chaque semaine.') : tr('Vous lui donnez sa paie à la fin du mois.')),
+              subtitle: Text(_weekly ? tr('La paie est versée à la fin de chaque semaine.') : tr('La paie est versée à la fin du mois.')),
               value: _weekly,
               onChanged: (v) => setState(() => _weekly = v),
             ),

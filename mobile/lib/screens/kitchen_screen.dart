@@ -9,6 +9,7 @@ import '../core/download.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/trade.dart';
 import '../ui/widgets.dart';
 
 /// Écran de la cuisine et du bar : les plats à préparer, la commande la plus ancienne d'abord.
@@ -103,7 +104,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
         ShareParams(
           files: [XFile.fromData(bytes, mimeType: 'text/html', name: name)],
           fileNameOverrides: [name],
-          subject: tr('Bon de cuisine'),
+          subject: tr('Bon de préparation'),
         ),
       );
     } catch (e) {
@@ -127,8 +128,8 @@ class _KitchenScreenState extends State<KitchenScreen> {
               child: PageBody(
                 children: [
                   PageHeader(
-                    title: tr('Cuisine et bar'),
-                    subtitle: tr('Les plats à préparer, la commande la plus ancienne d\'abord'),
+                    title: trade['stations'],
+                    subtitle: tr('Les commandes à préparer, la plus ancienne d\'abord'),
                     actions: [
                       widget.full
                           ? OutlinedButton.icon(onPressed: () => Navigator.pop(context), icon: const Icon(Symbols.fullscreen_exit_rounded, size: 20), label: Text(tr('Quitter le plein écran')))
@@ -144,8 +145,8 @@ class _KitchenScreenState extends State<KitchenScreen> {
                     runSpacing: Space.xs,
                     children: [
                       FilterPill(label: tr('Tout'), selected: _station == '', onTap: () => _show('')),
-                      FilterPill(label: tr('Cuisine'), icon: Symbols.skillet_rounded, selected: _station == 'kitchen', onTap: () => _show('kitchen')),
-                      FilterPill(label: tr('Bar'), icon: Symbols.local_cafe_rounded, selected: _station == 'bar', onTap: () => _show('bar')),
+                      FilterPill(label: trade['kitchen'], icon: Symbols.skillet_rounded, selected: _station == 'kitchen', onTap: () => _show('kitchen')),
+                      FilterPill(label: trade['bar'], icon: Symbols.local_cafe_rounded, selected: _station == 'bar', onTap: () => _show('bar')),
                     ],
                   ),
                   const SizedBox(height: Space.m),
@@ -251,7 +252,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
                 child: FilledButton.icon(
                   onPressed: () => _ready(o, s),
                   icon: const Icon(Symbols.done_all_rounded, size: 20),
-                  label: Text(waiting.length == 1 ? tr('C\'est prêt') : (s == 'kitchen' ? tr('Cuisine : prêt') : tr('Bar : prêt'))),
+                  label: Text(waiting.length == 1 ? tr('C\'est prêt') : tr('{0} : prêt', [trade[s]])),
                 ),
               ),
         ],

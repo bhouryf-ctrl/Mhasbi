@@ -302,7 +302,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
             TextField(
               controller: label,
               autofocus: true,
-              decoration: InputDecoration(labelText: tr('Pour quoi ?')),
+              decoration: InputDecoration(labelText: tr('Motif')),
             ),
             const SizedBox(height: 10),
             MoneyField(controller: amount, label: tr('Montant')),

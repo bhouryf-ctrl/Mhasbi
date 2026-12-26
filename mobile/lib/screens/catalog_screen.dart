@@ -6,6 +6,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/trade.dart';
 import '../ui/article_image.dart';
 import '../ui/widgets.dart';
 import 'dish_options.dart';
@@ -52,7 +53,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     final api = SessionScope.api(context);
     final me = SessionScope.of(context).me;
     final transforms = me?.transformsProducts ?? true;
-    final title = transforms ? tr('Carte et prix') : tr('Articles et prix');
+    final title = trade['listTitle'];
     return Scaffold(
       appBar: backBar(context),
       body: Loader<(List<Article>, List<Product>)>(
@@ -73,11 +74,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
             children: [
               PageHeader(
                 title: title,
-                subtitle: transforms ? tr('Ce que vous vendez, au bon prix, avec sa recette') : tr('Ce que vous vendez, au bon prix, avec son stock'),
+                subtitle: trade['listSub'],
                 actions: [
                   GuideTarget(
                     'catalog.new',
-                    child: FilledButton.icon(onPressed: () => _edit(null, articles, products), icon: const Icon(Symbols.add_rounded, size: 20), label: Text(tr('Nouvel article'))),
+                    child: FilledButton.icon(onPressed: () => _edit(null, articles, products), icon: const Icon(Symbols.add_rounded, size: 20), label: Text(trade['addItem'])),
                   ),
                 ],
               ),
@@ -93,7 +94,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     onTap: () => setState(() => (_products = false, _filter = 'all')),
                   ),
                   Kpi(
-                    label: tr('Sur le menu client'),
+                    label: tr('En ligne pour les clients'),
                     value: ltr('${articles.length - hidden}'),
                     icon: Symbols.qr_code_2_rounded,
                     tone: hidden > 0 ? PillTone.warning : PillTone.success,
@@ -148,7 +149,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                       icon: Symbols.checklist_rounded,
                       tone: noRecipe.isEmpty && noPhoto.isEmpty ? PillTone.success : PillTone.accent,
                       children: [
-                        if (noRecipe.isEmpty && noPhoto.isEmpty) Text(tr('Tous vos articles ont une recette et votre photo.'), style: TypeScale.small),
+                        if (noRecipe.isEmpty && noPhoto.isEmpty) Text((trade.hasRecipes ? tr('Tous vos articles ont une recette et votre photo.') : tr('Tous vos articles ont un stock suivi et votre photo.')), style: TypeScale.small),
                         if (noRecipe.isNotEmpty) ...[
                           Text(transforms ? tr('Sans recette') : tr('Stock non suivi'), style: TypeScale.plex(13, weight: FontWeight.w600)),
                           for (final a in noRecipe.take(4)) _sideRow(a.name, dt(a.salePrice), () => _edit(a, articles, products)),
@@ -160,7 +161,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                         ],
                       ],
                     ),
-                    InfoHint(tr('La recette dit ce qui sort du stock à chaque vente. Sans elle, le stock et le contrôle anti-fuite ne voient pas cet article.'), icon: Symbols.lightbulb_rounded),
+                    InfoHint((trade.hasRecipes ? tr('La recette dit ce qui sort du stock à chaque vente. Sans elle, le stock et le contrôle anti-fuite ne voient pas cet article.') : tr('Activez le suivi du stock de chaque article. Sans lui, le contrôle anti-fuite ne voit pas cet article.')), icon: Symbols.lightbulb_rounded),
                   ],
                 ],
               ),
@@ -196,7 +197,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   );
 
   List<Widget> _pills(Article a) => [
-    if (!a.visibleOnMenu) StatusPill(tr('masqué du menu'), tone: PillTone.warning, dense: true),
+    if (!a.visibleOnMenu) StatusPill(tr('masqué en ligne'), tone: PillTone.warning, dense: true),
     if (a.recipe.isEmpty) StatusPill(SessionScope.of(context).me?.transformsProducts ?? true ? tr('sans recette') : tr('stock non suivi'), tone: PillTone.accent, dense: true),
   ];
 
@@ -236,9 +237,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
       return [
         EmptyState(
           title: tr('Aucun article pour l\'instant'),
-          message: tr('Ajoutez ce que vous vendez : nom, prix et, si besoin, la recette.'),
+          message: (trade.hasRecipes ? tr('Ajoutez vos articles : nom, prix et, si besoin, la recette.') : tr('Ajoutez vos articles : nom, prix et stock.')),
           art: EmptyArt.cup,
-          action: tr('Nouvel article'),
+          action: trade['addItem'],
           onAction: () => _edit(null, all, products),
         ),
       ];
@@ -301,7 +302,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   Text(
                     [
                       tr('TVA {0} %', [a.vatRate]),
-                      if (a.recipe.isNotEmpty) tr('{0} ingrédient(s)', [a.recipe.length]),
+                      if (a.recipe.isNotEmpty) trade.hasRecipes ? tr('{0} ingrédient(s)', [a.recipe.length]) : tr('Stock suivi'),
                     ].join(' · '),
                     style: TypeScale.small,
                     maxLines: 1,
@@ -558,13 +559,15 @@ class _ArticleEditorState extends State<ArticleEditor> {
   @override
   Widget build(BuildContext context) {
     final a = _article;
+    // Les catégories déjà créées d'abord, puis celles du métier, à toucher si elles conviennent
+    final suggestions = {...widget.categories, ...trade.list('categories')};
     final transforms = SessionScope.of(context).me?.transformsProducts ?? true;
     final price = parseDt(_price.text) ?? 0;
     final cost = _cost;
     // Marge sur le prix hors taxes
     final priceExclTax = price / (1 + _vat / 100);
     return Scaffold(
-      appBar: PageBar(title: Text(a == null ? tr('Nouvel article') : a.name)),
+      appBar: PageBar(title: Text(a == null ? trade['addItem'] : a.name)),
       body: Form(
         key: _form,
         child: ScreenList(
@@ -588,11 +591,11 @@ class _ArticleEditorState extends State<ArticleEditor> {
                 },
               ),
             ],
-            SectionTitle(tr('Article')),
+            SectionTitle(trade['itemTitle']),
             TextFormField(
               controller: _name,
               textCapitalization: TextCapitalization.sentences,
-              decoration: InputDecoration(labelText: tr('Nom')),
+              decoration: InputDecoration(labelText: tr('Nom'), hintText: trade['exampleItem'].isEmpty ? null : tr('Ex. : {0}', [trade['exampleItem']])),
               validator: (v) => (v ?? '').trim().isEmpty ? tr('Nom obligatoire') : null,
             ),
             const SizedBox(height: 10),
@@ -601,12 +604,12 @@ class _ArticleEditorState extends State<ArticleEditor> {
               textCapitalization: TextCapitalization.sentences,
               decoration: InputDecoration(labelText: tr('Catégorie')),
             ),
-            if (widget.categories.isNotEmpty) ...[
+            if (suggestions.isNotEmpty) ...[
               const SizedBox(height: 6),
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
-                children: [for (final c in widget.categories) ChoiceChip(label: Text(trServer(c)), selected: _category.text == c, onSelected: (_) => setState(() => _category.text = c))],
+                children: [for (final c in suggestions) ChoiceChip(label: Text(trServer(c)), selected: _category.text == c, onSelected: (_) => setState(() => _category.text = c))],
               ),
             ],
             const SizedBox(height: 12),
@@ -643,34 +646,36 @@ class _ArticleEditorState extends State<ArticleEditor> {
             TextFormField(
               controller: _description,
               maxLines: 2,
-              decoration: InputDecoration(labelText: tr('Description (menu public)')),
+              decoration: InputDecoration(labelText: tr('Description (montrée aux clients)')),
             ),
-            SwitchListTile(contentPadding: EdgeInsets.zero, value: _visible, onChanged: (v) => setState(() => _visible = v), title: Text(tr('Visible sur le menu public'))),
+            SwitchListTile(contentPadding: EdgeInsets.zero, value: _visible, onChanged: (v) => setState(() => _visible = v), title: Text(tr('Visible en ligne par les clients'))),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: _byWeight,
               onChanged: (v) => setState(() => _byWeight = v),
               title: Text(tr('Vendu au poids')),
-              subtitle: Text(tr('Le prix de vente est au kilo ; la caisse demande les grammes. La recette est pour 1 g vendu.')),
+              subtitle: Text((trade.hasRecipes ? tr('Le prix de vente est au kilo ; la caisse demande les grammes. La recette est pour 1 g vendu.') : tr('Le prix de vente est au kilo ; la caisse demande les grammes.'))),
             ),
             if (!_byWeight) ...[
               SectionTitle(tr('Options à la commande')),
               OptionsEditor(groups: _options),
+              if (SessionScope.of(context).me?.tablesExist ?? false) ...[
               const SizedBox(height: 12),
               DropdownButtonFormField<String?>(
                 initialValue: _station,
-                decoration: InputDecoration(labelText: tr('Où est-il préparé ?')),
+                decoration: InputDecoration(labelText: tr('Lieu de préparation')),
                 items: [
                   DropdownMenuItem(
                     value: null,
-                    child: Text(a?.defaultStation == null ? tr('D\'après la catégorie') : tr('D\'après la catégorie ({0})', [a!.defaultStation == 'bar' ? tr('Bar') : tr('Cuisine')])),
+                    child: Text(a?.defaultStation == null ? tr('D\'après la catégorie') : tr('D\'après la catégorie ({0})', [trade[a!.defaultStation == 'bar' ? 'bar' : 'kitchen']])),
                   ),
-                  DropdownMenuItem(value: 'kitchen', child: Text(tr('Cuisine'))),
-                  DropdownMenuItem(value: 'bar', child: Text(tr('Bar'))),
+                  DropdownMenuItem(value: 'kitchen', child: Text(trade['kitchen'])),
+                  DropdownMenuItem(value: 'bar', child: Text(trade['bar'])),
                   DropdownMenuItem(value: 'none', child: Text(tr('Rien à préparer'))),
                 ],
                 onChanged: (v) => setState(() => _station = v),
               ),
+              ],
             ],
             if (transforms) ...[
               SectionTitle(tr('Recette (pour une portion)')),
@@ -712,7 +717,7 @@ class _ArticleEditorState extends State<ArticleEditor> {
                     ],
                   ),
                 ),
-              OutlinedButton.icon(onPressed: () => setState(() => _recipe.add(_RecipeLine(null, 0))), icon: const Icon(Symbols.add_rounded), label: Text(tr('Ajouter un ingrédient'))),
+              OutlinedButton.icon(onPressed: () => setState(() => _recipe.add(_RecipeLine(null, 0))), icon: const Icon(Symbols.add_rounded), label: Text(trade['addIngredient'])),
               if (_recipe.isNotEmpty && price > 0) ...[
                 const SizedBox(height: 10),
                 RowsCard(

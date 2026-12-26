@@ -30,7 +30,7 @@ final class SubscriptionController extends ApiController
             'current' => $subscriptions->status($this->cafe()),
             'plans' => array_map(fn (Plan $p) => Subscriptions::planJsonFor($p, $this->cafe()), $subscriptions->plansFor($this->cafe())),
             'photos' => ['used' => $photos->used($this->cafe()), 'limit' => $photos->limit($this->cafe())],
-            'features' => array_map(static fn (\App\Enum\Feature $f) => ['key' => $f->value, 'label' => $f->label(), 'description' => $f->description()], \App\Enum\Feature::cases()),
+            'features' => array_map(fn (\App\Enum\Feature $f) => ['key' => $f->value, 'label' => $f->label($this->cafe()->getBusinessType()), 'description' => $f->description()], \App\Enum\Feature::forActivity($this->cafe()->getBusinessType())),
             'requests' => array_map(Subscriptions::requestJson(...), $requests),
             'paymentInstructions' => $subscriptions->paymentInstructions(),
             'methods' => array_map(static fn (string $k, string $label) => ['key' => $k, 'label' => $label], array_keys(SubscriptionRequest::METHODS), SubscriptionRequest::METHODS),

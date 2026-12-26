@@ -281,10 +281,10 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
                   if (manage && status == 'pending') FilledButton.icon(onPressed: () => Navigator.pop(ctx, 'confirm'), icon: const Icon(Symbols.check_rounded), label: Text(tr('Confirmer'))),
                   if (open) FilledButton.tonalIcon(onPressed: () => Navigator.pop(ctx, 'arrived'), icon: const Icon(Symbols.how_to_reg_rounded), label: Text(tr('Client arrivé'))),
                   if (status == 'arrived')
-                    FilledButton.tonalIcon(onPressed: () => Navigator.pop(ctx, 'left'), icon: const Icon(Symbols.logout_rounded), label: Text(tr('Client parti : libérer la table'))),
+                    FilledButton.tonalIcon(onPressed: () => Navigator.pop(ctx, 'left'), icon: const Icon(Symbols.logout_rounded), label: Text(tr('Libérer la table'))),
                   if (manage && open) OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'table'), icon: const Icon(Symbols.table_restaurant_rounded), label: Text(tr('Choisir la table'))),
                   if (manage && (open || status == 'arrived')) OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'edit'), icon: const Icon(Symbols.edit_rounded), label: Text(tr('Modifier'))),
-                  if (manage && status == 'confirmed') OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'no-show'), icon: const Icon(Symbols.person_off_rounded), label: Text(tr('Pas venu'))),
+                  if (manage && status == 'confirmed') OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'no-show'), icon: const Icon(Symbols.person_off_rounded), label: Text(tr('Absent'))),
                   if (manage && status == 'pending')
                     TextButton.icon(
                       onPressed: () => Navigator.pop(ctx, 'refuse'),
@@ -406,7 +406,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
     return showDialog<int>(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: Text(tr('Quelle table ?')),
+        title: Text(tr('Choix de la table')),
         children: [
           if (allowNone) SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 0), child: Text(tr('Sans table pour l\'instant'))),
           if (allowSeveral && tables.length > 1)

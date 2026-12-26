@@ -44,6 +44,6 @@ enum BusinessType: string
     /** Titre de la page publique ouverte par le QR code. */
     public function publicPageTitle(): string
     {
-        return $this->transformsProducts() ? 'Carte' : 'Nos articles et nos prix';
+        return \App\Service\Trade\Lexicon::for($this)['publicTitle'];
     }
 }

@@ -121,7 +121,7 @@ class HrDailyToolsTest extends ApiTestCase
             $refused = $this->api('POST', '/api/my-planning/clock', ['action' => 'in'] + $proof);
             self::assertResponseStatusCodeSame(422);
         }
-        self::assertStringContainsString('km du café', json_encode($refused, \JSON_UNESCAPED_UNICODE));
+        self::assertStringContainsString('km de l\'établissement', json_encode($refused, \JSON_UNESCAPED_UNICODE));
         // Sur place (environ 60 m) : accepté ; départ avec le code affiché
         $in = $this->api('POST', '/api/my-planning/clock', ['action' => 'in', 'latitude' => 36.8070, 'longitude' => 10.1818, 'accuracy' => 15]);
         self::assertSame('position', $in['clockInProof']);

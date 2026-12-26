@@ -28,13 +28,49 @@ enum Feature: string
     case Payroll = 'payroll';
     case LeakTeam = 'leak_team';
 
-    public function label(): string
+    /**
+     * Cette fonction existe-t-elle pour cette activité ? La seule règle : hasFeature, les cadenas, les formules
+     * envoyées à l'application et le blocage des adresses passent tous par ici.
+     * Hors activité, une fonction est absente (ni menu, ni cadenas, ni formule), quelle que soit la formule.
+     */
+    public function existsFor(BusinessType $type): bool
     {
+        return match ($this) {
+            self::Reservations => \in_array($type, [BusinessType::TeaRoom, BusinessType::Restaurant], true),
+            self::ExpressOrder => \in_array($type, [BusinessType::Cafe, BusinessType::TeaRoom, BusinessType::Restaurant], true),
+            self::Handover => \in_array($type, [BusinessType::Cafe, BusinessType::TeaRoom, BusinessType::Restaurant, BusinessType::Bakery], true),
+            default => true,
+        };
+    }
+
+    /** @return list<self> fonctions qui existent pour cette activité, dans l'ordre du comparatif */
+    public static function forActivity(BusinessType $type): array
+    {
+        return array_values(array_filter(self::cases(), static fn (self $f) => $f->existsFor($type)));
+    }
+
+    /** Réponse à une adresse hors activité : sans conseiller une autre formule, aucune ne l'ouvrirait. */
+    public function notForActivity(): string
+    {
+        return match ($this) {
+            self::Reservations => 'Les réservations ne sont pas proposées pour votre activité.',
+            self::ExpressOrder => 'Les tables et les commandes par QR code ne sont pas proposées pour votre activité.',
+            default => sprintf('« %s » n\'est pas proposé pour votre activité.', $this->label()),
+        };
+    }
+
+    /** Nom de la fonction ; avec l'activité, dans ses mots (« Prix en ligne » pour une épicerie). */
+    public function label(?BusinessType $type = null): string
+    {
+        if (self::PublicMenu === $this && null !== $type) {
+            return \App\Service\Trade\Lexicon::for($type)['onlineList'].' (QR code)';
+        }
+
         return match ($this) {
             self::PhotoReading => 'Lecture des photos',
             self::SalesCount => 'Comptage des ventes',
             self::Planning => 'Planning et présence',
-            self::Handover => 'Passation de service',
+            self::Handover => 'Restants et casse',
             self::PurchaseOrder => 'Bon de commande',
             self::Treasury => 'Trésorerie et charges',
             self::Accounting => 'Comptabilité générale',
@@ -42,7 +78,7 @@ enum Feature: string
             self::Payroll => 'Paie',
             self::Exports => 'Export comptable',
             self::PublicMenu => 'Carte en ligne (QR code)',
-            self::ExpressOrder => 'Commande express à table',
+            self::ExpressOrder => 'Tables et commandes par QR code',
             self::Register => 'Caisse (tickets)',
             self::Reservations => 'Réservations',
             self::LeakControl => 'Contrôle anti-fuite',
@@ -58,18 +94,18 @@ enum Feature: string
             self::PhotoReading => 'Les factures et les bordereaux pris en photo sont lus automatiquement.',
             self::SalesCount => 'Feuille de comptage des ventes par service, confiée au gérant ou à des employés.',
             self::Planning => 'Planning par poste, règles des services, présence et planning de chaque employé.',
-            self::Handover => 'Contrôle des produits suivis (chicha, verres…) à chaque changement de service.',
+            self::Handover => 'Contrôle des produits suivis à chaque changement de service.',
             self::PurchaseOrder => 'Bon de commande proposé d\'après le stock bas.',
             self::Treasury => 'Caisse, banque, charges et charges récurrentes.',
             self::Accounting => 'Journal des écritures, grand livre, balance des comptes, résultat et bilan, prêts pour le comptable.',
             self::Analytics => 'Aide à la décision, comparaisons de périodes, types et saisons, objectifs du jour, tableaux et import d\'historique.',
             self::Payroll => 'Salaires et paiements des employés.',
             self::Exports => 'Export comptable ZIP pour le comptable.',
-            self::PublicMenu => 'Page publique de la carte et son QR code.',
-            self::Register => 'Le serveur saisit chaque vente à la caisse : ticket numéroté, espèces ou carte, monnaie à rendre ; le stock baisse aussitôt.',
+            self::PublicMenu => 'Page publique de vos articles et de vos prix, avec son QR code.',
+            self::Register => 'L\'équipe saisit chaque vente à la caisse : ticket numéroté, espèces ou carte, monnaie à rendre ; le stock baisse aussitôt.',
             self::Reservations => 'Le client réserve une table depuis la carte en ligne (date, heure, nombre de personnes) ; l\'équipe confirme et la table est bloquée sur le plan de salle.',
             self::ExpressOrder => 'Un QR code par table : le client commande depuis sa table, l\'équipe valide, le stock baisse.',
-            self::LeakControl => 'Consommation attendue d\'après les ventes et les recettes, comparée aux comptages : écarts par produit et par service.',
+            self::LeakControl => 'Consommation attendue d\'après les ventes, comparée aux comptages : écarts par produit et par service.',
             self::LeakTeam => 'Écarts selon l\'équipe présente au service, et alerte quand un service dépasse nettement la tolérance.',
             self::Partners => 'Remises pour les membres d\'entreprises ou de clubs partenaires, vérifiées automatiquement, avec relevé mensuel.',
             self::EveningSummary => 'Chaque soir, le résumé de la journée (ventes, sorties d\'argent, caisse, fuite) envoyé sur WhatsApp au propriétaire.',

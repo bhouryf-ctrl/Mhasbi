@@ -168,7 +168,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                   FilledButton.icon(onPressed: _add, icon: const Icon(Symbols.add_rounded, size: 20), label: Text(tr('Ajouter'))),
                   MoreMenu(
                     items: [
-                      MoreItem(Symbols.mic_rounded, tr('Dire une dépense'), _voice),
+                      MoreItem(Symbols.mic_rounded, tr('Saisie vocale'), _voice),
                       MoreItem(Symbols.event_repeat_rounded, tr('Nouvelle charge récurrente'), () => _add(recurring: true)),
                       MoreItem(Symbols.refresh_rounded, tr('Actualiser'), () => _loader.currentState?.reload()),
                     ],
@@ -209,7 +209,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               ActionGrid(
                 children: [
                   ActionCard(guideId: 'expenses.add', icon: Symbols.add_card_rounded, title: tr('Ajouter une dépense'), sub: tr('Montant, catégorie, paiement'), onTap: _add),
-                  ActionCard(guideId: 'expenses.voice', icon: Symbols.mic_rounded, title: tr('Dire une dépense'), sub: tr('Dites-le, on l\'écrit'), voice: true, onTap: _voice),
+                  ActionCard(guideId: 'expenses.voice', icon: Symbols.mic_rounded, title: tr('Saisie vocale'), sub: tr('Dites-le, on l\'écrit'), voice: true, onTap: _voice),
                   ActionCard(
                     guideId: 'expenses.recurring',
                     icon: Symbols.event_repeat_rounded,

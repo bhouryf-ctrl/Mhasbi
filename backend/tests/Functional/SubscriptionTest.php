@@ -32,10 +32,11 @@ final class SubscriptionTest extends ApiTestCase
         $me = $this->api('GET', '/api/me');
         self::assertSame(['complet', true, true, 30], [$me['subscription']['plan'], $me['subscription']['trial'], $me['subscription']['active'], $me['subscription']['daysLeft']]);
         self::assertSame([], $me['lockedFeatures']);
-        self::assertNotContains(false, $me['features']);
+        self::assertSame(['reservations'], array_keys($me['features'], false, true));
 
         $page = $this->api('GET', '/api/subscription');
         self::assertSame(['essentiel', 'pro', 'complet'], array_column($page['plans'], 'code'));
+        // Un café ne prend pas de réservations : la fonction n'existe pas dans son tableau (voir ActivityTest)
         // Le tableau des formules : noms, phrases « pour qui », prix et fonctions de chacune, dans l'ordre de la page
         self::assertSame(['Essentiel', 'Pro', 'Premium'], array_column($page['plans'], 'name'));
         self::assertSame([
@@ -44,9 +45,9 @@ final class SubscriptionTest extends ApiTestCase
             "Pour gérer toute l'équipe, jusqu'à la paie.",
         ], array_column($page['plans'], 'tagline'));
         self::assertSame([[29000, 290000], [59000, 590000], [99000, 990000]], array_map(static fn (array $p) => [$p['monthlyPrice'], $p['yearlyPrice']], $page['plans']));
-        self::assertSame(['public_menu', 'purchase_order', 'exports', 'photo_reading', 'sales_count', 'handover', 'treasury', 'accounting', 'analytics', 'express_order', 'register', 'reservations', 'leak_control', 'evening_summary', 'partners', 'planning', 'payroll', 'leak_team'], array_column($page['features'], 'key'));
+        self::assertSame(['public_menu', 'purchase_order', 'exports', 'photo_reading', 'sales_count', 'handover', 'treasury', 'accounting', 'analytics', 'express_order', 'register', 'leak_control', 'evening_summary', 'partners', 'planning', 'payroll', 'leak_team'], array_column($page['features'], 'key'));
         self::assertSame(['public_menu', 'purchase_order', 'exports', 'sales_count'], $page['plans'][0]['features']);
-        self::assertSame(['public_menu', 'purchase_order', 'exports', 'photo_reading', 'sales_count', 'handover', 'treasury', 'accounting', 'analytics', 'express_order', 'register', 'reservations', 'leak_control', 'evening_summary', 'partners'], $page['plans'][1]['features']);
+        self::assertSame(['public_menu', 'purchase_order', 'exports', 'photo_reading', 'sales_count', 'handover', 'treasury', 'accounting', 'analytics', 'express_order', 'register', 'leak_control', 'evening_summary', 'partners'], $page['plans'][1]['features']);
         self::assertSame(array_column($page['features'], 'key'), $page['plans'][2]['features']);
         self::assertSame(['transfer', 'd17', 'cash'], array_column($page['methods'], 'key'));
         self::assertNotSame('', $page['paymentInstructions']);

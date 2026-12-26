@@ -186,7 +186,7 @@ final class TearoomDemoCommand extends Command
         }
 
         mt_srand(2016);
-        $owner = $this->onboarding->create((string) $input->getOption('cafe'), $ownerEmail, $this->password, BusinessType::Cafe);
+        $owner = $this->onboarding->create((string) $input->getOption('cafe'), $ownerEmail, $this->password, BusinessType::TeaRoom);
         $owner->setName('Propriétaire');
         $cafe = $owner->getCafe();
         // La carte de départ est remplacée par celle du salon de thé

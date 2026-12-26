@@ -16,7 +16,7 @@ import 'package:mhasbi/ui/pastrami.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Serveur simulé : réponses minimales de l'API Mhasbi.
-MockClient fakeServer({bool acceptLogin = true}) => MockClient((request) async {
+MockClient fakeServer({bool acceptLogin = true, Map<String, bool>? features}) => MockClient((request) async {
   http.Response json(Object body, [int status = 200]) => http.Response.bytes(utf8.encode(jsonEncode(body)), status, headers: {'content-type': 'application/json'});
   final authorized = request.headers['Authorization'] == 'Bearer jeton';
   switch (request.url.path) {
@@ -30,7 +30,17 @@ MockClient fakeServer({bool acceptLogin = true}) => MockClient((request) async {
     case '/api/business-types':
       return json([
         {'value': 'cafe', 'label': 'Café, salon de thé', 'transformsProducts': true},
-        {'value': 'grocery', 'label': 'Épicerie, supérette', 'transformsProducts': false},
+        {
+          'value': 'grocery',
+          'label': 'Épicerie, supérette',
+          'transformsProducts': false,
+          'trialPlan': 'Premium',
+          'words': {
+            'exampleName': 'Épicerie du Coin',
+            'promises': ['Le stock de chaque produit et les produits à commander'],
+            'starter': 'Au départ : des produits courants vendus à l\'unité.',
+          },
+        },
       ]);
     case '/api/register':
       final body = jsonDecode(request.body) as Map;
@@ -41,7 +51,7 @@ MockClient fakeServer({bool acceptLogin = true}) => MockClient((request) async {
             }, 422);
     case '/api/me':
       return authorized
-          ? json({'email': 'gerant@cafe.tn', 'cafe': 'Café Test', 'menuUrl': null, 'valuationMethod': 'fifo', 'valuationMethodLabel': 'PEPS', 'valuationWarning': null})
+          ? json({'email': 'gerant@cafe.tn', 'cafe': 'Café Test', 'menuUrl': null, 'valuationMethod': 'fifo', 'valuationMethodLabel': 'PEPS', 'valuationWarning': null, 'features': ?features})
           : json({
               'errors': ['Session expirée.'],
             }, 401);
@@ -154,8 +164,8 @@ void main() {
 
     await tester.tap(find.widgetWithText(NavigationDestination, 'Plus'));
     await tester.pumpAndSettle();
-    expect(inMenu('Recevoir une facture'), findsOneWidget);
-    expect(inMenu('Finir ma journée'), findsOneWidget);
+    expect(inMenu('Facture fournisseur'), findsOneWidget);
+    expect(inMenu('Clôture de la journée'), findsOneWidget);
 
     // Une autre section s'ouvre dans le même menu
     await tester.ensureVisible(inMenu('Configuration'));
@@ -168,6 +178,22 @@ void main() {
     expect(find.byType(SubscriptionScreen), findsOneWidget);
     expect(find.byType(Drawer), findsNothing);
   });
+
+  for (final (label, open) in [('café', false), ('restaurant', true)]) {
+    testWidgets('$label : la section Réservations du menu suit l\'activité, les tables restent', (tester) async {
+      tester.view.physicalSize = const Size(390, 2600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      FlutterSecureStorage.setMockInitialValues({'mhasbi_token': 'jeton'});
+      await startApp(tester, fakeServer(features: {'express_order': true, 'reservations': open}));
+      Finder inMenu(String label) => find.descendant(of: find.byType(Drawer), matching: find.text(label));
+
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Plus'));
+      await tester.pumpAndSettle();
+      expect(inMenu('Tables et QR codes'), findsOneWidget);
+      expect(inMenu('Réservations'), open ? findsOneWidget : findsNothing);
+    });
+  }
 
   testWidgets('inscription : choix de l\'activité puis accès direct à l\'application', (tester) async {
     tester.view.physicalSize = const Size(1260, 4800);
@@ -185,7 +211,9 @@ void main() {
 
     await tester.tap(find.text('Épicerie, supérette'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('revendus à l\'unité'), findsOneWidget);
+    expect(find.textContaining('vendus à l\'unité'), findsOneWidget);
+    expect(find.text('Le stock de chaque produit et les produits à commander'), findsOneWidget);
+    expect(find.textContaining('la formule Premium'), findsOneWidget);
     await tester.enterText(find.widgetWithText(TextFormField, 'Nom de l\'établissement'), 'Épicerie du Centre');
     await tester.enterText(find.widgetWithText(TextFormField, 'Adresse e-mail'), 'gerant@cafe.tn');
     await tester.enterText(find.widgetWithText(TextFormField, 'Mot de passe'), 'un-mot-de-passe-solide');
@@ -198,10 +226,10 @@ void main() {
       await tester.tap(find.text('Suivant'));
       await tester.pumpAndSettle();
     }
-    expect(find.text('Besoin d\'aide ?'), findsOneWidget);
+    expect(find.text('Aide'), findsOneWidget);
     await tester.tap(find.text('Commencer'));
     await tester.pumpAndSettle();
-    expect(find.text('Besoin d\'aide ?'), findsNothing);
+    expect(find.text('Aide'), findsNothing);
 
     expect(find.textContaining('Café Test'), findsOneWidget); // tableau de bord du compte connecté
     expect(find.text('Créer mon compte'), findsNothing);

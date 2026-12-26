@@ -319,7 +319,7 @@ final class PayrollController extends ApiController
             $notes[] = 'Attention : '.lcfirst($gridNote);
         }
         if (null === $this->cafe()->getEmployerCnss() || null === $this->cafe()->getAddress()) {
-            $notes[] = 'Complétez l\'adresse du café et le n° CNSS employeur (Salariés et contrats › Informations employeur) pour qu\'ils figurent sur le bulletin.';
+            $notes[] = 'Complétez l\'adresse de l\'établissement et le n° CNSS employeur (Salariés et contrats › Informations employeur) pour qu\'ils figurent sur le bulletin.';
         }
         $rates = TunisianPayroll::ratesFor($month);
         $notes[] = sprintf('Calcul indicatif selon le barème en vigueur en %s (%s : CNSS %s %%, IRPP, CSS %s %%) : à faire valider par votre comptable.',
@@ -684,7 +684,7 @@ final class PayrollController extends ApiController
             'final' => $closedCount === \count($months) && [] !== $months,
             'notes' => array_values(array_filter([
                 $closedCount < \count($months) ? 'Les mois non clôturés sont provisoires.' : null,
-                null === $this->cafe()->getTaxId() ? 'Ajoutez le matricule fiscal du café (Salariés et contrats › Informations employeur).' : null,
+                null === $this->cafe()->getTaxId() ? 'Ajoutez le matricule fiscal de l\'établissement (Salariés et contrats › Informations employeur).' : null,
                 'Montants à reverser chaque mois avec la déclaration mensuelle des impôts, et à reprendre dans la déclaration annuelle de l\'employeur. À faire valider par votre comptable.',
             ])),
         ];
@@ -2126,7 +2126,7 @@ final class PayrollController extends ApiController
             'rates' => [
                 ['label' => 'CNSS – part salariale', 'value' => $r['cnssEmployee'] * 100, 'unit' => '%'],
                 ['label' => 'CNSS – part patronale', 'value' => $r['cnssEmployer'] * 100, 'unit' => '%'],
-                ['label' => 'Accident du travail (taux moyen, sauf taux du café)', 'value' => $r['workAccident'] * 100, 'unit' => '%'],
+                ['label' => 'Accident du travail (taux moyen, sauf taux de l\'établissement)', 'value' => $r['workAccident'] * 100, 'unit' => '%'],
                 ['label' => 'TFP – formation professionnelle', 'value' => $r['tfp'] * 100, 'unit' => '%'],
                 ['label' => 'FOPROLOS – logement social', 'value' => $r['foprolos'] * 100, 'unit' => '%'],
                 ['label' => 'CSS – contribution sociale de solidarité', 'value' => $r['cssRate'] * 100, 'unit' => '%'],

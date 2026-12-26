@@ -28,7 +28,7 @@ final class UploadQuota
         $pagesLimiter = $this->documentPagesLimiter->create('cafe-'.$cafeId);
         $sizeLimiter = $this->documentMegabytesLimiter->create('cafe-'.$cafeId);
         if (!$pagesLimiter->consume($pages)->isAccepted() || !$sizeLimiter->consume($megabytes)->isAccepted()) {
-            throw new HttpException(Response::HTTP_TOO_MANY_REQUESTS, sprintf('Limite du jour atteinte (%d photos ou %d Mo par café). Réessayez demain ou saisissez le document à la main.', self::PAGES_PER_DAY, self::MEGABYTES_PER_DAY));
+            throw new HttpException(Response::HTTP_TOO_MANY_REQUESTS, sprintf('Limite du jour atteinte (%d photos ou %d Mo par établissement). Réessayez demain ou saisissez le document à la main.', self::PAGES_PER_DAY, self::MEGABYTES_PER_DAY));
         }
     }
 }

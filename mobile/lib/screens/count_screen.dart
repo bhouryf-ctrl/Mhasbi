@@ -9,6 +9,7 @@ import '../core/api.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/trade.dart';
 import '../ui/article_image.dart';
 import '../ui/widgets.dart';
 import 'partners_screen.dart' show showPartnerSale;
@@ -355,7 +356,7 @@ class _CounterState extends State<_Counter> {
               const SizedBox(height: 14),
               MoneyField(controller: float, label: tr('Fond de caisse du matin'), required: false),
               const SizedBox(height: 10),
-              MoneyField(controller: cash, label: tr('Argent compté dans le tiroir (facultatif)'), required: false),
+              MoneyField(controller: cash, label: tr('Espèces comptées dans la caisse (facultatif)'), required: false),
             ],
           ),
         ),
@@ -518,7 +519,7 @@ class _CounterState extends State<_Counter> {
       isDense: true,
       filled: true,
       fillColor: AppColors.card,
-      hintText: tr('Rechercher un article (ex. café, thé…)'),
+      hintText: trade['searchItem'],
       hintStyle: TypeScale.plex(15).copyWith(color: AppColors.muted),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(Radii.pill),
@@ -627,7 +628,7 @@ class _CounterState extends State<_Counter> {
     final body = widget.articles.isEmpty
         ? Padding(
             padding: const EdgeInsets.all(16),
-            child: Notice(tr('Ajoutez d\'abord les articles de votre carte.'), tone: Tone.info),
+            child: Notice(tr('Ajoutez d\'abord vos articles.'), tone: Tone.info),
           )
         : narrow
         ? _phoneSheet(categories)

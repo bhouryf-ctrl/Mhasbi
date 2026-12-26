@@ -69,7 +69,7 @@ String? customerNote(Json r) {
   final visits = c['visits'] as int? ?? 0;
   final noShows = c['noShows'] as int? ?? 0;
   return switch (c['tag']) {
-    'risk' => tr('Client à risque : {0} fois pas venu, {1} venue(s)', [noShows, visits]),
+    'risk' => tr('Client à risque : {0} absence(s), {1} venue(s)', [noShows, visits]),
     'regular' => tr('Habitué : {0} venues', [visits]),
     _ => null,
   };
@@ -97,13 +97,13 @@ Future<void> showCustomerRecord(BuildContext context, String phone) async {
                 KpiStrip(
                   items: [
                     Kpi(label: tr('Venues'), value: '${data['visits']}', icon: Symbols.how_to_reg_rounded),
-                    Kpi(label: tr('Pas venu'), value: '${data['noShows']}', icon: Symbols.person_off_rounded),
+                    Kpi(label: tr('Absent'), value: '${data['noShows']}', icon: Symbols.person_off_rounded),
                     Kpi(label: tr('Annulées'), value: '${data['cancelled']}', icon: Symbols.cancel_rounded),
                   ],
                 ),
                 if (data['tag'] == 'risk') ...[
                   const SizedBox(height: Space.s),
-                  Notice(tr('Client à risque : il n\'est pas venu plusieurs fois. Appelez-le pour confirmer, ou gardez la table moins longtemps.'), tone: Tone.warn, icon: Symbols.warning_rounded),
+                  Notice(tr('Client à risque : plusieurs absences. Appelez-le pour confirmer, ou gardez la table moins longtemps.'), tone: Tone.warn, icon: Symbols.warning_rounded),
                 ],
                 if (data['tag'] == 'regular') ...[const SizedBox(height: Space.s), Notice(tr('Habitué : un client fidèle de la maison.'), tone: Tone.ok, icon: Symbols.favorite_rounded)],
                 const SizedBox(height: Space.m),
@@ -198,7 +198,7 @@ class _ReservationCheckInScreenState extends State<ReservationCheckInScreen> {
         final picked = await showDialog<Json>(
           context: context,
           builder: (ctx) => SimpleDialog(
-            title: Text(tr('Quelle table pour {0} ?', [r['name']])),
+            title: Text(tr('Choix de la table : {0}', [r['name']])),
             children: [for (final t in tables) SimpleDialogOption(onPressed: () => Navigator.pop(ctx, t), child: Text(t['name'] as String))],
           ),
         );

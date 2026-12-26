@@ -159,9 +159,9 @@ class _DeclarationsScreenState extends State<DeclarationsScreen> {
                   FilledButton.icon(onPressed: () => _export('cnss', 'html'), icon: const Icon(Symbols.print_rounded), label: Text(tr('Imprimer'))),
                   OutlinedButton.icon(onPressed: () => _export('cnss', 'csv'), icon: const Icon(Symbols.table_view_rounded), label: Text(tr('Tableur (Excel)'))),
                   OutlinedButton.icon(
-                    onPressed: () => _paid('cnss', tr('J\'ai payé la CNSS'), (cTotals['employee'] as int) + (cTotals['employer'] as int), tr('{0}e trimestre {1}', [_quarter, _year])),
+                    onPressed: () => _paid('cnss', tr('Paiement de la CNSS'), (cTotals['employee'] as int) + (cTotals['employer'] as int), tr('{0}e trimestre {1}', [_quarter, _year])),
                     icon: const Icon(Symbols.task_alt_rounded),
-                    label: Text(tr('J\'ai payé')),
+                    label: Text(tr('Marquer comme payé')),
                   ),
                 ],
               ),
@@ -186,9 +186,9 @@ class _DeclarationsScreenState extends State<DeclarationsScreen> {
                   FilledButton.icon(onPressed: () => _export('irpp', 'html'), icon: const Icon(Symbols.print_rounded), label: Text(tr('Imprimer'))),
                   OutlinedButton.icon(onPressed: () => _export('irpp', 'csv'), icon: const Icon(Symbols.table_view_rounded), label: Text(tr('Tableur (Excel)'))),
                   OutlinedButton.icon(
-                    onPressed: () => _paid('withholding', tr('J\'ai payé les impôts retenus (IRPP, CSS)'), null, '$_year'),
+                    onPressed: () => _paid('withholding', tr('Paiement des impôts retenus (IRPP, CSS)'), null, '$_year'),
                     icon: const Icon(Symbols.task_alt_rounded),
-                    label: Text(tr('J\'ai payé')),
+                    label: Text(tr('Marquer comme payé')),
                   ),
                 ],
               ),
@@ -197,11 +197,11 @@ class _DeclarationsScreenState extends State<DeclarationsScreen> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  OutlinedButton.icon(onPressed: () => _paid('vat', tr('J\'ai payé la TVA'), null, ''), icon: const Icon(Symbols.task_alt_rounded), label: Text(tr('J\'ai payé la TVA'))),
+                  OutlinedButton.icon(onPressed: () => _paid('vat', tr('Paiement de la TVA'), null, ''), icon: const Icon(Symbols.task_alt_rounded), label: Text(tr('Paiement de la TVA'))),
                   OutlinedButton.icon(
-                    onPressed: () => _paid('tfp', tr('J\'ai payé la TFP et le FOPROLOS'), null, ''),
+                    onPressed: () => _paid('tfp', tr('Paiement de la TFP et du FOPROLOS'), null, ''),
                     icon: const Icon(Symbols.task_alt_rounded),
-                    label: Text(tr('J\'ai payé la TFP et le FOPROLOS')),
+                    label: Text(tr('Paiement de la TFP et du FOPROLOS')),
                   ),
                 ],
               ),
@@ -325,7 +325,7 @@ class _SalaryGridScreenState extends State<SalaryGridScreen> {
                           children: [
                             Expanded(child: _field(r.code, tr('Catégorie'), hint: '4')),
                             const SizedBox(width: 8),
-                            Expanded(flex: 2, child: _field(r.label, tr('Postes concernés'), hint: tr('ex. Serveur, barman'))),
+                            Expanded(flex: 2, child: _field(r.label, tr('Postes concernés'), hint: tr('ex. le poste tenu'))),
                             IconButton(tooltip: tr('Retirer'), icon: const Icon(Symbols.delete_rounded), onPressed: () => setState(() => rows.removeAt(i))),
                           ],
                         ),

@@ -344,12 +344,12 @@ final class Pastrami
             $plans[] = [
                 'name' => $plan->getName(),
                 'prix' => ($plan->price('month', $cafe->getBusinessType()) / 1000).' DT TTC / mois, '.($plan->price('year', $cafe->getBusinessType()) / 1000).' DT TTC / an',
-                'ouvre' => array_values(array_map(static fn (Feature $f) => $f->label(), array_filter(Feature::cases(), static fn (Feature $f) => $plan->includes($f)))),
+                'ouvre' => array_values(array_map(static fn (Feature $f) => $f->label($cafe->getBusinessType()), array_filter(Feature::forActivity($cafe->getBusinessType()), static fn (Feature $f) => $plan->includes($f)))),
             ];
         }
 
         return trim((string) file_get_contents($this->promptPath))
-            ."\n\n# Navigation (espaces, dock, menu par espace)\n".$this->map->navigation()
+            ."\n\n# Navigation (sections du menu)\n".$this->map->navigation($cafe)
             ."\n\n# Carte de Mhasbi (écrans ouverts à ce compte ; id pour les outils)\n".json_encode($compact, \JSON_UNESCAPED_UNICODE)
             ."\n\n# Visites guidées (id pour lancer_visite)\n".json_encode($tours, \JSON_UNESCAPED_UNICODE)
             ."\n\n# Formules (Pastrami est inclus dans toutes)\n".json_encode($plans, \JSON_UNESCAPED_UNICODE);
