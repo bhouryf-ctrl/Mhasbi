@@ -390,7 +390,7 @@ final class ReservationTest extends ApiTestCase
     /** Soirée réelle : un groupe sur deux tables réunies, modifié plusieurs fois, vu par les serveurs */
     public function testJoinedTablesSurviveEditsAndShowOnTheFloorPlan(): void
     {
-        $owner = $this->createCafe('Resto Tables Réunies');
+        $owner = $this->createCafe('Resto Tables Réunies', type: BusinessType::Restaurant);
         $this->loginAs($owner);
         $this->api('PUT', '/api/tables', ['count' => 5]);
         $tables = $this->api('GET', '/api/reservations')['tables'];
@@ -458,7 +458,7 @@ final class ReservationTest extends ApiTestCase
     /** Demande en ligne : tables réunies choisies avant la confirmation, gardées à la confirmation */
     public function testJoinedTablesAreKeptWhenTheRequestIsConfirmed(): void
     {
-        $owner = $this->createCafe('Resto Demande Groupe');
+        $owner = $this->createCafe('Resto Demande Groupe', type: BusinessType::Restaurant);
         $this->loginAs($owner);
         $this->api('PUT', '/api/tables', ['count' => 3]);
         $book = $this->api('GET', '/api/reservations');
