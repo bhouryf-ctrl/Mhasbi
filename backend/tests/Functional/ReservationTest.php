@@ -387,6 +387,99 @@ final class ReservationTest extends ApiTestCase
         self::assertNull($old->getNote());
     }
 
+    /** Soirée réelle : un groupe sur deux tables réunies, modifié plusieurs fois, vu par les serveurs */
+    public function testJoinedTablesSurviveEditsAndShowOnTheFloorPlan(): void
+    {
+        $owner = $this->createCafe('Resto Tables Réunies', type: BusinessType::Restaurant);
+        $this->loginAs($owner);
+        $this->api('PUT', '/api/tables', ['count' => 5]);
+        $tables = $this->api('GET', '/api/reservations')['tables'];
+        [$t1, $t2, $t3, $t4, $t5] = array_column($tables, 'id');
+        $this->api('PUT', '/api/tables/layout', ['tables' => array_map(static fn ($id, $x) => ['id' => $id, 'x' => $x, 'y' => 0, 'seats' => 4], [$t1, $t2, $t3, $t4, $t5], range(0, 4))]);
+        self::assertResponseIsSuccessful();
+        // Dans dix minutes : les tables doivent rester libres dès maintenant
+        $soon = Reservations::now()->modify('+10 minutes')->format('Y-m-d\TH:i');
+        $body = ['name' => 'Famille Trabelsi', 'phone' => '22333444', 'partySize' => 8, 'startsAt' => $soon, 'durationMinutes' => 90];
+        $r = $this->api('POST', '/api/reservations', $body);
+        $url = '/api/reservations/'.$r['id'];
+        $this->api('POST', $url.'/table', ['tableIds' => [$t2, $t1]]);
+        self::assertResponseIsSuccessful();
+
+        // Plan des serveurs : les deux tables sont réservées, la troisième est libre
+        $plan = fn (): array => array_column($this->api('GET', '/api/tables')['tables'], 'reservation', 'id');
+        $seen = $plan();
+        foreach ([$t1, $t2] as $id) {
+            self::assertSame(['Famille Trabelsi', 8, true], [$seen[$id]['name'], $seen[$id]['partySize'], $seen[$id]['now']]);
+        }
+        self::assertNull($seen[$t3]);
+
+        // Seule la remarque change (l'application n'envoie que la table principale) : rien n'est libéré
+        $edited = $this->api('PUT', $url, ['note' => 'Anniversaire', 'tableId' => $t2] + $body);
+        self::assertResponseIsSuccessful();
+        self::assertSame(['Anniversaire', [$t2, $t1]], [$edited['note'], $edited['tableIds']]);
+        $this->api('POST', '/api/reservations', ['name' => 'Passage', 'phone' => '22555666', 'partySize' => 2, 'startsAt' => $soon, 'tableId' => $t1]);
+        self::assertResponseStatusCodeSame(422);
+
+        // Le groupe grandit au-delà des places réunies : refusé, et rien n'a bougé
+        $this->api('PUT', $url, ['partySize' => 10, 'tableId' => $t2] + $body);
+        self::assertResponseStatusCodeSame(422);
+        $still = $plan();
+        self::assertSame([8, 8], [$still[$t1]['partySize'], $still[$t2]['partySize']]);
+
+        // Nouvelle heure où la table 1 est déjà prise : refusé, les deux tables restent à l'heure d'origine
+        $later = Reservations::now()->modify('+4 hours')->format('Y-m-d\TH:i');
+        $this->api('POST', '/api/reservations', ['name' => 'Karim', 'phone' => '98765432', 'partySize' => 2, 'startsAt' => $later, 'tableId' => $t1]);
+        self::assertResponseStatusCodeSame(201);
+        $refused = $this->api('PUT', $url, ['startsAt' => $later, 'tableId' => $t2] + $body);
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('Table 1 est déjà réservée', json_encode($refused, \JSON_UNESCAPED_UNICODE));
+        self::assertSame('Famille Trabelsi', $plan()[$t1]['name']);
+
+        // La même table envoyée deux fois ne compte pas deux fois ses places
+        $this->api('POST', $url.'/table', ['tableIds' => [$t3, $t3]]);
+        self::assertResponseStatusCodeSame(422);
+
+        // Autre table principale choisie : les anciennes tables se libèrent
+        $moved = $this->api('PUT', $url, ['partySize' => 4, 'tableId' => $t3] + $body);
+        self::assertResponseIsSuccessful();
+        self::assertSame([$t3], $moved['tableIds']);
+        $seen = $plan();
+        self::assertSame([null, 'Famille Trabelsi'], [$seen[$t2], $seen[$t3]['name']]);
+
+        // Réunies de nouveau, puis client parti : les deux tables sont libres
+        $this->api('POST', $url.'/table', ['tableIds' => [$t4, $t5]]);
+        self::assertResponseIsSuccessful();
+        $this->api('POST', $url.'/arrived');
+        self::assertSame([true, true], [$plan()[$t4]['now'], $plan()[$t5]['now']]);
+        $this->api('POST', $url.'/left');
+        self::assertSame([null, null], [$plan()[$t4], $plan()[$t5]]);
+    }
+
+    /** Demande en ligne : tables réunies choisies avant la confirmation, gardées à la confirmation */
+    public function testJoinedTablesAreKeptWhenTheRequestIsConfirmed(): void
+    {
+        $owner = $this->createCafe('Resto Demande Groupe', type: BusinessType::Restaurant);
+        $this->loginAs($owner);
+        $this->api('PUT', '/api/tables', ['count' => 3]);
+        $book = $this->api('GET', '/api/reservations');
+        [$t1, $t2] = array_column($book['tables'], 'id');
+        $token = explode('/', (string) parse_url((string) $book['onlineUrl'], \PHP_URL_PATH))[2];
+        $this->publicPost('/menu/'.$token.'/reservations', ['name' => 'Leila', 'phone' => '55123456', 'partySize' => 7, 'startsAt' => $this->at('+2 days', '20:00')]);
+        self::assertResponseStatusCodeSame(201);
+        $this->loginAs($owner);
+        $id = $this->api('GET', '/api/reservations')['pending'][0]['id'];
+        $this->api('POST', '/api/reservations/'.$id.'/table', ['tableIds' => [$t1, $t2]]);
+        self::assertResponseIsSuccessful();
+        $confirmed = $this->api('POST', '/api/reservations/'.$id.'/confirm', ['tableId' => $t1]);
+        self::assertSame(['confirmed', [$t1, $t2]], [$confirmed['status'], $confirmed['tableIds']]);
+
+        // Une des tables est retirée de la salle : message clair au lieu d'une table perdue
+        $this->api('PUT', '/api/tables', ['count' => 1]);
+        $error = $this->api('PUT', '/api/reservations/'.$id, ['name' => 'Leila', 'phone' => '55123456', 'partySize' => 7, 'startsAt' => $this->at('+2 days', '20:00'), 'tableId' => $t1]);
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('Table 2 n\'est plus en service', json_encode($error, \JSON_UNESCAPED_UNICODE));
+    }
+
     public function testJoinedTablesCustomerChangeAndAutomaticReminder(): void
     {
         $owner = $this->createCafe('Resto Démo Tables', type: BusinessType::Restaurant);

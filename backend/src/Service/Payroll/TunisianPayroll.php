@@ -9,7 +9,7 @@ namespace App\Service\Payroll;
  * - IRPP : barème annuel de la loi de finances 2025, sur le salaire imposable annualisé
  *   (brut − CNSS) × 12, moins les frais professionnels (10 %, plafonnés à 2 000 DT par an),
  *   moins les déductions pour charges de famille (chef de famille 300 DT, 100 DT par enfant, 4 enfants au plus).
- * - Contribution sociale de solidarité (CSS) : 0,5 % du revenu net imposable au-delà de 5 000 DT par an.
+ * - Contribution sociale de solidarité (CSS) : 0,5 % du revenu net imposable au-delà de 5 000 DT par an, 1 % à partir de janvier 2027.
  * - Journées non payées (arrêt maladie, congé sans solde, absence non justifiée) : brut du mois / 26 par jour.
  * - Mois de départ : seuls les jours travaillés jusqu'au dernier jour sont payés (brut / 26 par jour), plus les
  *   indemnités de sortie (congés non pris, préavis : soumis aux cotisations ; licenciement : à part, voir withSeverance()).
@@ -47,6 +47,7 @@ final class TunisianPayroll
     public const PER_CHILD = 100_000;
     public const MAX_CHILDREN = 4;
     public const CSS_RATE = 0.005;
+    public const CSS_RATE_2027 = 0.01;
     public const CSS_THRESHOLD = 5_000_000;
 
     /**
@@ -63,9 +64,18 @@ final class TunisianPayroll
             'headOfFamily' => self::HEAD_OF_FAMILY, 'perChild' => self::PER_CHILD, 'maxChildren' => self::MAX_CHILDREN,
             'cssRate' => self::CSS_RATE, 'cssThreshold' => self::CSS_THRESHOLD,
         ],
+        // La CSS réduite à 0,5 % s'arrête au 31/12/2026 (article 87 de la loi de finances 2026) : retour à 1 %, le reste ne change pas
+        '2027-01' => [
+            'label' => 'Loi de finances 2027',
+            'cnssEmployee' => self::CNSS_EMPLOYEE, 'cnssEmployer' => self::CNSS_EMPLOYER, 'workAccident' => self::WORK_ACCIDENT,
+            'tfp' => self::TFP, 'foprolos' => self::FOPROLOS, 'brackets' => self::BRACKETS,
+            'professionalRate' => self::PROFESSIONAL_RATE, 'professionalCap' => self::PROFESSIONAL_CAP,
+            'headOfFamily' => self::HEAD_OF_FAMILY, 'perChild' => self::PER_CHILD, 'maxChildren' => self::MAX_CHILDREN,
+            'cssRate' => self::CSS_RATE_2027, 'cssThreshold' => self::CSS_THRESHOLD,
+        ],
     ];
 
-    /** Mois du bulletin en cours de calcul (AAAA-MM) ; null : le barème le plus récent */
+    /** Mois du bulletin en cours de calcul (AAAA-MM) ; null : celui du mois en cours */
     private static ?string $month = null;
 
     /** Choisit le barème du mois avant de calculer ses bulletins. */
@@ -94,7 +104,7 @@ final class TunisianPayroll
 
     private static function rate(string $key): mixed
     {
-        return self::ratesFor(self::$month)[$key];
+        return self::ratesFor(self::$month ?? date('Y-m'))[$key];
     }
 
     /**
@@ -150,7 +160,7 @@ final class TunisianPayroll
             'net' => $net,
             'workAccidentRate' => $atRate,
             'regime' => $regime,
-            'ratesSince' => self::ratesFor(self::$month)['since'],
+            'ratesSince' => self::ratesFor(self::$month ?? date('Y-m'))['since'],
             'extras' => [],
             'extrasTotal' => 0,
         ] + $employer + ['employerCost' => $gross + array_sum($employer)];
