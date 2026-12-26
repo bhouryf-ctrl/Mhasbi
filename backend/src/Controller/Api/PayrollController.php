@@ -20,6 +20,7 @@ use App\Exception\BusinessRuleException;
 use App\Service\Hr\ArabicWords;
 use App\Service\Hr\FrenchWords;
 use App\Service\Money;
+use App\Service\Payroll\PayrollRates;
 use App\Service\Payroll\StaffDays;
 use App\Service\Payroll\TunisianHolidays;
 use App\Service\Payroll\TunisianPayroll;
@@ -310,7 +311,7 @@ final class PayrollController extends ApiController
         if (null !== ($days['hiredOn'] ?? null)) {
             $notes[] = sprintf('Mois d\'embauche : payé à partir du %s (%d jour(s) avant l\'arrivée non payés).', (new \DateTimeImmutable($days['hiredOn']))->format('d/m/Y'), (int) $slip['outsideDays']);
         }
-        $smig = TunisianPayroll::smig($month, $employee->getWeeklyHours());
+        $smig = TunisianPayroll::smig($month, $employee->getWeeklyHours(), $this->cafe()->getPayrollRates());
         if ((int) $slip['baseGross'] < $smig) {
             $notes[] = sprintf('Attention : le salaire de base brut (%s DT) est sous le SMIG de référence (%s DT pour %d h par semaine). Vérifiez le contrat.',
                 Money::format((int) $slip['baseGross']), Money::format($smig), min(48, $employee->getWeeklyHours() ?: 48));
@@ -321,7 +322,7 @@ final class PayrollController extends ApiController
         if (null === $this->cafe()->getEmployerCnss() || null === $this->cafe()->getAddress()) {
             $notes[] = 'Complétez l\'adresse de l\'établissement et le n° CNSS employeur (Salariés et contrats › Informations employeur) pour qu\'ils figurent sur le bulletin.';
         }
-        $rates = TunisianPayroll::ratesFor($month);
+        $rates = TunisianPayroll::ratesFor($month, $this->cafe()->getPayrollRates());
         $notes[] = sprintf('Calcul indicatif selon le barème en vigueur en %s (%s : CNSS %s %%, IRPP, CSS %s %%) : à faire valider par votre comptable.',
             self::label($month), $rates['label'], str_replace('.', ',', (string) ($rates['cnssEmployee'] * 100)), str_replace('.', ',', (string) ($rates['cssRate'] * 100)));
 
@@ -591,7 +592,7 @@ final class PayrollController extends ApiController
                 \count($closedMonths) < 3 ? 'Chiffres provisoires : clôturez les trois mois du trimestre pour figer les montants.' : null,
                 [] !== $missing ? sprintf('N° CNSS manquant pour : %s (à compléter dans la fiche du salarié).', implode(', ', $missing)) : null,
                 null === $this->cafe()->getEmployerCnss() ? 'Ajoutez le n° CNSS employeur (Salariés et contrats › Informations employeur).' : null,
-                'Récapitulatif à remettre à votre comptable ou à recopier sur le portail de la CNSS : ce n\'est pas le fichier officiel de télédéclaration. Taux : 9,18 % salarié, 16,57 % employeur (à vérifier). Les stagiaires SIVP ne sont pas déclarés.',
+                'Récapitulatif à remettre à votre comptable ou à recopier sur le portail de la CNSS : ce n\'est pas le fichier officiel de télédéclaration. '.$this->cnssRatesNote($months).' Les stagiaires SIVP ne sont pas déclarés.',
             ])),
         ];
 
@@ -856,7 +857,7 @@ final class PayrollController extends ApiController
                 'employerCost' => array_sum(array_map(static fn (array $m) => $m['employerCost'] ?? 0, $year)),
                 'paid' => array_sum(array_column($year, 'paid')),
             ],
-            'smig' => TunisianPayroll::smig($last, $employee->getWeeklyHours()),
+            'smig' => TunisianPayroll::smig($last, $employee->getWeeklyHours(), $this->cafe()->getPayrollRates()),
             'employer' => $this->employerView(),
         ]);
     }
@@ -1166,8 +1167,9 @@ final class PayrollController extends ApiController
             $errors[] = 'Au moins un jour de repos par semaine.';
         }
         // SMIG : le salaire brut ne peut pas être inférieur au minimum légal pour cet horaire
+        TunisianPayroll::forMonth($start->format('Y-m'), $this->cafe()->getPayrollRates());
         $gross = 'gross' === $in->string('salaryBasis') ? $salary : TunisianPayroll::grossForNet($salary);
-        $smig = TunisianPayroll::smig($start->format('Y-m'), $hours);
+        $smig = TunisianPayroll::smig($start->format('Y-m'), $hours, $this->cafe()->getPayrollRates());
         if ($gross < $smig) {
             $errors[] = sprintf('Salaire sous le SMIG : %s DT brut pour %d h par semaine, le minimum est d\'environ %s DT brut. Augmentez le salaire (montant indicatif, à vérifier avec votre comptable).',
                 Money::format($gross), $hours, Money::format($smig));
@@ -1532,12 +1534,28 @@ final class PayrollController extends ApiController
         if (null === $grid || (null === $gross && null === $salary)) {
             return null;
         }
+        if (null === $gross) {
+            TunisianPayroll::forMonth(null, $this->cafe()->getPayrollRates());
+        }
         $gross ??= 'gross' === $employee->getSalaryBasis() ? $salary : TunisianPayroll::grossForNet($salary, $employee->isHeadOfFamily(), $employee->getChildren(), self::regime($employee));
 
         return $gross < $grid['minGross']
             ? sprintf('Salaire sous le barème de la convention : catégorie %s%s, minimum %s DT brut, contrat à %s DT brut.',
                 $grid['code'], '' !== $grid['label'] ? ' ('.$grid['label'].')' : '', Money::format($grid['minGross']), Money::format($gross))
             : null;
+    }
+
+    /** @param list<string> $months taux CNSS du trimestre, mois par mois s'ils changent en cours de route */
+    private function cnssRatesNote(array $months): string
+    {
+        $byMonth = [];
+        foreach ($months as $month) {
+            $r = TunisianPayroll::ratesFor($month, $this->cafe()->getPayrollRates());
+            $byMonth[$month] = sprintf('%s salarié, %s employeur', PayrollRates::percent($r['cnssEmployee']), PayrollRates::percent($r['cnssEmployer']));
+        }
+
+        return 'Taux : '.(1 === \count(array_unique($byMonth)) ? reset($byMonth)
+            : implode(' ; ', array_map(static fn (string $m, string $t) => self::label($m).' : '.$t, array_keys($byMonth), $byMonth))).' (à vérifier).';
     }
 
     private function employerView(): array
@@ -1600,7 +1618,7 @@ final class PayrollController extends ApiController
         }
         $regime = self::regime($employee);
         // Taux du mois du bulletin (barème daté)
-        TunisianPayroll::forMonth($month);
+        TunisianPayroll::forMonth($month, $this->cafe()->getPayrollRates());
         $slip = 'gross' === $employee->getSalaryBasis()
             ? TunisianPayroll::fromGross($contract, $unpaid, $hof, $children, $at, $outside, $regime)
             : TunisianPayroll::fromNet($contract, $unpaid, $hof, $children, $at, $outside, $regime);
@@ -1868,7 +1886,7 @@ final class PayrollController extends ApiController
         $closedSlips = $this->closedSlips($month);
         ['slips' => $slips] = $this->monthSlips($month, $staffDays);
         $sum = static fn (string $k) => array_sum(array_map(static fn (array $d) => (int) ($d['slip'][$k] ?? 0), $slips));
-        $rates = TunisianPayroll::ratesFor($month);
+        $rates = TunisianPayroll::ratesFor($month, $this->cafe()->getPayrollRates());
 
         return $this->json([
             'month' => $month,
@@ -2018,7 +2036,7 @@ final class PayrollController extends ApiController
             'before' => $before, 'after' => $after, 'diff' => $diff,
             'perDay' => (int) round($diff['employerCost'] / TunisianPayroll::WORKING_DAYS),
             'perYear' => $diff['employerCost'] * 12,
-            'rates' => TunisianPayroll::ratesFor($reference)['label'],
+            'rates' => TunisianPayroll::ratesFor($reference, $this->cafe()->getPayrollRates())['label'],
             'note' => 'Comparaison avec la paie de '.self::label($reference).', refaite avec le nouveau salaire (mêmes absences, heures supplémentaires et primes). Estimation à faire confirmer par votre comptable.',
         ]);
     }
@@ -2112,33 +2130,6 @@ final class PayrollController extends ApiController
         }
 
         return $alerts;
-    }
-
-    /** Barème de paie d'un mois (taux datés) : ?month=AAAA-MM */
-    #[Route('/payroll/rates', methods: ['GET'])]
-    public function rates(Request $request): JsonResponse
-    {
-        $month = self::monthOf(Payload::fromArray($request->query->all())->string('month'));
-        $r = TunisianPayroll::ratesFor($month);
-
-        return $this->json([
-            'month' => $month, 'monthLabel' => self::label($month), 'since' => $r['since'], 'sinceLabel' => self::label($r['since']), 'label' => $r['label'],
-            'rates' => [
-                ['label' => 'CNSS – part salariale', 'value' => $r['cnssEmployee'] * 100, 'unit' => '%'],
-                ['label' => 'CNSS – part patronale', 'value' => $r['cnssEmployer'] * 100, 'unit' => '%'],
-                ['label' => 'Accident du travail (taux moyen, sauf taux de l\'établissement)', 'value' => $r['workAccident'] * 100, 'unit' => '%'],
-                ['label' => 'TFP – formation professionnelle', 'value' => $r['tfp'] * 100, 'unit' => '%'],
-                ['label' => 'FOPROLOS – logement social', 'value' => $r['foprolos'] * 100, 'unit' => '%'],
-                ['label' => 'CSS – contribution sociale de solidarité', 'value' => $r['cssRate'] * 100, 'unit' => '%'],
-                ['label' => 'Frais professionnels (plafond annuel en DT)', 'value' => $r['professionalCap'] / 1000, 'unit' => 'DT'],
-                ['label' => 'Déduction chef de famille (par an)', 'value' => $r['headOfFamily'] / 1000, 'unit' => 'DT'],
-                ['label' => 'Déduction par enfant (par an, 4 au plus)', 'value' => $r['perChild'] / 1000, 'unit' => 'DT'],
-                ['label' => 'SMIG mensuel, régime 48 h', 'value' => TunisianPayroll::smig($month, 48) / 1000, 'unit' => 'DT'],
-            ],
-            'brackets' => array_map(static fn (array $b, int $i) => ['from' => 0 === $i ? 0 : $r['brackets'][$i - 1][0], 'to' => \PHP_INT_MAX === $b[0] ? null : $b[0], 'rate' => $b[1] * 100],
-                $r['brackets'], array_keys($r['brackets'])),
-            'history' => array_map(static fn (string $since) => ['since' => $since, 'sinceLabel' => self::label($since), 'label' => TunisianPayroll::RATE_SCHEDULE[$since]['label']], array_keys(TunisianPayroll::RATE_SCHEDULE)),
-        ]);
     }
 
     /**

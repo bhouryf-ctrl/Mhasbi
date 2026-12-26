@@ -353,6 +353,7 @@ List<_Chapter> _chapters(Me me) => [
       'payroll': tr('À la fin de la période, calculez la paie, payez, puis clôturez.'),
       'payslips': tr('Retrouvez tous les bulletins, période par période.'),
       'declarations': tr('Préparez la CNSS du trimestre et les impôts retenus à verser.'),
+      'payroll_rates': tr('Consultez les taux de paie et saisissez les nouveaux, avec leur date de début.'),
     },
   ),
   (

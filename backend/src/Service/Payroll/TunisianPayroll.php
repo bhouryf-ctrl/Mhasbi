@@ -78,33 +78,89 @@ final class TunisianPayroll
     /** Mois du bulletin en cours de calcul (AAAA-MM) ; null : celui du mois en cours */
     private static ?string $month = null;
 
-    /** Choisit le barème du mois avant de calculer ses bulletins. */
-    public static function forMonth(?string $month): void
+    /** @var list<array{since: string, label: string, rates: array<string, mixed>}> taux saisis par l'établissement en cours de calcul */
+    private static array $custom = [];
+
+    /** @var array<string, array<string, mixed>> barème déjà cherché, par mois */
+    private static array $found = [];
+
+    /**
+     * Choisit le barème du mois avant de calculer ses bulletins.
+     *
+     * @param list<array{since: string, label: string, rates: array<string, mixed>}> $custom taux saisis par l'établissement (Cafe::getPayrollRates())
+     */
+    public static function forMonth(?string $month, array $custom = []): void
     {
         self::$month = $month;
+        self::$custom = $custom;
+        self::$found = [];
     }
 
     /**
-     * Barème en vigueur pour un mois : { since, label, ...taux }. Avant le premier barème connu, on prend le premier
+     * Barème en vigueur pour un mois : { since, label, custom, ...taux }. Avant le premier barème connu, on prend le premier
      * (Mhasbi ne connaît pas les taux plus anciens).
+     *
+     * Chaque taux saisi par l'établissement s'applique à partir de son mois, et jusqu'au prochain changement de CE taux :
+     * une réforme intégrée plus tard dans Mhasbi sur un autre taux ne l'efface pas.
+     *
+     * @param list<array{since: string, label: string, rates: array<string, mixed>}> $custom
      *
      * @return array<string, mixed>
      */
-    public static function ratesFor(?string $month): array
+    public static function ratesFor(?string $month, array $custom = []): array
     {
-        $chosen = array_key_first(self::RATE_SCHEDULE);
-        foreach (array_keys(self::RATE_SCHEDULE) as $since) {
-            if (null === $month || $since <= $month) {
-                $chosen = $since;
+        $rates = [];
+        $from = [];
+        $since = $label = '';
+        foreach (self::RATE_SCHEDULE as $start => $set) {
+            if ([] !== $rates && null !== $month && $start > $month) {
+                break;
+            }
+            [$since, $label] = [$start, $set['label']];
+            unset($set['label']);
+            foreach ($set as $key => $value) {
+                if (!\array_key_exists($key, $rates) || $rates[$key] !== $value) {
+                    [$rates[$key], $from[$key]] = [$value, $start];
+                }
             }
         }
+        foreach (self::SMIG_48 as $year => $value) {
+            if (!isset($rates['smig48']) || null === $month || $year <= (int) substr($month, 0, 4)) {
+                [$rates['smig48'], $rates['smig40']] = [$value, self::SMIG_40[$year]];
+                $from['smig48'] = $from['smig40'] = $year.'-01';
+            }
+        }
+        $applied = [];
+        foreach ($custom as $entry) {
+            if (null !== $month && $entry['since'] > $month) {
+                continue;
+            }
+            foreach ($entry['rates'] as $key => $value) {
+                if (\array_key_exists($key, $rates) && $entry['since'] >= $from[$key]) {
+                    [$rates[$key], $from[$key]] = [$value, $entry['since']];
+                    $applied[$key] = $entry;
+                }
+            }
+        }
+        if ([] !== $applied) {
+            $last = array_reduce($applied, static fn (?array $a, array $b) => null === $a || $b['since'] > $a['since'] ? $b : $a);
+            [$since, $label] = $last['since'] >= $since ? [$last['since'], $last['label']] : [$since, $label.' et taux saisis'];
+        }
 
-        return ['since' => $chosen] + self::RATE_SCHEDULE[$chosen];
+        return ['since' => $since, 'label' => $label, 'custom' => array_map(static fn (array $e) => $e['since'], $applied)] + $rates;
+    }
+
+    /** @return array<string, mixed> barème du bulletin en cours de calcul */
+    private static function current(): array
+    {
+        $month = self::$month ?? date('Y-m');
+
+        return self::$found[$month] ??= self::ratesFor($month, self::$custom);
     }
 
     private static function rate(string $key): mixed
     {
-        return self::ratesFor(self::$month ?? date('Y-m'))[$key];
+        return self::current()[$key];
     }
 
     /**
@@ -160,7 +216,7 @@ final class TunisianPayroll
             'net' => $net,
             'workAccidentRate' => $atRate,
             'regime' => $regime,
-            'ratesSince' => self::ratesFor(self::$month ?? date('Y-m'))['since'],
+            'ratesSince' => self::current()['since'],
             'extras' => [],
             'extrasTotal' => 0,
         ] + $employer + ['employerCost' => $gross + array_sum($employer)];
@@ -257,12 +313,13 @@ final class TunisianPayroll
     /**
      * SMIG mensuel applicable au mois AAAA-MM selon l'horaire du contrat : régime 48 h, régime 40 h,
      * entre les deux au prorata, et au-dessous de 40 h au prorata du régime 40 h.
+     *
+     * @param list<array{since: string, label: string, rates: array<string, mixed>}> $custom taux saisis par l'établissement
      */
-    public static function smig(string $month, ?int $weeklyHours = null): int
+    public static function smig(string $month, ?int $weeklyHours = null, array $custom = []): int
     {
-        $year = (int) substr($month, 0, 4);
-        $year = min(max($year, array_key_first(self::SMIG_48)), array_key_last(self::SMIG_48));
-        [$s48, $s40] = [self::SMIG_48[$year], self::SMIG_40[$year]];
+        $rates = self::ratesFor($month, $custom);
+        [$s48, $s40] = [$rates['smig48'], $rates['smig40']];
         $hours = null === $weeklyHours || $weeklyHours <= 0 ? 48 : min(48, $weeklyHours);
         if ($hours <= 40) {
             return (int) round($s40 * $hours / 40);

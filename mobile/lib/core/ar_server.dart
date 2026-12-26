@@ -304,6 +304,22 @@ const serverArabic = <String, String>{
   'Code de pointage faux ou expiré : regardez le code affiché sur place (il change chaque minute) et réessayez.': 'كود الحضور غالط ولا وفى : شوف الكود المعروض في المحلّ (يتبدّل كل دقيقة) وعاود.',
   'L\'emplacement de l\'établissement n\'est pas enregistré : demandez au gérant d\'utiliser le code affiché sur place.': 'بلاصة المحلّ موش مسجّلة : اطلب من المسيّر تستعملو الكود المعروض في المحلّ.',
   'Autorisez la position de votre téléphone pour pointer sur place.': 'اسمح بموقع التليفون باش تسجّل حضورك في المحلّ.',
+  // Taux de paie (à relire)
+  'CNSS, part salariale': 'CNSS، حصّة الأجير',
+  'CNSS, part patronale': 'CNSS، حصّة المؤجّر',
+  'TFP, formation professionnelle': 'TFP، التكوين المهني',
+  'FOPROLOS, logement social': 'FOPROLOS، السكن الاجتماعي',
+  'CSS, contribution sociale de solidarité': 'CSS، المساهمة الاجتماعية التضامنية',
+  'CSS, revenu annuel non soumis': 'CSS، دخل العام المعفى',
+  'Frais professionnels': 'المصاريف المهنية',
+  'Frais professionnels, plafond par an': 'المصاريف المهنية، السقف في العام',
+  'Déduction chef de famille, par an': 'طرح رئيس العائلة، في العام',
+  'Déduction par enfant, par an': 'الطرح على كل ولد، في العام',
+  'SMIG mensuel, régime 48 h': 'SMIG في الشهر، نظام 48 ساعة',
+  'SMIG mensuel, régime 40 h': 'SMIG في الشهر، نظام 40 ساعة',
+  'IRPP, barème annuel': 'IRPP، جدول العام',
+  'Taux saisis': 'النسب المدخّلة',
+  'Ces taux n\'existent plus : rouvrez la page.': 'النسب هاذي ما عادش موجودة: عاود حلّ الصفحة.',
 };
 
 const _days = {'lun.': 'الاثنين', 'mar.': 'الثلاثاء', 'mer.': 'الأربعاء', 'jeu.': 'الخميس', 'ven.': 'الجمعة', 'sam.': 'السبت', 'dim.': 'الأحد'};
@@ -378,4 +394,17 @@ final serverPatterns = <(RegExp, String Function(RegExpMatch))>[
   (RegExp(r'^La somme des lignes \((.+)\) ne correspond pas au total HT \((.+)\)\.$'), (m) => 'مجموع السطور (${m[1]}) موش كيف المجموع من غير تافا (${m[2]}).'),
   (RegExp(r'^HT \+ TVA \+ timbre = (.+), mais le TTC lu est (.+)\.$'), (m) => 'من غير تافا + تافا + تامبر = ${m[1]}، أما المجموع المقري ${m[2]}.'),
   (RegExp(r'^Ligne (\d+) \(« (.+) »\) : reçu à (.+), le coût du produit serait faux\.$'), (m) => 'السطر ${m[1]} (« ${m[2]} ») : داخل بـ ${m[3]}، كلفة السلعة باش تكون غالطة.'),
+  // Taux de paie (à relire)
+  (RegExp(r"^(jusqu'à|au-delà : ).+ %$"), (m) => m[0]!.replaceAll("jusqu'à", 'حتى لـ').replaceAll('au-delà', 'أكثر من هكّا').replaceAll(' DT', ' د.ت')),
+  (RegExp(r'^(\d[\d   ]*(?:,\d+)?) DT$'), (m) => '${m[1]} د.ت'),
+  (RegExp(r'^Des taux sont déjà saisis à partir de (.+) : modifiez-les\.$'), (m) => 'فمّا نسب مدخّلة من ${m[1]}: بدّلها.'),
+  (RegExp(r'^Aucun taux ne change à partir de (.+)\.$'), (m) => 'حتى نسبة ما تبدّلت من ${m[1]}.'),
+  (RegExp(r'^Choisissez un mois entre (.+) et (.+)\.$'), (m) => 'اختار شهر بين ${m[1]} و ${m[2]}.'),
+  (RegExp(r'^La paie de (.+) est clôturée : ses taux ne changent plus\. Choisissez un mois après (.+)\.$'), (m) => 'خلاص ${m[1]} تسكّر: النسب متاعو ما عادش تتبدّل. اختار شهر بعد ${m[2]}.'),
+  (RegExp(r'^IRPP : le barème compte entre 1 et (\d+) tranches\.$'), (m) => 'IRPP: الجدول فيه بين 1 و ${m[1]} شرائح.'),
+  (RegExp(r'^IRPP, tranche (\d+) : indiquez un taux entre 0 et (\d+) %\.$'), (m) => 'IRPP، الشريحة ${m[1]}: حطّ نسبة بين 0 و ${m[2]} %.'),
+  (RegExp(r'^IRPP, tranche (\d+) : indiquez son plafond en dinars, sans millimes\.$'), (m) => 'IRPP، الشريحة ${m[1]}: حطّ السقف بالدينار، من غير مليمات.'),
+  (RegExp(r'^IRPP, tranche (\d+) : son plafond doit dépasser celui de la tranche précédente\.$'), (m) => 'IRPP، الشريحة ${m[1]}: السقف لازم يفوت سقف الشريحة اللي قبلها.'),
+  (RegExp(r'^IRPP, tranche (\d+) : son taux ne peut pas être plus bas que celui de la tranche précédente\.$'), (m) => 'IRPP، الشريحة ${m[1]}: النسبة ما تنجّمش تكون أقل من الشريحة اللي قبلها.'),
+  (RegExp(r'^(.+) : indiquez un nombre entre (.+) et (.+) (DT|%)\.$'), (m) => '${serverArabic[m[1]] ?? m[1]}: حطّ رقم بين ${m[2]} و ${m[3]} ${m[4] == 'DT' ? 'د.ت' : '%'}.'),
 ];

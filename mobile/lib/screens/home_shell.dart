@@ -39,6 +39,7 @@ import 'management_screen.dart';
 import 'orders_screen.dart';
 import 'partners_screen.dart';
 import 'pastry_screen.dart';
+import 'payroll_rates_screen.dart';
 import 'payroll_screen.dart';
 import 'planning_screen.dart';
 import 'purchase_order_screen.dart';
@@ -638,6 +639,7 @@ class _CommandPaletteState extends State<_CommandPalette> {
   static const _keywords = {
     'accounting': 'comptable comptabilite grand livre balance bilan tva compte ecritures expert',
     'summary': 'resultat benefice perte marge tva chiffre',
+    'payroll_rates': 'taux bareme cnss tfp foprolos css irpp smig cotisations patronales salariales parametrage tranches',
     'declarations': 'cnss irpp impot impots retenue source declaration trimestre fisc',
     'payroll': 'paie paye salaire salaires payer cloturer virement lancer',
     'payslips': 'bulletin bulletins fiche paie paye salaire',
@@ -828,7 +830,7 @@ List<_Space> _spaces() => [
   (id: 'config', icon: Symbols.tune_rounded, label: tr('Config'), sub: tr('Comptes et accès, réglages, abonnement')),
 ];
 
-const _hrPages = {'planning', 'staff_requests', 'hr', 'contracts', 'team_hr', 'payroll', 'payslips', 'declarations'};
+const _hrPages = {'planning', 'staff_requests', 'hr', 'contracts', 'team_hr', 'payroll', 'payslips', 'declarations', 'payroll_rates'};
 const _reservationPages = {'reservations', 'reservations_all'};
 const _comptaPages = {'summary', 'accounting', 'vat', 'taxes', 'treasury', 'bank_statement', 'expenses'};
 const _configPages = {'accounts', 'settings', 'subscription', 'guide'};
@@ -917,7 +919,7 @@ List<BandAction> _spaceShortcuts(Me? me, String space, ValueChanged<String> open
         top: [if (me?.isOwner ?? false) board(tr('Tableau de bord RH'))],
         groups: [
           (icon: Symbols.diversity_3_rounded, title: tr('Gestion du personnel'), entries: pick(['hr', 'contracts', 'team_hr', 'staff_requests', 'planning'])),
-          (icon: Symbols.payments_rounded, title: tr('Paie'), entries: pick(['payroll', 'payslips', 'declarations'])),
+          (icon: Symbols.payments_rounded, title: tr('Paie'), entries: pick(['payroll', 'payslips', 'declarations', 'payroll_rates'])),
         ],
       );
     case 'compta':
@@ -1188,6 +1190,8 @@ List<BandAction> _spaceShortcuts(Me? me, String space, ValueChanged<String> open
         if (shows('payroll')) feature('payslips', 'payroll', Symbols.receipt_long_rounded, tr('Bulletins de paie'), () => const PayslipsScreen(), sub: tr('Tous les bulletins, période par période')),
         if (shows('payroll'))
           feature('declarations', 'payroll', Symbols.account_balance_rounded, tr('Déclarations'), () => const DeclarationsScreen(), sub: tr('CNSS du trimestre, impôts retenus (IRPP) à verser')),
+        if (shows('payroll'))
+          feature('payroll_rates', 'payroll', Symbols.percent_rounded, tr('Taux de paie'), () => const PayrollRatesScreen(), sub: tr('CNSS, TFP, FOPROLOS, CSS, IRPP et SMIG, par date')),
         if (me?.canManage ?? true) page('accounts', Symbols.manage_accounts_rounded, tr('Comptes et accès'), () => const AccountsScreen(), sub: tr('Qui peut se connecter et faire quoi')),
       ],
     ),
