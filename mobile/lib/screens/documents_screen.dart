@@ -293,7 +293,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
               money: missing > 0 ? -missing : surplus,
               icon: Symbols.point_of_sale_rounded,
               tone: missing > 0 ? PillTone.danger : PillTone.neutral,
-              note: missing > 0 && surplus > 0 ? tr('manque ; en trop ailleurs : {0}', [dt(surplus)]) : tr('{0} clôtures', [_sum('gapCount')]),
+              note: missing > 0 && surplus > 0 ? tr('manque ; en trop ailleurs : {0}', [dt(surplus)]) : _sum('gapCount') == 1 ? tr('1 clôture') : tr('{0} clôtures', [_sum('gapCount')]),
               selected: _closures && _filter == 'gap',
               onTap: () => _show(closures: true, filter: 'gap'),
             ),

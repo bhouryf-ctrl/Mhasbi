@@ -243,8 +243,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Aide'), findsNothing);
 
-    expect(find.textContaining('Café Test'), findsOneWidget); // tableau de bord du compte connecté
+    // Tableau de bord du compte connecté : sur téléphone, l'établissement est nommé dans le menu
     expect(find.text('Créer mon compte'), findsNothing);
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Café Test'), findsOneWidget);
   });
 
   testWidgets('présentation : une seule fois, puis le guide d\'utilisation ouvre les pages', (tester) async {

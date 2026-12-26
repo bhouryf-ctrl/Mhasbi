@@ -1047,7 +1047,7 @@ List<BandAction> _spaceShortcuts(Me? me, String space, ValueChanged<String> open
         tab('stock', Symbols.inventory_2_rounded, tr('Stock et pertes'), HomeShell.stock, sub: tr('Stock restant, casse, inventaire')),
         tab('delivery', Symbols.local_shipping_rounded, tr('Facture fournisseur'), HomeShell.scan, argument: DocKind.invoice, sub: tr('Photo de la facture du fournisseur')),
         if (shows('purchase_order'))
-          feature('purchase_order', 'purchase_order', Symbols.shopping_cart_rounded, tr('Commandes fournisseurs'), () => const PurchaseOrderScreen(), sub: tr('Produits à commander')),
+          feature('purchase_order', 'purchase_order', Symbols.shopping_cart_rounded, tr('Produits à commander'), () => const PurchaseOrderScreen(), sub: tr('Commandes fournisseurs')),
         page('suppliers', Symbols.contacts_rounded, tr('Fournisseurs'), () => const SuppliersScreen(), sub: tr('Contacts et achats')),
         if (money && shows('analytics'))
           feature('analytics_products', 'analytics', Trend.up, tr('Produits et tendances'), () => const AnalyticsScreen(initialView: 'products'), sub: tr('Chaque produit mois par mois')),

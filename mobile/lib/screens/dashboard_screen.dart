@@ -43,7 +43,12 @@ String greeting(Me? me) {
   return evening ? tr('Bonsoir, {0}', [first]) : (h < 12 ? tr('Bonjour, {0}', [first]) : tr('Bon après-midi, {0}', [first]));
 }
 
-String homeSub(Me? me) => [if (me?.cafe != null) me!.cafe, date(isoDate(businessToday()), long: true, weekday: true)].join(' · ');
+/// Sur téléphone, seulement le jour : l'établissement est déjà écrit dans le menu.
+String homeSub(BuildContext context, Me? me) {
+  final today = isoDate(businessToday());
+  if (MediaQuery.sizeOf(context).width < Breakpoints.tablet) return date(today, weekday: true);
+  return [if (me?.cafe != null) me!.cafe, date(today, long: true, weekday: true)].join(' · ');
+}
 
 /// Accueil : les ventes du jour, ce qui reste à faire ce soir, les achats à traiter et l'argent.
 /// Les autres chiffres sont plus bas, sous « Plus de chiffres », avec leur réglage.
@@ -142,7 +147,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final page = BandPage(
       home: true,
       title: greeting(me),
-      sub: homeSub(me),
+      sub: homeSub(context, me),
       ring: _percent == null ? null : (_percent! / 100, tr('objectif')),
       actions: _actions(me),
       onRefresh: _load,

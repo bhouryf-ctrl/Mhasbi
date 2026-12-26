@@ -189,7 +189,7 @@ class _EmployeeHomeState extends State<EmployeeHome> {
       openScreen: _open,
       child: BandPage(
         title: greeting(me),
-        sub: homeSub(me),
+        sub: homeSub(context, me),
         onRefresh: _load,
         actions: [
           if (_hasTill) BandAction(icon: Symbols.point_of_sale_rounded, label: tr('Caisse'), onTap: () => _open('till')),
