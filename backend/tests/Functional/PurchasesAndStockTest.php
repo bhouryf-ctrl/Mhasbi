@@ -122,6 +122,7 @@ final class PurchasesAndStockTest extends ApiTestCase
     {
         $id = $this->invoice()['id'];
         self::assertSame(64_000, $this->due());
+        self::assertSame([$id], array_column($this->api('GET', '/api/invoices?unpaid=1'), 'id'));
         $paid = $this->api('POST', '/api/invoices/'.$id.'/payment', ['paymentMethod' => 'cheque', 'amount' => 20_000]);
         self::assertResponseIsSuccessful();
         self::assertSame([20_000, 44_000, null], [$paid['paidAmount'], $paid['remaining'], $paid['paidOn']]);
@@ -140,6 +141,7 @@ final class PurchasesAndStockTest extends ApiTestCase
         $paid = $this->api('POST', '/api/invoices/'.$id.'/payment', ['paymentMethod' => 'cash', 'amount' => 44_000]);
         self::assertSame([0, date('Y-m-d')], [$paid['remaining'], $paid['paidOn']]);
         self::assertSame([[-44_000, -20_000], 0], [$this->money(), $this->due()]);
+        self::assertSame([], $this->api('GET', '/api/invoices?unpaid=1'));
         self::assertSame([0, -20_000], $this->ledger());
 
         // Le dernier paiement annulé : le premier reste

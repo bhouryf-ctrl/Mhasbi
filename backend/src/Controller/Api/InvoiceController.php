@@ -50,6 +50,14 @@ final class InvoiceController extends ApiController
             return $this->json(array_map($this->presenter->invoice(...), $invoices->findBy(['cafe' => $this->cafe(), 'supplier' => $supplier], ['issuedOn' => 'DESC', 'id' => 'DESC'], 1000)));
         }
 
+        // Toutes les factures qui restent à payer (?unpaid=1), la plus urgente d'abord
+        if ($request->query->getBoolean('unpaid')) {
+            $due = array_filter($invoices->findBy(['cafe' => $this->cafe(), 'status' => DocumentStatus::Validated, 'paidOn' => null]), static fn (Invoice $i) => $i->getRemaining() > 0);
+            usort($due, static fn (Invoice $a, Invoice $b) => [$a->getDueOn(), $a->getId()] <=> [$b->getDueOn(), $b->getId()]);
+
+            return $this->json(array_map($this->presenter->invoice(...), $due));
+        }
+
         // Par pages de 50 (?page=2…) ; l'en-tête X-Has-More dit s'il en reste
         $page = max(1, min(1000, $request->query->getInt('page', 1)));
         $items = $invoices->forCafe($this->cafe(), $status, 51, ($page - 1) * 50);
@@ -69,6 +77,15 @@ final class InvoiceController extends ApiController
         $invoice = new Invoice($cafe, $this->storePages($request, $storage, $cafe->getId()));
         $this->em->persist($invoice);
         $order?->setInvoice($invoice);
+        // « Saisir à la main » avec des photos : elles sont gardées, rien n'est lu
+        if ($request->request->getBoolean('manual')) {
+            $invoice->setStatus(DocumentStatus::ToVerify);
+            $invoice->setIssuedOn($cafe->businessDay());
+            $invoice->setSupplier($order?->getSupplier());
+            $this->em->flush();
+
+            return $this->json($this->presenter->invoice($invoice), Response::HTTP_CREATED);
+        }
         $this->em->flush();
 
         $bus->dispatch(new ReadDocument(ReadDocument::INVOICE, $invoice->getId()));
