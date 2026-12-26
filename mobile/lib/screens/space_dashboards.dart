@@ -166,6 +166,7 @@ class HrDashboardScreen extends StatelessWidget {
                     span: 6,
                     child: BentoPanel(
                       title: tr('Demandes en attente'),
+                      tone: BlockTone.rose,
                       icon: Symbols.inbox_rounded,
                       trailing: BentoCount(pending.length),
                       child: Column(
@@ -186,6 +187,7 @@ class HrDashboardScreen extends StatelessWidget {
                     span: 6,
                     child: BentoPanel(
                       title: tr('Contrats qui finissent bientôt'),
+                      tone: BlockTone.sun,
                       icon: Symbols.event_busy_rounded,
                       child: Column(
                         children: [
@@ -301,6 +303,7 @@ Widget _comptaBoard(BuildContext context, Json report, Me? me) {
         span: 6,
         child: BentoPanel(
           title: tr('Plus grosses dépenses du mois'),
+          tone: BlockTone.rose,
           icon: Symbols.payments_rounded,
           onTap: () => go('summary'),
           child: top.isEmpty
@@ -315,6 +318,7 @@ Widget _comptaBoard(BuildContext context, Json report, Me? me) {
         span: 6,
         child: BentoPanel(
           title: tr('Pour le comptable'),
+          tone: BlockTone.sun,
           icon: Symbols.send_rounded,
           onTap: () => go('accounting'),
           child: Column(
@@ -448,6 +452,7 @@ class _ReservationsDashboardScreenState extends State<ReservationsDashboardScree
                   span: 4,
                   child: BentoPanel(
                     title: tr('Prochaines arrivées aujourd\'hui'),
+                    tone: BlockTone.sun,
                     icon: Symbols.schedule_rounded,
                     child: coming.isEmpty
                         ? EmptyState(compact: true, art: EmptyArt.notebook, title: tr('Plus de réservation prévue aujourd\'hui.'))
@@ -557,6 +562,7 @@ class _ReservationsDashboardScreenState extends State<ReservationsDashboardScree
                     span: total > 0 ? 12 : 4,
                     child: BentoPanel(
                       title: tr('Page de réservation pour vos clients'),
+                      tone: BlockTone.rose,
                       icon: Symbols.link_rounded,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -672,6 +678,7 @@ class ConfigDashboardScreen extends StatelessWidget {
                   span: 4,
                   child: BentoPanel(
                     title: tr('Comptes et accès'),
+                    tone: BlockTone.sun,
                     icon: Symbols.manage_accounts_rounded,
                     trailing: BentoCount(accounts.length),
                     onTap: () => go('accounts'),

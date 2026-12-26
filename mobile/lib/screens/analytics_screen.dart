@@ -7,6 +7,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'analytics_tiles.dart';
@@ -57,6 +58,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
     final me = SessionScope.of(context).me;
+    final imports = [
+      if (me?.canManage ?? false) TextButton.icon(onPressed: () => _import(_loader.currentState!.reload), icon: const Icon(Symbols.upload_file_rounded), label: Text(tr('Importer un historique'))),
+    ];
     return Scaffold(
       body: SafeArea(
         top: false,
@@ -68,11 +72,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             onRefresh: reload,
             child: ScreenList(
               children: [
-                PageHeader(
-                  title: _head.$1,
-                  subtitle: _head.$2,
-                  actions: [if (me?.canManage ?? false) TextButton.icon(onPressed: () => _import(reload), icon: const Icon(Symbols.upload_file_rounded), label: Text(tr('Importer un historique')))],
-                ),
+                // Vue d'ensemble : les raccourcis de l'espace ; ailleurs, le bouton de la page
+                if (_view == 'overview') SpaceHero(title: _head.$1, sentence: _head.$2, actions: imports) else PageHeader(title: _head.$1, subtitle: _head.$2, actions: imports),
                 const SizedBox(height: Space.m),
                 if (data['asOf'] != null && data['asOf'] != isoDate(DateTime.now()) && !(data['months'] as List).every((m) => (m as Json)['revenue'] == 0))
                   Padding(
@@ -278,7 +279,7 @@ class _ProductRow extends StatelessWidget {
       final spark = Semantics(label: tr('Ventes des 12 derniers mois'), child: Sparkline(q, height: 32, area: false));
       final bar = ClipRRect(
         borderRadius: BorderRadius.circular(2),
-        child: LinearProgressIndicator(value: (amount / max).clamp(0, 1).toDouble(), minHeight: 6, color: p.data, backgroundColor: Colors.transparent),
+        child: LinearProgressIndicator(value: (amount / max).clamp(0, 1).toDouble(), minHeight: 8, color: p.accent, backgroundColor: Colors.transparent),
       );
       final figure = Column(crossAxisAlignment: CrossAxisAlignment.end, children: [Amount(amount, size: 16), ?_trend()]);
       return InkWell(

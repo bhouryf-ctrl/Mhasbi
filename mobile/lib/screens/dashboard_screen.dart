@@ -10,6 +10,7 @@ import '../core/models.dart';
 import '../core/pending_orders.dart';
 import '../core/session.dart';
 import '../ui/article_image.dart';
+import '../ui/band.dart';
 import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
@@ -259,25 +260,15 @@ class _BodyState extends State<_Body> {
     };
     final quick = quickActions(me);
     final finish = quick.firstWhere((a) => a.button.id == 'finish');
-    final header = PageHeader(
+    final header = SpaceHero(
       title: greeting,
-      subtitle: [if (me?.cafe != null) me!.cafe, date(today, long: true, weekday: true)].join(' · '),
-      actions: [
-        // Les autres raccourcis de l'ancien bandeau, et les réglages (téléphone, tablette)
-        GuideTarget(
-          'home.receive',
-          child: MoreMenu(
-            items: [
-              for (final a in quick)
-                if (a != finish) MoreItem(a.button.icon, a.button.label, () => openQuickAction(context, a)),
-              if (!isWide(context)) MoreItem(Symbols.settings_rounded, tr('Réglages'), () => open(const SettingsScreen())),
-            ],
-          ),
-        ),
-        GuideTarget(
-          'home.close',
-          child: FilledButton(onPressed: () => openQuickAction(context, finish), child: Text(finish.button.label)),
-        ),
+      sentence: [if (me?.cafe != null) me!.cafe, date(today, long: true, weekday: true)].join(' · '),
+      ring: goal == null || goal == 0 ? null : (todayRevenue / goal, tr('objectif')),
+      shortcuts: [
+        BandAction(icon: finish.button.icon, label: finish.button.label, primary: true, guideId: 'home.close', onTap: () => openQuickAction(context, finish)),
+        for (final a in quick.where((a) => a.button.id == 'delivery')) BandAction(icon: a.button.icon, label: a.button.label, guideId: 'home.receive', onTap: () => openQuickAction(context, a)),
+        for (final a in quick.where((a) => a != finish && a.button.id != 'delivery')) BandAction(icon: a.button.icon, label: a.button.label, onTap: () => openQuickAction(context, a)),
+        if (!isWide(context)) BandAction(icon: Symbols.settings_rounded, label: tr('Réglages'), onTap: () => open(const SettingsScreen())),
       ],
     );
     final balances = d.treasury?['balances'] as Json?;
@@ -353,6 +344,7 @@ class _BodyState extends State<_Body> {
           span: 4,
           child: BentoPanel(
             title: tr('À payer sous 3 jours'),
+            tone: BlockTone.sun,
             icon: Symbols.event_upcoming_rounded,
             child: Column(
               children: [
@@ -581,30 +573,30 @@ class _DayFigures extends StatelessWidget {
     final p = Palette.current;
     final wide = MediaQuery.sizeOf(context).width >= 1100;
     final ratio = goal == null || goal == 0 ? null : today / goal!;
-    final main = InkWell(
-      onTap: onDay,
-      borderRadius: BorderRadius.circular(Radii.field),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(tr('Ventes du jour'), style: TypeScale.h3),
-          const SizedBox(height: Space.xxs),
-          MainAmount(today),
-          const SizedBox(height: Space.s),
-          if (ratio != null) ...[
-            Semantics(
-              label: tr('Objectif du jour : {0} sur {1}', [dt(today), dt(goal)]),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(Radii.pill),
-                child: LinearProgressIndicator(value: ratio.clamp(0, 1).toDouble(), minHeight: 6, color: ratio >= 1 ? p.success : p.primary, backgroundColor: p.border),
-              ),
-            ),
-            const SizedBox(height: Space.xs),
-            Text(tr('{0} de l\'objectif du jour ({1})', [ltr('${(ratio * 100).round()} %'), dt(goal)]), style: TypeScale.table.copyWith(color: p.inkSecondary)),
-          ] else if (today == 0 && pending == 0)
-            Text(tr('Pas encore de ventes validées aujourd\'hui.'), style: TypeScale.table.copyWith(color: p.inkSecondary)),
-          if (pending > 0) Text(tr('+ {0} à vérifier', [dt(pending)]), style: TypeScale.table.copyWith(color: p.warningInk)),
-        ],
+    // Carte bleu nuit : le chiffre du jour ; carte jaune : l'argent et le stock
+    final main = Material(
+      color: p.night,
+      borderRadius: BorderRadius.circular(Radii.card),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onDay,
+        child: Padding(
+          padding: const EdgeInsets.all(Space.m),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(tr('Ventes du jour'), style: TypeScale.h3.copyWith(color: Colors.white)),
+              const SizedBox(height: Space.xxs),
+              MainAmount(today, color: Colors.white, unitColor: p.nightInk),
+              const SizedBox(height: Space.s),
+              if (ratio != null) ...[
+                Text(tr('{0} de l\'objectif du jour ({1})', [ltr('${(ratio * 100).round()} %'), dt(goal)]), style: TypeScale.table.copyWith(color: p.nightInk)),
+              ] else if (today == 0 && pending == 0)
+                Text(tr('Pas encore de ventes validées aujourd\'hui.'), style: TypeScale.table.copyWith(color: p.nightInk)),
+              if (pending > 0) Text(tr('+ {0} à vérifier', [dt(pending)]), style: TypeScale.table.copyWith(color: p.accent)),
+            ],
+          ),
+        ),
       ),
     );
     final others = <Widget>[
@@ -617,29 +609,40 @@ class _DayFigures extends StatelessWidget {
         onTap: onStock,
       ),
     ];
-    if (!wide) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          main,
-          const SizedBox(height: Space.l),
-          for (final o in others) ...[
-            Divider(height: 1, color: p.border),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: Space.s),
-              child: o,
+    final money = CardBox(
+      tone: BlockTone.sun,
+      child: wide
+          ? IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (i, o) in others.indexed) ...[
+                    if (i > 0) ...[const SizedBox(width: Space.m), VerticalDivider(width: 1, color: p.sunLine), const SizedBox(width: Space.m)],
+                    Expanded(child: o),
+                  ],
+                ],
+              ),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, o) in others.indexed) ...[
+                  if (i > 0) ...[const SizedBox(height: Space.s), Divider(height: 1, color: p.sunLine), const SizedBox(height: Space.s)],
+                  o,
+                ],
+              ],
             ),
-          ],
-          Divider(height: 1, color: p.border),
-        ],
-      );
+    );
+    if (!wide) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [main, const SizedBox(height: 14), money]);
     }
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(flex: 5, child: main),
-          for (final o in others) ...[const SizedBox(width: Space.l), VerticalDivider(width: 1, color: p.border), const SizedBox(width: Space.l), Expanded(flex: 3, child: o)],
+          Expanded(flex: 2, child: main),
+          const SizedBox(width: 18),
+          Expanded(flex: 3, child: money),
         ],
       ),
     );
@@ -657,6 +660,7 @@ class _TodoStrip extends StatelessWidget {
     final wide = MediaQuery.sizeOf(context).width >= 1100;
     return BentoPanel(
       title: tr('À faire maintenant'),
+      tone: BlockTone.rose,
       icon: Symbols.notifications_active_rounded,
       trailing: BentoCount(todo.length),
       child: wide && todo.length > 1
@@ -705,7 +709,6 @@ class _SalesTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.current;
     final wide = MediaQuery.sizeOf(context).width >= 1100;
     final now = DateTime.now();
     final days = {for (final d in history) d['date'] as String: (d['revenue'] as int).toDouble()};
@@ -840,7 +843,7 @@ class _SalesTile extends StatelessWidget {
           ],
           if (range == 'day' && split.isNotEmpty) ...[
             const SizedBox(height: Space.s),
-            SegmentBar(slices: [for (final (i, e) in split.indexed) Slice(e.key, e.value, i == 0 ? p.primary : p.data)]),
+            SegmentBar(slices: [for (final (i, e) in split.indexed) Slice(e.key, e.value, Charts.series[i % Charts.series.length])]),
           ],
         ],
       ),
@@ -1021,7 +1024,7 @@ class _TopTile extends StatelessWidget {
                                   ],
                                 ),
                                 const SizedBox(height: 4),
-                                ThresholdGauge(value: (a['amount'] as int) / max, height: 6, color: i == 0 ? p.primary : p.data),
+                                ThresholdGauge(value: (a['amount'] as int) / max, height: 8, color: Charts.rank),
                               ],
                             ),
                           ),
@@ -1054,7 +1057,6 @@ class _CategoryTile extends StatelessWidget {
     final main = entries.take(5).toList();
     final rest = entries.skip(5).fold<int>(0, (s, e) => s + e.value);
     final total = entries.fold<int>(0, (s, e) => s + e.value);
-    final p = Palette.current;
     final rows = [for (final e in main) (e.key, e.value), if (rest > 0) (tr('Autres'), rest)];
     return BentoPanel(
       title: tr('Ventes par catégorie'),
@@ -1063,7 +1065,7 @@ class _CategoryTile extends StatelessWidget {
           ? EmptyState(compact: true, art: EmptyArt.cup, title: tr('Pas encore de ventes à répartir'))
           : Column(
               children: [
-                for (final (i, (name, amount)) in rows.indexed)
+                for (final (name, amount) in rows)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Column(
@@ -1080,7 +1082,7 @@ class _CategoryTile extends StatelessWidget {
                           ],
                         ),
                         const SizedBox(height: Space.xxs),
-                        ThresholdGauge(value: amount / rows.first.$2, height: 6, color: i == 0 ? p.primary : p.data),
+                        ThresholdGauge(value: amount / rows.first.$2, height: 8, color: Charts.rank),
                       ],
                     ),
                   ),
@@ -1118,6 +1120,7 @@ class _CashTile extends StatelessWidget {
     final due = treasury['dueWithin30Days'] as int? ?? 0;
     return BentoPanel(
       title: tr('Banque et caisse'),
+      tone: BlockTone.sun,
       icon: Symbols.account_balance_wallet_rounded,
       onTap: onTap,
       child: Column(
@@ -1165,6 +1168,7 @@ class _StockTile extends StatelessWidget {
     final p = Palette.current;
     return BentoPanel(
       title: tr('Stock à surveiller'),
+      tone: BlockTone.rose,
       icon: Symbols.inventory_2_rounded,
       trailing: low.isEmpty ? null : BentoCount(low.length),
       onTap: onTap,

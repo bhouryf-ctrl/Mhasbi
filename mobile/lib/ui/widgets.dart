@@ -173,7 +173,7 @@ ThemeData buildTheme() {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: p.surface,
+      fillColor: p.field,
       border: border(p.borderStrong),
       enabledBorder: border(p.borderStrong),
       focusedBorder: border(p.primary, 2),
@@ -205,7 +205,7 @@ ThemeData buildTheme() {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: p.isDark ? p.ink : p.primary,
-        backgroundColor: p.surface,
+        backgroundColor: Colors.transparent,
         minimumSize: const Size(64, 48),
         padding: const EdgeInsets.symmetric(horizontal: Space.m),
         textStyle: _ui(16, FontWeight.w600),
@@ -539,7 +539,7 @@ class PeriodBar extends StatelessWidget {
   );
 }
 
-/// Lignes séparées par un filet, sans cadre.
+/// Carte de lignes séparées par un filet.
 class RowsCard extends StatelessWidget {
   const RowsCard({super.key, required this.children, this.empty});
 
@@ -549,16 +549,20 @@ class RowsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: Space.s),
-    child: children.isEmpty
-        ? Padding(
-            padding: const EdgeInsets.symmetric(vertical: Space.m),
-            child: Text(empty ?? tr('Rien à afficher.'), style: TypeScale.table.copyWith(color: AppColors.muted)),
-          )
-        : Column(
-            children: [
-              for (var i = 0; i < children.length; i++) ...[if (i > 0) const Divider(), children[i]],
-            ],
-          ),
+    child: CardBox(
+      rule: false,
+      padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.xxs),
+      child: children.isEmpty
+          ? Padding(
+              padding: const EdgeInsets.symmetric(vertical: Space.s),
+              child: Text(empty ?? tr('Rien à afficher.'), style: TypeScale.table.copyWith(color: AppColors.muted)),
+            )
+          : Column(
+              children: [
+                for (var i = 0; i < children.length; i++) ...[if (i > 0) const Divider(), children[i]],
+              ],
+            ),
+    ),
   );
 }
 
@@ -687,8 +691,9 @@ class Notice extends StatelessWidget {
     child: InkWell(
       borderRadius: BorderRadius.circular(Radii.field),
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: Space.xs),
+      child: Ink(
+        padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: 10),
+        decoration: BoxDecoration(color: tone == Tone.info ? Palette.current.surface : _bg(tone), borderRadius: BorderRadius.circular(Radii.field)),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -857,8 +862,9 @@ class _SortableTableState<T> extends State<SortableTable<T>> {
       final key = widget.columns[_column!].sortKey;
       rows.sort((a, b) => _ascending ? key(a).compareTo(key(b)) : key(b).compareTo(key(a)));
     }
-    return SizedBox(
-      width: double.infinity,
+    return CardBox(
+      rule: false,
+      padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.xxs),
       child: DataTable(
         horizontalMargin: 0,
         sortColumnIndex: _column,

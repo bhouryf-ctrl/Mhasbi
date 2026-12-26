@@ -21,7 +21,7 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
   final List<Widget>? actions;
 
   @override
-  Size get preferredSize => const Size.fromHeight(64);
+  Size get preferredSize => Size.fromHeight(TypeScale.desktop ? 64 + Space.m + Space.xs : 64);
 
   @override
   Widget build(BuildContext context) => BandBar(title: title, actions: actions ?? const []);

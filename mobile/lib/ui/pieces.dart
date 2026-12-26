@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/i18n.dart';
 import '../core/offline.dart';
+import 'kit.dart' show InCard;
 import 'pastrami.dart';
 import 'tokens.dart';
 
@@ -39,7 +40,7 @@ abstract final class Txt {
 // Cartes et lignes
 // ---------------------------------------------------------------------------------------------
 
-/// Carte blanche : des blocs empilés, 12 px entre eux.
+/// Carte : des blocs empilés, 12 px entre eux.
 class Panel extends StatelessWidget {
   const Panel({super.key, required this.children, this.title, this.trailing, this.gap = 12, this.padding = const EdgeInsets.all(Space.m)});
 
@@ -73,14 +74,16 @@ class Panel extends StatelessWidget {
         side: BorderSide(color: p.border),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: padding,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (i, b) in blocks.indexed) ...[if (i > 0) SizedBox(height: gap), b],
-          ],
+      child: InCard(
+        child: Padding(
+          padding: padding,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, b) in blocks.indexed) ...[if (i > 0) SizedBox(height: gap), b],
+            ],
+          ),
         ),
       ),
     );

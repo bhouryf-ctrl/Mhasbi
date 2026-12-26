@@ -10,33 +10,40 @@ import 'tokens.dart';
 
 /// Ce que le bandeau demande à l'application : ouvrir le menu (téléphone, tablette) et le nom d'une page du menu.
 class ShellScope extends InheritedWidget {
-  const ShellScope({super.key, required this.openMenu, required this.titleOf, required super.child});
+  const ShellScope({super.key, required this.openMenu, required this.titleOf, this.shortcuts = const [], required super.child});
 
   /// null : pas de menu à ouvrir (ordinateur)
   final VoidCallback? openMenu;
   final String? Function(String? id) titleOf;
 
+  /// Raccourcis de l'espace en cours, dans le bandeau de son tableau de bord.
+  final List<BandAction> shortcuts;
+
   static ShellScope? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<ShellScope>();
 
   @override
-  bool updateShouldNotify(ShellScope old) => (openMenu == null) != (old.openMenu == null);
+  bool updateShouldNotify(ShellScope old) =>
+      (openMenu == null) != (old.openMenu == null) || shortcuts.length != old.shortcuts.length || (shortcuts.isNotEmpty && shortcuts.first.label != old.shortcuts.first.label);
 }
 
-/// Un bouton du bandeau. Un seul par page est [primary] (safran). [guide] : identifiant que Pastrami peut montrer.
+/// Un bouton du bandeau. Un seul par page est [primary] (safran). [guideId] : identifiant que Pastrami peut montrer.
 class BandAction {
-  const BandAction({required this.icon, required this.label, required this.onTap, this.primary = false, this.guide});
+  const BandAction({required this.icon, required this.label, required this.onTap, this.primary = false, this.guideId});
 
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
   final bool primary;
-  final String? guide;
+  final String? guideId;
 }
 
 /// Bandeau bleu nuit d'une page : titre, boutons, Pastrami au bout de la ligne du titre.
-/// Téléphone : titre puis boutons ; à partir de 900 px : une seule ligne de 80 px.
+/// Téléphone, et tableaux de bord : titre puis boutons ; ailleurs, à partir de 900 px : une seule ligne de 80 px.
 class PageBand extends StatelessWidget {
-  const PageBand({super.key, required this.title, this.sub, this.actions = const [], this.others = const [], this.home = false, this.onBack});
+  const PageBand({super.key, required this.title, this.sub, this.actions = const [], this.others = const [], this.home = false, this.onBack, this.ring});
+
+  /// Part atteinte (objectif du jour), en anneau à côté du titre : part et libellé.
+  final (double, String)? ring;
 
   final String title;
   final String? sub;
@@ -53,7 +60,7 @@ class PageBand extends StatelessWidget {
 
   static const _light = Color(0xFFFFFFFF);
   static const _pill = Color(0x1FFFFFFF);
-  static const _pillEdge = Color(0x73FFFFFF);
+  static const _pillEdge = Color(0x33FFFFFF);
   static const _onGold = Color(0xFF1F1B16);
 
   /// Bas du dernier bandeau dessiné : les messages se posent juste dessous.
@@ -117,7 +124,7 @@ class PageBand extends StatelessWidget {
         final width = MediaQuery.sizeOf(context).width;
         final phone = width < Breakpoints.tablet;
         final wide = width >= 900;
-        final row = home ? width >= 1280 : wide;
+        final row = wide && !home;
         final side = phone ? 14.0 : (width >= Breakpoints.desktop ? Space.l : 20.0);
         final lead = _lead(context, onBack);
         final head = Column(
@@ -170,7 +177,7 @@ class PageBand extends StatelessWidget {
               ),
             ),
           );
-          return a.guide == null ? button : GuideTarget(a.guide!, child: button);
+          return a.guideId == null ? button : GuideTarget(a.guideId!, child: button);
         }
 
         final Widget? pills;
@@ -196,6 +203,11 @@ class PageBand extends StatelessWidget {
                     ),
                   ),
                 ),
+              for (final o in others)
+                Padding(
+                  padding: const EdgeInsets.only(top: Space.xs),
+                  child: o,
+                ),
             ],
           );
         } else {
@@ -210,7 +222,13 @@ class PageBand extends StatelessWidget {
                   children: [
                     if (lead != null) ...[lead, const SizedBox(width: Space.xxs)],
                     Expanded(child: head),
-                    if (pills != null) ...[const SizedBox(width: Space.m), Flexible(flex: 3, child: pills)],
+                    if (pills != null) ...[
+                      const SizedBox(width: Space.m),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: width * 0.45),
+                        child: pills,
+                      ),
+                    ],
                     const SizedBox(width: Space.xs),
                     help,
                   ],
@@ -225,6 +243,7 @@ class PageBand extends StatelessWidget {
                         children: [
                           if (lead != null) ...[lead, const SizedBox(width: 2)],
                           Expanded(child: head),
+                          if (ring != null) _Ring(share: ring!.$1, label: ring!.$2),
                           help,
                         ],
                       ),
@@ -251,6 +270,7 @@ class BandBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _BandFrame(
+    below: Space.xs,
     child: Builder(
       builder: (context) {
         final width = MediaQuery.sizeOf(context).width;
@@ -288,6 +308,49 @@ class BandBar extends StatelessWidget {
   );
 }
 
+/// Anneau d'objectif : la part atteinte en moutarde.
+class _Ring extends StatelessWidget {
+  const _Ring({required this.share, required this.label});
+
+  final double share;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    final percent = '${(share * 100).round()} %';
+    return Semantics(
+      label: '$percent $label',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(start: Space.xs, end: Space.xxs),
+        child: SizedBox.square(
+          dimension: 76,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              CircularProgressIndicator(value: share.clamp(0, 1).toDouble(), strokeWidth: 8, strokeCap: StrokeCap.round, color: p.accent, backgroundColor: p.nightBar.withValues(alpha: 0.45)),
+              Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      percent,
+                      textDirection: TextDirection.ltr,
+                      style: TypeScale.plex(16, weight: FontWeight.w600).copyWith(color: PageBand._light, height: 1.1),
+                    ),
+                    Text(label, style: TypeScale.plex(13).copyWith(color: p.nightInk, height: 1.1)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Pastrami, bouton rond au bout de la ligne du titre : il ne cache jamais un montant.
 class _BandHelp extends StatelessWidget {
   const _BandHelp();
@@ -304,7 +367,10 @@ class _BandHelp extends StatelessWidget {
 
 /// Fond bleu nuit, jusque sous la barre d'état du téléphone, et les couleurs des boutons posés dessus.
 class _BandFrame extends StatefulWidget {
-  const _BandFrame({required this.child});
+  const _BandFrame({required this.child, this.below = 0});
+
+  /// Espace sous le bandeau, sur ordinateur, quand la page colle à lui.
+  final double below;
 
   final Widget child;
 
@@ -328,17 +394,23 @@ class _BandFrameState extends State<_BandFrame> {
   }
 
   @override
-  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-    value: SystemUiOverlayStyle.light,
-    child: Material(
+  Widget build(BuildContext context) {
+    // Ordinateur : un grand bloc arrondi, posé dans la page ; ailleurs, toute la largeur
+    final block = MediaQuery.sizeOf(context).width >= Breakpoints.desktop;
+    final band = Material(
       key: _key,
       color: Palette.current.hero,
+      borderRadius: block ? BorderRadius.circular(Radii.hero) : null,
       child: SafeArea(
         bottom: false,
         child: Theme(data: PageBand.theme(context), child: widget.child),
       ),
-    ),
-  );
+    );
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: block ? Padding(padding: EdgeInsets.fromLTRB(Space.l, Space.m, Space.l, widget.below), child: band) : band,
+    );
+  }
 }
 
 /// Page entière : bandeau, contenu qui défile avec lui, barre d'action fixe en bas s'il y en a une.

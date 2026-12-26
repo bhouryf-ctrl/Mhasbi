@@ -278,9 +278,7 @@ class _Showcase extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      border: BorderDirectional(end: BorderSide(color: AppColors.line)),
-    ),
+    decoration: BoxDecoration(color: Palette.current.surface),
     child: Padding(
       padding: const EdgeInsets.fromLTRB(40, 32, 40, 32),
       child: Column(
