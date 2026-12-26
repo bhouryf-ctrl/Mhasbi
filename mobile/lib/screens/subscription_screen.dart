@@ -39,12 +39,24 @@ class SubscriptionBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final me = SessionScope.of(context).me;
     final s = me?.subscription;
-    if (me == null || !me.isOwner || s == null || !s.needsAttention) return const SizedBox.shrink();
+    if (me == null || s == null || !s.needsAttention) return const SizedBox.shrink();
+    if (!me.isOwner) {
+      // L'équipe doit savoir pourquoi ses saisies sont refusées
+      return s.readOnly ? Notice(tr('Abonnement terminé : consultation seule. Le propriétaire doit choisir une formule pour saisir à nouveau.'), tone: Tone.danger, icon: Symbols.lock_rounded) : const SizedBox.shrink();
+    }
     final String text;
     final Tone tone;
     if (s.pendingRequest) {
       text = tr('Demande d\'abonnement envoyée : elle sera activée dès réception du paiement.');
       tone = Tone.info;
+    } else if (s.readOnly) {
+      text = tr('Consultation seule : vos données sont gardées, mais on ne peut plus rien saisir. Choisissez une formule pour reprendre.');
+      tone = Tone.danger;
+    } else if (!s.active && s.readOnlyFrom != null) {
+      text = s.trial
+          ? tr('Votre essai gratuit est terminé. À partir du {0}, vous pourrez seulement consulter vos données : choisissez une formule.', [date(s.readOnlyFrom, long: true)])
+          : tr('Votre abonnement est terminé. À partir du {0}, vous pourrez seulement consulter vos données : renouvelez-le.', [date(s.readOnlyFrom, long: true)]);
+      tone = Tone.danger;
     } else if (!s.active) {
       text = s.trial
           ? tr('Votre essai gratuit est terminé. Choisissez une formule pour retrouver toutes les fonctionnalités.')
@@ -334,7 +346,11 @@ class _CurrentBanner extends StatelessWidget {
     final String sub;
     if (!current.active) {
       title = current.trial ? tr('Essai gratuit terminé') : tr('Aucune formule en cours');
-      sub = tr('Seuls le stock, les factures, les clôtures et le tableau de bord restent ouverts.');
+      sub = current.readOnly
+          ? tr('Consultation seule : vos données sont gardées, plus rien ne se saisit.')
+          : current.readOnlyFrom == null
+          ? tr('Seuls le stock, les factures, les clôtures et le tableau de bord restent ouverts.')
+          : tr('Les écrans de base restent ouverts. Consultation seule à partir du {0}.', [_dayMonth(current.readOnlyFrom)]);
     } else {
       title = current.trial ? tr('Essai gratuit · toutes les fonctionnalités') : tr('Formule {0}', [trServer(current.planName)]);
       sub = current.daysLeft == 1 ? tr('encore 1 jour, jusqu\'au {0}', [_dayMonth(current.endsOn)]) : tr('encore {0} jours, jusqu\'au {1}', [current.daysLeft, _dayMonth(current.endsOn)]);

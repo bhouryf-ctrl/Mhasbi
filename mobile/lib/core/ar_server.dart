@@ -5,6 +5,7 @@ library;
 
 /// Textes fixes.
 const serverArabic = <String, String>{
+  'L\'abonnement est terminé : vos données restent visibles, mais on ne peut plus rien saisir. Le propriétaire peut choisir une formule dans Réglages > Abonnement.': 'الاشتراك وفى: معلوماتك تبقى تتشاف، أما ما عادش تنجم تكتب. مول المحلّ ينجم يختار عرض في الإعدادات > الاشتراك.',
   'L\'acompte passe par la caisse : touchez « Encaisser » pour en ajouter, ou annulez son ticket dans « Caisse ».':
       'التسبقة تتعدّى بالكاسة: انزل على « خلّص » باش تزيد، ولا الغي التيكي متاعها في « الكاسة ».',
   'Un ticket est déjà fait pour ce gâteau : son taux de TVA ne change plus.': 'تعمل تيكي للقاطو هذا: نسبة الـTVA ما عادش تتبدّل.',

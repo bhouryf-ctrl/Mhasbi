@@ -19,6 +19,8 @@ class Subscription {
       endsOn = j['endsOn'] as String?,
       daysLeft = j['daysLeft'] as int? ?? 0,
       pendingRequest = j['pendingRequest'] as bool? ?? false,
+      readOnly = j['readOnly'] as bool? ?? false,
+      readOnlyFrom = j['readOnlyFrom'] as String?,
       next = j['next'] as Json?;
 
   final String? plan;
@@ -28,6 +30,12 @@ class Subscription {
   final String? endsOn;
   final int daysLeft;
   final bool pendingRequest;
+
+  /// Formule finie depuis plus de 15 jours : on consulte, on ne saisit plus.
+  final bool readOnly;
+
+  /// Premier jour en consultation seule, une fois la formule finie.
+  final String? readOnlyFrom;
 
   /// Formule payée qui prendra le relais à la fin de l'actuelle : { planName, startsOn, endsOn }.
   final Json? next;
