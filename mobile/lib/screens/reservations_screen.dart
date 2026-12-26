@@ -911,15 +911,21 @@ class _RoomTonight extends StatefulWidget {
 }
 
 class _RoomTonightState extends State<_RoomTonight> {
-  /// Heure montrée ; null : maintenant
-  late String? _time = widget.today ? null : (widget.data['settings'] as Json)['openFrom'] as String;
+  /// Heure montrée ; null : maintenant. Un autre jour : l'heure de la première réservation
+  late String? _time = widget.today ? null : _firstTime;
   Json? _room;
   Object? _error;
   int _turn = 0;
+  final _chosen = GlobalKey();
 
   @override
   void initState() {
     super.initState();
+    // L'heure montrée est amenée au milieu de la rangée
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final chip = _chosen.currentContext?.findRenderObject();
+      if (chip != null) Scrollable.maybeOf(_chosen.currentContext!)?.position.ensureVisible(chip, alignment: .5);
+    });
     _load();
   }
 
@@ -927,6 +933,18 @@ class _RoomTonightState extends State<_RoomTonight> {
   void didUpdateWidget(_RoomTonight old) {
     super.didUpdateWidget(old);
     if (!identical(old.data, widget.data)) _load();
+  }
+
+  String get _firstTime {
+    final times = _times;
+    final starts = [
+      for (final r in (widget.data['reservations'] as List).cast<Json>())
+        if (const ['pending', 'confirmed', 'arrived'].contains(r['status'])) (r['startsAt'] as String).substring(11, 16),
+    ];
+    final first = starts.firstOrNull;
+    if (first == null) return times.first;
+    final half = '${first.substring(0, 3)}${first.substring(3).compareTo('30') < 0 ? '00' : '30'}';
+    return times.contains(half) ? half : times.first;
   }
 
   /// Toutes les demi-heures d'ouverture ; après minuit, les heures comptent pour la soirée
@@ -1032,7 +1050,7 @@ class _RoomTonightState extends State<_RoomTonight> {
           child: Row(
             children: [
               if (widget.today) FilterPill(label: tr('Maintenant'), selected: _time == null, onTap: () => show(null)),
-              for (final t in _times) FilterPill(label: t, selected: _time == t, onTap: () => show(t)),
+              for (final t in _times) FilterPill(key: t == _time ? _chosen : null, label: t, selected: _time == t, onTap: () => show(t)),
             ],
           ),
         ),

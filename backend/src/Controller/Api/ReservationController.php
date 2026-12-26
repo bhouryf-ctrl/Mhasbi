@@ -48,6 +48,7 @@ final class ReservationController extends ApiController
             ],
             'tables' => array_map(static fn (DiningTable $t) => [
                 'id' => $t->getId(), 'name' => $t->getDisplayName(), 'seats' => $t->getSeats(),
+                'x' => $t->getPlanX(), 'y' => $t->getPlanY(),
                 'heldBy' => isset($held[$t->getId()]) ? $held[$t->getId()]->getCustomerName() : null,
                 'heldAt' => isset($held[$t->getId()]) ? $held[$t->getId()]->getStartsAt()->format('H:i') : null,
             ], $tables),

@@ -304,7 +304,7 @@ List<_Chapter> _chapters(Me me) => [
           : tr('Mettez le prix de chaque article et activez le suivi de son stock : il baisse à chaque vente.'),
       'settings': tr('Choisissez comment vous vendez, l\'heure de fin de journée et ce que le gérant peut voir.'),
       'accounts': tr('Créez un accès pour chaque personne. Un employé ne voit pas les chiffres de l\'établissement.'),
-      'tables': tr('Indiquez le nombre de tables, placez-les sur le plan et imprimez les QR codes.'),
+      'tables': tr('Dessinez le plan de la salle, imprimez les QR codes, et laissez vos clients choisir leur table en réservant.'),
       'partners': tr('Créez un code de remise pour une entreprise, un club ou une école.'),
     },
   ),
@@ -392,7 +392,7 @@ List<_Chapter> _chapters(Me me) => [
     icon: Symbols.event_seat_rounded,
     title: tr('Réservations'),
     intro: tr('Le carnet et les demandes reçues en ligne.'),
-    pages: {'reservations': tr('Notez une réservation, confirmez les demandes et choisissez la table.'), 'reservations_all': tr('Cherchez une réservation parmi toutes les demandes reçues.')},
+    pages: {'reservations': tr('Notez une réservation, confirmez les demandes et voyez la salle à chaque heure.'), 'reservations_all': tr('Cherchez une réservation parmi toutes les demandes reçues.')},
   ),
   (icon: Symbols.tune_rounded, title: tr('Votre compte'), intro: tr('Votre formule et son paiement.'), pages: {'subscription': tr('Voyez ce que votre formule comprend et changez-la.')}),
 ];

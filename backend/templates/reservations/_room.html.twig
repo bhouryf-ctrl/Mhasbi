@@ -57,7 +57,7 @@ const room = (() => {
         const all = [...data.tables.map((t) => [t.x, t.y, 1, 1]), ...data.landmarks.map((l) => [l.x, l.y, l.w, l.h])];
         const x0 = Math.min(...all.map((a) => a[0])) - .25, y0 = Math.min(...all.map((a) => a[1])) - .25;
         const w = Math.max(...all.map((a) => a[0] + a[2])) + .25 - x0, h = Math.max(...all.map((a) => a[1] + a[3])) + .25 - y0;
-        const cell = Math.min(90, Math.max(54, (box.clientWidth || 340) / w));
+        const cell = Math.min(90, Math.max(44, (box.clientWidth || 340) / w));
         const marks = data.landmarks.map((l) => `<rect x="${l.x * 100}" y="${l.y * 100}" width="${l.w * 100}" height="${l.h * 100}" rx="8" fill="${l.type === 'terrace' ? '#dfeade' : '#fff'}" stroke="#9fb0d3" stroke-width="2"/><text x="${(l.x + l.w / 2) * 100}" y="${l.type === 'terrace' ? l.y * 100 + 22 : (l.y + l.h / 2) * 100 + 7}" font-size="20" text-anchor="middle" fill="#46526b">${names[l.type] || ''}</text>`).join('');
         const tables = data.tables.map((t) => {
             const chosen = picked.includes(t.id), state = chosen ? 'picked' : t.state, [bg, line, ink] = colours[state], [tw, th] = size(t);
