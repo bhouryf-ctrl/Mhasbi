@@ -12,6 +12,36 @@ use PHPUnit\Framework\TestCase;
  */
 final class TunisianPayrollTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        // Montants attendus écrits avec les taux de 2026
+        TunisianPayroll::forMonth('2026-12');
+    }
+
+    protected function tearDown(): void
+    {
+        TunisianPayroll::forMonth(null);
+    }
+
+    public function testTheSolidarityContributionGoesBackToOnePercentInJanuary2027(): void
+    {
+        $december = TunisianPayroll::fromGross(1_000_000);
+        TunisianPayroll::forMonth('2027-01');
+        $january = TunisianPayroll::fromGross(1_000_000);
+
+        self::assertSame([2_004, 4_007], [$december['css'], $january['css']]);
+        self::assertSame(['2025-01', '2027-01'], [$december['ratesSince'], $january['ratesSince']]);
+        // Rien d'autre ne change : le net baisse de la CSS en plus
+        self::assertSame([$december['cnss'], $december['irpp'], $december['employerCost']], [$january['cnss'], $january['irpp'], $january['employerCost']]);
+        self::assertSame($december['net'] - 2_003, $january['net']);
+
+        // Un bulletin de 2026 refait après le changement garde les taux de 2026, et sous le seuil rien n'est dû
+        TunisianPayroll::forMonth('2026-12');
+        self::assertSame($december, TunisianPayroll::fromGross(1_000_000));
+        TunisianPayroll::forMonth('2027-01');
+        self::assertSame(0, TunisianPayroll::fromGross(400_000)['css']);
+    }
+
     public function testThousandDinarsGross(): void
     {
         $s = TunisianPayroll::fromGross(1_000_000);
