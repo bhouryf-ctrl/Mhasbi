@@ -234,6 +234,7 @@ final class DayClosingTest extends ApiTestCase
         self::assertSame(760, $this->stock());
         $recorded = $this->api('GET', '/api/handover')['recorded'];
         self::assertSame([['Matin', true, 50, 900]], array_map(static fn ($h) => [$h['service'], $h['counted'], $h['rows'][0]['broken'], $h['rows'][0]['remaining']], $recorded));
+        self::assertSame(-50, $recorded[0]['rows'][0]['gap']);
         // Le soir est compté : corriger le matin ne change plus le stock trouvé le soir
         $count('Soir', [['remaining' => 740]]);
         $count('Matin', [['remaining' => 870]], true);
@@ -244,5 +245,9 @@ final class DayClosingTest extends ApiTestCase
         $count('Matin', [], true);
         self::assertSame(860, $this->stock());
         self::assertSame([], $this->api('GET', '/api/handover')['recorded']);
+        // Le salarié ne lit jamais l'écart
+        $count('Matin', [['remaining' => 800]]);
+        $this->employee();
+        self::assertArrayNotHasKey('gap', $this->api('GET', '/api/handover')['recorded'][0]['rows'][0]);
     }
 }

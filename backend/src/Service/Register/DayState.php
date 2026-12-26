@@ -175,7 +175,7 @@ final class DayState
      *
      * @return list<array{service: string, counted: bool, at: ?string, by: ?string, rows: list<array<string, mixed>>}>
      */
-    public function handovers(Cafe $cafe, \DateTimeImmutable $day): array
+    public function handovers(Cafe $cafe, \DateTimeImmutable $day, bool $gaps = false): array
     {
         $out = [];
         $row = static function (string $service, Product $p) use (&$out): string {
@@ -191,6 +191,10 @@ final class DayState
             }
             $key = $row($c->getService(), $c->getProduct());
             $out[$key]['rows'][$c->getProduct()->getId()]['remaining'] = $c->getCounted();
+            if ($gaps) {
+                // Réservé au gérant : l'employé compte sans connaître l'attendu
+                $out[$key]['rows'][$c->getProduct()->getId()]['gap'] = $c->getCounted() - $c->getExpected();
+            }
             $out[$key] = ['counted' => true, 'at' => $c->getCreatedAt()->format(\DATE_ATOM), 'by' => $c->getCountedBy()?->getDisplayName()] + $out[$key];
         }
         foreach ($this->em->getRepository(StockMovement::class)->findBy(['cafe' => $cafe, 'occurredOn' => $day, 'type' => MovementType::Loss], ['id' => 'ASC']) as $m) {

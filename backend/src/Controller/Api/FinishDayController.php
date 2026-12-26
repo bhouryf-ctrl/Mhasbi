@@ -121,7 +121,7 @@ final class FinishDayController extends ApiController
 
         return $this->json(['date' => $day->format('Y-m-d'), 'dayEndsAt' => $cafe->getDayEndsAt(), 'steps' => $steps, 'summary' => $summary,
             'services' => $state->services($cafe, $day, $closures, $manager),
-            'handovers' => $handover ? $state->handovers($cafe, $day) : [],
+            'handovers' => $handover ? $state->handovers($cafe, $day, $this->isGranted('ROLE_MANAGER')) : [],
             // L'attendu n'est montré qu'à l'équipe de gestion : un employé compte sans être influencé
             'drawers' => $manager ? $state->drawers($cafe, $day, $closures) : [],
             'closing' => DayState::view($state->closing($cafe, $day)),

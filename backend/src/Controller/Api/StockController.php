@@ -133,7 +133,7 @@ final class StockController extends ApiController
         return $this->json([
             'services' => array_map(static fn (array $s) => ['label' => $s['label'], 'start' => $s['start'], 'end' => $s['end']], $rules->getShifts()),
             // Déjà noté aujourd'hui, à relire ou à corriger
-            'recorded' => $state->handovers($this->cafe(), $this->cafe()->businessDay()),
+            'recorded' => $state->handovers($this->cafe(), $this->cafe()->businessDay(), $this->isGranted('ROLE_MANAGER')),
             'closing' => ['closed' => null !== $state->closing($this->cafe(), $this->cafe()->businessDay())],
             // Produits à compter, sans le restant attendu : on compte ce qu'on voit, sans être influencé
             'products' => array_map(static fn (Product $p) => ['id' => $p->getId(), 'name' => $p->getName(), 'unit' => $p->getUnit()->value, 'shiftCheck' => true, 'display' => ''], $products),

@@ -101,7 +101,7 @@ final class ClosureController extends ApiController
 
         return $this->json([
             'articles' => array_map(static fn (Article $a) => [
-                'id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'position' => $a->getPosition(),
+                'id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'position' => $a->getPosition(), 'hasPhoto' => null !== $a->getPhoto(),
             ], $articles),
             'services' => array_map(static fn (array $s) => ['label' => $s['label'], 'start' => $s['start'], 'end' => $s['end']], $rules->getShifts()),
             // Services déjà enregistrés aujourd'hui : à relire ou à corriger

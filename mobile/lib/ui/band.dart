@@ -210,7 +210,7 @@ class PageBand extends StatelessWidget {
                   children: [
                     if (lead != null) ...[lead, const SizedBox(width: Space.xxs)],
                     Expanded(child: head),
-                    if (pills != null) ...[const SizedBox(width: Space.m), Flexible(flex: 3, child: pills)],
+                    if (pills != null) ...[const SizedBox(width: Space.m), Expanded(flex: 3, child: Align(alignment: AlignmentDirectional.centerEnd, child: pills))],
                     const SizedBox(width: Space.xs),
                     help,
                   ],
