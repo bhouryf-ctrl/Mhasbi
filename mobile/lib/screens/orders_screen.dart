@@ -12,6 +12,7 @@ import '../core/session.dart';
 import '../core/trade.dart';
 import '../ui/band.dart';
 import '../ui/pieces.dart';
+import '../ui/room_plan.dart';
 import '../ui/widgets.dart';
 import 'kitchen_screen.dart';
 import 'checkout_sheet.dart';
@@ -525,10 +526,18 @@ class _OrdersScreenState extends State<OrdersScreen> {
       if (placed)
         Fold(
           title: tr('Plan de salle'),
-          builder: (_) => FloorPlan(
+          builder: (_) => RoomPlan(
             tables: _tables,
+            landmarks: ((_info!['landmarks'] as List?) ?? const []).cast<Json>(),
             size: _info!['planSize'] as int? ?? 40,
-            selectedId: _table,
+            selected: _table,
+            tint: _tint,
+            note: (t) => (t['reservation'] as Json?)?['at'] as String?,
+            badge: (t) => t['pendingOrders'] as int? ?? 0,
+            describe: (t) => [
+              if ((t['pendingOrders'] as int? ?? 0) > 0) tr('{0} commande(s) en attente', [t['pendingOrders']]),
+              if (t['reservation'] case final Json b) tr('réservée à {0} pour {1}', [b['at'], b['name']]),
+            ].join(', '),
             onTap: (t) {
               final b = busy.where((b) => b.id == t['id']).firstOrNull;
               b == null ? _take(t) : _open(b);
@@ -541,6 +550,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
           child: QuietButton(icon: Symbols.qr_code_2_rounded, label: tr('Tables et QR codes'), onTap: _openTables),
         ),
     ];
+  }
+
+  /// Commande en attente, puis client installé ou attendu sous 30 minutes, puis réservée plus tard
+  RoomTint _tint(Json t) {
+    final booking = t['reservation'] as Json?;
+    if ((t['pendingOrders'] as int? ?? 0) > 0) return roomTint(RoomState.pending);
+    if (booking == null) return roomTint(RoomState.free);
+    return booking['now'] == true ? (bg: AppColors.dangerSoft, line: AppColors.danger, ink: AppColors.danger) : roomTint(RoomState.booked);
   }
 
   Widget _ended(String? title, List<Json> orders) => Column(
@@ -847,162 +864,6 @@ class _TableDetail extends StatelessWidget {
           style: Txt.muted,
         ),
       ],
-    );
-  }
-}
-
-/// Plan de salle : les tables à leur place, sur une grille. Une table qui a des commandes en attente s'allume.
-/// En modification ([onCellTap]), un appui sur une case vide y place la table choisie.
-class FloorPlan extends StatelessWidget {
-  const FloorPlan({super.key, required this.tables, required this.size, this.selectedId, this.onTap, this.onCellTap, this.editing = false});
-
-  final List<Json> tables;
-  final int size;
-  final int? selectedId;
-  final ValueChanged<Json>? onTap;
-  final void Function(int x, int y)? onCellTap;
-  final bool editing;
-
-  @override
-  Widget build(BuildContext context) {
-    final placed = tables.where((t) => t['x'] != null).toList();
-    // Grille juste assez grande pour le plan, avec de la place autour en modification
-    final maxX = placed.fold<int>(0, (m, t) => (t['x'] as int) > m ? t['x'] as int : m);
-    final maxY = placed.fold<int>(0, (m, t) => (t['y'] as int) > m ? t['y'] as int : m);
-    final columns = (editing ? (maxX + 3).clamp(8, size) : (maxX + 1).clamp(4, size)).toInt();
-    final rows = (editing ? (maxY + 3).clamp(6, size) : maxY + 1).toInt();
-    final byCell = {for (final t in placed) '${t['x']}:${t['y']}': t};
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final cell = ((constraints.maxWidth - 16) / columns).clamp(editing ? 36.0 : 20.0, editing ? 72.0 : 52.0);
-        final grid = SizedBox(
-          width: cell * columns,
-          height: cell * rows,
-          child: Stack(
-            children: [
-              for (var y = 0; y < rows; y++)
-                for (var x = 0; x < columns; x++) Positioned(left: x * cell, top: y * cell, width: cell, height: cell, child: _cell(context, x, y, byCell['$x:$y'])),
-            ],
-          ),
-        );
-        return Card(
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: grid),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _cell(BuildContext context, int x, int y, Json? table) {
-    if (table == null) {
-      return editing
-          ? InkWell(
-              onTap: onCellTap == null ? null : () => onCellTap!(x, y),
-              child: Container(
-                margin: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  border: Border.all(color: AppColors.line),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-            )
-          : const SizedBox.shrink();
-    }
-    final pending = table['pendingOrders'] as int? ?? 0;
-    final selected = table['id'] == selectedId;
-    final booking = table['reservation'] as Json?;
-    final bookedNow = booking?['now'] == true;
-    // Table réservée : couleur terre cuite (rouge si le client est installé ou attendu sous 30 minutes)
-    final color = pending > 0
-        ? AppColors.warn
-        : booking == null
-        ? AppColors.navySoft
-        : bookedNow
-        ? AppColors.danger
-        : AppColors.terracotta;
-    final label = table['label'] as String? ?? '${table['number']}';
-    return Padding(
-      padding: const EdgeInsets.all(3),
-      child: Semantics(
-        button: true,
-        label: [
-          pending > 0 ? tr('{0} : {1} commande(s) en attente', [table['name'], pending]) : table['name'] as String,
-          if (booking != null) tr('réservée à {0} pour {1}', [booking['at'], booking['name']]),
-        ].join(', '),
-        child: Material(
-          color: pending > 0
-              ? AppColors.warnSoft
-              : booking == null
-              ? AppColors.accentSoft
-              : bookedNow
-              ? AppColors.dangerSoft
-              : AppColors.terracottaSoft,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(Radii.field),
-            side: BorderSide(color: selected ? AppColors.gold : color, width: selected ? 3 : 1.5),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(Radii.field),
-            onTap: onTap == null ? null : () => onTap!(table),
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: Padding(
-                    padding: const EdgeInsets.all(2),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              label,
-                              textAlign: TextAlign.center,
-                              maxLines: 2,
-                              style: TextStyle(fontWeight: FontWeight.w600, color: color),
-                            ),
-                          ),
-                        ),
-                        if (booking != null)
-                          Tooltip(
-                            message: tr('Réservée à {0} : {1}, {2} pers.', [booking['at'], booking['name'], booking['partySize']]),
-                            child: Container(
-                              width: double.infinity,
-                              decoration: BoxDecoration(color: bookedNow ? AppColors.danger : AppColors.terracotta, borderRadius: BorderRadius.circular(3)),
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  '${booking['at']}',
-                                  style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-                if (pending > 0)
-                  PositionedDirectional(
-                    end: 1,
-                    top: 1,
-                    child: CircleAvatar(
-                      radius: 7,
-                      backgroundColor: AppColors.warn,
-                      child: Text(
-                        '$pending',
-                        style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

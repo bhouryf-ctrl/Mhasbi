@@ -7,6 +7,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../ui/room_plan.dart';
 import '../ui/widgets.dart';
 import 'reservation_checkin.dart';
 
@@ -109,7 +110,13 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
                   Text(tr('{0} réservation(s) · {1} personne(s)', ['${totals['count']}', '${totals['people']}']), style: TypeScale.body.copyWith(color: AppColors.muted)),
                   const SizedBox(height: Space.xs),
                   RowsCard(empty: tr('Aucune réservation ce jour-là.'), children: [for (final r in list) _row(r, tables, manage)]),
-                  if (_isToday && tables.isNotEmpty) ...[const SizedBox(height: Space.xl), _TablesNow(tables: tables, reservations: list)],
+                  if (tables.any((t) => t['x'] != null)) ...[
+                    const SizedBox(height: Space.xl),
+                    _RoomTonight(key: ValueKey(day), day: day, today: _isToday, data: data, onOpen: (r) => _open(r, tables, manage), onChanged: _reload),
+                  ] else if (_isToday && tables.isNotEmpty) ...[
+                    const SizedBox(height: Space.xl),
+                    _TablesNow(tables: tables, reservations: list),
+                  ],
                 ],
                 side: [
                   if (reminders.isNotEmpty) ...[
@@ -187,7 +194,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
       sub: [
         tr('{0} pers.', [r['partySize']]),
         if (r['status'] == 'arrived' && (r['remainingGuests'] as int? ?? 0) > 0) tr('{0}/{1} entrées', [r['arrivedGuests'], r['partySize']]),
-        r['table'] ?? tr('sans table'),
+        r['tableChosen'] == true ? tr('{0}, choisie par le client', [r['table']]) : r['table'] ?? tr('sans table'),
         if (r['source'] == 'online') tr('en ligne'),
         if (r['customerConfirmed'] == true) tr('venue confirmée par le client'),
         ?customerNote(r),
@@ -311,10 +318,14 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
       case 'call':
         await launchUrl(Uri(scheme: 'tel', path: r['phone'] as String));
       case 'confirm':
-        final table = await _pickTable(tables, r['tableId'] as int?, allowNone: true, party: r['partySize'] as int?);
+        // Table choisie par le client : elle lui est déjà gardée, un appui suffit
+        final table = r['tableChosen'] == true ? r['tableId'] as int? : await _pickTable(tables, r['tableId'] as int?, allowNone: true, party: r['partySize'] as int?);
         if (table == null) return;
         Json? confirmed;
-        await _run(() async => confirmed = await api.post('/api/reservations/$id/confirm', {'tableId': table == 0 ? null : table}) as Json, done: tr('Réservation confirmée.'));
+        await _run(
+          () async => confirmed = await api.post('/api/reservations/$id/confirm', r['tableChosen'] == true ? {} : {'tableId': table == 0 ? null : table}) as Json,
+          done: tr('Réservation confirmée.'),
+        );
         if (confirmed?['warning'] != null && mounted) await _warn(confirmed!['warning'] as String);
         if (confirmed != null && mounted) await sendReservationConfirmation(context, confirmed!);
       case 'send':
@@ -671,6 +682,7 @@ class _SettingsFormState extends State<_SettingsForm> {
   late String? _ramadanFrom = widget.settings['ramadanFrom'] as String?;
   late String? _ramadanTo = widget.settings['ramadanTo'] as String?;
   late bool _autoReminders = widget.settings['autoReminders'] as bool? ?? true;
+  late bool _chooseTable = widget.settings['chooseTable'] == true;
   bool _busy = false;
 
   Future<void> _save() async {
@@ -690,6 +702,7 @@ class _SettingsFormState extends State<_SettingsForm> {
         'ramadanFrom': _ramadanFrom,
         'ramadanTo': _ramadanTo,
         'autoReminders': _autoReminders,
+        'chooseTable': _chooseTable,
       });
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -763,6 +776,13 @@ class _SettingsFormState extends State<_SettingsForm> {
             onChanged: (v) => setState(() => _online = v),
             title: Text(tr('Réservation en ligne')),
             subtitle: Text(tr('Le bouton « Réserver une table » apparaît sur la carte en ligne.')),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _chooseTable,
+            onChanged: (v) => setState(() => _chooseTable = v),
+            title: Text(tr('Le client choisit sa table en réservant')),
+            subtitle: Text(tr('Il voit le plan, avec les tables libres à son heure. Vous confirmez toujours la demande.')),
           ),
           Row(
             children: [
@@ -870,6 +890,181 @@ class _SettingsFormState extends State<_SettingsForm> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// La salle à l'heure choisie, sur le plan : libre, à confirmer, réservée, client arrivé, bloquée.
+class _RoomTonight extends StatefulWidget {
+  const _RoomTonight({super.key, required this.day, required this.today, required this.data, required this.onOpen, required this.onChanged});
+
+  final String day;
+  final bool today;
+
+  /// Carnet du jour : quand il change, la salle est relue
+  final Json data;
+  final ValueChanged<Json> onOpen;
+  final Future<void> Function() onChanged;
+
+  @override
+  State<_RoomTonight> createState() => _RoomTonightState();
+}
+
+class _RoomTonightState extends State<_RoomTonight> {
+  /// Heure montrée ; null : maintenant
+  late String? _time = widget.today ? null : (widget.data['settings'] as Json)['openFrom'] as String;
+  Json? _room;
+  Object? _error;
+  int _turn = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(_RoomTonight old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.data, widget.data)) _load();
+  }
+
+  /// Toutes les demi-heures d'ouverture ; après minuit, les heures comptent pour la soirée
+  List<String> get _times {
+    final s = widget.data['settings'] as Json;
+    int m(String v) => int.parse(v.substring(0, 2)) * 60 + int.parse(v.substring(3, 5));
+    final from = m(s['openFrom'] as String);
+    var to = m(s['openTo'] as String);
+    if (to <= from) to += 24 * 60;
+    return [for (var t = from; t < to; t += 30) '${(t ~/ 60 % 24).toString().padLeft(2, '0')}:${(t % 60).toString().padLeft(2, '0')}'];
+  }
+
+  Future<void> _load() async {
+    final turn = ++_turn, t = _time;
+    var day = widget.day;
+    if (t != null && t.compareTo((widget.data['settings'] as Json)['openFrom'] as String) < 0) day = isoDate(parseDate(day)!.add(const Duration(days: 1)));
+    try {
+      final room = await SessionScope.api(context).get('/api/reservations/room', {if (t != null) 'at': '${day}T$t'}) as Json;
+      if (mounted && turn == _turn) setState(() => (_room = room, _error = null));
+    } catch (e) {
+      if (mounted && turn == _turn) setState(() => _error = e);
+    }
+  }
+
+  static RoomState _state(Json t) => switch (t['state']) {
+    'pending' => RoomState.pending,
+    'confirmed' => RoomState.booked,
+    'arrived' => RoomState.seated,
+    'blocked' => RoomState.blocked,
+    _ => RoomState.free,
+  };
+
+  static String _label(RoomState s) => switch (s) {
+    RoomState.free => tr('Libre'),
+    RoomState.pending => tr('À confirmer'),
+    RoomState.booked => tr('Réservée'),
+    RoomState.seated => tr('Client arrivé'),
+    RoomState.blocked => tr('Bloquée'),
+  };
+
+  Future<void> _tap(Json t) async {
+    if (t['booking'] case final Json r) return widget.onOpen(r);
+    final blocked = t['blocked'] == true;
+    if (_room?['canManage'] != true) return;
+    final yes = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.l),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('${t['name']} · ${_label(_state(t))}', style: AppText.h2),
+              Text(
+                [
+                  if (t['seats'] != null) tr('{0} places', [t['seats']]),
+                  tr('Bloquée : personne ne peut la réserver.'),
+                ].join(' · '),
+                style: TypeScale.small,
+              ),
+              const SizedBox(height: Space.m),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.pop(c, true),
+                icon: Icon(blocked ? Symbols.lock_open_rounded : Symbols.block_rounded),
+                label: Text(blocked ? tr('Débloquer la table') : tr('Bloquer la table')),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (yes != true || !mounted) return;
+    try {
+      await SessionScope.api(context).post('/api/tables/${t['id']}/block', {'blocked': !blocked});
+      await _load();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tables = ((_room?['tables'] as List?) ?? const []).cast<Json>();
+    final counts = {for (final s in RoomState.values) s: tables.where((t) => _state(t) == s).length};
+    final unplaced = [
+      for (final t in tables)
+        if (t['x'] == null && t['state'] != 'free') t,
+    ];
+    void show(String? t) {
+      setState(() => _time = t);
+      _load();
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(tr('La salle'), style: TypeScale.h2),
+        const SizedBox(height: Space.xs),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              if (widget.today) FilterPill(label: tr('Maintenant'), selected: _time == null, onTap: () => show(null)),
+              for (final t in _times) FilterPill(label: t, selected: _time == t, onTap: () => show(t)),
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.s),
+        if (_room == null)
+          SizedBox(
+            height: 160,
+            child: Center(
+              child: _error == null ? const CircularProgressIndicator() : OutlinedButton(onPressed: _load, child: Text(tr('Réessayer'))),
+            ),
+          )
+        else ...[
+          RoomPlan(
+            tables: tables,
+            landmarks: (_room!['landmarks'] as List).cast<Json>(),
+            tint: (t) => roomTint(_state(t)),
+            note: (t) => ((t['booking'] as Json?)?['startsAt'] as String?)?.substring(11, 16),
+            describe: (t) => [_label(_state(t)), ?(t['booking'] as Json?)?['name']].join(', '),
+            onTap: _tap,
+          ),
+          const SizedBox(height: Space.xs),
+          RoomLegend([
+            for (final s in RoomState.values)
+              if (s == RoomState.free || counts[s]! > 0) (roomTint(s), '${_label(s)} (${counts[s]})'),
+          ]),
+          for (final t in unplaced)
+            Padding(
+              padding: const EdgeInsets.only(top: Space.xs),
+              child: Text('${t['name']} · ${_label(_state(t))}', style: TypeScale.small),
+            ),
+        ],
+      ],
     );
   }
 }

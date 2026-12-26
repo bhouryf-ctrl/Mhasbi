@@ -8,8 +8,10 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/location_dialog.dart';
+import '../ui/room_plan.dart';
 import '../ui/widgets.dart';
-import 'orders_screen.dart';
+import 'room_editor_screen.dart';
+import 'room_import_screen.dart';
 
 /// Commande express, côté gérant : nombre de tables, plan de salle à l'identique de la salle,
 /// planche de QR codes à imprimer (un par table) et matricule fiscal imprimé sur les tickets.
@@ -23,11 +25,6 @@ class TablesScreen extends StatefulWidget {
 class _TablesScreenState extends State<TablesScreen> {
   Json? _data;
   Object? _error;
-
-  /// Plan en cours de modification : table => (x, y), null = retirée du plan.
-  final _moves = <int, (int, int)?>{};
-  int? _selected;
-  bool _editing = false;
 
   @override
   void initState() {
@@ -45,12 +42,6 @@ class _TablesScreenState extends State<TablesScreen> {
   }
 
   List<Json> get _tables => ((_data?['tables'] as List?) ?? const []).cast<Json>();
-
-  /// Tables avec les déplacements pas encore enregistrés.
-  List<Json> get _shown => [
-    for (final t in _tables)
-      if (_moves.containsKey(t['id'])) {...t, 'x': _moves[t['id']]?.$1, 'y': _moves[t['id']]?.$2} else t,
-  ];
 
   Future<void> _setCount() async {
     final c = TextEditingController(text: '${_data?['count'] ?? 0}');
@@ -164,8 +155,13 @@ class _TablesScreenState extends State<TablesScreen> {
               subtitle: Text(t['seats'] == null ? tr('non indiqué') : tr('{0} places', [t['seats']])),
               onTap: () => Navigator.pop(context, 'seats'),
             ),
-            if (_editing) ListTile(leading: const Icon(Symbols.open_with_rounded), title: Text(tr('Déplacer sur le plan')), onTap: () => Navigator.pop(context, 'move')),
-            if (_editing && t['x'] != null) ListTile(leading: const Icon(Symbols.remove_circle_rounded), title: Text(tr('Retirer du plan')), onTap: () => Navigator.pop(context, 'unplace')),
+            if (_data?['reservations'] == true)
+              ListTile(
+                leading: Icon(t['blocked'] == true ? Symbols.lock_open_rounded : Symbols.block_rounded),
+                title: Text(t['blocked'] == true ? tr('Débloquer la table') : tr('Bloquer la table')),
+                subtitle: Text(tr('Bloquée : personne ne peut la réserver.')),
+                onTap: () => Navigator.pop(context, 'block'),
+              ),
             ListTile(leading: const Icon(Symbols.content_copy_rounded), title: Text(tr('Copier le lien du QR code')), onTap: () => Navigator.pop(context, 'copy')),
             ListTile(
               leading: Icon(Symbols.qr_code_2_rounded, color: AppColors.danger),
@@ -182,10 +178,9 @@ class _TablesScreenState extends State<TablesScreen> {
     final id = t['id'] as int;
     try {
       switch (action) {
-        case 'move':
-          setState(() => _selected = id);
-        case 'unplace':
-          setState(() => _moves[id] = null);
+        case 'block':
+          final data = await api.post('/api/tables/$id/block', {'blocked': t['blocked'] != true}) as Json;
+          if (mounted) setState(() => _data = data);
         case 'copy':
           await Clipboard.setData(ClipboardData(text: t['url'] as String));
           if (mounted) showDone(context, tr('Lien copié'));
@@ -252,49 +247,28 @@ class _TablesScreenState extends State<TablesScreen> {
     }
   }
 
-  void _placeAt(int x, int y) {
-    final id = _selected ?? _shown.where((t) => t['x'] == null).map((t) => t['id'] as int).firstOrNull;
-    if (id == null) {
-      showDone(context, tr('Toutes les tables sont placées. Appuyez sur une table pour la déplacer.'));
-      return;
-    }
-    setState(() {
-      _moves[id] = (x, y);
-      // La table suivante à placer est choisie d'office : on pose les tables d'un appui chacune
-      _selected = _shown.where((t) => t['x'] == null).map((t) => t['id'] as int).firstOrNull;
-    });
+  Future<void> _draw() => _planFrom(RoomEditorScreen(data: _data!));
+
+  Future<void> _planFrom(Widget screen) async {
+    final data = await Navigator.of(context).push<Json>(MaterialPageRoute(builder: (_) => screen));
+    if (data == null || !mounted) return;
+    setState(() => _data = data);
+    showDone(context, tr('Plan de salle enregistré'));
   }
 
-  Future<void> _saveLayout() async {
+  /// Le client choisit sa table en réservant
+  Future<void> _setChoice(bool on) async {
     try {
-      final data = await SessionScope.api(context).put('/api/tables/layout', {
-        'tables': [
-          for (final e in _moves.entries) {'id': e.key, 'x': e.value?.$1, 'y': e.value?.$2},
-        ],
-      }) as Json;
-      if (!mounted) return;
-      setState(() {
-        _data = data;
-        _moves.clear();
-        _editing = false;
-        _selected = null;
-      });
-      showDone(context, tr('Plan de salle enregistré'));
+      await SessionScope.api(context).put('/api/reservations/settings', {'chooseTable': on});
+      if (mounted) setState(() => _data = {..._data!, 'chooseTable': on});
     } catch (e) {
       if (mounted) showError(context, e);
     }
   }
 
-  void _startEditing() => setState(() {
-    _editing = true;
-    _selected = _tables.where((t) => t['x'] == null).map((t) => t['id'] as int).firstOrNull;
-  });
+  RoomTint _tint(Json t) => roomTint(t['blocked'] == true || (_data?['reservations'] == true && t['online'] == false) ? RoomState.blocked : RoomState.free);
 
-  void _cancelEditing() => setState(() {
-    _moves.clear();
-    _editing = false;
-    _selected = null;
-  });
+  String _state(Json t) => t['blocked'] == true ? tr('bloquée') : (t['online'] == false && _data?['reservations'] == true ? tr('gardée pour l\'équipe') : tr('proposée aux clients'));
 
   Widget _settingRow(IconData icon, String label, String sub, String value, VoidCallback onTap, {bool todo = false}) => InkWell(
     onTap: onTap,
@@ -347,73 +321,45 @@ class _TablesScreenState extends State<TablesScreen> {
         alignment: WrapAlignment.spaceBetween,
         children: [
           Text(tr('Plan de salle'), style: TypeScale.h2),
-          if (_tables.isNotEmpty && !_editing)
-            OutlinedButton.icon(icon: const Icon(Symbols.edit_rounded, size: 18), label: Text(hasPlan ? tr('Modifier le plan') : tr('Dessiner le plan de salle')), onPressed: _startEditing),
-          if (_editing)
-            Wrap(
-              spacing: Space.s,
-              children: [
-                OutlinedButton(onPressed: _cancelEditing, child: Text(tr('Annuler'))),
-                FilledButton.icon(onPressed: _saveLayout, icon: const Icon(Symbols.check_rounded, size: 18), label: Text(tr('Enregistrer le plan'))),
-              ],
-            ),
+          Wrap(
+            spacing: Space.s,
+            runSpacing: Space.xs,
+            children: [
+              if (data['canReadPlan'] == true)
+                OutlinedButton.icon(
+                  icon: const Icon(Symbols.photo_camera_rounded, size: 18),
+                  label: Text(tr('Importer un plan')),
+                  onPressed: () => _planFrom(RoomImportScreen(data: data)),
+                ),
+              if (hasPlan) OutlinedButton.icon(icon: const Icon(Symbols.edit_rounded, size: 18), label: Text(tr('Modifier le plan')), onPressed: _draw),
+            ],
+          ),
         ],
       ),
       const SizedBox(height: Space.s),
-      if (_editing)
-        InfoHint(
-          _selected == null
-              ? tr('Appuyez sur une table pour la déplacer, ou sur une case vide pour y poser la prochaine table.')
-              : tr('Appuyez sur une case vide pour y poser « {0} ».', [_shown.firstWhere((t) => t['id'] == _selected)['name']]),
-          icon: Symbols.touch_app_rounded,
-        ),
-      if (_editing || hasPlan)
-        Surface(
-          padding: const EdgeInsets.all(Space.s),
-          child: FloorPlan(
-            tables: _shown,
-            size: data['planSize'] as int? ?? 40,
-            editing: _editing,
-            selectedId: _selected,
-            onCellTap: _editing ? _placeAt : null,
-            onTap: (t) => _editing ? setState(() => _selected = t['id'] as int) : _tableMenu(t),
+      if (hasPlan) ...[
+        RoomPlan(tables: _tables, landmarks: ((data['landmarks'] as List?) ?? const []).cast<Json>(), size: data['planSize'] as int? ?? 40, tint: _tint, onTap: _tableMenu, describe: _state),
+        if (_tables.any((t) => t['blocked'] == true || (data['reservations'] == true && t['online'] == false))) ...[
+          const SizedBox(height: Space.xs),
+          RoomLegend([(roomTint(RoomState.free), tr('Proposée aux clients')), (roomTint(RoomState.blocked), tr('Bloquée ou gardée pour l\'équipe'))]),
+        ],
+        if (data['reservations'] == true)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: data['chooseTable'] == true,
+            onChanged: _setChoice,
+            title: Text(tr('Le client choisit sa table en réservant')),
+            subtitle: Text(tr('Il voit le plan, avec les tables libres à son heure. Vous confirmez toujours la demande.')),
           ),
-        )
-      else if (_tables.isNotEmpty)
+      ] else
         EmptyState(
           title: tr('Pas encore de plan'),
           message: tr('Dessinez votre salle à l\'identique : placez chaque table à sa vraie place. L\'écran Commandes allumera les tables qui attendent.'),
           art: EmptyArt.notebook,
           action: tr('Dessiner le plan de salle'),
-          onAction: _startEditing,
+          onAction: _draw,
           compact: true,
         ),
-      if (_editing) ...[
-        if (_shown.any((t) => t['x'] == null)) ...[
-          const SizedBox(height: Space.s),
-          Text(tr('À placer'), style: TypeScale.h3),
-          const SizedBox(height: Space.xs),
-          Wrap(
-            children: [
-              for (final t in _shown.where((t) => t['x'] == null)) FilterPill(label: t['name'] as String, selected: _selected == t['id'], onTap: () => setState(() => _selected = t['id'] as int)),
-            ],
-          ),
-        ],
-        const SizedBox(height: Space.s),
-        Wrap(
-          spacing: Space.s,
-          runSpacing: Space.s,
-          alignment: WrapAlignment.end,
-          children: [
-            if (_selected != null && _shown.firstWhere((t) => t['id'] == _selected)['x'] != null)
-              OutlinedButton.icon(
-                icon: const Icon(Symbols.remove_circle_rounded, size: 18),
-                label: Text(tr('Retirer du plan')),
-                onPressed: () => setState(() => (_moves[_selected!] = null, _selected = null)),
-              ),
-          ],
-        ),
-      ],
     ];
 
     final list = <Widget>[
@@ -449,7 +395,12 @@ class _TablesScreenState extends State<TablesScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        Text(t['x'] == null ? tr('Pas encore sur le plan') : tr('Sur le plan'), style: TypeScale.small, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        Text(
+                          t['blocked'] == true ? tr('Bloquée') : (t['x'] == null ? tr('Pas encore sur le plan') : tr('Sur le plan')),
+                          style: TypeScale.small,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ],
                     ),
                   ),
@@ -484,7 +435,7 @@ class _TablesScreenState extends State<TablesScreen> {
                 icon: Symbols.grid_on_rounded,
                 tone: placed == _tables.length ? PillTone.success : PillTone.warning,
                 note: placed == _tables.length ? tr('toutes placées') : tr('{0} à placer', [_tables.length - placed]),
-                onTap: _tables.isEmpty || _editing ? null : _startEditing,
+                onTap: _draw,
               ),
               Kpi(
                 label: tr('Lieu'),
@@ -507,11 +458,8 @@ class _TablesScreenState extends State<TablesScreen> {
           TwoPane(
             main: [
               if (_tables.isEmpty)
-                EmptyState(title: tr('Aucune table'), message: tr('Indiquez le nombre de tables de votre salle.'), art: EmptyArt.cup, action: tr('Nombre de tables'), onAction: _setCount)
-              else ...[
-                ...plan,
-                ...list,
-              ],
+                EmptyState(title: tr('Aucune table'), message: tr('Indiquez le nombre de tables de votre salle.'), art: EmptyArt.cup, action: tr('Nombre de tables'), onAction: _setCount),
+              if (_tables.isEmpty) ...plan else ...[...plan, ...list],
             ],
             side: [
               SideCard(
