@@ -7,51 +7,65 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Bulletin de paie {{ p.monthLabel }} – {{ p.employee.name }}</title>
-    {% include 'print/_document.html.twig' with {margin: '12mm', width: '184mm', text: '11.5px', leading: '1.42'} %}
+    {% include 'print/_document.html.twig' with {margin: '9mm 12mm', width: '186mm', text: '11px', leading: '1.38'} %}
     <style>
-        table { margin: 6px 0 10px; }
-        td { padding: 3.5px 8px; }
-        .rev { margin-bottom: 10px; }
-        th.c { text-align: center; }
-        table.slip tr.k-total td, table.slip tr.k-net td, table.slip tr.k-cost td { font-weight: 600; border-top: 1px solid var(--text); }
-        table.slip tr.k-net td { font: 600 15px/1.4 var(--title); font-variant-numeric: tabular-nums; border-top: 2px solid var(--text); border-bottom: 2px solid var(--text); padding-top: 6px; padding-bottom: 6px; }
-        .sign { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: 28px; }
-        .sign div { border-top: 1px solid var(--strong); padding-top: 6px; height: 56px; }
+        :root { --navy: #1e2b50; --band: #f8ecd0; --soft: #f5f7fc; }
+        table { margin: 6px 0 8px; }
+        td { padding: 3px 8px; }
+        .rev { margin-bottom: 8px; padding: 6px 8px; background: var(--soft); }
+        .head { align-items: baseline; margin-bottom: 10px; padding-bottom: 8px; border-bottom-color: var(--strong); }
+        .head h1 { font-size: 22px; letter-spacing: .01em; text-transform: uppercase; }
+        .grid { gap: 24px; margin-bottom: 8px; }
+        .who td { border: 0; padding: 1.5px 0; }
+        .who td:first-child { width: 38%; color: var(--muted); padding-right: 8px; }
+        .who { margin: 0; }
+        table.slip, table.slip * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        table.slip th, table.slip td { border: 1px solid var(--line); }
+        table.slip th:first-child, table.slip td:first-child { padding-left: 8px; }
+        table.slip th:last-child, table.slip td:last-child { padding-right: 8px; }
+        table.slip th { background: var(--navy); border-color: var(--navy); color: #fff; font-weight: 600; text-transform: uppercase; font-size: .88em; padding: 6px 8px; }
+        table.slip tr.sec td { background: var(--soft); font-weight: 600; text-transform: uppercase; font-size: .92em; padding-top: 6px; }
+        table.slip tr.sec span { font-weight: 400; text-transform: none; color: var(--muted); }
+        table.slip tr.sum td { background: var(--band); font-weight: 600; }
+        table.slip tr.sum td:first-child { text-transform: uppercase; font-size: .95em; }
+        table.slip tr.net td { font-size: 14px; padding-top: 6px; padding-bottom: 6px; border-top: 2px solid var(--navy); border-bottom: 2px solid var(--navy); }
+        table.slip tr.cost td { background: var(--navy); border-color: var(--navy); color: #fff; font-weight: 600; padding-top: 7px; padding-bottom: 7px; }
+        table.slip tr.cost td:first-child { text-transform: uppercase; }
+        table.slip tr.cost small { text-transform: none; font-weight: 400; }
+        .below { display: grid; grid-template-columns: 1.35fr 1fr; gap: 24px; font-size: .94em; }
+        .below td { padding: 2px 6px; }
+        .sign { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: 14px; }
+        .sign div { border-top: 1px solid var(--strong); padding-top: 6px; height: 44px; }
+        @media screen and (max-width: 640px) {
+            .grid, .below { grid-template-columns: 1fr; }
+            table.slip th, table.slip td { padding-left: 5px; padding-right: 5px; }
+        }
     </style>
 </head>
 <body>
+    {% set L = {} %}{% for l in p.lines %}{% set L = L|merge({(l.code): l}) %}{% endfor %}
     <div class="head">
-        <div>
-            <h1>{{ p.cafe.name }}</h1>
-            {% if p.cafe.address %}<div class="muted">{{ p.cafe.address }}</div>{% endif %}
-            {% if p.cafe.taxId %}<div class="muted">Matricule fiscal : {{ p.cafe.taxId }}</div>{% endif %}
-            {% if p.cafe.employerCnss %}<div class="muted">N° CNSS employeur : {{ p.cafe.employerCnss }}</div>{% endif %}
-        </div>
-        <div style="text-align:right">
-            <h1>Bulletin de paie</h1>
-            <div>{{ p.monthLabel|capitalize }}</div>
-        </div>
+        <h1>Bulletin de paie</h1>
+        <div>Mois : <strong>{{ p.monthLabel|capitalize }}</strong></div>
     </div>
 
     <div class="grid">
-        <div class="box">
-            <strong>{{ p.employee.name }}</strong>{% if p.employee.role %} · {{ p.employee.role }}{% endif %}<br>
-            {% if p.employee.category %}Catégorie : {{ p.employee.category }}<br>{% endif %}
-            Contrat : {{ p.employee.contractLabel }}{% if p.employee.contractEnd %} jusqu'au {{ p.employee.contractEnd|date('d/m/Y') }}{% endif %}<br>
-            {% if p.employee.hiredOn %}Entré le {{ p.employee.hiredOn|date('d/m/Y') }}<br>{% endif %}
-            N° CNSS : {{ p.employee.cnssNumber ?: '—' }}<br>
-            Situation : {{ p.employee.headOfFamily ? 'chef de famille' : 'non chef de famille' }}, {{ p.employee.children }} enfant(s) à charge
-        </div>
-        <div class="box">
-            Jours du mois : {{ p.days.working }} jours ouvrables<br>
-            {% if p.hours %}Heures au planning : {{ p.hours }} h<br>{% endif %}
-            Jours payés : {{ p.days.paid }}{% if p.days.leave %} (dont {{ p.days.leave }} j de congé payé){% endif %}<br>
-            {% if p.days.byDay %}Payé à la journée : {{ (p.days.byDay.rate / 1000)|number_format(3, ',', ' ') }} DT × {{ p.days.byDay.paid }} jour(s)<br>{% endif %}
-            {% if p.days.sick %}Arrêt maladie : {{ p.days.sick }} j<br>{% endif %}
-            {% if p.days.unpaid %}Congé sans solde : {{ p.days.unpaid }} j<br>{% endif %}
-            {% if p.days.absences %}Absences non justifiées : {{ p.days.absences }} j<br>{% endif %}
-            Congés {{ p.leaveBalance.year }} : {{ p.leaveBalance.acquired }} acquis, {{ p.leaveBalance.taken }} pris, reste {{ p.leaveBalance.remaining }}
-        </div>
+        <table class="who">
+            <tr><td>Salarié</td><td><strong>{{ p.employee.name }}</strong></td></tr>
+            <tr><td>Emploi</td><td>{{ p.employee.role ?: '—' }}</td></tr>
+            {% if p.employee.category %}<tr><td>Catégorie</td><td>{{ p.employee.category }}</td></tr>{% endif %}
+            <tr><td>Contrat</td><td>{{ p.employee.contractLabel }}{% if p.employee.contractEnd %} jusqu'au {{ p.employee.contractEnd|date('d/m/Y') }}{% endif %}</td></tr>
+            <tr><td>N° CNSS du salarié</td><td>{{ p.employee.cnssNumber ?: '—' }}</td></tr>
+            <tr><td>Situation</td><td>{{ p.employee.headOfFamily ? 'chef de famille' : 'non chef de famille' }}, {{ p.employee.children }} enfant(s) à charge</td></tr>
+        </table>
+        <table class="who">
+            <tr><td>Employeur</td><td><strong>{{ p.cafe.name }}</strong></td></tr>
+            <tr><td>Adresse</td><td>{{ p.cafe.address ?: '—' }}</td></tr>
+            {% if p.cafe.taxId %}<tr><td>Matricule fiscal</td><td>{{ p.cafe.taxId }}</td></tr>{% endif %}
+            <tr><td>N° CNSS employeur</td><td>{{ p.cafe.employerCnss ?: '—' }}</td></tr>
+            {% if p.employee.hiredOn %}<tr><td>Entrée le</td><td>{{ p.employee.hiredOn|date('d/m/Y') }}</td></tr>{% endif %}
+            <tr><td>Temps payé</td><td>{{ p.days.paid }} jour(s) sur {{ p.days.working }}{% if p.hours %}, {{ p.hours }} h au planning{% endif %}</td></tr>
+        </table>
     </div>
 
     {% if p.reverse %}
@@ -65,37 +79,41 @@
     </div>
     {% endif %}
 
+    {% macro base(l) %}{% import _self as m %}{% if l.base is not null %}{% if l.baseUnit == 'days' %}{{ l.base }} j{% elseif l.baseUnit == 'minutes' %}{{ (l.base // 60) }} h{% if l.base % 60 %} {{ '%02d'|format(l.base % 60) }}{% endif %}{% else %}{{ m.dt(l.base) }}{% endif %}{% else %}-{% endif %}{% endmacro %}
+    {% macro signed(v) %}{% import _self as m %}{{ v < 0 ? '−' ~ m.dt(-v) : m.dt(v) }}{% endmacro %}
+    {% macro row(label, l, amount, rate, class) %}{% import _self as m %}<tr class="{{ class }}"><td>{{ label }}</td><td class="n">{{ m.base(l) }}</td><td class="n">{{ rate ?: '-' }}</td><td class="n">{{ m.signed(amount) }}</td></tr>{% endmacro %}
     <table class="slip">
-        <tr>
-            <th rowspan="2">Rubrique</th><th class="n" rowspan="2">Base</th>
-            <th class="n c" colspan="2">Part salariale</th><th class="n c" colspan="2">Part patronale</th>
-        </tr>
-        <tr><th class="n">Taux</th><th class="n">Gain / retenue</th><th class="n">Taux</th><th class="n">Montant</th></tr>
-        {% for l in p.lines %}
-        <tr class="k-{{ l.kind }}">
-            <td>{{ l.label }}</td>
-            <td class="n">{% if l.base is not null %}{% if l.baseUnit == 'days' %}{{ l.base }} j{% elseif l.baseUnit == 'minutes' %}{{ (l.base // 60) }} h{% if l.base % 60 %} {{ '%02d'|format(l.base % 60) }}{% endif %}{% else %}{{ m.dt(l.base) }}{% endif %}{% endif %}</td>
-            <td class="n">{{ l.employeeRateLabel }}</td>
-            <td class="n">{% if l.employee is not null %}{{ l.employee < 0 ? '− ' ~ m.dt(-l.employee) : m.dt(l.employee) }}{% endif %}</td>
-            <td class="n">{{ l.employerRateLabel }}</td>
-            <td class="n">{% if l.employer is not null %}{{ m.dt(l.employer) }}{% endif %}</td>
-        </tr>
-        {% endfor %}
+        <tr><th>Éléments de rémunération</th><th class="n">Base</th><th class="n">Taux</th><th class="n">Montant (DT)</th></tr>
+        {% for l in p.lines %}{% if l.kind == 'gain' and l.code != 'severance' and l.employee is not null %}{{ m.row(l.label, l, l.employee, l.employeeRateLabel, '') }}{% endif %}{% endfor %}
+        {{ m.row('Salaire brut', L.gross, L.gross.employee, null, 'sum') }}
+        {% if p.tips|default(0) > 0 %}<tr><td class="muted">Dont pourboires reversés par l'employeur</td><td class="n">-</td><td class="n">-</td><td class="n muted">{{ m.dt(p.tips) }}</td></tr>{% endif %}
+        {% if L.sivp is defined %}<tr class="sec"><td colspan="4"><span>{{ L.sivp.label }}</span></td></tr>{% endif %}
+        {% if L.cnss is defined %}
+        <tr class="sec"><td colspan="4">Retenues salariales <span>(à la charge du salarié)</span></td></tr>
+        {{ m.row('CNSS', L.cnss, L.cnss.employee, L.cnss.employeeRateLabel, '') }}
+        {{ m.row('Salaire imposable', L.taxable, L.taxable.employee, null, 'sum') }}
+        {{ m.row(L.irpp.label, L.irpp, L.irpp.employee, L.irpp.employeeRateLabel, '') }}
+        {{ m.row(L.css.label, L.css, L.css.employee, L.css.employeeRateLabel, '') }}
+        {{ m.row('Total des retenues', L.deductions, L.deductions.employee, null, 'sum') }}
+        {% endif %}
+        {% if L.severance is defined %}{{ m.row(L.severance.label, L.severance, L.severance.employee, null, '') }}{% endif %}
+        {{ m.row('Salaire net à payer', L.net, L.net.employee, null, 'sum net') }}
+        {% if p.advances|default(0) > 0 %}
+        <tr><td>Déjà versé ce mois (avances)</td><td class="n">-</td><td class="n">-</td><td class="n">−{{ m.dt(p.advances) }}</td></tr>
+        <tr class="sum"><td>Reste à payer</td><td class="n">-</td><td class="n">-</td><td class="n">{{ m.dt(p.netToPay) }}</td></tr>
+        {% endif %}
+        {% if L.cnss is defined %}
+        <tr class="sec"><td colspan="4">Cotisations patronales <span>(à la charge de l'employeur)</span></td></tr>
+        {% for l in p.lines %}{% if l.kind == 'contribution' and l.employer is not null %}{{ m.row(l.label, l, l.employer, l.employerRateLabel, '') }}{% endif %}{% endfor %}
+        {{ m.row('Total des cotisations patronales', L.deductions, L.deductions.employer, null, 'sum') }}
+        {% endif %}
+        <tr class="cost"><td colspan="3">Coût total pour l'employeur<br><small>(salaire brut + cotisations patronales{% if L.severance is defined %} + indemnité{% endif %})</small></td><td class="n">{{ m.dt(L.cost.employer) }}</td></tr>
     </table>
 
-    {% if p.tips|default(0) > 0 %}
-        <table><tr><td colspan="2">Dont pourboires reversés par l'employeur (compris dans le brut)</td><td class="n">{{ m.dt(p.tips) }}</td></tr></table>
-    {% endif %}
-    {% if p.advances|default(0) > 0 %}
+    <div class="below">
+    {% if L.irpp is defined %}
     <table>
-        <tr><td colspan="2">Net du bulletin</td><td class="n">{{ m.dt(s.net) }}</td></tr>
-        <tr><td colspan="2">Déjà versé ce mois (avances, semaines)</td><td class="n">− {{ m.dt(p.advances) }}</td></tr>
-        <tr class="total"><td colspan="2"><strong>Reste à payer</strong></td><td class="n"><strong>{{ m.dt(p.netToPay) }}</strong></td></tr>
-    </table>
-    {% endif %}
-
-    <table>
-        <tr><th colspan="2">Calcul de l'IRPP (annuel)</th><th class="n">Montant (DT)</th></tr>
+        <tr><th>Calcul de l'IRPP (annuel)</th><th></th><th class="n">Montant (DT)</th></tr>
         <tr><td colspan="2">Salaire imposable annuel (× 12)</td><td class="n">{{ m.dt(s.annualTaxable) }}</td></tr>
         <tr><td colspan="2">Frais professionnels (10 %, plafond 2 000 DT)</td><td class="n">− {{ m.dt(s.professionalExpenses) }}</td></tr>
         <tr><td colspan="2">Déductions pour charges de famille</td><td class="n">− {{ m.dt(s.familyDeductions) }}</td></tr>
@@ -105,6 +123,28 @@
         {% endfor %}
         <tr class="total"><td colspan="2">IRPP du mois (annuel ÷ 12)</td><td class="n">{{ m.dt(s.irpp) }}</td></tr>
     </table>
+    {% else %}<div></div>{% endif %}
+    <div>
+        <table>
+            <tr><th>Jours et congés</th><th class="n">Jours</th></tr>
+            <tr><td>Jours payés</td><td class="n">{{ p.days.paid }} / {{ p.days.working }}</td></tr>
+            {% if p.days.byDay %}<tr><td>Payé à la journée ({{ m.dt(p.days.byDay.rate) }} DT)</td><td class="n">{{ p.days.byDay.paid }}</td></tr>{% endif %}
+            {% if p.days.leave %}<tr><td>Dont congé payé</td><td class="n">{{ p.days.leave }}</td></tr>{% endif %}
+            {% if p.days.sick %}<tr><td>Arrêt maladie</td><td class="n">{{ p.days.sick }}</td></tr>{% endif %}
+            {% if p.days.unpaid %}<tr><td>Congé sans solde</td><td class="n">{{ p.days.unpaid }}</td></tr>{% endif %}
+            {% if p.days.absences %}<tr><td>Absences non justifiées</td><td class="n">{{ p.days.absences }}</td></tr>{% endif %}
+            <tr><td>Congés {{ p.leaveBalance.year }} : {{ p.leaveBalance.acquired }} acquis, {{ p.leaveBalance.taken }} pris</td><td class="n">reste {{ p.leaveBalance.remaining }}</td></tr>
+        </table>
+        <table>
+            <tr><th>Date de paiement</th><th class="n">Montant (DT)</th></tr>
+            {% for v in p.payments|default([]) %}
+            <tr><td>{{ v.paidOn|date('d/m/Y') }}{% if v.kind == 'advance' %} (avance){% elseif v.kind == 'week' %} (semaine){% endif %}</td><td class="n">{{ m.dt(v.amount) }}</td></tr>
+            {% else %}
+            <tr><td>Payé le : ____ / ____ / ________</td><td></td></tr>
+            {% endfor %}
+        </table>
+    </div>
+    </div>
 
     <div class="notes">
         {% for n in p.notes %}{{ n }}<br>{% endfor %}{% if p.closed %}Bulletin figé à la clôture du mois, le {{ p.closed.at|date("d/m/Y") }}.<br>{% endif %}

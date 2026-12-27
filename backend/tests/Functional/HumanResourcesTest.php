@@ -44,7 +44,7 @@ final class HumanResourcesTest extends ApiTestCase
         self::assertSame((int) round($slip['slip']['gross'] * 0.012), $slip['slip']['workAccident']);
         self::assertSame('123456-78', $slip['cafe']['employerCnss']);
         $this->rawGet('/api/payroll/'.$sami.'/payslip?month=2026-11&format=html');
-        self::assertStringContainsString('N° CNSS employeur : 123456-78', (string) $this->client->getResponse()->getContent());
+        self::assertStringContainsString('<td>N° CNSS employeur</td><td>123456-78</td>', (string) $this->client->getResponse()->getContent());
         self::assertStringContainsString('Heures supplémentaires', (string) $this->client->getResponse()->getContent());
 
         // Salaire sous le SMIG : alerte sur le bulletin

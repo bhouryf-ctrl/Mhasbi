@@ -224,6 +224,7 @@ final class PayrollController extends ApiController
         $data = null !== $closed
             ? $closed->getData() + ['closed' => ['at' => $closed->getClosedAt()->format(\DATE_ATOM), 'by' => $closed->getClosedBy()]]
             : $this->payslipData($employee, $month, $staffDays) + ['closed' => null];
+        $data['payments'] = $this->paymentDates($employee, $month);
 
         if ('html' === $query->string('format')) {
             return $this->render('payroll/payslip.html.twig', ['p' => $data]);
@@ -263,8 +264,20 @@ final class PayrollController extends ApiController
             throw $this->createNotFoundException();
         }
         $data = $closed->getData() + ['closed' => ['at' => $closed->getClosedAt()->format(\DATE_ATOM), 'by' => $closed->getClosedBy()]];
+        $data['payments'] = $this->paymentDates($employee, $month);
 
         return 'html' === $request->query->get('format') ? $this->render('payroll/payslip.html.twig', ['p' => $data]) : $this->json($data);
+    }
+
+    /**
+     * Versements du mois avec leur date : le bulletin doit porter la date de paiement (Code du travail, art. 143).
+     * Lus au moment de l'affichage, car un mois clôturé peut être payé ensuite.
+     *
+     * @return list<array{paidOn: string, kind: string, amount: int}>
+     */
+    private function paymentDates(Employee $employee, string $month): array
+    {
+        return array_map(static fn (SalaryPayment $p) => ['paidOn' => $p->getPaidOn()->format('Y-m-d'), 'kind' => $p->getKind(), 'amount' => $p->getAmount()], $this->payments($month, $employee));
     }
 
     private function myEmployee(): ?Employee
