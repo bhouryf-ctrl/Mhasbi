@@ -65,6 +65,7 @@ class Me {
       words = j['words'] as Json? ?? const {},
       taxId = j['taxId'] as String?,
       autoReading = j['autoReading'] as bool? ?? true,
+      ticketReading = j['ticketReading'] as bool? ?? j['autoReading'] as bool? ?? true,
       canCountSales = j['canCountSales'] as bool? ?? false,
       canSeeMoney = j['canSeeMoney'] as bool? ?? true,
       canHandover = j['canHandover'] as bool? ?? false,
@@ -160,6 +161,9 @@ class Me {
 
   /// Lecture automatique des photos disponible sur le serveur (sinon, saisie à la main).
   final bool autoReading;
+
+  /// Lecture automatique du ticket de caisse (une formule peut l'ouvrir sans les factures).
+  final bool ticketReading;
 
   /// Extension « Comptage des ventes » : ce compte peut compter les ventes d'un service.
   final bool canCountSales;

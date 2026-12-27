@@ -1260,8 +1260,15 @@ const arabic = <String, String>{
   'Choisissez votre formule': 'اختار العرض متاعك',
   'Prix TTC, pour un établissement. Changez ou annulez à tout moment.': 'السوم بالأداءات، لمحلّ واحد. تنجم تبدّل ولا تلغي وقتلي تحب.',
   'Photos lues ce mois-ci : {0} sur {1}': 'التصاور اللي تقراو هالشهر: {0} من {1}',
+  'Tickets lus ce mois-ci : {0} sur {1}': 'التيكيات اللي تقراو هالشهر: {0} من {1}',
+  '{0} ({1} tickets par mois)': '{0} ({1} تيكي في الشهر)',
+  'Tickets de caisse lus par mois': 'تيكيات الكاسة اللي تتقرا في الشهر',
+  'Tickets lus par mois, sans les factures : {0}': 'التيكيات اللي تتقرا في الشهر، من غير الفاتورات: {0}',
+  'Si la formule ne lit pas les factures. Vide : comme les photos': 'كان الاشتراك ما يقراش الفاتورات. فارغ: كيف التصاور',
+  'Lecture du ticket en plus pour': 'قراية التيكي زيادة لـ',
+  'Tickets lus du mois épuisés. Ils reviennent le {0}.': 'التيكيات اللي تتقرا في الشهر كملو. يرجعو نهار {0}.',
   '{0} ({1} photos par mois)': '{0} ({1} تصويرة في الشهر)',
-  'Les photos lues ce mois-ci par votre formule sont toutes utilisées. Remplissez les champs à la main, ou choisissez une formule qui en comprend plus (Réglages > Abonnement).':
+  'La lecture automatique comprise ce mois-ci dans votre formule est épuisée. Remplissez les champs à la main, ou choisissez une formule qui en comprend plus (Réglages > Abonnement).':
       'كمّلت التصاور اللي تتقرا هالشهر في الاشتراك متاعك. عمّر الخانات بيدك، ولا اختار اشتراك فيه أكثر (الإعدادات > الاشتراك).',
   'Prix général TTC, pour les activités sans prix propre': 'السوم العام بالأداءات، للأنشطة اللي ما عندهاش سوم خاص',
   'Pas proposée': 'موش معروضة',

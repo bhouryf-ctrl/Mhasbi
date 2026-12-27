@@ -86,6 +86,7 @@ final class ReadDocumentHandler
             new ClosureReading(),
             'Lecture de la clôture {id} impossible : {reason}',
             $id,
+            ticket: true,
         );
         $closure->setReadingError($error);
         $this->applyClosureReading($closure, $reading);
@@ -105,10 +106,10 @@ final class ReadDocumentHandler
      *
      * @return array{T, ?string} lecture, et motif de l'échec s'il y en a un
      */
-    private function attempt(Cafe $cafe, array $pages, callable $read, InvoiceReading|ClosureReading $empty, string $log, int $id): array
+    private function attempt(Cafe $cafe, array $pages, callable $read, InvoiceReading|ClosureReading $empty, string $log, int $id, bool $ticket = false): array
     {
         // Lecture fermée par l'éditeur ou pas branchée sur ce serveur : saisie à la main, sans rien signaler
-        if (!$cafe->hasFeature(Feature::PhotoReading) || $this->reader instanceof ManualEntryReader) {
+        if (!$cafe->hasFeature($ticket ? Feature::TicketReading : Feature::PhotoReading) || $this->reader instanceof ManualEntryReader) {
             return [$empty, null];
         }
         try {
@@ -119,13 +120,13 @@ final class ReadDocumentHandler
             return [$empty, 'file'];
         }
         // Photos du mois épuisées : saisie à la main, sans appeler le service de lecture (payant)
-        if (!$this->photos->take($cafe, \count($pages))) {
+        if (!$this->photos->take($cafe, \count($pages), $ticket)) {
             return [$empty, 'limit'];
         }
         try {
             $reading = $read($images);
         } catch (\Throwable $e) {
-            $this->photos->giveBack($cafe, \count($pages));
+            $this->photos->giveBack($cafe, \count($pages), $ticket);
             $this->logger->log($e instanceof ReadingFailed ? 'warning' : 'error', $log, ['id' => $id, 'reason' => $e->getMessage()]);
 
             return [$empty, 'service'];
