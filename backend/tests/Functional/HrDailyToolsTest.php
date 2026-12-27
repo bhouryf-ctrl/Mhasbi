@@ -50,6 +50,10 @@ class HrDailyToolsTest extends ApiTestCase
         $slip = $this->api('GET', '/api/payroll/'.$sami.'/payslip?month='.$month);
         self::assertSame(150_000, $slip['advances']);
         self::assertSame(max(0, (int) $slip['slip']['net'] - 150_000), $slip['netToPay']);
+        // La date de paiement est une mention obligatoire du bulletin
+        self::assertSame([['advance', 150_000]], array_map(static fn (array $p) => [$p['kind'], $p['amount']], $slip['payments']));
+        $this->rawGet('/api/payroll/'.$sami.'/payslip?month='.$month.'&format=html');
+        self::assertStringContainsString((new \DateTimeImmutable($slip['payments'][0]['paidOn']))->format('d/m/Y').' (avance)', (string) $this->client->getResponse()->getContent());
 
         // Revenir sur la réponse annule le versement
         $this->api('PUT', '/api/staff-requests/'.$request['id'].'/reopen');

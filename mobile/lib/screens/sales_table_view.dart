@@ -13,7 +13,7 @@ import '../ui/charts.dart';
 import '../ui/widgets.dart';
 
 /// Tableaux des ventes comme dans le classeur Excel d'un restaurant : quantités vendues par produit,
-/// rangées par famille et catégorie avec sous-totaux, par jour d'un mois, par mois, ou par jour de la semaine
+/// rangées par catégorie : une liste avec statut et tendance, puis le détail par jour d'un mois, par mois, ou par jour de la semaine
 /// (tous les lundis de l'année et leur moyenne). En tête : chiffre d'affaires, part cuisine et part boissons.
 class SalesTableView extends StatefulWidget {
   const SalesTableView({super.key});
@@ -27,13 +27,16 @@ class _SalesTableViewState extends State<SalesTableView> {
   String? _month;
   int _weekday = DateTime.now().weekday;
   String _family = '';
-  bool _totalsOnly = false;
-  int _families = 0;
-  final _collapsed = <String>{};
 
-  static const _nameWidth = 210.0;
-  static const _cellWidth = 64.0;
-  static const _rowHeight = 30.0;
+  bool _byQuantity = false;
+  int _families = 0;
+
+  /// Catégories ouvertes sur leurs articles ; toutes fermées au départ, pour voir l'essentiel.
+  final _open = <String>{};
+
+  /// Un mois compte six chiffres, un jour quatre : les colonnes suivent.
+  double get _cellWidth => _view == 'year' ? 74 : 58;
+  static const _rowHeight = 38.0;
   static const _weekdays = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 
   Map<String, String> get _query => {'view': _view, if (_view == 'month' && _month != null) 'month': _month!, if (_view == 'weekday') 'weekday': '$_weekday'};
@@ -51,9 +54,9 @@ class _SalesTableViewState extends State<SalesTableView> {
           children: [
             SegmentedButton<String>(
               segments: [
-                ButtonSegment(value: 'month', label: Text(tr('Jour par jour'))),
-                ButtonSegment(value: 'year', label: Text(tr('Mois par mois'))),
-                ButtonSegment(value: 'weekday', label: Text(tr('Par jour de la semaine'))),
+                ButtonSegment(value: 'month', label: Text(tr('Un mois'))),
+                ButtonSegment(value: 'year', label: Text(tr('12 mois'))),
+                ButtonSegment(value: 'weekday', label: Text(tr('Un jour de la semaine'))),
               ],
               selected: {_view},
               showSelectedIcon: false,
@@ -105,45 +108,23 @@ class _SalesTableViewState extends State<SalesTableView> {
     final r = data['revenue'] as Json;
     final groups = (data['groups'] as List).cast<Json>().where((g) => _family.isEmpty || g['family'] == _family).toList();
     List<int> ints(Object? v) => (v as List).map((e) => (e as num).toInt()).toList();
-    List<String> pcts(Object? v) => (v as List).map((e) => e == null ? '' : '${decimal(e as num)} %').toList();
     final total = r['total'] as int;
-    String share(int part) => total > 0 ? '${decimal(part / total * 100)} %' : '';
 
-    // Lignes : [libellé, valeurs, total, moyenne, style, clé de catégorie]
-    final rows = <_Row>[
-      _Row(tr('Chiffre d\'affaires TTC'), ints(r['all']).map(_money).toList(), _money(total), _money(r['average'] as int), _Kind.revenue),
-      if (trade.splitsByFamily) ...[
-      _Row(tr('Ventes : {0}', [trade['food']]), ints(r['food']).map(_money).toList(), _money(r['foodTotal'] as int), '', _Kind.sub),
-      _Row(tr('Part : {0}', [trade['food']]), pcts(r['foodShare']), share(r['foodTotal'] as int), '', _Kind.sub),
-      _Row(tr('Ventes : {0}', [tr('Boissons')]), ints(r['drinks']).map(_money).toList(), _money(r['drinksTotal'] as int), '', _Kind.sub),
-      _Row(tr('Part : {0}', [tr('Boissons')]), pcts(r['drinksShare']), share(r['drinksTotal'] as int), '', _Kind.sub),
-      ],
-    ];
-    for (final g in groups) {
-      if (trade.splitsByFamily) rows.add(_Row(trade.family(g['family'] as String), const [], '', '', _Kind.family));
-      for (final c in (g['categories'] as List).cast<Json>()) {
-        final key = '${g['family']}/${c['name']}';
-        final open = !_totalsOnly && !_collapsed.contains(key);
-        rows.add(_Row(c['name'] as String, ints(c['values']).map(_qty).toList(), _qty(c['total'] as int), decimal(c['average'] as num), _Kind.category, key: key, open: open));
-        if (open) {
-          for (final i in (c['items'] as List).cast<Json>()) {
-            rows.add(
-              i['weighed'] == true
-                  ? _Row(i['name'] as String, ints(i['values']).map((v) => v == 0 ? '' : qtyOf(i, v)).toList(), qtyOf(i, i['total'] as int), qtyOf(i, i['average'] as num), _Kind.item)
-                  : _Row(i['name'] as String, ints(i['values']).map(_qty).toList(), _qty(i['total'] as int), decimal(i['average'] as num), _Kind.item),
-            );
-          }
-        }
-      }
-    }
     final headers = [for (final c in columns) c['label'] as String];
-    final lastLabel = tr('Total');
     final sales = ints(r['all']);
     var top = 0;
     for (var i = 1; i < sales.length; i++) {
       if (sales[i] > sales[top]) top = i;
     }
     final average = r['average'] as int;
+    // Le jour (ou le mois) en cours n'est pas fini : il ne compte ni dans les statuts ni dans les courbes
+    final running = _view == 'year' ? currentMonth() : isoDate(businessToday());
+    var done = columns.where((c) => (c['key'] as String).compareTo(running) < 0).length;
+    while (done > 1 && sales[done - 1] == 0) {
+      done--;
+    }
+    final keys = {for (final g in groups) for (final c in (g['categories'] as List).cast<Json>()) _keyOf(g, c)};
+    final allOpen = keys.isNotEmpty && _open.containsAll(keys);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -187,100 +168,452 @@ class _SalesTableViewState extends State<SalesTableView> {
             for (final f in ['', 'Cuisine', 'Boissons', 'Autres'])
               if (f.isEmpty || trade.splitsByFamily && (data['groups'] as List).any((g) => (g as Json)['family'] == f))
                 FilterPill(label: f.isEmpty ? tr('Tout') : trade.family(f), selected: _family == f, onTap: () => setState(() => _family = f)),
-            FilterPill(label: tr('Sous-totaux seulement'), icon: Symbols.functions_rounded, selected: _totalsOnly, onTap: () => setState(() => _totalsOnly = !_totalsOnly)),
+            if (keys.isNotEmpty)
+              TextButton.icon(
+                onPressed: () => setState(() => allOpen ? _open.clear() : _open.addAll(keys)),
+                icon: Icon(allOpen ? Symbols.unfold_less_rounded : Symbols.unfold_more_rounded),
+                label: Text(allOpen ? tr('Fermer tout') : tr('Voir tous les articles')),
+              ),
           ],
         ),
+        const SizedBox(height: Space.xs),
+        SectionTitle(tr('Ce qui se vend')),
+        Text(
+          [
+            tr('Touchez une catégorie pour voir ses articles.'),
+            switch (_view) {
+              'year' => tr('Statut : les 3 derniers mois finis face aux 3 mois d\'avant.'),
+              'weekday' => tr('Statut : les 4 dernières dates face aux 4 d\'avant.'),
+              _ => tr('Statut : les 7 derniers jours finis face aux 7 jours d\'avant.'),
+            },
+          ].join(' '),
+          style: TypeScale.small,
+        ),
+        const SizedBox(height: Space.xs),
+        _summary(groups, done),
+        const SizedBox(height: Space.m),
+        SectionTitle(switch (_view) {
+          'year' => tr('Mois par mois'),
+          'weekday' => tr('Date par date'),
+          _ => tr('Jour par jour'),
+        }),
+        _legend(),
         const SizedBox(height: Space.xs),
         Text(
           _view == 'weekday'
               ? tr('Chaque {0} des 12 derniers mois ; la moyenne compte les jours de vente ({1}).', [tr(_weekdays[_weekday - 1]).toLowerCase(), '${r['openColumns']}'])
-              : tr('Quantités vendues ; touchez une catégorie pour l\'ouvrir ou la fermer. Moyenne sur {0} jours ou mois de vente.', ['${r['openColumns']}']),
+              : (_view == 'year' ? tr('Moyenne sur {0} mois de vente.', ['${r['openColumns']}']) : tr('Moyenne sur {0} jours de vente.', ['${r['openColumns']}'])),
           style: TypeScale.small,
         ),
         const SizedBox(height: Space.xs),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: _nameWidth,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _cell(tr('Produit'), _Kind.header, align: TextAlign.left),
-                    for (final row in rows)
-                      InkWell(
-                        onTap: row.key == null || _totalsOnly ? null : () => setState(() => _collapsed.contains(row.key) ? _collapsed.remove(row.key) : _collapsed.add(row.key!)),
-                        child: _cell(row.kind == _Kind.category ? '${row.open ? '▾' : '▸'} ${row.label}' : row.label, row.kind, align: TextAlign.left),
-                      ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: Scrollbar(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(children: [for (final h in headers) _cell(h, _Kind.header), _cell(lastLabel, _Kind.header, wide: true), _cell(tr('Moyenne'), _Kind.header, wide: true)]),
-                        for (final row in rows)
-                          Row(
-                            children: [
-                              for (var i = 0; i < headers.length; i++) _cell(i < row.values.length ? row.values[i] : '', row.kind),
-                              _cell(row.total, row.kind, wide: true, strong: true),
-                              _cell(row.average, row.kind, wide: true),
-                            ],
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+        _grid(r, groups, headers, sales, done),
       ],
     );
   }
 
-  Widget _cell(String text, _Kind kind, {TextAlign align = TextAlign.right, bool wide = false, bool strong = false}) {
-    final bg = switch (kind) {
-      _Kind.header => AppColors.surfaceAlt,
-      _Kind.revenue => AppColors.accentSoft,
-      _Kind.family => AppColors.surfaceAlt,
-      _Kind.category => AppColors.surfaceAlt.withValues(alpha: 0.5),
-      _ => null,
-    };
-    final bold = strong || kind == _Kind.header || kind == _Kind.revenue || kind == _Kind.family || kind == _Kind.category;
-    final width = align == TextAlign.left ? null : (wide ? _cellWidth * 1.5 : _cellWidth);
+  // Couleurs pleines des statuts, avec un texte foncé dessus
+  static const _up = Color(0xFF5CCB98), _flat = Color(0xFFFFCB45), _down = Color(0xFFF39393), _ink = Color(0xFF14203F);
+
+  static Color? _level(num value, num reference) => reference <= 0 || value <= 0 ? null : (value >= reference * 1.05 ? _up : (value <= reference * 0.95 ? _down : _flat));
+
+  Widget _legend() => Wrap(
+    spacing: Space.s,
+    runSpacing: Space.xxs,
+    children: [
+      for (final (color, label) in [(_up, tr('Au-dessus de la moyenne')), (_flat, tr('Dans la moyenne')), (_down, tr('En dessous'))])
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(width: 12, height: 12, color: color),
+            const SizedBox(width: Space.xxs),
+            Text(label, style: TypeScale.small),
+          ],
+        ),
+    ],
+  );
+
+  /// Évolution des dernières périodes finies face aux précédentes, en pour cent ; nulle quand le recul manque.
+  int? _change(List<int> values, int done) {
+    final k = switch (_view) { 'year' => 3, 'weekday' => 4, _ => 7 };
+    if (done < 2 * k) return null;
+    final last = values.sublist(done - k, done).fold<int>(0, (a, b) => a + b);
+    final before = values.sublist(done - 2 * k, done - k).fold<int>(0, (a, b) => a + b);
+    if (before == 0) return null;
+    // Arrondi comme à l'écran, pour que le statut suive le chiffre affiché
+    return ((last / before - 1) * 100).round();
+  }
+
+  static Color _familyColor(String family) => switch (family) {
+    'Cuisine' => Charts.blue,
+    'Boissons' => Charts.orange,
+    _ => Charts.teal,
+  };
+
+  static String _keyOf(Json group, Json category) => '${group['family']}/${category['name']}';
+
+  void _toggle(String key) => setState(() => _open.contains(key) ? _open.remove(key) : _open.add(key));
+
+  // ---- La liste : ce qui se vend, du plus fort au plus faible ----
+
+  Widget _summary(List<Json> groups, int done) {
+    int of(Json x) => _byQuantity ? (x['total'] as num).toInt() : (x['amount'] as num).toInt();
+    // Les grammes d'un article au poids se comparent en kilos aux pièces des autres
+    num rank(Json x) => _byQuantity && x['weighed'] == true ? of(x) / 1000 : of(x);
+    final categories = <({String key, String family, Json row, List<Json> items})>[
+      for (final g in groups)
+        for (final c in (g['categories'] as List).cast<Json>())
+          (
+            key: _keyOf(g, c),
+            family: g['family'] as String,
+            row: {...c, 'amount': (c['items'] as List).cast<Json>().fold<int>(0, (n, i) => n + (i['amount'] as num).toInt())},
+            items: [...(c['items'] as List).cast<Json>()]..sort((a, b) => rank(b).compareTo(rank(a))),
+          ),
+    ]..sort((a, b) => rank(b.row).compareTo(rank(a.row)));
+    final all = categories.fold<int>(0, (n, c) => n + (c.row['amount'] as int));
+    final pieces = categories.fold<int>(0, (n, c) => n + (c.row['total'] as num).toInt());
+    final p = Palette.current;
+    final families = trade.splitsByFamily;
+
+    return LayoutBuilder(
+      builder: (context, box) {
+        final wide = box.maxWidth >= 760;
+        Widget end(double width, Widget child) => SizedBox(
+          width: width,
+          child: Align(alignment: AlignmentDirectional.centerEnd, child: child),
+        );
+        Widget line({required Widget name, String rank = '', String family = '', Widget? status, required Widget amount, Widget? qty, Widget? average, Widget? part, Widget? trend, double height = 46}) => SizedBox(
+          height: height,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (wide)
+                SizedBox(
+                  width: 40,
+                  child: Center(child: Text(rank, style: TypeScale.small)),
+                )
+              else
+                const SizedBox(width: Space.s),
+              Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: name)),
+              if (wide && families)
+                SizedBox(
+                  width: 92,
+                  child: Align(alignment: AlignmentDirectional.centerStart, child: Text(family, style: TypeScale.small)),
+                ),
+              SizedBox(width: wide ? 124 : 92, child: status),
+              end(wide ? 116 : 96, amount),
+              if (wide) SizedBox(width: 130, child: Center(child: trend)),
+              if (wide) end(76, qty ?? const SizedBox.shrink()),
+              if (wide) end(80, average ?? const SizedBox.shrink()),
+              if (wide) end(62, part ?? const SizedBox.shrink()),
+              SizedBox(width: wide ? Space.m : Space.s),
+            ],
+          ),
+        );
+        Widget head(String label, {bool? quantity}) {
+          final on = quantity == _byQuantity;
+          final text = Text(label, maxLines: 1, style: TypeScale.small.copyWith(fontWeight: FontWeight.w600, color: on ? p.ink : AppColors.muted));
+          if (quantity == null) return text;
+          return InkWell(
+            onTap: () => setState(() => _byQuantity = quantity),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(child: text),
+                  if (on) Icon(Symbols.arrow_downward_rounded, size: 14, color: p.ink),
+                ],
+              ),
+            ),
+          );
+        }
+
+        Widget number(String text, {bool strong = false, bool muted = false}) => Text(
+          text,
+          maxLines: 1,
+          style: TypeScale.body.copyWith(
+            fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
+            color: muted ? AppColors.muted : AppColors.text,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        );
+        String money(int v) => v == 0 ? '–' : '${_money(v)} DT'.replaceAll(' ', '\u00a0');
+        String part(int v) => all > 0 ? '${decimal(v / all * 100, digits: 0)}\u00a0%' : '';
+        String qty(Json x) => x['weighed'] == true ? qtyOf(x, x['total'] as num) : decimal(x['total'] as num, digits: 0);
+        String average(Json x) => x['weighed'] == true ? qtyOf(x, x['average'] as num) : decimal(x['average'] as num);
+        // Sur un téléphone, la quantité se lit sous le montant
+        Widget amount(Json x, {bool strong = false}) => wide
+            ? number(money((x['amount'] as num).toInt()), strong: strong)
+            : Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  number(money((x['amount'] as num).toInt()), strong: strong),
+                  Text(tr('{0} vendus', [qty(x)]), maxLines: 1, style: TypeScale.small),
+                ],
+              );
+        List<int> values(Json x) => (x['values'] as List).map((e) => (e as num).toInt()).toList();
+        Widget status(Json x) {
+          final change = _change(values(x), done);
+          final (color, label) = change == null
+              ? (p.surfaceAlt, tr('Peu de recul'))
+              : change >= 5
+              ? (_up, tr('En hausse'))
+              : change <= -5
+              ? (_down, tr('En baisse'))
+              : (_flat, tr('Stable'));
+          final ink = change == null ? AppColors.muted : _ink;
+          return Container(
+            margin: const EdgeInsets.symmetric(vertical: 0.5),
+            color: color,
+            alignment: Alignment.center,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(label, maxLines: 1, style: TypeScale.small.copyWith(color: ink, fontWeight: FontWeight.w600)),
+                if (change != null) Text('${change > 0 ? '+' : ''}${decimal(change, digits: 0)}\u00a0%'.replaceFirst('-', '−'), textDirection: TextDirection.ltr, style: TypeScale.small.copyWith(color: ink)),
+              ],
+            ),
+          );
+        }
+
+        Widget trend(Json x) {
+          final v = values(x).take(done).toList();
+          return ExcludeSemantics(
+            child: CustomPaint(
+              size: const Size(106, 24),
+              painter: _DotLine(v.length > 10 ? v.sublist(v.length - 10) : v, Charts.blue, rtl: Directionality.of(context) == TextDirection.rtl),
+            ),
+          );
+        }
+
+        Widget tag(String family) => Container(width: 4, height: 22, margin: const EdgeInsetsDirectional.only(end: Space.xs), color: _familyColor(family));
+
+        return CardBox(
+          padding: EdgeInsets.zero,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ColoredBox(
+                color: p.surfaceAlt,
+                child: line(
+                  rank: '#',
+                  name: head(tr('Catégorie')),
+                  family: tr('Famille'),
+                  status: Center(child: head(tr('Statut'))),
+                  amount: head(tr('Ventes'), quantity: false),
+                  trend: head(tr('Tendance')),
+                  part: head(tr('Part')),
+                  qty: head(tr('Vendus'), quantity: true),
+                  average: head(_view == 'year' ? tr('Par mois') : tr('Par jour')),
+                ),
+              ),
+              for (final (n, c) in categories.indexed) ...[
+                const Divider(height: 1),
+                Semantics(
+                  button: true,
+                  expanded: _open.contains(c.key),
+                  child: InkWell(
+                    onTap: () => _toggle(c.key),
+                    child: line(
+                      rank: '${n + 1}',
+                      height: wide ? 46 : 54,
+                      name: Row(
+                        children: [
+                          tag(c.family),
+                          Flexible(
+                            child: Text(c.row['name'] as String, maxLines: 2, overflow: TextOverflow.ellipsis, style: TypeScale.body.copyWith(fontWeight: FontWeight.w600)),
+                          ),
+                          Icon(_open.contains(c.key) ? Symbols.expand_less_rounded : Symbols.expand_more_rounded, size: 18, color: AppColors.muted),
+                        ],
+                      ),
+                      family: trade.family(c.family),
+                      status: status(c.row),
+                      amount: amount(c.row, strong: true),
+                      trend: trend(c.row),
+                      part: number(part(c.row['amount'] as int), muted: true),
+                      qty: number(qty(c.row)),
+                      average: number(average(c.row)),
+                    ),
+                  ),
+                ),
+                if (_open.contains(c.key))
+                  for (final i in c.items) ...[
+                    const Divider(height: 1),
+                    line(
+                      height: wide ? 46 : 54,
+                      name: Padding(
+                        padding: const EdgeInsetsDirectional.only(start: 12),
+                        child: Text(i['name'] as String, maxLines: 2, overflow: TextOverflow.ellipsis, style: TypeScale.body),
+                      ),
+                      status: status(i),
+                      amount: amount(i),
+                      trend: trend(i),
+                      part: number(part((i['amount'] as num).toInt()), muted: true),
+                      qty: number(qty(i)),
+                      average: number(average(i)),
+                    ),
+                  ],
+              ],
+              ColoredBox(
+                color: AppColors.accentSoft,
+                child: line(
+                  name: Text(tr('Total'), style: TypeScale.body.copyWith(fontWeight: FontWeight.w600)),
+                  amount: number(money(all), strong: true),
+                  qty: number(decimal(pieces, digits: 0), strong: true),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // ---- Le tableau : une colonne par jour, mois ou date, le total en premier ----
+
+  Widget _grid(Json r, List<Json> groups, List<String> headers, List<int> sales, int done) {
+    List<int> ints(Object? v) => (v as List).map((e) => (e as num).toInt()).toList();
+    final total = r['total'] as int, average = r['average'] as int;
+    String share(int part) => total > 0 ? '${decimal(part / total * 100, digits: 0)} %' : '';
+    List<String> pcts(Object? v) => (v as List).map((e) => e == null ? '' : '${decimal(e as num, digits: 0)} %').toList();
+    // Les jours à venir restent hors du tableau
+    var shown = sales.length;
+    while (shown > 1 && sales[shown - 1] == 0) {
+      shown--;
+    }
+    _Row money(String label, String key, String sum) => _Row(label, ints(r[key]).map(_money).toList(), _money(r[sum] as int), '', _Kind.item);
+    final rows = <_Row>[
+      _Row(tr('Ventes en dinars'), sales.map(_money).toList(), _money(total), _money(average), _Kind.revenue),
+      if (trade.splitsByFamily) ...[
+        money(trade['food'], 'food', 'foodTotal'),
+        _Row(tr('Part : {0}', [trade['food']]), pcts(r['foodShare']), share(r['foodTotal'] as int), '', _Kind.sub),
+        money(tr('Boissons'), 'drinks', 'drinksTotal'),
+        _Row(tr('Part : {0}', [tr('Boissons')]), pcts(r['drinksShare']), share(r['drinksTotal'] as int), '', _Kind.sub),
+      ],
+      _Row(tr('Quantités'), const [], '', '', _Kind.section),
+    ];
+    for (final g in groups) {
+      for (final c in (g['categories'] as List).cast<Json>()) {
+        final key = _keyOf(g, c);
+        rows.add(_Row(c['name'] as String, [for (final v in ints(c['values'])) '$v'], decimal(c['total'] as num, digits: 0), decimal(c['average'] as num), _Kind.category, key: key));
+        if (!_open.contains(key)) continue;
+        for (final i in (c['items'] as List).cast<Json>()) {
+          final weighed = i['weighed'] == true;
+          rows.add(
+            _Row(
+              i['name'] as String,
+              [for (final n in ints(i['values'])) n == 0 ? '0' : (weighed ? qtyOf(i, n) : '$n')],
+              weighed ? qtyOf(i, i['total'] as num) : decimal(i['total'] as num, digits: 0),
+              weighed ? qtyOf(i, i['average'] as num) : decimal(i['average'] as num),
+              _Kind.item,
+            ),
+          );
+        }
+      }
+    }
+    // Sur un téléphone, la moyenne passe au bout : les premiers jours se voient sans défiler
+    final narrow = MediaQuery.sizeOf(context).width < Breakpoints.tablet;
+    return LayoutBuilder(
+      builder: (context, box) => CardBox(
+        padding: EdgeInsets.zero,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: narrow ? 122 : 220,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _cell(tr('Produit'), _Kind.header, name: true),
+                  for (final row in rows)
+                    InkWell(
+                      onTap: row.key == null ? null : () => _toggle(row.key!),
+                      child: _cell(row.label, row.kind, name: true, open: row.key == null ? null : _open.contains(row.key)),
+                    ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Scrollbar(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          _cell(tr('Total'), _Kind.header, wide: true),
+                          if (!narrow) _cell(tr('Moyenne'), _Kind.header, wide: true),
+                          for (final h in headers.take(shown)) _cell(h.replaceFirst(' ', '\n'), _Kind.header),
+                          if (narrow) _cell(tr('Moyenne'), _Kind.header, wide: true),
+                        ],
+                      ),
+                      for (final row in rows)
+                        Row(
+                          children: [
+                            _cell(row.total, row.kind, wide: true),
+                            if (!narrow) _cell(row.average, row.kind, wide: true),
+                            for (var i = 0; i < shown; i++)
+                              _cell(
+                                i < row.values.length ? row.values[i] : '',
+                                row.kind,
+                                // La période en cours reste sans couleur : elle n'est pas finie
+                                fill: row.kind == _Kind.revenue && i < done ? _level(sales[i], average) : null,
+                              ),
+                            if (narrow) _cell(row.average, row.kind, wide: true),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _cell(String text, _Kind kind, {bool name = false, bool wide = false, bool? open, Color? fill}) {
+    final p = Palette.current;
+    final header = kind == _Kind.header;
+    final bg = fill ?? (header || kind == _Kind.section || wide ? p.surfaceAlt : null);
+    final bold = wide && kind != _Kind.sub || header || kind == _Kind.section || kind == _Kind.category || kind == _Kind.revenue;
+    final side = BorderSide(color: AppColors.line, width: 1);
     return Container(
-      width: width,
-      height: _rowHeight,
-      alignment: align == TextAlign.left ? Alignment.centerLeft : Alignment.centerRight,
-      padding: const EdgeInsets.symmetric(horizontal: Space.xs),
+      width: name ? null : (wide ? 82 : _cellWidth),
+      height: header ? 48 : _rowHeight,
+      alignment: name ? AlignmentDirectional.centerStart : (header ? Alignment.center : AlignmentDirectional.centerEnd),
+      padding: EdgeInsetsDirectional.only(start: name && (kind == _Kind.item || kind == _Kind.sub) ? Space.m : Space.xs, end: Space.xs),
       decoration: BoxDecoration(
         color: bg,
-        border: Border(bottom: BorderSide(color: AppColors.line, width: 0.5)),
+        border: BorderDirectional(bottom: side, end: kind == _Kind.section && !name ? BorderSide.none : side),
       ),
-      child: Text(
-        text == '0' ? '·' : text,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        textAlign: align,
-        style: TypeScale.small.copyWith(
-          color: text == '0' ? AppColors.faint : (kind == _Kind.sub ? AppColors.muted : AppColors.text),
-          fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
+      child: Row(
+        mainAxisSize: name ? MainAxisSize.max : MainAxisSize.min,
+        children: [
+          if (open != null) Icon(open ? Symbols.arrow_drop_down_rounded : Symbols.arrow_right_rounded, size: 20, color: AppColors.text),
+          Flexible(
+            child: Text(
+              text == '0' ? '·' : text,
+              maxLines: header ? 2 : 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: header && !name ? TextAlign.center : null,
+              style: TypeScale.small.copyWith(
+                color: fill != null ? _ink : (text == '0' ? AppColors.faint : (kind == _Kind.sub ? AppColors.muted : AppColors.text)),
+                fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
   // Montants en dinars sans millimes : un tableau se lit mieux ainsi
   static String _money(int millimes) => millimes == 0 ? '0' : decimal(millimes / 1000, digits: 0);
-  static String _qty(int v) => '$v';
 
   Future<void> _export() async {
     final api = SessionScope.api(context);
@@ -308,10 +641,10 @@ class _SalesTableViewState extends State<SalesTableView> {
   }
 }
 
-enum _Kind { header, revenue, sub, family, category, item }
+enum _Kind { header, revenue, section, sub, category, item }
 
 class _Row {
-  _Row(this.label, this.values, this.total, this.average, this.kind, {this.key, this.open = true});
+  _Row(this.label, this.values, this.total, this.average, this.kind, {this.key});
 
   final String label;
   final List<String> values;
@@ -319,7 +652,45 @@ class _Row {
   final String average;
   final _Kind kind;
   final String? key;
-  final bool open;
+}
+
+/// Petite courbe à points d'une ligne du tableau.
+class _DotLine extends CustomPainter {
+  _DotLine(this.values, this.color, {required this.rtl});
+
+  final List<int> values;
+  final Color color;
+  final bool rtl;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (values.length < 2) return;
+    final low = values.reduce((a, b) => a < b ? a : b), high = values.reduce((a, b) => a > b ? a : b);
+    const r = 2.4;
+    Offset at(int i) {
+      final x = r + (size.width - 2 * r) * i / (values.length - 1);
+      final y = high == low ? size.height / 2 : r + (size.height - 2 * r) * (high - values[i]) / (high - low);
+      return Offset(rtl ? size.width - x : x, y);
+    }
+
+    final path = Path()..moveTo(at(0).dx, at(0).dy);
+    for (var i = 1; i < values.length; i++) {
+      path.lineTo(at(i).dx, at(i).dy);
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color.withValues(alpha: 0.6)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4,
+    );
+    for (var i = 0; i < values.length; i++) {
+      canvas.drawCircle(at(i), r, Paint()..color = color);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DotLine old) => old.values != values || old.color != color || old.rtl != rtl;
 }
 
 /// Le propriétaire range chaque catégorie de la carte dans Cuisine, Boissons ou Autres

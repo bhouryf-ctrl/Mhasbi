@@ -10,6 +10,7 @@ import '../core/api.dart';
 import '../core/download.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
+import 'payslip_sheet.dart';
 import 'planning_screen.dart' show hours;
 import '../core/models.dart';
 import '../core/session.dart';
@@ -911,22 +912,45 @@ class _PayslipScreenState extends State<PayslipScreen> {
                         Notice(tr('Bulletin figé le {0} à la clôture du mois : il ne change plus.', [date((closed['at'] as String).substring(0, 10))]), tone: Tone.ok, icon: Symbols.lock_rounded),
                         const SizedBox(height: Space.s),
                       ],
-                      Card(
-                        color: AppColors.navy,
-                        child: Padding(
-                          padding: const EdgeInsets.all(Space.m),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                      KpiStrip(
+                        items: [
+                          Kpi(label: tr('Salaire brut'), money: s['gross'] as int, icon: Symbols.payments_rounded),
+                          Kpi(label: tr('Retenues'), money: (s['cnss'] as int) + (s['irpp'] as int) + (s['css'] as int), icon: Symbols.account_balance_rounded, note: tr('CNSS et impôt')),
+                          Kpi(label: tr('Net à payer'), money: net, icon: Symbols.account_balance_wallet_rounded, tone: PillTone.success),
+                          Kpi(label: tr('Coût employeur'), money: s['employerCost'] as int, icon: Symbols.calculate_rounded),
+                        ],
+                      ),
+                      const SizedBox(height: Space.s),
+                      LayoutBuilder(
+                        builder: (context, box) {
+                          final sheet = Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Text(tr('Net à payer'), style: TypeScale.small.copyWith(color: AppColors.onNavy)),
-                              Text(
-                                dt(net),
-                                style: TypeScale.number.copyWith(fontSize: 32, color: AppColors.onNavy, fontWeight: FontWeight.w600),
-                              ),
-                              Text(tr('Brut {0} · coût employeur {1}', [dt(s['gross'] as int), dt(s['employerCost'] as int)]), style: TypeScale.small.copyWith(color: AppColors.onNavy)),
+                              PayslipSheet(p: p),
+                              const SizedBox(height: Space.s),
+                              ActionButton(label: tr('Imprimer ou partager le bulletin'), icon: Symbols.print_rounded, onPressed: _print),
+                              if (confirmed != net) ...[
+                                const SizedBox(height: 8),
+                                ActionButton(
+                                  label: tr('Mettre {0} comme salaire du mois', [dt(net)]),
+                                  icon: Symbols.check_rounded,
+                                  secondary: true,
+                                  onPressed: (p['paid'] as int) > net ? null : () => _useNet(net),
+                                ),
+                              ],
                             ],
-                          ),
-                        ),
+                          );
+                          return box.maxWidth < 900
+                              ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [sheet, const SizedBox(height: Space.m), PayslipGuide(p: p)])
+                              : Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(flex: 5, child: sheet),
+                                    const SizedBox(width: Space.m),
+                                    Expanded(flex: 3, child: PayslipGuide(p: p)),
+                                  ],
+                                );
+                        },
                       ),
                       const SizedBox(height: Space.s),
                       Text(
@@ -979,8 +1003,6 @@ class _PayslipScreenState extends State<PayslipScreen> {
                         ],
                       ),
                       if (p['reverse'] != null) ...[SectionTitle(tr('Paie à l\'envers (salaire négocié en net)')), _ReverseCard(r: p['reverse'] as Json, unpaidDays: s['unpaidDays'] as int)],
-                      SectionTitle(tr('Détail du bulletin')),
-                      _SlipTable(lines: (p['lines'] as List).cast<Json>()),
                       SectionTitle(tr('Calcul de l\'impôt (IRPP)')),
                       RowsCard(
                         children: [
@@ -999,15 +1021,6 @@ class _PayslipScreenState extends State<PayslipScreen> {
                       ),
                       const SizedBox(height: Space.s),
                       for (final n in (p['notes'] as List).cast<String>()) Notice(trServer(n), tone: Tone.info, icon: Symbols.info_rounded),
-                      ActionButton(label: tr('Imprimer ou partager le bulletin'), icon: Symbols.print_rounded, onPressed: _print),
-                      const SizedBox(height: 8),
-                      if (confirmed != net)
-                        ActionButton(
-                          label: tr('Mettre {0} comme salaire du mois', [dt(net)]),
-                          icon: Symbols.check_rounded,
-                          secondary: true,
-                          onPressed: (p['paid'] as int) > net ? null : () => _useNet(net),
-                        ),
                     ],
                   );
                 },
@@ -1064,86 +1077,6 @@ class _ReverseCard extends StatelessWidget {
             Text(tr('Les {0} jour(s) non payé(s) sont retirés de ce brut, puis cotisations et impôt sont recalculés.', [unpaidDays]), style: TypeScale.small),
           ],
         ],
-      ),
-    );
-  }
-}
-
-/// Tableau du bulletin : rubrique, base, part salariale (taux, montant), part patronale (taux, montant).
-class _SlipTable extends StatelessWidget {
-  const _SlipTable({required this.lines});
-
-  final List<Json> lines;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.current;
-    String amount(int v) => dt(v).replaceAll(' $currency', '');
-    String money(int? v) => v == null ? '' : (v < 0 ? '− ${amount(-v)}' : amount(v));
-    String base(Json l) => l['base'] == null ? '' : (l['baseUnit'] == 'days' ? tr('{0} j', [l['base']]) : (l['baseUnit'] == 'minutes' ? hours(l['base'] as int) : amount(l['base'] as int)));
-    final head = TypeScale.label;
-    Widget cell(String text, {bool end = true, TextStyle? style, double w = 96}) => SizedBox(
-      width: w,
-      child: Text(
-        text,
-        textAlign: end ? TextAlign.end : TextAlign.start,
-        style: style ?? TypeScale.number.copyWith(fontSize: 13, fontWeight: FontWeight.w500),
-      ),
-    );
-    final rows = <Widget>[
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: Space.xs),
-        child: Row(
-          children: [
-            cell(tr('Rubrique'), end: false, style: head, w: 250),
-            cell(tr('Base'), style: head, w: 100),
-            cell(tr('Taux sal.'), style: head, w: 80),
-            cell(tr('Part salariale'), style: head, w: 110),
-            cell(tr('Taux pat.'), style: head, w: 80),
-            cell(tr('Part patronale'), style: head, w: 110),
-          ],
-        ),
-      ),
-    ];
-    for (final l in lines) {
-      final kind = l['kind'] as String;
-      final strong = kind == 'total' || kind == 'net' || kind == 'cost';
-      final net = kind == 'net';
-      final st = TypeScale.number.copyWith(fontSize: net ? 15 : 13, fontWeight: strong ? FontWeight.w600 : FontWeight.w500, color: net ? p.onPrimary : null);
-      rows.add(
-        Container(
-          decoration: BoxDecoration(
-            color: net ? p.hero : (strong ? p.surfaceAlt : null),
-            borderRadius: net ? BorderRadius.circular(Radii.field) : null,
-            border: strong || net ? null : Border(top: BorderSide(color: p.border)),
-          ),
-          padding: const EdgeInsets.symmetric(vertical: Space.xs),
-          child: Row(
-            children: [
-              cell(
-                trServer(l['label'] as String),
-                end: false,
-                w: 250,
-                style: TypeScale.plex(13, weight: strong ? FontWeight.w600 : FontWeight.w500).copyWith(color: net ? p.onPrimary : null),
-              ),
-              cell(base(l), w: 100, style: st),
-              cell(l['employeeRateLabel'] as String? ?? '', w: 80, style: st),
-              cell(money(l['employee'] as int?), w: 110, style: st.copyWith(color: net ? p.onPrimary : ((l['employee'] as int? ?? 0) < 0 ? p.dangerInk : null))),
-              cell(l['employerRateLabel'] as String? ?? '', w: 80, style: st),
-              cell(money(l['employer'] as int?), w: 110, style: st),
-            ],
-          ),
-        ),
-      );
-    }
-    return Surface(
-      padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: Space.xs),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: SizedBox(
-          width: 730,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: rows),
-        ),
       ),
     );
   }
