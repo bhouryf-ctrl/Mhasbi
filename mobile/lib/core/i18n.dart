@@ -168,6 +168,8 @@ String _standardServer(String fr, {bool part = false}) {
   if (result == fr) {
     for (final p in _standardPatterns) {
       if (p.fixed < 5 && (!part || !fr.contains(RegExp(r'\d')))) break;
+      // Trop peu de mots communs pour une longue phrase : ce n'est pas le bon motif
+      if (fr.length > p.fixed * 8 + 20) continue;
       final m = p.pattern.firstMatch(fr);
       if (m == null) continue;
       final values = {for (var i = 0; i < p.slots.length; i++) p.slots[i]: m[i + 1] ?? ''};

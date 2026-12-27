@@ -75,6 +75,11 @@ void main() {
     expect(tr('{0} derniers {1}', ['4', 'dimanches']), isNot(contains('dimanches')));
   });
 
+  test('une longue phrase inconnue ne passe pas par un motif trop court', () {
+    const text = 'Une phrase que personne n\'a encore traduite, avec une charge au milieu et beaucoup d\'autres mots autour pour la rendre longue.';
+    expect(trServer(text), text);
+  });
+
   test('le tounsi reste à part', () {
     final standard = tr('Enregistrer');
     lang.code = 'ar';
