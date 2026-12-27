@@ -10,6 +10,7 @@ import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/list_table.dart';
 import '../ui/widgets.dart';
+import 'earnings_board.dart';
 
 /// « Marges » : ce que rapporte chaque produit, chaque jour et chaque famille (cuisine, boissons, autres),
 /// et ce qui reste du mois une fois les charges payées.
@@ -404,6 +405,13 @@ class _ProfitViewState extends State<ProfitView> {
         return v == null ? Text('—', style: TypeScale.small) : StatusPill(percent(v), tone: v >= 65 ? PillTone.success : (v >= 50 ? PillTone.warning : PillTone.danger), dense: true);
       },
     );
+    final net = ListColumn<Json>(
+      tr('Marge exacte'),
+      flex: 3,
+      end: true,
+      sort: (x) => x['netMargin'] as int?,
+      cell: (x) => Text(amount(x['netMargin'] as int?), style: TypeScale.table.copyWith(fontWeight: FontWeight.w600, color: ((x['netMargin'] as int?) ?? 0) < 0 ? Palette.current.dangerInk : null)),
+    );
     return ListTable<Json>(
       key: ValueKey('$_month $_family'),
       rows: products,
@@ -414,8 +422,10 @@ class _ProfitViewState extends State<ProfitView> {
         ListColumn(tr('Marge par vente'), flex: 2, end: true, sort: (x) => x['marginPerSale'] as int?, cell: (x) => Text(amount(x['marginPerSale'] as int?), style: TypeScale.table)),
         rate,
         total,
+        net,
       ],
-      compact: [name, rate, total],
+      compact: [name, total, net],
+      onTap: (x) => x['netMargin'] == null ? null : showExactMargin(context, x),
     );
   }
 }

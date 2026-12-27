@@ -12,6 +12,9 @@ use App\Service\Accounting\Period;
  *
  * Gain d'un jour après charges : gain des produits du jour moins une part des charges du mois,
  * répartie à parts égales sur les jours où l'on a vendu.
+ *
+ * Marge exacte d'un produit : sa marge moins sa part des salaires, des autres charges et des pertes.
+ * Un produit qui fait 10 % des ventes porte 10 % des charges ; mois en cours : les charges des seuls jours déjà vendus.
  */
 final class ProfitReport
 {
@@ -46,10 +49,11 @@ final class ProfitReport
                 $products[$key] ??= [
                     'name' => $article?->getName() ?? $line->getLabel(), 'category' => $article?->getCategory(),
                     'family' => SalesTable::family($article?->getCategory(), $cafe->getCategoryFamilies()), 'soldByWeight' => $article?->isSoldByWeight() ?? false,
-                    'quantity' => 0, 'revenueExclTax' => 0, 'cost' => 0, 'margin' => 0, 'costKnown' => $known,
+                    'quantity' => 0, 'revenueInclTax' => 0, 'revenueExclTax' => 0, 'cost' => 0, 'margin' => 0, 'costKnown' => $known,
                     'days' => [],
                 ];
                 $products[$key]['quantity'] += $line->getQuantity();
+                $products[$key]['revenueInclTax'] += (int) round($ttc * $keep);
                 $products[$key]['revenueExclTax'] += $ht;
                 $products[$key]['cost'] += $cost;
                 $products[$key]['days'][$day] = ($products[$key]['days'][$day] ?? 0) + $ht;
@@ -123,6 +127,21 @@ final class ProfitReport
         $chargesPerDay = $expectedDays > 0 ? intdiv($charges + $losses, $expectedDays) : 0;
         $marginRate = $revenue > 0 ? $productMargin / $revenue : null;
 
+        // Marge exacte : chaque produit porte les salaires et les charges à hauteur de sa part dans les ventes
+        $wages = array_sum(array_map(static fn ($o) => 'Salaires' === $o['category'] ? (int) $o['amount'] : 0, $statement['overhead']));
+        $elapsedShare = $expectedDays > 0 ? $openDays / $expectedDays : 0;
+        $wageRate = $revenue > 0 ? $wages * $elapsedShare / $revenue : 0;
+        $otherRate = $revenue > 0 ? ($charges - $wages + $losses) * $elapsedShare / $revenue : 0;
+        foreach ($products as &$r) {
+            $r['wages'] = (int) round($r['revenueExclTax'] * $wageRate);
+            $r['otherCharges'] = (int) round($r['revenueExclTax'] * $otherRate);
+            $r['netMargin'] = null === $r['margin'] || $revenue <= 0 ? null : $r['margin'] - $r['wages'] - $r['otherCharges'];
+            $r['netRate'] = null === $r['netMargin'] ? null : $rate($r['netMargin'], $r['revenueExclTax']);
+            $r['netPerSale'] = null !== $r['netMargin'] && $r['quantity'] > 0 && !$r['soldByWeight'] ? (int) round($r['netMargin'] / $r['quantity']) : null;
+        }
+        unset($r);
+        usort($products, static fn ($a, $b) => ($b['netMargin'] ?? PHP_INT_MIN) <=> ($a['netMargin'] ?? PHP_INT_MIN));
+
         ksort($days);
         $days = array_values(array_map(static fn ($d) => [
             'date' => $d['date'], 'revenueExclTax' => $d['revenueExclTax'], 'cost' => $d['cost'], 'margin' => $d['margin'],
@@ -167,6 +186,10 @@ final class ProfitReport
                 'losses' => $losses,
                 'charges' => $charges,
                 'chargesDetail' => $statement['overhead'],
+                'wages' => $wages,
+                // Part des ventes HT prise par les salaires, et par les autres charges et les pertes
+                'wageRate' => round($wageRate * 100, 1),
+                'otherRate' => round($otherRate * 100, 1),
                 'result' => $noRecipe ? null : $result,
                 'openDays' => $openDays,
                 'expectedOpenDays' => $expectedDays,
@@ -183,7 +206,7 @@ final class ProfitReport
             'products' => array_values($products),
             'withoutRecipe' => array_values(array_map(static fn ($r) => $r['name'], array_filter($products, static fn ($r) => $r['estimated']))),
             'warnings' => $warnings,
-            'notice' => 'Marge = prix de vente HT (remises partenaires retirées) moins leur coût, au coût moyen actuel des produits. Charges du mois : factures de frais, dépenses et salaires. Pertes : casse et écarts d\'inventaire. La marge d\'un jour après charges retire à chaque jour de vente une part égale des charges, répartie sur les jours de vente attendus du mois.',
+            'notice' => 'Marge = prix de vente HT (remises partenaires retirées) moins leur coût, au coût moyen actuel des produits. Charges du mois : factures de frais, dépenses et salaires. Pertes : casse et écarts d\'inventaire. La marge d\'un jour après charges retire à chaque jour de vente une part égale des charges, répartie sur les jours de vente attendus du mois. Marge exacte d\'un produit : sa marge moins sa part des salaires, des charges et des pertes, selon sa part dans les ventes.',
         ];
     }
 }
