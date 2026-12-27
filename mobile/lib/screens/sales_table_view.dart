@@ -1017,7 +1017,7 @@ class _CategoryFamiliesDialogState extends State<_CategoryFamiliesDialog> {
                       padding: const EdgeInsets.only(top: 8),
                       child: Row(
                         children: [
-                          Expanded(child: Text(r['category'] as String)),
+                          Expanded(child: Text(trServer(r['category'] as String))),
                           DropdownButton<String>(
                             value: r['chosen'] == true ? r['family'] as String : '',
                             underline: const SizedBox.shrink(),

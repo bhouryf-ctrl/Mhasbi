@@ -539,7 +539,7 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
                 title: widget.name,
                 subtitle: [
                   if (e['role'] != null) e['role'] as String,
-                  if (e['category'] != null) e['category'] as String,
+                  if (e['category'] != null) trServer(e['category'] as String),
                   trServer(e['contractLabel'] as String?),
                   if (e['hiredOn'] != null) tr('depuis le {0}', [_day(e['hiredOn'] as String)]),
                 ].join(' · '),
@@ -691,14 +691,14 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
           wideFrom: 620,
           onTap: (m) => _openSlip(m['month'] as String),
           columns: [
-            ListColumn(tr('Mois'), flex: 3, sort: (m) => m['month'] as String, cell: (m) => Text(capitalize(m['label'] as String), style: TypeScale.table.copyWith(fontWeight: FontWeight.w600))),
+            ListColumn(tr('Mois'), flex: 3, sort: (m) => m['month'] as String, cell: (m) => Text(capitalize(trServer(m['label'] as String)), style: TypeScale.table.copyWith(fontWeight: FontWeight.w600))),
             ListColumn(tr('Brut'), flex: 2, sort: (m) => m['gross'] as int?, cell: (m) => Text(_money(m['gross']), style: TypeScale.table)),
             ListColumn(tr('Net à payer'), flex: 2, sort: (m) => m['net'] as int?, cell: (m) => Text(_money(m['net']), style: TypeScale.table.copyWith(fontWeight: FontWeight.w600))),
             ListColumn(tr('Déjà versé'), flex: 2, sort: (m) => m['paid'] as int?, cell: (m) => Text(_money(m['paid']), style: TypeScale.table)),
             ListColumn(tr('État'), flex: 3, cell: _slipState),
           ],
           compact: [
-            ListColumn(tr('Mois'), flex: 30, sort: (m) => m['month'] as String, cell: (m) => Text(capitalize(m['label'] as String), style: TypeScale.table.copyWith(fontWeight: FontWeight.w600))),
+            ListColumn(tr('Mois'), flex: 30, sort: (m) => m['month'] as String, cell: (m) => Text(capitalize(trServer(m['label'] as String)), style: TypeScale.table.copyWith(fontWeight: FontWeight.w600))),
             ListColumn(tr('Net à payer'), flex: 34, sort: (m) => m['net'] as int?, cell: (m) => Text(_money(m['net']), style: TypeScale.table)),
             ListColumn(tr('État'), flex: 36, cell: _slipState),
           ],
@@ -870,7 +870,7 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
       editHint: tr('Modifier le contrat, les primes et les dates de suivi'),
       facts: [
         (tr('Contrat'), trServer(e['contractLabel'] as String?), e['contractEnd'] == null ? null : tr('jusqu\'au {0}', [_day(e['contractEnd'] as String)])),
-        (tr('Catégorie'), e['category'] as String? ?? '—', null),
+        (tr('Catégorie'), e['category'] == null ? '—' : trServer(e['category'] as String), null),
         (tr('Date d\'entrée'), e['hiredOn'] == null ? '—' : _day(e['hiredOn'] as String), e['seniorityMonths'] == null ? null : tr('{0} mois d\'ancienneté', [e['seniorityMonths']])),
         (tr('Salaire convenu'), salary == null ? '—' : dt(salary), e['salaryBasis'] == 'gross' ? tr('en brut') : tr('en net')),
         (tr('Horaire'), e['weeklyHours'] == null ? '—' : tr('{0} h par semaine', [e['weeklyHours']]), null),
@@ -893,7 +893,7 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
                 TrendChart(
                   values: [for (final m in paid) (m['net'] as int).toDouble()],
                   labels: [for (final m in paid) date('${m['month']}-01').split(' ').last],
-                  tips: [for (final m in paid) capitalize(m['label'] as String)],
+                  tips: [for (final m in paid) capitalize(trServer(m['label'] as String))],
                   height: 150,
                   semantics: tr('Net à payer, mois par mois'),
                 ),
@@ -1392,7 +1392,7 @@ class _DetailsSheetState extends State<_DetailsSheet> {
                 children: [
                   for (final g in _grid)
                     ChoiceChip(
-                      label: Text([g['code'], if ((g['label'] as String).isNotEmpty) g['label']].join(' · ')),
+                      label: Text([g['code'], if ((g['label'] as String).isNotEmpty) trServer(g['label'] as String)].join(' · ')),
                       selected: identical(_gridRow, g),
                       onSelected: (_) => setState(() {
                         _category.text = g['code'] as String;
@@ -2169,7 +2169,7 @@ class ContractList extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   [
-                    if (c['job'] != null) c['job'] as String,
+                    if (c['job'] != null) trServer(c['job'] as String),
                     c['endDate'] == null
                         ? tr('depuis le {0}, sans date de fin', [date(c['startDate'] as String)])
                         : tr('du {0} au {1}', [date(c['startDate'] as String), date(c['endDate'] as String)]),

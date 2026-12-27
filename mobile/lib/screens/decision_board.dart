@@ -188,7 +188,7 @@ class DecisionBoard extends StatelessWidget {
         id: 'weekday',
         span: 4,
         child: BentoPanel(
-          title: tr('Jour à renforcer : {0}', [ds.isEmpty ? '' : ds[low]['label'] as String]),
+          title: tr('Jour à renforcer : {0}', [ds.isEmpty ? '' : trServer(ds[low]['label'] as String)]),
           icon: Symbols.calendar_view_week_rounded,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -253,7 +253,7 @@ class DecisionBoard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              BentoPositive(icon: Symbols.add_shopping_cart_rounded, title: tr('+{0} par mois', [dtShort(basket['impact'] as int)]), text: basket['title'] as String),
+              BentoPositive(icon: Symbols.add_shopping_cart_rounded, title: tr('+{0} par mois', [dtShort(basket['impact'] as int)]), text: trServer(basket['title'] as String)),
               if (trade.splitsByFamily) ...[
               const SizedBox(height: Space.s),
               Text(tr('Part de chaque famille (12 mois)'), style: TypeScale.small),

@@ -132,7 +132,7 @@ class _SalesReportViewState extends State<SalesReportView> {
       'weekday' => Symbols.calendar_view_week_rounded,
       _ => Symbols.add_shopping_cart_rounded,
     };
-    final text = Text(l['text'] as String, style: TypeScale.small.copyWith(fontSize: 13.5));
+    final text = Text(trServer(l['text'] as String), style: TypeScale.small.copyWith(fontSize: 13.5));
     final Widget body = switch (l['kind']) {
       'month' => () {
         final f = l['figures'] as Json;
@@ -191,7 +191,7 @@ class _SalesReportViewState extends State<SalesReportView> {
           children: [
             BarChart(
               values: [for (final d in days) (d['average'] as int).toDouble()],
-              labels: [for (final d in days) capitalize((d['label'] as String).substring(0, 3))],
+              labels: [for (final d in days) shortDayOf(d['label'] as String)],
               highlight: low,
               format: dtShort,
               height: 150,
@@ -211,7 +211,7 @@ class _SalesReportViewState extends State<SalesReportView> {
         ],
       ),
     };
-    return BentoPanel(title: l['title'] as String, icon: icon, child: body);
+    return BentoPanel(title: trServer(l['title'] as String), icon: icon, child: body);
   }
 
   static const _shortMonths = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
@@ -243,16 +243,16 @@ class _SalesReportViewState extends State<SalesReportView> {
       return BentoPanel(
         title: byMonth ? tr('Quel mois a fait la différence ?') : tr('Quel jour a fait la différence ?'),
         icon: Symbols.show_chart_rounded,
-        trailing: Text(tr('trait plein : {0}', [a['label'] as String]), style: TypeScale.small),
+        trailing: Text(tr('trait plein : {0}', [trServer(a['label'] as String)]), style: TypeScale.small),
         child: TrendChart(
           values: [for (var i = 0; i < n; i++) i < len && i < va.length ? va[i].toDouble() : null],
           compare: [for (var i = 0; i < n; i++) i < len && i < vb.length ? vb[i].toDouble() : null],
           labels: labels,
           format: dtShort,
-          valueLabel: a['label'] as String,
-          compareLabel: b['label'] as String,
+          valueLabel: trServer(a['label'] as String),
+          compareLabel: trServer(b['label'] as String),
           height: 200,
-          semantics: tr('{0} comparé à {1}', [a['label'] as String, b['label'] as String]),
+          semantics: tr('{0} comparé à {1}', [trServer(a['label'] as String), trServer(b['label'] as String)]),
         ),
       );
     }
@@ -284,11 +284,11 @@ class _SalesReportViewState extends State<SalesReportView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(a['label'] as String, style: TypeScale.small),
+            Text(trServer(a['label'] as String), style: TypeScale.small),
             const SizedBox(height: 4),
             SegmentBar(slices: slices(a), legend: false),
             const SizedBox(height: Space.s),
-            Text(b['label'] as String, style: TypeScale.small),
+            Text(trServer(b['label'] as String), style: TypeScale.small),
             const SizedBox(height: 4),
             SegmentBar(slices: slices(b)),
             const SizedBox(height: Space.xs),
@@ -351,7 +351,7 @@ class _SalesReportViewState extends State<SalesReportView> {
                 valueColor: tint(x['amountA'] as int, x['amountB'] as int),
                 ratio: (x['difference'] as int).abs() / max,
                 color: (x['difference'] as int) < 0 ? Charts.pink : Charts.green,
-                sub: tr('{0} vendus contre {1} · {2}', ['${x['quantityA']}', '${x['quantityB']}', x['category'] as String]),
+                sub: tr('{0} vendus contre {1} · {2}', ['${x['quantityA']}', '${x['quantityB']}', trServer(x['category'] as String)]),
               ),
             if (shown.length > list.length || _all)
               Align(
@@ -372,7 +372,7 @@ class _SalesReportViewState extends State<SalesReportView> {
           span: 4,
           child: HuedStat(index: 0, stat: BentoStat(
             icon: Symbols.today_rounded,
-            label: a['label'] as String,
+            label: trServer(a['label'] as String),
             value: dtShort(ra),
             note: (a['toVerify'] as int? ?? 0) > 0
                 ? tr('{0} par jour de vente · dont {1} à vérifier', [dtShort(a['perDay'] as int), dtShort(a['toVerify'] as int)])
@@ -382,7 +382,7 @@ class _SalesReportViewState extends State<SalesReportView> {
         (
           id: 'b',
           span: 4,
-          child: HuedStat(index: 4, stat: BentoStat(icon: Symbols.history_rounded, label: b['label'] as String, value: dtShort(rb), note: tr('{0} par jour de vente', [dtShort(b['perDay'] as int)]), tone: p.inkSecondary)),
+          child: HuedStat(index: 4, stat: BentoStat(icon: Symbols.history_rounded, label: trServer(b['label'] as String), value: dtShort(rb), note: tr('{0} par jour de vente', [dtShort(b['perDay'] as int)]), tone: p.inkSecondary)),
         ),
         (
           id: 'gap',

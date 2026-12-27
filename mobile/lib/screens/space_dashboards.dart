@@ -578,7 +578,7 @@ class _ReservationsDashboardScreenState extends State<ReservationsDashboardScree
                       icon: Symbols.calendar_view_week_rounded,
                       child: BarChart(
                         values: [for (final d in weekdays) (d['count'] as int).toDouble()],
-                        labels: [for (final d in weekdays) trServer(d['day'] as String).substring(0, 3)],
+                        labels: [for (final d in weekdays) shortDayOf(d['day'] as String)],
                         tips: [for (final d in weekdays) trServer(d['day'] as String)],
                         highlight: busiestDay == null ? null : weekdays.indexOf(busiestDay),
                         format: (v) => tr('{0} réservation(s)', [v.round()]),

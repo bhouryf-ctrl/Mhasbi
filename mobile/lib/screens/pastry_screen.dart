@@ -90,7 +90,7 @@ class _ProductionScreenState extends State<ProductionScreen> {
       builder: (ctx) => ListView(
         children: [
           for (final a in _articles.where((a) => !shown.contains(a['id'])))
-            ListTile(title: Text(a['name'] as String), subtitle: Text((a['category'] as String?) ?? ''), onTap: () => Navigator.pop(ctx, a)),
+            ListTile(title: Text(a['name'] as String), subtitle: Text(trServer(a['category'] as String?)), onTap: () => Navigator.pop(ctx, a)),
         ],
       ),
     );
@@ -171,7 +171,7 @@ class _ProductionScreenState extends State<ProductionScreen> {
             if (suggested != null)
               Padding(
                 padding: const EdgeInsets.only(top: 2),
-                child: Text(tr('Conseil : en préparer {0} ({1})', [suggested, i['why']]), style: TypeScale.small),
+                child: Text(tr('Conseil : en préparer {0} ({1})', [suggested, trServer(i['why'] as String?)]), style: TypeScale.small),
               ),
             const SizedBox(height: Space.s),
             Row(

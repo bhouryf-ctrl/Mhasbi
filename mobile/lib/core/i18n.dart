@@ -65,11 +65,54 @@ String _translate(String fr) => switch (lang.code) {
 String tr(String fr, [List<Object?> args = const []]) {
   var text = _translate(fr);
   for (var i = 0; i < args.length; i++) {
-    final arg = args[i];
+    var arg = args[i];
+    // Une valeur venue du serveur (mois, jour, libellé connu) dans un texte arabe
+    if (arg is String && lang.isStandard) arg = standardServer[arg] ?? _standardValue(arg);
     text = text.replaceAll('{$i}', arg is double ? '$arg'.replaceAll('.', ',') : '${arg ?? ''}');
   }
-  return text;
+  return lang.isStandard && args.isNotEmpty ? standardCounts(text) : text;
 }
+
+/// Noms comptés : après 3 à 10 le pluriel, après 11 l'accusatif singulier (« 5 أصناف », « 12 صنفًا »).
+const _counted = [
+  ('صنف', 'أصناف', 'صنفًا'),
+  ('منتج', 'منتجات', 'منتجًا'),
+  ('وحدة', 'وحدات', 'وحدة'),
+  ('يوم', 'أيام', 'يومًا'),
+  ('شهر', 'أشهر', 'شهرًا'),
+  ('أسبوع', 'أسابيع', 'أسبوعًا'),
+  ('شخص', 'أشخاص', 'شخصًا'),
+  ('تذكرة', 'تذاكر', 'تذكرة'),
+  ('فاتورة', 'فواتير', 'فاتورة'),
+  ('طلب', 'طلبات', 'طلبًا'),
+  ('حصّة', 'حصص', 'حصّة'),
+  ('حصة', 'حصص', 'حصة'),
+  ('طاولة', 'طاولات', 'طاولة'),
+  ('مقعد', 'مقاعد', 'مقعدًا'),
+  ('حجز', 'حجوزات', 'حجزًا'),
+  ('نقطة', 'نقاط', 'نقطة'),
+  ('سطر', 'أسطر', 'سطرًا'),
+  ('علبة', 'علب', 'علبة'),
+  ('صورة', 'صور', 'صورة'),
+];
+final _countedForms = {
+  for (final n in _counted)
+    for (final form in {n.$1, n.$2, n.$3}) form: n,
+};
+
+/// Le mot doit finir le texte ou être suivi d'une ponctuation ou d'une préposition :
+/// devant un adjectif, l'accord ne se fait pas mot à mot.
+final _countPattern = RegExp(
+  '(?<![\\d,.:/])(\\d{1,3}(?:[ \u00a0\u202f]?\\d{3})*)([\u200e\u200f\u2066-\u2069]*[ \u00a0])(${(_countedForms.keys.toList()..sort((a, b) => b.length.compareTo(a.length))).join('|')})'
+  r'(?=$|[\n.،:؛!؟)·]| [·(—–/]| (?:من|في|على|إلى|منذ|عند|حتى|قبل|بعد|خلال|عبر|هذا|هذه|اليوم) )',
+);
+
+String standardCounts(String text) => text.replaceAllMapped(_countPattern, (m) {
+  final n = int.parse(m[1]!.replaceAll(RegExp(r'\D'), ''));
+  final (one, few, many) = _countedForms[m[3]]!;
+  final rest = n % 100;
+  return '${m[1]}${m[2]}${rest >= 3 && rest <= 10 ? few : (rest > 10 ? many : one)}';
+});
 
 /// Texte écrit à part pour chaque langue (Pastrami, qui parle derja en lettres latines quand l'application est en français).
 String byLang({required String latin, required String tounsi, required String standard}) => switch (lang.code) {
@@ -142,6 +185,7 @@ String _standardServer(String fr, {bool part = false}) {
         .join('\n');
   }
   if (!part) {
+    result = standardCounts(result);
     if (_standardCache.length > 500) _standardCache.clear();
     _standardCache[fr] = result;
   }

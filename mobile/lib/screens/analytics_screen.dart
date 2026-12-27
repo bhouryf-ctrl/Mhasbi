@@ -198,7 +198,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             underline: const SizedBox(),
             items: [
               DropdownMenuItem(value: '', child: Text(tr('Toutes les catégories'))),
-              for (final c in cats) DropdownMenuItem(value: c, child: Text(c)),
+              for (final c in cats) DropdownMenuItem(value: c, child: Text(trServer(c))),
             ],
             onChanged: (v) => setState(() => _category = v ?? ''),
           ),
@@ -282,7 +282,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(a['name'] as String, maxLines: 2, overflow: TextOverflow.ellipsis, style: TypeScale.table.copyWith(fontWeight: FontWeight.w600)),
-        Text(a['category'] as String, style: TypeScale.small),
+        Text(trServer(a['category'] as String), style: TypeScale.small),
       ],
     );
     Widget pill(Json a) {
@@ -342,11 +342,11 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(a['name'] as String, style: Theme.of(context).textTheme.titleLarge),
-            Text(a['category'] as String, style: TextStyle(color: AppColors.muted)),
+            Text(trServer(a['category'] as String), style: TextStyle(color: AppColors.muted)),
             const SizedBox(height: Space.m),
             TrendChart(
               values: [for (final v in q) v.toDouble()],
-              labels: [for (final m in months) m['label'] as String],
+              labels: [for (final m in months) trServer(m['label'] as String)],
               format: (v) => a['weighed'] == true ? qtyOf(a, v) : decimal(v, digits: 0),
               valueLabel: tr('Vendus'),
               annotations: {best: tr('Meilleur mois')},

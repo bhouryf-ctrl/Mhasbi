@@ -105,7 +105,7 @@ class _PlanningScreenState extends State<PlanningScreen> {
             if (g.on(day, post).isNotEmpty)
               '${post ?? tr('Sans poste')} ${g.on(day, post).map((s) => s['start'] == g.start && s['end'] == g.end ? s['employee'] : '${s['employee']} (${s['start']}–${s['end']})').join(', ')}',
         ];
-        if (parts.isNotEmpty) buffer.write('  ${g.label} : ${parts.join(' · ')}\n');
+        if (parts.isNotEmpty) buffer.write('  ${trServer(g.label)} : ${parts.join(' · ')}\n');
       }
       final off = restingOn(week, day);
       if (off.isNotEmpty) buffer.write(tr('  Repos : {0}\n', [off.join(', ')]));
@@ -353,7 +353,7 @@ class _Week extends StatelessWidget {
                   for (final s in ofDay)
                     InfoRow(
                       label: s['employee'] as String,
-                      sub: [s['post'], s['note']].whereType<String>().isEmpty ? null : [s['post'], s['note']].whereType<String>().join(' · '),
+                      sub: s['post'] == null && s['note'] == null ? null : [if (s['post'] != null) trServer(s['post'] as String), if (s['note'] != null) s['note'] as String].join(' · '),
                       value: ltr('${s['start']} – ${s['end']}'),
                       valueSub: '${hours(s['minutes'] as int)}${s['overnight'] == true ? ' · ${tr('fin le lendemain')}' : ''}',
                       onTap: () => onEdit(s),
@@ -524,7 +524,7 @@ class _GridCell extends StatelessWidget {
                         Text(ltr('${s['start']}–${s['end']}'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                         if (s['post'] != null)
                           Text(
-                            s['post'] as String,
+                            trServer(s['post'] as String),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.navySoft),
@@ -1259,7 +1259,7 @@ class _PostGrid extends StatelessWidget {
                             ),
                             if (byTeam && (s['post'] as String? ?? '').isNotEmpty)
                               TextSpan(
-                                text: '  ${s['post']}',
+                                text: '  ${trServer(s['post'] as String?)}',
                                 style: TextStyle(fontSize: 13, color: AppColors.muted),
                               ),
                             // Horaire décalé par rapport au service : affiché à côté du nom
@@ -1307,7 +1307,7 @@ class _PostGrid extends StatelessWidget {
               children: [
                 cell(
                   Text(
-                    '${g.label}  ${ltr('${g.start}–${g.end}')}',
+                    '${trServer(g.label)}  ${ltr('${g.start}–${g.end}')}',
                     style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.white, fontSize: 13),
                   ),
                   width: labelWidth + 7 * cellWidth,

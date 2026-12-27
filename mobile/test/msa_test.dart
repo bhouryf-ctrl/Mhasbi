@@ -60,6 +60,21 @@ void main() {
     expect(text, 'صباح الخير Amira! هذا ملخّص اليوم:\n• كل شيء على ما يرام، يومًا سعيدًا!');
   });
 
+  test('le nom compté s\'accorde avec le nombre', () {
+    expect(standardCounts('5 صنف'), '5 أصناف');
+    expect(standardCounts('348 أصناف'), '348 صنفًا');
+    expect(standardCounts('1 440 وحدات'), '1 440 وحدة');
+    expect(standardCounts('8 منتجات من 51'), '8 منتجات من 51');
+    // Devant un adjectif, rien ne change
+    expect(standardCounts('14 منتجات جديدة'), '14 منتجات جديدة');
+    expect(standardCounts('10,5 أيام'), '10,5 أيام');
+  });
+
+  test('caisses et jours envoyés par le serveur', () {
+    expect(trServer('Caisse Soir (espèces)'), 'صندوق المساء (نقدًا)');
+    expect(tr('{0} derniers {1}', ['4', 'dimanches']), isNot(contains('dimanches')));
+  });
+
   test('le tounsi reste à part', () {
     final standard = tr('Enregistrer');
     lang.code = 'ar';

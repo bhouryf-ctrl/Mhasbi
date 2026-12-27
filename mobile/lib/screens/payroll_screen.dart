@@ -11,6 +11,7 @@ import '../core/session.dart';
 import '../ui/widgets.dart';
 import 'payroll_campaign.dart';
 import 'hr_screen.dart' show openStaffList;
+import 'hr_extra_screens.dart' show capitalizeFirst;
 import 'planning_screen.dart';
 import 'staff_screen.dart';
 
@@ -1028,7 +1029,7 @@ class PayHistoryScreen extends StatelessWidget {
               children: [
                 for (final m in (h['months'] as List).cast<Json>())
                   InfoRow(
-                    label: (m['label'] as String)[0].toUpperCase() + (m['label'] as String).substring(1),
+                    label: capitalizeFirst(trServer(m['label'] as String)),
                     sub: [
                       tr('salaire {0}', [dt(m['salary'] as int?)]),
                       if ((m['advances'] as int) > 0) tr('avances {0}', [dt(m['advances'] as int)]),
@@ -1125,7 +1126,7 @@ class _ComputeResult extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(tr('Paie de {0} calculée', [result['monthLabel']]), style: AppText.h2),
+            Text(tr('Paie de {0} calculée', [trServer(result['monthLabel'] as String?)]), style: AppText.h2),
             const SizedBox(height: 8),
             Row(
               children: [

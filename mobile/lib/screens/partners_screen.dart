@@ -156,7 +156,7 @@ class PartnersScreen extends StatelessWidget {
                       child: Text(title, style: TypeScale.h3),
                     ),
                     for (final p in partners)
-                      ListTile(leading: _Logo(p, size: 36), title: Text(p['name'] as String), subtitle: Text('${p['label']} · ${p['code']}'), onTap: () => Navigator.pop(sheet, p)),
+                      ListTile(leading: _Logo(p, size: 36), title: Text(p['name'] as String), subtitle: Text('${trServer(p['label'] as String?)} · ${p['code']}'), onTap: () => Navigator.pop(sheet, p)),
                   ],
                 ),
               ),
@@ -382,7 +382,7 @@ class _PartnerCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                StatusPill(p['label'] as String, tone: PillTone.accent, icon: Symbols.sell_rounded),
+                StatusPill(trServer(p['label'] as String), tone: PillTone.accent, icon: Symbols.sell_rounded),
               ],
             ),
             const SizedBox(height: Space.s),
@@ -914,7 +914,7 @@ class _PartnerScreenState extends State<PartnerScreen> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(p['name'] as String, style: TypeScale.h2),
-                        StatusPill(p['label'] as String, tone: PillTone.accent, icon: Symbols.sell_rounded),
+                        StatusPill(trServer(p['label'] as String), tone: PillTone.accent, icon: Symbols.sell_rounded),
                         if (p['active'] != true) StatusPill(tr('Arrêté'), dense: true),
                       ],
                     ),

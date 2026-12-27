@@ -924,7 +924,7 @@ class _TimelineTile extends StatelessWidget {
     final p = Palette.current;
     String hm(DateTime d) => ltr('${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}');
     final events = <(String, IconData, Color, String)>[
-      for (final s in shifts) (s['start'] as String, Symbols.badge_rounded, p.primary, tr('{0} commence ({1})', [s['employee'], s['post'] ?? tr('service')])),
+      for (final s in shifts) (s['start'] as String, Symbols.badge_rounded, p.primary, tr('{0} commence ({1})', [s['employee'], s['post'] == null ? tr('service') : trServer(s['post'] as String)])),
       if (tickets.isNotEmpty)
         ...() {
           final times = tickets.map((t) => DateTime.parse(t['createdAt'] as String).toLocal()).toList()..sort();

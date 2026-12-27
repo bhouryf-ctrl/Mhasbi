@@ -119,7 +119,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          m['label'] as String,
+                          trServer(m['label'] as String),
                           style: TypeScale.plex(14, weight: FontWeight.w500),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

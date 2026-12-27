@@ -36,7 +36,7 @@ class SalesOverviewBoard extends StatelessWidget {
     final up = articles.where((a) => a['status'] == 'up' && (a['monthToDate'] as int) >= (a['weighed'] == true ? 5000 : 5)).toList()
       ..sort((a, b) => ((b['trend'] as num?) ?? 0).compareTo((a['trend'] as num?) ?? 0));
     final down = articles.where((a) => a['status'] == 'down' && (a['previousMonthToDate'] as int) >= 10).toList()..sort((a, b) => ((a['trend'] as num?) ?? 0).compareTo((b['trend'] as num?) ?? 0));
-    final monthName = months.last['label'] as String;
+    final monthName = trServer(months.last['label'] as String);
     final tone = trend == null || trend >= 0 ? p.success : p.danger;
     final sentence = [
       tr('{0} vendus du 1er au {1}', [dt(mtd), '${s['dayOfMonth']}']),
@@ -79,7 +79,7 @@ class SalesOverviewBoard extends StatelessWidget {
             (
               id: 'best',
               span: 3,
-              child: HuedStat(index: 3, stat: BentoStat(icon: Symbols.star_rounded, label: tr('Meilleur jour'), value: capitalize(best['label'] as String), note: tr('{0} en moyenne', [dtShort(best['average'] as int)]))),
+              child: HuedStat(index: 3, stat: BentoStat(icon: Symbols.star_rounded, label: tr('Meilleur jour'), value: capitalize(trServer(best['label'] as String)), note: tr('{0} en moyenne', [dtShort(best['average'] as int)]))),
             ),
             (id: 'months', span: 8, child: _MonthsTile(months: months)),
             (id: 'cats', span: 4, child: _CategoryTile(cats: cats)),
@@ -132,7 +132,7 @@ class _MonthsTile extends StatelessWidget {
           TrendChart(
             values: values,
             compare: [for (var i = 0; i <= last; i++) i == last && projection != null ? projection.toDouble() : null],
-            labels: [for (final m in months) m['label'] as String],
+            labels: [for (final m in months) trServer(m['label'] as String)],
             format: dtShort,
             valueLabel: tr('Vendu'),
             compareLabel: tr('Fin de mois prévue'),
@@ -345,7 +345,7 @@ class _WeekdayTile extends StatelessWidget {
       children: [
         BarChart(
           values: [for (final w in weekdays) (w['average'] as int).toDouble()],
-          labels: [for (final w in weekdays) capitalize((w['label'] as String).substring(0, 3))],
+          labels: [for (final w in weekdays) shortDayOf(w['label'] as String)],
           highlight: weekdays.indexOf(best),
           format: dtShort,
           height: 196,

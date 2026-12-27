@@ -170,7 +170,7 @@ class _DeclarationsScreenState extends State<DeclarationsScreen> {
                 children: [
                   for (final m in (irpp['months'] as List).cast<Json>())
                     InfoRow(
-                      label: capitalizeFirst(m['label'] as String),
+                      label: capitalizeFirst(trServer(m['label'] as String)),
                       sub: m['closed'] == true ? tr('IRPP {0} · CSS {1}', [dt(m['irpp'] as int), dt(m['css'] as int)]) : tr('provisoire'),
                       value: dt((m['irpp'] as int) + (m['css'] as int)),
                       valueSub: tr('à reverser'),

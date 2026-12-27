@@ -783,7 +783,7 @@ const standardArabic = <String, String>{
   'facultatif': 'اختياري',
   'Compléter': 'إكمال',
   'Clôturer quand même': 'الإغلاق رغم ذلك',
-  'Clôturer': 'إغلاق اليوم',
+  'Clôturer': 'إغلاق',
   'Revenir à mon service': 'العودة إلى خدمتي',
   'Passer à la clôture': 'الانتقال إلى الإغلاق',
   // handover_screen.dart

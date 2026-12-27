@@ -178,8 +178,8 @@ class _TaxCalendarScreenState extends State<TaxCalendarScreen> {
                   children: [
                     for (final i in (w['items'] as List).cast<Json>())
                       InfoRow(
-                        label: i['label'] as String,
-                        sub: tr('{0} · payé {1} sur {2}', [i['category'], dt(i['net'] as int), dt(i['gross'] as int)]),
+                        label: trServer(i['label'] as String),
+                        sub: tr('{0} · payé {1} sur {2}', [trServer(i['category'] as String?), dt(i['net'] as int), dt(i['gross'] as int)]),
                         value: dt(i['withholding'] as int),
                         valueSub: tr('{0} % · certificat', [i['rate']]),
                         onTap: () => _certificate(i['expenseId'] as int),

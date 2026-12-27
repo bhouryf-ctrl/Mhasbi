@@ -726,7 +726,7 @@ class _LatenessScreenState extends State<LatenessScreen> {
                               _ => Symbols.help_rounded,
                             }, color: i['kind'] == 'extra' ? p.success : p.warning),
                             title: Text('${i['name']} · ${date(i['date'] as String, weekday: true)}', style: TypeScale.plex(14, weight: FontWeight.w600)),
-                            subtitle: Text(i['text'] as String, style: TypeScale.small),
+                            subtitle: Text(trServer(i['text'] as String), style: TypeScale.small),
                             trailing: i['kind'] == 'absent' ? null : IconButton(tooltip: tr('Corriger'), icon: const Icon(Symbols.edit_rounded), onPressed: () => _correct(i)),
                           ),
                       ],
