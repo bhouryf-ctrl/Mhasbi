@@ -27,6 +27,8 @@ Widget? stepScreen(DayStep step, {bool correct = false}) => switch (step.go) {
   'count' => CountScreen(service: step.service, correct: correct),
   'photo' when step.done => ClosureScreen(closureId: step.data!['closureId'] as int),
   'photo' => TicketScreen(service: step.service),
+  'check' when step.data?['closureId'] != null => ClosureScreen(closureId: step.data!['closureId'] as int),
+  'check' => const TicketScreen(),
   'handover' => HandoverScreen(correct: correct),
   _ => null,
 };
@@ -298,6 +300,10 @@ class _FinishDayScreenState extends State<FinishDayScreen> {
 
   Widget _panel(DayView d, DayStep s) => switch (s.kind) {
     StepKind.sales => _salesPanel(d, s),
+    StepKind.check => _stack([
+      Text(s.sub, style: Txt.body),
+      if (!s.pending) _acts([s.done ? OutlinedButton(onPressed: () => _do(s), child: Text(tr('Voir la comparaison'))) : FilledButton(onPressed: () => _do(s), child: Text(s.data?['closureId'] == null ? tr('Photographier le ticket') : tr('Comparer au comptage')))]),
+    ]),
     StepKind.leftovers => _leftPanel(d, s),
     StepKind.drawer =>
       s.data == null
@@ -335,7 +341,8 @@ class _FinishDayScreenState extends State<FinishDayScreen> {
                     },
             ),
           ),
-          if (s.go == 'count')
+          // Avec sa propre caisse, le ticket a son étape à part
+          if (s.go == 'count' && d.step('check') == null)
             OutlinedButton.icon(
               onPressed: () => _push(TicketScreen(service: s.service)),
               icon: const Icon(Symbols.photo_camera_rounded, size: 20),

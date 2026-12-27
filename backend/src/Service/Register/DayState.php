@@ -43,13 +43,23 @@ final class DayState
         return ['closed' => null !== $c, 'at' => $c?->getClosedAt()->format(\DATE_ATOM), 'by' => $c?->getClosedBy()?->getDisplayName(), 'taken' => $c?->getTaken(), 'kept' => $c?->getKept()];
     }
 
-    /** @return list<CashClosure> ventes de la journée, sans l'historique importé */
+    /** @return list<CashClosure> ventes de la journée, sans l'historique importé ni les tickets qui vérifient un comptage */
     public function closures(Cafe $cafe, \DateTimeImmutable $day): array
     {
         return array_values(array_filter(
             $this->em->getRepository(CashClosure::class)->findBy(['cafe' => $cafe, 'businessDate' => $day], ['id' => 'ASC']),
-            static fn (CashClosure $c) => SalesHistoryImport::REGISTER !== $c->getRegister(),
+            static fn (CashClosure $c) => SalesHistoryImport::REGISTER !== $c->getRegister() && !$c->isCheck(),
         ));
+    }
+
+    /** Ticket de la caisse qui vérifie le comptage de la journée ; le dernier envoyé s'il y en a plusieurs. */
+    public function ticketCheck(Cafe $cafe, \DateTimeImmutable $day): ?CashClosure
+    {
+        $checks = array_filter($this->em->getRepository(CashClosure::class)->findBy(['cafe' => $cafe, 'businessDate' => $day], ['id' => 'ASC']), static fn (CashClosure $c) => $c->isCheck());
+        // Un ticket pas encore vérifié passe devant
+        $waiting = array_filter($checks, static fn (CashClosure $c) => !$c->isValidated());
+
+        return array_values([] === $waiting ? array_slice($checks, -1) : $waiting)[0] ?? null;
     }
 
     /**
@@ -86,14 +96,14 @@ final class DayState
             null === $c => null,
             RegisterSales::REGISTER === $c->getRegister() => 'till',
             ExpressOrders::REGISTER === $c->getRegister() => 'tables',
-            [] !== $c->getPages() => 'ticket',
+            $c->isTicket() => 'ticket',
             default => 'count',
         };
 
         return [
             'done' => null !== $c, 'kind' => $kind, 'closureId' => $c?->getId(), 'status' => $c?->getStatus()->value,
             'by' => $c?->getRecordedBy()?->getDisplayName(), 'at' => $c?->getCreatedAt()->format(\DATE_ATOM),
-            'items' => null === $c ? null : array_sum($c->getLines()->map(static fn ($l) => $l->getQuantity())->toArray()),
+            'items' => null === $c || $c->isTotalOnly() ? null : array_sum($c->getLines()->map(static fn ($l) => $l->getQuantity())->toArray()),
             'total' => $figures ? $c?->getNetCollected() : null,
             'lines' => null === $c || !$figures ? [] : array_values($c->getLines()->map(static fn ($l) => [
                 'label' => $l->getArticle()?->getName() ?? $l->getLabel(), 'quantity' => $l->getQuantity(), 'amount' => $l->getAmount(),

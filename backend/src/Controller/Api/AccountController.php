@@ -233,6 +233,10 @@ final class AccountController extends ApiController
                 throw new BusinessRuleException([$tables ? Feature::ExpressOrder->notForActivity() : 'Ce mode de vente n\'est pas compris dans votre formule.']);
             }
             $this->cafe()->setSalesMode('' === $mode ? null : $mode);
+            // Avec sa propre caisse, l'établissement compte ses ventes : le comptage s'ouvre avec ce mode
+            if ('ticket' === $mode && !$this->cafe()->isSalesCountEnabled()) {
+                $this->cafe()->setSalesCount(true, $this->cafe()->getSalesCountAccounts());
+            }
         }
         // Matricule fiscal imprimé sur les tickets : ici aussi, une activité sans tables n'a pas leur page
         if ($in->has('taxId')) {

@@ -161,7 +161,7 @@ class Cafe
     #[ORM\Column(type: 'json', options: ['default' => '[]'])]
     private array $disabledFeatures = [];
 
-    /** Mode de vente choisi par le propriétaire : count (comptage), tables (tables et QR code) ou register (caisse) ; null = pas encore choisi, rien n'est masqué */
+    /** Mode de vente choisi par le propriétaire : count (comptage), tables (tables et QR code), register (caisse), room (les deux) ou ticket (l'établissement a déjà sa caisse) ; null = pas encore choisi, rien n'est masqué */
     #[ORM\Column(length: 10, nullable: true)]
     private ?string $salesMode = null;
 
@@ -510,8 +510,11 @@ class Cafe
         return $feature->existsFor($this->businessType) && !$this->isClosedByEditor($feature) && !$this->isHiddenBySalesMode($feature) && $this->isPlanActive() && $this->getPlan()->includes($feature, $this->businessType);
     }
 
-    /** room : « Salle et caisse » (restaurants) : commandes des tables et caisse ensemble */
-    public const SALES_MODES = ['count', 'tables', 'register', 'room'];
+    /**
+     * room : « Salle et caisse » (restaurants) : commandes des tables et caisse ensemble.
+     * ticket : l'établissement a déjà sa caisse ; il compte ses ventes, et le ticket final de la caisse vérifie ce comptage.
+     */
+    public const SALES_MODES = ['count', 'tables', 'register', 'room', 'ticket'];
 
     /** @return list<array{type: string, x: float, y: float, w: float, h: float}> */
     public function getFloorLandmarks(): array
@@ -585,12 +588,20 @@ class Cafe
             return false;
         }
 
+        // Avec sa propre caisse, on compte les ventes comme en « Comptage »
+        if ('ticket' === $chosen && 'count' === $mode) {
+            return false;
+        }
+
         return null !== $mode && null !== $chosen && $mode !== $chosen;
     }
 
     /** Mode de vente que la formule permet (sans tenir compte du mode choisi) */
     public function allowsSalesMode(string $mode): bool
     {
+        if ('ticket' === $mode) {
+            return true;
+        }
         if ('room' === $mode) {
             return $this->allowsSalesMode('tables') && $this->allowsSalesMode('register');
         }

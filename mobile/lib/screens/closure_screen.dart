@@ -14,9 +14,11 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/document_widgets.dart';
+import '../ui/pieces.dart' show confirmSheet;
 import 'catalog_screen.dart';
 import '../ui/widgets.dart';
 import 'day_screen.dart';
+import 'ticket_check_screen.dart';
 
 /// Vérification d'un bordereau de clôture (ticket Z), puis validation : les ventes sortent du stock.
 class ClosureScreen extends StatefulWidget {
@@ -33,6 +35,9 @@ class _ClosureScreenState extends State<ClosureScreen> {
   List<Article> _articles = [];
   Object? _error;
   Timer? _poll;
+
+  /// Corriger la lecture d'un ticket qui vérifie un comptage
+  bool _fix = false;
 
   final _form = GlobalKey<FormState>();
   final _register = TextEditingController();
@@ -128,14 +133,14 @@ class _ClosureScreenState extends State<ClosureScreen> {
   Future<void> _validate() async {
     await _save();
     // Totaux qui ne se recoupent pas : le stock sortirait pour un autre chiffre que celui encaissé
-    final mismatch = _closure?.issues.where((i) => i.field == 'totalCollected' || i.field == 'cashAmount').toList() ?? [];
+    final mismatch = _closure?.doubts ?? const <Issue>[];
     if (mismatch.isNotEmpty) {
       if (!mounted) return;
       final go = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text(tr('Les montants ne se recoupent pas')),
-          content: Text([...mismatch.map((i) => i.message), tr('Le stock sortira selon les ventes du ticket. Valider quand même ?')].join('\n\n')),
+          title: Text(tr('Vérifiez avant de valider')),
+          content: Text([...mismatch.map((i) => trServer(i.message)), tr('Le stock sortira selon les ventes du ticket. Valider quand même ?')].join('\n\n')),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Corriger'))),
             FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Valider quand même'))),
@@ -149,6 +154,32 @@ class _ClosureScreenState extends State<ClosureScreen> {
     if (!mounted) return;
     showDone(context, tr('Clôture validée : les ventes sont sorties du stock.'));
     await showStockWarnings(context, validated['stockWarnings']);
+  }
+
+  /// La lecture est corrigée : retour à la comparaison.
+  Future<void> _compare() async {
+    await _save();
+    if (mounted) setState(() => _fix = false);
+  }
+
+  /// Le ticket ne porte aucune vente : l'enlever ne change pas le comptage.
+  Future<void> _removeTicket(Closure closure) async {
+    final ok = await confirmSheet(
+      context,
+      title: tr('Enlever ce ticket ?'),
+      text: tr('Les photos sont supprimées. Le comptage et le stock ne changent pas.'),
+      ok: tr('Enlever'),
+      danger: true,
+    );
+    if (!ok || !mounted) return;
+    try {
+      await _api.delete(_path);
+      if (!mounted) return;
+      showDone(context, tr('Ticket enlevé'));
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
   }
 
   bool _flag(String field) => _closure?.issues.any((i) => i.field == field) ?? false;
@@ -185,9 +216,34 @@ class _ClosureScreenState extends State<ClosureScreen> {
   @override
   Widget build(BuildContext context) {
     final closure = _closure;
+    if (closure?.check != null && !closure!.reading && !_fix) {
+      return TicketCheckView(
+        closure: closure,
+        articles: _articles,
+        onChanged: (json) => _apply(Closure.fromJson(json)),
+        onEdit: () => setState(() => _fix = true),
+        onDelete: () => _removeTicket(closure),
+        onCreate: _createArticle,
+      );
+    }
+    final edited = closure != null && !closure.reading && !closure.validated;
     return Scaffold(
+      bottomNavigationBar: !edited
+          ? null
+          : Material(
+              color: Palette.current.surface,
+              elevation: 8,
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  child: closure.check != null
+                      ? ActionButton(label: tr('Comparer au comptage'), icon: Symbols.compare_arrows_rounded, onPressed: _compare)
+                      : ActionButton(label: tr('Valider et sortir du stock'), icon: Symbols.check_rounded, onPressed: _validate),
+                ),
+              ),
+            ),
       appBar: PageBar(
-        title: Text(closure?.validated ?? false ? tr('Vente du jour') : tr('Vérifier la vente du jour')),
+        title: Text(closure?.check != null ? tr('Corriger la lecture') : (closure?.validated ?? false ? tr('Vente du jour') : tr('Vérifier la vente du jour'))),
         actions: [
           if (closure != null)
             DeleteDocumentButton(
@@ -481,7 +537,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
   Widget _editView(Closure c) => Form(
     key: _form,
     child: ScreenList(
-      bottom: 120,
+      bottom: 24,
       children: [
         PagesStrip(basePath: _path, count: c.pageCount),
         if (c.pageCount > 0) const SizedBox(height: 12),
@@ -553,7 +609,8 @@ class _ClosureScreenState extends State<ClosureScreen> {
             onCreateArticle: _createArticle,
             onAmount: c.handCounted ? _totalFromLines : null,
           ),
-        _cashControl(c),
+        // Le tiroir se compte avec le comptage, pas avec le ticket qui le vérifie
+        if (c.check == null) _cashControl(c),
         const SizedBox(height: 12),
         ActionButton(
           label: tr('Enregistrer le brouillon'),
@@ -563,8 +620,6 @@ class _ClosureScreenState extends State<ClosureScreen> {
             if (mounted) showDone(context, tr('Brouillon enregistré.'));
           },
         ),
-        const SizedBox(height: 10),
-        ActionButton(label: tr('Valider et sortir du stock'), icon: Symbols.check_rounded, onPressed: _validate),
       ],
     ),
   );

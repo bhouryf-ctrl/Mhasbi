@@ -132,7 +132,7 @@ final class DashboardStats
         $expected = false === $services ? 1 : max(1, \count(json_decode((string) $services, true) ?: []));
         $validated = (int) $this->db->fetchOne(
             // Les commandes à table ne ferment pas la caisse : la journée n'est complète qu'avec les vraies clôtures
-            'SELECT COUNT(*) FROM cash_closure WHERE cafe_id = :cafe AND status = :status AND business_date = :day AND register <> :tables',
+            'SELECT COUNT(*) FROM cash_closure WHERE cafe_id = :cafe AND status = :status AND business_date = :day AND register <> :tables AND ticket_check IS NULL',
             ['cafe' => $cafe->getId(), 'status' => DocumentStatus::Validated->value, 'day' => $day->format('Y-m-d'), 'tables' => \App\Service\Orders\ExpressOrders::REGISTER],
         );
 

@@ -101,11 +101,14 @@ final class ClaudeDocumentReaderTest extends TestCase
             'totalCollected' => self::v(1144.3),
             'cashAmount' => self::v(900.3),
             'cardAmount' => self::v(244),
-            'lines' => [['label' => self::v('EXPRESSO'), 'quantity' => self::v(252), 'amount' => self::v(378)]],
+            'printedAt' => self::v('23:58'),
+            'ticketNumber' => self::v('Z 128'),
+            'lines' => [['label' => 'EXPRESSO', 'quantity' => 252, 'amount' => 378, 'confidence' => 0.97]],
         ])])->readClosure([self::JPEG]);
 
         self::assertSame(1144300, $reading->totalCollected->value);
-        self::assertSame(['EXPRESSO', 252, 378000], [$reading->lines[0]['label']->value, $reading->lines[0]['quantity']->value, $reading->lines[0]['amount']->value]);
+        self::assertSame(['EXPRESSO', 252, 378000], [$reading->lines[0]['label'], $reading->lines[0]['quantity'], $reading->lines[0]['amount']]);
+        self::assertSame(['Z 128', '23:58'], [$reading->ticketNumber->value, $reading->printedAt->value]);
     }
 
     public function testUnreadablePhotoGivesAnEmptyReading(): void

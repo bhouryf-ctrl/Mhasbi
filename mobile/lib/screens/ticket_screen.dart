@@ -56,8 +56,14 @@ class _TicketScreenState extends State<TicketScreen> {
   bool get _boss => _me?.canManage ?? true;
   bool get _today => _date == isoDate(businessToday());
 
+  /// Établissement qui a sa propre caisse : un seul ticket pour toute la journée, il vérifie le comptage.
+  bool get _own => _me?.salesMode == 'ticket';
+
+  /// Recopier aussi les produits d'un ticket que Mhasbi ne lit pas
+  bool _copy = false;
+
   /// Les quantités se saisissent ici : pas de photo, ou pas de lecture automatique.
-  bool get _byHand => _boss && ((_pages.isEmpty && (_me?.canCountSales ?? false)) || (_pages.isNotEmpty && (_full || _me?.autoReading == false)));
+  bool get _byHand => _boss && ((_pages.isEmpty && (_own || (_me?.canCountSales ?? false))) || (_pages.isNotEmpty && (_full || _me?.autoReading == false)));
 
   @override
   void initState() {
@@ -103,8 +109,11 @@ class _TicketScreenState extends State<TicketScreen> {
       if (s['planned'] == true) s['label'] as String,
   ];
 
-  /// Déjà enregistré pour ce service : le ticket le remplacera.
-  Json? get _old => !_today || _register != null ? null : _day?.services.where((s) => s['label'] == _service && s['done'] == true).firstOrNull;
+  /// Articles à recopier : toujours, sauf quand le comptage se fait déjà à part.
+  bool get _withItems => !_own || (_copy && _pages.isNotEmpty);
+
+  /// Déjà compté pour ce service : le ticket va le vérifier.
+  Json? get _old => _own || !_today || _register != null ? null : _day?.services.where((s) => s['label'] == _service && s['done'] == true && s['kind'] == 'count').firstOrNull;
 
   // ----- photos -----
 
@@ -211,14 +220,17 @@ class _TicketScreenState extends State<TicketScreen> {
     final sum = _sum;
     final printed = _printed;
     final old = _old;
-    final differs = _byHand && printed != null && printed != sum;
-    if (differs || old != null) {
+    final total = _onlyTotal;
+    final differs = _byHand && !total && printed != null && printed != sum;
+    // Sans photo, les quantités recopiées remplacent le comptage ; une photo ou un total seul le vérifie
+    final replaces = old != null && _pages.isEmpty && !total;
+    if (differs || replaces) {
       final ok = await confirmSheet(
         context,
         title: differs ? tr('Les totaux sont différents') : tr('Remplacer le comptage ?'),
         content: SumList([
           if (differs) ...[SumRow(tr('Total du ticket'), dt(printed)), SumRow(tr('Total des articles'), dt(sum), total: true)],
-          if (old != null) SumRow(tr('Comptage remplacé'), old['total'] == null ? articles(old['items'] as num) : dt(old['total'] as int)),
+          if (replaces) SumRow(tr('Comptage remplacé'), old['total'] == null ? articles(old['items'] as num) : dt(old['total'] as int)),
         ]),
         ok: _byHand ? tr('Enregistrer {0}', [dt(sum)]) : tr('Remplacer'),
         cancel: tr('Corriger'),
@@ -227,7 +239,11 @@ class _TicketScreenState extends State<TicketScreen> {
     }
     setState(() => _busy = true);
     try {
-      await (_pages.isEmpty ? _sendCount(counts, sum, old) : _sendPhotos(counts, sum, old));
+      await (_pages.isNotEmpty
+          ? _sendPhotos(counts, sum)
+          : total
+          ? _sendTotal(printed!)
+          : _sendCount(counts, sum, old));
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {
@@ -235,7 +251,24 @@ class _TicketScreenState extends State<TicketScreen> {
     }
   });
 
-  String get _label => _register ?? _service ?? '1';
+  String get _label => _register ?? (_own ? 'Journée' : _service ?? '1');
+
+  /// Ticket sans détail recopié : seul le total est écrit.
+  bool get _onlyTotal => _byHand && _counts.isEmpty && (_printed ?? 0) > 0;
+
+  /// Sans photo : le total écrit à la main vérifie le comptage, ou devient la vente du jour.
+  Future<void> _sendTotal(int total) async {
+    final result = await _api.postOrQueue('/api/closures/total', {'businessDate': _date, 'register': _label, 'totalCollected': total, 'cardAmount': _paidByCard}, label: '${tr('Ticket de caisse')} · ${dt(total)}') as Json?;
+    if (!mounted) return;
+    if (result?['check'] != null) {
+      _total.clear();
+      _card.clear();
+      return _openAfter(ClosureScreen(closureId: result!['id'] as int));
+    }
+    showDone(context, result == null ? tr('Gardé ici, envoi au retour du réseau') : tr('Ticket enregistré'));
+    if (result != null) await showStockWarnings(context, result['stockWarnings']);
+    if (mounted) _finish();
+  }
 
   /// Sans photo : le ticket recopié est un comptage.
   Future<void> _sendCount(Map<int, int> counts, int sum, Json? old) async {
@@ -255,7 +288,7 @@ class _TicketScreenState extends State<TicketScreen> {
     _finish();
   }
 
-  Future<void> _sendPhotos(Map<int, int> counts, int sum, Json? old) async {
+  Future<void> _sendPhotos(Map<int, int> counts, int sum) async {
     final byHand = _byHand;
     final result = await _api.uploadOrQueue(
       '/api/closures',
@@ -270,11 +303,11 @@ class _TicketScreenState extends State<TicketScreen> {
       return;
     }
     final id = result['id'] as int;
-    // Les photos sont arrivées : l'ancien comptage peut laisser sa place
-    if (old != null) await _api.delete('/api/closures/${old['closureId']}');
     if (!_boss) {
       setState(_pages.clear);
-      if (mounted) await employeeDrawer(context, id);
+      // Le tiroir se compte avec le comptage quand le ticket ne fait que le vérifier
+      if (mounted && !_own && result['check'] == null) await employeeDrawer(context, id);
+      if (mounted && _own) showDone(context, tr('Ticket envoyé'));
       if (mounted) _finish();
       return;
     }
@@ -283,7 +316,7 @@ class _TicketScreenState extends State<TicketScreen> {
       return;
     }
     final total = _printed ?? sum;
-    await _api.put('/api/closures/$id', {
+    final saved = await _api.put('/api/closures/$id', {
       'register': _label,
       'businessDate': _date,
       'totalCollected': total,
@@ -293,7 +326,9 @@ class _TicketScreenState extends State<TicketScreen> {
         for (final a in _articles)
           if (counts[a.id] case final n?) {'label': a.name, 'quantity': n, 'amount': n * a.salePrice, 'articleId': a.id},
       ],
-    });
+    }) as Json;
+    // Rien n'est validé sans que le gérant ait vu la comparaison, ou un doute sur le ticket
+    if (mounted && (saved['check'] != null || Closure.fromJson(saved).doubts.isNotEmpty)) return _openAfter(ClosureScreen(closureId: id));
     final done = await _api.post('/api/closures/$id/validate', {'confirm': true}) as Json;
     if (!mounted) return;
     showDone(context, tr('Ticket enregistré'));
@@ -513,13 +548,13 @@ class _TicketScreenState extends State<TicketScreen> {
     return Panel(
       title: tr('Contenu du ticket'),
       children: [
-        if (_register == null && names.length > 1) Seg<String>(options: [for (final s in names) (s, trServer(s))], value: _service, onPick: (s) => setState(() => _service = s)),
+        if (!_own && _register == null && names.length > 1) Seg<String>(options: [for (final s in names) (s, trServer(s))], value: _service, onPick: (s) => setState(() => _service = s)),
         if (other.isNotEmpty) Text(other, style: Txt.strong),
         if (old != null)
           Note(
             old['total'] == null
-                ? tr('{0} : déjà compté. Ce ticket le remplacera.', [trServer(old['label'] as String)])
-                : tr('{0} : déjà compté, {1}. Ce ticket le remplacera.', [trServer(old['label'] as String), dt(old['total'] as int)]),
+                ? tr('{0} : déjà compté. Le ticket va le vérifier.', [trServer(old['label'] as String)])
+                : tr('{0} : déjà compté, {1}. Le ticket va le vérifier.', [trServer(old['label'] as String), dt(old['total'] as int)]),
           ),
         if (_byHand) ...[
           Row(
@@ -534,8 +569,16 @@ class _TicketScreenState extends State<TicketScreen> {
               ),
             ],
           ),
-          Text(tr('Articles vendus'), style: Txt.h3),
-          if (_articles.isEmpty)
+          if (_own) Text(tr('Le total suffit. Mhasbi le compare à votre comptage.'), style: Txt.muted),
+          if (_own && _pages.isNotEmpty && !_copy)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: QuietButton(icon: Symbols.edit_note_rounded, label: tr('Recopier aussi les produits'), onTap: () => setState(() => _copy = true)),
+            ),
+          if (_withItems) Text(tr('Articles vendus'), style: Txt.h3),
+          if (!_withItems)
+            const SizedBox.shrink()
+          else if (_articles.isEmpty)
             Text(tr('Aucun article à compter'), style: Txt.muted)
           else
             LayoutBuilder(
@@ -563,7 +606,7 @@ class _TicketScreenState extends State<TicketScreen> {
             _pages.isEmpty
                 ? tr('Prenez le ticket en photo.')
                 : _boss
-                ? tr('Les articles sont lus sur la photo. Vous les vérifiez ensuite.')
+                ? (_own ? tr('Mhasbi lit les produits et les prix, puis les compare à votre comptage.') : tr('Les articles sont lus sur la photo. Vous les vérifiez ensuite.'))
                 : tr('Le gérant vérifiera le ticket.'),
             style: Txt.body,
           ),
@@ -644,7 +687,7 @@ class _TicketScreenState extends State<TicketScreen> {
     final (String sub, Color? color) = !by
         ? (_pages.isEmpty ? tr('Prenez une photo') : trServer(_label), null)
         : counts.isEmpty
-        ? (tr('Saisissez les quantités'), null)
+        ? (_onlyTotal ? tr('Total seul, sans les produits') : (_own ? tr('Photo, ou total du ticket') : tr('Saisissez les quantités ou le total')), null)
         : left == null
         ? (articles(counts.values.fold(0, (a, b) => a + b)), null)
         : left == 0
@@ -652,8 +695,8 @@ class _TicketScreenState extends State<TicketScreen> {
         : left > 0
         ? (tr('Reste {0} à saisir', [dt(left)]), p.warningInk)
         : (tr('{0} de plus que le ticket', [dt(-left)]), p.warningInk);
-    final value = by ? dt(sum) : (_pages.isEmpty ? tr('Aucune page') : (_pages.length > 1 ? tr('{0} pages', [_pages.length]) : tr('1 page')));
-    final can = !_busy && (by ? counts.isNotEmpty && _valid : _pages.isNotEmpty);
+    final value = by ? dt(_onlyTotal ? _printed! : sum) : (_pages.isEmpty ? tr('Aucune page') : (_pages.length > 1 ? tr('{0} pages', [_pages.length]) : tr('1 page')));
+    final can = !_busy && (by ? (counts.isNotEmpty || _onlyTotal) && _valid : _pages.isNotEmpty);
     return Row(
       children: [
         Expanded(

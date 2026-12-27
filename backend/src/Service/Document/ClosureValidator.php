@@ -6,6 +6,7 @@ use App\Entity\Article;
 use App\Entity\ArticleAlias;
 use App\Entity\CashClosure;
 use App\Entity\PlanningRules;
+use App\Entity\SaleLine;
 use App\Enum\DocumentStatus;
 use App\Exception\BusinessRuleException;
 use App\Repository\ArticleAliasRepository;
@@ -35,6 +36,7 @@ final class ClosureValidator
     public function validate(CashClosure $closure): void
     {
         $this->declared->assertOpen($closure->getCafe(), $closure->getBusinessDate(), 'cette vente');
+        $this->fillTotalLine($closure);
         $this->createMissingArticles($closure);
         $this->assertValidatable($closure);
 
@@ -98,6 +100,10 @@ final class ClosureValidator
                     $this->ledger->adjustTo($product, $product->getQuantity() - $quantity, $closure->getBusinessDate(), "Passation · {$counted[$id]}");
                 }
             }
+            // Vente au total : sa ligne unique est refaite à la validation, d'après le total corrigé
+            if ($closure->isTotalOnly()) {
+                $closure->clearLines();
+            }
             $closure->setStatus(DocumentStatus::ToVerify);
         });
     }
@@ -132,6 +138,28 @@ final class ClosureValidator
         }
 
         return array_map(static fn (array $f) => $f[1], $found);
+    }
+
+    /**
+     * Ticket sans détail (total, espèces, carte) : toute la vente va sur un seul article, « Ventes de la caisse »,
+     * dont le taux de TVA sert à la déclaration. Il ne touche pas le stock.
+     */
+    private function fillTotalLine(CashClosure $closure): void
+    {
+        $total = $closure->getTotalCollected() ?? 0;
+        if (DocumentStatus::ToVerify !== $closure->getStatus() || !$closure->getLines()->isEmpty() || $total <= 0) {
+            return;
+        }
+        $cafe = $closure->getCafe();
+        $article = $this->aliases->findFor($cafe, CashClosure::TOTAL_LINE)?->getArticle()
+            ?? $this->em->getRepository(Article::class)->findOneBy(['cafe' => $cafe, 'name' => CashClosure::TOTAL_LINE]);
+        if (null === $article) {
+            $article = (new Article($cafe, CashClosure::TOTAL_LINE, 0))->setCategory('Ticket de caisse')->setVisibleOnMenu(false);
+            $this->em->persist($article);
+            // Reconnu même si le gérant le renomme
+            $this->em->persist(new ArticleAlias(CashClosure::TOTAL_LINE, $article));
+        }
+        $closure->addLine((new SaleLine(CashClosure::TOTAL_LINE, 1, $total))->setArticle($article));
     }
 
     /**
@@ -172,7 +200,7 @@ final class ClosureValidator
             $errors[] = 'Indiquez la date de la clôture.';
         }
         if ($closure->getLines()->isEmpty()) {
-            $errors[] = 'Le bordereau n\'a aucune vente.';
+            $errors[] = 'Écrivez le total du ticket, ou au moins une vente.';
         }
         foreach (['total encaissé' => $closure->getTotalCollected(), 'espèces' => $closure->getCashAmount(), 'carte' => $closure->getCardAmount(), 'espèces comptées' => $closure->getCountedCash()] as $what => $amount) {
             if (null !== $amount && $amount < 0) {

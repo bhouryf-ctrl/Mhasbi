@@ -13,6 +13,7 @@ use App\Message\ReadDocument;
 use App\Repository\SupplierRepository;
 use App\Service\Billing\PhotoAllowance;
 use App\Service\Document\MappingSuggester;
+use App\Service\Document\TicketCheck;
 use App\Service\Reading\ClosureReading;
 use App\Service\Reading\DocumentReader;
 use App\Service\Reading\InvoiceReading;
@@ -40,6 +41,7 @@ final class ReadDocumentHandler
         private readonly MappingSuggester $suggester,
         private readonly LoggerInterface $logger,
         private readonly PhotoAllowance $photos,
+        private readonly TicketCheck $checks,
     ) {
     }
 
@@ -88,9 +90,14 @@ final class ReadDocumentHandler
             $id,
         );
         $closure->setReadingError($error);
+        if ($reading->outputTokens > 0) {
+            $closure->addTokens($reading->inputTokens, $reading->outputTokens);
+        }
         $this->applyClosureReading($closure, $reading);
         $this->suggester->suggestForClosure($closure);
         $closure->setStatus(DocumentStatus::ToVerify);
+        // Ventes déjà comptées ce jour-là : le ticket les vérifie au lieu de s'y ajouter
+        $this->checks->settle($closure);
         $this->em->flush();
     }
 
@@ -131,7 +138,9 @@ final class ReadDocumentHandler
             return [$empty, 'service'];
         }
 
-        return [$reading, $reading == $empty ? 'unreadable' : null];
+        $nothing = $reading instanceof ClosureReading ? $reading->isEmpty() : $reading == $empty;
+
+        return [$reading, $nothing ? 'unreadable' : null];
     }
 
     private function applyInvoiceReading(Invoice $invoice, InvoiceReading $r): void
@@ -164,18 +173,42 @@ final class ReadDocumentHandler
 
     private function applyClosureReading(CashClosure $closure, ClosureReading $r): void
     {
+        $printed = self::date($r->businessDate);
         if (null === $closure->getBusinessDate()) {
-            $closure->setBusinessDate(self::date($r->businessDate));
+            $closure->setBusinessDate($printed);
         }
+        $closure->setTicket($r->ticketNumber?->value, self::ticketDay($closure, $printed, $r->printedAt?->value));
+        $confidence = [];
+        foreach (['businessDate', 'totalCollected', 'cashAmount', 'cardAmount'] as $field) {
+            if (null !== $r->$field) {
+                $confidence[$field] = $r->$field->confidence;
+            }
+        }
+        $closure->setConfidence($confidence);
         $closure->setAmounts($r->totalCollected?->value, $r->cashAmount?->value, $r->cardAmount?->value);
         foreach ($r->lines as $line) {
             $closure->addLine(new SaleLine(
-                (string) $line['label']->value,
-                (int) $line['quantity']->value,
-                $line['amount']?->value,
-                array_map(static fn (?ReadField $f) => $f?->confidence ?? 1.0, $line),
+                $line['label'],
+                $line['quantity'],
+                $line['amount'],
+                ['line' => $line['confidence']],
             ));
         }
+    }
+
+    /**
+     * Ticket sorti après minuit, avant la fin de la journée de vente : il porte la date du lendemain
+     * mais appartient à la journée choisie.
+     */
+    private static function ticketDay(CashClosure $closure, ?\DateTimeImmutable $printed, ?string $time): ?\DateTimeImmutable
+    {
+        $day = $closure->getBusinessDate();
+        if (null === $printed || null === $day || $printed->format('Y-m-d') !== $day->modify('+1 day')->format('Y-m-d')) {
+            return $printed;
+        }
+        $hour = null !== $time && preg_match('/^(\d{1,2})\s*[:hH]/', $time, $m) ? (int) $m[1] : null;
+
+        return null === $hour || $hour < $closure->getCafe()->getDayEndsAt() ? $day : $printed;
     }
 
     /** Reconnaissance du fournisseur : matricule fiscal d'abord, puis nom. */

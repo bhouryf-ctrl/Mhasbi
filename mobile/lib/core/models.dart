@@ -497,6 +497,8 @@ class Closure {
       readingError = j['readingError'] as String?,
       lines = _list(j['lines']).map(SaleLine.fromJson).toList(),
       paymentChanges = _list(j['paymentChanges']),
+      check = j['check'] as Json?,
+      totalOnly = j['totalOnly'] == true,
       issues = _list(j['issues']).map(Issue.fromJson).toList();
 
   final int id;
@@ -533,6 +535,18 @@ class Closure {
   /// Tickets et commandes dont le paiement a été changé après la vente (historique complet)
   final List<Json> paymentChanges;
   final List<Issue> issues;
+
+  /// Ce ticket vérifie un comptage : les deux côte à côte. Null pour une vente ordinaire.
+  final Json? check;
+
+  /// Ticket sans détail : une seule ligne porte le total
+  final bool totalOnly;
+
+  /// Points qui rendraient les ventes fausses : à corriger, ou à confirmer avant de valider
+  List<Issue> get doubts => [
+    for (final i in issues)
+      if (const {'totalCollected', 'cashAmount', 'ticketDate', 'sameTicket', 'otherTicket', 'otherSales'}.contains(i.field)) i,
+  ];
 
   bool get reading => status == 'reading';
   bool get toVerify => status == 'to_verify';
