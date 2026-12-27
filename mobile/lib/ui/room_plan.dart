@@ -26,6 +26,16 @@ RoomTint roomTint(RoomState s) {
   };
 }
 
+/// Couleur d'un serveur sur le plan, d'après sa place dans la liste ; son nom est toujours écrit avec.
+RoomTint serverTint(int index) {
+  const colors = [0xFF5BA8FF, 0xFFF2B632, 0xFFEC5F78, 0xFF45C486, 0xFFB08CFF, 0xFFF08A4B, 0xFF4FD1D9, 0xFFE48BD0];
+  final color = Color(colors[index % colors.length]);
+  return (bg: color.withValues(alpha: .62), line: color, ink: Colors.white);
+}
+
+/// Prénom seulement : un nom entier serait illisible dans une petite table.
+String shortServer(String name) => name.trim().split(RegExp(r'\s+')).first;
+
 /// À regarder tout de suite : client attendu ou installé, ou erreur dans le dessin.
 RoomTint get roomAlert => roomTint(RoomState.seated);
 

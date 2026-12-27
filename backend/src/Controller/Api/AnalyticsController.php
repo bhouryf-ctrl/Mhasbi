@@ -10,6 +10,7 @@ use App\Service\Analytics\SalesHistoryImport;
 use App\Service\Analytics\SalesReport;
 use App\Service\Analytics\SalesSeasons;
 use App\Service\Analytics\SalesTable;
+use App\Service\Analytics\ServerSales;
 use App\Service\Analytics\StockImport;
 use App\Service\Analytics\TeamReport;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -125,6 +126,24 @@ final class AnalyticsController extends ApiController
     public function team(TeamReport $report): JsonResponse
     {
         return $this->json($report->build($this->cafe(), $this->cafe()->businessDay(), $this->isGranted('ROLE_OWNER')));
+    }
+
+    /** Ventes par serveur, d'après les tables affectées : period=day|week|month, date=AAAA-MM-JJ (aujourd'hui par défaut). */
+    #[Route('/servers', methods: ['GET'])]
+    public function servers(Request $request, ServerSales $sales): JsonResponse
+    {
+        $user = $this->getUser();
+        if ($user instanceof \App\Entity\User && !$this->cafe()->showsMoneyTo($user)) {
+            throw $this->createAccessDeniedException('Les ventes par serveur sont réservées à ceux qui voient les montants.');
+        }
+        $period = (string) $request->query->get('period', 'day');
+        if (!\in_array($period, ['day', 'week', 'month'], true)) {
+            throw new BusinessRuleException(['Période attendue : day, week ou month.']);
+        }
+        $today = $this->cafe()->businessDay();
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) $request->query->get('date')) ?: $today;
+
+        return $this->json($sales->build($this->cafe(), $period, $date, $today));
     }
 
     /** Calendrier tunisien (Ramadan, Aïd, fériés, vacances) : effet sur les ventes et comparaison avec l'an dernier. */

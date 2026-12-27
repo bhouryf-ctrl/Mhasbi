@@ -656,6 +656,7 @@ class _CommandPaletteState extends State<_CommandPalette> {
     'bank_statement': 'releve bancaire rapprochement pointer commission carte tpe',
     'fiscal': 'nacef caisse fiscale cloture z journal ticket annulation homologation',
     'analytics_team': 'reporting personnel masse salariale productivite prevision ventes heure marge prime cost',
+    'analytics_servers': 'serveur serveurs chiffre affaires vendeur table tables classement equipe',
     'lateness': 'retard heures supplementaires pointage',
     'attendance': 'pointage presence absent retard badge',
     'planning': 'horaires emploi du temps semaine service ramadan',
@@ -847,6 +848,7 @@ const _analyticsPages = {
   'analytics_types',
   'analytics_table',
   'analytics_team',
+  'analytics_servers',
   'analytics_decisions',
   'analytics_profit',
   'analytics_matrix',
@@ -888,6 +890,7 @@ List<BandAction> _spaceShortcuts(Me? me, String space, ValueChanged<String> open
     },
     'analytics' => {
       'analytics_report': tr('Comparer'),
+      'analytics_servers': tr('Serveurs'),
       'analytics_team': tr('Équipe'),
       'analytics_types': tr('Saisons'),
       'analytics_products': tr('Produits'),
@@ -947,7 +950,7 @@ List<BandAction> _spaceShortcuts(Me? me, String space, ValueChanged<String> open
         top: [board(tr('Vue d\'ensemble des ventes'))],
         groups: [
           (icon: Symbols.monitoring_rounded, title: tr('Produits et marges'), entries: pick(['analytics_products', 'analytics_profit', 'analytics_matrix', 'analytics_types'])),
-          (icon: Symbols.compare_arrows_rounded, title: tr('Ventes'), entries: pick(['analytics_report', 'analytics_table', 'analytics_team', 'analytics_calendar'])),
+          (icon: Symbols.compare_arrows_rounded, title: tr('Ventes'), entries: pick(['analytics_report', 'analytics_table', 'analytics_servers', 'analytics_team', 'analytics_calendar'])),
           (icon: Symbols.flag_rounded, title: tr('Agir'), entries: pick(['analytics_goals', 'analytics_decisions'])),
         ],
       );
@@ -1096,6 +1099,16 @@ List<BandAction> _spaceShortcuts(Me? me, String space, ValueChanged<String> open
             tr('Équipe et prévision'),
             () => const AnalyticsScreen(initialView: 'team'),
             sub: tr('Marge, ventes par heure, ventes attendues'),
+          ),
+        // Seulement avec des tables ouvertes : la vente suit le serveur de la table
+        if (money && shows('analytics') && (me?.managesTables ?? false))
+          feature(
+            'analytics_servers',
+            'analytics',
+            Symbols.room_service_rounded,
+            tr('Ventes par serveur'),
+            () => const AnalyticsScreen(initialView: 'servers'),
+            sub: tr('Chiffre d\'affaires de chaque serveur'),
           ),
         if (money && shows('analytics'))
           feature('analytics_profit', 'analytics', Symbols.savings_rounded, tr('Marges'), () => const AnalyticsScreen(initialView: 'profit'), sub: tr('Marge réelle par article')),

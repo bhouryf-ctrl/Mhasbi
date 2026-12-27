@@ -110,6 +110,15 @@ class TableOrder
     #[ORM\JoinColumn(onDelete: 'SET NULL')]
     private ?User $takenBy = null;
 
+    /** Serveur de la table au moment de la vente : la réaffecter ensuite ne change pas les ventes passées */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?Employee $server = null;
+
+    /** Son nom à ce moment-là */
+    #[ORM\Column(length: 80, nullable: true)]
+    private ?string $serverName = null;
+
     /** Remise partenaire demandée sur la carte en ligne : code, téléphone ou carte membre */
     #[ORM\Column(length: 30, nullable: true)]
     private ?string $partnerIdentifier = null;
@@ -160,7 +169,7 @@ class TableOrder
         return $this->diningTable;
     }
 
-    /** Clients installés à une autre table : la commande et son addition les suivent */
+    /** Clients installés à une autre table : la commande et son addition les suivent ; une vente déjà faite garde son serveur */
     public function moveTo(DiningTable $table): void
     {
         $this->diningTable = $table;
@@ -307,6 +316,14 @@ class TableOrder
         $this->validatedAt = new \DateTimeImmutable();
         $this->validatedBy = $by;
         $this->closure = $closure;
+        $this->server = $this->diningTable->getServer();
+        $this->serverName = $this->server?->getName();
+    }
+
+    /** Serveur à qui la vente est comptée ; avant la validation, celui de la table */
+    public function getServerName(): ?string
+    {
+        return OrderStatus::Pending === $this->status ? $this->diningTable->getServer()?->getName() : $this->serverName;
     }
 
     public function markServed(?string $paymentMethod = null): void

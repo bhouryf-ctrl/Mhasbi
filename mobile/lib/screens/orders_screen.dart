@@ -18,6 +18,7 @@ import 'kitchen_screen.dart';
 import 'checkout_sheet.dart';
 import 'service_kit.dart';
 import 'table_service.dart';
+import 'table_servers_screen.dart';
 import 'tables_screen.dart';
 
 /// Commandes des tables : prises par l'équipe ou envoyées par les clients avec le QR code.
@@ -405,6 +406,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
     await _load();
   }
 
+  Future<void> _assign() async {
+    final data = await Navigator.push<Json>(context, MaterialPageRoute(builder: (_) => TableServersScreen(data: _info!)));
+    if (data == null || !mounted) return;
+    showDone(context, tr('Tables affectées'));
+    await _load();
+  }
+
   // ---- Écran
 
   @override
@@ -563,7 +571,12 @@ class _OrdersScreenState extends State<OrdersScreen> {
       if (_manager)
         Align(
           alignment: AlignmentDirectional.centerStart,
-          child: QuietButton(icon: Symbols.qr_code_2_rounded, label: tr('Tables et QR codes'), onTap: _openTables),
+          child: Wrap(
+            children: [
+              QuietButton(icon: Symbols.room_service_rounded, label: tr('Affecter les serveurs'), onTap: _assign),
+              QuietButton(icon: Symbols.qr_code_2_rounded, label: tr('Tables et QR codes'), onTap: _openTables),
+            ],
+          ),
         ),
     ];
   }
@@ -684,6 +697,7 @@ class _BusyCard extends StatelessWidget {
                             ),
                             if (table.paid) TextSpan(text: ' · ${tr('Payée')}'),
                             TextSpan(text: ' · ${dt(table.total)}'),
+                            if (table.server != null) TextSpan(text: ' · ${shortServer(table.server!)}'),
                           ],
                         ),
                         style: Txt.muted,
@@ -880,6 +894,7 @@ class _TableDetail extends StatelessWidget {
             ended ? clock(o['createdAt'] as String?) : tr('depuis {0}', [waited(minutesSince(o['createdAt']))]),
             if (ended && state == OrderState.done) payLabel(o['paymentMethod'] as String?),
             o['takenBy'] as String? ?? tr('commande du client'),
+            if (o['server'] != null) tr('serveur : {0}', [o['server']]),
             if (o['ticketNumber'] != null) tr('Ticket {0}', [o['ticketNumber']]),
           ].join(' · '),
           style: Txt.muted,
