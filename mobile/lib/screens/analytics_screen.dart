@@ -9,6 +9,8 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/bento.dart';
 import '../ui/charts.dart';
+import '../ui/list_table.dart';
+import '../ui/trend.dart';
 import '../ui/widgets.dart';
 import 'analytics_tiles.dart';
 import 'decisions_view.dart';
@@ -98,7 +100,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     'products' => _products(data),
                     'goals' => [const TeamGoalsPanel()],
                     'table' => [const SalesTableView()],
-                    'report' => [const SalesReportView()],
+                    'report' => [SalesReportView(asOf: data['asOf'] as String?)],
                     'types' => [const SalesTypesView()],
                     'matrix' => [const MenuMatrixView()],
                     'profit' => [const ProfitView()],
@@ -175,6 +177,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     );
     final max = all.fold<int>(1, (m, a) => (a['yearAmount'] as int) > m ? a['yearAmount'] as int : m);
     return [
+      _productFigures(all),
+      SectionTitle(tr('Tous les produits')),
       TextField(
         decoration: InputDecoration(prefixIcon: const Icon(Symbols.search_rounded), hintText: tr('Chercher un produit')),
         onChanged: (v) => setState(() => _search = v.trim()),
@@ -200,11 +204,124 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       const SizedBox(height: Space.s),
       Text(tr('{0} produits · touchez une ligne pour voir ses 12 mois', ['${list.length}']), style: TextStyle(color: AppColors.muted)),
       const SizedBox(height: Space.xs),
-      RowsCard(
-        empty: tr('Aucun produit.'),
-        children: [for (final a in list.take(150)) _ProductRow(a: a, max: max, onTap: () => _productDetail(a, months))],
-      ),
+      if (list.isEmpty) Notice(tr('Aucun produit.'), tone: Tone.info) else _productTable(list, max, months),
     ];
+  }
+
+  /// Ce que disent les 12 mois : ce qui fait le chiffre, ce qui monte, ce qui baisse.
+  Widget _productFigures(List<Json> all) {
+    final sold = all.where((a) => (a['yearAmount'] as int) > 0).toList()..sort((a, b) => (b['yearAmount'] as int).compareTo(a['yearAmount'] as int));
+    if (sold.isEmpty) return const SizedBox.shrink();
+    num trend(Json a) => (a['trend'] as num?) ?? 0;
+    // Assez de ventes pour que le pourcentage veuille dire quelque chose
+    bool enough(Json a, String key) => (a[key] as num) >= (a['weighed'] == true ? 5000 : 10);
+    final up = sold.where((a) => trend(a) >= 1 && enough(a, 'monthToDate')).toList()..sort((a, b) => trend(b).compareTo(trend(a)));
+    final down = sold.where((a) => trend(a) <= -1 && enough(a, 'previousMonthToDate')).toList()..sort((a, b) => trend(a).compareTo(trend(b)));
+    final total = sold.fold<int>(0, (t, a) => t + (a['yearAmount'] as int));
+    var few = 0, sum = 0;
+    while (few < sold.length && sum < total * .8) {
+      sum += sold[few++]['yearAmount'] as int;
+    }
+    String pct(num v) => ltr('${v >= 0 ? '+' : ''}${decimal(v, digits: 0)} %');
+    final p = Palette.current;
+    return Bento(
+      columns: bentoColumns(context),
+      tiles: [
+        (id: 'first', span: 3, child: HuedStat(index: 0, stat: BentoStat(icon: Symbols.trophy_rounded, label: tr('N° 1 : {0}', [sold.first['name']]), value: dtShort(sold.first['yearAmount'] as int), note: tr('{0} % de vos ventes', [decimal(sold.first['share'] as num)])))),
+        (id: 'count', span: 3, child: HuedStat(index: 2, stat: BentoStat(icon: Symbols.restaurant_menu_rounded, label: tr('Produits vendus'), value: ltr('${sold.length}'), note: tr('{0} en hausse, {1} en baisse', [up.length, down.length])))),
+        if (up.isNotEmpty)
+          (id: 'up', span: 3, child: HuedStat(index: 1, stat: BentoStat(icon: Trend.up, label: tr('Monte le plus : {0}', [up.first['name']]), value: pct(trend(up.first)), note: tr('ce mois-ci'), tone: p.successInk))),
+        if (down.isNotEmpty)
+          (id: 'down', span: 3, child: HuedStat(index: 3, stat: BentoStat(icon: Trend.down, label: tr('Baisse le plus : {0}', [down.first['name']]), value: pct(trend(down.first)), note: tr('ce mois-ci'), tone: p.dangerInk))),
+        (
+          id: 'rank',
+          span: 6,
+          child: BentoPanel(
+            title: tr('Quels produits font votre chiffre ?'),
+            trailing: Text(tr('12 mois'), style: TypeScale.small),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                RankBars(color: Charts.rank, label: 140, format: dtShort, rows: [for (final a in sold.take(8)) (a['name'] as String, a['yearAmount'] as int, null)], semantics: tr('Quels produits font votre chiffre ?')),
+                if (sold.length > few) Verdict(tr('{0} produits sur {1} font 80 % de vos ventes : surveillez d\'abord leur stock.', [few, sold.length])),
+              ],
+            ),
+          ),
+        ),
+        if (up.isNotEmpty || down.isNotEmpty)
+          (
+            id: 'moves',
+            span: 6,
+            child: BentoPanel(
+              title: tr('Qu\'est-ce qui monte, qu\'est-ce qui baisse ?'),
+              trailing: Text(tr('mêmes jours du mois dernier'), style: TypeScale.small),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  RankBars(
+                    color: Charts.green,
+                    label: 140,
+                    format: pct,
+                    rows: [for (final a in up.take(4)) (a['name'] as String, trend(a), Charts.green), for (final a in down.take(4)) (a['name'] as String, trend(a), Charts.pink)],
+                    semantics: tr('Qu\'est-ce qui monte, qu\'est-ce qui baisse ?'),
+                  ),
+                  if (down.isNotEmpty) Verdict(tr('« {0} » recule : vérifiez le prix, le stock ou la place sur la carte.', [down.first['name']]), good: false),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _productTable(List<Json> list, int max, List<Json> months) {
+    Widget name(Json a) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(a['name'] as String, maxLines: 2, overflow: TextOverflow.ellipsis, style: TypeScale.table.copyWith(fontWeight: FontWeight.w600)),
+        Text(a['category'] as String, style: TypeScale.small),
+      ],
+    );
+    Widget pill(Json a) {
+      final t = (a['trend'] as num?)?.toDouble();
+      if (t == null) return a['monthToDate'] == 0 ? Text('—', style: TypeScale.small) : StatusPill(tr('Nouveau'), tone: PillTone.primary, dense: true);
+      return StatusPill(ltr('${t >= 0 ? '+' : ''}${decimal(t, digits: 0)} %'), tone: t.abs() < 1 ? PillTone.neutral : (t > 0 ? PillTone.success : PillTone.danger), dense: true);
+    }
+    final product = ListColumn<Json>(tr('Produit'), flex: 4, cell: name, sort: (a) => (a['name'] as String).toLowerCase());
+    return ListTable<Json>(
+      key: ValueKey('$_sort $_category $_search'),
+      rows: list,
+      pageSize: 12,
+      onTap: (a) => _productDetail(a, months),
+      columns: [
+        product,
+        ListColumn(
+          tr('Ventes des 12 derniers mois'),
+          flex: 3,
+          cell: (a) => SizedBox(width: 150, child: Semantics(label: tr('Ventes des 12 derniers mois'), child: Sparkline((a['quantities'] as List).cast<num>(), height: 32, area: false))),
+        ),
+        ListColumn(
+          tr('Chiffre'),
+          flex: 4,
+          sort: (a) => a['yearAmount'] as int,
+          cell: (a) => Row(
+            children: [
+              Expanded(child: ThresholdGauge(value: (a['yearAmount'] as int) / max, color: Charts.rank)),
+              const SizedBox(width: Space.s),
+              SizedBox(width: 92, child: Align(alignment: AlignmentDirectional.centerEnd, child: Text(dtShort(a['yearAmount'] as int), style: TypeScale.table.copyWith(fontWeight: FontWeight.w600)))),
+            ],
+          ),
+        ),
+        ListColumn(tr('Vendus'), flex: 2, end: true, sort: (a) => a['yearQuantity'] as num, cell: (a) => Text(qtyOf(a, a['yearQuantity'] as num), style: TypeScale.table)),
+        ListColumn(tr('Par jour'), flex: 2, end: true, sort: (a) => a['perDay'] as num, cell: (a) => Text(qtyOf(a, a['perDay'] as num), style: TypeScale.table)),
+        ListColumn(tr('Ce mois-ci'), flex: 2, end: true, sort: (a) => a['trend'] as num?, cell: pill),
+      ],
+      compact: [
+        product,
+        ListColumn(tr('Chiffre'), flex: 3, end: true, sort: (a) => a['yearAmount'] as int, cell: (a) => Text(dtShort(a['yearAmount'] as int), style: TypeScale.table.copyWith(fontWeight: FontWeight.w600))),
+        ListColumn(tr('Ce mois-ci'), flex: 3, end: true, sort: (a) => a['trend'] as num?, cell: pill),
+      ],
+    );
   }
 
   void _productDetail(Json a, List<Json> months) {
@@ -251,89 +368,5 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     final t = (a['trend'] as num?)?.toDouble();
     if (t == null) return a['monthToDate'] == 0 ? null : tr('Nouveau ce mois-ci');
     return tr('{0} ce mois-ci', ['${t >= 0 ? '+' : ''}${decimal(t, digits: 0)} %']);
-  }
-}
-
-/// Un produit : son nom, sa courbe sur 12 mois, sa part comparée au premier, son chiffre et sa tendance.
-class _ProductRow extends StatelessWidget {
-  const _ProductRow({required this.a, required this.max, required this.onTap});
-
-  final Json a;
-  final int max;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final p = Palette.current;
-      final wide = box.maxWidth >= 720;
-      final amount = a['yearAmount'] as int;
-      final q = (a['quantities'] as List).cast<num>();
-      final name = Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(a['name'] as String, style: TypeScale.table.copyWith(fontWeight: FontWeight.w600)),
-          Text(tr('{0} · {1} vendus en 12 mois · {2} par jour', [a['category'] as String, qtyOf(a, a['yearQuantity'] as num), qtyOf(a, a['perDay'] as num)]), style: TypeScale.small),
-        ],
-      );
-      final spark = Semantics(label: tr('Ventes des 12 derniers mois'), child: Sparkline(q, height: 32, area: false));
-      final bar = ClipRRect(
-        borderRadius: BorderRadius.circular(2),
-        child: LinearProgressIndicator(value: (amount / max).clamp(0, 1).toDouble(), minHeight: 8, color: Charts.rank, backgroundColor: Colors.transparent),
-      );
-      final figure = Column(crossAxisAlignment: CrossAxisAlignment.end, children: [Amount(amount, size: 16), ?_trend()]);
-      return InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: Space.s),
-          child: Row(
-            children: [
-              Expanded(
-                flex: 4,
-                child: wide
-                    ? name
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          name,
-                          const SizedBox(height: Space.xs),
-                          Row(
-                            children: [
-                              SizedBox(width: 96, child: spark),
-                              const SizedBox(width: Space.s),
-                              Expanded(child: bar),
-                            ],
-                          ),
-                        ],
-                      ),
-              ),
-              const SizedBox(width: Space.m),
-              if (wide) ...[SizedBox(width: 140, child: spark), const SizedBox(width: Space.l), Expanded(flex: 2, child: bar), const SizedBox(width: Space.m)],
-              SizedBox(width: 132, child: figure),
-              const SizedBox(width: Space.xs),
-              Icon(Symbols.chevron_right_rounded, size: 20, color: p.inkSecondary),
-            ],
-          ),
-        ),
-      );
-    },
-  );
-
-  Widget? _trend() {
-    final text = _AnalyticsScreenState._trendText(a);
-    if (text == null) return null;
-    final t = (a['trend'] as num?)?.toDouble();
-    final p = Palette.current;
-    final color = t == null || t.abs() < .5 ? p.inkSecondary : (t > 0 ? p.successInk : p.dangerInk);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (t != null) Icon(t.abs() < .5 ? Symbols.remove_rounded : (t > 0 ? Symbols.arrow_upward_rounded : Symbols.arrow_downward_rounded), size: 16, color: color),
-        const SizedBox(width: 2),
-        Flexible(
-          child: Text(text, style: TypeScale.small.copyWith(color: color)),
-        ),
-      ],
-    );
   }
 }

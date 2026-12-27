@@ -6,6 +6,7 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../core/trade.dart';
+import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import '../ui/trend.dart';
@@ -71,7 +72,7 @@ class TeamReportView extends StatelessWidget {
           desktop: 2,
           children: [
             _tile(
-              prime ? tr('Produits et équipe, semaine par semaine') : tr('Coût des produits, semaine par semaine'),
+              prime ? tr('Que coûtent vos produits et votre équipe ?') : tr('Que coûtent vos produits ?'),
               lastCost == null
                   ? (trade.hasRecipes ? tr('Il faut des recettes et un planning pour ce calcul.') : tr('Il faut un stock suivi et un planning pour ce calcul.'))
                   : prime && lastCost > limit
@@ -98,9 +99,10 @@ class TeamReportView extends StatelessWidget {
                       format: (v) => percent(v),
                       color: prime && (lastCost ?? 0) > limit ? p.warning : null,
                     ),
+              good: lastCost == null || !prime ? null : lastCost <= limit,
             ),
             _tile(
-              tr('Ventes par heure travaillée'),
+              tr('Quel jour l\'équipe vend-elle le plus ?'),
               ranked.length < 2
                   ? tr('Il faut un planning et des ventes sur les mêmes jours.')
                   : tr('Le {0} est votre jour le plus creux ({1} par heure), le {2} le plus fort ({3}).', [
@@ -120,7 +122,7 @@ class TeamReportView extends StatelessWidget {
               extra: perHour.whereType<double>().length < 2 ? null : _trend(perHour, p),
             ),
             _tile(
-              tr('Ventes attendues, 14 jours'),
+              tr('Combien allez-vous vendre ?'),
               best == null
                   ? tr('Pas encore assez de ventes passées pour prévoir.')
                   : tr('Jour le plus fort : {0}, environ {1}. Prévoyez l\'équipe et le stock.', [date(best['date'] as String, weekday: true), dt(best['revenue'] as int)]),
@@ -135,7 +137,7 @@ class TeamReportView extends StatelessWidget {
                     ),
             ),
             _tile(
-              tr('Prévu et vendu, 14 derniers jours'),
+              tr('Peut-on se fier à la prévision ?'),
               error == null
                   ? tr('Il faut au moins 5 jours de ventes à comparer.')
                   : error <= 15
@@ -151,6 +153,7 @@ class TeamReportView extends StatelessWidget {
                       labels: [for (final x in past) date(x['date'] as String)],
                       tips: [for (final x in past) date(x['date'] as String, weekday: true)],
                     ),
+              good: error == null ? null : error <= 15,
             ),
           ],
         ),
@@ -173,21 +176,18 @@ class TeamReportView extends StatelessWidget {
 
   static String _day(int n) => [tr('lundi'), tr('mardi'), tr('mercredi'), tr('jeudi'), tr('vendredi'), tr('samedi'), tr('dimanche')][n - 1];
 
-  Widget _tile(String title, String text, Widget? chart, {Widget? extra}) => Surface(
+  Widget _tile(String title, String text, Widget? chart, {Widget? extra, bool? good}) => BentoPanel(
+    title: title,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(title, style: TypeScale.h3),
-        const SizedBox(height: Space.xxs),
-        Text(text, style: TypeScale.small),
         // Hauteur fixe : la grille mesure ses cases avant de dessiner les courbes
-        if (chart != null) ...[
-          const SizedBox(height: Space.s),
+        if (chart != null)
           SizedBox(
             height: 184,
             child: Align(alignment: Alignment.bottomCenter, child: chart),
           ),
-        ],
+        Verdict(text, good: good),
         if (extra != null) ...[const SizedBox(height: Space.xs), extra],
       ],
     ),

@@ -52,7 +52,6 @@ class SalesOverviewBoard extends StatelessWidget {
           sentence: '$sentence.',
           share: previous <= 0 ? null : ShareGauge(value: mtd / previous, label: tr('du mois dernier'), semantics: tr('{0} % du mois dernier déjà atteint', ['${(100 * mtd / previous).round()}'])),
         ),
-        if (onOpen != null) DecisionBoard(onOpen: onOpen!) else const SizedBox(height: Space.m),
         Bento(
           columns: bentoColumns(context),
           tiles: [
@@ -83,12 +82,12 @@ class SalesOverviewBoard extends StatelessWidget {
               child: HuedStat(index: 3, stat: BentoStat(icon: Symbols.star_rounded, label: tr('Meilleur jour'), value: capitalize(best['label'] as String), note: tr('{0} en moyenne', [dtShort(best['average'] as int)]))),
             ),
             (id: 'months', span: 8, child: _MonthsTile(months: months)),
-            (id: 'heat', span: 4, child: SalesHeatTile(days: (data['days'] as List? ?? const []).cast<Json>(), asOf: (data['asOf'] ?? data['date']) as String)),
-            (id: 'top', span: 4, child: _TopTile(articles: articles)),
             (id: 'cats', span: 4, child: _CategoryTile(cats: cats)),
+            (id: 'top', span: 4, child: _TopTile(articles: articles)),
             (id: 'weekdays', span: 4, child: _WeekdayTile(weekdays: weekdays, best: best)),
-            if (up.isNotEmpty) (id: 'up', span: 6, child: _MovesTile(title: tr('En hausse ce mois-ci'), icon: Trend.up, items: up.take(5).toList())),
-            if (down.isNotEmpty) (id: 'down', span: 6, child: _MovesTile(title: tr('En baisse ce mois-ci'), icon: Trend.down, items: down.take(5).toList())),
+            (id: 'heat', span: 4, child: SalesHeatTile(days: (data['days'] as List? ?? const []).cast<Json>(), asOf: (data['asOf'] ?? data['date']) as String)),
+            if (up.isNotEmpty) (id: 'up', span: 6, child: _MovesTile(title: tr('Qu\'est-ce qui se vend mieux ?'), icon: Trend.up, items: up.take(5).toList())),
+            if (down.isNotEmpty) (id: 'down', span: 6, child: _MovesTile(title: tr('Qu\'est-ce qui se vend moins ?'), icon: Trend.down, items: down.take(5).toList())),
           ],
         ),
         const SizedBox(height: Space.m),
@@ -101,6 +100,7 @@ class SalesOverviewBoard extends StatelessWidget {
             if (down.isNotEmpty) (Symbols.campaign_rounded, tr('{0} recule le plus : {1} % ce mois-ci.', [down.first['name'], decimal((down.first['trend'] as num?) ?? 0, digits: 0)])),
           ],
         ),
+        if (onOpen != null) DecisionBoard(onOpen: onOpen!, asOf: (data['asOf'] ?? data['date']) as String),
       ],
     );
   }
@@ -123,9 +123,9 @@ class _MonthsTile extends StatelessWidget {
     }
     final projection = months.last['projection'] as int?;
     return BentoPanel(
-      title: tr('Chiffre d\'affaires des 12 derniers mois'),
+      title: tr('Vendez-vous plus qu\'avant ?'),
       icon: Symbols.show_chart_rounded,
-      trailing: Text(tr('par mois'), style: TypeScale.small),
+      trailing: Text(tr('ventes par mois'), style: TypeScale.small),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -140,8 +140,13 @@ class _MonthsTile extends StatelessWidget {
             height: 200,
             semantics: tr('Chiffre d\'affaires par mois'),
           ),
-          const SizedBox(height: Space.xs),
-          Text(tr('Le dernier mois est en cours : le point clair montre la fin de mois prévue au rythme actuel.'), style: TypeScale.small),
+          if (projection != null && last > 0 && values[last - 1] > 0)
+            Verdict(
+              projection >= values[last - 1]
+                  ? tr('Au rythme actuel, le mois finira à {0} : {1} de plus que le mois dernier.', [dtShort(projection), dtShort(projection - values[last - 1])])
+                  : tr('Au rythme actuel, le mois finira à {0} : {1} de moins que le mois dernier.', [dtShort(projection), dtShort(values[last - 1] - projection)]),
+              good: projection >= values[last - 1],
+            ),
         ],
       ),
     );
@@ -173,7 +178,7 @@ class SalesHeatTile extends StatelessWidget {
       if (avg > bestAvg) (bestAvg, best) = (avg, longDays()[wd]);
     }
     return BentoPanel(
-      title: tr('Vos jours forts'),
+      title: tr('Quelles semaines ont le mieux marché ?'),
       icon: Symbols.grid_view_rounded,
       trailing: Text(tr('5 semaines'), style: TypeScale.small),
       child: best == null
@@ -188,8 +193,7 @@ class SalesHeatTile extends StatelessWidget {
                   highlight: (now.weekday - 1, 4),
                   format: dtShort,
                 ),
-                const SizedBox(height: Space.xs),
-                Text(tr('Le {0} est votre meilleur jour : {1} en moyenne.', [best.toLowerCase(), dtShort(bestAvg)]), style: TypeScale.small),
+                Verdict(tr('Plus la case est foncée, plus le jour a vendu. Le {0} ressort le plus.', [best.toLowerCase()])),
               ],
             ),
     );
@@ -260,15 +264,17 @@ class _TopTile extends StatelessWidget {
     final shown = top.take(5).toList();
     final max = shown.isEmpty ? 1 : math.max(1, month(shown.first));
     return BentoPanel(
-      title: tr('Meilleurs articles'),
+      title: tr('Quels articles rapportent le plus ?'),
       icon: Symbols.local_cafe_rounded,
       trailing: Text(tr('ce mois-ci'), style: TypeScale.small),
       child: shown.isEmpty
           ? EmptyState(compact: true, art: EmptyArt.register, title: tr('Aucune vente ce mois-ci'))
           : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final (i, a) in shown.indexed)
-                  GaugeRow(rank: i + 1, name: a['name'] as String, value: dt(month(a)), ratio: month(a) / max, sub: tr('{0} vendus', [qtyOf(a, a['monthToDate'] as num)])),
+                  GaugeRow(rank: i + 1, name: a['name'] as String, value: dtShort(month(a)), ratio: month(a) / max, sub: tr('{0} vendus', [qtyOf(a, a['monthToDate'] as num)])),
+                Verdict(tr('Ces {0} articles font {1} % des ventes du mois : ne les laissez jamais manquer.', [shown.length, (shown.fold<int>(0, (t, a) => t + month(a)) * 100 / math.max(1, top.fold<int>(0, (t, a) => t + month(a)))).round()])),
               ],
             ),
     );
@@ -283,7 +289,7 @@ class _CategoryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final entries = [for (final c in cats) (c['name'] as String, (c['amounts'] as List).fold<int>(0, (t, v) => t + (v as int)))].where((e) => e.$2 > 0).toList()..sort((a, b) => b.$2.compareTo(a.$2));
-    return CategoryShares(title: tr('Par catégorie'), trailing: tr('12 mois'), entries: entries);
+    return CategoryShares(title: tr('D\'où viennent vos ventes ?'), trailing: tr('12 mois'), entries: entries);
   }
 }
 
@@ -306,12 +312,18 @@ class CategoryShares extends StatelessWidget {
       trailing: trailing == null ? null : Text(trailing!, style: TypeScale.small),
       child: entries.isEmpty
           ? EmptyState(compact: true, art: EmptyArt.cup, title: tr('Pas encore de ventes à répartir'))
-          : DonutChart(
-              slices: [for (final (i, e) in main.indexed) Slice(e.$1, e.$2, Charts.series[i]), if (rest > 0) Slice(tr('Autres'), rest, Palette.current.data)],
-              center: amountShort(total),
-              centerLabel: currency,
-              format: dtShort,
-              semantics: title,
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DonutChart(
+                  slices: [for (final (i, e) in main.indexed) Slice(e.$1, e.$2, Charts.series[i]), if (rest > 0) Slice(tr('Autres'), rest, Palette.current.data)],
+                  center: amountShort(total),
+                  centerLabel: currency,
+                  format: dtShort,
+                  semantics: title,
+                ),
+                if (total > 0 && entries.length > 1) Verdict(tr('Sur 100 DT vendus, {0} DT viennent de « {1} ».', [(main.first.$2 * 100 / total).round(), main.first.$1])),
+              ],
             ),
     );
   }
@@ -325,19 +337,32 @@ class _WeekdayTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BentoPanel(
-    title: tr('Par jour de la semaine'),
+    title: tr('Quel jour vend le mieux ?'),
     icon: Symbols.bar_chart_rounded,
     trailing: Text(tr('moyenne sur 8 semaines'), style: TypeScale.small),
-    child: BarChart(
-      values: [for (final w in weekdays) (w['average'] as int).toDouble()],
-      labels: [for (final w in weekdays) capitalize((w['label'] as String).substring(0, 3))],
-      highlight: weekdays.indexOf(best),
-      format: dtShort,
-      height: 180,
-      color: Charts.green,
-      semantics: tr('Ventes moyennes par jour de la semaine'),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        BarChart(
+          values: [for (final w in weekdays) (w['average'] as int).toDouble()],
+          labels: [for (final w in weekdays) capitalize((w['label'] as String).substring(0, 3))],
+          highlight: weekdays.indexOf(best),
+          format: dtShort,
+          height: 196,
+          color: Charts.green,
+          semantics: tr('Ventes moyennes par jour de la semaine'),
+        ),
+        if (_low case final low? when low != best)
+          Verdict(tr('Un {0} rapporte {1} de plus qu\'un {2}. Renforcez l\'équipe ce jour-là.', [(best['label'] as String).toLowerCase(), dtShort((best['average'] as int) - (low['average'] as int)), (low['label'] as String).toLowerCase()])),
+      ],
     ),
   );
+
+  /// Le jour ouvert le plus calme.
+  Json? get _low {
+    final open = weekdays.where((w) => (w['average'] as int) > 0).toList();
+    return open.isEmpty ? null : open.reduce((a, b) => (a['average'] as int) <= (b['average'] as int) ? a : b);
+  }
 }
 
 class _MovesTile extends StatelessWidget {

@@ -6,6 +6,9 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../core/trade.dart';
+import '../ui/bento.dart';
+import '../ui/charts.dart';
+import '../ui/list_table.dart';
 import '../ui/widgets.dart';
 
 /// « Marges » : ce que rapporte chaque produit, chaque jour et chaque famille (cuisine, boissons, autres),
@@ -105,6 +108,8 @@ class _ProfitViewState extends State<ProfitView> {
                     padding: const EdgeInsets.only(bottom: Space.s),
                     child: Notice(trServer(w), tone: Tone.warn),
                   ),
+                _figures(r),
+                SectionTitle(tr('Le détail')),
                 // Le mois : gain des produits − pertes − charges = ce qui reste
                 Surface(
                   child: Column(
@@ -218,23 +223,7 @@ class _ProfitViewState extends State<ProfitView> {
                         ],
                       ),
                     ),
-                  Surface(
-                    child: Column(
-                      children: [
-                        for (final p in products)
-                          _line(
-                            p['name'] as String,
-                            p['margin'] as int?,
-                            sub:
-                                (p['marginPerSale'] != null
-                                    ? tr('{0} vendus · marge {1} par vente · {2} %', [p['quantity'], dt(p['marginPerSale'] as int), p['marginRate'] ?? '—'])
-                                    : (p['soldByWeight'] == true ? tr('Vendu au poids · marge {0} %', [p['marginRate'] ?? '—']) : tr('{0} vendus', [p['quantity']]))) +
-                                (p['estimated'] == true ? (trade.hasRecipes ? tr(' · sans recette : marge estimée') : tr(' · stock non suivi : marge estimée')) : ''),
-                          ),
-                        if (products.isEmpty) Text(tr('Aucune vente ce mois-ci.'), style: TypeScale.small),
-                      ],
-                    ),
-                  ),
+                  if (products.isEmpty) Notice(tr('Aucune vente ce mois-ci.'), tone: Tone.info) else _productTable(products),
                 ],
                 if ((r['withoutRecipe'] as List).isNotEmpty) ...[
                   const SizedBox(height: Space.s),
@@ -247,6 +236,186 @@ class _ProfitViewState extends State<ProfitView> {
           },
         ),
       ],
+    );
+  }
+
+  /// Les réponses d'abord : ce qui reste, si les charges sont payées, les jours et les articles qui rapportent.
+  Widget _figures(Json r) {
+    final p = Palette.current;
+    final m = r['month'] as Json;
+    final revenue = m['revenueExclTax'] as int, cost = m['cost'] as int, losses = m['losses'] as int, charges = m['charges'] as int, result = m['result'] as int;
+    if (revenue <= 0) return const SizedBox.shrink();
+    final current = r['current'] == true;
+    final need = m['breakEvenSalesPerDay'] as int?;
+    final perDay = (m['salesPerDay'] as int?) ?? 0;
+    final days = (r['days'] as List).cast<Json>();
+    final winning = days.where((d) => (d['afterCharges'] as int) >= 0).length;
+    final known = (r['products'] as List).cast<Json>().where((x) => ((x['margin'] as int?) ?? 0) > 0).toList()..sort((a, b) => (b['margin'] as int).compareTo(a['margin'] as int));
+    final margin = known.fold<int>(0, (t, x) => t + (x['margin'] as int));
+    final top = known.take(8).toList();
+    return Bento(
+      columns: bentoColumns(context),
+      tiles: [
+        (id: 'sales', span: 3, child: HuedStat(index: 0, stat: BentoStat(icon: Symbols.payments_rounded, label: tr('Ventes (hors TVA)'), value: dtShort(revenue)))),
+        (id: 'margin', span: 3, child: HuedStat(index: 4, stat: BentoStat(icon: Symbols.savings_rounded, label: tr('Marge sur les produits'), value: dtShort(m['productMargin'] as int), note: tr('après achat des marchandises')))),
+        (id: 'charges', span: 3, child: HuedStat(index: 2, stat: BentoStat(icon: Symbols.receipt_long_rounded, label: tr('Charges du mois'), value: dtShort(charges), note: tr('loyer, salaires, électricité…')))),
+        (
+          id: 'result',
+          span: 3,
+          child: HuedStat(
+            index: result >= 0 ? 1 : 3,
+            stat: BentoStat(
+              icon: Symbols.account_balance_wallet_rounded,
+              label: result >= 0 ? (current ? tr('Il reste pour l\'instant') : tr('Il reste')) : (current ? tr('Il manque pour l\'instant') : tr('Il manque')),
+              value: dtShort(result.abs()),
+              tone: result >= 0 ? p.successInk : p.dangerInk,
+              note: m['projectedResult'] == null ? null : tr('fin de mois prévue : {0}', [dtShort(m['projectedResult'] as int)]),
+            ),
+          ),
+        ),
+        (
+          id: 'where',
+          span: 6,
+          child: BentoPanel(
+            title: tr('Que reste-t-il quand vous vendez ?'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (result >= 0 && losses >= 0)
+                  DonutChart(
+                    slices: [
+                      Slice(tr('Marchandises'), cost, Charts.orange),
+                      Slice(tr('Charges'), charges, Charts.blue),
+                      if (losses > 0) Slice(tr('Pertes'), losses, Charts.pink),
+                      Slice(tr('Il vous reste'), result, Charts.green),
+                    ],
+                    center: amountShort(revenue),
+                    centerLabel: currency,
+                    format: dtShort,
+                    semantics: tr('Que reste-t-il quand vous vendez ?'),
+                  )
+                else
+                  RankBars(color: Charts.orange, format: dtShort, rows: [(tr('Ventes'), revenue, Charts.blue), (tr('Marchandises'), cost, null), (tr('Charges'), charges, null), if (losses != 0) (tr('Pertes'), losses, Charts.pink)]),
+                Verdict(
+                  result >= 0
+                      ? tr('Sur 100 DT vendus hors taxe, il vous reste {0} DT.', [(result * 100 / revenue).round()])
+                      : tr('Vous dépensez plus que vous ne vendez : il manque {0}.', [dtShort(-result)]),
+                  good: result >= 0,
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (need != null && need > 0)
+          (
+            id: 'need',
+            span: 6,
+            child: BentoPanel(
+              title: tr('Vendez-vous assez pour payer les charges ?'),
+              trailing: Text(tr('par jour de vente'), style: TypeScale.small),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  RankBars(color: Charts.blue, label: 130, format: dtShort, rows: [(tr('Il faut vendre'), need, Charts.orange), (tr('Vous vendez'), perDay, perDay >= need ? Charts.green : Charts.pink)], semantics: tr('Vendez-vous assez pour payer les charges ?')),
+                  Verdict(
+                    perDay >= need
+                        ? tr('Oui : dès {0} vendus dans la journée, le reste est pour vous.', [dtShort(need)])
+                        : tr('Pas encore : il manque {0} de ventes par jour.', [dtShort(need - perDay)]),
+                    good: perDay >= need,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (top.isNotEmpty)
+          (
+            id: 'top',
+            span: 6,
+            child: BentoPanel(
+              title: tr('Quels articles vous font gagner le plus ?'),
+              trailing: Text(tr('marge du mois'), style: TypeScale.small),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  RankBars(color: Charts.green, label: 140, format: dtShort, rows: [for (final x in top) (x['name'] as String, x['margin'] as int, null)], semantics: tr('Quels articles vous font gagner le plus ?')),
+                  if (known.length > top.length) Verdict(tr('Ces {0} articles apportent {1} % de votre marge.', [top.length, (top.fold<int>(0, (t, x) => t + (x['margin'] as int)) * 100 / margin).round()])),
+                ],
+              ),
+            ),
+          ),
+        if (days.length > 1)
+          (
+            id: 'days',
+            span: 6,
+            child: BentoPanel(
+              title: tr('Quels jours gagnez-vous de l\'argent ?'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TrendChart(
+                    values: [for (final d in days) (d['margin'] as int).toDouble()],
+                    compare: [for (final d in days) ((d['margin'] as int) - (d['afterCharges'] as int)).toDouble()],
+                    labels: [for (final d in days) ltr('${DateTime.parse(d['date'] as String).day}')],
+                    tips: [for (final d in days) date(d['date'] as String, weekday: true)],
+                    valueLabel: tr('Marge'),
+                    compareLabel: tr('Charges du jour'),
+                    format: dtShort,
+                    color: Charts.green,
+                    height: 190,
+                    semantics: tr('Quels jours gagnez-vous de l\'argent ?'),
+                  ),
+                  Verdict(tr('{0} jours sur {1} ont payé leurs charges : la courbe passe au-dessus du pointillé.', [winning, days.length]), good: winning * 2 >= days.length),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _productTable(List<Json> products) {
+    String amount(int? v) => v == null ? '—' : dt(v);
+    final name = ListColumn<Json>(
+      tr('Article'),
+      flex: 4,
+      sort: (x) => (x['name'] as String).toLowerCase(),
+      cell: (x) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(x['name'] as String, maxLines: 2, overflow: TextOverflow.ellipsis, style: TypeScale.table.copyWith(fontWeight: FontWeight.w600)),
+          if (x['estimated'] == true) Text(trade.hasRecipes ? tr('sans recette : marge estimée') : tr('stock non suivi : marge estimée'), style: TypeScale.small),
+        ],
+      ),
+    );
+    final total = ListColumn<Json>(
+      tr('Marge du mois'),
+      flex: 3,
+      end: true,
+      sort: (x) => x['margin'] as int?,
+      cell: (x) => Text(amount(x['margin'] as int?), style: TypeScale.table.copyWith(fontWeight: FontWeight.w600, color: ((x['margin'] as int?) ?? 0) < 0 ? Palette.current.dangerInk : null)),
+    );
+    final rate = ListColumn<Json>(
+      tr('Taux'),
+      flex: 2,
+      end: true,
+      sort: (x) => x['marginRate'] as num?,
+      cell: (x) {
+        final v = x['marginRate'] as num?;
+        return v == null ? Text('—', style: TypeScale.small) : StatusPill(percent(v), tone: v >= 65 ? PillTone.success : (v >= 50 ? PillTone.warning : PillTone.danger), dense: true);
+      },
+    );
+    return ListTable<Json>(
+      key: ValueKey('$_month $_family'),
+      rows: products,
+      pageSize: 12,
+      columns: [
+        name,
+        ListColumn(tr('Vendus'), flex: 2, end: true, sort: (x) => x['quantity'] as num, cell: (x) => Text(x['soldByWeight'] == true ? tr('au poids') : ltr('${x['quantity']}'), style: TypeScale.table)),
+        ListColumn(tr('Marge par vente'), flex: 2, end: true, sort: (x) => x['marginPerSale'] as int?, cell: (x) => Text(amount(x['marginPerSale'] as int?), style: TypeScale.table)),
+        rate,
+        total,
+      ],
+      compact: [name, rate, total],
     );
   }
 }

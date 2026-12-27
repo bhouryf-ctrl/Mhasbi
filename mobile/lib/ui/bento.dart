@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/i18n.dart';
@@ -247,7 +248,7 @@ class BentoPanel extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: Semantics(header: true, child: Text(title, style: TypeScale.h2)),
+                  child: Semantics(header: true, child: Text(tied(title), style: TypeScale.h2)),
                 ),
                 ?trailing,
               ],
@@ -378,6 +379,46 @@ class InsightStrip extends StatelessWidget {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// Garde la ponctuation et les guillemets avec leur mot en fin de ligne.
+String tied(String s) => s.replaceAllMapped(RegExp(r' ([?!:;»])'), (m) => '\u00a0${m[1]}').replaceAll('« ', '«\u00a0');
+
+/// Conclusion d'un graphique, en une phrase : vert ce qui va bien, orange ce qui est à regarder.
+class Verdict extends StatelessWidget {
+  const Verdict(this.text, {super.key, this.good});
+
+  final String text;
+
+  /// Vrai : bonne nouvelle ; faux : à regarder ; nul : simple constat.
+  final bool? good;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    final (soft, ink, icon) = switch (good) {
+      true => (p.successSoft, p.successInk, Symbols.check_circle_rounded),
+      false => (p.warningSoft, p.warningInk, Symbols.priority_high_rounded),
+      _ => (p.primarySoft, p.isDark ? p.ink : p.primary, Symbols.lightbulb_rounded),
+    };
+    return Padding(
+      padding: const EdgeInsets.only(top: Space.s),
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: soft, borderRadius: BorderRadius.circular(Radii.field)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: Space.xs),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 18, fill: 1, color: ink),
+              const SizedBox(width: Space.xs),
+              Expanded(child: Text(tied(text), style: TypeScale.table.copyWith(color: ink, fontWeight: FontWeight.w500))),
+            ],
+          ),
+        ),
       ),
     );
   }
