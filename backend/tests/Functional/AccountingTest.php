@@ -302,6 +302,10 @@ final class AccountingTest extends ApiTestCase
         self::assertSame(500_000, $balance['531'], 'La caisse de départ est reprise.');
         self::assertSame(3_000_000 - 800_000, $balance['532'], 'La banque reprend le départ et le loyer payé le mois dernier.');
         self::assertSame(-3_500_000, $balance['101']);
+        $this->api('PATCH', '/api/settings', ['legalForm' => 'individual']);
+        $personal = array_column($this->api('GET', '/api/accounting/ledger?from='.$month.'&to='.$month)['balance'], 'balance', 'account');
+        self::assertSame(-3_500_000, $personal['108'], 'Personne physique : la trésorerie de départ est au compte de l\'exploitant.');
+        self::assertArrayNotHasKey('101', $personal);
         self::assertSame(800_000, $balance['110'], 'Le résultat du mois dernier (perte du loyer) est reporté.');
         self::assertArrayNotHasKey('6132', $balance, 'Les charges du mois dernier ne sont pas comptées une seconde fois.');
         $sheet = $ledger['statements']['balanceSheet'];
