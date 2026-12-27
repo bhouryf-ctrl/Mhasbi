@@ -1,6 +1,7 @@
 # Pastrami, le guide de Mhasbi
 
-Pastrami est une boule safran qui flotte en bas à droite de l'application (à gauche en arabe).
+Pastrami est une boule safran souriante, coiffée d'une chéchia. Il attend à côté de la barre du bas (ordinateur et
+tablette) ou au bout de l'en-tête (téléphone, pages avec une barre d'action).
 Il répond en derja tunisienne (lettres latines ou arabes) et en français. Il emmène l'utilisateur
 au bon écran (« Wassalni lghadi »), montre le bouton à utiliser (« Warrini win ») et lance des
 visites guidées. Il ne fait jamais rien à la place de l'utilisateur : il ne fait que lire et guider.

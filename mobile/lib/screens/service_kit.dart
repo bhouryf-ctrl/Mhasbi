@@ -12,8 +12,8 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
-import '../ui/article_image.dart';
 import '../ui/pieces.dart';
+import '../ui/product_card.dart';
 import '../ui/widgets.dart';
 import 'stock_screen.dart' show ProductThumb;
 
@@ -654,7 +654,7 @@ class MenuFilter {
   void dispose() => search.dispose();
 }
 
-/// Loupe et catégories sur une ligne ; la loupe ouvre le champ de recherche.
+/// Loupe et cartes des catégories ; la loupe ouvre le champ de recherche.
 class MenuFinder extends StatelessWidget {
   const MenuFinder({super.key, required this.filter, required this.articles, required this.onChanged});
 
@@ -687,14 +687,16 @@ class MenuFinder extends StatelessWidget {
         ),
       );
     }
+    int count(String c) => articles.where((a) => MenuFilter.categoryOf(a) == c).length;
     return Row(
       children: [
         IconButton.outlined(
           tooltip: tr('Chercher un article'),
           style: IconButton.styleFrom(
-            minimumSize: const Size(44, 44),
+            minimumSize: const Size(48, 48),
             backgroundColor: p.surface,
-            side: BorderSide(color: p.borderStrong),
+            side: BorderSide(color: p.pageLine),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.field)),
           ),
           onPressed: () {
             filter.searching = true;
@@ -702,11 +704,10 @@ class MenuFinder extends StatelessWidget {
           },
           icon: const Icon(Symbols.search_rounded, size: 22),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 10),
         Expanded(
-          child: Choices<String?>(
-            scroll: true,
-            options: [(null, tr('Tout')), for (final c in MenuFilter.categories(articles)) (c, trServer(c))],
+          child: CategoryCards(
+            options: [(key: null, label: tr('Tout'), count: articles.length), for (final c in MenuFilter.categories(articles)) (key: c, label: trServer(c), count: count(c))],
             value: filter.category,
             onPick: (c) {
               filter.category = c;
@@ -760,109 +761,6 @@ class TileGrid extends StatelessWidget {
           ],
         );
       },
-    );
-  }
-}
-
-/// Pastille du nombre, posée sur la photo.
-class CountBadge extends StatelessWidget {
-  const CountBadge(this.value, {super.key});
-
-  final int value;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minWidth: 28),
-    height: 28,
-    padding: const EdgeInsets.symmetric(horizontal: 6),
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      color: Palette.current.hero,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: Colors.white, width: 2),
-    ),
-    child: Text(
-      '$value',
-      textScaler: TextScaler.noScaling,
-      style: Txt.strong.copyWith(color: Colors.white, fontSize: 15, height: 1, fontWeight: FontWeight.w700),
-    ),
-  );
-}
-
-/// Un article à toucher (+1) : photo carrée, nom, prix, nombre.
-class CountTile extends StatelessWidget {
-  const CountTile({super.key, required this.article, required this.count, required this.onTap, this.last = false, this.showPrice = true});
-
-  final Json article;
-  final int count;
-  final bool last;
-  final bool showPrice;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.current;
-    final narrow = MediaQuery.sizeOf(context).width < 360;
-    final side = narrow ? 40.0 : 52.0;
-    final name = article['name'] as String;
-    return Semantics(
-      button: true,
-      label: tr('{0}, ajouter 1, {1}', [name, count]),
-      excludeSemantics: true,
-      child: Material(
-        color: last ? p.primarySoft : p.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Radii.card),
-          side: BorderSide(color: count > 0 ? p.primary : p.border, width: count > 0 ? 2 : 1),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onTap();
-          },
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: Padding(
-                  padding: EdgeInsets.all(narrow ? 6 : 8),
-                  child: Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: SizedBox(
-                          width: side,
-                          height: side,
-                          child: ArticleImage(articleId: article['id'] as int, name: name, category: article['category'] as String?, hasPhoto: article['hasPhoto'] == true, iconSize: 26),
-                        ),
-                      ),
-                      SizedBox(width: narrow ? 7 : 10),
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                name,
-                                maxLines: 3,
-                                overflow: TextOverflow.ellipsis,
-                                style: Txt.strong.copyWith(fontSize: narrow ? 14 : 15, height: 1.2),
-                              ),
-                            ),
-                            if (showPrice) Text(dt(article['salePrice'] as int), style: Txt.muted),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (count > 0) PositionedDirectional(top: 4, start: 4, child: CountBadge(count)),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

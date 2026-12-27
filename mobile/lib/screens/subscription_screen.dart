@@ -590,7 +590,7 @@ class _PlanCard extends StatelessWidget {
     final buttonStyle = ButtonStyle(
       minimumSize: const WidgetStatePropertyAll(Size.fromHeight(48)),
       shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(_S.button))),
-      textStyle: const WidgetStatePropertyAll(TextStyle(fontFamily: 'IBMPlexSans', fontFamilyFallback: ['IBMPlexSansArabic', 'NotoSansArabic'], fontSize: _S.text, fontWeight: FontWeight.w600)),
+      textStyle: const WidgetStatePropertyAll(TextStyle(fontFamily: 'SchibstedGrotesk', fontFamilyFallback: ['IBMPlexSansArabic', 'NotoSansArabic'], fontSize: _S.text, fontWeight: FontWeight.w600)),
     );
     final perMonth = Text(
       tr('soit {0} / mois', [_price((yearlyPrice / 12 / 1000).round() * 1000)]),

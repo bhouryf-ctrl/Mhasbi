@@ -8,22 +8,29 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import 'widgets.dart';
 
-/// Couleurs d'une table du plan : fond, trait, texte. La couleur n'est jamais seule : l'état est aussi écrit.
+/// Couleurs d'une table du plan, posée sur la salle bleu nuit : chaises, bord de la table, texte.
+/// La couleur n'est jamais seule : l'état est aussi écrit (légende, lecteur d'écran).
 typedef RoomTint = ({Color bg, Color line, Color ink});
 
 /// Un état de table, avec son nom pour la légende.
 enum RoomState { free, pending, booked, seated, blocked }
 
 RoomTint roomTint(RoomState s) {
-  final p = Palette.current;
+  RoomTint of(int color) => (bg: Color(color).withValues(alpha: .62), line: Color(color), ink: Colors.white);
   return switch (s) {
-    RoomState.free => (bg: p.successSoft, line: p.success, ink: p.successInk),
-    RoomState.pending => (bg: p.warningSoft, line: p.warning, ink: p.warningInk),
-    RoomState.booked => (bg: p.primarySoft, line: p.isDark ? p.primary : p.primaryHover, ink: p.ink),
-    RoomState.seated => (bg: p.primary, line: p.primary, ink: p.onPrimary),
-    RoomState.blocked => (bg: p.surfaceAlt, line: p.inkMuted, ink: p.inkSecondary),
+    RoomState.free => of(0xFF45C486),
+    RoomState.pending => of(0xFFF08A4B),
+    RoomState.booked => of(0xFFF2B632),
+    RoomState.seated => of(0xFFEC5F78),
+    RoomState.blocked => of(0xFF8593B5),
   };
 }
+
+/// À regarder tout de suite : client attendu ou installé, ou erreur dans le dessin.
+RoomTint get roomAlert => roomTint(RoomState.seated);
+
+/// Le sol de la salle, bleu nuit comme le menu.
+Color get _floor => Palette.current.isDark ? Palette.current.surfaceAlt : Palette.current.sidebar;
 
 String landmarkName(String? type) => switch (type) {
   'entrance' => tr('Entrée'),
@@ -51,13 +58,9 @@ class RoomLegend extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 14,
-              height: 14,
-              decoration: BoxDecoration(
-                color: tint.bg,
-                borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: tint.line, width: 2),
-              ),
+              width: 12,
+              height: 12,
+              decoration: BoxDecoration(color: tint.line, shape: BoxShape.circle),
             ),
             const SizedBox(width: 6),
             Text(label, style: TypeScale.small),
@@ -77,6 +80,7 @@ class RoomPlan extends StatefulWidget {
     required this.tint,
     this.selected,
     this.note,
+    this.guest,
     this.badge,
     this.describe,
     this.onTap,
@@ -98,6 +102,9 @@ class RoomPlan extends StatefulWidget {
 
   /// Petite ligne sous le numéro ; sans elle, le nombre de places
   final String? Function(Json table)? note;
+
+  /// Qui l'a réservée ou l'occupe : son nom, et combien de personnes (autant de chaises allumées)
+  final ({String? name, int? people}) Function(Json table)? guest;
 
   /// Nombre dans une pastille (commandes en attente) ; 0 : rien
   final int Function(Json table)? badge;
@@ -158,7 +165,6 @@ class _RoomPlanState extends State<RoomPlan> {
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.current;
     final placed = [
       for (final t in widget.tables)
         if (t['x'] != null) t,
@@ -167,7 +173,7 @@ class _RoomPlanState extends State<RoomPlan> {
     return LayoutBuilder(
       builder: (context, box) {
         final width = box.maxWidth.isFinite ? box.maxWidth : 360.0;
-        final fit = (width / area.width).clamp(44.0, 84.0);
+        final fit = (width / area.width).clamp(44.0, 124.0);
         final cell = _zoom == null ? fit : (fit * _zoom!).clamp(22.0, 140.0);
         final w = cell * area.width, h = cell * area.height;
         // Repères au fond ; l'élément choisi au-dessus de tout
@@ -182,7 +188,7 @@ class _RoomPlanState extends State<RoomPlan> {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: widget.onTapEmpty,
-                  child: _editing ? CustomPaint(painter: _DotsPainter(cell, p.borderStrong)) : null,
+                  child: _editing ? CustomPaint(painter: _DotsPainter(cell, const Color(0x40FFFFFF))) : null,
                 ),
               ),
               for (final l in widget.landmarks)
@@ -211,9 +217,9 @@ class _RoomPlanState extends State<RoomPlan> {
         final foot = zoomable && !_editing ? 56.0 : 0.0;
         final height = min(widget.maxHeight, h + foot);
         return ClipRRect(
-          borderRadius: BorderRadius.circular(Radii.field),
+          borderRadius: BorderRadius.circular(Radii.card),
           child: ColoredBox(
-            color: p.isDark ? p.background : p.surface,
+            color: _floor,
             child: Stack(
               children: [
                 // Le plan garde le sens de la salle, aussi en arabe
@@ -317,13 +323,13 @@ class _RoomPlanState extends State<RoomPlan> {
       alignment: terrace ? Alignment.topCenter : Alignment.center,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: terrace ? p.successSoft.withValues(alpha: .6) : p.background,
+        color: terrace ? const Color(0x2645C486) : const Color(0x14FFFFFF),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: chosen ? p.accent : p.borderStrong, width: chosen ? 3 : 1),
+        border: Border.all(color: chosen ? p.accent : const Color(0x33FFFFFF), width: chosen ? 3 : 1),
       ),
       child: FittedBox(
         fit: BoxFit.scaleDown,
-        child: Text(landmarkName(l['type'] as String?), style: TypeScale.small),
+        child: Text(landmarkName(l['type'] as String?), style: TypeScale.small.copyWith(color: const Color(0xFFC5CFE6))),
       ),
     );
     return widget.onTapLandmark == null ? IgnorePointer(child: box) : GestureDetector(onTap: () => widget.onTapLandmark!(l), child: box);
@@ -334,6 +340,7 @@ class _RoomPlanState extends State<RoomPlan> {
     final chosen = widget.selected != null && RoomPlan.keyOf(t) == widget.selected;
     final seats = t['seats'] as int?;
     final note = widget.note?.call(t) ?? (seats == null || seats == 0 ? null : tr('{0} pl.', [seats]));
+    final guest = widget.guest?.call(t);
     final badge = widget.badge?.call(t) ?? 0;
     final name = t['name'] as String? ?? tr('Table {0}', [t['number']]);
     return Semantics(
@@ -350,32 +357,18 @@ class _RoomPlanState extends State<RoomPlan> {
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap == null ? null : () => widget.onTap!(t),
         child: CustomPaint(
-          painter: _TablePainter(shape: t['shape'] as String? ?? 'square', rotated: t['rotated'] == true, seats: seats ?? 0, tint: tint, chosen: chosen, ring: Palette.current.accent),
+          painter: _TablePainter(
+            shape: t['shape'] as String? ?? 'square',
+            rotated: t['rotated'] == true,
+            seats: seats ?? 0,
+            people: guest?.people,
+            tint: tint,
+            chosen: chosen,
+            ring: Palette.current.accent,
+          ),
           child: Stack(
             children: [
-              Center(
-                child: SizedBox(
-                  width: cell * .56,
-                  height: cell * .48,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '${t['number']}',
-                          style: TypeScale.plex(16, weight: FontWeight.w600).copyWith(color: tint.ink, height: 1.1),
-                        ),
-                        if (note != null)
-                          Text(
-                            note,
-                            style: TypeScale.plex(11, weight: FontWeight.w500).copyWith(color: tint.ink, height: 1.1),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+              Center(child: _inside(t, cell, tint, note, guest)),
               if (badge > 0)
                 PositionedDirectional(
                   end: 0,
@@ -391,6 +384,78 @@ class _RoomPlanState extends State<RoomPlan> {
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  /// Dans la table : le numéro en haut à droite, l'heure, le nombre de personnes et le nom en bas.
+  /// Sur une petite table, seulement le numéro et une ligne.
+  Widget _inside(Json t, double cell, RoomTint tint, String? note, ({String? name, int? people})? guest) {
+    final (w, h) = _TablePainter.sizeOf(t['shape'] as String? ?? 'square', t['rotated'] == true);
+    final u = cell / 100;
+    final number = Text(
+      '${t['number']}',
+      style: TypeScale.plex(18, weight: FontWeight.w600).copyWith(color: tint.ink, height: 1.05, fontWeight: FontWeight.w700),
+    );
+    final small = TypeScale.plex(13).copyWith(color: const Color(0xFFDCE3F2), height: 1.15);
+    if (cell < 96 || t['shape'] == 'round') {
+      return SizedBox(
+        width: (w - (t['shape'] == 'round' ? 16 : 14)) * u,
+        height: (h - 12) * u,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              number,
+              if (note != null && note.isNotEmpty) Text(note, style: small),
+            ],
+          ),
+        ),
+      );
+    }
+    return SizedBox(
+      width: w * u,
+      height: h * u,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(9, 5, 6, 5),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Align(alignment: Alignment.topRight, child: number),
+            const Spacer(),
+            Flexible(
+              flex: 12,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.bottomLeft,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (note != null)
+                      Text(
+                        note,
+                        style: small.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
+                      ),
+                    if (guest?.name != null)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Symbols.person_rounded, size: 13, fill: 1, color: Color(0xFFDCE3F2)),
+                          Text('${guest!.people ?? ''} ', style: small),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: max(20, w * u - 44)),
+                            child: Text(guest.name!, maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -430,59 +495,78 @@ class _DotsPainter extends CustomPainter {
   bool shouldRepaint(_DotsPainter old) => old.cell != cell || old.color != color;
 }
 
-/// La table et ses chaises, au milieu de sa case (mêmes proportions que la page du client).
+/// La table et ses chaises, au milieu de sa case : ronds de couleur glissés sous un plateau clair, bord de couleur à gauche.
 class _TablePainter extends CustomPainter {
-  _TablePainter({required this.shape, required this.rotated, required this.seats, required this.tint, required this.chosen, required this.ring});
+  _TablePainter({required this.shape, required this.rotated, required this.seats, required this.people, required this.tint, required this.chosen, required this.ring});
 
   final String shape;
   final bool rotated, chosen;
   final int seats;
+
+  /// Personnes attendues : seules leurs chaises sont allumées ; null : toutes
+  final int? people;
   final RoomTint tint;
   final Color ring;
+
+  /// Largeur et hauteur du plateau, en centièmes de case.
+  static (double, double) sizeOf(String shape, bool rotated) {
+    final (w, h) = switch (shape) {
+      'round' => (62.0, 62.0),
+      'long' => (92.0, 54.0),
+      _ => (74.0, 54.0),
+    };
+    return rotated && shape != 'round' ? (h, w) : (w, h);
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     final u = size.width / 100, c = size.center(Offset.zero);
-    var (w, h) = switch (shape) {
-      'round' => (62.0, 62.0),
-      'long' => (92.0, 50.0),
-      _ => (64.0, 52.0),
-    };
-    if (rotated && shape != 'round') (w, h) = (h, w);
-    final fill = Paint()..color = tint.bg;
-    final line = Paint()
-      ..color = tint.line
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = max(1.2, 2.4 * u);
-    void chair(double x, double y) {
-      canvas.drawCircle(c + Offset(x, y) * u, 6 * u, fill);
-      canvas.drawCircle(c + Offset(x, y) * u, 6 * u, line);
-    }
-
+    final (w, h) = sizeOf(shape, rotated);
     final n = min(seats, 20), first = (n / 2).ceil();
+    final lit = min(n, people ?? n);
+    // Des chaises plus petites quand elles sont serrées
+    final along0 = shape == 'round' ? pi * (w + 12) / max(1, n) : (rotated ? h : w) / max(1, first);
+    final r = min(12.0, along0 * .46);
+    final on = Paint()..color = tint.bg, off = Paint()..color = const Color(0x26FFFFFF);
+    void chair(int i, double x, double y) => canvas.drawCircle(c + Offset(x, y) * u, r * u, i < lit ? on : off);
+
     for (var i = 0; i < n; i++) {
       if (shape == 'round') {
         final a = 2 * pi * i / n - pi / 2;
-        chair(cos(a) * (w / 2 + 9), sin(a) * (h / 2 + 9));
+        chair(i, cos(a) * (w / 2 + 4), sin(a) * (h / 2 + 4));
       } else {
-        final near = i < first, k = near ? first : n - first, along = ((near ? i : i - first) + .5) / k - .5, side = near ? -1 : 1;
-        rotated ? chair(side * (w / 2 + 9), along * h) : chair(along * w, side * (h / 2 + 9));
+        // Une personne d'un côté, la suivante en face
+        final near = i.isEven, at = i ~/ 2, k = near ? first : n - first, along = (at + .5) / k - .5, side = near ? -1 : 1;
+        rotated ? chair(i, side * (w / 2 + 5), along * h) : chair(i, along * w, side * (h / 2 + 5));
       }
     }
-    final body = RRect.fromRectAndRadius(Rect.fromCenter(center: c, width: w * u, height: h * u), Radius.circular(shape == 'round' ? w * u / 2 : 8 * u));
-    canvas.drawRRect(body, fill);
-    canvas.drawRRect(body, line);
+    final body = RRect.fromRectAndRadius(Rect.fromCenter(center: c, width: w * u, height: h * u), Radius.circular(shape == 'round' ? w * u / 2 : 6 * u));
+    // Plateau en verre dépoli : le sol, éclairci, avec une trace des chaises dessous
+    canvas.drawRRect(body, Paint()..color = const Color(0xE0425070));
+    canvas.drawRRect(
+      body,
+      Paint()
+        ..color = shape == 'round' ? tint.line : const Color(0x40FFFFFF)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = shape == 'round' ? max(1.5, 2.6 * u) : 1,
+    );
+    if (shape != 'round') {
+      canvas.save();
+      canvas.clipRRect(body);
+      canvas.drawRect(Rect.fromLTWH(body.left, body.top, max(3, 3.4 * u), body.height), Paint()..color = tint.line);
+      canvas.restore();
+    }
     if (chosen) {
       canvas.drawRRect(
         body.inflate(3.5 * u),
         Paint()
           ..color = ring
           ..style = PaintingStyle.stroke
-          ..strokeWidth = max(2.5, 5 * u),
+          ..strokeWidth = max(2.5, 4 * u),
       );
     }
   }
 
   @override
-  bool shouldRepaint(_TablePainter o) => o.shape != shape || o.rotated != rotated || o.seats != seats || o.tint != tint || o.chosen != chosen;
+  bool shouldRepaint(_TablePainter o) => o.shape != shape || o.rotated != rotated || o.seats != seats || o.people != people || o.tint != tint || o.chosen != chosen;
 }

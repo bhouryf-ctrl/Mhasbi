@@ -181,14 +181,13 @@ class _RoomEditorScreenState extends State<RoomEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.current;
     final twice = _draft.duplicates, over = _draft.overlaps;
     final problem = twice.isNotEmpty
         ? tr('Le numéro {0} est sur deux tables : changez-en un.', [twice.first])
         : over.isNotEmpty
         ? tr('Des tables sont l\'une sur l\'autre : écartez-les.')
         : null;
-    final wrong = (bg: p.dangerSoft, line: p.danger, ink: p.dangerInk);
+    final wrong = roomAlert;
     RoomTint tint(Json t) => twice.contains(t['number']) || over.contains(t['key'])
         ? wrong
         : !_bookable || t['online'] != false

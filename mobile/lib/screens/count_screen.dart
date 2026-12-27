@@ -12,6 +12,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/band.dart';
 import '../ui/pieces.dart';
+import '../ui/product_card.dart';
 import '../ui/widgets.dart';
 import 'closure_screen.dart';
 import 'finish_day_screen.dart';
@@ -496,9 +497,9 @@ class _CountScreenState extends State<CountScreen> {
       actions: actions,
       bar: _bar(),
       body: Align(
-        alignment: AlignmentDirectional.topStart,
+        alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1280),
+          constraints: const BoxConstraints(maxWidth: Breakpoints.content),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -572,12 +573,20 @@ class _CountScreenState extends State<CountScreen> {
     final large = MediaQuery.sizeOf(context).width >= 1200;
     return TileGrid(
       count: shown.length,
-      height: large ? 92 : 84,
-      minWidth: large ? 188 : 172,
-      gap: large ? 10 : 8,
+      height: ProductCard.heightOf(context),
+      minWidth: 226,
+      gap: large ? 14 : 10,
       builder: (context, i) {
         final id = shown[i]['id'] as int;
-        return CountTile(article: shown[i], count: _counts[id] ?? 0, last: _last == id, onTap: () => _bump(id, 1));
+        return ProductCard(
+          article: shown[i],
+          count: _counts[id] ?? 0,
+          min: _till(id),
+          sub: trServer(MenuFilter.categoryOf(shown[i])),
+          last: _last == id,
+          onAdd: () => _bump(id, 1),
+          onRemove: () => _bump(id, -1),
+        );
       },
     );
   }

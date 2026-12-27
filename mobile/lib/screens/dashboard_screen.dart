@@ -12,6 +12,8 @@ import '../core/pending_orders.dart';
 import '../core/session.dart';
 import '../core/trade.dart';
 import '../ui/band.dart';
+import '../ui/charts.dart';
+import '../ui/paper.dart';
 import '../ui/pieces.dart';
 import '../ui/trend.dart';
 import '../ui/widgets.dart';
@@ -157,9 +159,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
           children: [const SubscriptionBanner(), if (me?.isOwner ?? false) const GettingStartedCard(), if (!_loaded) const PageSkeleton() else _main(me, width)],
         ),
         if (_loaded)
-          Fold(
-            title: tr('Plus de chiffres'),
-            builder: (_) => Column(
+          _figures(
+            width,
+            (_) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // Paie à clôturer et déclarations du mois : le propriétaire qui gère la paie
@@ -175,6 +177,48 @@ class _DashboardScreenState extends State<DashboardScreen> {
       children: [
         page,
         Positioned.fill(child: _Confetti(onDone: () => setState(() => _confetti = false))),
+      ],
+    );
+  }
+
+  /// Les graphiques : affichés d'office dès la tablette, repliés sur téléphone.
+  Widget _figures(double width, WidgetBuilder builder) => width < Breakpoints.tablet ? Fold(title: tr('Plus de chiffres'), builder: builder) : Builder(builder: builder);
+
+  /// Les chiffres du jour en une rangée de cartes (tablette et ordinateur).
+  Widget _kpis(Me? me) {
+    final d = _day;
+    final week = [for (var k = 0; k < 7; k++) _back(k) ?? 0].fold(0, (a, b) => a + b);
+    final money = me?.canSeeMoney ?? true;
+    final bank = (_treasury?['balances'] as Json?)?['bank'] as int?;
+    final late = _totals?['overdueCount'] as int? ?? 0;
+    final (String drawer, int? cash) = d != null && d.closed && d.kept != null
+        ? (tr('Laissé pour demain'), d.kept)
+        : d?.counted != null
+        ? (tr('Compté dans le tiroir'), d!.counted)
+        : (tr('Attendu dans le tiroir'), d?.expected);
+    String value(int? v) => v == null ? '–' : dt(v);
+    return KpiStrip(
+      bottom: 0,
+      items: [
+        Kpi(
+          icon: Symbols.payments_rounded,
+          label: tr('Ventes du jour'),
+          value: value(_sold),
+          note: _toVerify > 0 ? tr('+ {0} à vérifier', [dt(_toVerify)]) : '${tr('Hier')} ${value(_sales == null ? null : _back(1) ?? 0)}',
+          onTap: () => HomeShell.open(context, 'day'),
+        ),
+        Kpi(icon: Symbols.calendar_month_rounded, label: tr('7 jours'), value: value(_sales == null ? null : week), note: d == null ? null : '${tr('Aujourd\'hui')} : ${articles(d.items)}'),
+        if (money) Kpi(icon: Symbols.point_of_sale_rounded, label: drawer, value: value(cash)),
+        if (money && (me?.isOwner ?? true) && (me?.has('treasury') ?? true))
+          Kpi(icon: Symbols.account_balance_rounded, label: tr('Banque'), value: value(bank), onTap: () => openFeature(context, 'treasury', const TreasuryScreen())),
+        if (money)
+          Kpi(
+            icon: Symbols.local_shipping_rounded,
+            label: tr('Dû aux fournisseurs'),
+            value: value(_totals?['unpaid'] as int?),
+            note: late == 0 ? null : (late == 1 ? tr('1 facture en retard') : tr('{0} factures en retard', [late])),
+            onTap: () => _push(const SuppliersScreen()),
+          ),
       ],
     );
   }
@@ -229,12 +273,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (width < Breakpoints.tablet) return stack([?error, _salesCard(), ...left, ?money]);
     return stack([
       ?error,
+      DayRibbon(orders: [for (final o in _orders) ?DateTime.tryParse('${o['createdAt']}')?.toLocal()]),
+      _kpis(me),
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(flex: desktop ? 150 : 125, child: stack(left)),
           SizedBox(width: gap),
-          Expanded(flex: 100, child: stack([_salesCard(), ?money])),
+          Expanded(flex: 100, child: _weekCard()),
         ],
       ),
     ]);
@@ -246,6 +292,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _yesterday() => _push(DayScreen(initialDay: isoDate(businessToday().subtract(const Duration(days: 1)))));
 
+  /// Les 7 derniers jours en barres, à côté des chiffres du jour (tablette et ordinateur).
+  Widget _weekCard() {
+    final days = [for (var k = 6; k >= 0; k--) businessToday().subtract(Duration(days: k))];
+    final names = shortDays();
+    return Panel(
+      padding: _pad,
+      title: tr('Ventes des 7 derniers jours'),
+      children: [
+        if (_sales == null)
+          Text('–', style: Txt.muted)
+        else
+          BarChart(
+            values: [for (var k = 6; k >= 0; k--) (_back(k) ?? 0).toDouble()],
+            labels: [for (final d in days) names[d.weekday - 1]],
+            tips: [for (final d in days) date(isoDate(d), weekday: true)],
+            highlight: 6,
+            height: 168,
+          ),
+      ],
+    );
+  }
+
   /// Le chiffre du jour, et la semaine : aujourd'hui en moutarde.
   Widget _salesCard() {
     final p = Palette.current;
@@ -253,87 +321,83 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final days = [for (var k = 6; k >= 0; k--) _back(k) ?? 0];
     final top = days.fold(1, math.max);
     final names = shortDays();
-    final small = Txt.muted.copyWith(color: p.nightInk);
+    final small = Txt.muted;
     final counted = _day == null
         ? null
         : [
             articles(_day!.items),
             for (final s in waiting) tr('{0} à compter', [trServer(s['label'] as String).toLowerCase()]),
           ].join(' · ');
-    return Material(
-      color: p.night,
-      borderRadius: BorderRadius.circular(Radii.card),
-      child: Padding(
-        padding: _pad,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(tr('Ventes du jour'), style: Txt.h2.copyWith(color: Colors.white)),
-            const SizedBox(height: 8),
+    return CardBox(
+      padding: _pad,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(tr('Ventes du jour'), style: Txt.h2),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(_sold == null ? '–' : dt(_sold), style: Txt.big),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Semantics(
+                button: true,
+                child: InkWell(
+                  onTap: _yesterday,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Text('${tr('Hier')} ${_sales == null ? '–' : dt(_back(1) ?? 0)}', style: small),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (counted != null) Text(counted, style: small),
+          if (_toVerify > 0) Text(tr('+ {0} à vérifier', [dt(_toVerify)]), style: Txt.muted.copyWith(color: p.warningInk)),
+          const SizedBox(height: 14),
+          if (_sales != null)
             Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Expanded(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(_sold == null ? '–' : dt(_sold), style: Txt.big.copyWith(color: Colors.white)),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Semantics(
-                  button: true,
-                  child: InkWell(
-                    onTap: _yesterday,
-                    borderRadius: BorderRadius.circular(10),
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: Text('${tr('Hier')} ${_sales == null ? '–' : dt(_back(1) ?? 0)}', style: small),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if (counted != null) Text(counted, style: small),
-            if (_toVerify > 0) Text(tr('+ {0} à vérifier', [dt(_toVerify)]), style: Txt.muted.copyWith(color: p.accent)),
-            const SizedBox(height: 14),
-            if (_sales != null)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  for (final (i, v) in days.indexed) ...[
-                    if (i > 0) const SizedBox(width: 10),
-                    Expanded(
-                      child: Semantics(
-                        label: '${names[businessToday().subtract(Duration(days: 6 - i)).weekday - 1]} ${dt(v)}',
-                        excludeSemantics: true,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              height: v == 0 ? 2 : math.max(4, 84 * v / top),
-                              decoration: BoxDecoration(
-                                color: i == 6 ? p.accent : p.nightBar,
-                                borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
-                              ),
+                for (final (i, v) in days.indexed) ...[
+                  if (i > 0) const SizedBox(width: 10),
+                  Expanded(
+                    child: Semantics(
+                      label: '${names[businessToday().subtract(Duration(days: 6 - i)).weekday - 1]} ${dt(v)}',
+                      excludeSemantics: true,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            height: v == 0 ? 2 : math.max(4, 84 * v / top),
+                            decoration: BoxDecoration(
+                              color: i == 6 ? p.accent : Charts.curve,
+                              borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
                             ),
-                            const SizedBox(height: 6),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                names[businessToday().subtract(Duration(days: 6 - i)).weekday - 1],
-                                style: small.copyWith(color: i == 6 ? Colors.white : null, fontWeight: i == 6 ? FontWeight.w700 : null),
-                              ),
+                          ),
+                          const SizedBox(height: 6),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              names[businessToday().subtract(Duration(days: 6 - i)).weekday - 1],
+                              style: small.copyWith(color: i == 6 ? p.ink : null, fontWeight: i == 6 ? FontWeight.w700 : null),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ],
-              ),
-          ],
-        ),
+              ],
+            ),
+        ],
       ),
     );
   }

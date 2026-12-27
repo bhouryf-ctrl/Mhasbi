@@ -1068,6 +1068,7 @@ class _RoomTonightState extends State<_RoomTonight> {
             landmarks: (_room!['landmarks'] as List).cast<Json>(),
             tint: (t) => roomTint(_state(t)),
             note: (t) => ((t['booking'] as Json?)?['startsAt'] as String?)?.substring(11, 16),
+            guest: (t) => (name: (t['booking'] as Json?)?['name'] as String?, people: (t['booking'] as Json?)?['partySize'] as int?),
             describe: (t) => [_label(_state(t)), ?(t['booking'] as Json?)?['name']].join(', '),
             onTap: _tap,
           ),

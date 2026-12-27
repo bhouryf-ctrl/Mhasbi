@@ -585,7 +585,7 @@ class _DockedArea extends StatelessWidget {
                 duration: Motion.of(context, Motion.page),
                 curve: Motion.curve,
                 padding: EdgeInsets.only(bottom: on ? band : 0),
-                child: child,
+                child: DockScope(hasHelp: !phone && BottomBarPresence.count.value == 0, child: child),
               ),
             ),
             Positioned(

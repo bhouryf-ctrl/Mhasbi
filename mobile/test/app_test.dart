@@ -133,10 +133,10 @@ void main() {
     expect(find.text('Produits à commander'), findsWidgets);
     expect(find.textContaining('Lait'), findsWidgets);
     // Les 7 derniers jours : total et variation honnête par rapport à la semaine d'avant
-    await tester.ensureVisible(find.text('Plus de chiffres'));
-    await tester.tap(find.text('Plus de chiffres'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byType(SegmentedButton<String>), matching: find.text('7 jours')));
+    // (ouverts d'office à partir de la tablette)
+    final week = find.descendant(of: find.byType(SegmentedButton<String>), matching: find.text('7 jours'));
+    await tester.ensureVisible(week);
+    await tester.tap(week);
     await tester.pumpAndSettle();
     expect(find.textContaining('144,300 DT'), findsOneWidget);
     expect(find.textContaining('14,4 %'), findsOneWidget);

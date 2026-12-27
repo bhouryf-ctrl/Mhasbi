@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
 import 'kit.dart';
+import 'layout.dart' show Slice;
 import 'tokens.dart';
 
 /// Graphiques communs de Mhasbi : mêmes règles partout.
@@ -18,10 +19,12 @@ abstract final class Charts {
   static const barRadius = 6.0;
   static const reveal = Duration(milliseconds: 700);
 
-  /// Couleurs d'une répartition : moutarde, bleu nuit, bordeaux, puis deux bleus plus clairs.
+  /// Couleurs d'une répartition, toujours dans cet ordre : bleu, safran, bordeaux, vert, violet, brique.
+  /// Écarts contrôlés pour les daltoniens ; le nom et la valeur sont toujours écrits à côté.
   static List<Color> get series {
     final p = Palette.current;
-    return [p.accent, p.primary, p.isDark ? p.roseInk : p.burgundy, p.nightBar, p.data];
+    if (p.isDark) return [p.primary, p.accent, p.roseInk, p.success, const Color(0xFFB39DEB), const Color(0xFFE39A63)];
+    return const [Color(0xFF2F56B5), Color(0xFFDFA320), Color(0xFFB0365F), Color(0xFF2A9A72), Color(0xFF7A5BC7), Color(0xFFC96A2B)];
   }
 
   /// Barres d'un classement (les meilleurs articles, les plus grosses dépenses).
@@ -30,8 +33,8 @@ abstract final class Charts {
   /// Couleur d'une jauge ou d'une ligne à regarder (bleu nuit).
   static Color get main => Palette.current.primary;
 
-  /// Couleur d'une courbe (bleu nuit) ; les barres aussi, la barre à regarder est moutarde.
-  static Color get curve => Palette.current.primary;
+  /// Couleur d'une courbe (bleu) ; les barres aussi, la barre à regarder est moutarde.
+  static Color get curve => Palette.current.isDark ? Palette.current.primary : const Color(0xFF2F56B5);
 
   /// Couleur de la période de comparaison.
   static Color get compare => Palette.current.inkMuted;
@@ -500,7 +503,7 @@ class _BarChartState extends State<BarChart> {
     final fmt = widget.format ?? (v) => dt(v.round());
     final n = widget.values.length;
     final maxV = math.max(1.0, [...widget.values, ...?widget.compare?.whereType<double>()].fold<double>(0, math.max) * 1.1);
-    final color = widget.color ?? p.primary;
+    final color = widget.color ?? Charts.curve;
     return Semantics(
       label: widget.semantics ?? tr('Graphique en barres de {0} valeurs.', [n]),
       child: TweenAnimationBuilder<double>(
@@ -576,6 +579,126 @@ class _BarChartState extends State<BarChart> {
       ),
     );
   }
+}
+
+/// Répartition en anneau : le total au centre, et à côté chaque part avec son montant et son pourcentage.
+class DonutChart extends StatelessWidget {
+  const DonutChart({super.key, required this.slices, required this.center, required this.centerLabel, this.format, this.semantics});
+
+  final List<Slice> slices;
+  final String center;
+  final String centerLabel;
+  final String Function(num value)? format;
+  final String? semantics;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    final total = slices.fold<num>(0, (a, s) => a + s.value);
+    String share(Slice s) => ltr('${total == 0 ? 0 : (s.value * 100 / total).round()} %');
+    return Semantics(
+      label: semantics,
+      child: Row(
+        children: [
+          SizedBox.square(
+            dimension: 132,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: Motion.of(context, Charts.reveal),
+              curve: Motion.curve,
+              builder: (context, t, child) => CustomPaint(painter: _DonutPainter([for (final s in slices) (s.value.toDouble(), s.color)], t, p.surface), child: child),
+              child: Center(
+                child: SizedBox(
+                  width: 78,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(center, style: TypeScale.kpi.copyWith(height: 1.15)),
+                        Text(centerLabel, style: TypeScale.small),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: Space.m),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final s in slices)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 10,
+                          height: 10,
+                          decoration: BoxDecoration(shape: BoxShape.circle, color: s.color),
+                        ),
+                        const SizedBox(width: Space.xs),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(s.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.table.copyWith(height: 1.25)),
+                              if (format != null) Text(format!(s.value), maxLines: 1, style: TypeScale.small),
+                            ],
+                          ),
+                        ),
+                        Text(share(s), style: TypeScale.number),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DonutPainter extends CustomPainter {
+  _DonutPainter(this.parts, this.t, this.gap);
+
+  final List<(double, Color)> parts;
+  final double t;
+  final Color gap;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final total = parts.fold<double>(0, (a, s) => a + s.$1);
+    if (total <= 0) return;
+    const thick = 24.0;
+    final r = size.shortestSide / 2 - thick / 2;
+    final box = Rect.fromCircle(center: size.center(Offset.zero), radius: r);
+    // Un filet de fond de 2 px entre deux parts
+    final space = parts.length > 1 ? 2.5 / r : 0.0;
+    var a = -math.pi / 2;
+    for (final (v, color) in parts) {
+      final sweep = v / total * 2 * math.pi * t;
+      if (sweep > space) {
+        canvas.drawArc(
+          box,
+          a + space / 2,
+          sweep - space,
+          false,
+          Paint()
+            ..color = color
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = thick,
+        );
+      }
+      a += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DonutPainter o) => o.t != t || o.parts != parts || o.gap != gap;
 }
 
 /// Carte de chaleur : lignes × colonnes, intensité bleu nuit, info-bulle par case.

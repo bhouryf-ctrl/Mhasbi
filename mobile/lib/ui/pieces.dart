@@ -18,7 +18,7 @@ import 'tokens.dart';
 // Textes
 // ---------------------------------------------------------------------------------------------
 
-/// Tailles des nouveaux écrans : IBM Plex Sans partout, chiffres à largeur fixe.
+/// Tailles des nouveaux écrans : Schibsted Grotesk partout, chiffres à largeur fixe.
 abstract final class Txt {
   static const _figures = [FontFeature.tabularFigures()];
   static TextStyle _t(double size, FontWeight weight, double height, [Color? color]) =>
@@ -77,6 +77,8 @@ class Panel extends StatelessWidget {
     };
     return Material(
       color: back,
+      elevation: p.isDark ? 0 : Shadows.card,
+      shadowColor: p.shadow.withValues(alpha: 0.28),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Radii.card),
         side: BorderSide(color: line),

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/i18n.dart';
+import 'pastrami.dart';
 import 'tokens.dart';
 
 /// Un espace du dock : icône, nom, nom court (tablette, téléphone), description (infobulle) et pastille.
@@ -16,8 +17,20 @@ class _Spring extends Curve {
   double transformInternal(double t) => 1 - math.exp(-7 * t) * math.cos(9 * t);
 }
 
-/// Dock flottant des espaces, en forme de pilule, posé en bas de la zone de contenu.
-/// Le fond de l'espace actif glisse d'un espace à l'autre.
+/// Dit aux pages que Pastrami est déjà à côté du dock : l'en-tête ne le montre pas une seconde fois.
+class DockScope extends InheritedWidget {
+  const DockScope({super.key, required this.hasHelp, required super.child});
+
+  final bool hasHelp;
+
+  static bool helpShown(BuildContext context) => context.dependOnInheritedWidgetOfExactType<DockScope>()?.hasHelp ?? false;
+
+  @override
+  bool updateShouldNotify(DockScope old) => old.hasHelp != hasHelp;
+}
+
+/// Dock flottant des espaces : barre bleu nuit, l'espace actif sur un fond safran qui glisse de l'un à l'autre.
+/// Sauf sur téléphone, Pastrami attend à côté, dans son bouton rond.
 class SpaceDock extends StatelessWidget {
   const SpaceDock({super.key, required this.spaces, required this.current, required this.onSelect, this.compact = false, this.fullWidth = false});
 
@@ -42,29 +55,26 @@ class SpaceDock extends StatelessWidget {
     const pad = 6.0;
     return LayoutBuilder(
       builder: (context, box) {
-        final item = fullWidth ? (box.maxWidth - 2 * pad - 2) / n : (compact ? 104.0 : 146.0);
+        final help = fullWidth ? 0.0 : SpaceDock.height + Space.s;
+        final room = (box.maxWidth - help - 2 * pad - 2) / n;
+        final item = fullWidth ? room : math.min(room, compact ? 104.0 : 146.0);
         final dark = p.isDark;
-        return Container(
+        final shadow = [
+          BoxShadow(
+            color: p.shadow.withValues(alpha: dark ? 0.5 : 0.3),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ];
+        final bar = Container(
           height: SpaceDock.height,
           width: fullWidth ? box.maxWidth : null,
           padding: const EdgeInsets.all(pad),
           decoration: BoxDecoration(
-            color: p.field,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: dark ? p.borderStrong : p.border),
-            // Ombre marquée, sur deux niveaux
-            boxShadow: [
-              BoxShadow(
-                color: p.shadow.withValues(alpha: dark ? 0.5 : 0.16),
-                blurRadius: 28,
-                offset: const Offset(0, 12),
-              ),
-              BoxShadow(
-                color: p.shadow.withValues(alpha: dark ? 0.35 : 0.08),
-                blurRadius: 6,
-                offset: const Offset(0, 2),
-              ),
-            ],
+            color: p.sidebar,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: const Color(0x26FFFFFF)),
+            boxShadow: shadow,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -82,7 +92,7 @@ class SpaceDock extends StatelessWidget {
                       bottom: 0,
                       width: item,
                       child: DecoratedBox(
-                        decoration: BoxDecoration(color: dark ? p.accent.withValues(alpha: 0.18) : p.primarySoft, borderRadius: BorderRadius.circular(18)),
+                        decoration: BoxDecoration(color: _gold, borderRadius: BorderRadius.circular(16)),
                       ),
                     ),
                     Row(
@@ -100,10 +110,47 @@ class SpaceDock extends StatelessWidget {
             ],
           ),
         );
+        if (fullWidth) return bar;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            bar,
+            const SizedBox(width: Space.s),
+            PastramiHelp(
+              builder: (context, open, news) => Tooltip(
+                message: tr('Demander à Pastrami'),
+                child: Semantics(
+                  button: true,
+                  label: tr('Demander à Pastrami'),
+                  excludeSemantics: true,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: shadow),
+                    child: Material(
+                      color: p.sidebar,
+                      shape: const CircleBorder(side: BorderSide(color: Color(0x26FFFFFF))),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: open,
+                        child: SizedBox.square(
+                          dimension: SpaceDock.height,
+                          child: Center(child: PastramiFace(size: 46, tip: news)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
       },
     );
   }
 }
+
+/// Fond de l'espace actif et texte posé dessus.
+const _gold = Color(0xFFFFC432);
+const _onGold = Color(0xFF17223F);
 
 class _DockButton extends StatefulWidget {
   const _DockButton({required this.space, required this.on, required this.compact, required this.onTap});
@@ -125,7 +172,7 @@ class _DockButtonState extends State<_DockButton> {
     final p = Palette.current;
     final s = widget.space;
     final on = widget.on;
-    final fg = on ? (p.isDark ? p.accent : p.primary) : (_hover ? p.ink : p.inkSecondary);
+    final fg = on ? _onGold : (_hover ? Colors.white : const Color(0xFFC5CFE6));
     final label = widget.compact ? s.short : s.label;
     return Semantics(
       button: true,
@@ -165,14 +212,14 @@ class _DockButtonState extends State<_DockButton> {
                           padding: const EdgeInsets.symmetric(horizontal: 5),
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: p.primary,
+                            color: p.isDark ? p.dangerSoft : p.danger,
                             borderRadius: BorderRadius.circular(9),
-                            border: Border.all(color: p.surface, width: 2),
+                            border: Border.all(color: on ? _gold : p.sidebar, width: 2),
                           ),
                           child: Text(
                             s.badge > 99 ? '99+' : '${s.badge}',
                             textDirection: TextDirection.ltr,
-                            style: TextStyle(color: p.onPrimary, fontSize: 11, fontWeight: FontWeight.w600, height: 1, fontFamily: Fonts.body),
+                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600, height: 1, fontFamily: Fonts.body),
                           ),
                         ),
                       ),
