@@ -410,6 +410,28 @@ final class AccountingTest extends ApiTestCase
         self::assertSame(['2026-05-27', '2026-05-28'], [$byKey['idha']['from'], $byKey['idha']['to']]);
     }
 
+    public function testExactMarginSharesWagesAndChargesBySales(): void
+    {
+        $past = (new \DateTimeImmutable('first day of last month'))->format('Y-m-d');
+        $this->goodsInvoice('F-6', 2, 32_000);
+        $c = $this->upload('/api/closures', 1, ['register' => '1', 'businessDate' => $past]);
+        $this->api('PUT', '/api/closures/'.$c['id'], ['totalCollected' => 90_000, 'cashAmount' => 90_000, 'cardAmount' => 0, 'lines' => [
+            ['label' => 'Expresso', 'quantity' => 40, 'amount' => 60_000], ['label' => 'Cappuccino', 'quantity' => 10, 'amount' => 30_000],
+        ]]);
+        $this->api('POST', '/api/closures/'.$c['id'].'/validate');
+        self::assertResponseIsSuccessful();
+        $this->api('POST', '/api/expenses', ['categoryId' => $this->categories['Loyer'], 'label' => 'Loyer', 'date' => $past, 'amountExclTax' => 9_000]);
+
+        $r = $this->api('GET', '/api/reports/profit?month='.substr($past, 0, 7));
+        self::assertResponseIsSuccessful();
+        [$espresso, $cappuccino] = [self::byName($r['products'], 'Expresso'), self::byName($r['products'], 'Cappuccino')];
+        // Chacun porte les charges à hauteur de ses ventes hors TVA
+        self::assertEqualsWithDelta(9_000 * $espresso['revenueExclTax'] / $r['month']['revenueExclTax'], $espresso['otherCharges'], 1);
+        self::assertEqualsWithDelta(9_000, $espresso['otherCharges'] + $cappuccino['otherCharges'], 1);
+        // La somme des marges exactes est le gain du mois
+        self::assertEqualsWithDelta($r['month']['result'], array_sum(array_column($r['products'], 'netMargin')), 2);
+    }
+
     public function testProfitByProductDayFamilyAndAfterCharges(): void
     {
         $this->goodsInvoice('F-5', 2, 32_000);
@@ -433,6 +455,10 @@ final class AccountingTest extends ApiTestCase
         self::assertSame(intdiv(11_000, $expected), $r['month']['chargesPerDay']);
         self::assertSame(32_500 - intdiv(11_000, $expected), $r['days'][0]['afterCharges']);
         self::assertSame(32_500 * $expected - 11_000, $r['month']['projectedResult']);
+        // Seul produit vendu : il porte toutes les charges des jours déjà vendus ; pas de salaire ici
+        $share = (int) round(11_000 / $expected);
+        self::assertSame([0, $share, 32_500 - $share], [$espresso['wages'], $espresso['otherCharges'], $espresso['netMargin']]);
+        self::assertSame((int) round((32_500 - $share) / 40), $espresso['netPerSale']);
         self::assertSame(0.0, (float) $r['month']['estimatedShare']);
     }
 
