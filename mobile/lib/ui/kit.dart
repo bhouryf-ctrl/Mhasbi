@@ -111,10 +111,72 @@ class FigureText extends StatelessWidget {
   }
 }
 
+/// Rang d'un chiffre clé dans sa rangée : il donne la couleur de sa pastille d'icône.
+class HueScope extends InheritedWidget {
+  const HueScope({super.key, required this.index, required super.child});
+
+  final int index;
+
+  static int of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<HueScope>()?.index ?? 0;
+
+  @override
+  bool updateShouldNotify(HueScope old) => old.index != index;
+}
+
+/// Pastille ronde et colorée d'un chiffre clé.
+class IconDisc extends StatelessWidget {
+  const IconDisc(this.icon, {super.key, this.size = 44, this.index});
+
+  final IconData icon;
+  final double size;
+  final int? index;
+
+  /// Fond d'une carte de chiffre : la couleur de son rang, très diluée.
+  static Color tint(int index) {
+    final p = Palette.current;
+    return Color.alphaBlend(_hues[index % _hues.length].withValues(alpha: p.isDark ? .16 : .11), p.surface);
+  }
+
+  /// Dans l'ordre des graphiques.
+  static const _hues = [Color(0xFF2F56B5), Color(0xFFB87A00), Color(0xFFB0365F), Color(0xFF1F7D5B), Color(0xFF7A5BC7), Color(0xFFB0561D)];
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    final hue = _hues[(index ?? HueScope.of(context)) % _hues.length];
+    final ink = p.isDark ? Color.lerp(hue, Colors.white, .45)! : hue;
+    return ExcludeSemantics(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(shape: BoxShape.circle, color: p.isDark ? ink.withValues(alpha: .2) : hue),
+        child: Icon(icon, size: size * .52, fill: 1, color: p.isDark ? ink : Colors.white),
+      ),
+    );
+  }
+}
+
 /// Chiffre d'une page ou d'une bande d'indicateurs : libellé, valeur, précision, sans cadre.
 /// Un filet au début le sépare du chiffre d'avant ; choisi comme filtre, le filet devient bleu nuit.
 class FigureBlock extends StatelessWidget {
-  const FigureBlock({super.key, required this.label, this.amount, this.value, this.note, this.color, this.onTap, this.selected = false, this.rule = false, this.trailing, this.child, this.noteColor});
+  const FigureBlock({
+    super.key,
+    required this.label,
+    this.amount,
+    this.value,
+    this.note,
+    this.color,
+    this.onTap,
+    this.selected = false,
+    this.rule = false,
+    this.trailing,
+    this.child,
+    this.noteColor,
+    this.icon,
+  });
+
+  /// Dessin dans une pastille de couleur, devant le chiffre.
+  final IconData? icon;
 
   final String label;
   final int? amount;
@@ -151,8 +213,9 @@ class FigureBlock extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: icon != null && TypeScale.phone ? CrossAxisAlignment.center : CrossAxisAlignment.start,
           children: [
+            if (icon != null && TypeScale.phone) ...[IconDisc(icon!, size: 30), const SizedBox(width: Space.xs)],
             Expanded(
               child: Text(
                 label,
@@ -168,6 +231,16 @@ class FigureBlock extends StatelessWidget {
         if (child != null) ...[const SizedBox(height: Space.xs), child!],
       ],
     );
+    if (icon != null && !TypeScale.phone) {
+      content = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          IconDisc(icon!),
+          const SizedBox(width: Space.s),
+          Expanded(child: content),
+        ],
+      );
+    }
     if (rule && FigureEdge.of(context)) {
       content = Padding(
         padding: const EdgeInsetsDirectional.only(end: Space.xs, top: Space.xxs, bottom: Space.xxs),
@@ -233,8 +306,13 @@ enum BlockTone { plain, sun, rose }
 
 /// Carte posée sur la page. Dans une autre carte, elle ne se redessine pas : un filet suffit.
 class CardBox extends StatelessWidget {
-  const CardBox({super.key, required this.child, this.padding = const EdgeInsets.all(Space.m), this.tone = BlockTone.plain, this.onTap, this.rule = true});
+  const CardBox({super.key, required this.child, this.padding = const EdgeInsets.all(Space.m), this.tone = BlockTone.plain, this.onTap, this.rule = true, this.selected = false, this.color});
 
+  /// Remplace la couleur du ton.
+  final Color? color;
+
+  /// Choisie comme filtre : contour bleu nuit.
+  final bool selected;
   final Widget child;
   final EdgeInsetsGeometry padding;
   final BlockTone tone;
@@ -271,8 +349,13 @@ class CardBox extends StatelessWidget {
     };
     return InCard(
       child: Material(
-        color: back,
-        borderRadius: BorderRadius.circular(Radii.card),
+        color: color ?? back,
+        elevation: p.isDark ? 0 : Shadows.card,
+        shadowColor: p.shadow.withValues(alpha: 0.28),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Radii.card),
+          side: BorderSide(color: selected ? p.primary : line, width: selected ? 2 : 1),
+        ),
         clipBehavior: Clip.antiAlias,
         child: DividerTheme(
           data: DividerTheme.of(context).copyWith(color: line),
@@ -561,6 +644,7 @@ class KpiCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => FigureBlock(
     rule: true,
+    icon: icon,
     label: label,
     amount: money ? value.round() : null,
     value: money ? null : ltr('${value.round()}'),

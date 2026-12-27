@@ -167,15 +167,13 @@ class PageFrame extends InheritedWidget {
     );
   }
 
-  /// Marges du contenu : aligné sur le titre du bandeau ; les pages étroites restent centrées.
+  /// Marges du contenu : toute la largeur, et centré quand la page a une largeur maximale.
   static EdgeInsets margins(BuildContext context, double width, {double max = Breakpoints.content, double bottom = Space.xl, double? top}) {
     final side = width >= Breakpoints.tablet ? Space.l : Space.m;
     final spare = width - max - 2 * side;
     final above = top ?? (width >= Breakpoints.tablet ? Space.l : Space.m);
     if (spare <= 0) return EdgeInsets.fromLTRB(side, above, side, bottom);
-    if (max < Breakpoints.content) return EdgeInsets.fromLTRB(side + spare / 2, above, side + spare / 2, bottom);
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    return EdgeInsets.fromLTRB(rtl ? side + spare : side, above, rtl ? side : side + spare, bottom);
+    return EdgeInsets.fromLTRB(side + spare / 2, above, side + spare / 2, bottom);
   }
 
   @override
@@ -314,17 +312,32 @@ class ResponsiveGrid extends StatelessWidget {
   );
 }
 
-/// Bande de 3 ou 4 indicateurs sous l'en-tête.
+/// Rangée d'indicateurs sous l'en-tête : une carte blanche par chiffre.
 class KpiStrip extends StatelessWidget {
-  const KpiStrip({super.key, required this.items});
+  const KpiStrip({super.key, required this.items, this.bottom = Space.m});
 
+  final double bottom;
   final List<Widget> items;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: Space.m),
-    child: CardBox(
-      child: ResponsiveGrid(phone: 2, tablet: items.length > 3 ? 2 : 3, desktop: items.length, gap: Space.m, children: items),
+    padding: EdgeInsets.only(bottom: bottom),
+    child: ResponsiveGrid(
+      phone: 2,
+      tablet: items.length > 3 ? 2 : 3,
+      desktop: items.length > 5 ? 3 : items.length,
+      children: [
+        for (final (i, w) in items.indexed)
+          HueScope(
+            index: i,
+            child: CardBox(
+              padding: EdgeInsets.all(TypeScale.phone ? Space.s : Space.m),
+              color: IconDisc.tint(i),
+              selected: w is Kpi && w.selected,
+              child: FigureEdge(first: true, child: w),
+            ),
+          ),
+      ],
     ),
   );
 }
@@ -355,7 +368,7 @@ class Kpi extends StatelessWidget {
   };
 
   @override
-  Widget build(BuildContext context) => FigureBlock(rule: true, label: label, amount: money, value: value, note: note, color: inkOf(tone), onTap: onTap, selected: selected, child: child);
+  Widget build(BuildContext context) => FigureBlock(rule: true, icon: icon, label: label, amount: money, value: value, note: note, color: inkOf(tone), onTap: onTap, selected: selected, child: child);
 }
 
 /// Action de la page : un bouton simple, avec sa précision au survol.

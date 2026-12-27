@@ -38,17 +38,17 @@ flutter:
     - assets/logo.png
     - assets/login_phone.png
   fonts:
-    # Police de l'interface : IBM Plex Sans (SIL Open Font License, voir assets/fonts/IBMPlex-OFL.txt)
-    - family: IBMPlexSans
+    # Police de l'interface, la même que le site : Schibsted Grotesk (SIL Open Font License, voir assets/fonts/SchibstedGrotesk-OFL.txt)
+    - family: SchibstedGrotesk
       fonts:
-        - asset: assets/fonts/IBMPlexSans-400.ttf
-        - asset: assets/fonts/IBMPlexSans-500.ttf
+        - asset: assets/fonts/SchibstedGrotesk-400.ttf
+        - asset: assets/fonts/SchibstedGrotesk-500.ttf
           weight: 500
-        - asset: assets/fonts/IBMPlexSans-600.ttf
+        - asset: assets/fonts/SchibstedGrotesk-600.ttf
           weight: 600
-        - asset: assets/fonts/IBMPlexSans-700.ttf
+        - asset: assets/fonts/SchibstedGrotesk-700.ttf
           weight: 700
-    # Lettres arabes de l'interface (même licence)
+    # Lettres arabes de l'interface (même licence, voir IBMPlex-OFL.txt)
     - family: IBMPlexSansArabic
       fonts:
         - asset: assets/fonts/IBMPlexSansArabic-400.ttf

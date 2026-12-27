@@ -59,7 +59,7 @@ class Palette {
 
   final Brightness brightness;
 
-  /// Fond de page (blanc) et cartes (bleu pâle : la couleur vient des blocs). « surfaceAlt » : survol, zones douces, squelettes.
+  /// Fond de page (bleu clair) et cartes (blanches). « surfaceAlt » : survol, zones douces, squelettes.
   final Color background;
   final Color surface;
   final Color surfaceAlt;
@@ -115,7 +115,7 @@ class Palette {
   /// Fond des champs de saisie, un cran plus clair que la carte.
   final Color field;
 
-  /// Blocs de couleur : jaune pour l'argent, rose pour les achats, bordeaux pour ce qui attend une décision.
+  /// Blocs « argent » et « achats » : blancs comme les autres en clair (la couleur vient des icônes et des graphiques), teintés en sombre.
   final Color sun;
   final Color sunInk;
   final Color sunLine;
@@ -136,10 +136,10 @@ class Palette {
 
   static const light = Palette(
     brightness: Brightness.light,
-    background: Color(0xFFFFFFFF),
-    surface: Color(0xFFE9EEF9),
-    surfaceAlt: Color(0xFFDCE4F3),
-    border: Color(0xFFCBD5EA),
+    background: Color(0xFFE3EAF6),
+    surface: Color(0xFFFFFFFF),
+    surfaceAlt: Color(0xFFE9EEF8),
+    border: Color(0xFFD5DEEE),
     borderStrong: Color(0xFF7C88A4),
     ink: Color(0xFF141B2D),
     inkSecondary: Color(0xFF46526B),
@@ -169,14 +169,14 @@ class Palette {
     sidebarDeep: Color(0xFF111A33),
     shadow: Color(0xFF141B2D),
     field: Color(0xFFFFFFFF),
-    sun: Color(0xFFF7E3B0),
+    sun: Color(0xFFFFFFFF),
     sunInk: Color(0xFF5A4308),
-    sunLine: Color(0xFFE2C67F),
-    rose: Color(0xFFEBCFD8),
+    sunLine: Color(0xFFD5DEEE),
+    rose: Color(0xFFFFFFFF),
     roseInk: Color(0xFF632036),
-    roseLine: Color(0xFFD3A9B7),
+    roseLine: Color(0xFFD5DEEE),
     burgundy: Color(0xFF7A1F3D),
-    pageLine: Color(0xFFCBD5EA),
+    pageLine: Color(0xFFC3CFE6),
     night: Color(0xFF1E2B50),
     nightInk: Color(0xFFC5CFE6),
     nightBar: Color(0xFF6F86BE),
@@ -259,6 +259,9 @@ abstract final class Radii {
 
 /// Ombres douces (teintées de bleu nuit en clair).
 abstract final class Shadows {
+  /// Élévation des cartes blanches posées sur la page.
+  static const card = 1.5;
+
   static Color _tint(double opacity) => Palette.current.shadow.withValues(alpha: Palette.current.isDark ? opacity * 3 : opacity);
 
   static List<BoxShadow> get sm => [BoxShadow(color: _tint(0.06), blurRadius: 2, offset: const Offset(0, 1))];
@@ -281,17 +284,17 @@ abstract final class Motion {
   static Duration of(BuildContext context, Duration d) => reduced(context) ? Duration.zero : d;
 }
 
-/// Points de rupture : téléphone < 600, tablette 600–1023, ordinateur ≥ 1024 ; contenu centré sur 1200 px au plus.
+/// Points de rupture : téléphone < 600, tablette 600–1023, ordinateur ≥ 1024 ; contenu sur toute la largeur, centré au-delà de 2200 px.
 abstract final class Breakpoints {
   static const tablet = 600.0;
   static const desktop = 1024.0;
-  static const content = 1200.0;
+  static const content = 2200.0;
 }
 
-/// Police embarquée : IBM Plex Sans partout, titres et chiffres compris.
+/// Police embarquée, la même que le site : Schibsted Grotesk partout, titres et chiffres compris.
 abstract final class Fonts {
-  static const display = 'IBMPlexSans';
-  static const body = 'IBMPlexSans';
+  static const display = 'SchibstedGrotesk';
+  static const body = 'SchibstedGrotesk';
   static const fallback = ['IBMPlexSansArabic', 'NotoSansArabic'];
 
   /// Logo seulement.
@@ -354,8 +357,10 @@ class ScreenTextScaler extends TextScaler {
   const ScreenTextScaler({required this.tightness, this.system = TextScaler.noScaling});
 
   /// Réglage pour un écran de cette largeur.
-  factory ScreenTextScaler.forWidth(double width, {TextScaler system = TextScaler.noScaling}) =>
-      ScreenTextScaler(tightness: tightnessFor(width), system: system.clamp(maxScaleFactor: maxSystemScale));
+  factory ScreenTextScaler.forWidth(double width, {TextScaler system = TextScaler.noScaling}) => ScreenTextScaler(
+    tightness: tightnessFor(width),
+    system: system.clamp(maxScaleFactor: maxSystemScale),
+  );
 
   static const floor = 12.0;
   static const maxSystemScale = 1.3;

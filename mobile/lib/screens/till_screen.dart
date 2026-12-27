@@ -8,9 +8,10 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
-import '../ui/article_image.dart';
 import '../ui/band.dart';
+import '../ui/paper.dart';
 import '../ui/pieces.dart';
+import '../ui/product_card.dart';
 import '../ui/widgets.dart';
 import 'credits_screen.dart';
 import 'dish_options.dart';
@@ -120,6 +121,14 @@ class _TillScreenState extends State<TillScreen> {
     l.quantity += by;
     if (l.quantity <= 0) _cart.remove(l);
   });
+
+  /// « Moins » sur la carte : la dernière pesée, ou la dernière ligne ajoutée de cet article.
+  void _takeOff(int id) {
+    final w = _weighed.lastIndexWhere((w) => w.id == id);
+    if (w >= 0) return _change(() => _weighed.removeAt(w));
+    final l = _cart.where((l) => l.articleId == id).lastOrNull;
+    if (l != null) _step(l, -1);
+  }
 
   /// Le vendeur écrit les grammes lus sur la balance.
   Future<void> _weigh(Json a) async {
@@ -433,14 +442,19 @@ class _TillScreenState extends State<TillScreen> {
       counts[w.id] = (counts[w.id] ?? 0) + 1;
     }
     final shown = _filter.pick(_articles);
-    final photo = width >= 900 ? 84.0 : 58.0;
     return TileGrid(
       count: shown.length,
-      phone: width < 340 ? 2 : 3,
-      minWidth: width >= 1200 ? 146 : 128,
-      gap: width >= 900 ? 10 : 8,
-      height: photo + 76,
-      builder: (_, i) => _Key(article: shown[i], count: counts[shown[i]['id']] ?? 0, photo: photo, onTap: () => _add(shown[i])),
+      phone: width < 340 ? 1 : 2,
+      minWidth: 226,
+      gap: width >= 900 ? 14 : 10,
+      height: ProductCard.heightOf(context),
+      builder: (_, i) => ProductCard(
+        article: shown[i],
+        count: counts[shown[i]['id']] ?? 0,
+        sub: trServer(MenuFilter.categoryOf(shown[i])),
+        onAdd: () => _add(shown[i]),
+        onRemove: () => _takeOff(shown[i]['id'] as int),
+      ),
     );
   }
 
@@ -497,15 +511,9 @@ class _TillScreenState extends State<TillScreen> {
   );
 
   Widget _aside() {
-    final p = Palette.current;
-    return Material(
-      color: p.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Radii.card),
-        side: BorderSide(color: p.border),
-      ),
+    return PaperTicket(
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -518,74 +526,18 @@ class _TillScreenState extends State<TillScreen> {
                 ],
               ),
             ),
+            const DashedRule(),
             const SizedBox(height: 8),
             Expanded(
               child: _count == 0 ? Text(tr('Touchez un article'), style: Txt.muted) : SingleChildScrollView(child: Lines(children: _lines((f) => f()))),
             ),
             const SizedBox(height: 12),
-            TotalRow(_total, rule: true),
+            const DashedRule(),
+            const SizedBox(height: 12),
+            TotalRow(_total),
             const SizedBox(height: 12),
             FilledButton(onPressed: _count == 0 ? null : _pay, child: Text(tr('Encaisser'))),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Touche de la caisse : photo, nom, prix, et le nombre déjà au ticket.
-class _Key extends StatelessWidget {
-  const _Key({required this.article, required this.count, required this.photo, required this.onTap});
-
-  final Json article;
-  final int count;
-  final double photo;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.current;
-    final name = article['name'] as String;
-    final price = dt(article['salePrice'] as int);
-    return Semantics(
-      button: true,
-      label: tr('{0}, ajouter 1, {1}', [name, count]),
-      excludeSemantics: true,
-      child: Material(
-        color: p.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Radii.card),
-          side: BorderSide(color: count > 0 ? p.primary : p.border, width: count > 0 ? 2 : 1),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(
-                      height: photo,
-                      child: ArticleImage(articleId: article['id'] as int, name: name, category: article['category'] as String?, hasPhoto: article['hasPhoto'] == true, iconSize: 28),
-                    ),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsetsDirectional.fromSTEB(8, 7, 8, 0),
-                        child: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: Txt.strong.copyWith(fontSize: 15, height: 1.2)),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsetsDirectional.fromSTEB(8, 0, 8, 8),
-                      child: Text(article['soldByWeight'] == true ? tr('{0} le kilo', [price]) : price, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.muted),
-                    ),
-                  ],
-                ),
-              ),
-              if (count > 0) PositionedDirectional(top: 6, end: 6, child: CountBadge(count)),
-            ],
-          ),
         ),
       ),
     );

@@ -621,30 +621,12 @@ class _CategoryTile extends StatelessWidget {
       trailing: Text(tr('7 jours'), style: TypeScale.small),
       child: entries.isEmpty
           ? EmptyState(compact: true, art: EmptyArt.cup, title: tr('Pas encore de ventes à répartir'))
-          : Column(
-              children: [
-                for (final (name, amount) in rows)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.table),
-                            ),
-                            Text(percent((100 * amount / total).roundToDouble()), style: TypeScale.small),
-                            const SizedBox(width: Space.s),
-                            Text(dt(amount), style: TypeScale.number),
-                          ],
-                        ),
-                        const SizedBox(height: Space.xxs),
-                        ThresholdGauge(value: amount / rows.first.$2, height: 8, color: Charts.rank),
-                      ],
-                    ),
-                  ),
-              ],
+          : DonutChart(
+              slices: [for (final (i, (name, amount)) in rows.indexed) Slice(name, amount, i < main.length ? Charts.series[i] : Palette.current.data)],
+              center: '${(total / 1000).round()}',
+              centerLabel: currency,
+              format: (v) => dt(v.round()),
+              semantics: tr('Ventes par catégorie'),
             ),
     );
   }

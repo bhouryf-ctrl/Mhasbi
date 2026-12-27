@@ -9,8 +9,10 @@ import '../core/trade.dart';
 import '../ui/article_image.dart';
 import '../ui/band.dart';
 import '../ui/pieces.dart';
+import '../ui/product_card.dart';
 import '../ui/widgets.dart';
 import 'article_form.dart';
+import 'service_kit.dart' show TileGrid;
 import 'shelf_parts.dart';
 
 export 'article_form.dart' show ArticleEditor;
@@ -190,98 +192,105 @@ class _CatalogScreenState extends State<CatalogScreen> {
     },
   );
 
+  String? _category;
+
+  static String _keyOf(Article a) => a.category ?? '';
+  static String _titleOf(String category) => category.isEmpty ? tr('Sans catégorie') : trServer(category);
+
   List<Widget> _cards(_Data data) {
-    final shown = data.$1.where((a) => matches('${a.name} ${a.category ?? ''}', _search.text)).toList();
-    if (shown.isEmpty) return [Text(tr('Aucun article trouvé'), style: Txt.body.copyWith(color: Palette.current.inkSecondary))];
+    final all = data.$1;
+    final keys = {for (final a in all) _keyOf(a)}.toList();
+    final searching = _search.text.trim().isNotEmpty;
+    final category = searching || !keys.contains(_category) ? null : _category;
+    final shown = all.where((a) => (category == null || _keyOf(a) == category) && matches('${a.name} ${a.category ?? ''}', _search.text)).toList();
     final groups = <String, List<Article>>{};
     for (final a in shown) {
-      groups.putIfAbsent(a.category ?? '', () => []).add(a);
-    }
-    final keys = groups.keys.toList();
-    if (MediaQuery.sizeOf(context).width < 900 || keys.length == 1) {
-      final biggest = keys.reduce((a, b) => groups[b]!.length > groups[a]!.length ? b : a);
-      return [
-        for (final k in [biggest, ...keys.where((k) => k != biggest)]) _card(k, groups[k]!, data),
-      ];
-    }
-    // Deux colonnes : la plus longue catégorie à gauche, chaque suivante dans la colonne la plus courte
-    keys.sort((a, b) => groups[b]!.length.compareTo(groups[a]!.length));
-    final left = <Widget>[], right = <Widget>[];
-    var l = 0, r = 0;
-    for (final k in keys) {
-      final n = groups[k]!.length + 1;
-      if (l <= r) {
-        left.add(_card(k, groups[k]!, data));
-        l += n;
-      } else {
-        right.add(_card(k, groups[k]!, data));
-        r += n;
-      }
+      groups.putIfAbsent(_keyOf(a), () => []).add(a);
     }
     return [
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(flex: 115, child: Stack2(children: left)),
-          const SizedBox(width: 18),
-          Expanded(flex: 100, child: Stack2(children: right)),
-        ],
-      ),
+      if (!searching && keys.length > 1)
+        CategoryCards(
+          options: [(key: null, label: tr('Tout'), count: all.length), for (final k in keys) (key: k, label: _titleOf(k), count: all.where((a) => _keyOf(a) == k).length)],
+          value: category,
+          onPick: (k) => setState(() => _category = k),
+        ),
+      if (shown.isEmpty) Text(tr('Aucun article trouvé'), style: Txt.body.copyWith(color: Palette.current.inkSecondary)),
+      for (final MapEntry(key: k, value: list) in groups.entries)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Semantics(header: true, child: Text(_titleOf(k), style: Txt.mid)),
+            ),
+            TileGrid(count: list.length, phone: 1, minWidth: 262, gap: 12, height: 146, builder: (_, i) => _tile(list[i], data)),
+          ],
+        ),
     ];
   }
 
-  Widget _card(String category, List<Article> list, _Data data) => Panel(
-    title: category.isEmpty ? tr('Sans catégorie') : trServer(category),
-    gap: 4,
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
-    children: [
-      Lines(children: [for (final a in list) _row(a, data)]),
-    ],
-  );
-
-  Widget _row(Article a, _Data data) {
+  /// Une carte : photo, nom, marge ; le prix se corrige sur place, le reste ouvre la fiche.
+  Widget _tile(Article a, _Data data) {
     final p = Palette.current;
-    return Row(
+    return Material(
       key: ValueKey(a.id),
-      children: [
-        Expanded(
-          child: Semantics(
-            button: true,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () => _open(a, data),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 68),
+      color: p.surface,
+      elevation: p.isDark ? 0 : Shadows.card,
+      shadowColor: p.shadow.withValues(alpha: 0.28),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Radii.card),
+        side: BorderSide(color: p.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _open(a, data),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(10),
                       child: SizedBox.square(
-                        dimension: 44,
-                        child: ArticleImage(articleId: a.id, name: a.name, category: a.category, hasPhoto: a.hasPhoto, iconSize: 22),
+                        dimension: 64,
+                        child: ArticleImage(articleId: a.id, name: a.name, category: a.category, hasPhoto: a.hasPhoto, iconSize: 28),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(a.name, style: Txt.strong),
-                          Text(_economy(a, data.$2), style: Txt.muted),
-                          if (!a.visibleOnMenu) Text(tr('Masqué en ligne'), style: Txt.muted.copyWith(color: p.warningInk)),
+                          Flexible(
+                            child: Text(a.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: Txt.strong.copyWith(height: 1.2)),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(_economy(a, data.$2), maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.muted),
                         ],
                       ),
                     ),
                   ],
                 ),
               ),
-            ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  _PriceCell(article: a, onSave: (text) => _setPrice(a, text)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: a.visibleOnMenu ? const SizedBox.shrink() : Text(tr('Masqué en ligne'), maxLines: 2, style: Txt.muted.copyWith(height: 1.15, color: p.warningInk)),
+                  ),
+                  Icon(Symbols.edit_rounded, size: 20, color: p.inkSecondary),
+                ],
+              ),
+            ],
           ),
         ),
-        const SizedBox(width: 10),
-        _PriceCell(article: a, onSave: (text) => _setPrice(a, text)),
-      ],
+      ),
     );
   }
 
@@ -289,9 +298,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     if (a.recipe.isEmpty) return trade.hasRecipes ? tr('Recette à compléter') : tr('Stock non suivi');
     final cost = recipeCost([for (final r in a.recipe) (r['productId'] as int, r['quantity'] as int)], products, byWeight: a.soldByWeight);
     if (cost == null) return tr('Coût inconnu');
-    final width = MediaQuery.sizeOf(context).width;
-    final margin = '${tr('Marge')} ${marginText(a.salePrice, cost, a.vatRate)}';
-    return width < 600 || (width >= 900 && width < 1280) ? margin : '${tr('Coût')} ${dtPlain(cost)}   $margin';
+    return '${tr('Marge')} ${marginText(a.salePrice, cost, a.vatRate)}';
   }
 
   /// Ce qui manque sur la carte, en bas de page.

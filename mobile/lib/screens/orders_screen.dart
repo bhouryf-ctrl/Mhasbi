@@ -498,7 +498,43 @@ class _OrdersScreenState extends State<OrdersScreen> {
         ),
       ];
     }
+    final wide = MediaQuery.sizeOf(context).width >= Breakpoints.tablet;
+    Widget plan() => RoomPlan(
+      tables: placed ? _tables : _inRows(_tables),
+      landmarks: ((_info!['landmarks'] as List?) ?? const []).cast<Json>(),
+      size: _info!['planSize'] as int? ?? 40,
+      selected: _table,
+      // Une table servie n'est jamais montrée comme libre
+      tint: (t) => busy.any((b) => b.id == t['id']) && (t['pendingOrders'] as int? ?? 0) == 0 ? roomTint(RoomState.seated) : _tint(t),
+      note: (t) => (t['reservation'] as Json?)?['at'] as String?,
+      guest: (t) => (name: (t['reservation'] as Json?)?['name'] as String?, people: (t['reservation'] as Json?)?['partySize'] as int?),
+      badge: (t) => t['pendingOrders'] as int? ?? 0,
+      describe: (t) => [
+        if (busy.any((b) => b.id == t['id'])) tr('occupée'),
+        if ((t['pendingOrders'] as int? ?? 0) > 0) tr('{0} commande(s) en attente', [t['pendingOrders']]),
+        if (t['reservation'] case final Json b) tr('réservée à {0} pour {1}', [b['at'], b['name']]),
+      ].join(', '),
+      onTap: (t) {
+        final b = busy.where((b) => b.id == t['id']).firstOrNull;
+        b == null ? _take(t) : _open(b);
+      },
+    );
     return [
+      if (wide)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _head(tr('Plan de salle')),
+            plan(),
+            const SizedBox(height: 10),
+            RoomLegend([
+              (roomTint(RoomState.free), tr('Libre')),
+              (roomTint(RoomState.booked), tr('Réservée')),
+              (roomTint(RoomState.pending), tr('À valider')),
+              (roomTint(RoomState.seated), tr('Tables en cours')),
+            ]),
+          ],
+        ),
       GuideTarget(
         'orders.pending',
         child: cards.isEmpty
@@ -523,29 +559,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       ),
       if (done.isNotEmpty) _ended(tr('Encaissées aujourd\'hui'), done),
       if (dropped.isNotEmpty) Fold(title: tr('Refusées, annulées, impayées ({0})', [dropped.length]), builder: (_) => _ended(null, dropped)),
-      if (placed)
-        Fold(
-          title: tr('Plan de salle'),
-          builder: (_) => RoomPlan(
-            tables: _tables,
-            landmarks: ((_info!['landmarks'] as List?) ?? const []).cast<Json>(),
-            size: _info!['planSize'] as int? ?? 40,
-            selected: _table,
-            // Une table servie n'est jamais montrée comme libre
-            tint: (t) => busy.any((b) => b.id == t['id']) && (t['pendingOrders'] as int? ?? 0) == 0 ? roomTint(RoomState.seated) : _tint(t),
-            note: (t) => (t['reservation'] as Json?)?['at'] as String?,
-            badge: (t) => t['pendingOrders'] as int? ?? 0,
-            describe: (t) => [
-              if (busy.any((b) => b.id == t['id'])) tr('occupée'),
-              if ((t['pendingOrders'] as int? ?? 0) > 0) tr('{0} commande(s) en attente', [t['pendingOrders']]),
-              if (t['reservation'] case final Json b) tr('réservée à {0} pour {1}', [b['at'], b['name']]),
-            ].join(', '),
-            onTap: (t) {
-              final b = busy.where((b) => b.id == t['id']).firstOrNull;
-              b == null ? _take(t) : _open(b);
-            },
-          ),
-        ),
+      if (!wide) Fold(title: tr('Plan de salle'), builder: (_) => plan()),
       if (_manager)
         Align(
           alignment: AlignmentDirectional.centerStart,
@@ -554,12 +568,17 @@ class _OrdersScreenState extends State<OrdersScreen> {
     ];
   }
 
+  /// Salle pas encore dessinée : les tables se rangent toutes seules, six par ligne.
+  static List<Json> _inRows(List<Json> tables) => [
+    for (final (i, t) in tables.indexed) {...t, 'x': (i % 6) * 1.25, 'y': (i ~/ 6) * 1.1, 'seats': t['seats'] ?? 4},
+  ];
+
   /// Commande en attente, puis client installé ou attendu sous 30 minutes, puis réservée plus tard
   RoomTint _tint(Json t) {
     final booking = t['reservation'] as Json?;
     if ((t['pendingOrders'] as int? ?? 0) > 0) return roomTint(RoomState.pending);
     if (booking == null) return roomTint(RoomState.free);
-    return booking['now'] == true ? (bg: AppColors.dangerSoft, line: AppColors.danger, ink: AppColors.danger) : roomTint(RoomState.booked);
+    return booking['now'] == true ? roomAlert : roomTint(RoomState.booked);
   }
 
   Widget _ended(String? title, List<Json> orders) => Column(

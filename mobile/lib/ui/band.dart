@@ -6,6 +6,7 @@ import '../core/i18n.dart';
 import 'layout.dart';
 import 'page_bar.dart';
 import 'pastrami.dart';
+import 'space_dock.dart' show DockScope;
 import 'tokens.dart';
 
 /// Ce que le bandeau demande à l'application : ouvrir le menu (téléphone, tablette) et le nom d'une page du menu.
@@ -351,18 +352,20 @@ class _Ring extends StatelessWidget {
   }
 }
 
-/// Pastrami, bouton rond au bout de la ligne du titre : il ne cache jamais un montant.
+/// Pastrami au bout de la ligne du titre, quand il n'est pas déjà à côté du dock (téléphone, page avec une barre d'action).
 class _BandHelp extends StatelessWidget {
   const _BandHelp();
 
   @override
-  Widget build(BuildContext context) => PastramiHelp(
-    builder: (context, open, news) => IconButton(
-      tooltip: tr('Demander à Pastrami'),
-      onPressed: open,
-      icon: ExcludeSemantics(child: PastramiFace(size: 34, still: true, tip: news)),
-    ),
-  );
+  Widget build(BuildContext context) => DockScope.helpShown(context)
+      ? const SizedBox(width: Space.xs)
+      : PastramiHelp(
+          builder: (context, open, news) => IconButton(
+            tooltip: tr('Demander à Pastrami'),
+            onPressed: open,
+            icon: ExcludeSemantics(child: PastramiFace(size: 36, still: true, tip: news)),
+          ),
+        );
 }
 
 /// Fond bleu nuit, jusque sous la barre d'état du téléphone, et les couleurs des boutons posés dessus.
@@ -428,7 +431,7 @@ class BandPage extends StatelessWidget {
     this.bar,
     this.onRefresh,
     this.controller,
-    this.maxWidth = 1280,
+    this.maxWidth = Breakpoints.content,
   }) : assert((children == null) != (body == null));
 
   final String title;
@@ -474,7 +477,7 @@ class BandPage extends StatelessWidget {
           children: [
             band,
             Align(
-              alignment: AlignmentDirectional.topStart,
+              alignment: Alignment.topCenter,
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: maxWidth),
                 child: Padding(

@@ -23,7 +23,6 @@ import 'tokens.dart';
 
 /// Couleurs de la boule (même sur fond sombre : c'est un personnage).
 const _saffron = Color(0xFFE3A23B);
-const _terracotta = Color(0xFFC8643C);
 
 /// Réglages locaux de Pastrami (cet appareil).
 abstract final class PastramiPrefs {
@@ -440,7 +439,7 @@ class _Ball extends StatelessWidget {
   }
 }
 
-/// Le visage de Pastrami : sphère safran vers terracotta, reflet, deux yeux qui clignent et suivent le pointeur.
+/// Le visage de Pastrami : une boule safran souriante, coiffée d'une chéchia rouge ; ses yeux clignent et suivent le pointeur.
 class PastramiFace extends StatefulWidget {
   const PastramiFace({super.key, this.size = 56, this.tip = false, this.still = false});
 
@@ -513,34 +512,11 @@ class _PastramiFaceState extends State<PastramiFace> with TickerProviderStateMix
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: const RadialGradient(center: Alignment(-0.35, -0.45), radius: 1.05, colors: [Color(0xFFF2C46B), _saffron, _terracotta], stops: [0, 0.5, 1]),
-                      boxShadow: s > 40 ? const [BoxShadow(color: Color(0x66A8552A), blurRadius: 18, offset: Offset(0, 8)), BoxShadow(color: Color(0x33E3A23B), blurRadius: 4, spreadRadius: 1)] : null,
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: _FacePainter(look: _look, blink: _blink.value),
                     ),
                   ),
-                  // Reflet lumineux
-                  Positioned(
-                    left: s * 0.2,
-                    top: s * 0.12,
-                    child: Container(
-                      width: s * 0.3,
-                      height: s * 0.16,
-                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(s), color: const Color(0x80FFFFFF)),
-                    ),
-                  ),
-                  // Yeux
-                  for (final x in [0.34, 0.6])
-                    Positioned(
-                      left: s * x + _look.dx * s * 0.08,
-                      top: s * 0.44 + _look.dy * s * 0.06,
-                      child: Container(
-                        width: s * 0.1,
-                        height: s * 0.13 * (1 - 0.85 * _blink.value),
-                        decoration: BoxDecoration(color: const Color(0xFF2A1A10), borderRadius: BorderRadius.circular(s)),
-                      ),
-                    ),
                   if (widget.tip)
                     PositionedDirectional(
                       top: 0,
@@ -549,7 +525,7 @@ class _PastramiFaceState extends State<PastramiFace> with TickerProviderStateMix
                         width: s * 0.26,
                         height: s * 0.26,
                         decoration: BoxDecoration(
-                          color: Palette.current.primary,
+                          color: const Color(0xFF2F7BFF),
                           shape: BoxShape.circle,
                           border: Border.all(color: Colors.white, width: 2),
                         ),
@@ -563,6 +539,87 @@ class _PastramiFaceState extends State<PastramiFace> with TickerProviderStateMix
       ),
     );
   }
+}
+
+class _FacePainter extends CustomPainter {
+  _FacePainter({required this.look, required this.blink});
+
+  final Offset look;
+  final double blink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final u = size.width / 100;
+    Paint fill(int c) => Paint()..color = Color(c);
+    canvas.save();
+    canvas.scale(u);
+    // Visage et ombre douce sur le bas
+    const head = Rect.fromLTWH(9, 20, 82, 78);
+    canvas.drawOval(head, fill(0xFFEFA91F));
+    canvas.save();
+    canvas.clipPath(Path()..addOval(head));
+    canvas.drawOval(const Rect.fromLTWH(5, 10, 84, 80), fill(0xFFFFC432));
+    canvas.restore();
+    // Joues
+    canvas.drawOval(const Rect.fromLTWH(18, 65, 14, 9), fill(0x59E5533D));
+    canvas.drawOval(const Rect.fromLTWH(68, 65, 14, 9), fill(0x59E5533D));
+    // Yeux
+    final open = 1 - .88 * blink;
+    for (final x in [36.0, 64.0]) {
+      final c = Offset(x + look.dx * 7, 57 + look.dy * 5);
+      canvas.drawOval(Rect.fromCenter(center: c, width: 10, height: 14 * open), fill(0xFF17223F));
+      if (blink < .4) canvas.drawCircle(c + const Offset(1.8, -3), 2, fill(0xFFFFFFFF));
+    }
+    // Sourire
+    canvas.drawPath(
+      Path()
+        ..moveTo(40, 73)
+        ..quadraticBezierTo(50, 84, 60, 73),
+      Paint()
+        ..color = const Color(0xFF17223F)
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = 4.4,
+    );
+    // Chéchia, un peu penchée, et son pompon
+    canvas.translate(52, 22);
+    canvas.rotate(.12);
+    canvas.drawPath(
+      Path()
+        ..moveTo(-31, 14)
+        ..lineTo(-26, -14)
+        ..quadraticBezierTo(0, -25, 26, -14)
+        ..lineTo(31, 14)
+        ..quadraticBezierTo(0, 3, -31, 14)
+        ..close(),
+      fill(0xFFC62B3B),
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(-31, 14)
+        ..lineTo(-29.5, 6)
+        ..quadraticBezierTo(0, -5, 29.5, 6)
+        ..lineTo(31, 14)
+        ..quadraticBezierTo(0, 3, -31, 14)
+        ..close(),
+      fill(0xFF9C1D2C),
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, -19)
+        ..quadraticBezierTo(24, -23, 33, -4),
+      Paint()
+        ..color = const Color(0xFF17223F)
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = 3,
+    );
+    canvas.drawOval(const Rect.fromLTWH(28.5, -6, 9, 14), fill(0xFF17223F));
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_FacePainter o) => o.look != look || o.blink != blink;
 }
 
 class _WelcomeBubble extends StatelessWidget {

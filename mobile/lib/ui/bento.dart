@@ -35,7 +35,7 @@ class Bento extends StatelessWidget {
     // Téléphone : les chiffres vont par deux, le reste prend toute la largeur
     final phone = columns == 1;
     final cols = phone ? 2 : columns;
-    bool stat(Widget w) => w is BentoStat || (w is Enter && w.child is BentoStat);
+    bool stat(Widget w) => w is BentoStat || w is HuedStat || (w is Enter && stat(w.child));
     final rows = <List<BentoTile>>[];
     var used = 0;
     for (final t in tiles) {
@@ -327,7 +327,7 @@ class SpaceHero extends StatelessWidget implements BandHeader {
 class BentoStat extends StatelessWidget {
   const BentoStat({super.key, required this.icon, required this.label, required this.value, this.note, this.onTap, this.alert = false, this.tone});
 
-  /// Gardée pour les écrans qui la donnent ; le libellé suffit, elle n'est pas dessinée.
+  /// Dessinée dans une pastille de couleur, devant le chiffre.
   final IconData icon;
   final String label;
   final String value;
@@ -339,8 +339,20 @@ class BentoStat extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CardBox(
     onTap: onTap,
-    child: FigureBlock(label: label, value: value, note: note, color: tone ?? (alert ? Palette.current.warningInk : null)),
+    color: IconDisc.tint(HueScope.of(context)),
+    child: FigureBlock(icon: icon, label: label, value: value, note: note, color: tone ?? (alert ? Palette.current.warningInk : null)),
   );
+}
+
+/// Un chiffre clé et le rang qui donne sa couleur.
+class HuedStat extends StatelessWidget {
+  const HuedStat({super.key, required this.index, required this.stat});
+
+  final int index;
+  final BentoStat stat;
+
+  @override
+  Widget build(BuildContext context) => HueScope(index: index, child: stat);
 }
 
 /// Mise en page commune d'un tableau de bord d'espace : en-tête puis grille, centrés sur 1280 px.
@@ -353,6 +365,9 @@ class SpaceBoard extends StatelessWidget {
   final Widget? top;
   final List<BentoTile> tiles;
 
+  /// Chaque chiffre clé prend la couleur de son rang.
+  static Widget _hued(int i, Widget child) => child is BentoStat ? HuedStat(index: i, stat: child) : child;
+
   @override
   Widget build(BuildContext context) {
     var i = 0;
@@ -362,7 +377,7 @@ class SpaceBoard extends StatelessWidget {
         if (top != null) ...[top!, const SizedBox(height: Space.m)],
         Bento(
           columns: bentoColumns(context),
-          tiles: [for (final t in tiles) (id: t.id, span: t.span, child: Enter(index: i++, child: t.child))],
+          tiles: [for (final t in tiles) (id: t.id, span: t.span, child: Enter(index: i, child: _hued(i++, t.child)))],
         ),
       ],
     );
