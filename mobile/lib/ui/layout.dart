@@ -782,7 +782,7 @@ class ShareGauge extends StatelessWidget {
             ],
           ),
           const SizedBox(height: Space.xxs),
-          LevelGauge(value: value, color: color ?? (p.isDark ? p.primary : const Color(0xFF6C5CE7)), height: 6),
+          LevelGauge(value: value, color: color ?? (p.isDark ? p.primary : const Color(0xFF2F55B8)), height: 6),
         ],
       ),
     );

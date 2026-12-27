@@ -5,6 +5,7 @@ namespace App\Service\Room;
 use App\Api\Payload;
 use App\Entity\Cafe;
 use App\Entity\DiningTable;
+use App\Entity\Employee;
 use App\Entity\Reservation;
 use App\Exception\BusinessRuleException;
 use App\Repository\DiningTableRepository;
@@ -39,7 +40,7 @@ final class RoomPlan
 
     /**
      * Enregistre le plan du gérant, tout ou rien :
-     * { tables: [{ id?, number, label?, x, y, seats, shape, rotated, online }], removed?: [id], landmarks?: [{ type, x, y, w, h }] }.
+     * { tables: [{ id?, number, label?, x, y, seats, shape, rotated, online, serverId? }], removed?: [id], landmarks?: [{ type, x, y, w, h }] }.
      * Une table active absente des deux listes ne change pas : un plan importé ne peut pas effacer une table par oubli.
      */
     public function save(Cafe $cafe, Payload $in): void
@@ -156,7 +157,7 @@ final class RoomPlan
         if ([] !== $this->orders->openBill($table)) {
             throw new BusinessRuleException([sprintf('%s a une addition en cours : encaissez-la avant de retirer la table.', $table->getDisplayName())]);
         }
-        $table->setActive(false);
+        $table->setActive(false)->setServer(null);
     }
 
     private function nextBooking(DiningTable $table): ?Reservation
@@ -196,6 +197,51 @@ final class RoomPlan
         if ($row->has('label')) {
             $table->setLabel($row->string('label', null, 40));
         }
+        // Une application d'avant l'affectation n'envoie rien : le serveur de la table reste
+        if ($row->has('serverId')) {
+            $table->setServer($this->server($table->getCafe(), $row->int('serverId')));
+        }
+    }
+
+    /**
+     * Mise en place : { assignments: [{ tableId, serverId|null }] }. Les tables non citées ne changent pas,
+     * et les ventes déjà faites restent à leur serveur.
+     */
+    public function assign(Cafe $cafe, Payload $in): void
+    {
+        $tables = [];
+        foreach ($this->tables->activeFor($cafe) as $table) {
+            $tables[$table->getId()] = $table;
+        }
+        $changes = [];
+        foreach ($in->list('assignments') as $row) {
+            $table = $tables[$row->int('tableId') ?? 0] ?? throw new BusinessRuleException(['Une table n\'existe plus : rouvrez la page.']);
+            $changes[] = [$table, $this->server($cafe, $row->int('serverId'))];
+        }
+        foreach ($changes as [$table, $server]) {
+            $table->setServer($server);
+        }
+        $this->em->flush();
+    }
+
+    private function server(Cafe $cafe, ?int $id): ?Employee
+    {
+        if (null === $id) {
+            return null;
+        }
+
+        return $this->em->getRepository(Employee::class)->findOneBy(['id' => $id, 'cafe' => $cafe, 'active' => true])
+            ?? throw new BusinessRuleException(['Cette personne ne fait plus partie de l\'équipe : choisissez-en une autre.']);
+    }
+
+    /** @return list<array{id: int, name: string, role: ?string, waits: bool}> équipe en activité, les serveurs d'abord */
+    public function servers(Cafe $cafe): array
+    {
+        $team = $this->em->getRepository(Employee::class)->findBy(['cafe' => $cafe, 'active' => true], ['name' => 'ASC']);
+        $waits = static fn (Employee $e): bool => 1 === preg_match('/serv|salle/i', $e->getRole().' '.implode(' ', $e->getPosts()));
+        usort($team, static fn (Employee $a, Employee $b) => $waits($b) <=> $waits($a));
+
+        return array_map(static fn (Employee $e) => ['id' => $e->getId(), 'name' => $e->getName(), 'role' => $e->getRole(), 'waits' => $waits($e)], $team);
     }
 
     public static function assertInside(?float $x, ?float $y): void

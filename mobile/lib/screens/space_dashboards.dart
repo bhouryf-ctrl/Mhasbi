@@ -140,7 +140,7 @@ class HrDashboardScreen extends StatelessWidget {
                         // Couchées sur téléphone : les prénoms se lisent en entier
                         ? RankBars(
                             rows: [for (final r in sorted) ((r['name'] as String).split(' ').first, r['salary'] as int? ?? 0, null)],
-                            color: Charts.violet,
+                            color: Charts.blue,
                             label: 84,
                             semantics: tr('Paie du mois de {0} salariés, {1} en tout.', [sorted.length, dt(total)]),
                           )
@@ -346,7 +346,7 @@ Widget _comptaBoard(BuildContext context, Json report, Me? me) {
             color: Charts.blue,
             rows: [
               (tr('Ventes HT'), revenue, Charts.blue),
-              (tr('Marge brute'), s['grossMargin'] as int, Charts.violet),
+              (tr('Marge brute'), s['grossMargin'] as int, Charts.teal),
               (tr('Dépenses'), spent, Charts.orange),
               (tr('Résultat'), result, result < 0 ? Charts.pink : Charts.green),
             ],

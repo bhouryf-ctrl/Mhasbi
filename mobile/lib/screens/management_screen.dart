@@ -150,7 +150,7 @@ class _Report extends StatelessWidget {
 
     Widget step((String, String?, int, bool) s) {
       final (label, sub, amount, total) = s;
-      final color = !total ? Charts.orange : (amount < 0 ? Charts.pink : (label == tr('Résultat') ? Charts.green : (label == tr('Marge brute') ? Charts.violet : Charts.blue)));
+      final color = !total ? Charts.orange : (amount < 0 ? Charts.pink : (label == tr('Résultat') ? Charts.green : (label == tr('Marge brute') ? Charts.teal : Charts.blue)));
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: Space.xs),
         child: Column(

@@ -10,8 +10,20 @@ void main() {
     'Cuisine', // famille enregistrée (jamais affichée telle quelle : trade.family)
     'Convention des cafés et restaurants : souvent 36,112 DT',
     'la grille des salaires annexée à la convention collective des cafés',
+    // Pages des tables : elles n'existent que pour les activités avec un service en salle
+    'Affecter les serveurs',
+    'serveur : {0}',
+    'Serveur de la table',
+    'Sans serveur',
+    'Serveurs',
+    'Ventes par serveur',
+    'Chiffre d\'affaires de chaque serveur',
+    'Affectez les tables à vos serveurs, puis voyez le chiffre d\'affaires de chacun.',
     'Mhasbi · le comptable de poche des cafés, restaurants et commerces',
   };
+
+  /// Écrans entiers réservés aux activités avec tables
+  const roomOnly = ['table_servers_screen.dart', 'server_sales_view.dart'];
 
   test('aucun mot de métier écrit en dur dans les écrans', () {
     final literal = RegExp(r"\btr\(\s*'((?:[^'\\]|\\.)*)'");
@@ -25,7 +37,7 @@ void main() {
     final flat = RegExp(r'à plat');
     final found = <String>[];
     for (final f in [Directory('lib/screens'), Directory('lib/ui')].expand((d) => d.listSync(recursive: true)).whereType<File>()) {
-      if (!f.path.endsWith('.dart')) continue;
+      if (!f.path.endsWith('.dart') || roomOnly.any(f.path.endsWith)) continue;
       for (final m in literal.allMatches(f.readAsStringSync())) {
         final text = m[1]!.replaceAll(r"\'", "'");
         final read = text.replaceAll(computer, '').replaceAll(flat, '');

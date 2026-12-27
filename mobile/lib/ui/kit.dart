@@ -131,8 +131,8 @@ class IconDisc extends StatelessWidget {
   final double size;
   final int? index;
 
-  /// Violet, vert, orange, rose, turquoise, jaune.
-  static const _hues = [Color(0xFF6C5CE7), Color(0xFF10A56E), Color(0xFFF08A1C), Color(0xFFE8467C), Color(0xFF0FA3B8), Color(0xFFE3A400)];
+  /// Bleu Mhasbi, vert, orange, rose, turquoise, jaune.
+  static const _hues = [Color(0xFF2F55B8), Color(0xFF10A56E), Color(0xFFF08A1C), Color(0xFFE8467C), Color(0xFF0FA3B8), Color(0xFFE3A400)];
 
   @override
   Widget build(BuildContext context) {
@@ -1071,7 +1071,7 @@ class InitialsAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    const hues = [Color(0xFF6C5CE7), Color(0xFF10A56E), Color(0xFFF08A1C), Color(0xFFE8467C), Color(0xFF0FA3B8), Color(0xFF3B82F6)];
+    const hues = [Color(0xFF2F55B8), Color(0xFF10A56E), Color(0xFFF08A1C), Color(0xFFE8467C), Color(0xFF0FA3B8), Color(0xFF3B82F6)];
     final c = hues[name.codeUnits.fold<int>(0, (a, b) => a + b) % hues.length];
     return Container(
       width: size,

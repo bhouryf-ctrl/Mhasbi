@@ -740,7 +740,7 @@
         "manager"
       ],
       "feature": "express_order",
-      "purpose": "Le nombre et le plan des tables, les QR codes à imprimer pour la carte en ligne et la commande à table.",
+      "purpose": "Le nombre et le plan des tables, le serveur affecté à chaque table, les QR codes à imprimer pour la carte en ligne et la commande à table.",
       "actions": [
         {
           "guide_id": "tables.qr",
@@ -755,6 +755,14 @@
             "Ouvre Tables et QR codes.",
             "Vérifie le nombre de tables.",
             "Télécharge les QR codes et imprime-les."
+          ]
+        },
+        {
+          "name": "Affecter les tables aux serveurs",
+          "steps": [
+            "Ouvre Tables et QR codes, puis Affecter les serveurs.",
+            "Choisis un serveur et touche ses tables.",
+            "Enregistre. Le chiffre de chacun est dans Analyses, Ventes par serveur."
           ]
         }
       ],

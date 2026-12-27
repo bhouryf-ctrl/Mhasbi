@@ -6,6 +6,7 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/room_draft.dart';
 import '../core/session.dart';
+import '../ui/pieces.dart' show PickField;
 import '../ui/room_plan.dart';
 import '../ui/toast.dart';
 import '../ui/widgets.dart';
@@ -31,6 +32,8 @@ class _RoomEditorScreenState extends State<RoomEditorScreen> {
   late final _draft = RoomDraft(tables: _before, landmarks: ((widget.data['landmarks'] as List?) ?? const []).cast<Json>(), size: widget.data['planSize'] as int? ?? 40);
   int? _selected;
   bool _busy = false;
+
+  List<Json> get _servers => ((widget.data['servers'] as List?) ?? const []).cast<Json>();
 
   bool get _bookable => widget.data['reservations'] == true;
 
@@ -404,6 +407,17 @@ class _RoomEditorScreenState extends State<RoomEditorScreen> {
             if (t['shape'] != 'round') IconButton(tooltip: tr('Tourner'), onPressed: () => _change(() => t['rotated'] = t['rotated'] != true), icon: const Icon(Symbols.rotate_90_degrees_cw_rounded)),
           ],
         ),
+        if (_servers.isNotEmpty) ...[
+          const SizedBox(height: Space.xs),
+          PickField<int?>(
+            label: tr('Serveur de la table'),
+            options: [(null, tr('Sans serveur')), for (final s in _servers) (s['id'] as int, s['name'] as String)],
+            value: t['serverId'] as int?,
+            hint: tr('Sans serveur'),
+            onPick: (v) => _change(() => t['serverId'] = v),
+          ),
+          const SizedBox(height: Space.xs),
+        ],
         if (_bookable)
           SwitchListTile(contentPadding: EdgeInsets.zero, dense: true, value: t['online'] != false, onChanged: (v) => _change(() => t['online'] = v), title: Text(tr('Proposée aux clients en ligne'))),
         Wrap(
