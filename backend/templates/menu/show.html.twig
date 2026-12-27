@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="{{ customer_lang() }}" dir="{{ customer_lang() == 'ar' ? 'rtl' : 'ltr' }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
-    <title>{{ cafe.businessType.publicPageTitle }} – {{ cafe.name }}</title>
+    <title>{{ cafe.businessType.publicPageTitle|say }} – {{ cafe.name }}</title>
     <link rel="stylesheet" href="/fonts/plex.css">
     <style>
         * { box-sizing: border-box; }
@@ -32,28 +32,29 @@
 </head>
 <body>
 <header>
+    {% include 'menu/_language.html.twig' %}
     <h1>{{ cafe.name }}</h1>
-    {% if reservations %}<a class="book" href="/menu/{{ cafe.menuToken }}/reserver">Réserver une table</a>{% endif %}
+    {% if reservations %}<a class="book" href="/menu/{{ cafe.menuToken }}/reserver{{ customer_query() }}">{{ 'Réserver une table'|say }}</a>{% endif %}
 </header>
 <main>
     {% if categories is empty %}
-        <p class="empty">Le menu est en cours de préparation.</p>
+        <p class="empty">{{ 'Le menu est en cours de préparation.'|say }}</p>
     {% else %}
         {% if categories|length > 1 %}
-            <nav aria-label="Catégories">
-                {% for name in categories|keys %}<a href="#cat-{{ loop.index }}">{{ name }}</a>{% endfor %}
+            <nav aria-label="{{ 'Catégories'|say }}">
+                {% for name in categories|keys %}<a href="#cat-{{ loop.index }}">{{ name|say }}</a>{% endfor %}
             </nav>
         {% endif %}
         {% for name, items in categories %}
             <section id="cat-{{ loop.index }}">
-                <h2>{{ name }}</h2>
+                <h2>{{ name|say }}</h2>
                 <ul>
                     {% for article in items %}
                         <li>
                             <div class="info">
                                 <div class="name">{{ article.name }}</div>
                                 {% if article.description %}<div class="desc">{{ article.description }}</div>{% endif %}
-                                <div class="price">{{ (article.salePrice / 1000)|number_format(3, ',', ' ') }} DT</div>
+                                <div class="price">{{ (article.salePrice / 1000)|number_format(3, ',', ' ') }} {{ 'DT'|say }}</div>
                             </div>
                             {% if pictures[article.id] is defined %}<img class="photo" src="{{ pictures[article.id] }}" alt="" loading="lazy" width="96" height="96">{% endif %}
                         </li>
@@ -62,7 +63,7 @@
             </section>
         {% endfor %}
     {% endif %}
-    <footer>Prix TTC en dinars tunisiens.</footer>
+    <footer>{{ 'Prix TTC en dinars tunisiens.'|say }}</footer>
 </main>
 </body>
 </html>

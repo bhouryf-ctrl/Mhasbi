@@ -1,59 +1,61 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="{{ customer_lang() }}" dir="{{ customer_lang() == 'ar' ? 'rtl' : 'ltr' }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
-    <title>Réserver une table – {{ cafe.name }}</title>
+    <title>{{ 'Réserver une table'|say }} – {{ cafe.name }}</title>
     {% include 'reservations/_style.html.twig' %}
 </head>
 <body>
 <header>
+    {% include 'menu/_language.html.twig' %}
     <h1>{{ cafe.name }}</h1>
-    {% if cafe.address %}<p class="where">{{ cafe.address }}</p>{% else %}<p class="where">Réservez votre table en une minute</p>{% endif %}
-    <a href="/menu/{{ token }}">Voir la carte et les prix →</a>
+    {% if cafe.address %}<p class="where">{{ cafe.address }}</p>{% else %}<p class="where">{{ 'Réservez votre table en une minute'|say }}</p>{% endif %}
+    <a href="/menu/{{ token }}{{ customer_query() }}">{{ 'Voir la carte et les prix'|say }} {{ customer_lang() == 'ar' ? '←' : '→' }}</a>
 </header>
 <main>
     <ol class="steps">
-        <li><b>1</b>Vous envoyez la demande</li>
-        <li><b>2</b>L'établissement la confirme</li>
-        <li><b>3</b>Vous recevez votre QR code</li>
+        <li><b>1</b>{{ 'Vous envoyez la demande'|say }}</li>
+        <li><b>2</b>{{ 'L\'établissement la confirme'|say }}</li>
+        <li><b>3</b>{{ 'Vous recevez votre QR code'|say }}</li>
     </ol>
     <section>
-        <h2>Réserver une table</h2>
+        <h2>{{ 'Réserver une table'|say }}</h2>
         <form id="f" novalidate>
         <!-- Champ piège : invisible pour une personne, rempli par les robots -->
         <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
             <div class="row">
                 <div>
-                    <label for="date">Date</label>
+                    <label for="date">{{ 'Date'|say }}</label>
                     <input id="date" type="date" min="{{ minDate }}" max="{{ maxDate }}" value="{{ minDate }}" required>
                 </div>
                 <div>
-                    <label for="time">Heure</label>
+                    <label for="time">{{ 'Heure'|say }}</label>
                     <select id="time" required>
-                        {% for t in times %}<option value="{{ t }}"{% if t == '20:00' %} selected{% endif %}>{{ t }}{% if t < times|first %} (après minuit){% endif %}</option>{% endfor %}
+                        {% for t in times %}<option value="{{ t }}"{% if t == '20:00' %} selected{% endif %}>{{ t }}{% if t < times|first %}{{ ' (après minuit)'|say }}{% endif %}</option>{% endfor %}
                     </select>
                 </div>
             </div>
-            <label for="size">Nombre de personnes</label>
+            <label for="size">{{ 'Nombre de personnes'|say }}</label>
             <select id="size">
                 {% for n in 1..settings.maxPartySize %}<option value="{{ n }}"{% if n == 2 %} selected{% endif %}>{{ n }}</option>{% endfor %}
             </select>
             {% if choosesTable %}{{ include('reservations/_room.html.twig') }}{% endif %}
-            <label for="name">Votre nom</label>
+            <label for="name">{{ 'Votre nom'|say }}</label>
             <input id="name" autocomplete="name" maxlength="80" required>
-            <label for="phone">Votre téléphone</label>
+            <label for="phone">{{ 'Votre téléphone'|say }}</label>
             <input id="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="20 123 456" required>
-            <label for="note">Remarque (facultatif)</label>
-            <textarea id="note" rows="2" maxlength="200" placeholder="Anniversaire, chaise bébé, terrasse…"></textarea>
-            <p class="hint">Votre demande est envoyée à l'établissement, qui la confirme. Gardez le lien de suivi qui s'affiche ensuite.</p>
+            <label for="note">{{ 'Remarque (facultatif)'|say }}</label>
+            <textarea id="note" rows="2" maxlength="200" placeholder="{{ 'Anniversaire, chaise bébé, terrasse…'|say }}"></textarea>
+            <p class="hint">{{ 'Votre demande est envoyée à l\'établissement, qui la confirme. Gardez le lien de suivi qui s\'affiche ensuite.'|say }}</p>
             <div class="errors" id="errors" role="alert"></div>
-            <button id="send" type="submit">Envoyer la demande</button>
+            <button id="send" type="submit">{{ 'Envoyer la demande'|say }}</button>
         </form>
     </section>
 </main>
-<footer>Réservation gérée avec Mhasbi · votre nom et votre numéro servent à gérer vos réservations dans cet établissement (rappel, arrivée, historique des visites) ; ils sont effacés après 12 mois.</footer>
+<footer>{{ 'Réservation gérée avec Mhasbi · votre nom et votre numéro servent à gérer vos réservations dans cet établissement (rappel, arrivée, historique des visites) ; ils sont effacés après 12 mois.'|say }}</footer>
+{% if not choosesTable %}{% include 'menu/_say.html.twig' %}{% endif %}
 <script>
 // Heures pleines grisées selon le jour et le nombre de personnes
 async function refreshFull() {
@@ -69,12 +71,12 @@ async function refreshFull() {
             const keep = select.value;
             select.innerHTML = '';
             if (data.closed) {
-                const o = new Option('Fermé ce jour-là', '');
+                const o = new Option(say('Fermé ce jour-là'), '');
                 o.disabled = true;
                 select.add(o);
             }
             for (const t of data.times) {
-                const o = new Option(t + (t < data.times[0] ? ' (après minuit)' : ''), t);
+                const o = new Option(t + (t < data.times[0] ? say(' (après minuit)') : ''), t);
                 o.dataset.label = o.textContent;
                 select.add(o);
             }
@@ -83,7 +85,7 @@ async function refreshFull() {
         for (const o of select.options) {
             if (!o.value) continue;
             o.disabled = full.has(o.value);
-            o.textContent = o.dataset.label + (o.disabled ? ' – complet' : '');
+            o.textContent = o.dataset.label + (o.disabled ? say(' – complet') : '');
         }
         if (select.selectedOptions[0] && select.selectedOptions[0].disabled) {
             const free = [...select.options].find(o => !o.disabled);
@@ -116,10 +118,10 @@ document.getElementById('f').addEventListener('submit', async (e) => {
             }),
         });
         const data = await res.json().catch(() => ({}));
-        if (res.ok) { location.href = data.url; return; }
-        errors.textContent = (data.errors || ['Une erreur est survenue. Réessayez ou appelez l\'établissement.']).join(' ');
+        if (res.ok) { location.href = data.url + '{{ customer_query() }}'; return; }
+        errors.textContent = (data.errors || [say('Une erreur est survenue. Réessayez ou appelez l\'établissement.')]).map((m) => say(m)).join(' ');
     } catch (_) {
-        errors.textContent = 'Pas de connexion. Réessayez.';
+        errors.textContent = say('Pas de connexion. Réessayez.');
     }
     btn.disabled = false;
     {% if choosesTable %}room.refresh();{% endif %}

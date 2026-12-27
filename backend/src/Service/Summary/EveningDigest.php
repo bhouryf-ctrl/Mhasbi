@@ -96,6 +96,9 @@ final class EveningDigest
         $lang = $settings['language'];
         $data['language'] = $lang;
         $data['lines'] = self::lines($data, $settings['items'], $lang);
+        if ('ar' === $lang) {
+            $data['lines'] = array_map(static fn (array $l) => ['text' => str_replace(' DT', ' د.ت', $l['text'])] + $l, $data['lines']);
+        }
         $data['title'] = self::title($data, $lang);
         $data['text'] = $data['title']."\n\n".implode("\n", array_column($data['lines'], 'text'));
 

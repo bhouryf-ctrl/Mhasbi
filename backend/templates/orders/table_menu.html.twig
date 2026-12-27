@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="{{ customer_lang() }}" dir="{{ customer_lang() == 'ar' ? 'rtl' : 'ltr' }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="robots" content="noindex">
     <meta name="theme-color" content="#ffffff">
-    <title>{{ table.displayName }} – {{ cafe.name }}</title>
+    <title>{{ table.displayName|say }} – {{ cafe.name }}</title>
     <link rel="stylesheet" href="/fonts/plex.css">
     <style>
         :root { --navy: var(--action); --bg: #fff; }
@@ -30,7 +30,7 @@
         .item.in { border-bottom-color: var(--action); }
         .info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
         .name { font-weight: 600; }
-        .name .count { display: inline-block; min-width: 1.6em; margin-right: 6px; padding: 0 6px; border-radius: 6px; background: var(--action); color: #fff; font-size: 13px; text-align: center; }
+        .name .count { display: inline-block; min-width: 1.6em; margin-inline-end: 6px; padding: 0 6px; border-radius: 6px; background: var(--action); color: #fff; font-size: 13px; text-align: center; }
         .desc { color: var(--muted); font-size: 14px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
         .price { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; margin-top: auto; padding-top: 6px; }
         .side { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; }
@@ -58,7 +58,7 @@
         .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--line); }
         .cartbtn { width: 100%; max-width: 608px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 0; border-radius: 8px; background: var(--action); color: #fff; font-weight: 600; }
         .cartbtn .n { min-width: 28px; height: 28px; border-radius: 999px; background: #fff; color: var(--text); display: grid; place-items: center; font-size: 15px; }
-        .cartbtn .t { margin-left: auto; font-variant-numeric: tabular-nums; }
+        .cartbtn .t { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
         .cartbtn.bump { animation: bump .35s; }
         @keyframes bump { 40% { transform: scale(1.04); } }
         /* Fenêtres du bas : fiche article et panier */
@@ -85,7 +85,7 @@
         .line img { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; flex: none; }
         .line .what { flex: 1; min-width: 0; }
         .line .sub { color: var(--muted); font-size: 13px; }
-        .line .amount { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 76px; text-align: right; }
+        .line .amount { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 76px; text-align: end; }
         label.note { display: block; margin: 12px 0 4px; font-weight: 600; font-size: 15px; }
         textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: inherit; resize: none; }
         .partner-toggle { display: flex; gap: 8px; align-items: center; margin: 14px 0 0; font-weight: 600; font-size: .95rem; }
@@ -116,24 +116,25 @@
 {% set base = path('table_menu', {token: table.token}) %}
 <header>
     <div class="wrap">
+        {% include 'menu/_language.html.twig' %}
         <h1>{{ cafe.name }}</h1>
-        <div class="table">{{ table.displayName }}</div>
-        {% if ordering and categories is not empty %}<p class="lead">Choisissez, envoyez : votre commande arrive à l'équipe. Vous payez sur place.</p>{% endif %}
+        <div class="table">{{ table.displayName|say }}</div>
+        {% if ordering and categories is not empty %}<p class="lead">{{ 'Choisissez, envoyez : votre commande arrive à l\'équipe. Vous payez sur place.'|say }}</p>{% endif %}
     </div>
 </header>
 {% if categories|length > 1 %}
-    <nav aria-label="Catégories"><div class="wrap">
-        {% for name in categories|keys %}<a href="#cat-{{ loop.index }}">{{ name }}</a>{% endfor %}
+    <nav aria-label="{{ 'Catégories'|say }}"><div class="wrap">
+        {% for name in categories|keys %}<a href="#cat-{{ loop.index }}">{{ name|say }}</a>{% endfor %}
     </div></nav>
 {% endif %}
 <main class="wrap">
     <div id="orders"></div>
     {% if categories is empty %}
-        <p class="empty">La carte est en cours de préparation.</p>
+        <p class="empty">{{ 'La carte est en cours de préparation.'|say }}</p>
     {% else %}
         {% for name, items in categories %}
             <section id="cat-{{ loop.index }}">
-                <h2>{{ name }}</h2>
+                <h2>{{ name|say }}</h2>
                 <ul>
                     {% for article in items %}
                         {% set photo = photos[article.id] is defined ? base ~ '/articles/' ~ article.id ~ '/photo?v=' ~ photos[article.id] : (pictures[article.id] ?? null) %}
@@ -142,16 +143,16 @@
                             <div class="info">
                                 <div class="name"><span class="count" hidden></span>{{ article.name }}</div>
                                 {% if article.description %}<div class="desc">{{ article.description }}</div>{% endif %}
-                                <div class="price">{{ (article.salePrice / 1000)|number_format(3, ',', ' ') }} DT</div>
+                                <div class="price">{{ (article.salePrice / 1000)|number_format(3, ',', ' ') }} {{ 'DT'|say }}</div>
                             </div>
                             {% if photo or orderable %}
                                 <div class="side{{ photo ? ' pic' }}">
                                     {% if photo %}<img class="photo" src="{{ photo }}" alt="" loading="lazy" width="96" height="96">{% endif %}
                                     {% if orderable %}
                                         <div class="qty">
-                                            <button type="button" class="minus" aria-label="Retirer un {{ article.name }}" hidden>−</button>
+                                            <button type="button" class="minus" aria-label="{{ 'Retirer un {0}'|say(article.name) }}" hidden>−</button>
                                             <output hidden>0</output>
-                                            <button type="button" class="plus add" aria-label="Ajouter un {{ article.name }}">Ajouter</button>
+                                            <button type="button" class="plus add" aria-label="{{ 'Ajouter un {0}'|say(article.name) }}">{{ 'Ajouter'|say }}</button>
                                         </div>
                                     {% endif %}
                                 </div>
@@ -162,23 +163,23 @@
             </section>
         {% endfor %}
     {% endif %}
-    <footer>Prix TTC en dinars tunisiens.</footer>
+    <footer>{{ 'Prix TTC en dinars tunisiens.'|say }}</footer>
 </main>
 {% if ordering %}
 <div class="bar" id="bar" hidden>
-    <button type="button" class="cartbtn" id="open-cart"><span class="n" id="cart-count">0</span><span>Voir mon panier</span><span class="t" id="cart-total"></span></button>
+    <button type="button" class="cartbtn" id="open-cart"><span class="n" id="cart-count">0</span><span>{{ 'Voir mon panier'|say }}</span><span class="t" id="cart-total"></span></button>
 </div>
 
-<dialog id="detail" aria-label="Article">
+<dialog id="detail" aria-label="{{ 'Article'|say }}">
     <div class="sheet detail">
         <img id="d-photo" alt="" hidden>
         <div class="scroll body">
-            <div class="top" style="padding:0 0 4px"><h3 id="d-name"></h3><button type="button" class="close" data-close aria-label="Fermer">×</button></div>
+            <div class="top" style="padding:0 0 4px"><h3 id="d-name"></h3><button type="button" class="close" data-close aria-label="{{ 'Fermer'|say }}">×</button></div>
             <div class="desc" id="d-desc"></div>
             <div id="d-options"></div>
             <div class="row">
                 <div class="price" id="d-price" style="padding:0;font-size:1.1rem"></div>
-                <div class="qty"><button type="button" id="d-minus" aria-label="Un de moins">−</button><output id="d-qty">1</output><button type="button" id="d-plus" aria-label="Un de plus">+</button></div>
+                <div class="qty"><button type="button" id="d-minus" aria-label="{{ 'Un de moins'|say }}">−</button><output id="d-qty">1</output><button type="button" id="d-plus" aria-label="{{ 'Un de plus'|say }}">+</button></div>
             </div>
         </div>
         <div class="actions"><button type="button" class="big" id="d-add"></button></div>
@@ -187,32 +188,33 @@
 
 <dialog id="cart" aria-labelledby="cart-title">
     <div class="sheet">
-        <div class="top"><h3 id="cart-title">Mon panier · {{ table.displayName }}</h3><button type="button" class="close" data-close aria-label="Fermer">×</button></div>
+        <div class="top"><h3 id="cart-title">{{ 'Mon panier'|say }} · {{ table.displayName|say }}</h3><button type="button" class="close" data-close aria-label="{{ 'Fermer'|say }}">×</button></div>
         <div class="scroll">
             <ul class="lines" id="cart-lines"></ul>
-            <button type="button" class="clear" id="clear">Vider le panier</button>
-            <label class="note" for="note">Une remarque pour l'équipe ?</label>
-            <textarea id="note" rows="2" maxlength="200" placeholder="Sans sucre, bien frais, une paille…"></textarea>
+            <button type="button" class="clear" id="clear">{{ 'Vider le panier'|say }}</button>
+            <label class="note" for="note">{{ 'Une remarque pour l\'équipe ?'|say }}</label>
+            <textarea id="note" rows="2" maxlength="200" placeholder="{{ 'Sans sucre, bien frais, une paille…'|say }}"></textarea>
             {% if partners %}
-            <label class="partner-toggle"><input type="checkbox" id="partner-on"> J'ai une remise partenaire</label>
+            <label class="partner-toggle"><input type="checkbox" id="partner-on"> {{ 'J\'ai une remise partenaire'|say }}</label>
             <div class="partner" id="partner-box" hidden>
-                <label class="note" for="partner-code">Code, n° de carte membre ou téléphone</label>
-                <div class="partner-row"><input id="partner-code" maxlength="40" autocomplete="off" placeholder="Ex. ORANGE20"><button type="button" id="partner-check">Vérifier</button></div>
+                <label class="note" for="partner-code">{{ 'Code, n° de carte membre ou téléphone'|say }}</label>
+                <div class="partner-row"><input id="partner-code" maxlength="40" autocomplete="off" placeholder="{{ 'Ex. ORANGE20'|say }}"><button type="button" id="partner-check">{{ 'Vérifier'|say }}</button></div>
                 <p class="partner-msg" id="partner-msg" role="status" hidden></p>
             </div>
             {% endif %}
-            <div class="total"><span>Total</span><span id="sum"></span></div>
-            <p class="pay">Vous payez sur place, quand la commande arrive.</p>
-            {% if onSite %}<p class="where">📍 <span>Commande sur place uniquement : votre téléphone donne sa position à l'envoi, pour vérifier que vous êtes sur place (à {{ radius }} m au plus). Elle n'est pas enregistrée.</span></p>{% endif %}
+            <div class="total"><span>{{ 'Total'|say }}</span><span id="sum"></span></div>
+            <p class="pay">{{ 'Vous payez sur place, quand la commande arrive.'|say }}</p>
+            {% if onSite %}<p class="where">📍 <span>{{ 'Commande sur place uniquement : votre téléphone donne sa position à l\'envoi, pour vérifier que vous êtes sur place (à {0} m au plus). Elle n\'est pas enregistrée.'|say(radius) }}</span></p>{% endif %}
         </div>
         <div class="actions">
-            <button type="button" class="big" id="send">Envoyer la commande</button>
+            <button type="button" class="big" id="send">{{ 'Envoyer la commande'|say }}</button>
             <p class="error" id="error" role="alert" hidden></p>
-            <button type="button" class="reload" id="reload" hidden>Recharger la carte (mon panier est gardé)</button>
+            <button type="button" class="reload" id="reload" hidden>{{ 'Recharger la carte (mon panier est gardé)'|say }}</button>
         </div>
     </div>
 </dialog>
 
+{% include 'menu/_say.html.twig' %}
 <script>
 (() => {
     const max = {{ maxQuantity }};
@@ -256,7 +258,7 @@
             if (byId.has(id) && l.q > 0 && valid(id, options)) cart.set(keyOf(id, options), { id, options, q: Math.min(max, l.q) });
         }
     } catch { /* panier illisible : on repart de zéro */ }
-    const money = (m) => (m / 1000).toFixed(3).replace('.', ',') + ' DT';
+    const money = (m) => (m / 1000).toFixed(3).replace('.', ',') + ' ' + say('DT');
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const setQty = (id, options, q) => { q = Math.max(0, Math.min(max, q)); const k = keyOf(id, options); q > 0 ? cart.set(k, { id, options, q }) : cart.delete(k); refresh(); };
     const open = (d) => { d.showModal ? d.showModal() : d.setAttribute('open', ''); };
@@ -275,7 +277,7 @@
             out.hidden = q === 0;
             el.querySelector('.minus').hidden = q === 0 || choose; // avec des choix, on retire depuis le panier
             const plus = el.querySelector('.plus');
-            plus.textContent = q === 0 ? 'Ajouter' : '+';
+            plus.textContent = q === 0 ? say('Ajouter') : '+';
             plus.classList.toggle('add', q === 0);
             plus.disabled = q >= max && !choose;
             el.classList.toggle('in', q > 0);
@@ -299,13 +301,13 @@
             const el = byId.get(id), price = priceOf(id, options);
             const photo = el.dataset.photo ? `<img src="${esc(el.dataset.photo)}" alt="">` : '';
             return `<li class="line" data-key="${esc(key)}">${photo}
-                <div class="what"><div class="name">${esc(el.dataset.name)}</div>${options.length ? `<div class="sub">${esc(text(options))}</div>` : ''}<div class="sub">${money(price)} l'unité</div></div>
-                <div class="qty"><button type="button" data-step="-1" aria-label="Un ${esc(el.dataset.name)} de moins">${q === 1 ? '🗑' : '−'}</button><output>${q}</output><button type="button" data-step="1" aria-label="Un ${esc(el.dataset.name)} de plus"${q >= max ? ' disabled' : ''}>+</button></div>
+                <div class="what"><div class="name">${esc(el.dataset.name)}</div>${options.length ? `<div class="sub">${esc(text(options))}</div>` : ''}<div class="sub">${say('{0} l\'unité', money(price))}</div></div>
+                <div class="qty"><button type="button" data-step="-1" aria-label="${esc(say('Retirer un {0}', el.dataset.name))}">${q === 1 ? '🗑' : '−'}</button><output>${q}</output><button type="button" data-step="1" aria-label="${esc(say('Ajouter un {0}', el.dataset.name))}"${q >= max ? ' disabled' : ''}>+</button></div>
                 <div class="amount">${money(q * price)}</div></li>`;
         }).join('');
         $('sum').textContent = money(total);
-        $('send').textContent = 'Envoyer la commande · ' + money(total);
-        if (partnerOk) { partnerOk = false; partnerShow('Panier modifié : vérifiez à nouveau la remise.', false); }
+        $('send').textContent = say('Envoyer la commande') + ' · ' + money(total);
+        if (partnerOk) { partnerOk = false; partnerShow(say('Panier modifié : vérifiez à nouveau la remise.'), false); }
         $('send').disabled = count === 0;
         if (count === 0 && $('cart').open) close($('cart'));
     }
@@ -314,7 +316,7 @@
         $('partner-on').addEventListener('change', () => { $('partner-box').hidden = !partnerOn(); if (partnerOn()) $('partner-code').focus(); });
         $('partner-check').addEventListener('click', async () => {
             const code = $('partner-code').value.trim();
-            if (!code) { partnerShow('Saisissez votre code, n° de carte ou téléphone.', false); return; }
+            if (!code) { partnerShow(say('Saisissez votre code, n° de carte ou téléphone.'), false); return; }
             $('partner-check').disabled = true;
             try {
                 const r = await fetch(base + '/partner', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -322,11 +324,11 @@
                 const d = await r.json().catch(() => ({}));
                 partnerOk = r.ok && d.ok;
                 if (partnerOk) {
-                    partnerShow(`✓ ${d.partner} (${d.label}) : remise de ${money(d.discount)}. ` + (d.payment === 'monthly' ? 'Rien à payer : facturé à votre organisme.' : `Vous paierez ${money(d.paid)} au lieu de ${money(d.normal)}.`) + ' Le serveur confirme à la validation.', true);
+                    partnerShow(say('✓ {0} ({1}) : remise de {2}.', d.partner, d.label, money(d.discount)) + ' ' + (d.payment === 'monthly' ? say('Rien à payer : facturé à votre organisme.') : say('Vous paierez {0} au lieu de {1}.', money(d.paid), money(d.normal))) + ' ' + say('Le serveur confirme à la validation.'), true);
                 } else {
-                    partnerShow((d.errors || ['Vérification impossible : réessayez.']).join(' '), false);
+                    partnerShow((d.errors || [say('Vérification impossible : réessayez.')]).map((m) => say(m)).join(' '), false);
                 }
-            } catch { partnerShow('Pas de connexion : réessayez dans un instant.', false); }
+            } catch { partnerShow(say('Pas de connexion : réessayez dans un instant.'), false); }
             finally { $('partner-check').disabled = false; }
         });
     }
@@ -352,14 +354,14 @@
         $('d-plus').disabled = dq >= max;
         $('d-price').textContent = money(priceOf(current, options));
         $('d-add').disabled = !!missing;
-        $('d-add').textContent = missing ? 'Choisissez : ' + missing.name : (line ? 'Mettre à jour · ' : 'Ajouter au panier · ') + money(dq * priceOf(current, options));
+        $('d-add').textContent = missing ? say('Choisissez : {0}', missing.name) : say(line ? 'Mettre à jour' : 'Ajouter au panier') + ' · ' + money(dq * priceOf(current, options));
     };
     function showDetail(el) {
         current = el.dataset.id;
         dq = (cart.get(keyOf(current, [])) || { q: 1 }).q;
         $('d-name').textContent = el.dataset.name;
         $('d-desc').textContent = el.dataset.desc || '';
-        $('d-options').innerHTML = groups.get(current).map((g, i) => `<fieldset class="group"><legend>${esc(g.name)} <small>${g.required ? '· obligatoire' : g.multiple ? '· plusieurs choix possibles' : '· au choix'}</small></legend><div class="choices">${g.choices.map((c, j) =>
+        $('d-options').innerHTML = groups.get(current).map((g, i) => `<fieldset class="group"><legend>${esc(g.name)} <small>${'· ' + say(g.required ? 'obligatoire' : g.multiple ? 'plusieurs choix possibles' : 'au choix')}</small></legend><div class="choices">${g.choices.map((c, j) =>
             `<label><input type="${g.multiple ? 'checkbox' : 'radio'}" name="g${i}" data-g="${i}" data-c="${j}">${esc(c.name)}${c.price ? ' +' + money(c.price) : ''}</label>`).join('')}</div></fieldset>`).join('');
         const img = $('d-photo');
         img.hidden = !el.dataset.photo;
@@ -408,12 +410,12 @@
     function renderOrders(states) {
         $('orders').innerHTML = states.map((o) => `
             <div class="status ${esc(o.status)}" aria-live="polite">
-                <strong>${esc(o.statusLabel)}</strong>
+                <strong>${esc(say(o.statusLabel))}</strong>
                 <div class="lines">${o.lines.map((l) => esc(l.quantity + ' × ' + l.label + (l.detail ? ' (' + l.detail + ')' : ''))).join('<br>')}</div>
-                ${o.discount ? `<div class="desc">Remise partenaire : −${money(o.discount)}${o.partnerBilled ? ' · rien à payer, facturé à votre organisme' : ''}</div>` : ''}
+                ${o.discount ? `<div class="desc">${say('Remise partenaire : −{0}', money(o.discount))}${o.partnerBilled ? ' · ' + say('rien à payer, facturé à votre organisme') : ''}</div>` : ''}
                 <div class="price">${money(o.total)}</div>
-                ${(o.adjustments || []).map((a) => `<div class="desc">⚠ ${esc(a)}</div>`).join('')}
-                ${o.reason ? `<div class="desc">${esc(o.reason)}</div>` : ''}
+                ${(o.adjustments || []).map((a) => `<div class="desc">⚠ ${esc(say(a))}</div>`).join('')}
+                ${o.reason ? `<div class="desc">${esc(say(o.reason))}</div>` : ''}
             </div>`).join('');
     }
 
@@ -457,12 +459,12 @@
     }
     // Position du téléphone, demandée seulement à l'envoi ; jamais gardée par le café
     const locate = () => new Promise((resolve, reject) => {
-        if (!navigator.geolocation) return reject(new Refused('Ce téléphone ne donne pas sa position : appelez le serveur pour commander.'));
+        if (!navigator.geolocation) return reject(new Refused(say('Ce téléphone ne donne pas sa position : appelez le serveur pour commander.')));
         navigator.geolocation.getCurrentPosition(
             (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude }),
             (e) => reject(new Refused(e.code === 1
-                ? 'Autorisez la localisation pour ce site (la commande se fait seulement sur place), puis réessayez. Sinon, appelez le serveur.'
-                : 'Position introuvable : activez la localisation du téléphone et réessayez. Sinon, appelez le serveur.')),
+                ? say('Autorisez la localisation pour ce site (la commande se fait seulement sur place), puis réessayez. Sinon, appelez le serveur.')
+                : say('Position introuvable : activez la localisation du téléphone et réessayez. Sinon, appelez le serveur.'))),
             { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
         );
     });
@@ -476,22 +478,22 @@
         try {
             if (Date.now() > scanDeadline) {
                 $('reload').hidden = false;
-                throw new Refused('Plus de {{ scanMinutes }} minutes depuis le scan : rechargez la carte (ou rescannez le QR code de la table) pour commander.');
+                throw new Refused(say('Plus de {0} minutes depuis le scan : rechargez la carte (ou rescannez le QR code de la table) pour commander.', {{ scanMinutes }}));
             }
             let position = null;
             if (onSite) {
-                send.textContent = 'Vérification de votre position…';
+                send.textContent = say('Vérification de votre position…');
                 position = await locate();
             }
             const partner = partnerOn() ? $('partner-code').value.trim() : '';
-            if (partnerOn() && !partner) throw new Refused('Saisissez le code de remise, ou décochez « J\'ai une remise partenaire ».');
+            if (partnerOn() && !partner) throw new Refused(say('Saisissez le code de remise, ou décochez « J\'ai une remise partenaire ».'));
             const content = { lines: payload(), note: $('note').value, partner: partner || null };
             const r = await post({ ...content, session, position, clientRef: refFor(content) });
             const data = await r.json().catch(() => ({}));
             if (!r.ok) {
-                const text = (data.errors || ['La commande n\'est pas partie : réessayez ou appelez le serveur.']).join(' ');
+                const text = (data.errors || ['La commande n\'est pas partie : réessayez ou appelez le serveur.']).join(' '), said = (data.errors || [text]).map((m) => say(m)).join(' ');
                 if (text.includes('rescannez')) $('reload').hidden = false;
-                throw new Refused(text);
+                throw new Refused(said);
             }
             sessionStorage.removeItem(refKey);
             save([...saved().filter((o) => o.t !== data.tracking), { t: data.tracking, at: Date.now() }]);
@@ -503,7 +505,7 @@
             await track();
             window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch (e) {
-            error.textContent = e instanceof Refused ? e.message : 'Pas de connexion : réessayez dans un instant.';
+            error.textContent = e instanceof Refused ? e.message : say('Pas de connexion : réessayez dans un instant.');
             error.hidden = false;
         } finally {
             send.disabled = cart.size === 0;
