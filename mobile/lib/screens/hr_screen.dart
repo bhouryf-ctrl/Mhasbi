@@ -129,7 +129,7 @@ class _HrScreenState extends State<HrScreen> {
                     NightFigure(
                       label: tr('Dans l\'équipe'),
                       value: ltr('${rows.length}'),
-                      unit: rows.length > 1 ? tr('salariés') : tr('salarié'),
+                      unit: lang.isStandard && rows.length > 10 ? 'أجيرًا' : rows.length > 1 ? tr('salariés') : tr('salarié'),
                       note: cdd > 0 ? tr('dont {0} en CDD ou stage', [cdd]) : null,
                     ),
                     const SizedBox(height: Space.m),
@@ -355,7 +355,7 @@ class _PeopleTable extends StatelessWidget {
       rows: rows,
       onTap: (r) => onOpen(r, 2),
       columns: [
-        ListColumn(tr('Salarié'), flex: 27, sort: _name, cell: (r) => _person(r, r['phone'] as String?, 36)),
+        ListColumn(tr('Salarié'), flex: 27, sort: _name, cell: (r) => _person(r, r['phone'] == null ? null : ltr(r['phone'] as String), 36)),
         ListColumn(tr('Poste'), flex: 17, sort: (r) => (r['role'] as String?)?.toLowerCase(), cell: (r) => _two(r['role'] == null ? '—' : trServer(r['role'] as String), null)),
         ListColumn(tr('Contrat'), flex: 18, sort: (r) => trServer(r['contractLabel'] as String?), cell: (r) => _two(trServer(r['contractLabel'] as String?), until(r))),
         ListColumn(tr('Date d\'entrée'), flex: 15, sort: (r) => r['hiredOn'] as String?, cell: (r) => _two(r['hiredOn'] == null ? '—' : _day(r['hiredOn'] as String), null)),
@@ -769,7 +769,7 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(e['name'] as String, style: TypeScale.h2),
-                    Text([if (e['role'] != null) trServer(e['role'] as String), e['phone']].whereType<String>().join(' · '), style: TypeScale.small),
+                    Text([if (e['role'] != null) trServer(e['role'] as String), if (e['phone'] != null) ltr(e['phone'] as String)].whereType<String>().join(' · '), style: TypeScale.small),
                   ],
                 ),
               ),
@@ -881,7 +881,7 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
       onEdit: _editInfo,
       facts: [
         (tr('Poste'), e['role'] == null ? '—' : trServer(e['role'] as String), null),
-        (tr('Téléphone'), e['phone'] as String? ?? '—', null),
+        (tr('Téléphone'), e['phone'] == null ? '—' : ltr(e['phone'] as String), null),
         (tr('N° CNSS'), e['cnssNumber'] as String? ?? tr('à renseigner'), null),
         (tr('Situation'), e['headOfFamily'] == true ? tr('Chef de famille') : tr('Non chef de famille'), tr('{0} enfant(s) à charge', [e['children']])),
         (tr('Fin de la période d\'essai'), e['trialEnd'] == null ? '—' : _day(e['trialEnd'] as String), null),

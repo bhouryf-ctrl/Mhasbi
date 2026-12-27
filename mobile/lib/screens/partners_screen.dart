@@ -919,7 +919,7 @@ class _PartnerScreenState extends State<PartnerScreen> {
                       ],
                     ),
                     Text('${tr('Code {0}', [p['code']])} · ${_scopeLabel(p)} · ${partnerConditions(p)}', style: TypeScale.small),
-                    if (p['contactName'] != null || p['phone'] != null) Text([p['contactName'], p['phone']].whereType<String>().join(' · '), style: TypeScale.small),
+                    if (p['contactName'] != null || p['phone'] != null) Text([p['contactName'], if (p['phone'] != null) ltr(p['phone'] as String)].whereType<String>().join(' · '), style: TypeScale.small),
                   ],
                 ),
               ),
@@ -1250,7 +1250,7 @@ class _MembersState extends State<_Members> {
                         subtitle: Text(
                           [
                             tr('Carte {0}', [m['cardCode']]),
-                            if (m['phone'] != null) '+${m['phone']}',
+                            if (m['phone'] != null) ltr('+${m['phone']}'),
                           ].join(' · '),
                         ),
                         trailing: IconButton(tooltip: tr('Retirer'), icon: const Icon(Symbols.person_remove_rounded), onPressed: () => _remove(m)),

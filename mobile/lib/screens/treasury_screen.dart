@@ -329,7 +329,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         Text(date(g['date'] as String, weekday: true), style: TypeScale.plex(14, weight: FontWeight.w500)),
-                                        Text(tr('Caisse {0} · compté {1}', [g['register'], dt(g['counted'] as int)]), style: TypeScale.small, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                        Text(tr('Caisse {0} · compté {1}', [trServer(g['register'] as String?), dt(g['counted'] as int)]), style: TypeScale.small, maxLines: 1, overflow: TextOverflow.ellipsis),
                                       ],
                                     ),
                                   ),

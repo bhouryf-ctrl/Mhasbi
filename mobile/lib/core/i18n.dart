@@ -203,6 +203,8 @@ const _frDays = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'd
 const _arMonths = ['جانفي', 'فيفري', 'مارس', 'أفريل', 'ماي', 'جوان', 'جويلية', 'أوت', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const _arDays = ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
 
+const _arShortDays = ['إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت', 'أحد'];
+
 final _money = RegExp(r'^([+\-−]?[\d\s]+(?:,\d+)?) DT$');
 final _hours = RegExp(r'^(\d+(?:,\d+)?) h(?: (\d+))?$');
 final _dated = RegExp(r'^(?:([a-zé]+\.?) )?(?:(\d{1,2})(?:er)? )?([a-zéû]+\.?)(?: (\d{4}|\d{2}))?$', caseSensitive: false);
@@ -221,7 +223,7 @@ String _standardValue(String fr) {
   if ((named(_frDays, _arDays, fr) ?? named(shortDays, _arDays, fr)) case final day?) return day;
   // « Dim 6 » (colonne d'un tableau), « Samedi 26/12/2026 »
   if (_dayBefore.firstMatch(fr) case final m?) {
-    if ((named(_frDays, _arDays, m[1]) ?? named(shortDays, _arDays, m[1])) case final day?) return '$day ${m[2]!.contains('/') ? ltr(m[2]!) : m[2]}';
+    if ((named(_frDays, _arDays, m[1]) ?? named(shortDays, _arShortDays, m[1])) case final day?) return '$day ${m[2]!.contains('/') ? ltr(m[2]!) : m[2]}';
   }
   // Un mois seul : en minuscules seulement (« Mars » peut être un nom)
   if (fr == fr.toLowerCase()) {

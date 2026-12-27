@@ -96,7 +96,7 @@ class _CustomerScreenState extends State<_CustomerScreen> {
           return ScreenList(
             children: [
               Text(c['name'] as String, style: AppText.h2),
-              if (c['phone'] != null) Text(c['phone'] as String, style: TypeScale.small),
+              if (c['phone'] != null) Text(ltr(c['phone'] as String), style: TypeScale.small),
               const SizedBox(height: Space.m),
               StatCard(label: tr('Solde dû'), value: dt(owed)),
               const SizedBox(height: Space.m),

@@ -341,7 +341,7 @@ class _ReservationCheckInScreenState extends State<ReservationCheckInScreen> {
                 value: '$arrived / $party',
                 leading: const Icon(Symbols.groups_rounded),
               ),
-              InfoRow(label: tr('Téléphone'), value: r['phone'] as String, leading: const Icon(Symbols.call_rounded)),
+              InfoRow(label: tr('Téléphone'), value: ltr(r['phone'] as String), leading: const Icon(Symbols.call_rounded)),
               InfoRow(label: tr('Code de la réservation'), value: r['code'] as String, leading: const Icon(Symbols.qr_code_2_rounded)),
             ],
           ),

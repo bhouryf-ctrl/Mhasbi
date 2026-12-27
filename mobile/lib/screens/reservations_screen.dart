@@ -276,7 +276,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
                 spacing: Space.s,
                 runSpacing: Space.s,
                 children: [
-                  OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'call'), icon: const Icon(Symbols.call_rounded), label: Text(r['phone'] as String)),
+                  OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'call'), icon: const Icon(Symbols.call_rounded), label: Text(ltr(r['phone'] as String))),
                   if (manage) OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'record'), icon: const Icon(Symbols.person_search_rounded), label: Text(tr('Fiche du client'))),
                   if (manage && status == 'confirmed' && r['reminderMessage'] != null)
                     OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'remind'), icon: const Icon(Symbols.notifications_active_rounded), label: Text(tr('Envoyer un rappel'))),

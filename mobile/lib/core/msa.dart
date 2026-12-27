@@ -1835,7 +1835,7 @@ const standardArabic = <String, String>{
   'Aucun salarié pour l\'instant.': 'لا أجراء حتى الآن.',
   'jusqu\'au {0}': 'إلى غاية {0}',
   '{0} demande(s) en attente': '{0} طلب في الانتظار',
-  '{0} j': '{0} ي',
+  '{0} j': '{0} يوم',
   'de congé restant': 'من الإجازة المتبقية',
   // hr_screen.dart
   '{0} fait partie de l\'équipe. Il reste à faire son contrat.': '{0} الآن ضمن الفريق. بقي إعداد العقد.',

@@ -891,7 +891,7 @@ class _AllReservationsScreenState extends State<AllReservationsScreen> {
               children: [
                 InfoRow(label: tr('Jour et heure'), value: '${date(r['startsAt'] as String, weekday: true)} · ${(r['startsAt'] as String).substring(11)}'),
                 InfoRow(label: tr('Personnes'), value: '${r['partySize']}'),
-                InfoRow(label: tr('Téléphone'), value: r['phone'] as String),
+                InfoRow(label: tr('Téléphone'), value: ltr(r['phone'] as String)),
                 InfoRow(label: tr('État'), value: trServer(r['statusLabel'] as String)),
                 InfoRow(label: tr('Table'), value: r['table'] as String? ?? tr('Sans table')),
                 InfoRow(

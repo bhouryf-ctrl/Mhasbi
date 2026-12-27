@@ -791,7 +791,7 @@ class TeamScreen extends StatelessWidget {
                     label: e['name'] as String,
                     sub: [
                       (e['posts'] as List? ?? const []).isEmpty ? (e['role'] == null ? null : trServer(e['role'] as String)) : (e['posts'] as List).map((p) => trServer(p as String)).join(', '),
-                      e['phone'],
+                      if (e['phone'] != null) ltr(e['phone'] as String),
                       ...situation(e),
                       if (e['active'] != true) tr('ne fait plus partie de l\'équipe'),
                     ].whereType<String>().join(' · '),
