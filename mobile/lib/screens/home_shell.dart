@@ -912,9 +912,18 @@ List<BandAction> _spaceShortcuts(Me? me, String space, ValueChanged<String> open
   };
   return [
     for (final MapEntry(key: id, value: short) in names.entries)
-      if (pages[id] case final e?) BandAction(icon: e.icon, label: short, onTap: () => open(id)),
+      if (pages[id] case final e?) BandAction(icon: e.icon, label: short, sub: _leadNotes(id), onTap: () => open(id)),
   ];
 }
+
+/// Précision sous le premier raccourci d'un espace, sur sa grande tuile.
+String? _leadNotes(String id) => switch (id) {
+  'analytics_forecast' => tr('Vos 7 prochains jours'),
+  'summary' => tr('Ce que vous gagnez'),
+  'reservations' => tr('Qui vient aujourd\'hui'),
+  'accounts' => tr('Qui peut entrer'),
+  _ => null,
+};
 
 /// Menu d'un espace du propriétaire ; sans espace (ou pour le gérant) : tout le menu.
 ({List<_Entry> top, List<_Group> groups}) _menu(Me? me, [String? space]) {

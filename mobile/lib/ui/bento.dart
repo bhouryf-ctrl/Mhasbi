@@ -283,7 +283,7 @@ class BentoCount extends StatelessWidget {
 
 /// En-tête d'un tableau de bord : titre, phrase, et la part atteinte s'il y en a une.
 class SpaceHero extends StatelessWidget implements BandHeader {
-  const SpaceHero({super.key, required this.title, required this.sentence, this.share, this.actions = const [], this.shortcuts, this.ring});
+  const SpaceHero({super.key, required this.title, required this.sentence, this.share, this.extra = const [], this.shortcuts, this.ring});
 
   /// Boutons du bandeau ; null : les raccourcis de l'espace en cours.
   final List<BandAction>? shortcuts;
@@ -291,13 +291,14 @@ class SpaceHero extends StatelessWidget implements BandHeader {
 
   final String title;
   final String sentence;
-  final List<Widget> actions;
+  /// Actions propres à cette page, en tuiles avec les raccourcis ([BandAction.primary] : la grande).
+  final List<BandAction> extra;
 
   /// Part atteinte (paie réglée, mois dernier…), écrite avec son pourcentage.
   final ShareGauge? share;
 
   @override
-  Widget band(BuildContext context) => PageBand(title: title, sub: sentence, actions: shortcuts ?? ShellScope.of(context)?.shortcuts ?? const [], others: actions, home: true, ring: ring);
+  Widget band(BuildContext context) => PageBand(title: title, sub: sentence, actions: [...shortcuts ?? ShellScope.of(context)?.shortcuts ?? const [], ...extra], home: true, ring: ring);
 
   @override
   Widget? get below => share == null
@@ -314,7 +315,7 @@ class SpaceHero extends StatelessWidget implements BandHeader {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      PageHeader(title: title, subtitle: sentence, actions: actions),
+      PageHeader(title: title, subtitle: sentence, actions: [for (final a in extra) TextButton.icon(onPressed: a.onTap, icon: Icon(a.icon), label: Text(a.label))]),
       if (share != null)
         Padding(
           padding: const EdgeInsets.only(bottom: Space.m),
