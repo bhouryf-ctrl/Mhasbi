@@ -260,7 +260,13 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                       if (cats.isEmpty)
                         Text(tr('Rien ce mois-ci.'), style: TypeScale.small)
                       else
-                        ShareBars(slices: [for (final c in cats) Slice(c.key, c.value, colorOf[c.key]!)], format: (v) => dtPlain(v.round()), total: (tr('ce mois'), dt(total))),
+                        DonutChart(
+                          slices: [for (final c in cats) Slice(c.key, c.value, colorOf[c.key]!)],
+                          center: amountShort(total),
+                          centerLabel: currency,
+                          format: (v) => dt(v.round()),
+                          semantics: tr('Par catégorie'),
+                        ),
                     ],
                   ),
                   SideCard(

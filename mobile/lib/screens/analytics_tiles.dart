@@ -59,28 +59,28 @@ class SalesOverviewBoard extends StatelessWidget {
             (
               id: 'mtd',
               span: 3,
-              child: BentoStat(
+              child: HuedStat(index: 0, stat: BentoStat(
                 icon: Symbols.payments_rounded,
                 label: tr('Ce mois-ci'),
                 value: dtShort(mtd),
                 note: trend == null ? tr('Du 1er au {0}', ['${s['dayOfMonth']}']) : tr('{0} sur un mois', ['${trend >= 0 ? '+' : ''}${decimal(trend)} %']),
-                tone: tone,
-              ),
+                noteColor: trend == null ? null : tone,
+              )),
             ),
             (
               id: 'projection',
               span: 3,
-              child: BentoStat(icon: Symbols.flag_rounded, label: tr('Fin de mois prévue'), value: dtShort((s['projection'] as int?) ?? 0), note: tr('Mois dernier : {0}', [dtShort(previous)])),
+              child: HuedStat(index: 1, stat: BentoStat(icon: Symbols.flag_rounded, label: tr('Fin de mois prévue'), value: dtShort((s['projection'] as int?) ?? 0), note: tr('Mois dernier : {0}', [dtShort(previous)]))),
             ),
             (
               id: 'average',
               span: 3,
-              child: BentoStat(icon: Symbols.calendar_today_rounded, label: tr('Moyenne par jour'), value: dtShort(s['averageDay'] as int), note: tr('Sur {0} jours de vente', ['${s['openDays']}'])),
+              child: HuedStat(index: 2, stat: BentoStat(icon: Symbols.calendar_today_rounded, label: tr('Moyenne par jour'), value: dtShort(s['averageDay'] as int), note: tr('Sur {0} jours de vente', ['${s['openDays']}']))),
             ),
             (
               id: 'best',
               span: 3,
-              child: BentoStat(icon: Symbols.star_rounded, label: tr('Meilleur jour'), value: capitalize(best['label'] as String), note: tr('{0} en moyenne', [dtShort(best['average'] as int)])),
+              child: HuedStat(index: 3, stat: BentoStat(icon: Symbols.star_rounded, label: tr('Meilleur jour'), value: capitalize(best['label'] as String), note: tr('{0} en moyenne', [dtShort(best['average'] as int)]))),
             ),
             (id: 'months', span: 8, child: _MonthsTile(months: months)),
             (id: 'heat', span: 4, child: SalesHeatTile(days: (data['days'] as List? ?? const []).cast<Json>(), asOf: (data['asOf'] ?? data['date']) as String)),
@@ -89,6 +89,16 @@ class SalesOverviewBoard extends StatelessWidget {
             (id: 'weekdays', span: 4, child: _WeekdayTile(weekdays: weekdays, best: best)),
             if (up.isNotEmpty) (id: 'up', span: 6, child: _MovesTile(title: tr('En hausse ce mois-ci'), icon: Trend.up, items: up.take(5).toList())),
             if (down.isNotEmpty) (id: 'down', span: 6, child: _MovesTile(title: tr('En baisse ce mois-ci'), icon: Trend.down, items: down.take(5).toList())),
+          ],
+        ),
+        const SizedBox(height: Space.m),
+        InsightStrip(
+          items: [
+            if (trend != null)
+              (trend >= 0 ? Trend.up : Trend.down, trend >= 0 ? tr('Les ventes montent de {0} % par rapport aux mêmes jours du mois dernier.', [decimal(trend.abs())]) : tr('Les ventes baissent de {0} % par rapport aux mêmes jours du mois dernier.', [decimal(trend.abs())])),
+            (Symbols.star_rounded, tr('Le {0} est votre meilleur jour : {1} en moyenne.', [(best['label'] as String).toLowerCase(), dtShort(best['average'] as int)])),
+            if (up.isNotEmpty) (Symbols.rocket_launch_rounded, tr('{0} progresse le plus : +{1} % ce mois-ci.', [up.first['name'], decimal((up.first['trend'] as num?) ?? 0, digits: 0)])),
+            if (down.isNotEmpty) (Symbols.campaign_rounded, tr('{0} recule le plus : {1} % ce mois-ci.', [down.first['name'], decimal((down.first['trend'] as num?) ?? 0, digits: 0)])),
           ],
         ),
       ],
@@ -296,9 +306,12 @@ class CategoryShares extends StatelessWidget {
       trailing: trailing == null ? null : Text(trailing!, style: TypeScale.small),
       child: entries.isEmpty
           ? EmptyState(compact: true, art: EmptyArt.cup, title: tr('Pas encore de ventes à répartir'))
-          : ShareBars(
-              slices: [for (final e in main) Slice(e.$1, e.$2, Palette.current.primary), if (rest > 0) Slice(tr('Autres'), rest, Palette.current.data)],
-              total: (tr('en tout'), dtShort(total)),
+          : DonutChart(
+              slices: [for (final (i, e) in main.indexed) Slice(e.$1, e.$2, Charts.series[i]), if (rest > 0) Slice(tr('Autres'), rest, Palette.current.data)],
+              center: amountShort(total),
+              centerLabel: currency,
+              format: dtShort,
+              semantics: title,
             ),
     );
   }
@@ -321,6 +334,7 @@ class _WeekdayTile extends StatelessWidget {
       highlight: weekdays.indexOf(best),
       format: dtShort,
       height: 180,
+      color: Charts.green,
       semantics: tr('Ventes moyennes par jour de la semaine'),
     ),
   );
@@ -349,7 +363,7 @@ class _MovesTile extends StatelessWidget {
               value: '${((a['trend'] as num?) ?? 0) >= 0 ? '+' : ''}${decimal((a['trend'] as num?) ?? 0, digits: 0)} %',
               valueColor: ((a['trend'] as num?) ?? 0) >= 0 ? AppColors.ok : AppColors.danger,
               ratio: ((a['trend'] as num?) ?? 0).abs() / max,
-              color: ((a['trend'] as num?) ?? 0) >= 0 ? Charts.good : Charts.bad,
+              color: ((a['trend'] as num?) ?? 0) >= 0 ? Charts.green : Charts.pink,
               sub: tr('{0} vendus contre {1}', [qtyOf(a, a['monthToDate'] as num), qtyOf(a, a['previousMonthToDate'] as num)]),
             ),
         ],

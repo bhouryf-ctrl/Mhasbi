@@ -150,7 +150,7 @@ class _Report extends StatelessWidget {
 
     Widget step((String, String?, int, bool) s) {
       final (label, sub, amount, total) = s;
-      final color = !total ? p.terracotta : (amount < 0 ? p.danger : (label == tr('Résultat') ? p.success : p.primary));
+      final color = !total ? Charts.orange : (amount < 0 ? Charts.pink : (label == tr('Résultat') ? Charts.green : (label == tr('Marge brute') ? Charts.violet : Charts.blue)));
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: Space.xs),
         child: Column(
@@ -296,7 +296,7 @@ class _Report extends StatelessWidget {
                                   ],
                                 ),
                                 const SizedBox(height: Space.xs),
-                                LevelGauge(value: rate / 100, color: high ? p.warning : p.success, marker: 0.35),
+                                LevelGauge(value: rate / 100, color: high ? Charts.orange : Charts.green, marker: 0.35),
                               ],
                             ),
                           );

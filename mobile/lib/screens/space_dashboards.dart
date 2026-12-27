@@ -73,6 +73,9 @@ class HrDashboardScreen extends StatelessWidget {
               tr('Reste à payer ce mois : {0}.', [dt(toPay)]),
             ].join(' ');
             final sorted = [...rows]..sort((a, b) => (b['salary'] as int? ?? 0).compareTo(a['salary'] as int? ?? 0));
+            final phone = bentoColumns(context) == 1;
+            final roles = _countBy(rows, (r) => trServer(r['role'] as String?), tr('Sans poste'));
+            final contracts = _countBy(rows, (r) => trServer(r['contractLabel'] as String?), tr('Sans contrat'));
             return SpaceBoard(
               top: (SessionScope.of(context).me?.isOwner ?? false) ? const HrAlertsCard(cafeOnly: true) : null,
               hero: SpaceHero(
@@ -133,11 +136,19 @@ class HrDashboardScreen extends StatelessWidget {
                     onTap: () => go('payroll'),
                     child: sorted.isEmpty
                         ? EmptyState(compact: true, art: EmptyArt.notebook, title: tr('Pas encore de salarié'))
+                        : phone
+                        // Couchées sur téléphone : les prénoms se lisent en entier
+                        ? RankBars(
+                            rows: [for (final r in sorted) ((r['name'] as String).split(' ').first, r['salary'] as int? ?? 0, null)],
+                            color: Charts.violet,
+                            label: 84,
+                            semantics: tr('Paie du mois de {0} salariés, {1} en tout.', [sorted.length, dt(total)]),
+                          )
                         : BarChart(
                             values: [for (final r in sorted) (r['salary'] as int? ?? 0).toDouble()],
                             labels: [for (final r in sorted) (r['name'] as String).split(' ').first],
                             tips: [for (final r in sorted) '${r['name']} (${trServer(r['role'] as String?)})'],
-                            height: 150,
+                            height: 170,
                             semantics: tr('Paie du mois de {0} salariés, {1} en tout.', [sorted.length, dt(total)]),
                           ),
                   ),
@@ -160,10 +171,14 @@ class HrDashboardScreen extends StatelessWidget {
                           ),
                   ),
                 ),
+                if (rows.isNotEmpty) ...[
+                  (id: 'roles', span: 4, child: _CountDonut(title: tr('Équipe par poste'), counts: roles, onTap: () => go('hr'))),
+                  (id: 'kinds', span: 4, child: _CountDonut(title: tr('Équipe par contrat'), counts: contracts, onTap: () => go('contracts'))),
+                ],
                 if (pending.isNotEmpty)
                   (
                     id: 'pending',
-                    span: 6,
+                    span: 4,
                     child: BentoPanel(
                       title: tr('Demandes en attente'),
                       tone: BlockTone.rose,
@@ -253,6 +268,7 @@ Widget _comptaBoard(BuildContext context, Json report, Me? me) {
     result >= 0 ? tr('Ce mois-ci, l\'établissement gagne {0} pour l\'instant.', [dt(result)]) : tr('Ce mois-ci, l\'établissement perd {0} pour l\'instant.', [dt(-result)]),
     vatDue > 0 ? tr('TVA à payer : {0}.', [dt(vatDue)]) : tr('Pas de TVA à payer ce mois-ci.'),
   ].join(' ');
+  final spent = overhead.fold<int>(0, (t, o) => t + (o['amount'] as int));
   final top = [...overhead]..sort((a, b) => (b['amount'] as int).compareTo(a['amount'] as int));
   return SpaceBoard(
     hero: SpaceHero(title: tr('Comptabilité'), sentence: sentence),
@@ -308,14 +324,39 @@ Widget _comptaBoard(BuildContext context, Json report, Me? me) {
           onTap: () => go('summary'),
           child: top.isEmpty
               ? BentoPositive(icon: Symbols.verified_rounded, title: tr('Aucune dépense'), text: tr('Rien n\'est encore compté ce mois-ci.'))
-              : Column(
-                  children: [for (final o in top.take(5)) InfoRow(label: trServer(o['category'] as String), value: dt(o['amount'] as int))],
+              : DonutChart(
+                  slices: [
+                    for (final (i, o) in top.take(5).indexed) Slice(trServer(o['category'] as String), o['amount'] as int, Charts.series[i]),
+                    if (top.length > 5) Slice(tr('Autres'), top.skip(5).fold<int>(0, (t, o) => t + (o['amount'] as int)), Palette.current.data),
+                  ],
+                  center: amountShort(spent),
+                  centerLabel: 'DT',
+                  format: (v) => dt(v.round()),
+                  semantics: tr('Plus grosses dépenses du mois'),
                 ),
         ),
       ),
       (
-        id: 'accountant',
+        id: 'path',
         span: 6,
+        child: BentoPanel(
+          title: tr('Des ventes au résultat'),
+          onTap: () => go('summary'),
+          child: RankBars(
+            color: Charts.blue,
+            rows: [
+              (tr('Ventes HT'), revenue, Charts.blue),
+              (tr('Marge brute'), s['grossMargin'] as int, Charts.violet),
+              (tr('Dépenses'), spent, Charts.orange),
+              (tr('Résultat'), result, result < 0 ? Charts.pink : Charts.green),
+            ],
+            semantics: tr('Des ventes au résultat'),
+          ),
+        ),
+      ),
+      (
+        id: 'accountant',
+        span: 12,
         child: BentoPanel(
           title: tr('Pour le comptable'),
           tone: BlockTone.sun,
@@ -505,14 +546,17 @@ class _ReservationsDashboardScreenState extends State<ReservationsDashboardScree
                     child: BentoPanel(
                       title: tr('Suivi des réservations'),
                       icon: Symbols.donut_large_rounded,
-                      child: ShareBars(
+                      child: DonutChart(
                         slices: [
-                          Slice(tr('Venus'), (byStatus['arrived'] ?? 0) + (byStatus['left'] ?? 0), p.success),
+                          Slice(tr('Venus'), (byStatus['arrived'] ?? 0) + (byStatus['left'] ?? 0), Charts.green),
                           Slice(tr('À venir ou à confirmer'), (byStatus['confirmed'] ?? 0) + (byStatus['pending'] ?? 0), Charts.series.first),
-                          Slice(tr('Absents'), byStatus['no_show'] ?? 0, p.terracotta),
-                          Slice(tr('Annulées ou refusées'), (byStatus['cancelled'] ?? 0) + (byStatus['refused'] ?? 0), p.borderStrong),
+                          Slice(tr('Absents'), byStatus['no_show'] ?? 0, Charts.orange),
+                          Slice(tr('Annulées ou refusées'), (byStatus['cancelled'] ?? 0) + (byStatus['refused'] ?? 0), Charts.pink),
                         ],
-                        total: (tr('Total'), '$total'),
+                        center: '$total',
+                        centerLabel: tr('Total'),
+                        format: (v) => '$v',
+                        semantics: tr('Suivi des réservations'),
                       ),
                     ),
                   ),
@@ -528,7 +572,9 @@ class _ReservationsDashboardScreenState extends State<ReservationsDashboardScree
                         tips: [for (final d in weekdays) trServer(d['day'] as String)],
                         highlight: busiestDay == null ? null : weekdays.indexOf(busiestDay),
                         format: (v) => tr('{0} réservation(s)', [v.round()]),
-                        height: 120,
+                        short: (v) => '${v.round()}',
+                        color: Charts.blue,
+                        height: 130,
                       ),
                     ),
                   ),
@@ -551,7 +597,9 @@ class _ReservationsDashboardScreenState extends State<ReservationsDashboardScree
                               labels: [for (final h in hours) h['hour'] as String],
                               highlight: busiestHour == null ? null : hours.indexOf(busiestHour),
                               format: (v) => tr('{0} réservation(s)', [v.round()]),
-                              height: 120,
+                              short: (v) => '${v.round()}',
+                              color: Charts.green,
+                              height: 130,
                             ),
                     ),
                   ),
@@ -598,6 +646,41 @@ class _ReservationsDashboardScreenState extends State<ReservationsDashboardScree
   }
 }
 
+/// Combien de personnes par poste ou par contrat, du plus grand au plus petit.
+List<(String, int)> _countBy(List<Json> rows, String? Function(Json) of, String none) {
+  final by = <String, int>{};
+  for (final r in rows) {
+    final k = of(r)?.trim() ?? '';
+    by.update(k.isEmpty ? none : k, (n) => n + 1, ifAbsent: () => 1);
+  }
+  return [for (final e in by.entries) (e.key, e.value)]..sort((a, b) => b.$2.compareTo(a.$2));
+}
+
+/// Répartition de l'équipe en anneau : les cinq premiers groupes, le reste en « Autres ».
+class _CountDonut extends StatelessWidget {
+  const _CountDonut({required this.title, required this.counts, required this.onTap});
+
+  final String title;
+  final List<(String, int)> counts;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final rest = counts.skip(5).fold<int>(0, (t, c) => t + c.$2);
+    return BentoPanel(
+      title: title,
+      onTap: onTap,
+      child: DonutChart(
+        slices: [for (final (i, c) in counts.take(5).indexed) Slice(c.$1, c.$2, Charts.series[i]), if (rest > 0) Slice(tr('Autres'), rest, Palette.current.data)],
+        center: '${counts.fold<int>(0, (t, c) => t + c.$2)}',
+        centerLabel: tr('Total'),
+        format: (v) => '$v',
+        semantics: title,
+      ),
+    );
+  }
+}
+
 /// Petit chiffre avec son libellé, dans une tuile de statistiques.
 class _Mini extends StatelessWidget {
   const _Mini({required this.label, required this.value, this.alert = false});
@@ -636,7 +719,6 @@ class ConfigDashboardScreen extends StatelessWidget {
             return (r[0] as Json?, (r[1] as List).cast<Json>());
           },
           builder: (context, data, _) {
-            final p = Palette.current;
             final sub = data.$1?['current'] as Json?;
             final accounts = data.$2.where((a) => a['active'] == true).toList();
             final byRole = <String, int>{};
@@ -684,7 +766,13 @@ class ConfigDashboardScreen extends StatelessWidget {
                     onTap: () => go('accounts'),
                     child: byRole.isEmpty
                         ? EmptyState(compact: true, art: EmptyArt.notebook, title: tr('Aucun compte'))
-                        : ShareBars(slices: [for (final e in byRole.entries) Slice(e.key, e.value, p.primary)]),
+                        : DonutChart(
+                            slices: [for (final (i, e) in byRole.entries.indexed) Slice(e.key, e.value, Charts.series[i % Charts.series.length])],
+                            center: '${accounts.length}',
+                            centerLabel: tr('comptes'),
+                            format: (v) => '$v',
+                            semantics: tr('Comptes et accès'),
+                          ),
                   ),
                 ),
                 (
@@ -742,6 +830,7 @@ class _DayBars extends StatelessWidget {
         for (final d in days) '${date(d['date'] as String)} · ${tr('{0} personne(s)', [d['people']])}',
       ],
       format: (v) => tr('{0} réservation(s)', [v.round()]),
+      short: (v) => '${v.round()}',
       height: 130,
       semantics: tr('Réservations par jour sur {0} jours.', [days.length]),
     );

@@ -279,7 +279,7 @@ class _ProductRow extends StatelessWidget {
       final spark = Semantics(label: tr('Ventes des 12 derniers mois'), child: Sparkline(q, height: 32, area: false));
       final bar = ClipRRect(
         borderRadius: BorderRadius.circular(2),
-        child: LinearProgressIndicator(value: (amount / max).clamp(0, 1).toDouble(), minHeight: 8, color: p.accent, backgroundColor: Colors.transparent),
+        child: LinearProgressIndicator(value: (amount / max).clamp(0, 1).toDouble(), minHeight: 8, color: Charts.rank, backgroundColor: Colors.transparent),
       );
       final figure = Column(crossAxisAlignment: CrossAxisAlignment.end, children: [Amount(amount, size: 16), ?_trend()]);
       return InkWell(
