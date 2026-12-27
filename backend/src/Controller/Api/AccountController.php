@@ -60,6 +60,8 @@ final class AccountController extends ApiController
             'menuUrl' => $this->menuUrl($baseUrl),
             // Lecture automatique des photos disponible ? Sinon l'application prévient : saisie à la main
             'autoReading' => '' !== trim($readerKey) && $cafe->hasFeature(Feature::PhotoReading),
+            // Lecture du ticket de caisse : une formule peut l'ouvrir sans les factures
+            'ticketReading' => '' !== trim($readerKey) && $cafe->hasFeature(Feature::TicketReading),
             // Fonctionnalités ouvertes par l'éditeur : l'application cache les autres
             // (la paie est réservée au propriétaire)
             'features' => \App\Enum\AccountRole::Owner === $role ? $cafe->getFeatures() : ['payroll' => false] + $cafe->getFeatures(),

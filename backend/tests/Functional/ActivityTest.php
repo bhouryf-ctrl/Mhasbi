@@ -19,7 +19,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 final class ActivityTest extends ApiTestCase
 {
     private const ESSENTIEL = ['public_menu', 'purchase_order', 'exports', 'sales_count'];
-    private const PRO = ['public_menu', 'purchase_order', 'exports', 'photo_reading', 'sales_count', 'handover', 'treasury', 'accounting', 'analytics', 'express_order', 'register', 'reservations', 'leak_control', 'evening_summary', 'partners'];
+    private const PRO = ['public_menu', 'purchase_order', 'exports', 'photo_reading', 'ticket_reading', 'sales_count', 'handover', 'treasury', 'accounting', 'analytics', 'express_order', 'register', 'reservations', 'leak_control', 'evening_summary', 'partners'];
     private const COMPLET = [...self::PRO, 'planning', 'payroll', 'leak_team'];
 
     /** Fonctions absentes, activité par activité */
@@ -34,7 +34,7 @@ final class ActivityTest extends ApiTestCase
     ];
 
     /** Fonctions ouvertes en plus par l'Essentiel, activité par activité */
-    private const ESSENTIEL_EXTRA = ['bakery' => ['register'], 'shop' => ['register']];
+    private const ESSENTIEL_EXTRA = ['cafe' => ['ticket_reading'], 'bakery' => ['register'], 'shop' => ['register']];
 
     private function em(): EntityManagerInterface
     {
@@ -297,7 +297,7 @@ final class ActivityTest extends ApiTestCase
         $base = array_intersect_key($before, ['name' => 1, 'tagline' => 1, 'monthlyPrice' => 1, 'yearlyPrice' => 1]);
         try {
             $after = $this->api('PUT', '/api/admin/plans/essentiel', $base + ['extraFeatures' => ['grocery' => ['register'], 'shop' => []]]);
-            self::assertSame(['bakery' => ['register'], 'grocery' => ['register']], $after['extraFeatures']);
+            self::assertEquals(['bakery' => ['register'], 'grocery' => ['register'], 'cafe' => ['ticket_reading']], $after['extraFeatures']);
             self::assertContains('register', $after['activityFeatures']['grocery']);
             self::assertNotContains('register', $after['activityFeatures']['shop']);
             $this->api('PUT', '/api/admin/plans/essentiel', $base + ['extraFeatures' => ['bakery' => ['reservations']]]);

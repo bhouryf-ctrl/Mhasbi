@@ -134,6 +134,48 @@ final class AutomaticReadingTest extends ApiTestCase
         self::assertSame(['used' => 101, 'limit' => 200], $this->api('GET', '/api/subscription')['photos']);
     }
 
+    public function testEssentialCafeReadsTheTicketButNotTheInvoices(): void
+    {
+        $owner = $this->createCafe();
+        $this->loginAs($owner);
+        $em = static::getContainer()->get(\Doctrine\ORM\EntityManagerInterface::class);
+        $plan = static fn (string $code) => $em->getRepository(\App\Entity\Plan::class)->findOneBy(['code' => $code]);
+        $owner->getCafe()->setPlan($plan('essentiel'), new \DateTimeImmutable('+30 days'));
+        $em->flush();
+        $photos = static::getContainer()->get(\App\Service\Billing\PhotoAllowance::class);
+        $me = $this->api('GET', '/api/me');
+        self::assertSame([true, false], [$me['features']['ticket_reading'], $me['features']['photo_reading']]);
+        self::assertContains('photo_reading', $me['lockedFeatures']);
+        self::assertSame(['used' => 0, 'limit' => 35, 'ownCount' => true], $this->api('GET', '/api/subscription')['tickets']);
+
+        $read = static fn () => new Response(200, ['content-type' => 'application/json'], json_encode([
+            'id' => 'msg_5', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-opus-5-5',
+            'stop_reason' => 'end_turn', 'stop_sequence' => null, 'usage' => ['input_tokens' => 1, 'output_tokens' => 1],
+            'content' => [['type' => 'text', 'text' => json_encode(['readable' => true, 'businessDate' => self::v('2026-12-02'), 'totalCollected' => self::v(70), 'cashAmount' => self::v(70), 'cardAmount' => self::v(0), 'lines' => []])]],
+        ]));
+        $this->useReader($read(), $read());
+        // Un ticket en deux photos compte pour un ; une facture se remplit à la main, sans appel au service
+        self::assertSame(70_000, $this->upload('/api/closures', 2, ['register' => '1', 'businessDate' => '2026-12-02'])['totalCollected']);
+        self::assertSame(1, $photos->used($owner->getCafe(), true));
+        $invoice = $this->upload('/api/invoices');
+        self::assertSame(['to_verify', null, null], [$invoice['status'], $invoice['readingError'], $invoice['totalInclTax']]);
+        self::assertSame(0, $photos->used($owner->getCafe()));
+
+        // 35 tickets lus : le suivant se remplit à la main, et le refus parle de tickets
+        self::assertTrue($photos->take($owner->getCafe(), 34 * 3, true));
+        $over = $this->upload('/api/closures', 1, ['register' => '2', 'businessDate' => '2026-12-02']);
+        self::assertSame('limit', $over['readingError']);
+        $refused = $this->api('POST', '/api/closures/'.$over['id'].'/read');
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('Les 35 tickets', $refused['errors'][0]);
+
+        // Passage au Pro : le ticket compte dans les 100 photos, qui n'étaient pas entamées
+        $em->find(\App\Entity\Cafe::class, $owner->getCafe()->getId())->setPlan($plan('pro'), new \DateTimeImmutable('+30 days'));
+        $em->flush();
+        self::assertNull($this->api('POST', '/api/closures/'.$over['id'].'/read')['readingError']);
+        self::assertSame(['used' => 1, 'limit' => 100, 'ownCount' => false], $this->api('GET', '/api/subscription')['tickets']);
+    }
+
     public function testLostPhotoDoesNotLeaveTheDocumentReadingForever(): void
     {
         $this->loginAs($this->createCafe());

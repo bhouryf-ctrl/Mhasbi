@@ -64,6 +64,10 @@ class Plan
     #[ORM\Column(nullable: true)]
     private ?int $photosPerMonth = null;
 
+    /** Tickets de caisse lus par mois quand la formule lit les tickets sans lire les autres photos ; null : la limite des photos. */
+    #[ORM\Column(nullable: true)]
+    private ?int $ticketsPerMonth = null;
+
     /** @param list<Feature> $features */
     public function __construct(string $code, string $name, int $monthlyPrice, int $yearlyPrice, array $features, int $position = 0, string $tagline = '')
     {
@@ -117,6 +121,13 @@ class Plan
     public function setPhotosPerMonth(?int $photos): void
     {
         $this->photosPerMonth = $photos;
+    }
+
+    public function getTicketsPerMonth(): ?int { return $this->ticketsPerMonth; }
+
+    public function setTicketsPerMonth(?int $tickets): void
+    {
+        $this->ticketsPerMonth = $tickets;
     }
 
     /** La formule ouvre-t-elle cette fonction à cette activité ? */
