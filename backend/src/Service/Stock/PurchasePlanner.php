@@ -8,7 +8,7 @@ use App\Entity\InvoiceLine;
 use App\Entity\Product;
 use App\Enum\DocumentStatus;
 use App\Repository\ProductRepository;
-use App\Service\Analytics\SalesForecast;
+use App\Service\Analytics\DemandForecast;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -25,7 +25,7 @@ final class PurchasePlanner
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly ProductRepository $products,
-        private readonly SalesForecast $forecast,
+        private readonly DemandForecast $forecast,
         private readonly PurchaseOrders $orders,
     ) {
     }
@@ -92,6 +92,45 @@ final class PurchasePlanner
         uksort($groups, static fn ($a, $b) => [0 === $a, $a] <=> [0 === $b, $b]);
 
         return array_values($groups);
+    }
+
+    /**
+     * Ce que les ventes attendues demandent au stock : le seuil prévu (consommation de la période et réserve minimum),
+     * le jour où le produit manque et la quantité à racheter. Les produits qui manquent le plus tôt d'abord.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function coverage(Cafe $cafe, int $days): array
+    {
+        $needs = $this->needs($cafe, $days);
+        $ordered = $this->orders->ordered($cafe);
+        $today = $cafe->businessDay();
+        $out = [];
+        foreach ($this->products->forCafe($cafe) as $product) {
+            $daily = $needs[$product->getId()] ?? [];
+            $need = (int) ceil(array_sum($daily));
+            if ($need <= 0) {
+                continue;
+            }
+            $threshold = $need + $product->getMinThreshold();
+            $coming = $ordered[$product->getId()] ?? 0;
+            $left = self::daysLeft($product->getQuantity(), $daily);
+            $out[] = [
+                'productId' => $product->getId(),
+                'product' => $product->getName(),
+                'unit' => $product->getUnit()->value,
+                'inStock' => $product->getQuantity(),
+                'ordered' => $coming,
+                'need' => $need,
+                'minThreshold' => $product->getMinThreshold(),
+                'forecastThreshold' => $threshold,
+                'missing' => max(0, $threshold - $product->getQuantity() - $coming),
+                'runsOut' => null === $left ? null : $today->modify("+$left days")->format('Y-m-d'),
+            ];
+        }
+        usort($out, static fn ($a, $b) => [0 === $a['missing'], $a['runsOut'] ?? '9999', $a['product']] <=> [0 === $b['missing'], $b['runsOut'] ?? '9999', $b['product']]);
+
+        return $out;
     }
 
     /**

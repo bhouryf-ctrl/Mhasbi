@@ -134,6 +134,91 @@ final class ForecastTest extends ApiTestCase
         self::assertSame([], array_filter(array_merge([], ...array_column($this->api('GET', '/api/purchase-order?days=1'), 'lines')), static fn ($l) => 'Café en grain' === $l['product']));
     }
 
+    /** Jours à venir tels que l'écran les montre, par date */
+    private function comingDays(int $days = 7): array
+    {
+        $r = $this->api('GET', '/api/analytics/forecast?cover='.$days);
+        self::assertResponseIsSuccessful();
+
+        return [array_column($r['days'], null, 'date'), $r];
+    }
+
+    public function testBookingsRaiseTheDayItsDishesAndTheStockThreshold(): void
+    {
+        $today = $this->owner->getCafe()->businessDay();
+        // 100 expressos (150 DT) et 10 clients chaque jour : 15 DT par personne
+        for ($i = 1; $i <= 28; ++$i) {
+            $this->sale($today->modify("-$i days")->format('Y-m-d'), 100);
+        }
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $cafe = $em->find(\App\Entity\Cafe::class, $this->owner->getCafe()->getId());
+        $em->getConnection()->executeStatement('UPDATE cash_closure SET covers = 10 WHERE cafe_id = ?', [$cafe->getId()]);
+        $em->getConnection()->executeStatement("UPDATE product SET quantity = 5000, min_threshold = 1000 WHERE name = 'Café en grain' AND cafe_id = ?", [$cafe->getId()]);
+        // Un jour sans fête parmi les trois prochains
+        $day = null;
+        foreach ([1, 2, 3] as $n) {
+            $d = $today->modify("+$n days");
+            if ('12-31' !== $d->format('m-d') && !isset(\App\Service\Payroll\TunisianHolidays::forYear((int) $d->format('Y'))[$d->format('Y-m-d')])) {
+                $day = $d;
+                break;
+            }
+        }
+        [$before] = $this->comingDays(3);
+        $date = $day->format('Y-m-d');
+        self::assertSame([150_000, 150_000, null, 10], [$before[$date]['usual'], $before[$date]['expected'], $before[$date]['reason'], $before[$date]['customers']]);
+
+        $em->clear();
+        $cafe = $em->find(\App\Entity\Cafe::class, $cafe->getId());
+        // 5 personnes réservées, d'habitude aucune : 5 × 15 DT de plus
+        $booking = new \App\Entity\Reservation($cafe, 'Amel', '98765432', 5, $day->modify('+20 hours'), 90, null, 'staff');
+        $em->persist($booking);
+        $em->flush();
+        [$days, $r] = $this->comingDays(3);
+        self::assertSame([225_000, 'bookings', 5, 15], [$days[$date]['expected'], $days[$date]['reason'], $days[$date]['guests'], $days[$date]['customers']]);
+        self::assertSame(['Expresso', 150], [$days[$date]['dishes'][0]['name'], $days[$date]['dishes'][0]['quantity']]);
+        // Aujourd'hui, 3 jours et la moitié d'une journée en plus : 4,5 × 1,4 kg, et 1 kg de réserve
+        $coffee = self::byName($r['products'], 'Café en grain', 'product');
+        self::assertSame([6_300, 7_300, 2_300], [$coffee['need'], $coffee['forecastThreshold'], $coffee['missing']]);
+        self::assertSame(2_300, self::byName(array_merge(...array_column($this->api('GET', '/api/purchase-order?days=3'), 'lines')), 'Café en grain', 'product')['suggested']);
+
+        // L'objectif fixé l'emporte, donne les plats à l'équipe et change le besoin en stock
+        $this->api('PUT', '/api/analytics/forecast/goal', ['date' => $date, 'revenueTarget' => 300_000]);
+        self::assertResponseIsSuccessful();
+        [$days] = $this->comingDays(3);
+        self::assertSame([300_000, 225_000, 'goal', 200], [$days[$date]['target'], $days[$date]['expected'], $days[$date]['reason'], $days[$date]['dishes'][0]['quantity']]);
+        $goal = $this->api('GET', '/api/team-goals?date='.$date)['day'];
+        self::assertSame([300_000, 'Expresso', 200], [$goal['revenueTarget'], $goal['items'][0]['name'], $goal['items'][0]['target']]);
+        // Changer le montant change aussi les plats, sans perdre le choix du gérant
+        $this->api('PUT', '/api/analytics/forecast/goal', ['date' => $date, 'revenueTarget' => 150_000]);
+        self::assertSame(100, $this->api('GET', '/api/team-goals?date='.$date)['day']['items'][0]['target']);
+        $this->api('PUT', '/api/analytics/forecast/goal', ['date' => $date, 'revenueTarget' => null]);
+        self::assertNull($this->api('GET', '/api/team-goals?date='.$date)['day']);
+        // Un jour passé ne reçoit pas d'objectif ici
+        $this->api('PUT', '/api/analytics/forecast/goal', ['date' => $today->modify('-1 day')->format('Y-m-d'), 'revenueTarget' => 150_000]);
+        self::assertResponseStatusCodeSame(422);
+    }
+
+    public function testNewYearsEveFollowsLastYearOrAsksTheOwner(): void
+    {
+        $demand = static::getContainer()->get(\App\Service\Analytics\DemandForecast::class);
+        $cafe = $this->owner->getCafe();
+        $today = new \DateTimeImmutable('2026-12-27');
+        $eve = new \DateTimeImmutable('2026-12-31');
+        foreach (['2026-12-24', '2026-12-17', '2026-12-10', '2026-12-03'] as $d) {
+            $this->sale($d, 100);
+        }
+        $d = $demand->days($cafe, $eve, $eve, $today)['2026-12-31'];
+        self::assertSame(['Réveillon du 31 décembre', null, true, 150_000], [$d['event'], $d['lastYear'], $d['needsEstimate'], $d['expected']]);
+
+        // L'an dernier : 80 % de plus que les mercredis d'avant
+        foreach (['2025-12-24', '2025-12-17', '2025-12-10'] as $d) {
+            $this->sale($d, 100);
+        }
+        $this->sale('2025-12-31', 180);
+        $d = $demand->days($cafe, $eve, $eve, $today)['2026-12-31'];
+        self::assertSame([1.8, false, 'event', 270_000], [$d['lastYear'], $d['needsEstimate'], $d['reason'], $d['expected']]);
+    }
+
     public function testSupplierPriceRiseNamesTheArticles(): void
     {
         $coffee = array_column($this->api('GET', '/api/products'), 'id', 'name')['Café en grain'];

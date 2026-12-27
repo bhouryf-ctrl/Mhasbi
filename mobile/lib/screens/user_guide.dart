@@ -378,6 +378,7 @@ List<_Chapter> _chapters(Me me) => [
     pages: {
       'analytics_report': tr('Comparez deux jours, deux semaines, deux mois ou deux années.'),
       'analytics_products': tr('Voyez quels produits montent ou baissent, mois par mois.'),
+      'analytics_forecast': tr('Voyez l\'objectif de chaque jour, les quantités à préparer et ce qu\'il faut commander.'),
       'analytics_goals': tr('Suivez les ventes attendues aujourd\'hui, par personne.'),
       'analytics_types': tr('Voyez ce qui se vend plus en été ou en hiver.'),
       'analytics_team': tr('Regardez la marge, les ventes par heure et les ventes attendues.'),
