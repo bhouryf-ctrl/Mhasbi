@@ -186,6 +186,19 @@ class _TrendChartState extends State<TrendChart> {
             return rtl ? w - v : v;
           }
 
+          // Une étiquette de bord est ramenée dans le cadre : on retire celles qu'elle toucherait
+          double place(int i) => (x(i) - 24).clamp(0, math.max(0, w - 48)).toDouble();
+          final apart = math.min(longest - 4, 48.0);
+          final shown = <int>[];
+          for (var i = 0; i < n; i++) {
+            if (i != n - 1 && i % every != 0) continue;
+            if (shown.isNotEmpty && (place(i) - place(shown.last)).abs() < apart) {
+              if (i != n - 1) continue;
+              if (shown.length > 1) shown.removeLast();
+            }
+            shown.add(i);
+          }
+
           final hover = _hover;
           return MouseRegion(
             onHover: (e) => _pick(e.localPosition, w),
@@ -261,11 +274,9 @@ class _TrendChartState extends State<TrendChart> {
                     height: 16,
                     child: Stack(
                       children: [
-                        for (var i = 0; i < n; i++)
-                          // Pas d'étiquette juste avant la dernière : elles se chevaucheraient
-                          if (i == n - 1 || (i % every == 0 && n - 1 - i >= every * 0.7))
+                        for (final i in shown)
                             Positioned(
-                              left: (x(i) - 24).clamp(0, math.max(0, w - 48)),
+                              left: place(i),
                               width: 48,
                               child: Text(
                                 widget.labels[i],
@@ -656,7 +667,8 @@ class DonutChart extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(center, maxLines: 1, softWrap: false, style: TypeScale.kpi.copyWith(height: 1.15)),
+                        // Espace insécable : l'unité (k, M) reste avec le nombre, aussi en arabe
+                        Text(center.replaceAll(' ', '\u00a0'), maxLines: 1, softWrap: false, style: TypeScale.kpi.copyWith(height: 1.15)),
                         Text(centerLabel, style: TypeScale.small),
                       ],
                     ),
@@ -762,7 +774,7 @@ class RankBars extends StatelessWidget {
       label: semantics,
       child: LayoutBuilder(
         builder: (context, box) {
-          final name = math.min(label, box.maxWidth * .34);
+          final name = math.min(label, box.maxWidth * (label > 112 ? .4 : .34));
           return Column(
             children: [
               for (final (text, value, own) in rows)
@@ -986,9 +998,10 @@ class ChartLegend extends StatelessWidget {
 /// Montant abrégé sans l'unité, au-dessus d'une barre ou au centre d'un anneau.
 String amountShort(num millimes) => dtShort(millimes).replaceFirst(' DT', '');
 
-/// Abréviation d'un montant pour les axes et les petites tuiles (« 1,2 k DT »).
+/// Abréviation d'un montant pour les axes et les petites tuiles (« 1,2 k DT », « 1,8 M DT »).
 String dtShort(num millimes) {
   final d = millimes / 1000;
+  if (d.abs() >= 1e6) return ltr('${decimal(d / 1e6)} M DT');
   if (d.abs() >= 1000) return ltr('${decimal(d / 1000)} k DT');
   return ltr('${d.round()} DT');
 }

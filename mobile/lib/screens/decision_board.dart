@@ -17,7 +17,16 @@ import '../ui/trend.dart';
 /// « Pour décider » : le résumé en graphiques de ce qu'il faut faire maintenant, tiré des pistes,
 /// de la comparaison avec la semaine d'avant et des saisons. Chaque tuile ouvre l'analyse détaillée.
 class DecisionBoard extends StatelessWidget {
-  const DecisionBoard({super.key, required this.onOpen});
+  const DecisionBoard({super.key, required this.onOpen, required this.asOf});
+
+  /// Dernier jour de vente connu.
+  final String asOf;
+
+  /// La journée en cours n'est pas finie : on compare jusqu'à la veille, sinon la semaine paraît toujours en baisse.
+  static String? finishedDay(String? asOf) {
+    final now = DateTime.now();
+    return asOf == isoDate(now) ? isoDate(DateTime(now.year, now.month, now.day - 1)) : null;
+  }
 
   /// Ouvre une vue des analyses : 'report' (comparer et agir) ou 'types' (types et saisons).
   final void Function(String view) onOpen;
@@ -29,7 +38,7 @@ class DecisionBoard extends StatelessWidget {
       load: () async => [
         for (final r in await Future.wait([
           api.get('/api/analytics/levers'),
-          api.get('/api/analytics/compare', const {'period': 'week'}),
+          api.get('/api/analytics/compare', {'period': 'week', 'date': ?finishedDay(asOf)}),
           api.get('/api/analytics/seasons'),
         ]))
           r as Json,
@@ -100,12 +109,13 @@ class DecisionBoard extends StatelessWidget {
     final a = week['a'] as Json, b = week['b'] as Json;
     final ra = a['revenue'] as int, rb = b['revenue'] as int;
     final series = week['series'] as Json?;
+    final before = DateTime.parse(asOf).difference(DateTime.parse(a['to'] as String)).inDays > 0 && DateTime.parse(asOf).weekday == DateTime.monday;
     final days = DateTime.parse(a['to'] as String).difference(DateTime.parse(a['from'] as String)).inDays + 1;
     tiles.add((
       id: 'week',
       span: 4,
       child: BentoPanel(
-        title: tr('Cette semaine'),
+        title: before ? tr('La semaine dernière a-t-elle mieux marché ?') : tr('Cette semaine marche-t-elle mieux ?'),
         icon: ra >= rb ? Trend.up : Trend.down,
         trailing: Text(
           rb > 0 ? '${ra >= rb ? '+' : ''}${decimal((ra - rb) / rb * 100)} %' : '—',
@@ -115,7 +125,7 @@ class DecisionBoard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Même période des deux côtés (les mêmes jours de la semaine), dite en clair
-            Text(tr('{0} contre {1} sur les mêmes {2} jours de la semaine d\'avant', [dtShort(ra), dtShort(rb), days]), style: TypeScale.small),
+            Text(tr('{0} contre {1} la semaine d\'avant, sur les mêmes {2} jours finis', [dtShort(ra), dtShort(rb), days]), style: TypeScale.small),
             if ((a['toVerify'] as int? ?? 0) > 0) Text(tr('dont {0} à vérifier, pas encore compté sur l\'Accueil', [dtShort(a['toVerify'] as int)]), style: TypeScale.small),
             if (series != null)
               TrendChart(
@@ -143,7 +153,7 @@ class DecisionBoard extends StatelessWidget {
         id: 'falling',
         span: 4,
         child: BentoPanel(
-          title: tr('Produits à relancer'),
+          title: tr('Quels produits relancer ?'),
           icon: Symbols.campaign_rounded,
           trailing: Text(dtShort(falling['impact'] as int), style: TypeScale.small.copyWith(color: AppColors.danger)),
           child: Column(
@@ -180,18 +190,13 @@ class DecisionBoard extends StatelessWidget {
         child: BentoPanel(
           title: tr('Jour à renforcer : {0}', [ds.isEmpty ? '' : ds[low]['label'] as String]),
           icon: Symbols.calendar_view_week_rounded,
-          trailing: Text(tr('+{0}/mois', [dtShort(weekday['impact'] as int)]), style: TypeScale.small.copyWith(color: AppColors.ok)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              BarChart(
-                values: [for (final d in ds) (d['average'] as int).toDouble()],
-                labels: [for (final d in ds) capitalize((d['label'] as String).substring(0, 3))],
-                highlight: low,
-                format: dtShort,
-                height: 110,
-                color: Charts.blue,
-                semantics: tr('Moyenne de chaque jour de la semaine'),
+              BentoPositive(
+                icon: Symbols.calendar_view_week_rounded,
+                title: tr('+{0} par mois', [dtShort(weekday['impact'] as int)]),
+                text: tr('si ce jour vendait comme la moyenne : {0} aujourd\'hui', [dtShort(ds.isEmpty ? 0 : ds[low]['average'] as int)]),
               ),
               Text(tr('Formule du midi, soirée à thème ou offre partenaire ce jour-là.'), style: TypeScale.small),
               _more('report', tr('Voir les pistes')),
@@ -271,9 +276,8 @@ class DecisionBoard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionTitle(tr('Pour décider')),
+        SectionTitle(tr('Que faire maintenant ?')),
         Bento(columns: bentoColumns(context), tiles: tiles),
-        SectionTitle(tr('Les chiffres')),
       ],
     );
   }

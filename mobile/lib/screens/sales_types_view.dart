@@ -74,7 +74,7 @@ class _SalesTypesViewState extends State<SalesTypesView> {
               (
                 id: 'season-${s['key']}',
                 span: 3,
-                child: BentoStat(
+                child: HuedStat(index: switch (s['key']) { 'winter' => 0, 'spring' => 3, 'summer' => 5, _ => 2 }, stat: BentoStat(
                   icon: switch (s['key']) {
                     'winter' => Symbols.ac_unit_rounded,
                     'spring' => Symbols.local_florist_rounded,
@@ -85,7 +85,7 @@ class _SalesTypesViewState extends State<SalesTypesView> {
                   value: dtShort(s['perDay'] as int),
                   note: s == best ? tr('par jour · la meilleure saison') : tr('par jour de vente · {0} jours', ['${s['days']}']),
                   tone: s == best ? p.success : null,
-                ),
+                )),
               ),
           ],
         ),
@@ -114,7 +114,7 @@ class _SalesTypesViewState extends State<SalesTypesView> {
             (
               id: 'donut',
               span: 4,
-              child: CategoryShares(title: tr('Répartition : {0}', [familyLabel]), trailing: tr('12 mois'), entries: [for (final t in types) (t['name'] as String, t['amount'] as int)]),
+              child: CategoryShares(title: tr('Qu\'est-ce qui se vend : {0}', [familyLabel]), trailing: tr('12 mois'), entries: [for (final t in types) (t['name'] as String, t['amount'] as int)]),
             ),
             (
               id: 'types',
@@ -154,12 +154,12 @@ class _SalesTypesViewState extends State<SalesTypesView> {
             (
               id: 'summer',
               span: 6,
-              child: _seasonList(tr('Plus vendus l\'été que l\'hiver'), Symbols.sunny_rounded, summer, 'summer', 'winter', tr('Avant l\'été : augmenter le stock de ces produits.')),
+              child: _seasonList(tr('Que préparer pour l\'été ?'), Symbols.sunny_rounded, summer, 'summer', 'winter', tr('Avant l\'été : augmenter le stock de ces produits.')),
             ),
             (
               id: 'winter',
               span: 6,
-              child: _seasonList(tr('Plus vendus l\'hiver que l\'été'), Symbols.ac_unit_rounded, winter, 'winter', 'summer', tr('Avant l\'hiver : augmenter le stock de ces produits.')),
+              child: _seasonList(tr('Que préparer pour l\'hiver ?'), Symbols.ac_unit_rounded, winter, 'winter', 'summer', tr('Avant l\'hiver : augmenter le stock de ces produits.')),
             ),
           ],
         ),
@@ -179,23 +179,29 @@ class _SalesTypesViewState extends State<SalesTypesView> {
     final peak = t['peak'] as String?;
     final text = peak == null
         ? tr('Se vend à peu près pareil toute l\'année : {0} par jour l\'été, {1} l\'hiver.', [_dinars((s['summer'] ?? 0) as int), _dinars((s['winter'] ?? 0) as int)])
-        : tr('Se vend surtout {0} : {1} par jour, contre {2} l\'été et {3} l\'hiver. Meilleur mois : {4}.', [
+        : tr('Se vend surtout {0} : {1} par jour, contre {2} {3}. Prévoyez plus de stock avant.', [
             season(peak),
             _dinars((s[peak] ?? 0) as int),
-            _dinars((s['summer'] ?? 0) as int),
-            _dinars((s['winter'] ?? 0) as int),
-            _monthLetters[top],
+            _dinars((s[peak == 'winter' ? 'summer' : 'winter'] ?? 0) as int),
+            season(peak == 'winter' ? 'summer' : 'winter'),
           ]);
     return BentoPanel(
-      title: tr('{0} mois par mois', [t['name'] as String]),
+      title: tr('Quand se vend « {0} » ?', [t['name'] as String]),
       icon: Symbols.bar_chart_rounded,
       trailing: Text(tr('par jour de vente'), style: TypeScale.small),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          BarChart(values: months, labels: _monthLetters, highlight: top, format: dtShort, height: 180, semantics: tr('Ventes de {0} mois par mois', [t['name'] as String])),
-          const SizedBox(height: Space.xs),
-          Text(text, style: TypeScale.small.copyWith(fontSize: 13.5)),
+          BarChart(
+            values: months,
+            // Téléphone : un mois sur deux est écrit, dont le meilleur
+            labels: [for (final (i, m) in _monthLetters.indexed) TypeScale.phone && i.isOdd != top.isOdd ? '' : m],
+            tips: _monthLetters,
+            highlight: top,
+            format: dtShort,
+            height: TypeScale.phone ? 180 : 230,
+             semantics: tr('Ventes de {0} mois par mois', [t['name'] as String])),
+          Verdict(text),
         ],
       ),
     );
@@ -205,7 +211,7 @@ class _SalesTypesViewState extends State<SalesTypesView> {
     final products = (t['products'] as List).cast<Json>();
     final max = products.fold<int>(1, (m, x) => math.max(m, x['amount'] as int));
     return BentoPanel(
-      title: tr('Les plus vendus'),
+      title: tr('Lesquels se vendent le plus ?'),
       icon: Symbols.local_cafe_rounded,
       trailing: Text(tr('{0} produits', ['${t['count']}']), style: TypeScale.small),
       child: Column(
@@ -238,8 +244,6 @@ class _SalesTypesViewState extends State<SalesTypesView> {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(advice, style: TypeScale.small.copyWith(fontSize: 13.5)),
-                const SizedBox(height: Space.xs),
                 for (final (i, x) in items.indexed)
                   GaugeRow(
                     rank: i + 1,
@@ -250,6 +254,7 @@ class _SalesTypesViewState extends State<SalesTypesView> {
                     color: strong == 'summer' ? Charts.orange : Charts.blue,
                     sub: tr('{0} · {1} par jour {2}, {3} {4}', [x['category'] as String, q(x[strong] as num?), season(strong), q(x[weak] as num?), season(weak)]),
                   ),
+                Verdict(advice),
               ],
             ),
     );

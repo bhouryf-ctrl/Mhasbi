@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:share_plus/share_plus.dart';
@@ -8,6 +10,7 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../core/trade.dart';
+import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'month_export.dart';
@@ -190,6 +193,46 @@ class _Report extends StatelessWidget {
       ),
     );
 
+    // Sur 100 DT vendus : marchandises, salaires, autres frais, et ce qui reste
+    final goods = cogs['total'] as int;
+    final wages = overhead.where((o) => o['category'] == 'Salaires').fold<int>(0, (t, o) => t + (o['amount'] as int));
+    final other = overhead.fold<int>(0, (t, o) => t + (o['amount'] as int)) - wages;
+    final whereItGoes = revenue <= 0
+        ? null
+        : BentoPanel(
+            title: tr('Où va l\'argent de vos ventes ?'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (result >= 0 && goods >= 0 && other >= 0)
+                  DonutChart(
+                    slices: [
+                      Slice(tr('Marchandises'), goods, Charts.orange),
+                      if (wages > 0) Slice(tr('Salaires'), wages, Charts.blue),
+                      if (other > 0) Slice(tr('Autres frais'), other, Charts.pink),
+                      Slice(tr('Il vous reste'), result, Charts.green),
+                    ],
+                    center: amountShort(revenue),
+                    centerLabel: currency,
+                    format: dtShort,
+                    semantics: tr('Où va l\'argent de vos ventes ?'),
+                  )
+                else
+                  RankBars(
+                    color: Charts.orange,
+                    format: dtShort,
+                    rows: [(tr('Ventes HT'), revenue, Charts.blue), (tr('Marchandises'), goods, null), (tr('Salaires'), wages, null), (tr('Autres frais'), other, Charts.pink)],
+                  ),
+                Verdict(
+                  result >= 0
+                      ? tr('Sur 100 DT vendus hors taxe, il vous reste {0} DT.', [(result * 100 / revenue).round()])
+                      : tr('Vous dépensez plus que vous ne vendez : il manque {0}.', [dtShort(-result)]),
+                  good: result >= 0,
+                ),
+              ],
+            ),
+          );
+
     return PageBody(
       children: [
         header,
@@ -228,6 +271,7 @@ class _Report extends StatelessWidget {
         ),
         TwoPane(
           main: [
+            if (whereItGoes != null) ...[whereItGoes, const SizedBox(height: Space.l)],
             Text(tr('Des ventes au résultat'), style: TypeScale.h2),
             const SizedBox(height: Space.s),
             Surface(
@@ -352,7 +396,11 @@ class _Report extends StatelessWidget {
                 title: tr('Achats par fournisseur'),
                 icon: Symbols.local_shipping_rounded,
                 children: [
-                  for (final s in suppliers.take(5)) line(tr('{0} · {1} facture(s)', [s['supplier'], s['count']]), Amount(s['amount'] as int, size: 14)),
+                  for (final s in suppliers.take(5)) ...[
+                    line(tr('{0} · {1} facture(s)', [s['supplier'], s['count']]), Amount(s['amount'] as int, size: 14)),
+                    LevelGauge(value: (s['amount'] as int) / math.max(1, suppliers.fold<int>(0, (m, x) => math.max(m, x['amount'] as int))), color: Charts.teal, height: 5),
+                    const SizedBox(height: Space.xs),
+                  ],
                 ],
               ),
             InfoHint(report['notice'] as String, icon: Symbols.info_rounded),

@@ -12,12 +12,16 @@ import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'analytics_tiles.dart';
+import 'decision_board.dart';
 import '../ui/trend.dart';
 
 /// « Comparer et agir » : les pistes chiffrées pour vendre plus, puis la comparaison d'un jour, d'une semaine,
 /// d'un mois ou d'une année avec la période d'avant, la moyenne des 4 précédentes ou une date choisie.
 class SalesReportView extends StatefulWidget {
-  const SalesReportView({super.key});
+  const SalesReportView({super.key, this.asOf});
+
+  /// Dernier jour de vente connu.
+  final String? asOf;
 
   @override
   State<SalesReportView> createState() => _SalesReportViewState();
@@ -31,7 +35,10 @@ class _SalesReportViewState extends State<SalesReportView> {
   String _products = 'down';
   bool _all = false;
 
-  Map<String, String> get _query => {'period': _period, 'date': ?_date, 'against': _against, if (_against == 'date') 'other': ?_other};
+  Map<String, String> get _query => {'period': _period, 'date': ?(_date ?? _finished), 'against': _against, if (_against == 'date') 'other': ?_other};
+
+  /// Sans date choisie : la veille si la journée est en cours, sinon le dernier jour de vente.
+  String? get _finished => DecisionBoard.finishedDay(widget.asOf);
 
   String get _previousLabel => switch (_period) {
     'week' => tr('Semaine d\'avant'),
@@ -46,16 +53,7 @@ class _SalesReportViewState extends State<SalesReportView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionTitle(tr('Pistes pour vendre plus')),
-        Loader<Json>(
-          load: () async => await api.get('/api/analytics/levers') as Json,
-          builder: (context, data, reload) {
-            final levers = (data['levers'] as List).cast<Json>();
-            if (levers.isEmpty) return Notice(tr('Pas encore assez de ventes pour proposer des pistes.'), tone: Tone.info);
-            return Bento(columns: bentoColumns(context), tiles: [for (final (i, l) in levers.indexed) (id: 'lever$i', span: i == levers.length - 1 && levers.length.isOdd ? 12 : 6, child: _lever(l))]);
-          },
-        ),
-        SectionTitle(tr('Comparer')),
+        SectionTitle(tr('Avez-vous mieux vendu ?')),
         Wrap(
           spacing: Space.xs,
           runSpacing: Space.xs,
@@ -78,7 +76,7 @@ class _SalesReportViewState extends State<SalesReportView> {
                 if (d != null) setState(() => _date = d);
               },
               icon: const Icon(Symbols.calendar_month_rounded),
-              label: Text(_date == null ? tr('Dernier jour de vente') : date(_date, long: true)),
+              label: Text(_date == null ? (_finished == null ? tr('Dernier jour de vente') : tr('Jusqu\'à hier')) : date(_date, long: true)),
             ),
           ],
         ),
@@ -104,6 +102,18 @@ class _SalesReportViewState extends State<SalesReportView> {
         ),
         const SizedBox(height: Space.s),
         Loader<Json>(key: ValueKey(_query.toString()), load: () async => await api.get('/api/analytics/compare', _query) as Json, builder: (context, data, reload) => _comparison(data)),
+        SectionTitle(tr('Comment vendre plus ?')),
+        Loader<Json>(
+          load: () async => await api.get('/api/analytics/levers') as Json,
+          builder: (context, data, reload) {
+            // Deux par deux, les plus hautes ensemble
+            const order = ['month', 'weekday', 'falling', 'rising'];
+            int rank(Json l) => order.contains(l['kind']) ? order.indexOf(l['kind'] as String) : order.length;
+            final levers = (data['levers'] as List).cast<Json>()..sort((a, b) => rank(a).compareTo(rank(b)));
+            if (levers.isEmpty) return Notice(tr('Pas encore assez de ventes pour proposer des pistes.'), tone: Tone.info);
+            return Bento(columns: bentoColumns(context), tiles: [for (final (i, l) in levers.indexed) (id: 'lever$i', span: i == levers.length - 1 && levers.length.isOdd ? 12 : 6, child: _lever(l))]);
+          },
+        ),
       ],
     );
   }
@@ -111,8 +121,8 @@ class _SalesReportViewState extends State<SalesReportView> {
   Widget _lever(Json l) {
     final p = Palette.current;
     final color = switch (l['tone']) {
-      'ok' => Charts.good,
-      'warn' => Charts.bad,
+      'ok' => Charts.green,
+      'warn' => Charts.pink,
       _ => p.accent,
     };
     final icon = switch (l['kind']) {
@@ -231,7 +241,7 @@ class _SalesReportViewState extends State<SalesReportView> {
       final n = math.max(va.length, vb.length);
       final labels = [for (var i = 0; i < n; i++) byMonth ? _shortMonths[i % 12] : (_period == 'week' ? shortDays()[i % 7] : '${i + 1}')];
       return BentoPanel(
-        title: byMonth ? tr('Mois par mois') : tr('Jour par jour'),
+        title: byMonth ? tr('Quel mois a fait la différence ?') : tr('Quel jour a fait la différence ?'),
         icon: Symbols.show_chart_rounded,
         trailing: Text(tr('trait plein : {0}', [a['label'] as String]), style: TypeScale.small),
         child: TrendChart(
@@ -269,7 +279,7 @@ class _SalesReportViewState extends State<SalesReportView> {
         ),
       );
       return BentoPanel(
-        title: tr('Répartition des ventes'),
+        title: tr('Qu\'avez-vous vendu ?'),
         icon: Symbols.restaurant_rounded,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -290,10 +300,10 @@ class _SalesReportViewState extends State<SalesReportView> {
     }
 
     Widget categoriesTile() {
-      final top = categories.take(10).toList();
+      final top = categories.take(8).toList();
       final max = top.fold<int>(1, (m, c) => math.max(m, math.max(c['amountA'] as int, c['amountB'] as int)));
       return BentoPanel(
-        title: tr('Par catégorie'),
+        title: tr('Quelles catégories montent ou baissent ?'),
         icon: Symbols.category_rounded,
         child: top.isEmpty
             ? EmptyState(compact: true, art: EmptyArt.cup, title: tr('Aucune vente sur ces périodes'))
@@ -317,7 +327,7 @@ class _SalesReportViewState extends State<SalesReportView> {
       final list = shown.take(_all ? 60 : 8).toList();
       final max = list.fold<int>(1, (m, x) => math.max(m, (x['difference'] as int).abs()));
       return BentoPanel(
-        title: tr('Produit par produit'),
+        title: tr('Quels produits expliquent l\'écart ?'),
         icon: Symbols.local_cafe_rounded,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -340,7 +350,7 @@ class _SalesReportViewState extends State<SalesReportView> {
                 value: dt(x['difference'] as int, sign: true),
                 valueColor: tint(x['amountA'] as int, x['amountB'] as int),
                 ratio: (x['difference'] as int).abs() / max,
-                color: (x['difference'] as int) < 0 ? Charts.bad : Charts.good,
+                color: (x['difference'] as int) < 0 ? Charts.pink : Charts.green,
                 sub: tr('{0} vendus contre {1} · {2}', ['${x['quantityA']}', '${x['quantityB']}', x['category'] as String]),
               ),
             if (shown.length > list.length || _all)
@@ -353,41 +363,59 @@ class _SalesReportViewState extends State<SalesReportView> {
       );
     }
 
-    return Bento(
+    final mover = products.where((x) => ra >= rb ? (x['difference'] as int) > 0 : (x['difference'] as int) < 0).firstOrNull;
+    final board = Bento(
       columns: bentoColumns(context),
       tiles: [
         (
           id: 'a',
           span: 4,
-          child: BentoStat(
+          child: HuedStat(index: 0, stat: BentoStat(
             icon: Symbols.today_rounded,
             label: a['label'] as String,
             value: dtShort(ra),
             note: (a['toVerify'] as int? ?? 0) > 0
                 ? tr('{0} par jour de vente · dont {1} à vérifier', [dtShort(a['perDay'] as int), dtShort(a['toVerify'] as int)])
                 : tr('{0} par jour de vente', [dtShort(a['perDay'] as int)]),
-          ),
+          )),
         ),
         (
           id: 'b',
           span: 4,
-          child: BentoStat(icon: Symbols.history_rounded, label: b['label'] as String, value: dtShort(rb), note: tr('{0} par jour de vente', [dtShort(b['perDay'] as int)]), tone: p.borderStrong),
+          child: HuedStat(index: 4, stat: BentoStat(icon: Symbols.history_rounded, label: b['label'] as String, value: dtShort(rb), note: tr('{0} par jour de vente', [dtShort(b['perDay'] as int)]), tone: p.inkSecondary)),
         ),
         (
           id: 'gap',
           span: 4,
-          child: BentoStat(
+          child: HuedStat(index: ra >= rb ? 1 : 3, stat: BentoStat(
             icon: ra >= rb ? Trend.up : Trend.down,
             label: tr('Écart'),
             value: '${ra >= rb ? '+' : '−'}${dtShort((ra - rb).abs())}',
             note: pct(ra, rb),
             tone: ra >= rb ? p.success : p.danger,
-          ),
+          )),
         ),
         if (series != null) (id: 'trend', span: trade.splitsByFamily ? 8 : 12, child: trendTile()),
-        if (trade.splitsByFamily) (id: 'families', span: 4, child: familiesTile()),
-        (id: 'cats', span: series != null ? 6 : (trade.splitsByFamily ? 8 : 12), child: categoriesTile()),
-        (id: 'products', span: series != null ? 6 : 12, child: productsTile()),
+        if (trade.splitsByFamily) (id: 'families', span: series != null ? 4 : 12, child: familiesTile()),
+        (id: 'cats', span: 6, child: categoriesTile()),
+        (id: 'products', span: 6, child: productsTile()),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (ra > 0 || rb > 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Space.m),
+            child: Verdict(
+              [
+                ra >= rb ? tr('Vous avez vendu {0} de plus.', [dtShort(ra - rb)]) : tr('Vous avez vendu {0} de moins.', [dtShort(rb - ra)]),
+                if (mover != null) tr('« {0} » compte le plus dans cet écart : {1}.', [mover['name'], '${(mover['difference'] as int) >= 0 ? '+' : '−'}${dtShort((mover['difference'] as int).abs())}']),
+              ].join(' '),
+              good: ra >= rb,
+            ),
+          ),
+        board,
       ],
     );
   }

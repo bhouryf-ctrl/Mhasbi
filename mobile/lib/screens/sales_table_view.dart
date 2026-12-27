@@ -8,6 +8,8 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../core/trade.dart';
+import '../ui/bento.dart';
+import '../ui/charts.dart';
 import '../ui/widgets.dart';
 
 /// Tableaux des ventes comme dans le classeur Excel d'un restaurant : quantités vendues par produit,
@@ -136,9 +138,47 @@ class _SalesTableViewState extends State<SalesTableView> {
     }
     final headers = [for (final c in columns) c['label'] as String];
     final lastLabel = tr('Total');
+    final sales = ints(r['all']);
+    var top = 0;
+    for (var i = 1; i < sales.length; i++) {
+      if (sales[i] > sales[top]) top = i;
+    }
+    final average = r['average'] as int;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (sales.length > 1 && total > 0) ...[
+          BentoPanel(
+            title: switch (_view) {
+              'year' => tr('Quel mois a le mieux marché ?'),
+              'weekday' => tr('Ce jour marche-t-il mieux qu\'avant ?'),
+              _ => tr('Quel jour a le mieux marché ?'),
+            },
+            trailing: Text(tr('{0} en tout', [dtShort(total)]), style: TypeScale.small),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (sales.length <= 12)
+                  BarChart(values: [for (final v in sales) v.toDouble()], labels: headers, highlight: top, format: dtShort, height: 180, semantics: tr('Chiffre d\'affaires TTC'))
+                else
+                  TrendChart(
+                    // Les jours sans vente (fermés ou à venir) ne sont pas tracés
+                    values: [for (final v in sales) v == 0 ? null : v.toDouble()],
+                    compare: [for (final _ in sales) average.toDouble()],
+                    labels: headers,
+                    format: dtShort,
+                    valueLabel: tr('Vendu'),
+                    compareLabel: tr('Moyenne'),
+                    annotations: {top: tr('Record')},
+                    height: 180,
+                    semantics: tr('Chiffre d\'affaires TTC'),
+                  ),
+                Verdict(tr('Record : {0} avec {1}, contre {2} en moyenne.', [headers[top], dtShort(sales[top]), dtShort(average)])),
+              ],
+            ),
+          ),
+          const SizedBox(height: Space.m),
+        ],
         Wrap(
           spacing: Space.xs,
           runSpacing: Space.xs,
@@ -188,7 +228,7 @@ class _SalesTableViewState extends State<SalesTableView> {
                         for (final row in rows)
                           Row(
                             children: [
-                              for (var i = 0; i < headers.length; i++) _cell(i < row.values.length ? row.values[i] : '', row.kind, money: row.kind == _Kind.revenue || row.kind == _Kind.sub),
+                              for (var i = 0; i < headers.length; i++) _cell(i < row.values.length ? row.values[i] : '', row.kind),
                               _cell(row.total, row.kind, wide: true, strong: true),
                               _cell(row.average, row.kind, wide: true),
                             ],
@@ -205,7 +245,7 @@ class _SalesTableViewState extends State<SalesTableView> {
     );
   }
 
-  Widget _cell(String text, _Kind kind, {TextAlign align = TextAlign.right, bool wide = false, bool money = false, bool strong = false}) {
+  Widget _cell(String text, _Kind kind, {TextAlign align = TextAlign.right, bool wide = false, bool strong = false}) {
     final bg = switch (kind) {
       _Kind.header => AppColors.surfaceAlt,
       _Kind.revenue => AppColors.accentSoft,
@@ -214,7 +254,7 @@ class _SalesTableViewState extends State<SalesTableView> {
       _ => null,
     };
     final bold = strong || kind == _Kind.header || kind == _Kind.revenue || kind == _Kind.family || kind == _Kind.category;
-    final width = align == TextAlign.left ? null : (wide ? _cellWidth * 1.5 : (money ? _cellWidth * 1.25 : _cellWidth));
+    final width = align == TextAlign.left ? null : (wide ? _cellWidth * 1.5 : _cellWidth);
     return Container(
       width: width,
       height: _rowHeight,
