@@ -138,7 +138,7 @@ class PayrollCampaignCard extends StatelessWidget {
                   Icon(Symbols.balance_rounded, size: 16, color: AppColors.muted),
                   const SizedBox(width: 6),
                   Flexible(
-                    child: Text(tr('Barème : {0} (en vigueur depuis {1})', [rates['label'], rates['sinceLabel']]), style: TypeScale.small.copyWith(decoration: TextDecoration.underline)),
+                    child: Text(tr('Barème : {0} (en vigueur depuis {1})', [trServer(rates['label'] as String?), trServer(rates['sinceLabel'] as String?)]), style: TypeScale.small.copyWith(decoration: TextDecoration.underline)),
                   ),
                 ],
               ),
@@ -265,7 +265,7 @@ Future<bool?> showBonusAllDialog(BuildContext context, String month) {
               final r = await SessionScope.api(ctx).post('/api/payroll/bonus-all', {'month': month, 'amount': m / 1000, 'label': label.text.trim()}) as Json;
               if (!ctx.mounted) return;
               Navigator.pop(ctx, true);
-              showDone(context, tr('{0} ajoutée à {1} salarié(s) : {2} en tout.', [r['label'], (r['employees'] as List).length, dt(r['total'] as int)]));
+              showDone(context, tr('{0} ajoutée à {1} salarié(s) : {2} en tout.', [trServer(r['label'] as String?), (r['employees'] as List).length, dt(r['total'] as int)]));
             } catch (e) {
               if (ctx.mounted) showError(ctx, e);
             }
@@ -342,7 +342,7 @@ Future<void> showChecks(BuildContext context, List<Json> checks) => showModalBot
               contentPadding: EdgeInsets.zero,
               leading: Icon(c['level'] == 'warn' ? Symbols.warning_amber_rounded : Symbols.info_rounded, color: c['level'] == 'warn' ? AppColors.warn : AppColors.accent),
               title: Text(c['name'] as String? ?? tr('L\'établissement')),
-              subtitle: Text(c['message'] as String),
+              subtitle: Text(trServer(c['message'] as String)),
             ),
         ],
       ),
@@ -368,7 +368,7 @@ class UpcomingChangesScreen extends StatelessWidget {
           PayTableLike(
             rows: [
               for (final c in changes)
-                (c['name'] as String, c['note'] as String? ?? '', tr('à partir de {0}', [c['monthLabel']]), '${dt(c['previousSalary'] as int? ?? 0)} → ${dt(c['salary'] as int)}'),
+                (c['name'] as String, trServer(c['note'] as String?), tr('à partir de {0}', [trServer(c['monthLabel'] as String?)]), '${dt(c['previousSalary'] as int? ?? 0)} → ${dt(c['salary'] as int)}'),
             ],
           ),
       ],
@@ -422,7 +422,7 @@ class PayrollJournalScreen extends StatelessWidget {
           final lines = (j['lines'] as List).cast<Json>();
           return ScreenList(
             children: [
-              PageHeader(title: tr('Écriture de paie – {0}', [j['monthLabel']]), subtitle: tr('Journal {0} · pièce {1}', [j['journal'], j['reference']])),
+              PageHeader(title: tr('Écriture de paie – {0}', [trServer(j['monthLabel'] as String?)]), subtitle: tr('Journal {0} · pièce {1}', [j['journal'], j['reference']])),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -442,7 +442,7 @@ class PayrollJournalScreen extends StatelessWidget {
               else
                 _JournalTable(lines: lines, debit: j['totalDebit'] as int, credit: j['totalCredit'] as int),
               const SizedBox(height: Space.s),
-              Text(j['note'] as String, style: TypeScale.small),
+              Text(trServer(j['note'] as String), style: TypeScale.small),
             ],
           );
         },
@@ -499,7 +499,7 @@ class _JournalTable extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(l['label'] as String, style: TypeScale.plex(14)),
+                      Text(trServer(l['label'] as String), style: TypeScale.plex(14)),
                       if (l['service'] != null) Text(tr('Service : {0}', [l['service']]), style: TypeScale.small),
                     ],
                   ),

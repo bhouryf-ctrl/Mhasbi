@@ -29,10 +29,10 @@ final class Pastrami
 
     /** Réponses rapides de l'accueil, servies sans le modèle : écran ou visite. */
     private const STARTERS = [
-        'nsajjel el bi3' => 'count', 'نسجل البيع' => 'count', 'enregistrer les ventes' => 'count',
-        'nchouf el stock' => 'stock', 'نشوف الستوك' => 'stock', 'voir le stock' => 'stock',
-        'nsakker el caisse' => 'closure', 'نسكر الكاسة' => 'closure', 'fermer la caisse' => 'closure',
-        'nfhem el app' => 'tour:first_day', 'نفهم التطبيقة' => 'tour:first_day', 'comprendre l\'app' => 'tour:first_day',
+        'nsajjel el bi3' => 'count', 'نسجل البيع' => 'count', 'تسجيل المبيعات' => 'count', 'enregistrer les ventes' => 'count',
+        'nchouf el stock' => 'stock', 'نشوف الستوك' => 'stock', 'عرض المخزون' => 'stock', 'voir le stock' => 'stock',
+        'nsakker el caisse' => 'closure', 'نسكر الكاسة' => 'closure', 'إغلاق الصندوق' => 'closure', 'fermer la caisse' => 'closure',
+        'nfhem el app' => 'tour:first_day', 'نفهم التطبيقة' => 'tour:first_day', 'فهم التطبيق' => 'tour:first_day', 'comprendre l\'app' => 'tour:first_day',
     ];
 
     public function __construct(
@@ -106,7 +106,7 @@ final class Pastrami
     {
         $message = mb_substr(trim($message), 0, 1000);
         $screens = $this->map->forUser($user, $cafe);
-        $script = LocalGuide::script($message);
+        $script = LocalGuide::scriptFor($message, $lang);
         $history = $this->history($user, self::HISTORY);
         $this->em->persist(new PastramiMessage($cafe, $user, PastramiMessage::USER, $message));
 
@@ -139,10 +139,11 @@ final class Pastrami
             return [
                 'text' => match ($script) {
                     LocalGuide::ARABIC => 'يزي! نعملو دورة صغيرة في التطبيقة، خطوة بخطوة.',
+                    LocalGuide::STANDARD => 'رائع! نقوم بجولة قصيرة في التطبيق، خطوة بخطوة.',
                     LocalGuide::FRENCH => 'Super ! On fait un petit tour de l\'app, étape par étape.',
                     default => 'Yezzi ! Na3mlou tour sghir fel app, étape b étape.',
                 },
-                'actions' => [['type' => 'tour', 'tour' => $tour['id'], 'label' => LocalGuide::ARABIC === $script ? $tour['title_ar'] : $tour['title']]],
+                'actions' => [['type' => 'tour', 'tour' => $tour['id'], 'label' => self::tourTitle($tour, $script)]],
                 'local' => true,
             ];
         }
@@ -278,7 +279,7 @@ final class Pastrami
                     return ['Visite inconnue. Possibles : '.implode(', ', array_column($this->map->toursForUser($user, $cafe), 'id')), true, null];
                 }
 
-                return ['Bouton de la visite affiché.', false, ['type' => 'tour', 'tour' => $tour['id'], 'label' => LocalGuide::ARABIC === $script ? $tour['title_ar'] : $tour['title']]];
+                return ['Bouton de la visite affiché.', false, ['type' => 'tour', 'tour' => $tour['id'], 'label' => self::tourTitle($tour, $script)]];
             case 'lire_indicateurs':
                 $names = array_values(array_filter((array) ($input['liste'] ?? []), 'is_string'));
 
@@ -318,6 +319,16 @@ final class Pastrami
         $out['ou'] = ['articles' => 'catalog', 'produits' => 'stock', 'fournisseurs' => 'suppliers'];
 
         return $out;
+    }
+
+    /** @param array<string, mixed> $tour */
+    private static function tourTitle(array $tour, string $script): string
+    {
+        return match ($script) {
+            LocalGuide::ARABIC => $tour['title_ar'],
+            LocalGuide::STANDARD => $tour['title_arb'],
+            default => $tour['title'],
+        };
     }
 
     private function tourFor(User $user, Cafe $cafe, string $id): ?array
@@ -365,7 +376,11 @@ final class Pastrami
         $lines = [
             '# Contexte',
             'Écran actuel : '.(null === $current ? 'inconnu' : $current['name'].' (id '.$current['id'].')'),
-            'Langue de l\'application : '.('ar' === $lang ? 'arabe' : 'français'),
+            'Langue de l\'application : '.match ($lang) {
+                LocalGuide::STANDARD => 'arabe standard. Si l\'utilisateur écrit en lettres arabes, réponds en arabe standard (fusha) simple, pas en derja',
+                'ar' => 'arabe',
+                default => 'français',
+            },
             'Rôle : '.['owner' => 'propriétaire', 'manager' => 'gérant', 'employee' => 'employé'][$role],
             'Type d\'établissement : '.$cafe->getBusinessType()->label(),
             'Formule : '.($plan?->getName() ?? 'aucune').($cafe->isPlanTrial() ? ' (essai gratuit)' : ''),

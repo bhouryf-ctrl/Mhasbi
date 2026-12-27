@@ -81,7 +81,7 @@ class _SalesTypesViewState extends State<SalesTypesView> {
                     'summer' => Symbols.sunny_rounded,
                     _ => Symbols.eco_rounded,
                   },
-                  label: s['label'] as String,
+                  label: trServer(s['label'] as String),
                   value: dtShort(s['perDay'] as int),
                   note: s == best ? tr('par jour · la meilleure saison') : tr('par jour de vente · {0} jours', ['${s['days']}']),
                   tone: s == best ? p.success : null,
@@ -114,7 +114,7 @@ class _SalesTypesViewState extends State<SalesTypesView> {
             (
               id: 'donut',
               span: 4,
-              child: CategoryShares(title: tr('Qu\'est-ce qui se vend : {0}', [familyLabel]), trailing: tr('12 mois'), entries: [for (final t in types) (t['name'] as String, t['amount'] as int)]),
+              child: CategoryShares(title: tr('Qu\'est-ce qui se vend : {0}', [familyLabel]), trailing: tr('12 mois'), entries: [for (final t in types) (trServer(t['name'] as String), t['amount'] as int)]),
             ),
             (
               id: 'types',
@@ -134,7 +134,7 @@ class _SalesTypesViewState extends State<SalesTypesView> {
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           child: GaugeRow(
                             rank: i + 1,
-                            name: t['name'] as String,
+                            name: trServer(t['name'] as String),
                             value: dt(t['amount'] as int),
                             ratio: (t['amount'] as int) / maxType,
                             sub: [
@@ -167,7 +167,7 @@ class _SalesTypesViewState extends State<SalesTypesView> {
     );
   }
 
-  static String _dinars(num millimes) => '${decimal(millimes / 1000, digits: 0)} DT';
+  static String _dinars(num millimes) => '${decimal(millimes / 1000, digits: 0)} ${lang.isStandard ? 'د.ت' : 'DT'}';
 
   Widget _typeMonths(Json t) {
     final months = (t['months'] as List).map((v) => v == null ? 0.0 : (v as num).toDouble()).toList();
@@ -186,7 +186,7 @@ class _SalesTypesViewState extends State<SalesTypesView> {
             season(peak == 'winter' ? 'summer' : 'winter'),
           ]);
     return BentoPanel(
-      title: tr('Quand se vend « {0} » ?', [t['name'] as String]),
+      title: tr('Quand se vend « {0} » ?', [trServer(t['name'] as String)]),
       icon: Symbols.bar_chart_rounded,
       trailing: Text(tr('par jour de vente'), style: TypeScale.small),
       child: Column(
@@ -195,12 +195,12 @@ class _SalesTypesViewState extends State<SalesTypesView> {
           BarChart(
             values: months,
             // Téléphone : un mois sur deux est écrit, dont le meilleur
-            labels: [for (final (i, m) in _monthLetters.indexed) TypeScale.phone && i.isOdd != top.isOdd ? '' : m],
-            tips: _monthLetters,
+            labels: [for (final (i, m) in _monthLetters.indexed) TypeScale.phone && i.isOdd != top.isOdd ? '' : trServer(m)],
+            tips: [for (final m in _monthLetters) trServer(m)],
             highlight: top,
             format: dtShort,
             height: TypeScale.phone ? 180 : 230,
-             semantics: tr('Ventes de {0} mois par mois', [t['name'] as String])),
+             semantics: tr('Ventes de {0} mois par mois', [trServer(t['name'] as String)])),
           Verdict(text),
         ],
       ),
@@ -252,7 +252,7 @@ class _SalesTypesViewState extends State<SalesTypesView> {
                     valueColor: strong == 'summer' ? p.accentInk : AppColors.accent,
                     ratio: ((x[strong] ?? 0) as num) / max,
                     color: strong == 'summer' ? Charts.gold : Charts.blue,
-                    sub: tr('{0} · {1} par jour {2}, {3} {4}', [x['category'] as String, q(x[strong] as num?), season(strong), q(x[weak] as num?), season(weak)]),
+                    sub: tr('{0} · {1} par jour {2}, {3} {4}', [trServer(x['category'] as String), q(x[strong] as num?), season(strong), q(x[weak] as num?), season(weak)]),
                   ),
                 Verdict(advice),
               ],

@@ -237,7 +237,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
               children: [
                 for (final l in (o['lines'] as List).cast<Json>())
                   Line(
-                    title: '${l['quantity']} ${l['label']}',
+                    title: countedName('${l['quantity']} ${l['label']}'),
                     sub: (l['detail'] as String? ?? '').isEmpty ? null : l['detail'] as String,
                     trailing: line == l
                         ? ((l['quantity'] as int) > 1
@@ -612,7 +612,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   sub: [
                     if (orderState(o) == OrderState.done) payLabel(o['paymentMethod'] as String?) else trServer(o['paymentMethod'] == 'unpaid' ? tr('Impayée') : o['statusLabel'] as String?),
                     if (o['ticketNumber'] != null) tr('Ticket {0}', [o['ticketNumber']]),
-                    if (o['reason'] != null) o['reason'],
+                    if (o['reason'] != null) trServer(o['reason'] as String?),
                   ].join(' · '),
                   value: dt(o['total'] as int),
                   onTap: () => _openDone(o),
@@ -858,7 +858,7 @@ class _TableDetail extends StatelessWidget {
               trServer(a),
               style: Txt.muted.copyWith(color: p.warningInk, fontWeight: FontWeight.w600),
             ),
-          if (o['reason'] != null) Text(tr('Motif : {0}', [o['reason']]), style: Txt.muted.copyWith(color: p.dangerInk)),
+          if (o['reason'] != null) Text(tr('Motif : {0}', [trServer(o['reason'] as String?)]), style: Txt.muted.copyWith(color: p.dangerInk)),
           if ((o['discount'] as int? ?? 0) > 0)
             Text(
               [

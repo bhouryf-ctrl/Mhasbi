@@ -722,7 +722,7 @@ class _DayEndSection extends StatelessWidget {
             showSelectedIcon: false,
             segments: [
               ButtonSegment(value: 0, label: Text(tr('Minuit'))),
-              for (final h in const [2, 3, 4, 5]) ButtonSegment(value: h, label: Text('$h h')),
+              for (final h in const [2, 3, 4, 5]) ButtonSegment(value: h, label: Text(tr('{0} h', ['$h']))),
             ],
             selected: {me.dayEndsAt},
             onSelectionChanged: (v) => _save(context, {'dayEndsAt': v.first}),

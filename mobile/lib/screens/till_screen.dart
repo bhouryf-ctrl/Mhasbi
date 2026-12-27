@@ -267,7 +267,7 @@ class _TillScreenState extends State<TillScreen> {
               if (cancelled) Tag(tr('Annulé'), mood: Mood.bad),
             ],
           ),
-          if (cancelled && t['reason'] != null) Text(tr('Motif : {0}', [t['reason']]), style: Txt.muted),
+          if (cancelled && t['reason'] != null) Text(tr('Motif : {0}', [trServer(t['reason'] as String?)]), style: Txt.muted),
           const SizedBox(height: 14),
           SoldLines((t['lines'] as List).cast<Json>()),
           const SizedBox(height: 8),

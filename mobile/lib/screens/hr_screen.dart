@@ -129,7 +129,7 @@ class _HrScreenState extends State<HrScreen> {
                     NightFigure(
                       label: tr('Dans l\'équipe'),
                       value: ltr('${rows.length}'),
-                      unit: rows.length > 1 ? tr('salariés') : tr('salarié'),
+                      unit: lang.isStandard && rows.length > 10 ? 'أجيرًا' : rows.length > 1 ? tr('salariés') : tr('salarié'),
                       note: cdd > 0 ? tr('dont {0} en CDD ou stage', [cdd]) : null,
                     ),
                     const SizedBox(height: Space.m),
@@ -355,15 +355,15 @@ class _PeopleTable extends StatelessWidget {
       rows: rows,
       onTap: (r) => onOpen(r, 2),
       columns: [
-        ListColumn(tr('Salarié'), flex: 27, sort: _name, cell: (r) => _person(r, r['phone'] as String?, 36)),
-        ListColumn(tr('Poste'), flex: 17, sort: (r) => (r['role'] as String?)?.toLowerCase(), cell: (r) => _two(r['role'] as String? ?? '—', null)),
+        ListColumn(tr('Salarié'), flex: 27, sort: _name, cell: (r) => _person(r, r['phone'] == null ? null : ltr(r['phone'] as String), 36)),
+        ListColumn(tr('Poste'), flex: 17, sort: (r) => (r['role'] as String?)?.toLowerCase(), cell: (r) => _two(r['role'] == null ? '—' : trServer(r['role'] as String), null)),
         ListColumn(tr('Contrat'), flex: 18, sort: (r) => trServer(r['contractLabel'] as String?), cell: (r) => _two(trServer(r['contractLabel'] as String?), until(r))),
         ListColumn(tr('Date d\'entrée'), flex: 15, sort: (r) => r['hiredOn'] as String?, cell: (r) => _two(r['hiredOn'] == null ? '—' : _day(r['hiredOn'] as String), null)),
         ListColumn(tr('Salaire'), flex: 15, sort: (r) => r['salary'] as int?, cell: (r) => _two(_salary(r), null)),
         ListColumn(tr('État'), flex: 16, sort: (r) => _statusOf(r).rank, cell: _status),
       ],
       compact: [
-        ListColumn(tr('Salarié'), flex: 46, sort: _name, cell: (r) => _person(r, r['role'] as String?, 32)),
+        ListColumn(tr('Salarié'), flex: 46, sort: _name, cell: (r) => _person(r, r['role'] == null ? null : trServer(r['role'] as String), 32)),
         ListColumn(
           tr('Contrat'),
           flex: 28,
@@ -562,8 +562,8 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
               PageHeader(
                 title: widget.name,
                 subtitle: [
-                  if (e['role'] != null) e['role'] as String,
-                  if (e['category'] != null) e['category'] as String,
+                  if (e['role'] != null) trServer(e['role'] as String),
+                  if (e['category'] != null) trServer(e['category'] as String),
                   trServer(e['contractLabel'] as String?),
                   if (e['hiredOn'] != null) tr('depuis le {0}', [_day(e['hiredOn'] as String)]),
                 ].join(' · '),
@@ -715,14 +715,14 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
           wideFrom: 620,
           onTap: (m) => _openSlip(m['month'] as String),
           columns: [
-            ListColumn(tr('Mois'), flex: 3, sort: (m) => m['month'] as String, cell: (m) => Text(capitalize(m['label'] as String), style: TypeScale.table.copyWith(fontWeight: FontWeight.w600))),
+            ListColumn(tr('Mois'), flex: 3, sort: (m) => m['month'] as String, cell: (m) => Text(capitalize(trServer(m['label'] as String)), style: TypeScale.table.copyWith(fontWeight: FontWeight.w600))),
             ListColumn(tr('Brut'), flex: 2, sort: (m) => m['gross'] as int?, cell: (m) => Text(_money(m['gross']), style: TypeScale.table)),
             ListColumn(tr('Net à payer'), flex: 2, sort: (m) => m['net'] as int?, cell: (m) => Text(_money(m['net']), style: TypeScale.table.copyWith(fontWeight: FontWeight.w600))),
             ListColumn(tr('Déjà versé'), flex: 2, sort: (m) => m['paid'] as int?, cell: (m) => Text(_money(m['paid']), style: TypeScale.table)),
             ListColumn(tr('État'), flex: 3, cell: _slipState),
           ],
           compact: [
-            ListColumn(tr('Mois'), flex: 30, sort: (m) => m['month'] as String, cell: (m) => Text(capitalize(m['label'] as String), style: TypeScale.table.copyWith(fontWeight: FontWeight.w600))),
+            ListColumn(tr('Mois'), flex: 30, sort: (m) => m['month'] as String, cell: (m) => Text(capitalize(trServer(m['label'] as String)), style: TypeScale.table.copyWith(fontWeight: FontWeight.w600))),
             ListColumn(tr('Net à payer'), flex: 34, sort: (m) => m['net'] as int?, cell: (m) => Text(_money(m['net']), style: TypeScale.table)),
             ListColumn(tr('État'), flex: 36, cell: _slipState),
           ],
@@ -769,7 +769,7 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(e['name'] as String, style: TypeScale.h2),
-                    Text([e['role'], e['phone']].whereType<String>().join(' · '), style: TypeScale.small),
+                    Text([if (e['role'] != null) trServer(e['role'] as String), if (e['phone'] != null) ltr(e['phone'] as String)].whereType<String>().join(' · '), style: TypeScale.small),
                   ],
                 ),
               ),
@@ -880,8 +880,8 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
       title: tr('Informations du salarié'),
       onEdit: _editInfo,
       facts: [
-        (tr('Poste'), e['role'] as String? ?? '—', null),
-        (tr('Téléphone'), e['phone'] as String? ?? '—', null),
+        (tr('Poste'), e['role'] == null ? '—' : trServer(e['role'] as String), null),
+        (tr('Téléphone'), e['phone'] == null ? '—' : ltr(e['phone'] as String), null),
         (tr('N° CNSS'), e['cnssNumber'] as String? ?? tr('à renseigner'), null),
         (tr('Situation'), e['headOfFamily'] == true ? tr('Chef de famille') : tr('Non chef de famille'), tr('{0} enfant(s) à charge', [e['children']])),
         (tr('Fin de la période d\'essai'), e['trialEnd'] == null ? '—' : _day(e['trialEnd'] as String), null),
@@ -894,7 +894,7 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
       editHint: tr('Modifier le contrat, les primes et les dates de suivi'),
       facts: [
         (tr('Contrat'), trServer(e['contractLabel'] as String?), e['contractEnd'] == null ? null : tr('jusqu\'au {0}', [_day(e['contractEnd'] as String)])),
-        (tr('Catégorie'), e['category'] as String? ?? '—', null),
+        (tr('Catégorie'), e['category'] == null ? '—' : trServer(e['category'] as String), null),
         (tr('Date d\'entrée'), e['hiredOn'] == null ? '—' : _day(e['hiredOn'] as String), e['seniorityMonths'] == null ? null : tr('{0} mois d\'ancienneté', [e['seniorityMonths']])),
         (tr('Salaire convenu'), salary == null ? '—' : dt(salary), e['salaryBasis'] == 'gross' ? tr('en brut') : tr('en net')),
         (tr('Horaire'), e['weeklyHours'] == null ? '—' : tr('{0} h par semaine', [e['weeklyHours']]), null),
@@ -917,7 +917,7 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
                 TrendChart(
                   values: [for (final m in paid) (m['net'] as int).toDouble()],
                   labels: [for (final m in paid) date('${m['month']}-01').split(' ').last],
-                  tips: [for (final m in paid) capitalize(m['label'] as String)],
+                  tips: [for (final m in paid) capitalize(trServer(m['label'] as String))],
                   height: 150,
                   semantics: tr('Net à payer, mois par mois'),
                 ),
@@ -1416,7 +1416,7 @@ class _DetailsSheetState extends State<_DetailsSheet> {
                 children: [
                   for (final g in _grid)
                     ChoiceChip(
-                      label: Text([g['code'], if ((g['label'] as String).isNotEmpty) g['label']].join(' · ')),
+                      label: Text([g['code'], if ((g['label'] as String).isNotEmpty) trServer(g['label'] as String)].join(' · ')),
                       selected: identical(_gridRow, g),
                       onSelected: (_) => setState(() {
                         _category.text = g['code'] as String;
@@ -2193,7 +2193,7 @@ class ContractList extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   [
-                    if (c['job'] != null) c['job'] as String,
+                    if (c['job'] != null) trServer(c['job'] as String),
                     c['endDate'] == null
                         ? tr('depuis le {0}, sans date de fin', [date(c['startDate'] as String)])
                         : tr('du {0} au {1}', [date(c['startDate'] as String), date(c['endDate'] as String)]),

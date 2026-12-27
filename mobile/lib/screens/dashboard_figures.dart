@@ -356,7 +356,7 @@ class _SalesTile extends StatelessWidget {
     // Matin / soir : clôtures validées du jour, par service
     final services = <String, int>{};
     for (final c in closures.where((c) => c['status'] == 'validated')) {
-      final name = c['register'] as String;
+      final name = trServer(c['register'] as String);
       services[name] = (services[name] ?? 0) + ((c['totalCollected'] as int? ?? 0) - (c['partnerDiscount'] as int? ?? 0));
     }
     final split = services.entries.where((e) => e.value > 0).toList();
@@ -608,7 +608,7 @@ class _CategoryTile extends StatelessWidget {
     final by = <String, int>{};
     for (final a in top) {
       final cat = (byName[a['article']]?['category'] as String?)?.trim();
-      final key = cat == null || cat.isEmpty ? tr('Sans catégorie') : cat;
+      final key = cat == null || cat.isEmpty ? tr('Sans catégorie') : trServer(cat);
       by[key] = (by[key] ?? 0) + (a['amount'] as int);
     }
     final entries = by.entries.where((e) => e.value > 0).toList()..sort((a, b) => b.value.compareTo(a.value));
@@ -924,7 +924,7 @@ class _TimelineTile extends StatelessWidget {
     final p = Palette.current;
     String hm(DateTime d) => ltr('${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}');
     final events = <(String, IconData, Color, String)>[
-      for (final s in shifts) (s['start'] as String, Symbols.badge_rounded, p.primary, tr('{0} commence ({1})', [s['employee'], s['post'] ?? tr('service')])),
+      for (final s in shifts) (s['start'] as String, Symbols.badge_rounded, p.primary, tr('{0} commence ({1})', [s['employee'], s['post'] == null ? tr('service') : trServer(s['post'] as String)])),
       if (tickets.isNotEmpty)
         ...() {
           final times = tickets.map((t) => DateTime.parse(t['createdAt'] as String).toLocal()).toList()..sort();
@@ -939,8 +939,8 @@ class _TimelineTile extends StatelessWidget {
           c['status'] == 'validated' ? Symbols.task_alt_rounded : Symbols.pending_rounded,
           c['status'] == 'validated' ? p.success : p.warningInk,
           c['status'] == 'validated'
-              ? tr('Clôture {0} validée · {1}', [c['register'], dt((c['totalCollected'] as int? ?? 0) - (c['partnerDiscount'] as int? ?? 0))])
-              : tr('Clôture {0} à vérifier', [c['register']]),
+              ? tr('Clôture {0} validée · {1}', [trServer(c['register'] as String?), dt((c['totalCollected'] as int? ?? 0) - (c['partnerDiscount'] as int? ?? 0))])
+              : tr('Clôture {0} à vérifier', [trServer(c['register'] as String?)]),
         ),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     final nowHm = hm(now);

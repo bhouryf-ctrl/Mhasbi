@@ -59,6 +59,8 @@ const _words = {
   'trente': 30, 'quarante': 40, 'cinquante': 50, 'soixante': 60, 'cent': 100, 'mille': 1000,
   // Tunisien
   'واحد': 1, 'زوز': 2, 'ثلاثة': 3, 'ربعة': 4, 'خمسة': 5, 'ستة': 6, 'سبعة': 7, 'ثمنية': 8, 'تسعة': 9, 'عشرة': 10,
+  // Arabe standard
+  'اثنان': 2, 'اثنين': 2, 'ثلاث': 3, 'أربعة': 4, 'أربع': 4, 'خمس': 5, 'ست': 6, 'سبع': 7, 'ثمانية': 8, 'ثماني': 8, 'تسع': 9, 'عشر': 10, 'عشرون': 20, 'عشرين': 20,
 };
 
 /// Unités dites → (unité de base du produit, facteur), ou « container » pour bouteille, paquet…
@@ -93,6 +95,8 @@ const _units = <String, (String, num)>{
   'verre': ('u', 1),
   'tasse': ('u', 1),
   'دبوزة': ('container', 1),
+  'قارورة': ('container', 1),
+  'علبة': ('container', 1),
   'باكو': ('container', 1),
   'حبة': ('u', 1),
   'كاس': ('u', 1),
@@ -104,10 +108,12 @@ const _reasons = <String, String>{
   'tomb': 'Renversé',
   'coul': 'Renversé',
   'تكب': 'Renversé',
+  'انسكب': 'Renversé',
   'طاح': 'Renversé',
   'cass': 'Casse',
   'brise': 'Casse',
   'تكسر': 'Casse',
+  'انكسر': 'Casse',
   'مكسور': 'Casse',
   'perim': 'Périmé',
   'expir': 'Périmé',
@@ -130,14 +136,14 @@ const _reasons = <String, String>{
 };
 
 /// Mots qui annoncent une dépense.
-const _expenseWords = ['paye', 'achete', 'regle', 'depense', 'facture', 'frais', 'dinar', 'dt', 'millime', 'خلصت', 'شريت', 'دينار', 'مليم'];
+const _expenseWords = ['paye', 'achete', 'regle', 'depense', 'facture', 'frais', 'dinar', 'dt', 'millime', 'خلصت', 'شريت', 'دفعت', 'اشتريت', 'دينار', 'مليم'];
 
 /// Catégories de charges créées à l'inscription : mots qui les désignent.
 const _categoryWords = <String, List<String>>{
-  'Électricité, eau, gaz': ['electricite', 'steg', 'eau', 'sonede', 'gaz', 'bouteille de gaz', 'courant', 'ضو', 'ماء', 'قاز'],
+  'Électricité, eau, gaz': ['electricite', 'steg', 'eau', 'sonede', 'gaz', 'bouteille de gaz', 'courant', 'ضو', 'ماء', 'قاز', 'كهرباء', 'غاز'],
   'Loyer': ['loyer', 'location', 'كراء'],
-  'Internet et téléphone': ['internet', 'telephone', 'ooredoo', 'orange', 'telecom', 'recharge', 'wifi', 'انترنت', 'تلفون'],
-  'Entretien et réparations': ['reparation', 'repare', 'plombier', 'electricien', 'entretien', 'nettoyage', 'peinture', 'تصليح'],
+  'Internet et téléphone': ['internet', 'telephone', 'ooredoo', 'orange', 'telecom', 'recharge', 'wifi', 'انترنت', 'تلفون', 'هاتف'],
+  'Entretien et réparations': ['reparation', 'repare', 'plombier', 'electricien', 'entretien', 'nettoyage', 'peinture', 'تصليح', 'إصلاح', 'صيانة'],
   'Fournitures et emballages': ['gobelet', 'sac', 'emballage', 'serviette', 'fourniture', 'paille', 'sucre en sachet', 'produit menager', 'javel', 'savon'],
   'Frais bancaires': ['banque', 'bancaire', 'agios'],
   'Impôts et taxes': ['impot', 'taxe', 'patente', 'municipal'],

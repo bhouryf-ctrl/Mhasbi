@@ -162,7 +162,7 @@ class _PastramiHostState extends State<PastramiHost> {
     }
     // La présentation de l'application le montre déjà
     if (PastramiDock.quiet.value) return dismissBubble();
-    bubble.value = lang.isArabic ? 'أهلا! أنا Pastrami، نعاونك تفهم Mhasbi.' : 'Ahla ! Ana Pastrami, n3awnek tfhem Mhasbi.';
+    bubble.value = byLang(latin: 'Ahla ! Ana Pastrami, n3awnek tfhem Mhasbi.', tounsi: 'أهلا! أنا Pastrami، نعاونك تفهم Mhasbi.', standard: 'مرحبًا! أنا Pastrami، أساعدك على فهم Mhasbi.');
   }
 
   void _onQuiet() {
@@ -224,7 +224,7 @@ class _PastramiHostState extends State<PastramiHost> {
     try {
       status = await _api!.get('/api/pastrami') as Json;
       // La conversation commence toujours par l'accueil et les réponses rapides, puis les échanges du jour
-      final w = (lang.isArabic ? status!['welcomeAr'] : status!['welcome']) as Json;
+      final w = status![byLang(latin: 'welcome', tounsi: 'welcomeAr', standard: 'welcomeArb')] as Json;
       messages.value = [
         PastramiMessage(fromUser: false, text: w['text'] as String, actions: (w['actions'] as List).cast<Json>()),
         ...(status!['history'] as List).cast<Json>().map(PastramiMessage.fromJson),
@@ -280,11 +280,18 @@ class _PastramiHostState extends State<PastramiHost> {
     messages.value = [...messages.value, PastramiMessage(fromUser: true, text: text)];
     typing.value = true;
     try {
-      final r = await _api!.post('/api/pastrami/chat', {'message': text, 'screen': ?screen, 'lang': lang.isArabic ? 'ar' : 'fr'}) as Json;
+      final r = await _api!.post('/api/pastrami/chat', {'message': text, 'screen': ?screen, 'lang': lang.code}) as Json;
       if (status != null) status!['remaining'] = r['remaining'];
       messages.value = [...messages.value, PastramiMessage(fromUser: false, text: r['text'] as String, actions: (r['actions'] as List).cast<Json>(), fresh: true)];
     } catch (e) {
-      messages.value = [...messages.value, PastramiMessage(fromUser: false, text: lang.isArabic ? 'Pastrami يرقد شوية… عاود بعد.' : 'Pastrami yer9od chwaya… 3awed ba3d.', fresh: true)];
+      messages.value = [
+        ...messages.value,
+        PastramiMessage(
+          fromUser: false,
+          text: byLang(latin: 'Pastrami yer9od chwaya… 3awed ba3d.', tounsi: 'Pastrami يرقد شوية… عاود بعد.', standard: 'يأخذ Pastrami قيلولة… أعد المحاولة لاحقًا.'),
+          fresh: true,
+        ),
+      ];
     } finally {
       typing.value = false;
     }
@@ -312,7 +319,11 @@ class _PastramiHostState extends State<PastramiHost> {
         open.value = false;
         await widget.openScreen(action['screen'] as String);
         if (!mounted) return;
-        await _Highlight.show(context, action['guide_id'] as String, (action['text'] as String?)?.isNotEmpty == true ? action['text'] as String : (lang.isArabic ? 'هنا!' : 'Hna !'));
+        await _Highlight.show(
+          context,
+          action['guide_id'] as String,
+          (action['text'] as String?)?.isNotEmpty == true ? action['text'] as String : byLang(latin: 'Hna !', tounsi: 'هنا!', standard: 'هنا!'),
+        );
       case 'tour':
         closeSheet?.call();
         open.value = false;
@@ -330,12 +341,16 @@ class _PastramiHostState extends State<PastramiHost> {
       final step = steps[i];
       if (screen != step['screen']) await widget.openScreen(step['screen'] as String);
       if (!mounted) return;
-      final text = (lang.isArabic ? step['text_ar'] : step['text']) as String;
+      final text = step[byLang(latin: 'text', tounsi: 'text_ar', standard: 'text_arb')] as String;
       final next = await _Highlight.show(context, step['guide_id'] as String?, text, step: (i + 1, steps.length));
       if (!next) return;
     }
   }
 }
+
+/// Texte de Pastrami à l'écran. En arabe standard, le briefing (écrit en derja par le serveur) est traduit,
+/// et un écran cité entre guillemets porte le même nom que dans le menu.
+String _said(String text) => lang.isStandard ? trServer(text).replaceAllMapped(RegExp('« ([^»]+) »'), (m) => '« ${trServer(m[1])} »') : text;
 
 bool _phone(BuildContext context) => MediaQuery.sizeOf(context).width < Breakpoints.tablet;
 
@@ -651,9 +666,15 @@ class _WelcomeBubble extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                TextButton(onPressed: host.later, child: Text(lang.isArabic ? 'بعد' : 'Ba3d')),
+                TextButton(
+                  onPressed: host.later,
+                  child: Text(byLang(latin: 'Ba3d', tounsi: 'بعد', standard: 'لاحقًا')),
+                ),
                 const SizedBox(width: Space.xs),
-                FilledButton(onPressed: host.toggle, child: Text(lang.isArabic ? 'يالله' : 'Yalla')),
+                FilledButton(
+                  onPressed: host.toggle,
+                  child: Text(byLang(latin: 'Yalla', tounsi: 'يالله', standard: 'هيّا')),
+                ),
               ],
             ),
           ],
@@ -732,11 +753,14 @@ class _BriefingCard extends StatelessWidget {
               children: [
                 Icon(Symbols.wb_sunny_rounded, color: _saffron, size: 22),
                 const SizedBox(width: Space.xs),
-                Text('Briefing', style: TypeScale.plex(16, weight: FontWeight.w600)),
+                Text(
+                  byLang(latin: 'Briefing', tounsi: 'Briefing', standard: 'ملخّص اليوم'),
+                  style: TypeScale.plex(16, weight: FontWeight.w600),
+                ),
               ],
             ),
             const SizedBox(height: Space.xs),
-            Text(briefing['title'] as String, style: TypeScale.small.copyWith(color: p.inkSecondary)),
+            Text(_said(briefing['title'] as String), style: TypeScale.small.copyWith(color: p.inkSecondary)),
             const SizedBox(height: Space.xs),
             for (final l in lines)
               Padding(
@@ -753,7 +777,7 @@ class _BriefingCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: Space.xs),
-                    Expanded(child: Text(l['text'] as String, style: TypeScale.body)),
+                    Expanded(child: Text(_said(l['text'] as String), style: TypeScale.body)),
                   ],
                 ),
               ),
@@ -769,9 +793,12 @@ class _BriefingCard extends StatelessWidget {
                       host.dismissBriefing();
                       host.act(a);
                     },
-                    child: Text(a['label'] as String),
+                    child: Text(_said(a['label'] as String)),
                   ),
-                TextButton(onPressed: host.dismissBriefing, child: const Text('Ba3d')),
+                TextButton(
+                  onPressed: host.dismissBriefing,
+                  child: Text(byLang(latin: 'Ba3d', tounsi: 'بعد', standard: 'لاحقًا')),
+                ),
               ],
             ),
           ],
@@ -830,17 +857,17 @@ class _ChatState extends State<_Chat> {
 
   /// Suggestions selon l'écran ouvert.
   List<String> _suggestions() {
-    final ar = lang.isArabic;
+    List<String> say(List<String> latin, List<String> tounsi, List<String> standard) => lang.isStandard ? standard : (lang.isArabic ? tounsi : latin);
     return switch (host.screen) {
-      'leak' => ar ? ['كيفاش نقرا الـ fuite؟', 'علاش الـ fiabilité 0 %؟'] : ['Kifech na9ra el fuite ?', '3lech el fiabilité 0 % ?'],
-      'stock' => ar ? ['كيفاش نعمل inventaire؟', 'تكسرت حاجة، شنوة نعمل؟'] : ['Kifech na3mel inventaire ?', 'Tkassret 7aja, chnouwa na3mel ?'],
-      'handover' => ar ? ['شنوة نحط في Restant؟'] : ['Chnouwa n7ott fi Restant ?'],
-      'partners' => ar ? ['كيفاش نزيد partenaire؟', 'كيفاش نطبع الكارتات؟'] : ['Kifech nzid partenaire ?', 'Kifech ntba3 les cartes membres ?'],
-      'count' => ar ? ['كيفاش نسجل البيع متاع الصباح؟'] : ['Kifech nsajjel el bi3 mta3 sbe7 ?'],
-      'closure' || 'delivery' => ar ? ['علاش القراءة الأوتوماتيكية ما تمشيش؟'] : ['3lech el lecture automatique ma temchich ?'],
-      'summary' => ar ? ['شنوة معناها marge brute؟'] : ['Chnouwa ma3neha marge brute ?'],
-      'planning' => ar ? ['كيفاش نعمل البلانينغ؟'] : ['Kifech na3mel el planning ?'],
-      _ => ar ? ['وريني التطبيقة'] : ['Warrini el app'],
+      'leak' => say(['Kifech na9ra el fuite ?', '3lech el fiabilité 0 % ?'], ['كيفاش نقرا الـ fuite؟', 'علاش الـ fiabilité 0 %؟'], ['كيف أقرأ التسرّب؟', 'لماذا الموثوقية 0 %؟']),
+      'stock' => say(['Kifech na3mel inventaire ?', 'Tkassret 7aja, chnouwa na3mel ?'], ['كيفاش نعمل inventaire؟', 'تكسرت حاجة، شنوة نعمل؟'], ['كيف أقوم بجرد؟', 'انكسر شيء، ماذا أفعل؟']),
+      'handover' => say(['Chnouwa n7ott fi Restant ?'], ['شنوة نحط في Restant؟'], ['ماذا أكتب في الباقي؟']),
+      'partners' => say(['Kifech nzid partenaire ?', 'Kifech ntba3 les cartes membres ?'], ['كيفاش نزيد partenaire؟', 'كيفاش نطبع الكارتات؟'], ['كيف أضيف شريكًا؟', 'كيف أطبع بطاقات الأعضاء؟']),
+      'count' => say(['Kifech nsajjel el bi3 mta3 sbe7 ?'], ['كيفاش نسجل البيع متاع الصباح؟'], ['كيف أسجّل مبيعات الصباح؟']),
+      'closure' || 'delivery' => say(['3lech el lecture automatique ma temchich ?'], ['علاش القراءة الأوتوماتيكية ما تمشيش؟'], ['لماذا لا تعمل القراءة التلقائية؟']),
+      'summary' => say(['Chnouwa ma3neha marge brute ?'], ['شنوة معناها marge brute؟'], ['ما معنى الهامش الخام؟']),
+      'planning' => say(['Kifech na3mel el planning ?'], ['كيفاش نعمل البلانينغ؟'], ['كيف أعدّ جدول العمل؟']),
+      _ => say(['Warrini el app'], ['وريني التطبيقة'], ['أرني التطبيق']),
     };
   }
 
@@ -871,23 +898,30 @@ class _ChatState extends State<_Chat> {
                 ),
               ),
               IconButton(
-                tooltip: ar ? 'امسح الحديث' : 'Effacer la conversation',
+                tooltip: byLang(latin: 'Effacer la conversation', tounsi: 'امسح الحديث', standard: 'حذف المحادثة'),
                 icon: const Icon(Symbols.delete_sweep_rounded),
                 onPressed: () async {
                   final ok = await showDialog<bool>(
                     context: context,
                     builder: (d) => AlertDialog(
-                      title: Text(ar ? 'نمسحو الحديث؟' : 'Effacer la conversation ?'),
+                      title: Text(byLang(latin: 'Effacer la conversation ?', tounsi: 'نمسحو الحديث؟', standard: 'حذف المحادثة؟')),
                       actions: [
                         TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr('Annuler'))),
-                        FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(ar ? 'امسح' : 'Effacer')),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(d, true),
+                          child: Text(byLang(latin: 'Effacer', tounsi: 'امسح', standard: 'حذف')),
+                        ),
                       ],
                     ),
                   );
                   if (ok == true) await host.clear();
                 },
               ),
-              IconButton(tooltip: ar ? 'صغّر' : 'Réduire', icon: const Icon(Symbols.keyboard_arrow_down_rounded), onPressed: widget.onClose),
+              IconButton(
+                tooltip: byLang(latin: 'Réduire', tounsi: 'صغّر', standard: 'تصغير'),
+                icon: const Icon(Symbols.keyboard_arrow_down_rounded),
+                onPressed: widget.onClose,
+              ),
             ],
           ),
         ),
@@ -895,9 +929,11 @@ class _ChatState extends State<_Chat> {
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, 0),
             child: InfoHint(
-              ar
-                  ? 'Pastrami يرقد شوية… عاود بعد شوية. توة نجاوبك بالخريطة متاع التطبيقة، وتنجم تلوج بـ Ctrl+K.'
-                  : 'Pastrami yer9od chwaya… 3awed ba3d chwaya. Tawa njawbek b la carte mta3 el app, w tnajjem tlawwej b Ctrl+K.',
+              byLang(
+                latin: 'Pastrami yer9od chwaya… 3awed ba3d chwaya. Tawa njawbek b la carte mta3 el app, w tnajjem tlawwej b Ctrl+K.',
+                tounsi: 'Pastrami يرقد شوية… عاود بعد شوية. توة نجاوبك بالخريطة متاع التطبيقة، وتنجم تلوج بـ Ctrl+K.',
+                standard: 'يأخذ Pastrami قيلولة قصيرة. يجيبك الآن اعتمادًا على خريطة التطبيق، ويمكنك البحث بـ Ctrl+K.',
+              ),
               icon: Symbols.bedtime_rounded,
             ),
           ),
@@ -953,12 +989,15 @@ class _ChatState extends State<_Chat> {
                     maxLines: 4,
                     textInputAction: TextInputAction.send,
                     onSubmitted: (_) => _send(),
-                    decoration: InputDecoration(hintText: ar ? 'اكتب سؤالك…' : 'Ekteb so2alek…', isDense: true),
+                    decoration: InputDecoration(
+                      hintText: byLang(latin: 'Ekteb so2alek…', tounsi: 'اكتب سؤالك…', standard: 'اكتب سؤالك…'),
+                      isDense: true,
+                    ),
                   ),
                 ),
                 const SizedBox(width: Space.xs),
                 IconButton.filled(
-                  tooltip: ar ? 'ابعث' : 'Envoyer',
+                  tooltip: byLang(latin: 'Envoyer', tounsi: 'ابعث', standard: 'إرسال'),
                   style: IconButton.styleFrom(backgroundColor: _saffron, foregroundColor: const Color(0xFF1F1B16)),
                   icon: const Icon(Symbols.send_rounded),
                   onPressed: _send,
@@ -1007,11 +1046,11 @@ class _Bubble extends StatelessWidget {
               ),
               child: message.fresh
                   ? _TypeWriter(
-                      text: message.text,
+                      text: user ? message.text : _said(message.text),
                       style: TypeScale.body.copyWith(color: user ? p.onPrimary : p.ink),
                       onDone: () => message.fresh = false,
                     )
-                  : Text(message.text, style: TypeScale.body.copyWith(color: user ? p.onPrimary : p.ink)),
+                  : Text(user ? message.text : _said(message.text), style: TypeScale.body.copyWith(color: user ? p.onPrimary : p.ink)),
             ),
           ),
           if (buttons.isNotEmpty)
@@ -1027,12 +1066,12 @@ class _Bubble extends StatelessWidget {
                             style: FilledButton.styleFrom(backgroundColor: _saffron, foregroundColor: const Color(0xFF1F1B16)),
                             onPressed: () => onAct(a),
                             icon: const Icon(Symbols.near_me_rounded, size: 18),
-                            label: Text(a['label'] as String),
+                            label: Text(_said(a['label'] as String)),
                           )
                         : OutlinedButton.icon(
                             onPressed: () => onAct(a),
                             icon: Icon(a['type'] == 'tour' ? Symbols.tour_rounded : Symbols.ads_click_rounded, size: 18),
-                            label: Text(a['label'] as String),
+                            label: Text(_said(a['label'] as String)),
                           ),
                 ],
               ),

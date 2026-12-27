@@ -83,7 +83,7 @@ class MyHrScreen extends StatelessWidget {
                     for (final s in slips)
                       InfoRow(
                         leading: const Icon(Symbols.receipt_long_rounded),
-                        label: s['label'] as String,
+                        label: trServer(s['label'] as String),
                         sub: tr('Brut {0}', [dt(s['gross'] as int?)]),
                         value: dt(s['net'] as int?),
                         valueSub: tr('net à payer'),

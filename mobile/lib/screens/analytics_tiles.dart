@@ -36,11 +36,11 @@ class SalesOverviewBoard extends StatelessWidget {
     final up = articles.where((a) => a['status'] == 'up' && (a['monthToDate'] as int) >= (a['weighed'] == true ? 5000 : 5)).toList()
       ..sort((a, b) => ((b['trend'] as num?) ?? 0).compareTo((a['trend'] as num?) ?? 0));
     final down = articles.where((a) => a['status'] == 'down' && (a['previousMonthToDate'] as int) >= 10).toList()..sort((a, b) => ((a['trend'] as num?) ?? 0).compareTo((b['trend'] as num?) ?? 0));
-    final monthName = months.last['label'] as String;
+    final monthName = trServer(months.last['label'] as String);
     final tone = trend == null || trend >= 0 ? p.success : p.danger;
     final sentence = [
       tr('{0} vendus du 1er au {1}', [dt(mtd), '${s['dayOfMonth']}']),
-      if (trend != null) tr('{0} par rapport aux mêmes jours du mois dernier', ['${trend >= 0 ? '+' : ''}${decimal(trend)} %']),
+      if (trend != null) tr('{0} par rapport aux mêmes jours du mois dernier', [ltr('${trend >= 0 ? '+' : ''}${decimal(trend)} %')]),
       if (s['projection'] != null) tr('au rythme actuel, le mois finira vers {0}', [dtShort(s['projection'] as int)]),
     ].join(' · ');
 
@@ -62,7 +62,7 @@ class SalesOverviewBoard extends StatelessWidget {
                 icon: Symbols.payments_rounded,
                 label: tr('Ce mois-ci'),
                 value: dtShort(mtd),
-                note: trend == null ? tr('Du 1er au {0}', ['${s['dayOfMonth']}']) : tr('{0} sur un mois', ['${trend >= 0 ? '+' : ''}${decimal(trend)} %']),
+                note: trend == null ? tr('Du 1er au {0}', ['${s['dayOfMonth']}']) : tr('{0} sur un mois', [ltr('${trend >= 0 ? '+' : ''}${decimal(trend)} %')]),
                 noteColor: trend == null ? null : tone,
               )),
             ),
@@ -79,7 +79,7 @@ class SalesOverviewBoard extends StatelessWidget {
             (
               id: 'best',
               span: 3,
-              child: HuedStat(index: 3, stat: BentoStat(icon: Symbols.star_rounded, label: tr('Meilleur jour'), value: capitalize(best['label'] as String), note: tr('{0} en moyenne', [dtShort(best['average'] as int)]))),
+              child: HuedStat(index: 3, stat: BentoStat(icon: Symbols.star_rounded, label: tr('Meilleur jour'), value: capitalize(trServer(best['label'] as String)), note: tr('{0} en moyenne', [dtShort(best['average'] as int)]))),
             ),
             (id: 'months', span: 8, child: _MonthsTile(months: months)),
             (id: 'cats', span: 4, child: _CategoryTile(cats: cats)),
@@ -132,7 +132,7 @@ class _MonthsTile extends StatelessWidget {
           TrendChart(
             values: values,
             compare: [for (var i = 0; i <= last; i++) i == last && projection != null ? projection.toDouble() : null],
-            labels: [for (final m in months) m['label'] as String],
+            labels: [for (final m in months) trServer(m['label'] as String)],
             format: dtShort,
             valueLabel: tr('Vendu'),
             compareLabel: tr('Fin de mois prévue'),
@@ -288,7 +288,7 @@ class _CategoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final entries = [for (final c in cats) (c['name'] as String, (c['amounts'] as List).fold<int>(0, (t, v) => t + (v as int)))].where((e) => e.$2 > 0).toList()..sort((a, b) => b.$2.compareTo(a.$2));
+    final entries = [for (final c in cats) (trServer(c['name'] as String), (c['amounts'] as List).fold<int>(0, (t, v) => t + (v as int)))].where((e) => e.$2 > 0).toList()..sort((a, b) => b.$2.compareTo(a.$2));
     return CategoryShares(title: tr('D\'où viennent vos ventes ?'), trailing: tr('12 mois'), entries: entries);
   }
 }
@@ -345,7 +345,7 @@ class _WeekdayTile extends StatelessWidget {
       children: [
         BarChart(
           values: [for (final w in weekdays) (w['average'] as int).toDouble()],
-          labels: [for (final w in weekdays) capitalize((w['label'] as String).substring(0, 3))],
+          labels: [for (final w in weekdays) shortDayOf(w['label'] as String)],
           highlight: weekdays.indexOf(best),
           format: dtShort,
           height: 196,
@@ -385,7 +385,7 @@ class _MovesTile extends StatelessWidget {
             GaugeRow(
               rank: i + 1,
               name: a['name'] as String,
-              value: '${((a['trend'] as num?) ?? 0) >= 0 ? '+' : ''}${decimal((a['trend'] as num?) ?? 0, digits: 0)} %',
+              value: ltr('${((a['trend'] as num?) ?? 0) >= 0 ? '+' : ''}${decimal((a['trend'] as num?) ?? 0, digits: 0)} %'),
               valueColor: ((a['trend'] as num?) ?? 0) >= 0 ? AppColors.ok : AppColors.danger,
               ratio: ((a['trend'] as num?) ?? 0).abs() / max,
               color: ((a['trend'] as num?) ?? 0) >= 0 ? Charts.night : Charts.red,

@@ -310,7 +310,7 @@ class _DayScreenState extends State<DayScreen> {
             children: [
               for (final e in expenses)
                 Line(
-                  title: e['label'] as String,
+                  title: trServer(e['label'] as String),
                   sub: [
                     trServer(e['category'] as String),
                     if (e['number'] != null) tr('Facture {0}', [e['number']]),

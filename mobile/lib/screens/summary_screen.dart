@@ -108,7 +108,7 @@ class _Body extends StatelessWidget {
           children: [
             for (final c in closures)
               InfoRow(
-                label: c['tableOrders'] == true ? tr('Commandes à table') : tr('Caisse {0}', [c['register']]),
+                label: c['tableOrders'] == true ? tr('Commandes à table') : tr('Caisse {0}', [trServer(c['register'] as String?)]),
                 sub: c['tableOrders'] == true ? tr('par QR code') : (c['countedBy'] == null ? tr('non comptée') : tr('comptée par {0}', [c['countedBy']])),
                 value: dt(c['totalCollected'] as int?),
                 valueSub: c['cashGap'] == null ? null : (c['cashGap'] == 0 ? tr('juste') : tr('écart {0}', [dt(c['cashGap'] as int, sign: true)])),
@@ -119,7 +119,7 @@ class _Body extends StatelessWidget {
         SectionTitle(tr('Pertes déclarées')),
         RowsCard(
           empty: tr('Aucune perte.'),
-          children: [for (final l in losses) InfoRow(label: '${l['quantity']} ${l['product']}', sub: l['reason'] as String?, value: dt(l['value'] as int))],
+          children: [for (final l in losses) InfoRow(label: countedName('${l['quantity']} ${l['product']}'), sub: l['reason'] == null ? null : trServer(l['reason'] as String), value: dt(l['value'] as int))],
         ),
         SectionTitle(tr('Factures reçues')),
         RowsCard(

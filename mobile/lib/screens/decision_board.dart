@@ -118,7 +118,7 @@ class DecisionBoard extends StatelessWidget {
         title: before ? tr('La semaine dernière a-t-elle mieux marché ?') : tr('Cette semaine marche-t-elle mieux ?'),
         icon: ra >= rb ? Trend.up : Trend.down,
         trailing: Text(
-          rb > 0 ? '${ra >= rb ? '+' : ''}${decimal((ra - rb) / rb * 100)} %' : '—',
+          rb > 0 ? ltr('${ra >= rb ? '+' : ''}${decimal((ra - rb) / rb * 100)} %') : '—',
           style: TypeScale.plex(14, weight: FontWeight.w600).copyWith(color: ra >= rb ? AppColors.ok : AppColors.danger),
         ),
         child: Column(
@@ -188,7 +188,7 @@ class DecisionBoard extends StatelessWidget {
         id: 'weekday',
         span: 4,
         child: BentoPanel(
-          title: tr('Jour à renforcer : {0}', [ds.isEmpty ? '' : ds[low]['label'] as String]),
+          title: tr('Jour à renforcer : {0}', [ds.isEmpty ? '' : trServer(ds[low]['label'] as String)]),
           icon: Symbols.calendar_view_week_rounded,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -253,7 +253,7 @@ class DecisionBoard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              BentoPositive(icon: Symbols.add_shopping_cart_rounded, title: tr('+{0} par mois', [dtShort(basket['impact'] as int)]), text: basket['title'] as String),
+              BentoPositive(icon: Symbols.add_shopping_cart_rounded, title: tr('+{0} par mois', [dtShort(basket['impact'] as int)]), text: trServer(basket['title'] as String)),
               if (trade.splitsByFamily) ...[
               const SizedBox(height: Space.s),
               Text(tr('Part de chaque famille (12 mois)'), style: TypeScale.small),

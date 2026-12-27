@@ -56,7 +56,7 @@ final class ReservationTest extends ApiTestCase
         $this->client->request('GET', $sent['url']);
         self::assertStringContainsString('en attente de confirmation', (string) $this->client->getResponse()->getContent());
         // Le client demande à être prévenu sur son téléphone
-        self::assertStringContainsString('Me prévenir quand c\'est confirmé', (string) $this->client->getResponse()->getContent());
+        self::assertStringContainsString('Me prévenir quand c\'est confirmé', $this->client->getCrawler()->text());
         $browser = \App\Service\Push\WebPush::rawPublic(openssl_pkey_new(['curve_name' => 'prime256v1', 'private_key_type' => \OPENSSL_KEYTYPE_EC]));
         $keys = ['p256dh' => \App\Service\Push\WebPush::b64($browser), 'auth' => \App\Service\Push\WebPush::b64(random_bytes(16))];
         $this->publicPost($sent['url'].'/push', ['endpoint' => 'https://evil.example/x', 'keys' => $keys]);
@@ -506,7 +506,7 @@ final class ReservationTest extends ApiTestCase
         $this->logout();
         $url = (string) parse_url((string) $r['ticketUrl'], \PHP_URL_PATH);
         $this->client->request('GET', $url);
-        self::assertStringContainsString('Changer l\'heure ou le nombre de personnes', (string) $this->client->getResponse()->getContent());
+        self::assertStringContainsString('Changer l\'heure ou le nombre de personnes', $this->client->getCrawler()->text());
         $changed = $this->publicPost($url.'/change', ['startsAt' => $this->at('+1 day', '21:00'), 'partySize' => 6]);
         self::assertResponseIsSuccessful();
         self::assertSame(['pending', 6], [$changed['status'], $changed['partySize']]);

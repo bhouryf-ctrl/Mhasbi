@@ -4,6 +4,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../ui/trend.dart';
 import '../ui/pastrami.dart';
 import '../ui/widgets.dart';
 import 'home_shell.dart';
@@ -236,7 +237,7 @@ class _ScreenSketch extends StatelessWidget {
         Symbols.storefront_rounded,
         Symbols.diversity_3_rounded,
         Symbols.account_balance_rounded,
-        Symbols.monitoring_rounded,
+        Trend.board,
         Symbols.event_seat_rounded,
         Symbols.tune_rounded,
       ].indexed)
@@ -372,7 +373,7 @@ List<_Chapter> _chapters(Me me) => [
     },
   ),
   (
-    icon: Symbols.monitoring_rounded,
+    icon: Trend.board,
     title: tr('Analyses'),
     intro: tr('Comprendre vos ventes pour décider.'),
     pages: {
