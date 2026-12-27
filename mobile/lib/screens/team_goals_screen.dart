@@ -496,7 +496,7 @@ class _Basis extends StatelessWidget {
               // Du plus ancien au plus récent
               values: [for (var d = dates.length - 1; d >= 0; d--) (revenues != null ? revenues[d] / 1000 : perDay[d]).toDouble()],
               labels: short.reversed.toList(),
-              format: (v) => revenues != null ? '${v.round()} DT' : '${v.round()}',
+              format: (v) => revenues != null ? '${v.round()} ${lang.isStandard ? 'د.ت' : 'DT'}' : '${v.round()}',
               height: 120,
               semantics: tr('Ventes des jours regardés'),
             ),

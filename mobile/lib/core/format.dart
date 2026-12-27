@@ -109,6 +109,14 @@ String date(String? iso, {bool long = false, bool weekday = false}) {
 }
 
 /// Jour de la semaine (1 = lundi) sur trois lettres ; entier en arabe, où trois lettres ne suffisent pas.
+/// Jour envoyé par le serveur (« lundi »), en court pour l'axe d'un graphique : « Lun », « إثنين ».
+String shortDayOf(String day) {
+  final i = _frDays.indexOf(day.toLowerCase());
+  if (lang.isArabic && i >= 0) return shortDays()[i];
+  final short = day.length < 3 ? day : day.substring(0, 3);
+  return short.isEmpty ? short : '${short[0].toUpperCase()}${short.substring(1)}';
+}
+
 String shortDay(int weekday) => lang.isArabic ? _days[weekday - 1] : _days[weekday - 1].substring(0, 3);
 
 /// Date et heure d'un instant, à l'heure du téléphone : « 5 déc. 14:30 ».

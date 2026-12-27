@@ -1,46 +1,48 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="{{ customer_lang() }}" dir="{{ customer_lang() == 'ar' ? 'rtl' : 'ltr' }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
-    <title>Ma réservation – {{ cafe.name }}</title>
+    <title>{{ 'Ma réservation'|say }} – {{ cafe.name }}</title>
     {% include 'reservations/_style.html.twig' %}
 </head>
 <body>
 <header>
+    {% include 'menu/_language.html.twig' %}
     <h1>{{ cafe.name }}</h1>
-    <a href="/menu/{{ token }}">← Voir la carte</a>
+    <a href="/menu/{{ token }}{{ customer_query() }}">{{ customer_lang() == 'ar' ? '→' : '←' }} {{ 'Voir la carte'|say }}</a>
 </header>
+{% include 'menu/_say.html.twig' %}
 <main>
     <section>
-        <h2>Ma réservation</h2>
+        <h2>{{ 'Ma réservation'|say }}</h2>
         <div class="status {{ r.status }}">
-            {% if r.status == 'pending' %}Demande envoyée : en attente de confirmation
-            {% elseif r.status == 'confirmed' %}Réservation confirmée
-            {% elseif r.status == 'refused' %}Réservation refusée
-            {% elseif r.status == 'cancelled' %}Réservation annulée
-            {% elseif r.status == 'arrived' %}Bienvenue !
-            {% else %}Réservation passée{% endif %}
+            {% if r.status == 'pending' %}{{ 'Demande envoyée : en attente de confirmation'|say }}
+            {% elseif r.status == 'confirmed' %}{{ 'Réservation confirmée'|say }}
+            {% elseif r.status == 'refused' %}{{ 'Réservation refusée'|say }}
+            {% elseif r.status == 'cancelled' %}{{ 'Réservation annulée'|say }}
+            {% elseif r.status == 'arrived' %}{{ 'Bienvenue !'|say }}
+            {% else %}{{ 'Réservation passée'|say }}{% endif %}
         </div>
-        {% if r.reason and r.status in ['refused', 'cancelled'] %}<p>{{ r.reason }}</p>{% endif %}
+        {% if r.reason and r.status in ['refused', 'cancelled'] %}<p>{{ r.reason|say }}</p>{% endif %}
         <dl>
-            <dt>Date</dt><dd>{{ r.startsAt|date('d/m/Y') }} à {{ r.startsAt|date('H:i') }}</dd>
-            <dt>Personnes</dt><dd>{{ r.partySize }}{% if r.arrivedGuests > 0 %} · {{ r.arrivedGuests }} déjà entrée(s){% endif %}</dd>
-            <dt>Nom</dt><dd>{{ r.customerName }}</dd>
-            {% if tables and r.status == 'confirmed' %}<dt>Table</dt><dd>{{ tables }}</dd>{% elseif tables and r.status == 'pending' and r.tableChosen %}<dt>Table choisie</dt><dd>{{ tables }}, gardée en attendant la réponse</dd>{% endif %}
+            <dt>{{ 'Date'|say }}</dt><dd>{{ r.startsAt|date('d/m/Y') }} {{ 'à'|say }} {{ r.startsAt|date('H:i') }}</dd>
+            <dt>{{ 'Personnes'|say }}</dt><dd>{{ r.partySize }}{% if r.arrivedGuests > 0 %} · {{ '{0} déjà entrée(s)'|say(r.arrivedGuests) }}{% endif %}</dd>
+            <dt>{{ 'Nom'|say }}</dt><dd>{{ r.customerName }}</dd>
+            {% if tables and r.status == 'confirmed' %}<dt>{{ 'Table'|say }}</dt><dd>{{ tables|say }}</dd>{% elseif tables and r.status == 'pending' and r.tableChosen %}<dt>{{ 'Table choisie'|say }}</dt><dd>{{ '{0}, gardée en attendant la réponse'|say(tables|say) }}</dd>{% endif %}
         </dl>
         {% if qr %}
             <div class="arrival">
-                <img src="{{ qr }}" alt="QR code de la réservation" width="220" height="220">
-                <p class="code">Code : <strong>{{ r.arrivalCode }}</strong></p>
-                <p class="hint">{% if r.status == 'arrived' %}Il reste {{ r.remainingGuests }} place(s) : vos invités montrent ce QR code à l'accueil en arrivant.{% elseif r.status == 'confirmed' %}À votre arrivée, montrez ce QR code à l'accueil : on vous conduit à votre table. Il est valable pour {{ r.partySize }} personnes : envoyez ce lien à vos invités qui arrivent séparément.{% else %}Une fois la réservation confirmée, montrez ce QR code à l'accueil en arrivant.{% endif %}</p>
+                <img src="{{ qr }}" alt="{{ 'QR code de la réservation'|say }}" width="220" height="220">
+                <p class="code">{{ 'Code :'|say }} <strong>{{ r.arrivalCode }}</strong></p>
+                <p class="hint">{% if r.status == 'arrived' %}{{ 'Il reste {0} place(s) : vos invités montrent ce QR code à l\'accueil en arrivant.'|say(r.remainingGuests) }}{% elseif r.status == 'confirmed' %}{{ 'À votre arrivée, montrez ce QR code à l\'accueil : on vous conduit à votre table. Il est valable pour {0} personnes : envoyez ce lien à vos invités qui arrivent séparément.'|say(r.partySize) }}{% else %}{{ 'Une fois la réservation confirmée, montrez ce QR code à l\'accueil en arrivant.'|say }}{% endif %}</p>
             </div>
         {% endif %}
-        {% if r.status == 'pending' %}<p class="hint">Rechargez cette page pour voir la réponse. Gardez ce lien.</p>{% endif %}
+        {% if r.status == 'pending' %}<p class="hint">{{ 'Rechargez cette page pour voir la réponse. Gardez ce lien.'|say }}</p>{% endif %}
         {% if pushKey %}
-            <button class="secondary" id="notify" type="button" hidden>{% if r.status == 'confirmed' %}🔔 Recevoir un rappel avant l'heure{% else %}🔔 Me prévenir quand c'est confirmé{% endif %}</button>
-            <p class="done" id="notified" hidden>🔔 Vous serez prévenu sur ce téléphone{% if r.status == 'confirmed' %} quelques heures avant votre réservation{% else %} dès que la réservation est confirmée, puis avant l'heure{% endif %}.</p>
+            <button class="secondary" id="notify" type="button" hidden>{% if r.status == 'confirmed' %}{{ '🔔 Recevoir un rappel avant l\'heure'|say }}{% else %}{{ '🔔 Me prévenir quand c\'est confirmé'|say }}{% endif %}</button>
+            <p class="done" id="notified" hidden>{% if r.status == 'confirmed' %}{{ '🔔 Vous serez prévenu sur ce téléphone quelques heures avant votre réservation.'|say }}{% else %}{{ '🔔 Vous serez prévenu sur ce téléphone dès que la réservation est confirmée, puis avant l\'heure.'|say }}{% endif %}</p>
             <script>
             (() => {
                 const button = document.getElementById('notify');
@@ -56,7 +58,7 @@
                     const errors = document.getElementById('errors');
                     try {
                         if (await Notification.requestPermission() !== 'granted') {
-                            errors.textContent = 'Les notifications sont bloquées sur ce navigateur : rechargez la page plus tard pour voir la réponse.';
+                            errors.textContent = say('Les notifications sont bloquées sur ce navigateur : rechargez la page plus tard pour voir la réponse.');
                             return;
                         }
                         await navigator.serviceWorker.register('/menu/push-sw.js', { scope: '/menu/' });
@@ -64,40 +66,40 @@
                         const sub = (await registration.pushManager.getSubscription()) || await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
                         const res = await fetch(location.pathname + '/push', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ endpoint: sub.endpoint, keys: { p256dh: b64(sub.getKey('p256dh')), auth: b64(sub.getKey('auth')) } }) });
-                        if (!res.ok) { const data = await res.json().catch(() => ({})); errors.textContent = (data.errors || ['Une erreur est survenue.']).join(' '); return; }
+                        if (!res.ok) { const data = await res.json().catch(() => ({})); errors.textContent = (data.errors || [say('Une erreur est survenue.')]).map((m) => say(m)).join(' '); return; }
                         localStorage.setItem(remembered, '1');
                         button.hidden = true;
                         done.hidden = false;
                     } catch (e) {
-                        errors.textContent = 'Ce navigateur ne peut pas recevoir de notifications. Sur iPhone : ajoutez d\'abord cette page à l\'écran d\'accueil.';
+                        errors.textContent = say('Ce navigateur ne peut pas recevoir de notifications. Sur iPhone : ajoutez d\'abord cette page à l\'écran d\'accueil.');
                     }
                 });
             })();
             </script>
         {% endif %}
-        {% if r.customerConfirmedAt and r.status == 'confirmed' %}<p class="done">✔ Vous avez confirmé votre venue. À tout à l'heure !</p>{% endif %}
+        {% if r.customerConfirmedAt and r.status == 'confirmed' %}<p class="done">{{ '✔ Vous avez confirmé votre venue. À tout à l\'heure !'|say }}</p>{% endif %}
         <div class="errors" id="errors" role="alert"></div>
         {% if canConfirm %}
-            <button id="confirm" type="button">Je confirme ma venue</button>
+            <button id="confirm" type="button">{{ 'Je confirme ma venue'|say }}</button>
             <script>
             document.getElementById('confirm').addEventListener('click', async () => {
                 const res = await fetch(location.pathname + '/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
                 if (res.ok) { location.reload(); return; }
                 const data = await res.json().catch(() => ({}));
-                document.getElementById('errors').textContent = (data.errors || ['Une erreur est survenue.']).join(' ');
+                document.getElementById('errors').textContent = (data.errors || [say('Une erreur est survenue.')]).map((m) => say(m)).join(' ');
             });
             </script>
         {% endif %}
         {% if canChange %}
             <details class="change">
-                <summary>Changer l'heure ou le nombre de personnes</summary>
+                <summary>{{ 'Changer l\'heure ou le nombre de personnes'|say }}</summary>
                 <form id="change">
-                    <label>Date <input type="date" name="date" value="{{ serviceDay|date('Y-m-d') }}" required></label>
-                    <label>Heure <input type="time" name="time" value="{{ r.startsAt|date('H:i') }}" step="900" required></label>
-                    <label>Personnes <input type="number" name="partySize" min="1" max="{{ maxPartySize }}" value="{{ r.partySize }}" required></label>
-                    {% if pastMidnight %}<p class="hint">Après minuit, choisissez la date du début de la soirée : 00:30 le {{ serviceDay|date('d/m') }}, c'est dans la nuit du {{ serviceDay|date('d/m') }} au {{ serviceDay|date_modify('+1 day')|date('d/m') }}.</p>{% endif %}
-                    <p class="hint">Votre demande repasse en attente : l'établissement la confirme à nouveau.</p>
-                    <button type="submit">Envoyer le changement</button>
+                    <label>{{ 'Date'|say }} <input type="date" name="date" value="{{ serviceDay|date('Y-m-d') }}" required></label>
+                    <label>{{ 'Heure'|say }} <input type="time" name="time" value="{{ r.startsAt|date('H:i') }}" step="900" required></label>
+                    <label>{{ 'Personnes'|say }} <input type="number" name="partySize" min="1" max="{{ maxPartySize }}" value="{{ r.partySize }}" required></label>
+                    {% if pastMidnight %}<p class="hint">{{ 'Après minuit, choisissez la date du début de la soirée : 00:30 le {0}, c\'est dans la nuit du {0} au {1}.'|say(serviceDay|date('d/m'), serviceDay|date_modify('+1 day')|date('d/m')) }}</p>{% endif %}
+                    <p class="hint">{{ 'Votre demande repasse en attente : l\'établissement la confirme à nouveau.'|say }}</p>
+                    <button type="submit">{{ 'Envoyer le changement'|say }}</button>
                 </form>
             </details>
             <script>
@@ -108,19 +110,19 @@
                     body: JSON.stringify({ startsAt: f.get('date') + 'T' + f.get('time'), partySize: parseInt(f.get('partySize'), 10) }) });
                 if (res.ok) { location.reload(); return; }
                 const data = await res.json().catch(() => ({}));
-                document.getElementById('errors').textContent = (data.errors || ['Une erreur est survenue.']).join(' ');
+                document.getElementById('errors').textContent = (data.errors || [say('Une erreur est survenue.')]).map((m) => say(m)).join(' ');
             });
             </script>
         {% endif %}
         {% if canCancel %}
-            <button class="secondary" id="cancel" type="button">{% if r.status == 'confirmed' %}Je ne peux pas venir : annuler{% else %}Annuler ma réservation{% endif %}</button>
+            <button class="secondary" id="cancel" type="button">{% if r.status == 'confirmed' %}{{ 'Je ne peux pas venir : annuler'|say }}{% else %}{{ 'Annuler ma réservation'|say }}{% endif %}</button>
             <script>
             document.getElementById('cancel').addEventListener('click', async () => {
-                if (!confirm('Annuler cette réservation ?')) return;
+                if (!confirm(say('Annuler cette réservation ?'))) return;
                 const res = await fetch(location.pathname + '/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
                 if (res.ok) { location.reload(); return; }
                 const data = await res.json().catch(() => ({}));
-                document.getElementById('errors').textContent = (data.errors || ['Une erreur est survenue.']).join(' ');
+                document.getElementById('errors').textContent = (data.errors || [say('Une erreur est survenue.')]).map((m) => say(m)).join(' ');
             });
             </script>
         {% endif %}

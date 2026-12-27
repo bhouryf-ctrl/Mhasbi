@@ -56,7 +56,7 @@ class _TaxCalendarScreenState extends State<TaxCalendarScreen> {
     final rate = await showDialog<double>(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: Text(tr('Retenue sur « {0} »', [c['name']])),
+        title: Text(tr('Retenue sur « {0} »', [trServer(c['name'] as String?)])),
         children: [
           for (final r in const [0.0, 1.0, 3.0, 10.0, 15.0])
             SimpleDialogOption(
@@ -178,8 +178,8 @@ class _TaxCalendarScreenState extends State<TaxCalendarScreen> {
                   children: [
                     for (final i in (w['items'] as List).cast<Json>())
                       InfoRow(
-                        label: i['label'] as String,
-                        sub: tr('{0} · payé {1} sur {2}', [i['category'], dt(i['net'] as int), dt(i['gross'] as int)]),
+                        label: trServer(i['label'] as String),
+                        sub: tr('{0} · payé {1} sur {2}', [trServer(i['category'] as String?), dt(i['net'] as int), dt(i['gross'] as int)]),
                         value: dt(i['withholding'] as int),
                         valueSub: tr('{0} % · certificat', [i['rate']]),
                         onTap: () => _certificate(i['expenseId'] as int),
@@ -209,7 +209,7 @@ class _TaxCalendarScreenState extends State<TaxCalendarScreen> {
               RowsCard(
                 children: [
                   for (final c in categories.where((c) => c['withholdingRate'] != null || RegExp('loyer|honoraire|comptable|avocat', caseSensitive: false).hasMatch(c['name'] as String? ?? '')))
-                    InfoRow(label: c['name'] as String, value: c['withholdingRate'] == null ? tr('aucune') : '${c['withholdingRate']} %', onTap: () => _categoryRate(c)),
+                    InfoRow(label: trServer(c['name'] as String), value: c['withholdingRate'] == null ? tr('aucune') : '${c['withholdingRate']} %', onTap: () => _categoryRate(c)),
                 ],
               ),
               const SizedBox(height: Space.m),

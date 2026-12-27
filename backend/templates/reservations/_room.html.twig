@@ -20,25 +20,25 @@
     #room .picked { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: #fbf0d3; }
     #room .picked span { flex: 1; } #room .picked button { width: auto; min-height: 44px; margin: 0; padding: 6px 14px; background: #fff; color: var(--text); border: 1px solid var(--strong); }
 </style>
+{% include 'menu/_say.html.twig' %}
 <div id="room" hidden>
-    <h3>Votre table</h3>
+    <h3>{{ 'Votre table'|say }}</h3>
     <p class="count" id="room-count" aria-live="polite"></p>
     <div id="room-body">
-        <div class="tabs"><button type="button" data-view="plan" aria-pressed="true">Plan</button><button type="button" data-view="list" aria-pressed="false">Liste</button></div>
+        <div class="tabs"><button type="button" data-view="plan" aria-pressed="true">{{ 'Plan'|say }}</button><button type="button" data-view="list" aria-pressed="false">{{ 'Liste'|say }}</button></div>
         <div id="room-plan"><div class="pan"></div>
-            <ul class="legend"><li><i style="background:#d3e8dc;border-color:#17683f"></i>Libre</li><li><i style="background:#dfa320;border-color:#5a4308"></i>Votre choix</li><li><i style="background:#dde1e8;border-color:#b4bbc8"></i>Prise</li><li><i style="background:#fff;border-color:#8b93a3;border-style:dashed"></i>Trop petite</li></ul>
+            <ul class="legend"><li><i style="background:#d3e8dc;border-color:#17683f"></i>{{ 'Libre'|say }}</li><li><i style="background:#dfa320;border-color:#5a4308"></i>{{ 'Votre choix'|say }}</li><li><i style="background:#dde1e8;border-color:#b4bbc8"></i>{{ 'Prise'|say }}</li><li><i style="background:#fff;border-color:#8b93a3;border-style:dashed"></i>{{ 'Trop petite'|say }}</li></ul>
         </div>
         <ul class="choices" id="room-list" hidden></ul>
     </div>
-    <div class="picked" id="room-picked"><span></span><button type="button" hidden>Retirer</button></div>
+    <div class="picked" id="room-picked"><span></span><button type="button" hidden>{{ 'Retirer'|say }}</button></div>
 </div>
 <script>
 const room = (() => {
     const box = document.getElementById('room'), $ = (s) => box.querySelector(s);
-    const names = { entrance: 'Entrée', bar: 'Bar', kitchen: 'Cuisine', terrace: 'Terrasse', toilets: 'WC', window: 'Fenêtre' };
+    const names = { entrance: say('Entrée'), bar: say('Bar'), kitchen: say('Cuisine'), terrace: say('Terrasse'), toilets: say('WC'), window: say('Fenêtre') };
     const colours = { free: ['#d3e8dc', '#17683f', '#0e4529'], picked: ['#dfa320', '#5a4308', '#1f1b16'], taken: ['#dde1e8', '#b4bbc8', '#5b6476'], small: ['#fff', '#8b93a3', '#5b6476'] };
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-    const plural = (n, w) => n + ' ' + w + (n > 1 ? 's' : '');
     const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
     let data = null, picked = [], turn = 0;
 
@@ -61,28 +61,28 @@ const room = (() => {
         const marks = data.landmarks.map((l) => `<rect x="${l.x * 100}" y="${l.y * 100}" width="${l.w * 100}" height="${l.h * 100}" rx="8" fill="${l.type === 'terrace' ? '#dfeade' : '#fff'}" stroke="#9fb0d3" stroke-width="2"/><text x="${(l.x + l.w / 2) * 100}" y="${l.type === 'terrace' ? l.y * 100 + 22 : (l.y + l.h / 2) * 100 + 7}" font-size="20" text-anchor="middle" fill="#46526b">${names[l.type] || ''}</text>`).join('');
         const tables = data.tables.map((t) => {
             const chosen = picked.includes(t.id), state = chosen ? 'picked' : t.state, [bg, line, ink] = colours[state], [tw, th] = size(t);
-            const can = state === 'free' || chosen, what = { free: 'libre', picked: 'votre choix', taken: 'prise', small: 'trop petite' }[state];
+            const can = state === 'free' || chosen, what = { free: say('libre'), picked: say('votre choix'), taken: say('prise'), small: say('trop petite') }[state];
             const shape = t.shape === 'round' ? `<circle class="b" r="${tw / 2}"` : `<rect class="b" x="${-tw / 2}" y="${-th / 2}" width="${tw}" height="${th}" rx="8"`;
-            return `<g class="t" data-id="${t.id}" transform="translate(${t.x * 100 + 50} ${t.y * 100 + 50})" ${can ? `role="button" tabindex="0" aria-pressed="${chosen}"` : 'role="img"'} aria-label="${esc(t.name)}${t.seats ? ', ' + t.seats + ' places' : ''}, ${what}">
+            return `<g class="t" data-id="${t.id}" transform="translate(${t.x * 100 + 50} ${t.y * 100 + 50})" ${can ? `role="button" tabindex="0" aria-pressed="${chosen}"` : 'role="img"'} aria-label="${esc(say(t.name))}${t.seats ? ', ' + say('{0} places', t.seats) : ''}, ${what}">
                 <rect x="-48" y="-48" width="96" height="96" fill="transparent"/>${chairs(t, tw, th).map(([x, y]) => `<circle cx="${x}" cy="${y}" r="6" fill="${bg}" stroke="${line}" stroke-width="2"/>`).join('')}
                 ${shape} fill="${bg}" stroke="${line}" stroke-width="3" ${state === 'small' ? 'stroke-dasharray="6 5"' : ''}/>
-                <text text-anchor="middle" y="${t.seats ? 1 : 8}" font-size="22" fill="${ink}">${t.number}</text>${t.seats ? `<text text-anchor="middle" y="18" font-size="14" fill="${ink}">${t.seats} pl.</text>` : ''}</g>`;
+                <text text-anchor="middle" y="${t.seats ? 1 : 8}" font-size="22" fill="${ink}">${t.number}</text>${t.seats ? `<text text-anchor="middle" y="18" font-size="14" fill="${ink}">${say('{0} pl.', t.seats)}</text>` : ''}</g>`;
         }).join('');
         const pan = $('.pan'), [left, top] = [pan.scrollLeft, pan.scrollTop];
-        pan.innerHTML = `<svg viewBox="${x0 * 100} ${y0 * 100} ${w * 100} ${h * 100}" width="${Math.floor(w * cell)}" height="${Math.floor(h * cell)}" role="group" aria-label="Plan de la salle">${marks}${tables}</svg>`;
+        pan.innerHTML = `<svg viewBox="${x0 * 100} ${y0 * 100} ${w * 100} ${h * 100}" width="${Math.floor(w * cell)}" height="${Math.floor(h * cell)}" role="group" aria-label="{{ 'Plan de la salle'|say }}">${marks}${tables}</svg>`;
         pan.scrollLeft = left; pan.scrollTop = top;
     }
     function draw() {
         const people = Number(document.getElementById('size').value), alone = data.options.filter((o) => o.ids.length === 1).length;
-        $('#room-count').innerHTML = alone ? `<b>${plural(alone, 'table')} ${alone > 1 ? 'libres' : 'libre'}</b> pour ${plural(people, 'personne')} à cette heure.`
-            : data.options.length ? `Aucune table seule pour ${people} personnes. <b>Touchez une table verte</b> : on en réunit deux.`
-            : 'Aucune table à choisir à cette heure. Essayez une autre heure, ou envoyez votre demande : l\'établissement vous répondra.';
+        $('#room-count').innerHTML = alone ? '<b>' + say(alone > 1 ? '{0} tables libres' : '{0} table libre', alone) + '</b> ' + say(people > 1 ? 'pour {0} personnes à cette heure.' : 'pour {0} personne à cette heure.', people)
+            : data.options.length ? say('Aucune table seule pour {0} personnes. Touchez une table verte : on en réunit deux.', people)
+            : say('Aucune table à choisir à cette heure. Essayez une autre heure, ou envoyez votre demande : l\'établissement vous répondra.');
         drawPlan();
-        $('#room-list').innerHTML = data.options.map((o, i) => `<li><button type="button" data-option="${i}" aria-pressed="${same(o.ids, picked)}"><span>${esc(o.label)}</span><small>${[o.seats ? o.seats + ' places' : '', o.near].filter(Boolean).map(esc).join(', ')}</small></button></li>`).join('');
+        $('#room-list').innerHTML = data.options.map((o, i) => `<li><button type="button" data-option="${i}" aria-pressed="${same(o.ids, picked)}"><span>${esc(say(o.label))}</span><small>${[o.seats ? say('{0} places', o.seats) : '', o.near && say(o.near)].filter(Boolean).map(esc).join(', ')}</small></button></li>`).join('');
         const o = data.options.find((o) => same(o.ids, picked));
-        $('#room-picked span').innerHTML = o ? `<b>${esc(o.label)}</b>${o.seats ? ', ' + o.seats + ' places' : ''}` : 'Sans choix, l\'établissement choisit votre table.';
+        $('#room-picked span').innerHTML = o ? `<b>${esc(say(o.label))}</b>${o.seats ? ', ' + say('{0} places', o.seats) : ''}` : say('Sans choix, l\'établissement choisit votre table.');
         $('#room-picked button').hidden = !o;
-        document.getElementById('send').textContent = o ? 'Demander ' + o.label : 'Envoyer la demande';
+        document.getElementById('send').textContent = o ? say('Demander {0}', say(o.label)) : say('Envoyer la demande');
     }
     function pick(id) {
         // Déjà choisie : le deuxième appui propose un autre groupe avec elle, puis retire le choix
@@ -115,7 +115,7 @@ const room = (() => {
         const offered = next && next.offered && next.tables.length;
         box.hidden = !offered;
         data = offered ? next : null;
-        if (!data) { picked = []; document.getElementById('send').textContent = 'Envoyer la demande'; return; }
+        if (!data) { picked = []; document.getElementById('send').textContent = say('Envoyer la demande'); return; }
         // Le choix reste s'il est encore possible à la nouvelle heure
         if (!data.options.some((o) => same(o.ids, picked))) picked = [];
         $('#room-body').hidden = !data.options.length;

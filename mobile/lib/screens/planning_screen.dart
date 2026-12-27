@@ -103,9 +103,9 @@ class _PlanningScreenState extends State<PlanningScreen> {
         final parts = [
           for (final post in g.posts)
             if (g.on(day, post).isNotEmpty)
-              '${post ?? tr('Sans poste')} ${g.on(day, post).map((s) => s['start'] == g.start && s['end'] == g.end ? s['employee'] : '${s['employee']} (${s['start']}–${s['end']})').join(', ')}',
+              '${post == null ? tr('Sans poste') : trServer(post)} ${g.on(day, post).map((s) => s['start'] == g.start && s['end'] == g.end ? s['employee'] : '${s['employee']} (${s['start']}–${s['end']})').join(', ')}',
         ];
-        if (parts.isNotEmpty) buffer.write('  ${g.label} : ${parts.join(' · ')}\n');
+        if (parts.isNotEmpty) buffer.write('  ${trServer(g.label)} : ${parts.join(' · ')}\n');
       }
       final off = restingOn(week, day);
       if (off.isNotEmpty) buffer.write(tr('  Repos : {0}\n', [off.join(', ')]));
@@ -353,7 +353,7 @@ class _Week extends StatelessWidget {
                   for (final s in ofDay)
                     InfoRow(
                       label: s['employee'] as String,
-                      sub: [s['post'], s['note']].whereType<String>().isEmpty ? null : [s['post'], s['note']].whereType<String>().join(' · '),
+                      sub: s['post'] == null && s['note'] == null ? null : [if (s['post'] != null) trServer(s['post'] as String), if (s['note'] != null) s['note'] as String].join(' · '),
                       value: ltr('${s['start']} – ${s['end']}'),
                       valueSub: '${hours(s['minutes'] as int)}${s['overnight'] == true ? ' · ${tr('fin le lendemain')}' : ''}',
                       onTap: () => onEdit(s),
@@ -368,7 +368,7 @@ class _Week extends StatelessWidget {
             for (final e in employees)
               InfoRow(
                 label: e['name'] as String,
-                sub: e['role'] as String?,
+                sub: e['role'] == null ? null : trServer(e['role'] as String),
                 value: hours(e['plannedMinutes'] as int),
                 valueSub: e['weeklyHours'] == null ? null : tr('contrat {0} h', [e['weeklyHours']]),
                 valueColor: e['weeklyHours'] != null && (e['plannedMinutes'] as int) > (e['weeklyHours'] as int) * 60 ? AppColors.warn : null,
@@ -452,7 +452,7 @@ class _WeekGrid extends StatelessWidget {
                           Text(e['name'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
                           if (e['active'] != true) Text(tr('ne fait plus partie de l\'équipe'), style: TextStyle(fontSize: 13, color: AppColors.muted)),
                           Text(
-                            '${hours(e['plannedMinutes'] as int)}${e['weeklyHours'] == null ? '' : ' / ${e['weeklyHours']} h'}',
+                            '${hours(e['plannedMinutes'] as int)}${e['weeklyHours'] == null ? '' : ' / ${tr('{0} h', ['${e['weeklyHours']}'])}'}',
                             style: TextStyle(fontSize: 13, color: e['weeklyHours'] != null && (e['plannedMinutes'] as int) > (e['weeklyHours'] as int) * 60 ? AppColors.warn : AppColors.muted),
                           ),
                         ],
@@ -524,7 +524,7 @@ class _GridCell extends StatelessWidget {
                         Text(ltr('${s['start']}–${s['end']}'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                         if (s['post'] != null)
                           Text(
-                            s['post'] as String,
+                            trServer(s['post'] as String),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.navySoft),
@@ -649,7 +649,7 @@ class _ShiftEditorState extends State<ShiftEditor> {
             DropdownButtonFormField<int>(
               initialValue: _employee,
               decoration: InputDecoration(labelText: tr('Salarié'), prefixIcon: Icon(Symbols.person_rounded)),
-              items: [for (final e in widget.employees) DropdownMenuItem(value: e['id'] as int, child: Text(e['role'] == null ? e['name'] as String : '${e['name']} · ${e['role']}'))],
+              items: [for (final e in widget.employees) DropdownMenuItem(value: e['id'] as int, child: Text(e['role'] == null ? e['name'] as String : '${e['name']} · ${trServer(e['role'] as String)}'))],
               onChanged: (v) => setState(() => _employee = v),
             ),
             const SizedBox(height: 12),
@@ -680,7 +680,7 @@ class _ShiftEditorState extends State<ShiftEditor> {
               Wrap(
                 spacing: 6,
                 runSpacing: 4,
-                children: [for (final p in widget.posts) ChoiceChip(label: Text(p), selected: _post.text.trim().toLowerCase() == p.toLowerCase(), onSelected: (_) => setState(() => _post.text = p))],
+                children: [for (final p in widget.posts) ChoiceChip(label: Text(trServer(p)), selected: _post.text.trim().toLowerCase() == p.toLowerCase(), onSelected: (_) => setState(() => _post.text = p))],
               ),
             ],
             const SizedBox(height: 12),
@@ -790,12 +790,12 @@ class TeamScreen extends StatelessWidget {
                     ),
                     label: e['name'] as String,
                     sub: [
-                      (e['posts'] as List? ?? const []).isEmpty ? e['role'] : (e['posts'] as List).join(', '),
-                      e['phone'],
+                      (e['posts'] as List? ?? const []).isEmpty ? (e['role'] == null ? null : trServer(e['role'] as String)) : (e['posts'] as List).map((p) => trServer(p as String)).join(', '),
+                      if (e['phone'] != null) ltr(e['phone'] as String),
                       ...situation(e),
                       if (e['active'] != true) tr('ne fait plus partie de l\'équipe'),
                     ].whereType<String>().join(' · '),
-                    value: e['weeklyHours'] == null ? null : '${e['weeklyHours']} h',
+                    value: e['weeklyHours'] == null ? null : tr('{0} h', ['${e['weeklyHours']}']),
                     valueSub: [
                       if (e['weeklyHours'] != null) tr('par semaine'),
                       if (e['dailyRate'] != null) tr('{0} / jour', [dt(e['dailyRate'] as int)]) else if (e['monthlySalary'] != null) dt(e['monthlySalary'] as int),
@@ -852,11 +852,11 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
   final _otherPost = TextEditingController();
 
   /// Postes proposés selon l'activité ; un poste déjà créé garde son nom.
-  static List<String> get postChoices => trade.list('posts');
+  static List<String> get postChoices => trade.posts;
 
   bool _has(String p) => _posts.any((x) => x.toLowerCase() == p.toLowerCase());
 
-  static List<String> get roles => {...trade.list('posts'), tr('Livreur')}.toList();
+  static List<String> get roles => {...trade.posts, lang.isStandard ? 'Livreur' : tr('Livreur')}.toList();
 
   @override
   void dispose() {
@@ -919,7 +919,7 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
           const SizedBox(height: 6),
           Wrap(
             spacing: 6,
-            children: [for (final r in roles) ActionChip(label: Text(r), onPressed: () => setState(() => _role.text = r))],
+            children: [for (final r in roles) ActionChip(label: Text(trServer(r)), onPressed: () => setState(() => _role.text = r))],
           ),
           const SizedBox(height: 14),
           Text(tr('Postes qu\'il ou elle peut tenir'), style: TextStyle(fontSize: 13, color: AppColors.muted)),
@@ -930,7 +930,7 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
             runSpacing: 4,
             children: [
               for (final p in {...postChoices, ..._posts.where((x) => !postChoices.any((c) => c.toLowerCase() == x.toLowerCase()))})
-                FilterChip(label: Text(p), selected: _has(p), onSelected: (on) => setState(() => on ? _posts.add(p) : _posts.removeWhere((x) => x.toLowerCase() == p.toLowerCase()))),
+                FilterChip(label: Text(trServer(p)), selected: _has(p), onSelected: (on) => setState(() => on ? _posts.add(p) : _posts.removeWhere((x) => x.toLowerCase() == p.toLowerCase()))),
             ],
           ),
           const SizedBox(height: 12),
@@ -1260,7 +1260,7 @@ class _PostGrid extends StatelessWidget {
                             ),
                             if (byTeam && (s['post'] as String? ?? '').isNotEmpty)
                               TextSpan(
-                                text: '  ${s['post']}',
+                                text: '  ${trServer(s['post'] as String?)}',
                                 style: TextStyle(fontSize: 13, color: AppColors.muted),
                               ),
                             // Horaire décalé par rapport au service : affiché à côté du nom
@@ -1308,7 +1308,7 @@ class _PostGrid extends StatelessWidget {
               children: [
                 cell(
                   Text(
-                    '${g.label}  ${ltr('${g.start}–${g.end}')}',
+                    '${trServer(g.label)}  ${ltr('${g.start}–${g.end}')}',
                     style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.white, fontSize: 13),
                   ),
                   width: labelWidth + 7 * cellWidth,
@@ -1334,7 +1334,7 @@ class _PostGrid extends StatelessWidget {
                     children: [
                       cell(
                         Text(
-                          post ?? tr('Sans poste'),
+                          post == null ? tr('Sans poste') : trServer(post),
                           style: TextStyle(fontWeight: FontWeight.w600, color: post == null ? AppColors.muted : null),
                         ),
                         first: true,

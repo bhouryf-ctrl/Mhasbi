@@ -581,7 +581,7 @@ class _ReservationsDashboardScreenState extends State<ReservationsDashboardScree
                       icon: Symbols.calendar_view_week_rounded,
                       child: BarChart(
                         values: [for (final d in weekdays) (d['count'] as int).toDouble()],
-                        labels: [for (final d in weekdays) trServer(d['day'] as String).substring(0, 3)],
+                        labels: [for (final d in weekdays) shortDayOf(d['day'] as String)],
                         tips: [for (final d in weekdays) trServer(d['day'] as String)],
                         highlight: busiestDay == null ? null : weekdays.indexOf(busiestDay),
                         format: (v) => tr('{0} réservation(s)', [v.round()]),
@@ -894,7 +894,7 @@ class _AllReservationsScreenState extends State<AllReservationsScreen> {
               children: [
                 InfoRow(label: tr('Jour et heure'), value: '${date(r['startsAt'] as String, weekday: true)} · ${(r['startsAt'] as String).substring(11)}'),
                 InfoRow(label: tr('Personnes'), value: '${r['partySize']}'),
-                InfoRow(label: tr('Téléphone'), value: r['phone'] as String),
+                InfoRow(label: tr('Téléphone'), value: ltr(r['phone'] as String)),
                 InfoRow(label: tr('État'), value: trServer(r['statusLabel'] as String)),
                 InfoRow(label: tr('Table'), value: r['table'] as String? ?? tr('Sans table')),
                 InfoRow(

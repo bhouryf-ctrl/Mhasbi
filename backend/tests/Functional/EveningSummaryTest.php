@@ -73,7 +73,7 @@ final class EveningSummaryTest extends ApiTestCase
         self::assertStringContainsString('Ventes du jour : 120,000 DT', $s['text']);
         self::assertStringNotContainsString('Solde de la journée', $s['text']);
         $this->api('PUT', '/api/evening-summary/settings', ['language' => 'ar']);
-        self::assertStringContainsString('بيع اليوم', $this->api('GET', '/api/evening-summary?date=2026-12-14')['summary']['text']);
+        self::assertStringContainsString('مبيعات اليوم', $this->api('GET', '/api/evening-summary?date=2026-12-14')['summary']['text']);
     }
 
     public function testSettingsAreForTheOwnerAndPhonesAreChecked(): void

@@ -1,0 +1,7 @@
+{# Choix de la langue du client. Il est dans l'adresse, sans cookie. #}
+{% set arabic = customer_lang() == 'ar' %}
+<style>
+    .language { display: flex; justify-content: flex-end; margin: -16px 0 4px; }
+    .language a { padding: 10px 0; color: var(--action); font-size: 15px; font-weight: 500; text-underline-offset: 3px; }
+</style>
+<div class="language"><a href="{{ app.request.pathInfo }}{{ arabic ? '' : '?lang=ar' }}" lang="{{ arabic ? 'fr' : 'ar' }}" hreflang="{{ arabic ? 'fr' : 'ar' }}">{{ arabic ? 'Français' : 'العربية' }}</a></div>

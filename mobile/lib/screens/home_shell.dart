@@ -834,7 +834,7 @@ List<_Space> _spaces() => [
   (id: 'service', icon: Symbols.storefront_rounded, label: tr('Service'), sub: tr('Ventes, caisse, stock, finances, pointage')),
   (id: 'hr', icon: Symbols.diversity_3_rounded, label: tr('RH'), sub: tr('Planning, demandes, contrats, paie')),
   (id: 'compta', icon: Symbols.account_balance_rounded, label: tr('Comptabilité'), sub: tr('Bilan, comptabilité, banque, dépenses, déclarations')),
-  (id: 'analytics', icon: Symbols.monitoring_rounded, label: tr('Analyses'), sub: tr('Ventes par produit, tendances, objectifs du jour')),
+  (id: 'analytics', icon: Trend.board, label: tr('Analyses'), sub: tr('Ventes par produit, tendances, objectifs du jour')),
   (id: 'reservations', icon: Symbols.event_seat_rounded, label: tr('Réservations'), sub: tr('Carnet, demandes en ligne, tables')),
   (id: 'config', icon: Symbols.tune_rounded, label: tr('Config'), sub: tr('Comptes et accès, réglages, abonnement')),
 ];
@@ -962,7 +962,7 @@ String? _leadNotes(String id) => switch (id) {
       return (
         top: [board(tr('Vue d\'ensemble des ventes'))],
         groups: [
-          (icon: Symbols.monitoring_rounded, title: tr('Produits et marges'), entries: pick(['analytics_products', 'analytics_profit', 'analytics_matrix', 'analytics_types'])),
+          (icon: Trend.board, title: tr('Produits et marges'), entries: pick(['analytics_products', 'analytics_profit', 'analytics_matrix', 'analytics_types'])),
           (icon: Symbols.compare_arrows_rounded, title: tr('Ventes'), entries: pick(['analytics_report', 'analytics_table', 'analytics_servers', 'analytics_team', 'analytics_calendar'])),
           (icon: Symbols.flag_rounded, title: tr('Agir'), entries: pick(['analytics_forecast', 'analytics_goals', 'analytics_decisions'])),
         ],

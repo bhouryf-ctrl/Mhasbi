@@ -269,14 +269,14 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
               if (r['reason'] != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: Text(r['reason'] as String, style: TextStyle(color: AppColors.muted)),
+                  child: Text(trServer(r['reason'] as String), style: TextStyle(color: AppColors.muted)),
                 ),
               const SizedBox(height: Space.m),
               Wrap(
                 spacing: Space.s,
                 runSpacing: Space.s,
                 children: [
-                  OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'call'), icon: const Icon(Symbols.call_rounded), label: Text(r['phone'] as String)),
+                  OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'call'), icon: const Icon(Symbols.call_rounded), label: Text(ltr(r['phone'] as String))),
                   if (manage) OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'record'), icon: const Icon(Symbols.person_search_rounded), label: Text(tr('Fiche du client'))),
                   if (manage && status == 'confirmed' && r['reminderMessage'] != null)
                     OutlinedButton.icon(onPressed: () => Navigator.pop(ctx, 'remind'), icon: const Icon(Symbols.notifications_active_rounded), label: Text(tr('Envoyer un rappel'))),
@@ -326,7 +326,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
           () async => confirmed = await api.post('/api/reservations/$id/confirm', r['tableChosen'] == true ? {} : {'tableId': table == 0 ? null : table}) as Json,
           done: tr('Réservation confirmée.'),
         );
-        if (confirmed?['warning'] != null && mounted) await _warn(confirmed!['warning'] as String);
+        if (confirmed?['warning'] != null && mounted) await _warn(trServer(confirmed!['warning'] as String));
         if (confirmed != null && mounted) await sendReservationConfirmation(context, confirmed!);
       case 'send':
         await sendReservationConfirmation(context, r);
@@ -478,7 +478,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
     if (saved == null) return;
     await _reload();
     // Réservation prise au téléphone : on propose d'envoyer tout de suite la confirmation et le QR code
-    if (saved is Json && saved['warning'] != null && mounted) await _warn(saved['warning'] as String);
+    if (saved is Json && saved['warning'] != null && mounted) await _warn(trServer(saved['warning'] as String));
     if (saved is Json && mounted) await sendReservationConfirmation(context, saved);
   }
 

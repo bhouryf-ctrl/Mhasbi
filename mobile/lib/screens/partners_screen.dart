@@ -156,7 +156,7 @@ class PartnersScreen extends StatelessWidget {
                       child: Text(title, style: TypeScale.h3),
                     ),
                     for (final p in partners)
-                      ListTile(leading: _Logo(p, size: 36), title: Text(p['name'] as String), subtitle: Text('${p['label']} · ${p['code']}'), onTap: () => Navigator.pop(sheet, p)),
+                      ListTile(leading: _Logo(p, size: 36), title: Text(p['name'] as String), subtitle: Text('${trServer(p['label'] as String?)} · ${p['code']}'), onTap: () => Navigator.pop(sheet, p)),
                   ],
                 ),
               ),
@@ -382,7 +382,7 @@ class _PartnerCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                StatusPill(p['label'] as String, tone: PillTone.accent, icon: Symbols.sell_rounded),
+                StatusPill(trServer(p['label'] as String), tone: PillTone.accent, icon: Symbols.sell_rounded),
               ],
             ),
             const SizedBox(height: Space.s),
@@ -914,12 +914,12 @@ class _PartnerScreenState extends State<PartnerScreen> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(p['name'] as String, style: TypeScale.h2),
-                        StatusPill(p['label'] as String, tone: PillTone.accent, icon: Symbols.sell_rounded),
+                        StatusPill(trServer(p['label'] as String), tone: PillTone.accent, icon: Symbols.sell_rounded),
                         if (p['active'] != true) StatusPill(tr('Arrêté'), dense: true),
                       ],
                     ),
                     Text('${tr('Code {0}', [p['code']])} · ${_scopeLabel(p)} · ${partnerConditions(p)}', style: TypeScale.small),
-                    if (p['contactName'] != null || p['phone'] != null) Text([p['contactName'], p['phone']].whereType<String>().join(' · '), style: TypeScale.small),
+                    if (p['contactName'] != null || p['phone'] != null) Text([p['contactName'], if (p['phone'] != null) ltr(p['phone'] as String)].whereType<String>().join(' · '), style: TypeScale.small),
                   ],
                 ),
               ),
@@ -1086,7 +1086,7 @@ class _Report extends StatelessWidget {
                         dense: true,
                         leading: Icon(u['source'] == 'menu' ? Symbols.qr_code_2_rounded : Symbols.storefront_rounded, color: pal.inkSecondary),
                         title: Text('${date(u['date'] as String)} · ${u['member'] ?? tr('Client')}'),
-                        subtitle: Text((u['lines'] as List).cast<Json>().map((l) => '${l['quantity']} × ${l['label']}').join(', '), maxLines: 2, overflow: TextOverflow.ellipsis),
+                        subtitle: Text((u['lines'] as List).cast<Json>().map((l) => countedName('${l['quantity']} × ${l['label']}')).join(', '), maxLines: 2, overflow: TextOverflow.ellipsis),
                         trailing: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.end,
@@ -1111,7 +1111,7 @@ class _Report extends StatelessWidget {
                     padding: const EdgeInsets.only(bottom: Space.xxs),
                     child: Row(
                       children: [
-                        Expanded(child: Text('${a['quantity']} × ${a['label']}', style: TypeScale.body)),
+                        Expanded(child: Text(countedName('${a['quantity']} × ${a['label']}'), style: TypeScale.body)),
                         Text('−${dt(a['discount'] as int)}', style: TypeScale.small),
                       ],
                     ),
@@ -1250,7 +1250,7 @@ class _MembersState extends State<_Members> {
                         subtitle: Text(
                           [
                             tr('Carte {0}', [m['cardCode']]),
-                            if (m['phone'] != null) '+${m['phone']}',
+                            if (m['phone'] != null) ltr('+${m['phone']}'),
                           ].join(' · '),
                         ),
                         trailing: IconButton(tooltip: tr('Retirer'), icon: const Icon(Symbols.person_remove_rounded), onPressed: () => _remove(m)),

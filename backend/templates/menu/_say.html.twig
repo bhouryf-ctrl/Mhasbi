@@ -1,0 +1,21 @@
+{# say('Texte {0}', valeur) : le texte dans la langue du client, comme le filtre |say de Twig. #}
+<script>
+const say = (() => {
+    const texts = {{ customer_texts()|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_UNESCAPED_UNICODE') b-or constant('JSON_FORCE_OBJECT'))|raw }};
+    const slot = /\{(\d+)\}/g, letters = (s) => (s.replace(slot, '').match(/\p{L}/gu) || []).length;
+    // Messages du serveur avec des valeurs : le plus précis d'abord
+    const patterns = Object.keys(texts).filter((fr) => /\{\d+\}/.test(fr) && letters(fr) >= 5).sort((a, b) => letters(b) - letters(a)).map((fr) => ({
+        fr, slots: [...fr.matchAll(slot)].map((m) => m[1]), test: new RegExp('^' + fr.replace(/[.*+?^$()|[\]\\\/]/g, '\\$&').replace(slot, '(.*)') + '$'),
+    }));
+    const fill = (text, values) => text.replace(slot, (all, n) => values[n] ?? all);
+    return (fr, ...args) => {
+        if (fr == null) return '';
+        if (texts[fr] !== undefined || args.length) return fill(texts[fr] ?? fr, args);
+        for (const p of patterns) {
+            const m = p.test.exec(fr);
+            if (m) return fill(texts[p.fr], Object.fromEntries(p.slots.map((n, i) => [n, m[i + 1].replace(/ DT/g, ' د.ت')])));
+        }
+        return texts['DT'] ? fr.replace(/\bTable (\d+)/g, 'الطاولة $1') : fr;
+    };
+})();
+</script>

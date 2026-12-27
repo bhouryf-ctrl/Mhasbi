@@ -9,7 +9,10 @@ namespace App\Service\Pastrami;
  */
 final class LocalGuide
 {
+    /** Derja en lettres arabes */
     public const ARABIC = 'ar';
+    /** Arabe standard : une question en lettres arabes, l'application étant en « العربية » */
+    public const STANDARD = 'arb';
     public const DERJA = 'derja';
     public const FRENCH = 'fr';
 
@@ -43,6 +46,14 @@ final class LocalGuide
         }
 
         return $derja > 0 && $derja >= $french ? self::DERJA : self::FRENCH;
+    }
+
+    /** Écriture de la réponse : comme la question, et en arabe standard si c'est la langue de l'application. */
+    public static function scriptFor(string $text, string $lang): string
+    {
+        $script = self::script($text);
+
+        return self::ARABIC === $script && self::STANDARD === $lang ? self::STANDARD : $script;
     }
 
     /**
@@ -112,7 +123,7 @@ final class LocalGuide
     /** Bulle d'accueil (le seul message avec un emoji). */
     public static function welcome(string $lang): array
     {
-        $script = 'ar' === $lang ? self::ARABIC : self::DERJA;
+        $script = \in_array($lang, [self::ARABIC, self::STANDARD], true) ? $lang : self::DERJA;
 
         return ['text' => self::say($script, 'welcome'), 'actions' => self::starters($script)];
     }
@@ -122,6 +133,7 @@ final class LocalGuide
     {
         $replies = match ($script) {
             self::ARABIC => ['نسجل البيع', 'نشوف الستوك', 'نسكر الكاسة', 'نفهم التطبيقة'],
+            self::STANDARD => ['تسجيل المبيعات', 'عرض المخزون', 'إغلاق الصندوق', 'فهم التطبيق'],
             self::FRENCH => ['Enregistrer les ventes', 'Voir le stock', 'Fermer la caisse', 'Comprendre l\'app'],
             default => ['Nsajjel el bi3', 'Nchouf el stock', 'Nsakker el caisse', 'Nfhem el app'],
         };
@@ -148,6 +160,14 @@ final class LocalGuide
                 'off' => 'Pastrami يرقد شوية… عاود بعد شوية. أما هذا اللي نعرفو:',
                 'quota' => 'اليوم حكينا برشا! الكوطا متاع اليوم وفات، عاود غدوة. أما هذا اللي نعرفو:',
             ],
+            self::STANDARD => [
+                'welcome' => 'مرحبًا! أنا Pastrami 👋 ماذا تريد أن تفعل اليوم؟',
+                'found' => "تجد ذلك في « $name ». هل آخذك إلى هناك؟",
+                'locked' => "« $name » غير مشمولة في باقتك. اطّلع على الباقات لترى ما تضيفه.",
+                'unknown' => 'لم أفهم جيدًا. ماذا تريد أن تفعل؟',
+                'off' => 'يأخذ Pastrami قيلولة قصيرة… أعد المحاولة لاحقًا. هذا ما أعرفه الآن:',
+                'quota' => 'تحدّثنا كثيرًا اليوم! بلغنا حدّ اليوم، عد غدًا. هذا ما أعرفه الآن:',
+            ],
             self::FRENCH => [
                 'welcome' => 'Salut ! Moi c\'est Pastrami 👋 Qu\'est-ce que tu veux faire aujourd\'hui ?',
                 'found' => "C'est dans « $name ». Je t'y emmène ?",
@@ -166,6 +186,7 @@ final class LocalGuide
         return [
             self::DERJA => ['go' => 'Wassalni lghadi', 'show' => 'Warrini win', 'plans' => 'Nchouf el formules'],
             self::ARABIC => ['go' => 'وصلني لغادي', 'show' => 'وريني وين', 'plans' => 'نشوف الفورمولات'],
+            self::STANDARD => ['go' => 'خذني إلى هناك', 'show' => 'أرني أين', 'plans' => 'عرض الباقات'],
             self::FRENCH => ['go' => 'Emmène-moi', 'show' => 'Montre-moi où', 'plans' => 'Voir les formules'],
         ][$script][$key];
     }

@@ -37,6 +37,10 @@ class Trade {
   /// Le mot, dans la langue de l'interface.
   String operator [](String key) => trServer(_words[key] as String? ?? _neutral[key] ?? '');
 
+  /// Postes proposés : en arabe standard, le nom français est gardé dans les données et traduit à l'affichage,
+  /// pour qu'un poste ne soit pas enregistré deux fois selon la langue de chacun.
+  List<String> get posts => lang.isStandard ? (_words['posts'] as List? ?? const []).cast<String>() : list('posts');
+
   /// Des suggestions (catégories, postes) : à toucher, jamais imposées.
   List<String> list(String key) => [for (final w in (_words[key] as List? ?? const []).cast<String>()) trServer(w)];
 

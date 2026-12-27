@@ -40,6 +40,27 @@ final class MenuTest extends ApiTestCase
         self::assertStringContainsString('3,800 DT', $this->client->request('GET', $path)->filter('main')->text());
     }
 
+    public function testMenuInArabic(): void
+    {
+        $this->loginAs($this->createCafe());
+        $path = parse_url($this->api('GET', '/api/me')['menuUrl'], \PHP_URL_PATH);
+        $this->logout();
+
+        $french = $this->client->request('GET', $path);
+        self::assertSame('fr', $french->filter('html')->attr('lang'));
+        self::assertSame($path.'?lang=ar', $french->selectLink('العربية')->attr('href'));
+
+        $arabic = $this->client->request('GET', $path.'?lang=ar');
+        self::assertSame(['ar', 'rtl'], [$arabic->filter('html')->attr('lang'), $arabic->filter('html')->attr('dir')]);
+        self::assertStringContainsString('د.ت', $arabic->filter('main')->text());
+        self::assertStringContainsString('مشروبات ساخنة', $arabic->filter('main')->text());
+        self::assertStringNotContainsString('Prix TTC', $arabic->text());
+        self::assertSame($path, $arabic->selectLink('Français')->attr('href'));
+
+        // Une langue inconnue ou mal écrite : la page reste en français
+        self::assertSame('fr', $this->client->request('GET', $path.'?lang[]=ar')->filter('html')->attr('lang'));
+    }
+
     public function testUnknownMenuIsNotFound(): void
     {
         $this->client->request('GET', '/menu/'.str_repeat('0', 32));

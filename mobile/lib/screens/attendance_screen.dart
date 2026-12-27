@@ -181,7 +181,7 @@ class _SheetState extends State<_Sheet> {
               const SizedBox(height: Space.m),
               Row(
                 children: [
-                  Expanded(child: Text(g.label, style: TypeScale.h3)),
+                  Expanded(child: Text(trServer(g.label), style: TypeScale.h3)),
                   StatusPill(ltr('${g.start}–${g.end}'), icon: Symbols.schedule_rounded, dense: true),
                 ],
               ),
@@ -311,9 +311,9 @@ class _AttendanceRow extends StatelessWidget {
                 ),
                 // Sur téléphone : le poste puis l'horaire sur deux lignes
                 if (wide)
-                  Text([if (shift['post'] != null) shift['post'] as String, ltr('${shift['start']}–${shift['end']}')].join(' · '), style: TypeScale.small, maxLines: 1, overflow: TextOverflow.ellipsis)
+                  Text([if (shift['post'] != null) trServer(shift['post'] as String), ltr('${shift['start']}–${shift['end']}')].join(' · '), style: TypeScale.small, maxLines: 1, overflow: TextOverflow.ellipsis)
                 else ...[
-                  if (shift['post'] != null) Text(shift['post'] as String, style: TypeScale.small, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  if (shift['post'] != null) Text(trServer(shift['post'] as String), style: TypeScale.small, maxLines: 1, overflow: TextOverflow.ellipsis),
                   Text(ltr('${shift['start']}–${shift['end']}'), style: TypeScale.small),
                 ],
                 if (shift['clockIn'] != null)

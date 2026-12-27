@@ -530,7 +530,7 @@ const arabic = <String, String>{
   'Employée': 'خدّامة',
   'Café, salon de thé, restaurant :': 'قهوة، صالون شاي، ريستورون:',
   'Mhasbi tient les comptes.': 'ومحاسبي يحسب.',
-  'Sur téléphone et ordinateur · En français et en tounsi': 'على التليفون والكمبيوتر · بالفرنسي والتونسي',
+  'Sur téléphone et ordinateur · En français, en arabe et en tounsi': 'على التليفون والكمبيوتر · بالفرنسي والعربي والتونسي',
   'Factures lues en photo': 'الفاتورات تتقرا بالتصويرة',
   'Prenez la facture en photo : Mhasbi la lit et la range.': 'صوّر الفاتورة: Mhasbi يقراها ويرتّبها.',
   'Stock et caisse à jour': 'السطوك والكاسة ديما محيّنين',

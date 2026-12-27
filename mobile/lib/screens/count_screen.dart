@@ -543,7 +543,7 @@ class _CountScreenState extends State<CountScreen> {
       else if (_resumed && _editing == null && _typed > 0 && _recorded(_service) == null)
         KeptNote(tr('{0} déjà comptés', [articles(_typed)]), onErase: _erase),
       if (orders.isNotEmpty && _recorded(_service) == null)
-        Note(tr('Déjà dans les ventes, par les tables : {0}. Ne les recomptez pas.', [orders.map((o) => '${o['quantity']} ${o['article']}').join(', ')])),
+        Note(tr('Déjà dans les ventes, par les tables : {0}. Ne les recomptez pas.', [orders.map((o) => countedName('${o['quantity']} ${o['article']}')).join(', ')])),
     ];
   }
 
@@ -651,7 +651,7 @@ class _CountScreenState extends State<CountScreen> {
       sub: [
         _money ? articles(_items) : trServer(_service),
         if (_tillItems > 0) tr('dont {0} encaissés', [_tillItems]),
-        if (_money && diff != 0) dt(diff, sign: true) else if (!_money && more != 0) '${more > 0 ? '+' : ''}$more',
+        if (_money && diff != 0) dt(diff, sign: true) else if (!_money && more != 0) ltr('${more > 0 ? '+' : ''}$more'),
       ].join(' · '),
       onTap: _items == 0 ? null : _detail,
     );

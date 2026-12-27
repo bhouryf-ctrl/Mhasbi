@@ -36,6 +36,7 @@ final class PastramiController extends ApiController
             'briefing' => ['enabled' => $user->isBriefingEnabled(), 'from' => $user->getBriefingFrom()],
             'welcome' => LocalGuide::welcome('fr'),
             'welcomeAr' => LocalGuide::welcome('ar'),
+            'welcomeArb' => LocalGuide::welcome('arb'),
             'tours' => $map->toursForUser($user, $cafe),
             'screens' => array_map(static fn ($s) => ['id' => $s['id'], 'name' => $s['name'], 'locked' => $s['locked'], 'tour' => self::tourOf($s['id'], $map->toursForUser($user, $cafe))], $map->forUser($user, $cafe)),
         ]);
@@ -53,7 +54,8 @@ final class PastramiController extends ApiController
         }
         $payload = Payload::fromRequest($request);
         $message = $payload->requiredString('message', 1000);
-        $reply = $pastrami->chat($user, $cafe, $message, $payload->string('screen', null, 40), 'ar' === $payload->string('lang', 'fr', 2) ? 'ar' : 'fr');
+        $lang = $payload->string('lang', 'fr', 3);
+        $reply = $pastrami->chat($user, $cafe, $message, $payload->string('screen', null, 40), \in_array($lang, ['ar', 'arb'], true) ? $lang : 'fr');
 
         return $this->json($reply + ['remaining' => $pastrami->remaining($cafe)]);
     }

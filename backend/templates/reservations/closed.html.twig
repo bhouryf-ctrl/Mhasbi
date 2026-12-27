@@ -1,22 +1,23 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="{{ customer_lang() }}" dir="{{ customer_lang() == 'ar' ? 'rtl' : 'ltr' }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
-    <title>Réservations – {{ cafe.name }}</title>
+    <title>{{ 'Réservations'|say }} – {{ cafe.name }}</title>
     {% include 'reservations/_style.html.twig' %}
 </head>
 <body>
 <header>
+    {% include 'menu/_language.html.twig' %}
     <h1>{{ cafe.name }}</h1>
 </header>
 <main>
     <section>
-        <h2>Pas de réservation en ligne</h2>
-        <p>Cet établissement ne prend pas de réservations en ligne. Vous pouvez venir directement.</p>
-        <p lang="ar" dir="rtl">هذا المحلّ ما يقبلش الحجز على الأنترنت. تنجّم تجي طول.</p>
-        {% if cafe.hasFeature(enum('App\\Enum\\Feature').PublicMenu) %}<p><a href="/menu/{{ cafe.menuToken }}">{{ cafe.businessType.publicPageTitle }}</a></p>{% endif %}
+        <h2>{{ 'Pas de réservation en ligne'|say }}</h2>
+        <p>{{ 'Cet établissement ne prend pas de réservations en ligne. Vous pouvez venir directement.'|say }}</p>
+        {% if customer_lang() == 'fr' %}<p lang="ar" dir="rtl">هذا المحلّ ما يقبلش الحجز على الأنترنت. تنجّم تجي طول.</p>{% endif %}
+        {% if cafe.hasFeature(enum('App\\Enum\\Feature').PublicMenu) %}<p><a href="/menu/{{ cafe.menuToken }}{{ customer_query() }}">{{ cafe.businessType.publicPageTitle|say }}</a></p>{% endif %}
     </section>
 </main>
 </body>

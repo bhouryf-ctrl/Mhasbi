@@ -140,7 +140,7 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
     final amount = line['amount'] as int;
     final same = free.where((m) => ((m['amount'] as int) > 0) == (amount > 0)).toList()..sort((a, b) => ((a['amount'] as int) - amount).abs().compareTo(((b['amount'] as int) - amount).abs()));
     final picked = <String>{};
-    final keys = await _sheet<List<String>>(tr('{0} · {1}', [line['label'], dt(amount, sign: true)]), (context, setSheet) {
+    final keys = await _sheet<List<String>>(tr('{0} · {1}', [trServer(line['label'] as String?), dt(amount, sign: true)]), (context, setSheet) {
       final sum = same.where((m) => picked.contains(m['key'])).fold<int>(0, (s, m) => s + (m['amount'] as int));
       final cards = picked.isNotEmpty && picked.every((k) => k.startsWith('card:'));
       final fee = sum - amount;
@@ -158,7 +158,7 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
                   dense: true,
                   value: picked.contains(m['key']),
                   onChanged: (v) => setSheet(() => v == true ? picked.add(m['key'] as String) : picked.remove(m['key'])),
-                  title: Text(m['label'] as String),
+                  title: Text(trServer(m['label'] as String)),
                   subtitle: Text(date(m['date'] as String, weekday: true)),
                   secondary: Text(dt(m['amount'] as int, sign: true), style: TypeScale.plex(14, weight: FontWeight.w600)),
                 ),
@@ -301,7 +301,7 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
                           Text(tr('Rien ne manque.'), style: TypeScale.small)
                         else ...[
                           Text(tr('Chèque pas encore encaissé, cartes pas encore versées, ou erreur de saisie.'), style: TypeScale.small),
-                          for (final m in missing.take(12)) InfoRow(label: m['label'] as String, sub: date(m['date'] as String, weekday: true), value: dt(m['amount'] as int, sign: true)),
+                          for (final m in missing.take(12)) InfoRow(label: trServer(m['label'] as String), sub: date(m['date'] as String, weekday: true), value: dt(m['amount'] as int, sign: true)),
                           if (missing.length > 12) Text(tr('et {0} autres', [missing.length - 12]), style: TypeScale.small),
                         ],
                       ],
@@ -336,7 +336,7 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      l['label'] as String,
+                      trServer(l['label'] as String),
                       style: TypeScale.plex(15, weight: FontWeight.w600),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -356,7 +356,7 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
               children: [
                 Expanded(
                   child: state == 'done'
-                      ? Text('✓ ${matches.map((m) => m['label']).join(' + ')}', style: TypeScale.small.copyWith(color: p.successInk))
+                      ? Text('✓ ${matches.map((m) => trServer(m['label'] as String?)).join(' + ')}', style: TypeScale.small.copyWith(color: p.successInk))
                       : Text(tr('Rangée sans pointage'), style: TypeScale.small),
                 ),
                 MoreMenu(items: [MoreItem(Symbols.undo_rounded, tr('Remettre à pointer'), () => _match(l, const [])), remove]),
@@ -397,7 +397,7 @@ class _BankStatementScreenState extends State<BankStatementScreen> {
   }
 
   static String _moves(List<Json> m) => m.length == 1
-      ? '${m.first['label']} (${date(m.first['date'] as String)})'
+      ? '${trServer(m.first['label'] as String?)} (${date(m.first['date'] as String)})'
       : m.first['date'] == m.last['date']
       ? tr('ventes par carte du {0}', [date(m.first['date'] as String)])
       : tr('ventes par carte du {0} au {1}', [date(m.first['date'] as String), date(m.last['date'] as String)]);
