@@ -41,6 +41,10 @@ class Employee
     #[ORM\Column(type: 'date_immutable', nullable: true)]
     private ?\DateTimeImmutable $hiredOn = null;
 
+    /** Jour où la fiche a été créée ; null pour les fiches d'avant ce suivi */
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $addedOn = null;
+
     // --- Situation, prise en compte par la génération du planning ---
 
     #[ORM\Column(options: ['default' => 0])]
@@ -126,6 +130,7 @@ class Employee
     {
         $this->cafe = $cafe;
         $this->name = $name;
+        $this->addedOn = new \DateTimeImmutable('today');
     }
 
     public function getId(): ?int { return $this->id; }
@@ -138,6 +143,15 @@ class Employee
 
     public function getMonthlySalary(): ?int { return $this->monthlySalary; }
     public function getHiredOn(): ?\DateTimeImmutable { return $this->hiredOn; }
+
+    /**
+     * Jour à partir duquel son salaire est attendu dans Mhasbi : la date d'entrée ; sans elle, l'ajout de sa fiche,
+     * pour ne pas réclamer la paie de mois où l'établissement ne se servait pas encore de Mhasbi.
+     */
+    public function getPayExpectedFrom(): \DateTimeImmutable
+    {
+        return $this->hiredOn ?? $this->addedOn ?? \DateTimeImmutable::createFromInterface($this->cafe->getCreatedAt())->setTime(0, 0);
+    }
 
     public const SHIFT_KINDS = ['morning', 'afternoon', 'evening', 'any'];
 

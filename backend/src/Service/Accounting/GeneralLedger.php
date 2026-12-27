@@ -24,7 +24,7 @@ final class GeneralLedger
 {
     /** Libellés des comptes utilisés par Mhasbi (les comptes de charges des catégories gardent le nom de la catégorie). */
     public const ACCOUNTS = [
-        '101' => 'Capital ou compte de l\'exploitant (trésorerie de départ)',
+        '101' => 'Capital ou compte de l\'exploitant (trésorerie et stock de départ)',
         '110' => 'Report à nouveau et résultat des mois précédents',
         '401' => 'Fournisseurs d\'exploitation',
         '411' => 'Clients (ventes à crédit)',
@@ -75,6 +75,13 @@ final class GeneralLedger
             ->setParameters(['cafe' => $cafe, 'day' => $day])->getSingleScalarResult();
 
         return max(0, $now - $after);
+    }
+
+    /** Valeur du stock de départ des produits suivis pour la première fois pendant ces jours */
+    private function openingStock(Cafe $cafe, \DateTimeImmutable $from, \DateTimeImmutable $to): int
+    {
+        return (int) $this->em->createQuery('SELECT COALESCE(SUM(m.value), 0) FROM App\Entity\StockMovement m WHERE m.cafe = :cafe AND m.type = :type AND m.cancelled = false AND m.occurredOn BETWEEN :from AND :to')
+            ->setParameters(['cafe' => $cafe, 'type' => \App\Enum\MovementType::Opening, 'from' => $from, 'to' => $to])->getSingleScalarResult();
     }
 
     /**
@@ -181,7 +188,12 @@ final class GeneralLedger
         $today = new \DateTimeImmutable('today');
         for ($m = $p->from->modify('first day of this month'); $m <= $p->to && $m <= $today; $m = $m->modify('+1 month')) {
             $end = min($m->modify('last day of this month'), $today);
-            $variation = $this->stockValueAt($cafe, $end) - $this->stockValueAt($cafe, $m->modify('-1 day'));
+            // Le stock de départ est un apport de l'exploitant (101), pas une baisse des achats
+            $opening = $this->openingStock($cafe, $m, $end);
+            if (0 !== $opening) {
+                $add('OD', $end, 'STK-DEPART-'.$m->format('Y-m'), 'Stock de départ de '.$m->format('m/Y'), [['37', $opening, 0], ['101', 0, $opening]]);
+            }
+            $variation = $this->stockValueAt($cafe, $end) - $this->stockValueAt($cafe, $m->modify('-1 day')) - $opening;
             if (0 !== $variation) {
                 $add('OD', $end, 'STK-'.$m->format('Y-m'), 'Variation de stock de '.$m->format('m/Y'), $variation > 0
                     ? [['37', $variation, 0], ['6037', 0, $variation]]

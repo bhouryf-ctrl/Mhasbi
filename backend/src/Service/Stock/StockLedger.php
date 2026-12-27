@@ -50,7 +50,7 @@ final class StockLedger
 
     /**
      * Ajuste le stock théorique à la quantité comptée lors d'un inventaire.
-     * Renvoie null si aucun écart.
+     * Renvoie null si aucun écart. Le premier comptage d'un produit jamais suivi est son stock de départ, pas un gain.
      */
     public function adjustTo(Product $product, int $counted, \DateTimeImmutable $date, string $reason = 'Inventaire'): ?StockMovement
     {
@@ -58,6 +58,7 @@ final class StockLedger
         if (0 === $gap) {
             return null;
         }
+        $type = $gap > 0 && $this->isUntracked($product) ? MovementType::Opening : MovementType::Inventory;
 
         if ($gap < 0) {
             $value = -$this->valuator->consume($product, -$gap, $product->getCafe()->getValuationMethod());
@@ -70,7 +71,14 @@ final class StockLedger
             $value = (int) round($gap * $unitCost);
         }
 
-        return $this->record(new StockMovement($product, MovementType::Inventory, $gap, $value, $date, $reason));
+        return $this->record(new StockMovement($product, $type, $gap, $value, $date, $reason));
+    }
+
+    /** Produit dont le stock n'a encore jamais bougé (un mouvement annulé ne compte pas) */
+    private function isUntracked(Product $product): bool
+    {
+        return 0 === $product->getQuantity() && (null === $product->getId()
+            || null === $this->em->getRepository(StockMovement::class)->findOneBy(['product' => $product, 'cancelled' => false]));
     }
 
     /**

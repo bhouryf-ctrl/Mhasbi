@@ -42,6 +42,7 @@ final class RegisterSales
         private readonly ClosureValidator $validator,
         private readonly CustomerCredits $credits,
         private readonly \App\Service\Fiscal\FiscalJournal $journal,
+        private readonly DayState $day,
     ) {
     }
 
@@ -49,9 +50,11 @@ final class RegisterSales
      * Vente : les prix viennent toujours de la carte, jamais de la requête.
      * Une vente renvoyée avec la même référence d'appareil (réseau coupé puis revenu) rend le ticket déjà fait.
      *
+     * Journée clôturée : plus de vente, sauf celle faite avant la clôture ($soldAt) et retenue sur l'appareil faute de réseau.
+     *
      * @param list<array{articleId: int, quantity: int}> $lines
      */
-    public function sell(Cafe $cafe, ?User $seller, array $lines, string $payment, ?int $received = null, ?string $customerName = null, ?string $clientRef = null): RegisterTicket
+    public function sell(Cafe $cafe, ?User $seller, array $lines, string $payment, ?int $received = null, ?string $customerName = null, ?string $clientRef = null, ?\DateTimeImmutable $soldAt = null): RegisterTicket
     {
         if (!$cafe->hasFeature(Feature::Register)) {
             throw new BusinessRuleException(['La caisse n\'est pas ouverte : choisissez le mode de vente « Caisse » dans les réglages.']);
@@ -68,6 +71,10 @@ final class RegisterSales
             if (null !== $done) {
                 return $done;
             }
+        }
+        $closing = $this->day->closing($cafe, $cafe->businessDay());
+        if (null !== $closing && (null === $soldAt || $soldAt >= $closing->getClosedAt())) {
+            $this->day->assertOpen($cafe, $cafe->businessDay());
         }
         $customer = null;
         if ('credit' === $payment) {
@@ -165,6 +172,7 @@ final class RegisterSales
             if (null !== $done) {
                 return $done;
             }
+            $this->day->assertOpen($cafe, $cafe->businessDay());
             if ('cancelled' === $order->getStatus()) {
                 throw new BusinessRuleException(['Cette commande est annulée : rien à encaisser.']);
             }
@@ -232,6 +240,8 @@ final class RegisterSales
         if (null === $reason || '' === trim($reason)) {
             throw new BusinessRuleException(['Écrivez le motif de l\'annulation : il reste sur le ticket.']);
         }
+        // L'argent rendu sort du tiroir d'aujourd'hui, même pour un ticket d'hier
+        $this->day->assertOpen($ticket->getCafe(), $ticket->getCafe()->businessDay());
         $this->em->wrapInTransaction(function () use ($ticket, $by, $reason): void {
             $ticket->cancel($by, $reason);
             // Acompte ou solde d'un gâteau annulé : il est de nouveau à payer

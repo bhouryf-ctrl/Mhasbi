@@ -136,8 +136,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
   /// Le gérant peut défaire une commande qui vient de partir : la vente et le stock sont remis, le ticket reste annulé.
   VoidCallback? _undoSent(int id) => _manager ? () => _act(null, '/api/orders/$id/cancel', {'reason': tr('Annulée aussitôt')}, tr('Commande annulée')) : null;
 
-  Future<void> _validate(NavigatorState? sheet, Json o, [Json body = const {}]) =>
-      _act(sheet, '/api/orders/${o['id']}/validate', body, tr('{0} : envoyée en préparation', [o['table']]), onUndo: _undoSent(o['id'] as int));
+  Future<void> _validate(NavigatorState? sheet, Json o, [Json body = const {}]) => whenDayOpen(
+    context,
+    () => _act(sheet, '/api/orders/${o['id']}/validate', body, tr('{0} : envoyée en préparation', [o['table']]), onUndo: _undoSent(o['id'] as int)),
+  );
 
   /// Article épuisé : baisser sa quantité avant de valider.
   Future<void> _validateLess(NavigatorState? sheet, Json o) async {
@@ -290,7 +292,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
   });
 
   /// Nouvelle commande sur une table libre, ou ajout à une table occupée ([busy]).
-  Future<void> _take(Json table, {NavigatorState? sheet, bool busy = false}) async {
+  Future<void> _take(Json table, {NavigatorState? sheet, bool busy = false}) => whenDayOpen(context, () async {
+    if (!mounted) return;
     final drafts = _drafts;
     if (drafts == null) return;
     if (sheet?.mounted ?? false) sheet!.pop();
@@ -303,7 +306,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     showDone(context, tr('{0} : commande envoyée', [sent['table']]), onUndo: _undoSent(sent['id'] as int));
     await showStockWarnings(context, sent['stockWarnings']);
     await _load();
-  }
+  });
 
   void _new() {
     final free = _free();

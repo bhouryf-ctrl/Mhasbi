@@ -195,6 +195,7 @@ final class AccountingReport
 
     /**
      * Coût des marchandises vendues : sorties valorisées par les ventes, les pertes et les écarts d'inventaire.
+     * Le stock de départ n'y entre pas : il était déjà là, ce n'est ni un achat ni un gain.
      *
      * @return array{sales: int, losses: int, inventory: int, total: int}
      */
@@ -288,7 +289,8 @@ final class AccountingReport
         }
         $due = 0;
         foreach ($this->em->getRepository(Employee::class)->findBy(['cafe' => $cafe]) as $employee) {
-            $salary = $payrolls[$employee->getId()] ?? ($employee->isActive() ? $employee->getMonthlySalary() : null);
+            // Sans paie saisie, le salaire convenu ne compte qu'à partir de l'embauche (ou de l'ajout de la fiche)
+            $salary = $payrolls[$employee->getId()] ?? ($employee->isActive() && $employee->getPayExpectedFrom() <= $p->to ? $employee->getMonthlySalary() : null);
             if (null !== $salary && (null === $employee->getHiredOn() || $employee->getHiredOn() <= $p->to)) {
                 $due += $salary;
             }

@@ -19,6 +19,7 @@ const arabic = <String, String>{
   'Ventes': 'المبيعات',
   'Perte': 'خسارة',
   'Inventaire': 'الجرد',
+  'Stock de départ': 'ستوك البداية',
   'Espèces': 'كاش',
   'Virement': 'فيرمون',
   'Carte': 'الكارت',

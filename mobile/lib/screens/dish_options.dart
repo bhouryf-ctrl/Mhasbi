@@ -4,11 +4,13 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
+import '../ui/pieces.dart';
 import '../ui/widgets.dart';
+import 'service_kit.dart';
 
 /// Une ligne du panier : un article, ses options et sa remarque. Le même article avec d'autres options fait une autre ligne.
 class DishLine {
-  DishLine(this.article, {this.options = const [], this.note = '', this.quantity = 1});
+  DishLine(this.article, {this.options = const [], this.note = '', this.quantity = 1, this.grams});
 
   final Json article;
 
@@ -17,17 +19,22 @@ class DishLine {
   final String note;
   int quantity;
 
+  /// Vendu au poids : grammes d'une part ; le prix de l'article est au kilo
+  final int? grams;
+
   int get articleId => article['id'] as int;
-  int get unitPrice => (article['salePrice'] as int? ?? 0) + options.fold<int>(0, (s, o) => s + (o['price'] as int? ?? 0));
+  int get _price => article['salePrice'] as int? ?? 0;
+  int get unitPrice => (grams == null ? _price : (_price * grams! / 1000).round()) + options.fold<int>(0, (s, o) => s + (o['price'] as int? ?? 0));
   int get amount => unitPrice * quantity;
 
   /// « Saignant, Frites · sans sel »
-  String get detail => [if (options.isNotEmpty) options.map((o) => o['choice']).join(', '), if (note.isNotEmpty) note].join(' · ');
+  String get detail => [if (grams != null) weightText(grams!), if (options.isNotEmpty) options.map((o) => o['choice']).join(', '), if (note.isNotEmpty) note].join(' · ');
   String get key => '$articleId|$detail';
 
   Json get body => {
     'articleId': articleId,
     'quantity': quantity,
+    'grams': ?grams,
     if (options.isNotEmpty)
       'options': [
         for (final o in options) {'group': o['group'], 'choice': o['choice']},
@@ -35,6 +42,9 @@ class DishLine {
     if (note.isNotEmpty) 'note': note,
   };
 }
+
+/// « 350 g », « 1,245 kg » : le poids exact, écrit comme sur le ticket
+String weightText(int grams) => grams >= 1000 ? '${decimal(grams / 1000, digits: 3)} ${tr('kg')}' : '$grams g';
 
 List<Json> optionsOf(Json? article) => ((article?['options'] as List?) ?? const []).cast<Json>();
 
@@ -49,9 +59,45 @@ void addDish(List<DishLine> cart, DishLine line) {
   cart.add(line);
 }
 
+/// Le vendeur ou le serveur écrit les grammes lus sur la balance ; null si on ferme la fenêtre.
+Future<int?> askWeight(BuildContext context, Json a) async {
+  final c = TextEditingController();
+  final grams = await openSheet<int>(
+    context,
+    title: a['name'] as String,
+    builder: (sheet) => StatefulBuilder(
+      builder: (sheet, set) {
+        final v = int.tryParse(c.text.trim());
+        final ok = v != null && v > 0 && v <= 20000;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(tr('{0} le kilo', [dt(a['salePrice'] as int)]), style: Txt.muted),
+            const SizedBox(height: 14),
+            Field(
+              label: tr('Grammes lus sur la balance'),
+              controller: c,
+              unit: 'g',
+              whole: true,
+              autofocus: true,
+              error: wholeError(c.text) ?? (v != null && v > 20000 ? tr('20 kg au plus') : null),
+              onChanged: (_) => set(() {}),
+            ),
+            const SizedBox(height: 14),
+            FilledButton(onPressed: ok ? () => Navigator.pop(sheet, v) : null, child: Text(ok ? tr('Ajouter · {0}', [dt(((a['salePrice'] as int) * v / 1000).round())]) : tr('Ajouter'))),
+          ],
+        );
+      },
+    ),
+  );
+  Future<void>.delayed(const Duration(seconds: 1), c.dispose);
+  return grams;
+}
+
 /// Choix des options d'un plat (et remarque) ; null si on ferme la fenêtre.
-Future<DishLine?> askOptions(BuildContext context, Json article, {bool withNote = true}) {
-  final sheet = _OptionsSheet(article: article, withNote: withNote);
+Future<DishLine?> askOptions(BuildContext context, Json article, {bool withNote = true, int? grams}) {
+  final sheet = _OptionsSheet(article: article, withNote: withNote, grams: grams);
   return isWide(context)
       ? showDialog<DishLine>(
           context: context,
@@ -63,10 +109,11 @@ Future<DishLine?> askOptions(BuildContext context, Json article, {bool withNote 
 }
 
 class _OptionsSheet extends StatefulWidget {
-  const _OptionsSheet({required this.article, required this.withNote});
+  const _OptionsSheet({required this.article, required this.withNote, this.grams});
 
   final Json article;
   final bool withNote;
+  final int? grams;
 
   @override
   State<_OptionsSheet> createState() => _OptionsSheetState();
@@ -88,6 +135,7 @@ class _OptionsSheetState extends State<_OptionsSheet> {
 
   DishLine get _line => DishLine(
     widget.article,
+    grams: widget.grams,
     quantity: _quantity,
     note: _note.text.trim(),
     options: [
