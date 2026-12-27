@@ -10,13 +10,18 @@ import '../core/session.dart';
 import '../core/trade.dart';
 import '../ui/bento.dart';
 import '../ui/charts.dart';
+import '../ui/night.dart';
 import '../ui/widgets.dart';
+import 'earnings_board.dart';
 
 /// Tableaux des ventes comme dans le classeur Excel d'un restaurant : quantités vendues par produit,
 /// rangées par catégorie : une liste avec statut et tendance, puis le détail par jour d'un mois, par mois, ou par jour de la semaine
 /// (tous les lundis de l'année et leur moyenne). En tête : chiffre d'affaires, part cuisine et part boissons.
 class SalesTableView extends StatefulWidget {
-  const SalesTableView({super.key});
+  const SalesTableView({super.key, this.joined = true});
+
+  /// Rien entre le bandeau et ce tableau : le bleu nuit se prolonge.
+  final bool joined;
 
   @override
   State<SalesTableView> createState() => _SalesTableViewState();
@@ -50,50 +55,51 @@ class _SalesTableViewState extends State<SalesTableView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: Space.xs,
-          runSpacing: Space.xs,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            SegmentedButton<String>(
-              segments: [
-                ButtonSegment(value: 'month', label: Text(tr('Un mois'))),
-                ButtonSegment(value: 'year', label: Text(tr('12 mois'))),
-                ButtonSegment(value: 'weekday', label: Text(tr('Un jour de la semaine'))),
-              ],
-              selected: {_view},
-              showSelectedIcon: false,
-              onSelectionChanged: (s) => setState(() => _view = s.first),
-            ),
-            if (_view == 'month' && _month != null) ...[
-              IconButton(onPressed: () => setState(() => _month = shiftMonth(_month!, -1)), icon: const Icon(Symbols.chevron_left_rounded), tooltip: tr('Mois précédent')),
-              Text(monthLabel(_month!), style: TypeScale.h3),
-              IconButton(
-                onPressed: _month!.compareTo(currentMonth()) >= 0 ? null : () => setState(() => _month = shiftMonth(_month!, 1)),
-                icon: const Icon(Symbols.chevron_right_rounded),
-                tooltip: tr('Mois suivant'),
+        NightHero(
+          above: widget.joined ? NightHero.gap(context) + Space.m : 0,
+          last: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: NightTabs<String>(
+                  items: [('month', tr('Un mois')), ('year', tr('12 mois')), ('weekday', tr('Un jour'))],
+                  selected: _view,
+                  onSelect: (v) => setState(() => _view = v),
+                ),
+              ),
+              const SizedBox(height: Space.xs),
+              Row(
+                children: [
+                  if (_view == 'month' && _month != null) ...[
+                    IconButton(onPressed: () => setState(() => _month = shiftMonth(_month!, -1)), icon: const Icon(Symbols.chevron_left_rounded), tooltip: tr('Mois précédent')),
+                    Flexible(
+                      child: Text(monthLabel(_month!), maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.h3.copyWith(color: Colors.white)),
+                    ),
+                    IconButton(
+                      onPressed: _month!.compareTo(currentMonth()) >= 0 ? null : () => setState(() => _month = shiftMonth(_month!, 1)),
+                      icon: const Icon(Symbols.chevron_right_rounded),
+                      tooltip: tr('Mois suivant'),
+                    ),
+                  ],
+                  if (_view == 'weekday')
+                    DropdownButton<int>(
+                      value: _weekday,
+                      underline: const SizedBox.shrink(),
+                      dropdownColor: Palette.current.hero,
+                      iconEnabledColor: Colors.white,
+                      style: TypeScale.h3.copyWith(color: Colors.white),
+                      items: [for (var i = 1; i <= 7; i++) DropdownMenuItem(value: i, child: Text(tr(_weekdays[i - 1])))],
+                      onChanged: (v) => setState(() => _weekday = v ?? _weekday),
+                    ),
+                  const Spacer(),
+                  IconButton(onPressed: _export, icon: const Icon(Symbols.download_rounded), tooltip: tr('Exporter pour Excel')),
+                ],
               ),
             ],
-            if (_view == 'weekday')
-              DropdownButton<int>(
-                value: _weekday,
-                underline: const SizedBox.shrink(),
-                items: [for (var i = 1; i <= 7; i++) DropdownMenuItem(value: i, child: Text(tr(_weekdays[i - 1])))],
-                onChanged: (v) => setState(() => _weekday = v ?? _weekday),
-              ),
-            TextButton.icon(onPressed: _export, icon: const Icon(Symbols.download_rounded), label: Text(tr('Exporter pour Excel'))),
-            if (trade.splitsByFamily && (SessionScope.of(context).me?.isOwner ?? false))
-              TextButton.icon(
-                onPressed: () async {
-                  final changed = await showDialog<bool>(context: context, builder: (_) => const _CategoryFamiliesDialog());
-                  if (changed == true && mounted) setState(() => _families++);
-                },
-                icon: const Icon(Symbols.category_rounded),
-                label: Text(tr('Familles des catégories')),
-              ),
-          ],
+          ),
         ),
-        const SizedBox(height: Space.s),
         Loader<Json>(key: ValueKey('${_query}_$_families'), load: () async => await api.get('/api/analytics/table', _query) as Json, builder: (context, data, reload) => _table(data)),
       ],
     );
@@ -126,41 +132,71 @@ class _SalesTableViewState extends State<SalesTableView> {
     while (done > 1 && sales[done - 1] == 0) {
       done--;
     }
-    final keys = {for (final g in groups) for (final c in (g['categories'] as List).cast<Json>()) _keyOf(g, c)};
+    final keys = {
+      for (final g in groups)
+        for (final c in (g['categories'] as List).cast<Json>()) _keyOf(g, c),
+    };
     final allOpen = keys.isNotEmpty && _open.containsAll(keys);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Sur un téléphone, la liste des mois porte déjà ses barres
-        if (sales.length > 1 && total > 0 && !(_view == 'year' && MediaQuery.sizeOf(context).width < Breakpoints.tablet)) ...[
-          BentoPanel(
-            title: switch (_view) {
-              'year' => tr('Quel mois a le mieux marché ?'),
-              'weekday' => tr('Ce jour marche-t-il mieux qu\'avant ?'),
-              _ => tr('Quel jour a le mieux marché ?'),
-            },
-            trailing: Text(tr('{0} en tout', [dtShort(total)]), style: TypeScale.small),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (sales.length <= 12)
-                  BarChart(values: [for (final v in sales) v.toDouble()], labels: headers, highlight: top, format: dtShort, height: 180, semantics: tr('Chiffre d\'affaires TTC'))
-                else
-                  TrendChart(
-                    // Les jours sans vente (fermés ou à venir) ne sont pas tracés
-                    values: [for (final v in sales) v == 0 ? null : v.toDouble()],
-                    compare: [for (final _ in sales) average.toDouble()],
-                    labels: headers,
-                    format: dtShort,
-                    valueLabel: tr('Vendu'),
-                    compareLabel: tr('Moyenne'),
-                    annotations: {top: tr('Record')},
-                    height: 180,
-                    semantics: tr('Chiffre d\'affaires TTC'),
-                  ),
-                Verdict(tr('Record : {0} avec {1}, contre {2} en moyenne.', [headers[top], dtShort(sales[top]), dtShort(average)])),
+        NightHero(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              NightFigure(
+                label: switch (_view) {
+                  'year' => tr('Ventes sur 12 mois'),
+                  'weekday' => tr('Ventes de ce jour sur 12 mois'),
+                  _ => tr('Ventes du mois'),
+                },
+                money: total,
+              ),
+              if (sales.length > 1 && total > 0) ...[
+                const SizedBox(height: Space.m),
+                TrendChart(
+                  onNight: true,
+                  // Les jours sans vente (fermés ou à venir) ne sont pas tracés
+                  values: [for (final v in sales) v == 0 ? null : v.toDouble()],
+                  compare: [for (final _ in sales) average.toDouble()],
+                  labels: headers,
+                  format: dtShort,
+                  valueLabel: tr('Vendu'),
+                  compareLabel: tr('Moyenne'),
+                  unfinished: columns.isNotEmpty && sales.last > 0 && (columns.last['key'] as String).compareTo(running) >= 0,
+                  height: 150,
+                  semantics: tr('Chiffre d\'affaires TTC'),
+                ),
+                const SizedBox(height: Space.xs),
+                Text(tr('Trait pointillé : la moyenne.'), style: TypeScale.small.copyWith(color: NightFigure.soft)),
               ],
-            ),
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.s),
+        if (total > 0) ...[
+          BlueTiles(
+            tiles: [
+              (
+                icon: Symbols.emoji_events_rounded,
+                label: switch (_view) {
+                  'year' => tr('Meilleur mois : {0}', [headers[top]]),
+                  _ => tr('Meilleur jour : {0}', [headers[top]]),
+                },
+                value: dtWhole(sales[top]),
+                note: null,
+                onTap: null,
+              ),
+              (icon: Symbols.equalizer_rounded, label: _view == 'year' ? tr('Moyenne par mois') : tr('Moyenne par jour'), value: dtWhole(average), note: null, onTap: null),
+            ],
+          ),
+          const SizedBox(height: Space.m),
+        ],
+        if (_view == 'month' && _month != null && total > 0 && _seesMoney) ...[
+          BentoPanel(
+            title: tr('Quels produits rapportent le plus ?'),
+            trailing: Text(tr('marge du mois'), style: TypeScale.small),
+            child: ProfitableProducts(key: ValueKey('profit_${_month}_$_families'), month: _month!),
           ),
           const SizedBox(height: Space.m),
         ],
@@ -177,8 +213,16 @@ class _SalesTableViewState extends State<SalesTableView> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             for (final f in ['', 'Cuisine', 'Boissons', 'Autres'])
-              if (f.isEmpty || trade.splitsByFamily && (data['groups'] as List).any((g) => (g as Json)['family'] == f))
-                FilterPill(label: f.isEmpty ? tr('Tout') : trade.family(f), selected: _family == f, onTap: () => setState(() => _family = f)),
+              if (f.isEmpty || trade.splitsByFamily && (data['groups'] as List).any((g) => (g as Json)['family'] == f)) FilterPill(label: f.isEmpty ? tr('Tout') : trade.family(f), selected: _family == f, onTap: () => setState(() => _family = f)),
+            if (trade.splitsByFamily && (SessionScope.of(context).me?.isOwner ?? false))
+              TextButton.icon(
+                onPressed: () async {
+                  final changed = await showDialog<bool>(context: context, builder: (_) => const _CategoryFamiliesDialog());
+                  if (changed == true && mounted) setState(() => _families++);
+                },
+                icon: const Icon(Symbols.category_rounded),
+                label: Text(tr('Familles des catégories')),
+              ),
             if (keys.isNotEmpty)
               TextButton.icon(
                 onPressed: () => setState(() => allOpen ? _open.clear() : _open.addAll(keys)),
@@ -223,7 +267,7 @@ class _SalesTableViewState extends State<SalesTableView> {
   }
 
   // Couleurs pleines des statuts, avec un texte foncé dessus
-  static const _up = Color(0xFF5CCB98), _flat = Color(0xFFFFCB45), _down = Color(0xFFF39393), _ink = Color(0xFF14203F);
+  static const _up = Color(0xFF9DBBF5), _flat = Color(0xFFE6ECFA), _down = Color(0xFFFFE08A), _ink = Color(0xFF14203F);
 
   static Color? _level(num value, num reference) => reference <= 0 || value <= 0 ? null : (value >= reference * 1.05 ? _up : (value <= reference * 0.95 ? _down : _flat));
 
@@ -245,7 +289,11 @@ class _SalesTableViewState extends State<SalesTableView> {
 
   /// Évolution des dernières périodes finies face aux précédentes, en pour cent ; nulle quand le recul manque.
   int? _change(List<int> values, int done) {
-    final k = switch (_view) { 'year' => 3, 'weekday' => 4, _ => 7 };
+    final k = switch (_view) {
+      'year' => 3,
+      'weekday' => 4,
+      _ => 7,
+    };
     if (done < 2 * k) return null;
     final last = values.sublist(done - k, done).fold<int>(0, (a, b) => a + b);
     final before = values.sublist(done - 2 * k, done - k).fold<int>(0, (a, b) => a + b);
@@ -256,32 +304,30 @@ class _SalesTableViewState extends State<SalesTableView> {
 
   static Color _familyColor(String family) => switch (family) {
     'Cuisine' => Charts.blue,
-    'Boissons' => Charts.orange,
-    _ => Charts.teal,
+    'Boissons' => Charts.gold,
+    _ => Charts.sky,
   };
 
   static String _keyOf(Json group, Json category) => '${group['family']}/${category['name']}';
 
   void _toggle(String key) => setState(() => _open.contains(key) ? _open.remove(key) : _open.add(key));
 
+  bool get _seesMoney => SessionScope.of(context).me?.canSeeMoney ?? false;
+
   // ---- Les mois : une ligne par mois, du plus récent au plus ancien ----
 
   static String _capital(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
-
-  static String _percent(int v) => '${v > 0 ? '+' : ''}${decimal(v, digits: 0)}\u00a0%'.replaceFirst('-', '−');
 
   Widget _months(List<Json> columns, Json r, List<Json> groups, List<int> sales, int top, int done) {
     final p = Palette.current;
     List<int> ints(Object? v) => (v as List).map((e) => (e as num).toInt()).toList();
     final food = ints(r['food']), drinks = ints(r['drinks']);
-    final foodShare = r['foodShare'] as List, drinksShare = r['drinksShare'] as List;
     final families = trade.splitsByFamily;
     // Les mois d'avant l'ouverture n'ont rien à montrer
     final first = sales.indexWhere((v) => v > 0);
     String key(int i) => columns[i]['key'] as String;
     String money(int v) => '${_money(v)} DT'.replaceAll(' ', '\u00a0');
     int? change(int i) => i <= first || i >= done || sales[i - 1] == 0 ? null : ((sales[i] / sales[i - 1] - 1) * 100).round();
-    String share(Object? v) => v == null ? '' : '${decimal(v as num, digits: 0)}\u00a0%';
     TextStyle figure({bool strong = false}) => TypeScale.body.copyWith(fontWeight: strong ? FontWeight.w600 : FontWeight.w400, fontFeatures: const [FontFeature.tabularFigures()]);
 
     Widget bar(int i) => LayoutBuilder(
@@ -291,7 +337,7 @@ class _SalesTableViewState extends State<SalesTableView> {
           width: box.maxWidth * sales[i] / sales[top],
           height: 8,
           decoration: BoxDecoration(
-            color: i == top ? Charts.orange : Charts.blue.withValues(alpha: i < done ? 1 : 0.45),
+            color: i == top ? Charts.gold : Charts.blue.withValues(alpha: i < done ? 1 : 0.45),
             borderRadius: const BorderRadiusDirectional.horizontal(end: Radius.circular(4)),
           ),
         ),
@@ -301,14 +347,11 @@ class _SalesTableViewState extends State<SalesTableView> {
     Widget evolution(int i) {
       final c = change(i);
       final running = i >= done;
-      return Container(
-        margin: const EdgeInsets.symmetric(vertical: 0.5),
-        alignment: Alignment.center,
-        color: c == null ? p.surfaceAlt : (c >= 5 ? _up : (c <= -5 ? _down : _flat)),
+      return Center(
         child: Text(
-          running ? tr('En cours') : (c == null ? '–' : _percent(c)),
+          running ? tr('En cours') : (c == null ? '–' : '${c > 0 ? '▲ ' : (c < 0 ? '▼ ' : '')}${decimal(c.abs(), digits: 0)}\u00a0%'),
           textDirection: running ? null : TextDirection.ltr,
-          style: TypeScale.small.copyWith(color: c == null ? AppColors.muted : _ink, fontWeight: FontWeight.w600),
+          style: TypeScale.table.copyWith(color: c == null || c == 0 ? AppColors.muted : (c > 0 ? p.successInk : p.dangerInk), fontWeight: FontWeight.w600),
         ),
       );
     }
@@ -316,7 +359,9 @@ class _SalesTableViewState extends State<SalesTableView> {
     Widget name(int i) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Flexible(child: Text(_capital(monthLabel(key(i))), maxLines: 1, overflow: TextOverflow.ellipsis, style: figure(strong: true))),
+        Flexible(
+          child: Text(_capital(monthLabel(key(i))), maxLines: 1, overflow: TextOverflow.ellipsis, style: figure(strong: true)),
+        ),
         Icon(_openMonth == key(i) ? Symbols.expand_less_rounded : Symbols.expand_more_rounded, size: 18, color: AppColors.muted),
       ],
     );
@@ -341,16 +386,22 @@ class _SalesTableViewState extends State<SalesTableView> {
       final split = [
         if (families) ...[
           Text(tr('D\'où viennent les ventes'), style: TypeScale.small),
-          pair(trade['food'], [money(food[i]), share(foodShare[i])].join(' · ')),
-          pair(tr('Boissons'), [money(drinks[i]), share(drinksShare[i])].join(' · ')),
-          if (sales[i] - food[i] - drinks[i] > 0) pair(tr('Autres'), money(sales[i] - food[i] - drinks[i])),
+          const SizedBox(height: Space.xs),
+          DonutChart(
+            slices: [
+              if (food[i] > 0) Slice(trade['food'], food[i], Charts.blue),
+              if (drinks[i] > 0) Slice(tr('Boissons'), drinks[i], Charts.gold),
+              if (sales[i] - food[i] - drinks[i] > 0) Slice(tr('Autres'), sales[i] - food[i] - drinks[i], Charts.sky),
+            ],
+            center: amountShort(sales[i]),
+            centerLabel: currency,
+            format: dtShort,
+            semantics: tr('D\'où viennent les ventes'),
+          ),
         ],
       ];
       final best = [
-        if (items.isNotEmpty) ...[
-          Text(tr('Les plus vendus du mois'), style: TypeScale.small),
-          for (final a in items.take(5)) pair(a.name, decimal(a.sold, digits: 0)),
-        ],
+        if (items.isNotEmpty) ...[Text(tr('Les plus vendus du mois'), style: TypeScale.small), for (final a in items.take(5)) pair(a.name, decimal(a.sold, digits: 0))],
       ];
       return Container(
         color: p.surfaceAlt,
@@ -375,6 +426,7 @@ class _SalesTableViewState extends State<SalesTableView> {
                   if (split.isNotEmpty) const SizedBox(height: Space.s),
                   column(best),
                 ],
+                if (_seesMoney) ...[const SizedBox(height: Space.s), Text(tr('Les plus rentables du mois'), style: TypeScale.small), ProfitableProducts(key: ValueKey('profit_${key(i)}_$_families'), month: key(i))],
                 const SizedBox(height: Space.xs),
                 TextButton.icon(
                   onPressed: () => setState(() {
@@ -398,7 +450,11 @@ class _SalesTableViewState extends State<SalesTableView> {
         final wide = box.maxWidth >= 760;
         Widget end(double width, String text, {bool strong = false, bool small = false}) => SizedBox(
           width: width,
-          child: Text(text, textAlign: TextAlign.end, style: small ? TypeScale.small.copyWith(fontWeight: FontWeight.w600) : figure(strong: strong)),
+          child: Text(
+            text,
+            textAlign: TextAlign.end,
+            style: small ? TypeScale.small.copyWith(fontWeight: FontWeight.w600) : figure(strong: strong),
+          ),
         );
         Widget head(String text) => Text(text, style: TypeScale.small.copyWith(fontWeight: FontWeight.w600));
         return Column(
@@ -428,7 +484,11 @@ class _SalesTableViewState extends State<SalesTableView> {
                         ],
                         SizedBox(
                           width: wide ? 150 : 84,
-                          child: Text(tr('Face au mois d\'avant'), textAlign: TextAlign.center, style: TypeScale.small.copyWith(fontWeight: FontWeight.w600)),
+                          child: Text(
+                            tr('Face au mois d\'avant'),
+                            textAlign: TextAlign.center,
+                            style: TypeScale.small.copyWith(fontWeight: FontWeight.w600),
+                          ),
                         ),
                       ],
                     ),
@@ -447,7 +507,10 @@ class _SalesTableViewState extends State<SalesTableView> {
                             children: [
                               const SizedBox(width: Space.s),
                               if (wide) ...[
-                                SizedBox(width: 170, child: Align(alignment: AlignmentDirectional.centerStart, child: name(i))),
+                                SizedBox(
+                                  width: 170,
+                                  child: Align(alignment: AlignmentDirectional.centerStart, child: name(i)),
+                                ),
                                 Expanded(child: bar(i)),
                                 Center(child: end(130, money(sales[i]), strong: true)),
                                 if (families) ...[Center(child: end(130, money(food[i]))), Center(child: end(120, money(drinks[i])))],
@@ -459,7 +522,9 @@ class _SalesTableViewState extends State<SalesTableView> {
                                     children: [
                                       Row(
                                         children: [
-                                          Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: name(i))),
+                                          Expanded(
+                                            child: Align(alignment: AlignmentDirectional.centerStart, child: name(i)),
+                                          ),
                                           Text(money(sales[i]), style: figure(strong: true)),
                                         ],
                                       ),
@@ -494,14 +559,11 @@ class _SalesTableViewState extends State<SalesTableView> {
               ),
             ),
             if (move != null)
-              Verdict(
-                switch (move) {
-                  > 0 => tr('{0} : {1}, soit {2} de plus que le mois d\'avant.', [_capital(monthLabel(key(last))), money(sales[last]), '$move\u00a0%']),
-                  < 0 => tr('{0} : {1}, soit {2} de moins que le mois d\'avant.', [_capital(monthLabel(key(last))), money(sales[last]), '${-move}\u00a0%']),
-                  _ => tr('{0} : {1}, comme le mois d\'avant.', [_capital(monthLabel(key(last))), money(sales[last])]),
-                },
-                good: move >= 5 ? true : (move <= -5 ? false : null),
-              ),
+              Verdict(switch (move) {
+                > 0 => tr('{0} : {1}, soit {2} de plus que le mois d\'avant.', [_capital(monthLabel(key(last))), money(sales[last]), '$move\u00a0%']),
+                < 0 => tr('{0} : {1}, soit {2} de moins que le mois d\'avant.', [_capital(monthLabel(key(last))), money(sales[last]), '${-move}\u00a0%']),
+                _ => tr('{0} : {1}, comme le mois d\'avant.', [_capital(monthLabel(key(last))), money(sales[last])]),
+              }, good: move >= 5 ? true : (move <= -5 ? false : null)),
           ],
         );
       },
@@ -548,11 +610,16 @@ class _SalesTableViewState extends State<SalesTableView> {
                 )
               else
                 const SizedBox(width: Space.s),
-              Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: name)),
+              Expanded(
+                child: Align(alignment: AlignmentDirectional.centerStart, child: name),
+              ),
               if (wide && families)
                 SizedBox(
                   width: 92,
-                  child: Align(alignment: AlignmentDirectional.centerStart, child: Text(family, style: TypeScale.small)),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(family, style: TypeScale.small),
+                  ),
                 ),
               SizedBox(width: wide ? 124 : 92, child: status),
               end(wide ? 116 : 96, amount),
@@ -566,7 +633,11 @@ class _SalesTableViewState extends State<SalesTableView> {
         );
         Widget head(String label, {bool? quantity}) {
           final on = quantity == _byQuantity;
-          final text = Text(label, maxLines: 1, style: TypeScale.small.copyWith(fontWeight: FontWeight.w600, color: on ? p.ink : AppColors.muted));
+          final text = Text(
+            label,
+            maxLines: 1,
+            style: TypeScale.small.copyWith(fontWeight: FontWeight.w600, color: on ? p.ink : AppColors.muted),
+          );
           if (quantity == null) return text;
           return InkWell(
             onTap: () => setState(() => _byQuantity = quantity),
@@ -586,11 +657,7 @@ class _SalesTableViewState extends State<SalesTableView> {
         Widget number(String text, {bool strong = false, bool muted = false}) => Text(
           text,
           maxLines: 1,
-          style: TypeScale.body.copyWith(
-            fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
-            color: muted ? AppColors.muted : AppColors.text,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
+          style: TypeScale.body.copyWith(fontWeight: strong ? FontWeight.w600 : FontWeight.w400, color: muted ? AppColors.muted : AppColors.text, fontFeatures: const [FontFeature.tabularFigures()]),
         );
         String money(int v) => v == 0 ? '–' : '${_money(v)} DT'.replaceAll(' ', '\u00a0');
         String part(int v) => all > 0 ? '${decimal(v / all * 100, digits: 0)}\u00a0%' : '';
@@ -625,8 +692,17 @@ class _SalesTableViewState extends State<SalesTableView> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(label, maxLines: 1, style: TypeScale.small.copyWith(color: ink, fontWeight: FontWeight.w600)),
-                if (change != null) Text('${change > 0 ? '+' : ''}${decimal(change, digits: 0)}\u00a0%'.replaceFirst('-', '−'), textDirection: TextDirection.ltr, style: TypeScale.small.copyWith(color: ink)),
+                Text(
+                  label,
+                  maxLines: 1,
+                  style: TypeScale.small.copyWith(color: ink, fontWeight: FontWeight.w600),
+                ),
+                if (change != null)
+                  Text(
+                    '${change > 0 ? '+' : ''}${decimal(change, digits: 0)}\u00a0%'.replaceFirst('-', '−'),
+                    textDirection: TextDirection.ltr,
+                    style: TypeScale.small.copyWith(color: ink),
+                  ),
               ],
             ),
           );
@@ -642,7 +718,12 @@ class _SalesTableViewState extends State<SalesTableView> {
           );
         }
 
-        Widget tag(String family) => Container(width: 4, height: 22, margin: const EdgeInsetsDirectional.only(end: Space.xs), color: _familyColor(family));
+        Widget tag(String family) => Container(
+          width: 4,
+          height: 22,
+          margin: const EdgeInsetsDirectional.only(end: Space.xs),
+          color: _familyColor(family),
+        );
 
         return CardBox(
           padding: EdgeInsets.zero,
@@ -677,7 +758,12 @@ class _SalesTableViewState extends State<SalesTableView> {
                         children: [
                           tag(c.family),
                           Flexible(
-                            child: Text(c.row['name'] as String, maxLines: 2, overflow: TextOverflow.ellipsis, style: TypeScale.body.copyWith(fontWeight: FontWeight.w600)),
+                            child: Text(
+                              c.row['name'] as String,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TypeScale.body.copyWith(fontWeight: FontWeight.w600),
+                            ),
                           ),
                           Icon(_open.contains(c.key) ? Symbols.expand_less_rounded : Symbols.expand_more_rounded, size: 18, color: AppColors.muted),
                         ],

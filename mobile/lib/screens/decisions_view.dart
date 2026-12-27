@@ -16,11 +16,14 @@ import 'team_goals_screen.dart';
 /// Décisions proposées : « je vous propose de faire ça », ce que ça rapporte, les chiffres utilisés,
 /// et deux réponses (« Je le fais », « Pas maintenant »). Une décision répondue n'est plus proposée de la semaine.
 class DecisionsTile extends StatefulWidget {
-  const DecisionsTile({super.key, required this.decisions, required this.onOpen, this.title});
+  const DecisionsTile({super.key, required this.decisions, required this.onOpen, this.title, this.intro});
 
   final List<Json> decisions;
   final void Function(String screen) onOpen;
   final String? title;
+
+  /// Phrase au-dessus des propositions.
+  final String? intro;
 
   @override
   State<DecisionsTile> createState() => _DecisionsTileState();
@@ -64,7 +67,7 @@ class _DecisionsTileState extends State<DecisionsTile> {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(tr('Je vous propose :'), style: TypeScale.small),
+                Text(widget.intro ?? tr('Je vous propose :'), style: TypeScale.small),
                 const SizedBox(height: Space.xs),
                 for (final (i, d) in list.indexed) ...[
                   if (i > 0) const Divider(height: Space.m),
@@ -138,20 +141,21 @@ class _DecisionsTileState extends State<DecisionsTile> {
   }
 }
 
+/// Ouvre l'écran où une décision se fait.
+void openDecision(BuildContext context, String screen) {
+  final page = switch (screen) {
+    'catalog' || 'menu' => const CatalogScreen(),
+    'leaks' => const LeakScreen(),
+    'expenses' => const ExpensesScreen(),
+    _ => null,
+  };
+  if (page != null) Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+}
+
 /// Onglet « Décisions à confirmer » de l'analyse : l'objectif du jour à valider, puis les décisions de la semaine
 /// avec leurs chiffres, et les dernières réponses.
 class DecisionsBoard extends StatelessWidget {
   const DecisionsBoard({super.key});
-
-  void _open(BuildContext context, String screen) {
-    final page = switch (screen) {
-      'catalog' || 'menu' => const CatalogScreen(),
-      'leaks' => const LeakScreen(),
-      'expenses' => const ExpensesScreen(),
-      _ => null,
-    };
-    if (page != null) Navigator.push(context, MaterialPageRoute(builder: (_) => page));
-  }
 
   @override
   Widget build(BuildContext context) => Loader<Json>(
@@ -204,7 +208,7 @@ class DecisionsBoard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: Space.m),
-          DecisionsTile(title: tr('Décisions de la semaine'), decisions: (d['decisions'] as List).cast<Json>(), onOpen: (s) => _open(context, s)),
+          DecisionsTile(title: tr('Décisions de la semaine'), decisions: (d['decisions'] as List).cast<Json>(), onOpen: (s) => openDecision(context, s)),
           const SizedBox(height: Space.s),
           Text(trServer(d['notice'] as String), style: TypeScale.small),
           if (answered.isNotEmpty) ...[

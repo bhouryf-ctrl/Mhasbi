@@ -71,6 +71,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Json _alerts = const {};
   Json? _totals;
   Json? _treasury;
+
+  /// Ce que le mois a rapporté après marchandises et charges ; nul tant qu'on ne le sait pas.
+  int? _gained;
   List<Json> _orders = const [];
   bool _confetti = false;
 
@@ -101,6 +104,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       get('/api/documents/totals'),
       if ((me?.isOwner ?? true) && (me?.has('treasury') ?? true)) get('/api/treasury') else Future<Object?>.value(),
       if (me?.has('express_order') ?? false) get('/api/orders', {'status': 'today'}) else Future<Object?>.value(),
+      if ((me?.canSeeMoney ?? false) && (me?.shows('analytics') ?? false)) get('/api/reports/profit', {'month': currentMonth()}) else Future<Object?>.value(),
     ]);
     final d = await day;
     if (!mounted) return;
@@ -113,6 +117,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _alerts = r[1] as Json? ?? const {};
       _totals = r[2] as Json?;
       _treasury = r[3] as Json?;
+      _gained = ((r[5] as Json?)?['month'] as Json?)?['result'] as int?;
       _orders = (r[4] as List? ?? const []).cast<Json>();
     });
     unawaited(_celebrate());
@@ -493,7 +498,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final d = _day;
     String value(int? v) => v == null ? '–' : dt(v);
     final bank = (_treasury?['balances'] as Json?)?['bank'] as int?;
+    final gained = _gained;
     final rows = [
+      if (gained != null) SumRow(gained < 0 ? tr('Il manque ce mois-ci') : tr('Gagné ce mois-ci'), value(gained.abs())),
       if (d != null && d.closed && d.kept != null)
         SumRow(tr('Laissé pour demain'), value(d.kept))
       else if (d?.counted != null)
@@ -626,7 +633,7 @@ class _Row extends StatelessWidget {
       lead: Container(
         width: 36,
         height: 36,
-        decoration: BoxDecoration(color: Charts.pink, borderRadius: BorderRadius.circular(9)),
+        decoration: BoxDecoration(color: Charts.red, borderRadius: BorderRadius.circular(9)),
         child: Icon(icon, size: 20, color: Colors.white),
       ),
       title: title,
