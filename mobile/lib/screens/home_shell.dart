@@ -657,6 +657,7 @@ class _CommandPaletteState extends State<_CommandPalette> {
     'bank_statement': 'releve bancaire rapprochement pointer commission carte tpe',
     'fiscal': 'nacef caisse fiscale cloture z journal ticket annulation homologation',
     'analytics_team': 'reporting personnel masse salariale productivite prevision ventes heure marge prime cost',
+    'analytics_forecast': 'prevision previsions prochains jours demain objectif plats preparer seuil commander reveillon',
     'analytics_servers': 'serveur serveurs chiffre affaires vendeur table tables classement equipe',
     'lateness': 'retard heures supplementaires pointage',
     'attendance': 'pointage presence absent retard badge',
@@ -848,6 +849,7 @@ const _analyticsPages = {
   'analytics_report',
   'analytics_types',
   'analytics_table',
+  'analytics_forecast',
   'analytics_team',
   'analytics_servers',
   'analytics_decisions',
@@ -890,6 +892,7 @@ List<BandAction> _spaceShortcuts(Me? me, String space, ValueChanged<String> open
       'declarations': tr('Déclarations'),
     },
     'analytics' => {
+      'analytics_forecast': tr('Prévisions'),
       'analytics_report': tr('Comparer'),
       'analytics_servers': tr('Serveurs'),
       'analytics_team': tr('Équipe'),
@@ -952,7 +955,7 @@ List<BandAction> _spaceShortcuts(Me? me, String space, ValueChanged<String> open
         groups: [
           (icon: Symbols.monitoring_rounded, title: tr('Produits et marges'), entries: pick(['analytics_products', 'analytics_profit', 'analytics_matrix', 'analytics_types'])),
           (icon: Symbols.compare_arrows_rounded, title: tr('Ventes'), entries: pick(['analytics_report', 'analytics_table', 'analytics_servers', 'analytics_team', 'analytics_calendar'])),
-          (icon: Symbols.flag_rounded, title: tr('Agir'), entries: pick(['analytics_goals', 'analytics_decisions'])),
+          (icon: Symbols.flag_rounded, title: tr('Agir'), entries: pick(['analytics_forecast', 'analytics_goals', 'analytics_decisions'])),
         ],
       );
     case 'reservations':
@@ -1091,6 +1094,15 @@ List<BandAction> _spaceShortcuts(Me? me, String space, ValueChanged<String> open
             tr('Tableaux des ventes'),
             () => const AnalyticsScreen(initialView: 'table'),
             sub: tr('Jour par jour, mois par mois, par jour de la semaine'),
+          ),
+        if (money && shows('analytics'))
+          feature(
+            'analytics_forecast',
+            'analytics',
+            Symbols.event_upcoming_rounded,
+            tr('Prochains jours'),
+            () => const AnalyticsScreen(initialView: 'forecast'),
+            sub: tr('Objectif, quantités à préparer et stock à commander'),
           ),
         if (money && shows('analytics'))
           feature(

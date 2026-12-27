@@ -15,6 +15,7 @@ import '../ui/widgets.dart';
 import 'analytics_tiles.dart';
 import 'decisions_view.dart';
 import 'earnings_board.dart';
+import 'forecast_view.dart';
 import 'menu_calendar_views.dart';
 import 'team_goals_screen.dart';
 import 'profit_view.dart';
@@ -51,6 +52,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     'profit' => (tr('Marges'), tr('Marge réelle par article')),
     'matrix' => (tr('Classement des articles'), tr('Les articles à garder, à pousser ou à revoir')),
     'team' => (tr('Équipe et prévision'), tr('Marge, ventes par heure, ventes attendues')),
+    'forecast' => (tr('Prochains jours'), tr('Objectif, quantités à préparer et stock à commander')),
     'servers' => (tr('Ventes par serveur'), tr('D\'après les tables affectées à chacun')),
     'calendar' => (tr('Calendrier tunisien'), tr('Les fêtes et saisons qui changent vos ventes')),
     'report' => (tr('Comparaisons et conseils'), tr('Comparer les jours, semaines, mois, années ; pistes pour vendre plus')),
@@ -109,6 +111,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     'profit' => [const ProfitView()],
                     'decisions' => [const DecisionsBoard()],
                     'team' => [const TeamReportView()],
+                    'forecast' => [ForecastView(joined: data['asOf'] == null || data['asOf'] == isoDate(DateTime.now()))],
                     'servers' => [const ServerSalesView()],
                     'calendar' => [const TunisianCalendarView()],
                     _ => [

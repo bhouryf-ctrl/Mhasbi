@@ -128,6 +128,33 @@ final class AnalyticsController extends ApiController
         return $this->json($report->build($this->cafe(), $this->cafe()->businessDay(), $this->isGranted('ROLE_OWNER')));
     }
 
+    /** Prochains jours : ?days=7 (jours montrés), ?cover=1|3|7 (jours de stock à tenir) ; objectif, plats à préparer et équipe de chaque jour, puis ce qui va manquer en stock. */
+    #[Route('/forecast', methods: ['GET'])]
+    public function forecast(Request $request, \App\Service\Analytics\ComingDays $coming): JsonResponse
+    {
+        return $this->json($coming->build($this->cafe(), $this->cafe()->businessDay(), max(1, min(30, $request->query->getInt('days', 7))), max(1, min(30, $request->query->getInt('cover', 1)))));
+    }
+
+    /** Objectif d'un jour à venir : { date, revenueTarget } ; revenueTarget null revient à la prévision. */
+    #[Route('/forecast/goal', methods: ['PUT'])]
+    public function forecastGoal(Request $request, \App\Service\Analytics\ComingDays $coming): JsonResponse
+    {
+        $in = \App\Api\Payload::fromRequest($request);
+        $today = $this->cafe()->businessDay();
+        $day = $in->date('date');
+        if (null === $day || $day->format('Y-m-d') < $today->format('Y-m-d') || $day > $today->modify('+60 days')) {
+            throw new BusinessRuleException(['Choisissez un jour entre aujourd\'hui et dans 60 jours.']);
+        }
+        $revenue = $in->int('revenueTarget');
+        if (null !== $revenue && ($revenue <= 0 || $revenue > 1_000_000_000)) {
+            throw new BusinessRuleException(['Objectif invalide.']);
+        }
+        $user = $this->getUser();
+        $coming->setGoal($this->cafe(), $day, $revenue, $user instanceof \App\Entity\User ? $user->getDisplayName() : '', $today);
+
+        return $this->json(['date' => $day->format('Y-m-d'), 'revenueTarget' => $revenue]);
+    }
+
     /** Ventes par serveur, d'après les tables affectées : period=day|week|month, date=AAAA-MM-JJ (aujourd'hui par défaut). */
     #[Route('/servers', methods: ['GET'])]
     public function servers(Request $request, ServerSales $sales): JsonResponse

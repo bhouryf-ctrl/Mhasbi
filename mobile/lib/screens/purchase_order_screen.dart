@@ -1,10 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../core/format.dart';
 import '../core/i18n.dart';
@@ -15,6 +12,7 @@ import '../ui/pieces.dart';
 import '../ui/widgets.dart';
 import 'scan_screen.dart';
 import 'shelf_parts.dart';
+import 'shopping_list_screen.dart';
 import 'suppliers_screen.dart';
 
 /// Une ligne à commander. Avec un conditionnement connu (dernière facture), la quantité se compte en paquets ;
@@ -91,7 +89,10 @@ class _Item {
   int? amount(int q) => packed && price != null ? price! * q : (baseCost == null ? null : (baseCost! * base(q)).round());
 
   /// Ce que le fournisseur lit : « 6 kg », ou « 3 × Lait 1 l (carton de 12) »
-  String wording(int q) => packed && !_plain ? '$q × ${designation ?? name}' : '${designation ?? name} : ${amountOf(base(q), unit)}';
+  String wording(int q) => packed && !_plain ? '$q × ${designation ?? name}${designation == null || designation == name ? ' (${amountOf(base(q), unit)})' : ''}' : '${designation ?? name} : ${amountOf(base(q), unit)}';
+
+  /// Ce que lit celui qui fait les courses : le nom du stock et la quantité à rapporter
+  String shopping(int q) => '$name : ${amountOf(base(q), unit)}';
 }
 
 typedef _Data = ({List<_Item> forecast, List<Product> stock, List<Supplier> suppliers, List<Json> waiting, List<Json> rises});
@@ -99,7 +100,13 @@ typedef _Data = ({List<_Item> forecast, List<Product> stock, List<Supplier> supp
 /// « Produits à commander » : un bon par fournisseur, avec la même liste « à commander » que le stock.
 /// Les ventes prévues proposent les quantités ; ce qu'elles annoncent en plus reste à part, à ajouter soi-même.
 class PurchaseOrderScreen extends StatefulWidget {
-  const PurchaseOrderScreen({super.key});
+  const PurchaseOrderScreen({super.key, this.days = 7, this.withForecast = false});
+
+  /// Jours de ventes prévues à couvrir à l'ouverture.
+  final int days;
+
+  /// Ouvert depuis « Prochains jours » : ce que les ventes prévues demandent est déjà dans la commande.
+  final bool withForecast;
 
   @override
   State<PurchaseOrderScreen> createState() => _PurchaseOrderScreenState();
@@ -115,7 +122,7 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
   final _errors = <int, String>{};
 
   /// Jours de ventes à couvrir
-  int _days = 7;
+  late int _days = widget.days;
 
   @override
   void initState() {
@@ -179,7 +186,7 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
     ];
     return [
       for (final i in all)
-        if (_quantities[i.id] != 0 && (i.toOrder || _quantities.containsKey(i.id))) i,
+        if (_quantities[i.id] != 0 && (i.toOrder || (widget.withForecast && i.need > 0) || _quantities.containsKey(i.id))) i,
     ];
   }
 
@@ -283,8 +290,12 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
     ].join('\n');
   }
 
-  Future<void> _send(Supplier? supplier, List<_Item> items) async {
-    if (items.any((i) => _errors.containsKey(i.id))) return showDone(context, tr('Corrigez d\'abord les quantités.'));
+  /// Quantités lisibles et vraisemblables ; sinon rien ne part.
+  Future<bool> _checked(List<_Item> items) async {
+    if (items.any((i) => _errors.containsKey(i.id))) {
+      showDone(context, tr('Corrigez d\'abord les quantités.'));
+      return false;
+    }
     // Quantité hors de proportion (zéro de trop) : on demande avant d'envoyer
     for (final i in items) {
       final q = _q(i), money = i.amount(q) ?? 0;
@@ -296,8 +307,77 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
         ok: tr('Oui, commander'),
         cancel: tr('Corriger'),
       );
-      if (!sure || !mounted) return;
+      if (!sure || !mounted) return false;
     }
+    return true;
+  }
+
+  /// Note la commande : ses produits passent en « En attente de livraison ».
+  Future<int> _note(Supplier? supplier, List<_Item> items) async {
+    final order = await SessionScope.api(context).post('/api/purchase-orders', {
+      'supplierId': supplier?.id,
+      'lines': [
+        for (final i in items) {'productId': i.id, 'quantity': i.base(_q(i)), 'packs': i.packed ? _q(i) : null, 'designation': i.designation, 'unitPrice': i.price},
+      ],
+    }) as Json;
+    return order['id'] as int;
+  }
+
+  void _forget(List<_Item> items) {
+    for (final i in items) {
+      _quantities.remove(i.id);
+      _texts.remove(i.id);
+    }
+    _draft.save(_state);
+  }
+
+  /// Le gérant va lui-même chez les fournisseurs : toute la commande devient une liste à cocher ou à envoyer.
+  Future<void> _shop(List<List<_Item>> groups) async {
+    if (!await _checked([for (final g in groups) ...g]) || !mounted) return;
+    final text = TextEditingController(
+      text: shoppingMessage(SessionScope.of(context).me?.cafe ?? '', [
+        for (final g in groups) (supplier: g.first.supplier?.name, lines: [for (final i in g) i.shopping(_q(i))]),
+      ]),
+    );
+    final way = await openSheet<String>(
+      context,
+      title: tr('Liste de courses'),
+      builder: (c) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Field(label: tr('Message'), controller: text, lines: 9),
+          const SizedBox(height: 12),
+          FilledButton.icon(onPressed: () => Navigator.pop(c, 'list'), icon: const Icon(Symbols.checklist_rounded, size: 20), label: Text(tr('Je fais les courses'))),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'whatsapp'), icon: const Icon(Symbols.send_rounded, size: 20), label: Text(tr('Envoyer par WhatsApp'))),
+          const SizedBox(height: 10),
+          OutlinedButton(onPressed: () => Navigator.pop(c, 'share'), child: Text(tr('Autre moyen'))),
+        ],
+      ),
+    );
+    if (way == null || !mounted) return;
+    try {
+      for (final g in groups) {
+        await _note(g.first.supplier, g);
+        _forget(g);
+      }
+      if (way != 'list' && await deliverMessage(way, text.text, subject: tr('Liste de courses')) && mounted) showDone(context, tr('Liste copiée.'));
+      if (!mounted) return;
+      await _openList();
+    } catch (e) {
+      if (mounted) showError(context, e);
+      await _reload();
+    }
+  }
+
+  Future<void> _openList() async {
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const ShoppingListScreen()));
+    if (mounted) await _reload();
+  }
+
+  Future<void> _send(Supplier? supplier, List<_Item> items) async {
+    if (!await _checked(items) || !mounted) return;
     final text = TextEditingController(text: _message(items));
     final total = _total(items, _q);
     final way = await openSheet<String>(
@@ -328,50 +408,21 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
       ),
     );
     if (way == null || !mounted) return;
-    final api = SessionScope.api(context);
     try {
       // La commande est notée d'abord : sans réseau, rien ne part et tout reste à l'écran
-      final order = await api.post('/api/purchase-orders', {
-        'supplierId': supplier?.id,
-        'lines': [
-          for (final i in items) {'productId': i.id, 'quantity': i.base(_q(i)), 'packs': i.packed ? _q(i) : null, 'designation': i.designation, 'unitPrice': i.price},
-        ],
-      }) as Json;
-      final copied = await _deliver(way, supplier, text.text);
-      for (final i in items) {
-        _quantities.remove(i.id);
-        _texts.remove(i.id);
-      }
-      _draft.save(_state);
+      final id = await _note(supplier, items);
+      final copied = await deliverMessage(way, text.text, phone: supplier?.phone, subject: tr('Commande'));
+      _forget(items);
       if (!mounted) return;
       showDone(
         context,
         copied ? tr('Message copié. Commande notée.') : (supplier == null ? tr('Commande envoyée') : '${tr('Commande envoyée')} : ${supplier.name}'),
-        onUndo: () => unawaited(_cancel(order['id'] as int)),
+        onUndo: () => unawaited(_cancel(id)),
       );
       await _reload();
     } catch (e) {
       if (mounted) showError(context, e);
     }
-  }
-
-  /// Vrai quand le message a seulement été copié.
-  Future<bool> _deliver(String way, Supplier? supplier, String text) async {
-    try {
-      if (way == 'whatsapp') {
-        var phone = (supplier?.phone ?? '').replaceAll(RegExp(r'\D'), '');
-        if (phone.startsWith('00')) phone = phone.substring(2);
-        if (phone.length == 8) phone = '216$phone';
-        if (await launchUrl(Uri.https('wa.me', '/$phone', {'text': text}), mode: LaunchMode.externalApplication)) return false;
-      } else if (way == 'share') {
-        await SharePlus.instance.share(ShareParams(text: text, subject: tr('Commande')));
-        return false;
-      }
-    } catch (_) {
-      // Pas d'application pour l'envoyer : on copie le message
-    }
-    await Clipboard.setData(ClipboardData(text: text));
-    return true;
   }
 
   Future<void> _cancel(int id) async {
@@ -415,6 +466,10 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
             )
           else if (kept.isEmpty)
             BandAction(icon: Symbols.add_rounded, label: tr('Ajouter un produit'), primary: true, onTap: () => _addSheet(data, kept)),
+          if (kept.isNotEmpty)
+            BandAction(icon: Symbols.shopping_basket_rounded, label: tr('Liste de courses'), onTap: () => _shop([for (final k in keys) groups[k]!]))
+          else if (data.waiting.isNotEmpty)
+            BandAction(icon: Symbols.shopping_basket_rounded, label: tr('Liste de courses'), onTap: _openList),
         ],
         children: [
           SideBySide(
@@ -604,6 +659,7 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
         Panel(
           title: tr('En attente de livraison'),
           children: [
+            OutlinedButton.icon(onPressed: _openList, icon: const Icon(Symbols.checklist_rounded, size: 20), label: Text(tr('Cocher la liste de courses'))),
             Lines(children: [for (final o in d.waiting) _waiting(o)]),
           ],
         ),
@@ -629,7 +685,7 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
         children: [
           Choices<int>(
             options: [
-              for (final n in const [3, 7, 14]) (n, tr('{0} jours', [n])),
+              for (final n in const [1, 3, 7, 14]) (n, n == 1 ? tr('Demain') : tr('{0} jours', [n])),
             ],
             value: _days,
             onPick: (n) {
