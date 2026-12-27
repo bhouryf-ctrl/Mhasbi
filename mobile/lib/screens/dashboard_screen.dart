@@ -233,13 +233,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final restaurant = me?.businessType == 'restaurant';
     return [
       if (closed)
-        BandAction(icon: Symbols.today_rounded, label: tr('Voir la journée'), primary: true, onTap: () => HomeShell.open(context, 'day'))
+        BandAction(icon: Symbols.today_rounded, label: tr('Voir la journée'), sub: tr('Clôturée'), primary: true, onTap: () => HomeShell.open(context, 'day'))
       else
         BandAction(
           icon: Symbols.bedtime_rounded,
           label: tr('Clôturer la journée'),
           guideId: 'home.close',
-          primary: _day != null && _day!.missing.isEmpty,
+          sub: _day != null && _day!.missing.isEmpty ? tr('Tout est prêt') : tr('Ventes, restes et tiroir'),
+          primary: true,
           onTap: () => HomeShell.open(context, 'finish'),
         ),
       // Établissement qui a sa propre caisse : compter, puis photographier le ticket final

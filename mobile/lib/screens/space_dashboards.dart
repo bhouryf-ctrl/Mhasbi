@@ -9,6 +9,7 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../core/trade.dart';
+import '../ui/band.dart' show BandAction;
 import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
@@ -82,13 +83,15 @@ class HrDashboardScreen extends StatelessWidget {
               hero: SpaceHero(
                 title: tr('Ressources humaines'),
                 sentence: sentence,
-                actions: [
-                  FilledButton.icon(
-                    onPressed: () async {
+                extra: [
+                  BandAction(
+                    icon: Symbols.person_add_rounded,
+                    label: tr('Nouvelle embauche'),
+                    sub: tr('Contrat et paie'),
+                    primary: true,
+                    onTap: () async {
                       if (await hireEmployee(context)) await reload();
                     },
-                    icon: const Icon(Symbols.person_add_rounded, size: 20),
-                    label: Text(tr('Nouvelle embauche')),
                   ),
                 ],
                 share: total <= 0

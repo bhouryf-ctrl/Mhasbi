@@ -3513,4 +3513,12 @@ const arabic = <String, String>{
   'Aïd el-Idha (2e jour)': 'العيد الكبير (ثاني نهار)',
   'Ras el Am el Hijri': 'راس العام الهجري',
   'Mouled': 'المولد',
+  'Contrat et paie': 'العقد والخلاص',
+  'Importer': 'دخّل ملف',
+  'Clôturée': 'مسكّرة',
+  'Ventes, restes et tiroir': 'المبيعات والباقي والصندوق',
+  'Vos 7 prochains jours': 'الـ7 أيام الجاية',
+  'Ce que vous gagnez': 'قدّاش تربح',
+  'Qui vient aujourd\'hui': 'شكون جاي اليوم',
+  'Qui peut entrer': 'شكون ينجّم يدخل',
 };
