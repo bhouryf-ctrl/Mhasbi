@@ -19,9 +19,25 @@ import 'departure_screen.dart';
 import 'hr_extra_screens.dart';
 import 'payroll_campaign.dart';
 import 'payroll_screen.dart';
-import 'planning_screen.dart' show showEmployeeEditor;
+import 'planning_screen.dart' show showEmployeeEditor, showNewHire;
 import 'staff_screen.dart';
 import '../ui/trend.dart';
+
+/// Ouvre la liste des salariés, là où se fait une embauche ; le gérant a la sienne, sans les salaires.
+Future<void> openStaffList(BuildContext context) {
+  final pay = SessionScope.of(context).me?.has('payroll') ?? true;
+  return Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => pay ? const HrScreen() : const TeamHrScreen()));
+}
+
+/// Nouvelle embauche, puis le dossier du salarié ouvert sur ses contrats.
+Future<bool> hireEmployee(BuildContext context) async {
+  final e = await showNewHire(context);
+  if (e == null) return false;
+  if (!context.mounted) return true;
+  showDone(context, tr('{0} fait partie de l\'équipe. Il reste à faire son contrat.', [e['name']]));
+  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => EmployeeHrScreen(employeeId: e['id'] as int, name: e['name'] as String, tab: 3)));
+  return true;
+}
 
 /// Ressources humaines : l'équipe, ses contrats, ses bulletins, ses congés et ses demandes, au même endroit.
 class HrScreen extends StatefulWidget {
@@ -49,6 +65,10 @@ class _HrScreenState extends State<HrScreen> {
   Future<void> _open(Widget screen) async {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
     _reload();
+  }
+
+  Future<void> _hire() async {
+    if (await hireEmployee(context) && mounted) _reload();
   }
 
   /// Recherche sans tenir compte des majuscules ni des accents : nom, poste, téléphone, contrat.
@@ -96,7 +116,11 @@ class _HrScreenState extends State<HrScreen> {
           final shown = people.where(_matches).toList();
           return PageBody(
             children: [
-              PageHeader(title: tr('Salariés et contrats'), subtitle: tr('Contrats, bulletins de paie, congés et demandes de chaque salarié')),
+              PageHeader(
+                title: tr('Salariés et contrats'),
+                subtitle: tr('Contrats, bulletins de paie, congés et demandes de chaque salarié'),
+                actions: [FilledButton.icon(onPressed: _hire, icon: const Icon(Symbols.person_add_rounded, size: 20), label: Text(tr('Nouvelle embauche')))],
+              ),
               KpiStrip(
                 items: [
                   Kpi(label: tr('Équipe'), value: ltr('${rows.length}'), icon: Symbols.groups_rounded, big: true, note: tr('{0} en CDD ou stage', [cdd])),
@@ -130,7 +154,7 @@ class _HrScreenState extends State<HrScreen> {
               ],
               const SizedBox(height: Space.xs),
               if (people.isEmpty)
-                Notice(tr('Ajoutez votre équipe depuis le Planning (Mon équipe).'), tone: Tone.info, icon: Symbols.groups_rounded)
+                Notice(tr('Aucun salarié pour l\'instant. Touchez ici pour faire votre première embauche.'), tone: Tone.info, icon: Symbols.person_add_rounded, onTap: _hire)
               else ...[
                 LayoutBuilder(
                   builder: (context, box) {
@@ -646,7 +670,7 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
     final months = (hr['months'] as List).cast<Json>();
     final totals = hr['yearTotals'] as Json;
     if (e['monthlySalary'] == null) {
-      return Notice(tr('Renseignez le salaire convenu (onglet Fiche et salaire, ou Planning › Mon équipe) pour calculer les bulletins.'), tone: Tone.warn, icon: Symbols.payments_rounded);
+      return Notice(tr('Renseignez le salaire convenu (onglet Fiche et salaire) pour calculer les bulletins.'), tone: Tone.warn, icon: Symbols.payments_rounded);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

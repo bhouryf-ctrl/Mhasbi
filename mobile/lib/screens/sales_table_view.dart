@@ -34,6 +34,9 @@ class _SalesTableViewState extends State<SalesTableView> {
   /// Catégories ouvertes sur leurs articles ; toutes fermées au départ, pour voir l'essentiel.
   final _open = <String>{};
 
+  /// Mois ouvert sur son détail dans la vue « 12 mois ».
+  String? _openMonth;
+
   /// Un mois compte six chiffres, un jour quatre : les colonnes suivent.
   double get _cellWidth => _view == 'year' ? 74 : 58;
   static const _rowHeight = 38.0;
@@ -128,7 +131,8 @@ class _SalesTableViewState extends State<SalesTableView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (sales.length > 1 && total > 0) ...[
+        // Sur un téléphone, la liste des mois porte déjà ses barres
+        if (sales.length > 1 && total > 0 && !(_view == 'year' && MediaQuery.sizeOf(context).width < Breakpoints.tablet)) ...[
           BentoPanel(
             title: switch (_view) {
               'year' => tr('Quel mois a le mieux marché ?'),
@@ -158,6 +162,13 @@ class _SalesTableViewState extends State<SalesTableView> {
               ],
             ),
           ),
+          const SizedBox(height: Space.m),
+        ],
+        if (_view == 'year' && total > 0) ...[
+          SectionTitle(tr('Mois par mois')),
+          Text(tr('Du plus récent au plus ancien. Touchez un mois pour voir son détail.'), style: TypeScale.small),
+          const SizedBox(height: Space.xs),
+          _months(columns, r, (data['groups'] as List).cast<Json>(), sales, top, done),
           const SizedBox(height: Space.m),
         ],
         Wrap(
@@ -193,7 +204,7 @@ class _SalesTableViewState extends State<SalesTableView> {
         _summary(groups, done),
         const SizedBox(height: Space.m),
         SectionTitle(switch (_view) {
-          'year' => tr('Mois par mois'),
+          'year' => tr('Quantités par mois'),
           'weekday' => tr('Date par date'),
           _ => tr('Jour par jour'),
         }),
@@ -252,6 +263,250 @@ class _SalesTableViewState extends State<SalesTableView> {
   static String _keyOf(Json group, Json category) => '${group['family']}/${category['name']}';
 
   void _toggle(String key) => setState(() => _open.contains(key) ? _open.remove(key) : _open.add(key));
+
+  // ---- Les mois : une ligne par mois, du plus récent au plus ancien ----
+
+  static String _capital(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+
+  static String _percent(int v) => '${v > 0 ? '+' : ''}${decimal(v, digits: 0)}\u00a0%'.replaceFirst('-', '−');
+
+  Widget _months(List<Json> columns, Json r, List<Json> groups, List<int> sales, int top, int done) {
+    final p = Palette.current;
+    List<int> ints(Object? v) => (v as List).map((e) => (e as num).toInt()).toList();
+    final food = ints(r['food']), drinks = ints(r['drinks']);
+    final foodShare = r['foodShare'] as List, drinksShare = r['drinksShare'] as List;
+    final families = trade.splitsByFamily;
+    // Les mois d'avant l'ouverture n'ont rien à montrer
+    final first = sales.indexWhere((v) => v > 0);
+    String key(int i) => columns[i]['key'] as String;
+    String money(int v) => '${_money(v)} DT'.replaceAll(' ', '\u00a0');
+    int? change(int i) => i <= first || i >= done || sales[i - 1] == 0 ? null : ((sales[i] / sales[i - 1] - 1) * 100).round();
+    String share(Object? v) => v == null ? '' : '${decimal(v as num, digits: 0)}\u00a0%';
+    TextStyle figure({bool strong = false}) => TypeScale.body.copyWith(fontWeight: strong ? FontWeight.w600 : FontWeight.w400, fontFeatures: const [FontFeature.tabularFigures()]);
+
+    Widget bar(int i) => LayoutBuilder(
+      builder: (context, box) => Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Container(
+          width: box.maxWidth * sales[i] / sales[top],
+          height: 8,
+          decoration: BoxDecoration(
+            color: i == top ? Charts.orange : Charts.blue.withValues(alpha: i < done ? 1 : 0.45),
+            borderRadius: const BorderRadiusDirectional.horizontal(end: Radius.circular(4)),
+          ),
+        ),
+      ),
+    );
+
+    Widget evolution(int i) {
+      final c = change(i);
+      final running = i >= done;
+      return Container(
+        margin: const EdgeInsets.symmetric(vertical: 0.5),
+        alignment: Alignment.center,
+        color: c == null ? p.surfaceAlt : (c >= 5 ? _up : (c <= -5 ? _down : _flat)),
+        child: Text(
+          running ? tr('En cours') : (c == null ? '–' : _percent(c)),
+          textDirection: running ? null : TextDirection.ltr,
+          style: TypeScale.small.copyWith(color: c == null ? AppColors.muted : _ink, fontWeight: FontWeight.w600),
+        ),
+      );
+    }
+
+    Widget name(int i) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(child: Text(_capital(monthLabel(key(i))), maxLines: 1, overflow: TextOverflow.ellipsis, style: figure(strong: true))),
+        Icon(_openMonth == key(i) ? Symbols.expand_less_rounded : Symbols.expand_more_rounded, size: 18, color: AppColors.muted),
+      ],
+    );
+
+    Widget detail(int i) {
+      final items = [
+        for (final g in groups)
+          for (final c in (g['categories'] as List).cast<Json>())
+            for (final a in (c['items'] as List).cast<Json>())
+              if (a['weighed'] != true && ((a['values'] as List)[i] as num) > 0) (name: a['name'] as String, sold: ((a['values'] as List)[i] as num).toInt()),
+      ]..sort((a, b) => b.sold.compareTo(a.sold));
+      Widget pair(String label, String value) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          children: [
+            Expanded(child: Text(label, style: TypeScale.body)),
+            const SizedBox(width: Space.s),
+            Text(value, style: figure(strong: true)),
+          ],
+        ),
+      );
+      final split = [
+        if (families) ...[
+          Text(tr('D\'où viennent les ventes'), style: TypeScale.small),
+          pair(trade['food'], [money(food[i]), share(foodShare[i])].join(' · ')),
+          pair(tr('Boissons'), [money(drinks[i]), share(drinksShare[i])].join(' · ')),
+          if (sales[i] - food[i] - drinks[i] > 0) pair(tr('Autres'), money(sales[i] - food[i] - drinks[i])),
+        ],
+      ];
+      final best = [
+        if (items.isNotEmpty) ...[
+          Text(tr('Les plus vendus du mois'), style: TypeScale.small),
+          for (final a in items.take(5)) pair(a.name, decimal(a.sold, digits: 0)),
+        ],
+      ];
+      return Container(
+        color: p.surfaceAlt,
+        padding: const EdgeInsets.all(Space.s),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            Widget column(List<Widget> children) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (box.maxWidth >= 640 && split.isNotEmpty)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: column(split)),
+                      const SizedBox(width: Space.xl),
+                      Expanded(child: column(best)),
+                    ],
+                  )
+                else ...[
+                  column(split),
+                  if (split.isNotEmpty) const SizedBox(height: Space.s),
+                  column(best),
+                ],
+                const SizedBox(height: Space.xs),
+                TextButton.icon(
+                  onPressed: () => setState(() {
+                    _month = key(i);
+                    _view = 'month';
+                  }),
+                  icon: const Icon(Symbols.calendar_month_rounded),
+                  label: Text(tr('Voir ce mois jour par jour')),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+    }
+
+    final last = done - 1;
+    final move = last < 0 ? null : change(last);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final wide = box.maxWidth >= 760;
+        Widget end(double width, String text, {bool strong = false, bool small = false}) => SizedBox(
+          width: width,
+          child: Text(text, textAlign: TextAlign.end, style: small ? TypeScale.small.copyWith(fontWeight: FontWeight.w600) : figure(strong: strong)),
+        );
+        Widget head(String text) => Text(text, style: TypeScale.small.copyWith(fontWeight: FontWeight.w600));
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CardBox(
+              padding: EdgeInsets.zero,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    color: p.surfaceAlt,
+                    constraints: const BoxConstraints(minHeight: 44),
+                    padding: const EdgeInsetsDirectional.only(start: Space.s),
+                    child: Row(
+                      children: [
+                        if (wide) ...[
+                          SizedBox(width: 170, child: head(tr('Mois'))),
+                          const Expanded(child: SizedBox.shrink()),
+                          end(130, tr('Ventes'), small: true),
+                          if (families) ...[end(130, trade['food'], small: true), end(120, tr('Boissons'), small: true)],
+                          const SizedBox(width: Space.m),
+                        ] else ...[
+                          Expanded(child: head(tr('Mois'))),
+                          head(tr('Ventes')),
+                          const SizedBox(width: Space.s),
+                        ],
+                        SizedBox(
+                          width: wide ? 150 : 84,
+                          child: Text(tr('Face au mois d\'avant'), textAlign: TextAlign.center, style: TypeScale.small.copyWith(fontWeight: FontWeight.w600)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  for (var i = sales.length - 1; i >= first; i--) ...[
+                    const Divider(height: 1),
+                    Semantics(
+                      button: true,
+                      expanded: _openMonth == key(i),
+                      child: InkWell(
+                        onTap: () => setState(() => _openMonth = _openMonth == key(i) ? null : key(i)),
+                        child: SizedBox(
+                          height: wide ? 46 : 58,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const SizedBox(width: Space.s),
+                              if (wide) ...[
+                                SizedBox(width: 170, child: Align(alignment: AlignmentDirectional.centerStart, child: name(i))),
+                                Expanded(child: bar(i)),
+                                Center(child: end(130, money(sales[i]), strong: true)),
+                                if (families) ...[Center(child: end(130, money(food[i]))), Center(child: end(120, money(drinks[i])))],
+                                const SizedBox(width: Space.m),
+                              ] else ...[
+                                Expanded(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: name(i))),
+                                          Text(money(sales[i]), style: figure(strong: true)),
+                                        ],
+                                      ),
+                                      const SizedBox(height: Space.xxs),
+                                      SizedBox(height: 8, child: bar(i)),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: Space.s),
+                              ],
+                              SizedBox(width: wide ? 150 : 84, child: evolution(i)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (_openMonth == key(i)) detail(i),
+                  ],
+                  Container(
+                    color: AppColors.accentSoft,
+                    padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: Space.s),
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: Space.m,
+                      children: [
+                        Text(tr('Total : {0}', [money(r['total'] as int)]), style: figure(strong: true)),
+                        Text(tr('Moyenne : {0} par mois', [money(r['average'] as int)]), style: figure()),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (move != null)
+              Verdict(
+                switch (move) {
+                  > 0 => tr('{0} : {1}, soit {2} de plus que le mois d\'avant.', [_capital(monthLabel(key(last))), money(sales[last]), '$move\u00a0%']),
+                  < 0 => tr('{0} : {1}, soit {2} de moins que le mois d\'avant.', [_capital(monthLabel(key(last))), money(sales[last]), '${-move}\u00a0%']),
+                  _ => tr('{0} : {1}, comme le mois d\'avant.', [_capital(monthLabel(key(last))), money(sales[last])]),
+                },
+                good: move >= 5 ? true : (move <= -5 ? false : null),
+              ),
+          ],
+        );
+      },
+    );
+  }
 
   // ---- La liste : ce qui se vend, du plus fort au plus faible ----
 
@@ -483,6 +738,8 @@ class _SalesTableViewState extends State<SalesTableView> {
       shown--;
     }
     _Row money(String label, String key, String sum) => _Row(label, ints(r[key]).map(_money).toList(), _money(r[sum] as int), '', _Kind.item);
+    // Sur un téléphone, la moyenne passe au bout : les premiers jours se voient sans défiler
+    final narrow = MediaQuery.sizeOf(context).width < Breakpoints.tablet;
     final rows = <_Row>[
       _Row(tr('Ventes en dinars'), sales.map(_money).toList(), _money(total), _money(average), _Kind.revenue),
       if (trade.splitsByFamily) ...[
@@ -512,8 +769,8 @@ class _SalesTableViewState extends State<SalesTableView> {
         }
       }
     }
-    // Sur un téléphone, la moyenne passe au bout : les premiers jours se voient sans défiler
-    final narrow = MediaQuery.sizeOf(context).width < Breakpoints.tablet;
+    // Mois : le plus récent d'abord, il se voit sans défiler
+    final order = [for (var i = 0; i < shown; i++) _view == 'year' ? shown - 1 - i : i];
     return LayoutBuilder(
       builder: (context, box) => CardBox(
         padding: EdgeInsets.zero,
@@ -545,7 +802,7 @@ class _SalesTableViewState extends State<SalesTableView> {
                         children: [
                           _cell(tr('Total'), _Kind.header, wide: true),
                           if (!narrow) _cell(tr('Moyenne'), _Kind.header, wide: true),
-                          for (final h in headers.take(shown)) _cell(h.replaceFirst(' ', '\n'), _Kind.header),
+                          for (final i in order) _cell(headers[i].replaceFirst(' ', '\n'), _Kind.header),
                           if (narrow) _cell(tr('Moyenne'), _Kind.header, wide: true),
                         ],
                       ),
@@ -554,7 +811,7 @@ class _SalesTableViewState extends State<SalesTableView> {
                           children: [
                             _cell(row.total, row.kind, wide: true),
                             if (!narrow) _cell(row.average, row.kind, wide: true),
-                            for (var i = 0; i < shown; i++)
+                            for (final i in order)
                               _cell(
                                 i < row.values.length ? row.values[i] : '',
                                 row.kind,

@@ -755,15 +755,17 @@ class MoneyField extends StatelessWidget {
 }
 
 /// Sélecteur de date au format AAAA-MM-JJ.
-Future<String?> pickDate(BuildContext context, String? current) async {
+Future<String?> pickDate(BuildContext context, String? current, {int? firstYear}) async {
   final now = DateTime.now();
-  final picked = await showDatePicker(context: context, initialDate: parseDate(current) ?? now, firstDate: DateTime(now.year - 3), lastDate: DateTime(now.year + 2), locale: const Locale('fr'));
+  final picked = await showDatePicker(context: context, initialDate: parseDate(current) ?? now, firstDate: DateTime(firstYear ?? now.year - 3), lastDate: DateTime(now.year + 2), locale: const Locale('fr'));
   return picked == null ? null : isoDate(picked);
 }
 
 class DateField extends StatelessWidget {
-  const DateField({super.key, required this.label, required this.value, required this.onChanged, this.highlight = false, this.clearable = false});
+  const DateField({super.key, required this.label, required this.value, required this.onChanged, this.highlight = false, this.clearable = false, this.firstYear});
 
+  /// Première année proposée ; sinon trois ans en arrière.
+  final int? firstYear;
   final String label;
   final String? value;
   final ValueChanged<String?> onChanged;
@@ -773,7 +775,7 @@ class DateField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InkWell(
     onTap: () async {
-      final picked = await pickDate(context, value);
+      final picked = await pickDate(context, value, firstYear: firstYear);
       if (picked != null) onChanged(picked);
     },
     child: InputDecorator(

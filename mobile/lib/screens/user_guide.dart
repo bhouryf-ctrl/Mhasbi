@@ -345,7 +345,7 @@ List<_Chapter> _chapters(Me me) => [
     title: tr('Équipe et paie'),
     intro: tr('Tout est dans l\'espace des ressources humaines.'),
     pages: {
-      'hr': tr('Ajoutez chaque salarié avec son contrat et son salaire.'),
+      'hr': tr('Touchez « Nouvelle embauche » pour ajouter un salarié, puis faites son contrat.'),
       'contracts': tr('Relisez ou réimprimez les contrats de l\'équipe.'),
       'team_hr': tr('Suivez les contrats et les congés de votre équipe, sans les salaires.'),
       'planning': tr('Préparez les horaires de la semaine.'),

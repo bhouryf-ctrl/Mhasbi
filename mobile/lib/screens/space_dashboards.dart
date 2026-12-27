@@ -13,6 +13,7 @@ import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/widgets.dart';
 import 'home_shell.dart';
+import 'hr_screen.dart' show hireEmployee;
 import 'payroll_campaign.dart';
 import '../ui/trend.dart';
 
@@ -39,7 +40,7 @@ class HrDashboardScreen extends StatelessWidget {
             ]);
             return r.cast<Json>();
           },
-          builder: (context, data, _) {
+          builder: (context, data, reload) {
             final pay = data[0];
             final requests = data[1];
             final rows = (pay['employees'] as List).cast<Json>();
@@ -81,6 +82,15 @@ class HrDashboardScreen extends StatelessWidget {
               hero: SpaceHero(
                 title: tr('Ressources humaines'),
                 sentence: sentence,
+                actions: [
+                  FilledButton.icon(
+                    onPressed: () async {
+                      if (await hireEmployee(context)) await reload();
+                    },
+                    icon: const Icon(Symbols.person_add_rounded, size: 20),
+                    label: Text(tr('Nouvelle embauche')),
+                  ),
+                ],
                 share: total <= 0
                     ? null
                     : ShareGauge(value: (total - toPay) / total, label: tr('de la paie réglée'), semantics: tr('Paie du mois : {0} réglés sur {1}', [dt(total - toPay), dt(total)])),
