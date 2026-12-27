@@ -9,6 +9,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../core/trade.dart';
 import '../ui/widgets.dart';
+import 'hr_screen.dart' show openStaffList;
 import 'planning_rules_screen.dart';
 import 'team_cost.dart';
 
@@ -115,7 +116,7 @@ class _PlanningScreenState extends State<PlanningScreen> {
   Future<void> _edit(Json week, {Json? shift, String? day, int? employeeId, ({String start, String end, String? post})? preset}) async {
     final employees = (week['employees'] as List).cast<Json>().where((e) => e['active'] == true || e['id'] == shift?['employeeId']).toList();
     if (employees.isEmpty) {
-      await _openTeam();
+      await _openHiring();
       return;
     }
     final editor = ShiftEditor(employees: employees, shift: shift, day: day ?? _week, employeeId: employeeId, api: SessionScope.api(context), posts: postsOf(week), preset: preset);
@@ -143,6 +144,12 @@ class _PlanningScreenState extends State<PlanningScreen> {
       _monday = mondayOf(DateTime.parse(saved));
       _loader = GlobalKey();
     });
+  }
+
+  /// L'embauche se fait dans les Ressources humaines ; le planning reprend l'équipe au retour.
+  Future<void> _openHiring() async {
+    await openStaffList(context);
+    if (mounted) await _reload();
   }
 
   Future<void> _openTeam() async {
@@ -253,7 +260,7 @@ class _PlanningScreenState extends State<PlanningScreen> {
                   onEdit: (shift) => _edit(week, shift: shift),
                   onCopy: () => _copyPrevious(week),
                   onShare: () => _share(week),
-                  onTeam: _openTeam,
+                  onTeam: _openHiring,
                   onGenerate: _generate,
                 ),
               const SizedBox(height: Space.l),
@@ -314,9 +321,9 @@ class _Week extends StatelessWidget {
     if (employees.isEmpty) {
       return EmptyState(
         title: tr('Pas encore d\'équipe'),
-        message: tr('Ajoutez d\'abord les membres de votre équipe, puis placez leurs services dans la semaine.'),
+        message: tr('Ajoutez d\'abord vos salariés dans les Ressources humaines, puis placez leurs services dans la semaine.'),
         art: EmptyArt.notebook,
-        action: tr('Ajouter mon équipe'),
+        action: tr('Ouvrir la liste des salariés'),
         onAction: onTeam,
       );
     }
@@ -723,11 +730,23 @@ Future<bool> showEmployeeEditor(BuildContext context, int employeeId) async {
   return saved == true;
 }
 
-/// Membres de l'équipe.
+/// Nouvelle embauche : la fiche du salarié ; rend le salarié créé, ou null si on ferme sans enregistrer.
+Future<Json?> showNewHire(BuildContext context) async {
+  final api = SessionScope.api(context);
+  Json? created;
+  await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    builder: (_) => _EmployeeEditor(api: api, onCreated: (e) => created = e),
+  );
+  return created;
+}
+
+/// L'équipe vue du planning : postes, horaires et préférences de chacun. L'embauche se fait dans les Ressources humaines.
 class TeamScreen extends StatelessWidget {
   const TeamScreen({super.key});
 
-  Future<void> _edit(BuildContext context, Future<void> Function() reload, [Json? employee]) async {
+  Future<void> _edit(BuildContext context, Future<void> Function() reload, Json employee) async {
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -743,7 +762,6 @@ class TeamScreen extends StatelessWidget {
     return Scaffold(
       appBar: PageBar(
         title: Text(tr('Mon équipe')),
-        actions: [PageAction(onPressed: () => _edit(context, () async => loader.currentState?.reload()), icon: Symbols.person_add_alt_rounded, label: tr('Ajouter'))],
       ),
       body: Loader<List<Json>>(
         key: loader,
@@ -751,8 +769,18 @@ class TeamScreen extends StatelessWidget {
         builder: (context, team, reload) => ScreenList(
           bottom: 96,
           children: [
+            Notice(
+              tr('Pour ajouter un salarié, ouvrez la liste des salariés dans les Ressources humaines.'),
+              tone: Tone.info,
+              icon: Symbols.person_add_alt_rounded,
+              onTap: () async {
+                await openStaffList(context);
+                await reload();
+              },
+            ),
+            const SizedBox(height: Space.s),
             RowsCard(
-              empty: tr('Aucun salarié pour l\'instant. Ajoutez votre équipe.'),
+              empty: tr('Aucun salarié pour l\'instant.'),
               children: [
                 for (final e in team)
                   InfoRow(
@@ -784,7 +812,10 @@ class TeamScreen extends StatelessWidget {
 }
 
 class _EmployeeEditor extends StatefulWidget {
-  const _EmployeeEditor({required this.api, this.employee});
+  const _EmployeeEditor({required this.api, this.employee, this.onCreated});
+
+  /// Reçoit le salarié tout juste créé.
+  final ValueChanged<Json>? onCreated;
 
   final Api api;
   final Json? employee;
@@ -800,6 +831,8 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
   late final _hours = TextEditingController(text: widget.employee?['weeklyHours']?.toString());
   late final _salary = TextEditingController(text: widget.employee?['monthlySalary'] == null ? null : decimal((widget.employee!['monthlySalary'] as int) / 1000, digits: 3));
   late final _daily = TextEditingController(text: widget.employee?['dailyRate'] == null ? null : decimal((widget.employee!['dailyRate'] as int) / 1000, digits: 3));
+
+  late String? _hiredOn = widget.employee?['hiredOn'] as String?;
 
   /// Payé à la journée (l'usage dans les cafés) ou au mois
   late bool _byDay = widget.employee == null || widget.employee!['dailyRate'] != null;
@@ -842,7 +875,7 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
       'monthlySalary': _byDay || _salary.text.trim().isEmpty ? null : parseDt(_salary.text) ?? (throw ApiException(0, [tr('Salaire mensuel : montant illisible.')])),
       'payFrequency': _weekly ? 'week' : 'month',
       'dailyRate': !_byDay || _daily.text.trim().isEmpty ? null : parseDt(_daily.text) ?? (throw ApiException(0, [tr('Salaire à la journée : montant illisible.')])),
-      'hiredOn': widget.employee?['hiredOn'],
+      'hiredOn': _hiredOn,
       'children': _children,
       'livesFar': _livesFar,
       'preferredShift': _preferred,
@@ -853,7 +886,11 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
       'cnssNumber': _cnss.text.trim(),
     };
     final e = widget.employee;
-    e == null ? await widget.api.post('/api/employees', body) : await widget.api.put('/api/employees/${e['id']}', body);
+    if (e == null) {
+      widget.onCreated?.call(await widget.api.post('/api/employees', body) as Json);
+    } else {
+      await widget.api.put('/api/employees/${e['id']}', body);
+    }
     if (mounted) Navigator.pop(context, true);
   }
 
@@ -865,7 +902,7 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(widget.employee == null ? tr('Nouveau membre') : tr('Modifier'), style: AppText.h2),
+          Text(widget.employee == null ? tr('Nouvelle embauche') : tr('Modifier'), style: AppText.h2),
           const SizedBox(height: 12),
           TextField(
             controller: _name,
@@ -895,6 +932,7 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
                 FilterChip(label: Text(p), selected: _has(p), onSelected: (on) => setState(() => on ? _posts.add(p) : _posts.removeWhere((x) => x.toLowerCase() == p.toLowerCase()))),
             ],
           ),
+          const SizedBox(height: 12),
           TextField(
             controller: _otherPost,
             textCapitalization: TextCapitalization.sentences,
@@ -918,6 +956,8 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
             keyboardType: TextInputType.phone,
             decoration: InputDecoration(labelText: tr('Téléphone (facultatif)'), prefixIcon: Icon(Symbols.phone_rounded)),
           ),
+          const SizedBox(height: 12),
+          DateField(label: tr('Date d\'entrée (facultatif)'), value: _hiredOn, onChanged: (v) => setState(() => _hiredOn = v), clearable: true, firstYear: 1970),
           const SizedBox(height: 12),
           TextField(
             controller: _hours,

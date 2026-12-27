@@ -10,6 +10,7 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
 import 'payroll_campaign.dart';
+import 'hr_screen.dart' show openStaffList;
 import 'planning_screen.dart';
 import 'staff_screen.dart';
 
@@ -132,7 +133,17 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 final rows = (p['employees'] as List).cast<Json>();
                 if (rows.isEmpty) {
                   return ScreenList(
-                    children: [Notice(tr('Ajoutez votre équipe et le salaire convenu de chacun (bouton en haut à droite).'), tone: Tone.info, icon: Symbols.groups_rounded)],
+                    children: [
+                      Notice(
+                        tr('Aucun salarié pour l\'instant. Touchez ici pour ouvrir la liste des salariés et faire une embauche.'),
+                        tone: Tone.info,
+                        icon: Symbols.person_add_rounded,
+                        onTap: () async {
+                          await openStaffList(context);
+                          await _loader.currentState?.reload();
+                        },
+                      ),
+                    ],
                   );
                 }
                 final toConfirm = p['toConfirm'] as int;

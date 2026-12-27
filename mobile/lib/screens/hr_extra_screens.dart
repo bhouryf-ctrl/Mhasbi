@@ -10,6 +10,7 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
+import 'planning_screen.dart' show showNewHire;
 
 Future<void> shareFile(Uint8List bytes, String name, String mime) async {
   if (mime == 'text/html' ? printHtml(bytes) : downloadFile(bytes, name, mime)) return;
@@ -359,11 +360,26 @@ class TeamHrScreen extends StatelessWidget {
     return Scaffold(
       body: Loader<Json>(
         load: () async => await api.get('/api/team-hr') as Json,
-        builder: (context, d, _) {
+        builder: (context, d, reload) {
           final people = (d['employees'] as List).cast<Json>();
           return PageBody(
             children: [
-              PageHeader(title: tr('Mon équipe'), subtitle: tr('Contrats, congés et demandes de chaque salarié')),
+              PageHeader(
+                title: tr('Mon équipe'),
+                subtitle: tr('Contrats, congés et demandes de chaque salarié'),
+                actions: [
+                  FilledButton.icon(
+                    onPressed: () async {
+                      final e = await showNewHire(context);
+                      if (e == null) return;
+                      if (context.mounted) showDone(context, tr('{0} fait partie de l\'équipe.', [e['name']]));
+                      await reload();
+                    },
+                    icon: const Icon(Symbols.person_add_rounded, size: 20),
+                    label: Text(tr('Nouvelle embauche')),
+                  ),
+                ],
+              ),
               for (final p in people.where((p) => p['endsSoon'] == true)) ...[
                 Notice(tr('Le contrat de {0} se termine le {1} : prévenez le propriétaire.', [p['name'], date(p['contractEnd'] as String)]), tone: Tone.warn, icon: Symbols.event_busy_rounded),
                 const SizedBox(height: 8),
