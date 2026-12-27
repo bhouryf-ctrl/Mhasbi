@@ -12,6 +12,8 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../core/trade.dart';
+import '../ui/band.dart' show BandAction;
+import '../ui/band_tiles.dart';
 import '../ui/charts.dart';
 import '../ui/list_table.dart';
 import '../ui/night.dart';
@@ -133,16 +135,16 @@ class _HrScreenState extends State<HrScreen> {
                       note: cdd > 0 ? tr('dont {0} en CDD ou stage', [cdd]) : null,
                     ),
                     const SizedBox(height: Space.m),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 420),
-                        child: SizedBox(
-                          width: double.infinity,
-                          height: 52,
-                          child: FilledButton.icon(onPressed: _hire, icon: const Icon(Symbols.person_add_rounded, size: 22), label: Text(tr('Nouvelle embauche'))),
-                        ),
-                      ),
+                    BandTiles(
+                      actions: [
+                        BandAction(icon: Symbols.person_add_rounded, label: tr('Nouvelle embauche'), sub: tr('Contrat et paie'), primary: true, onTap: _hire),
+                        BandAction(icon: Symbols.contract_rounded, label: tr('Contrats'), onTap: () => _open(const ContractsScreen())),
+                        BandAction(icon: Symbols.calculate_rounded, label: tr('Calculer la paie'), onTap: () => _open(const PayrollScreen())),
+                        BandAction(icon: Symbols.inbox_rounded, label: tr('Demandes'), onTap: () => _open(const StaffRequestsScreen())),
+                        BandAction(icon: Symbols.request_quote_rounded, label: tr('Déclarations'), onTap: () => _open(const DeclarationsScreen())),
+                        BandAction(icon: Symbols.storefront_rounded, label: tr('Informations employeur'), onTap: () => showEmployerSheet(context)),
+                        BandAction(icon: Symbols.table_chart_rounded, label: tr('Barème de la convention'), onTap: () => _open(const SalaryGridScreen())),
+                      ],
                     ),
                   ],
                 ),
@@ -229,34 +231,6 @@ class _HrScreenState extends State<HrScreen> {
                   final p = people.firstWhere((x) => x['employeeId'] == id, orElse: () => {'employeeId': id, 'name': ''});
                   _open(EmployeeHrScreen(employeeId: id, name: p['name'] as String));
                 },
-              ),
-              SectionTitle(tr('Autres actions')),
-              ActionGrid(
-                children: [
-                  ActionCard(
-                    icon: Symbols.contract_rounded,
-                    title: tr('Tous les contrats'),
-                    sub: tr('Contrats de toute l\'équipe, à relire ou réimprimer'),
-                    tone: PillTone.accent,
-                    onTap: () => _open(const ContractsScreen()),
-                  ),
-                  ActionCard(
-                    icon: Symbols.calculate_rounded,
-                    title: tr('Calculer la paie'),
-                    sub: tr('Bulletins du mois pour toute l\'équipe'),
-                    tone: PillTone.accent,
-                    onTap: () => _open(const PayrollScreen()),
-                  ),
-                  ActionCard(icon: Symbols.inbox_rounded, title: tr('Demandes du personnel'), sub: tr('Congés, arrêts maladie, documents'), onTap: () => _open(const StaffRequestsScreen())),
-                  ActionCard(icon: Symbols.storefront_rounded, title: tr('Informations employeur'), sub: tr('Adresse, n° CNSS, accident du travail'), onTap: () => showEmployerSheet(context)),
-                  ActionCard(
-                    icon: Symbols.request_quote_rounded,
-                    title: tr('Déclarations pour le comptable'),
-                    sub: tr('CNSS du trimestre, impôts retenus'),
-                    onTap: () => _open(const DeclarationsScreen()),
-                  ),
-                  ActionCard(icon: Symbols.table_chart_rounded, title: tr('Barème de la convention'), sub: tr('Salaire minimum et primes par catégorie'), onTap: () => _open(const SalaryGridScreen())),
-                ],
               ),
             ],
           );
