@@ -180,7 +180,7 @@ class _RibbonPainter extends CustomPainter {
       word('${(h.round() % 24).toString().padLeft(2, '0')}:00', at, mid - 5, p.inkSecondary);
     }
     // Commandes du jour
-    final mark = Paint()..color = p.isDark ? p.primary : const Color(0xFF2F56B5);
+    final mark = Paint()..color = p.isDark ? p.primary : const Color(0xFF6C5CE7);
     for (final o in orders) {
       if (o <= now) canvas.drawCircle(Offset(x(o), mid + 11), 3.2, mark);
     }

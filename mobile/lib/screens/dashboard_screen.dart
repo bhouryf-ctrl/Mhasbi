@@ -314,12 +314,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  /// Le chiffre du jour, et la semaine : aujourd'hui en moutarde.
+  /// Le chiffre du jour, et la semaine : aujourd'hui en orange.
   Widget _salesCard() {
     final p = Palette.current;
     final waiting = _day == null || _day!.closed ? const <Json>[] : _day!.salesServices.where((s) => s['done'] != true);
     final days = [for (var k = 6; k >= 0; k--) _back(k) ?? 0];
-    final top = days.fold(1, math.max);
     final names = shortDays();
     final small = Txt.muted;
     final counted = _day == null
@@ -363,39 +362,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
           if (_toVerify > 0) Text(tr('+ {0} à vérifier', [dt(_toVerify)]), style: Txt.muted.copyWith(color: p.warningInk)),
           const SizedBox(height: 14),
           if (_sales != null)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (final (i, v) in days.indexed) ...[
-                  if (i > 0) const SizedBox(width: 10),
-                  Expanded(
-                    child: Semantics(
-                      label: '${names[businessToday().subtract(Duration(days: 6 - i)).weekday - 1]} ${dt(v)}',
-                      excludeSemantics: true,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            height: v == 0 ? 2 : math.max(4, 84 * v / top),
-                            decoration: BoxDecoration(
-                              color: i == 6 ? p.accent : Charts.curve,
-                              borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              names[businessToday().subtract(Duration(days: 6 - i)).weekday - 1],
-                              style: small.copyWith(color: i == 6 ? p.ink : null, fontWeight: i == 6 ? FontWeight.w700 : null),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ],
+            BarChart(
+              values: [for (final v in days) v.toDouble()],
+              labels: [for (var i = 0; i < 7; i++) names[businessToday().subtract(Duration(days: 6 - i)).weekday - 1]],
+              tips: [for (var i = 0; i < 7; i++) date(isoDate(businessToday().subtract(Duration(days: 6 - i))), weekday: true)],
+              highlight: 6,
+              height: 104,
             ),
         ],
       ),
@@ -645,12 +617,11 @@ class _Row extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.current;
     return Line(
       lead: Container(
         width: 36,
         height: 36,
-        decoration: BoxDecoration(color: p.burgundy, borderRadius: BorderRadius.circular(9)),
+        decoration: BoxDecoration(color: Charts.pink, borderRadius: BorderRadius.circular(9)),
         child: Icon(icon, size: 20, color: Colors.white),
       ),
       title: title,
