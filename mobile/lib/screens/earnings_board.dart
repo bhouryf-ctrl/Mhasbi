@@ -45,68 +45,175 @@ class ProfitRanking extends StatelessWidget {
       return Text(trade.hasRecipes ? tr('Ajoutez les recettes de vos produits pour savoir lesquels rapportent le plus.') : tr('Suivez le stock de vos articles pour savoir lesquels rapportent le plus.'), style: TypeScale.body);
     }
     final all = (r['products'] as List).cast<Json>();
-    final known = all.where((x) => ((x['margin'] as int?) ?? 0) > 0).toList();
+    // Un produit peut coûter plus qu'il ne rapporte une fois les charges payées
+    final known = all.where((x) => x['netMargin'] != null).toList();
     if (known.isEmpty) return Text(tr('Aucune marge à montrer pour ce mois.'), style: TypeScale.body);
-    final top = known.take(5).toList();
-    final margin = known.fold<int>(0, (t, x) => t + (x['margin'] as int));
-    final share = (top.fold<int>(0, (t, x) => t + (x['margin'] as int)) * 100 / margin).round();
+    final top = known.where((x) => (x['netMargin'] as int) > 0).take(5).toList();
+    final losing = known.where((x) => (x['netMargin'] as int) < 0).toList();
     // Le plus vendu n'est pas toujours celui qui rapporte le plus
     final pieces = known.where((x) => x['soldByWeight'] != true).toList()..sort((a, b) => (b['quantity'] as int).compareTo(a['quantity'] as int));
     final rank = pieces.isEmpty ? 0 : known.indexOf(pieces.first) + 1;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final x in top) _line(x, top.first['margin'] as int),
-        if (known.length > top.length)
-          Verdict(rank > top.length ? tr('{0} est le produit le plus vendu, mais seulement le n° {1} pour ce qu\'il rapporte.', [pieces.first['name'], rank]) : tr('Ces {0} articles apportent {1} % de votre marge.', [top.length, share])),
+        for (final x in top) _line(context, x, top.first['netMargin'] as int),
+        if (losing.isNotEmpty)
+          Verdict(tr('Après salaires et charges, vous perdez de l\'argent sur : {0}.', [losing.reversed.take(3).map((x) => x['name']).join(', ')]), good: false)
+        else if (rank > top.length)
+          Verdict(tr('{0} est le produit le plus vendu, mais seulement le n° {1} pour ce qu\'il rapporte.', [pieces.first['name'], rank])),
         const SizedBox(height: Space.xxs),
-        Text(tr('Marge : prix de vente hors TVA moins le coût du produit.'), style: TypeScale.small),
+        Text(tr('Ce qui vous reste après la TVA, l\'achat du produit, les salaires et les charges. Touchez un produit pour voir le calcul.'), style: TypeScale.small),
       ],
     );
   }
 
-  static Widget _line(Json x, int best) {
-    final margin = x['margin'] as int;
-    final perSale = x['marginPerSale'] as int?;
-    final rate = x['marginRate'] as num?;
+  static Widget _line(BuildContext context, Json x, int best) {
+    final net = x['netMargin'] as int;
+    final perSale = x['netPerSale'] as int?;
+    final rate = x['netRate'] as num?;
     final strong = TypeScale.body.copyWith(fontWeight: FontWeight.w600, fontFeatures: const [FontFeature.tabularFigures()]);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    return InkWell(
+      onTap: () => showExactMargin(context, x),
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text(x['name'] as String, style: TypeScale.body)),
+                const SizedBox(width: Space.s),
+                Text(dtWhole(net), style: strong),
+                Icon(Symbols.chevron_right_rounded, size: 20, color: Palette.current.inkMuted),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FractionallySizedBox(
+                widthFactor: (net / best).clamp(0.01, 1.0),
+                child: Container(
+                  height: 8,
+                  decoration: const BoxDecoration(
+                    color: Charts.blue,
+                    borderRadius: BorderRadiusDirectional.horizontal(end: Radius.circular(4)),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              [
+                if (perSale != null) tr('{0} par vente', [dt(perSale)]),
+                if (rate != null) tr('marge exacte {0} %', [decimal(rate, digits: 0)]),
+                if (x['estimated'] == true) tr('estimée'),
+              ].join(' · '),
+              style: TypeScale.small,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Le calcul de la marge exacte d'un produit : du prix payé par le client à ce qui reste au propriétaire.
+void showExactMargin(BuildContext context, Json product) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  builder: (_) => SafeArea(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(Space.m, 0, Space.m, Space.m),
+      child: ExactMargin(product: product),
+    ),
+  ),
+);
+
+class ExactMargin extends StatelessWidget {
+  const ExactMargin({super.key, required this.product});
+
+  final Json product;
+
+  @override
+  Widget build(BuildContext context) {
+    final x = product;
+    final quantity = x['quantity'] as int;
+    // Au poids, « une vente » n'a pas de sens : on montre le mois entier
+    final each = x['soldByWeight'] != true && quantity > 0;
+    int part(int total) => each ? (total / quantity).round() : total;
+    final gross = x['revenueInclTax'] as int, net = x['revenueExclTax'] as int;
+    final price = part(gross), left = part(x['netMargin'] as int);
+    final cost = part(x['cost'] as int), wages = part(x['wages'] as int), other = part(x['otherCharges'] as int);
+    // La TVA prend l'arrondi : les lignes font toujours le prix
+    final vat = gross == net ? 0 : price - cost - wages - other - left;
+    final lost = left < 0;
+    final rows = [(tr('Achat du produit'), cost, Charts.gold), (tr('Salaires'), wages, Charts.blue), (tr('Loyer et autres charges'), other, Charts.sky), if (vat != 0) (tr('TVA'), vat, Charts.mist)];
+    final amount = TypeScale.body.copyWith(fontWeight: FontWeight.w600, fontFeatures: const [FontFeature.tabularFigures()]);
+    Widget line(String label, int value, Color? color, {TextStyle? style}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
         children: [
-          Row(
-            children: [
-              Expanded(child: Text(x['name'] as String, style: TypeScale.body)),
-              const SizedBox(width: Space.s),
-              Text(dtWhole(margin), style: strong),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: FractionallySizedBox(
-              widthFactor: (margin / best).clamp(0.01, 1.0),
-              child: Container(
-                height: 8,
-                decoration: const BoxDecoration(
-                  color: Charts.blue,
-                  borderRadius: BorderRadiusDirectional.horizontal(end: Radius.circular(4)),
+          if (color != null) ...[
+            Container(
+              width: 12,
+              height: 12,
+              decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
+            ),
+            const SizedBox(width: Space.s),
+          ],
+          Expanded(child: Text(label, style: style ?? TypeScale.body)),
+          Text(dt(value), style: style ?? amount),
+        ],
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(x['name'] as String, style: TypeScale.h2),
+        const SizedBox(height: Space.xs),
+        line(each ? tr('Prix payé par le client') : tr('Ventes du mois'), price, null),
+        if (!lost && price > 0)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.xs),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox(
+                height: 28,
+                child: Row(
+                  spacing: 2,
+                  children: [
+                    for (final (_, value, color) in [...rows, ('', left, Charts.night)])
+                      if (value > 0)
+                        Expanded(
+                          flex: value,
+                          child: ColoredBox(color: color, child: const SizedBox.expand()),
+                        ),
+                  ],
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            [
-              if (perSale != null) tr('{0} par vente', [dt(perSale)]),
-              if (rate != null) tr('marge {0} %', [decimal(rate, digits: 0)]),
-              if (x['estimated'] == true) tr('estimée'),
-            ].join(' · '),
-            style: TypeScale.small,
-          ),
-        ],
-      ),
+        for (final (label, value, color) in rows) line(label, -value, color),
+        const Divider(),
+        line(
+          lost ? tr('Il vous manque') : tr('Il vous reste'),
+          left.abs(),
+          lost ? Charts.red : Charts.night,
+          style: TypeScale.h2.copyWith(color: lost ? Palette.current.dangerInk : null, fontFeatures: const [FontFeature.tabularFigures()]),
+        ),
+        const SizedBox(height: Space.xs),
+        Text(
+          [
+            if (each) tr('{0} ventes dans le mois, soit {1} pour vous.', [quantity, dtWhole(x['netMargin'] as int)]),
+            tr('Les salaires et les charges du mois sont partagés entre les produits selon leur part dans les ventes.'),
+            if (x['estimated'] == true) tr('Le coût d\'achat est estimé : ajoutez la recette pour un chiffre sûr.'),
+          ].join(' '),
+          style: TypeScale.small,
+        ),
+      ],
     );
   }
 }
@@ -152,18 +259,13 @@ class EarningsBoard extends StatelessWidget {
           children: [
             if (now != null) ..._gained(context, now, before),
             if (decisions != null) ...[
-              DecisionsTile(
-                title: tr('Comment gagner plus ?'),
-                intro: gain > 0 ? tr('Ces idées peuvent rapporter environ {0} de plus par semaine :', [dtWhole(gain)]) : null,
-                decisions: ideas,
-                onOpen: (s) => openDecision(context, s),
-              ),
+              DecisionsTile(title: tr('Comment gagner plus ?'), intro: gain > 0 ? tr('Ces idées peuvent rapporter environ {0} de plus par semaine :', [dtWhole(gain)]) : null, decisions: ideas, onOpen: (s) => openDecision(context, s)),
               const SizedBox(height: Space.m),
             ],
             if (now != null) ...[
               BentoPanel(
                 title: tr('Quels produits rapportent le plus ?'),
-                trailing: Text(tr('marge du mois'), style: TypeScale.small),
+                trailing: Text(tr('après charges'), style: TypeScale.small),
                 child: ProfitRanking(report: now),
               ),
               const SizedBox(height: Space.m),
