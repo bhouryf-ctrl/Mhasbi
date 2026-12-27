@@ -258,7 +258,7 @@ class LeakProductView extends StatelessWidget {
                               flex: 2,
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(Radii.pill),
-                                child: LinearProgressIndicator(value: (a['share'] as num) / 100, minHeight: 8, color: p.accent, backgroundColor: p.surfaceAlt),
+                                child: LinearProgressIndicator(value: (a['share'] as num) / 100, minHeight: 8, color: Charts.rank, backgroundColor: p.surfaceAlt),
                               ),
                             ),
                             SizedBox(

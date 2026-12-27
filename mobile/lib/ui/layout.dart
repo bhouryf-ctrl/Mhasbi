@@ -229,6 +229,61 @@ class PageTabs extends StatelessWidget {
   }
 }
 
+/// Onglets dans un bandeau gris, celui qui est ouvert en blanc ; sur téléphone ils défilent.
+class SegmentTabs extends StatelessWidget {
+  const SegmentTabs({super.key, required this.items, required this.selected, required this.onSelect});
+
+  /// Identifiant, dessin, libellé.
+  final List<(int, IconData, String)> items;
+  final int selected;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(color: p.isDark ? p.surfaceAlt : p.border, borderRadius: BorderRadius.circular(Radii.card)),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final (id, icon, label) in items)
+                Semantics(
+                  button: true,
+                  selected: id == selected,
+                  child: Material(
+                    color: id == selected ? p.surface : Colors.transparent,
+                    elevation: id == selected && !p.isDark ? 1 : 0,
+                    shadowColor: p.shadow.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(Radii.field),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(Radii.field),
+                      onTap: () => onSelect(id),
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 44),
+                        padding: const EdgeInsets.symmetric(horizontal: Space.s),
+                        child: Row(
+                          children: [
+                            Icon(icon, size: 18, fill: id == selected ? 1 : 0, color: id == selected ? p.primary : p.inkSecondary),
+                            const SizedBox(width: Space.xs),
+                            Text(label, style: TypeScale.table.copyWith(color: id == selected ? p.ink : p.inkSecondary, fontWeight: id == selected ? FontWeight.w600 : null)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Bouton « Plus d'actions » (menu).
 class MoreMenu extends StatelessWidget {
   const MoreMenu({super.key, required this.items, this.label});
@@ -332,7 +387,6 @@ class KpiStrip extends StatelessWidget {
             index: i,
             child: CardBox(
               padding: EdgeInsets.all(TypeScale.phone ? Space.s : Space.m),
-              color: IconDisc.tint(i),
               selected: w is Kpi && w.selected,
               child: FigureEdge(first: true, child: w),
             ),
@@ -728,7 +782,7 @@ class ShareGauge extends StatelessWidget {
             ],
           ),
           const SizedBox(height: Space.xxs),
-          LevelGauge(value: value, color: color ?? p.primary, height: 6),
+          LevelGauge(value: value, color: color ?? (p.isDark ? p.primary : const Color(0xFF6C5CE7)), height: 6),
         ],
       ),
     );
@@ -744,7 +798,7 @@ class Slice {
   final Color color;
 }
 
-/// Répartition : une barre par part, de la plus grande à la plus petite. La première ressort, les autres restent grises.
+/// Répartition : une barre par part, de la plus grande à la plus petite, chacune dans sa couleur.
 class ShareBars extends StatelessWidget {
   const ShareBars({super.key, required this.slices, this.format, this.total});
 
@@ -758,7 +812,6 @@ class ShareBars extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.current;
     final sum = slices.fold<num>(0, (a, s) => a + math.max(0, s.value));
     final top = slices.fold<num>(0, (a, s) => math.max(a, s.value));
     final rows = [...slices]..sort((a, b) => b.value.compareTo(a.value));
@@ -789,7 +842,7 @@ class ShareBars extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: Space.xxs),
-                LevelGauge(value: top == 0 ? 0 : s.value / top, color: p.accent, height: 8),
+                LevelGauge(value: top == 0 ? 0 : s.value / top, color: s.color, height: 8),
               ],
             ),
           ),
@@ -900,9 +953,9 @@ class CompareBars extends StatelessWidget {
             ],
           ),
           const SizedBox(height: Space.xxs),
-          LevelGauge(value: ratio(expected), color: p.primary.withValues(alpha: 0.55), height: 7),
+          LevelGauge(value: ratio(expected), color: p.data, height: 7),
           const SizedBox(height: 2),
-          LevelGauge(value: ratio(actual), color: p.terracotta, height: 7),
+          LevelGauge(value: ratio(actual), color: const Color(0xFFF08A1C), height: 7),
         ],
       ),
     );

@@ -19,22 +19,32 @@ abstract final class Charts {
   static const barRadius = 6.0;
   static const reveal = Duration(milliseconds: 700);
 
-  /// Couleurs d'une répartition, toujours dans cet ordre : bleu, safran, bordeaux, vert, violet, brique.
+  /// Couleurs d'une répartition, toujours dans cet ordre : violet, vert, orange, bleu, rose, jaune.
   /// Écarts contrôlés pour les daltoniens ; le nom et la valeur sont toujours écrits à côté.
+  static const violet = Color(0xFF6C5CE7);
+  static const green = Color(0xFF10A56E);
+  static const orange = Color(0xFFF08A1C);
+  static const blue = Color(0xFF3B82F6);
+  static const pink = Color(0xFFE8467C);
+  static const yellow = Color(0xFFD9A300);
+
   static List<Color> get series {
     final p = Palette.current;
     if (p.isDark) return [p.primary, p.accent, p.roseInk, p.success, const Color(0xFFB39DEB), const Color(0xFFE39A63)];
-    return const [Color(0xFF2F56B5), Color(0xFFDFA320), Color(0xFFB0365F), Color(0xFF2A9A72), Color(0xFF7A5BC7), Color(0xFFC96A2B)];
+    return const [violet, green, orange, blue, pink, yellow];
   }
 
   /// Barres d'un classement (les meilleurs articles, les plus grosses dépenses).
-  static Color get rank => Palette.current.accent;
+  static Color get rank => blue;
 
-  /// Couleur d'une jauge ou d'une ligne à regarder (bleu nuit).
-  static Color get main => Palette.current.primary;
+  /// Couleur d'une jauge ou d'une ligne à regarder.
+  static Color get main => curve;
 
-  /// Couleur d'une courbe (bleu) ; les barres aussi, la barre à regarder est moutarde.
-  static Color get curve => Palette.current.isDark ? Palette.current.primary : const Color(0xFF2F56B5);
+  /// Couleur d'une courbe (violet) ; les barres aussi, la barre à regarder est orange.
+  static Color get curve => Palette.current.isDark ? Palette.current.primary : violet;
+
+  /// La barre à regarder : aujourd'hui, le meilleur jour, le jour faible.
+  static Color get highlight => orange;
 
   /// Couleur de la période de comparaison.
   static Color get compare => Palette.current.inkMuted;
@@ -43,8 +53,8 @@ abstract final class Charts {
   static Color get good => Palette.current.successInk;
   static Color get bad => Palette.current.dangerInk;
 
-  /// Carte de chaleur : du bleu très clair au bleu soutenu.
-  static (Color, Color) get heat => (Palette.current.primarySoft, Palette.current.primary);
+  /// Carte de chaleur : du violet très clair au violet soutenu.
+  static (Color, Color) get heat => Palette.current.isDark ? (Palette.current.primarySoft, Palette.current.primary) : (const Color(0xFFEDEAFD), const Color(0xFF5546D6));
 
   static TextStyle get axis => TypeScale.small;
 }
@@ -160,7 +170,7 @@ class _TrendChartState extends State<TrendChart> {
     final fmt = widget.format ?? (v) => dt(v.round());
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final n = widget.labels.length;
-    final every = widget.labelEvery ?? math.max(1, (n / 7).ceil());
+    final longest = widget.labels.fold<int>(0, (a, l) => math.max(a, l.length)) * 7.0 + 10;
     final best = widget.values.whereType<double>().fold<double>(0, math.max);
     final summary = widget.semantics ?? tr('Courbe de {0} points, maximum {1}.', [widget.values.whereType<double>().length, fmt(best)]);
     return Semantics(
@@ -168,6 +178,8 @@ class _TrendChartState extends State<TrendChart> {
       child: LayoutBuilder(
         builder: (context, c) {
           final w = c.maxWidth;
+          // Sur un écran étroit, moins de libellés : ils ne se touchent jamais
+          final every = widget.labelEvery ?? math.max((n / 7).ceil(), (n * longest / math.max(1, w)).ceil());
           final h = widget.height;
           double x(int i) {
             final v = n <= 1 ? w / 2 : i * w / (n - 1);
@@ -375,7 +387,8 @@ class _TrendPainter extends CustomPainter {
     canvas.save();
     // Dévoilement progressif dans le sens de lecture
     final reveal = size.width * t;
-    canvas.clipRect(rtl ? Rect.fromLTWH(size.width - reveal, -40, reveal, size.height + 80) : Rect.fromLTWH(0, -40, reveal, size.height + 80));
+    // Six pixels de marge : les points du premier et du dernier jour restent entiers
+    canvas.clipRect(rtl ? Rect.fromLTWH(size.width - reveal - 6, -40, reveal + 12, size.height + 80) : Rect.fromLTWH(-6, -40, reveal + 12, size.height + 80));
 
     List<List<Offset>> runs(List<double?> vs) {
       final out = <List<Offset>>[];
@@ -422,7 +435,7 @@ class _TrendPainter extends CustomPainter {
       canvas.drawPath(
         area,
         Paint()
-          ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [color.withValues(alpha: 0.30), color.withValues(alpha: 0.0)]).createShader(Offset.zero & size),
+          ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [color.withValues(alpha: 0.26), color.withValues(alpha: 0.05)]).createShader(Offset.zero & size),
       );
       canvas.drawPath(
         line,
@@ -433,6 +446,13 @@ class _TrendPainter extends CustomPainter {
           ..strokeJoin = StrokeJoin.round
           ..strokeCap = StrokeCap.round,
       );
+      // Un point par valeur tant qu'ils restent lisibles
+      if (r.length <= 14) {
+        for (final o in r) {
+          canvas.drawCircle(o, 5, Paint()..color = surface);
+          canvas.drawCircle(o, 3.6, Paint()..color = color);
+        }
+      }
     }
     canvas.restore();
 
@@ -478,7 +498,7 @@ class _TrendPainter extends CustomPainter {
 
 /// Barres verticales arrondies (6 px), une barre mise en avant, comparaison en trait pointillé.
 class BarChart extends StatefulWidget {
-  const BarChart({super.key, required this.values, required this.labels, this.compare, this.highlight, this.format, this.tips, this.height = 140, this.color, this.semantics});
+  const BarChart({super.key, required this.values, required this.labels, this.compare, this.highlight, this.format, this.tips, this.short, this.height = 140, this.color, this.semantics});
 
   final List<double> values;
   final List<double?>? compare;
@@ -486,6 +506,9 @@ class BarChart extends StatefulWidget {
   final List<String>? tips;
   final int? highlight;
   final String Function(double v)? format;
+
+  /// Valeur écrite au-dessus des barres quand la place suffit (sinon le montant abrégé, sans l'unité).
+  final String Function(double v)? short;
   final double height;
   final Color? color;
   final String? semantics;
@@ -531,10 +554,14 @@ class _BarChartState extends State<BarChart> {
                             Expanded(
                               child: LayoutBuilder(
                                 builder: (context, c) {
-                                  final h = c.maxHeight * widget.values[i] / maxV * t;
-                                  final ch = widget.compare?[i] == null ? null : c.maxHeight * widget.compare![i]! / maxV;
+                                  // La valeur se lit au-dessus de la barre dès que les colonnes sont assez larges
+                                  final written = c.maxWidth >= 38 && widget.compare == null;
+                                  final room = written ? c.maxHeight - 18 : c.maxHeight;
+                                  final h = room * widget.values[i] / maxV * t;
+                                  final ch = widget.compare?[i] == null ? null : room * widget.compare![i]! / maxV;
                                   final active = widget.highlight == i || _hover == i;
                                   return Stack(
+                                    clipBehavior: Clip.none,
                                     alignment: Alignment.bottomCenter,
                                     children: [
                                       FractionallySizedBox(
@@ -543,11 +570,25 @@ class _BarChartState extends State<BarChart> {
                                           duration: Motion.of(context, Motion.hover),
                                           height: math.max(widget.values[i] > 0 ? 3 : 0, h),
                                           decoration: BoxDecoration(
-                                            color: active ? p.accent : color,
+                                            color: active ? Charts.highlight : color,
                                             borderRadius: const BorderRadius.vertical(top: Radius.circular(Charts.barRadius), bottom: Radius.circular(2)),
                                           ),
                                         ),
                                       ),
+                                      if (written && widget.values[i] > 0)
+                                        Positioned(
+                                          bottom: h + 3,
+                                          left: -4,
+                                          right: -4,
+                                          child: Text(
+                                            widget.short?.call(widget.values[i]) ?? amountShort(widget.values[i]),
+                                            maxLines: 1,
+                                            softWrap: false,
+                                            overflow: TextOverflow.visible,
+                                            textAlign: TextAlign.center,
+                                            style: Charts.axis.copyWith(color: active ? p.ink : null, fontWeight: active ? FontWeight.w600 : null),
+                                          ),
+                                        ),
                                       if (ch != null && ch > 0)
                                         Positioned(
                                           bottom: ch,
@@ -615,7 +656,7 @@ class DonutChart extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(center, style: TypeScale.kpi.copyWith(height: 1.15)),
+                        Text(center, maxLines: 1, softWrap: false, style: TypeScale.kpi.copyWith(height: 1.15)),
                         Text(centerLabel, style: TypeScale.small),
                       ],
                     ),
@@ -644,8 +685,8 @@ class DonutChart extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(s.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.table.copyWith(height: 1.25)),
-                              if (format != null) Text(format!(s.value), maxLines: 1, style: TypeScale.small),
+                              Text(s.label, maxLines: 2, overflow: TextOverflow.ellipsis, style: TypeScale.table.copyWith(height: 1.25)),
+                              if (format != null) Text(format!(s.value), maxLines: 1, style: TypeScale.small.copyWith(height: 1.25)),
                             ],
                           ),
                         ),
@@ -701,7 +742,77 @@ class _DonutPainter extends CustomPainter {
   bool shouldRepaint(_DonutPainter o) => o.t != t || o.parts != parts || o.gap != gap;
 }
 
-/// Carte de chaleur : lignes × colonnes, intensité bleu nuit, info-bulle par case.
+/// Barres couchées d'une seule couleur : le nom, la barre, la valeur écrite au bout.
+class RankBars extends StatelessWidget {
+  const RankBars({super.key, required this.rows, required this.color, this.format, this.semantics, this.label = 112});
+
+  /// Le nom, la valeur, et sa propre couleur si elle ne suit pas les autres.
+  final List<(String, num, Color?)> rows;
+  final Color color;
+  final String Function(num value)? format;
+  final String? semantics;
+
+  /// Largeur réservée aux noms.
+  final double label;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = rows.fold<num>(1, (a, r) => math.max(a, r.$2.abs()));
+    return Semantics(
+      label: semantics,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final name = math.min(label, box.maxWidth * .34);
+          return Column(
+            children: [
+              for (final (text, value, own) in rows)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: name,
+                        child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.small),
+                      ),
+                      const SizedBox(width: Space.xs),
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder: (context, bar) => TweenAnimationBuilder<double>(
+                            tween: Tween(begin: 0, end: value.abs() / top),
+                            duration: Motion.of(context, Charts.reveal),
+                            curve: Motion.curve,
+                            builder: (context, v, _) => Row(
+                              children: [
+                                Container(
+                                  // Le reste de la ligne garde la place de la valeur
+                                  width: math.max(3, math.max(0, bar.maxWidth - (TypeScale.phone ? 94 : 112)) * v),
+                                  height: 14,
+                                  decoration: BoxDecoration(
+                                    color: own ?? color,
+                                    borderRadius: const BorderRadiusDirectional.horizontal(end: Radius.circular(4)).resolve(Directionality.of(context)),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(format?.call(value) ?? dt(value.round()), maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.small.copyWith(color: Palette.current.ink)),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Carte de chaleur : lignes × colonnes, intensité de violet, info-bulle par case.
 class HeatGrid extends StatelessWidget {
   const HeatGrid({super.key, required this.rows, required this.columns, required this.values, this.format, this.highlight, this.semantics});
 
@@ -756,7 +867,7 @@ class HeatGrid extends StatelessWidget {
                                 decoration: BoxDecoration(
                                   color: cell(values[r][c]),
                                   borderRadius: BorderRadius.circular(Radii.tag),
-                                  border: highlight == (r, c) ? Border.all(color: p.accent, width: 2) : null,
+                                  border: highlight == (r, c) ? Border.all(color: Charts.highlight, width: 2) : null,
                                 ),
                               ),
                             ),
@@ -871,6 +982,9 @@ class ChartLegend extends StatelessWidget {
     ],
   );
 }
+
+/// Montant abrégé sans l'unité, au-dessus d'une barre ou au centre d'un anneau.
+String amountShort(num millimes) => dtShort(millimes).replaceFirst(' DT', '');
 
 /// Abréviation d'un montant pour les axes et les petites tuiles (« 1,2 k DT »).
 String dtShort(num millimes) {

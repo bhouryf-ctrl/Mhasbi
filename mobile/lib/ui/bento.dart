@@ -325,9 +325,9 @@ class SpaceHero extends StatelessWidget implements BandHeader {
 
 /// Chiffre clé d'une tuile : libellé, nombre, note ; cliquable.
 class BentoStat extends StatelessWidget {
-  const BentoStat({super.key, required this.icon, required this.label, required this.value, this.note, this.onTap, this.alert = false, this.tone});
+  const BentoStat({super.key, required this.icon, required this.label, required this.value, this.note, this.onTap, this.alert = false, this.tone, this.noteColor});
 
-  /// Dessinée dans une pastille de couleur, devant le chiffre.
+  /// Dessinée en couleur, devant le chiffre.
   final IconData icon;
   final String label;
   final String value;
@@ -336,12 +336,51 @@ class BentoStat extends StatelessWidget {
   final bool alert;
   final Color? tone;
 
+  /// Vert ou rouge quand la précision est une évolution.
+  final Color? noteColor;
+
   @override
   Widget build(BuildContext context) => CardBox(
     onTap: onTap,
-    color: IconDisc.tint(HueScope.of(context)),
-    child: FigureBlock(icon: icon, label: label, value: value, note: note, color: tone ?? (alert ? Palette.current.warningInk : null)),
+    child: FigureBlock(icon: icon, label: label, value: value, note: note, noteColor: noteColor, color: tone ?? (alert ? Palette.current.warningInk : null)),
   );
+}
+
+/// Bande de constats au bas d'un tableau de bord : une phrase par constat, avec un dessin de couleur.
+class InsightStrip extends StatelessWidget {
+  const InsightStrip({super.key, required this.items});
+
+  final List<(IconData, String)> items;
+
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) return const SizedBox.shrink();
+    return CardBox(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final columns = box.maxWidth >= 900 ? items.length : (box.maxWidth >= 560 ? 2 : 1);
+          final width = (box.maxWidth - Space.l * (columns - 1)) / columns;
+          return Wrap(
+            spacing: Space.l,
+            runSpacing: Space.m,
+            children: [
+              for (final (i, (icon, text)) in items.indexed)
+                SizedBox(
+                  width: width,
+                  child: Row(
+                    children: [
+                      IconDisc(icon, size: 30, index: i),
+                      const SizedBox(width: Space.s),
+                      Expanded(child: Text(text, style: TypeScale.table)),
+                    ],
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 }
 
 /// Un chiffre clé et le rang qui donne sa couleur.

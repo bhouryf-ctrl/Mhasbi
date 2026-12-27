@@ -570,7 +570,7 @@ class RowsCard extends StatelessWidget {
 
 /// Ligne libellé / valeur, éventuellement cliquable.
 class InfoRow extends StatelessWidget {
-  const InfoRow({super.key, required this.label, this.value, this.sub, this.valueSub, this.onTap, this.valueColor, this.leading, this.bold = false});
+  const InfoRow({super.key, required this.label, this.value, this.sub, this.valueSub, this.onTap, this.valueColor, this.leading, this.trailing, this.bold = false});
 
   final String label;
   final String? value;
@@ -579,6 +579,9 @@ class InfoRow extends StatelessWidget {
   final VoidCallback? onTap;
   final Color? valueColor;
   final Widget? leading;
+
+  /// À la place de la valeur : une pastille d'état.
+  final Widget? trailing;
   final bool bold;
 
   @override
@@ -611,6 +614,7 @@ class InfoRow extends StatelessWidget {
                   if (valueSub != null) Text(valueSub!, style: TypeScale.small),
                 ],
               ),
+            if (trailing != null) ...[const SizedBox(width: Space.s), trailing!],
             if (onTap != null)
               Padding(
                 padding: const EdgeInsetsDirectional.only(start: Space.xxs),

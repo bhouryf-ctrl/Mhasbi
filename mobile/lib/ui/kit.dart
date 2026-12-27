@@ -123,7 +123,7 @@ class HueScope extends InheritedWidget {
   bool updateShouldNotify(HueScope old) => old.index != index;
 }
 
-/// Pastille ronde et colorée d'un chiffre clé.
+/// Dessin plein et coloré d'un chiffre clé, sans fond : la couleur suit le rang du chiffre.
 class IconDisc extends StatelessWidget {
   const IconDisc(this.icon, {super.key, this.size = 44, this.index});
 
@@ -131,27 +131,14 @@ class IconDisc extends StatelessWidget {
   final double size;
   final int? index;
 
-  /// Fond d'une carte de chiffre : la couleur de son rang, très diluée.
-  static Color tint(int index) {
-    final p = Palette.current;
-    return Color.alphaBlend(_hues[index % _hues.length].withValues(alpha: p.isDark ? .16 : .11), p.surface);
-  }
-
-  /// Dans l'ordre des graphiques.
-  static const _hues = [Color(0xFF2F56B5), Color(0xFFB87A00), Color(0xFFB0365F), Color(0xFF1F7D5B), Color(0xFF7A5BC7), Color(0xFFB0561D)];
+  /// Violet, vert, orange, rose, turquoise, jaune.
+  static const _hues = [Color(0xFF6C5CE7), Color(0xFF10A56E), Color(0xFFF08A1C), Color(0xFFE8467C), Color(0xFF0FA3B8), Color(0xFFE3A400)];
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.current;
     final hue = _hues[(index ?? HueScope.of(context)) % _hues.length];
-    final ink = p.isDark ? Color.lerp(hue, Colors.white, .45)! : hue;
     return ExcludeSemantics(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: p.isDark ? ink.withValues(alpha: .2) : hue),
-        child: Icon(icon, size: size * .52, fill: 1, color: p.isDark ? ink : Colors.white),
-      ),
+      child: Icon(icon, size: size, fill: 1, color: Palette.current.isDark ? Color.lerp(hue, Colors.white, .3) : hue),
     );
   }
 }
@@ -175,7 +162,7 @@ class FigureBlock extends StatelessWidget {
     this.icon,
   });
 
-  /// Dessin dans une pastille de couleur, devant le chiffre.
+  /// Dessin de couleur, devant le chiffre.
   final IconData? icon;
 
   final String label;
@@ -351,7 +338,7 @@ class CardBox extends StatelessWidget {
       child: Material(
         color: color ?? back,
         elevation: p.isDark ? 0 : Shadows.card,
-        shadowColor: p.shadow.withValues(alpha: 0.28),
+        shadowColor: p.shadow.withValues(alpha: 0.18),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(Radii.card),
           side: BorderSide(color: selected ? p.primary : line, width: selected ? 2 : 1),
@@ -486,7 +473,7 @@ class StatusPill extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(Radii.pill),
-        border: tone == PillTone.neutral ? Border.all(color: Palette.current.border) : null,
+        border: Border.all(color: tone == PillTone.neutral ? Palette.current.border : fg.withValues(alpha: 0.3)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1084,7 +1071,7 @@ class InitialsAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    final hues = [p.primary, p.terracotta, p.success, p.accent, p.primaryHover];
+    const hues = [Color(0xFF6C5CE7), Color(0xFF10A56E), Color(0xFFF08A1C), Color(0xFFE8467C), Color(0xFF0FA3B8), Color(0xFF3B82F6)];
     final c = hues[name.codeUnits.fold<int>(0, (a, b) => a + b) % hues.length];
     return Container(
       width: size,
@@ -1096,7 +1083,7 @@ class InitialsAvatar extends StatelessWidget {
       ),
       child: Text(
         initials(name),
-        style: TypeScale.plex(size * 0.38, weight: FontWeight.w600).copyWith(color: p.isDark ? p.ink : c, height: 1),
+        style: TypeScale.plex(size * 0.38, weight: FontWeight.w600).copyWith(color: p.isDark ? p.ink : Color.lerp(c, p.ink, .45), height: 1),
       ),
     );
   }
