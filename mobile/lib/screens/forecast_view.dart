@@ -9,6 +9,7 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../core/trade.dart';
+import '../ui/trend.dart';
 import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/night.dart';
@@ -86,7 +87,7 @@ class _ForecastViewState extends State<ForecastView> {
           const SizedBox(height: Space.s),
           BlueTiles(
             tiles: [
-              (icon: Symbols.trending_up_rounded, label: tr('Le plus fort : {0}', [date(best['date'] as String, weekday: true)]), value: dtWhole(best['target'] as int), note: null, onTap: () => _open(best)),
+              (icon: Trend.up, label: tr('Le plus fort : {0}', [date(best['date'] as String, weekday: true)]), value: dtWhole(best['target'] as int), note: null, onTap: () => _open(best)),
               (icon: Symbols.shopping_cart_rounded, label: _coverLabel, value: tr('{0} à commander', [missing.length]), note: null, onTap: missing.isEmpty ? null : _order),
             ],
           ),
