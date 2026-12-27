@@ -224,7 +224,7 @@ final class AdminController extends AbstractController
     }
 
     /**
-     * { name, tagline, monthlyPrice, yearlyPrice, features: [clés], photosPerMonth?: int | null,
+     * { name, tagline, monthlyPrice, yearlyPrice, features: [clés], photosPerMonth?: int | null, ticketsPerMonth?: int | null,
      *   activityPrices?: { activité: { offered, monthlyPrice?, yearlyPrice? } } } : modifie une formule (prix en millimes).
      * Une activité absente d'activityPrices ne change pas ; un prix vide veut dire « le prix général ».
      */
@@ -249,6 +249,9 @@ final class AdminController extends AbstractController
         }
         if ($in->has('photosPerMonth')) {
             $plan->setPhotosPerMonth($in->positiveInt('photosPerMonth'));
+        }
+        if ($in->has('ticketsPerMonth')) {
+            $plan->setTicketsPerMonth($in->positiveInt('ticketsPerMonth'));
         }
         foreach ($in->has('activityPrices') ? $in->map('activityPrices') : [] as $key => $price) {
             $type = BusinessType::tryFrom((string) $key) ?? throw new BusinessRuleException([sprintf('Activité inconnue : %s.', $key)]);

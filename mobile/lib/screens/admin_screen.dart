@@ -736,6 +736,10 @@ class _PlanCard extends StatelessWidget {
               const SizedBox(height: 6),
               Text(tr('Photos lues par mois : {0}', [plan['photosPerMonth']])),
             ],
+            if (plan['ticketsPerMonth'] != null) ...[
+              const SizedBox(height: 6),
+              Text(tr('Tickets lus par mois, sans les factures : {0}', [plan['ticketsPerMonth']])),
+            ],
             const SizedBox(height: 10),
             Text(
               tr('{0} fonctionnalité(s) sur {1}', [included.length, features.length]),
@@ -801,6 +805,7 @@ class _PlanDialogState extends State<_PlanDialog> {
   late final _monthly = TextEditingController(text: dtInput(widget.plan['monthlyPrice'] as int));
   late final _yearly = TextEditingController(text: dtInput(widget.plan['yearlyPrice'] as int));
   late final _photos = TextEditingController(text: '${widget.plan['photosPerMonth'] ?? ''}');
+  late final _tickets = TextEditingController(text: '${widget.plan['ticketsPerMonth'] ?? ''}');
   late final Set<String> _included = (widget.plan['features'] as List).cast<String>().toSet();
 
   /// Activités qui ont la caisse en plus dans cette formule ; leurs autres fonctions en plus sont gardées.
@@ -819,6 +824,7 @@ class _PlanDialogState extends State<_PlanDialog> {
       _monthly,
       _yearly,
       _photos,
+      _tickets,
       for (final a in _activities.values) ...[a.monthly, a.yearly],
     ]) {
       c.dispose();
@@ -842,6 +848,7 @@ class _PlanDialogState extends State<_PlanDialog> {
         'monthlyPrice': monthly,
         'yearlyPrice': yearly,
         'photosPerMonth': photos,
+        'ticketsPerMonth': int.tryParse(_tickets.text.trim()),
         'activityPrices': own,
         'extraFeatures': _extra,
         'features': [
@@ -895,6 +902,13 @@ class _PlanDialogState extends State<_PlanDialog> {
               inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
               decoration: InputDecoration(labelText: tr('Photos lues par mois'), helperText: tr('Vide : pas de limite')),
             ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _tickets,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+              decoration: InputDecoration(labelText: tr('Tickets de caisse lus par mois'), helperText: tr('Si la formule ne lit pas les factures. Vide : comme les photos'), helperMaxLines: 2),
+            ),
             SectionTitle(tr('Prix par activité')),
             Text(tr('Prix TTC. Vide : le prix général ci-dessus.'), style: TextStyle(color: AppColors.muted, fontSize: 13)),
             for (final a in _activities.values) ...[
@@ -929,22 +943,24 @@ class _PlanDialogState extends State<_PlanDialog> {
                 dense: true,
                 contentPadding: EdgeInsets.zero,
               ),
-            // La caisse est l'outil principal d'un commerce de comptoir : on peut l'ouvrir à certaines activités seulement
-            if (!_included.contains('register')) ...[
-              SectionTitle(tr('Caisse en plus pour')),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  for (final a in widget.activities)
-                    FilterChip(
-                      label: Text(trServer(a['label'] as String)),
-                      selected: _extra[a['value']]!.contains('register'),
-                      onSelected: (on) => setState(() => on ? _extra[a['value']]!.add('register') : _extra[a['value']]!.remove('register')),
-                    ),
-                ],
-              ),
-            ],
+            // Certaines fonctions s'ouvrent à une activité seulement : la caisse d'un commerce de comptoir,
+            // le ticket d'un café qui a déjà sa caisse
+            for (final (key, title) in [('register', tr('Caisse en plus pour')), ('ticket_reading', tr('Lecture du ticket en plus pour'))])
+              if (!_included.contains(key)) ...[
+                SectionTitle(title),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final a in widget.activities)
+                      FilterChip(
+                        label: Text(trServer(a['label'] as String)),
+                        selected: _extra[a['value']]!.contains(key),
+                        onSelected: (on) => setState(() => on ? _extra[a['value']]!.add(key) : _extra[a['value']]!.remove(key)),
+                      ),
+                  ],
+                ),
+              ],
           ],
         ),
       ),

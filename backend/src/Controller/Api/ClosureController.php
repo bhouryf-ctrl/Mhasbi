@@ -496,7 +496,7 @@ final class ClosureController extends ApiController
         if (DocumentStatus::ToVerify !== $closure->getStatus() || null === $closure->getReadingError() || [] === $closure->getPages()) {
             throw new BusinessRuleException(['Ce document n\'a pas besoin d\'être relu.']);
         }
-        $photos->assertAvailable($this->cafe(), \count($closure->getPages()));
+        $photos->assertAvailable($this->cafe(), \count($closure->getPages()), ticket: true);
         $this->uploadQuota?->reserve($this->cafe()->getId(), \count($closure->getPages()), 0);
         $closure->clearLines();
         $closure->setTicketCheck(null);

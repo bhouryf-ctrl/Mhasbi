@@ -298,7 +298,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
                       title: tr('Répartition'),
                       icon: Symbols.donut_large_rounded,
                       children: [
-                        ShareBars(slices: [Slice(tr('Caisse'), cash, Charts.main), Slice(tr('Banque'), bank, Charts.curve)], format: (v) => dtPlain(v.round())),
+                        ShareBars(slices: [Slice(tr('Caisse'), cash, Charts.green), Slice(tr('Banque'), bank, Charts.blue)], format: (v) => dtPlain(v.round())),
                       ],
                     ),
                   SideCard(

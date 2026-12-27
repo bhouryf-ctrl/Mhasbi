@@ -4,7 +4,7 @@ namespace App\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
 
-/** Photos lues automatiquement par un établissement dans un mois (AAAA-MM). Écrit par PhotoAllowance. */
+/** Photos (et tickets de caisse comptés à part) lus automatiquement par un établissement dans un mois (AAAA-MM). Écrit par PhotoAllowance. */
 #[ORM\Entity]
 class PhotoUsage
 {
@@ -20,6 +20,10 @@ class PhotoUsage
     #[ORM\Column]
     private int $photos;
 
+    /** Tickets lus par une formule qui ne lit que les tickets */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $tickets = 0;
+
     public function __construct(Cafe $cafe, string $month, int $photos)
     {
         $this->cafe = $cafe;
@@ -30,4 +34,5 @@ class PhotoUsage
     public function getCafe(): Cafe { return $this->cafe; }
     public function getMonth(): string { return $this->month; }
     public function getPhotos(): int { return $this->photos; }
+    public function getTickets(): int { return $this->tickets; }
 }

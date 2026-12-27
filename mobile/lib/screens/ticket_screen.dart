@@ -39,6 +39,9 @@ class _TicketScreenState extends State<TicketScreen> {
   List<Article> _articles = const [];
   Object? _error;
   bool _full = false;
+
+  /// Les tickets ont leur propre limite (Essentiel d'un café) ; sinon ils comptent dans les photos.
+  bool _ownCount = false;
   bool _busy = false;
 
   String? _service;
@@ -63,7 +66,7 @@ class _TicketScreenState extends State<TicketScreen> {
   bool _copy = false;
 
   /// Les quantités se saisissent ici : pas de photo, ou pas de lecture automatique.
-  bool get _byHand => _boss && ((_pages.isEmpty && (_own || (_me?.canCountSales ?? false))) || (_pages.isNotEmpty && (_full || _me?.autoReading == false)));
+  bool get _byHand => _boss && ((_pages.isEmpty && (_own || (_me?.canCountSales ?? false))) || (_pages.isNotEmpty && (_full || _me?.ticketReading == false)));
 
   @override
   void initState() {
@@ -97,9 +100,14 @@ class _TicketScreenState extends State<TicketScreen> {
     }
     if (_me?.isOwner ?? false) {
       try {
-        final photos = (await _api.get('/api/subscription') as Json)['photos'] as Json?;
-        final limit = photos?['limit'] as int?;
-        if (mounted && limit != null) setState(() => _full = (photos!['used'] as int) >= limit);
+        final tickets = (await _api.get('/api/subscription') as Json)['tickets'] as Json?;
+        final limit = tickets?['limit'] as int?;
+        if (mounted && limit != null) {
+          setState(() {
+            _full = (tickets!['used'] as int) >= limit;
+            _ownCount = tickets['ownCount'] == true;
+          });
+        }
       } catch (_) {}
     }
   }
@@ -381,7 +389,7 @@ class _TicketScreenState extends State<TicketScreen> {
         if (!ready)
           _error == null ? const SizedBox(height: 320, child: PageSkeleton()) : FailNote(tr('La journée ne se charge pas.'), onRetry: _load)
         else ...[
-          if (_full) Note(tr('Photos du mois épuisées. Elles reviennent le {0}.', [date(isoDate(DateTime(DateTime.now().year, DateTime.now().month + 1)))]), mood: Mood.warn),
+          if (_full) Note(tr(_ownCount ? 'Tickets lus du mois épuisés. Ils reviennent le {0}.' : 'Photos du mois épuisées. Elles reviennent le {0}.', [date(isoDate(DateTime(DateTime.now().year, DateTime.now().month + 1)))]), mood: Mood.warn),
           if (wide)
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
