@@ -289,7 +289,7 @@ class Movement {
   final String? reason;
   final String? label;
 
-  static Map<String, String> get typeLabels => {'purchase': tr('Achat'), 'sale': tr('Ventes'), 'loss': tr('Perte'), 'inventory': tr('Inventaire')};
+  static Map<String, String> get typeLabels => {'purchase': tr('Achat'), 'sale': tr('Ventes'), 'loss': tr('Perte'), 'inventory': tr('Inventaire'), 'opening': tr('Stock de départ')};
 }
 
 class Supplier {
@@ -503,6 +503,7 @@ class Closure {
       paymentChanges = _list(j['paymentChanges']),
       check = j['check'] as Json?,
       totalOnly = j['totalOnly'] == true,
+      ticket = j['ticket'] == true,
       issues = _list(j['issues']).map(Issue.fromJson).toList();
 
   final int id;
@@ -556,8 +557,11 @@ class Closure {
   bool get toVerify => status == 'to_verify';
   bool get validated => status == 'validated';
 
-  /// Vente comptée à la main (pas de ticket photographié) : les montants viennent des quantités
-  bool get handCounted => pageCount == 0;
+  /// Ticket d'une autre caisse, photographié ou recopié : son total fait foi
+  final bool ticket;
+
+  /// Vente comptée à la main : les montants viennent des quantités
+  bool get handCounted => pageCount == 0 && !ticket;
 }
 
 class SaleLine {

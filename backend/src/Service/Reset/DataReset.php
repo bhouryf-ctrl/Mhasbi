@@ -68,7 +68,7 @@ final class DataReset
             }
             $movements = $this->em->getRepository(StockMovement::class)->findBy([
                 'cafe' => $cafe,
-                'type' => [MovementType::Loss, MovementType::Inventory],
+                'type' => [MovementType::Loss, MovementType::Inventory, MovementType::Opening],
                 'occurredOn' => $day,
             ]);
             foreach ($movements as $movement) {

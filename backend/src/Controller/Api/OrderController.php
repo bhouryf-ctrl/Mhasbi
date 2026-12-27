@@ -44,7 +44,7 @@ final class OrderController extends ApiController
         $out = [];
         foreach ($articles->findBy(['cafe' => $this->cafe()], ['name' => 'ASC']) as $a) {
             if ($a->getSalePrice() > 0 && $a->isVisibleOnMenu()) {
-                $out[] = ['id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'rank' => \App\Service\Menu\CourseOrder::rank($a->getCategory() ?? ''), 'options' => $a->getOptions()];
+                $out[] = ['id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'soldByWeight' => $a->isSoldByWeight(), 'rank' => \App\Service\Menu\CourseOrder::rank($a->getCategory() ?? ''), 'options' => $a->getOptions()];
             }
         }
         usort($out, static fn ($x, $y) => [$x['rank'], $x['category'] ?? ''] <=> [$y['rank'], $y['category'] ?? '']);
@@ -52,7 +52,7 @@ final class OrderController extends ApiController
         return $this->json($out);
     }
 
-    /** Commande prise par le serveur : { tableId, lines: [{ articleId, quantity, options?: [{ group, choice }], note? }], note? } ; validée aussitôt. */
+    /** Commande prise par le serveur : { tableId, lines: [{ articleId, quantity, grams? (vendu au poids), options?: [{ group, choice }], note? }], note? } ; validée aussitôt. */
     #[Route('', methods: ['POST'])]
     public function take(Request $request, ExpressOrders $service): JsonResponse
     {
@@ -60,7 +60,7 @@ final class OrderController extends ApiController
         $table = $this->own(\App\Entity\DiningTable::class, (int) $in->int('tableId'));
         $lines = [];
         foreach ($in->list('lines') as $l) {
-            $lines[] = ['articleId' => (int) $l->int('articleId'), 'quantity' => (int) $l->int('quantity', 0), 'options' => ArticleOptions::chosen($l), 'note' => $l->string('note', null, 120)];
+            $lines[] = ['articleId' => (int) $l->int('articleId'), 'quantity' => (int) $l->int('quantity', 0), 'grams' => $l->int('grams'), 'options' => ArticleOptions::chosen($l), 'note' => $l->string('note', null, 120)];
         }
         $order = $service->take($table, $lines, $in->string('note', null, 200), $this->account(), $in->string('clientRef', null, 40));
 

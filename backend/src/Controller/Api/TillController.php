@@ -51,7 +51,8 @@ final class TillController extends ApiController
 
     /**
      * Vente : { lines: [{ articleId, quantity } ou { articleId, grams } pour un article vendu au poids], payment: "cash"|"card"|"d17"|"credit", received? (millimes),
-     * customer? (nom du client, pour le crédit), clientRef? (référence de l'appareil : une vente renvoyée ne compte qu'une fois) }
+     * customer? (nom du client, pour le crédit), clientRef? (référence de l'appareil : une vente renvoyée ne compte qu'une fois),
+     * soldAt? (heure de la vente sur l'appareil, pour une vente retenue faute de réseau) }
      */
     #[Route('/sell', methods: ['POST'])]
     public function sell(Request $request, RegisterSales $sales): JsonResponse
@@ -64,7 +65,7 @@ final class TillController extends ApiController
                 : ['articleId' => (int) $l->int('articleId'), 'quantity' => (int) $l->int('quantity', 0), 'options' => \App\Service\Menu\ArticleOptions::chosen($l)];
         }
         $received = $in->has('received') ? $in->int('received') : null;
-        $ticket = $sales->sell($this->cafe(), $this->account(), $lines, (string) $in->string('payment', 'cash', 6), $received, $in->string('customer', null, 80), $in->string('clientRef', null, 40));
+        $ticket = $sales->sell($this->cafe(), $this->account(), $lines, (string) $in->string('payment', 'cash', 6), $received, $in->string('customer', null, 80), $in->string('clientRef', null, 40), self::moment($in->string('soldAt', null, 40)));
 
         return $this->json($this->view($ticket), 201);
     }
@@ -187,6 +188,15 @@ final class TillController extends ApiController
             'cancelled' => !$t->isPaid(),
             'reason' => $t->getReason(),
         ];
+    }
+
+    private static function moment(?string $value): ?\DateTimeImmutable
+    {
+        try {
+            return null === $value || '' === $value ? null : new \DateTimeImmutable($value);
+        } catch (\Exception) {
+            return null;
+        }
     }
 
     private function flushUnique(string $message): void

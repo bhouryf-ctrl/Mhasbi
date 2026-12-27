@@ -501,6 +501,16 @@ final class PayrollController extends ApiController
     }
 
     /**
+     * Salariés dont la paie de ce mois est attendue : sans date d'entrée, pas les mois d'avant l'ajout de leur fiche.
+     *
+     * @return list<Employee>
+     */
+    private function expectedEmployees(string $month): array
+    {
+        return array_values(array_filter($this->payableEmployees($month), static fn (Employee $e) => $e->getPayExpectedFrom()->format('Y-m') <= $month));
+    }
+
+    /**
      * Bulletins d'un mois pour les déclarations : le bulletin figé s'il est clôturé, sinon le calcul du jour.
      *
      * @return array{closed: bool, slips: array<int, array<string, mixed>>} par id de salarié
@@ -537,7 +547,7 @@ final class PayrollController extends ApiController
             return ['closed' => true, 'slips' => array_values(array_map(static fn (ClosedPayslip $c) => $c->getData(), $closed))];
         }
         $slips = [];
-        foreach ($this->payableEmployees($month) as $employee) {
+        foreach ($this->expectedEmployees($month) as $employee) {
             try {
                 $slips[] = $this->payslipData($employee, $month, $staffDays);
             } catch (BusinessRuleException) {
@@ -2121,7 +2131,7 @@ final class PayrollController extends ApiController
         $open = [];
         for ($m = $today->modify('first day of this month')->modify('-12 months'); $m < $today->modify('first day of this month'); $m = $m->modify('+1 month')) {
             $month = $m->format('Y-m');
-            if ([] !== $this->payableEmployees($month) && [] === $this->closedSlips($month)) {
+            if ([] !== $this->expectedEmployees($month) && [] === $this->closedSlips($month)) {
                 $open[] = $month;
             }
         }

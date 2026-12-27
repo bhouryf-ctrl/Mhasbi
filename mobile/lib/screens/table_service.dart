@@ -161,7 +161,7 @@ class OrderDrafts {
         'note': note,
         'total': cart.fold<int>(0, (s, l) => s + l.amount),
         'lines': [
-          for (final l in cart) {'article': l.article, 'options': l.options, 'note': l.note, 'quantity': l.quantity},
+          for (final l in cart) {'article': l.article, 'options': l.options, 'note': l.note, 'quantity': l.quantity, 'grams': ?l.grams},
         ],
       };
     }
@@ -169,7 +169,7 @@ class OrderDrafts {
   }
 
   static List<DishLine> cart(Json? d) => [
-    for (final l in ((d?['lines'] as List?) ?? const []).cast<Json>()) DishLine(l['article'] as Json, options: (l['options'] as List).cast<Json>(), note: l['note'] as String, quantity: l['quantity'] as int),
+    for (final l in ((d?['lines'] as List?) ?? const []).cast<Json>()) DishLine(l['article'] as Json, options: (l['options'] as List).cast<Json>(), note: l['note'] as String, quantity: l['quantity'] as int, grams: l['grams'] as int?),
   ];
 }
 
@@ -238,7 +238,12 @@ class _TakeOrderState extends State<_TakeOrder> {
 
   /// [ask] : ouvre les choix même sans option réglée, pour écrire une remarque.
   Future<void> _add(Json a, {bool ask = false}) async {
-    final line = optionsOf(a).isEmpty && !ask ? DishLine(a) : await askOptions(context, a);
+    int? grams;
+    if (a['soldByWeight'] == true) {
+      grams = await askWeight(context, a);
+      if (grams == null || !mounted) return;
+    }
+    final line = optionsOf(a).isEmpty && !ask ? DishLine(a, grams: grams) : await askOptions(context, a, grams: grams);
     if (line != null && mounted) _change(() => addDish(_cart, line));
   }
 
@@ -345,7 +350,9 @@ class _TakeOrderState extends State<_TakeOrder> {
     final lines = _cart.where((l) => l.articleId == a['id']).toList();
     final plain = lines.where((l) => l.detail.isEmpty).firstOrNull;
     final name = a['name'] as String;
-    final options = optionsOf(a).isNotEmpty;
+    final weighed = a['soldByWeight'] == true;
+    final options = optionsOf(a).isNotEmpty || weighed;
+    final price = weighed ? tr('{0} le kilo', [dt(a['salePrice'] as int)]) : dt(a['salePrice'] as int);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
@@ -365,7 +372,7 @@ class _TakeOrderState extends State<_TakeOrder> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(name, style: Txt.strong.copyWith(height: 1.25)),
-                          Text(options ? tr('{0} · avec options', [dt(a['salePrice'] as int)]) : dt(a['salePrice'] as int), style: Txt.muted),
+                          Text(optionsOf(a).isNotEmpty ? tr('{0} · avec options', [price]) : price, style: Txt.muted),
                         ],
                       ),
                     ),

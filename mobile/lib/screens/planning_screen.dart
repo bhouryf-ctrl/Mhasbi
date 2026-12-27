@@ -832,7 +832,8 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
   late final _salary = TextEditingController(text: widget.employee?['monthlySalary'] == null ? null : decimal((widget.employee!['monthlySalary'] as int) / 1000, digits: 3));
   late final _daily = TextEditingController(text: widget.employee?['dailyRate'] == null ? null : decimal((widget.employee!['dailyRate'] as int) / 1000, digits: 3));
 
-  late String? _hiredOn = widget.employee?['hiredOn'] as String?;
+  /// Nouvelle embauche : aujourd'hui, à changer pour quelqu'un qui était déjà là
+  late String? _hiredOn = widget.employee == null ? isoDate(DateTime.now()) : widget.employee!['hiredOn'] as String?;
 
   /// Payé à la journée (l'usage dans les cafés) ou au mois
   late bool _byDay = widget.employee == null || widget.employee!['dailyRate'] != null;
