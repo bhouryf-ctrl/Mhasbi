@@ -40,6 +40,17 @@ final class TradeFixesTest extends ApiTestCase
         self::assertSame([200_000, 200_000], [$balance['37']['debit'], $balance['101']['credit']]);
         self::assertArrayNotHasKey('6037', $balance);
 
+        // Personne physique : compte de l'exploitant ; société : capital
+        foreach (['individual' => ['108', '101'], 'company' => ['101', '108']] as $form => [$used, $unused]) {
+            $this->api('PATCH', '/api/settings', ['legalForm' => $form]);
+            self::assertResponseIsSuccessful();
+            $ledger = $this->api('GET', '/api/accounting/ledger');
+            $balance = array_column($ledger['balance'], null, 'account');
+            self::assertSame(200_000, $balance[$used]['credit']);
+            self::assertArrayNotHasKey($unused, $balance);
+            self::assertSame(array_sum(array_column($balance, 'debit')), array_sum(array_column($balance, 'credit')));
+        }
+
         // Ensuite, une vente coûte et un vrai écart d'inventaire compte
         $this->api('POST', '/api/till/sell', ['lines' => [['articleId' => $article['id'], 'quantity' => 10]], 'payment' => 'cash']);
         self::assertResponseIsSuccessful();
