@@ -284,10 +284,10 @@ class _ProfitViewState extends State<ProfitView> {
                 if (result >= 0 && losses >= 0)
                   DonutChart(
                     slices: [
-                      Slice(tr('Marchandises'), cost, Charts.orange),
+                      Slice(tr('Marchandises'), cost, Charts.gold),
                       Slice(tr('Charges'), charges, Charts.blue),
-                      if (losses > 0) Slice(tr('Pertes'), losses, Charts.pink),
-                      Slice(tr('Il vous reste'), result, Charts.green),
+                      if (losses > 0) Slice(tr('Pertes'), losses, Charts.red),
+                      Slice(tr('Il vous reste'), result, Charts.night),
                     ],
                     center: amountShort(revenue),
                     centerLabel: currency,
@@ -295,7 +295,7 @@ class _ProfitViewState extends State<ProfitView> {
                     semantics: tr('Que reste-t-il quand vous vendez ?'),
                   )
                 else
-                  RankBars(color: Charts.orange, format: dtShort, rows: [(tr('Ventes'), revenue, Charts.blue), (tr('Marchandises'), cost, null), (tr('Charges'), charges, null), if (losses != 0) (tr('Pertes'), losses, Charts.pink)]),
+                  RankBars(color: Charts.gold, format: dtShort, rows: [(tr('Ventes'), revenue, Charts.blue), (tr('Marchandises'), cost, null), (tr('Charges'), charges, null), if (losses != 0) (tr('Pertes'), losses, Charts.red)]),
                 Verdict(
                   result >= 0
                       ? tr('Sur 100 DT vendus hors taxe, il vous reste {0} DT.', [(result * 100 / revenue).round()])
@@ -316,7 +316,7 @@ class _ProfitViewState extends State<ProfitView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  RankBars(color: Charts.blue, label: 130, format: dtShort, rows: [(tr('Il faut vendre'), need, Charts.orange), (tr('Vous vendez'), perDay, perDay >= need ? Charts.green : Charts.pink)], semantics: tr('Vendez-vous assez pour payer les charges ?')),
+                  RankBars(color: Charts.blue, label: 130, format: dtShort, rows: [(tr('Il faut vendre'), need, Charts.gold), (tr('Vous vendez'), perDay, perDay >= need ? Charts.night : Charts.red)], semantics: tr('Vendez-vous assez pour payer les charges ?')),
                   Verdict(
                     perDay >= need
                         ? tr('Oui : dès {0} vendus dans la journée, le reste est pour vous.', [dtShort(need)])
@@ -337,7 +337,7 @@ class _ProfitViewState extends State<ProfitView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  RankBars(color: Charts.green, label: 140, format: dtShort, rows: [for (final x in top) (x['name'] as String, x['margin'] as int, null)], semantics: tr('Quels articles vous font gagner le plus ?')),
+                  RankBars(color: Charts.night, label: 140, format: dtShort, rows: [for (final x in top) (x['name'] as String, x['margin'] as int, null)], semantics: tr('Quels articles vous font gagner le plus ?')),
                   if (known.length > top.length) Verdict(tr('Ces {0} articles apportent {1} % de votre marge.', [top.length, (top.fold<int>(0, (t, x) => t + (x['margin'] as int)) * 100 / margin).round()])),
                 ],
               ),
@@ -360,7 +360,7 @@ class _ProfitViewState extends State<ProfitView> {
                     valueLabel: tr('Marge'),
                     compareLabel: tr('Charges du jour'),
                     format: dtShort,
-                    color: Charts.green,
+                    color: Charts.night,
                     height: 190,
                     semantics: tr('Quels jours gagnez-vous de l\'argent ?'),
                   ),

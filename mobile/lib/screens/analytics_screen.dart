@@ -14,6 +14,7 @@ import '../ui/trend.dart';
 import '../ui/widgets.dart';
 import 'analytics_tiles.dart';
 import 'decisions_view.dart';
+import 'earnings_board.dart';
 import 'menu_calendar_views.dart';
 import 'team_goals_screen.dart';
 import 'profit_view.dart';
@@ -101,7 +102,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                   ...switch (_view) {
                     'products' => _products(data),
                     'goals' => [const TeamGoalsPanel()],
-                    'table' => [const SalesTableView()],
+                    'table' => [SalesTableView(joined: !(data['asOf'] != null && data['asOf'] != isoDate(DateTime.now())))],
                     'report' => [SalesReportView(asOf: data['asOf'] as String?)],
                     'types' => [const SalesTypesView()],
                     'matrix' => [const MenuMatrixView()],
@@ -110,7 +111,15 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     'team' => [const TeamReportView()],
                     'servers' => [const ServerSalesView()],
                     'calendar' => [const TunisianCalendarView()],
-                    _ => [SalesOverviewBoard(data: data, onOpen: (v) => HomeShell.open(context, 'analytics_$v'))],
+                    _ => [
+                      if (me?.canSeeMoney ?? false)
+                        EarningsBoard(
+                          month: (data['asOf'] as String? ?? isoDate(DateTime.now())).substring(0, 7),
+                          joined: data['asOf'] == null || data['asOf'] == isoDate(DateTime.now()),
+                          onOpen: (v) => HomeShell.open(context, 'analytics_$v'),
+                        ),
+                      SalesOverviewBoard(data: data, onOpen: (v) => HomeShell.open(context, 'analytics_$v')),
+                    ],
                   },
               ],
             ),
@@ -262,10 +271,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   RankBars(
-                    color: Charts.green,
+                    color: Charts.night,
                     label: 140,
                     format: pct,
-                    rows: [for (final a in up.take(4)) (a['name'] as String, trend(a), Charts.green), for (final a in down.take(4)) (a['name'] as String, trend(a), Charts.pink)],
+                    rows: [for (final a in up.take(4)) (a['name'] as String, trend(a), Charts.night), for (final a in down.take(4)) (a['name'] as String, trend(a), Charts.red)],
                     semantics: tr('Qu\'est-ce qui monte, qu\'est-ce qui baisse ?'),
                   ),
                   if (down.isNotEmpty) Verdict(tr('« {0} » recule : vérifiez le prix, le stock ou la place sur la carte.', [down.first['name']]), good: false),

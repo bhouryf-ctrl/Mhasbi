@@ -339,8 +339,8 @@ class PayslipGuide extends StatelessWidget {
               children: [
                 DonutChart(
                   slices: [
-                    Slice(tr('Net du salarié'), net, Charts.green),
-                    Slice(tr('CNSS et impôt retenus'), held, Charts.orange),
+                    Slice(tr('Net du salarié'), net, Charts.night),
+                    Slice(tr('CNSS et impôt retenus'), held, Charts.gold),
                     Slice(tr('Cotisations patronales'), charges, Charts.blue),
                   ],
                   center: amountShort(cost),

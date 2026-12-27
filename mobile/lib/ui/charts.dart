@@ -19,19 +19,21 @@ abstract final class Charts {
   static const barRadius = 6.0;
   static const reveal = Duration(milliseconds: 700);
 
-  /// Couleurs d'une répartition, toujours dans cet ordre : bleu Mhasbi, vert, orange, turquoise, rose, jaune.
+  /// Couleurs d'une répartition, toujours dans cet ordre : des bleus assortis à Mhasbi et un seul jaune.
   /// Écarts contrôlés pour les daltoniens ; le nom et la valeur sont toujours écrits à côté.
+  /// Le rouge ne sert qu'à ce qui baisse ou se perd.
   static const blue = Color(0xFF2F55B8);
-  static const green = Color(0xFF10A56E);
-  static const orange = Color(0xFFF08A1C);
-  static const teal = Color(0xFF0FA3B8);
-  static const pink = Color(0xFFE8467C);
-  static const yellow = Color(0xFFD9A300);
+  static const gold = Color(0xFFF5BD1F);
+  static const sky = Color(0xFF7FA6F0);
+  static const mist = Color(0xFF8A97B1);
+  static const cream = Color(0xFFF9DC8A);
+  static const red = Color(0xFFC63A47);
+  static Color get night => Palette.current.isDark ? const Color(0xFFC5CFE6) : const Color(0xFF1E2B50);
 
   static List<Color> get series {
     final p = Palette.current;
     if (p.isDark) return [p.primary, p.accent, p.roseInk, p.success, const Color(0xFFB39DEB), const Color(0xFFE39A63)];
-    return const [blue, green, orange, teal, pink, yellow];
+    return [blue, gold, sky, night, cream, mist];
   }
 
   /// Barres d'un classement (les meilleurs articles, les plus grosses dépenses).
@@ -40,11 +42,11 @@ abstract final class Charts {
   /// Couleur d'une jauge ou d'une ligne à regarder.
   static Color get main => curve;
 
-  /// Couleur d'une courbe (bleu Mhasbi) ; les barres aussi, la barre à regarder est orange.
+  /// Couleur d'une courbe (bleu Mhasbi) ; les barres aussi, la barre à regarder est jaune.
   static Color get curve => Palette.current.isDark ? Palette.current.primary : blue;
 
   /// La barre à regarder : aujourd'hui, le meilleur jour, le jour faible.
-  static Color get highlight => orange;
+  static Color get highlight => gold;
 
   /// Couleur de la période de comparaison.
   static Color get compare => Palette.current.inkMuted;
@@ -123,7 +125,15 @@ class TrendChart extends StatefulWidget {
     this.color,
     this.labelEvery,
     this.semantics,
+    this.onNight = false,
+    this.unfinished = false,
   });
+
+  /// Posée sur le bleu nuit d'un bandeau : courbe jaune, repères clairs.
+  final bool onNight;
+
+  /// La dernière période n'est pas finie : son trait est en pointillé.
+  final bool unfinished;
 
   final List<double?> values;
   final List<double?>? compare;
@@ -166,7 +176,7 @@ class _TrendChartState extends State<TrendChart> {
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    final color = widget.color ?? Charts.curve;
+    final color = widget.color ?? (widget.onNight ? Charts.gold : Charts.curve);
     final fmt = widget.format ?? (v) => dt(v.round());
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final n = widget.labels.length;
@@ -226,15 +236,17 @@ class _TrendChartState extends State<TrendChart> {
                                 values: widget.values,
                                 compare: widget.compare,
                                 color: color,
-                                compareColor: Charts.compare,
-                                grid: p.border,
-                                track: p.borderStrong,
+                                compareColor: widget.onNight ? const Color(0xFF9FB0D6) : Charts.compare,
+                                grid: widget.onNight ? const Color(0x14FFFFFF) : p.border,
+                                track: widget.onNight ? const Color(0x33FFFFFF) : p.borderStrong,
                                 t: t,
                                 rtl: rtl,
                                 hover: hover,
                                 now: widget.now,
                                 nowColor: p.terracotta,
-                                surface: p.surface,
+                                surface: widget.onNight ? p.hero : p.surface,
+                                unfinished: widget.unfinished,
+                                fill: widget.onNight ? const Color(0xFF2E3D6C) : null,
                               ),
                             ),
                           ),
@@ -282,7 +294,7 @@ class _TrendChartState extends State<TrendChart> {
                                 widget.labels[i],
                                 textAlign: TextAlign.center,
                                 maxLines: 1,
-                                style: Charts.axis.copyWith(color: i == hover ? p.ink : null),
+                                style: Charts.axis.copyWith(color: widget.onNight ? (i == hover ? Colors.white : const Color(0xFFC5CFE6)) : (i == hover ? p.ink : null)),
                               ),
                             ),
                       ],
@@ -357,8 +369,14 @@ class _TrendPainter extends CustomPainter {
     required this.now,
     required this.nowColor,
     required this.surface,
+    this.unfinished = false,
+    this.fill,
   });
 
+  final bool unfinished;
+
+  /// Couleur pleine sous la courbe ; nulle : la couleur de la courbe, en dégradé.
+  final Color? fill;
   final List<double?> values;
   final List<double?>? compare;
   final Color color;
@@ -418,7 +436,8 @@ class _TrendPainter extends CustomPainter {
     }
 
     // Comparaison : pointillé gris
-    if (compare != null) {
+    void before() {
+      if (compare == null) return;
       for (final r in runs(compare!)) {
         if (r.length < 2) continue;
         _dashed(
@@ -433,7 +452,10 @@ class _TrendPainter extends CustomPainter {
       }
     }
 
-    for (final r in runs(values)) {
+    // Sous une aire pleine, le pointillé disparaîtrait : il passe devant
+    if (fill == null) before();
+    final lines = runs(values);
+    for (final r in lines) {
       if (r.length == 1) {
         canvas.drawCircle(r.first, 4, Paint()..color = color);
         continue;
@@ -446,17 +468,20 @@ class _TrendPainter extends CustomPainter {
       canvas.drawPath(
         area,
         Paint()
-          ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [color.withValues(alpha: 0.26), color.withValues(alpha: 0.05)]).createShader(Offset.zero & size),
+          ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: fill == null ? [color.withValues(alpha: 0.26), color.withValues(alpha: 0.05)] : [fill!, fill!]).createShader(Offset.zero & size),
       );
-      canvas.drawPath(
-        line,
-        Paint()
-          ..color = color
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = Charts.line
-          ..strokeJoin = StrokeJoin.round
-          ..strokeCap = StrokeCap.round,
-      );
+      final stroke = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = Charts.line
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round;
+      if (unfinished && identical(r, lines.last) && r.length > 2) {
+        canvas.drawPath(smoothPath(r.sublist(0, r.length - 1)), stroke);
+        _dashed(canvas, Path()..moveTo(r[r.length - 2].dx, r[r.length - 2].dy)..lineTo(r.last.dx, r.last.dy), stroke);
+      } else {
+        canvas.drawPath(line, stroke);
+      }
       // Un point par valeur tant qu'ils restent lisibles
       if (r.length <= 14) {
         for (final o in r) {
@@ -465,6 +490,7 @@ class _TrendPainter extends CustomPainter {
         }
       }
     }
+    if (fill != null) before();
     canvas.restore();
 
     if (now != null) {

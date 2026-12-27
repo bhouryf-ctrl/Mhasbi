@@ -14,6 +14,7 @@ import '../core/session.dart';
 import '../core/trade.dart';
 import '../ui/charts.dart';
 import '../ui/list_table.dart';
+import '../ui/night.dart';
 import '../ui/widgets.dart';
 import 'departure_screen.dart';
 import 'hr_extra_screens.dart';
@@ -119,25 +120,48 @@ class _HrScreenState extends State<HrScreen> {
               PageHeader(
                 title: tr('Salariés et contrats'),
                 subtitle: tr('Contrats, bulletins de paie, congés et demandes de chaque salarié'),
-                actions: [FilledButton.icon(onPressed: _hire, icon: const Icon(Symbols.person_add_rounded, size: 20), label: Text(tr('Nouvelle embauche')))],
               ),
-              KpiStrip(
-                items: [
-                  Kpi(label: tr('Équipe'), value: ltr('${rows.length}'), icon: Symbols.groups_rounded, big: true, note: tr('{0} en CDD ou stage', [cdd])),
-                  Kpi(label: tr('Salaires du mois'), money: data['totalSalary'] as int? ?? 0, icon: Symbols.payments_rounded, note: tr('reste à payer {0}', [dt(data['totalRemaining'] as int? ?? 0)])),
-                  Kpi(
-                    label: tr('Contrats à renouveler'),
-                    value: ltr('${ending.length}'),
-                    icon: Symbols.event_busy_rounded,
-                    tone: ending.isEmpty ? PillTone.success : PillTone.warning,
-                    note: ending.isEmpty ? tr('aucun dans les 30 jours') : tr('dans les 30 jours'),
+              NightHero(
+                above: NightHero.gap(context),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    NightFigure(
+                      label: tr('Dans l\'équipe'),
+                      value: ltr('${rows.length}'),
+                      unit: rows.length > 1 ? tr('salariés') : tr('salarié'),
+                      note: cdd > 0 ? tr('dont {0} en CDD ou stage', [cdd]) : null,
+                    ),
+                    const SizedBox(height: Space.m),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 420),
+                        child: SizedBox(
+                          width: double.infinity,
+                          height: 52,
+                          child: FilledButton.icon(onPressed: _hire, icon: const Icon(Symbols.person_add_rounded, size: 22), label: Text(tr('Nouvelle embauche'))),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: Space.s),
+              BlueTiles(
+                tiles: [
+                  (
+                    icon: Symbols.payments_rounded,
+                    label: tr('Salaires du mois'),
+                    value: dt(data['totalSalary'] as int? ?? 0),
+                    note: tr('reste à payer {0}', [dt(data['totalRemaining'] as int? ?? 0)]),
+                    onTap: null,
                   ),
-                  Kpi(
+                  (
+                    icon: Symbols.inbox_rounded,
                     label: tr('Demandes à valider'),
                     value: ltr('${data['toDecide']}'),
                     note: tr('celles qui attendent votre réponse'),
-                    icon: Symbols.inbox_rounded,
-                    tone: (data['toDecide'] as int) > 0 ? PillTone.accent : PillTone.neutral,
                     onTap: () => _open(const StaffRequestsScreen()),
                   ),
                 ],

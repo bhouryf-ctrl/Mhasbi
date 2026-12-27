@@ -264,7 +264,7 @@ class _TopTile extends StatelessWidget {
     final shown = top.take(5).toList();
     final max = shown.isEmpty ? 1 : math.max(1, month(shown.first));
     return BentoPanel(
-      title: tr('Quels articles rapportent le plus ?'),
+      title: tr('Quels articles vendent le plus ?'),
       icon: Symbols.local_cafe_rounded,
       trailing: Text(tr('ce mois-ci'), style: TypeScale.small),
       child: shown.isEmpty
@@ -349,7 +349,7 @@ class _WeekdayTile extends StatelessWidget {
           highlight: weekdays.indexOf(best),
           format: dtShort,
           height: 196,
-          color: Charts.green,
+          color: Charts.night,
           semantics: tr('Ventes moyennes par jour de la semaine'),
         ),
         if (_low case final low? when low != best)
@@ -388,7 +388,7 @@ class _MovesTile extends StatelessWidget {
               value: ltr('${((a['trend'] as num?) ?? 0) >= 0 ? '+' : ''}${decimal((a['trend'] as num?) ?? 0, digits: 0)} %'),
               valueColor: ((a['trend'] as num?) ?? 0) >= 0 ? AppColors.ok : AppColors.danger,
               ratio: ((a['trend'] as num?) ?? 0).abs() / max,
-              color: ((a['trend'] as num?) ?? 0) >= 0 ? Charts.green : Charts.pink,
+              color: ((a['trend'] as num?) ?? 0) >= 0 ? Charts.night : Charts.red,
               sub: tr('{0} vendus contre {1}', [qtyOf(a, a['monthToDate'] as num), qtyOf(a, a['previousMonthToDate'] as num)]),
             ),
         ],

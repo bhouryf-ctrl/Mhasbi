@@ -153,7 +153,7 @@ class _Report extends StatelessWidget {
 
     Widget step((String, String?, int, bool) s) {
       final (label, sub, amount, total) = s;
-      final color = !total ? Charts.orange : (amount < 0 ? Charts.pink : (label == tr('Résultat') ? Charts.green : (label == tr('Marge brute') ? Charts.teal : Charts.blue)));
+      final color = !total ? Charts.gold : (amount < 0 ? Charts.red : (label == tr('Résultat') ? Charts.night : (label == tr('Marge brute') ? Charts.sky : Charts.blue)));
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: Space.xs),
         child: Column(
@@ -207,10 +207,10 @@ class _Report extends StatelessWidget {
                 if (result >= 0 && goods >= 0 && other >= 0)
                   DonutChart(
                     slices: [
-                      Slice(tr('Marchandises'), goods, Charts.orange),
+                      Slice(tr('Marchandises'), goods, Charts.gold),
                       if (wages > 0) Slice(tr('Salaires'), wages, Charts.blue),
-                      if (other > 0) Slice(tr('Autres frais'), other, Charts.pink),
-                      Slice(tr('Il vous reste'), result, Charts.green),
+                      if (other > 0) Slice(tr('Autres frais'), other, Charts.mist),
+                      Slice(tr('Il vous reste'), result, Charts.night),
                     ],
                     center: amountShort(revenue),
                     centerLabel: currency,
@@ -219,9 +219,9 @@ class _Report extends StatelessWidget {
                   )
                 else
                   RankBars(
-                    color: Charts.orange,
+                    color: Charts.gold,
                     format: dtShort,
-                    rows: [(tr('Ventes HT'), revenue, Charts.blue), (tr('Marchandises'), goods, null), (tr('Salaires'), wages, null), (tr('Autres frais'), other, Charts.pink)],
+                    rows: [(tr('Ventes HT'), revenue, Charts.blue), (tr('Marchandises'), goods, null), (tr('Salaires'), wages, null), (tr('Autres frais'), other, Charts.mist)],
                   ),
                 Verdict(
                   result >= 0
@@ -340,7 +340,7 @@ class _Report extends StatelessWidget {
                                   ],
                                 ),
                                 const SizedBox(height: Space.xs),
-                                LevelGauge(value: rate / 100, color: high ? Charts.orange : Charts.green, marker: 0.35),
+                                LevelGauge(value: rate / 100, color: high ? Charts.gold : Charts.night, marker: 0.35),
                               ],
                             ),
                           );
@@ -398,7 +398,7 @@ class _Report extends StatelessWidget {
                 children: [
                   for (final s in suppliers.take(5)) ...[
                     line(tr('{0} · {1} facture(s)', [s['supplier'], s['count']]), Amount(s['amount'] as int, size: 14)),
-                    LevelGauge(value: (s['amount'] as int) / math.max(1, suppliers.fold<int>(0, (m, x) => math.max(m, x['amount'] as int))), color: Charts.teal, height: 5),
+                    LevelGauge(value: (s['amount'] as int) / math.max(1, suppliers.fold<int>(0, (m, x) => math.max(m, x['amount'] as int))), color: Charts.sky, height: 5),
                     const SizedBox(height: Space.xs),
                   ],
                 ],

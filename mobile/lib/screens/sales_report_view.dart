@@ -121,8 +121,8 @@ class _SalesReportViewState extends State<SalesReportView> {
   Widget _lever(Json l) {
     final p = Palette.current;
     final color = switch (l['tone']) {
-      'ok' => Charts.green,
-      'warn' => Charts.pink,
+      'ok' => Charts.night,
+      'warn' => Charts.red,
       _ => p.accent,
     };
     final icon = switch (l['kind']) {
@@ -351,7 +351,7 @@ class _SalesReportViewState extends State<SalesReportView> {
                 value: dt(x['difference'] as int, sign: true),
                 valueColor: tint(x['amountA'] as int, x['amountB'] as int),
                 ratio: (x['difference'] as int).abs() / max,
-                color: (x['difference'] as int) < 0 ? Charts.pink : Charts.green,
+                color: (x['difference'] as int) < 0 ? Charts.red : Charts.night,
                 sub: tr('{0} vendus contre {1} · {2}', ['${x['quantityA']}', '${x['quantityB']}', trServer(x['category'] as String)]),
               ),
             if (shown.length > list.length || _all)
