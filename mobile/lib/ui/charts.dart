@@ -19,19 +19,19 @@ abstract final class Charts {
   static const barRadius = 6.0;
   static const reveal = Duration(milliseconds: 700);
 
-  /// Couleurs d'une répartition, toujours dans cet ordre : violet, vert, orange, bleu, rose, jaune.
+  /// Couleurs d'une répartition, toujours dans cet ordre : bleu Mhasbi, vert, orange, turquoise, rose, jaune.
   /// Écarts contrôlés pour les daltoniens ; le nom et la valeur sont toujours écrits à côté.
-  static const violet = Color(0xFF6C5CE7);
+  static const blue = Color(0xFF2F55B8);
   static const green = Color(0xFF10A56E);
   static const orange = Color(0xFFF08A1C);
-  static const blue = Color(0xFF3B82F6);
+  static const teal = Color(0xFF0FA3B8);
   static const pink = Color(0xFFE8467C);
   static const yellow = Color(0xFFD9A300);
 
   static List<Color> get series {
     final p = Palette.current;
     if (p.isDark) return [p.primary, p.accent, p.roseInk, p.success, const Color(0xFFB39DEB), const Color(0xFFE39A63)];
-    return const [violet, green, orange, blue, pink, yellow];
+    return const [blue, green, orange, teal, pink, yellow];
   }
 
   /// Barres d'un classement (les meilleurs articles, les plus grosses dépenses).
@@ -40,8 +40,8 @@ abstract final class Charts {
   /// Couleur d'une jauge ou d'une ligne à regarder.
   static Color get main => curve;
 
-  /// Couleur d'une courbe (violet) ; les barres aussi, la barre à regarder est orange.
-  static Color get curve => Palette.current.isDark ? Palette.current.primary : violet;
+  /// Couleur d'une courbe (bleu Mhasbi) ; les barres aussi, la barre à regarder est orange.
+  static Color get curve => Palette.current.isDark ? Palette.current.primary : blue;
 
   /// La barre à regarder : aujourd'hui, le meilleur jour, le jour faible.
   static Color get highlight => orange;
@@ -53,8 +53,8 @@ abstract final class Charts {
   static Color get good => Palette.current.successInk;
   static Color get bad => Palette.current.dangerInk;
 
-  /// Carte de chaleur : du violet très clair au violet soutenu.
-  static (Color, Color) get heat => Palette.current.isDark ? (Palette.current.primarySoft, Palette.current.primary) : (const Color(0xFFEDEAFD), const Color(0xFF5546D6));
+  /// Carte de chaleur : du bleu très clair au bleu Mhasbi.
+  static (Color, Color) get heat => Palette.current.isDark ? (Palette.current.primarySoft, Palette.current.primary) : (const Color(0xFFE6ECFA), const Color(0xFF24459C));
 
   static TextStyle get axis => TypeScale.small;
 }
@@ -812,7 +812,7 @@ class RankBars extends StatelessWidget {
   }
 }
 
-/// Carte de chaleur : lignes × colonnes, intensité de violet, info-bulle par case.
+/// Carte de chaleur : lignes × colonnes, intensité de bleu, info-bulle par case.
 class HeatGrid extends StatelessWidget {
   const HeatGrid({super.key, required this.rows, required this.columns, required this.values, this.format, this.highlight, this.semantics});
 
