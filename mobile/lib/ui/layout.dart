@@ -955,7 +955,7 @@ class CompareBars extends StatelessWidget {
           const SizedBox(height: Space.xxs),
           LevelGauge(value: ratio(expected), color: p.data, height: 7),
           const SizedBox(height: 2),
-          LevelGauge(value: ratio(actual), color: const Color(0xFFF08A1C), height: 7),
+          LevelGauge(value: ratio(actual), color: const Color(0xFFF5BD1F), height: 7),
         ],
       ),
     );

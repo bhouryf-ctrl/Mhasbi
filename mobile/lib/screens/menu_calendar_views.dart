@@ -32,10 +32,10 @@ class MenuMatrixView extends StatelessWidget {
   };
 
   static Color _color(String c) => switch (c) {
-    'star' => Charts.green,
-    'plowhorse' => Charts.orange,
+    'star' => Charts.night,
+    'plowhorse' => Charts.gold,
     'puzzle' => Charts.blue,
-    _ => Charts.pink,
+    _ => Charts.red,
   };
 
   static IconData _icon(String c) => switch (c) {
@@ -233,10 +233,10 @@ class TunisianCalendarView extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     RankBars(
-                      color: Charts.green,
+                      color: Charts.night,
                       label: 190,
                       format: (v) => ltr('${v >= 0 ? '+' : ''}${decimal(v, digits: 0)} %'),
-                      rows: [for (final (n, v) in moves) (n, v, v >= 0 ? Charts.green : Charts.pink)],
+                      rows: [for (final (n, v) in moves) (n, v, v >= 0 ? Charts.night : Charts.red)],
                       semantics: tr('Quelles fêtes changent vos ventes ?'),
                     ),
                     Verdict(
