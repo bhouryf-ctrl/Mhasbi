@@ -1,0 +1,115 @@
+<?php
+
+namespace App\Service\Analytics;
+
+use App\Entity\Cafe;
+use App\Entity\DiningTable;
+use App\Entity\OrderLine;
+use App\Entity\SaleLine;
+use App\Enum\DocumentStatus;
+use App\Service\Orders\ExpressOrders;
+use Doctrine\ORM\EntityManagerInterface;
+
+/**
+ * Chiffre d'affaires par serveur : chaque commande de table compte pour le serveur affecté à la table
+ * quand la vente a été validée, quelle que soit la personne qui l'a saisie.
+ *
+ * Les tables sans serveur et les ventes hors tables (caisse, comptage) sont à part, jamais attribuées à quelqu'un.
+ * Mêmes montants que les autres analyses : prix de la carte, avant remise partenaire.
+ */
+final class ServerSales
+{
+    public function __construct(private readonly EntityManagerInterface $em)
+    {
+    }
+
+    /** @return array<string, mixed> */
+    public function build(Cafe $cafe, string $period, \DateTimeImmutable $date, \DateTimeImmutable $today): array
+    {
+        [$from, $end] = SalesReport::bounds($period, $date);
+        // Période en cours : comparée au même nombre de jours de la précédente
+        $to = $from <= $today && $end > $today ? $today : $end;
+        $before = 'month' === $period ? $from->modify('-1 month') : $from->modify('-7 days');
+        $lastDayBefore = $from->modify('-1 day');
+        $beforeEnd = 'month' === $period && $to == $end ? $lastDayBefore : min($lastDayBefore, $before->modify('+'.(int) $from->diff($to)->days.' days'));
+
+        $now = $this->byServer($cafe, $from, $to);
+        $previous = $this->byServer($cafe, $before, $beforeEnd);
+        $assigned = [];
+        foreach ($this->em->getRepository(DiningTable::class)->findBy(['cafe' => $cafe, 'active' => true], ['number' => 'ASC']) as $table) {
+            if (null !== $server = $table->getServer()) {
+                $key = self::key($server->getId(), $server->getName());
+                $assigned[$key][] = $table->getDisplayName();
+                // Des tables, mais rien vendu sur la période : il apparaît quand même
+                $now[$key] ??= ['name' => $server->getName(), 'revenue' => 0, 'orders' => 0, 'days' => 0];
+            }
+        }
+
+        $free = $now[''] ?? ['revenue' => 0, 'orders' => 0];
+        unset($now['']);
+        $served = array_sum(array_column($now, 'revenue'));
+        $servers = [];
+        foreach ($now as $key => $s) {
+            $servers[] = [
+                'name' => $s['name'],
+                'revenue' => $s['revenue'],
+                'share' => $served > 0 ? round($s['revenue'] / $served * 100, 1) : 0.0,
+                'orders' => $s['orders'],
+                'average' => $s['orders'] > 0 ? (int) round($s['revenue'] / $s['orders']) : null,
+                'days' => $s['days'],
+                'previous' => $previous[$key]['revenue'] ?? 0,
+                'tables' => $assigned[$key] ?? [],
+            ];
+        }
+        usort($servers, static fn (array $a, array $b) => $b['revenue'] <=> $a['revenue'] ?: strcmp($a['name'], $b['name']));
+
+        return [
+            'period' => $period,
+            'from' => $from->format('Y-m-d'),
+            'to' => $end->format('Y-m-d'),
+            'current' => $from <= $today && $end >= $today,
+            'servers' => $servers,
+            'served' => $served,
+            'unassigned' => ['revenue' => $free['revenue'], 'orders' => $free['orders']],
+            'withoutTable' => $this->withoutTable($cafe, $from, $to),
+            'assignedTables' => array_sum(array_map(\count(...), $assigned)),
+        ];
+    }
+
+    private static function key(int|string|null $id, ?string $name): string
+    {
+        // Fiche supprimée : il reste le nom noté sur la vente
+        return null !== $id ? 'e'.$id : (null === $name ? '' : 'n'.$name);
+    }
+
+    /** @return array<string, array{name: string, revenue: int, orders: int, days: int}> clé vide : tables sans serveur */
+    private function byServer(Cafe $cafe, \DateTimeImmutable $from, \DateTimeImmutable $to): array
+    {
+        $rows = $this->em->createQueryBuilder()
+            ->select('e.id AS id', 'CASE WHEN e.id IS NULL THEN o.serverName ELSE e.name END AS name',
+                'SUM(l.unitPrice * l.quantity) AS revenue', 'COUNT(DISTINCT o.id) AS orders', 'COUNT(DISTINCT c.businessDate) AS days')
+            ->from(OrderLine::class, 'l')->join('l.order', 'o')->join('o.closure', 'c')->leftJoin('o.server', 'e')
+            // La vente du jour est retirée d'une commande annulée : seules les vraies ventes ont une clôture
+            ->where('o.cafe = :cafe AND c.businessDate BETWEEN :from AND :to')
+            ->setParameter('cafe', $cafe)->setParameter('from', $from)->setParameter('to', $to)
+            ->groupBy('e.id', 'e.name', 'name')
+            ->getQuery()->getArrayResult();
+        $out = [];
+        foreach ($rows as $r) {
+            $out[self::key($r['id'], $r['name'])] = ['name' => (string) $r['name'], 'revenue' => (int) $r['revenue'], 'orders' => (int) $r['orders'], 'days' => (int) $r['days']];
+        }
+
+        return $out;
+    }
+
+    /** Ventes de la période faites ailleurs qu'aux tables : caisse, comptage, tickets importés. */
+    private function withoutTable(Cafe $cafe, \DateTimeImmutable $from, \DateTimeImmutable $to): int
+    {
+        return (int) $this->em->createQueryBuilder()->select('SUM(COALESCE(l.amount, 0))')
+            ->from(SaleLine::class, 'l')->join('l.closure', 'c')
+            ->where('c.cafe = :cafe AND c.status != :reading AND c.businessDate BETWEEN :from AND :to AND (c.register IS NULL OR c.register != :tables)')
+            ->setParameter('cafe', $cafe)->setParameter('reading', DocumentStatus::Reading)->setParameter('tables', ExpressOrders::REGISTER)
+            ->setParameter('from', $from)->setParameter('to', $to)
+            ->getQuery()->getSingleScalarResult();
+    }
+}

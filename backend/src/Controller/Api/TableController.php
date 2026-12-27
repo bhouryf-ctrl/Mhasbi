@@ -191,6 +191,15 @@ final class TableController extends ApiController
         return $this->json($this->payload($tables, $orders, $baseUrl));
     }
 
+    /** Mise en place : quelle table pour quel serveur (voir RoomPlan::assign). */
+    #[Route('/servers', methods: ['PUT'])]
+    public function servers(Request $request, DiningTableRepository $tables, TableOrderRepository $orders, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
+    {
+        $this->room->assign($this->cafe(), Payload::fromRequest($request));
+
+        return $this->json($this->payload($tables, $orders, $baseUrl));
+    }
+
     /** Table bloquée ou débloquée : { blocked }. Ses réservations déjà prises restent. */
     #[Route('/{id}/block', methods: ['POST'], requirements: ['id' => '\d+'])]
     public function block(int $id, Request $request, DiningTableRepository $tables, TableOrderRepository $orders, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
@@ -270,6 +279,8 @@ final class TableController extends ApiController
                 'rotated' => $table->isRotated(),
                 'online' => $table->isOnline(),
                 'blocked' => $table->isBlocked(),
+                'serverId' => $table->getServer()?->getId(),
+                'server' => $table->getServer()?->getName(),
                 // Une réservation en cours ou à venir : la table ne peut pas être retirée
                 'booked' => isset($upcoming[$table->getId()]),
                 // Prochaine réservation du jour sur cette table : « réservée à 20:00 » sur le plan de salle
@@ -281,6 +292,8 @@ final class TableController extends ApiController
             // Ce que le plan permet ici : réserver une table, la laisser choisir au client, lire une photo du plan
             'reservations' => $cafe->hasFeature(\App\Enum\Feature::Reservations), 'chooseTable' => $cafe->getReservationSettings()['chooseTable'],
             'canReadPlan' => null !== $this->reading->reader($cafe), 'readingsLeft' => null !== $this->reading->reader($cafe) ? $this->reading->leftThisMonth($cafe) : 0,
+            // Équipe à qui affecter les tables : pour le gérant
+            'servers' => $this->isGranted('ROLE_MANAGER') ? $this->room->servers($cafe) : [],
             'taxId' => $cafe->getTaxId(),
             'location' => $cafe->hasLocation() ? ['latitude' => $cafe->getLatitude(), 'longitude' => $cafe->getLongitude()] : null,
             'orderRadius' => \App\Service\Orders\ExpressOrders::ORDER_RADIUS, 'tables' => $list];

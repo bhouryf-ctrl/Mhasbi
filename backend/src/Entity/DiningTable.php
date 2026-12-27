@@ -63,6 +63,11 @@ class DiningTable
     #[ORM\Column(options: ['default' => false])]
     private bool $blocked = false;
 
+    /** Serveur qui s'occupe de la table : les ventes validées sur cette table lui sont comptées */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?Employee $server = null;
+
     /** Nombre de places (null : non renseigné, pas de contrôle à la réservation) */
     #[ORM\Column(type: 'smallint', nullable: true)]
     private ?int $seats = null;
@@ -200,6 +205,19 @@ class DiningTable
     public function setBlocked(bool $blocked): static
     {
         $this->blocked = $blocked;
+
+        return $this;
+    }
+
+    /** Parti de l'équipe : la table n'a plus de serveur. */
+    public function getServer(): ?Employee
+    {
+        return $this->server?->isActive() ? $this->server : null;
+    }
+
+    public function setServer(?Employee $server): static
+    {
+        $this->server = $server;
 
         return $this;
     }

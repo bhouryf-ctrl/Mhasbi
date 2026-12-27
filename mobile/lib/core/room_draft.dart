@@ -3,7 +3,7 @@ import 'dart:math';
 import 'models.dart';
 
 /// Plan de salle en cours de dessin : tables et repères, avec retour en arrière. Rien ne part avant [body].
-/// Une table est décrite comme au serveur (number, label, x, y, seats, shape, rotated, online, id si elle existe déjà),
+/// Une table est décrite comme au serveur (number, label, x, y, seats, shape, rotated, online, serverId, id si elle existe déjà),
 /// plus « key », qui la suit pendant le dessin. x et y : coin de sa case, en cases.
 class RoomDraft {
   RoomDraft({required List<Json> tables, required List<Json> landmarks, this.size = 40}) {
@@ -126,6 +126,7 @@ class RoomDraft {
       'shape': like?['shape'] ?? 'square',
       'rotated': like?['rotated'] ?? false,
       'online': like?['online'] ?? true,
+      'serverId': like?['serverId'],
     };
     tables.add(t);
     return t;
@@ -242,6 +243,8 @@ class RoomDraft {
         {
           if (t['id'] != null) 'id': t['id'],
           for (final k in ['number', 'x', 'y', 'seats', 'shape', 'rotated', 'online']) k: t[k],
+          // Absent (réponse d'avant l'affectation) : le serveur de la table ne change pas
+          if (t.containsKey('serverId')) 'serverId': t['serverId'],
         },
     ],
     'removed': removed,
