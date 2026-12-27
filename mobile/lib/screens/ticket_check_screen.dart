@@ -74,7 +74,11 @@ class _TicketCheckViewState extends State<TicketCheckView> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final d in doubts) Padding(padding: const EdgeInsets.only(bottom: 10), child: Note(trServer(d.message), mood: Mood.warn)),
+            for (final d in doubts)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Note(trServer(d.message), mood: Mood.warn),
+              ),
             SumList([
               SumRow(tr('Comptage'), dt(_counted)),
               SumRow(tr('Ticket de la caisse'), _ticket == null ? '–' : dt(_ticket)),
@@ -83,7 +87,12 @@ class _TicketCheckViewState extends State<TicketCheckView> {
             if (fromTicket && unknown > 0)
               Padding(
                 padding: const EdgeInsets.only(top: 10),
-                child: Text(unknown == 1 ? tr('1 nom inconnu deviendra un nouvel article.') : tr('{0} noms inconnus deviendront de nouveaux articles.', [unknown]), style: Txt.muted),
+                child: Note(
+                  unknown == 1
+                      ? tr('1 nom inconnu deviendra un nouvel article. S\'il existe déjà, reliez-le d\'abord.')
+                      : tr('{0} noms inconnus deviendront de nouveaux articles. S\'ils existent déjà, reliez-les d\'abord.', [unknown]),
+                  mood: Mood.warn,
+                ),
               ),
           ],
         ),
@@ -105,6 +114,7 @@ class _TicketCheckViewState extends State<TicketCheckView> {
   Future<void> _link(Json row) async {
     final label = (row['labels'] as List).first as String;
     final search = TextEditingController();
+    final articles = _likely(row);
     final picked = await openSheet<int>(
       context,
       title: tr('« {0} », c\'est quel article ?', [label]),
@@ -112,7 +122,7 @@ class _TicketCheckViewState extends State<TicketCheckView> {
         builder: (c, set) {
           final words = search.text.trim().toLowerCase();
           final found = [
-            for (final a in widget.articles)
+            for (final a in articles)
               if (words.isEmpty || a.name.toLowerCase().contains(words)) a,
           ];
           return Column(
@@ -152,6 +162,30 @@ class _TicketCheckViewState extends State<TicketCheckView> {
     });
   }
 
+  /// Les articles les plus probables en tête : même début de nom, même prix, compté mais absent du ticket.
+  List<Article> _likely(Json row) {
+    final label = (row['name'] as String).toLowerCase();
+    final t = row['ticket'] as Json;
+    final amount = t['amount'] as int?;
+    final n = t['quantity'] as int;
+    final alone = {
+      for (final r in _rows)
+        if (r['state'] == 'onlyCount') r['articleId'],
+    };
+    int score(Article a) =>
+        (label.length >= 3 && a.name.length >= 3 && a.name.toLowerCase().startsWith(label.substring(0, 3)) ? 4 : 0) +
+        (alone.contains(a.id) ? 2 : 0) +
+        (amount != null && n > 0 && a.salePrice > 0 && amount == a.salePrice * n ? 1 : 0);
+    final all = [for (final a in widget.articles) (a, score(a))]..sort((x, y) => y.$2 != x.$2 ? y.$2.compareTo(x.$2) : x.$1.name.toLowerCase().compareTo(y.$1.name.toLowerCase()));
+    return [for (final (a, _) in all) a];
+  }
+
+  /// Lignes du ticket lues sans certitude.
+  Set<String> get _unsure => {
+    for (final i in _c.issues)
+      if (i.line case final n? when n < _c.lines.length && !i.field.endsWith('.article')) _c.lines[n].label,
+  };
+
   static String _signed(int n) => ltr('${n > 0 ? '+' : '−'}${n.abs()}');
 
   String _side(Object? side) => side == null ? '0' : '${(side as Json)['quantity']}';
@@ -162,10 +196,17 @@ class _TicketCheckViewState extends State<TicketCheckView> {
     final state = r['state'] as String;
     final diff = ((ticket?['quantity'] as int?) ?? 0) - ((counted?['quantity'] as int?) ?? 0);
     final labels = (r['labels'] as List).cast<String>().where((l) => l.toLowerCase() != (r['name'] as String).toLowerCase()).join(', ');
+    final unsure = _pending && (r['labels'] as List).any(_unsure.contains);
     if (state == 'unknown') {
       return Line(
         title: r['name'] as String,
-        sub: [tr('Ticket : {0}', [_side(ticket)]), if (ticket?['amount'] != null) dt(ticket!['amount'] as int)].join(' · '),
+        sub: [
+          [
+            tr('Ticket : {0}', [_side(ticket)]),
+            if (ticket?['amount'] != null) dt(ticket!['amount'] as int),
+          ].join(' · '),
+          if (unsure) tr('Lecture incertaine'),
+        ].join('\n'),
         trailing: _pending ? OutlinedButton(onPressed: _busy ? null : () => _link(r), child: Text(tr('Relier'))) : Tag(tr('Nom inconnu'), mood: Mood.warn),
       );
     }
@@ -173,10 +214,9 @@ class _TicketCheckViewState extends State<TicketCheckView> {
     return Line(
       title: r['name'] as String,
       sub: [
-        money
-            ? tr('Compté {0} · Ticket {1}', [dt(counted!['amount'] as int?), dt(ticket!['amount'] as int?)])
-            : tr('Compté {0} · Ticket {1}', [_side(counted), _side(ticket)]),
+        money ? tr('Compté {0} · Ticket {1}', [dt(counted!['amount'] as int?), dt(ticket!['amount'] as int?)]) : tr('Compté {0} · Ticket {1}', [_side(counted), _side(ticket)]),
         if (labels.isNotEmpty) tr('« {0} » sur le ticket', [labels]),
+        if (unsure) tr('Lecture incertaine'),
       ].join('\n'),
       trailing: state == 'same'
           ? Icon(Symbols.check_rounded, size: 22, color: Palette.current.success, semanticLabel: tr('Pareil'))
@@ -224,10 +264,15 @@ class _TicketCheckViewState extends State<TicketCheckView> {
       actions: [
         if (_pending) BandAction(icon: Symbols.edit_rounded, label: tr('Corriger la lecture'), onTap: widget.onEdit),
         BandAction(icon: Symbols.delete_rounded, label: tr('Enlever le ticket'), onTap: widget.onDelete),
-        if (!_pending) BandAction(icon: Symbols.lock_open_rounded, label: tr('Refaire la vérification'), onTap: () => _run(() async {
-          final json = await SessionScope.api(context).post('$_path/reopen') as Json;
-          if (mounted) widget.onChanged(json);
-        })),
+        if (!_pending)
+          BandAction(
+            icon: Symbols.lock_open_rounded,
+            label: tr('Refaire la vérification'),
+            onTap: () => _run(() async {
+              final json = await SessionScope.api(context).post('$_path/reopen') as Json;
+              if (mounted) widget.onChanged(json);
+            }),
+          ),
       ],
       bar: !_pending
           ? null
@@ -239,9 +284,19 @@ class _TicketCheckViewState extends State<TicketCheckView> {
             )
           : Row(
               children: [
-                Expanded(child: OutlinedButton(onPressed: _busy ? null : () => _keep('count'), child: Text(tr('Garder le comptage'), textAlign: TextAlign.center))),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _busy ? null : () => _keep('count'),
+                    child: Text(tr('Garder le comptage'), textAlign: TextAlign.center),
+                  ),
+                ),
                 const SizedBox(width: 10),
-                Expanded(child: FilledButton(onPressed: _busy ? null : () => _keep('ticket'), child: Text(tr('Suivre le ticket'), textAlign: TextAlign.center))),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: _busy ? null : () => _keep('ticket'),
+                    child: Text(tr('Suivre le ticket'), textAlign: TextAlign.center),
+                  ),
+                ),
               ],
             ),
       children: [
@@ -254,7 +309,12 @@ class _TicketCheckViewState extends State<TicketCheckView> {
               for (final s in services) SumRow(salesOf(s['label'] as String), dt(s['total'] as int)),
               if (services.length > 1) SumRow(tr('Comptage'), dt(_counted)),
               SumRow(tr('Ticket de la caisse'), _ticket == null ? '–' : dt(_ticket)),
-              SumRow(tr('Écart'), gap == null ? '–' : (gap == 0 ? dt(0) : ltr('${gap > 0 ? '+' : '−'}${dt(gap.abs())}')), total: true, color: gap == null || gap == 0 ? null : p.warningInk),
+              SumRow(
+                tr('Écart'),
+                gap == null ? '–' : (gap == 0 ? dt(0) : ltr('${gap > 0 ? '+' : '−'}${dt(gap.abs())}')),
+                total: true,
+                color: gap == null || gap == 0 ? null : p.warningInk,
+              ),
             ]),
           ],
         ),
@@ -263,13 +323,17 @@ class _TicketCheckViewState extends State<TicketCheckView> {
         else if (different.isNotEmpty)
           Panel(
             title: different.length == 1 ? tr('1 article différent') : tr('{0} articles différents', [different.length]),
-            children: [Lines(children: [for (final r in different) _row(r)])],
+            children: [
+              Lines(children: [for (final r in different) _row(r)]),
+            ],
           ),
         if (same.isNotEmpty)
           Panel(
             title: same.length == 1 ? tr('1 article pareil') : tr('{0} articles pareils', [same.length]),
             trailing: QuietButton(label: _all ? tr('Cacher') : tr('Voir'), onTap: () => setState(() => _all = !_all)),
-            children: [if (_all) Lines(children: [for (final r in same) _row(r)])],
+            children: [
+              if (_all) Lines(children: [for (final r in same) _row(r)]),
+            ],
           ),
         if (_c.pageCount > 0)
           Panel(
@@ -280,7 +344,12 @@ class _TicketCheckViewState extends State<TicketCheckView> {
                       height: 420,
                       child: Row(
                         children: [
-                          for (var i = 1; i <= _c.pageCount; i++) Expanded(child: InteractiveViewer(child: PageImage(path: '$_path/pages/$i', fit: BoxFit.contain))),
+                          for (var i = 1; i <= _c.pageCount; i++)
+                            Expanded(
+                              child: InteractiveViewer(
+                                child: PageImage(path: '$_path/pages/$i', fit: BoxFit.contain),
+                              ),
+                            ),
                         ],
                       ),
                     )

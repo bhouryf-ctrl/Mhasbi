@@ -152,7 +152,7 @@ final class AutomaticReadingTest extends ApiTestCase
         $read = static fn () => new Response(200, ['content-type' => 'application/json'], json_encode([
             'id' => 'msg_5', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-opus-5-5',
             'stop_reason' => 'end_turn', 'stop_sequence' => null, 'usage' => ['input_tokens' => 1, 'output_tokens' => 1],
-            'content' => [['type' => 'text', 'text' => json_encode(['readable' => true, 'businessDate' => self::v('2026-12-02'), 'totalCollected' => self::v(70), 'cashAmount' => self::v(70), 'cardAmount' => self::v(0), 'lines' => []])]],
+            'content' => [['type' => 'text', 'text' => json_encode(['readable' => true, 'businessDate' => self::v('2026-12-02'), 'totalCollected' => self::v(70), 'cashAmount' => self::v(70), 'cardAmount' => self::v(0), 'printedAt' => self::v(null, 0), 'ticketNumber' => self::v(null, 0), 'lines' => []])]],
         ]));
         $this->useReader($read(), $read());
         // Un ticket en deux photos compte pour un ; une facture se remplit à la main, sans appel au service
