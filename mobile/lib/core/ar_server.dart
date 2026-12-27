@@ -102,6 +102,7 @@ const serverArabic = <String, String>{
   'Invalid credentials.': 'الإيميل ولا كلمة السرّ غالطين.',
   // Fonctionnalités et formules d'abonnement
   'Lecture des photos': 'قراية التصاور',
+  'Lecture du ticket de caisse': 'قراية تيكي الكاسة',
   'Planning et présence': 'البلانينغ والحضور',
   'Passation de service': 'تسليم الفاكسيون',
   'Bon de commande': 'بون الكوموند',
@@ -110,6 +111,7 @@ const serverArabic = <String, String>{
   'Export comptable': 'تصدير للمحاسب',
   'Carte en ligne (QR code)': 'الكارت على الأنترنات (QR)',
   'Les factures et les bordereaux pris en photo sont lus automatiquement.': 'الفاتورات والبوردورويات المصوّرة يتقراو وحدهم.',
+  'Le ticket final de votre caisse, pris en photo, est lu automatiquement : produits, quantités et montants.': 'التيكي الأخير متاع الكاسة متاعك، مصوّر، يتقرا وحدو: السلعة، الكميات والمبالغ.',
   'Feuille de comptage des ventes par service, confiée au gérant ou à des employés.': 'ورقة حساب المبيعات في كل فاكسيون، للمسيّر ولا لخدّامة مختارين.',
   'Planning par poste, règles des services, présence et planning de chaque employé.': 'البلانينغ بالبوسط، قواعد الفاكسيونات، الحضور والبلانينغ متاع كل خدّام.',
   'Contrôle des produits suivis (chicha, verres…) à chaque changement de service.': 'مراقبة المنتوجات المتابعة (شيشة، كيسان…) في كل تبديلة فاكسيون.',
@@ -394,6 +396,10 @@ final serverPatterns = <(RegExp, String Function(RegExpMatch))>[
   (RegExp(r'^« (.+) » n.est pas proposé pour votre activité\.$'), (m) => '« ${serverArabic[m[1]] ?? m[1]} » موش معروض للنشاط متاعك.'),
   (RegExp(r'^Vous êtes à environ (.+) de l.établissement : on pointe sur place\. Rapprochez-vous, ou utilisez le code affiché sur place\.$'), (m) => 'إنتي على ${m[1]} تقريبا من المحلّ : الحضور يتسجّل في المحلّ. قرّب، ولا استعمل الكود المعروض.'),
   (RegExp(r'^La formule (.+) n.est pas proposée pour votre activité\.$'), (m) => 'الاشتراك ${serverArabic[m[1]] ?? m[1]} موش معروض للنشاط متاعك.'),
+  (
+    RegExp(r'^Les (\d+) tickets lus par mois de votre formule sont utilisés\. Remplissez les champs à la main, ou choisissez une formule qui en comprend plus\.$'),
+    (m) => 'كمّلت الـ ${m[1]} تيكي اللي يتقراو في الشهر في الاشتراك متاعك. عمّر الخانات بيدك، ولا اختار اشتراك فيه أكثر.',
+  ),
   (
     RegExp(r'^Les (\d+) photos lues par mois de votre formule sont utilisées\. Remplissez les champs à la main, ou choisissez une formule qui en comprend plus\.$'),
     (m) => 'كمّلت الـ ${m[1]} تصويرة اللي تتقرا في الشهر في الاشتراك متاعك. عمّر الخانات بيدك، ولا اختار اشتراك فيه أكثر.',

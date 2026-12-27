@@ -120,6 +120,9 @@ abstract final class _S {
 /// « Lecture automatique des photos (100 par mois) »
 String _photoText(String label, Json plan) => tr('{0} ({1} photos par mois)', [label, plan['photosPerMonth']]);
 
+/// « Lecture du ticket de caisse (35 tickets par mois) » : seulement si la formule ne lit pas aussi les factures.
+String _ticketText(String label, Json plan) => tr('{0} ({1} tickets par mois)', [label, plan['ticketsPerMonth']]);
+
 /// « 59 DT » : sans « ,000 » quand le montant tombe juste.
 String _price(int millimes) => millimes % 1000 == 0 ? '${ltr('${millimes ~/ 1000}')} $currency' : dt(millimes);
 
@@ -181,6 +184,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     final requests = (data['requests'] as List).cast<Json>();
     final pending = requests.where((r) => r['status'] == 'pending').firstOrNull;
     final photos = data['photos'] as Json? ?? const {};
+    final tickets = data['tickets'] as Json? ?? const {};
     final recommended = plans.length ~/ 2;
     final layout = _layoutOf(context);
 
@@ -190,7 +194,12 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       final before = i == 0 ? <String>{} : (plans[i - 1]['features'] as List).cast<String>().toSet();
       return [
         for (final f in features)
-          if (mine.contains(f['key']) && !before.contains(f['key'])) f['key'] == 'photo_reading' && plans[i]['photosPerMonth'] != null ? _photoText(labels[f['key']]!, plans[i]) : labels[f['key']]!,
+          if (mine.contains(f['key']) && !before.contains(f['key']))
+            switch (f['key']) {
+              'photo_reading' when plans[i]['photosPerMonth'] != null => _photoText(labels[f['key']]!, plans[i]),
+              'ticket_reading' when plans[i]['ticketsPerMonth'] != null && !mine.contains('photo_reading') => _ticketText(labels[f['key']]!, plans[i]),
+              _ => labels[f['key']]!,
+            },
         // Même fonction que la formule précédente, avec plus de photos
         if (mine.contains('photo_reading') && before.contains('photo_reading') && plans[i]['photosPerMonth'] != null && plans[i]['photosPerMonth'] != plans[i - 1]['photosPerMonth'])
           _photoText(labels['photo_reading']!, plans[i]),
@@ -214,7 +223,10 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       if (lockedIn != null && labels[widget.feature] != null)
         Notice(tr('« {0} » est comprise dans la formule {1}.', [labels[widget.feature]!, lockedIn]), tone: Tone.info, icon: Symbols.lock_open_rounded),
       _CurrentBanner(current: current, phone: layout == _Layout.phone),
-      if (photos['limit'] != null) _PhotosUsed(used: photos['used'] as int, limit: photos['limit'] as int),
+      if (tickets['ownCount'] == true && tickets['limit'] != null)
+        _PhotosUsed(used: tickets['used'] as int, limit: tickets['limit'] as int, tickets: true)
+      else if (photos['limit'] != null)
+        _PhotosUsed(used: photos['used'] as int, limit: photos['limit'] as int),
       if (pending != null) _PendingCard(request: pending, instructions: data['paymentInstructions'] as String? ?? '', onCancel: () => _cancel(pending)),
       const SizedBox(height: _S.unit * 4),
       _Header(yearly: _yearly, phone: layout == _Layout.phone, onChanged: (v) => setState(() => _yearly = v)),
@@ -414,12 +426,15 @@ class _CurrentBanner extends StatelessWidget {
   }
 }
 
-/// Photos lues ce mois-ci, sur celles que comprend la formule en cours.
+/// Photos (ou tickets) lues ce mois-ci, sur celles que comprend la formule en cours.
 class _PhotosUsed extends StatelessWidget {
-  const _PhotosUsed({required this.used, required this.limit});
+  const _PhotosUsed({required this.used, required this.limit, this.tickets = false});
 
   final int used;
   final int limit;
+
+  /// Tickets de caisse comptés à part, au lieu des photos
+  final bool tickets;
 
   @override
   Widget build(BuildContext context) {
@@ -430,7 +445,7 @@ class _PhotosUsed extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            tr('Photos lues ce mois-ci : {0} sur {1}', [used, limit]),
+            tr(tickets ? 'Tickets lus ce mois-ci : {0} sur {1}' : 'Photos lues ce mois-ci : {0} sur {1}', [used, limit]),
             style: TextStyle(fontSize: _S.small, fontWeight: FontWeight.w600, color: full ? AppColors.danger : AppColors.text),
           ),
           const SizedBox(height: _S.unit * 0.75),

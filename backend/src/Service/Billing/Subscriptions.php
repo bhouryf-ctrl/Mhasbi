@@ -177,6 +177,7 @@ final class Subscriptions
             'yearlyPrice' => $plan->getYearlyPrice(),
             'activityPrices' => (object) $plan->getActivityPrices(),
             'photosPerMonth' => $plan->getPhotosPerMonth(),
+            'ticketsPerMonth' => $plan->getTicketsPerMonth(),
             'features' => $plan->getFeatures(),
             'extraFeatures' => (object) $plan->getExtraFeatures(),
             // Ce que chaque activité reçoit vraiment, montré à l'éditeur

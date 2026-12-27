@@ -13,7 +13,8 @@ On peut aussi ouvrir ou fermer une fonction pour un seul établissement, mais ja
 | Bon de commande | ✔ | ✔ | ✔ |
 | Export comptable | ✔ | ✔ | ✔ |
 | Comptage des ventes | ✔ | ✔ | ✔ |
-| Lecture des photos |  | ✔ | ✔ |
+| Lecture des photos (factures et tickets) |  | ✔ | ✔ |
+| Lecture du ticket de caisse | café | ✔ | ✔ |
 | Restants et casse |  | ✔ | ✔ |
 | Trésorerie et charges |  | ✔ | ✔ |
 | Comptabilité générale |  | ✔ | ✔ |
@@ -68,6 +69,7 @@ Tableau validé le 25 décembre 2026. La règle est écrite à un seul endroit d
 | Carte en ligne | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 | Bon de commande | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 | Lecture des photos | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Lecture du ticket de caisse | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 | Trésorerie et charges | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 | Comptabilité générale | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 | Analyses des ventes | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
@@ -135,3 +137,7 @@ Prix TTC au mois et par établissement ; l'année coûte 10 mois. Modifiables da
 | Épicerie, boutique, autre (prix général) | 29 DT | 69 DT | 99 DT |
 
 Photos lues automatiquement : 100 par mois en Pro, 200 en Premium et pendant l'essai. Au-delà, le document se remplit à la main.
+
+L'Essentiel d'un café lit aussi le ticket final de sa caisse, sans les factures : 35 tickets par mois, comptés à part.
+Un ticket pris en trois photos au plus compte pour un. C'est la formule du café qui a déjà sa caisse : il compte ses ventes
+dans Mhasbi et les vérifie avec son ticket, sans commande dans l'application.

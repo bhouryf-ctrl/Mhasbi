@@ -20,7 +20,7 @@ use Symfony\Component\Routing\Attribute\Route;
 #[Route('/api/subscription')]
 final class SubscriptionController extends ApiController
 {
-    /** { current, plans (celles de l'activité, à son prix TTC), photos: { used, limit }, requests, paymentInstructions, methods } */
+    /** { current, plans (celles de l'activité, à son prix TTC), photos: { used, limit }, tickets: { used, limit, ownCount }, requests, paymentInstructions, methods } */
     #[Route('', methods: ['GET'])]
     public function show(Subscriptions $subscriptions, PhotoAllowance $photos): JsonResponse
     {
@@ -30,6 +30,8 @@ final class SubscriptionController extends ApiController
             'current' => $subscriptions->status($this->cafe()),
             'plans' => array_map(fn (Plan $p) => Subscriptions::planJsonFor($p, $this->cafe()), $subscriptions->plansFor($this->cafe())),
             'photos' => ['used' => $photos->used($this->cafe()), 'limit' => $photos->limit($this->cafe())],
+            // ownCount : tickets comptés à part ; sinon ils font partie des photos
+            'tickets' => ['used' => $photos->used($this->cafe(), true), 'limit' => $photos->limit($this->cafe(), true), 'ownCount' => $this->cafe()->hasFeature(\App\Enum\Feature::TicketReading) && PhotoAllowance::countsTickets($this->cafe())],
             'features' => array_map(fn (\App\Enum\Feature $f) => ['key' => $f->value, 'label' => $f->label($this->cafe()->getBusinessType()), 'description' => $f->description()], \App\Enum\Feature::forActivity($this->cafe()->getBusinessType())),
             'requests' => array_map(Subscriptions::requestJson(...), $requests),
             'paymentInstructions' => $subscriptions->paymentInstructions(),

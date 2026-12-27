@@ -13,6 +13,7 @@ enum Feature: string
     case PurchaseOrder = 'purchase_order';
     case Exports = 'exports';
     case PhotoReading = 'photo_reading';
+    case TicketReading = 'ticket_reading';
     case SalesCount = 'sales_count';
     case Handover = 'handover';
     case Treasury = 'treasury';
@@ -68,6 +69,7 @@ enum Feature: string
 
         return match ($this) {
             self::PhotoReading => 'Lecture des photos',
+            self::TicketReading => 'Lecture du ticket de caisse',
             self::SalesCount => 'Comptage des ventes',
             self::Planning => 'Planning et présence',
             self::Handover => 'Restants et casse',
@@ -91,6 +93,7 @@ enum Feature: string
     public function description(): string
     {
         return match ($this) {
+            self::TicketReading => 'Le ticket final de votre caisse, pris en photo, est lu automatiquement : produits, quantités et montants.',
             self::PhotoReading => 'Les factures et les bordereaux pris en photo sont lus automatiquement.',
             self::SalesCount => 'Feuille de comptage des ventes par service, confiée au gérant ou à des employés.',
             self::Planning => 'Planning par poste, règles des services, présence et planning de chaque employé.',
