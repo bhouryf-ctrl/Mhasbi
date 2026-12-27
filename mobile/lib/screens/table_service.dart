@@ -62,6 +62,12 @@ class BusyTable {
 
   int get id => orders.first['tableId'] as int;
   String get name => orders.first['table'] as String;
+
+  /// Serveur de la commande la plus récente qui en a un
+  String? get server {
+    final served = orders.where((o) => o['server'] != null).toList()..sort((a, b) => (b['id'] as int).compareTo(a['id'] as int));
+    return served.isEmpty ? null : served.first['server'] as String;
+  }
   OrderState get state => orderState(orders.first);
   int get minutes => orders.map((o) => minutesSince(o['createdAt'])).reduce(math.max);
 

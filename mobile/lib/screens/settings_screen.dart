@@ -465,6 +465,7 @@ class _SalesModeSectionState extends State<_SalesModeSection> {
     final current = me.salesMode ?? '';
     final modes = [
       ('count', Symbols.calculate_rounded, tr('Comptage des ventes'), tr('Sans caisse : on compte les articles vendus à la fin de chaque service.')),
+      ('ticket', Symbols.receipt_long_rounded, tr('J\'ai déjà une caisse'), tr('On compte les ventes, puis on photographie le ticket final de la caisse : Mhasbi compare les deux.')),
       ('tables', Symbols.qr_code_2_rounded, tr('Tables et QR code'), tr('Le client commande depuis sa table, l\'équipe valide et encaisse.')),
       ('register', Symbols.point_of_sale_rounded, tr('Caisse'), tr('L\'équipe saisit chaque vente : ticket, espèces ou carte, monnaie à rendre.')),
       (

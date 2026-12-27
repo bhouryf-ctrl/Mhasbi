@@ -207,7 +207,7 @@ final class DayReport
     {
         return $this->em->createQueryBuilder()
             ->select('c')->from(CashClosure::class, 'c')
-            ->where('c.cafe = :cafe AND c.businessDate BETWEEN :a AND :b AND c.status != :reading')
+            ->where('c.cafe = :cafe AND c.businessDate BETWEEN :a AND :b AND c.status != :reading AND c.ticketCheck IS NULL')
             ->setParameter('cafe', $cafe)->setParameter('a', $from)->setParameter('b', $to)
             ->setParameter('reading', DocumentStatus::Reading)
             ->orderBy('c.register')->getQuery()->getResult();

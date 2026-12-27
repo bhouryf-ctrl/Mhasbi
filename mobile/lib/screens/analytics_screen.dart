@@ -20,6 +20,7 @@ import 'profit_view.dart';
 import 'sales_report_view.dart';
 import 'sales_table_view.dart';
 import 'sales_types_view.dart';
+import 'server_sales_view.dart';
 import 'team_report_view.dart';
 import 'home_shell.dart';
 
@@ -49,6 +50,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     'profit' => (tr('Marges'), tr('Marge réelle par article')),
     'matrix' => (tr('Classement des articles'), tr('Les articles à garder, à pousser ou à revoir')),
     'team' => (tr('Équipe et prévision'), tr('Marge, ventes par heure, ventes attendues')),
+    'servers' => (tr('Ventes par serveur'), tr('D\'après les tables affectées à chacun')),
     'calendar' => (tr('Calendrier tunisien'), tr('Les fêtes et saisons qui changent vos ventes')),
     'report' => (tr('Comparaisons et conseils'), tr('Comparer les jours, semaines, mois, années ; pistes pour vendre plus')),
     'table' => (tr('Tableaux des ventes'), tr('Jour par jour, mois par mois, par jour de la semaine')),
@@ -106,6 +108,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     'profit' => [const ProfitView()],
                     'decisions' => [const DecisionsBoard()],
                     'team' => [const TeamReportView()],
+                    'servers' => [const ServerSalesView()],
                     'calendar' => [const TunisianCalendarView()],
                     _ => [SalesOverviewBoard(data: data, onOpen: (v) => HomeShell.open(context, 'analytics_$v'))],
                   },

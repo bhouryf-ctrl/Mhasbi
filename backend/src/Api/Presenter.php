@@ -29,6 +29,7 @@ final class Presenter
         private readonly StockDisplay $display,
         private readonly DocumentChecker $checker,
         private readonly \Doctrine\ORM\EntityManagerInterface $em,
+        private readonly \App\Service\Document\TicketCheck $checks,
     ) {
     }
 
@@ -146,6 +147,10 @@ final class Presenter
     /** @return array<string, mixed> */
     public function closure(CashClosure $c): array
     {
+        $check = $c->isCheck() ? $this->checks->compare($c) : null;
+        if (null !== $check) {
+            $c = $this->checks->view($c); // ce que dit le ticket, alors que la vente reste au comptage
+        }
         $lines = [];
         foreach ($c->getLines() as $line) {
             $lines[] = [
@@ -184,6 +189,10 @@ final class Presenter
             'netCollected' => $c->getNetCollected(),
             'pageCount' => \count($c->getPages()),
             'readingError' => $c->getReadingError(),
+            'ticketNumber' => $c->getTicketNumber(),
+            'ticketDate' => $c->getTicketDate()?->format('Y-m-d'),
+            'totalOnly' => $c->isTotalOnly(),
+            'check' => $check,
             'lines' => $lines,
             'paymentChanges' => null === $c->getId() ? [] : $this->paymentChanges($c),
             'issues' => $c->isValidated() ? [] : $this->checker->checkClosure($c),
@@ -338,6 +347,7 @@ final class Presenter
             'paid' => null !== $o->getPaidAt(),
             'payments' => $o->getPayments(),
             'takenBy' => $o->getTakenBy()?->getDisplayName(),
+            'server' => $o->getServerName(),
             'ticket' => null === $o->getTicketNumber() ? null : $this->ticket($o),
         ];
     }

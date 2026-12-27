@@ -37,6 +37,8 @@ final class DailySummary
         $next = $day->modify('+1 day');
 
         $closures = $this->em->getRepository(CashClosure::class)->findBy(['cafe' => $cafe, 'businessDate' => $day], ['register' => 'ASC']);
+        // Un ticket qui vérifie le comptage n'est pas une vente de plus
+        $closures = array_values(array_filter($closures, static fn (CashClosure $c) => !$c->isCheck()));
         $closureRows = array_map(static fn (CashClosure $c) => [
             'id' => $c->getId(),
             'register' => $c->getRegister(),

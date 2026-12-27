@@ -126,6 +126,7 @@ class _EmployeeHomeState extends State<EmployeeHome> {
     final restaurant = _me?.businessType == 'restaurant';
     final count = _counts ? _count : null;
     final left = _day?.steps.where((s) => s.kind == StepKind.leftovers).firstOrNull;
+    final ticket = _day?.steps.where((s) => s.kind == StepKind.check).firstOrNull;
     final busy = BusyTable.of([..._orders]).length;
     final cash = _day?.step('cash');
     final drawer = cash == null ? null : cash['closureId'] as int?;
@@ -142,6 +143,14 @@ class _EmployeeHomeState extends State<EmployeeHome> {
         )
       else if (_counts)
         (Symbols.checklist_rounded, tr('Compter les ventes'), null, false, () => _open('count')),
+      if (ticket != null)
+        (
+          ticket.data?['closureId'] != null || ticket.pending ? Symbols.check_circle_rounded : Symbols.photo_camera_rounded,
+          tr('Photographier le ticket'),
+          ticket.data?['closureId'] != null && !ticket.done ? tr('Envoyé. Le gérant le vérifie.') : ticket.sub,
+          ticket.data?['closureId'] != null || ticket.pending,
+          ticket.data?['closureId'] != null || ticket.pending ? () => showDone(context, tr('Le ticket est déjà envoyé')) : () => _open('closure'),
+        ),
       if (_hasTill && _count == null) (Symbols.point_of_sale_rounded, tr('Caisse'), null, false, () => _open('till')),
       if (left != null && (_me?.canHandover ?? false)) (left.done ? Symbols.check_circle_rounded : Symbols.swap_horiz_rounded, left.title, left.sub, left.done, () => _open('handover')),
       if (drawer != null)

@@ -4,6 +4,7 @@ namespace App\Service\Document;
 
 use App\Entity\CashClosure;
 use App\Entity\Invoice;
+use App\Repository\CashClosureRepository;
 use App\Service\Money;
 
 /**
@@ -15,7 +16,16 @@ final class DocumentChecker
     /** En dessous de cette confiance, un champ lu est signalé. */
     public const CONFIDENCE_THRESHOLD = 0.85;
 
+    /** Points d'une clôture qui rendraient les ventes fausses : le gérant les corrige ou les confirme. */
+    public const TO_CONFIRM = ['totalCollected', 'cashAmount', 'ticketDate', 'sameTicket', 'otherTicket', 'otherSales'];
+
+    /** @param ?CashClosureRepository $closures sans elle, les ventes déjà enregistrées ne sont pas comparées */
+    public function __construct(private readonly ?CashClosureRepository $closures = null)
+    {
+    }
+
     private const LABELS = [
+        'businessDate' => 'Date du ticket', 'totalCollected' => 'Total encaissé', 'cashAmount' => 'Espèces', 'cardAmount' => 'Carte',
         'supplier' => 'Fournisseur', 'number' => 'Numéro de facture', 'issuedOn' => 'Date',
         'totalExclTax' => 'Total HT', 'totalTax' => 'TVA', 'totalInclTax' => 'Total TTC',
         'designation' => 'désignation', 'quantity' => 'quantité', 'unit' => 'unité',
@@ -119,13 +129,24 @@ final class DocumentChecker
         if (null === $closure->getBusinessDate()) {
             $issues[] = new Issue('businessDate', 'Date de clôture manquante.');
         }
+        foreach ($closure->getConfidence() as $field => $confidence) {
+            if ($confidence < self::CONFIDENCE_THRESHOLD) {
+                $issues[] = new Issue('read.'.$field, sprintf('%s : lecture incertaine, à vérifier.', self::LABELS[$field] ?? $field));
+            }
+        }
+        if (null === $closure->getTotalCollected() && $closure->getLines()->isEmpty()) {
+            $issues[] = new Issue('totalMissing', 'Écrivez le total du ticket.');
+        }
+        array_push($issues, ...$this->ticketIssues($closure));
 
         $sum = 0;
         $allAmounts = true;
         foreach ($closure->getLines() as $i => $line) {
             foreach ($line->getConfidence() as $field => $confidence) {
                 if ($confidence < self::CONFIDENCE_THRESHOLD) {
-                    $issues[] = new Issue("lines.$i.$field", sprintf('« %s », %s : lecture incertaine, à vérifier.', $line->getLabel(), self::LABELS[$field] ?? $field));
+                    $issues[] = new Issue("lines.$i.$field", 'line' === $field
+                        ? sprintf('« %s » : lecture incertaine, à vérifier.', $line->getLabel())
+                        : sprintf('« %s », %s : lecture incertaine, à vérifier.', $line->getLabel(), self::LABELS[$field] ?? $field));
                 }
             }
             if (null === $line->getArticle()) {
@@ -150,6 +171,36 @@ final class DocumentChecker
         if (null !== $closure->getTotalCollected() && null !== $closure->getCashAmount() && null !== $closure->getCardAmount()
             && !self::close($closure->getCashAmount() + $closure->getCardAmount() + $closure->getOpenAmount(), $closure->getTotalCollected())) {
             $issues[] = new Issue('cashAmount', 'Espèces + carte ne correspondent pas au total encaissé.');
+        }
+
+        return $issues;
+    }
+
+    /** @return list<Issue> ticket d'un autre jour, déjà enregistré, ou qui s'ajoute à des ventes saisies dans Mhasbi */
+    private function ticketIssues(CashClosure $closure): array
+    {
+        if (!$closure->isTicket() && !$closure->isCheck()) {
+            return [];
+        }
+        $issues = [];
+        $day = $closure->getBusinessDate();
+        $printed = $closure->getTicketDate();
+        if (null !== $day && null !== $printed && $day->format('Y-m-d') !== $printed->format('Y-m-d')) {
+            $issues[] = new Issue('ticketDate', sprintf('Le ticket porte la date du %s, mais la journée choisie est le %s.', $printed->format('d/m/Y'), $day->format('d/m/Y')));
+        }
+        if (null !== $same = $this->closures?->findSameTicket($closure)) {
+            $issues[] = new Issue('sameTicket', sprintf(
+                'Ce ticket semble déjà enregistré : « %s » du %s, %s.',
+                $same->getRegister(), $same->getBusinessDate()?->format('d/m/Y') ?? '?', Money::format($same->getTicketCheck()['total'] ?? $same->getTotalCollected() ?? 0),
+            ));
+        } elseif (null !== $this->closures?->otherCheck($closure)) {
+            $issues[] = new Issue('otherTicket', 'Un autre ticket a déjà été envoyé pour cette journée. Gardez un seul ticket par jour, celui de la fermeture.');
+        }
+        if ([] !== $others = $this->closures?->otherSales($closure) ?? []) {
+            $issues[] = new Issue('otherSales', sprintf(
+                'Des ventes sont déjà enregistrées ce jour-là : %s. Si le ticket couvre toute la journée, elles seraient comptées deux fois.',
+                implode(', ', array_map(static fn (CashClosure $c) => sprintf('« %s » %s', $c->getRegister(), Money::format($c->getTotalCollected() ?? 0)), $others)),
+            ));
         }
 
         return $issues;

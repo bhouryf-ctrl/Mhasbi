@@ -321,7 +321,7 @@ List<_Chapter> _chapters(Me me) => [
       'kitchen': tr('Laissez cette page ouverte sur une tablette : les commandes à préparer s\'affichent seules.'),
       'till': tr('Touchez les articles, puis encaissez : espèces, carte, D17 ou crédit. Chaque vente a son ticket.'),
       'count': tr('Sans caisse : touchez les articles vendus, puis notez le fond de caisse et l\'argent compté.'),
-      'closure': tr('Vous avez déjà une caisse ? Prenez en photo son ticket de fin de journée.'),
+      'closure': tr('Vous avez déjà une caisse ? Comptez les ventes, puis prenez en photo le ticket final : Mhasbi compare les deux.'),
       'handover': tr('Comptez les restants et la casse à la fin du service.'),
       'finish': tr('Le soir, suivez les étapes : ventes, argent de la caisse, résumé.'),
       'day': tr('Relisez les ventes, les dépenses et le résumé de la journée.'),
@@ -381,6 +381,7 @@ List<_Chapter> _chapters(Me me) => [
       'analytics_goals': tr('Suivez les ventes attendues aujourd\'hui, par personne.'),
       'analytics_types': tr('Voyez ce qui se vend plus en été ou en hiver.'),
       'analytics_team': tr('Regardez la marge, les ventes par heure et les ventes attendues.'),
+      'analytics_servers': tr('Affectez les tables à vos serveurs, puis voyez le chiffre d\'affaires de chacun.'),
       'analytics_profit': tr('Voyez ce que chaque produit rapporte une fois son coût retiré.'),
       'analytics_matrix': tr('Repérez les articles à garder, à pousser ou à revoir.'),
       'analytics_calendar': tr('Préparez les fêtes et les saisons qui changent vos ventes.'),
@@ -420,6 +421,13 @@ List<_Case> _cases(Me me) => [
   (id: 'till', question: tr('Corriger une vente'), answer: tr('Touchez le ticket dans la liste du jour, puis « Annuler le ticket » avec le motif. Le stock est rendu.')),
   (id: 'till', question: tr('Vendre à crédit'), answer: tr('Choisissez « Crédit » et écrivez le nom du client. Ce qu\'il doit est dans « Crédits clients », en haut de la caisse.')),
   (id: 'till', question: tr('Vendre sans réseau'), answer: tr('Continuez : les ventes sont gardées sur le téléphone et partent au retour du réseau.')),
+  (
+    id: 'closure',
+    question: tr('Vérifier le comptage avec le ticket de caisse'),
+    answer: tr(
+      'Dans les réglages, choisissez « J\'ai déjà une caisse ». Le soir, comptez les ventes puis photographiez le ticket final. Reliez les noms inconnus, puis gardez le comptage ou suivez le ticket. Les ventes ne comptent qu\'une fois.',
+    ),
+  ),
   (id: 'count', question: tr('Trouver un écart de caisse'), answer: tr('En validant le comptage, indiquez le fond du matin et l\'argent du tiroir. Mhasbi calcule l\'écart.')),
 ];
 

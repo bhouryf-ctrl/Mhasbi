@@ -12,6 +12,7 @@ import '../ui/room_plan.dart';
 import '../ui/widgets.dart';
 import 'room_editor_screen.dart';
 import 'room_import_screen.dart';
+import 'table_servers_screen.dart';
 
 /// Commande express, côté gérant : nombre de tables, plan de salle à l'identique de la salle,
 /// planche de QR codes à imprimer (un par table) et matricule fiscal imprimé sur les tickets.
@@ -247,6 +248,14 @@ class _TablesScreenState extends State<TablesScreen> {
     }
   }
 
+  /// Mise en place : quel serveur s'occupe de quelles tables
+  Future<void> _assign() async {
+    final data = await Navigator.of(context).push<Json>(MaterialPageRoute(builder: (_) => TableServersScreen(data: _data!)));
+    if (data == null || !mounted) return;
+    setState(() => _data = data);
+    showDone(context, tr('Tables affectées'));
+  }
+
   Future<void> _draw() => _planFrom(RoomEditorScreen(data: _data!));
 
   Future<void> _planFrom(Widget screen) async {
@@ -268,7 +277,11 @@ class _TablesScreenState extends State<TablesScreen> {
 
   RoomTint _tint(Json t) => roomTint(t['blocked'] == true || (_data?['reservations'] == true && t['online'] == false) ? RoomState.blocked : RoomState.free);
 
-  String _state(Json t) => t['blocked'] == true ? tr('bloquée') : (t['online'] == false && _data?['reservations'] == true ? tr('gardée pour l\'équipe') : tr('proposée aux clients'));
+  String? _server(Json t) => t['server'] == null ? null : shortServer(t['server'] as String);
+
+  String _state(Json t) => [_place(t), if (t['server'] != null) tr('serveur : {0}', [t['server']])].join(', ');
+
+  String _place(Json t) => t['blocked'] == true ? tr('bloquée') : (t['online'] == false && _data?['reservations'] == true ? tr('gardée pour l\'équipe') : tr('proposée aux clients'));
 
   Widget _settingRow(IconData icon, String label, String sub, String value, VoidCallback onTap, {bool todo = false}) => InkWell(
     onTap: onTap,
@@ -331,6 +344,7 @@ class _TablesScreenState extends State<TablesScreen> {
                   label: Text(tr('Importer un plan')),
                   onPressed: () => _planFrom(RoomImportScreen(data: data)),
                 ),
+              if (_tables.isNotEmpty) OutlinedButton.icon(icon: const Icon(Symbols.room_service_rounded, size: 18), label: Text(tr('Affecter les serveurs')), onPressed: _assign),
               if (hasPlan) OutlinedButton.icon(icon: const Icon(Symbols.edit_rounded, size: 18), label: Text(tr('Modifier le plan')), onPressed: _draw),
             ],
           ),
@@ -338,7 +352,7 @@ class _TablesScreenState extends State<TablesScreen> {
       ),
       const SizedBox(height: Space.s),
       if (hasPlan) ...[
-        RoomPlan(tables: _tables, landmarks: ((data['landmarks'] as List?) ?? const []).cast<Json>(), size: data['planSize'] as int? ?? 40, tint: _tint, onTap: _tableMenu, describe: _state),
+        RoomPlan(tables: _tables, landmarks: ((data['landmarks'] as List?) ?? const []).cast<Json>(), size: data['planSize'] as int? ?? 40, tint: _tint, onTap: _tableMenu, describe: _state, note: _server),
         if (_tables.any((t) => t['blocked'] == true || (data['reservations'] == true && t['online'] == false))) ...[
           const SizedBox(height: Space.xs),
           RoomLegend([(roomTint(RoomState.free), tr('Proposée aux clients')), (roomTint(RoomState.blocked), tr('Bloquée ou gardée pour l\'équipe'))]),
@@ -396,7 +410,7 @@ class _TablesScreenState extends State<TablesScreen> {
                           overflow: TextOverflow.ellipsis,
                         ),
                         Text(
-                          t['blocked'] == true ? tr('Bloquée') : (t['x'] == null ? tr('Pas encore sur le plan') : tr('Sur le plan')),
+                          [t['blocked'] == true ? tr('Bloquée') : (t['x'] == null ? tr('Pas encore sur le plan') : tr('Sur le plan')), ?t['server']].reversed.join(' · '),
                           style: TypeScale.small,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

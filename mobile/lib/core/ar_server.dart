@@ -5,6 +5,29 @@ library;
 
 /// Textes fixes.
 const serverArabic = <String, String>{
+  // Ticket final d'une caisse à part
+  'Ticket de la caisse': 'تيكي الكاسة',
+  'Photographiez le ticket final de votre caisse.': 'صوّر التيكي الأخير متاع الكاسة.',
+  'Lecture du ticket en cours.': 'التيكي قاعد يتقرا.',
+  'Ticket à vérifier.': 'التيكي يلزمو تثبّت.',
+  'Ticket à comparer au comptage.': 'التيكي يلزمو يتقارن بالحساب.',
+  'Ticket enregistré dans les ventes.': 'التيكي تسجّل في المبيعات.',
+  'Comptage corrigé d\'après le ticket.': 'الحساب تصلّح حسب التيكي.',
+  'Comptage vérifié avec le ticket.': 'الحساب تثبّت بالتيكي.',
+  'Ce nom est réservé : choisissez une autre caisse ou un autre service.': 'الإسم هذا محجوز: اختار كاسة أخرى ولا سرفيس آخر.',
+  'Ce ticket est déjà vérifié : rouvrez-le pour refaire la comparaison.': 'التيكي هذا تثبّت ديجا: عاود حلّو باش تعاود المقارنة.',
+  'Ce ticket est enregistré comme une vente : il n\'y a pas de comptage à vérifier.': 'التيكي هذا مسجّل كبيع: ما فمّاش حساب يتثبّت.',
+  'Ce ticket ne donne que le total : corrigez les quantités dans le comptage.': 'التيكي هذا فيه كان المجموع: صلّح الكميات في الحساب.',
+  'Cette ligne n\'est plus sur le ticket : rechargez la page.': 'السطر هذا ما عادش في التيكي: عاود حلّ الصفحة.',
+  'Choisissez ce qu\'il faut garder : le comptage ou le ticket.': 'اختار شنوّة تخلّي: الحساب ولا التيكي.',
+  'Des ventes sont déjà comptées ce jour-là : comparez le ticket au comptage. Si l\'écran ne le propose pas, mettez l\'application à jour.': 'فمّا مبيعات محسوبة ديجا في النهار هذا: قارن التيكي بالحساب. كان الشاشة ما تقترحوش، حدّث التطبيق.',
+  'Le comptage de ce jour n\'existe plus : rechargez la page.': 'حساب النهار هذا ما عادش موجود: عاود حلّ الصفحة.',
+  'Le ticket de ce jour est déjà vérifié : rouvrez-le pour le corriger.': 'تيكي النهار هذا تثبّت ديجا: عاود حلّو باش تصلّحو.',
+  'On ne peut pas enregistrer les ventes d\'un jour à venir.': 'ما تنجمش تسجّل مبيعات نهار مازال ما جاش.',
+  'Un autre ticket a déjà été envoyé pour cette journée. Gardez un seul ticket par jour, celui de la fermeture.': 'فمّا تيكي آخر تبعث للنهار هذا. خلّي تيكي واحد في النهار، متاع التسكيرة.',
+  'Un ticket attend déjà la vérification pour ce jour : corrigez-le au lieu d\'en ajouter un.': 'فمّا تيكي يستنّى التثبّت للنهار هذا: صلّحو في بلاصة ما تزيد واحد.',
+  'Écrivez le total du ticket, ou au moins une vente.': 'اكتب مجموع التيكي، ولا على الأقلّ بيعة.',
+  'Écrivez le total du ticket.': 'اكتب مجموع التيكي.',
   'L\'abonnement est terminé : vos données restent visibles, mais on ne peut plus rien saisir. Le propriétaire peut choisir une formule dans Réglages > Abonnement.': 'الاشتراك وفى: معلوماتك تبقى تتشاف، أما ما عادش تنجم تكتب. مول المحلّ ينجم يختار عرض في الإعدادات > الاشتراك.',
   'L\'acompte passe par la caisse : touchez « Encaisser » pour en ajouter, ou annulez son ticket dans « Caisse ».':
       'التسبقة تتعدّى بالكاسة: انزل على « خلّص » باش تزيد، ولا الغي التيكي متاعها في « الكاسة ».',
@@ -353,6 +376,13 @@ String _hours(String fr) => fr.replaceAll(' h', ' س');
 
 /// Messages avec des valeurs : motif reconnu → traduction.
 final serverPatterns = <(RegExp, String Function(RegExpMatch))>[
+  (RegExp(r'^Ce ticket semble déjà enregistré : « (.+) » du (.+), (.+)\.$'), (m) => 'التيكي هذا يظهر مسجّل ديجا: « ${m[1]} » نهار ${m[2]}، ${m[3]}.'),
+  (RegExp(r'^Le ticket porte la date du (.+), mais la journée choisie est le (.+)\.$'), (m) => 'التيكي مكتوب فيه ${m[1]}، أما النهار اللي اخترتو ${m[2]}.'),
+  (RegExp(r'^Des ventes sont déjà enregistrées ce jour-là : (.+)\. Si le ticket couvre toute la journée, elles seraient comptées deux fois\.$'), (m) => 'فمّا مبيعات مسجّلة ديجا في النهار هذا: ${m[1]}. كان التيكي متاع النهار الكل، باش تتحسب مرّتين.'),
+  (RegExp(r'^Le ticket de caisse du (.+) est déjà enregistré dans les ventes\. Pour compter à la place, annulez d.abord ce ticket\.$'), (m) => 'تيكي ${m[1]} مسجّل ديجا في المبيعات. باش تحسب في بلاصتو، ألغي التيكي قبل.'),
+  (RegExp(r'^D.après le ticket, il ne resterait aucune vente dans « (.+) »\. Corrigez ce comptage à la main, ou supprimez-le\.$'), (m) => 'حسب التيكي، ما يبقى حتى بيع في « ${m[1]} ». صلّح الحساب هذا بيدك، ولا فسّخو.'),
+  (RegExp(r'^« (.+) » du (.+) est déjà enregistré : corrigez-le au lieu d.en ajouter un\.$'), (m) => '« ${m[1]} » نهار ${m[2]} مسجّل ديجا: صلّحو في بلاصة ما تزيد واحد.'),
+  (RegExp(r'^« (.+) » : lecture incertaine, à vérifier\.$'), (m) => '« ${m[1]} »: القراية موش مؤكّدة، ثبّت.'),
   (
     RegExp(r'^« (.+) » est compris dans la formule (.+)\. Le propriétaire peut la choisir dans Réglages > Abonnement\.$'),
     (m) => '« ${serverArabic[m[1]] ?? m[1]} » موجودة في عرض ${serverArabic[m[2]] ?? m[2]}. مولى المحلّ ينجّم يختارو من الإعدادات > الاشتراك.',

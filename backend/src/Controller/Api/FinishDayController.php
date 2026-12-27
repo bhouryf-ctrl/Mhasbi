@@ -9,6 +9,7 @@ use App\Entity\PlanningRules;
 use App\Entity\Product;
 use App\Entity\StockCount;
 use App\Entity\User;
+use App\Enum\DocumentStatus;
 use App\Enum\Feature;
 use App\Exception\BusinessRuleException;
 use App\Service\Analytics\SalesHistoryImport;
@@ -48,7 +49,7 @@ final class FinishDayController extends ApiController
         $sales = match (true) {
             \in_array($mode, ['register', 'room'], true) && $cafe->hasFeature(Feature::Register) => ['key' => 'till', 'title' => 'Ventes à la caisse', 'register' => RegisterSales::REGISTER],
             'tables' === $mode && $cafe->hasFeature(Feature::ExpressOrder) => ['key' => 'orders', 'title' => 'Commandes des tables', 'register' => ExpressOrders::REGISTER],
-            'count' === $mode && $cafe->hasFeature(Feature::SalesCount) && null !== $account && $cafe->allowsSalesCount($account) => ['key' => 'count', 'title' => 'Comptage des ventes', 'register' => null],
+            \in_array($mode, ['count', 'ticket'], true) && $cafe->hasFeature(Feature::SalesCount) && null !== $account && $cafe->allowsSalesCount($account) => ['key' => 'count', 'title' => 'Comptage des ventes', 'register' => null],
             default => ['key' => 'photo', 'title' => 'Ticket de caisse (Z)', 'register' => null],
         };
         $mine = null === $sales['register'] ? $closures : array_values(array_filter($closures, static fn (CashClosure $c) => $sales['register'] === $c->getRegister()));
@@ -62,6 +63,25 @@ final class FinishDayController extends ApiController
                 default => sprintf('%d vente(s) du jour enregistrée(s).', \count($mine)),
             },
         ];
+
+        // Établissement qui a sa propre caisse : le ticket final vérifie le comptage
+        if ('ticket' === $mode && 'count' === $sales['key']) {
+            $check = $state->ticketCheck($cafe, $day);
+            $sold = null === $check ? array_values(array_filter($closures, static fn (CashClosure $c) => $c->isTicket())) : [];
+            $ticket = $check ?? $sold[0] ?? null;
+            $steps[] = [
+                'key' => 'check', 'title' => 'Ticket de la caisse', 'done' => true === $ticket?->isValidated(), 'closureId' => $ticket?->getId(),
+                'status' => $ticket?->getStatus()->value, 'compared' => null !== $check,
+                'detail' => match (true) {
+                    null === $ticket => 'Photographiez le ticket final de votre caisse.',
+                    DocumentStatus::Reading === $ticket->getStatus() => 'Lecture du ticket en cours.',
+                    !$ticket->isValidated() => null === $check ? 'Ticket à vérifier.' : 'Ticket à comparer au comptage.',
+                    null === $check => 'Ticket enregistré dans les ventes.',
+                    'ticket' === $check->getTicketCheck()['state'] => 'Comptage corrigé d\'après le ticket.',
+                    default => 'Comptage vérifié avec le ticket.',
+                },
+            ];
+        }
 
         // 2. Ce qui reste et la casse (produits suivis à chaque service)
         if ($cafe->hasFeature(Feature::Handover) && null !== $account && $cafe->allowsHandover($account)
@@ -217,7 +237,7 @@ final class FinishDayController extends ApiController
             $services[mb_strtolower(trim((string) $s['label']))] = (string) $s['label'];
         }
         $done = $habit = [];
-        $rows = $this->em->createQuery("SELECT DISTINCT x.$label AS label, x.$date AS day FROM $class x WHERE x.cafe = :cafe AND x.$date BETWEEN :from AND :day AND x.$label IS NOT NULL")
+        $rows = $this->em->createQuery("SELECT DISTINCT x.$label AS label, x.$date AS day FROM $class x WHERE x.cafe = :cafe AND x.$date BETWEEN :from AND :day AND x.$label IS NOT NULL".(CashClosure::class === $class ? ' AND x.ticketCheck IS NULL' : ''))
             ->setParameter('cafe', $this->cafe())->setParameter('from', $day->modify('-'.self::HABIT_DAYS.' days'), 'date_immutable')->setParameter('day', $day, 'date_immutable')->getArrayResult();
         foreach ($rows as $r) {
             $key = mb_strtolower(trim((string) $r['label']));
