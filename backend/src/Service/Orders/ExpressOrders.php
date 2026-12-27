@@ -18,6 +18,7 @@ use App\Service\Document\ClosureValidator;
 use App\Entity\FiscalEntry;
 use App\Service\Fiscal\FiscalJournal;
 use App\Service\Menu\ArticleOptions;
+use App\Service\Menu\WeightPortions;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -47,6 +48,7 @@ final class ExpressOrders
         private readonly ClosureValidator $validator,
         private readonly \App\Service\Partners\Partners $partners,
         private readonly FiscalJournal $journal,
+        private readonly \App\Service\Register\DayState $day,
     ) {
     }
 
@@ -56,7 +58,7 @@ final class ExpressOrders
      * Si l'emplacement de l'établissement est enregistré, le client doit être sur place : sa position
      * (donnée par son téléphone, jamais enregistrée) est à ORDER_RADIUS mètres au plus.
      *
-     * @param list<array{articleId: int, quantity: int, options?: list<array{group: string, choice: string}>, note?: ?string}> $lines
+     * @param list<array{articleId: int, quantity: int, grams?: ?int, options?: list<array{group: string, choice: string}>, note?: ?string}> $lines
      * @param array{latitude: float, longitude: float}|null $position
      */
     public function place(DiningTable $table, array $lines, ?string $note, ?array $position = null, ?string $partner = null, ?string $clientRef = null): TableOrder
@@ -69,6 +71,10 @@ final class ExpressOrders
         }
         if (!$table->isActive() || !$cafe->hasFeature(Feature::ExpressOrder)) {
             throw new BusinessRuleException(['La commande depuis la table n\'est pas ouverte pour le moment : appelez le serveur.']);
+        }
+        // Journée clôturée : la commande arriverait dans une vente déjà comptée
+        if (null !== $this->day->closing($cafe, $cafe->businessDay())) {
+            throw new BusinessRuleException(['Le service est terminé pour aujourd\'hui : appelez le serveur.']);
         }
         if ($cafe->hasLocation()) {
             if (null === $position) {
@@ -150,6 +156,7 @@ final class ExpressOrders
         if ($this->expireIfOverdue($order)) {
             throw new BusinessRuleException([sprintf('Commande expirée : pas validée dans les %d minutes. Le client voit qu\'il doit appeler le serveur.', self::VALIDATION_MINUTES)]);
         }
+        $this->day->assertOpen($order->getCafe(), $order->getCafe()->businessDay());
         $this->em->wrapInTransaction(function () use ($order, $by, $quantities): void {
             // Verrou sur l'établissement : les numéros de ticket se suivent sans doublon ni trou
             $this->em->lock($order->getCafe(), LockMode::PESSIMISTIC_WRITE);
@@ -191,7 +198,7 @@ final class ExpressOrders
      * Commande prise par le serveur pour une table : pas d'attente ni de localisation, validée aussitôt
      * (ticket, vente du jour, stock). Les prix viennent toujours de la carte.
      *
-     * @param list<array{articleId: int, quantity: int, options?: list<array{group: string, choice: string}>, note?: ?string}> $lines
+     * @param list<array{articleId: int, quantity: int, grams?: ?int, options?: list<array{group: string, choice: string}>, note?: ?string}> $lines
      */
     public function take(DiningTable $table, array $lines, ?string $note, ?User $by, ?string $clientRef = null): TableOrder
     {
@@ -246,13 +253,14 @@ final class ExpressOrders
     /**
      * Ajoute un plat avec ses options. Le même article peut revenir avec d'autres options (deux steaks, deux cuissons).
      *
-     * @param array{quantity: int, options?: list<array{group: string, choice: string}>, note?: ?string} $l
+     * @param array{quantity: int, grams?: ?int, options?: list<array{group: string, choice: string}>, note?: ?string} $l
      * @param array<string, true>                                                                       $seen
      */
     private function addDish(TableOrder $order, \App\Entity\Article $article, array $l, array &$seen): void
     {
-        $line = new OrderLine($article, $l['quantity'], ArticleOptions::resolve($article, $l['options'] ?? []), $l['note'] ?? null);
-        $key = $article->getId().'|'.$line->getDetail();
+        $grams = WeightPortions::take($article, $l);
+        $line = new OrderLine($article, $l['quantity'], ArticleOptions::resolve($article, $l['options'] ?? []), $l['note'] ?? null, $grams);
+        $key = $article->getId().'|'.$grams.'|'.$line->getDetail();
         if (isset($seen[$key])) {
             throw new BusinessRuleException([sprintf('« %s » apparaît deux fois.', $article->getName())]);
         }
@@ -580,7 +588,7 @@ final class ExpressOrders
                 foreach ($o->getLines() as $line) {
                     $key = $line->getArticle()?->getId() ?? 'l:'.$line->getLabel();
                     $sales[$key] ??= ['label' => $line->getLabel(), 'article' => $line->getArticle(), 'quantity' => 0, 'amount' => 0];
-                    $sales[$key]['quantity'] += $line->getQuantity();
+                    $sales[$key]['quantity'] += $line->getSoldQuantity();
                     $sales[$key]['amount'] += $line->getAmount();
                 }
                 continue;
@@ -598,7 +606,7 @@ final class ExpressOrders
             foreach ($o->getLines() as $line) {
                 $key = $line->getArticle()?->getId() ?? 'l:'.$line->getLabel();
                 $sales[$key] ??= ['label' => $line->getLabel(), 'article' => $line->getArticle(), 'quantity' => 0, 'amount' => 0];
-                $sales[$key]['quantity'] += $line->getQuantity();
+                $sales[$key]['quantity'] += $line->getSoldQuantity();
                 $sales[$key]['amount'] += $line->getAmount();
             }
         }
@@ -777,6 +785,7 @@ final class ExpressOrders
         if (!\in_array($order->getStatus(), [OrderStatus::Validated, OrderStatus::Served], true)) {
             throw new BusinessRuleException(['Seule une commande validée peut être annulée.']);
         }
+        $this->day->assertOpen($order->getCafe(), $order->getClosure()?->getBusinessDate());
         $this->em->wrapInTransaction(function () use ($order, $by, $reason): void {
             $closure = $order->getClosure();
             $sold = FiscalJournal::isSold($order);

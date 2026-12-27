@@ -54,7 +54,7 @@
                             <div class="info">
                                 <div class="name">{{ article.name }}</div>
                                 {% if article.description %}<div class="desc">{{ article.description }}</div>{% endif %}
-                                <div class="price">{{ (article.salePrice / 1000)|number_format(3, ',', ' ') }} {{ 'DT'|say }}</div>
+                                <div class="price">{{ (article.salePrice / 1000)|number_format(3, ',', ' ') }} {{ 'DT'|say }}{% if article.soldByWeight %} / {{ 'kg'|say }}{% endif %}</div>
                             </div>
                             {% if pictures[article.id] is defined %}<img class="photo" src="{{ pictures[article.id] }}" alt="" loading="lazy" width="96" height="96">{% endif %}
                         </li>

@@ -132,37 +132,7 @@ class _TillScreenState extends State<TillScreen> {
 
   /// Le vendeur écrit les grammes lus sur la balance.
   Future<void> _weigh(Json a) async {
-    final c = TextEditingController();
-    final grams = await openSheet<int>(
-      context,
-      title: a['name'] as String,
-      builder: (sheet) => StatefulBuilder(
-        builder: (sheet, set) {
-          final v = int.tryParse(c.text.trim());
-          final ok = v != null && v > 0 && v <= 20000;
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(tr('{0} le kilo', [dt(a['salePrice'] as int)]), style: Txt.muted),
-              const SizedBox(height: 14),
-              Field(
-                label: tr('Grammes lus sur la balance'),
-                controller: c,
-                unit: 'g',
-                whole: true,
-                autofocus: true,
-                error: wholeError(c.text) ?? (v != null && v > 20000 ? tr('20 kg au plus') : null),
-                onChanged: (_) => set(() {}),
-              ),
-              const SizedBox(height: 14),
-              FilledButton(onPressed: ok ? () => Navigator.pop(sheet, v) : null, child: Text(ok ? tr('Ajouter · {0}', [dt(((a['salePrice'] as int) * v / 1000).round())]) : tr('Ajouter'))),
-            ],
-          );
-        },
-      ),
-    );
-    Future<void>.delayed(const Duration(seconds: 1), c.dispose);
+    final grams = await askWeight(context, a);
     if (grams != null && mounted) _change(() => _weighed.add((id: a['id'] as int, grams: grams)));
   }
 
@@ -213,6 +183,8 @@ class _TillScreenState extends State<TillScreen> {
       'received': ?p.received,
       if (p.method == 'credit') 'customer': p.customer,
       'clientRef': _ref,
+      // Sans réseau, la vente part plus tard : elle garde son heure
+      'soldAt': DateTime.now().toUtc().toIso8601String(),
     }, label: tr('Vente caisse {0}', [dt(total)])) as Json?;
     _ref = _refFor = null;
     if (mounted) {

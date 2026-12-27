@@ -24,7 +24,8 @@ final class GeneralLedger
 {
     /** Libellés des comptes utilisés par Mhasbi (les comptes de charges des catégories gardent le nom de la catégorie). */
     public const ACCOUNTS = [
-        '101' => 'Capital ou compte de l\'exploitant (trésorerie de départ)',
+        '101' => 'Capital (trésorerie et stock de départ, à confirmer par le comptable)',
+        '108' => 'Compte de l\'exploitant (trésorerie et stock de départ)',
         '110' => 'Report à nouveau et résultat des mois précédents',
         '401' => 'Fournisseurs d\'exploitation',
         '411' => 'Clients (ventes à crédit)',
@@ -75,6 +76,19 @@ final class GeneralLedger
             ->setParameters(['cafe' => $cafe, 'day' => $day])->getSingleScalarResult();
 
         return max(0, $now - $after);
+    }
+
+    /** Compte des apports de départ : 108 pour une personne physique ; 101 pour une société ou tant que la forme n'est pas renseignée */
+    private static function ownerAccount(Cafe $cafe): string
+    {
+        return 'individual' === $cafe->getLegalForm() ? '108' : '101';
+    }
+
+    /** Valeur du stock de départ des produits suivis pour la première fois pendant ces jours */
+    private function openingStock(Cafe $cafe, \DateTimeImmutable $from, \DateTimeImmutable $to): int
+    {
+        return (int) $this->em->createQuery('SELECT COALESCE(SUM(m.value), 0) FROM App\Entity\StockMovement m WHERE m.cafe = :cafe AND m.type = :type AND m.cancelled = false AND m.occurredOn BETWEEN :from AND :to')
+            ->setParameters(['cafe' => $cafe, 'type' => \App\Enum\MovementType::Opening, 'from' => $from, 'to' => $to])->getSingleScalarResult();
     }
 
     /**
@@ -181,7 +195,12 @@ final class GeneralLedger
         $today = new \DateTimeImmutable('today');
         for ($m = $p->from->modify('first day of this month'); $m <= $p->to && $m <= $today; $m = $m->modify('+1 month')) {
             $end = min($m->modify('last day of this month'), $today);
-            $variation = $this->stockValueAt($cafe, $end) - $this->stockValueAt($cafe, $m->modify('-1 day'));
+            // Le stock de départ est un apport de l'exploitant (108 ou 101), pas une baisse des achats
+            $opening = $this->openingStock($cafe, $m, $end);
+            if (0 !== $opening) {
+                $add('OD', $end, 'STK-DEPART-'.$m->format('Y-m'), 'Stock de départ de '.$m->format('m/Y'), [['37', $opening, 0], [self::ownerAccount($cafe), 0, $opening]]);
+            }
+            $variation = $this->stockValueAt($cafe, $end) - $this->stockValueAt($cafe, $m->modify('-1 day')) - $opening;
             if (0 !== $variation) {
                 $add('OD', $end, 'STK-'.$m->format('Y-m'), 'Variation de stock de '.$m->format('m/Y'), $variation > 0
                     ? [['37', $variation, 0], ['6037', 0, $variation]]
@@ -413,14 +432,14 @@ final class GeneralLedger
 
     /** @return array<string, string> numéro de compte => libellé (catégories de charges du café comprises) */
     /**
-     * Soldes au début de la période : la trésorerie de départ saisie dans Banque et caisse (contrepartie 101),
+     * Soldes au début de la période : la trésorerie de départ saisie dans Banque et caisse (contrepartie 108 ou 101),
      * puis tous les mouvements antérieurs (comptes de bilan reportés ; charges et produits passés en 110).
      */
     private function opening(Cafe $cafe, Period $p, ?callable $payslips, callable $add): void
     {
         $startsOn = $cafe->getTreasuryStartsOn()->setTime(0, 0);
         $treasury = static fn (int $cash, int $bank): array => [
-            ['531', max(0, $cash), max(0, -$cash)], ['532', max(0, $bank), max(0, -$bank)], ['101', max(0, -($cash + $bank)), max(0, $cash + $bank)],
+            ['531', max(0, $cash), max(0, -$cash)], ['532', max(0, $bank), max(0, -$bank)], [self::ownerAccount($cafe), max(0, -($cash + $bank)), max(0, $cash + $bank)],
         ];
         $lines = [];
         if ($startsOn < $p->from) {

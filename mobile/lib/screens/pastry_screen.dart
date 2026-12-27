@@ -6,6 +6,7 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/widgets.dart';
+import 'service_kit.dart';
 
 /// Production du jour : pièces préparées le matin, invendues le soir,
 /// et la quantité conseillée (calculée sur les mêmes jours des semaines passées).
@@ -41,11 +42,23 @@ class _ProductionScreenState extends State<ProductionScreen> {
     super.dispose();
   }
 
+  /// Autre jour : ses propres quantités, jamais celles du jour qu'on quitte.
+  void _shift(int days) {
+    setState(() {
+      _date = DateTime(_date.year, _date.month, _date.day + days);
+      _day = null;
+      _error = null;
+    });
+    _load();
+  }
+
   Future<void> _load() async {
     final api = SessionScope.api(context);
+    final day = _iso;
     try {
-      final results = await Future.wait([api.get('/api/production?date=$_iso'), api.get('/api/production/articles')]);
-      if (!mounted) return;
+      final results = await Future.wait([api.get('/api/production?date=$day'), api.get('/api/production/articles')]);
+      // Réponse d'un jour déjà quitté : ignorée
+      if (!mounted || day != _iso) return;
       setState(() {
         _day = results[0] as Json;
         _articles = (results[1] as List).cast<Json>();
@@ -57,7 +70,7 @@ class _ProductionScreenState extends State<ProductionScreen> {
         }
       });
     } catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (mounted && day == _iso) setState(() => _error = e);
     }
   }
 
@@ -69,7 +82,7 @@ class _ProductionScreenState extends State<ProductionScreen> {
       await SessionScope.api(context).put('/api/production', {
         'date': _iso,
         'lines': [
-          for (final id in _made.keys)
+          for (final id in _items.map((i) => i['articleId'] as int))
             {'articleId': id, 'made': int.tryParse(_made[id]!.text.trim()) ?? 0, if (_unsold[id] != null) 'unsold': _unsold[id]!.text.trim().isEmpty ? null : int.tryParse(_unsold[id]!.text.trim())},
         ],
       });
@@ -84,7 +97,7 @@ class _ProductionScreenState extends State<ProductionScreen> {
   }
 
   Future<void> _addArticle() async {
-    final shown = _made.keys.toSet();
+    final shown = {for (final i in _items) i['articleId']};
     final choice = await showModalBottomSheet<Json>(
       context: context,
       builder: (ctx) => ListView(
@@ -97,8 +110,8 @@ class _ProductionScreenState extends State<ProductionScreen> {
     if (choice == null) return;
     final id = choice['id'] as int;
     setState(() {
-      _made[id] = TextEditingController();
-      _unsold[id] = TextEditingController();
+      (_made[id] ??= TextEditingController()).clear();
+      (_unsold[id] ??= TextEditingController()).clear();
       _day = {
         ...?_day,
         'items': [
@@ -117,21 +130,13 @@ class _ProductionScreenState extends State<ProductionScreen> {
         actions: [
           IconButton(
             tooltip: tr('Jour précédent'),
-            onPressed: () {
-              setState(() => _date = _date.subtract(const Duration(days: 1)));
-              _load();
-            },
+            onPressed: () => _shift(-1),
             icon: const Icon(Symbols.chevron_left_rounded),
           ),
-          Center(child: Text(date(_iso, weekday: true))),
+          Center(child: Text(date(_iso, weekday: true), style: const TextStyle(color: Colors.white))),
           IconButton(
             tooltip: tr('Jour suivant'),
-            onPressed: _date.isAfter(DateTime.now())
-                ? null
-                : () {
-                    setState(() => _date = _date.add(const Duration(days: 1)));
-                    _load();
-                  },
+            onPressed: _date.isAfter(DateTime.now()) ? null : () => _shift(1),
             icon: const Icon(Symbols.chevron_right_rounded),
           ),
         ],
@@ -228,7 +233,14 @@ class _CakeOrdersScreenState extends State<CakeOrdersScreen> {
     if (saved == true) _loader.currentState?.reload();
   }
 
+  /// L'argent passe par la caisse du jour : clôturée, elle se rouvre d'abord.
   Future<void> _status(Json o, String status) async {
+    final money = o['till'] == true && ((status == 'collected' && (o['balance'] as int) > 0) || (status == 'cancelled' && (o['deposit'] as int) > 0));
+    return money ? whenDayOpen(context, () => _change(o, status)) : _change(o, status);
+  }
+
+  Future<void> _change(Json o, String status) async {
+    if (!mounted) return;
     final till = o['till'] == true;
     // Retrait : le reste s'encaisse d'abord
     if (till && status == 'collected' && (o['balance'] as int) > 0 && !await _pay(o)) return;
@@ -356,7 +368,7 @@ class _CakeOrdersScreenState extends State<CakeOrdersScreen> {
               spacing: Space.xs,
               children: [
                 if (_next[status] != null) FilledButton(onPressed: () => _status(o, _next[status]!), child: Text(_nextLabel(status))),
-                if (o['till'] == true && status != 'cancelled' && (o['balance'] as int) > 0) OutlinedButton(onPressed: () => _pay(o), child: Text(tr('Encaisser'))),
+                if (o['till'] == true && status != 'cancelled' && (o['balance'] as int) > 0) OutlinedButton(onPressed: () => whenDayOpen(context, () => _pay(o)), child: Text(tr('Encaisser'))),
                 if (['pending', 'ready'].contains(status)) OutlinedButton(onPressed: () => _edit(o), child: Text(tr('Modifier'))),
                 if (['pending', 'ready'].contains(status)) TextButton(onPressed: () => _status(o, 'cancelled'), child: Text(tr('Annuler la commande'))),
               ],
@@ -428,7 +440,13 @@ class _CakeFormState extends State<_CakeForm> {
     setState(() => _at = DateTime(d.year, d.month, d.day, t.hour, t.minute));
   }
 
-  Future<void> _save() async {
+  Future<void> _save() {
+    final cash = widget.order == null && (parseDt(_deposit.text) ?? 0) > 0 && (SessionScope.of(context).me?.has('register') ?? false);
+    return cash ? whenDayOpen(context, _send) : _send();
+  }
+
+  Future<void> _send() async {
+    if (!mounted) return;
     setState(() => _busy = true);
     final body = {
       'customerName': _name.text.trim(),

@@ -9,6 +9,7 @@ use App\Repository\ArticleRepository;
 use App\Repository\DiningTableRepository;
 use App\Repository\TableOrderRepository;
 use App\Service\Menu\ArticleOptions;
+use App\Service\Menu\WeightPortions;
 use App\Service\Orders\ExpressOrders;
 use App\Service\Partners\Partners;
 use App\Service\Menu\MenuIllustrations;
@@ -35,16 +36,20 @@ final class TableMenuController extends AbstractController
     }
 
     #[Route('/menu/t/{token}', name: 'table_menu', requirements: ['token' => '[0-9a-f]{32}'], methods: ['GET'])]
-    public function show(string $token, DiningTableRepository $tables, ArticleRepository $articles): Response
+    public function show(string $token, DiningTableRepository $tables, ArticleRepository $articles, \App\Service\Register\DayState $day): Response
     {
         [$table, $ordering] = $this->open($token, $tables);
         $cafe = $table->getCafe();
 
+        // Journée clôturée : la carte reste visible, sans commande
+        $ordering = $ordering && null === $day->closing($cafe, $cafe->businessDay());
         $categories = [];
         $photos = [];
+        $options = [];
         $pictures = [];
         foreach ($articles->menuFor($cafe) as $article) {
             $categories[$article->getCategory() ?? 'Autres'][] = $article;
+            $options[$article->getId()] = WeightPortions::options($article);
             // Sans photo de l'établissement : une photo d'illustration selon l'article
             $pictures[$article->getId()] = MenuIllustrations::url(MenuIllustrations::article($article->getName(), $article->getCategory()));
             if (null !== $version = MenuPhotos::version($article)) {
@@ -60,6 +65,7 @@ final class TableMenuController extends AbstractController
             'maxQuantity' => ExpressOrders::MAX_QUANTITY,
             'photos' => $photos,
             'pictures' => $pictures,
+            'options' => $options,
             // Heure du scan, signée : la commande doit partir dans les SCAN_MINUTES
             'session' => $this->session($token, time()),
             'scanMinutes' => self::SCAN_MINUTES,
@@ -174,8 +180,10 @@ final class TableMenuController extends AbstractController
                 $article = $articles->findOneBy(['id' => (int) $l->int('articleId'), 'cafe' => $cafe]);
                 $quantity = max(0, min(ExpressOrders::MAX_QUANTITY, (int) $l->int('quantity', 0)));
                 if (null !== $article && $article->isVisibleOnMenu() && $quantity > 0) {
+                    $line = ['options' => ArticleOptions::chosen($l)];
+                    $grams = WeightPortions::take($article, $line);
                     $lines[] = ['article' => $article, 'label' => $article->getName(), 'quantity' => $quantity,
-                        'unitPrice' => $article->getSalePrice() + array_sum(array_column(ArticleOptions::resolve($article, ArticleOptions::chosen($l)), 'price'))];
+                        'unitPrice' => (null === $grams ? $article->getSalePrice() : WeightPortions::price($article, $grams)) + array_sum(array_column(ArticleOptions::resolve($article, $line['options']), 'price'))];
                 }
             }
             $r = $partners->preview($cafe, (string) $in->string('code', '', 40), $lines, new \DateTimeImmutable());

@@ -192,6 +192,7 @@ final class Presenter
             'ticketNumber' => $c->getTicketNumber(),
             'ticketDate' => $c->getTicketDate()?->format('Y-m-d'),
             'totalOnly' => $c->isTotalOnly(),
+            'ticket' => $c->isTicket() || $c->isCheck(),
             'check' => $check,
             'lines' => $lines,
             'paymentChanges' => null === $c->getId() ? [] : $this->paymentChanges($c),

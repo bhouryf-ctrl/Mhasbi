@@ -1674,4 +1674,13 @@ const standardServer = <String, String>{
   'baisse': 'انخفض',
   'augmente': 'ارتفع',
   'Chichas': 'شيشات',
+  '« {0} » ne se vend pas au poids.': '« {0} » لا يُباع بالوزن.',
+  '« {0} » se vend au poids : choisissez le poids.': '« {0} » يُباع بالوزن: اختر الوزن.',
+  'Le service est terminé pour aujourd\'hui : appelez le serveur.': 'انتهت الخدمة لهذا اليوم: نادِ النادل.',
+  'Choisissez un jour entre aujourd\'hui et dans 60 jours.': 'اختر يومًا بين اليوم و60 يومًا من الآن.',
+  'Objectif invalide.': 'الهدف غير صالح.',
+  'Réveillon du 31 décembre': 'سهرة 31 ديسمبر',
+  'Capital (trésorerie et stock de départ, à confirmer par le comptable)': 'رأس المال (خزينة ومخزون البداية، يؤكّده المحاسب)',
+  'Compte de l\'exploitant (trésorerie et stock de départ)': 'حساب صاحب المحلّ (خزينة ومخزون البداية)',
+  'Stock de départ de {0}': 'مخزون البداية لـ {0}',
 };

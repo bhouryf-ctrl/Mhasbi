@@ -62,6 +62,10 @@ class CashClosure
     #[ORM\Column(type: 'json', nullable: true)]
     private ?array $ticketCheck = null;
 
+    /** Recopié du ticket d'une autre caisse, sans photo : il reste un ticket même quand ses lignes sont détaillées à la main */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $copiedTicket = false;
+
     /** Jetons payés au service de lecture pour ce ticket : donne le coût réel d'une lecture */
     #[ORM\Column(nullable: true)]
     private ?int $inputTokens = null;
@@ -286,10 +290,17 @@ class CashClosure
         return null !== $this->ticketCheck;
     }
 
-    /** Vente venue du ticket d'une autre caisse, photographié ou recopié au total */
+    /** Vente venue du ticket d'une autre caisse, photographié ou recopié à la main */
     public function isTicket(): bool
     {
-        return [] !== $this->pages || $this->isTotalOnly();
+        return [] !== $this->pages || $this->copiedTicket || $this->isTotalOnly();
+    }
+
+    public function markCopiedTicket(): static
+    {
+        $this->copiedTicket = true;
+
+        return $this;
     }
 
     /** Ventes comptées dans Mhasbi pour un service */

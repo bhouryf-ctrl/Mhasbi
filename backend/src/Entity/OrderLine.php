@@ -3,6 +3,8 @@
 namespace App\Entity;
 
 use App\Service\Menu\ArticleOptions;
+use App\Service\Menu\WeightPortions;
+use App\Service\Register\RegisterSales;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
@@ -39,6 +41,10 @@ class OrderLine
     #[ORM\Column]
     private int $quantity;
 
+    /** Vendu au poids : grammes d'une part ; le prix unitaire est celui de la part */
+    #[ORM\Column(nullable: true)]
+    private ?int $grams = null;
+
     /** Choix faits pour ce plat, avec leur prix au moment de la commande (compris dans le prix unitaire)
      * @var list<array{group: string, choice: string, price: int}> */
     #[ORM\Column(type: 'json', options: ['default' => '[]'])]
@@ -61,14 +67,16 @@ class OrderLine
     private int $discount = 0;
 
     /** @param list<array{group: string, choice: string, price: int}> $options choix déjà vérifiés (ArticleOptions::resolve) */
-    public function __construct(Article $article, int $quantity, array $options = [], ?string $note = null)
+    public function __construct(Article $article, int $quantity, array $options = [], ?string $note = null, ?int $grams = null)
     {
+        $this->grams = $grams;
         $this->options = $options;
         $this->note = null === $note || '' === trim($note) ? null : mb_substr(trim($note), 0, 120);
         $this->station = ArticleOptions::station($article);
         $this->article = $article;
-        $this->label = $article->getName();
-        $this->unitPrice = $article->getSalePrice() + array_sum(array_column($options, 'price'));
+        $weight = null === $grams ? '' : ' · '.RegisterSales::weight($grams);
+        $this->label = mb_substr($article->getName(), 0, 120 - mb_strlen($weight)).$weight;
+        $this->unitPrice = (null === $grams ? $article->getSalePrice() : WeightPortions::price($article, $grams)) + array_sum(array_column($options, 'price'));
         $this->vatRate = $article->getVatRate();
         $this->quantity = $quantity;
     }
@@ -149,6 +157,12 @@ class OrderLine
     public function getQuantity(): int
     {
         return $this->quantity;
+    }
+
+    /** Quantité pour la vente du jour et le stock : en grammes au poids (la recette est pour 1 g), en pièces sinon */
+    public function getSoldQuantity(): int
+    {
+        return $this->quantity * ($this->grams ?? 1);
     }
 
     public function setQuantity(int $quantity): static

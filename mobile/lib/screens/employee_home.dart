@@ -24,6 +24,7 @@ import 'finish_day_screen.dart';
 import 'hr_daily_screens.dart';
 import 'my_hr_screen.dart';
 import 'orders_screen.dart';
+import 'pastry_screen.dart';
 import 'planning_screen.dart';
 import 'scan_screen.dart';
 import 'staff_screen.dart';
@@ -88,6 +89,8 @@ class _EmployeeHomeState extends State<EmployeeHome> {
     'handover' when _me?.canHandover ?? false => const HandoverScreen(),
     'closure' => const TicketScreen(),
     'delivery' => const ScanScreen(),
+    'production' when _me?.makesPastries ?? false => const ProductionScreen(),
+    'cakes' when _me?.makesPastries ?? false => const CakeOrdersScreen(),
     'planning' => const MyPlanningScreen(),
     'staff_requests' => const StaffRequestsScreen(),
     'me' => const _Me(),
@@ -235,6 +238,10 @@ class _EmployeeHomeState extends State<EmployeeHome> {
       children: [
         Lines(
           children: [
+            if (me?.makesPastries ?? false) ...[
+              row(Symbols.bakery_dining_rounded, tr('Production du jour'), 'production'),
+              row(Symbols.cake_rounded, tr('Commandes de gâteaux'), 'cakes'),
+            ],
             row(Symbols.photo_camera_rounded, tr('Photographier le ticket de caisse'), 'closure'),
             row(Symbols.local_shipping_rounded, tr('Photographier une facture'), 'delivery'),
             if (me?.has('planning') ?? true) row(Symbols.calendar_month_rounded, tr('Mon planning'), 'planning'),

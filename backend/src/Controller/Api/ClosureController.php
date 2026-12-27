@@ -281,7 +281,7 @@ final class ClosureController extends ApiController
         self::assertCard($card, $total);
         $user = $this->getUser();
         $closure = (new CashClosure($this->cafe(), $in->string('register', null, 30) ?: 'Journée'))->setBusinessDate($date)
-            ->setRecordedBy($user instanceof \App\Entity\User ? $user : null)->setAmounts($total, $total - $card, $card);
+            ->setRecordedBy($user instanceof \App\Entity\User ? $user : null)->setAmounts($total, $total - $card, $card)->markCopiedTicket();
         if (\in_array($closure->getRegister(), [\App\Service\Register\RegisterSales::REGISTER, \App\Service\Orders\ExpressOrders::REGISTER], true)) {
             throw new BusinessRuleException(['Ce nom est réservé : choisissez une autre caisse ou un autre service.']);
         }
@@ -386,6 +386,10 @@ final class ClosureController extends ApiController
         }
         $in = Payload::fromRequest($request);
         // Un ticket qui vérifie le comptage se corrige comme une vente, puis reprend son rôle (voir settle plus bas)
+        if ($closure->isTicket() || $closure->isCheck()) {
+            // Même détaillé ligne par ligne, un ticket recopié ne devient jamais un comptage de plus
+            $closure->markCopiedTicket();
+        }
         if ($closure->isCheck()) {
             $this->checks->restore($closure);
         }

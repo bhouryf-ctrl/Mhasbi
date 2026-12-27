@@ -149,6 +149,8 @@ final class ArabicTexts
         'Vérification de votre position…' => 'جارٍ التحقّق من موقعك…',
         'Saisissez le code de remise, ou décochez « J\'ai une remise partenaire ».' => 'أدخل رمز التخفيض، أو ألغِ علامة « لديّ تخفيض شريك ».',
         'La commande n\'est pas partie : réessayez ou appelez le serveur.' => 'لم يُرسل الطلب: أعد المحاولة أو نادِ النادل.',
+        'Poids' => 'الوزن',
+        'kg' => 'كغ',
         'DT' => 'د.ت',
         'Autres' => 'أخرى',
         'Carte' => 'القائمة',
@@ -156,6 +158,10 @@ final class ArabicTexts
 
     /** Messages et libellés du serveur que le client peut lire, et catégories proposées au départ */
     public const SERVER = [
+        '« {0} » ne se vend pas au poids.' => '« {0} » لا يُباع بالوزن.',
+        '« {0} » se vend au poids : choisissez le poids.' => '« {0} » يُباع بالوزن: اختر الوزن.',
+        'Poids attendu : de 1 g à {0} kg.' => 'الوزن المقبول: من 1 غ إلى {0} كغ.',
+        'Le service est terminé pour aujourd\'hui : appelez le serveur.' => 'انتهت الخدمة لهذا اليوم: نادِ النادل.',
         '{0} caractères au plus' => '{0} حرفًا على الأكثر',
         'Champ « {0} » : {1}.' => 'الخانة « {0} »: {1}.',
         'Corps JSON invalide.' => 'بيانات JSON غير صالحة.',

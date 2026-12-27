@@ -23,6 +23,7 @@ final class TeamReport
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly SalesForecast $forecast,
+        private readonly DemandForecast $demand,
         private readonly TeamCost $team,
         private readonly AccountingReport $accounting,
     ) {
@@ -69,8 +70,8 @@ final class TeamReport
         }
 
         $ahead = [];
-        foreach ($this->forecast->revenue($cafe, $today, $today->modify(sprintf('+%d days', self::AHEAD - 1)), $today) as $date => $f) {
-            $ahead[] = ['date' => $date, 'revenue' => $f['revenue'], 'basis' => $f['basis']];
+        foreach ($this->demand->days($cafe, $today, $today->modify(sprintf('+%d days', self::AHEAD - 1)), $today) as $date => $f) {
+            $ahead[] = ['date' => $date, 'revenue' => $f['expected'], 'basis' => $f['basis']];
         }
 
         return [
@@ -103,7 +104,7 @@ final class TeamReport
      *
      * @return array{days: list<array{date: string, expected: int, actual: int}>, errorPercent: ?float}
      */
-    private function accuracy(Cafe $cafe, \DateTimeImmutable $today): array
+    public function accuracy(Cafe $cafe, \DateTimeImmutable $today): array
     {
         $dates = self::dates($today->modify(sprintf('-%d days', self::AHEAD)), $today->modify('-1 day'));
         $actual = $this->forecast->revenues($cafe, $dates);

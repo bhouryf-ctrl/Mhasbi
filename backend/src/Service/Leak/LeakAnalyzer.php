@@ -87,6 +87,7 @@ final class LeakAnalyzer
                     $events[] = ['product' => $pid, 'day' => $day, 'slot' => $slotOf(self::serviceIn($m->getReason(), 'Casse')), 'kind' => 'loss', 'qty' => -$qty, 'reason' => $m->getReason()];
                     break;
                 case MovementType::Inventory:
+                case MovementType::Opening:
                     $slot = $slotOf(self::serviceIn($m->getReason(), 'Passation')) ?? self::DAY_SLOT;
                     $key = "$pid|$day|$slot";
                     $counts[$key] ??= ['product' => $pid, 'day' => $day, 'slot' => $slot, 'kind' => 'count', 'qty' => null, 'adjustment' => 0, 'service' => $serviceOfSlot($slot), 'value' => 0];
