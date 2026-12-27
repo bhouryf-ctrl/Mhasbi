@@ -1365,172 +1365,172 @@
     {
       "id": "first_day",
       "title": "Première journée",
-      "title_ar": "أول نهار",
+      "title_ar": "أول نهار", "title_arb": "اليوم الأول",
       "steps": [
         {
           "screen": "home",
           "guide_id": null,
           "text": "Hedhi el Accueil : el bi3 mta3 lyoum w chnouwa lezmek tchouf.",
-          "text_ar": "هذي الرئيسية: البيع متاع اليوم وشنوة لازمك تشوف."
+          "text_ar": "هذي الرئيسية: البيع متاع اليوم وشنوة لازمك تشوف.", "text_arb": "هذه الرئيسية: مبيعات اليوم وما عليك مراجعته."
         },
         {
           "screen": "stock",
           "guide_id": "stock.inventory",
           "text": "Ebda b inventaire bech el stock ykoun s7i7.",
-          "text_ar": "ابدا بـ inventaire باش الستوك يكون صحيح."
+          "text_ar": "ابدا بـ inventaire باش الستوك يكون صحيح.", "text_arb": "ابدأ بجرد حتى يكون المخزون صحيحًا."
         },
         {
           "screen": "catalog",
           "guide_id": "catalog.new",
           "text": "Hna tzid el articles w el soum.",
-          "text_ar": "هنا تزيد الأرتيكلات والسوم."
+          "text_ar": "هنا تزيد الأرتيكلات والسوم.", "text_arb": "هنا تضيف الأصناف والأسعار."
         }
       ]
     },
     {
       "id": "count_sales",
       "title": "Comptage des ventes",
-      "title_ar": "نحسب البيع",
+      "title_ar": "نحسب البيع", "title_arb": "عدّ المبيعات",
       "steps": [
         {
           "screen": "count",
           "guide_id": "count.services",
           "text": "Ekhtar el service : sbe7 wala la3chiya.",
-          "text_ar": "اختار السرفيس: صباح ولا عشية."
+          "text_ar": "اختار السرفيس: صباح ولا عشية.", "text_arb": "اختر الفترة: صباحًا أو مساءً."
         },
         {
           "screen": "count",
           "guide_id": "count.validate",
           "text": "Ba3d ma t7ott el kmeyet, enzel 3al Enregistrer.",
-          "text_ar": "بعد ما تحط الكميات، انزل على Enregistrer."
+          "text_ar": "بعد ما تحط الكميات، انزل على Enregistrer.", "text_arb": "بعد إدخال الكميات، المس « حفظ »."
         }
       ]
     },
     {
       "id": "handover",
       "title": "Restants et casse",
-      "title_ar": "نهاية الخدمة",
+      "title_ar": "نهاية الخدمة", "title_arb": "المتبقي والتالف",
       "steps": [
         {
           "screen": "handover",
           "guide_id": "handover.service",
           "text": "Ekhtar el service elli kammel.",
-          "text_ar": "اختار السرفيس اللي كمل."
+          "text_ar": "اختار السرفيس اللي كمل.", "text_arb": "اختر الفترة التي انتهت."
         },
         {
           "screen": "handover",
           "guide_id": "handover.count",
           "text": "3add chnouwa b9a, w ken famma 7aja tkassret 7otha fi Cassé ou perdu.",
-          "text_ar": "عد شنوة بقى، وكان فما حاجة تكسرت حطها في Cassé ou perdu."
+          "text_ar": "عد شنوة بقى، وكان فما حاجة تكسرت حطها في Cassé ou perdu.", "text_arb": "عدّ ما بقي، وإن انكسر شيء سجّله في « مكسور أو ضائع »."
         }
       ]
     },
     {
       "id": "close_register",
       "title": "Fermer la caisse",
-      "title_ar": "نسكر الكاسة",
+      "title_ar": "نسكر الكاسة", "title_arb": "إغلاق الصندوق",
       "steps": [
         {
           "screen": "closure",
           "guide_id": "ticket.photos",
           "text": "Sawwer el ticket mta3 el caisse.",
-          "text_ar": "صور التيكي متاع الكاسة."
+          "text_ar": "صور التيكي متاع الكاسة.", "text_arb": "صوّر تذكرة الصندوق."
         },
         {
           "screen": "closure",
           "guide_id": "ticket.send",
           "text": "Ba3d, enzel 3al Envoyer.",
-          "text_ar": "بعد، انزل على Envoyer."
+          "text_ar": "بعد، انزل على Envoyer.", "text_arb": "ثم المس « إرسال »."
         }
       ]
     },
     {
       "id": "delivery",
       "title": "Facture fournisseur",
-      "title_ar": "نستلم سلعة",
+      "title_ar": "نستلم سلعة", "title_arb": "فاتورة المورّد",
       "steps": [
         {
           "screen": "delivery",
           "guide_id": "scan.photos",
           "text": "Sawwer el facture. El lecture automatique ma temchich taw : t3abbi el ma3loumet b yeddek.",
-          "text_ar": "صور الفاتورة. القراءة الأوتوماتيكية ما تمشيش توا: تعبي المعلومات بيدك."
+          "text_ar": "صور الفاتورة. القراءة الأوتوماتيكية ما تمشيش توا: تعبي المعلومات بيدك.", "text_arb": "صوّر الفاتورة. القراءة التلقائية غير متاحة حاليًا: أدخل المعلومات بيدك."
         }
       ]
     },
     {
       "id": "inventory",
       "title": "Faire un inventaire",
-      "title_ar": "نعمل inventaire",
+      "title_ar": "نعمل inventaire", "title_arb": "القيام بجرد",
       "steps": [
         {
           "screen": "stock",
           "guide_id": "stock.inventory",
           "text": "Enzel 3al Inventaire w 3add kol produit.",
-          "text_ar": "انزل على Inventaire وعد كل برودوي."
+          "text_ar": "انزل على Inventaire وعد كل برودوي.", "text_arb": "المس « جرد » وعدّ كل منتج."
         }
       ]
     },
     {
       "id": "leak",
       "title": "Lire le contrôle anti-fuite",
-      "title_ar": "نقرا contrôle anti-fuite",
+      "title_ar": "نقرا contrôle anti-fuite", "title_arb": "قراءة كشف التسرّب",
       "steps": [
         {
           "screen": "leak",
           "guide_id": "leak.reliability",
           "text": "Chouf el fiabilité loul : ken tal9aha 0 %, lezmek comptage fin de service.",
-          "text_ar": "شوف الـ fiabilité الأول: كان تلقاها 0 %، لازمك comptage fin de service."
+          "text_ar": "شوف الـ fiabilité الأول: كان تلقاها 0 %، لازمك comptage fin de service.", "text_arb": "انظر إلى الموثوقية أولًا: إن كانت 0 %، يلزمك عدّ في نهاية الفترة."
         },
         {
           "screen": "leak",
           "guide_id": "leak.top",
           "text": "Hna akbar 5 écarts : attendu w réel.",
-          "text_ar": "هنا أكبر 5 écarts: attendu و réel."
+          "text_ar": "هنا أكبر 5 écarts: attendu و réel.", "text_arb": "هنا أكبر 5 فوارق: المنتظر والفعلي."
         },
         {
           "screen": "leak",
           "guide_id": "leak.heatmap",
           "text": "Enzel 3la case bech tchouf el détail.",
-          "text_ar": "انزل على case باش تشوف التفاصيل."
+          "text_ar": "انزل على case باش تشوف التفاصيل.", "text_arb": "المس خانة لترى التفاصيل."
         }
       ]
     },
     {
       "id": "planning",
       "title": "Faire le planning",
-      "title_ar": "نعمل البلانينغ",
+      "title_ar": "نعمل البلانينغ", "title_arb": "إعداد جدول العمل",
       "steps": [
         {
           "screen": "planning",
           "guide_id": "planning.share",
           "text": "Ba3d ma tkammel el planning, partagih m3a l'équipe.",
-          "text_ar": "بعد ما تكمل البلانينغ، بارتاجيه مع الإكيب."
+          "text_ar": "بعد ما تكمل البلانينغ، بارتاجيه مع الإكيب.", "text_arb": "بعد الانتهاء من جدول العمل، شاركه مع الفريق."
         }
       ]
     },
     {
       "id": "attendance",
       "title": "Pointer l'équipe",
-      "title_ar": "نسجل الحضور",
+      "title_ar": "نسجل الحضور", "title_arb": "تسجيل حضور الفريق",
       "steps": [
         {
           "screen": "attendance",
           "guide_id": null,
           "text": "Marqui el absents w el retards, ba3d Tous les autres sont présents.",
-          "text_ar": "ماركي الغايبين والريتار، بعد Tous les autres sont présents."
+          "text_ar": "ماركي الغايبين والريتار، بعد Tous les autres sont présents.", "text_arb": "سجّل الغائبين والمتأخرين، ثم المس « كل الآخرين حاضرون »."
         }
       ]
     },
     {
       "id": "month_summary",
       "title": "Comprendre le bilan du mois",
-      "title_ar": "نفهم حصيلة الشهر",
+      "title_ar": "نفهم حصيلة الشهر", "title_arb": "فهم حصيلة الشهر",
       "steps": [
         {
           "screen": "summary",
           "guide_id": null,
           "text": "El fou9 : rbe7t wala khsart. Ba3d el TVA (thabbet m3a el comptable).",
-          "text_ar": "الفوق: ربحت ولا خسرت. بعد الـ TVA (ثبت مع الكونتابل)."
+          "text_ar": "الفوق: ربحت ولا خسرت. بعد الـ TVA (ثبت مع الكونتابل).", "text_arb": "في الأعلى: ربحت أم خسرت. ثم الأداء على القيمة المضافة (تحقّق مع المحاسب)."
         }
       ]
     }

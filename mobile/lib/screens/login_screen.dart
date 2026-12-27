@@ -295,7 +295,7 @@ class _Showcase extends StatelessWidget {
                       style: TypeScale.display.copyWith(color: _onNight, height: 1.08, fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 10),
-                    Text(tr('Sur téléphone et ordinateur · En français et en tounsi'), style: TypeScale.body.copyWith(color: _softOnNight)),
+                    Text(tr('Sur téléphone et ordinateur · En français, en arabe et en tounsi'), style: TypeScale.body.copyWith(color: _softOnNight)),
                     const SizedBox(height: 22),
                     const _RoomSample(),
                     const SizedBox(height: 22),

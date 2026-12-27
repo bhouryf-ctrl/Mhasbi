@@ -118,7 +118,7 @@ class AccountsScreen extends StatelessWidget {
 /// sinon propose de partager le message (WhatsApp, SMS…) qui contient le café, les liens, l'identifiant et le mot de passe.
 Future<void> showTemporaryPassword(BuildContext context, Json result) {
   final password = result['temporaryPassword'] as String;
-  final invitation = result['invitation'] as String?;
+  final invitation = result['invitation'] == null ? null : trServer(result['invitation'] as String);
   final sent = result['emailSent'] == true;
   final email = (result['account'] as Json?)?['email'] as String? ?? '';
   return showDialog<void>(
@@ -130,7 +130,11 @@ Future<void> showTemporaryPassword(BuildContext context, Json result) {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (invitation != null && sent)
-            Notice(tr('Invitation envoyée par e-mail à {0} : le nom de l\'établissement, le lien de l\'appli, l\'identifiant et ce mot de passe.', [email]), tone: Tone.ok, icon: Symbols.mark_email_read_rounded)
+            Notice(
+              tr('Invitation envoyée par e-mail à {0} : le nom de l\'établissement, le lien de l\'appli, l\'identifiant et ce mot de passe.', [email]),
+              tone: Tone.ok,
+              icon: Symbols.mark_email_read_rounded,
+            )
           else if (invitation != null)
             Notice(
               result['emailConfigured'] == true
@@ -163,7 +167,7 @@ Future<void> showTemporaryPassword(BuildContext context, Json result) {
           TextButton.icon(
             icon: const Icon(Symbols.share_rounded, size: 20),
             label: Text(tr('Partager l\'invitation')),
-            onPressed: () => SharePlus.instance.share(ShareParams(text: invitation, subject: result['invitationSubject'] as String?)),
+            onPressed: () => SharePlus.instance.share(ShareParams(text: invitation, subject: trServer(result['invitationSubject'] as String?))),
           ),
         TextButton.icon(
           icon: const Icon(Symbols.content_copy_rounded, size: 20),

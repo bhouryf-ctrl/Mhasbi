@@ -116,7 +116,7 @@ final class EveningDigest
                 $out[] = ['key' => 'cash', 'alert' => true, 'text' => [
                     'derja' => sprintf('Caisse %s fiha écart %s, thabbet m3a elli 3add.', $r['register'], $gap),
                     'fr' => sprintf('Écart de %s sur la caisse %s : vérifiez avec la personne qui a compté.', $gap, $r['register']),
-                    'ar' => sprintf('فارق %s في صندوق %s، ثبّت مع اللي عدّ.', $gap, $r['register']),
+                    'ar' => sprintf('فارق %s في صندوق %s، تحقّق مع من قام بالعدّ.', $gap, $r['register']),
                 ]];
             }
         }
@@ -124,28 +124,28 @@ final class EveningDigest
             $out[] = ['key' => 'closure', 'alert' => true, 'text' => [
                 'derja' => 'Ma tsakkret 7atta caisse lyoum.',
                 'fr' => 'Aucune caisse fermée aujourd\'hui.',
-                'ar' => 'ما تسكّر حتى صندوق اليوم.',
+                'ar' => 'لم يُغلق أي صندوق اليوم.',
             ]];
         }
         if (null !== $d['leak'] && !$d['leak']['incomplete'] && null !== $d['leak']['product'] && $d['leak']['total'] > 0) {
             $out[] = ['key' => 'leak', 'alert' => true, 'text' => [
                 'derja' => sprintf('%s fih écart, a3mel comptage ghodwa.', $d['leak']['product']),
                 'fr' => sprintf('Écart sur %s : faites un comptage demain.', $d['leak']['product']),
-                'ar' => sprintf('فارق في %s، اعمل جرد غدوة.', $d['leak']['product']),
+                'ar' => sprintf('فارق في %s، قم بجرد غدًا.', $d['leak']['product']),
             ]];
         }
         if (null !== $d['change'] && $d['change'] <= -30) {
             $out[] = ['key' => 'sales', 'alert' => true, 'text' => [
                 'derja' => sprintf('El bi3a hbatt %d %% 3la el semaine elli fetet.', abs($d['change'])),
                 'fr' => sprintf('Ventes en baisse de %d %% par rapport à la semaine dernière.', abs($d['change'])),
-                'ar' => sprintf('البيع هبط %d %% مقارنة بالأسبوع الفارط.', abs($d['change'])),
+                'ar' => sprintf('انخفضت المبيعات %d %% مقارنة بالأسبوع الماضي.', abs($d['change'])),
             ]];
         }
         if ($d['toVerify'] > 0) {
             $out[] = ['key' => 'documents', 'alert' => false, 'text' => [
                 'derja' => sprintf('%d document(s) yestannew vérification.', $d['toVerify']),
                 'fr' => sprintf('%d document%s à vérifier.', $d['toVerify'], $d['toVerify'] > 1 ? 's' : ''),
-                'ar' => sprintf('%d وثيقة تستنّى المراجعة.', $d['toVerify']),
+                'ar' => sprintf('%d وثيقة في انتظار المراجعة.', $d['toVerify']),
             ]];
         }
 
@@ -179,28 +179,28 @@ final class EveningDigest
 
         if ($items['sales'] ?? true) {
             if (!$d['closed']) {
-                $text = $t('💰 Bi3a lyoum : ma famma 7atta caisse msakra', '💰 Ventes du jour : aucune caisse fermée', '💰 بيع اليوم: ما فمّا حتى صندوق مسكّر');
+                $text = $t('💰 Bi3a lyoum : ma famma 7atta caisse msakra', '💰 Ventes du jour : aucune caisse fermée', '💰 مبيعات اليوم: لا صندوق مغلق');
             } else {
                 $cmp = null === $d['change']
-                    ? $t(' (ma famma ch nqarnou)', ' (pas encore de comparaison)', ' (ما فمّاش مقارنة)')
-                    : sprintf(' (%s%d %% %s)', $d['change'] > 0 ? '+' : ($d['change'] < 0 ? '−' : ''), abs($d['change']), $t('3la nafs nhar el semaine elli fetet', 'vs même jour la semaine dernière', 'مقارنة بنفس اليوم من الأسبوع الفارط'));
-                $text = $t('💰 Bi3a lyoum : ', '💰 Ventes du jour : ', '💰 بيع اليوم: ').$m($d['revenue']).$cmp;
+                    ? $t(' (ma famma ch nqarnou)', ' (pas encore de comparaison)', ' (لا مقارنة بعد)')
+                    : sprintf(' (%s%d %% %s)', $d['change'] > 0 ? '+' : ($d['change'] < 0 ? '−' : ''), abs($d['change']), $t('3la nafs nhar el semaine elli fetet', 'vs même jour la semaine dernière', 'مقارنة باليوم نفسه من الأسبوع الماضي'));
+                $text = $t('💰 Bi3a lyoum : ', '💰 Ventes du jour : ', '💰 مبيعات اليوم: ').$m($d['revenue']).$cmp;
                 if ($d['tableOrders'] > 0) {
-                    $text .= $t(' – menhom commandes à table ', ' – dont commandes à table ', ' – منهم طلبات الطاولات ').$m($d['tableOrders']);
+                    $text .= $t(' – menhom commandes à table ', ' – dont commandes à table ', ' – منها طلبات الطاولات ').$m($d['tableOrders']);
                 }
             }
             $lines[] = ['key' => 'sales', 'text' => $text, 'alert' => null !== $d['change'] && $d['change'] <= -30];
         }
         if ($items['outflows'] ?? true) {
-            $lines[] = ['key' => 'outflows', 'text' => $t('💸 Flous kharjet : ', '💸 Sorties d\'argent : ', '💸 فلوس خرجت: ').$m($d['outflows']), 'alert' => false];
+            $lines[] = ['key' => 'outflows', 'text' => $t('💸 Flous kharjet : ', '💸 Sorties d\'argent : ', '💸 الأموال الخارجة: ').$m($d['outflows']), 'alert' => false];
         }
         if ($items['balance'] ?? true) {
             $lines[] = ['key' => 'balance', 'text' => $t('🏦 Solde mta3 lyoum : ', '🏦 Solde de la journée : ', '🏦 رصيد اليوم: ').$m($d['balance']), 'alert' => $d['balance'] < 0];
         }
         if (($items['cash'] ?? true) && [] !== $d['registers']) {
             $parts = array_map(static function ($r) use ($t, $m) {
-                $state = null === $r['gap'] ? $t('ma t3addetch', 'non comptée', 'ما تعدّتش')
-                    : (0 === $r['gap'] ? $t('s7i7a', 'juste', 'صحيحة') : $t('écart ', 'écart ', 'فارق ').($r['gap'] > 0 ? '+' : '').$m($r['gap']).($r['abnormal'] ? ' ⚠️' : ''));
+                $state = null === $r['gap'] ? $t('ma t3addetch', 'non comptée', 'لم يُعدّ')
+                    : (0 === $r['gap'] ? $t('s7i7a', 'juste', 'مطابق') : $t('écart ', 'écart ', 'فارق ').($r['gap'] > 0 ? '+' : '').$m($r['gap']).($r['abnormal'] ? ' ⚠️' : ''));
 
                 return sprintf('%s %s', $r['register'], $state);
             }, $d['registers']);
@@ -209,15 +209,15 @@ final class EveningDigest
         if (($items['leak'] ?? true) && null !== $d['leak']) {
             $l = $d['leak'];
             $text = $l['incomplete']
-                ? $t('🛡️ Fuite : données incomplètes (ma famma ch comptage)', '🛡️ Fuite estimée : données incomplètes', '🛡️ التسريب: معطيات ناقصة')
-                : $t('🛡️ Fuite estimée : ', '🛡️ Fuite estimée : ', '🛡️ التسريب المقدّر: ').$m($l['total']).(null !== $l['product'] ? $t(' – akther produit : ', ' – produit le plus en écart : ', ' – أكثر منتوج: ').$l['product'] : '');
+                ? $t('🛡️ Fuite : données incomplètes (ma famma ch comptage)', '🛡️ Fuite estimée : données incomplètes', '🛡️ التسرّب: بيانات ناقصة')
+                : $t('🛡️ Fuite estimée : ', '🛡️ Fuite estimée : ', '🛡️ التسرّب المقدّر: ').$m($l['total']).(null !== $l['product'] ? $t(' – akther produit : ', ' – produit le plus en écart : ', ' – المنتج الأكثر فارقًا: ').$l['product'] : '');
             $lines[] = ['key' => 'leak', 'text' => $text, 'alert' => !$l['incomplete'] && $l['total'] > 0];
         }
         if (($items['partners'] ?? true) && null !== $d['partners'] && $d['partners']['count'] > 0) {
             $lines[] = ['key' => 'partners', 'text' => sprintf('%s%s (%d)', $t('🤝 Remises partenaires : ', '🤝 Remises partenaires : ', '🤝 تخفيضات الشركاء: '), $m($d['partners']['discount']), $d['partners']['count']), 'alert' => false];
         }
         if (($items['attention'] ?? true) && [] !== $d['attention']) {
-            $lines[] = ['key' => 'attention', 'text' => $t('👀 Ras balek : ', '👀 À surveiller : ', '👀 رد بالك: ').implode(' ', array_map(static fn ($a) => $a['text'][$lang] ?? $a['text']['fr'], $d['attention'])), 'alert' => $d['alert'] ?? false];
+            $lines[] = ['key' => 'attention', 'text' => $t('👀 Ras balek : ', '👀 À surveiller : ', '👀 للانتباه: ').implode(' ', array_map(static fn ($a) => $a['text'][$lang] ?? $a['text']['fr'], $d['attention'])), 'alert' => $d['alert'] ?? false];
         }
 
         return $lines;
