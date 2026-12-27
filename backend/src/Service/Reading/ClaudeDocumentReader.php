@@ -46,6 +46,9 @@ final class ClaudeDocumentReader implements DocumentReader, FloorPlanReader
         - confidence : ta certitude entre 0 et 1 que cet élément est bien une table.
         TXT;
 
+    /** @var array{int, int} jetons de la dernière lecture : envoyés, reçus */
+    private array $tokens = [0, 0];
+
     public function __construct(
         private readonly Client $client,
         private readonly string $model = self::DEFAULT_MODEL,
@@ -88,11 +91,21 @@ final class ClaudeDocumentReader implements DocumentReader, FloorPlanReader
     {
         $data = $this->ask($images, <<<'TXT'
             Voici un ticket ou bordereau de clôture de caisse (ticket Z, rapport de fin de journée).
-            Relève la date de la journée, le total encaissé, la part en espèces, la part par carte,
-            et chaque ligne de vente : libellé de l'article, quantité vendue, montant de la ligne.
+            Relève la date de la journée, l'heure d'impression, le numéro du ticket Z, le total encaissé TTC de la journée,
+            la part en espèces, la part par carte, et chaque ligne de vente : libellé de l'article (ou de la famille
+            d'articles), quantité vendue, montant de la ligne.
+            - Le total est celui de la journée, annulations et remises déduites : jamais le grand total cumulé depuis
+              la mise en service de la caisse (« grand total », « GT », « cumul »).
+            - Une ligne de vente est un article ou une famille d'articles. Les modes de paiement, la TVA, les sous-totaux,
+              les annulations, les remises et les ventes par serveur n'en sont pas.
+            - Si le ticket donne les familles puis le détail des articles, ne relève que les articles : jamais les deux.
+            - Beaucoup de tickets ne donnent que des totaux : lines = [], c'est normal.
+            - Le même article imprimé deux fois reste deux lignes. Quantité ou montant non imprimé : null.
+            - Chaque ligne a une seule confidence, celle de sa valeur la moins sûre.
             TXT, self::closureSchema());
+        [$input, $output] = $this->tokens;
         if (!$data['readable']) {
-            return new ClosureReading();
+            return new ClosureReading(inputTokens: $input, outputTokens: $output);
         }
 
         return new ClosureReading(
@@ -100,11 +113,17 @@ final class ClaudeDocumentReader implements DocumentReader, FloorPlanReader
             totalCollected: self::money($data['totalCollected']),
             cashAmount: self::money($data['cashAmount']),
             cardAmount: self::money($data['cardAmount']),
-            lines: array_values(array_filter(array_map(static fn (array $l) => null === $l['label']['value'] ? null : [
-                'label' => self::text($l['label']),
-                'quantity' => self::field($l['quantity'], static fn ($v) => (int) round((float) ($v ?? 1))),
-                'amount' => self::money($l['amount']),
+            ticketNumber: self::text($data['ticketNumber']),
+            printedAt: self::text($data['printedAt']),
+            lines: array_values(array_filter(array_map(static fn (array $l) => '' === trim((string) $l['label']) ? null : [
+                'label' => trim((string) $l['label']),
+                'quantity' => (int) round((float) ($l['quantity'] ?? 1)),
+                'amount' => self::millimes($l['amount']),
+                // Quantité absente : comptée 1, à vérifier
+                'confidence' => null === $l['quantity'] ? 0.0 : max(0.0, min(1.0, (float) $l['confidence'])),
             ], $data['lines']))),
+            inputTokens: $input,
+            outputTokens: $output,
         );
     }
 
@@ -211,6 +230,11 @@ final class ClaudeDocumentReader implements DocumentReader, FloorPlanReader
         } catch (\Anthropic\Core\Exceptions\AnthropicException $e) {
             throw new ReadingFailed('Service de lecture indisponible : '.$e->getMessage(), previous: $e);
         }
+
+        $this->tokens = [
+            $message->usage->inputTokens + ($message->usage->cacheCreationInputTokens ?? 0) + ($message->usage->cacheReadInputTokens ?? 0),
+            $message->usage->outputTokens,
+        ];
 
         $stop = (string) ($message->stopReason ?? '');
         if ('end_turn' !== $stop) {
@@ -346,13 +370,17 @@ final class ClaudeDocumentReader implements DocumentReader, FloorPlanReader
         return self::object([
             'readable' => ['type' => 'boolean'],
             'businessDate' => self::read('string', 'Date de la journée, AAAA-MM-JJ'),
-            'totalCollected' => self::read('number', 'Total encaissé en dinars'),
+            'printedAt' => self::read('string', 'Heure d\'impression, HH:MM sur 24 heures'),
+            'ticketNumber' => self::read('string', 'Numéro du ticket Z ou de la clôture, sans le mot « numéro »'),
+            'totalCollected' => self::read('number', 'Total encaissé TTC de la journée, en dinars'),
             'cashAmount' => self::read('number', 'Encaissé en espèces, en dinars'),
             'cardAmount' => self::read('number', 'Encaissé par carte, en dinars'),
             'lines' => ['type' => 'array', 'items' => self::object([
-                'label' => self::read('string', 'Libellé de l\'article vendu'),
-                'quantity' => self::read('number', 'Quantité vendue'),
-                'amount' => self::read('number', 'Montant de la ligne en dinars'),
+                // Une confiance par ligne, pas par valeur : la réponse, qui coûte plus que la photo, est bien plus courte
+                'label' => ['type' => 'string', 'description' => 'Libellé de l\'article vendu, tel qu\'imprimé'],
+                'quantity' => ['type' => ['number', 'null'], 'description' => 'Quantité vendue'],
+                'amount' => ['type' => ['number', 'null'], 'description' => 'Montant de la ligne en dinars'],
+                'confidence' => ['type' => 'number', 'description' => 'Certitude de la ligne entière, entre 0 et 1'],
             ])],
         ]);
     }

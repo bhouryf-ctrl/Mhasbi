@@ -24,7 +24,7 @@ final class ServiceDrawer
 
     public static function isService(CashClosure $closure): bool
     {
-        return null !== $closure->getBusinessDate() && ($closure->isForService() || [] === $closure->getPages()) && !\in_array($closure->getRegister(), self::OTHERS, true);
+        return !$closure->isCheck() && null !== $closure->getBusinessDate() && ($closure->isForService() || [] === $closure->getPages()) && !\in_array($closure->getRegister(), self::OTHERS, true);
     }
 
     /**
@@ -37,6 +37,8 @@ final class ServiceDrawer
      */
     public static function drawers(array $closures): array
     {
+        // Un ticket qui vérifie le comptage n'est pas une vente : il n'a pas de tiroir
+        $closures = array_values(array_filter($closures, static fn (CashClosure $c) => !$c->isCheck()));
         $till = array_values(array_filter($closures, static fn (CashClosure $c) => RegisterSales::REGISTER === $c->getRegister()));
         if ([] !== $till) {
             return $till;

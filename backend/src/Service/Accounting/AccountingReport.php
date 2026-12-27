@@ -34,7 +34,7 @@ final class AccountingReport
     public function closures(Cafe $cafe, Period $p): array
     {
         return $this->em->createQueryBuilder()->select('c')->from(CashClosure::class, 'c')
-            ->where('c.cafe = :cafe AND c.status = :v AND c.businessDate BETWEEN :from AND :to')
+            ->where('c.cafe = :cafe AND c.status = :v AND c.ticketCheck IS NULL AND c.businessDate BETWEEN :from AND :to')
             ->setParameters(QueryParams::of(['cafe' => $cafe, 'v' => DocumentStatus::Validated, 'from' => $p->from, 'to' => $p->to]))
             ->orderBy('c.businessDate')->addOrderBy('c.register')
             ->getQuery()->getResult();

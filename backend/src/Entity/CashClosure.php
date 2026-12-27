@@ -15,6 +15,9 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(columns: ['cafe_id', 'business_date'])]
 class CashClosure
 {
+    /** Ticket sans détail des articles : toute la vente tient sur cette ligne, reliée à un seul article */
+    public const TOTAL_LINE = 'Ventes de la caisse';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -37,6 +40,34 @@ class CashClosure
     /** Lecture automatique qui n'a rien donné : service (coupure), unreadable (photo illisible), file (photo introuvable) ; null si tout va bien. */
     #[ORM\Column(length: 20, nullable: true)]
     private ?string $readingError = null;
+
+    /** Numéro imprimé sur le ticket (« Z n° 128 ») : reconnaît un ticket déjà enregistré */
+    #[ORM\Column(length: 40, nullable: true)]
+    private ?string $ticketNumber = null;
+
+    /** Journée imprimée sur le ticket, à comparer à la journée choisie */
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $ticketDate = null;
+
+    /** @var array<string, float> certitude de lecture de la date et des totaux ; vidée dès que le gérant enregistre */
+    #[ORM\Column(type: 'json', options: ['default' => '{}'])]
+    private array $confidence = [];
+
+    /**
+     * Ticket qui vérifie un comptage au lieu d'être une vente : ce qui a été lu et le résultat de la comparaison.
+     * Ses montants et ses lignes restent alors vides, pour que la journée ne soit comptée qu'une fois (voir TicketCheck).
+     *
+     * @var ?array<string, mixed>
+     */
+    #[ORM\Column(type: 'json', nullable: true)]
+    private ?array $ticketCheck = null;
+
+    /** Jetons payés au service de lecture pour ce ticket : donne le coût réel d'une lecture */
+    #[ORM\Column(nullable: true)]
+    private ?int $inputTokens = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?int $outputTokens = null;
 
     /** Total encaissé lu sur le bordereau, en millimes. */
     #[ORM\Column(nullable: true)]
@@ -200,6 +231,106 @@ class CashClosure
     public function isValidated(): bool
     {
         return DocumentStatus::Validated === $this->status;
+    }
+
+    public function getTicketNumber(): ?string
+    {
+        return $this->ticketNumber;
+    }
+
+    public function getTicketDate(): ?\DateTimeImmutable
+    {
+        return $this->ticketDate;
+    }
+
+    public function setTicket(?string $number, ?\DateTimeImmutable $date): static
+    {
+        $number = null === $number ? '' : mb_substr(trim($number), 0, 40);
+        $this->ticketNumber = '' === $number ? null : $number;
+        $this->ticketDate = $date;
+
+        return $this;
+    }
+
+    /** @return array<string, float> */
+    public function getConfidence(): array
+    {
+        return $this->confidence;
+    }
+
+    /** @param array<string, float> $confidence */
+    public function setConfidence(array $confidence): static
+    {
+        $this->confidence = $confidence;
+
+        return $this;
+    }
+
+    /** @return ?array<string, mixed> */
+    public function getTicketCheck(): ?array
+    {
+        return $this->ticketCheck;
+    }
+
+    /** @param ?array<string, mixed> $check */
+    public function setTicketCheck(?array $check): static
+    {
+        $this->ticketCheck = $check;
+
+        return $this;
+    }
+
+    /** Ticket qui vérifie un comptage : il n'est pas une vente */
+    public function isCheck(): bool
+    {
+        return null !== $this->ticketCheck;
+    }
+
+    /** Vente venue du ticket d'une autre caisse, photographié ou recopié au total */
+    public function isTicket(): bool
+    {
+        return [] !== $this->pages || $this->isTotalOnly();
+    }
+
+    /** Ventes comptées dans Mhasbi pour un service */
+    public function isCount(): bool
+    {
+        return !$this->isCheck() && !$this->isTicket() && \App\Service\Register\ServiceDrawer::isService($this);
+    }
+
+    /** Copie sans lignes, à remplir pour l'affichage ; Doctrine ne la connaît pas et ne l'enregistre jamais */
+    public function detachedCopy(): self
+    {
+        $copy = clone $this;
+        $copy->lines = new ArrayCollection();
+        $copy->keptVatRates = [];
+
+        return $copy;
+    }
+
+    public function getInputTokens(): ?int
+    {
+        return $this->inputTokens;
+    }
+
+    public function getOutputTokens(): ?int
+    {
+        return $this->outputTokens;
+    }
+
+    /** Une photo relue s'ajoute : elle a été payée aussi */
+    public function addTokens(int $input, int $output): static
+    {
+        $this->inputTokens = ($this->inputTokens ?? 0) + $input;
+        $this->outputTokens = ($this->outputTokens ?? 0) + $output;
+
+        return $this;
+    }
+
+    /** Vente enregistrée au total, sans le détail des articles */
+    public function isTotalOnly(): bool
+    {
+        return 1 === $this->lines->count() && self::TOTAL_LINE === $this->lines->first()->getLabel();
     }
 
     public function getTotalCollected(): ?int

@@ -237,6 +237,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
           primary: _day != null && _day!.missing.isEmpty,
           onTap: () => HomeShell.open(context, 'finish'),
         ),
+      // Établissement qui a sa propre caisse : compter, puis photographier le ticket final
+      if (me?.salesMode == 'ticket' && !closed) ...[
+        BandAction(icon: Symbols.checklist_rounded, label: tr('Compter les ventes'), onTap: () => HomeShell.open(context, 'count')),
+        BandAction(icon: Symbols.photo_camera_rounded, label: tr('Photographier le ticket'), onTap: () => HomeShell.open(context, 'closure')),
+      ],
       if (me?.shows('register') ?? false) BandAction(icon: Symbols.point_of_sale_rounded, label: tr('Caisse'), onTap: () => HomeShell.open(context, 'till')),
       if (me?.shows('express_order') ?? false)
         if (restaurant)
@@ -247,7 +252,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         BandAction(icon: Symbols.bedtime_rounded, label: tr('Clôture'), guideId: 'home.close', onTap: () => HomeShell.open(context, 'finish'))
       else
         BandAction(icon: Symbols.today_rounded, label: tr('Suivi'), onTap: () => HomeShell.open(context, 'day')),
-      if (me?.has('purchase_order') ?? true) BandAction(icon: Symbols.shopping_cart_rounded, label: tr('Commander du stock'), onTap: () => HomeShell.open(context, 'purchase_order')),
+      if ((me?.has('purchase_order') ?? true) && me?.salesMode != 'ticket') BandAction(icon: Symbols.shopping_cart_rounded, label: tr('Commander du stock'), onTap: () => HomeShell.open(context, 'purchase_order')),
     ];
   }
 

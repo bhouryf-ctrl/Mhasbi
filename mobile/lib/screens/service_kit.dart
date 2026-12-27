@@ -95,7 +95,7 @@ String? wholeError(String text) {
 // Étapes du soir : la même liste pour l'accueil et la clôture
 // ---------------------------------------------------------------------------------------------
 
-enum StepKind { sales, leftovers, drawer }
+enum StepKind { sales, check, leftovers, drawer }
 
 class DayStep {
   const DayStep({
@@ -121,7 +121,7 @@ class DayStep {
   /// Une saisie attend sur l'appareil
   final bool started;
 
-  /// Où se fait l'étape : count, till, orders, photo, handover, cash
+  /// Où se fait l'étape : count, till, orders, photo, check, handover, cash
   final String go;
   final String? service;
 
@@ -132,7 +132,11 @@ class DayStep {
   /// Enregistré sur l'appareil, envoyé au retour du réseau
   final bool pending;
 
-  String get action => started ? tr('Reprendre') : (kind == StepKind.leftovers ? tr('Noter') : (go == 'till' || go == 'orders' ? tr('Ouvrir') : tr('Compter')));
+  String get action => started
+      ? tr('Reprendre')
+      : kind == StepKind.check
+      ? (data?['closureId'] == null ? tr('Photographier') : tr('Vérifier'))
+      : (kind == StepKind.leftovers ? tr('Noter') : (go == 'till' || go == 'orders' ? tr('Ouvrir') : tr('Compter')));
 }
 
 /// Lit la réponse de /api/day/finish.
@@ -225,6 +229,22 @@ class DayView {
           go: sales['key'] as String,
         ),
     ];
+    // Le ticket final de la caisse vérifie le comptage ; sans comptage, il est déjà la vente affichée au-dessus
+    final ticket = step('check');
+    if (ticket != null && !rows.any((s) => s['kind'] == 'ticket' && s['done'] == true)) {
+      out.add(
+        DayStep(
+          id: 'check',
+          kind: StepKind.check,
+          title: trServer(ticket['title'] as String),
+          sub: ticket['pend'] == true ? tr('Photo gardée ici') : trServer(ticket['detail'] as String),
+          done: ticket['done'] == true,
+          go: 'check',
+          data: ticket,
+          pending: ticket['pend'] == true,
+        ),
+      );
+    }
     final left = step('handover');
     if (left != null) {
       final last = handovers.where((h) => h['counted'] == true).lastOrNull ?? handovers.lastOrNull;
@@ -363,6 +383,11 @@ void _applyPending(Json day, Api api) {
           s.addAll({'done': true, 'kind': 'count', 'pend': true, 'total': body['clientTotal'], 'items': (body['lines'] as List).fold<int>(0, (a, l) => a + (l['quantity'] as int))});
           (steps.first['missing'] as List?)?.remove(s['label']);
         }
+      }
+    } else if (p.path == '/api/closures' || p.path == '/api/closures/total') {
+      if ((p.fields['businessDate'] ?? body['businessDate'] ?? day['date']) != day['date']) continue;
+      for (final s in steps.where((s) => s['key'] == 'check')) {
+        s['pend'] = true;
       }
     } else if (p.path == '/api/handover') {
       for (final s in steps.where((s) => s['key'] == 'handover')) {

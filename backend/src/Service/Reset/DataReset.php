@@ -48,7 +48,7 @@ final class DataReset
         $this->em->wrapInTransaction(function () use ($cafe, $day, $next, &$count, &$pages): void {
             $closures = $this->em->getRepository(CashClosure::class)->findBy(['cafe' => $cafe, 'businessDate' => $day]);
             foreach ($closures as $closure) {
-                if ($closure->isValidated()) {
+                if ($closure->isValidated() && !$closure->isCheck()) {
                     $this->closures->reopen($closure);
                 }
                 $pages = [...$pages, ...$closure->getPages()];
