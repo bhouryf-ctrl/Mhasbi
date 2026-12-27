@@ -119,7 +119,7 @@ class _Body extends StatelessWidget {
         SectionTitle(tr('Pertes déclarées')),
         RowsCard(
           empty: tr('Aucune perte.'),
-          children: [for (final l in losses) InfoRow(label: '${l['quantity']} ${l['product']}', sub: l['reason'] == null ? null : trServer(l['reason'] as String), value: dt(l['value'] as int))],
+          children: [for (final l in losses) InfoRow(label: countedName('${l['quantity']} ${l['product']}'), sub: l['reason'] == null ? null : trServer(l['reason'] as String), value: dt(l['value'] as int))],
         ),
         SectionTitle(tr('Factures reçues')),
         RowsCard(

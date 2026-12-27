@@ -3446,7 +3446,7 @@ const standardArabic = <String, String>{
   'Aucun compte employé pour l\'instant.': 'لا حسابات موظفين حتى الآن.',
   'Fin de la journée': 'نهاية اليوم',
   'Les ventes faites avant cette heure comptent pour la veille : utile pour les soirées et le Ramadan.': 'تُحتسب المبيعات قبل هذه الساعة لليوم السابق: مفيد للسهرات ولرمضان.',
-  'Minuit': 'منتصف الليل',
+  'Minuit': '00:00',
   'Fond de caisse habituel': 'رصيد الصندوق المعتاد',
   'La monnaie laissée dans le tiroir le matin : elle est retirée du comptage du soir, ce n\'est pas une vente.': 'الفكّة المتروكة في الدرج صباحًا: تُطرح من عدّ المساء، فهي ليست بيعًا.',
   'Aucune formule en cours · choisir une formule': 'لا باقة جارية · اختر باقة',

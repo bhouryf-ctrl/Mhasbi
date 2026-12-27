@@ -113,7 +113,7 @@ class _SalesTableViewState extends State<SalesTableView> {
     List<int> ints(Object? v) => (v as List).map((e) => (e as num).toInt()).toList();
     final total = r['total'] as int;
 
-    final headers = [for (final c in columns) c['label'] as String];
+    final headers = [for (final c in columns) trServer(c['label'] as String)];
     final sales = ints(r['all']);
     var top = 0;
     for (var i = 1; i < sales.length; i++) {
@@ -268,7 +268,7 @@ class _SalesTableViewState extends State<SalesTableView> {
 
   static String _capital(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
-  static String _percent(int v) => '${v > 0 ? '+' : ''}${decimal(v, digits: 0)}\u00a0%'.replaceFirst('-', '−');
+  static String _percent(int v) => ltr('${v > 0 ? '+' : ''}${decimal(v, digits: 0)}\u00a0%'.replaceFirst('-', '−'));
 
   Widget _months(List<Json> columns, Json r, List<Json> groups, List<int> sales, int top, int done) {
     final p = Palette.current;
@@ -279,7 +279,7 @@ class _SalesTableViewState extends State<SalesTableView> {
     // Les mois d'avant l'ouverture n'ont rien à montrer
     final first = sales.indexWhere((v) => v > 0);
     String key(int i) => columns[i]['key'] as String;
-    String money(int v) => '${_money(v)} DT'.replaceAll(' ', '\u00a0');
+    String money(int v) => '${_money(v)} ${lang.isStandard ? 'د.ت' : 'DT'}'.replaceAll(' ', '\u00a0');
     int? change(int i) => i <= first || i >= done || sales[i - 1] == 0 ? null : ((sales[i] / sales[i - 1] - 1) * 100).round();
     String share(Object? v) => v == null ? '' : '${decimal(v as num, digits: 0)}\u00a0%';
     TextStyle figure({bool strong = false}) => TypeScale.body.copyWith(fontWeight: strong ? FontWeight.w600 : FontWeight.w400, fontFeatures: const [FontFeature.tabularFigures()]);
@@ -592,7 +592,7 @@ class _SalesTableViewState extends State<SalesTableView> {
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         );
-        String money(int v) => v == 0 ? '–' : '${_money(v)} DT'.replaceAll(' ', '\u00a0');
+        String money(int v) => v == 0 ? '–' : '${_money(v)} ${lang.isStandard ? 'د.ت' : 'DT'}'.replaceAll(' ', '\u00a0');
         String part(int v) => all > 0 ? '${decimal(v / all * 100, digits: 0)}\u00a0%' : '';
         String qty(Json x) => x['weighed'] == true ? qtyOf(x, x['total'] as num) : decimal(x['total'] as num, digits: 0);
         String average(Json x) => x['weighed'] == true ? qtyOf(x, x['average'] as num) : decimal(x['average'] as num);
@@ -677,7 +677,7 @@ class _SalesTableViewState extends State<SalesTableView> {
                         children: [
                           tag(c.family),
                           Flexible(
-                            child: Text(c.row['name'] as String, maxLines: 2, overflow: TextOverflow.ellipsis, style: TypeScale.body.copyWith(fontWeight: FontWeight.w600)),
+                            child: Text(trServer(c.row['name'] as String), maxLines: 2, overflow: TextOverflow.ellipsis, style: TypeScale.body.copyWith(fontWeight: FontWeight.w600)),
                           ),
                           Icon(_open.contains(c.key) ? Symbols.expand_less_rounded : Symbols.expand_more_rounded, size: 18, color: AppColors.muted),
                         ],
@@ -753,7 +753,7 @@ class _SalesTableViewState extends State<SalesTableView> {
     for (final g in groups) {
       for (final c in (g['categories'] as List).cast<Json>()) {
         final key = _keyOf(g, c);
-        rows.add(_Row(c['name'] as String, [for (final v in ints(c['values'])) '$v'], decimal(c['total'] as num, digits: 0), decimal(c['average'] as num), _Kind.category, key: key));
+        rows.add(_Row(trServer(c['name'] as String), [for (final v in ints(c['values'])) '$v'], decimal(c['total'] as num, digits: 0), decimal(c['average'] as num), _Kind.category, key: key));
         if (!_open.contains(key)) continue;
         for (final i in (c['items'] as List).cast<Json>()) {
           final weighed = i['weighed'] == true;

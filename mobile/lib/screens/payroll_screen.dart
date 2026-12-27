@@ -534,7 +534,7 @@ class _PayslipsScreenState extends State<PayslipsScreen> {
                             PayTableRow(
                               title: r['name'] as String,
                               sub: [
-                                if (r['role'] != null) r['role'] as String,
+                                if (r['role'] != null) trServer(r['role'] as String),
                                 if (r['contractLabel'] != null) r['contractLabel'] as String,
                                 if ((r['unpaidDays'] as int) > 0) tr('{0} jour(s) non payé(s)', [r['unpaidDays']]),
                               ].join(' · '),

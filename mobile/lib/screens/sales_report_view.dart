@@ -220,7 +220,7 @@ class _SalesReportViewState extends State<SalesReportView> {
     final p = Palette.current;
     final a = data['a'] as Json;
     final b = data['b'] as Json;
-    String pct(int x, int y) => y > 0 ? '${x >= y ? '+' : ''}${decimal((x - y) / y * 100)} %' : '—';
+    String pct(int x, int y) => y > 0 ? ltr('${x >= y ? '+' : ''}${decimal((x - y) / y * 100)} %') : '—';
     Color tint(int x, int y) => x >= y ? AppColors.ok : AppColors.danger;
     final ra = a['revenue'] as int, rb = b['revenue'] as int;
     final series = data['series'] as Json?;
@@ -239,7 +239,7 @@ class _SalesReportViewState extends State<SalesReportView> {
       final len = byMonth ? to.month : to.difference(from).inDays + 1;
       final va = (series['a'] as List).cast<int>(), vb = (series['b'] as List).cast<int>();
       final n = math.max(va.length, vb.length);
-      final labels = [for (var i = 0; i < n; i++) byMonth ? _shortMonths[i % 12] : (_period == 'week' ? shortDays()[i % 7] : '${i + 1}')];
+      final labels = [for (var i = 0; i < n; i++) byMonth ? trServer(_shortMonths[i % 12]) : (_period == 'week' ? shortDays()[i % 7] : '${i + 1}')];
       return BentoPanel(
         title: byMonth ? tr('Quel mois a fait la différence ?') : tr('Quel jour a fait la différence ?'),
         icon: Symbols.show_chart_rounded,
@@ -271,6 +271,7 @@ class _SalesReportViewState extends State<SalesReportView> {
               child: Text(label, style: TypeScale.plex(14, weight: FontWeight.w600)),
             ),
             Text(dt((a[key] as int) - (b[key] as int), sign: true), style: TypeScale.number.copyWith(fontSize: 13, color: tint(a[key] as int, b[key] as int))),
+            const SizedBox(width: Space.xs),
             SizedBox(
               width: 64,
               child: Text(pct(a[key] as int, b[key] as int), textAlign: TextAlign.right, style: TypeScale.small),
@@ -312,7 +313,7 @@ class _SalesReportViewState extends State<SalesReportView> {
                   for (final (i, c) in top.indexed)
                     GaugeRow(
                       rank: i + 1,
-                      name: c['name'] as String,
+                      name: trServer(c['name'] as String),
                       value: dt((c['amountA'] as int) - (c['amountB'] as int), sign: true),
                       valueColor: tint(c['amountA'] as int, c['amountB'] as int),
                       ratio: (c['amountA'] as int) / max,
@@ -390,7 +391,7 @@ class _SalesReportViewState extends State<SalesReportView> {
           child: HuedStat(index: ra >= rb ? 1 : 3, stat: BentoStat(
             icon: ra >= rb ? Trend.up : Trend.down,
             label: tr('Écart'),
-            value: '${ra >= rb ? '+' : '−'}${dtShort((ra - rb).abs())}',
+            value: dtSigned(ra - rb),
             note: pct(ra, rb),
             tone: ra >= rb ? p.success : p.danger,
           )),
@@ -410,7 +411,7 @@ class _SalesReportViewState extends State<SalesReportView> {
             child: Verdict(
               [
                 ra >= rb ? tr('Vous avez vendu {0} de plus.', [dtShort(ra - rb)]) : tr('Vous avez vendu {0} de moins.', [dtShort(rb - ra)]),
-                if (mover != null) tr('« {0} » compte le plus dans cet écart : {1}.', [mover['name'], '${(mover['difference'] as int) >= 0 ? '+' : '−'}${dtShort((mover['difference'] as int).abs())}']),
+                if (mover != null) tr('« {0} » compte le plus dans cet écart : {1}.', [mover['name'], dtSigned(mover['difference'] as int)]),
               ].join(' '),
               good: ra >= rb,
             ),

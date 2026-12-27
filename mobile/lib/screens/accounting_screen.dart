@@ -160,7 +160,7 @@ class _AccountingScreenState extends State<AccountingScreen> {
                       InfoRow(
                         label: trServer(e['label'] as String?),
                         sub: '${date(e['date'] as String)} · ${trServer(e['journalLabel'] as String?)}',
-                        value: (l['debit'] as int) > 0 ? '+ ${dt(l['debit'] as int)}' : '− ${dt(l['credit'] as int)}',
+                        value: (l['debit'] as int) > 0 ? dt(l['debit'] as int, sign: true) : dt(-(l['credit'] as int), sign: true),
                         valueSub: tr('solde {0}', [dt(solde)]),
                       ),
                   ],

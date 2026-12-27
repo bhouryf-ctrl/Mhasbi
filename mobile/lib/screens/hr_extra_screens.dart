@@ -391,7 +391,7 @@ class TeamHrScreen extends StatelessWidget {
                     InfoRow(
                       label: p['name'] as String,
                       sub: [
-                        if (p['role'] != null) p['role'] as String,
+                        if (p['role'] != null) trServer(p['role'] as String),
                         trServer(p['contractLabel'] as String?),
                         if (p['contractEnd'] != null) tr('jusqu\'au {0}', [date(p['contractEnd'] as String)]),
                         if ((p['pendingRequests'] as int) > 0) tr('{0} demande(s) en attente', [p['pendingRequests']]),

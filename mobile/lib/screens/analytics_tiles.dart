@@ -40,7 +40,7 @@ class SalesOverviewBoard extends StatelessWidget {
     final tone = trend == null || trend >= 0 ? p.success : p.danger;
     final sentence = [
       tr('{0} vendus du 1er au {1}', [dt(mtd), '${s['dayOfMonth']}']),
-      if (trend != null) tr('{0} par rapport aux mêmes jours du mois dernier', ['${trend >= 0 ? '+' : ''}${decimal(trend)} %']),
+      if (trend != null) tr('{0} par rapport aux mêmes jours du mois dernier', [ltr('${trend >= 0 ? '+' : ''}${decimal(trend)} %')]),
       if (s['projection'] != null) tr('au rythme actuel, le mois finira vers {0}', [dtShort(s['projection'] as int)]),
     ].join(' · ');
 
@@ -62,7 +62,7 @@ class SalesOverviewBoard extends StatelessWidget {
                 icon: Symbols.payments_rounded,
                 label: tr('Ce mois-ci'),
                 value: dtShort(mtd),
-                note: trend == null ? tr('Du 1er au {0}', ['${s['dayOfMonth']}']) : tr('{0} sur un mois', ['${trend >= 0 ? '+' : ''}${decimal(trend)} %']),
+                note: trend == null ? tr('Du 1er au {0}', ['${s['dayOfMonth']}']) : tr('{0} sur un mois', [ltr('${trend >= 0 ? '+' : ''}${decimal(trend)} %')]),
                 noteColor: trend == null ? null : tone,
               )),
             ),
@@ -288,7 +288,7 @@ class _CategoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final entries = [for (final c in cats) (c['name'] as String, (c['amounts'] as List).fold<int>(0, (t, v) => t + (v as int)))].where((e) => e.$2 > 0).toList()..sort((a, b) => b.$2.compareTo(a.$2));
+    final entries = [for (final c in cats) (trServer(c['name'] as String), (c['amounts'] as List).fold<int>(0, (t, v) => t + (v as int)))].where((e) => e.$2 > 0).toList()..sort((a, b) => b.$2.compareTo(a.$2));
     return CategoryShares(title: tr('D\'où viennent vos ventes ?'), trailing: tr('12 mois'), entries: entries);
   }
 }
@@ -385,7 +385,7 @@ class _MovesTile extends StatelessWidget {
             GaugeRow(
               rank: i + 1,
               name: a['name'] as String,
-              value: '${((a['trend'] as num?) ?? 0) >= 0 ? '+' : ''}${decimal((a['trend'] as num?) ?? 0, digits: 0)} %',
+              value: ltr('${((a['trend'] as num?) ?? 0) >= 0 ? '+' : ''}${decimal((a['trend'] as num?) ?? 0, digits: 0)} %'),
               valueColor: ((a['trend'] as num?) ?? 0) >= 0 ? AppColors.ok : AppColors.danger,
               ratio: ((a['trend'] as num?) ?? 0).abs() / max,
               color: ((a['trend'] as num?) ?? 0) >= 0 ? Charts.green : Charts.pink,

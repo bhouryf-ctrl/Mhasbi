@@ -55,6 +55,9 @@ final lang = Lang._();
 /// Garde de gauche à droite un morceau latin (heures, montants signés) dans un texte arabe.
 String ltr(String s) => lang.isArabic ? '\u200E$s\u200E' : s;
 
+/// Quantité et nom (« 2 Ojja ») : gardés ensemble, de gauche à droite, si le nom est en lettres latines.
+String countedName(String text) => RegExp(r'[a-zA-ZÀ-ÿ]').hasMatch(text) ? ltr(text) : text;
+
 String _translate(String fr) => switch (lang.code) {
   'arb' => standardArabic[fr] ?? standardServer[fr] ?? arabic[fr] ?? fr,
   'ar' => arabic[fr] ?? fr,
@@ -162,7 +165,7 @@ String _standardServer(String fr, {bool part = false}) {
   var result = _standardValue(fr);
   if (result == fr) {
     for (final p in _standardPatterns) {
-      if (p.fixed < 5 && !part) break;
+      if (p.fixed < 5 && (!part || !fr.contains(RegExp(r'\d')))) break;
       final m = p.pattern.firstMatch(fr);
       if (m == null) continue;
       final values = {for (var i = 0; i < p.slots.length; i++) p.slots[i]: m[i + 1] ?? ''};
@@ -200,7 +203,8 @@ const _arDays = ['الاثنين', 'الثلاثاء', 'الأربعاء', 'ال
 
 final _money = RegExp(r'^([+\-−]?[\d\s]+(?:,\d+)?) DT$');
 final _hours = RegExp(r'^(\d+(?:,\d+)?) h(?: (\d+))?$');
-final _dated = RegExp(r'^(?:([a-zé]+\.?) )?(?:(\d{1,2})(?:er)? )?([a-zéû]+\.?)(?: (\d{4}))?$', caseSensitive: false);
+final _dated = RegExp(r'^(?:([a-zé]+\.?) )?(?:(\d{1,2})(?:er)? )?([a-zéû]+\.?)(?: (\d{4}|\d{2}))?$', caseSensitive: false);
+final _dayBefore = RegExp(r'^([a-z]+)\.? (\d[\d/]*)$', caseSensitive: false);
 
 /// Valeur dans un texte du serveur : montant, durée, jour ou date. Un nom (client, article) reste tel quel.
 String _standardValue(String fr) {
@@ -211,7 +215,16 @@ String _standardValue(String fr) {
     return i < 0 ? null : to[i];
   }
 
-  if (named(_frDays, _arDays, fr) case final day?) return day;
+  final shortDays = [for (final d in _frDays) d.substring(0, 3)];
+  if ((named(_frDays, _arDays, fr) ?? named(shortDays, _arDays, fr)) case final day?) return day;
+  // « Dim 6 » (colonne d'un tableau), « Samedi 26/12/2026 »
+  if (_dayBefore.firstMatch(fr) case final m?) {
+    if ((named(_frDays, _arDays, m[1]) ?? named(shortDays, _arDays, m[1])) case final day?) return '$day ${m[2]!.contains('/') ? ltr(m[2]!) : m[2]}';
+  }
+  // Un mois seul : en minuscules seulement (« Mars » peut être un nom)
+  if (fr == fr.toLowerCase()) {
+    if ((named(_frMonths, _arMonths, fr) ?? named(_frShort, _arMonths, fr)) case final month?) return month;
+  }
   if (_dated.firstMatch(fr) case final m?) {
     final month = named(_frMonths, _arMonths, m[3]) ?? named(_frShort, _arMonths, m[3]);
     final day = named(_frDays, _arDays, m[1]) ?? named([for (final d in _frDays) '${d.substring(0, 3)}.'], _arDays, m[1]);

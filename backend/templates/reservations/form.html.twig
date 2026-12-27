@@ -24,7 +24,7 @@
         <h2>{{ 'Réserver une table'|say }}</h2>
         <form id="f" novalidate>
         <!-- Champ piège : invisible pour une personne, rempli par les robots -->
-        <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+        <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;clip-path:inset(50%);overflow:hidden;width:1px;height:1px;opacity:0">
             <div class="row">
                 <div>
                     <label for="date">{{ 'Date'|say }}</label>

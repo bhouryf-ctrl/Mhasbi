@@ -288,7 +288,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     Widget pill(Json a) {
       final t = (a['trend'] as num?)?.toDouble();
       if (t == null) return a['monthToDate'] == 0 ? Text('—', style: TypeScale.small) : StatusPill(tr('Nouveau'), tone: PillTone.primary, dense: true);
-      return StatusPill(ltr('${t >= 0 ? '+' : ''}${decimal(t, digits: 0)} %'), tone: t.abs() < 1 ? PillTone.neutral : (t > 0 ? PillTone.success : PillTone.danger), dense: true);
+      return StatusPill(ltr(ltr('${t >= 0 ? '+' : ''}${decimal(t, digits: 0)} %')), tone: t.abs() < 1 ? PillTone.neutral : (t > 0 ? PillTone.success : PillTone.danger), dense: true);
     }
     final product = ListColumn<Json>(tr('Produit'), flex: 4, cell: name, sort: (a) => (a['name'] as String).toLowerCase());
     return ListTable<Json>(
@@ -370,6 +370,6 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   static String? _trendText(Json a) {
     final t = (a['trend'] as num?)?.toDouble();
     if (t == null) return a['monthToDate'] == 0 ? null : tr('Nouveau ce mois-ci');
-    return tr('{0} ce mois-ci', ['${t >= 0 ? '+' : ''}${decimal(t, digits: 0)} %']);
+    return tr('{0} ce mois-ci', [ltr('${t >= 0 ? '+' : ''}${decimal(t, digits: 0)} %')]);
   }
 }

@@ -118,7 +118,7 @@ class DecisionBoard extends StatelessWidget {
         title: before ? tr('La semaine dernière a-t-elle mieux marché ?') : tr('Cette semaine marche-t-elle mieux ?'),
         icon: ra >= rb ? Trend.up : Trend.down,
         trailing: Text(
-          rb > 0 ? '${ra >= rb ? '+' : ''}${decimal((ra - rb) / rb * 100)} %' : '—',
+          rb > 0 ? ltr('${ra >= rb ? '+' : ''}${decimal((ra - rb) / rb * 100)} %') : '—',
           style: TypeScale.plex(14, weight: FontWeight.w600).copyWith(color: ra >= rb ? AppColors.ok : AppColors.danger),
         ),
         child: Column(

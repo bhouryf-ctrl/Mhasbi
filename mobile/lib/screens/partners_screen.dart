@@ -1086,7 +1086,7 @@ class _Report extends StatelessWidget {
                         dense: true,
                         leading: Icon(u['source'] == 'menu' ? Symbols.qr_code_2_rounded : Symbols.storefront_rounded, color: pal.inkSecondary),
                         title: Text('${date(u['date'] as String)} · ${u['member'] ?? tr('Client')}'),
-                        subtitle: Text((u['lines'] as List).cast<Json>().map((l) => '${l['quantity']} × ${l['label']}').join(', '), maxLines: 2, overflow: TextOverflow.ellipsis),
+                        subtitle: Text((u['lines'] as List).cast<Json>().map((l) => countedName('${l['quantity']} × ${l['label']}')).join(', '), maxLines: 2, overflow: TextOverflow.ellipsis),
                         trailing: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.end,
@@ -1111,7 +1111,7 @@ class _Report extends StatelessWidget {
                     padding: const EdgeInsets.only(bottom: Space.xxs),
                     child: Row(
                       children: [
-                        Expanded(child: Text('${a['quantity']} × ${a['label']}', style: TypeScale.body)),
+                        Expanded(child: Text(countedName('${a['quantity']} × ${a['label']}'), style: TypeScale.body)),
                         Text('−${dt(a['discount'] as int)}', style: TypeScale.small),
                       ],
                     ),

@@ -118,7 +118,7 @@ class _CustomerScreenState extends State<_CustomerScreen> {
                   leading: Icon(h['kind'] == 'payment' ? Symbols.south_west_rounded : Symbols.north_east_rounded, color: h['kind'] == 'payment' ? AppColors.ok : AppColors.danger),
                   title: Text(h['label'] as String, style: TextStyle(decoration: h['cancelled'] == true ? TextDecoration.lineThrough : null)),
                   subtitle: Text([date(h['date'] as String), if (h['by'] != null) h['by'] as String, if (h['cancelled'] == true) tr('annulé')].join(' · ')),
-                  trailing: Text('${h['kind'] == 'payment' ? '−' : '+'} ${dt(h['amount'] as int)}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                  trailing: Text(dt(h['kind'] == 'payment' ? -(h['amount'] as int) : h['amount'] as int, sign: true), style: const TextStyle(fontWeight: FontWeight.w600)),
                 ),
             ],
           );

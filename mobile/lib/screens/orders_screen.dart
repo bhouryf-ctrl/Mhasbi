@@ -235,7 +235,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
               children: [
                 for (final l in (o['lines'] as List).cast<Json>())
                   Line(
-                    title: '${l['quantity']} ${l['label']}',
+                    title: countedName('${l['quantity']} ${l['label']}'),
                     sub: (l['detail'] as String? ?? '').isEmpty ? null : l['detail'] as String,
                     trailing: line == l
                         ? ((l['quantity'] as int) > 1

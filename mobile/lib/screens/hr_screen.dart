@@ -332,14 +332,14 @@ class _PeopleTable extends StatelessWidget {
       onTap: (r) => onOpen(r, 2),
       columns: [
         ListColumn(tr('Salarié'), flex: 27, sort: _name, cell: (r) => _person(r, r['phone'] as String?, 36)),
-        ListColumn(tr('Poste'), flex: 17, sort: (r) => (r['role'] as String?)?.toLowerCase(), cell: (r) => _two(r['role'] as String? ?? '—', null)),
+        ListColumn(tr('Poste'), flex: 17, sort: (r) => (r['role'] as String?)?.toLowerCase(), cell: (r) => _two(r['role'] == null ? '—' : trServer(r['role'] as String), null)),
         ListColumn(tr('Contrat'), flex: 18, sort: (r) => trServer(r['contractLabel'] as String?), cell: (r) => _two(trServer(r['contractLabel'] as String?), until(r))),
         ListColumn(tr('Date d\'entrée'), flex: 15, sort: (r) => r['hiredOn'] as String?, cell: (r) => _two(r['hiredOn'] == null ? '—' : _day(r['hiredOn'] as String), null)),
         ListColumn(tr('Salaire'), flex: 15, sort: (r) => r['salary'] as int?, cell: (r) => _two(_salary(r), null)),
         ListColumn(tr('État'), flex: 16, sort: (r) => _statusOf(r).rank, cell: _status),
       ],
       compact: [
-        ListColumn(tr('Salarié'), flex: 46, sort: _name, cell: (r) => _person(r, r['role'] as String?, 32)),
+        ListColumn(tr('Salarié'), flex: 46, sort: _name, cell: (r) => _person(r, r['role'] == null ? null : trServer(r['role'] as String), 32)),
         ListColumn(
           tr('Contrat'),
           flex: 28,
@@ -538,7 +538,7 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
               PageHeader(
                 title: widget.name,
                 subtitle: [
-                  if (e['role'] != null) e['role'] as String,
+                  if (e['role'] != null) trServer(e['role'] as String),
                   if (e['category'] != null) trServer(e['category'] as String),
                   trServer(e['contractLabel'] as String?),
                   if (e['hiredOn'] != null) tr('depuis le {0}', [_day(e['hiredOn'] as String)]),
@@ -745,7 +745,7 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(e['name'] as String, style: TypeScale.h2),
-                    Text([e['role'], e['phone']].whereType<String>().join(' · '), style: TypeScale.small),
+                    Text([if (e['role'] != null) trServer(e['role'] as String), e['phone']].whereType<String>().join(' · '), style: TypeScale.small),
                   ],
                 ),
               ),
@@ -856,7 +856,7 @@ class _EmployeeHrScreenState extends State<EmployeeHrScreen> {
       title: tr('Informations du salarié'),
       onEdit: _editInfo,
       facts: [
-        (tr('Poste'), e['role'] as String? ?? '—', null),
+        (tr('Poste'), e['role'] == null ? '—' : trServer(e['role'] as String), null),
         (tr('Téléphone'), e['phone'] as String? ?? '—', null),
         (tr('N° CNSS'), e['cnssNumber'] as String? ?? tr('à renseigner'), null),
         (tr('Situation'), e['headOfFamily'] == true ? tr('Chef de famille') : tr('Non chef de famille'), tr('{0} enfant(s) à charge', [e['children']])),

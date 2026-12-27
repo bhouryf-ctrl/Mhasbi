@@ -998,6 +998,9 @@ class ChartLegend extends StatelessWidget {
 /// Montant abrégé sans l'unité, au-dessus d'une barre ou au centre d'un anneau.
 String amountShort(num millimes) => dtShort(millimes).replaceFirst(' DT', '').replaceFirst(' د.ت', '');
 
+/// Montant abrégé avec son signe, le signe toujours à gauche du nombre.
+String dtSigned(num millimes) => '\u200E${millimes >= 0 ? '+' : '−'}${dtShort(millimes.abs())}';
+
 /// Abréviation d'un montant pour les axes et les petites tuiles (« 1,2 k DT », « 1,8 M DT »).
 String dtShort(num millimes) {
   final d = millimes / 1000;

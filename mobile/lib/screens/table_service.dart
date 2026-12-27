@@ -90,7 +90,7 @@ class BusyTable {
 }
 
 /// « 2 Ojja, 1 Eau »
-String linesText(List<Json> lines) => lines.map((l) => '${l['quantity']}\u00a0${l['label']}').join(tr(', '));
+String linesText(List<Json> lines) => lines.map((l) => countedName('${l['quantity']}\u00a0${l['label']}')).join(tr(', '));
 
 /// Numéro ou petit nom d'une table, dans une case.
 class TableChip extends StatelessWidget {
