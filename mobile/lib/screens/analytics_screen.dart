@@ -7,6 +7,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../ui/band.dart' show BandAction;
 import '../ui/bento.dart';
 import '../ui/charts.dart';
 import '../ui/list_table.dart';
@@ -80,7 +81,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             child: ScreenList(
               children: [
                 // Vue d'ensemble : les raccourcis de l'espace ; ailleurs, le bouton de la page
-                if (_view == 'overview') SpaceHero(title: _head.$1, sentence: _head.$2, actions: imports) else PageHeader(title: _head.$1, subtitle: _head.$2, actions: imports),
+                if (_view == 'overview') SpaceHero(title: _head.$1, sentence: _head.$2, extra: [if (me?.canManage ?? false) BandAction(icon: Symbols.upload_file_rounded, label: tr('Importer'), onTap: () => _import(reload))]) else PageHeader(title: _head.$1, subtitle: _head.$2, actions: imports),
                 const SizedBox(height: Space.m),
                 if (data['asOf'] != null && data['asOf'] != isoDate(DateTime.now()) && !(data['months'] as List).every((m) => (m as Json)['revenue'] == 0))
                   Padding(

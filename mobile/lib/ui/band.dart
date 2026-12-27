@@ -3,6 +3,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/i18n.dart';
+import 'band_tiles.dart';
 import 'layout.dart';
 import 'page_bar.dart';
 import 'pastrami.dart';
@@ -29,13 +30,16 @@ class ShellScope extends InheritedWidget {
 
 /// Un bouton du bandeau. Un seul par page est [primary] (safran). [guideId] : identifiant que Pastrami peut montrer.
 class BandAction {
-  const BandAction({required this.icon, required this.label, required this.onTap, this.primary = false, this.guideId});
+  const BandAction({required this.icon, required this.label, required this.onTap, this.primary = false, this.guideId, this.sub});
 
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
   final bool primary;
   final String? guideId;
+
+  /// Précision sous le nom, sur la grande tuile d'un tableau de bord seulement.
+  final String? sub;
 }
 
 /// Bandeau bleu nuit d'une page : titre, boutons, Pastrami au bout de la ligne du titre.
@@ -53,7 +57,7 @@ class PageBand extends StatelessWidget {
   /// Boutons déjà construits (écrans pas encore repris) ; leurs couleurs suivent le bandeau.
   final List<Widget> others;
 
-  /// Accueil : tous les raccourcis, deux par ligne sur téléphone.
+  /// Tableau de bord : les raccourcis en tuiles ([BandTiles]).
   final bool home;
 
   /// Remplace le retour habituel (sous-page tenue par l'écran lui-même)
@@ -144,7 +148,7 @@ class PageBand extends StatelessWidget {
         );
         const help = _BandHelp();
         // Trois boutons sur un téléphone : seul le premier garde son icône, tout tient sur deux lignes au plus
-        final tight = phone && !home;
+        final tight = phone;
         final bare = tight && actions.length > 2;
         Widget pill(BandAction a) {
           final button = Semantics(
@@ -162,7 +166,7 @@ class PageBand extends StatelessWidget {
                     padding: EdgeInsets.symmetric(horizontal: tight ? 10 : 13, vertical: 4),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: home && phone && !a.primary ? MainAxisAlignment.start : MainAxisAlignment.center,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         if (!bare || a.primary) ...[Icon(a.icon, size: 20, color: a.primary ? _onGold : _light), SizedBox(width: tight ? 5 : 6)],
                         Flexible(
@@ -184,26 +188,11 @@ class PageBand extends StatelessWidget {
         final Widget? pills;
         if (actions.isEmpty && others.isEmpty) {
           pills = null;
-        } else if (home && phone) {
-          final rest = actions.where((a) => !a.primary).toList();
+        } else if (home) {
           pills = Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final a in actions.where((a) => a.primary)) pill(a),
-              for (var i = 0; i < rest.length; i += 2)
-                Padding(
-                  padding: const EdgeInsets.only(top: Space.xs),
-                  child: IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(child: pill(rest[i])),
-                        const SizedBox(width: Space.xs),
-                        Expanded(child: i + 1 < rest.length ? pill(rest[i + 1]) : const SizedBox.shrink()),
-                      ],
-                    ),
-                  ),
-                ),
+              BandTiles(actions: actions),
               for (final o in others)
                 Padding(
                   padding: const EdgeInsets.only(top: Space.xs),
