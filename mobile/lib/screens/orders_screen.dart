@@ -260,6 +260,19 @@ class _OrdersScreenState extends State<OrdersScreen> {
     if (reason != null && mounted) await _act(sheet, '/api/orders/${o['id']}/lines/${line!['id']}/remove', {'quantity': quantity, 'reason': reason}, tr('Article retiré'));
   }
 
+  Future<void> _guests(NavigatorState? sheet, BusyTable t) async {
+    final n = await askGuests(context, current: t.guests);
+    if (n == null || !mounted) return;
+    try {
+      await SessionScope.api(context).put('/api/tables/${t.id}/guests', {'guests': n == 0 ? null : n});
+      if (sheet?.mounted ?? false) sheet!.pop();
+      if (mounted) showDone(context, n == 0 ? tr('Clients pas comptés') : '${ltr(t.name)} : ${guestCount(n)}');
+      await _load();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
   /// Les clients changent de table : commandes en cours et addition suivent.
   Future<void> _move(NavigatorState? sheet, BusyTable t) async {
     final to = await openSheet<Json>(
@@ -308,10 +321,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
     await _load();
   });
 
-  void _new() {
-    final free = _free();
+  Future<void> _new() async {
+    final free = _free(withDrafts: true);
     if (free.isEmpty) return showDone(context, tr('Toutes les tables sont occupées'));
-    unawaited(_take(free.first));
+    final id = free.length == 1 ? free.first['id'] : await pickTable(context, free, drafts: _drafts);
+    if (id != null && mounted) await _take(free.firstWhere((t) => t['id'] == id));
   }
 
   List<Json> _free({bool withDrafts = false}) {
@@ -339,7 +353,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       context,
       title: o['table'] as String,
       builder: (c) => _TableDetail(
-        table: BusyTable([o]),
+        table: BusyTable([o], guests: o['guests'] as int?),
         actions: (_) => [
           if (o['ticketNumber'] != null) FilledButton.icon(onPressed: () => _print(o), icon: const Icon(Symbols.print_rounded, size: 22), label: Text(tr('Réimprimer le ticket'))),
           if (o['status'] == 'served' && o['paymentMethod'] != 'unpaid')
@@ -396,6 +410,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       if (last != null)
         _more([
           (Symbols.print_rounded, tr('Imprimer le ticket'), () => _print(last)),
+          (Symbols.group_rounded, tr('Nombre de clients'), () => _guests(sheet, t)),
           (Symbols.move_up_rounded, tr('Changer de table'), () => _move(sheet, t)),
           (Symbols.no_meals_rounded, tr('Retirer un article'), () => _removeDish(sheet, last)),
           if (_manager) (Symbols.money_off_rounded, tr('Parti sans payer'), () => _unpaid(sheet, last)),
@@ -874,6 +889,11 @@ class _TableDetail extends StatelessWidget {
         ],
         const SizedBox(height: 10),
         TotalRow(table.total, rule: true),
+        if (table.guests case final n?)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(guestCount(n), style: Txt.muted),
+          ),
         const SizedBox(height: 14),
         ...stack([if (!many) ...actions(table.orders.first), ...foot()]),
       ],

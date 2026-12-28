@@ -131,6 +131,55 @@ class TableOrder
     #[ORM\Column(length: 40, nullable: true)]
     private ?string $clientRef = null;
 
+    /** Tablée : les commandes prises pour les mêmes clients, de leur arrivée à la fin de leur addition */
+    #[ORM\Column(length: 16, nullable: true)]
+    private ?string $sitting = null;
+
+    /** Clients de la tablée, notés sur une seule de ses commandes ; deux tablées réunies s'additionnent */
+    #[ORM\Column(type: 'smallint', nullable: true)]
+    private ?int $guests = null;
+
+    /** Plats sortis d'une autre commande pour être réglés à part */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $splitOff = false;
+
+    public function getSitting(): ?string { return $this->sitting; }
+    public function setSitting(string $sitting): void { $this->sitting = $sitting; }
+    public function getGuests(): ?int { return $this->guests; }
+    public function setGuests(?int $guests): void { $this->guests = $guests; }
+
+    /**
+     * Sort des plats dans une nouvelle commande, avec son propre ticket : même vente du jour, même serveur, mêmes heures.
+     *
+     * @param array<int, int> $quantities ligne => quantité à sortir ; il doit rester au moins un plat ici
+     */
+    public function splitOff(array $quantities, int $ticketNumber): self
+    {
+        $part = new self($this->diningTable, $this->note);
+        $part->status = $this->status;
+        $part->createdAt = $this->createdAt;
+        $part->ticketNumber = $ticketNumber;
+        $part->validatedAt = $this->validatedAt;
+        $part->validatedBy = $this->validatedBy;
+        $part->servedAt = $this->servedAt;
+        $part->closure = $this->closure;
+        $part->takenBy = $this->takenBy;
+        $part->server = $this->server;
+        $part->serverName = $this->serverName;
+        $part->sitting = $this->sitting;
+        $part->splitOff = true;
+        foreach ($this->lines->toArray() as $line) {
+            $quantity = $quantities[$line->getId()] ?? 0;
+            if ($quantity <= 0) {
+                continue;
+            }
+            $part->addLine($line->copy($quantity));
+            $quantity >= $line->getQuantity() ? $this->removeLine($line) : $line->setQuantity($line->getQuantity() - $quantity);
+        }
+
+        return $part;
+    }
+
     public function getClientRef(): ?string
     {
         return $this->clientRef;

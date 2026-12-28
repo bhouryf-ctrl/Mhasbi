@@ -41,7 +41,7 @@ final class TableController extends ApiController
     {
         $table = $this->own(\App\Entity\DiningTable::class, $id);
 
-        return $this->json($this->billView($table, $service->openBill($table)));
+        return $this->json($this->billView($table, $service->openBill($table), $service->guests($table)));
     }
 
     /**
@@ -61,6 +61,40 @@ final class TableController extends ApiController
         return $this->json($this->billView($table, []) + ['paidTotal' => array_sum(array_map(static fn ($o) => $o->getDue(), $paid))]);
     }
 
+    /**
+     * Quelques plats réglés à part : { lines: [{ id, quantity }], payments: [{ method, amount }], billTotal }.
+     * billTotal : total de l'addition affiché ; s'il a changé, rien n'est encaissé. Rend l'addition qui reste.
+     */
+    #[Route('/{id}/bill/dishes', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function payDishes(int $id, Request $request, \App\Service\Orders\ExpressOrders $service): JsonResponse
+    {
+        $table = $this->own(DiningTable::class, $id);
+        $in = Payload::fromRequest($request);
+        $quantities = $payments = [];
+        foreach ($in->list('lines') as $l) {
+            $quantities[(int) $l->int('id')] = (int) $l->int('quantity', 0);
+        }
+        foreach ($in->list('payments') as $p) {
+            $payments[] = ['method' => (string) $p->string('method', 'cash', 6), 'amount' => (int) $p->positiveInt('amount', 0)];
+        }
+        $paid = $service->payDishes($table, $quantities, $payments, (int) $in->int('billTotal', -1));
+
+        return $this->json($this->billView($table, $service->openBill($table), $service->guests($table)) + [
+            'paidTotal' => array_sum(array_map(static fn ($o) => $o->getDue(), $paid)),
+            'paidOrders' => array_map(static fn ($o) => ['id' => $o->getId(), 'ticketNumber' => $o->getTicketNumber()], $paid),
+        ]);
+    }
+
+    /** Clients installés à la table : { guests } ; vide : pas compté. */
+    #[Route('/{id}/guests', methods: ['PUT'], requirements: ['id' => '\d+'])]
+    public function guests(int $id, Request $request, \App\Service\Orders\ExpressOrders $service): JsonResponse
+    {
+        $table = $this->own(DiningTable::class, $id);
+        $service->setGuests($table, Payload::fromRequest($request)->int('guests'));
+
+        return $this->json(['tableId' => $table->getId(), 'guests' => $service->guests($table)]);
+    }
+
     /** Les clients changent de table : { toTableId }. Commandes en cours et addition suivent. */
     #[Route('/{id}/move', methods: ['POST'], requirements: ['id' => '\d+'])]
     public function move(int $id, Request $request, \App\Service\Orders\ExpressOrders $service): JsonResponse
@@ -70,11 +104,11 @@ final class TableController extends ApiController
         $user = $this->getUser();
         $service->move($from, $to, $user instanceof \App\Entity\User ? $user : null);
 
-        return $this->json($this->billView($to, $service->openBill($to)));
+        return $this->json($this->billView($to, $service->openBill($to), $service->guests($to)));
     }
 
     /** @param list<\App\Entity\TableOrder> $orders */
-    private function billView(\App\Entity\DiningTable $table, array $orders): array
+    private function billView(\App\Entity\DiningTable $table, array $orders, ?int $guests = null): array
     {
         $lines = [];
         foreach ($orders as $o) {
@@ -91,6 +125,7 @@ final class TableController extends ApiController
             'table' => $table->getDisplayName(),
             'orders' => array_map($this->presenter->order(...), $orders),
             'lines' => array_values($lines),
+            'guests' => $guests,
             'discount' => array_sum(array_map(static fn ($o) => $o->getDiscount(), $orders)),
             // Facturé au mois au partenaire : le client ne le paie pas
             'partnerBilled' => array_sum(array_map(static fn ($o) => $o->getNet() - $o->getDue(), $orders)),

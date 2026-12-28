@@ -10,6 +10,7 @@ use App\Exception\BusinessRuleException;
 use App\Repository\TableOrderRepository;
 use App\Service\Menu\ArticleOptions;
 use App\Service\Orders\ExpressOrders;
+use App\Service\Stock\Availability;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -24,7 +25,7 @@ final class OrderController extends ApiController
 {
     /** ?status=pending|active|today : en attente, à traiter (en attente + en préparation), ou toutes celles du jour */
     #[Route('', methods: ['GET'])]
-    public function list(Request $request, TableOrderRepository $orders, ExpressOrders $service): JsonResponse
+    public function list(Request $request, TableOrderRepository $orders, ExpressOrders $service, Availability $availability): JsonResponse
     {
         // Les commandes en attente depuis trop longtemps expirent avant d'être montrées
         $service->expireOverdue($this->cafe());
@@ -34,17 +35,48 @@ final class OrderController extends ApiController
             default => $orders->forCafe($this->cafe(), [], $this->cafe()->businessDayStart()),
         };
 
-        return $this->json(array_map($this->presenter->order(...), $items));
+        return $this->json($this->flagUnavailable($items, array_map($this->presenter->order(...), $items), $availability));
+    }
+
+    /**
+     * Commande à valider dont un article n'est plus disponible depuis : l'équipe le voit avant d'accepter.
+     *
+     * @param list<TableOrder>           $orders
+     * @param list<array<string, mixed>> $rows
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function flagUnavailable(array $orders, array $rows, Availability $availability): array
+    {
+        $articles = [];
+        foreach ($orders as $o) {
+            foreach (OrderStatus::Pending === $o->getStatus() ? $o->getLines() : [] as $line) {
+                if (null !== $a = $line->getArticle()) {
+                    $articles[$a->getId()] = $a;
+                }
+            }
+        }
+        $states = $availability->of($this->cafe(), array_values($articles));
+        foreach ($rows as &$row) {
+            foreach ($row['lines'] as &$line) {
+                $line['unavailable'] = 'pending' === $row['status'] && ($states[$line['articleId']]['unavailable'] ?? false);
+            }
+            unset($line);
+        }
+
+        return $rows;
     }
 
     /** Carte pour la prise de commande du serveur : articles avec un prix, rangés comme un repas. */
     #[Route('/articles', methods: ['GET'])]
-    public function articles(\App\Repository\ArticleRepository $articles): JsonResponse
+    public function articles(\App\Repository\ArticleRepository $articles, Availability $availability): JsonResponse
     {
         $out = [];
-        foreach ($articles->findBy(['cafe' => $this->cafe()], ['name' => 'ASC']) as $a) {
+        $all = $articles->findBy(['cafe' => $this->cafe()], ['name' => 'ASC']);
+        $states = $availability->of($this->cafe(), $all);
+        foreach ($all as $a) {
             if ($a->getSalePrice() > 0 && $a->isVisibleOnMenu()) {
-                $out[] = ['id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'soldByWeight' => $a->isSoldByWeight(), 'rank' => \App\Service\Menu\CourseOrder::rank($a->getCategory() ?? ''), 'options' => $a->getOptions()];
+                $out[] = ['id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(), 'timedPrices' => \App\Service\Menu\TimedPrices::schedule($a), 'soldByWeight' => $a->isSoldByWeight(), 'rank' => \App\Service\Menu\CourseOrder::rank($a->getCategory() ?? ''), 'options' => $availability->offered($a, $states), 'unavailable' => $states[$a->getId()]['unavailable']];
             }
         }
         usort($out, static fn ($x, $y) => [$x['rank'], $x['category'] ?? ''] <=> [$y['rank'], $y['category'] ?? '']);
@@ -54,7 +86,7 @@ final class OrderController extends ApiController
 
     /** Commande prise par le serveur : { tableId, lines: [{ articleId, quantity, grams? (vendu au poids), options?: [{ group, choice }], note? }], note? } ; validée aussitôt. */
     #[Route('', methods: ['POST'])]
-    public function take(Request $request, ExpressOrders $service): JsonResponse
+    public function take(Request $request, ExpressOrders $service, \App\Service\Menu\MenuParts $menus): JsonResponse
     {
         $in = Payload::fromRequest($request);
         $table = $this->own(\App\Entity\DiningTable::class, (int) $in->int('tableId'));
@@ -62,9 +94,9 @@ final class OrderController extends ApiController
         foreach ($in->list('lines') as $l) {
             $lines[] = ['articleId' => (int) $l->int('articleId'), 'quantity' => (int) $l->int('quantity', 0), 'grams' => $l->int('grams'), 'options' => ArticleOptions::chosen($l), 'note' => $l->string('note', null, 120)];
         }
-        $order = $service->take($table, $lines, $in->string('note', null, 200), $this->account(), $in->string('clientRef', null, 40));
+        $order = $service->take($table, $lines, $in->string('note', null, 200), $this->account(), $in->string('clientRef', null, 40), $in->int('guests'));
 
-        return $this->json($this->presenter->order($order) + ['stockWarnings' => $this->stockWarnings($order)], 201);
+        return $this->json($this->presenter->order($order) + ['stockWarnings' => $this->stockWarnings($order, $menus)], 201);
     }
 
     #[Route('/{id}', methods: ['GET'], requirements: ['id' => '\d+'])]
@@ -78,7 +110,7 @@ final class OrderController extends ApiController
 
     /** Validation : { lines?: [{ id, quantity }] } pour baisser une quantité (0 : article épuisé). */
     #[Route('/{id}/validate', methods: ['POST'], requirements: ['id' => '\d+'])]
-    public function validate(int $id, Request $request, ExpressOrders $service): JsonResponse
+    public function validate(int $id, Request $request, ExpressOrders $service, \App\Service\Menu\MenuParts $menus): JsonResponse
     {
         $order = $this->own(TableOrder::class, $id);
         $quantities = [];
@@ -87,7 +119,7 @@ final class OrderController extends ApiController
         }
         $service->validate($order, $this->account(), $quantities);
 
-        return $this->json($this->presenter->order($order) + ['stockWarnings' => $this->stockWarnings($order)]);
+        return $this->json($this->presenter->order($order) + ['stockWarnings' => $this->stockWarnings($order, $menus)]);
     }
 
     /** Refus : { reason? }, montré au client (« Plus de citronnade »…). */
@@ -234,12 +266,23 @@ final class OrderController extends ApiController
         return $user instanceof User ? $user : null;
     }
 
+    /** @return iterable<\App\Entity\Article> articles de la commande, et ceux choisis dans un menu */
+    private function sold(TableOrder $order, \App\Service\Menu\MenuParts $menus): iterable
+    {
+        foreach ($order->getLines() as $line) {
+            if (null !== $line->getArticle()) {
+                yield $line->getArticle();
+            }
+            yield from $menus->linked($order->getCafe(), array_column($line->getParts(), 'articleId'));
+        }
+    }
+
     /** @return list<string> produits que la commande a fait passer sous zéro */
-    private function stockWarnings(TableOrder $order): array
+    private function stockWarnings(TableOrder $order, \App\Service\Menu\MenuParts $menus): array
     {
         $products = [];
-        foreach ($order->getLines() as $line) {
-            foreach ($line->getArticle()?->getRecipe() ?? [] as $recipe) {
+        foreach ($this->sold($order, $menus) as $article) {
+            foreach ($article->getRecipe() as $recipe) {
                 $product = $recipe->getProduct();
                 if ($product->getQuantity() < 0) {
                     $products[$product->getName()] = sprintf('« %s » : stock insuffisant, le stock passe sous zéro. Saisissez la facture d\'achat ou corrigez le stock.', $product->getName());

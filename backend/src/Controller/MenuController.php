@@ -17,7 +17,7 @@ use Symfony\Component\Routing\Attribute\Route;
 final class MenuController extends AbstractController
 {
     #[Route('/menu/{token}', name: 'public_menu', requirements: ['token' => '[0-9a-f]{32}'], methods: ['GET'])]
-    public function show(string $token, CafeRepository $cafes, ArticleRepository $articles): Response
+    public function show(string $token, CafeRepository $cafes, ArticleRepository $articles, \App\Service\Stock\Availability $availability): Response
     {
         $cafe = $cafes->findOneBy(['menuToken' => $token]) ?? throw $this->createNotFoundException();
         if (!$cafe->hasFeature(\App\Enum\Feature::PublicMenu)) {
@@ -26,7 +26,8 @@ final class MenuController extends AbstractController
 
         $categories = [];
         $pictures = [];
-        foreach ($articles->menuFor($cafe) as $article) {
+        $shown = $articles->menuFor($cafe);
+        foreach ($shown as $article) {
             $categories[$article->getCategory() ?? 'Autres'][] = $article;
             // La photo de l'établissement si elle existe, sinon une photo d'illustration selon l'article
             $version = MenuPhotos::version($article);
@@ -35,9 +36,9 @@ final class MenuController extends AbstractController
                 : MenuIllustrations::url(MenuIllustrations::article($article->getName(), $article->getCategory()));
         }
 
-        $response = $this->render('menu/show.html.twig', ['cafe' => $cafe, 'categories' => \App\Service\Menu\CourseOrder::sort($categories), 'pictures' => $pictures,
+        $response = $this->render('menu/show.html.twig', ['cafe' => $cafe, 'categories' => \App\Service\Menu\CourseOrder::sort($categories), 'pictures' => $pictures, 'prices' => \App\Service\Menu\TimedPrices::shown($shown), 'states' => $availability->of($cafe, $shown),
             'reservations' => $cafe->hasFeature(\App\Enum\Feature::Reservations) && $cafe->getReservationSettings()['online']]);
-        // Court cache partagé : les prix modifiés apparaissent en moins d'une minute.
+        // Court cache partagé : les prix modifiés et les articles indisponibles apparaissent en moins d'une minute.
         $response->setPublic();
         $response->setMaxAge(60);
 

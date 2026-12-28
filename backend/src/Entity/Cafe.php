@@ -153,6 +153,22 @@ class Cafe
     #[ORM\Column(length: 10, options: ['default' => 'cash'])]
     private string $tipsPayout = self::TIPS_CASH;
 
+    /** Un article dont le stock est vide se grise tout seul sur la carte : choix du propriétaire. */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $stockHidesArticles = false;
+
+    public function stockHidesArticles(): bool
+    {
+        return $this->stockHidesArticles;
+    }
+
+    public function setStockHidesArticles(bool $hides): static
+    {
+        $this->stockHidesArticles = $hides;
+
+        return $this;
+    }
+
     /** Les employés font la fin de service (restant et casse) : choix du propriétaire. */
     #[ORM\Column(options: ['default' => false])]
     private bool $staffHandover = false;
@@ -187,6 +203,10 @@ class Cafe
     /** @var list<array{id: int, name: string, outdoor: bool}> plans de l'établissement ; vide : un seul, l'intérieur */
     #[ORM\Column(type: 'json', options: ['default' => '[]'])]
     private array $floorPlans = [];
+
+    /** @var list<array{id: string, name: string, days: list<int>, from: string, to: string, percent: int, categories: list<string>, articles: list<int>}> prix selon l'heure (TimedPrices) */
+    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
+    private array $priceRules = [];
 
     /** @var array{}|array{cups: array<int, int>, express: int} machine à café : cafés comptés par article ; vide : pas encore réglé */
     #[ORM\Column(type: 'json', options: ['default' => '[]'])]
@@ -548,6 +568,20 @@ class Cafe
     public function setCoffeeMachine(array $settings): static
     {
         $this->coffeeMachine = $settings;
+
+        return $this;
+    }
+
+    /** @return list<array{id: string, name: string, days: list<int>, from: string, to: string, percent: int, categories: list<string>, articles: list<int>}> */
+    public function getPriceRules(): array
+    {
+        return $this->priceRules;
+    }
+
+    /** @param list<array{id: string, name: string, days: list<int>, from: string, to: string, percent: int, categories: list<string>, articles: list<int>}> $rules */
+    public function setPriceRules(array $rules): static
+    {
+        $this->priceRules = $rules;
 
         return $this;
     }

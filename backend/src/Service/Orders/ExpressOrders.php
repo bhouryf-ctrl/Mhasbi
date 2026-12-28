@@ -31,6 +31,8 @@ final class ExpressOrders
     /** Articles différents et quantité par article au plus, dans une commande */
     public const MAX_LINES = 30;
     public const MAX_QUANTITY = 50;
+    /** Clients d'une table, au plus */
+    public const MAX_GUESTS = 99;
     /** Commandes envoyées et pas encore traitées, au plus, par table */
     public const MAX_PENDING_PER_TABLE = 5;
     /** Minutes pour valider une commande : passé ce délai, elle expire */
@@ -49,6 +51,8 @@ final class ExpressOrders
         private readonly \App\Service\Partners\Partners $partners,
         private readonly FiscalJournal $journal,
         private readonly \App\Service\Register\DayState $day,
+        private readonly \App\Service\Stock\Availability $availability,
+        private readonly \App\Service\Menu\MenuParts $menus,
     ) {
     }
 
@@ -60,8 +64,9 @@ final class ExpressOrders
      *
      * @param list<array{articleId: int, quantity: int, grams?: ?int, options?: list<array{group: string, choice: string}>, note?: ?string}> $lines
      * @param array{latitude: float, longitude: float}|null $position
+     * @param \DateTimeImmutable|null $priceAt heure des prix vus par le client (ouverture de la carte)
      */
-    public function place(DiningTable $table, array $lines, ?string $note, ?array $position = null, ?string $partner = null, ?string $clientRef = null): TableOrder
+    public function place(DiningTable $table, array $lines, ?string $note, ?array $position = null, ?string $partner = null, ?string $clientRef = null, ?\DateTimeImmutable $priceAt = null): TableOrder
     {
         $cafe = $table->getCafe();
         // Réponse perdue en route : le téléphone renvoie la même commande, qui ne part qu'une fois
@@ -103,11 +108,12 @@ final class ExpressOrders
             if (null === $article || !$article->isVisibleOnMenu() || $article->getSalePrice() <= 0) {
                 throw new BusinessRuleException(['Un article n\'est plus disponible : rechargez la carte.']);
             }
-            $this->addDish($order, $article, $l, $seen);
+            $this->addDish($order, $article, $l, $seen, $priceAt);
         }
         if ([] === $seen) {
             throw new BusinessRuleException(['Ajoutez au moins un article à votre commande.']);
         }
+        $this->availability->assertCanOrder($order);
         // Remise partenaire demandée : vérifiée tout de suite pour prévenir le client, appliquée à la validation
         $partner = null === $partner ? '' : trim($partner);
         if ('' !== $partner && $cafe->hasFeature(Feature::Partners)) {
@@ -186,6 +192,8 @@ final class ExpressOrders
 
             $ticket = $this->orders->lastTicketNumber($order->getCafe()) + 1;
             $closure = $this->todaysSale($order->getCafe());
+            // Même tablée que l'addition ouverte de la table, sinon de nouveaux clients
+            $order->setSitting(($this->openBill($order->getDiningTable())[0] ?? null)?->getSitting() ?? self::newSitting());
             $order->markValidated($ticket, $by, $closure);
             $this->em->flush();
             $this->applyPartner($order, $by);
@@ -200,7 +208,7 @@ final class ExpressOrders
      *
      * @param list<array{articleId: int, quantity: int, grams?: ?int, options?: list<array{group: string, choice: string}>, note?: ?string}> $lines
      */
-    public function take(DiningTable $table, array $lines, ?string $note, ?User $by, ?string $clientRef = null): TableOrder
+    public function take(DiningTable $table, array $lines, ?string $note, ?User $by, ?string $clientRef = null, ?int $guests = null): TableOrder
     {
         $cafe = $table->getCafe();
         $clientRef = null === $clientRef || '' === trim($clientRef) ? null : mb_substr(trim($clientRef), 0, 40);
@@ -235,16 +243,20 @@ final class ExpressOrders
         if ([] === $seen) {
             throw new BusinessRuleException(['Ajoutez au moins un article à la commande.']);
         }
+        $this->availability->assertCanOrder($order);
         if (\count($seen) > self::MAX_LINES) {
             throw new BusinessRuleException([sprintf('%d articles différents au plus par commande.', self::MAX_LINES)]);
         }
         $order->setClientRef($clientRef);
 
         // Enregistrée et validée d'un seul coup : jamais une commande « en attente » oubliée si la validation échoue
-        return $this->em->wrapInTransaction(function () use ($order, $by): TableOrder {
+        return $this->em->wrapInTransaction(function () use ($order, $by, $guests): TableOrder {
             $this->em->persist($order);
             $this->em->flush();
             $this->validate($order, $by);
+            if (null !== $guests) {
+                $this->setGuests($order->getDiningTable(), $guests);
+            }
 
             return $order;
         });
@@ -256,10 +268,11 @@ final class ExpressOrders
      * @param array{quantity: int, grams?: ?int, options?: list<array{group: string, choice: string}>, note?: ?string} $l
      * @param array<string, true>                                                                       $seen
      */
-    private function addDish(TableOrder $order, \App\Entity\Article $article, array $l, array &$seen): void
+    private function addDish(TableOrder $order, \App\Entity\Article $article, array $l, array &$seen, ?\DateTimeImmutable $priceAt = null): void
     {
         $grams = WeightPortions::take($article, $l);
-        $line = new OrderLine($article, $l['quantity'], ArticleOptions::resolve($article, $l['options'] ?? []), $l['note'] ?? null, $grams);
+        $line = new OrderLine($article, $l['quantity'], ArticleOptions::resolve($article, $l['options'] ?? []), $l['note'] ?? null, $grams, $priceAt);
+        $line->setParts($this->menus->split($order->getCafe(), $line->getOptions(), $line->getUnitPrice()));
         $key = $article->getId().'|'.$grams.'|'.$line->getDetail();
         if (isset($seen[$key])) {
             throw new BusinessRuleException([sprintf('« %s » apparaît deux fois.', $article->getName())]);
@@ -344,6 +357,14 @@ final class ExpressOrders
             if ([] === $orders) {
                 throw new BusinessRuleException(['Aucune commande en cours sur cette table.']);
             }
+            // Tablées réunies : une seule addition, leurs clients s'additionnent
+            $sitting = ($this->openBill($to)[0] ?? null)?->getSitting();
+            $left = array_unique(array_filter(array_map(static fn (TableOrder $o) => $o->getSitting(), $orders)));
+            if (null !== $sitting && [] !== $left) {
+                foreach ($this->orders->findBy(['cafe' => $from->getCafe(), 'sitting' => $left]) as $o) {
+                    $o->setSitting($sitting);
+                }
+            }
             foreach ($orders as $o) {
                 $o->addAdjustment(sprintf('%s → %s à %s par %s', $o->getTableName(), $to->getDisplayName(), (new \DateTimeImmutable())->format('H:i'), $by?->getDisplayName() ?? 'l\'équipe'));
                 $o->moveTo($to);
@@ -365,7 +386,7 @@ final class ExpressOrders
         $orders = array_filter($this->orders->forCafe($cafe, [OrderStatus::Validated, OrderStatus::Served], $cafe->businessDayStart()), self::inPreparation(...));
 
         return array_values(array_filter(array_reverse($orders), static fn (TableOrder $o) => $o->getLines()->exists(
-            static fn ($i, OrderLine $l) => null === $l->getReadyAt() && ArticleOptions::NONE !== $l->getStation() && (null === $station || $l->getStation() === $station))));
+            static fn ($i, OrderLine $l) => $l->concerns($station) && !$l->isReadyFor($station))));
     }
 
     /**
@@ -401,7 +422,7 @@ final class ExpressOrders
 
     private static function allReady(TableOrder $order): bool
     {
-        return !$order->getLines()->exists(static fn ($i, OrderLine $l) => null === $l->getReadyAt() && ArticleOptions::NONE !== $l->getStation());
+        return !$order->getLines()->exists(static fn ($i, OrderLine $l) => null === $l->getReadyAt() && $l->concerns(null));
     }
 
     /** « C'est prêt » (ou retour en arrière) : un plat, ceux d'un poste, ou toute la commande ($station null). */
@@ -411,8 +432,8 @@ final class ExpressOrders
             throw new BusinessRuleException(['Cette commande n\'est plus en préparation.']);
         }
         foreach ($order->getLines() as $line) {
-            if ((null === $lineId || $line->getId() === $lineId) && (null === $station || $line->getStation() === $station)) {
-                $line->setReady($ready);
+            if ((null === $lineId || $line->getId() === $lineId) && (null === $station || $line->concerns($station))) {
+                $line->setReady($ready, $station);
             }
         }
         if (!$ready) {
@@ -472,54 +493,173 @@ final class ExpressOrders
             if ([] === $orders) {
                 throw new BusinessRuleException(['Rien à régler pour cette table.']);
             }
-            $total = array_sum(array_map(static fn (TableOrder $o) => $o->getDue(), $orders));
-            $queue = [];
-            foreach ($payments as $p) {
-                if (!\in_array($p['method'], ['cash', 'card', 'd17'], true)) {
-                    throw new BusinessRuleException(['Paiement attendu : espèces, carte ou D17.']);
-                }
-                if ($p['amount'] <= 0) {
-                    continue;
-                }
-                $queue[] = $p;
-            }
-            $paid = array_sum(array_column($queue, 'amount'));
-            if ($paid !== $total) {
-                throw new BusinessRuleException([sprintf('Les parts font %s pour une addition de %s.', \App\Service\Money::format($paid), \App\Service\Money::format($total))]);
-            }
-            $closures = [];
-            foreach ($orders as $o) {
-                $left = $o->getDue();
-                $share = [];
-                while ($left > 0 && [] !== $queue) {
-                    $take = min($left, $queue[0]['amount']);
-                    $share[] = ['method' => $queue[0]['method'], 'amount' => $take];
-                    $left -= $take;
-                    $queue[0]['amount'] -= $take;
-                    if (0 === $queue[0]['amount']) {
-                        array_shift($queue);
-                    }
-                }
-                // Payée avant d'être prête : la préparation continue, elle reste à servir
-                $o->markSettled();
-                if (self::allReady($o)) {
-                    $o->setDelivered(true);
-                }
-                $o->markPaid([] === $share ? [['method' => 'cash', 'amount' => 0]] : $share);
-                if (null !== $o->getClosure()) {
-                    $closures[$o->getClosure()->getId()] = $o->getClosure();
-                }
-            }
-            $this->em->flush();
-            foreach ($closures as $c) {
-                $this->refreshSale($c);
-            }
-            foreach ($orders as $o) {
-                $this->journal->tableSale($o);
-            }
+            $this->settle($orders, $payments);
 
             return $orders;
         });
+    }
+
+    /**
+     * Quelques plats réglés à part : chacun paie ce qu'il a pris, ou un client part avant les autres. Le reste demeure
+     * sur l'addition. Une commande réglée en partie est coupée en deux, chaque part avec son ticket.
+     *
+     * @param array<int, int>                          $quantities ligne => quantité réglée
+     * @param list<array{method: string, amount: int}> $payments
+     * @param int                                      $expected   total de l'addition vu par le serveur : un second envoi, ou une
+     *                                                             addition changée entre-temps, est refusé au lieu d'encaisser deux fois
+     *
+     * @return list<TableOrder> commandes réglées
+     */
+    public function payDishes(DiningTable $table, array $quantities, array $payments, int $expected): array
+    {
+        return $this->em->wrapInTransaction(function () use ($table, $quantities, $payments, $expected): array {
+            $this->em->lock($table, LockMode::PESSIMISTIC_WRITE);
+            // Numéros de ticket : sans doublon ni trou
+            $this->em->lock($table->getCafe(), LockMode::PESSIMISTIC_WRITE);
+            $orders = $this->openBill($table);
+            foreach ($orders as $o) {
+                $this->em->refresh($o);
+            }
+            if (array_sum(array_map(static fn (TableOrder $o) => $o->getDue(), $orders)) !== $expected) {
+                throw new BusinessRuleException(['L\'addition a changé entre-temps : vérifiez-la, puis recommencez.']);
+            }
+            $quantities = array_filter($quantities, static fn (int $q) => 0 !== $q);
+            if ([] === $quantities) {
+                throw new BusinessRuleException(['Choisissez au moins un article à régler.']);
+            }
+            $paid = [];
+            foreach ($orders as $o) {
+                $chosen = [];
+                $whole = true;
+                foreach ($o->getLines() as $line) {
+                    $quantity = $quantities[$line->getId()] ?? 0;
+                    unset($quantities[$line->getId()]);
+                    if ($quantity < 0 || $quantity > $line->getQuantity()) {
+                        throw new BusinessRuleException([sprintf('« %s » : de 1 à %d à régler.', $line->getLabel(), $line->getQuantity())]);
+                    }
+                    if ($quantity > 0) {
+                        $chosen[$line->getId()] = $quantity;
+                    }
+                    $whole = $whole && $quantity === $line->getQuantity();
+                }
+                if ([] === $chosen) {
+                    continue;
+                }
+                if ($whole) {
+                    $paid[] = $o;
+                    continue;
+                }
+                // La remise est calculée sur toute la commande : elle ne se coupe pas
+                if ($o->getDiscount() > 0 || $o->isPartnerBilled()) {
+                    throw new BusinessRuleException(['Cette commande a une remise partenaire : partagez l\'addition en parts égales.']);
+                }
+                $part = $o->splitOff($chosen, $this->orders->lastTicketNumber($o->getCafe()) + 1);
+                $what = implode(', ', array_map(static fn (OrderLine $l) => $l->getQuantity().' × '.$l->getLabel(), $part->getLines()->toArray()));
+                $o->addAdjustment(sprintf('Réglé à part à %s : %s (ticket %d)', (new \DateTimeImmutable())->format('H:i'), $what, $part->getTicketNumber()));
+                $this->em->persist($part);
+                $this->em->flush();
+                $this->journal->order($o, FiscalEntry::ORDER_CHANGE, sprintf('%s : réglé à part, ticket %d', $what, $part->getTicketNumber()));
+                $this->journal->order($part);
+                $paid[] = $part;
+            }
+            if ([] !== $quantities) {
+                throw new BusinessRuleException(['Un article n\'est plus sur l\'addition : vérifiez-la, puis recommencez.']);
+            }
+            $this->settle($paid, $payments);
+
+            return $paid;
+        });
+    }
+
+    /** Clients installés à la table : comptés une fois pour toute leur addition. null : pas compté. */
+    public function setGuests(DiningTable $table, ?int $guests): void
+    {
+        if (null !== $guests && ($guests < 1 || $guests > self::MAX_GUESTS)) {
+            throw new BusinessRuleException([sprintf('Nombre de clients : de 1 à %d.', self::MAX_GUESTS)]);
+        }
+        $orders = $this->openBill($table);
+        if ([] === $orders) {
+            throw new BusinessRuleException(['Aucune commande en cours sur cette table.']);
+        }
+        $sitting = $orders[0]->getSitting() ?? self::newSitting();
+        // Un client déjà parti avec sa part reste compté : le nombre se corrige sur toute la tablée
+        foreach ($this->orders->findBy(['cafe' => $table->getCafe(), 'sitting' => $sitting]) as $o) {
+            $o->setGuests(null);
+        }
+        foreach ($orders as $i => $o) {
+            $o->setSitting($sitting);
+            $o->setGuests(0 === $i ? $guests : null);
+        }
+        $this->em->flush();
+    }
+
+    /** Clients de la tablée en cours ; null : pas compté. */
+    public function guests(DiningTable $table): ?int
+    {
+        $sitting = ($this->openBill($table)[0] ?? null)?->getSitting();
+        $sum = null === $sitting ? 0 : array_sum(array_map(static fn (TableOrder $o) => $o->getGuests() ?? 0, $this->orders->findBy(['cafe' => $table->getCafe(), 'sitting' => $sitting])));
+
+        return $sum > 0 ? $sum : null;
+    }
+
+    private static function newSitting(): string
+    {
+        return bin2hex(random_bytes(8));
+    }
+
+    /**
+     * Encaisse ces commandes, d'un seul moyen ou de plusieurs ; la somme doit faire leur total.
+     *
+     * @param list<TableOrder>                         $orders
+     * @param list<array{method: string, amount: int}> $payments
+     */
+    private function settle(array $orders, array $payments): void
+    {
+        $total = array_sum(array_map(static fn (TableOrder $o) => $o->getDue(), $orders));
+        $queue = [];
+        foreach ($payments as $p) {
+            if (!\in_array($p['method'], ['cash', 'card', 'd17'], true)) {
+                throw new BusinessRuleException(['Paiement attendu : espèces, carte ou D17.']);
+            }
+            if ($p['amount'] <= 0) {
+                continue;
+            }
+            $queue[] = $p;
+        }
+        $paid = array_sum(array_column($queue, 'amount'));
+        if ($paid !== $total) {
+            throw new BusinessRuleException([sprintf('Les parts font %s pour une addition de %s.', \App\Service\Money::format($paid), \App\Service\Money::format($total))]);
+        }
+        $closures = [];
+        foreach ($orders as $o) {
+            $left = $o->getDue();
+            $share = [];
+            while ($left > 0 && [] !== $queue) {
+                $take = min($left, $queue[0]['amount']);
+                $share[] = ['method' => $queue[0]['method'], 'amount' => $take];
+                $left -= $take;
+                $queue[0]['amount'] -= $take;
+                if (0 === $queue[0]['amount']) {
+                    array_shift($queue);
+                }
+            }
+            // Payée avant d'être prête : la préparation continue, elle reste à servir
+            $o->markSettled();
+            if (self::allReady($o)) {
+                $o->setDelivered(true);
+            }
+            $o->markPaid([] === $share ? [['method' => 'cash', 'amount' => 0]] : $share);
+            if (null !== $o->getClosure()) {
+                $closures[$o->getClosure()->getId()] = $o->getClosure();
+            }
+        }
+        $this->em->flush();
+        foreach ($closures as $c) {
+            $this->refreshSale($c);
+        }
+        foreach ($orders as $o) {
+            $this->journal->tableSale($o);
+        }
     }
 
     /** Remise partenaire demandée par le client sur le menu : vérifiée à la validation, sinon notée sur la commande. */
@@ -566,6 +706,25 @@ final class ExpressOrders
     }
 
     /**
+     * Articles vendus dans une commande : un menu compte pour les articles choisis, chacun avec sa part du prix.
+     *
+     * @param array<int|string, array{label: string, article?: ?\App\Entity\Article, articleId?: int, quantity: int, amount: int}> $sales
+     */
+    private static function addSales(array &$sales, TableOrder $order): void
+    {
+        foreach ($order->getLines() as $line) {
+            $sold = array_map(static fn (array $p) => ['label' => $p['label'], 'articleId' => $p['articleId'], 'quantity' => $line->getQuantity(), 'amount' => $p['amount'] * $line->getQuantity()], $line->getParts())
+                ?: [['label' => $line->getLabel(), 'article' => $line->getArticle(), 'quantity' => $line->getSoldQuantity(), 'amount' => $line->getAmount()]];
+            foreach ($sold as $s) {
+                $key = $s['articleId'] ?? $s['article']?->getId() ?? 'l:'.$s['label'];
+                $sales[$key]['quantity'] = ($sales[$key]['quantity'] ?? 0) + $s['quantity'];
+                $sales[$key]['amount'] = ($sales[$key]['amount'] ?? 0) + $s['amount'];
+                $sales[$key] += $s;
+            }
+        }
+    }
+
+    /**
      * Recalcule la vente du jour à partir des commandes validées ou servies qui y sont rattachées :
      * ventes par article, espèces et carte, puis sortie de stock refaite. Sans commande, elle est supprimée.
      */
@@ -605,12 +764,7 @@ final class ExpressOrders
                 $deduction = $o->getTotal() - $o->getDue();
                 $open += $o->getTotal() - $deduction;
                 $cash += $deduction;
-                foreach ($o->getLines() as $line) {
-                    $key = $line->getArticle()?->getId() ?? 'l:'.$line->getLabel();
-                    $sales[$key] ??= ['label' => $line->getLabel(), 'article' => $line->getArticle(), 'quantity' => 0, 'amount' => 0];
-                    $sales[$key]['quantity'] += $line->getSoldQuantity();
-                    $sales[$key]['amount'] += $line->getAmount();
-                }
+                self::addSales($sales, $o);
                 continue;
             }
             // Remise partenaire : la carte n'a pris que le prix remisé ; l'écart reste côté espèces,
@@ -623,16 +777,14 @@ final class ExpressOrders
             $bank -= min($bank, max(0, array_sum($by) - ($o->getTotal() - $deduction)));
             $card += $bank;
             $cash += $o->getTotal() - $bank;
-            foreach ($o->getLines() as $line) {
-                $key = $line->getArticle()?->getId() ?? 'l:'.$line->getLabel();
-                $sales[$key] ??= ['label' => $line->getLabel(), 'article' => $line->getArticle(), 'quantity' => 0, 'amount' => 0];
-                $sales[$key]['quantity'] += $line->getSoldQuantity();
-                $sales[$key]['amount'] += $line->getAmount();
-            }
+            self::addSales($sales, $o);
         }
         $closure->clearLines();
         $this->em->flush();
         foreach ($sales as $s) {
+            if (isset($s['articleId'])) {
+                $s['article'] = $this->articles->find($s['articleId']);
+            }
             $sale = new SaleLine($s['article']?->getName() ?? $s['label'], $s['quantity'], $s['amount']);
             $sale->setArticle($s['article']);
             $closure->addLine($sale);
@@ -810,6 +962,16 @@ final class ExpressOrders
             $closure = $order->getClosure();
             $sold = FiscalJournal::isSold($order);
             $order->markCancelled($reason, $by);
+            // Les clients restent comptés sur une autre commande de la tablée
+            if (null !== $order->getGuests() && null !== $order->getSitting()) {
+                foreach ($this->orders->findBy(['cafe' => $order->getCafe(), 'sitting' => $order->getSitting()], ['id' => 'ASC']) as $other) {
+                    if ($other !== $order && null !== $other->getClosure()) {
+                        $other->setGuests(($other->getGuests() ?? 0) + $order->getGuests());
+                        break;
+                    }
+                }
+                $order->setGuests(null);
+            }
             $this->em->flush();
             if (null !== $closure) {
                 $this->refreshSale($closure);

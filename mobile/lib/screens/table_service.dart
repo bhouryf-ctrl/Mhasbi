@@ -10,10 +10,12 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../core/trade.dart';
 import '../ui/band.dart';
+import '../ui/paper.dart';
 import '../ui/pieces.dart';
 import '../ui/widgets.dart';
 import 'dish_options.dart';
 import 'checkout_sheet.dart';
+import 'menu_board.dart';
 import 'service_kit.dart';
 
 // ---------------------------------------------------------------------------------------------
@@ -54,11 +56,13 @@ int minutesSince(Object? iso) {
 
 /// Une table occupée : ses commandes en cours, la plus pressée d'abord.
 class BusyTable {
-  BusyTable(this.orders) {
+  /// [guests] : clients de la tablée ; null : pas comptés
+  BusyTable(this.orders, {this.guests}) {
     orders.sort((a, b) => orderState(a).index.compareTo(orderState(b).index));
   }
 
   final List<Json> orders;
+  final int? guests;
 
   int get id => orders.first['tableId'] as int;
   String get name => orders.first['table'] as String;
@@ -79,13 +83,20 @@ class BusyTable {
   bool get paid => orders.every((o) => o['paid'] == true);
   List<Json> get lines => [for (final o in orders) ...(o['lines'] as List).cast<Json>()];
 
+  /// Le nombre est noté sur une commande de la tablée, peut-être déjà réglée : on le cherche dans toutes.
+  static int? _guests(List<Json> table, List<Json> all) {
+    final sitting = (table.where((o) => o['paid'] != true).firstOrNull ?? table.first)['sitting'];
+    final sum = sitting == null ? 0 : all.where((o) => o['sitting'] == sitting).fold(0, (s, o) => s + (o['guests'] as int? ?? 0));
+    return sum > 0 ? sum : null;
+  }
+
   /// Tables en cours, la plus pressée puis la plus ancienne d'abord.
   static List<BusyTable> of(List<Json> orders) {
     final by = <int, List<Json>>{};
     for (final o in orders.where((o) => orderState(o).index < OrderState.done.index)) {
       by.putIfAbsent(o['tableId'] as int, () => []).add(o);
     }
-    return by.values.map(BusyTable.new).toList()..sort((a, b) => a.state.index != b.state.index ? a.state.index.compareTo(b.state.index) : b.minutes.compareTo(a.minutes));
+    return [for (final list in by.values) BusyTable(list, guests: _guests(list, orders))]..sort((a, b) => a.state.index != b.state.index ? a.state.index.compareTo(b.state.index) : b.minutes.compareTo(a.minutes));
   }
 }
 
@@ -152,13 +163,15 @@ class OrderDrafts {
   List<int> get tables => [for (final k in _all.keys) int.parse(k)];
   int count(int table) => ((of(table)?['lines'] as List?) ?? const []).cast<Json>().fold(0, (s, l) => s + (l['quantity'] as int));
   int total(int table) => of(table)?['total'] as int? ?? 0;
+  int? guests(int table) => of(table)?['guests'] as int?;
 
-  void put(int table, List<DishLine> cart, String note) {
+  void put(int table, List<DishLine> cart, String note, {int? guests}) {
     if (cart.isEmpty) {
       _all.remove('$table');
     } else {
       _all['$table'] = {
         'note': note,
+        'guests': ?guests,
         'total': cart.fold<int>(0, (s, l) => s + l.amount),
         'lines': [
           for (final l in cart) {'article': l.article, 'options': l.options, 'note': l.note, 'quantity': l.quantity, 'grams': ?l.grams},
@@ -173,16 +186,78 @@ class OrderDrafts {
   ];
 }
 
-/// Le serveur prend la commande d'une table : validée aussitôt (ticket, vente, stock). Rend la commande envoyée.
-/// [tables] : tables libres où elle peut changer de place ; vide pour ajouter à une table occupée.
-Future<Json?> takeOrder(BuildContext context, {required Json table, required OrderDrafts drafts, List<Json> tables = const []}) {
-  final add = tables.isEmpty;
-  return openSheet<Json>(
+/// Une table parmi [tables], en grandes cases ; null si on ferme la fenêtre. [drafts] signale les commandes commencées.
+Future<int?> pickTable(BuildContext context, List<Json> tables, {int? current, OrderDrafts? drafts}) => openSheet<int>(
+  context,
+  title: tr('Quelle table ?'),
+  builder: (c) => Wrap(
+    spacing: 10,
+    runSpacing: 10,
+    children: [
+      for (final t in tables)
+        ChoiceChip(
+          label: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 32),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Text([t['name'], if ((drafts?.count(t['id'] as int) ?? 0) > 0) tr('commencée')].join(' · ')),
+            ),
+          ),
+          selected: t['id'] == current,
+          onSelected: (_) => Navigator.pop(c, t['id'] as int),
+        ),
+    ],
+  ),
+);
+
+/// Nombre de clients d'une table ; 0 : ne pas compter ; null si on ferme la fenêtre.
+Future<int?> askGuests(BuildContext context, {int? current}) {
+  var many = (current ?? 0) > 12 ? current! : 13;
+  return openSheet<int>(
     context,
-    title: add ? table['name'] as String : tr('Nouvelle commande'),
-    builder: (_) => _TakeOrder(table: table, tables: tables, drafts: drafts),
+    title: tr('Combien de clients ?'),
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (var n = 1; n <= 12; n++)
+                ChoiceChip(
+                  showCheckmark: false,
+                  label: ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 40, minHeight: 36),
+                    child: Center(widthFactor: 1, heightFactor: 1, child: Text('$n', style: Txt.strong)),
+                  ),
+                  selected: n == current,
+                  onSelected: (_) => Navigator.pop(c, n),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(child: Text(tr('Plus de 12'), style: Txt.body)),
+              Stepper3(name: tr('Clients'), value: many, min: 13, onChanged: (by) => set(() => many = (many + by).clamp(13, 99))),
+              const SizedBox(width: 10),
+              OutlinedButton(onPressed: () => Navigator.pop(c, many), child: Text(tr('Choisir'))),
+            ],
+          ),
+          if (current != null) Center(child: QuietButton(label: tr('Ne pas compter'), onTap: () => Navigator.pop(c, 0))),
+        ],
+      ),
+    ),
   );
 }
+
+/// Le serveur prend la commande d'une table, sur le même écran que la caisse : validée aussitôt (ticket, vente, stock).
+/// Rend la commande envoyée. [tables] : tables libres où elle peut changer de place ; vide pour ajouter à une table occupée.
+Future<Json?> takeOrder(BuildContext context, {required Json table, required OrderDrafts drafts, List<Json> tables = const []}) => Navigator.of(
+  context,
+).push<Json>(MaterialPageRoute(builder: (_) => _TakeOrder(table: table, tables: tables, drafts: drafts)));
 
 class _TakeOrder extends StatefulWidget {
   const _TakeOrder({required this.table, required this.tables, required this.drafts});
@@ -199,11 +274,12 @@ class _TakeOrderState extends State<_TakeOrder> {
   late int _table = widget.table['id'] as int;
   late List<DishLine> _cart = OrderDrafts.cart(widget.drafts.of(_table));
   late final _note = TextEditingController(text: widget.drafts.of(_table)?['note'] as String? ?? '');
-  final _filter = MenuFilter();
   List<Json>? _articles;
   Object? _error;
-  Object? _failed;
   bool _busy = false;
+
+  /// Clients qui s'installent ; pour un ajout, ils se corrigent sur la table
+  late int? _guests = widget.drafts.guests(_table);
 
   /// Référence de l'envoi : un second appui (réseau lent) ne fait pas une seconde commande
   String? _ref;
@@ -218,7 +294,6 @@ class _TakeOrderState extends State<_TakeOrder> {
   @override
   void dispose() {
     _note.dispose();
-    _filter.dispose();
     super.dispose();
   }
 
@@ -231,19 +306,21 @@ class _TakeOrderState extends State<_TakeOrder> {
     }
   }
 
+  void _keep() => widget.drafts.put(_table, _cart, _note.text.trim(), guests: _guests);
+
   void _change(VoidCallback f) {
     setState(f);
-    widget.drafts.put(_table, _cart, _note.text.trim());
+    _keep();
   }
 
-  /// [ask] : ouvre les choix même sans option réglée, pour écrire une remarque.
-  Future<void> _add(Json a, {bool ask = false}) async {
+  Future<void> _add(Json a) async {
+    if (a['unavailable'] == true) return showDone(context, tr('{0} est indisponible', [a['name']]));
     int? grams;
     if (a['soldByWeight'] == true) {
       grams = await askWeight(context, a);
       if (grams == null || !mounted) return;
     }
-    final line = optionsOf(a).isEmpty && !ask ? DishLine(a, grams: grams) : await askOptions(context, a, grams: grams);
+    final line = optionsOf(a).isEmpty ? DishLine(a, grams: grams) : await askOptions(context, a, grams: grams);
     if (line != null && mounted) _change(() => addDish(_cart, line));
   }
 
@@ -258,19 +335,20 @@ class _TakeOrderState extends State<_TakeOrder> {
     setState(() {
       if (kept == null) {
         widget.drafts.put(_table, const [], '');
-        widget.drafts.put(to, _cart, _note.text.trim());
+        widget.drafts.put(to, _cart, _note.text.trim(), guests: _guests);
       } else {
         _cart = OrderDrafts.cart(kept);
         _note.text = kept['note'] as String;
+        _guests = kept['guests'] as int?;
       }
       _table = to;
     });
   }
 
   Future<void> _send() async {
-    setState(() => (_busy = true, _failed = null));
+    setState(() => _busy = true);
     final note = _note.text.trim();
-    final sig = '$_table|${_cart.map((l) => '${l.key}x${l.quantity}').join(',')}|$note';
+    final sig = '$_table|${_cart.map((l) => '${l.key}x${l.quantity}').join(',')}|$note|$_guests';
     if (_refFor != sig) {
       _ref = 'order-${DateTime.now().microsecondsSinceEpoch}';
       _refFor = sig;
@@ -282,119 +360,243 @@ class _TakeOrderState extends State<_TakeOrder> {
                 'clientRef': _ref,
                 'lines': [for (final l in _cart) l.body],
                 if (note.isNotEmpty) 'note': note,
+                'guests': ?_guests,
               })
               as Json;
       widget.drafts.put(_table, const [], '');
       if (mounted) Navigator.pop(context, sent);
     } catch (e) {
-      if (mounted) setState(() => (_busy = false, _failed = e));
+      if (!mounted) return;
+      setState(() => _busy = false);
+      showError(context, e);
+      // Un article a pu manquer entre-temps : la carte se remet à jour
+      unawaited(_load());
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final articles = _articles;
-    if (articles == null) return _error == null ? const SizedBox(height: 220, child: Center(child: CircularProgressIndicator())) : FailNote(tr('La carte ne se charge pas.'), onRetry: _load);
-    if (articles.isEmpty) return Blank(icon: Symbols.menu_book_rounded, title: tr('Aucun article à vendre'), text: tr('Il faut un prix de vente.'));
-    final view = MediaQuery.of(context);
-    final total = _cart.fold<int>(0, (s, l) => s + l.amount);
-    return SizedBox(
-      height: (view.size.height * .88 - view.viewInsets.bottom - 110).clamp(260, 720).toDouble(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: ListView(
-              children: [
-                if (widget.tables.isNotEmpty) ...[
-                  PickField<int>(label: tr('Table'), options: [for (final t in widget.tables) (t['id'] as int, t['name'] as String)], value: _table, onPick: _move),
-                  const SizedBox(height: 14),
-                ],
-                MenuFinder(filter: _filter, articles: articles, onChanged: () => setState(() {})),
-                const SizedBox(height: 6),
-                Lines(children: [for (final a in _filter.pick(articles)) _row(a)]),
-                const SizedBox(height: 14),
-                Field(label: tr('Remarque pour toute la commande'), controller: _note, onChanged: (_) => widget.drafts.put(_table, _cart, _note.text.trim())),
-                const SizedBox(height: 14),
-              ],
-            ),
-          ),
-          if (_failed != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Note('$_failed', mood: Mood.bad)),
-          Container(
-            padding: const EdgeInsets.only(top: 12),
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: Palette.current.border)),
-            ),
-            child: Row(
-              children: [
-                Expanded(child: Text(dt(total), style: Txt.mid.copyWith(fontSize: 20))),
-                if (_cart.isNotEmpty)
-                  QuietButton(
-                    label: tr('Effacer'),
-                    onTap: () => _change(() {
-                      _cart.clear();
-                      _note.clear();
-                    }),
-                  ),
-                const SizedBox(width: 8),
-                FilledButton(onPressed: _cart.isEmpty || _busy ? null : _send, child: Text(trade['sendOrder'])),
-              ],
-            ),
-          ),
-        ],
-      ),
+  int get _total => _cart.fold(0, (s, l) => s + l.amount);
+  int get _count => _cart.fold(0, (s, l) => s + l.quantity);
+
+  Map<int, int> get _counts {
+    final counts = <int, int>{};
+    for (final l in _cart) {
+      counts[l.articleId] = (counts[l.articleId] ?? 0) + l.quantity;
+    }
+    return counts;
+  }
+
+  /// « Moins » sur la carte : la dernière ligne ajoutée de cet article.
+  void _takeOff(Json a) {
+    final l = _cart.where((l) => l.articleId == a['id']).lastOrNull;
+    if (l != null) _step(l, -1);
+  }
+
+  void _empty() {
+    final cart = [..._cart], note = _note.text;
+    _change(() {
+      _cart.clear();
+      _note.clear();
+    });
+    showDone(
+      context,
+      tr('Commande vidée'),
+      onUndo: () {
+        if (!mounted) return;
+        _change(() {
+          _cart.addAll(cart);
+          _note.text = note;
+        });
+      },
     );
   }
 
-  Widget _row(Json a) {
-    final lines = _cart.where((l) => l.articleId == a['id']).toList();
-    final plain = lines.where((l) => l.detail.isEmpty).firstOrNull;
-    final name = a['name'] as String;
-    final weighed = a['soldByWeight'] == true;
-    final options = optionsOf(a).isNotEmpty || weighed;
-    final price = weighed ? tr('{0} le kilo', [dt(a['salePrice'] as int)]) : dt(a['salePrice'] as int);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Column(
+  /// Remarque d'une ligne (« sans oignon ») ; sur plusieurs portions, pour une seule ou pour toutes.
+  Future<void> _remark(DishLine l) async {
+    final c = TextEditingController(text: l.note);
+    final picked = await openSheet<int>(
+      context,
+      title: l.article['name'] as String,
+      builder: (sheet) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  button: true,
-                  child: InkWell(
-                    onTap: () => _add(a),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(name, style: Txt.strong.copyWith(height: 1.25)),
-                          Text(optionsOf(a).isNotEmpty ? tr('{0} · avec options', [price]) : price, style: Txt.muted),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Stepper3(name: name, value: options ? lines.fold(0, (s, l) => s + l.quantity) : plain?.quantity ?? 0, onChanged: (by) => by > 0 ? _add(a) : _step(plain ?? lines.last, -1)),
-            ],
-          ),
-          if (plain != null && !options)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: QuietButton(icon: Symbols.edit_note_rounded, label: tr('Ajouter avec une remarque'), onTap: () => _add(a, ask: true)),
-            ),
-          // Une ligne par réglage : « Saignant, Frites »
-          for (final l in lines)
-            if (l.detail.isNotEmpty) ItemLine(name: l.detail, sub: dt(l.amount), count: l.quantity, onChanged: (by) => _step(l, by)),
+          Field(label: tr('Remarque pour cet article (facultatif)'), controller: c, hint: tr('Exemple : sans oignon'), autofocus: true),
+          const SizedBox(height: 14),
+          if (l.quantity > 1) ...[
+            OutlinedButton(onPressed: () => Navigator.pop(sheet, 1), child: Text(tr('Pour un seul'))),
+            const SizedBox(height: 10),
+          ],
+          FilledButton(onPressed: () => Navigator.pop(sheet, l.quantity), child: Text(l.quantity > 1 ? tr('Pour les {0}', [l.quantity]) : tr('Enregistrer'))),
         ],
       ),
     );
+    final note = c.text.trim();
+    Future<void>.delayed(const Duration(seconds: 1), c.dispose);
+    if (picked == null || !mounted || note == l.note) return;
+    _change(() {
+      final at = _cart.indexOf(l);
+      l.quantity -= picked;
+      if (l.quantity <= 0) _cart.remove(l);
+      final line = DishLine(l.article, options: l.options, note: note, quantity: picked, grams: l.grams);
+      final same = _cart.where((x) => x.key == line.key).firstOrNull;
+      same == null ? _cart.insert(l.quantity > 0 ? at + 1 : at, line) : same.quantity += picked;
+    });
   }
+
+  String get _name => (widget.tables.where((t) => t['id'] == _table).firstOrNull ?? widget.table)['name'] as String;
+
+  Future<void> _countGuests() async {
+    final n = await askGuests(context, current: _guests);
+    if (n != null && mounted) _change(() => _guests = n == 0 ? null : n);
+  }
+
+  Future<void> _changeTable() async => _move(await pickTable(context, widget.tables, current: _table, drafts: widget.drafts));
+
+  @override
+  Widget build(BuildContext context) {
+    final list = _articles;
+    final sub = widget.tables.isEmpty ? tr('Ajout à la commande') : tr('Nouvelle commande');
+    final actions = [
+      if (widget.tables.isNotEmpty) BandAction(icon: Symbols.group_rounded, label: _guests == null ? tr('Nombre de clients') : guestCount(_guests!), onTap: _busy ? null : _countGuests),
+      if (widget.tables.length > 1) BandAction(icon: Symbols.swap_horiz_rounded, label: tr('Changer de table'), onTap: _busy ? null : _changeTable),
+    ];
+    if (list == null || list.isEmpty) {
+      return BandPage(
+        title: _name,
+        sub: sub,
+        actions: actions,
+        onRefresh: _load,
+        children: [
+          if (list != null)
+            Blank(icon: Symbols.menu_book_rounded, title: tr('Aucun article à vendre'), text: tr('Il faut un prix de vente.'))
+          else if (_error == null)
+            const PageSkeleton()
+          else
+            FailNote(tr('La carte ne se charge pas.'), onRetry: _load),
+        ],
+      );
+    }
+    final send = _count == 0 || _busy ? null : _send;
+    return MenuBoard(
+      title: _name,
+      sub: sub,
+      actions: actions,
+      articles: list,
+      counts: _counts,
+      onRefresh: _load,
+      onAdd: _add,
+      onRemove: _takeOff,
+      bar: Row(
+        children: [
+          Expanded(
+            child: BarSum(value: dt(_total), sub: articles(_count), link: tr('Voir la commande'), onTap: _count == 0 ? null : _showCart),
+          ),
+          const SizedBox(width: 12),
+          FilledButton(onPressed: send, child: Text(tr('Envoyer'))),
+        ],
+      ),
+      aside: _aside(FilledButton(onPressed: send, child: Text(trade['sendOrder']))),
+    );
+  }
+
+  List<Widget> _lines(void Function(FutureOr<void> Function()) act) => [
+    for (final l in _cart)
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ItemLine(name: l.article['name'] as String, sub: [if (l.detail.isNotEmpty) l.detail, dt(l.amount)].join(' · '), count: l.quantity, onChanged: (by) => act(() => _step(l, by))),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: QuietButton(icon: Symbols.edit_note_rounded, label: l.note.isEmpty ? tr('Remarque') : tr('Modifier la remarque'), onTap: () => act(() => _remark(l))),
+          ),
+        ],
+      ),
+  ];
+
+  Widget _orderNote() => Field(label: tr('Remarque pour toute la commande'), controller: _note, onChanged: (_) => _keep());
+
+  /// Téléphone : la commande à relire avant l'envoi.
+  Future<void> _showCart() async {
+    final send = await openSheet<bool>(
+      context,
+      title: _name,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, set) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Lines(
+              children: _lines((f) async {
+                await f();
+                if (!sheet.mounted) return;
+                _count == 0 ? Navigator.pop(sheet) : set(() {});
+              }),
+            ),
+            const SizedBox(height: 14),
+            _orderNote(),
+            const SizedBox(height: 14),
+            TotalRow(_total),
+            const SizedBox(height: 12),
+            FilledButton(onPressed: () => Navigator.pop(sheet, true), child: Text(trade['sendOrder'])),
+            Center(
+              child: QuietButton(
+                icon: Symbols.delete_rounded,
+                label: tr('Vider la commande'),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  _empty();
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (send == true && mounted) await _send();
+  }
+
+  /// Grand écran : la commande reste à droite des articles.
+  Widget _aside(Widget send) => PaperTicket(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 44,
+            child: Row(
+              children: [
+                Expanded(child: Text(_name, style: Txt.h2)),
+                if (_count > 0) QuietButton(label: tr('Vider'), onTap: _empty),
+              ],
+            ),
+          ),
+          const DashedRule(),
+          const SizedBox(height: 8),
+          Expanded(
+            child: _count == 0
+                ? Text(tr('Touchez un article'), style: Txt.muted)
+                : SingleChildScrollView(
+                    // La barre de défilement ne couvre pas « plus »
+                    padding: const EdgeInsetsDirectional.only(end: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Lines(children: _lines((f) => f())),
+                        const SizedBox(height: 14),
+                        _orderNote(),
+                      ],
+                    ),
+                  ),
+          ),
+          const SizedBox(height: 12),
+          const DashedRule(),
+          const SizedBox(height: 12),
+          TotalRow(_total),
+          const SizedBox(height: 12),
+          send,
+        ],
+      ),
+    ),
+  );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -463,6 +665,15 @@ class _TableBillScreenState extends State<TableBillScreen> {
   bool _busy = false;
   final List<_Share> _shares = [];
 
+  /// Par plats : chacun paie ce qu'il a pris, l'un après l'autre
+  bool _byDish = false;
+
+  /// Plats choisis pour le client qui paie : ligne → quantité
+  final Map<int, int> _picked = {};
+
+  /// Un client a déjà payé sa part
+  bool _some = false;
+
   static const _methods = ['cash', 'card', 'd17'];
 
   @override
@@ -488,6 +699,7 @@ class _TableBillScreenState extends State<TableBillScreen> {
       setState(() {
         _bill = bill;
         _error = null;
+        _picked.clear();
         _split(1);
       });
     } catch (e) {
@@ -505,6 +717,56 @@ class _TableBillScreenState extends State<TableBillScreen> {
     for (var i = 0; i < people; i++) {
       _shares.add(_Share('cash', each + (i == 0 ? _total - each * people : 0)));
     }
+  }
+
+  List<Json> get _dishes => [for (final o in (_bill?['orders'] as List? ?? const []).cast<Json>()) ...(o['lines'] as List).cast<Json>()];
+  int get _pickedTotal => _dishes.fold(0, (s, l) => s + (l['unitPrice'] as int) * (_picked[l['id']] ?? 0));
+
+  /// Une remise partenaire porte sur toute la commande : elle ne se coupe pas par plats
+  bool get _discounted => (_bill?['discount'] as int? ?? 0) > 0 || (_bill?['partnerBilled'] as int? ?? 0) > 0;
+
+  void _pick(Json l, int by) => setState(() {
+    final id = l['id'] as int;
+    _picked[id] = ((_picked[id] ?? 0) + by).clamp(0, l['quantity'] as int);
+  });
+
+  /// Encaisse les plats choisis ; le reste demeure sur l'addition pour le client suivant.
+  Future<void> _payDishes() async {
+    final api = SessionScope.api(context);
+    final amount = _pickedTotal, total = _total;
+    final paid = await openPay(
+      context,
+      title: tr('Part du client'),
+      total: amount,
+      done: amount == total ? tr('Terminé') : tr('Client suivant'),
+      pay: (p) async {
+        final r = await api.post('/api/tables/${widget.table['id']}/bill/dishes', {
+          'lines': [
+            for (final MapEntry(:key, :value) in _picked.entries)
+              if (value > 0) {'id': key, 'quantity': value},
+          ],
+          'payments': [
+            {'method': p.method, 'amount': amount},
+          ],
+          'billTotal': total,
+        }) as Json;
+        final orders = (r['paidOrders'] as List).cast<Json>();
+        return (
+          label: [for (final o in orders) tr('Ticket {0}', [o['ticketNumber']])].join(' · '),
+          total: amount,
+          print: () async {
+            for (final o in orders) {
+              if (mounted) await printPage(context, () => api.bytes('/api/orders/${o['id']}/ticket'), 'ticket-${o['ticketNumber']}.html', tr('Ticket'));
+            }
+          },
+        );
+      },
+    );
+    if (!mounted) return;
+    if (paid && amount == total) return Navigator.pop(context, true);
+    _some = _some || paid;
+    // Payé, ou addition changée entre-temps : on repart de ce qui reste
+    await _load();
   }
 
   int get _sum => _shares.fold(0, (s, x) => s + (parseDt(x.amount.text) ?? 0));
@@ -541,20 +803,29 @@ class _TableBillScreenState extends State<TableBillScreen> {
               children: [
                 Expanded(
                   child: BarSum(
-                    value: dt(_total),
-                    sub: gap == 0 ? (_shares.length == 1 ? tr('Un seul paiement') : tr('{0} parts', [_shares.length])) : (gap > 0 ? tr('Il manque {0}', [dt(gap)]) : tr('{0} en trop', [dt(-gap)])),
-                    color: gap == 0 ? null : Palette.current.dangerInk,
+                    value: dt(_byDish ? _pickedTotal : _total),
+                    sub: _byDish ? tr('sur {0}', [dt(_total)]) : gap == 0 ? (_shares.length == 1 ? tr('Un seul paiement') : tr('{0} parts', [_shares.length])) : (gap > 0 ? tr('Il manque {0}', [dt(gap)]) : tr('{0} en trop', [dt(-gap)])),
+                    color: _byDish || gap == 0 ? null : Palette.current.dangerInk,
                   ),
                 ),
                 const SizedBox(width: 12),
-                FilledButton(onPressed: _busy || gap != 0 ? null : _pay, child: Text(tr('Encaisser'))),
+                FilledButton(onPressed: _byDish ? (_pickedTotal == 0 ? null : _payDishes) : (_busy || gap != 0 ? null : _pay), child: Text(tr('Encaisser'))),
               ],
             ),
       children: bill == null
           ? [if (_error == null) const PageSkeleton() else FailNote(tr('L\'addition ne se charge pas.'), onRetry: _load)]
           : empty
           ? [Blank(icon: Symbols.receipt_long_rounded, title: tr('Rien à régler'), text: tr('Cette table n\'a pas de commande en cours.'))]
-          : [_statement(bill), _parts()],
+          : [
+              if (!_byDish) _statement(bill),
+              Panel(
+                title: tr('Partager l\'addition'),
+                children: [
+                  Seg<bool>(options: [(false, tr('Parts égales')), (true, tr('Par article'))], value: _byDish, onPick: (v) => setState(() => _byDish = v)),
+                  ...(_byDish ? _byDishes() : _parts()),
+                ],
+              ),
+            ],
     );
   }
 
@@ -569,10 +840,40 @@ class _TableBillScreenState extends State<TableBillScreen> {
     ],
   );
 
-  Widget _parts() => Panel(
-    title: tr('Partager l\'addition'),
-    children: [
-      Choices<int>(options: [for (var n = 1; n <= 6; n++) (n, n == 1 ? tr('Un seul paiement') : tr('{0} personnes', [n]))], value: _shares.length, onPick: (n) => setState(() => _split(n))),
+  List<Widget> _byDishes() {
+    if (_discounted) return [Note(tr('Cette addition a une remise partenaire : partagez-la en parts égales.'), mood: Mood.warn)];
+    final all = _dishes.every((l) => _picked[l['id']] == l['quantity']);
+    return [
+      Text(_some ? tr('Touchez ce que prend le client suivant.') : tr('Touchez ce que paie le premier client. Il peut partir avant les autres.'), style: Txt.muted),
+      Lines(
+        children: [
+          for (final l in _dishes)
+            InkWell(
+              onTap: () => (_picked[l['id']] ?? 0) < (l['quantity'] as int) ? _pick(l, 1) : null,
+              child: ItemLine(
+                name: l['label'] as String,
+                sub: [if ((l['detail'] as String? ?? '').isNotEmpty) l['detail'], dt(l['unitPrice'] as int), tr('{0} à payer', [l['quantity']])].join(' · '),
+                count: _picked[l['id']] ?? 0,
+                onChanged: (by) => _pick(l, by),
+              ),
+            ),
+        ],
+      ),
+      Center(
+        child: QuietButton(
+          label: all ? tr('Ne rien choisir') : tr('Choisir tout le reste'),
+          onTap: () => setState(() {
+            for (final l in _dishes) {
+              _picked[l['id'] as int] = all ? 0 : l['quantity'] as int;
+            }
+          }),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _parts() => [
+      Choices<int>(options: [for (var n = 1; n <= (_bill?['guests'] as int? ?? 6).clamp(6, 20); n++) (n, n == 1 ? tr('Un seul paiement') : tr('{0} personnes', [n]))], value: _shares.length, onPick: (n) => setState(() => _split(n))),
       for (final (i, s) in _shares.indexed)
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -582,8 +883,7 @@ class _TableBillScreenState extends State<TableBillScreen> {
             Seg<String>(options: [for (final m in _methods) (m, payLabel(m))], value: s.method, onPick: (m) => setState(() => s.method = m)),
           ],
         ),
-    ],
-  );
+    ];
 }
 
 /// Quantité, plat, choix et remarque, montant.
@@ -621,6 +921,8 @@ class DishRow extends StatelessWidget {
                   ],
                 ),
                 if (detail.isNotEmpty) Text(detail, style: Txt.muted.copyWith(color: p.warningInk, fontWeight: FontWeight.w600)),
+                // Commande à valider : l'article a manqué depuis son envoi
+                if (line['unavailable'] == true) Padding(padding: const EdgeInsets.only(top: 2), child: Tag(tr('Indisponible'), mood: Mood.warn)),
               ],
             ),
           ),

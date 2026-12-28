@@ -79,6 +79,41 @@ class Article
     #[ORM\Column(length: 8, nullable: true)]
     private ?string $station = null;
 
+    /** Indisponible, choisi à la main : grisé sur la carte. Avec soldOutOn, pour cette journée seulement ; sans, jusqu'à nouvel ordre */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $soldOut = false;
+
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $soldOutOn = null;
+
+    /** Remis en vente alors que le stock disait non : dernier mouvement de stock à ce moment-là (voir Availability) */
+    #[ORM\Column(nullable: true)]
+    private ?int $stockIgnoredAfter = null;
+
+    public function isSoldOut(\DateTimeImmutable $businessDay): bool
+    {
+        return $this->soldOut && (null === $this->soldOutOn || $this->soldOutOn->format('Y-m-d') === $businessDay->format('Y-m-d'));
+    }
+
+    public function getSoldOutOn(): ?\DateTimeImmutable { return $this->soldOutOn; }
+    public function getStockIgnoredAfter(): ?int { return $this->stockIgnoredAfter; }
+
+    /** Indisponible pour la journée donnée, ou jusqu'à nouvel ordre (null) */
+    public function markSoldOut(?\DateTimeImmutable $only): void
+    {
+        $this->soldOut = true;
+        $this->soldOutOn = $only;
+        $this->stockIgnoredAfter = null;
+    }
+
+    /** De nouveau en vente ; $stockIgnoredAfter : malgré un stock vide, tant qu'aucun achat ni comptage ne suit ce mouvement */
+    public function markAvailable(?int $stockIgnoredAfter): void
+    {
+        $this->soldOut = false;
+        $this->soldOutOn = null;
+        $this->stockIgnoredAfter = $stockIgnoredAfter;
+    }
+
     public function getOptions(): array { return $this->options; }
     public function setOptions(array $options): static { $this->options = $options; return $this; }
     public function getStation(): ?string { return $this->station; }

@@ -11,7 +11,7 @@ import 'widgets.dart';
 
 /// Image d'un article : sa photo si elle existe, sinon une photo d'illustration selon l'article (ou un dessin hors ligne).
 class ArticleImage extends StatefulWidget {
-  const ArticleImage({super.key, required this.articleId, required this.name, this.category, this.hasPhoto = false, this.iconSize = 44, this.stock = true});
+  const ArticleImage({super.key, required this.articleId, required this.name, this.category, this.hasPhoto = false, this.iconSize = 44, this.stock = true, this.decodeHeight});
 
   final int articleId;
   final String name;
@@ -21,6 +21,9 @@ class ArticleImage extends StatefulWidget {
 
   /// Sans photo de l'établissement : photo d'illustration, ou (caisse) l'icône et la couleur de la catégorie.
   final bool stock;
+
+  /// Hauteur affichée : l'image est lue à cette taille, pour des listes longues qui défilent sans peine.
+  final double? decodeHeight;
 
   static final _cache = <int, Future<Uint8List>>{};
 
@@ -86,12 +89,15 @@ class _ArticleImageState extends State<ArticleImage> {
     _photo = ArticleImage._cache.putIfAbsent(widget.articleId, () => api.bytes('/api/articles/${widget.articleId}/photo'));
   }
 
+  int? get _pixels => widget.decodeHeight == null ? null : (widget.decodeHeight! * MediaQuery.devicePixelRatioOf(context)).ceil();
+
   /// Sans photo de l'établissement : photo d'illustration selon l'article (servie par le serveur), sinon un dessin.
   Widget _drawing() {
     if (!widget.stock) return _icon();
     final key = Illustrations.article(widget.name, widget.category);
     return Image.network(
       Illustrations.url(SessionScope.api(context).baseUrl, key),
+      cacheHeight: _pixels,
       fit: BoxFit.cover,
       gaplessPlayback: true,
       frameBuilder: (context, child, frame, sync) => sync || frame != null ? child : ColoredBox(color: AppColors.line.withValues(alpha: .4)),
@@ -116,7 +122,7 @@ class _ArticleImageState extends State<ArticleImage> {
       future: _photo,
       builder: (context, snap) {
         if (snap.hasData && snap.data!.isNotEmpty) {
-          return Image.memory(snap.data!, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => _drawing());
+          return Image.memory(snap.data!, cacheHeight: _pixels, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => _drawing());
         }
         if (snap.hasError) {
           ArticleImage.forget(widget.articleId);

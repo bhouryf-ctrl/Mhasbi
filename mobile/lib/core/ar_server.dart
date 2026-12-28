@@ -255,6 +255,14 @@ const serverArabic = <String, String>{
   'Envoyer en cuisine': 'ابعث للكوجينة',
   'Commande envoyée en cuisine': 'الكومند تبعثت للكوجينة',
   'Commande envoyée': 'الكومند تبعثت',
+  'Entrée': 'المدخل',
+  'Plat': 'الطبق',
+  'Dessert': 'الديسار',
+  'Boisson': 'المشروب',
+  'Pâtisserie': 'الحلويات',
+  'Salé': 'المالح',
+  'Menus': 'المينوات',
+  'Un article de ce menu n\'est plus à la carte : rechargez la carte.': 'حاجة من المينو هاذا ما عادش في الكارت: عاود حلّ الكارت.',
   'À manger': 'ماكلة',
   'Pâtissier': 'حلواني',
   'Boulanger': 'خبّاز',
@@ -363,6 +371,10 @@ const serverArabic = <String, String>{
   'IRPP, barème annuel': 'IRPP، جدول العام',
   'Taux saisis': 'النسب المدخّلة',
   'Ces taux n\'existent plus : rouvrez la page.': 'النسب هاذي ما عادش موجودة: عاود حلّ الصفحة.',
+  'L\'addition a changé entre-temps : vérifiez-la, puis recommencez.': 'الحساب تبدّل : ثبّت فيه وعاود.',
+  'Choisissez au moins un article à régler.': 'اختار على الأقل حاجة للخلاص.',
+  'Un article n\'est plus sur l\'addition : vérifiez-la, puis recommencez.': 'فمّا حاجة ما عادش في الحساب : ثبّت فيه وعاود.',
+  'Cette commande a une remise partenaire : partagez l\'addition en parts égales.': 'الطلب هذا فيه تخفيض شريك : اقسم الحساب بالتساوي.',
 };
 
 const _days = {'lun.': 'الاثنين', 'mar.': 'الثلاثاء', 'mer.': 'الأربعاء', 'jeu.': 'الخميس', 'ven.': 'الجمعة', 'sam.': 'السبت', 'dim.': 'الأحد'};
@@ -412,6 +424,9 @@ final serverPatterns = <(RegExp, String Function(RegExpMatch))>[
   (RegExp(r"^Il y a déjà (\d+) service\(s\) prévus à partir d'aujourd'hui\. Confirmez pour les remplacer\.$"), (m) => 'فمّا ديجا ${m[1]} سرفيس مبرمجين من اليوم. أكّد باش تبدّلهم.'),
   (RegExp(r'^(.+) travaille déjà de (\S+) à (\S+) ce jour-là\.$'), (m) => '${m[1]} يخدم ديجا من ${m[2]} لـ ${m[3]} في النهار هذاكا.'),
   (RegExp(r'^(\w+) : obligatoire$'), (m) => '${m[1]}: لازم'),
+  (RegExp(r"^« (.+) » n'est plus disponible : retirez-le de la commande\.$"), (m) => '« ${m[1]} » ما عادش متوفّر : نحّيه من الكومند.'),
+  (RegExp(r'^« (.+) » : il en reste (\d+)\. Baissez la quantité\.$'), (m) => '« ${m[1]} » : مازال منّو ${m[2]}. نقّص الكمية.'),
+  (RegExp(r"^« (.+) » : il n'en reste pas assez pour cette commande\. Baissez les quantités\.$"), (m) => '« ${m[1]} » : ما بقاش ما يكفي للكومند هذي. نقّص الكميات.'),
   (RegExp(r'^(.+) : épuisé, retiré de la commande$'), (m) => '${m[1]} : كمّل، تنحّى من الكومند'),
   (RegExp(r'^(.+) : (\d+) au lieu de (\d+)$'), (m) => '${m[1]} : ${m[2]} في بلاصة ${m[3]}'),
   (
@@ -467,4 +482,6 @@ final serverPatterns = <(RegExp, String Function(RegExpMatch))>[
   (RegExp(r'^IRPP, tranche (\d+) : son taux ne peut pas être plus bas que celui de la tranche précédente\.$'), (m) => 'IRPP، الشريحة ${m[1]}: النسبة ما تنجّمش تكون أقل من الشريحة اللي قبلها.'),
   (RegExp(r'^(.+) : indiquez un nombre entre (.+) et (.+) (DT|%)\.$'), (m) => '${serverArabic[m[1]] ?? m[1]}: حطّ رقم بين ${m[2]} و ${m[3]} ${m[4] == 'DT' ? 'د.ت' : '%'}.'),
   (RegExp(r'^« (.+) » n.existe pas pour l.activité « (.+) »\.$'), (m) => '« ${serverArabic[m[1]] ?? m[1]} » ما فمّاش للنشاط « ${serverArabic[m[2]] ?? m[2]} ».'),
+  (RegExp(r'^« (.+) » : cet article ne peut pas être dans un menu \(vendu au poids, menu, ou plus à la carte\)\.$'), (m) => '« ${m[1]} »: الحاجة هاذي ما تنجّمش تكون في مينو (تتباع بالميزان، مينو، ولا ما عادش في الكارت).'),
+  (RegExp(r'^« (.+) » est proposé dans « (.+) » : retirez\-le d.abord de ce menu\.$'), (m) => '« ${m[1]} » موجود في « ${m[2]} »: نحّيه من المينو هاذا قبل.'),
 ];

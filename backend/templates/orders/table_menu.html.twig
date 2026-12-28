@@ -33,6 +33,14 @@
         .name .count { display: inline-block; min-width: 1.6em; margin-inline-end: 6px; padding: 0 6px; border-radius: 6px; background: var(--action); color: #fff; font-size: 13px; text-align: center; }
         .desc { color: var(--muted); font-size: 14px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
         .price { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; margin-top: auto; padding-top: 6px; }
+        /* Indisponible : reste à sa place, grisé, sans bouton */
+        .item.gone { cursor: default; }
+        .price s, .price small { color: var(--muted); font-weight: 400; }
+        .gone .name, .gone .desc, .gone .price { color: var(--muted); }
+        .gone .name, .gone .desc, .gone .price, .gone .photo { opacity: .6; }
+        .gone .photo { filter: grayscale(1); }
+        .out { align-self: flex-start; margin-top: 6px; padding: 2px 10px; border-radius: 6px; background: #E8EAF0; color: #434B5E; font-size: 14px; font-weight: 600; }
+        .notice { background: var(--soft); border-radius: 8px; padding: 10px 12px; margin: 12px 0 0; font-size: 15px; }
         .side { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; }
         .photo { width: 104px; height: 104px; border-radius: 8px; object-fit: cover; background: var(--line); display: block; }
         /* Avec photo : le bouton est posé sur le bas de la photo */
@@ -129,6 +137,7 @@
 {% endif %}
 <main class="wrap">
     <div id="orders"></div>
+    <p class="notice" id="gone" role="status" hidden></p>
     {% if categories is empty %}
         <p class="empty">{{ 'La carte est en cours de préparation.'|say }}</p>
     {% else %}
@@ -138,12 +147,15 @@
                 <ul>
                     {% for article in items %}
                         {% set photo = photos[article.id] is defined ? base ~ '/articles/' ~ article.id ~ '/photo?v=' ~ photos[article.id] : (pictures[article.id] ?? null) %}
-                        {% set orderable = ordering and article.salePrice > 0 %}
-                        <li class="item"{% if orderable %} data-id="{{ article.id }}" data-price="{{ article.soldByWeight ? 0 : article.salePrice }}"{% if article.soldByWeight %} data-kilo="{{ article.salePrice }}"{% endif %} data-name="{{ article.name }}" data-desc="{{ article.description }}"{% if photo %} data-photo="{{ photo }}"{% endif %}{% if options[article.id] %} data-options="{{ options[article.id]|json_encode }}"{% endif %}{% endif %}>
+                        {% set gone = states[article.id].unavailable %}
+                        {% set orderable = ordering and article.salePrice > 0 and not gone %}
+                        <li class="item{{ gone ? ' gone' }}"{% if gone %} data-gone="{{ article.id }}" data-name="{{ article.name }}"{% endif %}{% if orderable %} data-id="{{ article.id }}" data-price="{{ article.soldByWeight ? 0 : prices[article.id].now }}"{% if article.soldByWeight %} data-kilo="{{ prices[article.id].now }}"{% endif %} data-name="{{ article.name }}" data-desc="{{ article.description }}"{% if photo %} data-photo="{{ photo }}"{% endif %}{% if options[article.id] %} data-options="{{ options[article.id]|json_encode }}"{% endif %}{% endif %}>
                             <div class="info">
                                 <div class="name"><span class="count" hidden></span>{{ article.name }}</div>
                                 {% if article.description %}<div class="desc">{{ article.description }}</div>{% endif %}
-                                <div class="price">{{ (article.salePrice / 1000)|number_format(3, ',', ' ') }} {{ 'DT'|say }}{% if article.soldByWeight %} / {{ 'kg'|say }}{% endif %}</div>
+                                {% set price = prices[article.id] %}
+                                <div class="price">{{ (price.now / 1000)|number_format(3, ',', ' ') }} {{ 'DT'|say }}{% if article.soldByWeight %} / {{ 'kg'|say }}{% endif %}{% if price.before %} <s>{{ (price.before / 1000)|number_format(3, ',', ' ') }}</s> <small>{{ 'jusqu\'à {0}'|say(price.until) }}</small>{% endif %}</div>
+                                {% if gone %}<div class="out">{{ 'Indisponible'|say }}</div>{% endif %}
                             </div>
                             {% if photo or orderable %}
                                 <div class="side{{ photo ? ' pic' }}">
@@ -252,12 +264,17 @@
     const inCart = (id) => [...cart.values()].filter((l) => l.id === id).reduce((n, l) => n + l.q, 0);
     const payload = () => [...cart.values()].map((l) => ({ articleId: Number(l.id), quantity: l.q, options: l.options }));
     // Panier gardé si le client recharge la carte (articles et choix encore à la carte seulement)
+    const gone = new Set();
     try {
         for (const l of JSON.parse(sessionStorage.getItem(cartKey) || '[]')) {
             const id = String(l.id), options = l.options || [];
+            const out = document.querySelector(`[data-gone="${CSS.escape(id)}"]`);
+            if (out) gone.add(out.dataset.name);
             if (byId.has(id) && l.q > 0 && valid(id, options)) cart.set(keyOf(id, options), { id, options, q: Math.min(max, l.q) });
         }
     } catch { /* panier illisible : on repart de zéro */ }
+    // Devenu indisponible entre-temps : le client sait pourquoi son panier a changé
+    if (gone.size) { $('gone').textContent = [...gone].map((name) => say('« {0} » n\'est plus disponible : retiré de votre panier.', name)).join(' '); $('gone').hidden = false; }
     const money = (m) => (m / 1000).toFixed(3).replace('.', ',') + ' ' + say('DT');
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const setQty = (id, options, q) => { q = Math.max(0, Math.min(max, q)); const k = keyOf(id, options); q > 0 ? cart.set(k, { id, options, q }) : cart.delete(k); refresh(); };
@@ -493,7 +510,7 @@
             const data = await r.json().catch(() => ({}));
             if (!r.ok) {
                 const text = (data.errors || ['La commande n\'est pas partie : réessayez ou appelez le serveur.']).join(' '), said = (data.errors || [text]).map((m) => say(m)).join(' ');
-                if (text.includes('rescannez')) $('reload').hidden = false;
+                if (text.includes('rescannez') || text.includes('disponible')) $('reload').hidden = false;
                 throw new Refused(said);
             }
             sessionStorage.removeItem(refKey);

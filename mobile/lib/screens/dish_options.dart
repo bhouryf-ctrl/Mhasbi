@@ -4,6 +4,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
+import '../core/timed_price.dart';
 import '../ui/pieces.dart';
 import '../ui/widgets.dart';
 import 'service_kit.dart';
@@ -23,7 +24,7 @@ class DishLine {
   final int? grams;
 
   int get articleId => article['id'] as int;
-  int get _price => article['salePrice'] as int? ?? 0;
+  int get _price => priceNow(article);
   int get unitPrice => (grams == null ? _price : (_price * grams! / 1000).round()) + options.fold<int>(0, (s, o) => s + (o['price'] as int? ?? 0));
   int get amount => unitPrice * quantity;
 
@@ -73,7 +74,7 @@ Future<int?> askWeight(BuildContext context, Json a) async {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(tr('{0} le kilo', [dt(a['salePrice'] as int)]), style: Txt.muted),
+            Text(tr('{0} le kilo', [dt(priceNow(a))]), style: Txt.muted),
             const SizedBox(height: 14),
             Field(
               label: tr('Grammes lus sur la balance'),
@@ -85,7 +86,7 @@ Future<int?> askWeight(BuildContext context, Json a) async {
               onChanged: (_) => set(() {}),
             ),
             const SizedBox(height: 14),
-            FilledButton(onPressed: ok ? () => Navigator.pop(sheet, v) : null, child: Text(ok ? tr('Ajouter · {0}', [dt(((a['salePrice'] as int) * v / 1000).round())]) : tr('Ajouter'))),
+            FilledButton(onPressed: ok ? () => Navigator.pop(sheet, v) : null, child: Text(ok ? tr('Ajouter · {0}', [dt((priceNow(a) * v / 1000).round())]) : tr('Ajouter'))),
           ],
         );
       },

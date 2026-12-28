@@ -25,6 +25,12 @@
         .photo { flex: none; width: 88px; height: 88px; border-radius: 8px; object-fit: cover; background: var(--line); }
         .desc { color: var(--muted); font-size: 15px; }
         .price { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; font-size: 17px; padding-top: 4px; }
+        /* Indisponible : reste à sa place, grisé */
+        .price s, .price small { color: var(--muted); font-weight: 400; }
+        .gone .name, .gone .desc, .gone .price { color: var(--muted); }
+        .gone .name, .gone .desc, .gone .price, .gone .photo { opacity: .6; }
+        .gone .photo { filter: grayscale(1); }
+        .out { align-self: flex-start; margin-top: 6px; padding: 2px 10px; border-radius: 6px; background: #E8EAF0; color: #434B5E; font-size: 14px; font-weight: 600; }
         .empty { color: var(--muted); text-align: center; padding: 48px 0; }
         .book { display: inline-block; margin-top: 16px; padding: 12px 20px; border-radius: 8px; background: var(--action); color: #fff; text-decoration: none; font-weight: 500; }
         footer { color: var(--muted); font-size: 13px; padding: 32px 0 48px; }
@@ -50,11 +56,14 @@
                 <h2>{{ name|say }}</h2>
                 <ul>
                     {% for article in items %}
-                        <li>
+                        {% set gone = states[article.id].unavailable %}
+                        <li{% if gone %} class="gone"{% endif %}>
                             <div class="info">
                                 <div class="name">{{ article.name }}</div>
                                 {% if article.description %}<div class="desc">{{ article.description }}</div>{% endif %}
-                                <div class="price">{{ (article.salePrice / 1000)|number_format(3, ',', ' ') }} {{ 'DT'|say }}{% if article.soldByWeight %} / {{ 'kg'|say }}{% endif %}</div>
+                                {% set price = prices[article.id] %}
+                                <div class="price">{{ (price.now / 1000)|number_format(3, ',', ' ') }} {{ 'DT'|say }}{% if article.soldByWeight %} / {{ 'kg'|say }}{% endif %}{% if price.before %} <s>{{ (price.before / 1000)|number_format(3, ',', ' ') }}</s> <small>{{ 'jusqu\'à {0}'|say(price.until) }}</small>{% endif %}</div>
+                                {% if gone %}<div class="out">{{ 'Indisponible'|say }}</div>{% endif %}
                             </div>
                             {% if pictures[article.id] is defined %}<img class="photo" src="{{ pictures[article.id] }}" alt="" loading="lazy" width="96" height="96">{% endif %}
                         </li>
