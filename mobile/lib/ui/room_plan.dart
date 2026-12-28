@@ -68,7 +68,7 @@ int planOf(Json item) => item['plan'] as int? ?? 1;
 List<Json> plansIn(Json? data) => ((data?['plans'] as List?) ?? const []).cast<Json>();
 
 /// Onglets des plans : son nom, et une pastille quand des commandes y attendent.
-class PlanTabs extends StatelessWidget {
+class PlanTabs extends StatefulWidget {
   const PlanTabs({super.key, required this.plans, required this.current, required this.onPick, this.waiting, this.trailing});
 
   final List<Json> plans;
@@ -78,13 +78,32 @@ class PlanTabs extends StatelessWidget {
   final Widget? trailing;
 
   @override
+  State<PlanTabs> createState() => _PlanTabsState();
+}
+
+class _PlanTabsState extends State<PlanTabs> {
+  final _open = GlobalKey();
+
+  @override
+  void didUpdateWidget(PlanTabs old) {
+    super.didUpdateWidget(old);
+    if (old.current == widget.current) return;
+    // L'onglet ouvert se montre en entier, même le dernier
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final tab = _open.currentContext;
+      if (tab != null && tab.mounted) Scrollable.ensureVisible(tab, alignment: .5, duration: const Duration(milliseconds: 200));
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final tabs = SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          for (final p in plans)
+          for (final p in widget.plans)
             Padding(
+              key: p['id'] == widget.current ? _open : null,
               padding: const EdgeInsetsDirectional.only(end: Space.xs),
               child: ChoiceChip(
                 showCheckmark: false,
@@ -93,7 +112,7 @@ class PlanTabs extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(planName(p)),
-                    if ((waiting?.call(p['id'] as int) ?? 0) case final int n when n > 0) ...[
+                    if ((widget.waiting?.call(p['id'] as int) ?? 0) case final int n when n > 0) ...[
                       const SizedBox(width: 6),
                       CircleAvatar(
                         radius: 9,
@@ -103,15 +122,15 @@ class PlanTabs extends StatelessWidget {
                     ],
                   ],
                 ),
-                selected: p['id'] == current,
-                onSelected: (_) => onPick(p['id'] as int),
+                selected: p['id'] == widget.current,
+                onSelected: (_) => widget.onPick(p['id'] as int),
               ),
             ),
         ],
       ),
     );
     // Les boutons restent visibles quand les onglets défilent
-    return trailing == null ? tabs : Row(children: [Flexible(child: tabs), trailing!]);
+    return widget.trailing == null ? tabs : Row(children: [Flexible(child: tabs), widget.trailing!]);
   }
 }
 
