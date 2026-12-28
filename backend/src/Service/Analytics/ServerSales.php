@@ -71,6 +71,7 @@ final class ServerSales
             'servers' => $servers,
             'served' => $served,
             'unassigned' => ['revenue' => $free['revenue'], 'orders' => $free['orders']],
+            'guests' => $this->guests($cafe, $from, $to),
             'withoutTable' => $this->withoutTable($cafe, $from, $to),
             'assignedTables' => array_sum(array_map(\count(...), $assigned)),
         ];
@@ -87,7 +88,7 @@ final class ServerSales
     {
         $rows = $this->em->createQueryBuilder()
             ->select('e.id AS id', 'CASE WHEN e.id IS NULL THEN o.serverName ELSE e.name END AS name',
-                'SUM(l.unitPrice * l.quantity) AS revenue', 'COUNT(DISTINCT o.id) AS orders', 'COUNT(DISTINCT c.businessDate) AS days')
+                'SUM(l.unitPrice * l.quantity) AS revenue', 'COUNT(DISTINCT NULLIF(CASE WHEN o.splitOff = true THEN 0 ELSE o.id END, 0)) AS orders', 'COUNT(DISTINCT c.businessDate) AS days')
             ->from(OrderLine::class, 'l')->join('l.order', 'o')->join('o.closure', 'c')->leftJoin('o.server', 'e')
             // La vente du jour est retirée d'une commande annulée : seules les vraies ventes ont une clôture
             ->where('o.cafe = :cafe AND c.businessDate BETWEEN :from AND :to')
@@ -100,6 +101,22 @@ final class ServerSales
         }
 
         return $out;
+    }
+
+    /**
+     * Clients comptés aux tables et leur dépense. Une tablée sans nombre de clients n'entre pas dans la moyenne.
+     *
+     * @return array{count: int, average: ?int, uncounted: int} uncounted : tablées sans nombre de clients
+     */
+    private function guests(Cafe $cafe, \DateTimeImmutable $from, \DateTimeImmutable $to): array
+    {
+        $rows = $this->em->getConnection()->fetchAllAssociative('SELECT o.sitting, SUM(o.guests) AS guests, SUM((SELECT SUM(l.unit_price * l.quantity) FROM order_line l WHERE l.order_id = o.id)) AS revenue
+            FROM table_order o JOIN cash_closure c ON c.id = o.closure_id
+            WHERE o.cafe_id = :cafe AND o.sitting IS NOT NULL AND c.business_date BETWEEN :from AND :to GROUP BY o.sitting', ['cafe' => $cafe->getId(), 'from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')]);
+        $counted = array_filter($rows, static fn (array $r) => (int) $r['guests'] > 0);
+        $count = (int) array_sum(array_column($counted, 'guests'));
+
+        return ['count' => $count, 'average' => $count > 0 ? (int) round(array_sum(array_column($counted, 'revenue')) / $count) : null, 'uncounted' => \count($rows) - \count($counted)];
     }
 
     /** Ventes de la période faites ailleurs qu'aux tables : caisse, comptage, tickets importés. */

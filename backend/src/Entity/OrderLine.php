@@ -81,6 +81,16 @@ class OrderLine
         $this->quantity = $quantity;
     }
 
+    /** Le même plat, au même prix, pour une autre commande */
+    public function copy(int $quantity): self
+    {
+        $line = clone $this;
+        $line->id = null;
+        $line->quantity = $quantity;
+
+        return $line;
+    }
+
     /** @internal appelé par TableOrder::addLine() */
     public function attachTo(TableOrder $order): void
     {

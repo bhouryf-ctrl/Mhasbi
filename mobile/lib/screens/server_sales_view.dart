@@ -5,6 +5,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import 'service_kit.dart';
 import '../ui/bento.dart';
 import '../ui/pieces.dart' show Seg;
 import '../ui/widgets.dart';
@@ -86,6 +87,8 @@ class _ServerSalesViewState extends State<ServerSalesView> {
     final servers = (d['servers'] as List).cast<Json>();
     final free = d['unassigned'] as Json;
     final freeRevenue = free['revenue'] as int, served = d['served'] as int, elsewhere = d['withoutTable'] as int;
+    final guests = d['guests'] as Json? ?? const {};
+    final perGuest = guests['average'] as int?, uncounted = guests['uncounted'] as int? ?? 0;
     final max = servers.fold<int>(1, (m, s) => (s['revenue'] as int) > m ? s['revenue'] as int : m);
     final best = served > 0 ? servers.first : null;
 
@@ -104,6 +107,13 @@ class _ServerSalesViewState extends State<ServerSalesView> {
               note: tr('comptées pour personne'),
             ),
             Kpi(label: tr('Ventes hors tables'), money: elsewhere, icon: Symbols.point_of_sale_rounded, note: tr('caisse et comptage')),
+            if (perGuest != null)
+              Kpi(
+                label: tr('Dépense par client'),
+                money: perGuest,
+                icon: Symbols.group_rounded,
+                note: [guestCount(guests['count'] as int), if (uncounted > 0) tr('tables pas comptées : {0}', [uncounted])].join(' · '),
+              ),
           ],
         ),
         if (servers.isEmpty)

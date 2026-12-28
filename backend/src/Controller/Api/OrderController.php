@@ -94,7 +94,7 @@ final class OrderController extends ApiController
         foreach ($in->list('lines') as $l) {
             $lines[] = ['articleId' => (int) $l->int('articleId'), 'quantity' => (int) $l->int('quantity', 0), 'grams' => $l->int('grams'), 'options' => ArticleOptions::chosen($l), 'note' => $l->string('note', null, 120)];
         }
-        $order = $service->take($table, $lines, $in->string('note', null, 200), $this->account(), $in->string('clientRef', null, 40));
+        $order = $service->take($table, $lines, $in->string('note', null, 200), $this->account(), $in->string('clientRef', null, 40), $in->int('guests'));
 
         return $this->json($this->presenter->order($order) + ['stockWarnings' => $this->stockWarnings($order)], 201);
     }
