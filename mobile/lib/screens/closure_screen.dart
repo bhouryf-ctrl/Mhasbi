@@ -17,6 +17,7 @@ import '../ui/document_widgets.dart';
 import '../ui/pieces.dart' show confirmSheet;
 import 'catalog_screen.dart';
 import '../ui/widgets.dart';
+import 'coffee_machine.dart';
 import 'day_screen.dart';
 import 'ticket_check_screen.dart';
 
@@ -453,6 +454,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
       StatCard(compact: true, label: tr('Caisse'), value: cashState.$1, note: cashState.$2, noteColor: cashState.$3),
     ];
     final sales = <Widget>[
+      if (c.machine != null) ...[const SizedBox(height: 12), MachinePanel(c.machine!)],
       SectionTitle(tr('Produits vendus · {0}', [products.length])),
       if (products.isEmpty && unmatched.isEmpty) RowsCard(empty: tr('Aucune ligne de vente.'), children: const []) else SoldProductsGrid(articles: products, onPhotoChanged: _load),
       if (unmatched.isNotEmpty) ...[
@@ -613,6 +615,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
             onCreateArticle: _createArticle,
             onAmount: c.handCounted ? _totalFromLines : null,
           ),
+        if (c.machine != null) ...[const SizedBox(height: 12), MachinePanel(c.machine!), const SizedBox(height: 12)],
         // Le tiroir se compte avec le comptage, pas avec le ticket qui le vérifie
         if (c.check == null) _cashControl(c),
         const SizedBox(height: 12),

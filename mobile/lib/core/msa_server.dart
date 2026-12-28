@@ -1684,4 +1684,12 @@ const standardServer = <String, String>{
   'Capital (trésorerie et stock de départ, à confirmer par le comptable)': 'رأس المال (خزينة ومخزون البداية، يؤكّده المحاسب)',
   'Compte de l\'exploitant (trésorerie et stock de départ)': 'حساب صاحب المحلّ (خزينة ومخزون البداية)',
   'Stock de départ de {0}': 'مخزون البداية لـ {0}',
+  'Machine à café : pas de nombre négatif.': 'آلة القهوة: لا أعداد سالبة.',
+  'Machine à café : le compteur du soir est plus petit que celui du départ.': 'آلة القهوة: عدّاد المساء أصغر من عدّاد البداية.',
+  'Machine à café : trop de cafés pour un service, vérifiez le compteur.': 'آلة القهوة: عدد كبير جدًا لفترة واحدة، تحقّق من العدّاد.',
+  'Machine à café : plus de cafés offerts, ratés ou bus par l\'équipe que de cafés sortis.': 'آلة القهوة: القهوة المجانية أو التالفة أو التي شربها الفريق أكثر من القهوة التي خرجت.',
+  'Choisissez l\'article qui reçoit le reste, par exemple Express.': 'اختر الصنف الذي يأخذ الباقي، مثل إكسبريس.',
+  'Un article compte pour 0 à 4 cafés de la machine.': 'يُحسب الصنف من 0 إلى 4 قهوات في الآلة.',
+  'Le compteur de la machine à café n\'est pas proposé pour votre activité.': 'عدّاد آلة القهوة غير متاح لنشاطك.',
+  'Cafés offerts, ratés ou bus par l\'équipe': 'قهوة مجانية أو تالفة أو شربها الفريق',
 };

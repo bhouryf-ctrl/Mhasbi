@@ -62,6 +62,14 @@ class CashClosure
     #[ORM\Column(type: 'json', nullable: true)]
     private ?array $ticketCheck = null;
 
+    /**
+     * Relevé de la machine à café fait avec ce comptage (voir CoffeeMachine) ; null : pas de relevé.
+     *
+     * @var ?array<string, mixed>
+     */
+    #[ORM\Column(type: 'json', nullable: true)]
+    private ?array $coffeeMachine = null;
+
     /** Recopié du ticket d'une autre caisse, sans photo : il reste un ticket même quand ses lignes sont détaillées à la main */
     #[ORM\Column(options: ['default' => false])]
     private bool $copiedTicket = false;
@@ -280,6 +288,20 @@ class CashClosure
     public function setTicketCheck(?array $check): static
     {
         $this->ticketCheck = $check;
+
+        return $this;
+    }
+
+    /** @return ?array<string, mixed> */
+    public function getCoffeeMachine(): ?array
+    {
+        return $this->coffeeMachine;
+    }
+
+    /** @param ?array<string, mixed> $reading */
+    public function setCoffeeMachine(?array $reading): static
+    {
+        $this->coffeeMachine = $reading;
 
         return $this;
     }

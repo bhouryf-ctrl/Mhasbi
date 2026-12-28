@@ -30,6 +30,7 @@ final class ClosureValidator
         private readonly EntityManagerInterface $em,
         private readonly \App\Service\Partners\Partners $partners,
         private readonly \App\Service\Accounting\DeclaredMonths $declared,
+        private readonly \App\Service\Coffee\CoffeeMachine $coffee,
     ) {
     }
 
@@ -45,13 +46,18 @@ final class ClosureValidator
         $this->em->wrapInTransaction(function () use ($closure): void {
             $date = $closure->getBusinessDate();
             $counted = $this->countedAfter($closure);
-            foreach ($this->exploder->explode($closure->getLines()) as $consumption) {
+            $given = array_map(static fn (array $g) => $g + ['given' => true], $this->coffee->givenAway($closure));
+            foreach ([...$this->exploder->explode($closure->getLines()), ...$given] as $consumption) {
                 // Ce qui reste a été compté avant l'enregistrement des ventes : elles sont déjà dans le comptage.
                 // L'écart noté à ce moment-là est réduit d'autant, et le stock reste ce qui a été compté.
                 if (null !== $service = $counted[$consumption['product']->getId()] ?? null) {
                     $this->ledger->adjustTo($consumption['product'], $consumption['product']->getQuantity() + $consumption['quantity'], $date, "Passation · $service")?->setClosure($closure);
                 }
-                $this->ledger->sale($consumption['product'], $consumption['quantity'], $date, $closure);
+                if ($consumption['given'] ?? false) {
+                    $this->ledger->loss($consumption['product'], $consumption['quantity'], $date, 'Cafés offerts, ratés ou bus par l\'équipe')->setClosure($closure);
+                } else {
+                    $this->ledger->sale($consumption['product'], $consumption['quantity'], $date, $closure);
+                }
             }
 
             $learned = [];

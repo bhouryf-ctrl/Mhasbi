@@ -50,6 +50,11 @@ Le propriétaire choisit dans **Réglages → Mode de vente** comment les ventes
 3. **Caisse** : le serveur saisit chaque vente (ticket, espèces ou carte, monnaie à rendre) (Pro et Premium ; dès l'Essentiel pour une boulangerie ou une boutique).
 4. **J'ai déjà une caisse** : l'établissement garde sa caisse à part. On compte les ventes dans Mhasbi, puis on photographie le ticket final de la caisse ; Mhasbi compare les deux, article par article. Les ventes restent celles du comptage, au besoin corrigées d'après le ticket : elles ne comptent qu'une fois. Un ticket sans détail, ou un total écrit à la main, suffit pour comparer les totaux (dès l'Essentiel).
 
+Pour un café ou un salon de thé, le comptage reçoit aussi le **compteur de la machine à café** (dès l'Essentiel) :
+cafés sortis − offerts, ratés et bus par l'équipe − cappuccinos, directs et doubles = express. Ce chiffre, trouvé par différence,
+est comparé aux express cochés : l'écart montre les cafés sortis sans être cochés. Les cafés non vendus sortent du stock comme une perte connue.
+Le relevé n'est proposé que si rien n'est déjà passé par la caisse ou les tables ce jour-là.
+
 Les autres modes disparaissent du menu. Tant qu'aucun mode n'est choisi, tout reste visible comme avant.
 Dans tous les cas, les ventes font baisser le stock par les recettes et servent au contrôle anti-fuite.
 
