@@ -17,7 +17,10 @@ final class DocumentChecker
     public const CONFIDENCE_THRESHOLD = 0.85;
 
     /** Points d'une clôture qui rendraient les ventes fausses : le gérant les corrige ou les confirme. */
-    public const TO_CONFIRM = ['totalCollected', 'cashAmount', 'ticketDate', 'sameTicket', 'otherTicket', 'otherSales'];
+    public const TO_CONFIRM = ['totalCollected', 'cashAmount', 'ticketDate', 'sameTicket', 'otherTicket', 'otherSales', 'photoGap'];
+
+    /** Clé de certitude d'un ticket en plusieurs photos : « gap.2.3 », rien ne prouve que la photo 3 suit la photo 2 */
+    public const GAP = 'gap.';
 
     /** @param ?CashClosureRepository $closures sans elle, les ventes déjà enregistrées ne sont pas comparées */
     public function __construct(private readonly ?CashClosureRepository $closures = null)
@@ -129,7 +132,11 @@ final class DocumentChecker
         if (null === $closure->getBusinessDate()) {
             $issues[] = new Issue('businessDate', 'Date de clôture manquante.');
         }
+        $ticket = $closure->isTicket() || $closure->isCheck();
         foreach ($closure->getConfidence() as $field => $confidence) {
+            if (str_starts_with($field, self::GAP)) {
+                continue;
+            }
             if ($confidence < self::CONFIDENCE_THRESHOLD) {
                 $issues[] = new Issue('read.'.$field, sprintf('%s : lecture incertaine, à vérifier.', self::LABELS[$field] ?? $field));
             }
@@ -140,7 +147,7 @@ final class DocumentChecker
         array_push($issues, ...$this->ticketIssues($closure));
 
         $sum = 0;
-        $allAmounts = true;
+        $unpriced = 0;
         foreach ($closure->getLines() as $i => $line) {
             foreach ($line->getConfidence() as $field => $confidence) {
                 if ($confidence < self::CONFIDENCE_THRESHOLD) {
@@ -155,13 +162,33 @@ final class DocumentChecker
                 $issues[] = new Issue("lines.$i.article", sprintf('« %s » n\'est relié à aucun produit du stock : ses ventes ne sortiront rien du stock.', $line->getArticle()->getName()));
             }
             if (null === $line->getAmount()) {
-                $allAmounts = false;
+                ++$unpriced;
             } else {
                 $sum += $line->getAmount();
             }
         }
 
-        if ($allAmounts && null !== $closure->getTotalCollected() && !$closure->getLines()->isEmpty() && !self::close($sum, $closure->getTotalCollected())) {
+        $total = $closure->getTotalCollected();
+        $count = $closure->getLines()->count();
+        // Ticket d'une autre caisse : au millime près, car une seule ligne oubliée sur cent passerait sous les 0,5 %
+        $equal = null !== $total && 0 === $unpriced && $count > 0 && ($ticket ? abs($sum - $total) <= 10 : self::close($sum, $total));
+        if (!$equal) {
+            foreach (array_keys($closure->getConfidence()) as $key) {
+                if (str_starts_with($key, self::GAP)) {
+                    [, $after, $before] = explode('.', $key);
+                    $issues[] = new Issue('photoGap', sprintf('Les photos %s et %s ne se touchent pas : il manque peut-être des lignes entre les deux. Ajoutez une photo de ce morceau.', $after, $before));
+                }
+            }
+        }
+        if ($ticket && $unpriced > 0 && $unpriced < $count) {
+            $issues[] = new Issue('lineAmounts', sprintf('Montant manquant sur %d ligne(s) du ticket : la somme ne peut pas être comparée au total.', $unpriced));
+        }
+        if ($ticket && !$equal && 0 === $unpriced && null !== $total && $count > 0) {
+            $issues[] = new Issue('totalCollected', sprintf($sum < $total
+                ? 'Il manque %s : les lignes lues font %s, le ticket affiche %s. Une ligne n\'a peut-être pas été lue.'
+                : 'Il y a %s de trop : les lignes lues font %s, le ticket affiche %s. Une ligne est peut-être comptée deux fois, ou le ticket déduit une remise.',
+                Money::format(abs($total - $sum)), Money::format($sum), Money::format($total)));
+        } elseif (!$equal && 0 === $unpriced && null !== $total && $count > 0) {
             $issues[] = new Issue('totalCollected', sprintf(
                 'La somme des ventes (%s) ne correspond pas au total encaissé (%s).',
                 Money::format($sum),

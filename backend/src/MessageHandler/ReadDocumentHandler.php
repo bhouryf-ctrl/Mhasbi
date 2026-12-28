@@ -12,6 +12,7 @@ use App\Enum\Feature;
 use App\Message\ReadDocument;
 use App\Repository\SupplierRepository;
 use App\Service\Billing\PhotoAllowance;
+use App\Service\Document\DocumentChecker;
 use App\Service\Document\MappingSuggester;
 use App\Service\Document\TicketCheck;
 use App\Service\Reading\ClosureReading;
@@ -136,7 +137,7 @@ final class ReadDocumentHandler
             $this->photos->giveBack($cafe, \count($pages), $ticket);
             $this->logger->log($e instanceof ReadingFailed ? 'warning' : 'error', $log, ['id' => $id, 'reason' => $e->getMessage()]);
 
-            return [$empty, 'service'];
+            return [$empty, $e instanceof ReadingFailed && $e->tooLong ? 'too_long' : 'service'];
         }
 
         $nothing = $reading instanceof ClosureReading ? $reading->isEmpty() : $reading == $empty;
@@ -184,6 +185,9 @@ final class ReadDocumentHandler
             if (null !== $r->$field) {
                 $confidence[$field] = $r->$field->confidence;
             }
+        }
+        foreach ($r->gaps as [$after, $before]) {
+            $confidence[DocumentChecker::GAP.$after.'.'.$before] = 0.0;
         }
         $closure->setConfidence($confidence);
         $closure->setAmounts($r->totalCollected?->value, $r->cashAmount?->value, $r->cardAmount?->value);

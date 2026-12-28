@@ -111,6 +111,22 @@ final class ClaudeDocumentReaderTest extends TestCase
         self::assertSame(['Z 128', '23:58'], [$reading->ticketNumber->value, $reading->printedAt->value]);
     }
 
+    public function testLongTicketInSeveralPhotosTellsWhereAPieceMayBeMissing(): void
+    {
+        $line = static fn (int $i) => ['label' => 'ARTICLE '.$i, 'quantity' => 1, 'amount' => 1.5, 'confidence' => 0.97];
+        $reading = $this->reader([self::answer([
+            'readable' => true, 'businessDate' => self::v('2026-12-04'), 'totalCollected' => self::v(300), 'cashAmount' => self::v(null, 0), 'cardAmount' => self::v(null, 0),
+            'printedAt' => self::v(null, 0), 'ticketNumber' => self::v(null, 0), 'lines' => array_map($line, range(1, 200)),
+            // Un numéro de photo inventé est écarté
+            'gaps' => [['after' => 1, 'before' => 3], ['after' => 2, 'before' => 9]],
+        ])])->readClosure([self::JPEG, self::JPEG, self::JPEG]);
+
+        self::assertCount(200, $reading->lines);
+        self::assertSame([[1, 3]], $reading->gaps);
+        self::assertSame(32000, $this->sent[0]['max_tokens']);
+        self::assertCount(4, $this->sent[0]['messages'][0]['content']);
+    }
+
     public function testUnreadablePhotoGivesAnEmptyReading(): void
     {
         $empty = array_fill_keys(['supplierName', 'supplierTaxId', 'number', 'issuedOn', 'totalExclTax', 'totalTax', 'stampDuty', 'totalInclTax'], self::v(null, 0));
@@ -127,8 +143,12 @@ final class ClaudeDocumentReaderTest extends TestCase
 
     public function testTruncatedAnswerIsAFailure(): void
     {
-        $this->expectException(ReadingFailed::class);
-        $this->reader([self::answer(['readable' => true], 'max_tokens')])->readClosure([self::JPEG]);
+        try {
+            $this->reader([self::answer(['readable' => true], 'max_tokens')])->readClosure([self::JPEG]);
+            self::fail();
+        } catch (ReadingFailed $e) {
+            self::assertTrue($e->tooLong);
+        }
     }
 
     public function testUnsupportedFileIsRefusedBeforeAnyCall(): void

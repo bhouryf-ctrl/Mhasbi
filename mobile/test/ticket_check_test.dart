@@ -20,6 +20,7 @@ void main() {
   final sent = <String, Object?>{};
   var linked = false;
   var kept = false;
+  Map<String, Object?>? shown;
 
   Map<String, Object?> row(int? id, String name, int? counted, int? ticket, String state) => {
     'articleId': id,
@@ -30,7 +31,7 @@ void main() {
     'state': state,
   };
 
-  Map<String, Object?> closure() => {
+  Map<String, Object?> closure() => shown ?? {
     'id': 7,
     'status': kept ? 'validated' : 'to_verify',
     'register': 'Journée',
@@ -63,6 +64,7 @@ void main() {
   MockClient server() => MockClient((request) async {
     http.Response json(Object? body) => http.Response.bytes(utf8.encode(jsonEncode(body)), 200, headers: {'content-type': 'application/json'});
     if (request.method != 'GET') sent[request.url.path] = jsonDecode(request.body);
+    if (request.url.path.contains('/pages/')) return http.Response('', 404);
     switch (request.url.path) {
       case '/api/closures/7/link':
         linked = true;
@@ -119,5 +121,62 @@ void main() {
     await tester.pumpAndSettle();
     expect(sent['/api/closures/7/check'], {'keep': 'ticket', 'confirm': true});
     expect(find.text('Suivre le ticket'), findsNothing);
+  });
+
+  testWidgets('long ticket : le morceau manquant se photographie, les lignes se cherchent', (tester) async {
+    tester.view.physicalSize = const Size(360, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    linked = kept = false;
+    sent.clear();
+    addTearDown(() => shown = null);
+    shown = closure()
+      ..['pageCount'] = 3
+      ..['totalCollected'] = 160000
+      ..['lines'] = [
+        for (var i = 1; i <= 150; i++) {'label': 'ARTICLE $i', 'quantity': 1, 'amount': 1000, 'articleId': 2},
+      ]
+      ..['issues'] = [
+        {'field': 'photoGap', 'message': 'Les photos 2 et 3 ne se touchent pas : il manque peut-être des lignes entre les deux. Ajoutez une photo de ce morceau.'},
+        {'field': 'lines.120.line', 'message': '« ARTICLE 121 » : lecture incertaine, à vérifier.'},
+      ];
+    await tester.pumpWidget(
+      SessionScope(
+        session: Session(Api(baseUrl: 'http://test', client: server())),
+        child: const MaterialApp(home: ClosureScreen(closureId: 7)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Ajouter une photo'), findsOneWidget);
+    expect(find.textContaining('lignes lues'), findsNothing);
+    await tester.tap(find.text('Corriger la lecture'));
+    await tester.pumpAndSettle();
+    // Une seule ligne à vérifier sur 150 : elle seule est affichée
+    expect(find.text('Voir toutes les lignes'), findsOneWidget);
+    expect(find.text('ARTICLE 121'), findsOneWidget);
+    expect(find.text('ARTICLE 1'), findsNothing);
+    await tester.enterText(find.widgetWithText(TextField, 'Chercher une ligne'), 'article 77');
+    await tester.pumpAndSettle();
+    expect(find.text('ARTICLE 77'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('un nom presque sûr se relie en un geste', (tester) async {
+    tester.view.physicalSize = const Size(360, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    linked = kept = false;
+    sent.clear();
+    await tester.pumpWidget(
+      SessionScope(
+        session: Session(Api(baseUrl: 'http://test', client: server())),
+        child: const MaterialApp(home: ClosureScreen(closureId: 7)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Oui, c\'est Expresso'));
+    await tester.pumpAndSettle();
+    expect(sent['/api/closures/7/link'], {'label': 'EXPRESS', 'articleId': 1});
+    await tester.pump(const Duration(seconds: 2));
   });
 }

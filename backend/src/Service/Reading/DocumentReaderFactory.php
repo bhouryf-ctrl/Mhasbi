@@ -17,10 +17,17 @@ final class DocumentReaderFactory
             return new ManualEntryReader();
         }
 
-        return new ClaudeDocumentReader(new Client(apiKey: $apiKey, requestOptions: [
+        return new ClaudeDocumentReader(
             // Une facture de plusieurs pages peut demander une à deux minutes de lecture
-            'transporter' => new HttpClient(['timeout' => 180.0]),
-            'maxRetries' => 2,
-        ]), '' === trim($model) ? ClaudeDocumentReader::DEFAULT_MODEL : $model);
+            self::client($apiKey, 180.0, 2),
+            '' === trim($model) ? ClaudeDocumentReader::DEFAULT_MODEL : $model,
+            // Un très long ticket : jusqu'à dix minutes, lu en tâche de fond ; une relance paierait la lecture une fois de plus
+            self::client($apiKey, 600.0, 1),
+        );
+    }
+
+    private static function client(#[\SensitiveParameter] string $apiKey, float $timeout, int $retries): Client
+    {
+        return new Client(apiKey: $apiKey, requestOptions: ['transporter' => new HttpClient(['timeout' => $timeout]), 'maxRetries' => $retries]);
     }
 }

@@ -578,7 +578,7 @@ class Closure {
   /// Points qui rendraient les ventes fausses : à corriger, ou à confirmer avant de valider
   List<Issue> get doubts => [
     for (final i in issues)
-      if (const {'totalCollected', 'cashAmount', 'ticketDate', 'sameTicket', 'otherTicket', 'otherSales'}.contains(i.field)) i,
+      if (const {'totalCollected', 'cashAmount', 'ticketDate', 'sameTicket', 'otherTicket', 'otherSales', 'photoGap'}.contains(i.field)) i,
   ];
 
   bool get reading => status == 'reading';
