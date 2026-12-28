@@ -14,8 +14,10 @@ final class WeightPortions
 {
     public const GROUP = 'Poids';
 
+    public const SMALLEST = 100;
+
     /** Parts proposées au client, en grammes */
-    private const PORTIONS = [100, 250, 500, 1000];
+    private const PORTIONS = [self::SMALLEST, 250, 500, 1000];
 
     public static function price(Article $article, int $grams): int
     {

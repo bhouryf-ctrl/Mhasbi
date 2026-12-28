@@ -11,6 +11,7 @@ use App\Exception\BusinessRuleException;
 use App\Repository\ArticleRepository;
 use App\Repository\ProductRepository;
 use App\Repository\SupplierRepository;
+use App\Service\Stock\Availability;
 use App\Service\Stock\StockLedger;
 use App\Service\Storage\DocumentStorage;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -171,9 +172,31 @@ final class CatalogController extends ApiController
     }
 
     #[Route('/articles', methods: ['GET'])]
-    public function articles(ArticleRepository $articles): JsonResponse
+    public function articles(ArticleRepository $articles, Availability $availability): JsonResponse
     {
-        return $this->json(array_map($this->presenter->article(...), $articles->forCafe($this->cafe())));
+        $all = $articles->forCafe($this->cafe());
+        $states = $availability->of($this->cafe(), $all);
+
+        return $this->json(array_map(fn (Article $a) => $this->presenter->article($a) + ['availability' => $states[$a->getId()]], $all));
+    }
+
+    /**
+     * Article grisé ou remis en vente : { state: "available" | "today" (revient demain) | "off" (jusqu'à nouvel ordre) }.
+     * « available » l'emporte sur le stock jusqu'au prochain achat ou comptage.
+     */
+    #[Route('/articles/{id}/availability', methods: ['PUT'], requirements: ['id' => '\d+'])]
+    public function setAvailability(int $id, Request $request, Availability $availability): JsonResponse
+    {
+        $article = $this->own(Article::class, $id);
+        match ((string) Payload::fromRequest($request)->string('state', '', 10)) {
+            'available' => $availability->putBack($article),
+            'today' => $article->markSoldOut($this->cafe()->businessDay()),
+            'off' => $article->markSoldOut(null),
+            default => throw new BusinessRuleException(['Choix inconnu.']),
+        };
+        $this->em->flush();
+
+        return $this->json($this->presenter->article($article) + ['availability' => $availability->of($this->cafe(), [$article])[$id]]);
     }
 
     /** Catégories de la carte et leur famille (cuisine, boissons, autres) : choisie par le propriétaire ou reconnue par mots */

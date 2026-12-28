@@ -308,10 +308,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
     await _load();
   });
 
-  void _new() {
-    final free = _free();
+  Future<void> _new() async {
+    final free = _free(withDrafts: true);
     if (free.isEmpty) return showDone(context, tr('Toutes les tables sont occupées'));
-    unawaited(_take(free.first));
+    final id = free.length == 1 ? free.first['id'] : await pickTable(context, free, drafts: _drafts);
+    if (id != null && mounted) await _take(free.firstWhere((t) => t['id'] == id));
   }
 
   List<Json> _free({bool withDrafts = false}) {

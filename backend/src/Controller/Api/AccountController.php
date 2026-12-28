@@ -203,7 +203,7 @@ final class AccountController extends ApiController
     /**
      * Méthode de valorisation : { valuationMethod: fifo | wavg | lifo } ;
      * extension Comptage des ventes : { salesCountEnabled, salesCountAccountIds: [comptes du gérant ou des employés] } ;
-     * accès : { managerSeesMoney, staffHandover }.
+     * accès : { managerSeesMoney, staffHandover } ; articles sans stock grisés : { stockHidesArticles }.
      */
     #[Route('/settings', methods: ['PATCH'])]
     public function updateSettings(Request $request, \App\Service\Accounting\SalesVat $salesVat): JsonResponse
@@ -275,6 +275,9 @@ final class AccountController extends ApiController
         }
         if ($in->has('managerSeesMoney')) {
             $this->cafe()->setManagerSeesMoney((bool) $in->bool('managerSeesMoney'));
+        }
+        if ($in->has('stockHidesArticles')) {
+            $this->cafe()->setStockHidesArticles((bool) $in->bool('stockHidesArticles'));
         }
         if ($in->has('tipsTo') || $in->has('tipsPayout')) {
             $this->cafe()->setTips($in->string('tipsTo', null, 10), $in->string('tipsPayout', null, 10));
@@ -349,6 +352,7 @@ final class AccountController extends ApiController
                 : 'DEPS sert à l\'analyse de gestion : ces chiffres ne doivent pas servir à la comptabilité officielle.',
             'salesCountEnabled' => $this->cafe()->isSalesCountEnabled(),
             'salesCountAccountIds' => $this->cafe()->getSalesCountAccounts(),
+            'stockHidesArticles' => $this->cafe()->stockHidesArticles(),
             'managerSeesMoney' => $this->cafe()->managerSeesMoney(),
             'staffHandover' => $this->cafe()->isStaffHandover(),
             'tillAccountIds' => $this->cafe()->getTillAccounts(),

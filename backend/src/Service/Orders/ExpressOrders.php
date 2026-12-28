@@ -49,6 +49,7 @@ final class ExpressOrders
         private readonly \App\Service\Partners\Partners $partners,
         private readonly FiscalJournal $journal,
         private readonly \App\Service\Register\DayState $day,
+        private readonly \App\Service\Stock\Availability $availability,
     ) {
     }
 
@@ -108,6 +109,7 @@ final class ExpressOrders
         if ([] === $seen) {
             throw new BusinessRuleException(['Ajoutez au moins un article à votre commande.']);
         }
+        $this->availability->assertCanOrder($order);
         // Remise partenaire demandée : vérifiée tout de suite pour prévenir le client, appliquée à la validation
         $partner = null === $partner ? '' : trim($partner);
         if ('' !== $partner && $cafe->hasFeature(Feature::Partners)) {
@@ -235,6 +237,7 @@ final class ExpressOrders
         if ([] === $seen) {
             throw new BusinessRuleException(['Ajoutez au moins un article à la commande.']);
         }
+        $this->availability->assertCanOrder($order);
         if (\count($seen) > self::MAX_LINES) {
             throw new BusinessRuleException([sprintf('%d articles différents au plus par commande.', self::MAX_LINES)]);
         }

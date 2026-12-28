@@ -70,6 +70,7 @@ class Me {
       canSeeMoney = j['canSeeMoney'] as bool? ?? true,
       canHandover = j['canHandover'] as bool? ?? false,
       salesCountEnabled = j['salesCountEnabled'] as bool? ?? false,
+      stockHidesArticles = j['stockHidesArticles'] as bool? ?? false,
       salesMode = j['salesMode'] as String?,
       salesModes = (j['salesModes'] as Map? ?? const {}).cast<String, bool>(),
       managerSeesMoney = j['managerSeesMoney'] as bool? ?? true,
@@ -174,6 +175,9 @@ class Me {
   /// Fin de service (restant et casse) : les employés seulement si le propriétaire l'ouvre.
   final bool canHandover;
   final bool salesCountEnabled;
+
+  /// Un article dont le stock est vide se grise tout seul
+  final bool stockHidesArticles;
 
   /// Mode de vente choisi : count (comptage), tables (tables et QR code), register (caisse) ; null = pas choisi.
   final String? salesMode;
@@ -333,6 +337,7 @@ class Article {
       visibleOnMenu = j['visibleOnMenu'] as bool? ?? false,
       soldByWeight = j['soldByWeight'] as bool? ?? false,
       hasPhoto = j['hasPhoto'] as bool? ?? false,
+      _availability = j['availability'] as Json? ?? const {},
       recipe = _list(j['recipe']),
       options = _list(j['options']),
       station = j['station'] as String?,
@@ -349,6 +354,21 @@ class Article {
   /// Vendu au poids : le prix est au kilo, la caisse demande les grammes
   final bool soldByWeight;
   final bool hasPhoto;
+
+  final Json _availability;
+
+  /// Grisé sur la carte : choisi à la main, ou plus de stock
+  bool get unavailable => _availability['unavailable'] == true;
+  bool get outByStock => _availability['by'] == 'stock';
+
+  /// Grisé pour aujourd'hui seulement
+  bool get backTomorrow => _availability['today'] == true;
+
+  /// Remis en vente malgré le stock
+  bool get keptOnSale => _availability['kept'] == true;
+
+  /// Produits du stock qui manquent pour en faire un, même quand rien n'est grisé
+  List<String> get missing => ((_availability['missing'] as List?) ?? const []).cast<String>();
   final List<Json> recipe;
 
   /// Groupes d'options proposés à la commande : { name, multiple, required, choices }
