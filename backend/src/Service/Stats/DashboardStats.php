@@ -123,17 +123,20 @@ final class DashboardStats
     }
 
     /**
-     * La journée est-elle complète ? Autant de clôtures validées que de services prévus (matin et soir :
-     * deux), sinon une seule suffit ; les commandes à table du jour n'en font pas une. Évite la « fausse baisse » quand seul le matin est clôturé.
+     * La journée est-elle complète ? Elle l'est une fois clôturée, ou avec autant de ventes validées que de services
+     * prévus (matin et soir : deux). La caisse et les commandes à table se remplissent toute la journée : elles n'en font
+     * jamais une. Évite la « fausse baisse » quand seul le matin est clôturé.
      */
     public function hasSales(Cafe $cafe, \DateTimeImmutable $day): bool
     {
+        if (false !== $this->db->fetchOne('SELECT 1 FROM day_closing WHERE cafe_id = :cafe AND day = :day', ['cafe' => $cafe->getId(), 'day' => $day->format('Y-m-d')])) {
+            return true;
+        }
         $services = $this->db->fetchOne('SELECT shifts FROM planning_rules WHERE cafe_id = :cafe', ['cafe' => $cafe->getId()]);
         $expected = false === $services ? 1 : max(1, \count(json_decode((string) $services, true) ?: []));
         $validated = (int) $this->db->fetchOne(
-            // Les commandes à table ne ferment pas la caisse : la journée n'est complète qu'avec les vraies clôtures
-            'SELECT COUNT(*) FROM cash_closure WHERE cafe_id = :cafe AND status = :status AND business_date = :day AND register <> :tables AND ticket_check IS NULL',
-            ['cafe' => $cafe->getId(), 'status' => DocumentStatus::Validated->value, 'day' => $day->format('Y-m-d'), 'tables' => \App\Service\Orders\ExpressOrders::REGISTER],
+            'SELECT COUNT(*) FROM cash_closure WHERE cafe_id = :cafe AND status = :status AND business_date = :day AND register NOT IN (:tables, :till) AND ticket_check IS NULL',
+            ['cafe' => $cafe->getId(), 'status' => DocumentStatus::Validated->value, 'day' => $day->format('Y-m-d'), 'tables' => \App\Service\Orders\ExpressOrders::REGISTER, 'till' => \App\Service\Register\RegisterSales::REGISTER],
         );
 
         return $validated >= $expected;

@@ -20,7 +20,7 @@ use Doctrine\ORM\EntityManagerInterface;
 /** État de la journée : ce que chaque service a enregistré, le calcul du tiroir, et la clôture de la journée. */
 final class DayState
 {
-    public function __construct(private readonly EntityManagerInterface $em)
+    public function __construct(private readonly EntityManagerInterface $em, private readonly ServiceDrawer $drawer)
     {
     }
 
@@ -139,9 +139,12 @@ final class DayState
             $start = null === $c->getCountedCash() ? ($c->getOpeningFloat() ?? $float) : ($c->getOpeningFloat() ?? 0);
             $counted = array_map(static fn (Expense $e) => ['id' => $e->getId(), 'label' => $e->getLabel(), 'amount' => $e->getAmountPaid(), 'removable' => false],
                 $this->em->getRepository(Expense::class)->findBy(['cafe' => $cafe, 'paidOn' => $day, 'origin' => Expense::FROM_COUNT], ['id' => 'ASC']));
+            $before = $this->drawer->countedBefore($c);
             $out[] = [
                 'closureId' => $c->getId(), 'label' => $c->getRegister(), 'shared' => ServiceDrawer::isService($c) || RegisterSales::REGISTER === $c->getRegister(),
                 'float' => $start,
+                // Tiroir déjà compté plus tôt ce jour-là : la monnaie de départ reste à dire, l'attendu n'est pas encore sûr
+                'before' => null === $before ? null : ['label' => $before->getRegister(), 'counted' => $before->getCountedCash()],
                 'sales' => array_map(static fn (CashClosure $m) => ['label' => $m->getRegister(), 'amount' => $m->getTotalCollected() ?? 0], $members),
                 ...$minus, 'repaid' => $repaid,
                 // Ticket dont les espèces et la carte ne font pas le total

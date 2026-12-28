@@ -489,7 +489,8 @@ class CashClosure
     /** Fond de caisse et sorties du tiroir : l'écart compare le compté à fond + ventes en espèces − sorties */
     public function setDrawer(?int $openingFloat, int $outs): static
     {
-        $this->openingFloat = null !== $openingFloat && $openingFloat > 0 ? $openingFloat : null;
+        // Zéro est une réponse (tiroir vidé) ; null : pas indiqué
+        $this->openingFloat = null === $openingFloat ? null : max(0, $openingFloat);
         $this->drawerOuts = max(0, $outs);
 
         return $this;

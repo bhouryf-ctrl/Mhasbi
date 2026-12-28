@@ -125,6 +125,30 @@ final class ExpressOrderTest extends ApiTestCase
         self::assertStringContainsString('TICKET D\'ANNULATION', (string) $this->client->getResponse()->getContent());
     }
 
+    public function testTableWithARunningOrderIsNotFreeInReservations(): void
+    {
+        $path = $this->setUpCafe();
+        // Les réservations sont pour les restaurants
+        static::getContainer()->get('doctrine')->getManager()->getConnection()->executeStatement("UPDATE cafe SET business_type = 'restaurant'");
+        $this->loginAs($this->ownerUser);
+        $busy = fn (): array => array_column(array_filter($this->api('GET', '/api/reservations')['tables'], static fn ($t) => $t['busy']), 'name');
+        $room = fn (string $at = ''): string => array_column($this->api('GET', '/api/reservations/room'.$at)['tables'], 'state', 'name')['Table 2'];
+        self::assertSame([[], 'free'], [$busy(), $room()]);
+        $this->order($path, [['articleId' => $this->articles['Expresso'], 'quantity' => 1]]);
+
+        $this->loginAs($this->ownerUser);
+        self::assertSame([['Table 2'], 'arrived'], [$busy(), $room()]);
+        // Une heure choisie : la commande de maintenant n'en dit rien
+        self::assertSame('free', $room('?at='.date('Y-m-d', strtotime('+1 day')).'T20:00'));
+        $id = $this->api('GET', '/api/orders?status=pending')[0]['id'];
+        $this->api('POST', '/api/orders/'.$id.'/validate');
+        self::assertSame(['Table 2'], $busy());
+        // Réglée : la table se libère
+        $this->api('POST', '/api/orders/'.$id.'/served', ['payment' => 'cash']);
+        self::assertResponseIsSuccessful();
+        self::assertSame([[], 'free'], [$busy(), $room()]);
+    }
+
     public function testOrdersOfTheDayMakeOneSaleWithCashAndCard(): void
     {
         $path = $this->setUpCafe();

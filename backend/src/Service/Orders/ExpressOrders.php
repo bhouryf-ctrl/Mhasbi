@@ -379,6 +379,26 @@ final class ExpressOrders
                 && $order->getValidatedAt() >= new \DateTimeImmutable('-'.self::PAID_PREPARATION_HOURS.' hours'));
     }
 
+    /**
+     * Tables avec une commande en cours : à valider, en préparation, à encaisser, ou payée d'avance et pas encore servie.
+     *
+     * @return array<int, true> par identifiant de table
+     */
+    public function busyTables(\App\Entity\Cafe $cafe): array
+    {
+        // Une commande jamais validée expire : elle ne garde pas la table occupée
+        $this->expireOverdue($cafe);
+        $busy = [];
+        foreach ($this->em->getRepository(TableOrder::class)->findBy(['cafe' => $cafe, 'status' => [OrderStatus::Pending, OrderStatus::Validated, OrderStatus::Served]], ['id' => 'DESC'], 300) as $o) {
+            if ($o->getCreatedAt() >= $cafe->businessDayStart()
+                && (OrderStatus::Pending === $o->getStatus() || (self::inPreparation($o) && (OrderStatus::Validated === $o->getStatus() || null === $o->getServedAt())))) {
+                $busy[(int) $o->getDiningTable()->getId()] = true;
+            }
+        }
+
+        return $busy;
+    }
+
     private static function allReady(TableOrder $order): bool
     {
         return !$order->getLines()->exists(static fn ($i, OrderLine $l) => null === $l->getReadyAt() && ArticleOptions::NONE !== $l->getStation());

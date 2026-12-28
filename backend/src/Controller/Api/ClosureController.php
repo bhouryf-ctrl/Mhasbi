@@ -62,7 +62,7 @@ final class ClosureController extends ApiController
      * et date de la journée (businessDate, AAAA-MM-JJ, facultative : lue sinon).
      */
     #[Route('', methods: ['POST'])]
-    public function upload(Request $request, DocumentStorage $storage, MessageBusInterface $bus): JsonResponse
+    public function upload(Request $request, DocumentStorage $storage, MessageBusInterface $bus, ServiceDrawer $drawer): JsonResponse
     {
         $cafe = $this->cafe();
         $form = Payload::fromArray($request->request->all());
@@ -79,7 +79,7 @@ final class ClosureController extends ApiController
         $bus->dispatch(new ReadDocument(ReadDocument::CLOSURE, $closure->getId()));
         $this->em->refresh($closure);
 
-        $sent = $this->presenter->closure($closure);
+        $sent = $this->presenter->closure($closure) + ['drawerBefore' => $drawer->countedBefore($closure)?->getRegister()];
         // La comparaison donne les ventes du jour : elle reste à l'équipe de gestion
         if (!$this->isGranted('ROLE_MANAGER') && null !== $sent['check']) {
             $sent = ['id' => $sent['id'], 'status' => $sent['status'], 'register' => $sent['register'], 'businessDate' => $sent['businessDate'], 'check' => []];
@@ -371,9 +371,11 @@ final class ClosureController extends ApiController
     }
 
     #[Route('/{id}', methods: ['GET'], requirements: ['id' => '\d+'])]
-    public function show(int $id): JsonResponse
+    public function show(int $id, ServiceDrawer $drawer): JsonResponse
     {
-        return $this->json($this->presenter->closure($this->own(CashClosure::class, $id)));
+        $closure = $this->own(CashClosure::class, $id);
+
+        return $this->json($this->presenter->closure($closure) + ['drawerBefore' => $drawer->countedBefore($closure)?->getRegister()]);
     }
 
     #[Route('/{id}', methods: ['PUT'], requirements: ['id' => '\d+'])]
@@ -632,6 +634,9 @@ final class ClosureController extends ApiController
         if (null !== $counted && $counted < 0) {
             throw new BusinessRuleException(['Le montant compté ne peut pas être négatif.']);
         }
+        if (null !== $counted && null === $in->positiveInt('openingFloat') && null !== $before = $drawer->countedBefore($closure)) {
+            throw new BusinessRuleException([sprintf('Le tiroir a déjà été compté avec le service « %s » : indiquez la monnaie de départ, c\'est-à-dire ce qui y est resté.', $before->getRegister())]);
+        }
         // Un employé fait le premier comptage ; seul un gérant peut le corriger ensuite
         if (!$this->isGranted('ROLE_MANAGER') && null !== $closure->getCountedCash()) {
             throw new BusinessRuleException(['La caisse a déjà été comptée. Demandez au gérant de corriger le montant.']);
@@ -683,7 +688,7 @@ final class ClosureController extends ApiController
             $expenses->create($this->cafe(), mb_substr('' === $label ? 'Sortie de caisse' : $label, 0, 160 - 20).' (sortie de caisse)', $day, $amount, \App\Entity\Expense::FROM_COUNT, $category);
             $outs += $amount;
         }
-        $float = $in->has('openingFloat') ? (int) $in->positiveInt('openingFloat', 0) : $closure->getOpeningFloat();
+        $float = $in->has('openingFloat') ? $in->positiveInt('openingFloat') : $closure->getOpeningFloat();
         $closure->setDrawer($float, $outs);
         // Pourboires de la boîte (à part des espèces de la caisse)
         $pool = null;

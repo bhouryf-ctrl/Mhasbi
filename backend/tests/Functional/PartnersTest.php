@@ -206,7 +206,7 @@ final class PartnersTest extends ApiTestCase
         $this->logout();
         $this->client->request('GET', $path);
         $html = (string) $this->client->getResponse()->getContent();
-        self::assertStringContainsString('J\'ai une remise partenaire', $html);
+        self::assertStringContainsString('J&#039;ai une remise partenaire', $html);
         preg_match('/const session = "([^"]+)"/', $html, $m);
         $post = fn (string $uri, array $body) => [$this->client->request('POST', $uri, server: ['CONTENT_TYPE' => 'application/json'], content: json_encode($body)), json_decode((string) $this->client->getResponse()->getContent(), true)][1];
 

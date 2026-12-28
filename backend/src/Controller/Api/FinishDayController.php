@@ -33,7 +33,7 @@ final class FinishDayController extends ApiController
     private const HABIT_DAYS = 14;
 
     #[Route('/api/day/finish', methods: ['GET'])]
-    public function finish(DayReport $report, ExpressOrders $orderService, DayState $state): JsonResponse
+    public function finish(DayReport $report, ExpressOrders $orderService, DayState $state, ServiceDrawer $drawer): JsonResponse
     {
         $cafe = $this->cafe();
         $user = $this->getUser();
@@ -114,6 +114,7 @@ final class FinishDayController extends ApiController
         $openTotal = array_sum(array_map(static fn ($o) => $o->getDue(), $open));
         $steps[] = [
             'key' => 'cash', 'title' => 'Argent de la caisse', 'done' => $counted, 'closureId' => $toCount?->getId(),
+            'drawerBefore' => null === $toCount ? null : $drawer->countedBefore($toCount)?->getRegister(),
             'openTables' => \count($open),
             'openWarning' => [] === $open ? null : sprintf('%d table(s) pas encore réglée(s) (%s) : réglez-les ou notez « Impayé » dans Commandes avant de compter.', \count($open), \App\Service\Money::format($openTotal)),
             'detail' => match (true) {
