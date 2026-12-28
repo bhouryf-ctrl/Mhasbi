@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="/site/img/logo.svg" type="image/svg+xml">
 <link rel="preload" href="/site/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/site/mhasbi.css?v=2">
+<link rel="stylesheet" href="/site/mhasbi.css?v=3">
 <title>Mhasbi : logiciel de gestion pour café, restaurant et commerce en Tunisie</title>
 <meta name="description" content="Caisse, stock, factures, équipe et comptabilité dans une seule application. Pour les cafés, restaurants et commerces en Tunisie. Essai gratuit de 30 jours.">
 <link rel="canonical" href="https://www.mhasbi.tn/">
@@ -129,10 +129,66 @@
   </ul>
 </section>
 
-<section class="bloc" id="tarifs">
-  <h2>Un prix clair, selon votre métier.</h2>
+<section class="bloc tarifs" id="tarifs">
+  <h2>Choisissez votre formule.</h2>
   <p>Prix TTC pour un établissement. À l’année, vous payez 10 mois au lieu de 12.</p>
-  <div class="choix" role="radiogroup" aria-label="Paiement"><label><input type="radio" name="duree" id="mois" checked>Au mois</label><label><input type="radio" name="duree" id="an">À l’année</label></div>
+  <div class="reglages">
+    <div class="choix metier" role="radiogroup" aria-label="Votre métier"><label><input type="radio" name="metier" id="m-cafe" checked>Café</label><label><input type="radio" name="metier" id="m-salon">Salon de thé</label><label><input type="radio" name="metier" id="m-restaurant">Restaurant</label><label><input type="radio" name="metier" id="m-boulangerie">Boulangerie</label><label><input type="radio" name="metier" id="m-epicerie">Épicerie</label><label><input type="radio" name="metier" id="m-boutique">Boutique</label></div>
+    <div class="choix" role="radiogroup" aria-label="Paiement"><label><input type="radio" name="duree" id="mois" checked>Au mois</label><label><input type="radio" name="duree" id="an">À l’année</label></div>
+  </div>
+  <div class="cartes">
+    <article class="carte essentiel">
+      <div class="tete">
+        <div class="montant"><h3>Essentiel</h3><p><span class="si cafe salon boulangerie epicerie boutique"><b><span class="mois">29</span><span class="an">290</span></b> DT<span class="mois">/mois</span><span class="an">/an</span></span></p></div>
+        <p class="pour">Pour compter ses ventes et tenir son stock.</p>
+        <a class="bouton" href="/app/">Essayer gratuitement</a>
+      </div>
+      <ul>
+        <li>Stock, factures et fournisseurs</li>
+        <li>Comptage des ventes</li>
+        <li class="si cafe">Lecture du ticket de votre caisse</li>
+        <li class="si boulangerie boutique">Caisse</li>
+        <li>Bon de commande</li>
+        <li class="si cafe salon boulangerie">Carte en ligne par QR code</li>
+        <li class="si epicerie boutique">Prix en ligne par QR code</li>
+        <li>Export pour le comptable</li>
+      </ul>
+    </article>
+    <article class="carte pro">
+      <div class="tete">
+        <div class="montant"><h3>Pro</h3><p><span class="si cafe boulangerie"><b><span class="mois">59</span><span class="an">590</span></b> DT<span class="mois">/mois</span><span class="an">/an</span></span><span class="si salon epicerie boutique"><b><span class="mois">69</span><span class="an">690</span></b> DT<span class="mois">/mois</span><span class="an">/an</span></span><span class="si restaurant"><b><span class="mois">79</span><span class="an">790</span></b> DT<span class="mois">/mois</span><span class="an">/an</span></span></p></div>
+        <p class="pour">Pour savoir ce que vous gagnez, et où ça fuit.</p>
+        <a class="bouton" href="/app/">Essayer gratuitement</a>
+      </div>
+      <ul>
+        <li class="si cafe salon boulangerie epicerie boutique">Tout l’Essentiel</li>
+        <li class="si restaurant">Stock, bon de commande et carte en ligne</li>
+        <li class="si cafe salon restaurant epicerie">Caisse</li>
+        <li class="si cafe salon restaurant">Tables et commandes par QR code</li>
+        <li class="si salon restaurant">Réservations</li>
+        <li>Analyses des ventes</li>
+        <li>Contrôle anti-fuite</li>
+        <li>Factures lues en photo, 100 par mois</li>
+        <li>Trésorerie et comptabilité</li>
+      </ul>
+    </article>
+    <article class="carte premium">
+      <div class="tete">
+        <div class="montant"><h3>Premium</h3><p><span class="si cafe boulangerie epicerie boutique"><b><span class="mois">99</span><span class="an">990</span></b> DT<span class="mois">/mois</span><span class="an">/an</span></span><span class="si salon"><b><span class="mois">109</span><span class="an">1&nbsp;090</span></b> DT<span class="mois">/mois</span><span class="an">/an</span></span><span class="si restaurant"><b><span class="mois">129</span><span class="an">1&nbsp;290</span></b> DT<span class="mois">/mois</span><span class="an">/an</span></span></p></div>
+        <p class="pour">Pour gérer aussi l’équipe et la paie.</p>
+        <a class="bouton" href="/app/">Essayer gratuitement</a>
+      </div>
+      <ul>
+        <li>Tout le Pro</li>
+        <li>Planning et présence</li>
+        <li>Paie et bulletins</li>
+        <li>Anti-fuite par équipe et alertes</li>
+        <li>Factures lues en photo, 200 par mois</li>
+      </ul>
+    </article>
+  </div>
+  <p class="petit">L’essai gratuit de 30 jours ouvre la formule la plus complète de votre métier.</p>
+  <details class="tous"><summary>Voir les prix de tous les métiers</summary>
   <table class="prix">
     <thead><tr><th scope="col">Métier</th><th scope="col">Essentiel</th><th scope="col">Pro</th><th scope="col">Premium</th></tr></thead>
     <tbody>
@@ -144,12 +200,7 @@
       <tr><th scope="row">Boutique</th><td><span class="mois">29</span><span class="an">290</span> DT</td><td><span class="mois">69</span><span class="an">690</span> DT</td><td><span class="mois">99</span><span class="an">990</span> DT</td></tr>
     </tbody>
   </table>
-  <dl class="formules">
-    <div><dt>Essentiel</dt><dd>Stock, factures, fournisseurs, carte en ligne, bon de commande, comptage des ventes et export comptable.</dd></div>
-    <div><dt>Pro</dt><dd>L’Essentiel, plus la caisse, la lecture des photos, les analyses, la trésorerie et la comptabilité. Selon le métier : tables et réservations.</dd></div>
-    <div><dt>Premium</dt><dd>Le Pro, plus le planning, la présence, la paie et les alertes anti-fuite par équipe.</dd></div>
-  </dl>
-  <p class="petit">L’essai gratuit de 30 jours ouvre la formule la plus complète de votre métier.</p>
+  </details>
 </section>
 
 <section class="bloc" id="questions">
