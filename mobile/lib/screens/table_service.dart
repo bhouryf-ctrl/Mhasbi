@@ -10,11 +10,12 @@ import '../core/models.dart';
 import '../core/session.dart';
 import '../core/trade.dart';
 import '../ui/band.dart';
+import '../ui/paper.dart';
 import '../ui/pieces.dart';
-import '../ui/product_card.dart';
 import '../ui/widgets.dart';
 import 'dish_options.dart';
 import 'checkout_sheet.dart';
+import 'menu_board.dart';
 import 'service_kit.dart';
 
 // ---------------------------------------------------------------------------------------------
@@ -174,16 +175,36 @@ class OrderDrafts {
   ];
 }
 
-/// Le serveur prend la commande d'une table : validée aussitôt (ticket, vente, stock). Rend la commande envoyée.
-/// [tables] : tables libres où elle peut changer de place ; vide pour ajouter à une table occupée.
-Future<Json?> takeOrder(BuildContext context, {required Json table, required OrderDrafts drafts, List<Json> tables = const []}) {
-  final add = tables.isEmpty;
-  return openSheet<Json>(
-    context,
-    title: add ? table['name'] as String : tr('Nouvelle commande'),
-    builder: (_) => _TakeOrder(table: table, tables: tables, drafts: drafts),
-  );
-}
+/// Une table parmi [tables], en grandes cases ; null si on ferme la fenêtre. [drafts] signale les commandes commencées.
+Future<int?> pickTable(BuildContext context, List<Json> tables, {int? current, OrderDrafts? drafts}) => openSheet<int>(
+  context,
+  title: tr('Quelle table ?'),
+  builder: (c) => Wrap(
+    spacing: 10,
+    runSpacing: 10,
+    children: [
+      for (final t in tables)
+        ChoiceChip(
+          label: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 32),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Text([t['name'], if ((drafts?.count(t['id'] as int) ?? 0) > 0) tr('commencée')].join(' · ')),
+            ),
+          ),
+          selected: t['id'] == current,
+          onSelected: (_) => Navigator.pop(c, t['id'] as int),
+        ),
+    ],
+  ),
+);
+
+/// Le serveur prend la commande d'une table, sur le même écran que la caisse : validée aussitôt (ticket, vente, stock).
+/// Rend la commande envoyée. [tables] : tables libres où elle peut changer de place ; vide pour ajouter à une table occupée.
+Future<Json?> takeOrder(BuildContext context, {required Json table, required OrderDrafts drafts, List<Json> tables = const []}) => Navigator.of(
+  context,
+).push<Json>(MaterialPageRoute(builder: (_) => _TakeOrder(table: table, tables: tables, drafts: drafts)));
 
 class _TakeOrder extends StatefulWidget {
   const _TakeOrder({required this.table, required this.tables, required this.drafts});
@@ -200,10 +221,8 @@ class _TakeOrderState extends State<_TakeOrder> {
   late int _table = widget.table['id'] as int;
   late List<DishLine> _cart = OrderDrafts.cart(widget.drafts.of(_table));
   late final _note = TextEditingController(text: widget.drafts.of(_table)?['note'] as String? ?? '');
-  final _filter = MenuFilter();
   List<Json>? _articles;
   Object? _error;
-  Object? _failed;
   bool _busy = false;
 
   /// Référence de l'envoi : un second appui (réseau lent) ne fait pas une seconde commande
@@ -219,7 +238,6 @@ class _TakeOrderState extends State<_TakeOrder> {
   @override
   void dispose() {
     _note.dispose();
-    _filter.dispose();
     super.dispose();
   }
 
@@ -237,15 +255,14 @@ class _TakeOrderState extends State<_TakeOrder> {
     widget.drafts.put(_table, _cart, _note.text.trim());
   }
 
-  /// [ask] : ouvre les choix même sans option réglée, pour écrire une remarque.
-  Future<void> _add(Json a, {bool ask = false}) async {
+  Future<void> _add(Json a) async {
     if (a['unavailable'] == true) return showDone(context, tr('{0} est indisponible', [a['name']]));
     int? grams;
     if (a['soldByWeight'] == true) {
       grams = await askWeight(context, a);
       if (grams == null || !mounted) return;
     }
-    final line = optionsOf(a).isEmpty && !ask ? DishLine(a, grams: grams) : await askOptions(context, a, grams: grams);
+    final line = optionsOf(a).isEmpty ? DishLine(a, grams: grams) : await askOptions(context, a, grams: grams);
     if (line != null && mounted) _change(() => addDish(_cart, line));
   }
 
@@ -270,7 +287,7 @@ class _TakeOrderState extends State<_TakeOrder> {
   }
 
   Future<void> _send() async {
-    setState(() => (_busy = true, _failed = null));
+    setState(() => _busy = true);
     final note = _note.text.trim();
     final sig = '$_table|${_cart.map((l) => '${l.key}x${l.quantity}').join(',')}|$note';
     if (_refFor != sig) {
@@ -289,119 +306,229 @@ class _TakeOrderState extends State<_TakeOrder> {
       widget.drafts.put(_table, const [], '');
       if (mounted) Navigator.pop(context, sent);
     } catch (e) {
-      if (mounted) setState(() => (_busy = false, _failed = e));
+      if (!mounted) return;
+      setState(() => _busy = false);
+      showError(context, e);
+      // Un article a pu manquer entre-temps : la carte se remet à jour
+      unawaited(_load());
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final articles = _articles;
-    if (articles == null) return _error == null ? const SizedBox(height: 220, child: Center(child: CircularProgressIndicator())) : FailNote(tr('La carte ne se charge pas.'), onRetry: _load);
-    if (articles.isEmpty) return Blank(icon: Symbols.menu_book_rounded, title: tr('Aucun article à vendre'), text: tr('Il faut un prix de vente.'));
-    final view = MediaQuery.of(context);
-    final total = _cart.fold<int>(0, (s, l) => s + l.amount);
-    return SizedBox(
-      height: (view.size.height * .88 - view.viewInsets.bottom - 110).clamp(260, 720).toDouble(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: ListView(
-              children: [
-                if (widget.tables.isNotEmpty) ...[
-                  PickField<int>(label: tr('Table'), options: [for (final t in widget.tables) (t['id'] as int, t['name'] as String)], value: _table, onPick: _move),
-                  const SizedBox(height: 14),
-                ],
-                MenuFinder(filter: _filter, articles: articles, onChanged: () => setState(() {})),
-                const SizedBox(height: 6),
-                Lines(children: [for (final a in _filter.pick(articles)) _row(a)]),
-                const SizedBox(height: 14),
-                Field(label: tr('Remarque pour toute la commande'), controller: _note, onChanged: (_) => widget.drafts.put(_table, _cart, _note.text.trim())),
-                const SizedBox(height: 14),
-              ],
-            ),
-          ),
-          if (_failed != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Note('$_failed', mood: Mood.bad)),
-          Container(
-            padding: const EdgeInsets.only(top: 12),
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: Palette.current.border)),
-            ),
-            child: Row(
-              children: [
-                Expanded(child: Text(dt(total), style: Txt.mid.copyWith(fontSize: 20))),
-                if (_cart.isNotEmpty)
-                  QuietButton(
-                    label: tr('Effacer'),
-                    onTap: () => _change(() {
-                      _cart.clear();
-                      _note.clear();
-                    }),
-                  ),
-                const SizedBox(width: 8),
-                FilledButton(onPressed: _cart.isEmpty || _busy ? null : _send, child: Text(trade['sendOrder'])),
-              ],
-            ),
-          ),
-        ],
-      ),
+  int get _total => _cart.fold(0, (s, l) => s + l.amount);
+  int get _count => _cart.fold(0, (s, l) => s + l.quantity);
+
+  Map<int, int> get _counts {
+    final counts = <int, int>{};
+    for (final l in _cart) {
+      counts[l.articleId] = (counts[l.articleId] ?? 0) + l.quantity;
+    }
+    return counts;
+  }
+
+  /// « Moins » sur la carte : la dernière ligne ajoutée de cet article.
+  void _takeOff(Json a) {
+    final l = _cart.where((l) => l.articleId == a['id']).lastOrNull;
+    if (l != null) _step(l, -1);
+  }
+
+  void _empty() {
+    final cart = [..._cart], note = _note.text;
+    _change(() {
+      _cart.clear();
+      _note.clear();
+    });
+    showDone(
+      context,
+      tr('Commande vidée'),
+      onUndo: () {
+        if (!mounted) return;
+        _change(() {
+          _cart.addAll(cart);
+          _note.text = note;
+        });
+      },
     );
   }
 
-  Widget _row(Json a) {
-    final lines = _cart.where((l) => l.articleId == a['id']).toList();
-    final plain = lines.where((l) => l.detail.isEmpty).firstOrNull;
-    final name = a['name'] as String;
-    final out = a['unavailable'] == true;
-    final weighed = a['soldByWeight'] == true;
-    final options = optionsOf(a).isNotEmpty || weighed;
-    final price = weighed ? tr('{0} le kilo', [dt(a['salePrice'] as int)]) : dt(a['salePrice'] as int);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Column(
+  /// Remarque d'une ligne (« sans oignon ») ; sur plusieurs portions, pour une seule ou pour toutes.
+  Future<void> _remark(DishLine l) async {
+    final c = TextEditingController(text: l.note);
+    final picked = await openSheet<int>(
+      context,
+      title: l.article['name'] as String,
+      builder: (sheet) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  button: true,
-                  child: InkWell(
-                    onTap: () => _add(a),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      child: Greyed(
-                        out: out,
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(name, style: Txt.strong.copyWith(height: 1.25)),
-                            Text(optionsOf(a).isNotEmpty ? tr('{0} · avec options', [price]) : price, style: Txt.muted),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              // Déjà dans la commande : on peut encore le retirer
-              if (out && lines.isEmpty) Tag(tr('Indisponible')) else Stepper3(name: name, value: options ? lines.fold(0, (s, l) => s + l.quantity) : plain?.quantity ?? 0, onChanged: (by) => by > 0 ? _add(a) : _step(plain ?? lines.last, -1)),
-            ],
-          ),
-          if (plain != null && !options && !out)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: QuietButton(icon: Symbols.edit_note_rounded, label: tr('Ajouter avec une remarque'), onTap: () => _add(a, ask: true)),
-            ),
-          // Une ligne par réglage : « Saignant, Frites »
-          for (final l in lines)
-            if (l.detail.isNotEmpty) ItemLine(name: l.detail, sub: dt(l.amount), count: l.quantity, onChanged: (by) => _step(l, by)),
+          Field(label: tr('Remarque pour cet article (facultatif)'), controller: c, hint: tr('Exemple : sans oignon'), autofocus: true),
+          const SizedBox(height: 14),
+          if (l.quantity > 1) ...[
+            OutlinedButton(onPressed: () => Navigator.pop(sheet, 1), child: Text(tr('Pour un seul'))),
+            const SizedBox(height: 10),
+          ],
+          FilledButton(onPressed: () => Navigator.pop(sheet, l.quantity), child: Text(l.quantity > 1 ? tr('Pour les {0}', [l.quantity]) : tr('Enregistrer'))),
         ],
       ),
     );
+    final note = c.text.trim();
+    Future<void>.delayed(const Duration(seconds: 1), c.dispose);
+    if (picked == null || !mounted || note == l.note) return;
+    _change(() {
+      final at = _cart.indexOf(l);
+      l.quantity -= picked;
+      if (l.quantity <= 0) _cart.remove(l);
+      final line = DishLine(l.article, options: l.options, note: note, quantity: picked, grams: l.grams);
+      final same = _cart.where((x) => x.key == line.key).firstOrNull;
+      same == null ? _cart.insert(l.quantity > 0 ? at + 1 : at, line) : same.quantity += picked;
+    });
   }
+
+  String get _name => (widget.tables.where((t) => t['id'] == _table).firstOrNull ?? widget.table)['name'] as String;
+
+  Future<void> _changeTable() async => _move(await pickTable(context, widget.tables, current: _table, drafts: widget.drafts));
+
+  @override
+  Widget build(BuildContext context) {
+    final list = _articles;
+    final sub = widget.tables.isEmpty ? tr('Ajout à la commande') : tr('Nouvelle commande');
+    final actions = [if (widget.tables.length > 1) BandAction(icon: Symbols.swap_horiz_rounded, label: tr('Changer de table'), onTap: _busy ? null : _changeTable)];
+    if (list == null || list.isEmpty) {
+      return BandPage(
+        title: _name,
+        sub: sub,
+        actions: actions,
+        onRefresh: _load,
+        children: [
+          if (list != null)
+            Blank(icon: Symbols.menu_book_rounded, title: tr('Aucun article à vendre'), text: tr('Il faut un prix de vente.'))
+          else if (_error == null)
+            const PageSkeleton()
+          else
+            FailNote(tr('La carte ne se charge pas.'), onRetry: _load),
+        ],
+      );
+    }
+    final send = _count == 0 || _busy ? null : _send;
+    return MenuBoard(
+      title: _name,
+      sub: sub,
+      actions: actions,
+      articles: list,
+      counts: _counts,
+      onRefresh: _load,
+      onAdd: _add,
+      onRemove: _takeOff,
+      bar: Row(
+        children: [
+          Expanded(
+            child: BarSum(value: dt(_total), sub: articles(_count), link: tr('Voir la commande'), onTap: _count == 0 ? null : _showCart),
+          ),
+          const SizedBox(width: 12),
+          FilledButton(onPressed: send, child: Text(tr('Envoyer'))),
+        ],
+      ),
+      aside: _aside(FilledButton(onPressed: send, child: Text(trade['sendOrder']))),
+    );
+  }
+
+  List<Widget> _lines(void Function(FutureOr<void> Function()) act) => [
+    for (final l in _cart)
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ItemLine(name: l.article['name'] as String, sub: [if (l.detail.isNotEmpty) l.detail, dt(l.amount)].join(' · '), count: l.quantity, onChanged: (by) => act(() => _step(l, by))),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: QuietButton(icon: Symbols.edit_note_rounded, label: l.note.isEmpty ? tr('Remarque') : tr('Modifier la remarque'), onTap: () => act(() => _remark(l))),
+          ),
+        ],
+      ),
+  ];
+
+  Widget _orderNote() => Field(label: tr('Remarque pour toute la commande'), controller: _note, onChanged: (_) => widget.drafts.put(_table, _cart, _note.text.trim()));
+
+  /// Téléphone : la commande à relire avant l'envoi.
+  Future<void> _showCart() async {
+    final send = await openSheet<bool>(
+      context,
+      title: _name,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, set) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Lines(
+              children: _lines((f) async {
+                await f();
+                if (!sheet.mounted) return;
+                _count == 0 ? Navigator.pop(sheet) : set(() {});
+              }),
+            ),
+            const SizedBox(height: 14),
+            _orderNote(),
+            const SizedBox(height: 14),
+            TotalRow(_total),
+            const SizedBox(height: 12),
+            FilledButton(onPressed: () => Navigator.pop(sheet, true), child: Text(trade['sendOrder'])),
+            Center(
+              child: QuietButton(
+                icon: Symbols.delete_rounded,
+                label: tr('Vider la commande'),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  _empty();
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (send == true && mounted) await _send();
+  }
+
+  /// Grand écran : la commande reste à droite des articles.
+  Widget _aside(Widget send) => PaperTicket(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 44,
+            child: Row(
+              children: [
+                Expanded(child: Text(_name, style: Txt.h2)),
+                if (_count > 0) QuietButton(label: tr('Vider'), onTap: _empty),
+              ],
+            ),
+          ),
+          const DashedRule(),
+          const SizedBox(height: 8),
+          Expanded(
+            child: _count == 0
+                ? Text(tr('Touchez un article'), style: Txt.muted)
+                : SingleChildScrollView(
+                    // La barre de défilement ne couvre pas « plus »
+                    padding: const EdgeInsetsDirectional.only(end: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Lines(children: _lines((f) => f())),
+                        const SizedBox(height: 14),
+                        _orderNote(),
+                      ],
+                    ),
+                  ),
+          ),
+          const SizedBox(height: 12),
+          const DashedRule(),
+          const SizedBox(height: 12),
+          TotalRow(_total),
+          const SizedBox(height: 12),
+          send,
+        ],
+      ),
+    ),
+  );
 }
 
 // ---------------------------------------------------------------------------------------------

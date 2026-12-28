@@ -11,12 +11,11 @@ import '../core/session.dart';
 import '../ui/band.dart';
 import '../ui/paper.dart';
 import '../ui/pieces.dart';
-import '../ui/product_card.dart';
 import '../ui/widgets.dart';
 import 'credits_screen.dart';
 import 'dish_options.dart';
 import 'home_shell.dart';
-import 'menu_spy.dart';
+import 'menu_board.dart';
 import 'checkout_sheet.dart';
 import 'service_kit.dart';
 
@@ -37,8 +36,6 @@ class _TillScreenState extends State<TillScreen> {
   Object? _error;
   final _cart = <DishLine>[];
   final _weighed = <_Weighing>[];
-  final _filter = MenuFilter();
-  final _spy = MenuSpy();
   Draft? _draft;
 
   /// Référence de la vente en cours d'envoi, et le ticket qu'elle couvre
@@ -54,8 +51,6 @@ class _TillScreenState extends State<TillScreen> {
   @override
   void dispose() {
     _draft?.flush(_draftValue);
-    _filter.dispose();
-    _spy.dispose();
     super.dispose();
   }
 
@@ -79,6 +74,18 @@ class _TillScreenState extends State<TillScreen> {
   int _weighedAmount(_Weighing w) => ((_article(w.id)?['salePrice'] as int? ?? 0) * w.grams / 1000).round();
   int get _total => _cart.fold(0, (s, l) => s + l.amount) + _weighed.fold(0, (s, w) => s + _weighedAmount(w));
   int get _count => _cart.fold(0, (s, l) => s + l.quantity) + _weighed.length;
+
+  /// Combien de chaque article sur le ticket
+  Map<int, int> get _counts {
+    final counts = <int, int>{};
+    for (final l in _cart) {
+      counts[l.articleId] = (counts[l.articleId] ?? 0) + l.quantity;
+    }
+    for (final w in _weighed) {
+      counts[w.id] = (counts[w.id] ?? 0) + 1;
+    }
+    return counts;
+  }
 
   // ---- Ticket gardé sur l'appareil
 
@@ -346,9 +353,7 @@ class _TillScreenState extends State<TillScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
     final ready = _data != null && _data!['canSell'] != false && _articles.isNotEmpty;
-    final wide = width >= 900;
     final actions = [
       BandAction(icon: Symbols.history_rounded, label: tr('Derniers tickets'), onTap: _data == null ? null : _history),
       BandAction(
@@ -359,58 +364,25 @@ class _TillScreenState extends State<TillScreen> {
     ];
     final late = _error != null && _data != null ? FailNote(tr('La caisse ne se met plus à jour.'), onRetry: _load) : null;
     if (!ready) return BandPage(title: tr('Caisse'), actions: actions, onRefresh: _load, children: [_notReady()]);
-    final keys = [?late, ..._sections(width)];
-    if (!wide) {
-      return BandPage(
-        title: tr('Caisse'),
-        actions: actions,
-        onRefresh: _load,
-        controller: _spy.scroll,
-        pinned: _strip(),
-        bar: Row(
-          children: [
-            Expanded(
-              child: BarSum(value: dt(_total), sub: articles(_count), link: tr('Voir le ticket'), onTap: _count == 0 ? null : _showCart),
-            ),
-            const SizedBox(width: 12),
-            FilledButton(onPressed: _count == 0 ? null : _pay, child: Text(tr('Encaisser'))),
-          ],
-        ),
-        children: keys,
-      );
-    }
-    final side = width >= Breakpoints.desktop ? Space.l : 20.0;
-    return BandPage(
+    return MenuBoard(
       title: tr('Caisse'),
       actions: actions,
-      body: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      articles: _articles,
+      counts: _counts,
+      notice: late,
+      onRefresh: _load,
+      onAdd: _add,
+      onRemove: (a) => _takeOff(a['id'] as int),
+      bar: Row(
         children: [
-          SizedBox(
-            width: (width >= 1280 ? 208.0 : 104.0) + side,
-            child: Padding(
-              padding: EdgeInsetsDirectional.only(start: side - 4, top: 16),
-              child: _rail(narrow: width < 1280),
-            ),
-          ),
           Expanded(
-            child: SingleChildScrollView(
-              controller: _spy.scroll,
-              padding: const EdgeInsetsDirectional.fromSTEB(14, 20, 18, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (i, k) in keys.indexed) ...[if (i > 0) const SizedBox(height: 22), k],
-                ],
-              ),
-            ),
+            child: BarSum(value: dt(_total), sub: articles(_count), link: tr('Voir le ticket'), onTap: _count == 0 ? null : _showCart),
           ),
-          SizedBox(
-            width: (width >= 1200 ? 340.0 : 280.0) + side,
-            child: Padding(padding: EdgeInsetsDirectional.fromSTEB(0, 20, side, 24), child: _aside()),
-          ),
+          const SizedBox(width: 12),
+          FilledButton(onPressed: _count == 0 ? null : _pay, child: Text(tr('Encaisser'))),
         ],
       ),
+      aside: _aside(),
     );
   }
 
@@ -423,134 +395,6 @@ class _TillScreenState extends State<TillScreen> {
       title: tr('Aucun article à vendre'),
       text: tr('Il faut un prix de vente.'),
       action: manager ? FilledButton(onPressed: () => HomeShell.open(context, 'catalog'), child: Text(tr('Ajouter un article'))) : null,
-    );
-  }
-
-  // ---- Catégories : elles suivent le défilement des articles
-
-  bool get _searching => _filter.search.text.trim().isNotEmpty;
-
-  List<CategoryChoice> get _choices => [for (final c in MenuFilter.categories(_articles)) (key: c, label: trServer(c), count: _articles.where((a) => MenuFilter.categoryOf(a) == c).length)];
-
-  Widget _categories({Axis axis = Axis.vertical, bool narrow = false}) => ValueListenableBuilder<String?>(
-    valueListenable: _spy.active,
-    builder: (context, active, _) {
-      final choices = _choices;
-      final known = choices.any((c) => c.key == active);
-      return CategoryRail(options: choices, value: _searching ? null : (known ? active : choices.first.key), axis: axis, narrow: narrow, onPick: _goTo);
-    },
-  );
-
-  /// Une catégorie touchée : la recherche se ferme et la page va à ses articles.
-  void _goTo(String? category) {
-    if (_filter.searching || _searching) setState(_filter.reset);
-    final still = MediaQuery.disableAnimationsOf(context);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && category != null) _spy.jump(category, still: still);
-    });
-  }
-
-  void _search(bool open) {
-    setState(() => open ? _filter.searching = true : _filter.reset());
-    if (_spy.scroll.hasClients) _spy.scroll.jumpTo(0);
-  }
-
-  /// [always] : champ toujours affiché, sans croix tant qu'il est vide
-  Widget _searchField({bool always = false}) => TextField(
-    controller: _filter.search,
-    autofocus: !always,
-    onChanged: (_) {
-      setState(() {});
-      if (_spy.scroll.hasClients) _spy.scroll.jumpTo(0);
-    },
-    decoration: InputDecoration(
-      hintText: tr('Chercher'),
-      prefixIcon: const Icon(Symbols.search_rounded, size: 22),
-      suffixIcon: always && !_searching ? null : IconButton(tooltip: tr('Fermer la recherche'), icon: const Icon(Symbols.close_rounded, size: 22), onPressed: () => _search(false)),
-    ),
-  );
-
-  Widget _searchButton() {
-    final p = Palette.current;
-    return IconButton.outlined(
-      tooltip: tr('Chercher un article'),
-      style: IconButton.styleFrom(
-        minimumSize: const Size(48, 48),
-        backgroundColor: p.surface,
-        side: BorderSide(color: p.pageLine),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.field)),
-      ),
-      onPressed: () => _search(true),
-      icon: const Icon(Symbols.search_rounded, size: 22),
-    );
-  }
-
-  /// Ordinateur et tablette : colonne fixe à côté des articles.
-  Widget _rail({required bool narrow}) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Padding(padding: const EdgeInsets.all(4), child: narrow ? _searchButton() : _searchField(always: true)),
-      const SizedBox(height: 4),
-      Expanded(child: _categories(narrow: narrow)),
-    ],
-  );
-
-  /// Téléphone : bande fixe en haut de l'écran.
-  Widget _strip() => _filter.searching
-      ? _searchField()
-      : Row(
-          children: [
-            _searchButton(),
-            const SizedBox(width: 10),
-            Expanded(
-              child: ClipRect(
-                clipper: const _SideClip(),
-                child: _categories(axis: Axis.horizontal),
-              ),
-            ),
-          ],
-        );
-
-  List<Widget> _sections(double width) {
-    final narrowSearch = _filter.searching && width >= 900 && width < 1280;
-    if (_searching) return [if (narrowSearch) _searchField(), _keys(width, _filter.pick(_articles), sub: true)];
-    return [
-      if (narrowSearch) _searchField(),
-      for (final c in _choices)
-        Column(
-          key: _spy.keyOf(c.key!),
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(header: true, child: Text(c.label, style: Txt.h2)),
-            const SizedBox(height: 10),
-            _keys(width, _articles.where((a) => MenuFilter.categoryOf(a) == c.key).toList()),
-          ],
-        ),
-    ];
-  }
-
-  /// [sub] : la catégorie sous le nom, utile seulement dans les résultats d'une recherche.
-  Widget _keys(double width, List<Json> shown, {bool sub = false}) {
-    final counts = <int, int>{};
-    for (final l in _cart) {
-      counts[l.articleId] = (counts[l.articleId] ?? 0) + l.quantity;
-    }
-    for (final w in _weighed) {
-      counts[w.id] = (counts[w.id] ?? 0) + 1;
-    }
-    return TileGrid(
-      count: shown.length,
-      phone: width < 340 ? 1 : 2,
-      minWidth: 226,
-      gap: width >= 900 ? 14 : 10,
-      height: ProductCard.heightOf(context),
-      builder: (_, i) => ProductCard(
-        article: shown[i],
-        count: counts[shown[i]['id']] ?? 0,
-        sub: sub ? trServer(MenuFilter.categoryOf(shown[i])) : null,
-        onAdd: () => _add(shown[i]),
-        onRemove: () => _takeOff(shown[i]['id'] as int),
-      ),
     );
   }
 
@@ -638,15 +482,4 @@ class _TillScreenState extends State<TillScreen> {
       ),
     );
   }
-}
-
-/// Coupe la bande sur les côtés seulement : l'ombre des cartes reste entière.
-class _SideClip extends CustomClipper<Rect> {
-  const _SideClip();
-
-  @override
-  Rect getClip(Size size) => Rect.fromLTRB(-4, -12, size.width + 20, size.height + 12);
-
-  @override
-  bool shouldReclip(_SideClip old) => false;
 }
