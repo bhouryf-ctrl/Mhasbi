@@ -72,7 +72,7 @@ security:
         # l'annulation d'une commande validée et le réglage des tables restent au gérant
         - { path: ^/api/tables$, methods: [GET], roles: ROLE_EMPLOYEE }
         # Addition par table (et partagée) : toute l'équipe
-        - { path: ^/api/tables/\d+/(bill|move)$, roles: ROLE_EMPLOYEE }
+        - { path: ^/api/tables/\d+/(bill|bill/dishes|guests|move)$, roles: ROLE_EMPLOYEE }
         - { path: ^/api/orders(/\d+(/(validate|reject|served|delivered|payment|ticket|kitchen-ticket|ready|lines/\d+/remove))?)?$, roles: ROLE_EMPLOYEE }
         - { path: ^/api/orders/(articles|kitchen)$, methods: [GET], roles: ROLE_EMPLOYEE }
         # Production du jour et commandes de gâteaux : toute l'équipe (pâtissier, vendeur)

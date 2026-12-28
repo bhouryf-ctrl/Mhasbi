@@ -57,6 +57,9 @@ String correctionOf(String service) => switch (service.trim().toLowerCase()) {
   _ => tr('Correction : {0}', [trServer(service)]),
 };
 
+/// « 1 client », « 3 clients »
+String guestCount(int n) => n == 1 ? tr('1 client') : tr('{0} clients', [n]);
+
 String articles(num n) => n == 1 ? tr('1 article') : tr('{0} articles', [decimal(n)]);
 
 String broken(int n) => n > 1 ? tr('{0} cassés', [n]) : tr('{0} cassé', [n]);

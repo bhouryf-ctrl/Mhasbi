@@ -350,6 +350,8 @@ final class Presenter
             'payments' => $o->getPayments(),
             'takenBy' => $o->getTakenBy()?->getDisplayName(),
             'server' => $o->getServerName(),
+            'sitting' => $o->getSitting(),
+            'guests' => $o->getGuests(),
             'ticket' => null === $o->getTicketNumber() ? null : $this->ticket($o),
         ];
     }

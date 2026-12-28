@@ -363,6 +363,10 @@ const serverArabic = <String, String>{
   'IRPP, barème annuel': 'IRPP، جدول العام',
   'Taux saisis': 'النسب المدخّلة',
   'Ces taux n\'existent plus : rouvrez la page.': 'النسب هاذي ما عادش موجودة: عاود حلّ الصفحة.',
+  'L\'addition a changé entre-temps : vérifiez-la, puis recommencez.': 'الحساب تبدّل : ثبّت فيه وعاود.',
+  'Choisissez au moins un article à régler.': 'اختار على الأقل حاجة للخلاص.',
+  'Un article n\'est plus sur l\'addition : vérifiez-la, puis recommencez.': 'فمّا حاجة ما عادش في الحساب : ثبّت فيه وعاود.',
+  'Cette commande a une remise partenaire : partagez l\'addition en parts égales.': 'الطلب هذا فيه تخفيض شريك : اقسم الحساب بالتساوي.',
 };
 
 const _days = {'lun.': 'الاثنين', 'mar.': 'الثلاثاء', 'mer.': 'الأربعاء', 'jeu.': 'الخميس', 'ven.': 'الجمعة', 'sam.': 'السبت', 'dim.': 'الأحد'};

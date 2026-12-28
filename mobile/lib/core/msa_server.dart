@@ -1695,4 +1695,11 @@ const standardServer = <String, String>{
   '« {0} » n\'est plus disponible : retirez-le de la commande.': '« {0} » لم يعد متوفّرًا: احذفه من الطلب.',
   '« {0} » : il en reste {1}. Baissez la quantité.': '« {0} »: بقي منه {1}. خفّض الكمية.',
   '« {0} » : il n\'en reste pas assez pour cette commande. Baissez les quantités.': '« {0} »: لم يبق ما يكفي لهذا الطلب. خفّض الكميات.',
+  'L\'addition a changé entre-temps : vérifiez-la, puis recommencez.': 'تغيّر الحساب في الأثناء: تحقّق منه ثم أعد المحاولة.',
+  'Choisissez au moins un article à régler.': 'اختر صنفًا واحدًا على الأقل للدفع.',
+  'Un article n\'est plus sur l\'addition : vérifiez-la, puis recommencez.': 'صنف لم يعد في الحساب: تحقّق منه ثم أعد المحاولة.',
+  'Cette commande a une remise partenaire : partagez l\'addition en parts égales.': 'هذا الطلب عليه تخفيض شريك: اقسم الحساب إلى حصص متساوية.',
+  'Nombre de clients : de 1 à {0}.': 'عدد الزبائن: من 1 إلى {0}.',
+  '« {0} » : de 1 à {1} à régler.': '« {0} »: من 1 إلى {1} للدفع.',
+  'Réglé à part à {0} : {1} (ticket {2})': 'دُفع على حدة على الساعة {0}: {1} (التذكرة {2})',
 };

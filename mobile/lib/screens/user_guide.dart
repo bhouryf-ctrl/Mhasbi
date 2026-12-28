@@ -415,7 +415,7 @@ List<_Case> _cases(Me me) => [
     (id: 'cakes', question: tr('Encaisser un gâteau commandé'), answer: tr('L\'acompte entre en caisse avec un ticket. Au retrait, touchez « Encaisser » : le reste à payer est déjà calculé.')),
     (id: 'cakes', question: tr('Un client annule son gâteau'), answer: tr('Touchez « Annuler la commande », puis choisissez de garder ou de rendre l\'acompte.')),
   ],
-  (id: 'orders', question: tr('Faire l\'addition'), answer: tr('Touchez la table sur le plan, puis « Addition ». Un seul paiement, ou une part par personne.')),
+  (id: 'orders', question: tr('Faire l\'addition'), answer: tr('Touchez la table sur le plan, puis « Addition ». Un seul paiement, des parts égales, ou chacun paie ses articles et peut partir avant les autres.')),
   if (me.has('partners'))
     (id: 'orders', question: tr('Appliquer une remise partenaire'), answer: tr('Le client saisit son code en commandant avec le QR code. La remise est déduite de l\'addition et du ticket.')),
   (id: 'orders', question: tr('Un client perd le réseau'), answer: tr('Il peut renvoyer sa commande : elle n\'arrive qu\'une fois. Il garde son suivi à l\'écran.')),
