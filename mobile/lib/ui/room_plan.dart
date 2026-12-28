@@ -91,7 +91,8 @@ class _PlanTabsState extends State<PlanTabs> {
     // L'onglet ouvert se montre en entier, même le dernier
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final tab = _open.currentContext;
-      if (tab != null && tab.mounted) Scrollable.ensureVisible(tab, alignment: .5, duration: const Duration(milliseconds: 200));
+      // La rangée d'onglets seulement : la page, elle, ne bouge pas
+      if (tab != null && tab.mounted) Scrollable.of(tab).position.ensureVisible(tab.findRenderObject()!, alignment: .5, duration: const Duration(milliseconds: 200));
     });
   }
 
