@@ -14,7 +14,7 @@ final class PriceRulesTest extends ApiTestCase
         $this->articles = array_column($this->api('GET', '/api/articles'), 'id', 'name');
         $this->api('PATCH', '/api/articles/'.$this->articles['Cappuccino'], ['salePrice' => 3_000]);
         $this->api('PATCH', '/api/articles/'.$this->articles['Expresso'], ['salePrice' => 1_500]);
-        $this->api('PATCH', '/api/settings', ['salesMode' => 'both']);
+        $this->api('PATCH', '/api/settings', ['salesMode' => 'room']);
 
         return $this->api('PUT', '/api/tables', ['count' => 1])['tables'][0];
     }

@@ -94,7 +94,7 @@ class _PriceRulesScreenState extends State<PriceRulesScreen> {
                 if (rules.length > 1) Text(tr('Si deux horaires se croisent, le premier de la liste compte.'), style: Txt.muted),
               ],
             ),
-          Note(tr('Le prix change à la caisse, à table et en ligne. Les ventes déjà faites ne bougent pas. Le comptage des ventes du soir garde le prix habituel.')),
+          Note(tr('Le prix change à la caisse, à table et en ligne. Les ventes déjà faites ne bougent pas. Le comptage du soir se fait toujours au prix habituel.')),
         ],
       );
     },

@@ -27,12 +27,14 @@ final class WeightPortions
     /**
      * Choix montrés au client : les parts et leur prix, puis les options de l'article.
      *
+     * @param list<array{name: string, multiple: bool, required: bool, choices: list<array{name: string, price: int}>}>|null $offered choix encore disponibles (Availability::offered)
+     *
      * @return list<array{name: string, multiple: bool, required: bool, choices: list<array{name: string, price: int}>}>
      */
-    public static function options(Article $article): array
+    public static function options(Article $article, ?array $offered = null): array
     {
         if (!$article->isSoldByWeight()) {
-            return $article->getOptions();
+            return $offered ?? $article->getOptions();
         }
 
         return [['name' => self::GROUP, 'multiple' => false, 'required' => true, 'choices' => array_map(

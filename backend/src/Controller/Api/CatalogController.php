@@ -267,6 +267,7 @@ final class CatalogController extends ApiController
         $in = Payload::fromRequest($request);
         if ($in->has('name')) {
             $article->setName($in->requiredString('name', 120));
+            $this->renameInMenus($article);
         }
         $oldRate = $article->getVatRate();
         $this->applyArticle($article, $in);
@@ -347,6 +348,40 @@ final class CatalogController extends ApiController
         }
     }
 
+    /** @return array<int, Article> articles qu'un menu peut proposer */
+    private function linkable(Article $menu): array
+    {
+        $out = [];
+        foreach ($this->em->getRepository(Article::class)->findBy(['cafe' => $this->cafe()]) as $a) {
+            if ($a !== $menu) {
+                $out[(int) $a->getId()] = $a;
+            }
+        }
+
+        return $out;
+    }
+
+    /** Un article renommé garde son nom à jour dans les menus qui le proposent. */
+    private function renameInMenus(Article $article): void
+    {
+        foreach ($this->linkable($article) as $menu) {
+            if (!\in_array($article->getId(), \App\Service\Menu\MenuParts::ids($menu), true)) {
+                continue;
+            }
+            $options = $menu->getOptions();
+            foreach ($options as &$group) {
+                foreach ($group['choices'] as &$choice) {
+                    if (($choice['articleId'] ?? null) === $article->getId()) {
+                        $choice['name'] = $article->getName();
+                    }
+                }
+                unset($choice);
+            }
+            unset($group);
+            $menu->setOptions($options);
+        }
+    }
+
     private function applyArticle(Article $article, Payload $in): void
     {
         if ($in->has('description')) {
@@ -370,7 +405,15 @@ final class CatalogController extends ApiController
             $article->setSoldByWeight((bool) $in->bool('soldByWeight'));
         }
         if ($in->has('options')) {
-            $article->setOptions(\App\Service\Menu\ArticleOptions::read($in->list('options')));
+            $article->setOptions(\App\Service\Menu\ArticleOptions::read($in->list('options'), $this->linkable($article)));
+        }
+        // Un article proposé dans un menu ne devient ni un menu, ni un article au poids
+        if ($article->isSoldByWeight() || [] !== \App\Service\Menu\MenuParts::ids($article)) {
+            foreach (null === $article->getId() ? [] : $this->linkable($article) as $menu) {
+                if (\in_array($article->getId(), \App\Service\Menu\MenuParts::ids($menu), true)) {
+                    throw new \App\Exception\BusinessRuleException([sprintf('« %s » est proposé dans « %s » : retirez-le d\'abord de ce menu.', $article->getName(), $menu->getName())]);
+                }
+            }
         }
         if ($in->has('station')) {
             $station = $in->isNull('station') ? null : $in->string('station', null, 8);

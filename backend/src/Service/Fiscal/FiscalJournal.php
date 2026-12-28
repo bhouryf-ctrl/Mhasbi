@@ -230,7 +230,9 @@ final class FiscalJournal
         foreach ($t->getLines() as $l) {
             $amount = $l['quantity'] * $l['unitPrice'];
             $rate = (int) ($l['vatRate'] ?? 0);
-            $vat[$rate] = ($vat[$rate] ?? 0) + $amount;
+            foreach (\App\Service\Menu\MenuParts::vat($l['parts'] ?? [], $rate, $amount, $l['quantity']) as $r => $a) {
+                $vat[$r] = ($vat[$r] ?? 0) + $a;
+            }
             $lines[] = ['label' => $l['label'], 'quantity' => $l['quantity'], 'unitPrice' => $l['unitPrice'], 'vatRate' => $rate];
         }
 
@@ -243,7 +245,9 @@ final class FiscalJournal
     {
         $vat = $lines = [];
         foreach ($o->getLines() as $l) {
-            $vat[$l->getVatRate()] = ($vat[$l->getVatRate()] ?? 0) + $l->getAmount() - $l->getDiscount();
+            foreach ($l->getVatAmounts() as $rate => $amount) {
+                $vat[$rate] = ($vat[$rate] ?? 0) + $amount;
+            }
             $lines[] = ['label' => $l->getLabel(), 'detail' => $l->getDetail(), 'quantity' => $l->getQuantity(), 'unitPrice' => $l->getUnitPrice(), 'vatRate' => $l->getVatRate()]
                 + ($l->getDiscount() > 0 ? ['discount' => $l->getDiscount()] : []);
         }

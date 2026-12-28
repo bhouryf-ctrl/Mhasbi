@@ -49,9 +49,10 @@ final class TableMenuController extends AbstractController
         $options = [];
         $pictures = [];
         $shown = $articles->menuFor($cafe);
+        $states = $availability->of($cafe, $shown);
         foreach ($shown as $article) {
             $categories[$article->getCategory() ?? 'Autres'][] = $article;
-            $options[$article->getId()] = WeightPortions::options($article);
+            $options[$article->getId()] = WeightPortions::options($article, $availability->offered($article, $states));
             // Sans photo de l'établissement : une photo d'illustration selon l'article
             $pictures[$article->getId()] = MenuIllustrations::url(MenuIllustrations::article($article->getName(), $article->getCategory()));
             if (null !== $version = MenuPhotos::version($article)) {
@@ -64,7 +65,7 @@ final class TableMenuController extends AbstractController
             'table' => $table,
             'categories' => \App\Service\Menu\CourseOrder::sort($categories),
             'ordering' => $ordering,
-            'states' => $availability->of($cafe, $shown),
+            'states' => $states,
             'prices' => TimedPrices::shown($shown),
             'maxQuantity' => ExpressOrders::MAX_QUANTITY,
             'photos' => $photos,

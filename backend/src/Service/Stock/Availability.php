@@ -10,6 +10,7 @@ use App\Entity\StockMovement;
 use App\Entity\TableOrder;
 use App\Enum\MovementType;
 use App\Exception\BusinessRuleException;
+use App\Service\Menu\MenuParts;
 use App\Service\Menu\WeightPortions;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -22,7 +23,7 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 final class Availability
 {
-    public function __construct(private readonly EntityManagerInterface $em)
+    public function __construct(private readonly EntityManagerInterface $em, private readonly MenuParts $menus)
     {
     }
 
@@ -34,6 +35,46 @@ final class Availability
      *                    le stock ne grise rien ; kept : remis en vente par le gérant malgré le stock
      */
     public function of(Cafe $cafe, array $articles): array
+    {
+        $linked = [] === $articles ? [] : array_merge(...array_map(MenuParts::ids(...), $articles));
+        $known = array_map(static fn (Article $a) => $a->getId(), $articles);
+        $out = $this->states($cafe, [...$articles, ...array_values($this->menus->linked($cafe, array_diff($linked, $known)))]);
+        // Un menu manque quand un choix obligatoire n'a plus rien à proposer
+        foreach ($articles as $menu) {
+            $state = &$out[$menu->getId()];
+            foreach ([] === MenuParts::ids($menu) || $state['unavailable'] ? [] : $menu->getOptions() as $group) {
+                $left = array_filter($group['choices'], static fn (array $c) => !isset($c['articleId']) || !($out[$c['articleId']]['unavailable'] ?? true));
+                if ($group['required'] && [] === $left) {
+                    $state = ['unavailable' => true, 'by' => 'stock', 'missing' => [...$state['missing'], ...array_column($group['choices'], 'name')]] + $state;
+                    break;
+                }
+            }
+            unset($state);
+        }
+
+        return $out;
+    }
+
+    /**
+     * Choix proposés à la commande : dans un menu, sans les articles indisponibles.
+     *
+     * @param array<int, array{unavailable: bool}> $states résultat de of()
+     *
+     * @return list<array{name: string, multiple: bool, required: bool, choices: list<array{name: string, price: int, articleId?: int}>}>
+     */
+    public function offered(Article $article, array $states): array
+    {
+        return array_values(array_filter(array_map(static fn (array $g) => ['choices' => array_values(array_filter($g['choices'],
+            static fn (array $c) => !isset($c['articleId']) || !($states[$c['articleId']]['unavailable'] ?? true)))] + $g, $article->getOptions()),
+            static fn (array $g) => [] !== $g['choices']));
+    }
+
+    /**
+     * @param list<Article> $articles
+     *
+     * @return array<int, array{unavailable: bool, by: ?string, today: bool, missing: list<string>, kept: bool}>
+     */
+    private function states(Cafe $cafe, array $articles): array
     {
         $this->loadRecipes($articles);
         $short = [];
@@ -74,13 +115,20 @@ final class Availability
      */
     public function assertCanOrder(TableOrder $order): void
     {
-        $articles = [];
+        $articles = $sold = $ids = [];
+        $cafe = $order->getCafe();
         foreach ($order->getLines() as $line) {
             if (null !== $a = $line->getArticle()) {
                 $articles[$a->getId()] = $a;
+                $sold[] = [$a->getId(), $line->getSoldQuantity()];
+            }
+            // Menu : ce sont les articles choisis qui sortent du stock
+            foreach ($line->getParts() as $p) {
+                $ids[] = $p['articleId'];
+                $sold[] = [$p['articleId'], $line->getQuantity()];
             }
         }
-        $cafe = $order->getCafe();
+        $articles += $this->menus->linked($cafe, $ids);
         $states = $this->of($cafe, array_values($articles));
         foreach ($articles as $id => $article) {
             if ($states[$id]['unavailable']) {
@@ -98,8 +146,8 @@ final class Availability
         }
         $tracked = $this->tracked($products);
         $left = array_map(static fn (Product $p) => $p->getQuantity(), $products);
-        foreach ($order->getLines() as $line) {
-            $article = $line->getArticle();
+        foreach ($sold as [$id, $quantity]) {
+            $article = $articles[$id] ?? null;
             if (null === $article || $states[$article->getId()]['kept']) {
                 continue;
             }
@@ -108,13 +156,13 @@ final class Availability
                 if (!isset($tracked[$id]) || $r->getProduct()->getQuantity() < 0) {
                     continue;
                 }
-                if ($left[$id] < $r->getQuantity() * $line->getSoldQuantity()) {
+                if ($left[$id] < $r->getQuantity() * $quantity) {
                     $possible = $article->isSoldByWeight() ? 0 : intdiv($left[$id], $r->getQuantity());
                     throw new BusinessRuleException([$possible > 0
                         ? sprintf('« %s » : il en reste %d. Baissez la quantité.', $article->getName(), $possible)
                         : sprintf('« %s » : il n\'en reste pas assez pour cette commande. Baissez les quantités.', $article->getName())]);
                 }
-                $left[$id] -= $r->getQuantity() * $line->getSoldQuantity();
+                $left[$id] -= $r->getQuantity() * $quantity;
             }
         }
     }
