@@ -16,6 +16,7 @@ import '../core/waiting_tables.dart';
 import '../ui/pieces.dart';
 import '../ui/widgets.dart';
 import 'checkout_sheet.dart';
+import 'loyalty_card.dart';
 import 'service_kit.dart';
 import 'table_service.dart';
 
@@ -269,16 +270,20 @@ Future<bool> payAway(BuildContext context, List<Json> orders, {required String t
     title: title,
     total: total,
     done: tr('Terminé'),
+    // Ce que rapporte un livreur vient de plusieurs clients : pas de fidélité
+    offers: orders.length == 1 ? offersOf(orders) : null,
+    phone: orders.length == 1 ? orders.first['phone'] as String? : null,
     pay: (p) async {
       final sent = await api.postInOrder(
         '/api/orders/away/pay',
         {
           'payments': [
-            {'method': p.method, 'amount': total},
+            {'method': p.method, 'amount': p.total},
           ],
           ...paid,
           'payRef': ref,
           'handed': handed,
+          'loyalty': ?p.loyalty,
         },
         label: tr('Addition {0} : {1}', [title, dt(total)]),
         group: awayGroup,
@@ -286,11 +291,11 @@ Future<bool> payAway(BuildContext context, List<Json> orders, {required String t
           'paid': {...paid, 'method': p.method, 'handed': handed},
         },
       );
-      if (sent == null) return (label: null, total: total, print: null);
+      if (sent == null) return (label: null, total: p.total, print: null);
       final done = ((sent as Json)['orders'] as List).cast<Json>();
       return (
         label: [for (final o in done) tr('Ticket {0}', [o['ticketNumber']])].join(' · '),
-        total: total,
+        total: p.total,
         print: done.length != 1 || !context.mounted
             ? null
             : () => printPage(context, () => api.bytes('/api/orders/${done.first['id']}/ticket'), 'ticket-${done.first['ticketNumber']}.html', tr('Ticket')),

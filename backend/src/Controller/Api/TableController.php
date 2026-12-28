@@ -4,9 +4,11 @@ namespace App\Controller\Api;
 
 use App\Api\Payload;
 use App\Entity\DiningTable;
+use App\Entity\User;
 use App\Exception\BusinessRuleException;
 use App\Repository\DiningTableRepository;
 use App\Repository\TableOrderRepository;
+use App\Service\Loyalty\Loyalty;
 use App\Service\Room\RoomPlan;
 use Endroid\QrCode\Builder\Builder;
 use Endroid\QrCode\Writer\PngWriter;
@@ -47,10 +49,11 @@ final class TableController extends ApiController
     /**
      * Règlement de l'addition : { payments: [{ method: "cash"|"card"|"d17", amount }] }.
      * Plusieurs parts : addition partagée (chacun paie sa part, avec son moyen).
+     * loyalty: { phone, name?, gift?: { orderId, lineId } } : carte de fidélité du client.
      * Avec orders: [id] ou orderRefs: [référence], seulement ces commandes ; payRef : le même envoi n'encaisse qu'une fois.
      */
     #[Route('/{id}/bill', methods: ['POST'], requirements: ['id' => '\d+'])]
-    public function payBill(int $id, Request $request, \App\Service\Orders\ExpressOrders $service): JsonResponse
+    public function payBill(int $id, Request $request, \App\Service\Orders\ExpressOrders $service, Loyalty $loyalty): JsonResponse
     {
         $table = $this->own(\App\Entity\DiningTable::class, $id);
         $payments = [];
@@ -60,7 +63,7 @@ final class TableController extends ApiController
         }
         $ids = $in->ints('orders');
         $refs = $in->strings('orderRefs');
-        $paid = [] === $ids && [] === $refs ? $service->payBill($table, $payments) : $service->payOrders($table, $ids, $refs, $payments, $in->string('payRef', null, 40));
+        $paid = $loyalty->payOrders($this->cafe(), $in, $this->account(), fn () => [] === $ids && [] === $refs ? $service->payBill($table, $payments) : $service->payOrders($table, $ids, $refs, $payments, $in->string('payRef', null, 40)));
 
         return $this->json($this->billView($table, []) + ['paidTotal' => array_sum(array_map(static fn ($o) => $o->getDue(), $paid))]);
     }
@@ -70,7 +73,7 @@ final class TableController extends ApiController
      * billTotal : total de l'addition affiché ; s'il a changé, rien n'est encaissé. Rend l'addition qui reste.
      */
     #[Route('/{id}/bill/dishes', methods: ['POST'], requirements: ['id' => '\d+'])]
-    public function payDishes(int $id, Request $request, \App\Service\Orders\ExpressOrders $service): JsonResponse
+    public function payDishes(int $id, Request $request, \App\Service\Orders\ExpressOrders $service, Loyalty $loyalty): JsonResponse
     {
         $table = $this->own(DiningTable::class, $id);
         $in = Payload::fromRequest($request);
@@ -81,7 +84,7 @@ final class TableController extends ApiController
         foreach ($in->list('payments') as $p) {
             $payments[] = ['method' => (string) $p->string('method', 'cash', 6), 'amount' => (int) $p->positiveInt('amount', 0)];
         }
-        $paid = $service->payDishes($table, $quantities, $payments, (int) $in->int('billTotal', -1));
+        $paid = $loyalty->payOrders($this->cafe(), $in, $this->account(), fn () => $service->payDishes($table, $quantities, $payments, (int) $in->int('billTotal', -1)));
 
         return $this->json($this->billView($table, $service->openBill($table), $service->guests($table)) + [
             'paidTotal' => array_sum(array_map(static fn ($o) => $o->getDue(), $paid)),
@@ -370,5 +373,12 @@ final class TableController extends ApiController
         }
 
         return $out;
+    }
+
+    private function account(): ?User
+    {
+        $user = $this->getUser();
+
+        return $user instanceof User ? $user : null;
     }
 }

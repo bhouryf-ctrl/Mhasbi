@@ -28,6 +28,7 @@ final class AccountController extends ApiController
         #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl,
         #[Autowire(env: 'ANTHROPIC_API_KEY')] #[\SensitiveParameter] string $readerKey,
         \App\Service\Billing\Subscriptions $subscriptions,
+        \App\Service\Loyalty\Loyalty $loyalty,
     ): JsonResponse
     {
         $user = $this->user();
@@ -57,6 +58,8 @@ final class AccountController extends ApiController
             'makesPastries' => $cafe->getBusinessType()->makesPastries(),
             // Plan de salle et QR codes des tables : ouverts à ce compte ?
             'managesTables' => $cafe->managesTables(),
+            // Fidélité, pour l'encaissement ; null : pas ouverte
+            'loyalty' => $loyalty->isOn($cafe) ? array_diff_key($cafe->getLoyaltyProgram(), ['active' => true]) : null,
             'menuUrl' => $this->menuUrl($baseUrl),
             // Lecture automatique des photos disponible ? Sinon l'application prévient : saisie à la main
             'autoReading' => '' !== trim($readerKey) && $cafe->hasFeature(Feature::PhotoReading),

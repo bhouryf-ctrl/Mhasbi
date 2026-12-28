@@ -12,8 +12,11 @@ import '../core/api.dart';
 import '../core/download.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
+import '../core/models.dart';
+import '../core/session.dart';
 import '../ui/pieces.dart';
 import '../ui/widgets.dart';
+import 'loyalty_card.dart';
 import 'service_kit.dart';
 
 String payLabel(String? method) => switch (method) {
@@ -25,7 +28,8 @@ String payLabel(String? method) => switch (method) {
 };
 
 /// Paiement choisi. [received] est null pour le compte exact.
-typedef Payment = ({String method, int? received, String customer});
+/// [total] : ce que le client paie, article offert déduit ; [loyalty] : son numéro, à envoyer avec le paiement.
+typedef Payment = ({String method, int? received, String customer, int total, Json? loyalty});
 
 /// Ce que le serveur a enregistré. [label] : « Ticket 104 » ; null : gardé sur l'appareil, sans réseau.
 typedef Paid = ({String? label, int total, VoidCallback? print});
@@ -41,11 +45,13 @@ Future<bool> openPay(
   required String done,
   String? note,
   VoidCallback? onSplit,
+  List<Offer>? offers,
+  String? phone,
 }) async {
   final result = await openSheet<(Payment, Paid)>(
     context,
     title: title,
-    builder: (_) => _PayForm(total: total, methods: methods, customers: customers, pay: pay, note: note, onSplit: onSplit),
+    builder: (_) => _PayForm(total: total, methods: methods, customers: customers, pay: pay, note: note, onSplit: onSplit, offers: offers, phone: phone),
   );
   if (result == null) return false;
   if (!context.mounted) return true;
@@ -59,7 +65,7 @@ Future<bool> openPay(
 }
 
 class _PayForm extends StatefulWidget {
-  const _PayForm({required this.total, required this.methods, required this.customers, required this.pay, this.note, this.onSplit});
+  const _PayForm({required this.total, required this.methods, required this.customers, required this.pay, this.note, this.onSplit, this.offers, this.phone});
 
   final int total;
   final List<String> methods;
@@ -67,6 +73,12 @@ class _PayForm extends StatefulWidget {
   final Future<Paid> Function(Payment) pay;
   final String? note;
   final VoidCallback? onSplit;
+
+  /// Articles à offrir par la fidélité ; null : pas de fidélité pour cet encaissement
+  final List<Offer>? offers;
+
+  /// Numéro du client, déjà donné à la commande
+  final String? phone;
 
   @override
   State<_PayForm> createState() => _PayFormState();
@@ -81,6 +93,9 @@ class _PayFormState extends State<_PayForm> {
   final _name = TextEditingController();
   bool _busy = false;
   Object? _failed;
+  CardUse? _card;
+
+  int get _total => widget.total - (_card?.free ?? 0);
 
   @override
   void dispose() {
@@ -89,14 +104,14 @@ class _PayFormState extends State<_PayForm> {
     super.dispose();
   }
 
-  int get _back => _method == 'cash' ? (_got ?? widget.total) - widget.total : 0;
+  int get _back => _method == 'cash' ? (_got ?? _total) - _total : 0;
   String? get _error => _method == 'cash' ? moneyError(_other.text) : null;
   bool get _ok => _error == null && _back >= 0 && (_method != 'credit' || _name.text.trim().isNotEmpty);
 
   Future<void> _pay() async {
     if (_busy || !_ok) return;
     setState(() => (_busy = true, _failed = null));
-    final payment = (method: _method, received: _method == 'cash' ? _got : null, customer: _method == 'credit' ? _name.text.trim() : '');
+    final payment = (method: _method, received: _method == 'cash' ? _got : null, customer: _method == 'credit' ? _name.text.trim() : '', total: _total, loyalty: _card?.body);
     try {
       final paid = await widget.pay(payment);
       if (mounted) Navigator.pop(context, (payment, paid));
@@ -111,7 +126,7 @@ class _PayFormState extends State<_PayForm> {
     final error = _error;
     Widget bill(String label, int? value, {bool wide = false}) {
       final on = _got == value && _other.text.isEmpty;
-      final off = value != null && value < widget.total;
+      final off = value != null && value < _total;
       return Semantics(
         button: true,
         selected: on,
@@ -149,8 +164,9 @@ class _PayFormState extends State<_PayForm> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TotalRow(widget.total, size: 28),
+        TotalRow(_total, size: 28),
         if (widget.note != null) ...[const SizedBox(height: 10), Note(widget.note!, mood: Mood.warn, icon: Symbols.cloud_off_rounded)],
+        if (widget.offers != null && SessionScope.of(context).me?.loyalty != null) ...[const SizedBox(height: 10), LoyaltyRow(offers: widget.offers!, phone: widget.phone, onChanged: (c) => setState(() => _card = c))],
         const SizedBox(height: 14),
         Seg<String>(options: [for (final m in widget.methods) (m, payLabel(m))], value: _method, onPick: (m) => setState(() => _method = m)),
         const SizedBox(height: 14),
@@ -292,7 +308,7 @@ class _PaidViewState extends State<_PaidView> {
       children: [
         if (p.method == 'cash') ...[_Back((p.received ?? paid.total) - paid.total, big: true), const SizedBox(height: 14)],
         if (paid.label == null) ...[Note(tr('Gardé sur l\'appareil, envoyé au retour du réseau'), mood: Mood.warn, icon: Symbols.cloud_off_rounded), const SizedBox(height: 14)],
-        Text([?paid.label, dt(paid.total), payLabel(p.method), if (p.customer.isNotEmpty) p.customer].join(' · '), style: Txt.muted),
+        Text([?paid.label, dt(paid.total), payLabel(p.method), if (p.customer.isNotEmpty) p.customer, if (p.loyalty != null) tr('Fidélité comptée')].join(' · '), style: Txt.muted),
         const SizedBox(height: 14),
         if (paid.print != null) ...[OutlinedButton.icon(onPressed: paid.print, icon: const Icon(Symbols.print_rounded, size: 22), label: Text(tr('Imprimer'))), const SizedBox(height: 14)],
         FilledButton(onPressed: _ready ? () => Navigator.pop(context) : null, child: Text(widget.done)),

@@ -307,6 +307,7 @@ List<_Chapter> _chapters(Me me) => [
       'accounts': tr('Créez un accès pour chaque personne. Un employé ne voit pas les chiffres de l\'établissement.'),
       'tables': tr('Dessinez le plan de la salle, imprimez les QR codes, et laissez vos clients choisir leur table en réservant.'),
       'partners': tr('Créez un code de remise pour une entreprise, un club ou une école.'),
+      'loyalty': tr('Choisissez au bout de combien de visites, ou de quel montant, un article est offert.'),
     },
   ),
   (
@@ -438,6 +439,12 @@ List<_Case> _cases(Me me) => [
       answer: tr('Continuez : commandes et additions sont gardées sur le téléphone et partent au retour d\'internet. Prévenez la préparation de vive voix, elle ne voit pas la commande avant.'),
     ),
   if (me.has('express_order')) (id: 'partners', question: tr('Partenaire facturé au mois'), answer: tr('Le client ne paie rien à table. La somme s\'ajoute à ce que le partenaire doit vous régler.')),
+  if (me.loyalty != null)
+    (
+      id: 'loyalty',
+      question: tr('Offrir un article à un client fidèle'),
+      answer: tr('En encaissant, touchez « Fidélité » et écrivez son numéro. S\'il a droit à un cadeau, choisissez l\'article : il passe à 0 DT sur le ticket.'),
+    ),
   (id: 'till', question: tr('Corriger une vente'), answer: tr('Touchez le ticket dans la liste du jour, puis « Annuler le ticket » avec le motif. Le stock est rendu.')),
   (id: 'till', question: tr('Vendre à crédit'), answer: tr('Choisissez « Crédit » et écrivez le nom du client. Ce qu\'il doit est dans « Crédits clients », en haut de la caisse.')),
   (id: 'till', question: tr('Vendre sans réseau'), answer: tr('Continuez : les ventes sont gardées sur le téléphone et partent au retour du réseau.')),

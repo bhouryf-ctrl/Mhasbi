@@ -25,6 +25,7 @@ enum Feature: string
     case LeakControl = 'leak_control';
     case EveningSummary = 'evening_summary';
     case Partners = 'partners';
+    case Loyalty = 'loyalty';
     case Planning = 'planning';
     case Payroll = 'payroll';
     case LeakTeam = 'leak_team';
@@ -87,6 +88,7 @@ enum Feature: string
             self::LeakTeam => 'Anti-fuite par équipe et alertes',
             self::EveningSummary => 'Résumé du soir sur WhatsApp',
             self::Partners => 'Partenaires et remises',
+            self::Loyalty => 'Fidélité des clients',
         };
     }
 
@@ -111,6 +113,7 @@ enum Feature: string
             self::LeakControl => 'Consommation attendue d\'après les ventes, comparée aux comptages : écarts par produit et par service.',
             self::LeakTeam => 'Écarts selon l\'équipe présente au service, et alerte quand un service dépasse nettement la tolérance.',
             self::Partners => 'Remises pour les membres d\'entreprises ou de clubs partenaires, vérifiées automatiquement, avec relevé mensuel.',
+            self::Loyalty => 'Le client donne son numéro en payant ; au bout d\'un nombre de visites ou d\'un montant dépensé, un article lui est offert.',
             self::EveningSummary => 'Chaque soir, le résumé de la journée (ventes, sorties d\'argent, caisse, fuite) envoyé sur WhatsApp au propriétaire.',
         };
     }
@@ -133,6 +136,7 @@ enum Feature: string
             1 === preg_match('#^/api/leaks/team(/|$)#', $path) => self::LeakTeam,
             1 === preg_match('#^/api/evening-summary/(settings|preview)$#', $path) => self::EveningSummary,
             1 === preg_match('#^/api/partners(/|$)#', $path) => self::Partners,
+            1 === preg_match('#^/api/loyalty(/|$)#', $path) => self::Loyalty,
             1 === preg_match('#^/api/leaks(/|$)#', $path) => self::LeakControl,
             1 === preg_match('#^/api/closures/(count(-sheet)?|machine)$#', $path) => self::SalesCount,
             1 === preg_match('#^/api/(planning|shifts|my-planning)(/|$)#', $path) => self::Planning,

@@ -37,6 +37,7 @@ import 'kitchen_screen.dart';
 import 'leak_screen.dart';
 import 'management_screen.dart';
 import 'orders_screen.dart';
+import 'loyalty_screen.dart';
 import 'partners_screen.dart';
 import 'pastry_screen.dart';
 import 'payroll_rates_screen.dart';
@@ -1189,6 +1190,9 @@ String? _leadNotes(String id) => switch (id) {
             locked: locked('partners'),
             badge: false,
           ),
+        // Au moment d'encaisser : il faut la caisse ou les commandes des tables
+        if (shows('loyalty') && (shows('register') || shows('express_order')))
+          feature('loyalty', 'loyalty', Symbols.loyalty_rounded, tr('Fidélité des clients'), () => const LoyaltyScreen(), sub: tr('Un article offert à vos clients réguliers')),
       ],
     ),
     (

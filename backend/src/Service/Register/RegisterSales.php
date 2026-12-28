@@ -54,8 +54,10 @@ final class RegisterSales
      * Journée clôturée : plus de vente, sauf celle faite avant la clôture ($soldAt) et retenue sur l'appareil faute de réseau.
      *
      * @param list<array{articleId: int, quantity: int}> $lines
+     * @param ?int                                       $offered    article offert par la carte de fidélité : une pièce passe à 0 DT
+     * @param ?callable(string, int): void               $checkOffer refuse le cadeau (nom et prix de l'article) s'il n'est pas permis
      */
-    public function sell(Cafe $cafe, ?User $seller, array $lines, string $payment, ?int $received = null, ?string $customerName = null, ?string $clientRef = null, ?\DateTimeImmutable $soldAt = null): RegisterTicket
+    public function sell(Cafe $cafe, ?User $seller, array $lines, string $payment, ?int $received = null, ?string $customerName = null, ?string $clientRef = null, ?\DateTimeImmutable $soldAt = null, ?int $offered = null, ?callable $checkOffer = null): RegisterTicket
     {
         if (!$cafe->hasFeature(Feature::Register)) {
             throw new BusinessRuleException(['La caisse n\'est pas ouverte : choisissez le mode de vente « Caisse » dans les réglages.']);
@@ -136,6 +138,9 @@ final class RegisterSales
         if ([] === $items) {
             throw new BusinessRuleException(['Ajoutez au moins un article au ticket.']);
         }
+        if (null !== $offered) {
+            $items = self::offerOne($items, $offered, $checkOffer);
+        }
         if (\count($items) > self::MAX_LINES) {
             throw new BusinessRuleException([sprintf('%d articles différents au plus par ticket.', self::MAX_LINES)]);
         }
@@ -149,6 +154,28 @@ final class RegisterSales
         }
 
         return $this->ticket($cafe, $seller, array_values($items), $payment, $received, $customer, $clientRef);
+    }
+
+    /**
+     * @param array<array-key, array<string, mixed>> $items
+     *
+     * @return array<array-key, array<string, mixed>>
+     */
+    private static function offerOne(array $items, int $articleId, ?callable $check): array
+    {
+        $prices = array_map(static fn (array $i) => $i['unitPrice'], array_filter($items, static fn (array $i) => $articleId === $i['articleId'] && !isset($i['grams']) && !isset($i['parts'])));
+        if ([] === $prices) {
+            throw new BusinessRuleException(['Cet article ne peut pas être offert : choisissez-en un autre sur le ticket.']);
+        }
+        $key = array_search(max($prices), $prices, true);
+        $item = $items[$key];
+        null === $check ?: $check($item['label'], $item['unitPrice']);
+        if (0 === --$items[$key]['quantity']) {
+            unset($items[$key]);
+        }
+        $items['offered'] = ['label' => $item['label'].' · offert', 'quantity' => 1, 'unitPrice' => 0] + $item;
+
+        return $items;
     }
 
     /**
