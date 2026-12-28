@@ -157,12 +157,16 @@ final class ExpressOrders
      *
      * @param array<int, int> $quantities ligne => nouvelle quantité
      */
-    public function validate(TableOrder $order, ?User $by, array $quantities = []): void
+    public function validate(TableOrder $order, ?User $by, array $quantities = [], ?\DateTimeImmutable $takenAt = null): void
     {
         if ($this->expireIfOverdue($order)) {
             throw new BusinessRuleException([sprintf('Commande expirée : pas validée dans les %d minutes. Le client voit qu\'il doit appeler le serveur.', self::VALIDATION_MINUTES)]);
         }
-        $this->day->assertOpen($order->getCafe(), $order->getCafe()->businessDay());
+        $closing = $this->day->closing($order->getCafe(), $order->getCafe()->businessDay());
+        // Prise sans internet avant la clôture : elle appartient à cette journée, comme une vente de la caisse
+        if (null !== $closing && (null === $takenAt || $takenAt >= $closing->getClosedAt())) {
+            $this->day->assertOpen($order->getCafe(), $order->getCafe()->businessDay());
+        }
         $this->em->wrapInTransaction(function () use ($order, $by, $quantities): void {
             // Verrou sur l'établissement : les numéros de ticket se suivent sans doublon ni trou
             $this->em->lock($order->getCafe(), LockMode::PESSIMISTIC_WRITE);
@@ -207,9 +211,16 @@ final class ExpressOrders
      * (ticket, vente du jour, stock). Les prix viennent toujours de la carte.
      *
      * @param list<array{articleId: int, quantity: int, grams?: ?int, options?: list<array{group: string, choice: string}>, note?: ?string}> $lines
+     * @param ?\DateTimeImmutable $takenAt prise sans internet, envoyée plus tard : elle garde le prix de l'heure où elle a été
+     *                                     prise, et passe même si un article a manqué depuis (il est déjà servi)
      */
-    public function take(DiningTable $table, array $lines, ?string $note, ?User $by, ?string $clientRef = null, ?int $guests = null): TableOrder
+    public function take(DiningTable $table, array $lines, ?string $note, ?User $by, ?string $clientRef = null, ?int $guests = null, ?\DateTimeImmutable $takenAt = null): TableOrder
     {
+        $now = new \DateTimeImmutable();
+        if (null !== $takenAt && ($takenAt > $now || $takenAt < $now->modify(sprintf('-%d hours', self::OFFLINE_HOURS)))) {
+            $takenAt = null;
+        }
+        $takenAt = $takenAt?->setTimezone($now->getTimezone());
         $cafe = $table->getCafe();
         $clientRef = null === $clientRef || '' === trim($clientRef) ? null : mb_substr(trim($clientRef), 0, 40);
         if (null !== $clientRef) {
@@ -238,22 +249,36 @@ final class ExpressOrders
             if (null === $article || $article->getSalePrice() <= 0) {
                 throw new BusinessRuleException(['Un article n\'a pas de prix de vente : ajoutez son prix sur sa fiche.']);
             }
-            $this->addDish($order, $article, $l, $seen);
+            $this->addDish($order, $article, $l, $seen, $takenAt);
         }
         if ([] === $seen) {
             throw new BusinessRuleException(['Ajoutez au moins un article à la commande.']);
         }
-        $this->availability->assertCanOrder($order);
+        if (null === $takenAt) {
+            $this->availability->assertCanOrder($order);
+        } else {
+            $order->addAdjustment(sprintf('Prise sans internet à %s, reçue à %s', $takenAt->format('H:i'), $now->format('H:i')));
+        }
         if (\count($seen) > self::MAX_LINES) {
             throw new BusinessRuleException([sprintf('%d articles différents au plus par commande.', self::MAX_LINES)]);
         }
         $order->setClientRef($clientRef);
 
         // Enregistrée et validée d'un seul coup : jamais une commande « en attente » oubliée si la validation échoue
-        return $this->em->wrapInTransaction(function () use ($order, $by, $guests): TableOrder {
+        return $this->em->wrapInTransaction(function () use ($table, $cafe, $order, $by, $guests, $clientRef, $takenAt): TableOrder {
+            // Verrou sur la table : le même envoi reçu deux fois en même temps ne fait qu'une commande
+            $this->em->lock($table, LockMode::PESSIMISTIC_WRITE);
+            if (null !== $clientRef && null !== $done = $this->orders->findOneBy(['cafe' => $cafe, 'clientRef' => $clientRef])) {
+                return $done;
+            }
             $this->em->persist($order);
             $this->em->flush();
-            $this->validate($order, $by);
+            $this->validate($order, $by, [], $takenAt);
+            // L'attente en salle compte depuis la prise de commande
+            if (null !== $takenAt && $takenAt >= $cafe->businessDayStart()) {
+                $order->setCreatedAt($takenAt);
+                $this->em->flush();
+            }
             if (null !== $guests) {
                 $this->setGuests($order->getDiningTable(), $guests);
             }
@@ -280,6 +305,9 @@ final class ExpressOrders
         $seen[$key] = true;
         $order->addLine($line);
     }
+
+    /** Une commande prise sans internet garde son heure et ses prix si elle arrive dans ce délai */
+    public const OFFLINE_HOURS = 48;
 
     /** Minutes pendant lesquelles un employé peut encore retirer un plat qui n'est pas prêt ; ensuite, le gérant */
     public const REMOVE_MINUTES = 5;
@@ -496,6 +524,59 @@ final class ExpressOrders
             $this->settle($orders, $payments);
 
             return $orders;
+        });
+    }
+
+    /**
+     * Règle ces commandes précises, vues sur l'appareil du serveur : une addition encaissée sans internet arrive plus
+     * tard, peut-être après d'autres commandes de la table. Le même envoi reçu deux fois n'encaisse qu'une fois.
+     *
+     * @param list<int>                                $ids      commandes connues du serveur
+     * @param list<string>                             $refs     commandes prises sans internet, par leur référence
+     * @param list<array{method: string, amount: int}> $payments
+     *
+     * @return list<TableOrder>
+     */
+    public function payOrders(DiningTable $table, array $ids, array $refs, array $payments, ?string $payRef = null): array
+    {
+        $payRef = null === $payRef || '' === trim($payRef) ? null : mb_substr(trim($payRef), 0, 40);
+
+        return $this->em->wrapInTransaction(function () use ($table, $ids, $refs, $payments, $payRef): array {
+            $this->em->lock($table, LockMode::PESSIMISTIC_WRITE);
+            $orders = [];
+            foreach ([...array_map(static fn (int $id) => ['id' => $id], $ids), ...array_map(static fn (string $ref) => ['clientRef' => $ref], $refs)] as $by) {
+                $order = $this->orders->findOneBy(['cafe' => $table->getCafe()] + $by);
+                if (null === $order) {
+                    throw new BusinessRuleException(['Une commande de cette addition n\'a pas été reçue : vérifiez la table.']);
+                }
+                $this->em->refresh($order);
+                $orders[$order->getId()] = $order;
+            }
+            if ([] === $orders) {
+                throw new BusinessRuleException(['Rien à régler pour cette table.']);
+            }
+            if (null !== $payRef && [] === array_filter($orders, static fn (TableOrder $o) => null === $o->getPaidAt() || $payRef !== $o->getPayRef())) {
+                return array_values($orders);
+            }
+            foreach ($orders as $o) {
+                if (null !== $o->getPaidAt()) {
+                    throw new BusinessRuleException([sprintf('Le ticket %d est déjà réglé : cette addition a été encaissée deux fois, vérifiez la table.', $o->getTicketNumber())]);
+                }
+                if (OrderStatus::Validated !== $o->getStatus()) {
+                    throw new BusinessRuleException([sprintf('Une commande de cette addition n\'est plus à régler (%s) : vérifiez la table.', mb_strtolower($o->getStatus()->label()))]);
+                }
+                $o->setPayRef($payRef);
+            }
+            $this->settle(array_values($orders), $payments);
+            // Prise et réglée avant d'arriver ici : les clients sont servis
+            foreach ($orders as $o) {
+                if (\in_array($o->getClientRef(), $refs, true)) {
+                    $o->setDelivered(true);
+                }
+            }
+            $this->em->flush();
+
+            return array_values($orders);
         });
     }
 

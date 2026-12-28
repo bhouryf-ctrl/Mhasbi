@@ -66,6 +66,11 @@ class Api {
 
   static const _cachePrefix = 'mhasbi_cache:';
   static const _pendingKey = 'mhasbi_pending';
+  static const _rejectedKey = 'mhasbi_rejected';
+
+  /// Réseau trop lent : au-delà, on montre ce qui est gardé, ou on garde l'envoi.
+  static const _patience = Duration(seconds: 15);
+  static Future<bool> _always() async => true;
   Timer? _retry;
   bool _flushing = false;
 
@@ -83,7 +88,8 @@ class Api {
   Future<dynamic> get(String path, [Map<String, String>? query]) async {
     final key = '$_cachePrefix${uri(path, query)}';
     try {
-      final response = await _request(() => _client.get(uri(path, query), headers: _headers));
+      // Réponse gardée : inutile d'attendre longtemps un réseau trop faible
+      final response = await _request(() => _client.get(uri(path, query), headers: _headers), giveUp: () async => await storage.read(key) != null);
       final body = utf8.decode(response.bodyBytes);
       if (token != null) unawaited(storage.write(key, jsonEncode({'at': DateTime.now().toIso8601String(), 'body': body})));
       return body.isEmpty ? null : jsonDecode(body);
@@ -98,6 +104,9 @@ class Api {
       return body.isEmpty ? null : jsonDecode(body);
     }
   }
+
+  /// Lecture qui doit être à jour (une addition) : jamais la dernière réponse gardée.
+  Future<dynamic> fresh(String path) => _send(() => _client.get(uri(path), headers: _headers), giveUp: _always);
 
   Future<dynamic> post(String path, [Object? body]) => _send(() => _client.post(uri(path), headers: _headers, body: jsonEncode(body ?? {})));
 
@@ -141,6 +150,25 @@ class Api {
     }
   }
 
+  /// Commande ou encaissement d'une table. [body] porte une référence : reçu deux fois, il ne compte qu'une fois ; on peut
+  /// donc le garder dès que le serveur tarde à répondre. Les envois d'un même [group] partent dans l'ordre.
+  /// [late] complète l'envoi s'il part plus tard ; [local] est ce que les écrans montrent en attendant.
+  Future<dynamic> postInOrder(String path, Map<String, dynamic> body, {required String label, required String group, required Map<String, dynamic> local, Map<String, dynamic> late = const {}}) async {
+    final item = PendingSend(id: _newId(), method: 'POST', path: path, body: {...body, ...late}, label: label, token: token, group: group, local: local);
+    if (status.pending.any((p) => p.group == group)) {
+      await _enqueue(item);
+      unawaited(flush());
+      return null;
+    }
+    try {
+      return await _send(() => _client.post(uri(path), headers: _headers, body: jsonEncode(body)), giveUp: _always);
+    } on ApiException catch (e) {
+      if (!e.offline) rethrow;
+      await _enqueue(item);
+      return null;
+    }
+  }
+
   /// Envoi de photos qui attend le réseau s'il le faut : renvoie null quand il est gardé sur l'appareil.
   Future<dynamic> uploadOrQueue(String path, List<UploadPage> pages, {Map<String, String> fields = const {}, required String label}) async {
     try {
@@ -154,8 +182,11 @@ class Api {
 
   /// Au lancement : reprend les envois restés sur l'appareil.
   Future<void> restorePending() async {
+    status.onDismiss = () => unawaited(storage.write(_rejectedKey, null));
+    final refused = await storage.read(_rejectedKey);
+    if (refused != null) status.rejected = (jsonDecode(refused) as List).cast<String>();
     final saved = await storage.read(_pendingKey);
-    if (saved == null) return;
+    if (saved == null) return status.changed();
     try {
       status.pending = [for (final j in jsonDecode(saved) as List) PendingSend.fromJson(j as Map<String, dynamic>)];
     } catch (_) {
@@ -178,11 +209,21 @@ class Api {
         try {
           await _replay(item);
         } on ApiException catch (e) {
-          if (e.status == 0) break; // toujours pas de réponse : on réessaiera
+          // Pas de réponse, serveur qui redémarre ou trop de demandes : on réessaiera
+          if (e.status == 0 || e.status == 429 || (e.status >= 502 && e.status <= 504)) break;
+          if (e.status >= 500 && ++item.tries < 10) {
+            await _savePending();
+            break;
+          }
+          // Refusé : gardé sur l'appareil jusqu'à ce que l'utilisateur l'ait lu
           status.rejected = [...status.rejected, '${item.label} : ${e.messages.join(' ')}'];
+          await storage.write(_rejectedKey, jsonEncode(status.rejected));
         }
-        status.pending = status.pending.sublist(1);
-        await storage.write(_pendingKey, jsonEncode([for (final p in status.pending) p.toJson()]));
+        status.pending = [
+          for (final p in status.pending)
+            if (p.id != item.id) p,
+        ];
+        await _savePending();
         status.changed();
       }
     } finally {
@@ -202,14 +243,20 @@ class Api {
   Future<void> clearCache() => storage.removeWhere((key) => key.startsWith(_cachePrefix));
 
   Future<void> _enqueue(PendingSend item) async {
-    final pending = [...status.pending, item];
-    if (!await storage.write(_pendingKey, jsonEncode([for (final p in pending) p.toJson()]))) {
+    // Ajouté tout de suite : un envoi qui part pendant l'écriture ne revient pas dans la liste
+    status.pending = [...status.pending, item];
+    if (!await _savePending()) {
+      status.pending = [
+        for (final p in status.pending)
+          if (p.id != item.id) p,
+      ];
       throw ApiException(0, ["Pas de réseau, et plus assez de place sur l'appareil pour garder cet envoi."]);
     }
-    status.pending = pending;
     status.changed();
     _scheduleRetry();
   }
+
+  Future<bool> _savePending() => storage.write(_pendingKey, jsonEncode([for (final p in status.pending) p.toJson()]));
 
   Future<void> _replay(PendingSend item) async {
     final headers = {if (item.token != null) 'Authorization': 'Bearer ${item.token}', 'Accept': 'application/json'};
@@ -244,9 +291,19 @@ class Api {
 
   Map<String, String> get _headers => {...authHeaders, 'Content-Type': 'application/json', 'Accept': 'application/json'};
 
-  Future<http.Response> _guard(Future<http.Response> Function() call) async {
+  /// [giveUp] : le réseau tarde, faut-il continuer comme sans internet ? Sinon on attend encore.
+  Future<http.Response> _guard(Future<http.Response> Function() call, Future<bool> Function()? giveUp) async {
     try {
-      return await call().timeout(const Duration(seconds: 45));
+      final response = call();
+      if (giveUp == null) return await response.timeout(const Duration(seconds: 45));
+      try {
+        return await response.timeout(_patience);
+      } on TimeoutException {
+        if (!await giveUp()) return await response.timeout(const Duration(seconds: 30));
+        status.setOnline(false);
+        _scheduleRetry();
+        throw ApiException(0, ['Le serveur ne répond pas. Réessayez dans un instant.'], offline: true);
+      }
     } on ApiException {
       rethrow;
     } on TimeoutException {
@@ -260,16 +317,16 @@ class Api {
   }
 
   /// Envoie, vérifie la réponse, et note que le serveur répond (les envois en attente partent alors).
-  Future<http.Response> _request(Future<http.Response> Function() call, {bool replay = false}) async {
-    final response = await _guard(call);
+  Future<http.Response> _request(Future<http.Response> Function() call, {bool replay = false, Future<bool> Function()? giveUp}) async {
+    final response = await _guard(call, giveUp);
     status.setOnline(true);
     if (!replay && status.pending.isNotEmpty) unawaited(flush());
     _check(response, replay: replay);
     return response;
   }
 
-  Future<dynamic> _send(Future<http.Response> Function() call) async {
-    final response = await _request(call);
+  Future<dynamic> _send(Future<http.Response> Function() call, {Future<bool> Function()? giveUp}) async {
+    final response = await _request(call, giveUp: giveUp);
     if (response.bodyBytes.isEmpty) return null;
     return jsonDecode(utf8.decode(response.bodyBytes));
   }

@@ -4,11 +4,13 @@ import 'dart:math' as math;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/api.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../core/trade.dart';
+import '../core/waiting_tables.dart';
 import '../ui/band.dart';
 import '../ui/paper.dart';
 import '../ui/pieces.dart';
@@ -81,13 +83,18 @@ class BusyTable {
   /// Acceptées et pas encore réglées
   List<Json> get unpaid => orders.where((o) => o['status'] == 'validated').toList();
   bool get paid => orders.every((o) => o['paid'] == true);
+
+  /// Une commande au moins est encore sur l'appareil, faute d'internet
+  bool get waiting => orders.any((o) => o['waiting'] == true);
   List<Json> get lines => [for (final o in orders) ...(o['lines'] as List).cast<Json>()];
 
   /// Le nombre est noté sur une commande de la tablée, peut-être déjà réglée : on le cherche dans toutes.
   static int? _guests(List<Json> table, List<Json> all) {
     final sitting = (table.where((o) => o['paid'] != true).firstOrNull ?? table.first)['sitting'];
     final sum = sitting == null ? 0 : all.where((o) => o['sitting'] == sitting).fold(0, (s, o) => s + (o['guests'] as int? ?? 0));
-    return sum > 0 ? sum : null;
+    final waiting = table.where((o) => o['waiting'] == true).fold(0, (s, o) => s + (o['guests'] as int? ?? 0));
+    if (sum + waiting > 0) return sum + waiting;
+    return null;
   }
 
   /// Tables en cours, la plus pressée puis la plus ancienne d'abord.
@@ -350,21 +357,28 @@ class _TakeOrderState extends State<_TakeOrder> {
     final note = _note.text.trim();
     final sig = '$_table|${_cart.map((l) => '${l.key}x${l.quantity}').join(',')}|$note|$_guests';
     if (_refFor != sig) {
-      _ref = 'order-${DateTime.now().microsecondsSinceEpoch}';
+      _ref = sendRef('order');
       _refFor = sig;
     }
     try {
-      final sent =
-          await SessionScope.api(context).post('/api/orders', {
-                'tableId': _table,
-                'clientRef': _ref,
-                'lines': [for (final l in _cart) l.body],
-                if (note.isNotEmpty) 'note': note,
-                'guests': ?_guests,
-              })
-              as Json;
+      final local = _local(note);
+      final sent = await SessionScope.api(context).postInOrder(
+        '/api/orders',
+        {
+          'tableId': _table,
+          'clientRef': _ref,
+          'lines': [for (final l in _cart) l.body],
+          if (note.isNotEmpty) 'note': note,
+          'guests': ?_guests,
+        },
+        // Envoyée plus tard, elle garde son heure et ses prix
+        late: {'takenAt': DateTime.now().toUtc().toIso8601String()},
+        label: tr('Commande {0} : {1}', [_name, dt(_total)]),
+        group: tableGroup(_table),
+        local: {'order': local},
+      ) as Json?;
       widget.drafts.put(_table, const [], '');
-      if (mounted) Navigator.pop(context, sent);
+      if (mounted) Navigator.pop(context, sent ?? {...local, 'waiting': true});
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
@@ -373,6 +387,26 @@ class _TakeOrderState extends State<_TakeOrder> {
       unawaited(_load());
     }
   }
+
+  /// La commande telle que la salle la voit tant qu'elle n'est pas partie.
+  Json _local(String note) => {
+    'clientRef': _ref,
+    'status': 'validated',
+    'tableId': _table,
+    'table': _name,
+    'note': note.isEmpty ? null : note,
+    'lines': [
+      for (final (i, l) in _cart.indexed)
+        {'id': -1 - i, 'articleId': l.articleId, 'label': l.article['name'], 'quantity': l.quantity, 'unitPrice': l.unitPrice, 'amount': l.amount, 'detail': l.detail, 'ready': false},
+    ],
+    'total': _total,
+    'due': _total,
+    'discount': 0,
+    'guests': _guests,
+    'createdAt': DateTime.now().toIso8601String(),
+    'takenBy': SessionScope.of(context).me?.displayName,
+    'paid': false,
+  };
 
   int get _total => _cart.fold(0, (s, l) => s + l.amount);
   int get _count => _cart.fold(0, (s, l) => s + l.quantity);
@@ -603,6 +637,35 @@ class _TakeOrderState extends State<_TakeOrder> {
 // Encaisser une table
 // ---------------------------------------------------------------------------------------------
 
+/// Addition du serveur ; sans internet, ou tant qu'une commande de la table attend, celle que l'appareil calcule sur [orders].
+Future<Json> loadBill(Api api, Json table, List<Json> orders) async {
+  final id = table['id'] as int;
+  Json local() => localBill(id, table['name'] as String, orders);
+  if (tableWaits(api.status.pending, id)) return local();
+  try {
+    return await api.fresh('/api/tables/$id/bill') as Json;
+  } on ApiException catch (e) {
+    if (!e.offline || orders.isEmpty) rethrow;
+    return local();
+  }
+}
+
+/// Règle toute l'addition affichée. null : gardé sur l'appareil, sans internet. [ref] : reçu deux fois, il n'encaisse qu'une fois.
+Future<dynamic> sendBill(Api api, Json table, Json bill, List<Json> payments, String ref) {
+  final paid = paidOrders(bill);
+  return api.postInOrder(
+    '/api/tables/${table['id']}/bill',
+    {'payments': payments, ...paid, 'payRef': ref},
+    label: tr('Addition {0} : {1}', [table['name'], dt(bill['total'] as int)]),
+    group: tableGroup(table['id'] as int),
+    local: {
+      'paid': {...paid, 'method': payments.first['method']},
+    },
+  );
+}
+
+String _localBillText() => tr('Sans internet : cette addition compte les commandes vues sur cet appareil.');
+
 /// Toute l'addition de la table d'un coup ; « Partager l'addition » ouvre les parts. true : réglée.
 Future<bool> payTable(BuildContext context, BusyTable busy) async {
   final table = {'id': busy.id, 'name': busy.name};
@@ -610,26 +673,27 @@ Future<bool> payTable(BuildContext context, BusyTable busy) async {
   final api = SessionScope.api(context);
   final Json bill;
   try {
-    bill = await api.get('/api/tables/${table['id']}/bill') as Json;
+    bill = await loadBill(api, table, busy.orders);
   } catch (e) {
     if (context.mounted) showError(context, e);
     return false;
   }
   if (!context.mounted) return false;
   final total = bill['total'] as int;
+  final ref = sendRef('pay');
   var split = false;
   final paid = await openPay(
     context,
     title: table['name'] as String,
     total: total,
     done: tr('Terminé'),
+    note: bill['local'] == true ? _localBillText() : null,
     onSplit: () => split = true,
     pay: (p) async {
-      await api.post('/api/tables/${table['id']}/bill', {
-        'payments': [
-          {'method': p.method, 'amount': total},
-        ],
-      });
+      final sent = await sendBill(api, table, bill, [
+        {'method': p.method, 'amount': total},
+      ], ref);
+      if (sent == null) return (label: null, total: total, print: null);
       final ticket = order?['ticketNumber'];
       return (
         label: [if (ticket != null) tr('Ticket {0}', [ticket]), table['name']].join(' · '),
@@ -638,16 +702,19 @@ Future<bool> payTable(BuildContext context, BusyTable busy) async {
       );
     },
   );
-  if (split && context.mounted) return await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => TableBillScreen(table: table))) ?? false;
+  if (split && context.mounted) return await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => TableBillScreen(table: table, orders: busy.orders))) ?? false;
   return paid;
 }
 
 /// Addition de la table : tout ce qui a été commandé et pas encore réglé.
 /// Un seul paiement, ou addition partagée (chacun sa part, avec son moyen de paiement).
 class TableBillScreen extends StatefulWidget {
-  const TableBillScreen({super.key, required this.table});
+  const TableBillScreen({super.key, required this.table, this.orders = const []});
 
   final Json table;
+
+  /// Commandes de la table déjà à l'écran : l'addition s'y calcule sans internet
+  final List<Json> orders;
 
   @override
   State<TableBillScreen> createState() => _TableBillScreenState();
@@ -675,6 +742,8 @@ class _TableBillScreenState extends State<TableBillScreen> {
   bool _some = false;
 
   static const _methods = ['cash', 'card', 'd17'];
+  final _ref = sendRef('pay');
+  bool get _offline => _bill?['local'] == true;
 
   @override
   void initState() {
@@ -694,7 +763,7 @@ class _TableBillScreenState extends State<TableBillScreen> {
 
   Future<void> _load() async {
     try {
-      final bill = await SessionScope.api(context).get('/api/tables/${widget.table['id']}/bill') as Json;
+      final bill = await loadBill(SessionScope.api(context), widget.table, widget.orders);
       if (!mounted) return;
       setState(() {
         _bill = bill;
@@ -774,13 +843,11 @@ class _TableBillScreenState extends State<TableBillScreen> {
   Future<void> _pay() async {
     setState(() => _busy = true);
     try {
-      await SessionScope.api(context).post('/api/tables/${widget.table['id']}/bill', {
-        'payments': [
-          for (final s in _shares) {'method': s.method, 'amount': parseDt(s.amount.text) ?? 0},
-        ],
-      });
+      final sent = await sendBill(SessionScope.api(context), widget.table, _bill!, [
+        for (final s in _shares) {'method': s.method, 'amount': parseDt(s.amount.text) ?? 0},
+      ], _ref);
       if (!mounted) return;
-      showDone(context, tr('Addition réglée : {0}', [dt(_total)]));
+      showDone(context, sent == null ? tr('Addition réglée : {0}. Gardée sur l\'appareil, envoyée au retour du réseau.', [dt(_total)]) : tr('Addition réglée : {0}', [dt(_total)]));
       Navigator.pop(context, true);
     } catch (e) {
       if (mounted) showError(context, e);
@@ -817,6 +884,7 @@ class _TableBillScreenState extends State<TableBillScreen> {
           : empty
           ? [Blank(icon: Symbols.receipt_long_rounded, title: tr('Rien à régler'), text: tr('Cette table n\'a pas de commande en cours.'))]
           : [
+              if (_offline) Note(_localBillText(), mood: Mood.warn, icon: Symbols.cloud_off_rounded),
               if (!_byDish) _statement(bill),
               Panel(
                 title: tr('Partager l\'addition'),
@@ -841,6 +909,7 @@ class _TableBillScreenState extends State<TableBillScreen> {
   );
 
   List<Widget> _byDishes() {
+    if (_offline) return [Note(tr('Le partage par article demande internet. Sans internet, partagez en parts égales ou changez les montants.'), mood: Mood.warn)];
     if (_discounted) return [Note(tr('Cette addition a une remise partenaire : partagez-la en parts égales.'), mood: Mood.warn)];
     final all = _dishes.every((l) => _picked[l['id']] == l['quantity']);
     return [

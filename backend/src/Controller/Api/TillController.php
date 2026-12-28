@@ -194,7 +194,7 @@ final class TillController extends ApiController
         ];
     }
 
-    private static function moment(?string $value): ?\DateTimeImmutable
+    public static function moment(?string $value): ?\DateTimeImmutable
     {
         try {
             return null === $value || '' === $value ? null : new \DateTimeImmutable($value);

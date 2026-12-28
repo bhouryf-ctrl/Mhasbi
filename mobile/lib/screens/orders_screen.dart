@@ -7,9 +7,11 @@ import 'package:material_ui/material_ui.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
+import '../core/offline.dart';
 import '../core/pending_orders.dart';
 import '../core/session.dart';
 import '../core/trade.dart';
+import '../core/waiting_tables.dart';
 import '../ui/band.dart';
 import '../ui/pieces.dart';
 import '../ui/room_plan.dart';
@@ -50,11 +52,26 @@ class _OrdersScreenState extends State<OrdersScreen> {
   /// Veilleur des commandes : prévenu que cet écran sonne lui-même, et tenu à jour du nombre en attente.
   PendingOrders? _watcher;
 
+  /// Envois gardés sur l'appareil : l'écran suit leur départ.
+  OfflineStatus? _offline;
+  int _waits = 0;
+
+  void _onOffline() {
+    if (!mounted) return;
+    final n = _offline!.pending.length;
+    // Un envoi est parti : la commande a maintenant son ticket
+    if (n < _waits) unawaited(_load());
+    _waits = n;
+    setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
     _table = widget.table;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // La carte est lue d'avance : elle reste là si le réseau se coupe
+      unawaited(SessionScope.api(context).get('/api/orders/articles').then((_) {}, onError: (_) {}));
       _drafts = await OrderDrafts.load(context);
       await _load();
       final t = widget.table == null ? null : _tablesBusy.where((b) => b.id == widget.table).firstOrNull;
@@ -70,11 +87,17 @@ class _OrdersScreenState extends State<OrdersScreen> {
       _watcher = PendingOrders.read(context);
       _watcher?.screenOpened();
     }
+    if (_offline == null) {
+      _offline = SessionScope.api(context).status;
+      _waits = _offline!.pending.length;
+      _offline!.addListener(_onOffline);
+    }
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _offline?.removeListener(_onOffline);
     _watcher?.screenClosed();
     super.dispose();
   }
@@ -109,7 +132,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
   /// Détail à côté de la liste, seulement s'il y a la place
   bool get _side => MediaQuery.sizeOf(context).width >= 1180;
   List<Json> get _tables => ((_info?['tables'] as List?) ?? const []).cast<Json>();
-  List<BusyTable> get _tablesBusy => BusyTable.of(_orders ?? const []);
+
+  /// Les commandes du serveur et celles qui attendent sur l'appareil.
+  List<Json> get _all => withWaiting(_orders ?? const [], _offline?.pending ?? const []);
+  List<BusyTable> get _tablesBusy => BusyTable.of(_all);
 
   // ---- Gestes
 
@@ -316,6 +342,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
     setState(() {});
     if (sent == null) return;
     _table = sent['tableId'] as int;
+    if (sent['waiting'] == true) {
+      return showDone(context, tr('{0} : commande gardée sur l\'appareil. Prévenez la préparation, elle ne la voit pas encore.', [sent['table']]));
+    }
     showDone(context, tr('{0} : commande envoyée', [sent['table']]), onUndo: _undoSent(sent['id'] as int));
     await showStockWarnings(context, sent['stockWarnings']);
     await _load();
@@ -355,8 +384,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
       builder: (c) => _TableDetail(
         table: BusyTable([o], guests: o['guests'] as int?),
         actions: (_) => [
-          if (o['ticketNumber'] != null) FilledButton.icon(onPressed: () => _print(o), icon: const Icon(Symbols.print_rounded, size: 22), label: Text(tr('Réimprimer le ticket'))),
-          if (o['status'] == 'served' && o['paymentMethod'] != 'unpaid')
+          if (o['payWaiting'] == true) Note(tr('Encaissée sans internet : elle est envoyée au retour du réseau, avec son ticket.'), mood: Mood.warn, icon: Symbols.cloud_off_rounded)
+          else if (o['ticketNumber'] != null) FilledButton.icon(onPressed: () => _print(o), icon: const Icon(Symbols.print_rounded, size: 22), label: Text(tr('Réimprimer le ticket'))),
+          if (o['status'] == 'served' && o['paymentMethod'] != 'unpaid' && o['payWaiting'] != true)
             _more([
               (Symbols.swap_horiz_rounded, o['paymentMethod'] == 'card' ? tr('Payée en espèces') : tr('Payée par carte'), () => _payment(Navigator.of(c), o)),
               if (_manager) (Symbols.money_off_rounded, tr('Parti sans payer'), () => _unpaid(Navigator.of(c), o)),
@@ -378,6 +408,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   /// Les gestes d'une commande de la table.
   List<Widget> _actions(NavigatorState? sheet, BusyTable t, Json o) {
+    if (o['waiting'] == true) return const [];
     final state = orderState(o);
     return switch (state) {
       OrderState.fresh => [
@@ -394,11 +425,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
   /// Les gestes de toute la table.
   List<Widget> _foot(NavigatorState? sheet, BusyTable t) {
     final unpaid = t.unpaid;
-    final settled = t.orders.where((o) => o['paid'] == true).lastOrNull;
+    final settled = t.orders.where((o) => o['paid'] == true && o['payWaiting'] != true).lastOrNull;
     final served = unpaid.isNotEmpty && unpaid.every((o) => orderState(o) == OrderState.served);
-    final last = unpaid.lastOrNull;
+    // Une commande encore sur l'appareil se corrige une fois partie
+    final last = t.waiting ? null : unpaid.lastOrNull;
     void pay() => _pay(sheet, t);
     return [
+      if (t.waiting) Note(tr('Pas encore envoyée : prévenez la préparation. La commande part toute seule au retour d\'internet ; elle se corrige ensuite.'), mood: Mood.warn, icon: Symbols.cloud_off_rounded),
       if (unpaid.isNotEmpty) served ? FilledButton(onPressed: pay, child: Text(tr('Encaisser'))) : OutlinedButton(onPressed: pay, child: Text(tr('Encaisser'))),
       if (settled != null) OutlinedButton.icon(onPressed: () => _print(settled), icon: const Icon(Symbols.print_rounded, size: 22), label: Text(tr('Réimprimer le ticket'))),
       if (unpaid.isNotEmpty)
@@ -507,8 +540,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
         if ((_drafts?.count(t['id'] as int) ?? 0) > 0 && !busy.any((b) => b.id == t['id'])) t,
     ];
     final free = _free();
-    final done = _orders!.where((o) => orderState(o) == OrderState.done).toList();
-    final dropped = _orders!.where((o) => orderState(o) == OrderState.dropped).toList();
+    final all = _all;
+    final done = all.where((o) => orderState(o) == OrderState.done).toList();
+    final dropped = all.where((o) => orderState(o) == OrderState.dropped).toList();
     final placed = _tables.any((t) => t['x'] != null);
     final cards = [
       for (final b in busy) _BusyCard(table: b, selected: _side && b == open, onTap: () => _open(b)),
@@ -627,7 +661,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   title: o['table'] as String,
                   sub: [
                     if (orderState(o) == OrderState.done) payLabel(o['paymentMethod'] as String?) else trServer(o['paymentMethod'] == 'unpaid' ? tr('Impayée') : o['statusLabel'] as String?),
-                    if (o['ticketNumber'] != null) tr('Ticket {0}', [o['ticketNumber']]),
+                    if (o['payWaiting'] == true) tr('à envoyer') else if (o['ticketNumber'] != null) tr('Ticket {0}', [o['ticketNumber']]),
                     if (o['reason'] != null) trServer(o['reason'] as String?),
                   ].join(' · '),
                   value: dt(o['total'] as int),
@@ -706,7 +740,7 @@ class _BusyCard extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(stateWords(table.state).$1, style: Txt.strong),
+                      Text(table.waiting ? tr('À envoyer') : stateWords(table.state).$1, style: Txt.strong),
                       Text.rich(
                         TextSpan(
                           children: [
@@ -905,7 +939,7 @@ class _TableDetail extends StatelessWidget {
     final ended = state.index >= OrderState.done.index;
     final (word, mood) = o['status'] != 'rejected' && state == OrderState.dropped
         ? (o['paymentMethod'] == 'unpaid' ? tr('Impayée') : trServer(o['statusLabel'] as String?), Mood.bad)
-        : stateWords(state);
+        : (o['waiting'] == true ? (tr('Gardée sur l\'appareil'), Mood.warn) : stateWords(state));
     return Wrap(
       spacing: 8,
       runSpacing: 4,
