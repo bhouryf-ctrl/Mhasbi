@@ -11,6 +11,7 @@ use App\Entity\Invoice;
 use App\Entity\Product;
 use App\Entity\StockMovement;
 use App\Entity\Supplier;
+use App\Entity\OrderLine;
 use App\Entity\TableOrder;
 use App\Enum\OrderStatus;
 use App\Service\Menu\ArticleOptions;
@@ -364,10 +365,12 @@ final class Presenter
     public function kitchenOrder(TableOrder $o, ?string $station): array
     {
         $lines = [];
+        $show = static fn (OrderLine $line, ?string $station) => ['id' => $line->getId(), 'label' => $line->getLabel(), 'quantity' => $line->getQuantity(), 'detail' => $line->getDetailFor($station),
+            'station' => $station ?? $line->getStations()[0], 'ready' => $line->isReadyFor($station)];
         foreach ($o->getLines() as $line) {
             if ($line->concerns($station)) {
-                $lines[] = ['id' => $line->getId(), 'label' => $line->getLabel(), 'quantity' => $line->getQuantity(), 'detail' => $line->getDetailFor($station),
-                    'station' => $station ?? $line->getStations()[0], 'ready' => $line->isReadyFor($station)];
+                // Menu préparé à plusieurs postes : ce que chacun prépare, pour l'écran qui les montre tous
+                $lines[] = $show($line, $station) + (null === $station && \count($line->getStations()) > 1 ? ['places' => array_map(static fn (string $s) => $show($line, $s), $line->getStations())] : []);
             }
         }
 
