@@ -35,6 +35,14 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
     private ?Cafe $cafe;
 
+    /**
+     * Compte principal du propriétaire de plusieurs établissements. Chaque établissement ajouté a son propre compte,
+     * pour que ses données restent séparées ; le nom, l'adresse, le mot de passe et la double authentification sont ceux du principal.
+     */
+    #[ORM\ManyToOne(targetEntity: self::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
+    private ?User $main = null;
+
     /** Double authentification : clé de l'application d'authentification (en attente tant que totpEnabledAt est vide). */
     #[ORM\Column(length: 64, nullable: true)]
     private ?string $totpSecret = null;
@@ -86,6 +94,26 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         $this->eveningSummary = null !== $cafe && AccountRole::Owner === $role;
     }
 
+    /** Compte du même propriétaire dans un autre de ses établissements ; on y entre depuis l'application, jamais par la connexion. */
+    public static function linkedTo(self $main, Cafe $cafe): self
+    {
+        $user = new self(sprintf('%s@etablissement.invalid', bin2hex(random_bytes(12))), $cafe);
+        $user->main = $main->getMain();
+
+        return $user;
+    }
+
+    public function isLinked(): bool
+    {
+        return null !== $this->main;
+    }
+
+    /** Le compte qui porte le mot de passe : celui-ci, ou le principal. */
+    public function getMain(): self
+    {
+        return $this->main ?? $this;
+    }
+
     public function getRole(): ?AccountRole
     {
         return AccountRole::fromSecurityRoles($this->roles);
@@ -100,17 +128,28 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function getName(): ?string
     {
+        if (null !== $this->main) {
+            return $this->main->getName();
+        }
         return $this->name;
     }
 
     /** Nom affiché, à défaut le début de l'adresse e-mail. */
     public function getDisplayName(): string
     {
+        if (null !== $this->main) {
+            return $this->main->getDisplayName();
+        }
         return $this->name ?? strstr($this->email, '@', true) ?: $this->email;
     }
 
     public function setName(?string $name): static
     {
+        if (null !== $this->main) {
+            $this->main->setName($name);
+
+            return $this;
+        }
         $this->name = null === $name || '' === trim($name) ? null : trim($name);
 
         return $this;
@@ -130,7 +169,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function isActive(): bool
     {
-        return $this->active;
+        return $this->active && (null === $this->main || $this->main->isActive());
     }
 
     public function setActive(bool $active): static
@@ -159,11 +198,17 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function getEmail(): string
     {
+        if (null !== $this->main) {
+            return $this->main->getEmail();
+        }
         return $this->email;
     }
 
     public function getUserIdentifier(): string
     {
+        if (null !== $this->main) {
+            return $this->main->getUserIdentifier();
+        }
         return $this->email;
     }
 
@@ -174,11 +219,19 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function getPassword(): string
     {
+        if (null !== $this->main) {
+            return $this->main->getPassword();
+        }
         return $this->password;
     }
 
     public function setPassword(string $password): static
     {
+        if (null !== $this->main) {
+            $this->main->setPassword($password);
+
+            return $this;
+        }
         $this->password = $password;
 
         return $this;
@@ -195,27 +248,44 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function mustChangePassword(): bool
     {
+        if (null !== $this->main) {
+            return $this->main->mustChangePassword();
+        }
         return $this->mustChangePassword;
     }
 
     public function hasTwoFactor(): bool
     {
+        if (null !== $this->main) {
+            return $this->main->hasTwoFactor();
+        }
         return null !== $this->totpEnabledAt && null !== $this->totpSecret;
     }
 
     public function getTotpSecret(): ?string
     {
+        if (null !== $this->main) {
+            return $this->main->getTotpSecret();
+        }
         return $this->totpSecret;
     }
 
     public function getTotpLastStep(): ?int
     {
+        if (null !== $this->main) {
+            return $this->main->getTotpLastStep();
+        }
         return $this->totpLastStep;
     }
 
     /** Nouvelle clé en attente de confirmation (la double authentification n'est pas encore active). */
     public function startTwoFactor(string $secret): static
     {
+        if (null !== $this->main) {
+            $this->main->startTwoFactor($secret);
+
+            return $this;
+        }
         $this->totpSecret = $secret;
         $this->totpEnabledAt = null;
         $this->totpLastStep = null;
@@ -225,6 +295,11 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function enableTwoFactor(int $step): static
     {
+        if (null !== $this->main) {
+            $this->main->enableTwoFactor($step);
+
+            return $this;
+        }
         $this->totpEnabledAt = new \DateTimeImmutable();
         $this->totpLastStep = $step;
 
@@ -233,6 +308,11 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function useTwoFactorStep(int $step): static
     {
+        if (null !== $this->main) {
+            $this->main->useTwoFactorStep($step);
+
+            return $this;
+        }
         $this->totpLastStep = $step;
 
         return $this;
@@ -240,6 +320,11 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function disableTwoFactor(): static
     {
+        if (null !== $this->main) {
+            $this->main->disableTwoFactor();
+
+            return $this;
+        }
         $this->totpSecret = null;
         $this->totpEnabledAt = null;
         $this->totpLastStep = null;
@@ -249,6 +334,11 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function setMustChangePassword(bool $must): static
     {
+        if (null !== $this->main) {
+            $this->main->setMustChangePassword($must);
+
+            return $this;
+        }
         $this->mustChangePassword = $must;
 
         return $this;

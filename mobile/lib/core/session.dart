@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api.dart';
 import 'format.dart' show dayEndsAt;
+import 'i18n.dart';
 import 'models.dart';
 import 'trade.dart';
 
@@ -89,6 +90,28 @@ class Session extends ChangeNotifier {
   Future<void> refreshMe() async {
     me = Me.fromJson(await api.get('/api/me'));
     dayEndsAt = me!.dayEndsAt;
+    notifyListeners();
+  }
+
+  /// Entre dans un autre établissement du même propriétaire ; [path] : /api/establishments (nouveau) ou …/{id}/enter.
+  /// Le propriétaire reste dans le premier si le réseau manque en route.
+  Future<void> enter(String path, [Object? body]) async {
+    // Une vente gardée sur l'appareil appartient à cet établissement : elle part avant qu'on le quitte
+    if (api.status.pending.isNotEmpty) throw ApiException(0, [tr('Des ventes attendent encore le réseau. Changez d\'établissement quand elles seront envoyées.')]);
+    final result = await api.post(path, body) as Map<String, dynamic>;
+    final previous = api.token;
+    api.token = result['token'] as String;
+    try {
+      final next = Me.fromJson(await api.fresh('/api/me') as Map<String, dynamic>);
+      await api.clearCache();
+      await _remember(api.token);
+      me = next;
+      dayEndsAt = next.dayEndsAt;
+    } catch (_) {
+      api.token = previous;
+      rethrow;
+    }
+    if (previous != null) unawaited(api.forget(previous));
     notifyListeners();
   }
 

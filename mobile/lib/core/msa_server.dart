@@ -1754,4 +1754,8 @@ const standardServer = <String, String>{
   '« {0} » dépasse le prix du cadeau : {1} au plus.': '« {0} » يتجاوز سعر الهدية: {1} على الأكثر.',
   '{0} · offert': '{0} · هدية',
   'Fidélité : {0} offert': 'الوفاء: {0} هدية',
+  'Choisissez d\'abord une formule pour cet établissement, dans Réglages > Abonnement.': 'اختر أولا اشتراكا لهذه المؤسسة، في الإعدادات > الاشتراك.',
+  'On reprend les articles d\'un de vos établissements de la même activité.': 'تُنسخ الأصناف من إحدى مؤسساتك ذات النشاط نفسه.',
+  'Vous avez déjà un établissement « {0} » : donnez un autre nom, par exemple avec la ville.': 'لديك مؤسسة باسم « {0} »: أعط اسما آخر، مثلا مع المدينة.',
+  'Un compte va jusqu\'à {0} établissements. Contactez Mhasbi pour en ouvrir davantage.': 'يصل الحساب إلى {0} مؤسسات. اتصل بـMhasbi لفتح المزيد.',
 };

@@ -239,6 +239,13 @@ class Api {
     } catch (_) {}
   }
 
+  /// Le serveur oublie un jeton qui ne sert plus ; sans réseau, il expirera de lui-même.
+  Future<void> forget(String old) async {
+    try {
+      await _client.post(uri('/api/logout'), headers: {'Authorization': 'Bearer $old', 'Accept': 'application/json'}).timeout(const Duration(seconds: 10));
+    } catch (_) {}
+  }
+
   /// Déconnexion : les données de ce compte quittent l'appareil (les envois en attente restent).
   Future<void> clearCache() => storage.removeWhere((key) => key.startsWith(_cachePrefix));
 

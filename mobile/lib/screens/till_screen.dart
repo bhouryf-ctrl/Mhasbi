@@ -102,7 +102,7 @@ class _TillScreenState extends State<TillScreen> {
 
   Future<void> _restore() async {
     final me = SessionScope.of(context).me;
-    _draft = Draft(SessionScope.api(context).storage, 'till-draft:${me?.email ?? ''}');
+    _draft = Draft(SessionScope.api(context).storage, 'till-draft:${me?.draftKey ?? ''}');
     final saved = await _draft!.read();
     if (saved == null || saved['day'] != isoDate(businessToday()) || _count > 0) return;
     for (final l in (saved['lines'] as List).cast<Json>()) {

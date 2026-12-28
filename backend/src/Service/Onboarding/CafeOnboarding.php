@@ -48,12 +48,30 @@ final class CafeOnboarding
     public function create(string $cafeName, string $managerEmail, #[\SensitiveParameter] string $password, BusinessType $type = BusinessType::Cafe): User
     {
         $cafe = new Cafe($cafeName, $type);
+        $manager = new User($managerEmail, $cafe);
+        $manager->setPassword($this->hasher->hashPassword($manager, $password));
+        $this->open($cafe, $manager);
+
+        return $manager;
+    }
+
+    /** Un autre établissement du même propriétaire ; $model : reprendre ses articles, prix et recettes (même activité). */
+    public function addFor(User $owner, string $cafeName, BusinessType $type, CatalogCopy $copy, ?Cafe $model = null): User
+    {
+        $cafe = new Cafe($cafeName, $type);
+        $user = User::linkedTo($owner, $cafe);
+        $this->open($cafe, $user, null === $model ? null : static fn () => $copy->copy($model, $cafe));
+
+        return $user;
+    }
+
+    /** $catalog : remplit la carte, à la place des articles d'exemple de l'activité */
+    private function open(Cafe $cafe, User $manager, ?\Closure $catalog = null): void
+    {
+        $type = $cafe->getBusinessType();
         // Essai gratuit : toutes les fonctionnalités pendant 30 jours
         $this->subscriptions->startTrial($cafe);
         $this->em->persist($cafe);
-
-        $manager = new User($managerEmail, $cafe);
-        $manager->setPassword($this->hasher->hashPassword($manager, $password));
         $this->em->persist($manager);
 
         $this->em->persist((new ExpenseCategory($cafe, 'Achats de marchandises', '607'))->setSystemKey(ExpenseCategory::GOODS));
@@ -66,15 +84,15 @@ final class CafeOnboarding
             $this->em->persist('Salaires' === $name ? $category->setSystemKey(ExpenseCategory::SALARIES) : $category);
         }
 
-        $catalog = StarterCatalog::for($type);
+        $starter = null === $catalog ? StarterCatalog::for($type) : ['products' => [], 'articles' => []];
         $products = [];
-        foreach ($catalog['products'] as $name => [$unit, $containerSize]) {
+        foreach ($starter['products'] as $name => [$unit, $containerSize]) {
             $products[$name] = (new Product($cafe, $name, $unit))->setContainerSize($containerSize);
             $this->em->persist($products[$name]);
         }
 
         $position = 0;
-        foreach ($catalog['articles'] as $name => $spec) {
+        foreach ($starter['articles'] as $name => $spec) {
             [$category, $ingredients] = $spec;
             $article = (new Article($cafe, $name))->setCategory($category)->setPosition($position++);
             $article->setSoldByWeight($spec[2] ?? false);
@@ -85,10 +103,11 @@ final class CafeOnboarding
         }
 
         $this->em->flush();
+        if (null !== $catalog) {
+            $catalog();
+        }
         // Comptage des ventes, planning par poste, produits contrôlés à chaque service
         $this->defaults->apply($cafe, newCafe: true);
         $this->em->flush();
-
-        return $manager;
     }
 }

@@ -397,6 +397,8 @@ const serverArabic = <String, String>{
   'Nombre de visites : de 2 à 100.': 'عدد الزيارات: من 2 لـ100.',
   'Montant dépensé : de 1 à 10 000 DT.': 'المبلغ المصروف: من 1 لـ10 000 د.ت.',
   'Numéro de téléphone : 8 chiffres au moins.': 'نومرو التليفون: 8 أرقام على الأقل.',
+  'Choisissez d\'abord une formule pour cet établissement, dans Réglages > Abonnement.': 'اختار قبل اشتراك للمحلّ هاذا، في الإعدادات > الاشتراك.',
+  'On reprend les articles d\'un de vos établissements de la même activité.': 'تنجّم تاخو السلعة كان من محلّ متاعك عندو نفس النشاط.',
 };
 
 const _days = {'lun.': 'الاثنين', 'mar.': 'الثلاثاء', 'mer.': 'الأربعاء', 'jeu.': 'الخميس', 'ven.': 'الجمعة', 'sam.': 'السبت', 'dim.': 'الأحد'};
@@ -516,4 +518,6 @@ final serverPatterns = <(RegExp, String Function(RegExpMatch))>[
   (RegExp(r'^« (.+) » dépasse le prix du cadeau : (.+) au plus\.$'), (m) => '« ${m[1]} » أغلى من سوم الهدية: ${m[2]} على الأكثر.'),
   (RegExp(r'^(.+) · offert$'), (m) => '${m[1]} · هدية'),
   (RegExp(r'^Fidélité : (.+) offert$'), (m) => 'الوفاء: ${m[1]} هدية'),
+  (RegExp(r'^Vous avez déjà un établissement « (.+) » : donnez un autre nom, par exemple avec la ville\.$'), (m) => 'عندك محلّ اسمو « ${m[1]} »: أعطي اسم آخر، مثلا زيد البلاد.'),
+  (RegExp(r'^Un compte va jusqu.à (\d+) établissements\. Contactez Mhasbi pour en ouvrir davantage\.$'), (m) => 'الحساب يوصل لـ${m[1]} محلات. كلّم Mhasbi باش تحلّ أكثر.'),
 ];

@@ -37,6 +37,7 @@ import 'kitchen_screen.dart';
 import 'leak_screen.dart';
 import 'management_screen.dart';
 import 'orders_screen.dart';
+import 'establishments_screen.dart';
 import 'loyalty_screen.dart';
 import 'partners_screen.dart';
 import 'pastry_screen.dart';
@@ -99,7 +100,7 @@ class _HomeShellState extends State<HomeShell> {
   final _badges = ValueNotifier<Map<String, int>>(const {});
   Timer? _badgeTimer;
 
-  String get _storeKey => 'space:${SessionScope.of(context).me?.email ?? ''}';
+  String get _storeKey => 'space:${SessionScope.of(context).me?.draftKey ?? ''}';
 
   /// Les espaces de ce compte : ceux dont le menu a au moins une page
   List<_Space> _available(Me? me) => [
@@ -671,6 +672,7 @@ class _CommandPaletteState extends State<_CommandPalette> {
     'handover': 'passation reste casse perte service',
     'day': 'journee resume',
     'purchase_order': 'racheter acheter manque',
+    'establishments': 'plusieurs magasins succursale filiale changer cafe',
     'accounts': 'acces mot de passe utilisateur role compte',
   };
 
@@ -843,7 +845,7 @@ List<_Space> _spaces() => [
 const _hrPages = {'planning', 'staff_requests', 'hr', 'contracts', 'team_hr', 'payroll', 'payslips', 'declarations', 'payroll_rates'};
 const _reservationPages = {'reservations', 'reservations_all'};
 const _comptaPages = {'summary', 'accounting', 'vat', 'taxes', 'treasury', 'bank_statement', 'expenses'};
-const _configPages = {'accounts', 'settings', 'subscription', 'guide'};
+const _configPages = {'accounts', 'establishments', 'settings', 'subscription', 'guide'};
 const _analyticsPages = {
   'analytics_products',
   'analytics_goals',
@@ -903,7 +905,7 @@ List<BandAction> _spaceShortcuts(Me? me, String space, ValueChanged<String> open
       'analytics_table': tr('Tableaux'),
     },
     'reservations' => {'reservations': tr('Carnet'), 'reservations_all': tr('Toutes'), 'tables': tr('Tables')},
-    'config' => {'accounts': tr('Comptes'), 'settings': tr('Réglages'), 'subscription': tr('Abonnement'), 'guide': tr('Guide')},
+    'config' => {'accounts': tr('Comptes'), 'establishments': tr('Établissements'), 'settings': tr('Réglages'), 'subscription': tr('Abonnement'), 'guide': tr('Guide')},
     _ => const <String, String>{},
   };
   if (names.isEmpty) return const [];
@@ -923,6 +925,7 @@ String? _leadNotes(String id) => switch (id) {
   'summary' => tr('Ce que vous gagnez'),
   'reservations' => tr('Qui vient aujourd\'hui'),
   'accounts' => tr('Qui peut entrer'),
+  'establishments' => tr('Tous vos lieux'),
   _ => null,
 };
 
@@ -985,7 +988,7 @@ String? _leadNotes(String id) => switch (id) {
             icon: Symbols.tune_rounded,
             title: tr('Configuration'),
             entries: [
-              ...pick(['accounts']),
+              ...pick(['accounts', 'establishments']),
               _settingsEntry(),
               _subscriptionEntry(),
               _guideEntry(),
@@ -1237,6 +1240,7 @@ String? _leadNotes(String id) => switch (id) {
           feature('declarations', 'payroll', Symbols.account_balance_rounded, tr('Déclarations'), () => const DeclarationsScreen(), sub: tr('CNSS du trimestre, impôts retenus (IRPP) à verser')),
         if (shows('payroll'))
           feature('payroll_rates', 'payroll', Symbols.percent_rounded, tr('Taux de paie'), () => const PayrollRatesScreen(), sub: tr('CNSS, TFP, FOPROLOS, CSS, IRPP et SMIG, par date')),
+        if (me?.isOwner ?? false) page('establishments', Symbols.store_rounded, tr('Mes établissements'), () => const EstablishmentsScreen(), sub: tr('Leurs ventes, passer de l\'un à l\'autre, en ajouter')),
         if (me?.canManage ?? true) page('accounts', Symbols.manage_accounts_rounded, tr('Comptes et accès'), () => const AccountsScreen(), sub: tr('Qui peut se connecter et faire quoi')),
       ],
     ),
@@ -1348,7 +1352,27 @@ class _SideMenuState extends State<_SideMenu> {
               'Mhasbi',
               style: TextStyle(fontFamily: 'Audiowide', fontSize: 17, height: 1.3, color: Colors.white),
             ),
-            if (me != null)
+            if (me != null && me.establishments.length > 1)
+              InkWell(
+                onTap: () => pickEstablishment(context),
+                child: Tooltip(
+                  message: tr('Changer d\'établissement'),
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          me.cafe,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TypeScale.small.copyWith(color: _NightInk.text),
+                        ),
+                      ),
+                      const Icon(Symbols.unfold_more_rounded, size: 16, color: _NightInk.soft),
+                    ],
+                  ),
+                ),
+              )
+            else if (me != null)
               Text(
                 me.cafe,
                 maxLines: 1,
@@ -1479,6 +1503,12 @@ class _MenuSheet extends StatelessWidget {
           title(tr('Autres espaces')),
           for (final s in spaces)
             if (s.id != space) _MenuItem(icon: s.icon, label: _spaceTitle(s), badge: badges.value[s.id] ?? 0, selected: false, extended: true, night: false, onTap: () => onSpace(s.id)),
+        ],
+        if ((me?.establishments.length ?? 0) > 1) ...[
+          title(tr('Autres établissements')),
+          for (final e in me!.establishments)
+            if (e['id'] != me.cafeId)
+              _MenuItem(icon: Symbols.store_rounded, label: e['name'] as String, selected: false, extended: true, night: false, onTap: () => enterEstablishment(context, e['id'] as int)),
         ],
         const SizedBox(height: Space.xs),
         const Divider(height: 1),

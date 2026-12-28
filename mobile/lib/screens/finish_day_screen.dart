@@ -69,7 +69,7 @@ class _FinishDayScreenState extends State<FinishDayScreen> {
     super.didChangeDependencies();
     if (_draft != null) return;
     final api = SessionScope.api(context);
-    _draft = Draft(api.storage, 'drawer-draft:${SessionScope.of(context).me?.email}');
+    _draft = Draft(api.storage, 'drawer-draft:${SessionScope.of(context).me?.draftKey}');
     _wasOnline = api.status.online;
     _status = api.status..addListener(_network);
     _load(first: true);

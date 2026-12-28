@@ -37,7 +37,7 @@ final class PushController extends ApiController
     public function unsubscribe(Request $request): JsonResponse
     {
         $endpoint = $request->toArray()['endpoint'] ?? null;
-        $subscription = \is_string($endpoint) ? $this->em->getRepository(PushSubscription::class)->findOneBy(['endpoint' => $endpoint, 'user' => $this->getUser(), 'reservation' => null]) : null;
+        $subscription = \is_string($endpoint) ? $this->em->getRepository(PushSubscription::class)->findOneBy(['endpoint' => $endpoint, 'user' => $this->getUser() instanceof User ? $this->getUser()->getMain() : null, 'reservation' => null]) : null;
         if (null !== $subscription) {
             $this->em->remove($subscription);
             $this->em->flush();

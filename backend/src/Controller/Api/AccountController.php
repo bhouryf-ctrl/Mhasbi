@@ -29,6 +29,7 @@ final class AccountController extends ApiController
         #[Autowire(env: 'ANTHROPIC_API_KEY')] #[\SensitiveParameter] string $readerKey,
         \App\Service\Billing\Subscriptions $subscriptions,
         \App\Service\Loyalty\Loyalty $loyalty,
+        \App\Repository\UserRepository $users,
     ): JsonResponse
     {
         $user = $this->user();
@@ -49,6 +50,11 @@ final class AccountController extends ApiController
             'employeeId' => $user->getEmployee()?->getId(),
             'eveningSummary' => $user->wantsEveningSummary(),
             'cafe' => $cafe->getName(),
+            'cafeId' => $cafe->getId(),
+            // Le propriétaire de plusieurs établissements passe de l'un à l'autre (EstablishmentsController)
+            'establishments' => \App\Enum\AccountRole::Owner === $role ? array_map(static fn (User $u) => ['id' => $u->getCafe()?->getId(), 'name' => $u->getCafe()?->getName(), 'businessType' => $u->getCafe()?->getBusinessType()->value], $users->establishments($user)) : [],
+            // Brouillons gardés sur l'appareil : ceux d'un établissement ne s'ouvrent pas dans un autre
+            'draftKey' => $user->getUserIdentifier().($user->isLinked() ? '#'.$cafe->getId() : ''),
             'dayEndsAt' => $cafe->getDayEndsAt(),
             'businessType' => $cafe->getBusinessType()->value,
             'businessTypeLabel' => $cafe->getBusinessType()->label(),
@@ -168,7 +174,7 @@ final class AccountController extends ApiController
     }
 
     #[Route('/me', methods: ['PATCH'])]
-    public function updateMe(Request $request, UserPasswordHasherInterface $hasher): JsonResponse
+    public function updateMe(Request $request, UserPasswordHasherInterface $hasher, \App\Repository\UserRepository $users): JsonResponse
     {
         $user = $this->user();
         $in = Payload::fromRequest($request);
@@ -195,8 +201,7 @@ final class AccountController extends ApiController
             $user->setPassword($hasher->hashPassword($user, $password))->setMustChangePassword(false);
             // Les autres appareils connectés avec l'ancien mot de passe sont déconnectés ; celui-ci reste connecté
             $current = hash('sha256', (string) preg_replace('/^Bearer\s+/i', '', (string) $request->headers->get('Authorization')));
-            $this->em->createQuery('DELETE FROM App\Entity\ApiToken t WHERE t.user = :user AND t.tokenHash <> :current')
-                ->setParameter('user', $user)->setParameter('current', $current)->execute();
+            $users->closeSessions($user, $current);
         }
         $this->em->flush();
 

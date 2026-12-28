@@ -57,6 +57,9 @@ class Me {
       employeeId = j['employeeId'] as int?,
       eveningSummary = j['eveningSummary'] as bool? ?? false,
       cafe = j['cafe'] as String? ?? 'Mhasbi',
+      cafeId = j['cafeId'] as int?,
+      establishments = (j['establishments'] as List? ?? const []).cast<Json>(),
+      draftKey = j['draftKey'] as String? ?? j['email'] as String,
       businessType = j['businessType'] as String? ?? 'cafe',
       _businessTypeLabel = j['businessTypeLabel'] as String? ?? '',
       transformsProducts = j['transformsProducts'] as bool? ?? true,
@@ -106,6 +109,13 @@ class Me {
   final int? employeeId;
   final bool eveningSummary;
   final String cafe;
+  final int? cafeId;
+
+  /// Propriétaire : ses établissements, celui-ci compris ({ id, name, businessType }).
+  final List<Json> establishments;
+
+  /// Ce compte dans cet établissement : ses brouillons gardés sur l'appareil ne s'ouvrent pas dans un autre.
+  final String draftKey;
 
   bool get isOwner => role == 'owner';
 

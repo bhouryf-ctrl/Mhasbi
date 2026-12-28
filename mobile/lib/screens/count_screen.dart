@@ -66,7 +66,7 @@ class _CountScreenState extends State<CountScreen> {
   bool _busy = false;
 
   Api get _api => SessionScope.api(context);
-  String get _email => SessionScope.of(context).me?.email ?? '';
+  String get _email => SessionScope.of(context).me?.draftKey ?? '';
   bool get _boss => SessionScope.of(context).me?.canManage ?? false;
   bool get _money => SessionScope.of(context).me?.canSeeMoney ?? _boss;
   bool get _isToday => _day == isoDate(businessToday());
