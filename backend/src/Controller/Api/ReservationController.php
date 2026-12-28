@@ -204,7 +204,7 @@ final class ReservationController extends ApiController
         return $this->json([
             'at' => $at->format('Y-m-d\TH:i'), 'now' => Reservations::now()->format('Y-m-d\TH:i'),
             'openFrom' => $settings['openFrom'], 'openTo' => $settings['openTo'],
-            'tables' => $tables, 'landmarks' => $cafe->getFloorLandmarks(),
+            'tables' => $tables, 'plans' => $cafe->getFloorPlans(), 'landmarks' => $cafe->getFloorLandmarks(),
             'pending' => array_map(fn (Reservation $r) => $this->view($r, $baseUrl, $reservations->customers($cafe, $pending)), $pending),
             'canManage' => $this->isGranted('ROLE_MANAGER'),
         ]);

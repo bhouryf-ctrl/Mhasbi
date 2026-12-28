@@ -694,36 +694,40 @@ class Notice extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: Space.s),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(Radii.field),
-      onTap: onTap,
-      child: Ink(
-        padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: 10),
-        decoration: BoxDecoration(color: tone == Tone.info ? Palette.current.surface : _bg(tone), borderRadius: BorderRadius.circular(Radii.field)),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              icon ??
-                  switch (tone) {
-                    Tone.ok => Symbols.check_circle_rounded,
-                    Tone.info => Symbols.info_rounded,
-                    Tone.danger => Symbols.error_rounded,
-                    Tone.warn => Symbols.warning_amber_rounded,
-                  },
-              color: _fg(tone),
-              size: 22,
-            ),
-            const SizedBox(width: Space.s),
-            Expanded(
-              child: Text(text, style: TypeScale.table.copyWith(color: tone == Tone.info ? AppColors.text : _fg(tone))),
-            ),
-            if (onTap != null)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(start: Space.xs),
-                child: Icon(Directionality.of(context) == TextDirection.rtl ? Symbols.chevron_left_rounded : Symbols.chevron_right_rounded, size: 22, color: _fg(tone)),
+    // Un Material à lui : sinon son fond reste en arrière quand ce qui est au-dessus change de hauteur
+    child: Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(Radii.field),
+        onTap: onTap,
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: 10),
+          decoration: BoxDecoration(color: tone == Tone.info ? Palette.current.surface : _bg(tone), borderRadius: BorderRadius.circular(Radii.field)),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                icon ??
+                    switch (tone) {
+                      Tone.ok => Symbols.check_circle_rounded,
+                      Tone.info => Symbols.info_rounded,
+                      Tone.danger => Symbols.error_rounded,
+                      Tone.warn => Symbols.warning_amber_rounded,
+                    },
+                color: _fg(tone),
+                size: 22,
               ),
-          ],
+              const SizedBox(width: Space.s),
+              Expanded(
+                child: Text(text, style: TypeScale.table.copyWith(color: tone == Tone.info ? AppColors.text : _fg(tone))),
+              ),
+              if (onTap != null)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(start: Space.xs),
+                  child: Icon(Directionality.of(context) == TextDirection.rtl ? Symbols.chevron_left_rounded : Symbols.chevron_right_rounded, size: 22, color: _fg(tone)),
+                ),
+            ],
+          ),
         ),
       ),
     ),

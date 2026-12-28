@@ -6,7 +6,10 @@
     #room .tabs { display: flex; margin-bottom: 12px; border: 1px solid var(--strong); border-radius: 8px; overflow: hidden; }
     #room .tabs button { flex: 1; min-height: 44px; margin: 0; padding: 8px; border-radius: 0; background: #fff; color: var(--text); font-size: 15px; }
     #room .tabs button[aria-pressed=true] { background: var(--action); color: #fff; }
-    #room .pan { overflow: auto; max-height: 62vh; border-radius: 12px; background: #e9eef9; -webkit-overflow-scrolling: touch; }
+    #room .pan { overflow: auto; max-height: 62vh; border-radius: 12px; background: #f5f9fc; -webkit-overflow-scrolling: touch; }
+    #room .floors { display: flex; gap: 8px; margin-bottom: 10px; overflow-x: auto; } #room .floors[hidden] { display: none; }
+    #room .floors button { flex: none; width: auto; min-height: 44px; margin: 0; padding: 8px 16px; border: 1px solid var(--strong); border-radius: 22px; background: #fff; color: var(--text); font-size: 15px; }
+    #room .floors button[aria-pressed=true] { border-color: var(--action); background: var(--action); color: #fff; }
     #room svg { display: block; margin: 0 auto; }
     #room svg text { font-family: var(--sans); font-weight: 600; pointer-events: none; }
     #room .t[role=button] { cursor: pointer; }
@@ -26,8 +29,8 @@
     <p class="count" id="room-count" aria-live="polite"></p>
     <div id="room-body">
         <div class="tabs"><button type="button" data-view="plan" aria-pressed="true">{{ 'Plan'|say }}</button><button type="button" data-view="list" aria-pressed="false">{{ 'Liste'|say }}</button></div>
-        <div id="room-plan"><div class="pan"></div>
-            <ul class="legend"><li><i style="background:#d3e8dc;border-color:#17683f"></i>{{ 'Libre'|say }}</li><li><i style="background:#dfa320;border-color:#5a4308"></i>{{ 'Votre choix'|say }}</li><li><i style="background:#dde1e8;border-color:#b4bbc8"></i>{{ 'Prise'|say }}</li><li><i style="background:#fff;border-color:#8b93a3;border-style:dashed"></i>{{ 'Trop petite'|say }}</li></ul>
+        <div id="room-plan"><div class="floors" role="group" aria-label="{{ 'Plan de la salle'|say }}" hidden></div><div class="pan"></div>
+            <ul class="legend"><li><i style="background:#e3bf8d;border-color:#9c7443"></i>{{ 'Libre'|say }}</li><li><i style="background:#ffc93c;border-color:#7a5a06"></i>{{ 'Votre choix'|say }}</li><li><i style="background:#dde1e8;border-color:#b4bbc8"></i>{{ 'Prise'|say }}</li><li><i style="background:#fff;border-color:#8b93a3;border-style:dashed"></i>{{ 'Trop petite'|say }}</li></ul>
         </div>
         <ul class="choices" id="room-list" hidden></ul>
     </div>
@@ -37,48 +40,95 @@
 const room = (() => {
     const box = document.getElementById('room'), $ = (s) => box.querySelector(s);
     const names = { entrance: say('Entrée'), bar: say('Bar'), kitchen: say('Cuisine'), terrace: say('Terrasse'), toilets: say('WC'), window: say('Fenêtre') };
-    const colours = { free: ['#d3e8dc', '#17683f', '#0e4529'], picked: ['#dfa320', '#5a4308', '#1f1b16'], taken: ['#dde1e8', '#b4bbc8', '#5b6476'], small: ['#fff', '#8b93a3', '#5b6476'] };
+    const colours = { free: ['#e3bf8d', '#9c7443', '#14203f', '#f1f4f8'], picked: ['#ffc93c', '#7a5a06', '#14203f', '#ffc93c'], taken: ['#dde1e8', '#b4bbc8', '#5b6476'], small: ['#fff', '#8b93a3', '#5b6476'] };
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
     const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
-    let data = null, picked = [], turn = 0;
+    let data = null, picked = [], turn = 0, floor = null;
+    const on = (x) => (x.plan ?? 1) === floor;
 
     // Une case = 100 unités ; la table est dessinée au milieu de sa case
     const size = (t) => t.shape === 'round' ? [62, 62] : t.shape === 'long' ? (t.rotated ? [50, 92] : [92, 50]) : (t.rotated ? [52, 64] : [64, 52]);
     function chairs(t, w, h) {
         const n = Math.min(t.seats || 0, 20), out = [];
         for (let i = 0; i < n; i++) {
-            if (t.shape === 'round') { const a = 2 * Math.PI * i / n - Math.PI / 2; out.push([Math.cos(a) * (w / 2 + 9), Math.sin(a) * (h / 2 + 9)]); continue; }
+            if (t.shape === 'round') { const a = 2 * Math.PI * i / n - Math.PI / 2; out.push([Math.cos(a) * (w / 2 + 7), Math.sin(a) * (h / 2 + 7), a * 180 / Math.PI]); continue; }
             const first = Math.ceil(n / 2), side = i < first, k = side ? first : n - first, u = ((side ? i : i - first) + .5) / k - .5, s = side ? -1 : 1;
-            out.push(t.rotated ? [s * (w / 2 + 9), u * h] : [u * w, s * (h / 2 + 9)]);
+            out.push(t.rotated ? [s * (w / 2 + 7), u * h, side ? 180 : 0] : [u * w, s * (h / 2 + 7), s * 90]);
         }
         return out;
     }
+    // Meubles vus du dessus, comme sur le plan du gérant
+    const chair = ([x, y, a], r, fill, line) => `<g transform="translate(${x} ${y}) rotate(${a})" stroke="${line}" stroke-width="1.2"><rect x="${-r * .83}" y="${-r * 1.05}" width="${r * 1.9}" height="${r * 2.1}" rx="${r * .6}" fill="${fill}"/><rect x="${-r * .83}" y="${-r * 1.05}" width="${r * 1.9}" height="${r * 2.1}" rx="${r * .6}" fill="#17223f" fill-opacity=".14"/><rect x="${-r * .85}" y="${-r * .72}" width="${r * 1.47}" height="${r * 1.44}" rx="${r * .35}" fill="${fill}"/></g>`;
+    const leaves = (n, long, wide, fill, shift) => [...Array(n)].map((_, i) => `<path d="M0 0Q${long / 2} ${-wide} ${long} 0Q${long / 2} ${wide} 0 0" fill="${fill}" transform="rotate(${shift + i * 360 / n})"/>`).join('');
+    const plant = (x, y, r = 24) => `<g transform="translate(${x} ${y})">${leaves(13, r, r * .2, '#41753a', 0)}${leaves(11, r * .8, r * .17, '#5e9450', 14)}${leaves(8, r * .55, r * .15, '#7fb05e', 6)}</g>`;
+    function mark(l, room) {
+        const near = (gap) => gap < 50;
+        let [x, y, w, h] = [l.x * 100, l.y * 100, l.w * 100, l.h * 100], [r, b] = [x + w, y + h];
+        const [x1, y1, r1, b1] = room, gaps = [y - y1, r1 - r, b1 - b, x - x1].map(Math.round), side = gaps.indexOf(Math.min(...gaps)), wall = gaps[side] <= 75;
+        const name = (cx, cy) => `<text x="${cx}" y="${cy + 6}" font-size="17" letter-spacing="{{ 'fr' == app.request.query.get('lang', 'fr') ? 1 : 0 }}" text-anchor="middle" fill="#2d4a84" stroke="#fff" stroke-width="5" paint-order="stroke">${(names[l.type] || '').toUpperCase()}</text>`;
+        const [cx, cy] = [x + w / 2, y + h / 2];
+        if (l.type === 'window' || l.type === 'entrance') {
+            const across = wall ? side % 2 === 0 : w >= h, half = l.type === 'window' ? (across ? w : h) / 2 : Math.min((across ? w : h) / 2, 55);
+            const [ox, oy] = !wall ? [cx, cy] : [[cx, y1 - 5], [r1 + 5, cy], [cx, b1 + 5], [x1 - 5, cy]][side];
+            const turn = wall ? [180, -90, 0, 90][side] : (across ? 0 : 90);
+            return `<g transform="translate(${ox} ${oy}) rotate(${turn})">` + (l.type === 'window'
+                ? `<rect x="${-half}" y="-5" width="${2 * half}" height="10" fill="#fff" stroke="#17223f" stroke-width="1.5"/><path d="M${-half} 0H${half}" stroke="#8fb4f2" stroke-width="3"/>`
+                : `<rect x="${-half}" y="-6" width="${2 * half}" height="12" fill="#f4f7fc"/><path d="M${-half} -5V${-5 - half}A${half} ${half} 0 0 1 0 -5M${half} -5V${-5 - half}A${half} ${half} 0 0 0 0 -5" fill="#ffffff66" stroke="#17223f" stroke-width="2"/>`) + '</g>' + name(cx, cy);
+        }
+        // Une pièce posée près d'un mur le touche
+        if (near(gaps[3])) x = x1; if (near(gaps[0])) y = y1; if (near(gaps[1])) r = r1; if (near(gaps[2])) b = b1;
+        [w, h] = [r - x, b - y];
+        if (l.type === 'terrace') return `<rect x="${x + 5}" y="${y + 5}" width="${w - 10}" height="${h - 10}" fill="#dde6d3" stroke="#4f7f45" stroke-width="11" stroke-dasharray=".1 12" stroke-linecap="round"/>` + name(cx, y + 6);
+        if (l.type === 'bar') return `<rect x="${x + 2}" y="${y + 2}" width="${w - 4}" height="${h - 4}" rx="6" fill="#f7f6f3" stroke="#b58a54" stroke-width="5"/>` + name(x + w / 2, y + h / 2);
+        return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#tiles)" stroke="#17223f" stroke-width="8"/>` + name(x + w / 2, y + h / 2);
+    }
     function drawPlan() {
-        const all = [...data.tables.map((t) => [t.x, t.y, 1, 1]), ...data.landmarks.map((l) => [l.x, l.y, l.w, l.h])];
-        const x0 = Math.min(...all.map((a) => a[0])) - .25, y0 = Math.min(...all.map((a) => a[1])) - .25;
-        const w = Math.max(...all.map((a) => a[0] + a[2])) + .25 - x0, h = Math.max(...all.map((a) => a[1] + a[3])) + .25 - y0;
+        // Plusieurs plans (dedans, dehors) : un onglet pour chacun, seules ses tables sont dessinées
+        const floors = data.plans || [];
+        if (!floors.some((p) => p.id === floor)) floor = (floors.find((p) => data.tables.some((t) => (t.plan ?? 1) === p.id && t.state === 'free')) || floors[0] || { id: 1 }).id;
+        $('.floors').hidden = floors.length < 2;
+        $('.floors').innerHTML = floors.map((p) => `<button type="button" data-floor="${p.id}" aria-pressed="${p.id === floor}">${esc(say(p.name))}</button>`).join('');
+        const here = floors.find((p) => p.id === floor), outdoor = !!here?.outdoor, shown = data.tables.filter(on), landmarks = data.landmarks.filter(on);
+        const all = [...shown.map((t) => [t.x, t.y, 1, 1]), ...landmarks.map((l) => [l.x, l.y, l.w, l.h])];
+        const x0 = Math.min(...all.map((a) => a[0])) - .6, y0 = Math.min(...all.map((a) => a[1])) - .6;
+        const w = Math.max(...all.map((a) => a[0] + a[2])) + .6 - x0, h = Math.max(...all.map((a) => a[1] + a[3])) + .6 - y0;
         const cell = Math.min(90, Math.max(44, (box.clientWidth || 340) / w));
-        const marks = data.landmarks.map((l) => `<rect x="${l.x * 100}" y="${l.y * 100}" width="${l.w * 100}" height="${l.h * 100}" rx="8" fill="${l.type === 'terrace' ? '#dfeade' : '#fff'}" stroke="#9fb0d3" stroke-width="2"/><text x="${(l.x + l.w / 2) * 100}" y="${l.type === 'terrace' ? l.y * 100 + 22 : (l.y + l.h / 2) * 100 + 7}" font-size="20" text-anchor="middle" fill="#46526b">${names[l.type] || ''}</text>`).join('');
-        const tables = data.tables.map((t) => {
-            const chosen = picked.includes(t.id), state = chosen ? 'picked' : t.state, [bg, line, ink] = colours[state], [tw, th] = size(t);
+        // Le mur suit les tables, à un passage près
+        const [x1, y1, x2, y2] = [(x0 + .24) * 100, (y0 + .24) * 100, (x0 + w - .24) * 100, (y0 + h - .24) * 100];
+        const bush = (x, y, i) => `<circle cx="${x}" cy="${y}" r="8" fill="${['#41753a', '#7fb05e', '#5e9450'][i % 3]}"/>`;
+        const row = (long, at) => [...Array(Math.ceil(long / 10) + 1)].map((_, i) => at(Math.min(i * 10, long), i)).join('');
+        const hedge = () => row(x2 - x1 + 10, (d, i) => bush(x1 - 5 + d, y1 - 5, i) + bush(x1 - 5 + d, y2 + 5, i + 1)) + row(y2 - y1 + 10, (d, i) => bush(x1 - 5, y1 - 5 + d, i) + bush(x2 + 5, y1 - 5 + d, i + 1));
+        const ground = `<defs><pattern id="wood" width="92" height="17" patternUnits="userSpaceOnUse"><rect width="92" height="17" fill="#e8ddcc"/><path d="M0 0L46 34L92 0M0 -17L46 17L92 -17M0 17L46 51L92 17M0 -34L46 0L92 -34M0 0V17M46 0V17" stroke="#7a5a2e" stroke-opacity=".16" fill="none"/></pattern><pattern id="slabs" width="80" height="100" patternUnits="userSpaceOnUse"><rect width="80" height="100" fill="#e3e4e2"/><path d="M0 0H80M0 50H80M0 0V50M40 50V100" stroke="#c6c9cc" stroke-width="1.5"/></pattern><pattern id="tiles" width="20" height="20" patternUnits="userSpaceOnUse"><rect width="20" height="20" fill="#f1f4f7"/><path d="M0 0H20M0 0V20" stroke="#cdd6e2"/></pattern><pattern id="grid" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M0 10H50M0 20H50M0 30H50M0 40H50M10 0V50M20 0V50M30 0V50M40 0V50" stroke="#dfe8f2" fill="none"/><path d="M0 0H50M0 0V50" stroke="#c5d5e7" stroke-width="1.6" fill="none"/></pattern><radialGradient id="warm"><stop stop-color="#ffe9b0" stop-opacity=".75"/><stop offset=".45" stop-color="#ffe3a0" stop-opacity=".3"/><stop offset="1" stop-color="#ffe3a0" stop-opacity="0"/></radialGradient><clipPath id="inside"><rect x="${x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}"/></clipPath></defs>`
+            + `<rect x="${x0 * 100}" y="${y0 * 100}" width="${w * 100}" height="${h * 100}" fill="url(#grid)"/><rect x="${x1 - 5}" y="${y1 - 5}" width="${x2 - x1 + 10}" height="${y2 - y1 + 10}" fill="url(#${outdoor ? 'slabs' : 'wood'})" stroke="${outdoor ? '#b9cfa3' : '#17223f'}" stroke-width="${outdoor ? 14 : 12}"/>`
+            + (outdoor ? hedge() : '<g clip-path="url(#inside)">' + landmarks.filter((l) => l.type === 'window' || l.type === 'entrance').map((l) => {
+                const [cx, cy] = [(l.x + l.w / 2) * 100, (l.y + l.h / 2) * 100], gaps = [cy - y1, x2 - cx, y2 - cy, cx - x1], side = gaps.indexOf(Math.min(...gaps)), [gx, gy] = [[cx, y1], [x2, cy], [cx, y2], [x1, cy]][side];
+                return `<circle cx="${gx}" cy="${gy}" r="160" fill="url(#warm)"/>`;
+            }).join('') + '</g>');
+        const marks = landmarks.map((l) => mark(l, [x1, y1, x2, y2])).join('');
+        const free = (x, y) => ![...shown.map((t) => [t.x * 100 + 4, t.y * 100 + 4, 92, 92]), ...landmarks.map((l) => [l.x * 100 - 15, l.y * 100 - 15, l.w * 100 + 30, l.h * 100 + 30])].some(([a, b, c, d]) => x + 17 > a && x - 17 < a + c && y + 17 > b && y - 17 < b + d);
+        const plants = [[x1 + 24, y1 + 24], [x2 - 24, y1 + 24], [x2 - 24, y2 - 24], [x1 + 24, y2 - 24]].filter(([x, y]) => free(x, y)).map(([x, y]) => plant(x, y)).join('');
+        const tables = shown.map((t) => {
+            const chosen = picked.includes(t.id), state = chosen ? 'picked' : t.state, [bg, line, ink, seat = bg] = colours[state], [tw, th] = size(t);
             const can = state === 'free' || chosen, what = { free: say('libre'), picked: say('votre choix'), taken: say('prise'), small: say('trop petite') }[state];
             const shape = t.shape === 'round' ? `<circle class="b" r="${tw / 2}"` : `<rect class="b" x="${-tw / 2}" y="${-th / 2}" width="${tw}" height="${th}" rx="8"`;
             return `<g class="t" data-id="${t.id}" transform="translate(${t.x * 100 + 50} ${t.y * 100 + 50})" ${can ? `role="button" tabindex="0" aria-pressed="${chosen}"` : 'role="img"'} aria-label="${esc(say(t.name))}${t.seats ? ', ' + say('{0} places', t.seats) : ''}, ${what}">
-                <rect x="-48" y="-48" width="96" height="96" fill="transparent"/>${chairs(t, tw, th).map(([x, y]) => `<circle cx="${x}" cy="${y}" r="6" fill="${bg}" stroke="${line}" stroke-width="2"/>`).join('')}
+                <rect x="-48" y="-48" width="96" height="96" fill="transparent"/>${chairs(t, tw, th).map((c) => chair(c, Math.min(10, (t.shape === 'round' ? 200 : (t.rotated ? th : tw)) / Math.max(2, t.seats) * .92), seat, state === 'free' ? '#5d6880' : line)).join('')}
                 ${shape} fill="${bg}" stroke="${line}" stroke-width="3" ${state === 'small' ? 'stroke-dasharray="6 5"' : ''}/>
                 <text text-anchor="middle" y="${t.seats ? 1 : 8}" font-size="22" fill="${ink}">${t.number}</text>${t.seats ? `<text text-anchor="middle" y="18" font-size="14" fill="${ink}">${say('{0} pl.', t.seats)}</text>` : ''}</g>`;
         }).join('');
         const pan = $('.pan'), [left, top] = [pan.scrollLeft, pan.scrollTop];
-        pan.innerHTML = `<svg viewBox="${x0 * 100} ${y0 * 100} ${w * 100} ${h * 100}" width="${Math.floor(w * cell)}" height="${Math.floor(h * cell)}" role="group" aria-label="{{ 'Plan de la salle'|say }}">${marks}${tables}</svg>`;
+        pan.innerHTML = `<svg viewBox="${x0 * 100} ${y0 * 100} ${w * 100} ${h * 100}" width="${Math.floor(w * cell)}" height="${Math.floor(h * cell)}" role="group" aria-label="{{ 'Plan de la salle'|say }}">${ground}${marks}${plants}${tables}</svg>`;
         pan.scrollLeft = left; pan.scrollTop = top;
     }
+    // Avec plusieurs plans, la liste dit aussi où est la table
+    const where = (o) => { const p = (data.plans || []).length > 1 && data.plans.find((p) => p.id === data.tables.find((t) => t.id === o.ids[0])?.plan); return p ? say(p.name) : ''; };
     function draw() {
         const people = Number(document.getElementById('size').value), alone = data.options.filter((o) => o.ids.length === 1).length;
         $('#room-count').innerHTML = alone ? '<b>' + say(alone > 1 ? '{0} tables libres' : '{0} table libre', alone) + '</b> ' + say(people > 1 ? 'pour {0} personnes à cette heure.' : 'pour {0} personne à cette heure.', people)
-            : data.options.length ? say('Aucune table seule pour {0} personnes. Touchez une table verte : on en réunit deux.', people)
+            : data.options.length ? say('Aucune table seule pour {0} personnes. Touchez une table libre : on en réunit deux.', people)
             : say('Aucune table à choisir à cette heure. Essayez une autre heure, ou envoyez votre demande : l\'établissement vous répondra.');
         drawPlan();
-        $('#room-list').innerHTML = data.options.map((o, i) => `<li><button type="button" data-option="${i}" aria-pressed="${same(o.ids, picked)}"><span>${esc(say(o.label))}</span><small>${[o.seats ? say('{0} places', o.seats) : '', o.near && say(o.near)].filter(Boolean).map(esc).join(', ')}</small></button></li>`).join('');
+        $('#room-list').innerHTML = data.options.map((o, i) => `<li><button type="button" data-option="${i}" aria-pressed="${same(o.ids, picked)}"><span>${esc(say(o.label))}</span><small>${[o.seats ? say('{0} places', o.seats) : '', where(o), o.near && say(o.near)].filter(Boolean).map(esc).join(', ')}</small></button></li>`).join('');
         const o = data.options.find((o) => same(o.ids, picked));
         $('#room-picked span').innerHTML = o ? `<b>${esc(say(o.label))}</b>${o.seats ? ', ' + say('{0} places', o.seats) : ''}` : say('Sans choix, l\'établissement choisit votre table.');
         $('#room-picked button').hidden = !o;
@@ -91,9 +141,10 @@ const room = (() => {
         draw();
     }
     box.addEventListener('click', (e) => {
-        const table = e.target.closest('.t[role=button]'), option = e.target.closest('[data-option]'), view = e.target.closest('[data-view]');
+        const table = e.target.closest('.t[role=button]'), option = e.target.closest('[data-option]'), tab = e.target.closest('[data-floor]'), view = e.target.closest('[data-view]');
         if (table) pick(Number(table.dataset.id));
-        else if (option) { const ids = data.options[option.dataset.option].ids; picked = same(ids, picked) ? [] : ids; draw(); }
+        else if (tab) { floor = Number(tab.dataset.floor); drawPlan(); box.querySelector(`[data-floor="${floor}"]`)?.focus(); }
+        else if (option) { const ids = data.options[option.dataset.option].ids; picked = same(ids, picked) ? [] : ids; floor = data.tables.find((t) => t.id === ids[0])?.plan ?? floor; draw(); }
         else if (view) {
             box.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', b === view));
             $('#room-plan').hidden = view.dataset.view !== 'plan'; $('#room-list').hidden = view.dataset.view === 'plan';

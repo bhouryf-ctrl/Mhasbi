@@ -6,7 +6,15 @@ import 'models.dart';
 /// Une table est décrite comme au serveur (number, label, x, y, seats, shape, rotated, online, serverId, id si elle existe déjà),
 /// plus « key », qui la suit pendant le dessin. x et y : coin de sa case, en cases.
 class RoomDraft {
-  RoomDraft({required List<Json> tables, required List<Json> landmarks, this.size = 40}) {
+  RoomDraft({required List<Json> tables, required List<Json> landmarks, List<Json> plans = const [], this.plan = firstPlan, this.size = 40}) {
+    this.plans = plans.isEmpty
+        ? [
+            {'id': firstPlan, 'name': 'Intérieur', 'outdoor': false},
+          ]
+        : [
+            for (final p in plans) {...p},
+          ];
+    if (!this.plans.any((p) => p['id'] == plan)) plan = firstPlan;
     for (final t in tables) {
       // Le nom suit le numéro, sauf nom donné par le gérant
       this.tables.add({...t, 'name': t['label'], 'key': _next++});
@@ -20,23 +28,38 @@ class RoomDraft {
   static const minGap = 0.4;
   static const maxTables = 200;
   static const maxLandmarks = 30;
+  static const maxPlans = 8;
+
+  /// Le plan de départ : il existe toujours
+  static const firstPlan = 1;
 
   final int size;
   var tables = <Json>[];
   var landmarks = <Json>[];
   var removed = <int>[];
+  var plans = <Json>[];
+
+  /// Plan ouvert : on y ajoute et on y déplace. Les numéros, eux, se suivent sur tous les plans.
+  int plan;
   int _next = 1;
 
-  final _undo = <(List<Json>, List<Json>, List<int>)>[];
-  final _redo = <(List<Json>, List<Json>, List<int>)>[];
+  final _undo = <(List<Json>, List<Json>, List<int>, List<Json>)>[];
+  final _redo = <(List<Json>, List<Json>, List<int>, List<Json>)>[];
 
   bool get canUndo => _undo.isNotEmpty;
   bool get canRedo => _redo.isNotEmpty;
   bool get changed => _undo.isNotEmpty;
 
+  static int planOf(Json item) => item['plan'] as int? ?? firstPlan;
+
+  /// Tables et repères du plan ouvert
   List<Json> get placed => [
     for (final t in tables)
-      if (t['x'] != null) t,
+      if (t['x'] != null && planOf(t) == plan) t,
+  ];
+  List<Json> get marks => [
+    for (final l in landmarks)
+      if (planOf(l) == plan) l,
   ];
   List<Json> get unplaced => [
     for (final t in tables)
@@ -46,7 +69,7 @@ class RoomDraft {
   Json? table(int? key) => tables.where((t) => t['key'] == key).firstOrNull;
   Json? landmark(int? key) => landmarks.where((l) => l['key'] == key).firstOrNull;
 
-  (List<Json>, List<Json>, List<int>) get _state => (
+  (List<Json>, List<Json>, List<int>, List<Json>) get _state => (
     [
       for (final t in tables) {...t},
     ],
@@ -54,12 +77,17 @@ class RoomDraft {
       for (final l in landmarks) {...l},
     ],
     [...removed],
+    [
+      for (final p in plans) {...p},
+    ],
   );
 
-  void _restore((List<Json>, List<Json>, List<int>) s) {
+  void _restore((List<Json>, List<Json>, List<int>, List<Json>) s) {
     tables = s.$1;
     landmarks = s.$2;
     removed = s.$3;
+    plans = s.$4;
+    if (!plans.any((p) => p['id'] == plan)) plan = firstPlan;
   }
 
   /// À appeler avant chaque changement que « Annuler » doit défaire d'un coup.
@@ -79,6 +107,44 @@ class RoomDraft {
     if (!canRedo) return;
     _undo.add(_state);
     _restore(_redo.removeLast());
+  }
+
+  /// Nouveau plan, ouvert aussitôt ; nul s'il y en a déjà trop.
+  Json? addPlan(String name, {required bool outdoor}) {
+    if (plans.length >= maxPlans) return null;
+    remember();
+    final p = <String, dynamic>{'id': plans.fold<int>(0, (m, p) => max(m, p['id'] as int)) + 1, 'name': name, 'outdoor': outdoor};
+    plans.add(p);
+    plan = p['id'] as int;
+    return p;
+  }
+
+  void changePlan(int id, String name, {required bool outdoor}) {
+    remember();
+    plans.firstWhere((p) => p['id'] == id)
+      ..['name'] = name
+      ..['outdoor'] = outdoor;
+  }
+
+  /// Retire un plan. Ses tables ne sont pas perdues : elles sont à placer sur un autre.
+  void removePlan(int id) {
+    if (id == firstPlan) return;
+    remember();
+    plans.removeWhere((p) => p['id'] == id);
+    landmarks.removeWhere((l) => planOf(l) == id);
+    for (final t in tables.where((t) => planOf(t) == id)) {
+      t['x'] = t['y'] = null;
+      t['plan'] = firstPlan;
+    }
+    if (plan == id) plan = firstPlan;
+  }
+
+  /// Pose une table sur le plan ouvert, à la première place libre.
+  void place(Json t) {
+    t['plan'] = plan;
+    final (x, y) = freeSpot();
+    t['x'] = x;
+    t['y'] = y;
   }
 
   static double at(Object? v) => (v as num? ?? 0).toDouble();
@@ -120,6 +186,7 @@ class RoomDraft {
     final t = <String, dynamic>{
       'key': _next++,
       'number': nextNumber,
+      'plan': plan,
       'x': px,
       'y': py,
       'seats': like?['seats'] ?? 4,
@@ -150,7 +217,7 @@ class RoomDraft {
   }
 
   Json? addLandmark(String type) {
-    if (landmarks.length >= maxLandmarks) return null;
+    if (marks.length >= maxLandmarks) return null;
     remember();
     final (w, h) = switch (type) {
       'terrace' => (4.0, 3.0),
@@ -159,8 +226,8 @@ class RoomDraft {
       'window' => (2.0, 0.4),
       _ => (1.4, 0.6),
     };
-    final bottom = [for (final t in placed) at(t['y']) + 1, for (final l in landmarks) at(l['y']) + at(l['h'])].fold<double>(0, max);
-    final l = <String, dynamic>{'key': _next++, 'type': type, 'x': 0.0, 'y': snap(bottom + 0.3, h), 'w': w, 'h': h};
+    final bottom = [for (final t in placed) at(t['y']) + 1, for (final l in marks) at(l['y']) + at(l['h'])].fold<double>(0, max);
+    final l = <String, dynamic>{'key': _next++, 'plan': plan, 'type': type, 'x': 0.0, 'y': snap(bottom + 0.3, h), 'w': w, 'h': h};
     landmarks.add(l);
     return l;
   }
@@ -182,10 +249,13 @@ class RoomDraft {
 
   /// Clés des tables posées l'une sur l'autre
   Set<int> get overlaps {
-    final out = <int>{}, all = placed;
+    final out = <int>{}, all = [
+      for (final t in tables)
+        if (t['x'] != null) t,
+    ];
     for (var i = 0; i < all.length; i++) {
       for (var j = i + 1; j < all.length; j++) {
-        if (max((at(all[i]['x']) - at(all[j]['x'])).abs(), (at(all[i]['y']) - at(all[j]['y'])).abs()) < minGap) {
+        if (planOf(all[i]) == planOf(all[j]) && max((at(all[i]['x']) - at(all[j]['x'])).abs(), (at(all[i]['y']) - at(all[j]['y'])).abs()) < minGap) {
           out.addAll([all[i]['key'] as int, all[j]['key'] as int]);
         }
       }
@@ -208,22 +278,25 @@ class RoomDraft {
         tables.add(t);
       }
       t['seats'] ??= f['seats'];
+      t['plan'] = plan;
       t['x'] = at(f['x']);
       t['y'] = at(f['y']);
       t['shape'] = f['shape'] ?? 'square';
       t['rotated'] = f['rotated'] == true;
     }
     final bottom = placed.where((t) => here.contains(t['number'])).fold<double>(0, (m, t) => max(m, at(t['y'])));
-    for (final t in before.where((t) => t['x'] != null && !here.contains(t['number']))) {
+    for (final t in before.where((t) => t['x'] != null && planOf(t) == plan && !here.contains(t['number']))) {
       if (!_free(at(t['x']), at(t['y']), except: t['key'] as int)) {
         final (x, y) = freeSpot(0, bottom + 1.5);
         t['x'] = x;
         t['y'] = y;
       }
     }
-    // Les repères sont ceux de la photo : les anciens ne seraient plus à leur place
+    // Les repères de ce plan sont ceux de la photo : les anciens ne seraient plus à leur place
     landmarks = [
-      for (final l in marks.take(maxLandmarks)) {...l, 'key': _next++},
+      for (final l in landmarks)
+        if (planOf(l) != plan) l,
+      for (final l in marks.take(maxLandmarks)) {...l, 'plan': plan, 'key': _next++},
     ];
   }
 
@@ -238,10 +311,17 @@ class RoomDraft {
 
   /// Envoyé tel quel à PUT /api/tables/plan. Les tables pas encore posées ne sont pas envoyées : elles ne changent pas.
   Json get body => {
-    'tables': [
-      for (final t in placed)
+    'plans': [
+      for (final p in plans)
         {
+          for (final k in ['id', 'name', 'outdoor']) k: p[k],
+        },
+    ],
+    'tables': [
+      for (final t in tables)
+        if (t['x'] != null) {
           if (t['id'] != null) 'id': t['id'],
+          'plan': planOf(t),
           for (final k in ['number', 'x', 'y', 'seats', 'shape', 'rotated', 'online']) k: t[k],
           // Absent (réponse d'avant l'affectation) : le serveur de la table ne change pas
           if (t.containsKey('serverId')) 'serverId': t['serverId'],
@@ -251,6 +331,7 @@ class RoomDraft {
     'landmarks': [
       for (final l in landmarks)
         {
+          'plan': planOf(l),
           for (final k in ['type', 'x', 'y', 'w', 'h']) k: l[k],
         },
     ],

@@ -270,6 +270,7 @@ final class TableController extends ApiController
                 'number' => $table->getNumber(),
                 'label' => $table->getLabel(),
                 'name' => $table->getDisplayName(),
+                'plan' => $table->getPlan(),
                 'x' => $table->getPlanX(),
                 'y' => $table->getPlanY(),
                 'url' => $this->tableUrl($table, $baseUrl),
@@ -288,7 +289,7 @@ final class TableController extends ApiController
             ];
         }
 
-        return ['count' => \count($list), 'planSize' => DiningTable::PLAN_SIZE, 'landmarks' => $cafe->getFloorLandmarks(),
+        return ['count' => \count($list), 'planSize' => DiningTable::PLAN_SIZE, 'plans' => $cafe->getFloorPlans(), 'landmarks' => $cafe->getFloorLandmarks(),
             // Ce que le plan permet ici : réserver une table, la laisser choisir au client, lire une photo du plan
             'reservations' => $cafe->hasFeature(\App\Enum\Feature::Reservations), 'chooseTable' => $cafe->getReservationSettings()['chooseTable'],
             'canReadPlan' => null !== $this->reading->reader($cafe), 'readingsLeft' => null !== $this->reading->reader($cafe) ? $this->reading->leftThisMonth($cafe) : 0,

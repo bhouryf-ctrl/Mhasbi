@@ -1065,6 +1065,7 @@ class _RoomTonightState extends State<_RoomTonight> {
         else ...[
           RoomPlan(
             tables: tables,
+            plans: plansIn(_room),
             landmarks: (_room!['landmarks'] as List).cast<Json>(),
             tint: (t) => roomTint(_state(t)),
             note: (t) => ((t['booking'] as Json?)?['startsAt'] as String?)?.substring(11, 16),

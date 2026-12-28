@@ -328,6 +328,7 @@ class _RoomSample extends StatelessWidget {
           border: Border.all(color: const Color(0x33FFFFFF)),
         ),
         child: RoomPlan(
+          measured: false,
           tables: [
             for (final (i, (n, shape, _)) in _tables.indexed) {'id': n, 'number': n, 'x': i, 'y': 0, 'seats': 4, 'shape': shape},
           ],
