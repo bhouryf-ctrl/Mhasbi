@@ -184,6 +184,10 @@ class Cafe
     #[ORM\Column(type: 'json', options: ['default' => '[]'])]
     private array $floorLandmarks = [];
 
+    /** @var list<array{id: int, name: string, outdoor: bool}> plans de l'établissement ; vide : un seul, l'intérieur */
+    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
+    private array $floorPlans = [];
+
     /** Version des réglages par défaut déjà appliqués (voir CafeDefaults) : ne les réapplique pas à chaque démarrage. */
     #[ORM\Column(options: ['default' => 0])]
     private int $defaultsVersion = 0;
@@ -516,7 +520,7 @@ class Cafe
      */
     public const SALES_MODES = ['count', 'tables', 'register', 'room', 'ticket'];
 
-    /** @return list<array{type: string, x: float, y: float, w: float, h: float}> */
+    /** @return list<array{type: string, x: float, y: float, w: float, h: float, plan?: int}> sans « plan » : le premier */
     public function getFloorLandmarks(): array
     {
         return $this->floorLandmarks;
@@ -526,6 +530,20 @@ class Cafe
     public function setFloorLandmarks(array $landmarks): static
     {
         $this->floorLandmarks = array_values($landmarks);
+
+        return $this;
+    }
+
+    /** @return non-empty-list<array{id: int, name: string, outdoor: bool}> le plan 1 existe toujours */
+    public function getFloorPlans(): array
+    {
+        return [] === $this->floorPlans ? [['id' => DiningTable::FIRST_PLAN, 'name' => 'Intérieur', 'outdoor' => false]] : $this->floorPlans;
+    }
+
+    /** @param list<array{id: int, name: string, outdoor: bool}> $plans */
+    public function setFloorPlans(array $plans): static
+    {
+        $this->floorPlans = array_values($plans);
 
         return $this;
     }

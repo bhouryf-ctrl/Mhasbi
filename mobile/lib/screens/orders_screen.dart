@@ -512,6 +512,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final wide = MediaQuery.sizeOf(context).width >= Breakpoints.tablet;
     Widget plan() => RoomPlan(
       tables: placed ? _tables : _inRows(_tables),
+      plans: placed ? plansIn(_info) : const [],
       landmarks: ((_info!['landmarks'] as List?) ?? const []).cast<Json>(),
       size: _info!['planSize'] as int? ?? 40,
       selected: _table,
@@ -594,7 +595,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final booking = t['reservation'] as Json?;
     if ((t['pendingOrders'] as int? ?? 0) > 0) return roomTint(RoomState.pending);
     if (booking == null) return roomTint(RoomState.free);
-    return booking['now'] == true ? roomAlert : roomTint(RoomState.booked);
+    return roomTint(booking['now'] == true ? RoomState.seated : RoomState.booked);
   }
 
   Widget _ended(String? title, List<Json> orders) => Column(

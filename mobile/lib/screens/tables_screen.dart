@@ -256,7 +256,10 @@ class _TablesScreenState extends State<TablesScreen> {
     showDone(context, tr('Tables affectées'));
   }
 
-  Future<void> _draw() => _planFrom(RoomEditorScreen(data: _data!));
+  Future<void> _draw() => _planFrom(RoomEditorScreen(data: _data!, plan: _plan));
+
+  /// Plan montré : c'est lui qu'on modifie ou qu'on importe
+  int _plan = 1;
 
   Future<void> _planFrom(Widget screen) async {
     final data = await Navigator.of(context).push<Json>(MaterialPageRoute(builder: (_) => screen));
@@ -342,7 +345,7 @@ class _TablesScreenState extends State<TablesScreen> {
                 OutlinedButton.icon(
                   icon: const Icon(Symbols.photo_camera_rounded, size: 18),
                   label: Text(tr('Importer un plan')),
-                  onPressed: () => _planFrom(RoomImportScreen(data: data)),
+                  onPressed: () => _planFrom(RoomImportScreen(data: data, plan: _plan)),
                 ),
               if (_tables.isNotEmpty) OutlinedButton.icon(icon: const Icon(Symbols.room_service_rounded, size: 18), label: Text(tr('Affecter les serveurs')), onPressed: _assign),
               if (hasPlan) OutlinedButton.icon(icon: const Icon(Symbols.edit_rounded, size: 18), label: Text(tr('Modifier le plan')), onPressed: _draw),
@@ -352,7 +355,7 @@ class _TablesScreenState extends State<TablesScreen> {
       ),
       const SizedBox(height: Space.s),
       if (hasPlan) ...[
-        RoomPlan(tables: _tables, landmarks: ((data['landmarks'] as List?) ?? const []).cast<Json>(), size: data['planSize'] as int? ?? 40, tint: _tint, onTap: _tableMenu, describe: _state, note: _server),
+        RoomPlan(tables: _tables, plans: plansIn(data), onPlan: (p) => _plan = p, landmarks: ((data['landmarks'] as List?) ?? const []).cast<Json>(), size: data['planSize'] as int? ?? 40, tint: _tint, onTap: _tableMenu, describe: _state, note: _server),
         if (_tables.any((t) => t['blocked'] == true || (data['reservations'] == true && t['online'] == false))) ...[
           const SizedBox(height: Space.xs),
           RoomLegend([(roomTint(RoomState.free), tr('Proposée aux clients')), (roomTint(RoomState.blocked), tr('Bloquée ou gardée pour l\'équipe'))]),

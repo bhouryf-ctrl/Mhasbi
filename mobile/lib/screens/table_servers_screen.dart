@@ -193,6 +193,7 @@ class _TableServersScreenState extends State<TableServersScreen> {
       if (placed.isNotEmpty)
         RoomPlan(
           tables: placed,
+          plans: plansIn(widget.data),
           landmarks: ((widget.data['landmarks'] as List?) ?? const []).cast<Json>(),
           size: widget.data['planSize'] as int? ?? 40,
           maxHeight: height,

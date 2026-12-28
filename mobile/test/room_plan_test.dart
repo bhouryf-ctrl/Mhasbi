@@ -9,6 +9,7 @@ import 'package:mhasbi/core/models.dart';
 import 'package:mhasbi/core/room_draft.dart';
 import 'package:mhasbi/core/session.dart';
 import 'package:mhasbi/screens/room_editor_screen.dart';
+import 'package:mhasbi/ui/room_art.dart';
 import 'package:mhasbi/ui/room_plan.dart';
 
 Json table(int id, int number, num? x, num? y, {int? seats = 4, bool booked = false}) => {
@@ -73,6 +74,47 @@ void main() {
     expect(d.landmarks.single['type'], 'bar');
   });
 
+  test('Deux plans : chacun ses tables, des numéros qui se suivent, rien de perdu quand on en retire un', () {
+    final d = RoomDraft(tables: [table(11, 1, 0, 0), table(12, 2, 2, 0)], landmarks: [
+      {'type': 'bar', 'x': 0.0, 'y': 3.0, 'w': 2.0, 'h': 1.0},
+    ]);
+    d.addPlan('Extérieur', outdoor: true);
+    expect((d.plan, d.placed.length, d.marks.length), (2, 0, 0));
+    final t = d.add()!;
+    expect((t['number'], t['plan'], t['x'], t['y']), (3, 2, 0.0, 0.0));
+    expect(d.overlaps, isEmpty, reason: 'même place, mais sur un autre plan');
+    d.addLandmark('entrance');
+    expect([for (final x in d.body['tables'] as List) (x as Json)['plan']], [1, 1, 2]);
+    expect([for (final x in d.body['landmarks'] as List) (x as Json)['plan']], [1, 2]);
+
+    d.merge([
+      {'number': 2, 'x': 1.0, 'y': 1.0},
+    ], const []);
+    expect(d.placed.map((t) => t['number']), [2, 3], reason: 'la photo du dehors y amène la table 2');
+    expect(d.landmarks.map((l) => l['type']), ['bar'], reason: 'les repères du dedans restent');
+    d.undo();
+
+    d.removePlan(2);
+    expect((d.plan, d.plans.length, d.placed.length), (1, 1, 2));
+    expect(d.unplaced.single['number'], 3);
+    d.removePlan(1);
+    expect(d.plans.length, 1, reason: 'le premier reste');
+    d.undo();
+    expect((d.plans.length, d.unplaced.length), (2, 0));
+  });
+
+  test('Décor : la porte va au mur le plus proche, aucune plante sur une table', () {
+    const room = Rect.fromLTRB(0, 0, 6, 5);
+    expect(wallSide(const Rect.fromLTWH(5, 2, .7, .9), room), 1);
+    expect(wallSide(const Rect.fromLTWH(2, 4.2, 1, .6), room), 2);
+    expect(wallSide(const Rect.fromLTWH(2.5, 2, 1, 1), room), isNull);
+    expect(againstWall(const Rect.fromLTWH(.3, .3, 2, 1), room), const Rect.fromLTRB(0, 0, 2.3, 1.3));
+    const taken = Rect.fromLTWH(0, 0, 1, 1);
+    final plants = plantSpots(room, [taken]);
+    expect(plants, isNotEmpty);
+    expect(plants.any((p) => taken.contains(p)), isFalse);
+  });
+
   testWidgets('Une table se glisse au doigt, puis le plan part au serveur', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -118,6 +160,36 @@ void main() {
     expect((first['id'], first['seats']), (11, 5));
     expect(first['x'], closeTo(1, .15));
     expect(first['y'], closeTo(2, .15));
+  });
+
+  testWidgets('Deux plans : un onglet ouvre l\'autre, une table choisie ouvre le sien', (tester) async {
+    Widget app(int? selected) => MaterialApp(
+      home: Scaffold(
+        body: RoomPlan(
+          plans: const [
+            {'id': 1, 'name': 'Intérieur', 'outdoor': false},
+            {'id': 2, 'name': 'Extérieur', 'outdoor': true},
+            {'id': 3, 'name': 'Étage', 'outdoor': false},
+          ],
+          tables: [
+            table(1, 1, 0, 0),
+            {...table(2, 2, 0, 0), 'plan': 2},
+          ],
+          selected: selected,
+          tint: (_) => roomTint(RoomState.free),
+          onTap: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpWidget(app(null));
+    expect(find.text('Étage'), findsNothing, reason: 'un plan vide n\'a pas d\'onglet');
+    expect((find.byKey(const ValueKey('table-1')).evaluate().length, find.byKey(const ValueKey('table-2')).evaluate().length), (1, 0));
+    await tester.tap(find.text('Extérieur'));
+    await tester.pump();
+    expect((find.byKey(const ValueKey('table-1')).evaluate().length, find.byKey(const ValueKey('table-2')).evaluate().length), (0, 1));
+    await tester.pumpWidget(app(1));
+    expect(find.byKey(const ValueKey('table-1')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Plan en lecture : positions entières ou décimales, états dits en toutes lettres', (tester) async {
