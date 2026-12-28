@@ -685,8 +685,8 @@ class _CountScreenState extends State<CountScreen> {
     return TileGrid(
       count: shown.length,
       height: ProductCard.heightOf(context),
-      minWidth: 226,
-      gap: large ? 14 : 10,
+      minWidth: ProductCard.minWidth,
+      gap: large ? 10 : 8,
       builder: (context, i) {
         final id = shown[i]['id'] as int;
         return ProductCard(

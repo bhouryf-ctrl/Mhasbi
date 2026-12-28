@@ -98,7 +98,7 @@ class _MenuBoardState extends State<MenuBoard> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final (i, k) in keys.indexed) ...[if (i > 0) const SizedBox(height: 22), k],
+                  for (final (i, k) in keys.indexed) ...[if (i > 0) const SizedBox(height: 18), k],
                 ],
               ),
             ),
@@ -208,8 +208,9 @@ class _MenuBoardState extends State<MenuBoard> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Semantics(header: true, child: Text(c.label, style: Txt.h2)),
-            const SizedBox(height: 10),
-            _keys(width, widget.articles.where((a) => MenuFilter.categoryOf(a) == c.key).toList()),
+            const SizedBox(height: 8),
+            // Dessinée à part : le défilement la déplace sans la redessiner
+            RepaintBoundary(child: _keys(width, widget.articles.where((a) => MenuFilter.categoryOf(a) == c.key).toList())),
           ],
         ),
     ];
@@ -220,8 +221,8 @@ class _MenuBoardState extends State<MenuBoard> {
     return TileGrid(
       count: shown.length,
       phone: width < 340 ? 1 : 2,
-      minWidth: 226,
-      gap: width >= 900 ? 14 : 10,
+      minWidth: ProductCard.minWidth,
+      gap: width >= 900 ? 10 : 8,
       height: ProductCard.heightOf(context),
       builder: (_, i) => ProductCard(
         article: shown[i],
