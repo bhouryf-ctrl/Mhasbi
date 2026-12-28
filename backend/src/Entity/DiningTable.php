@@ -15,6 +15,9 @@ class DiningTable
     /** Taille maximale du plan de salle, en cases (une table se pose aussi entre deux cases) */
     public const PLAN_SIZE = 40;
 
+    /** Le plan de départ, celui des tables d'avant les plans multiples */
+    public const FIRST_PLAN = 1;
+
     public const ROUND = 'round';
     public const SQUARE = 'square';
     public const LONG = 'long';
@@ -46,6 +49,10 @@ class DiningTable
 
     #[ORM\Column(nullable: true)]
     private ?float $planY = null;
+
+    /** Plan où elle est posée (intérieur, extérieur…), voir Cafe::getFloorPlans */
+    #[ORM\Column(type: 'smallint', options: ['default' => self::FIRST_PLAN])]
+    private int $plan = self::FIRST_PLAN;
 
     /** Forme dessinée ; null : d'après le nombre de places */
     #[ORM\Column(length: 6, nullable: true)]
@@ -151,6 +158,18 @@ class DiningTable
     {
         $this->planX = null === $x || null === $y ? null : $x;
         $this->planY = null === $x || null === $y ? null : $y;
+
+        return $this;
+    }
+
+    public function getPlan(): int
+    {
+        return $this->plan;
+    }
+
+    public function setPlan(int $plan): static
+    {
+        $this->plan = $plan;
 
         return $this;
     }

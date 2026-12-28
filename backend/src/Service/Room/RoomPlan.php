@@ -27,7 +27,9 @@ final class RoomPlan
 
     public const MAX_TABLES = 200;
     public const MAX_NUMBER = 999;
+    /** Repères au plus sur chaque plan */
     private const MAX_LANDMARKS = 30;
+    private const MAX_PLANS = 8;
     /** Deux tables plus proches que cela sont l'une sur l'autre */
     private const MIN_GAP = 0.4;
 
@@ -40,16 +42,20 @@ final class RoomPlan
 
     /**
      * Enregistre le plan du gérant, tout ou rien :
-     * { tables: [{ id?, number, label?, x, y, seats, shape, rotated, online, serverId? }], removed?: [id], landmarks?: [{ type, x, y, w, h }] }.
+     * { tables: [{ id?, number, label?, x, y, seats, shape, rotated, online, serverId?, plan? }], removed?: [id],
+     *   landmarks?: [{ type, x, y, w, h, plan? }], plans?: [{ id, name, outdoor }] }.
+     * Sans « plans », les plans restent les mêmes ; une table d'un plan retiré n'est pas perdue, elle est à replacer.
      * Une table active absente des deux listes ne change pas : un plan importé ne peut pas effacer une table par oubli.
      */
     public function save(Cafe $cafe, Payload $in): void
     {
         $rows = $in->list('tables');
         $removed = $in->ints('removed');
-        $landmarks = $in->has('landmarks') ? self::landmarks($in->list('landmarks')) : null;
+        $plans = $in->has('plans') ? self::plans($in->list('plans')) : $cafe->getFloorPlans();
+        $planIds = array_column($plans, 'id');
+        $landmarks = $in->has('landmarks') ? self::landmarks($in->list('landmarks'), $planIds) : null;
 
-        $this->em->wrapInTransaction(function () use ($cafe, $rows, $removed, $landmarks): void {
+        $this->em->wrapInTransaction(function () use ($cafe, $rows, $removed, $landmarks, $plans, $planIds, $in): void {
             $this->lockPlan($cafe);
             $all = $byNumber = [];
             foreach ($this->tables->allFor($cafe) as $table) {
@@ -123,7 +129,19 @@ final class RoomPlan
             foreach ($renumber as [$table, $number]) {
                 $table->setNumber($number);
             }
+            if ($in->has('plans')) {
+                $cafe->setFloorPlans($plans);
+                foreach ($all as $table) {
+                    if (!\in_array($table->getPlan(), $planIds, true)) {
+                        $table->setPlan(DiningTable::FIRST_PLAN)->placeAt(null, null);
+                    }
+                }
+                $cafe->setFloorLandmarks(array_filter($cafe->getFloorLandmarks(), static fn (array $l) => \in_array($l['plan'] ?? DiningTable::FIRST_PLAN, $planIds, true)));
+            }
             foreach ($wanted as [$row, $table]) {
+                if ($row->has('plan')) {
+                    $table->setPlan(self::knownPlan($row->int('plan'), $planIds));
+                }
                 $this->apply($table, $row);
                 $this->em->persist($table);
             }
@@ -260,7 +278,7 @@ final class RoomPlan
         foreach ($placed as $i => $a) {
             for ($j = $i + 1; $j < \count($placed); ++$j) {
                 $b = $placed[$j];
-                if (max(abs($a->getPlanX() - $b->getPlanX()), abs($a->getPlanY() - $b->getPlanY())) < self::MIN_GAP) {
+                if ($a->getPlan() === $b->getPlan() && max(abs($a->getPlanX() - $b->getPlanX()), abs($a->getPlanY() - $b->getPlanY())) < self::MIN_GAP) {
                     throw new BusinessRuleException([sprintf('%s et %s sont au même endroit du plan : écartez-les.', $a->getDisplayName(), $b->getDisplayName())]);
                 }
             }
@@ -270,15 +288,53 @@ final class RoomPlan
     /**
      * @param list<Payload> $rows
      *
-     * @return list<array{type: string, x: float, y: float, w: float, h: float}>
+     * @return non-empty-list<array{id: int, name: string, outdoor: bool}>
      */
-    private static function landmarks(array $rows): array
+    private static function plans(array $rows): array
     {
-        if (\count($rows) > self::MAX_LANDMARKS) {
-            throw new BusinessRuleException([sprintf('%d repères au plus.', self::MAX_LANDMARKS)]);
+        if (\count($rows) > self::MAX_PLANS) {
+            throw new BusinessRuleException([sprintf('%d plans au plus.', self::MAX_PLANS)]);
         }
         $out = [];
         foreach ($rows as $row) {
+            $id = (int) $row->int('id', 0);
+            $name = trim((string) $row->string('name', '', 30));
+            if ($id < 1 || $id > 999 || isset($out[$id])) {
+                throw new BusinessRuleException(['Plan inconnu : rouvrez le plan de salle.']);
+            }
+            if ('' === $name) {
+                throw new BusinessRuleException(['Donnez un nom à chaque plan.']);
+            }
+            $out[$id] = ['id' => $id, 'name' => $name, 'outdoor' => (bool) $row->bool('outdoor', false)];
+        }
+        if (!isset($out[DiningTable::FIRST_PLAN])) {
+            throw new BusinessRuleException(['Le premier plan ne peut pas être retiré.']);
+        }
+
+        return array_values($out);
+    }
+
+    /** @param list<int> $planIds */
+    private static function knownPlan(?int $id, array $planIds): int
+    {
+        return \in_array($id, $planIds, true) ? $id : throw new BusinessRuleException(['Plan inconnu : rouvrez le plan de salle.']);
+    }
+
+    /**
+     * @param list<Payload> $rows
+     * @param list<int> $planIds
+     *
+     * @return list<array{type: string, x: float, y: float, w: float, h: float, plan: int}>
+     */
+    private static function landmarks(array $rows, array $planIds): array
+    {
+        $out = $perPlan = [];
+        foreach ($rows as $row) {
+            $plan = self::knownPlan($row->int('plan', DiningTable::FIRST_PLAN), $planIds);
+            $perPlan[$plan] = ($perPlan[$plan] ?? 0) + 1;
+            if ($perPlan[$plan] > self::MAX_LANDMARKS) {
+                throw new BusinessRuleException([sprintf('%d repères au plus.', self::MAX_LANDMARKS)]);
+            }
             $type = (string) $row->string('type', '', 10);
             if (!\in_array($type, self::LANDMARKS, true)) {
                 throw new BusinessRuleException(['Repère inconnu.']);
@@ -286,7 +342,7 @@ final class RoomPlan
             $x = (float) $row->float('x', 0);
             $y = (float) $row->float('y', 0);
             self::assertInside($x, $y);
-            $out[] = ['type' => $type, 'x' => round($x, 2), 'y' => round($y, 2),
+            $out[] = ['plan' => $plan, 'type' => $type, 'x' => round($x, 2), 'y' => round($y, 2),
                 'w' => round(max(0.3, min(DiningTable::PLAN_SIZE - $x, (float) $row->float('w', 1))), 2),
                 'h' => round(max(0.3, min(DiningTable::PLAN_SIZE - $y, (float) $row->float('h', 1))), 2)];
         }
@@ -297,7 +353,7 @@ final class RoomPlan
     /** @return array<string, mixed> dessin d'une table, sans rien dire de ses clients */
     public static function shapeJson(DiningTable $t): array
     {
-        return ['id' => $t->getId(), 'number' => $t->getNumber(), 'name' => $t->getDisplayName(), 'x' => $t->getPlanX(), 'y' => $t->getPlanY(),
+        return ['id' => $t->getId(), 'number' => $t->getNumber(), 'name' => $t->getDisplayName(), 'plan' => $t->getPlan(), 'x' => $t->getPlanX(), 'y' => $t->getPlanY(),
             'seats' => $t->getSeats(), 'shape' => $t->getShape(), 'rotated' => $t->isRotated()];
     }
 
@@ -321,7 +377,7 @@ final class RoomPlan
      *
      * @param list<Reservation> $around réservations autour de l'heure demandée
      *
-     * @return array{tables: list<array<string, mixed>>, options: list<array{ids: list<int>, label: string, seats: ?int, near: ?string}>, landmarks: list<array<string, mixed>>}
+     * @return array{tables: list<array<string, mixed>>, options: list<array{ids: list<int>, label: string, seats: ?int, near: ?string}>, landmarks: list<array<string, mixed>>, plans: list<array{id: int, name: string, outdoor: bool}>} plans où une table est posée
      */
     public function choice(Cafe $cafe, int $partySize, array $around, \DateTimeImmutable $start, \DateTimeImmutable $end): array
     {
@@ -337,7 +393,10 @@ final class RoomPlan
             }
         }
 
-        return ['tables' => $tables, 'options' => $options, 'landmarks' => $cafe->getFloorLandmarks()];
+        $shown = array_column($tables, 'plan');
+        $plans = array_values(array_filter($cafe->getFloorPlans(), static fn (array $p) => \in_array($p['id'], $shown, true)));
+
+        return ['tables' => $tables, 'options' => $options, 'landmarks' => $cafe->getFloorLandmarks(), 'plans' => $plans];
     }
 
     /**
@@ -419,7 +478,7 @@ final class RoomPlan
 
     private static function sideBySide(DiningTable $a, DiningTable $b): bool
     {
-        if (null === $a->getPlanX() || null === $b->getPlanX()) {
+        if (null === $a->getPlanX() || null === $b->getPlanX() || $a->getPlan() !== $b->getPlan()) {
             return false;
         }
         $dx = abs($a->getPlanX() - $b->getPlanX());
@@ -439,6 +498,9 @@ final class RoomPlan
         $best = null;
         $distance = 1.4;
         foreach ($landmarks as $l) {
+            if (($l['plan'] ?? DiningTable::FIRST_PLAN) !== $t->getPlan()) {
+                continue;
+            }
             $d = hypot(max($l['x'] - $x, 0, $x - $l['x'] - $l['w']), max($l['y'] - $y, 0, $y - $l['y'] - $l['h']));
             if ('terrace' === $l['type'] && $d <= 0.0) {
                 return 'en terrasse';

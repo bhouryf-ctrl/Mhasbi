@@ -85,6 +85,48 @@ final class RoomPlanTest extends ApiTestCase
         self::assertSame([1, 2, 3, 4], array_column($this->api('PUT', '/api/tables', ['count' => 4])['tables'], 'number'));
     }
 
+    public function testInsideAndOutsidePlansKeepTheirTablesApart(): void
+    {
+        $t = $this->restaurant();
+        self::assertSame([['id' => 1, 'name' => 'Intérieur', 'outdoor' => false]], $this->api('GET', '/api/tables')['plans']);
+        $two = [['id' => 1, 'name' => 'Intérieur', 'outdoor' => false], ['id' => 2, 'name' => 'Extérieur', 'outdoor' => true]];
+
+        // Même place que la table 1, mais dehors ; le bar du dedans n'est pas près d'elle
+        $plan = $this->api('PUT', '/api/tables/plan', ['plans' => $two, 'tables' => [self::table(10, 0, 0, 3, ['plan' => 2]), self::table(11, 1.5, 0, 3, ['plan' => 2])],
+            'landmarks' => [['type' => 'bar', 'x' => 5, 'y' => 0, 'w' => 2, 'h' => 1], ['type' => 'entrance', 'x' => 0, 'y' => 1, 'w' => 1, 'h' => 1, 'plan' => 2]]]);
+        self::assertResponseIsSuccessful();
+        self::assertSame($two, $plan['plans']);
+        self::assertSame([1 => 1, 2 => 1, 3 => 1, 4 => 1, 10 => 2, 11 => 2], array_column($plan['tables'], 'plan', 'number'));
+        self::assertSame([1, 2], array_column($plan['landmarks'], 'plan'));
+
+        $choice = $this->choice(3);
+        self::assertSame($two, $choice['plans']);
+        self::assertSame(['Table 10' => 'près de l\'entrée', 'Table 3' => 'près du bar'], array_intersect_key(array_column($choice['options'], 'near', 'label'), ['Table 10' => 1, 'Table 3' => 1]));
+
+        // Sans les plans (ancienne application) : rien ne change de plan
+        $this->api('PUT', '/api/tables/plan', ['tables' => [self::table(10, 0, 0.5, 3, ['id' => array_column($plan['tables'], 'id', 'number')[10]])]]);
+        self::assertSame(2, array_column($this->api('GET', '/api/tables')['tables'], 'plan', 'number')[10]);
+
+        foreach ([
+            'même endroit du même plan' => ['plans' => $two, 'tables' => [self::table(12, 1.5, 0.1, 2, ['plan' => 2])]],
+            'plan inconnu' => ['plans' => $two, 'tables' => [self::table(12, 5, 5, 2, ['plan' => 3])]],
+            'sans nom' => ['plans' => [$two[0], ['id' => 2, 'name' => ' ']], 'tables' => []],
+            'premier plan retiré' => ['plans' => [$two[1]], 'tables' => []],
+        ] as $case => $body) {
+            $this->api('PUT', '/api/tables/plan', $body);
+            self::assertResponseStatusCodeSame(422, $case);
+        }
+
+        // Plan retiré : ses tables restent, à replacer, avec leur QR code
+        $after = $this->api('PUT', '/api/tables/plan', ['plans' => [$two[0]], 'tables' => []]);
+        $ten = array_column($after['tables'], null, 'number')[10];
+        self::assertSame([1, null, array_column($plan['tables'], 'url', 'number')[10]], [$ten['plan'], $ten['x'], $ten['url']]);
+        self::assertSame(['bar'], array_column($after['landmarks'], 'type'));
+        self::assertSame([1], array_column($this->choice(2)['plans'], 'id'));
+        self::assertNotNull(array_column($after['tables'], null, 'number')[1]['x'], 'le dedans ne bouge pas');
+        self::assertCount(\count($t) + 2, $after['tables']);
+    }
+
     public function testPlanRefusesDuplicatesOverlapsForeignAndReservedTablesAndChangesNothing(): void
     {
         $theirs = $this->restaurant('Voisin')[1]['id'];

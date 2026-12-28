@@ -14,10 +14,13 @@ import '../ui/widgets.dart';
 /// Dessin du plan de salle : tables posées et déplacées au doigt, numéros, places, formes, repères.
 /// Rend la réponse du serveur une fois le plan enregistré, null si le gérant abandonne.
 class RoomEditorScreen extends StatefulWidget {
-  const RoomEditorScreen({super.key, required this.data, this.found, this.marks = const []});
+  const RoomEditorScreen({super.key, required this.data, this.plan = 1, this.found, this.marks = const []});
 
   /// Réponse de /api/tables
   final Json data;
+
+  /// Plan ouvert en arrivant
+  final int plan;
 
   /// Tables et repères lus sur une photo, déjà vérifiés par le gérant
   final List<Json>? found;
@@ -29,7 +32,7 @@ class RoomEditorScreen extends StatefulWidget {
 
 class _RoomEditorScreenState extends State<RoomEditorScreen> {
   late final _before = ((widget.data['tables'] as List?) ?? const []).cast<Json>();
-  late final _draft = RoomDraft(tables: _before, landmarks: ((widget.data['landmarks'] as List?) ?? const []).cast<Json>(), size: widget.data['planSize'] as int? ?? 40);
+  late final _draft = RoomDraft(tables: _before, landmarks: ((widget.data['landmarks'] as List?) ?? const []).cast<Json>(), plans: plansIn(widget.data), plan: widget.plan, size: widget.data['planSize'] as int? ?? 40);
   int? _selected;
   bool _busy = false;
 
@@ -112,6 +115,45 @@ class _RoomEditorScreenState extends State<RoomEditorScreen> {
     final l = _draft.addLandmark(type);
     if (l != null) setState(() => _selected = l['key'] as int);
   }
+
+  void _openPlan(int plan) => setState(() {
+    _draft.plan = plan;
+    _selected = null;
+  });
+
+  /// Nouveau plan, ou nom et genre du plan ouvert.
+  Future<void> _askPlan([Json? plan]) async {
+    if (plan == null && _draft.plans.length >= RoomDraft.maxPlans) return Toast.show(context, error: true, tr('{0} plans au plus.', [RoomDraft.maxPlans]));
+    final answer = await showDialog<Json>(
+      context: context,
+      builder: (_) => _PlanDialog(plan: plan, taken: [for (final p in _draft.plans) p['name'] as String], tables: _draft.placed.length),
+    );
+    if (answer == null || !mounted) return;
+    setState(() {
+      _selected = null;
+      if (answer['remove'] == true) return _draft.removePlan(plan!['id'] as int);
+      final name = answer['name'] as String, outdoor = answer['outdoor'] as bool;
+      plan == null ? _draft.addPlan(name, outdoor: outdoor) : _draft.changePlan(plan['id'] as int, name, outdoor: outdoor);
+    });
+  }
+
+  Widget _tabs() => Padding(
+    padding: const EdgeInsets.only(bottom: Space.xs),
+    child: PlanTabs(
+      plans: _draft.plans,
+      current: _draft.plan,
+      onPick: _openPlan,
+      trailing: Row(
+        children: [
+          IconButton(tooltip: tr('Modifier ce plan'), onPressed: () => _askPlan(_draft.plans.firstWhere((p) => p['id'] == _draft.plan)), icon: const Icon(Symbols.edit_rounded, size: 20)),
+          // Avec plusieurs onglets, le mot ne tient plus sur un téléphone
+          _draft.plans.length < 2
+              ? TextButton.icon(onPressed: _askPlan, icon: const Icon(Symbols.add_rounded, size: 20), label: Text(tr('Ajouter un plan')))
+              : IconButton(tooltip: tr('Ajouter un plan'), onPressed: _askPlan, icon: const Icon(Symbols.add_circle_rounded, size: 22)),
+        ],
+      ),
+    ),
+  );
 
   Future<void> _askNumber(Json t) async {
     final c = TextEditingController(text: '${t['number']}');
@@ -199,7 +241,9 @@ class _RoomEditorScreenState extends State<RoomEditorScreen> {
 
     Widget plan(double height) => RoomPlan(
       tables: _draft.placed,
-      landmarks: _draft.landmarks,
+      landmarks: _draft.marks,
+      outdoor: _draft.plans.firstWhere((p) => p['id'] == _draft.plan)['outdoor'] == true,
+      title: _draft.plans.length < 2 ? null : planName(_draft.plans.firstWhere((p) => p['id'] == _draft.plan)),
       size: _draft.size,
       maxHeight: height,
       tint: tint,
@@ -257,7 +301,19 @@ class _RoomEditorScreenState extends State<RoomEditorScreen> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(child: plan(box.maxHeight - 2 * Space.m)),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _tabs(),
+                            Expanded(
+                              child: LayoutBuilder(
+                                builder: (context, b) => Align(alignment: Alignment.topCenter, child: plan(b.maxHeight)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                       const SizedBox(width: Space.m),
                       SizedBox(
                         width: 340,
@@ -272,9 +328,10 @@ class _RoomEditorScreenState extends State<RoomEditorScreen> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Padding(padding: const EdgeInsets.fromLTRB(Space.s, Space.xs, Space.s, 0), child: _tabs()),
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(Space.xs, Space.xs, Space.xs, 0),
+                      padding: const EdgeInsets.symmetric(horizontal: Space.xs),
                       child: LayoutBuilder(
                         builder: (context, b) => Align(alignment: Alignment.topCenter, child: plan(b.maxHeight)),
                       ),
@@ -323,7 +380,7 @@ class _RoomEditorScreenState extends State<RoomEditorScreen> {
                   selected: true,
                   onTap: () => _change(() {
                     for (final t in _draft.unplaced) {
-                      _place(t);
+                      _draft.place(t);
                     }
                   }),
                 ),
@@ -332,7 +389,7 @@ class _RoomEditorScreenState extends State<RoomEditorScreen> {
                   label: t['name'] as String? ?? tr('Table {0}', [t['number']]),
                   selected: false,
                   onTap: () => _change(() {
-                    _place(t);
+                    _draft.place(t);
                     _selected = t['key'] as int;
                   }),
                 ),
@@ -358,12 +415,6 @@ class _RoomEditorScreenState extends State<RoomEditorScreen> {
       ),
     ],
   );
-
-  void _place(Json t) {
-    final (x, y) = _draft.freeSpot();
-    t['x'] = x;
-    t['y'] = y;
-  }
 
   Widget _tablePanel(Json t) {
     final seats = t['seats'] as int? ?? 0;
@@ -407,6 +458,23 @@ class _RoomEditorScreenState extends State<RoomEditorScreen> {
             if (t['shape'] != 'round') IconButton(tooltip: tr('Tourner'), onPressed: () => _change(() => t['rotated'] = t['rotated'] != true), icon: const Icon(Symbols.rotate_90_degrees_cw_rounded)),
           ],
         ),
+        if (_draft.plans.length > 1) ...[
+          const SizedBox(height: Space.xs),
+          PickField<int>(
+            label: tr('Plan de la table'),
+            options: [for (final p in _draft.plans) (p['id'] as int, planName(p))],
+            value: planOf(t),
+            hint: '',
+            onPick: (v) {
+              if (v == planOf(t)) return;
+              _change(() {
+                _draft
+                  ..plan = v!
+                  ..place(t);
+              });
+            },
+          ),
+        ],
         if (_servers.isNotEmpty) ...[
           const SizedBox(height: Space.xs),
           PickField<int?>(
@@ -476,6 +544,107 @@ class _RoomEditorScreenState extends State<RoomEditorScreen> {
             style: TextButton.styleFrom(foregroundColor: AppColors.danger),
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// Nom d'un plan, et s'il est dehors : le dessin change (dalles et haie au lieu du parquet et des murs).
+class _PlanDialog extends StatefulWidget {
+  const _PlanDialog({required this.plan, required this.taken, required this.tables});
+
+  final Json? plan;
+  final List<String> taken;
+
+  /// Tables posées dessus
+  final int tables;
+
+  @override
+  State<_PlanDialog> createState() => _PlanDialogState();
+}
+
+class _PlanDialogState extends State<_PlanDialog> {
+  late final _free = [
+    for (final n in planNames)
+      if (!widget.taken.contains(n)) n,
+  ];
+
+  /// Nom proposé choisi ; nul : celui qui est écrit
+  late String? _preset = widget.plan == null ? _free.firstOrNull : null;
+  late bool _outdoor = widget.plan == null ? _outside(_preset) : widget.plan!['outdoor'] == true;
+  late final _name = TextEditingController(text: widget.plan == null ? '' : planName(widget.plan!));
+
+  static bool _outside(String? name) => name == 'Extérieur' || name == 'Terrasse';
+
+  /// Un nom proposé est gardé en français : il s'affiche ensuite dans la langue de chacun
+  String get _value {
+    final typed = _name.text.trim();
+    return _preset ?? planNames.where((n) => planName({'name': n}) == typed).firstOrNull ?? typed;
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final plan = widget.plan;
+    return AlertDialog(
+      title: Text(plan == null ? tr('Ajouter un plan') : tr('Modifier ce plan')),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (plan == null) ...[
+              Wrap(
+                spacing: Space.xs,
+                runSpacing: Space.xs,
+                children: [
+                  for (final n in _free)
+                    ChoiceChip(
+                      label: Text(planName({'name': n})),
+                      selected: _preset == n,
+                      onSelected: (_) => setState(() {
+                        _preset = n;
+                        _outdoor = _outside(n);
+                        _name.clear();
+                      }),
+                    ),
+                ],
+              ),
+              const SizedBox(height: Space.s),
+            ],
+            TextField(
+              controller: _name,
+              inputFormatters: [LengthLimitingTextInputFormatter(30)],
+              decoration: InputDecoration(labelText: plan == null ? tr('Ou un autre nom') : tr('Nom du plan')),
+              onChanged: (v) => setState(() => _preset = v.trim().isEmpty && plan == null ? _free.firstOrNull : null),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _outdoor,
+              onChanged: (v) => setState(() => _outdoor = v),
+              title: Text(tr('En plein air')),
+              subtitle: Text(tr('Dessiné avec des dalles et une haie, sans murs.')),
+            ),
+            if (plan != null && plan['id'] != RoomDraft.firstPlan) ...[
+              TextButton.icon(
+                onPressed: () => Navigator.pop(context, <String, dynamic>{'remove': true}),
+                icon: const Icon(Symbols.delete_rounded, size: 18),
+                label: Text(tr('Retirer ce plan')),
+                style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+              ),
+              if (widget.tables > 0) Text(tr('Ses {0} table(s) seront à replacer sur un autre plan. Leurs QR codes ne changent pas.', [widget.tables]), style: TypeScale.small),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Annuler'))),
+        FilledButton(onPressed: _value.isEmpty ? null : () => Navigator.pop(context, <String, dynamic>{'name': _value, 'outdoor': _outdoor}), child: Text(tr('Valider'))),
       ],
     );
   }

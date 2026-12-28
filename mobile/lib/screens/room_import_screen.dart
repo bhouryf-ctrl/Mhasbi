@@ -18,7 +18,10 @@ import 'room_editor_screen.dart';
 /// Plan lu sur une photo : envoi, lecture, vérification table par table, puis dessin. Rien n'est enregistré avant
 /// que le gérant enregistre son plan ; la photo est effacée ensuite.
 class RoomImportScreen extends StatefulWidget {
-  const RoomImportScreen({super.key, required this.data});
+  const RoomImportScreen({super.key, required this.data, this.plan = 1});
+
+  /// Plan où poser les tables lues
+  final int plan;
 
   /// Réponse de /api/tables
   final Json data;
@@ -207,6 +210,7 @@ class _RoomImportScreenState extends State<RoomImportScreen> {
       MaterialPageRoute(
         builder: (_) => RoomEditorScreen(
           data: widget.data,
+          plan: widget.plan,
           found: [
             for (final t in _kept)
               if (t['number'] != null) t,
