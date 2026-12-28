@@ -36,7 +36,7 @@ final class MenuController extends AbstractController
                 : MenuIllustrations::url(MenuIllustrations::article($article->getName(), $article->getCategory()));
         }
 
-        $response = $this->render('menu/show.html.twig', ['cafe' => $cafe, 'categories' => \App\Service\Menu\CourseOrder::sort($categories), 'pictures' => $pictures, 'states' => $availability->of($cafe, $shown),
+        $response = $this->render('menu/show.html.twig', ['cafe' => $cafe, 'categories' => \App\Service\Menu\CourseOrder::sort($categories), 'pictures' => $pictures, 'prices' => \App\Service\Menu\TimedPrices::shown($shown), 'states' => $availability->of($cafe, $shown),
             'reservations' => $cafe->hasFeature(\App\Enum\Feature::Reservations) && $cafe->getReservationSettings()['online']]);
         // Court cache partagé : les prix modifiés et les articles indisponibles apparaissent en moins d'une minute.
         $response->setPublic();

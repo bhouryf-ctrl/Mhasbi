@@ -3,6 +3,7 @@
 namespace App\Entity;
 
 use App\Service\Menu\ArticleOptions;
+use App\Service\Menu\TimedPrices;
 use App\Service\Menu\WeightPortions;
 use App\Service\Register\RegisterSales;
 use Doctrine\ORM\Mapping as ORM;
@@ -66,8 +67,11 @@ class OrderLine
     #[ORM\Column(options: ['default' => 0])]
     private int $discount = 0;
 
-    /** @param list<array{group: string, choice: string, price: int}> $options choix déjà vérifiés (ArticleOptions::resolve) */
-    public function __construct(Article $article, int $quantity, array $options = [], ?string $note = null, ?int $grams = null)
+    /**
+     * @param list<array{group: string, choice: string, price: int}> $options choix déjà vérifiés (ArticleOptions::resolve)
+     * @param \DateTimeImmutable|null                                 $at      heure du prix : maintenant, ou celle où le client a ouvert la carte
+     */
+    public function __construct(Article $article, int $quantity, array $options = [], ?string $note = null, ?int $grams = null, ?\DateTimeImmutable $at = null)
     {
         $this->grams = $grams;
         $this->options = $options;
@@ -76,7 +80,7 @@ class OrderLine
         $this->article = $article;
         $weight = null === $grams ? '' : ' · '.RegisterSales::weight($grams);
         $this->label = mb_substr($article->getName(), 0, 120 - mb_strlen($weight)).$weight;
-        $this->unitPrice = (null === $grams ? $article->getSalePrice() : WeightPortions::price($article, $grams)) + array_sum(array_column($options, 'price'));
+        $this->unitPrice = (null === $grams ? TimedPrices::price($article, $at) : WeightPortions::price($article, $grams, $at)) + array_sum(array_column($options, 'price'));
         $this->vatRate = $article->getVatRate();
         $this->quantity = $quantity;
     }

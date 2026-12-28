@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/format.dart';
+import '../core/timed_price.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import 'article_image.dart';
@@ -334,17 +336,22 @@ class ProductCard extends StatelessWidget {
     ),
   );
 
-  Widget _money(bool small) => FittedBox(
-    fit: BoxFit.scaleDown,
-    alignment: AlignmentDirectional.centerStart,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Amount(article['salePrice'] as int? ?? 0, size: small ? 15 : 18),
-        if (article['soldByWeight'] == true) Text('/kg', style: Txt.muted),
-      ],
-    ),
-  );
+  Widget _money(bool small) {
+    final price = priceNow(article), usual = article['salePrice'] as int? ?? 0;
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Amount(price, size: small ? 15 : 18),
+          if (article['soldByWeight'] == true) Text('/kg', style: Txt.muted),
+          // Prix de l'heure : l'habituel reste lisible, barré s'il baisse
+          if (price < usual) ...[const SizedBox(width: 6), Text(dt(usual), style: Txt.muted.copyWith(decoration: TextDecoration.lineThrough))],
+        ],
+      ),
+    );
+  }
 }
 
 /// Le nombre choisi et le « moins », à la place de la photo.

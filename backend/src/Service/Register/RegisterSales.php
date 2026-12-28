@@ -88,6 +88,8 @@ final class RegisterSales
                 $this->em->persist($customer);
             }
         }
+        // Vente retenue faute de réseau : le prix de l'heure où elle a été faite, dans la journée seulement
+        $priceAt = null !== $soldAt && $soldAt <= new \DateTimeImmutable() && $soldAt >= $cafe->businessDayStart() ? $soldAt->setTimezone(new \DateTimeZone(date_default_timezone_get())) : null;
         $items = [];
         foreach ($lines as $n => $l) {
             // Vente au poids : grammes pesés, prix au kilo ; une ligne par pesée, montant arrondi au millime
@@ -100,7 +102,7 @@ final class RegisterSales
                     throw new BusinessRuleException([sprintf('Poids attendu : de 1 g à %d kg.', self::MAX_GRAMS / 1000)]);
                 }
                 $items['w'.$n] = ['articleId' => (int) $article->getId(), 'label' => sprintf('%s · %s', $article->getName(), self::weight($l['grams'])), 'quantity' => 1,
-                    'unitPrice' => (int) round($article->getSalePrice() * $l['grams'] / 1000), 'vatRate' => $article->getVatRate(), 'grams' => $l['grams']];
+                    'unitPrice' => \App\Service\Menu\WeightPortions::price($article, $l['grams'], $priceAt), 'vatRate' => $article->getVatRate(), 'grams' => $l['grams']];
                 continue;
             }
             $quantity = $l['quantity'];
@@ -126,7 +128,7 @@ final class RegisterSales
                 throw new BusinessRuleException([sprintf('« %s » se vend au poids : indiquez les grammes.', $article->getName())]);
             }
             $items[$id] = ['articleId' => (int) $article->getId(), 'label' => '' === $detail ? $article->getName() : $article->getName().' · '.$detail, 'quantity' => $quantity,
-                'unitPrice' => $article->getSalePrice() + array_sum(array_column($options, 'price')), 'vatRate' => $article->getVatRate()];
+                'unitPrice' => \App\Service\Menu\TimedPrices::price($article, $priceAt) + array_sum(array_column($options, 'price')), 'vatRate' => $article->getVatRate()];
         }
         if ([] === $items) {
             throw new BusinessRuleException(['Ajoutez au moins un article au ticket.']);

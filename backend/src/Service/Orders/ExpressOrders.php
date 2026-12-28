@@ -63,8 +63,9 @@ final class ExpressOrders
      *
      * @param list<array{articleId: int, quantity: int, grams?: ?int, options?: list<array{group: string, choice: string}>, note?: ?string}> $lines
      * @param array{latitude: float, longitude: float}|null $position
+     * @param \DateTimeImmutable|null $priceAt heure des prix vus par le client (ouverture de la carte)
      */
-    public function place(DiningTable $table, array $lines, ?string $note, ?array $position = null, ?string $partner = null, ?string $clientRef = null): TableOrder
+    public function place(DiningTable $table, array $lines, ?string $note, ?array $position = null, ?string $partner = null, ?string $clientRef = null, ?\DateTimeImmutable $priceAt = null): TableOrder
     {
         $cafe = $table->getCafe();
         // Réponse perdue en route : le téléphone renvoie la même commande, qui ne part qu'une fois
@@ -106,7 +107,7 @@ final class ExpressOrders
             if (null === $article || !$article->isVisibleOnMenu() || $article->getSalePrice() <= 0) {
                 throw new BusinessRuleException(['Un article n\'est plus disponible : rechargez la carte.']);
             }
-            $this->addDish($order, $article, $l, $seen);
+            $this->addDish($order, $article, $l, $seen, $priceAt);
         }
         if ([] === $seen) {
             throw new BusinessRuleException(['Ajoutez au moins un article à votre commande.']);
@@ -266,10 +267,10 @@ final class ExpressOrders
      * @param array{quantity: int, grams?: ?int, options?: list<array{group: string, choice: string}>, note?: ?string} $l
      * @param array<string, true>                                                                       $seen
      */
-    private function addDish(TableOrder $order, \App\Entity\Article $article, array $l, array &$seen): void
+    private function addDish(TableOrder $order, \App\Entity\Article $article, array $l, array &$seen, ?\DateTimeImmutable $priceAt = null): void
     {
         $grams = WeightPortions::take($article, $l);
-        $line = new OrderLine($article, $l['quantity'], ArticleOptions::resolve($article, $l['options'] ?? []), $l['note'] ?? null, $grams);
+        $line = new OrderLine($article, $l['quantity'], ArticleOptions::resolve($article, $l['options'] ?? []), $l['note'] ?? null, $grams, $priceAt);
         $key = $article->getId().'|'.$grams.'|'.$line->getDetail();
         if (isset($seen[$key])) {
             throw new BusinessRuleException([sprintf('« %s » apparaît deux fois.', $article->getName())]);

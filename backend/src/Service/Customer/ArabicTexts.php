@@ -11,6 +11,7 @@ final class ArabicTexts
     public const PAGES = [
         'Le menu est en cours de préparation.' => 'القائمة قيد الإعداد.',
         'Catégories' => 'الفئات',
+        'jusqu\'à {0}' => 'حتى {0}',
         'Indisponible' => 'غير متوفّر',
         '« {0} » n\'est plus disponible : retiré de votre panier.' => '« {0} » لم يعد متوفّرًا: أُزيل من سلّتك.',
         'Prix TTC en dinars tunisiens.' => 'الأسعار بالدينار التونسي باحتساب الأداء.',
