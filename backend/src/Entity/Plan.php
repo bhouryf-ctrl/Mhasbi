@@ -60,6 +60,14 @@ class Plan
     #[ORM\Column(type: 'json', options: ['default' => '{}'])]
     private array $extraFeatures = [];
 
+    /**
+     * Fonctions de la formule absentes pour une activité (la comptabilité d'un café commence en Premium).
+     *
+     * @var array<string, list<string>>
+     */
+    #[ORM\Column(type: 'json', options: ['default' => '{}'])]
+    private array $withoutFeatures = [];
+
     /** Photos lues automatiquement par mois ; null : pas de limite. */
     #[ORM\Column(nullable: true)]
     private ?int $photosPerMonth = null;
@@ -133,7 +141,23 @@ class Plan
     /** La formule ouvre-t-elle cette fonction à cette activité ? */
     public function includes(Feature $feature, BusinessType $type): bool
     {
-        return \in_array($feature->value, [...$this->features, ...$this->extraFeatures[$type->value] ?? []], true);
+        return \in_array($feature->value, [...$this->features, ...$this->extraFeatures[$type->value] ?? []], true)
+            && !\in_array($feature->value, $this->withoutFeatures[$type->value] ?? [], true);
+    }
+
+    /** @return array<string, list<string>> */
+    public function getWithoutFeatures(): array
+    {
+        return $this->withoutFeatures;
+    }
+
+    /** @param list<Feature> $features */
+    public function setWithoutFeatures(BusinessType $type, array $features): void
+    {
+        unset($this->withoutFeatures[$type->value]);
+        if ([] !== $features) {
+            $this->withoutFeatures[$type->value] = array_values(array_unique(array_map(static fn (Feature $f) => $f->value, $features)));
+        }
     }
 
     /** @return array<string, list<string>> */

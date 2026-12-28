@@ -225,6 +225,7 @@ final class AdminController extends AbstractController
 
     /**
      * { name, tagline, monthlyPrice, yearlyPrice, features: [clés], photosPerMonth?: int | null, ticketsPerMonth?: int | null,
+     *   extraFeatures?, withoutFeatures?: { activité: [clés] } (en plus, ou absentes, pour cette activité),
      *   activityPrices?: { activité: { offered, monthlyPrice?, yearlyPrice? } } } : modifie une formule (prix en millimes).
      * Une activité absente d'activityPrices ne change pas ; un prix vide veut dire « le prix général ».
      */
@@ -246,6 +247,10 @@ final class AdminController extends AbstractController
                 }
             }
             $plan->setExtraFeatures($type, $extra);
+        }
+        foreach ($in->has('withoutFeatures') ? $in->map('withoutFeatures') : [] as $key => $keys) {
+            $type = BusinessType::tryFrom((string) $key) ?? throw new BusinessRuleException([sprintf('Activité inconnue : %s.', $key)]);
+            $plan->setWithoutFeatures($type, self::features(Payload::fromArray(['keys' => $keys])->strings('keys')));
         }
         if ($in->has('photosPerMonth')) {
             $plan->setPhotosPerMonth($in->positiveInt('photosPerMonth'));

@@ -813,6 +813,11 @@ class _PlanDialogState extends State<_PlanDialog> {
     for (final a in widget.activities) a['value'] as String: ((widget.plan['extraFeatures'] as Json? ?? const {})[a['value']] as List? ?? const []).cast<String>().toList(),
   };
 
+  /// Activités privées d'une fonction de cette formule (la comptabilité d'un café commence en Premium).
+  late final Map<String, List<String>> _without = {
+    for (final a in widget.activities) a['value'] as String: ((widget.plan['withoutFeatures'] as Json? ?? const {})[a['value']] as List? ?? const []).cast<String>().toList(),
+  };
+
   /// Prix par activité : proposée ou non, prix au mois et à l'année (vides : le prix général).
   late final _activities = {for (final a in widget.activities) a['value'] as String: _ActivityPrice(a['label'] as String, (widget.plan['activityPrices'] as Json? ?? const {})[a['value']] as Json?)};
 
@@ -851,6 +856,7 @@ class _PlanDialogState extends State<_PlanDialog> {
         'ticketsPerMonth': int.tryParse(_tickets.text.trim()),
         'activityPrices': own,
         'extraFeatures': _extra,
+        'withoutFeatures': _without,
         'features': [
           for (final f in widget.features)
             if (_included.contains(f['key'])) f['key'],
@@ -943,10 +949,10 @@ class _PlanDialogState extends State<_PlanDialog> {
                 dense: true,
                 contentPadding: EdgeInsets.zero,
               ),
-            // Certaines fonctions s'ouvrent à une activité seulement : la caisse d'un commerce de comptoir,
+            // Certaines fonctions s'ouvrent, ou se ferment, à une activité seulement : la caisse d'un commerce de comptoir,
             // le ticket d'un café qui a déjà sa caisse
-            for (final (key, title) in [('register', tr('Caisse en plus pour')), ('ticket_reading', tr('Lecture du ticket en plus pour'))])
-              if (!_included.contains(key)) ...[
+            for (final (key, title) in [('register', tr('Caisse en plus pour')), ('ticket_reading', tr('Lecture du ticket en plus pour')), ('planning', tr('Planning en plus pour')), ('accounting', tr('Comptabilité absente pour'))])
+              if (_included.contains(key) == (key == 'accounting')) ...[
                 SectionTitle(title),
                 Wrap(
                   spacing: 8,
@@ -955,8 +961,11 @@ class _PlanDialogState extends State<_PlanDialog> {
                     for (final a in widget.activities)
                       FilterChip(
                         label: Text(trServer(a['label'] as String)),
-                        selected: _extra[a['value']]!.contains(key),
-                        onSelected: (on) => setState(() => on ? _extra[a['value']]!.add(key) : _extra[a['value']]!.remove(key)),
+                        selected: (key == 'accounting' ? _without : _extra)[a['value']]!.contains(key),
+                        onSelected: (on) => setState(() {
+                          final list = (key == 'accounting' ? _without : _extra)[a['value']]!;
+                          on ? list.add(key) : list.remove(key);
+                        }),
                       ),
                   ],
                 ),

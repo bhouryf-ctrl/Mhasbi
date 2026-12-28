@@ -34,7 +34,13 @@ final class ActivityTest extends ApiTestCase
     ];
 
     /** Fonctions ouvertes en plus par l'Essentiel, activité par activité */
-    private const ESSENTIEL_EXTRA = ['cafe' => ['ticket_reading'], 'bakery' => ['register'], 'shop' => ['register']];
+    private const ESSENTIEL_EXTRA = ['cafe' => ['ticket_reading', 'planning'], 'tea_room' => ['ticket_reading', 'register', 'planning'], 'bakery' => ['register'], 'shop' => ['register']];
+
+    /** Cafés et salons de thé : planning dès l'Essentiel, comptabilité en Premium */
+    private static function pro(BusinessType $type): array
+    {
+        return \in_array($type, [BusinessType::Cafe, BusinessType::TeaRoom], true) ? [...array_diff(self::PRO, ['accounting']), 'planning'] : self::PRO;
+    }
 
     private function em(): EntityManagerInterface
     {
@@ -72,7 +78,7 @@ final class ActivityTest extends ApiTestCase
     {
         $owner = $this->createCafe('Établissement '.$type->value, type: $type);
         $absent = self::ABSENT[$type->value];
-        foreach (['essentiel' => [...self::ESSENTIEL, ...self::ESSENTIEL_EXTRA[$type->value] ?? []], 'pro' => self::PRO, 'complet' => self::COMPLET] as $code => $features) {
+        foreach (['essentiel' => [...self::ESSENTIEL, ...self::ESSENTIEL_EXTRA[$type->value] ?? []], 'pro' => self::pro($type), 'complet' => self::COMPLET] as $code => $features) {
             $this->plan($owner, $code);
             $this->loginAs($owner);
             $me = $this->api('GET', '/api/me');
@@ -297,7 +303,7 @@ final class ActivityTest extends ApiTestCase
         $base = array_intersect_key($before, ['name' => 1, 'tagline' => 1, 'monthlyPrice' => 1, 'yearlyPrice' => 1]);
         try {
             $after = $this->api('PUT', '/api/admin/plans/essentiel', $base + ['extraFeatures' => ['grocery' => ['register'], 'shop' => []]]);
-            self::assertEquals(['bakery' => ['register'], 'grocery' => ['register'], 'cafe' => ['ticket_reading']], $after['extraFeatures']);
+            self::assertEquals(['bakery' => ['register'], 'grocery' => ['register'], 'cafe' => ['ticket_reading', 'planning'], 'tea_room' => ['ticket_reading', 'register', 'planning']], $after['extraFeatures']);
             self::assertContains('register', $after['activityFeatures']['grocery']);
             self::assertNotContains('register', $after['activityFeatures']['shop']);
             $this->api('PUT', '/api/admin/plans/essentiel', $base + ['extraFeatures' => ['bakery' => ['reservations']]]);
@@ -306,6 +312,66 @@ final class ActivityTest extends ApiTestCase
             self::assertSame($after['extraFeatures'], $this->api('PUT', '/api/admin/plans/essentiel', $base)['extraFeatures']);
         } finally {
             $this->api('PUT', '/api/admin/plans/essentiel', $base + ['extraFeatures' => ['bakery' => ['register'], 'shop' => ['register'], 'grocery' => []]]);
+        }
+    }
+
+    /** L'Essentiel d'un salon de thé vend à la caisse ; celui d'un café ou d'un salon prépare le planning, embauche comprise. */
+    public function testCafesAndTeaRoomsPlanTheirTeamWithTheFirstPlan(): void
+    {
+        foreach ([BusinessType::Cafe, BusinessType::TeaRoom] as $type) {
+            $owner = $this->createCafe('Coin '.$type->value, type: $type);
+            $this->plan($owner, 'essentiel');
+            $this->loginAs($owner);
+            $this->api('GET', '/api/team-hr');
+            self::assertResponseIsSuccessful();
+            $employee = $this->api('POST', '/api/employees', ['name' => 'Sami'])['id'];
+            self::assertResponseStatusCodeSame(201);
+            $this->api('POST', '/api/shifts', ['employeeId' => $employee, 'date' => date('Y-m-d'), 'start' => '06:00', 'end' => '14:00']);
+            self::assertResponseStatusCodeSame(201);
+            $this->api('GET', '/api/planning');
+            self::assertResponseIsSuccessful();
+            $this->api('GET', '/api/till');
+            self::assertResponseStatusCodeSame(BusinessType::TeaRoom === $type ? 200 : 403);
+        }
+    }
+
+    /** Un client déjà en Pro garde la comptabilité ; un nouveau client Pro la trouve en Premium. */
+    public function testProCustomersOfBeforeKeepTheirAccounting(): void
+    {
+        $owner = $this->createCafe('Café fidèle');
+        $this->plan($owner, 'pro');
+        $this->loginAs($owner);
+        $error = $this->api('GET', '/api/accounting/ledger');
+        self::assertResponseStatusCodeSame(403);
+        self::assertStringContainsString('formule Premium', $error['errors'][0]);
+        self::assertNotContains('accounting', array_column($this->api('GET', '/api/subscription')['plans'], 'features', 'code')['pro']);
+
+        $cafe = $this->em()->find(Cafe::class, $owner->getCafe()->getId());
+        $cafe->keepFeatures($cafe->getPlan(), [Feature::Accounting]);
+        $this->em()->flush();
+        $this->api('GET', '/api/accounting/ledger');
+        self::assertResponseIsSuccessful();
+        self::assertContains('accounting', array_column($this->api('GET', '/api/subscription')['plans'], 'features', 'code')['pro']);
+
+        // Rien de plus dans une formule plus petite
+        $this->plan($owner, 'essentiel');
+        $this->api('GET', '/api/accounting/ledger');
+        self::assertResponseStatusCodeSame(403);
+    }
+
+    public function testEditorRemovesAFunctionForOneActivity(): void
+    {
+        $this->loginAs($this->createAdmin());
+        $before = array_column($this->api('GET', '/api/admin/cafes')['plans'], null, 'code')['pro'];
+        $base = array_intersect_key($before, ['name' => 1, 'tagline' => 1, 'monthlyPrice' => 1, 'yearlyPrice' => 1]);
+        self::assertEquals(['cafe' => ['accounting'], 'tea_room' => ['accounting']], $before['withoutFeatures']);
+        try {
+            $after = $this->api('PUT', '/api/admin/plans/pro', $base + ['withoutFeatures' => ['cafe' => [], 'bakery' => ['accounting']]]);
+            self::assertContains('accounting', $after['activityFeatures']['cafe']);
+            self::assertNotContains('accounting', $after['activityFeatures']['bakery']);
+            self::assertEquals($after['withoutFeatures'], $this->api('PUT', '/api/admin/plans/pro', $base)['withoutFeatures']);
+        } finally {
+            $this->api('PUT', '/api/admin/plans/pro', $base + ['withoutFeatures' => ['cafe' => ['accounting'], 'bakery' => []]]);
         }
     }
 }

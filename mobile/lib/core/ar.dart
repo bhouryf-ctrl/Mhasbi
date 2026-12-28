@@ -2203,6 +2203,8 @@ const arabic = <String, String>{
   'sans : {0}': 'من غير : {0}',
   'en plus : {0}': 'وزيادة : {0}',
   'Caisse en plus pour': 'الكاسة زيادة لـ',
+  'Planning en plus pour': 'البلانينغ زيادة لـ',
+  'Comptabilité absente pour': 'المحاسبة موش موجودة لـ',
   '{0} par mois, {1} par an': '{0} في الشهر، {1} في العام',
   '{0} versés le {1} · {2}': '{0} تدفعو في {1} · {2}',
   '✓ {0} versés à {1}. Reste à verser : {2}.': '✓ {0} تدفعو لـ {1}. الباقي للدفع : {2}.',
