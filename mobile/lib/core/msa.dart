@@ -1338,6 +1338,8 @@ const standardArabic = <String, String>{
   'Prix TTC. Vide : le prix général ci-dessus.': 'السعر باحتساب الأداء. فارغ: السعر العام أعلاه.',
   'Fonctionnalités': 'الوظائف',
   'Caisse en plus pour': 'الصندوق مضاف لـ',
+  'Planning en plus pour': 'جدول العمل مضاف لـ',
+  'Comptabilité absente pour': 'المحاسبة غير متاحة لـ',
   'Lecture du ticket en plus pour': 'قراءة التذكرة مضافة لـ',
   // attendance_screen.dart
   'Pointage': 'الحضور',

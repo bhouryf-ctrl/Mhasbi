@@ -221,6 +221,15 @@ class Cafe
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?Plan $plan = null;
 
+    /**
+     * Fonctions gardées par un client quand sa formule change de contenu : code de la formule => fonctions.
+     * Elles valent tant qu'il est à cette formule, renouvellements compris.
+     *
+     * @var array<string, list<string>>
+     */
+    #[ORM\Column(type: 'json', options: ['default' => '{}'])]
+    private array $keptFeatures = [];
+
     /** Dernier jour couvert par la formule (inclus) */
     #[ORM\Column(type: 'date_immutable', nullable: true)]
     private ?\DateTimeImmutable $planEndsOn = null;
@@ -535,7 +544,22 @@ class Cafe
     /** Ouverte : existe pour l'activité, comprise dans la formule active, et pas fermée par l'éditeur. */
     public function hasFeature(\App\Enum\Feature $feature): bool
     {
-        return $feature->existsFor($this->businessType) && !$this->isClosedByEditor($feature) && !$this->isHiddenBySalesMode($feature) && $this->isPlanActive() && $this->getPlan()->includes($feature, $this->businessType);
+        return $feature->existsFor($this->businessType) && !$this->isClosedByEditor($feature) && !$this->isHiddenBySalesMode($feature) && $this->isPlanActive() && $this->receives($this->getPlan(), $feature);
+    }
+
+    /** Ce que cette formule ouvre à cet établissement : son contenu pour l'activité, plus ce que le client a gardé. */
+    public function receives(Plan $plan, \App\Enum\Feature $feature): bool
+    {
+        return $feature->existsFor($this->businessType)
+            && ($plan->includes($feature, $this->businessType) || \in_array($feature->value, $this->keptFeatures[$plan->getCode()] ?? [], true));
+    }
+
+    /** @param list<\App\Enum\Feature> $features */
+    public function keepFeatures(Plan $plan, array $features): static
+    {
+        $this->keptFeatures[$plan->getCode()] = array_map(static fn (\App\Enum\Feature $f) => $f->value, $features);
+
+        return $this;
     }
 
     /**
@@ -687,7 +711,7 @@ class Cafe
     /** Comme hasFeature, sans tenir compte du mode de vente choisi */
     private function isIncluded(\App\Enum\Feature $feature): bool
     {
-        return $feature->existsFor($this->businessType) && !$this->isClosedByEditor($feature) && $this->isPlanActive() && $this->getPlan()->includes($feature, $this->businessType);
+        return $feature->existsFor($this->businessType) && !$this->isClosedByEditor($feature) && $this->isPlanActive() && $this->receives($this->getPlan(), $feature);
     }
 
     /**

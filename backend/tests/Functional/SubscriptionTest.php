@@ -46,8 +46,8 @@ final class SubscriptionTest extends ApiTestCase
         ], array_column($page['plans'], 'tagline'));
         self::assertSame([[29000, 290000], [59000, 590000], [99000, 990000]], array_map(static fn (array $p) => [$p['monthlyPrice'], $p['yearlyPrice']], $page['plans']));
         self::assertSame(['public_menu', 'purchase_order', 'exports', 'photo_reading', 'ticket_reading', 'sales_count', 'handover', 'treasury', 'accounting', 'analytics', 'express_order', 'register', 'leak_control', 'evening_summary', 'partners', 'planning', 'payroll', 'leak_team'], array_column($page['features'], 'key'));
-        self::assertSame(['public_menu', 'purchase_order', 'exports', 'ticket_reading', 'sales_count'], $page['plans'][0]['features']);
-        self::assertSame(['public_menu', 'purchase_order', 'exports', 'photo_reading', 'ticket_reading', 'sales_count', 'handover', 'treasury', 'accounting', 'analytics', 'express_order', 'register', 'leak_control', 'evening_summary', 'partners'], $page['plans'][1]['features']);
+        self::assertSame(['public_menu', 'purchase_order', 'exports', 'ticket_reading', 'sales_count', 'planning'], $page['plans'][0]['features']);
+        self::assertSame(['public_menu', 'purchase_order', 'exports', 'photo_reading', 'ticket_reading', 'sales_count', 'handover', 'treasury', 'analytics', 'express_order', 'register', 'leak_control', 'evening_summary', 'partners', 'planning'], $page['plans'][1]['features']);
         self::assertSame(array_column($page['features'], 'key'), $page['plans'][2]['features']);
         self::assertSame(['transfer', 'd17', 'cash'], array_column($page['methods'], 'key'));
         self::assertNotSame('', $page['paymentInstructions']);
@@ -89,7 +89,7 @@ final class SubscriptionTest extends ApiTestCase
         // Formule Pro : planning et paie fermés, proposés avec un cadenas ; le refus nomme la formule
         $this->loginAs($owner);
         $me = $this->api('GET', '/api/me');
-        self::assertSame(['planning', 'payroll', 'leak_team'], $me['lockedFeatures']);
+        self::assertSame(['accounting', 'payroll', 'leak_team'], $me['lockedFeatures']);
         self::assertTrue($me['features']['treasury']);
         $refused = $this->api('GET', '/api/payroll');
         self::assertResponseStatusCodeSame(403);
@@ -161,7 +161,7 @@ final class SubscriptionTest extends ApiTestCase
         self::assertSame(39_000, $this->api('PUT', '/api/admin/plans/pro', $base)['activityPrices']['grocery']['monthlyPrice']);
     }
 
-    public function testAccountingAndAnalyticsComeWithPro(): void
+    public function testAnalyticsComeWithProAndAccountingWithPremium(): void
     {
         $owner = $this->createCafe('Café en Essentiel');
         $cafeId = $owner->getCafe()->getId();
@@ -169,10 +169,10 @@ final class SubscriptionTest extends ApiTestCase
         $this->api('PATCH', '/api/admin/cafes/'.$cafeId, ['plan' => 'essentiel', 'planEndsOn' => (new \DateTimeImmutable('today +20 days'))->format('Y-m-d')]);
 
         $this->loginAs($owner);
-        foreach (['/api/analytics/sales', '/api/analytics/seasons', '/api/accounting/ledger'] as $path) {
+        foreach (['/api/analytics/sales' => 'Pro', '/api/analytics/seasons' => 'Pro', '/api/accounting/ledger' => 'Premium'] as $path => $plan) {
             $error = $this->api('GET', $path);
             self::assertResponseStatusCodeSame(403);
-            self::assertStringContainsString('formule Pro', $error['errors'][0]);
+            self::assertStringContainsString('formule '.$plan, $error['errors'][0]);
         }
         // Le bilan du mois (avec la TVA) reste dans l'Essentiel
         $this->api('GET', '/api/reports/month');
@@ -184,7 +184,7 @@ final class SubscriptionTest extends ApiTestCase
         $this->api('GET', '/api/analytics/seasons');
         self::assertResponseIsSuccessful();
         $this->api('GET', '/api/accounting/ledger');
-        self::assertResponseIsSuccessful();
+        self::assertResponseStatusCodeSame(403);
     }
 
     public function testUpgradeKeepsTheDaysPaidAndDowngradeWaitsForTheEnd(): void

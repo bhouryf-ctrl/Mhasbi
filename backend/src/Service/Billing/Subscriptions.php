@@ -143,7 +143,7 @@ final class Subscriptions
     public function cheapestPlanFor(Feature $feature, Cafe $cafe): ?Plan
     {
         foreach ($this->plansFor($cafe) as $plan) {
-            if ($feature->existsFor($cafe->getBusinessType()) && $plan->includes($feature, $cafe->getBusinessType())) {
+            if ($cafe->receives($plan, $feature)) {
                 return $plan;
             }
         }
@@ -180,6 +180,7 @@ final class Subscriptions
             'ticketsPerMonth' => $plan->getTicketsPerMonth(),
             'features' => $plan->getFeatures(),
             'extraFeatures' => (object) $plan->getExtraFeatures(),
+            'withoutFeatures' => (object) $plan->getWithoutFeatures(),
             // Ce que chaque activité reçoit vraiment, montré à l'éditeur
             'activityFeatures' => array_combine(array_column(\App\Enum\BusinessType::cases(), 'value'),
                 array_map(static fn (\App\Enum\BusinessType $t) => self::featuresFor($plan, $t), \App\Enum\BusinessType::cases())),
@@ -191,8 +192,8 @@ final class Subscriptions
     {
         $type = $cafe->getBusinessType();
         $json = ['monthlyPrice' => $plan->price('month', $type), 'yearlyPrice' => $plan->price('year', $type)] + self::planJson($plan);
-        unset($json['activityPrices'], $json['extraFeatures'], $json['activityFeatures']);
-        $json['features'] = self::featuresFor($plan, $type);
+        unset($json['activityPrices'], $json['extraFeatures'], $json['withoutFeatures'], $json['activityFeatures']);
+        $json['features'] = array_values(array_map(static fn (Feature $f) => $f->value, array_filter(Feature::cases(), static fn (Feature $f) => $cafe->receives($plan, $f))));
 
         return $json;
     }
