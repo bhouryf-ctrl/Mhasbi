@@ -454,6 +454,7 @@ class Field extends StatelessWidget {
     this.error,
     this.decimal = false,
     this.whole = false,
+    this.phone = false,
     this.autofocus = false,
     this.icon,
     this.focusNode,
@@ -476,6 +477,9 @@ class Field extends StatelessWidget {
 
   /// Clavier des nombres entiers
   final bool whole;
+
+  /// Clavier du téléphone
+  final bool phone;
   final bool autofocus;
   final IconData? icon;
   final FocusNode? focusNode;
@@ -507,6 +511,8 @@ class Field extends StatelessWidget {
                 ? const TextInputType.numberWithOptions(decimal: true)
                 : whole
                 ? TextInputType.number
+                : phone
+                ? TextInputType.phone
                 : null,
             style: Txt.body,
             decoration: InputDecoration(

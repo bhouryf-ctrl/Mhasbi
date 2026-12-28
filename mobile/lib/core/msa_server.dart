@@ -218,7 +218,7 @@ const standardServer = <String, String>{
   'Réservé au propriétaire.': 'خاص بالمالك.',
   'Trois numéros au plus.': 'ثلاثة أرقام على الأكثر.',
   // Controller/Api/FinishDayController.php
-  '{0} table(s) pas encore réglée(s) ({1}) : réglez-les ou notez « Impayé » dans Commandes avant de compter.': '{0} طاولة لم تُسدَّد بعد ({1}): سدّدها أو سجّلها « غير مدفوعة » في الطلبات قبل العدّ.',
+  '{0} addition(s) pas encore réglée(s) ({1}) : réglez-les ou notez « Impayé » dans Commandes avant de compter.': '{0} حساب لم يُسدَّد بعد ({1}): سدّدها أو سجّلها « غير مدفوعة » في الطلبات قبل العدّ.',
   '{0} vente(s) du jour enregistrée(s).': 'سُجّل {0} بيع لليوم.',
   'Argent de la caisse': 'نقود الصندوق',
   'Aucune vente enregistrée pour l\'instant.': 'لا مبيعات مسجّلة حتى الآن.',
@@ -1727,4 +1727,14 @@ const standardServer = <String, String>{
   'Prise sans internet à {0}, reçue à {1}': 'أُخذ بدون إنترنت على الساعة {0}، ووصل على الساعة {1}',
   'Le ticket {0} est déjà réglé : cette addition a été encaissée deux fois, vérifiez la table.': 'التذكرة {0} مدفوعة مسبقًا: دُفع هذا الحساب مرتين، تحقّق من الطاولة.',
   'Une commande de cette addition n\'est plus à régler ({0}) : vérifiez la table.': 'لم يعد أحد طلبات هذا الحساب مستحقًا ({0}): تحقّق من الطاولة.',
+  // À emporter et livraison
+  'Choisissez « À emporter » ou « À livrer ».': 'اختر « سفري » أو « للتوصيل ».',
+  'Numéro de téléphone : au moins 8 chiffres.': 'رقم الهاتف: 8 أرقام على الأقل.',
+  'Pour une livraison, il faut le nom, le téléphone et l\'adresse du client.': 'للتوصيل يلزم اسم الزبون وهاتفه وعنوانه.',
+  'L\'heure demandée est déjà passée.': 'الساعة المطلوبة قد مضت.',
+  'L\'heure demandée doit être aujourd\'hui : la vente compte pour ce jour.': 'يجب أن تكون الساعة المطلوبة اليوم: يُحتسب البيع لهذا اليوم.',
+  'Cette commande n\'est pas une livraison.': 'هذا الطلب ليس توصيلا.',
+  'Cette livraison est déjà terminée.': 'هذا التوصيل انتهى.',
+  'Frais de livraison : {0} au plus.': 'رسوم التوصيل: {0} على الأكثر.',
+  'Frais de livraison': 'رسوم التوصيل',
 };

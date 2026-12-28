@@ -89,6 +89,7 @@ class _ServerSalesViewState extends State<ServerSalesView> {
     final freeRevenue = free['revenue'] as int, served = d['served'] as int, elsewhere = d['withoutTable'] as int;
     final guests = d['guests'] as Json? ?? const {};
     final perGuest = guests['average'] as int?, uncounted = guests['uncounted'] as int? ?? 0;
+    final away = d['away'] as Json? ?? const {};
     final max = servers.fold<int>(1, (m, s) => (s['revenue'] as int) > m ? s['revenue'] as int : m);
     final best = served > 0 ? servers.first : null;
 
@@ -129,6 +130,17 @@ class _ServerSalesViewState extends State<ServerSalesView> {
             title: tr('Chiffre d\'affaires par serveur'),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final (i, s) in servers.indexed) _row(i, s, max)]),
           ),
+        for (final (kind, title, icon) in [('takeaway', tr('À emporter'), Symbols.shopping_bag_rounded), ('delivery', tr('Livraisons'), Symbols.moped_rounded)])
+          if (away[kind] case {'orders': final int n, 'revenue': final int sum} when n > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: Space.m),
+              child: KpiStrip(
+                items: [
+                  Kpi(label: title, money: sum, icon: icon, note: tr('{0} commande(s)', [n])),
+                  Kpi(label: tr('Panier moyen'), money: (sum / n).round(), icon: Symbols.receipt_long_rounded, note: kind == 'delivery' ? tr('frais de livraison compris') : null),
+                ],
+              ),
+            ),
         const SizedBox(height: Space.m),
         InfoHint(
           tr('Une vente compte pour le serveur affecté à la table au moment de la commande, même si un collègue la saisit. Montants aux prix de la carte, avant remise partenaire.'),

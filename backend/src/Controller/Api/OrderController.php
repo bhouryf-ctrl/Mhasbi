@@ -35,6 +35,11 @@ final class OrderController extends ApiController
             default => $orders->forCafe($this->cafe(), [], $this->cafe()->businessDayStart()),
         };
 
+        // Une application pas encore à jour ne connaît que les tables : elle ne demande pas les autres commandes
+        if ('1' !== $request->query->get('away')) {
+            $items = array_values(array_filter($items, static fn (TableOrder $o) => null === $o->getAway()));
+        }
+
         return $this->json($this->flagUnavailable($items, array_map($this->presenter->order(...), $items), $availability));
     }
 
@@ -90,13 +95,78 @@ final class OrderController extends ApiController
     {
         $in = Payload::fromRequest($request);
         $table = $this->own(\App\Entity\DiningTable::class, (int) $in->int('tableId'));
+        $order = $service->take($table, self::lines($in), $in->string('note', null, 200), $this->account(), $in->string('clientRef', null, 40), $in->int('guests'), TillController::moment($in->string('takenAt', null, 40)));
+
+        return $this->json($this->presenter->order($order) + ['stockWarnings' => $this->stockWarnings($order, $menus)], 201);
+    }
+
+    /**
+     * Commande à emporter ou à livrer : { kind: "takeaway"|"delivery", lines, name?, phone?, address?, wantedAt?, fee?, note?, clientRef?, takenAt? }.
+     * Livraison : nom, téléphone et adresse obligatoires. Validée aussitôt, comme à table.
+     */
+    #[Route('/away', methods: ['POST'])]
+    public function away(Request $request, ExpressOrders $service, \App\Service\Menu\MenuParts $menus): JsonResponse
+    {
+        $in = Payload::fromRequest($request);
+        $away = ['kind' => (string) $in->string('kind', '', 10), 'name' => $in->string('name', null, 80), 'phone' => $in->string('phone', null, 30), 'address' => $in->string('address', null, 200),
+            'wantedAt' => TillController::moment($in->string('wantedAt', null, 40)), 'fee' => $in->int('fee')];
+        $order = $service->takeAway($this->cafe(), $away, self::lines($in), $in->string('note', null, 200), $this->account(), $in->string('clientRef', null, 40), TillController::moment($in->string('takenAt', null, 40)));
+
+        return $this->json($this->presenter->order($order) + ['stockWarnings' => $this->stockWarnings($order, $menus)], 201);
+    }
+
+    /** Ce qu'il faut pour prendre une livraison : les livreurs possibles (l'équipe et les derniers venus) et les frais habituels. */
+    #[Route('/away/form', methods: ['GET'])]
+    public function awayForm(TableOrderRepository $orders, ExpressOrders $service): JsonResponse
+    {
+        $team = array_map(static fn (\App\Entity\Employee $e) => $e->getName(), $this->em->getRepository(\App\Entity\Employee::class)->findBy(['cafe' => $this->cafe(), 'active' => true], ['name' => 'ASC']));
+
+        return $this->json(['couriers' => array_values(array_unique([...$orders->lastCouriers($this->cafe()), ...$team])), 'fee' => $service->usualFee($this->cafe())]);
+    }
+
+    /** Client déjà venu, retrouvé par son téléphone (?phone=) : { name, address } de sa dernière commande ; vide sinon. */
+    #[Route('/away/customer', methods: ['GET'])]
+    public function customer(Request $request, TableOrderRepository $orders): JsonResponse
+    {
+        $phone = ExpressOrders::phone((string) $request->query->get('phone'));
+        $last = null === $phone || \strlen($phone) < 8 ? [] : $orders->awayOf($this->cafe(), $phone);
+
+        return $this->json(['name' => $last[0]['customerName'] ?? null, 'address' => array_values(array_filter(array_column($last, 'address')))[0] ?? null, 'orders' => \count($last)]);
+    }
+
+    /** Encaissement : { orders?: [id], orderRefs?: [référence], payments: [{ method, amount }], payRef?, handed?: true } ; handed : remises au client. */
+    #[Route('/away/pay', methods: ['POST'])]
+    public function payAway(Request $request, ExpressOrders $service): JsonResponse
+    {
+        $in = Payload::fromRequest($request);
+        $payments = [];
+        foreach ($in->list('payments') as $p) {
+            $payments[] = ['method' => (string) $p->string('method', 'cash', 6), 'amount' => (int) $p->positiveInt('amount', 0)];
+        }
+        $paid = $service->payAway($this->cafe(), $in->ints('orders'), $in->strings('orderRefs'), $payments, $in->string('payRef', null, 40), (bool) $in->bool('handed', false));
+
+        return $this->json(['orders' => array_map($this->presenter->order(...), $paid), 'paidTotal' => array_sum(array_map(static fn (TableOrder $o) => $o->getDue(), $paid))]);
+    }
+
+    /** Confiée à un livreur : { courier } ; vide : elle n'est pas partie. */
+    #[Route('/{id}/depart', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function depart(int $id, Request $request, ExpressOrders $service): JsonResponse
+    {
+        $order = $this->own(TableOrder::class, $id);
+        $service->depart($order, Payload::fromRequest($request)->string('courier', null, 60));
+
+        return $this->json($this->presenter->order($order));
+    }
+
+    /** @return list<array<string, mixed>> articles demandés */
+    private static function lines(Payload $in): array
+    {
         $lines = [];
         foreach ($in->list('lines') as $l) {
             $lines[] = ['articleId' => (int) $l->int('articleId'), 'quantity' => (int) $l->int('quantity', 0), 'grams' => $l->int('grams'), 'options' => ArticleOptions::chosen($l), 'note' => $l->string('note', null, 120)];
         }
-        $order = $service->take($table, $lines, $in->string('note', null, 200), $this->account(), $in->string('clientRef', null, 40), $in->int('guests'), TillController::moment($in->string('takenAt', null, 40)));
 
-        return $this->json($this->presenter->order($order) + ['stockWarnings' => $this->stockWarnings($order, $menus)], 201);
+        return $lines;
     }
 
     #[Route('/{id}', methods: ['GET'], requirements: ['id' => '\d+'])]

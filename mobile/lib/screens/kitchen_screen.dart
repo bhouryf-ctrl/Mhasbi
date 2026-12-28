@@ -11,6 +11,7 @@ import '../core/trade.dart';
 import '../ui/band.dart';
 import '../ui/pieces.dart';
 import '../ui/widgets.dart';
+import 'away_orders.dart';
 import 'orders_screen.dart';
 import 'checkout_sheet.dart';
 import 'service_kit.dart';
@@ -65,7 +66,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
     try {
       final r = await Future.wait([
         api.get('/api/orders/kitchen'),
-        api.get('/api/orders', {'status': 'today'}),
+        api.get('/api/orders', {'status': 'today', 'away': '1'}),
       ]);
       if (!mounted) return;
       final list = (r[0] as List).cast<Json>();
@@ -124,7 +125,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
         o,
         'ready',
         {if (_station.isNotEmpty) 'station': _station},
-        done: tr('{0} : prête', [o['table']]),
+        done: tr('{0} : prête', [orderName(o)]),
         onUndo: () async {
           for (final id in waiting) {
             await _post(o, 'ready', {'line': id, if (station.isNotEmpty) 'station': station, 'ready': false});
@@ -134,9 +135,9 @@ class _KitchenScreenState extends State<KitchenScreen> {
     );
   }
 
-  void _served(Json o) => unawaited(_post(o, 'delivered', {}, done: tr('{0} : servie', [o['table']]), onUndo: () => _post(o, 'delivered', {'delivered': false})));
+  void _served(Json o) => unawaited(_post(o, 'delivered', {}, done: isAway(o) ? tr('{0} : remise au client', [orderName(o)]) : tr('{0} : servie', [orderName(o)]), onUndo: () => _post(o, 'delivered', {'delivered': false})));
 
-  void _back(Json o) => unawaited(_post(o, 'ready', {'ready': false}, done: tr('{0} : remise en préparation', [o['table']]), onUndo: () => _post(o, 'ready', {})));
+  void _back(Json o) => unawaited(_post(o, 'ready', {'ready': false}, done: tr('{0} : remise en préparation', [orderName(o)]), onUndo: () => _post(o, 'ready', {})));
 
   Future<void> _print(Json o) =>
       printPage(context, () => SessionScope.api(context).bytes('/api/orders/${o['id']}/kitchen-ticket${_station.isEmpty ? '' : '?station=$_station'}'), 'preparation-${o['ticketNumber']}.html', tr('Bon de préparation'));
@@ -150,7 +151,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
       for (final o in tickets ?? const <Json>[])
         if (_mine(o).any((l) => _station.isEmpty || l['ready'] != true)) o,
     ];
-    final ready = _today.where((o) => orderState(o) == OrderState.ready).toList();
+    final ready = _today.where((o) => orderState(o) == OrderState.ready && o['departedAt'] == null).toList();
     final fresh = _today.where((o) => o['status'] == 'pending').toList();
     final restaurant = SessionScope.of(context).me?.businessType == 'restaurant';
     return BandPage(
@@ -196,8 +197,10 @@ class _KitchenScreenState extends State<KitchenScreen> {
 
   Widget _ticket(Json o) {
     final p = Palette.current;
-    final minutes = minutesSince(o['validatedAt']);
-    final late = minutes >= _late;
+    // Demandée pour plus tard : l'attente compte à partir de cette heure
+    final wanted = o['wantedAt'] as String?;
+    final minutes = minutesSince(wanted ?? o['validatedAt']);
+    final late = wanted == null ? minutes >= _late : isLate(o);
     final lines = _mine(o);
     final all = lines.every((l) => l['ready'] == true);
     final color = late ? p.dangerInk : p.ink;
@@ -224,14 +227,14 @@ class _KitchenScreenState extends State<KitchenScreen> {
                     Expanded(
                       child: Semantics(
                         header: true,
-                        child: Text(o['table'] as String, style: Txt.mid.copyWith(fontSize: 28)),
+                        child: Text(orderName(o), style: Txt.mid.copyWith(fontSize: isAway(o) ? 23 : 28)),
                       ),
                     ),
                     Icon(Symbols.schedule_rounded, size: 24, color: color),
                     const SizedBox(width: 5),
                     Text(
-                      waited(minutes),
-                      semanticsLabel: late ? tr('{0}, en retard', [waited(minutes)]) : null,
+                      wanted == null ? waited(minutes) : clock(wanted),
+                      semanticsLabel: wanted != null ? (late ? tr('Pour {0}, en retard', [clock(wanted)]) : tr('Pour {0}', [clock(wanted)])) : (late ? tr('{0}, en retard', [waited(minutes)]) : null),
                       style: Txt.mid.copyWith(fontWeight: FontWeight.w600, color: color),
                     ),
                   ],
@@ -334,14 +337,21 @@ class _KitchenScreenState extends State<KitchenScreen> {
             children: [
               for (final o in ready)
                 Line(
-                  title: o['table'] as String,
-                  sub: linesText((o['lines'] as List).cast<Json>()),
+                  title: orderName(o),
+                  sub: linesText([
+                    for (final l in (o['lines'] as List).cast<Json>())
+                      if (l['station'] != 'none' || !isAway(o)) l,
+                  ]),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      OutlinedButton(onPressed: () => _served(o), child: Text(tr('Servie'))),
+                      // Une livraison part avec un livreur, choisi dans les commandes
+                      if (isDelivery(o))
+                        OutlinedButton(onPressed: _orders, child: Text(tr('Voir')))
+                      else
+                        OutlinedButton(onPressed: () => _served(o), child: Text(isAway(o) ? tr('Remise') : tr('Servie'))),
                       IconButton(
-                        tooltip: tr('{0} : remettre en préparation', [o['table']]),
+                        tooltip: tr('{0} : remettre en préparation', [orderName(o)]),
                         onPressed: () => _back(o),
                         icon: const Icon(Symbols.undo_rounded, size: 22),
                       ),

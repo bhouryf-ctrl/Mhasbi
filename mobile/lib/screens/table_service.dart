@@ -15,6 +15,7 @@ import '../ui/band.dart';
 import '../ui/paper.dart';
 import '../ui/pieces.dart';
 import '../ui/widgets.dart';
+import 'away_orders.dart';
 import 'dish_options.dart';
 import 'checkout_sheet.dart';
 import 'menu_board.dart';
@@ -35,9 +36,15 @@ OrderState orderState(Json o) {
     'validated' => served ? OrderState.served : (_allReady(o) ? OrderState.ready : OrderState.preparing),
     'served' when o['paymentMethod'] == 'unpaid' => OrderState.dropped,
     // Payée d'avance : elle reste à préparer et à servir pendant deux heures, comme sur le serveur
-    'served' => served || !paid || minutesSince(o['validatedAt']) > 120 ? OrderState.done : (_allReady(o) ? OrderState.ready : OrderState.preparing),
+    'served' => served || !paid || DateTime.now().difference(dueFrom(o)).inMinutes > 120 ? OrderState.done : (_allReady(o) ? OrderState.ready : OrderState.preparing),
     _ => OrderState.dropped,
   };
+}
+
+/// Heure où le client l'attend : celle qu'il a demandée si elle est plus tard que la commande.
+DateTime dueFrom(Json o) {
+  final from = DateTime.parse((o['validatedAt'] ?? o['createdAt']) as String), wanted = DateTime.tryParse(o['wantedAt'] as String? ?? '');
+  return wanted != null && wanted.isAfter(from) ? wanted : from;
 }
 
 bool _allReady(Json o) => (o['lines'] as List).cast<Json>().every((l) => l['ready'] == true || l['station'] == 'none');
@@ -100,7 +107,7 @@ class BusyTable {
   /// Tables en cours, la plus pressée puis la plus ancienne d'abord.
   static List<BusyTable> of(List<Json> orders) {
     final by = <int, List<Json>>{};
-    for (final o in orders.where((o) => orderState(o).index < OrderState.done.index)) {
+    for (final o in orders.where((o) => o['tableId'] != null && orderState(o).index < OrderState.done.index)) {
       by.putIfAbsent(o['tableId'] as int, () => []).add(o);
     }
     return [for (final list in by.values) BusyTable(list, guests: _guests(list, orders))]..sort((a, b) => a.state.index != b.state.index ? a.state.index.compareTo(b.state.index) : b.minutes.compareTo(a.minutes));
@@ -168,17 +175,25 @@ class OrderDrafts {
 
   Json? of(int table) => _all['$table'] as Json?;
   List<int> get tables => [for (final k in _all.keys) int.parse(k)];
+
+  /// Case de la commande sans table commencée
+  static const away = 0;
+
   int count(int table) => ((of(table)?['lines'] as List?) ?? const []).cast<Json>().fold(0, (s, l) => s + (l['quantity'] as int));
   int total(int table) => of(table)?['total'] as int? ?? 0;
   int? guests(int table) => of(table)?['guests'] as int?;
 
-  void put(int table, List<DishLine> cart, String note, {int? guests}) {
+  /// Commande sans table : le client déjà écrit
+  Json client(int table) => of(table)?['client'] as Json? ?? const {};
+
+  void put(int table, List<DishLine> cart, String note, {int? guests, Json? client}) {
     if (cart.isEmpty) {
       _all.remove('$table');
     } else {
       _all['$table'] = {
         'note': note,
         'guests': ?guests,
+        'client': ?client,
         'total': cart.fold<int>(0, (s, l) => s + l.amount),
         'lines': [
           for (final l in cart) {'article': l.article, 'options': l.options, 'note': l.note, 'quantity': l.quantity, 'grams': ?l.grams},
@@ -266,6 +281,9 @@ Future<Json?> takeOrder(BuildContext context, {required Json table, required Ord
   context,
 ).push<Json>(MaterialPageRoute(builder: (_) => _TakeOrder(table: table, tables: tables, drafts: drafts)));
 
+/// Commande à emporter ou à livrer : les articles, puis le client. Même écran, même envoi.
+Future<Json?> takeAwayOrder(BuildContext context, OrderDrafts drafts) => takeOrder(context, table: {'id': OrderDrafts.away, 'name': tr('À emporter ou livraison')}, drafts: drafts);
+
 class _TakeOrder extends StatefulWidget {
   const _TakeOrder({required this.table, required this.tables, required this.drafts});
 
@@ -287,6 +305,10 @@ class _TakeOrderState extends State<_TakeOrder> {
 
   /// Clients qui s'installent ; pour un ajout, ils se corrigent sur la table
   late int? _guests = widget.drafts.guests(_table);
+
+  /// Sans table : le client se demande avant l'envoi
+  bool get _away => _table == OrderDrafts.away;
+  late Json _client = widget.drafts.client(_table);
 
   /// Référence de l'envoi : un second appui (réseau lent) ne fait pas une seconde commande
   String? _ref;
@@ -313,7 +335,7 @@ class _TakeOrderState extends State<_TakeOrder> {
     }
   }
 
-  void _keep() => widget.drafts.put(_table, _cart, _note.text.trim(), guests: _guests);
+  void _keep() => widget.drafts.put(_table, _cart, _note.text.trim(), guests: _guests, client: _away ? _client : null);
 
   void _change(VoidCallback f) {
     setState(f);
@@ -353,9 +375,22 @@ class _TakeOrderState extends State<_TakeOrder> {
   }
 
   Future<void> _send() async {
+    if (_away) {
+      final client = await askAway(
+        context,
+        client: _client,
+        total: _total,
+        onChanged: (c) {
+          _client = c;
+          _keep();
+        },
+      );
+      if (client == null || !mounted) return;
+      _client = client;
+    }
     setState(() => _busy = true);
     final note = _note.text.trim();
-    final sig = '$_table|${_cart.map((l) => '${l.key}x${l.quantity}').join(',')}|$note|$_guests';
+    final sig = '$_table|${_cart.map((l) => '${l.key}x${l.quantity}').join(',')}|$note|$_guests|$_client';
     if (_refFor != sig) {
       _ref = sendRef('order');
       _refFor = sig;
@@ -363,9 +398,9 @@ class _TakeOrderState extends State<_TakeOrder> {
     try {
       final local = _local(note);
       final sent = await SessionScope.api(context).postInOrder(
-        '/api/orders',
+        _away ? '/api/orders/away' : '/api/orders',
         {
-          'tableId': _table,
+          if (_away) ..._client else 'tableId': _table,
           'clientRef': _ref,
           'lines': [for (final l in _cart) l.body],
           if (note.isNotEmpty) 'note': note,
@@ -373,8 +408,8 @@ class _TakeOrderState extends State<_TakeOrder> {
         },
         // Envoyée plus tard, elle garde son heure et ses prix
         late: {'takenAt': DateTime.now().toUtc().toIso8601String()},
-        label: tr('Commande {0} : {1}', [_name, dt(_total)]),
-        group: tableGroup(_table),
+        label: tr('Commande {0} : {1}', [orderName(local), dt(local['total'] as int)]),
+        group: _away ? awayGroup : tableGroup(_table),
         local: {'order': local},
       ) as Json?;
       widget.drafts.put(_table, const [], '');
@@ -392,15 +427,23 @@ class _TakeOrderState extends State<_TakeOrder> {
   Json _local(String note) => {
     'clientRef': _ref,
     'status': 'validated',
-    'tableId': _table,
+    'tableId': _away ? null : _table,
     'table': _name,
+    if (_away) ...{
+      'away': _client['kind'],
+      'customer': _client['name'],
+      'phone': _client['phone'],
+      'address': _client['address'],
+      'wantedAt': _client['wantedAt'],
+    },
     'note': note.isEmpty ? null : note,
     'lines': [
       for (final (i, l) in _cart.indexed)
         {'id': -1 - i, 'articleId': l.articleId, 'label': l.article['name'], 'quantity': l.quantity, 'unitPrice': l.unitPrice, 'amount': l.amount, 'detail': l.detail, 'ready': false},
+      if (_fee > 0) {'id': -1 - _cart.length, 'articleId': null, 'label': tr('Frais de livraison'), 'quantity': 1, 'unitPrice': _fee, 'amount': _fee, 'detail': '', 'station': 'none', 'ready': false},
     ],
-    'total': _total,
-    'due': _total,
+    'total': _total + _fee,
+    'due': _total + _fee,
     'discount': 0,
     'guests': _guests,
     'createdAt': DateTime.now().toIso8601String(),
@@ -408,6 +451,7 @@ class _TakeOrderState extends State<_TakeOrder> {
     'paid': false,
   };
 
+  int get _fee => _away ? _client['fee'] as int? ?? 0 : 0;
   int get _total => _cart.fold(0, (s, l) => s + l.amount);
   int get _count => _cart.fold(0, (s, l) => s + l.quantity);
 
@@ -488,7 +532,7 @@ class _TakeOrderState extends State<_TakeOrder> {
   @override
   Widget build(BuildContext context) {
     final list = _articles;
-    final sub = widget.tables.isEmpty ? tr('Ajout à la commande') : tr('Nouvelle commande');
+    final sub = widget.tables.isEmpty && !_away ? tr('Ajout à la commande') : tr('Nouvelle commande');
     final actions = [
       if (widget.tables.isNotEmpty) BandAction(icon: Symbols.group_rounded, label: _guests == null ? tr('Nombre de clients') : guestCount(_guests!), onTap: _busy ? null : _countGuests),
       if (widget.tables.length > 1) BandAction(icon: Symbols.swap_horiz_rounded, label: tr('Changer de table'), onTap: _busy ? null : _changeTable),
@@ -525,10 +569,10 @@ class _TakeOrderState extends State<_TakeOrder> {
             child: BarSum(value: dt(_total), sub: articles(_count), link: tr('Voir la commande'), onTap: _count == 0 ? null : _showCart),
           ),
           const SizedBox(width: 12),
-          FilledButton(onPressed: send, child: Text(tr('Envoyer'))),
+          FilledButton(onPressed: send, child: Text(_away ? tr('Continuer') : tr('Envoyer'))),
         ],
       ),
-      aside: _aside(FilledButton(onPressed: send, child: Text(trade['sendOrder']))),
+      aside: _aside(FilledButton(onPressed: send, child: Text(_away ? tr('Continuer') : trade['sendOrder']))),
     );
   }
 
@@ -569,7 +613,7 @@ class _TakeOrderState extends State<_TakeOrder> {
             const SizedBox(height: 14),
             TotalRow(_total),
             const SizedBox(height: 12),
-            FilledButton(onPressed: () => Navigator.pop(sheet, true), child: Text(trade['sendOrder'])),
+            FilledButton(onPressed: () => Navigator.pop(sheet, true), child: Text(_away ? tr('Continuer') : trade['sendOrder'])),
             Center(
               child: QuietButton(
                 icon: Symbols.delete_rounded,
@@ -981,7 +1025,7 @@ class DishRow extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Flexible(child: Text(line['label'] as String, style: Txt.body)),
+                    Flexible(child: Text(trServer(line['label'] as String), style: Txt.body)),
                     if (showReady && line['ready'] == true)
                       Padding(
                         padding: const EdgeInsetsDirectional.only(start: 6),

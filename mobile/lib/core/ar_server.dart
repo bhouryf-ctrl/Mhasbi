@@ -376,6 +376,15 @@ const serverArabic = <String, String>{
   'Un article n\'est plus sur l\'addition : vérifiez-la, puis recommencez.': 'فمّا حاجة ما عادش في الحساب : ثبّت فيه وعاود.',
   'Cette commande a une remise partenaire : partagez l\'addition en parts égales.': 'الطلب هذا فيه تخفيض شريك : اقسم الحساب بالتساوي.',
   'Une commande de cette addition n\'a pas été reçue : vérifiez la table.': 'كوموند من الحساب هاذا ما وصلتش: ثبّت في الطاولة.',
+  // À emporter et livraison
+  'Choisissez « À emporter » ou « À livrer ».': 'اختار « تاخذها معاك » ولا « للتوصيل ».',
+  'Numéro de téléphone : au moins 8 chiffres.': 'رقم التليفون: 8 أرقام على الأقل.',
+  'Pour une livraison, il faut le nom, le téléphone et l\'adresse du client.': 'للتوصيل يلزم اسم الحريف وتليفونو وعنوانو.',
+  'L\'heure demandée est déjà passée.': 'الوقت المطلوب فات.',
+  'L\'heure demandée doit être aujourd\'hui : la vente compte pour ce jour.': 'الوقت المطلوب لازم يكون اليوم: البيعة تتحسب على النهار هذا.',
+  'Cette commande n\'est pas une livraison.': 'الكوموند هذي موش توصيل.',
+  'Cette livraison est déjà terminée.': 'التوصيلة هذي وفات.',
+  'Frais de livraison': 'مصروف التوصيل',
 };
 
 const _days = {'lun.': 'الاثنين', 'mar.': 'الثلاثاء', 'mer.': 'الأربعاء', 'jeu.': 'الخميس', 'ven.': 'الجمعة', 'sam.': 'السبت', 'dim.': 'الأحد'};
@@ -485,6 +494,8 @@ final serverPatterns = <(RegExp, String Function(RegExpMatch))>[
   (RegExp(r'^« (.+) » n.existe pas pour l.activité « (.+) »\.$'), (m) => '« ${serverArabic[m[1]] ?? m[1]} » ما فمّاش للنشاط « ${serverArabic[m[2]] ?? m[2]} ».'),
   (RegExp(r'^« (.+) » : cet article ne peut pas être dans un menu \(vendu au poids, menu, ou plus à la carte\)\.$'), (m) => '« ${m[1]} »: الحاجة هاذي ما تنجّمش تكون في مينو (تتباع بالميزان، مينو، ولا ما عادش في الكارت).'),
   (RegExp(r'^« (.+) » est proposé dans « (.+) » : retirez\-le d.abord de ce menu\.$'), (m) => '« ${m[1]} » موجود في « ${m[2]} »: نحّيه من المينو هاذا قبل.'),
+  (RegExp(r'^Frais de livraison : (.+) au plus\.$'), (m) => 'مصروف التوصيل: ${m[1]} بالكثير.'),
+  (RegExp(r'^(\d+) addition\(s\) pas encore réglée\(s\) \((.+)\) : réglez-les ou notez « Impayé » dans Commandes avant de compter\.$'), (m) => '${m[1]} حسابات مازالت ما تخلّصتش (${m[2]}): خلّصهم ولا سجّل « ما خلّصش » في الكوموندات قبل ما تحسب.'),
   (RegExp(r'^Prise sans internet à (.+), reçue à (.+)$'), (m) => 'تخذات من غير انترنت الـ${m[1]}، ووصلت الـ${m[2]}'),
   (RegExp(r'^Le ticket (\d+) est déjà réglé : cette addition a été encaissée deux fois, vérifiez la table\.$'), (m) => 'التيكي ${m[1]} مخلّص من قبل: الحساب هاذا تخلّص مرّتين، ثبّت في الطاولة.'),
   (RegExp(r'^Une commande de cette addition n.est plus à régler \((.+)\) : vérifiez la table\.$'), (m) => 'كوموند من الحساب هاذا ما عادش تتخلّص (${m[1]}): ثبّت في الطاولة.'),

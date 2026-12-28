@@ -16,6 +16,7 @@ import '../ui/band.dart';
 import '../ui/pieces.dart';
 import '../ui/room_plan.dart';
 import '../ui/widgets.dart';
+import 'away_orders.dart';
 import 'kitchen_screen.dart';
 import 'checkout_sheet.dart';
 import 'service_kit.dart';
@@ -106,7 +107,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final api = SessionScope.api(context);
     try {
       final results = await Future.wait([
-        api.get('/api/orders', {'status': 'today'}),
+        api.get('/api/orders', {'status': 'today', 'away': '1'}),
         api.get('/api/tables'),
       ]);
       if (!mounted) return;
@@ -222,9 +223,126 @@ class _OrdersScreenState extends State<OrdersScreen> {
     sheet,
     '/api/orders/${o['id']}/delivered',
     {},
-    tr('{0} : servie', [o['table']]),
-    onUndo: () => _act(null, '/api/orders/${o['id']}/delivered', {'delivered': false}, tr('{0} : pas encore servie', [o['table']])),
+    isAway(o) ? tr('{0} : remise au client', [orderName(o)]) : tr('{0} : servie', [orderName(o)]),
+    onUndo: () => _act(null, '/api/orders/${o['id']}/delivered', {'delivered': false}, isAway(o) ? tr('{0} : pas encore remise', [orderName(o)]) : tr('{0} : pas encore servie', [orderName(o)])),
   );
+
+  // ---- À emporter et livraison
+
+  Future<void> _takeAway() => whenDayOpen(context, () async {
+    final drafts = _drafts;
+    if (!mounted || drafts == null) return;
+    final sent = await takeAwayOrder(context, drafts);
+    if (!mounted) return;
+    setState(() {});
+    if (sent == null) return;
+    if (sent['waiting'] == true) return showDone(context, tr('{0} : commande gardée sur l\'appareil. Prévenez la préparation, elle ne la voit pas encore.', [orderName(sent)]));
+    showDone(context, tr('{0} : commande envoyée', [orderName(sent)]), onUndo: _undoSent(sent['id'] as int));
+    await showStockWarnings(context, sent['stockWarnings']);
+    await _load();
+  });
+
+  Future<void> _payAway(NavigatorState? sheet, List<Json> orders, {required String title, required bool handed}) => whenDayOpen(context, () async {
+    if (sheet?.mounted ?? false) sheet!.pop();
+    if (!mounted) return;
+    await payAway(context, orders, title: title, handed: handed);
+    if (mounted) await _load();
+  });
+
+  Future<void> _depart(NavigatorState? sheet, Json o) async {
+    final courier = await pickCourier(context);
+    if (courier == null || !mounted) return;
+    await _act(sheet, '/api/orders/${o['id']}/depart', {'courier': courier}, tr('{0} : partie avec {1}', [orderName(o), courier]), onUndo: () => _stay(null, o));
+  }
+
+  Future<void> _stay(NavigatorState? sheet, Json o) => _act(sheet, '/api/orders/${o['id']}/depart', {}, tr('{0} : pas encore partie', [orderName(o)]));
+
+  void _openAway(Json o) => unawaited(
+    openSheet<void>(
+      context,
+      title: orderName(o),
+      builder: (c) => _TableDetail(table: BusyTable([o]), head: AwayClient(o), actions: (_) => _awayActions(Navigator.of(c), o), foot: () => const []),
+    ),
+  );
+
+  /// Le geste suivant d'une commande sans table, en premier ; les gestes rares sous « Plus ».
+  List<Widget> _awayActions(NavigatorState sheet, Json o) {
+    final waiting = o['waiting'] == true, paid = o['paid'] == true, gone = o['departedAt'] != null;
+    final state = orderState(o);
+    final ready = state == OrderState.ready;
+    void pay(bool handed) => _payAway(sheet, [o], title: orderName(o), handed: handed);
+    Widget button(String label, VoidCallback onTap, {required bool main}) {
+      final tap = _busy ? null : onTap;
+      return main ? FilledButton(onPressed: tap, child: Text(label)) : OutlinedButton(onPressed: tap, child: Text(label));
+    }
+
+    return [
+      if (waiting) ...[
+        Note(tr('Pas encore envoyée : prévenez la préparation. La commande part toute seule au retour d\'internet ; elle se corrige ensuite.'), mood: Mood.warn, icon: Symbols.cloud_off_rounded),
+        if (!paid) button(tr('Encaisser'), () => pay(!isDelivery(o)), main: false),
+      ] else if (state == OrderState.served)
+        button(tr('Encaisser'), () => pay(true), main: true)
+      else if (gone) ...[
+        if (!paid) button(tr('Livrée et encaissée'), () => pay(true), main: true),
+        button(paid ? tr('Livrée') : tr('Livrée, argent à rapporter'), () => _deliver(sheet, o), main: paid),
+      ] else if (isDelivery(o)) ...[
+        button(tr('Donner au livreur'), () => _depart(sheet, o), main: ready),
+        if (!paid) button(tr('Encaisser d\'avance'), () => pay(false), main: false),
+      ] else if (paid)
+        button(tr('Remise au client'), () => _deliver(sheet, o), main: ready)
+      else ...[
+        button(ready ? tr('Encaisser et remettre') : tr('Encaisser'), () => pay(ready), main: ready),
+        if (ready) button(tr('Remettre, encaisser plus tard'), () => _deliver(sheet, o), main: false),
+      ],
+      if (!waiting)
+        _more([
+          (Symbols.print_rounded, tr('Imprimer le ticket'), () => _print(o)),
+          if (gone && state != OrderState.served) (Symbols.undo_rounded, tr('Pas encore partie'), () => _stay(sheet, o)),
+          if (!paid) (Symbols.no_meals_rounded, tr('Retirer un article'), () => _removeDish(sheet, o)),
+          if (_manager && !paid) (Symbols.money_off_rounded, tr('Parti sans payer'), () => _unpaid(sheet, o)),
+          if (_manager) (Symbols.undo_rounded, tr('Annuler la commande'), () => _cancel(sheet, o)),
+        ]),
+    ];
+  }
+
+  /// Commandes sans table en cours, et l'argent que les livreurs doivent rapporter.
+  Widget? _awaySection(List<Json> all) {
+    final open = awayOpen(all), debts = courierDebts(all);
+    final draft = _drafts?.count(OrderDrafts.away) ?? 0;
+    if (open.isEmpty && draft == 0) return null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _head(tr('À emporter et livraisons'), trailing: open.isEmpty ? null : Text('${open.length}', style: Txt.muted)),
+        _Pairs(
+          children: [
+            for (final o in open) AwayCard(o, onTap: () => _openAway(o)),
+            if (draft > 0) _DraftCard(name: tr('À emporter'), icon: Symbols.shopping_bag_rounded, count: draft, total: _drafts!.total(OrderDrafts.away), onTap: _takeAway),
+          ],
+        ),
+        if (debts.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Panel(
+            padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: 8),
+            children: [
+              Lines(
+                children: [
+                  for (final MapEntry(key: name, value: orders) in debts.entries)
+                    Line(
+                      lead: const Icon(Symbols.moped_rounded),
+                      title: tr('{0} doit rapporter', [name]),
+                      sub: deliveries(orders.length),
+                      value: dt(dueOf(orders)),
+                      onTap: () => _payAway(null, orders, title: name, handed: true),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
 
   Future<void> _unpaid(NavigatorState? sheet, Json o) async {
     final reason = await askReason(
@@ -380,9 +498,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
   void _openDone(Json o) => unawaited(
     openSheet<void>(
       context,
-      title: o['table'] as String,
+      title: orderName(o),
       builder: (c) => _TableDetail(
         table: BusyTable([o], guests: o['guests'] as int?),
+        head: isAway(o) ? AwayClient(o) : null,
         actions: (_) => [
           if (o['payWaiting'] == true) Note(tr('Encaissée sans internet : elle est envoyée au retour du réseau, avec son ticket.'), mood: Mood.warn, icon: Symbols.cloud_off_rounded)
           else if (o['ticketNumber'] != null) FilledButton.icon(onPressed: () => _print(o), icon: const Icon(Symbols.print_rounded, size: 22), label: Text(tr('Réimprimer le ticket'))),
@@ -471,6 +590,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final loaded = _orders != null && _info != null;
     final actions = [
       BandAction(icon: Symbols.add_rounded, label: tr('Nouvelle commande'), primary: true, onTap: loaded && _tables.isNotEmpty ? _new : null),
+      BandAction(icon: Symbols.shopping_bag_rounded, label: tr('À emporter'), onTap: loaded ? _takeAway : null),
       BandAction(
         icon: _restaurant(context) ? Symbols.skillet_rounded : Symbols.local_cafe_rounded,
         label: trade['stations'],
@@ -548,8 +668,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
       for (final b in busy) _BusyCard(table: b, selected: _side && b == open, onTap: () => _open(b)),
       for (final t in drafts) _DraftCard(name: t['name'] as String, count: _drafts!.count(t['id'] as int), total: _drafts!.total(t['id'] as int), onTap: () => _take(t)),
     ];
+    final away = _awaySection(all);
     if (_tables.isEmpty) {
       return [
+        ?away,
         Blank(
           icon: Symbols.table_restaurant_rounded,
           title: tr('Aucune table'),
@@ -608,6 +730,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 ],
               ),
       ),
+      ?away,
       GuideTarget(
         'orders.plan',
         child: Column(
@@ -658,7 +781,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
             children: [
               for (final o in orders)
                 Line(
-                  title: o['table'] as String,
+                  title: orderName(o),
                   sub: [
                     if (orderState(o) == OrderState.done) payLabel(o['paymentMethod'] as String?) else trServer(o['paymentMethod'] == 'unpaid' ? tr('Impayée') : o['statusLabel'] as String?),
                     if (o['payWaiting'] == true) tr('à envoyer') else if (o['ticketNumber'] != null) tr('Ticket {0}', [o['ticketNumber']]),
@@ -769,9 +892,12 @@ class _BusyCard extends StatelessWidget {
 
 /// Commande commencée, pas encore envoyée.
 class _DraftCard extends StatelessWidget {
-  const _DraftCard({required this.name, required this.count, required this.total, required this.onTap});
+  const _DraftCard({required this.name, this.icon, required this.count, required this.total, required this.onTap});
 
   final String name;
+
+  /// Sans table : une image au lieu du numéro
+  final IconData? icon;
   final int count;
   final int total;
   final VoidCallback onTap;
@@ -795,7 +921,14 @@ class _DraftCard extends StatelessWidget {
               padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 14, 10),
               child: Row(
                 children: [
-                  TableChip(name, size: 50),
+                  icon == null
+                      ? TableChip(name, size: 50)
+                      : Container(
+                          width: 50,
+                          height: 50,
+                          decoration: BoxDecoration(color: p.primarySoft, borderRadius: BorderRadius.circular(10)),
+                          child: Icon(icon, size: 27, color: p.isDark ? p.ink : p.primary),
+                        ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -880,7 +1013,10 @@ class _FreeTables extends StatelessWidget {
 
 /// Une table : ses commandes, le total, et ce qu'on peut faire.
 class _TableDetail extends StatelessWidget {
-  const _TableDetail({super.key, required this.table, required this.actions, required this.foot});
+  const _TableDetail({super.key, required this.table, this.head, required this.actions, required this.foot});
+
+  /// Client d'une commande sans table
+  final Widget? head;
 
   final BusyTable table;
   final List<Widget> Function(Json order) actions;
@@ -900,6 +1036,7 @@ class _TableDetail extends StatelessWidget {
         for (final (i, o) in table.orders.indexed) ...[
           if (i > 0) Divider(height: 28, color: p.border),
           _meta(o),
+          if (head != null) ...[const SizedBox(height: 6), head!],
           const SizedBox(height: 10),
           Lines(children: [for (final l in (o['lines'] as List).cast<Json>()) DishRow(l, showReady: orderState(o) == OrderState.preparing)]),
           if (o['note'] != null) ...[const SizedBox(height: 8), Note('« ${o['note']} »', mood: Mood.warn, icon: Symbols.chat_rounded)],
@@ -939,7 +1076,7 @@ class _TableDetail extends StatelessWidget {
     final ended = state.index >= OrderState.done.index;
     final (word, mood) = o['status'] != 'rejected' && state == OrderState.dropped
         ? (o['paymentMethod'] == 'unpaid' ? tr('Impayée') : trServer(o['statusLabel'] as String?), Mood.bad)
-        : (o['waiting'] == true ? (tr('Gardée sur l\'appareil'), Mood.warn) : stateWords(state));
+        : (o['waiting'] == true ? (tr('Gardée sur l\'appareil'), Mood.warn) : isAway(o) ? awayWords(o) : stateWords(state));
     return Wrap(
       spacing: 8,
       runSpacing: 4,

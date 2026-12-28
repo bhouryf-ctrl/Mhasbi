@@ -327,8 +327,9 @@ final class Presenter
             'clientRef' => $o->getClientRef(),
             'status' => $o->getStatus()->value,
             'statusLabel' => $o->getStatus()->label(),
-            'tableId' => $o->getDiningTable()->getId(),
+            'tableId' => $o->getDiningTable()?->getId(),
             'table' => $o->getTableName(),
+            ...$this->away($o),
             'note' => $o->getNote(),
             'lines' => $lines,
             'subtotal' => $o->getTotal(),
@@ -358,6 +359,20 @@ final class Presenter
         ];
     }
 
+    /** @return array<string, ?string> commande à emporter ou à livrer : le client, l'heure demandée, le livreur */
+    private function away(TableOrder $o): array
+    {
+        return [
+            'away' => $o->getAway(),
+            'customer' => $o->getCustomerName(),
+            'phone' => $o->getCustomerPhone(),
+            'address' => $o->getAddress(),
+            'wantedAt' => $o->getWantedAt()?->format(\DATE_ATOM),
+            'departedAt' => $o->getDepartedAt()?->format(\DATE_ATOM),
+            'courier' => $o->getCourier(),
+        ];
+    }
+
     /**
      * Bon de préparation d'un poste (cuisine ou bar ; null : les deux) : sans prix.
      *
@@ -379,6 +394,7 @@ final class Presenter
             'id' => $o->getId(),
             'ticketNumber' => $o->getTicketNumber(),
             'table' => $o->getTableName(),
+            ...$this->away($o),
             'note' => $o->getNote(),
             'takenBy' => $o->getTakenBy()?->getDisplayName(),
             'validatedAt' => $o->getValidatedAt()?->format(\DATE_ATOM),

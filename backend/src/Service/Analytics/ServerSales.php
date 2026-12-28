@@ -6,6 +6,7 @@ use App\Entity\Cafe;
 use App\Entity\DiningTable;
 use App\Entity\OrderLine;
 use App\Entity\SaleLine;
+use App\Entity\TableOrder;
 use App\Enum\DocumentStatus;
 use App\Service\Orders\ExpressOrders;
 use Doctrine\ORM\EntityManagerInterface;
@@ -71,6 +72,7 @@ final class ServerSales
             'servers' => $servers,
             'served' => $served,
             'unassigned' => ['revenue' => $free['revenue'], 'orders' => $free['orders']],
+            'away' => $this->away($cafe, $from, $to),
             'guests' => $this->guests($cafe, $from, $to),
             'withoutTable' => $this->withoutTable($cafe, $from, $to),
             'assignedTables' => array_sum(array_map(\count(...), $assigned)),
@@ -91,13 +93,34 @@ final class ServerSales
                 'SUM(l.unitPrice * l.quantity) AS revenue', 'COUNT(DISTINCT NULLIF(CASE WHEN o.splitOff = true THEN 0 ELSE o.id END, 0)) AS orders', 'COUNT(DISTINCT c.businessDate) AS days')
             ->from(OrderLine::class, 'l')->join('l.order', 'o')->join('o.closure', 'c')->leftJoin('o.server', 'e')
             // La vente du jour est retirée d'une commande annulée : seules les vraies ventes ont une clôture
-            ->where('o.cafe = :cafe AND c.businessDate BETWEEN :from AND :to')
+            ->where('o.cafe = :cafe AND o.away IS NULL AND c.businessDate BETWEEN :from AND :to')
             ->setParameter('cafe', $cafe)->setParameter('from', $from)->setParameter('to', $to)
             ->groupBy('e.id', 'e.name', 'name')
             ->getQuery()->getArrayResult();
         $out = [];
         foreach ($rows as $r) {
             $out[self::key($r['id'], $r['name'])] = ['name' => (string) $r['name'], 'revenue' => (int) $r['revenue'], 'orders' => (int) $r['orders'], 'days' => (int) $r['days']];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Ventes à emporter et livraisons, frais compris : elles ne comptent pour aucune table.
+     *
+     * @return array{takeaway: array{revenue: int, orders: int}, delivery: array{revenue: int, orders: int}}
+     */
+    private function away(Cafe $cafe, \DateTimeImmutable $from, \DateTimeImmutable $to): array
+    {
+        $rows = $this->em->createQueryBuilder()
+            ->select('o.away AS kind', 'SUM(l.unitPrice * l.quantity) AS revenue', 'COUNT(DISTINCT o.id) AS orders')
+            ->from(OrderLine::class, 'l')->join('l.order', 'o')->join('o.closure', 'c')
+            ->where('o.cafe = :cafe AND o.away IS NOT NULL AND c.businessDate BETWEEN :from AND :to')
+            ->setParameter('cafe', $cafe)->setParameter('from', $from)->setParameter('to', $to)
+            ->groupBy('o.away')->getQuery()->getArrayResult();
+        $out = array_fill_keys([TableOrder::TAKEAWAY, TableOrder::DELIVERY], ['revenue' => 0, 'orders' => 0]);
+        foreach ($rows as $r) {
+            $out[$r['kind']] = ['revenue' => (int) $r['revenue'], 'orders' => (int) $r['orders']];
         }
 
         return $out;
