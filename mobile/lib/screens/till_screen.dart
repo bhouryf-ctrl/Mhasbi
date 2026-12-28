@@ -178,14 +178,19 @@ class _TillScreenState extends State<TillScreen> {
       customers: ((_data?['customers'] as List?) ?? const []).cast<String>(),
       done: tr('Nouveau ticket'),
       pay: _sell,
+      // Un menu se répartit entre ses articles : il ne s'offre pas
+      offers: [
+        for (final l in _cart)
+          if (l.grams == null && !l.options.any((o) => o['articleId'] != null)) (label: l.article['name'] as String, price: l.unitPrice, ref: {'articleId': l.articleId}),
+      ],
     );
   });
 
   Future<Paid> _sell(Payment p) async {
     final api = SessionScope.api(context);
-    final total = _total;
+    final total = p.total;
     // Référence gardée tant que la vente n'est pas passée : renvoyée après une coupure, elle ne fait qu'un seul ticket
-    final sig = '${_cart.map((l) => '${l.key}x${l.quantity}').join(',')}|$_weighed|${p.method}';
+    final sig = '${_cart.map((l) => '${l.key}x${l.quantity}').join(',')}|$_weighed|${p.method}|${p.loyalty}';
     if (_refFor != sig) {
       _ref = 'till-${DateTime.now().microsecondsSinceEpoch}-${_cart.length}';
       _refFor = sig;
@@ -199,6 +204,7 @@ class _TillScreenState extends State<TillScreen> {
       'received': ?p.received,
       if (p.method == 'credit') 'customer': p.customer,
       'clientRef': _ref,
+      'loyalty': ?p.loyalty,
       // Sans réseau, la vente part plus tard : elle garde son heure
       'soldAt': DateTime.now().toUtc().toIso8601String(),
     }, label: tr('Vente caisse {0}', [dt(total)])) as Json?;

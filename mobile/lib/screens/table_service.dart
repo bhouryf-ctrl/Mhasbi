@@ -19,6 +19,7 @@ import 'away_orders.dart';
 import 'dish_options.dart';
 import 'checkout_sheet.dart';
 import 'menu_board.dart';
+import 'loyalty_card.dart';
 import 'service_kit.dart';
 
 // ---------------------------------------------------------------------------------------------
@@ -695,11 +696,11 @@ Future<Json> loadBill(Api api, Json table, List<Json> orders) async {
 }
 
 /// Règle toute l'addition affichée. null : gardé sur l'appareil, sans internet. [ref] : reçu deux fois, il n'encaisse qu'une fois.
-Future<dynamic> sendBill(Api api, Json table, Json bill, List<Json> payments, String ref) {
+Future<dynamic> sendBill(Api api, Json table, Json bill, List<Json> payments, String ref, {Json? loyalty}) {
   final paid = paidOrders(bill);
   return api.postInOrder(
     '/api/tables/${table['id']}/bill',
-    {'payments': payments, ...paid, 'payRef': ref},
+    {'payments': payments, ...paid, 'payRef': ref, 'loyalty': ?loyalty},
     label: tr('Addition {0} : {1}', [table['name'], dt(bill['total'] as int)]),
     group: tableGroup(table['id'] as int),
     local: {
@@ -733,15 +734,16 @@ Future<bool> payTable(BuildContext context, BusyTable busy) async {
     done: tr('Terminé'),
     note: bill['local'] == true ? _localBillText() : null,
     onSplit: () => split = true,
+    offers: offersOf((bill['orders'] as List? ?? const []).cast<Json>()),
     pay: (p) async {
       final sent = await sendBill(api, table, bill, [
-        {'method': p.method, 'amount': total},
-      ], ref);
-      if (sent == null) return (label: null, total: total, print: null);
+        {'method': p.method, 'amount': p.total},
+      ], ref, loyalty: p.loyalty);
+      if (sent == null) return (label: null, total: p.total, print: null);
       final ticket = order?['ticketNumber'];
       return (
         label: [if (ticket != null) tr('Ticket {0}', [ticket]), table['name']].join(' · '),
-        total: total,
+        total: p.total,
         print: order == null || !context.mounted ? null : () => printPage(context, () => api.bytes('/api/orders/${order['id']}/ticket'), 'ticket-${ticket ?? order['id']}.html', tr('Ticket')),
       );
     },
@@ -852,6 +854,8 @@ class _TableBillScreenState extends State<TableBillScreen> {
       title: tr('Part du client'),
       total: amount,
       done: amount == total ? tr('Terminé') : tr('Client suivant'),
+      // Sa visite compte ; un cadeau se prend sur l'addition entière
+      offers: const [],
       pay: (p) async {
         final r = await api.post('/api/tables/${widget.table['id']}/bill/dishes', {
           'lines': [
@@ -862,6 +866,7 @@ class _TableBillScreenState extends State<TableBillScreen> {
             {'method': p.method, 'amount': amount},
           ],
           'billTotal': total,
+          'loyalty': ?p.loyalty,
         }) as Json;
         final orders = (r['paidOrders'] as List).cast<Json>();
         return (

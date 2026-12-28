@@ -136,14 +136,15 @@ final class OrderController extends ApiController
 
     /** Encaissement : { orders?: [id], orderRefs?: [référence], payments: [{ method, amount }], payRef?, handed?: true } ; handed : remises au client. */
     #[Route('/away/pay', methods: ['POST'])]
-    public function payAway(Request $request, ExpressOrders $service): JsonResponse
+    public function payAway(Request $request, ExpressOrders $service, \App\Service\Loyalty\Loyalty $loyalty): JsonResponse
     {
         $in = Payload::fromRequest($request);
         $payments = [];
         foreach ($in->list('payments') as $p) {
             $payments[] = ['method' => (string) $p->string('method', 'cash', 6), 'amount' => (int) $p->positiveInt('amount', 0)];
         }
-        $paid = $service->payAway($this->cafe(), $in->ints('orders'), $in->strings('orderRefs'), $payments, $in->string('payRef', null, 40), (bool) $in->bool('handed', false));
+        $user = $this->getUser();
+        $paid = $loyalty->payOrders($this->cafe(), $in, $user instanceof \App\Entity\User ? $user : null, fn () => $service->payAway($this->cafe(), $in->ints('orders'), $in->strings('orderRefs'), $payments, $in->string('payRef', null, 40), (bool) $in->bool('handed', false)));
 
         return $this->json(['orders' => array_map($this->presenter->order(...), $paid), 'paidTotal' => array_sum(array_map(static fn (TableOrder $o) => $o->getDue(), $paid))]);
     }

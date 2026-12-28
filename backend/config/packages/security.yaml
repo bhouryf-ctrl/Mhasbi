@@ -64,6 +64,8 @@ security:
         - { path: ^/api/staff-requests(/|$), roles: ROLE_EMPLOYEE }
         # Remises partenaires : l'équipe reconnaît le client et applique la remise ; le reste est pour le gérant
         - { path: ^/api/partners/(lookup|apply|uses(/\d+)?)$, roles: ROLE_EMPLOYEE }
+        # Fidélité : l'équipe retrouve le client en encaissant ; le réglage et la liste sont pour le gérant
+        - { path: ^/api/loyalty/member$, methods: [GET], roles: ROLE_EMPLOYEE }
         - { path: ^/api/(invoices|closures)$, methods: [POST], roles: ROLE_EMPLOYEE }
         - { path: ^/api/closures/\d+/cash-count$, methods: [POST], roles: ROLE_EMPLOYEE }
         # Comptage des ventes : comptes choisis par le propriétaire (contrôle dans ClosureController)

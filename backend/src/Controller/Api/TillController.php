@@ -55,10 +55,11 @@ final class TillController extends ApiController
     /**
      * Vente : { lines: [{ articleId, quantity } ou { articleId, grams } pour un article vendu au poids], payment: "cash"|"card"|"d17"|"credit", received? (millimes),
      * customer? (nom du client, pour le crédit), clientRef? (référence de l'appareil : une vente renvoyée ne compte qu'une fois),
+     * loyalty? ({ phone, name?, gift?: { articleId } } : carte de fidélité du client),
      * soldAt? (heure de la vente sur l'appareil, pour une vente retenue faute de réseau) }
      */
     #[Route('/sell', methods: ['POST'])]
-    public function sell(Request $request, RegisterSales $sales): JsonResponse
+    public function sell(Request $request, RegisterSales $sales, \App\Service\Loyalty\Loyalty $loyalty): JsonResponse
     {
         $in = Payload::fromRequest($request);
         $lines = [];
@@ -68,7 +69,7 @@ final class TillController extends ApiController
                 : ['articleId' => (int) $l->int('articleId'), 'quantity' => (int) $l->int('quantity', 0), 'options' => \App\Service\Menu\ArticleOptions::chosen($l)];
         }
         $received = $in->has('received') ? $in->int('received') : null;
-        $ticket = $sales->sell($this->cafe(), $this->account(), $lines, (string) $in->string('payment', 'cash', 6), $received, $in->string('customer', null, 80), $in->string('clientRef', null, 40), self::moment($in->string('soldAt', null, 40)));
+        $ticket = $loyalty->sell($this->cafe(), $in, $this->account(), fn (?int $offered, ?callable $check) => $sales->sell($this->cafe(), $this->account(), $lines, (string) $in->string('payment', 'cash', 6), $received, $in->string('customer', null, 80), $in->string('clientRef', null, 40), self::moment($in->string('soldAt', null, 40)), $offered, $check));
 
         return $this->json($this->view($ticket), 201);
     }

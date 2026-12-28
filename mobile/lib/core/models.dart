@@ -62,6 +62,7 @@ class Me {
       transformsProducts = j['transformsProducts'] as bool? ?? true,
       makesPastries = j['makesPastries'] as bool? ?? false,
       managesTables = j['managesTables'] as bool? ?? false,
+      loyalty = j['loyalty'] as Json?,
       words = j['words'] as Json? ?? const {},
       taxId = j['taxId'] as String?,
       autoReading = j['autoReading'] as bool? ?? true,
@@ -150,6 +151,9 @@ class Me {
 
   /// Plan de salle et QR codes des tables ouverts, quel que soit le mode de vente choisi.
   final bool managesTables;
+
+  /// Fidélité ouverte : { mode, goal, maxPrice } ; null : fermée.
+  final Json? loyalty;
 
   /// L'activité a des tables : ouvertes, ou dans une autre formule.
   bool get tablesExist => managesTables || _locked.contains('express_order');

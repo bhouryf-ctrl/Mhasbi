@@ -338,6 +338,16 @@ class TableOrder
         return $this;
     }
 
+    /** Une pièce de cette ligne devient offerte, sur sa propre ligne si le client en a pris plusieurs. */
+    public function offerOne(OrderLine $line): void
+    {
+        if ($line->getQuantity() > 1) {
+            $line->setQuantity($line->getQuantity() - 1);
+            $this->addLine($line = $line->copy(1));
+        }
+        $line->offer();
+    }
+
     public function removeLine(OrderLine $line): static
     {
         $this->lines->removeElement($line);

@@ -105,6 +105,13 @@ class OrderLine
         return $line;
     }
 
+    /** Cadeau de fidélité : l'article reste à préparer et sort du stock, à 0 DT */
+    public function offer(): void
+    {
+        $this->unitPrice = 0;
+        $this->label = mb_substr($this->label, 0, 112).' · offert';
+    }
+
     /** Le même plat, au même prix, pour une autre commande */
     public function copy(int $quantity): self
     {

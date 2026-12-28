@@ -19,7 +19,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 final class ActivityTest extends ApiTestCase
 {
     private const ESSENTIEL = ['public_menu', 'purchase_order', 'exports', 'sales_count'];
-    private const PRO = ['public_menu', 'purchase_order', 'exports', 'photo_reading', 'ticket_reading', 'sales_count', 'handover', 'treasury', 'accounting', 'analytics', 'express_order', 'register', 'reservations', 'leak_control', 'evening_summary', 'partners'];
+    private const PRO = ['public_menu', 'purchase_order', 'exports', 'photo_reading', 'ticket_reading', 'sales_count', 'handover', 'treasury', 'accounting', 'analytics', 'express_order', 'register', 'reservations', 'leak_control', 'evening_summary', 'partners', 'loyalty'];
     private const COMPLET = [...self::PRO, 'planning', 'payroll', 'leak_team'];
 
     /** Fonctions absentes, activité par activité */

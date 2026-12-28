@@ -298,6 +298,10 @@ class Cafe
     #[ORM\Column(length: 64, nullable: true)]
     private ?string $clockSecret = null;
 
+    /** Carte de fidélité : ouverte, visites ou montant, seuil, prix le plus haut de l'article offert ; vide : jamais réglée */
+    #[ORM\Column(type: 'json', options: ['default' => '{}'])]
+    private array $loyaltyProgram = [];
+
     /** Résumé du soir sur WhatsApp : activé, heure, numéros, langue, éléments, seulement en cas d'alerte */
     #[ORM\Column(type: 'json', options: ['default' => '{}'])]
     private array $eveningSummary = [];
@@ -933,6 +937,17 @@ class Cafe
     public function clockSecret(): string
     {
         return $this->clockSecret ??= bin2hex(random_bytes(32));
+    }
+
+    /** @return array{active: bool, mode: string, goal: int, maxPrice: ?int} goal : un nombre de visites, ou des millimes */
+    public function getLoyaltyProgram(): array
+    {
+        return $this->loyaltyProgram + ['active' => false, 'mode' => 'visits', 'goal' => 10, 'maxPrice' => null];
+    }
+
+    public function setLoyaltyProgram(bool $active, string $mode, int $goal, ?int $maxPrice): void
+    {
+        $this->loyaltyProgram = ['active' => $active, 'mode' => $mode, 'goal' => $goal, 'maxPrice' => $maxPrice];
     }
 
     public const SUMMARY_ITEMS = ['sales', 'outflows', 'balance', 'cash', 'leak', 'partners', 'attention'];

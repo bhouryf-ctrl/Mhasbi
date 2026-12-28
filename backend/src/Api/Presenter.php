@@ -313,6 +313,7 @@ final class Presenter
                 'label' => $line->getLabel(),
                 'quantity' => $line->getQuantity(),
                 'unitPrice' => $line->getUnitPrice(),
+                'offerable' => $line->getUnitPrice() > 0 && \App\Service\Loyalty\Loyalty::canOffer($line->getArticle(), $line->getParts()),
                 'amount' => $line->getAmount(),
                 'options' => $line->getOptions(),
                 'note' => $line->getNote(),

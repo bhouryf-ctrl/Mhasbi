@@ -385,6 +385,18 @@ const serverArabic = <String, String>{
   'Cette commande n\'est pas une livraison.': 'الكوموند هذي موش توصيل.',
   'Cette livraison est déjà terminée.': 'التوصيلة هذي وفات.',
   'Frais de livraison': 'مصروف التوصيل',
+  'Le client donne son numéro en payant ; au bout d\'un nombre de visites ou d\'un montant dépensé, un article lui est offert.': 'الحريف يعطي نومروه وقت الخلاص؛ وبعد عدد زيارات ولا مبلغ، تتهداه حاجة.',
+  'Fidélité des clients': 'وفاء الحرفاء',
+  'La fidélité n\'est plus ouverte : encaissez sans le cadeau.': 'الوفاء تسكّر: خلّص من غير الهدية.',
+  'La fidélité n\'est pas ouverte.': 'الوفاء موش محلول.',
+  'L\'article à offrir n\'est plus sur l\'addition : vérifiez-la, puis recommencez.': 'الحاجة اللي باش تهديها ما عادش في الحساب: ثبّت وعاود.',
+  'Cette commande a déjà une remise partenaire : le cadeau reste pour la prochaine fois.': 'الكوموند هاذي فيها تخفيض شريك: الهدية تبقى للمرّة الجاية.',
+  'Ce client n\'a pas encore de cadeau : encaissez sans le cadeau.': 'الحريف هاذا مازال ما عندوش هدية: خلّص من غيرها.',
+  'Cet article ne peut pas être offert : choisissez-en un autre sur le ticket.': 'الحاجة هاذي ما تتهداش: اختار حاجة أخرى من التيكي.',
+  'Choisissez : un nombre de visites, ou un montant dépensé.': 'اختار: عدد زيارات، ولا مبلغ مصروف.',
+  'Nombre de visites : de 2 à 100.': 'عدد الزيارات: من 2 لـ100.',
+  'Montant dépensé : de 1 à 10 000 DT.': 'المبلغ المصروف: من 1 لـ10 000 د.ت.',
+  'Numéro de téléphone : 8 chiffres au moins.': 'نومرو التليفون: 8 أرقام على الأقل.',
 };
 
 const _days = {'lun.': 'الاثنين', 'mar.': 'الثلاثاء', 'mer.': 'الأربعاء', 'jeu.': 'الخميس', 'ven.': 'الجمعة', 'sam.': 'السبت', 'dim.': 'الأحد'};
@@ -499,4 +511,9 @@ final serverPatterns = <(RegExp, String Function(RegExpMatch))>[
   (RegExp(r'^Prise sans internet à (.+), reçue à (.+)$'), (m) => 'تخذات من غير انترنت الـ${m[1]}، ووصلت الـ${m[2]}'),
   (RegExp(r'^Le ticket (\d+) est déjà réglé : cette addition a été encaissée deux fois, vérifiez la table\.$'), (m) => 'التيكي ${m[1]} مخلّص من قبل: الحساب هاذا تخلّص مرّتين، ثبّت في الطاولة.'),
   (RegExp(r'^Une commande de cette addition n.est plus à régler \((.+)\) : vérifiez la table\.$'), (m) => 'كوموند من الحساب هاذا ما عادش تتخلّص (${m[1]}): ثبّت في الطاولة.'),
+  (RegExp(r'^« (.+) » ne peut pas être offert : choisissez un autre article\.$'), (m) => '« ${m[1]} » ما يتهداش: اختار حاجة أخرى.'),
+  (RegExp(r'^« (.+) » est déjà à 0 DT\.$'), (m) => '« ${m[1]} » ديجا بـ0 د.ت.'),
+  (RegExp(r'^« (.+) » dépasse le prix du cadeau : (.+) au plus\.$'), (m) => '« ${m[1]} » أغلى من سوم الهدية: ${m[2]} على الأكثر.'),
+  (RegExp(r'^(.+) · offert$'), (m) => '${m[1]} · هدية'),
+  (RegExp(r'^Fidélité : (.+) offert$'), (m) => 'الوفاء: ${m[1]} هدية'),
 ];
