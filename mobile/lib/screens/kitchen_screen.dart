@@ -75,7 +75,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
       }
       _known.addAll(list.map((o) => o['id'] as int));
       _first = false;
-      final places = {for (final o in list) ...(o['lines'] as List).cast<Json>().expand(_parts).map((l) => l['station'])};
+      final places = {for (final o in list) ...(o['lines'] as List).cast<Json>().map((l) => l['station'])};
       setState(() {
         _tickets = list;
         _today = (r[1] as List).cast<Json>();
@@ -87,12 +87,9 @@ class _KitchenScreenState extends State<KitchenScreen> {
     }
   }
 
-  /// Un menu préparé à plusieurs postes : une ligne par poste (places)
-  static List<Json> _parts(Json l) => ((l['places'] as List?) ?? [l]).cast<Json>();
-
   List<Json> _mine(Json o) => [
     for (final l in (o['lines'] as List).cast<Json>())
-      if (_station.isEmpty) l else ..._parts(l).where((x) => x['station'] == _station),
+      if (_station.isEmpty || l['station'] == _station) l,
   ];
 
   Future<void> _post(Json o, String path, Json body, {String? done, VoidCallback? onUndo}) async {
@@ -109,11 +106,10 @@ class _KitchenScreenState extends State<KitchenScreen> {
   void _toggle(Json o, Json line) {
     final ready = line['ready'] != true;
     setState(() => line['ready'] = ready);
-    unawaited(_post(o, 'ready', {'line': line['id'], if (_station.isNotEmpty) 'station': _station, 'ready': ready}));
+    unawaited(_post(o, 'ready', {'line': line['id'], 'ready': ready}));
   }
 
   void _allReady(Json o) {
-    final station = _station;
     // Annuler ne décoche que ce que ce geste a coché
     final waiting = [
       for (final l in _mine(o))
@@ -127,7 +123,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
         done: tr('{0} : prête', [o['table']]),
         onUndo: () async {
           for (final id in waiting) {
-            await _post(o, 'ready', {'line': id, if (station.isNotEmpty) 'station': station, 'ready': false});
+            await _post(o, 'ready', {'line': id, 'ready': false});
           }
         },
       ),

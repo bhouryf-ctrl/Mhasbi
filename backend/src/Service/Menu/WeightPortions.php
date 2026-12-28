@@ -19,22 +19,20 @@ final class WeightPortions
     /** Parts proposées au client, en grammes */
     private const PORTIONS = [self::SMALLEST, 250, 500, 1000];
 
-    public static function price(Article $article, int $grams, ?\DateTimeImmutable $at = null): int
+    public static function price(Article $article, int $grams): int
     {
-        return (int) round(TimedPrices::price($article, $at) * $grams / 1000);
+        return (int) round($article->getSalePrice() * $grams / 1000);
     }
 
     /**
      * Choix montrés au client : les parts et leur prix, puis les options de l'article.
      *
-     * @param list<array{name: string, multiple: bool, required: bool, choices: list<array{name: string, price: int}>}>|null $offered choix encore disponibles (Availability::offered)
-     *
      * @return list<array{name: string, multiple: bool, required: bool, choices: list<array{name: string, price: int}>}>
      */
-    public static function options(Article $article, ?array $offered = null): array
+    public static function options(Article $article): array
     {
         if (!$article->isSoldByWeight()) {
-            return $offered ?? $article->getOptions();
+            return $article->getOptions();
         }
 
         return [['name' => self::GROUP, 'multiple' => false, 'required' => true, 'choices' => array_map(

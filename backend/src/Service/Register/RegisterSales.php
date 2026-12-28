@@ -43,7 +43,6 @@ final class RegisterSales
         private readonly CustomerCredits $credits,
         private readonly \App\Service\Fiscal\FiscalJournal $journal,
         private readonly DayState $day,
-        private readonly \App\Service\Menu\MenuParts $menus,
     ) {
     }
 
@@ -89,8 +88,6 @@ final class RegisterSales
                 $this->em->persist($customer);
             }
         }
-        // Vente retenue faute de réseau : le prix de l'heure où elle a été faite, dans la journée seulement
-        $priceAt = null !== $soldAt && $soldAt <= new \DateTimeImmutable() && $soldAt >= $cafe->businessDayStart() ? $soldAt->setTimezone(new \DateTimeZone(date_default_timezone_get())) : null;
         $items = [];
         foreach ($lines as $n => $l) {
             // Vente au poids : grammes pesés, prix au kilo ; une ligne par pesée, montant arrondi au millime
@@ -103,7 +100,7 @@ final class RegisterSales
                     throw new BusinessRuleException([sprintf('Poids attendu : de 1 g à %d kg.', self::MAX_GRAMS / 1000)]);
                 }
                 $items['w'.$n] = ['articleId' => (int) $article->getId(), 'label' => sprintf('%s · %s', $article->getName(), self::weight($l['grams'])), 'quantity' => 1,
-                    'unitPrice' => \App\Service\Menu\WeightPortions::price($article, $l['grams'], $priceAt), 'vatRate' => $article->getVatRate(), 'grams' => $l['grams']];
+                    'unitPrice' => (int) round($article->getSalePrice() * $l['grams'] / 1000), 'vatRate' => $article->getVatRate(), 'grams' => $l['grams']];
                 continue;
             }
             $quantity = $l['quantity'];
@@ -128,10 +125,8 @@ final class RegisterSales
             if ($article->isSoldByWeight()) {
                 throw new BusinessRuleException([sprintf('« %s » se vend au poids : indiquez les grammes.', $article->getName())]);
             }
-            $unitPrice = \App\Service\Menu\TimedPrices::price($article, $priceAt) + array_sum(array_column($options, 'price'));
-            $parts = $this->menus->split($cafe, $options, $unitPrice);
             $items[$id] = ['articleId' => (int) $article->getId(), 'label' => '' === $detail ? $article->getName() : $article->getName().' · '.$detail, 'quantity' => $quantity,
-                'unitPrice' => $unitPrice, 'vatRate' => $article->getVatRate()] + ([] === $parts ? [] : ['parts' => $parts]);
+                'unitPrice' => $article->getSalePrice() + array_sum(array_column($options, 'price')), 'vatRate' => $article->getVatRate()];
         }
         if ([] === $items) {
             throw new BusinessRuleException(['Ajoutez au moins un article au ticket.']);
@@ -352,16 +347,12 @@ final class RegisterSales
                 'credit' => $credit += $t->getTotal(),
                 default => $cash += $t->getTotal(),
             };
-            foreach ($t->getLines() as $line) {
-                // Un menu compte pour les articles choisis, chacun avec sa part du prix
-                $sold = array_map(static fn (array $p) => ['articleId' => $p['articleId'], 'label' => $p['label'], 'quantity' => $line['quantity'], 'unitPrice' => $p['amount']], $line['parts'] ?? []) ?: [$line];
-                foreach ($sold as $l) {
-                    $key = $l['articleId'] ?? 'l:'.$l['label'];
-                    $sales[$key] ??= ['label' => $l['label'], 'articleId' => $l['articleId'], 'quantity' => 0, 'amount' => 0];
-                    // Vente au poids : la quantité vendue se compte en grammes (la recette est pour 1 g)
-                    $sales[$key]['quantity'] += $l['grams'] ?? $l['quantity'];
-                    $sales[$key]['amount'] += $l['quantity'] * $l['unitPrice'];
-                }
+            foreach ($t->getLines() as $l) {
+                $key = $l['articleId'] ?? 'l:'.$l['label'];
+                $sales[$key] ??= ['label' => $l['label'], 'articleId' => $l['articleId'], 'quantity' => 0, 'amount' => 0];
+                // Vente au poids : la quantité vendue se compte en grammes (la recette est pour 1 g)
+                $sales[$key]['quantity'] += $l['grams'] ?? $l['quantity'];
+                $sales[$key]['amount'] += $l['quantity'] * $l['unitPrice'];
             }
         }
         $closure->clearLines();

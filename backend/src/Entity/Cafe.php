@@ -204,10 +204,6 @@ class Cafe
     #[ORM\Column(type: 'json', options: ['default' => '[]'])]
     private array $floorPlans = [];
 
-    /** @var list<array{id: string, name: string, days: list<int>, from: string, to: string, percent: int, categories: list<string>, articles: list<int>}> prix selon l'heure (TimedPrices) */
-    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
-    private array $priceRules = [];
-
     /** @var array{}|array{cups: array<int, int>, express: int} machine à café : cafés comptés par article ; vide : pas encore réglé */
     #[ORM\Column(type: 'json', options: ['default' => '[]'])]
     private array $coffeeMachine = [];
@@ -568,20 +564,6 @@ class Cafe
     public function setCoffeeMachine(array $settings): static
     {
         $this->coffeeMachine = $settings;
-
-        return $this;
-    }
-
-    /** @return list<array{id: string, name: string, days: list<int>, from: string, to: string, percent: int, categories: list<string>, articles: list<int>}> */
-    public function getPriceRules(): array
-    {
-        return $this->priceRules;
-    }
-
-    /** @param list<array{id: string, name: string, days: list<int>, from: string, to: string, percent: int, categories: list<string>, articles: list<int>}> $rules */
-    public function setPriceRules(array $rules): static
-    {
-        $this->priceRules = $rules;
 
         return $this;
     }

@@ -12,8 +12,6 @@ import '../ui/pieces.dart';
 import '../ui/product_card.dart';
 import '../ui/widgets.dart';
 import 'article_form.dart';
-import 'fixed_menu_form.dart';
-import 'price_rules_screen.dart';
 import 'service_kit.dart' show TileGrid;
 import 'shelf_parts.dart';
 
@@ -68,17 +66,14 @@ class _CatalogScreenState extends State<CatalogScreen> {
       if (a.category != null) a.category!,
   }.toList()..sort();
 
-  Future<void> _open(Article? article, _Data data, {bool menu = false}) async {
-    menu = menu || isFixedMenu(article);
+  Future<void> _open(Article? article, _Data data) async {
     final saved = await openSheet<Article>(
       context,
-      title: article?.name ?? (menu ? tr('Menu à prix fixe') : trade['addItem']),
-      builder: (_) => menu
-          ? FixedMenuForm(menu: article, articles: data.$1, onPhoto: _reload)
-          : ArticleForm(article: article, products: data.$2, categories: _categories(data.$1), draft: article == null ? _draft : null, onPhoto: _reload),
+      title: article?.name ?? trade['addItem'],
+      builder: (_) => ArticleForm(article: article, products: data.$2, categories: _categories(data.$1), draft: article == null ? _draft : null, onPhoto: _reload),
     );
     if (!mounted) return;
-    if (article == null && !menu) {
+    if (article == null) {
       // La dernière frappe est écrite un instant après
       await Future<void>.delayed(const Duration(milliseconds: 350));
       await _readDraft();
@@ -261,15 +256,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       return BandPage(
         title: trade['listTitle'],
         onRefresh: reload,
-        actions: [
-          BandAction(icon: Symbols.add_rounded, label: trade['addItem'], primary: true, guideId: 'catalog.new', onTap: () => _open(null, data)),
-          if (trade.list('courses').isNotEmpty) BandAction(icon: Symbols.restaurant_menu_rounded, label: tr('Menu à prix fixe'), onTap: () => _open(null, data, menu: true)),
-          BandAction(
-            icon: Symbols.schedule_rounded,
-            label: tr('Prix selon l\'heure'),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PriceRulesScreen())),
-          ),
-        ],
+        actions: [BandAction(icon: Symbols.add_rounded, label: trade['addItem'], primary: true, guideId: 'catalog.new', onTap: () => _open(null, data))],
         children: [
           if (_pending != null)
             Column(
@@ -422,7 +409,6 @@ class _CatalogScreenState extends State<CatalogScreen> {
   }
 
   String _economy(Article a, List<Product> products) {
-    if (isFixedMenu(a)) return tr('Menu à prix fixe');
     if (a.recipe.isEmpty) return trade.hasRecipes ? tr('Recette à compléter') : tr('Stock non suivi');
     final cost = recipeCost([for (final r in a.recipe) (r['productId'] as int, r['quantity'] as int)], products, byWeight: a.soldByWeight);
     if (cost == null) return tr('Coût inconnu');
@@ -454,7 +440,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   /// Ce qui manque sur la carte, en bas de page.
   List<Widget> _toComplete(_Data data) {
-    final noRecipe = data.$1.where((a) => a.recipe.isEmpty && !isFixedMenu(a)).toList();
+    final noRecipe = data.$1.where((a) => a.recipe.isEmpty).toList();
     final hidden = data.$1.where((a) => !a.visibleOnMenu).toList();
     final noPhoto = data.$1.where((a) => !a.hasPhoto).toList();
     MoreLine line(IconData icon, String label, List<Article> list) => _list(icon, label, list, data);

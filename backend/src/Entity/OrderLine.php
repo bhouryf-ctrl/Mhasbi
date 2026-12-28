@@ -3,7 +3,6 @@
 namespace App\Entity;
 
 use App\Service\Menu\ArticleOptions;
-use App\Service\Menu\TimedPrices;
 use App\Service\Menu\WeightPortions;
 use App\Service\Register\RegisterSales;
 use Doctrine\ORM\Mapping as ORM;
@@ -63,25 +62,12 @@ class OrderLine
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $readyAt = null;
 
-    /** Menu à prix fixe : articles choisis, avec leur part du prix (MenuParts) ; vide pour un article simple
-     * @var list<array{articleId: int, label: string, station: string, vatRate: int, amount: int}> */
-    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
-    private array $parts = [];
-
-    /** Menu préparé à plusieurs postes : ceux qui ont fini
-     * @var list<string> */
-    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
-    private array $readyStations = [];
-
     /** Part de la remise partenaire sur cette ligne, en millimes */
     #[ORM\Column(options: ['default' => 0])]
     private int $discount = 0;
 
-    /**
-     * @param list<array{group: string, choice: string, price: int}> $options choix déjà vérifiés (ArticleOptions::resolve)
-     * @param \DateTimeImmutable|null                                 $at      heure du prix : maintenant, ou celle où le client a ouvert la carte
-     */
-    public function __construct(Article $article, int $quantity, array $options = [], ?string $note = null, ?int $grams = null, ?\DateTimeImmutable $at = null)
+    /** @param list<array{group: string, choice: string, price: int}> $options choix déjà vérifiés (ArticleOptions::resolve) */
+    public function __construct(Article $article, int $quantity, array $options = [], ?string $note = null, ?int $grams = null)
     {
         $this->grams = $grams;
         $this->options = $options;
@@ -90,7 +76,7 @@ class OrderLine
         $this->article = $article;
         $weight = null === $grams ? '' : ' · '.RegisterSales::weight($grams);
         $this->label = mb_substr($article->getName(), 0, 120 - mb_strlen($weight)).$weight;
-        $this->unitPrice = (null === $grams ? TimedPrices::price($article, $at) : WeightPortions::price($article, $grams, $at)) + array_sum(array_column($options, 'price'));
+        $this->unitPrice = (null === $grams ? $article->getSalePrice() : WeightPortions::price($article, $grams)) + array_sum(array_column($options, 'price'));
         $this->vatRate = $article->getVatRate();
         $this->quantity = $quantity;
     }
@@ -153,63 +139,9 @@ class OrderLine
         return $this->readyAt;
     }
 
-    /** $station : seulement la part de ce poste (un menu part en cuisine et au bar) ; null : toute la ligne */
-    public function setReady(bool $ready, ?string $station = null): void
+    public function setReady(bool $ready): void
     {
-        $stations = $this->getStations();
-        $done = null === $station ? $stations : [$station];
-        $this->readyStations = array_values($ready ? array_unique([...$this->readyStations, ...$done]) : array_diff($this->readyStations, $done));
-        $this->readyAt = $ready && [] === array_diff($stations, $this->readyStations) ? ($this->readyAt ?? new \DateTimeImmutable()) : null;
-    }
-
-    /** @return list<string> postes qui préparent la ligne ; vide : rien à préparer */
-    public function getStations(): array
-    {
-        $all = [] === $this->parts ? [$this->getStation()] : array_column($this->parts, 'station');
-
-        return array_values(array_diff(array_unique($all), [ArticleOptions::NONE]));
-    }
-
-    /** À préparer par ce poste (null : tous) ? */
-    public function concerns(?string $station): bool
-    {
-        return null === $station ? [] !== $this->getStations() : \in_array($station, $this->getStations(), true);
-    }
-
-    public function isReadyFor(?string $station): bool
-    {
-        return null !== $this->readyAt || (null !== $station && \in_array($station, $this->readyStations, true));
-    }
-
-    /** Ce que ce poste prépare : dans un menu, seulement ses articles */
-    public function getDetailFor(?string $station): string
-    {
-        if (null === $station || [] === $this->parts) {
-            return $this->getDetail();
-        }
-        $labels = array_column(array_filter($this->parts, static fn (array $p) => $station === $p['station']), 'label');
-        // Choix sans article (cuisson) : utiles à tous les postes
-        $free = array_column(array_filter($this->options, static fn (array $o) => !isset($o['articleId'])), 'choice');
-
-        return implode(' · ', array_filter([implode(', ', [...$labels, ...$free]), $this->note]));
-    }
-
-    /** @return list<array{articleId: int, label: string, station: string, vatRate: int, amount: int}> */
-    public function getParts(): array
-    {
-        return $this->parts;
-    }
-
-    /** @param list<array{articleId: int, label: string, station: string, vatRate: int, amount: int}> $parts */
-    public function setParts(array $parts): void
-    {
-        $this->parts = $parts;
-    }
-
-    /** @return array<int, int> montant payé (remise déduite) par taux de TVA */
-    public function getVatAmounts(): array
-    {
-        return \App\Service\Menu\MenuParts::vat($this->parts, $this->vatRate, $this->getAmount() - $this->discount, $this->quantity);
+        $this->readyAt = $ready ? ($this->readyAt ?? new \DateTimeImmutable()) : null;
     }
 
     public function getUnitPrice(): int

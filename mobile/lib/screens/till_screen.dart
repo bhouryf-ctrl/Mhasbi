@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
-import '../core/timed_price.dart';
 import '../core/session.dart';
 import '../ui/band.dart';
 import '../ui/paper.dart';
@@ -72,7 +71,7 @@ class _TillScreenState extends State<TillScreen> {
   List<Json> get _articles => ((_data?['articles'] as List?) ?? const []).cast<Json>();
   List<Json> get _tickets => ((_data?['tickets'] as List?) ?? const []).cast<Json>();
   Json? _article(int id) => _articles.where((a) => a['id'] == id).firstOrNull;
-  int _weighedAmount(_Weighing w) => (priceNow(_article(w.id)) * w.grams / 1000).round();
+  int _weighedAmount(_Weighing w) => ((_article(w.id)?['salePrice'] as int? ?? 0) * w.grams / 1000).round();
   int get _total => _cart.fold(0, (s, l) => s + l.amount) + _weighed.fold(0, (s, w) => s + _weighedAmount(w));
   int get _count => _cart.fold(0, (s, l) => s + l.quantity) + _weighed.length;
 

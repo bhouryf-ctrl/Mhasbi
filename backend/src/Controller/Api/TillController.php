@@ -35,7 +35,7 @@ final class TillController extends ApiController
             'articles' => array_values(array_map(static fn (Article $a) => [
                 // Grisé, sans bloquer la vente : le client a parfois déjà l'article en main
                 'unavailable' => $states[$a->getId()]['unavailable'],
-                'id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(), 'timedPrices' => \App\Service\Menu\TimedPrices::schedule($a), 'soldByWeight' => $a->isSoldByWeight(), 'options' => $availability->offered($a, $states),
+                'id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(), 'soldByWeight' => $a->isSoldByWeight(), 'options' => $a->getOptions(),
             ], array_filter($articles, static fn (Article $a) => $a->getSalePrice() > 0))),
             'tickets' => array_map($this->view(...), $tickets),
             // Les totaux du jour (dont les espèces attendues) ne sont pas montrés à qui compte le tiroir sans voir l'argent :
@@ -158,9 +158,8 @@ final class TillController extends ApiController
         $ticket = $this->own(RegisterTicket::class, $id);
         $byRate = [];
         foreach ($ticket->getLines() as $l) {
-            foreach (\App\Service\Menu\MenuParts::vat($l['parts'] ?? [], $l['vatRate'] ?? 0, $l['quantity'] * $l['unitPrice'], $l['quantity']) as $rate => $amount) {
-                $byRate[$rate] = ($byRate[$rate] ?? 0) + $amount;
-            }
+            $rate = $l['vatRate'] ?? 0;
+            $byRate[$rate] = ($byRate[$rate] ?? 0) + $l['quantity'] * $l['unitPrice'];
         }
         ksort($byRate);
         $vat = [];
