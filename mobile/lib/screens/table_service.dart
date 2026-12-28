@@ -168,7 +168,7 @@ class OrderDrafts {
 
   static Future<OrderDrafts> load(BuildContext context) async {
     final me = SessionScope.of(context).me;
-    final d = OrderDrafts(Draft(SessionScope.api(context).storage, 'order-draft:${me?.email ?? ''}'));
+    final d = OrderDrafts(Draft(SessionScope.api(context).storage, 'order-draft:${me?.draftKey ?? ''}'));
     final saved = await d._draft.read();
     if (saved != null && saved['day'] == isoDate(businessToday())) d._all = saved['tables'] as Json;
     return d;

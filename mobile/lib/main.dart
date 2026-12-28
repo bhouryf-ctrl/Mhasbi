@@ -78,6 +78,6 @@ class _Gate extends StatelessWidget {
     final me = session.me!;
     if (me.mustChangePassword) return const ChoosePasswordScreen();
     if (me.isAdmin) return const AdminScreen();
-    return HomeShell(key: ValueKey(me.email));
+    return HomeShell(key: ValueKey(me.draftKey));
   }
 }

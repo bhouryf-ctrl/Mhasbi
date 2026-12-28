@@ -73,7 +73,8 @@ final class WebPush
         }
         $ids = [];
         foreach ($users as $user) {
-            $ids[] = $user->getId();
+            // Un navigateur appartient à la personne : elle est prévenue pour tous ses établissements
+            $ids[] = $user->getMain()->getId();
         }
         if ([] === $ids) {
             return 0;
@@ -98,6 +99,7 @@ final class WebPush
         if (\strlen($endpoint) > 2000 || !self::allowedEndpoint($endpoint) || 65 !== \strlen(self::unb64($p256dh)) || 16 !== \strlen(self::unb64($auth))) {
             throw new \App\Exception\BusinessRuleException(['Ce navigateur ne peut pas recevoir de notifications.']);
         }
+        $user = $user?->getMain();
         $repository = $this->em->getRepository(PushSubscription::class);
         $existing = null === $reservation ? $repository->findOneBy(['endpoint' => $endpoint, 'reservation' => null]) : $repository->findOneBy(['endpoint' => $endpoint, 'reservation' => $reservation]);
         if (null !== $existing) {

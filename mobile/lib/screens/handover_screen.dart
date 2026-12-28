@@ -66,7 +66,7 @@ class _HandoverScreenState extends State<HandoverScreen> {
 
   Api get _api => SessionScope.api(context);
   bool get _boss => SessionScope.of(context).me?.canManage ?? false;
-  String get _key => ServiceDrafts.leftoversKey(SessionScope.of(context).me?.email ?? '');
+  String get _key => ServiceDrafts.leftoversKey(SessionScope.of(context).me?.draftKey ?? '');
 
   @override
   void initState() {
@@ -93,7 +93,7 @@ class _HandoverScreenState extends State<HandoverScreen> {
       final stock = _boss ? (((await _api.get('/api/stock')) as Json)['products'] as List).cast<Json>().map(Product.fromJson).toList() : const <Product>[];
       if (!mounted) return;
       _overlayPending(data);
-      final drafts = first ? await ServiceDrafts.leftovers(_api, SessionScope.of(context).me?.email ?? '', isoDate(businessToday())) : const <String, dynamic>{};
+      final drafts = first ? await ServiceDrafts.leftovers(_api, SessionScope.of(context).me?.draftKey ?? '', isoDate(businessToday())) : const <String, dynamic>{};
       if (!mounted) return;
       setState(() {
         _data = data;

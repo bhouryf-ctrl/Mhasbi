@@ -166,7 +166,7 @@ final class AdminController extends AbstractController
      * à lui dicter au téléphone ; il en choisira un autre à la connexion. Ses appareils sont déconnectés.
      */
     #[Route('/cafes/{id}/owner-password', requirements: ['id' => '\d+'], methods: ['POST'])]
-    public function resetOwnerPassword(int $id, UserPasswordHasherInterface $hasher): JsonResponse
+    public function resetOwnerPassword(int $id, UserPasswordHasherInterface $hasher, \App\Repository\UserRepository $users): JsonResponse
     {
         $cafe = $this->em->find(Cafe::class, $id) ?? throw new NotFoundHttpException();
         $owner = null;
@@ -181,7 +181,7 @@ final class AdminController extends AbstractController
         }
         $password = AccountsController::temporaryPassword();
         $owner->setPassword($hasher->hashPassword($owner, $password))->setMustChangePassword(true)->disableTwoFactor();
-        $this->em->createQuery('DELETE FROM App\Entity\ApiToken t WHERE t.user = :user')->setParameter('user', $owner)->execute();
+        $users->closeSessions($owner);
         $this->em->flush();
 
         return $this->json(['email' => $owner->getUserIdentifier(), 'temporaryPassword' => $password]);

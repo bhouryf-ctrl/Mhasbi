@@ -20,7 +20,7 @@ use Symfony\Component\HttpKernel\KernelEvents;
 final class FeatureGuardSubscriber implements EventSubscriberInterface
 {
     /** Écritures permises en consultation seule : payer, gérer son compte, couper un accès, se déconnecter */
-    private const ALWAYS_WRITABLE = '#^/api/(login|logout|register|me|push|subscription|accounts/\d+)(/|$)#';
+    private const ALWAYS_WRITABLE = '#^/api/(login|logout|register|me|push|subscription|establishments|accounts/\d+)(/|$)#';
 
     public function __construct(private readonly Security $security, private readonly \App\Service\Billing\Subscriptions $subscriptions)
     {

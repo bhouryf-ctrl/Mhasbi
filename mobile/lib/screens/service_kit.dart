@@ -361,7 +361,7 @@ abstract final class ServiceDrafts {
 /// La journée en cours, avec ce qui attend encore sur l'appareil (saisies commencées, envois hors connexion).
 Future<DayView> loadDay(BuildContext context) async {
   final api = SessionScope.api(context);
-  final email = SessionScope.of(context).me?.email ?? '';
+  final email = SessionScope.of(context).me?.draftKey ?? '';
   final json = _copy(await api.get('/api/day/finish') as Json);
   _applyPending(json, api);
   final day = json['date'] as String;
