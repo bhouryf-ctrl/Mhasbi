@@ -139,6 +139,13 @@ The same Flutter app adapts to screens 900 px wide and up (`isWide` in `lib/ui/w
 
 The app is in French and Arabic (right to left), chosen on the login screen or in Settings and saved on the device (`lib/core/i18n.dart`). Interface text is written in French and goes through `tr('Texte {0}', [args])`; the Arabic table is `lib/core/ar.dart` (`python3 tool/check_ar.py` in `mobile/` lists texts missing a translation). Server responses stay in French and are translated by `trServer()` from `lib/core/ar_server.dart` (fixed texts, then patterns for messages with values). Numbers that must read left to right (signed amounts, time ranges) go through `ltr()`. The Noto Sans Arabic font is bundled in `assets/fonts/`.
 
+## Assistant du site
+
+Le site public (`backend/public/site`) a un assistant : `assistant.js` appelle `POST /api/site-chat` (`src/Service/Site/SiteAssistant.php`).
+Il connaît les réponses vérifiées de `config/site/answers.json` et les prix des formules enregistrées en base ; il ne lit aucune donnée d'établissement et ne garde pas les conversations.
+Il utilise le même modèle que Pastrami (`ANTHROPIC_API_KEY`, `PASTRAMI_MODEL`). Sans clé, en cas de panne ou après 400 questions dans la journée, il répond avec les réponses préparées.
+Pour changer une réponse, modifier `answers.json`.
+
 ## Hors ligne et saisie vocale
 
 `lib/core/offline.dart` and `Api`: every GET response is kept on the device (`shared_preferences`) and served when the server can't be reached; `postOrQueue` / `uploadOrQueue` keep expenses, losses and document photos on the device and send them, with the token of the account that entered them, as soon as the server answers again. A banner (`OfflineBanner`) shows the state.

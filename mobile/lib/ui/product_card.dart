@@ -53,12 +53,81 @@ class CategoryCards extends StatelessWidget {
   }
 }
 
+/// Catégories qui suivent le défilement : une colonne ([axis] vertical) ou une bande. La catégorie en cours reste toujours visible.
+class CategoryRail extends StatefulWidget {
+  const CategoryRail({super.key, required this.options, required this.value, required this.onPick, this.axis = Axis.vertical, this.narrow = false});
+
+  final List<CategoryChoice> options;
+  final String? value;
+  final ValueChanged<String?> onPick;
+  final Axis axis;
+
+  /// Colonne étroite (tablette) : le dessin au-dessus du nom.
+  final bool narrow;
+
+  @override
+  State<CategoryRail> createState() => _CategoryRailState();
+}
+
+class _CategoryRailState extends State<CategoryRail> {
+  final _scroll = ScrollController();
+  final _current = GlobalKey();
+
+  @override
+  void didUpdateWidget(CategoryRail old) {
+    super.didUpdateWidget(old);
+    if (old.value != widget.value) WidgetsBinding.instance.addPostFrameCallback((_) => _show());
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Seule la bande bouge : Scrollable.ensureVisible ferait aussi défiler les articles.
+  void _show() {
+    final box = _current.currentContext?.findRenderObject();
+    if (!mounted || box == null || !_scroll.hasClients) return;
+    final still = MediaQuery.disableAnimationsOf(context);
+    _scroll.position.ensureVisible(box, alignment: .5, duration: still ? Duration.zero : const Duration(milliseconds: 220), curve: Curves.easeOut);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final column = widget.axis == Axis.vertical;
+    final cards = [
+      for (final (i, o) in widget.options.indexed) ...[
+        if (i > 0) SizedBox.square(dimension: column ? 8 : 10),
+        KeyedSubtree(
+          key: o.key == widget.value ? _current : null,
+          child: _CategoryCard(option: o, selected: o.key == widget.value, small: !column, stacked: column && widget.narrow, counted: column, onTap: () => widget.onPick(o.key)),
+        ),
+      ],
+    ];
+    return SingleChildScrollView(
+      controller: _scroll,
+      scrollDirection: widget.axis,
+      clipBehavior: column ? Clip.hardEdge : Clip.none,
+      // Place pour l'ombre des cartes
+      padding: column ? const EdgeInsets.fromLTRB(4, 4, 4, 12) : EdgeInsets.zero,
+      child: column ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: cards) : Row(children: cards),
+    );
+  }
+}
+
 class _CategoryCard extends StatelessWidget {
-  const _CategoryCard({required this.option, required this.selected, required this.small, required this.onTap});
+  const _CategoryCard({required this.option, required this.selected, required this.small, required this.onTap, this.stacked = false, this.counted = true});
 
   final CategoryChoice option;
   final bool selected;
   final bool small;
+
+  /// Dessin au-dessus du nom
+  final bool stacked;
+
+  /// Nombre d'articles sous le nom
+  final bool counted;
   final VoidCallback onTap;
 
   @override
@@ -67,6 +136,12 @@ class _CategoryCard extends StatelessWidget {
     final ink = selected ? p.onPrimary : p.ink;
     final icon = option.key == null ? Symbols.restaurant_menu_rounded : ArticleImage.illustration(option.key!, null).$1;
     final side = small ? 34.0 : 42.0;
+    final picture = Container(
+      width: side,
+      height: side,
+      decoration: BoxDecoration(color: selected ? p.onPrimary : p.surfaceAlt, borderRadius: BorderRadius.circular(10)),
+      child: Icon(icon, size: small ? 20 : 24, color: p.isDark ? (selected ? p.primary : p.ink) : p.primary),
+    );
     return Semantics(
       button: true,
       selected: selected,
@@ -81,40 +156,53 @@ class _CategoryCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          child: Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(small ? 8 : 10, small ? 7 : 10, 12, small ? 7 : 10),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: side,
-                  height: side,
-                  decoration: BoxDecoration(color: selected ? p.onPrimary : p.surfaceAlt, borderRadius: BorderRadius.circular(10)),
-                  child: Icon(icon, size: small ? 20 : 24, color: p.isDark ? (selected ? p.primary : p.ink) : p.primary),
-                ),
-                const SizedBox(width: 10),
-                Flexible(
+          child: stacked
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 10, 6, 10),
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      picture,
+                      const SizedBox(height: 6),
                       Text(
                         option.label,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: Txt.strong.copyWith(fontSize: 15, height: 1.25, color: ink),
+                        textAlign: TextAlign.center,
+                        style: Txt.strong.copyWith(fontSize: 14, height: 1.15, color: ink),
                       ),
-                      Text(
-                        option.count == 1 ? tr('1 article') : tr('{0} articles', [option.count]),
-                        maxLines: 1,
-                        style: Txt.muted.copyWith(height: 1.25, color: selected ? p.onPrimary.withValues(alpha: .85) : null),
+                    ],
+                  ),
+                )
+              : Padding(
+                  padding: EdgeInsetsDirectional.fromSTEB(small ? 8 : 10, small ? 7 : 10, 12, small ? 7 : 10),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      picture,
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              option.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Txt.strong.copyWith(fontSize: 15, height: 1.25, color: ink),
+                            ),
+                            if (counted)
+                              Text(
+                                option.count == 1 ? tr('1 article') : tr('{0} articles', [option.count]),
+                                maxLines: 1,
+                                style: Txt.muted.copyWith(height: 1.25, color: selected ? p.onPrimary.withValues(alpha: .85) : null),
+                              ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
                 ),
-              ],
-            ),
-          ),
         ),
       ),
     );

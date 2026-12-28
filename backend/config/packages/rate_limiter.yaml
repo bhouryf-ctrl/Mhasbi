@@ -36,6 +36,15 @@ framework:
             policy: sliding_window
             limit: 8
             interval: '1 minute'
+        # Assistant du site public (sans compte) : par adresse IP, puis plafond du jour pour tout le site (coût du modèle)
+        site_chat:
+            policy: sliding_window
+            limit: 10
+            interval: '1 minute'
+        site_chat_day:
+            policy: fixed_window
+            limit: 400
+            interval: '1 day'
         # Double authentification : 5 codes faux par compte en 15 minutes, puis blocage
         two_factor:
             policy: fixed_window
