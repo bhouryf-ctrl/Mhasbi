@@ -15,6 +15,7 @@ import '../ui/pieces.dart';
 import '../ui/product_card.dart';
 import '../ui/widgets.dart';
 import 'closure_screen.dart';
+import 'coffee_machine.dart';
 import 'finish_day_screen.dart';
 import 'home_shell.dart';
 import 'partners_screen.dart' show showPartnerSale;
@@ -47,10 +48,14 @@ class _CountScreenState extends State<CountScreen> {
   final _drafts = <String, Map<int, int>>{};
   final _cards = <String, int>{};
 
+  /// Relevé de la machine à café, par service
+  final _machines = <String, MachineReading>{};
+
   /// Correction en cours : la vente d'origine, et les quantités changées
   Json? _editing;
   Map<int, int> _edit = {};
   int? _editCard;
+  MachineReading? _editMachine;
 
   final _filter = MenuFilter();
   final _qty = TextEditingController();
@@ -149,6 +154,7 @@ class _CountScreenState extends State<CountScreen> {
   Future<void> _readDrafts() async {
     _drafts.clear();
     _cards.clear();
+    _machines.clear();
     final raw = await _api.storage.read(_draftKey);
     if (raw == null) return;
     try {
@@ -164,6 +170,9 @@ class _CountScreenState extends State<CountScreen> {
       for (final e in (d['cards'] as Json? ?? const {}).entries) {
         _cards[e.key] = e.value as int;
       }
+      for (final e in (d['machines'] as Json? ?? const {}).entries) {
+        _machines[e.key] = MachineReading.fromJson(e.value as Json);
+      }
     } catch (_) {}
   }
 
@@ -173,7 +182,7 @@ class _CountScreenState extends State<CountScreen> {
       for (final e in _drafts.entries)
         if (e.value.entries.any((q) => q.value > _till(q.key))) e.key: {for (final q in e.value.entries) '${q.key}': q.value},
     };
-    _api.storage.write(_draftKey, full.isEmpty ? null : jsonEncode({'day': _day, 'services': full, 'cards': _cards}));
+    _api.storage.write(_draftKey, full.isEmpty ? null : jsonEncode({'day': _day, 'services': full, 'cards': _cards, 'machines': {for (final e in _machines.entries) e.key: e.value.toJson()}}));
   }
 
   // ----- lecture -----
@@ -227,6 +236,95 @@ class _CountScreenState extends State<CountScreen> {
   int get _total => _counts.entries.fold(0, (a, e) => a + _price(e.key) * e.value);
   int get _card => _editing != null ? (_editCard ?? 0) : (_cards[_service] ?? 0);
 
+  // ----- machine à café -----
+
+  /// null : pas de machine pour cette activité, ou ventes déjà passées par la caisse ou les tables (le compteur les mélange).
+  MachineSetup? get _setup {
+    final m = _sheet?['machine'] as Json?;
+    if (m == null || _isToday && ((_sheet!['tillSales'] as List? ?? const []).isNotEmpty || (_sheet!['tableOrders'] as List? ?? const []).isNotEmpty)) return null;
+    return MachineSetup.fromJson(m);
+  }
+
+  MachineReading? get _machine => _editing != null ? _editMachine : _machines[_service];
+
+  void _keepMachine(MachineReading? r) {
+    if (_editing != null) {
+      _editMachine = r;
+    } else {
+      r == null ? _machines.remove(_service) : _machines[_service] = r;
+    }
+  }
+
+  /// Express mis d'après la machine : ils suivent les cappuccinos et les directs. Corrigés à la main, ils ne la suivent plus.
+  void _followMachine(int changed) {
+    final (setup, r) = (_setup, _machine);
+    if (setup == null || r == null || !r.filled || setup.express == null) return;
+    if (changed == setup.express) {
+      _keepMachine(r.byHand());
+    } else if ((setup.cups[changed] ?? 0) > 0) {
+      final left = math.max(0, setup.left(r, _counts));
+      left > 0 ? _counts[setup.express!] = left : _counts.remove(setup.express);
+    }
+  }
+
+  Future<void> _openMachine() async {
+    var setup = _setup!;
+    if (setup.express == null) {
+      if (!_boss) {
+        showError(context, ApiException(0, [tr('Le gérant doit d\'abord choisir les articles faits à la machine.')]));
+        return;
+      }
+      if (!await _openSetup() || !mounted) return;
+      setup = _setup!;
+    }
+    final r = await askMachine(
+      context,
+      setup: setup,
+      express: _byId[setup.express]?['name'] as String? ?? '',
+      counts: _counts,
+      day: _editing == null ? _day : isoDate(businessToday()),
+      old: _machine,
+      closureId: _editing?['closureId'] as int?,
+    );
+    if (r == null || !mounted) return;
+    setState(() {
+      final before = _machine;
+      if (r.filled) {
+        final left = setup.left(r, _counts);
+        left > 0 ? _counts[setup.express!] = left : _counts.remove(setup.express);
+      } else if (before?.filled ?? false) {
+        // « Garder les cochés » après avoir mis ceux de la machine : les coches reviennent
+        before!.ticked > 0 ? _counts[setup.express!] = before.ticked : _counts.remove(setup.express);
+      }
+      _keepMachine(r);
+      _last = null;
+      _keep();
+    });
+  }
+
+  Future<bool> _openSetup() async {
+    final saved = await setupMachine(context, setup: _setup!, articles: _articles);
+    if (saved == null || !mounted) return false;
+    setState(() => _sheet!['machine'] = saved);
+    return true;
+  }
+
+  Widget _machineLine() {
+    final (setup, r) = (_setup!, _machine);
+    return Panel(
+      padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: 4),
+      children: [
+        Line(
+          lead: const Icon(Symbols.coffee_maker_rounded, size: 24),
+          title: tr('Machine à café'),
+          sub: r == null ? tr('Relever le compteur') : tr('{0} cafés sortis', [r.made]),
+          value: r == null ? null : '${_byId[setup.express]?['name'] ?? ''} ${_counts[setup.express] ?? 0}',
+          onTap: _openMachine,
+        ),
+      ],
+    );
+  }
+
   void _applyTill() {
     if (_recorded(_service) != null) return;
     for (final a in _articles) {
@@ -241,6 +339,7 @@ class _CountScreenState extends State<CountScreen> {
   void _set(int id, int value, {bool typing = false}) => setState(() {
     final v = math.max(_till(id), math.min(9999, value));
     v > 0 ? _counts[id] = v : _counts.remove(id);
+    _followMachine(id);
     _last = id;
     if (!typing) _qty.text = '$v';
     _keep();
@@ -274,8 +373,10 @@ class _CountScreenState extends State<CountScreen> {
 
   void _erase() {
     final before = Map.of(_counts);
+    final machine = _machine;
     setState(() {
       _counts.clear();
+      _keepMachine(null);
       _applyTill();
       _resumed = false;
       _last = null;
@@ -288,6 +389,7 @@ class _CountScreenState extends State<CountScreen> {
         _counts
           ..clear()
           ..addAll(before);
+        _keepMachine(machine);
         _resumed = true;
         _keep();
       }),
@@ -301,6 +403,7 @@ class _CountScreenState extends State<CountScreen> {
         if (l['articleId'] != null) l['articleId'] as int: l['quantity'] as int,
     };
     _editCard = old['cardAmount'] as int?;
+    _editMachine = old['machine'] == null ? null : MachineReading.fromJson(old['machine'] as Json);
     _service = old['label'] as String;
     _last = null;
     _filter.reset();
@@ -316,7 +419,7 @@ class _CountScreenState extends State<CountScreen> {
   }
 
   void _stopEdit() {
-    final (old, kept, card) = (_editing!, _edit, _editCard);
+    final (old, kept, card, machine) = (_editing!, _edit, _editCard, _editMachine);
     setState(() => (_editing = null, _last = null));
     showDone(
       context,
@@ -325,6 +428,7 @@ class _CountScreenState extends State<CountScreen> {
         _editing = old;
         _edit = kept;
         _editCard = card;
+        _editMachine = machine;
       }),
     );
   }
@@ -338,6 +442,7 @@ class _CountScreenState extends State<CountScreen> {
         if (e.value - _till(e.key) > 0) {'articleId': e.key, 'quantity': e.value - _till(e.key)},
     ],
     'cardAmount': card,
+    if (_machine != null) 'machine': _machine!.toJson(),
   };
 
   Future<void> _save() => whenDayOpen(context, () async {
@@ -362,9 +467,11 @@ class _CountScreenState extends State<CountScreen> {
       }, label: '${tr('Comptage')} · ${trServer(service)}') as Json?;
       if (!mounted) return;
       final counted = Map.of(_counts);
+      final machine = _machine;
       _editing = null;
       _drafts.remove(service);
       _cards.remove(service);
+      _machines.remove(service);
       _keep();
       _last = null;
       _resumed = false;
@@ -394,6 +501,7 @@ class _CountScreenState extends State<CountScreen> {
                     'closureId': old['closureId'],
                     'register': service,
                     'cardAmount': old['cardAmount'],
+                    if (old['machine'] != null) 'machine': MachineReading.fromJson(old['machine'] as Json).toJson(),
                     'lines': [
                       for (final l in (old['lines'] as List).cast<Json>()) {'articleId': l['articleId'], 'quantity': l['quantity']},
                     ],
@@ -402,6 +510,7 @@ class _CountScreenState extends State<CountScreen> {
                   await _api.delete('/api/closures/${result['id']}');
                   _drafts[service] = counted;
                   _cards[service] = sent['cardAmount'] as int;
+                  if (machine != null) _machines[service] = machine;
                   _keep();
                 }
               }),
@@ -473,6 +582,7 @@ class _CountScreenState extends State<CountScreen> {
       else if (sheet != null && _articles.isNotEmpty) ...[
         BandAction(icon: Symbols.event_rounded, label: _isToday ? tr('Autre jour') : date(_day), onTap: _pickDay),
         if (counting && _isToday && (me?.has('partners') ?? false)) BandAction(icon: Symbols.handshake_rounded, label: tr('Vente partenaire'), guideId: 'count.partner', onTap: _partnerSale),
+        if (counting && _boss && _setup != null) BandAction(icon: Symbols.coffee_maker_rounded, label: tr('Régler la machine'), onTap: _openSetup),
       ],
     ];
     final content = <Widget>[
@@ -487,6 +597,7 @@ class _CountScreenState extends State<CountScreen> {
       else ...[
         ..._notes(),
         if (_editing == null || counting) _tools(finder: counting),
+        if (counting && _setup != null) _machineLine(),
         if (saved != null) _savedCards(saved) else if (counting) _tiles(),
       ],
     ];
@@ -818,10 +929,12 @@ class _CountScreenState extends State<CountScreen> {
         ),
       ],
     );
-    final detail = Panel(
+    final sold = Panel(
       title: tr('Détail'),
       children: [SoldLines(lines, money: _money)],
     );
+    final machine = r['machine'] as Json?;
+    final detail = machine == null ? sold : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [MachinePanel(machine), const SizedBox(height: 14), sold]);
     if (MediaQuery.sizeOf(context).width < 900) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [head, const SizedBox(height: 14), detail]);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

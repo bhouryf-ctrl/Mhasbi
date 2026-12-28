@@ -503,6 +503,7 @@ class Closure {
       lines = _list(j['lines']).map(SaleLine.fromJson).toList(),
       paymentChanges = _list(j['paymentChanges']),
       check = j['check'] as Json?,
+      machine = j['machine'] as Json?,
       totalOnly = j['totalOnly'] == true,
       ticket = j['ticket'] == true,
       issues = _list(j['issues']).map(Issue.fromJson).toList();
@@ -547,6 +548,9 @@ class Closure {
 
   /// Ce ticket vérifie un comptage : les deux côte à côte. Null pour une vente ordinaire.
   final Json? check;
+
+  /// Ce que dit le compteur de la machine à café, relevé avec le comptage
+  final Json? machine;
 
   /// Ticket sans détail : une seule ligne porte le total
   final bool totalOnly;

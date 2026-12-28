@@ -188,6 +188,10 @@ class Cafe
     #[ORM\Column(type: 'json', options: ['default' => '[]'])]
     private array $floorPlans = [];
 
+    /** @var array{}|array{cups: array<int, int>, express: int} machine à café : cafés comptés par article ; vide : pas encore réglé */
+    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
+    private array $coffeeMachine = [];
+
     /** Version des réglages par défaut déjà appliqués (voir CafeDefaults) : ne les réapplique pas à chaque démarrage. */
     #[ORM\Column(options: ['default' => 0])]
     private int $defaultsVersion = 0;
@@ -530,6 +534,20 @@ class Cafe
     public function setFloorLandmarks(array $landmarks): static
     {
         $this->floorLandmarks = array_values($landmarks);
+
+        return $this;
+    }
+
+    /** @return array{}|array{cups: array<int, int>, express: int} */
+    public function getCoffeeMachine(): array
+    {
+        return $this->coffeeMachine;
+    }
+
+    /** @param array{cups: array<int, int>, express: int} $settings */
+    public function setCoffeeMachine(array $settings): static
+    {
+        $this->coffeeMachine = $settings;
 
         return $this;
     }

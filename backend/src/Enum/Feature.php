@@ -134,7 +134,7 @@ enum Feature: string
             1 === preg_match('#^/api/evening-summary/(settings|preview)$#', $path) => self::EveningSummary,
             1 === preg_match('#^/api/partners(/|$)#', $path) => self::Partners,
             1 === preg_match('#^/api/leaks(/|$)#', $path) => self::LeakControl,
-            1 === preg_match('#^/api/closures/count(-sheet)?$#', $path) => self::SalesCount,
+            1 === preg_match('#^/api/closures/(count(-sheet)?|machine)$#', $path) => self::SalesCount,
             1 === preg_match('#^/api/(planning|shifts|my-planning)(/|$)#', $path) => self::Planning,
             '/api/handover' === $path => self::Handover,
             1 === preg_match('#^/api/purchase-orders?(/|$)#', $path) => self::PurchaseOrder,

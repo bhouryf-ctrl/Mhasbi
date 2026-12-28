@@ -194,6 +194,7 @@ final class Presenter
             'totalOnly' => $c->isTotalOnly(),
             'ticket' => $c->isTicket() || $c->isCheck(),
             'check' => $check,
+            'machine' => \App\Service\Coffee\CoffeeMachine::view($c),
             'lines' => $lines,
             'paymentChanges' => null === $c->getId() ? [] : $this->paymentChanges($c),
             'issues' => $c->isValidated() ? [] : $this->checker->checkClosure($c),

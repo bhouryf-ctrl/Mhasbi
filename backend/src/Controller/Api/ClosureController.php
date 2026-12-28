@@ -11,6 +11,7 @@ use App\Enum\DocumentStatus;
 use App\Exception\BusinessRuleException;
 use App\Message\ReadDocument;
 use App\Repository\CashClosureRepository;
+use App\Service\Coffee\CoffeeMachine;
 use App\Service\Document\ClosureValidator;
 use App\Service\Document\DocumentChecker;
 use App\Service\Document\MappingSuggester;
@@ -91,6 +92,7 @@ final class ClosureController extends ApiController
     /**
      * Comptage des ventes d'un service, sans caisse ni photo (feuille à cocher remplacée) :
      * { businessDate, register: « Matin », « Soir »…, lines: [{articleId, quantity}], cardAmount?, countedCash?, openingFloat? }.
+     * machine? : relevé de la machine à café (voir CoffeeMachine::record).
      * Le montant de chaque ligne vient du prix de la carte ; la clôture est validée aussitôt
      * (stock déduit par les recettes). Elle reste modifiable : la rouvrir pour corriger.
      */
@@ -99,7 +101,7 @@ final class ClosureController extends ApiController
      * Ouverte aux comptes choisis par le propriétaire (extension Comptage des ventes), employés compris.
      */
     #[Route('/count-sheet', methods: ['GET'])]
-    public function countSheet(): JsonResponse
+    public function countSheet(CoffeeMachine $machine): JsonResponse
     {
         $this->denyUnlessCounter();
         $cafe = $this->cafe();
@@ -118,7 +120,37 @@ final class ClosureController extends ApiController
             'tableOrders' => $this->tableOrdersToday(),
             // Sorti par la caisse aujourd'hui : déjà dans les ventes, repris dans le comptage et impossible à retirer
             'tillSales' => $this->tillSalesToday(),
+            // Compteur de la machine à café ; null : cette activité n'en a pas
+            'machine' => $this->machine($machine),
         ]);
+    }
+
+    /** @return ?array<string, mixed> */
+    private function machine(CoffeeMachine $machine): ?array
+    {
+        if (!CoffeeMachine::existsFor($this->cafe()->getBusinessType())) {
+            return null;
+        }
+        $s = $machine->settings($this->cafe());
+
+        return [
+            'express' => $s['express'], 'configured' => $s['configured'], 'readings' => $machine->readings($this->cafe()),
+            'articles' => array_map(static fn (int $id, int $cups) => ['id' => $id, 'cups' => $cups], array_keys($s['cups']), $s['cups']),
+        ];
+    }
+
+    /** Articles que la machine à café compte : { articles: [{id, cups}], express: id }. */
+    #[Route('/machine', methods: ['PUT'])]
+    public function configureMachine(Request $request, CoffeeMachine $machine): JsonResponse
+    {
+        $this->denyAccessUnlessGranted('ROLE_MANAGER');
+        if (!CoffeeMachine::existsFor($this->cafe()->getBusinessType())) {
+            throw new BusinessRuleException(['Le compteur de la machine à café n\'est pas proposé pour votre activité.']);
+        }
+        $machine->configure($this->cafe(), Payload::fromRequest($request));
+        $this->em->flush();
+
+        return $this->json($this->machine($machine));
     }
 
     /** @return list<array<string, mixed>> */
@@ -126,7 +158,7 @@ final class ClosureController extends ApiController
     {
         return array_values(array_map(static fn (CashClosure $c) => [
             'label' => $c->getRegister(), 'closureId' => $c->getId(), 'status' => $c->getStatus()->value, 'ticket' => $c->isTicket(),
-            'by' => $c->getRecordedBy()?->getDisplayName(), 'at' => $c->getCreatedAt()->format(\DATE_ATOM), 'total' => $c->getTotalCollected(), 'cardAmount' => $c->getCardAmount() ?? 0,
+            'by' => $c->getRecordedBy()?->getDisplayName(), 'at' => $c->getCreatedAt()->format(\DATE_ATOM), 'total' => $c->getTotalCollected(), 'cardAmount' => $c->getCardAmount() ?? 0, 'machine' => CoffeeMachine::view($c),
             'lines' => array_values($c->getLines()->map(static fn (SaleLine $l) => ['articleId' => $l->getArticle()?->getId(), 'label' => $l->getArticle()?->getName() ?? $l->getLabel(), 'quantity' => $l->getQuantity(), 'amount' => $l->getAmount() ?? 0])->toArray()),
         ], array_filter($this->state->closures($this->cafe(), $this->cafe()->businessDay()), ServiceDrawer::isService(...))));
     }
@@ -160,7 +192,7 @@ final class ClosureController extends ApiController
     private const COUNT_DAYS_BACK = 3;
 
     #[Route('/count', methods: ['POST'])]
-    public function count(Request $request, ClosureValidator $validator, CashClosureRepository $closures, Partners $partners, ServiceDrawer $drawer): JsonResponse
+    public function count(Request $request, ClosureValidator $validator, CashClosureRepository $closures, Partners $partners, ServiceDrawer $drawer, CoffeeMachine $machine): JsonResponse
     {
         $this->denyUnlessCounter();
         $in = Payload::fromRequest($request);
@@ -215,8 +247,12 @@ final class ClosureController extends ApiController
         // Payé par carte ou D17 : cet argent arrive en banque, il n'est pas attendu dans le tiroir
         $card = (int) $in->positiveInt('cardAmount', 0);
         self::assertCard($card, $total);
+        $reading = $in->map('machine');
+        if (null === $old && [] !== $reading) {
+            $machine->record($closure, Payload::fromArray($reading));
+        }
         if (null !== $old) {
-            return $this->correctCount($old, $sold, $total, $card, $validator, $partners, $drawer);
+            return $this->correctCount($old, $sold, $total, $card, $validator, $partners, $drawer, $machine, $reading);
         }
         foreach ($sold as $line) {
             $closure->addLine($line);
@@ -329,14 +365,18 @@ final class ClosureController extends ApiController
     /**
      * Rouvre, remplace les quantités et valide de nouveau, d'un seul coup : jamais une vente à moitié corrigée.
      *
-     * @param list<SaleLine> $lines
+     * @param list<SaleLine>       $lines
+     * @param array<string, mixed> $reading relevé de la machine corrigé ; vide : il ne change pas
      */
-    private function correctCount(CashClosure $closure, array $lines, int $total, int $card, ClosureValidator $validator, Partners $partners, ServiceDrawer $drawer): JsonResponse
+    private function correctCount(CashClosure $closure, array $lines, int $total, int $card, ClosureValidator $validator, Partners $partners, ServiceDrawer $drawer, CoffeeMachine $machine, array $reading): JsonResponse
     {
-        $this->em->wrapInTransaction(function () use ($closure, $lines, $total, $card, $validator, $partners, $drawer): void {
+        $this->em->wrapInTransaction(function () use ($closure, $lines, $total, $card, $validator, $partners, $drawer, $machine, $reading): void {
             $this->em->lock($this->cafe(), LockMode::PESSIMISTIC_WRITE);
             if ($closure->isValidated()) {
                 $validator->reopen($closure);
+            }
+            if ([] !== $reading) {
+                $machine->record($closure, Payload::fromArray($reading));
             }
             $closure->clearLines();
             $this->em->flush();
