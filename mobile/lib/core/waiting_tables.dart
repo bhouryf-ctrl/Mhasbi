@@ -10,7 +10,7 @@ import 'offline.dart';
 final _random = Random();
 
 /// Référence d'un envoi : reçu deux fois, il ne compte qu'une fois.
-String sendRef(String kind) => '$kind-${DateTime.now().microsecondsSinceEpoch}-${_random.nextInt(1 << 32).toRadixString(36)}';
+String sendRef(String kind) => '$kind-${DateTime.now().microsecondsSinceEpoch}-${_random.nextInt(0x7fffffff).toRadixString(36)}';
 
 /// Envois d'une même table : ils partent dans l'ordre, un nouveau attend les précédents.
 String tableGroup(int table) => 'table:$table';
