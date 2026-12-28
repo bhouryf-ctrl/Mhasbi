@@ -47,16 +47,20 @@ final class TableController extends ApiController
     /**
      * Règlement de l'addition : { payments: [{ method: "cash"|"card"|"d17", amount }] }.
      * Plusieurs parts : addition partagée (chacun paie sa part, avec son moyen).
+     * Avec orders: [id] ou orderRefs: [référence], seulement ces commandes ; payRef : le même envoi n'encaisse qu'une fois.
      */
     #[Route('/{id}/bill', methods: ['POST'], requirements: ['id' => '\d+'])]
     public function payBill(int $id, Request $request, \App\Service\Orders\ExpressOrders $service): JsonResponse
     {
         $table = $this->own(\App\Entity\DiningTable::class, $id);
         $payments = [];
-        foreach (\App\Api\Payload::fromRequest($request)->list('payments') as $p) {
+        $in = Payload::fromRequest($request);
+        foreach ($in->list('payments') as $p) {
             $payments[] = ['method' => (string) $p->string('method', 'cash', 6), 'amount' => (int) $p->positiveInt('amount', 0)];
         }
-        $paid = $service->payBill($table, $payments);
+        $ids = $in->ints('orders');
+        $refs = $in->strings('orderRefs');
+        $paid = [] === $ids && [] === $refs ? $service->payBill($table, $payments) : $service->payOrders($table, $ids, $refs, $payments, $in->string('payRef', null, 40));
 
         return $this->json($this->billView($table, []) + ['paidTotal' => array_sum(array_map(static fn ($o) => $o->getDue(), $paid))]);
     }

@@ -324,6 +324,7 @@ final class Presenter
 
         return [
             'id' => $o->getId(),
+            'clientRef' => $o->getClientRef(),
             'status' => $o->getStatus()->value,
             'statusLabel' => $o->getStatus()->label(),
             'tableId' => $o->getDiningTable()->getId(),

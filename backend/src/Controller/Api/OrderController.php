@@ -84,7 +84,7 @@ final class OrderController extends ApiController
         return $this->json($out);
     }
 
-    /** Commande prise par le serveur : { tableId, lines: [{ articleId, quantity, grams? (vendu au poids), options?: [{ group, choice }], note? }], note? } ; validée aussitôt. */
+    /** Commande prise par le serveur : { tableId, lines: [{ articleId, quantity, grams? (vendu au poids), options?: [{ group, choice }], note? }], note?, guests?, clientRef?, takenAt? (prise sans internet) } ; validée aussitôt. */
     #[Route('', methods: ['POST'])]
     public function take(Request $request, ExpressOrders $service, \App\Service\Menu\MenuParts $menus): JsonResponse
     {
@@ -94,7 +94,7 @@ final class OrderController extends ApiController
         foreach ($in->list('lines') as $l) {
             $lines[] = ['articleId' => (int) $l->int('articleId'), 'quantity' => (int) $l->int('quantity', 0), 'grams' => $l->int('grams'), 'options' => ArticleOptions::chosen($l), 'note' => $l->string('note', null, 120)];
         }
-        $order = $service->take($table, $lines, $in->string('note', null, 200), $this->account(), $in->string('clientRef', null, 40), $in->int('guests'));
+        $order = $service->take($table, $lines, $in->string('note', null, 200), $this->account(), $in->string('clientRef', null, 40), $in->int('guests'), TillController::moment($in->string('takenAt', null, 40)));
 
         return $this->json($this->presenter->order($order) + ['stockWarnings' => $this->stockWarnings($order, $menus)], 201);
     }

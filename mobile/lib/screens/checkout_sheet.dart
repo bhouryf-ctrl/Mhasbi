@@ -39,12 +39,13 @@ Future<bool> openPay(
   List<String> methods = const ['cash', 'card', 'd17'],
   List<String> customers = const [],
   required String done,
+  String? note,
   VoidCallback? onSplit,
 }) async {
   final result = await openSheet<(Payment, Paid)>(
     context,
     title: title,
-    builder: (_) => _PayForm(total: total, methods: methods, customers: customers, pay: pay, onSplit: onSplit),
+    builder: (_) => _PayForm(total: total, methods: methods, customers: customers, pay: pay, note: note, onSplit: onSplit),
   );
   if (result == null) return false;
   if (!context.mounted) return true;
@@ -58,12 +59,13 @@ Future<bool> openPay(
 }
 
 class _PayForm extends StatefulWidget {
-  const _PayForm({required this.total, required this.methods, required this.customers, required this.pay, this.onSplit});
+  const _PayForm({required this.total, required this.methods, required this.customers, required this.pay, this.note, this.onSplit});
 
   final int total;
   final List<String> methods;
   final List<String> customers;
   final Future<Paid> Function(Payment) pay;
+  final String? note;
   final VoidCallback? onSplit;
 
   @override
@@ -148,6 +150,7 @@ class _PayFormState extends State<_PayForm> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TotalRow(widget.total, size: 28),
+        if (widget.note != null) ...[const SizedBox(height: 10), Note(widget.note!, mood: Mood.warn, icon: Symbols.cloud_off_rounded)],
         const SizedBox(height: 14),
         Seg<String>(options: [for (final m in widget.methods) (m, payLabel(m))], value: _method, onPick: (m) => setState(() => _method = m)),
         const SizedBox(height: 14),

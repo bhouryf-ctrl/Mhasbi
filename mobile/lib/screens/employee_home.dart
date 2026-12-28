@@ -7,6 +7,7 @@ import '../core/i18n.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/waiting_tables.dart';
 import '../ui/pastrami.dart';
 import '../ui/widgets.dart';
 import '../core/trade.dart';
@@ -130,7 +131,7 @@ class _EmployeeHomeState extends State<EmployeeHome> {
     final count = _counts ? _count : null;
     final left = _day?.steps.where((s) => s.kind == StepKind.leftovers).firstOrNull;
     final ticket = _day?.steps.where((s) => s.kind == StepKind.check).firstOrNull;
-    final busy = BusyTable.of([..._orders]).length;
+    final busy = BusyTable.of(withWaiting([..._orders], SessionScope.api(context).status.pending)).length;
     final cash = _day?.step('cash');
     final drawer = cash == null ? null : cash['closureId'] as int?;
     final closed = _day?.closed ?? false;
@@ -193,7 +194,7 @@ class _EmployeeHomeState extends State<EmployeeHome> {
         ),
     ]);
     final right = stack([
-      if (_hasOrders) TablesCard(BusyTable.of([..._orders]), onTable: (t) => _push('orders', OrdersScreen(table: t?.id))),
+      if (_hasOrders) TablesCard(BusyTable.of(withWaiting([..._orders], SessionScope.api(context).status.pending)), onTable: (t) => _push('orders', OrdersScreen(table: t?.id))),
       _mine(me),
     ]);
     return PastramiHost(

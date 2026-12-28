@@ -1723,4 +1723,8 @@ const standardServer = <String, String>{
   '« {0} » : cet article ne peut pas être dans un menu (vendu au poids, menu, ou plus à la carte).': '« {0} »: لا يمكن أن يكون هذا الصنف في قائمة ثابتة (يُباع بالوزن، أو قائمة، أو لم يعد في القائمة).',
   '« {0} » est proposé dans « {1} » : retirez-le d\'abord de ce menu.': '« {0} » معروض في « {1} »: أزله أولًا من هذه القائمة.',
   'Un article de ce menu n\'est plus à la carte : rechargez la carte.': 'صنف من هذه القائمة لم يعد متوفرًا: أعد تحميل القائمة.',
+  'Une commande de cette addition n\'a pas été reçue : vérifiez la table.': 'لم يصل أحد طلبات هذا الحساب: تحقّق من الطاولة.',
+  'Prise sans internet à {0}, reçue à {1}': 'أُخذ بدون إنترنت على الساعة {0}، ووصل على الساعة {1}',
+  'Le ticket {0} est déjà réglé : cette addition a été encaissée deux fois, vérifiez la table.': 'التذكرة {0} مدفوعة مسبقًا: دُفع هذا الحساب مرتين، تحقّق من الطاولة.',
+  'Une commande de cette addition n\'est plus à régler ({0}) : vérifiez la table.': 'لم يعد أحد طلبات هذا الحساب مستحقًا ({0}): تحقّق من الطاولة.',
 };

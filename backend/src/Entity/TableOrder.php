@@ -131,6 +131,10 @@ class TableOrder
     #[ORM\Column(length: 40, nullable: true)]
     private ?string $clientRef = null;
 
+    /** Référence de l'encaissement donnée par le téléphone : le même envoi reçu deux fois n'encaisse qu'une fois */
+    #[ORM\Column(length: 40, nullable: true)]
+    private ?string $payRef = null;
+
     /** Tablée : les commandes prises pour les mêmes clients, de leur arrivée à la fin de leur addition */
     #[ORM\Column(length: 16, nullable: true)]
     private ?string $sitting = null;
@@ -143,6 +147,9 @@ class TableOrder
     #[ORM\Column(options: ['default' => false])]
     private bool $splitOff = false;
 
+    public function getPayRef(): ?string { return $this->payRef; }
+    public function setPayRef(?string $ref): void { $this->payRef = $ref; }
+    public function setCreatedAt(\DateTimeImmutable $at): void { $this->createdAt = $at; }
     public function getSitting(): ?string { return $this->sitting; }
     public function setSitting(string $sitting): void { $this->sitting = $sitting; }
     public function getGuests(): ?int { return $this->guests; }

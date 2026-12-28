@@ -419,6 +419,12 @@ List<_Case> _cases(Me me) => [
   if (me.has('partners'))
     (id: 'orders', question: tr('Appliquer une remise partenaire'), answer: tr('Le client saisit son code en commandant avec le QR code. La remise est déduite de l\'addition et du ticket.')),
   (id: 'orders', question: tr('Un client perd le réseau'), answer: tr('Il peut renvoyer sa commande : elle n\'arrive qu\'une fois. Il garde son suivi à l\'écran.')),
+  if (me.has('express_order'))
+    (
+      id: 'orders',
+      question: tr('Servir les tables sans internet'),
+      answer: tr('Continuez : commandes et additions sont gardées sur le téléphone et partent au retour d\'internet. Prévenez la préparation de vive voix, elle ne voit pas la commande avant.'),
+    ),
   if (me.has('express_order')) (id: 'partners', question: tr('Partenaire facturé au mois'), answer: tr('Le client ne paie rien à table. La somme s\'ajoute à ce que le partenaire doit vous régler.')),
   (id: 'till', question: tr('Corriger une vente'), answer: tr('Touchez le ticket dans la liste du jour, puis « Annuler le ticket » avec le motif. Le stock est rendu.')),
   (id: 'till', question: tr('Vendre à crédit'), answer: tr('Choisissez « Crédit » et écrivez le nom du client. Ce qu\'il doit est dans « Crédits clients », en haut de la caisse.')),

@@ -1,7 +1,7 @@
 /// Mode hors ligne : dernières réponses gardées sur l'appareil et envois en attente.
 ///
 /// Sans réseau, les écrans affichent les dernières données reçues, et les photos de
-/// documents, les charges et les pertes sont gardées sur le téléphone puis envoyées
+/// documents, les charges, les pertes et les commandes des tables sont gardées sur le téléphone puis envoyées
 /// dès que le serveur répond de nouveau.
 library;
 
@@ -74,7 +74,7 @@ class MemoryStorage implements OfflineStorage {
 
 /// Un envoi gardé sur l'appareil en attendant le réseau.
 class PendingSend {
-  PendingSend({required this.id, required this.method, required this.path, required this.label, this.token, this.body, this.fields = const {}, this.pages = const []});
+  PendingSend({required this.id, required this.method, required this.path, required this.label, this.token, this.body, this.fields = const {}, this.pages = const [], this.group, this.local, DateTime? at}) : at = at ?? DateTime.now();
 
   PendingSend.fromJson(Map<String, dynamic> j)
     : id = j['id'] as String,
@@ -83,6 +83,10 @@ class PendingSend {
       label = j['label'] as String,
       token = j['token'] as String?,
       body = j['body'],
+      group = j['group'] as String?,
+      local = (j['local'] as Map?)?.cast<String, dynamic>(),
+      at = DateTime.tryParse(j['at'] as String? ?? '') ?? DateTime.now(),
+      tries = j['tries'] as int? ?? 0,
       fields = (j['fields'] as Map? ?? const {}).cast<String, String>(),
       pages = [for (final p in (j['pages'] as List? ?? const [])) (p['name'] as String, base64Decode(p['data'] as String), p['type'] as String)];
 
@@ -101,6 +105,16 @@ class PendingSend {
   final Map<String, String> fields;
   final List<(String, Uint8List, String)> pages;
 
+  /// Envois qui se suivent (une table) : un nouveau attend que les précédents soient partis.
+  final String? group;
+
+  /// Ce que les écrans montrent en attendant.
+  final Map<String, dynamic>? local;
+  final DateTime at;
+
+  /// Erreurs du serveur déjà reçues pour cet envoi.
+  int tries = 0;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'method': method,
@@ -109,6 +123,10 @@ class PendingSend {
     'token': token,
     'body': body,
     'fields': fields,
+    'group': ?group,
+    'local': ?local,
+    'at': at.toIso8601String(),
+    if (tries > 0) 'tries': tries,
     'pages': [
       for (final (name, bytes, type) in pages) {'name': name, 'data': base64Encode(bytes), 'type': type},
     ],
@@ -136,8 +154,12 @@ class OfflineStatus extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Prévenu quand l'utilisateur a lu les refus : ils quittent l'appareil.
+  VoidCallback? onDismiss;
+
   void dismissRejected() {
     rejected = [];
+    onDismiss?.call();
     notifyListeners();
   }
 
