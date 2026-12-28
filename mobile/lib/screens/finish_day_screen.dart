@@ -127,7 +127,7 @@ class _FinishDayScreenState extends State<FinishDayScreen> {
   bool get _wide => MediaQuery.sizeOf(context).width >= Breakpoints.desktop;
 
   /// Tout est fait, ou seul le tiroir reste et son montant est déjà écrit.
-  bool _ready(DayView d) => d.missing.isEmpty || (d.missing.length == 1 && d.missing.first.kind == StepKind.drawer && _value != null);
+  bool _ready(DayView d) => d.missing.isEmpty || (d.missing.length == 1 && d.missing.first.kind == StepKind.drawer && _value != null && d.missing.first.data?['before'] == null);
 
   @override
   Widget build(BuildContext context) {
@@ -520,8 +520,32 @@ class _FinishDayScreenState extends State<FinishDayScreen> {
 
   static List<(String, String)> get _reasons => [('monnaie', tr('Erreur de monnaie')), ('depense', tr('Dépense oubliée')), ('vente', tr('Vente mal comptée'))];
 
+  /// Tiroir déjà compté plus tôt (le midi) : sans savoir ce qui y est resté, l'attendu et l'écart seraient faux.
+  Widget _leftInDrawer(Json x) {
+    final before = x['before'] as Json;
+    final counted = before['counted'] as int, usual = x['float'] as int;
+    return _stack([
+      Note(tr('Tiroir déjà compté avec « {0} » : {1}. Combien y est resté ?', [trServer(before['label'] as String), dt(counted)]), mood: Mood.warn),
+      if (_form == _Form.float)
+        _formBox(x)
+      else
+        _acts([
+          OutlinedButton(onPressed: _busy ? null : () => _setFloat(x, counted), child: Text(tr('Tout est resté : {0}', [dt(counted)]))),
+          if (usual != counted) OutlinedButton(onPressed: _busy ? null : () => _setFloat(x, usual), child: Text(tr('Il reste {0}', [dt(usual)]))),
+          QuietButton(
+            label: tr('Autre montant'),
+            onTap: () => setState(() {
+              _form = _Form.float;
+              _amount.clear();
+            }),
+          ),
+        ]),
+    ]);
+  }
+
   Widget _drawerPanel(DayView d, DayStep s) {
     final x = s.data!;
+    if (x['before'] != null) return _leftInDrawer(x);
     final uncounted = d.missing.where((m) => m.kind == StepKind.sales && m.service != null).toList();
     final gap = _value == null ? null : _value! - (x['expected'] as int);
     final warning = d.step('cash')?['openWarning'] as String?;
@@ -673,10 +697,10 @@ class _FinishDayScreenState extends State<FinishDayScreen> {
   Future<void> _setFloat(Json x, int value) async {
     final api = SessionScope.api(context);
     final path = '/api/closures/${x['closureId']}/cash-count';
-    Json body(int float) => {'countedCash': x['counted'], 'openingFloat': float};
+    Json body(int? float) => {'countedCash': x['counted'], 'openingFloat': float};
     if (await _run(() => api.post(path, body(value))) && mounted) {
       setState(() => _form = _Form.none);
-      showDone(context, tr('Monnaie de départ changée'), onUndo: () => _run(() => api.post(path, body(x['float'] as int))));
+      showDone(context, tr('Monnaie de départ changée'), onUndo: () => _run(() => api.post(path, body(x['before'] != null ? null : x['float'] as int))));
     }
   }
 
@@ -699,7 +723,7 @@ class _FinishDayScreenState extends State<FinishDayScreen> {
   /// Enregistre le tiroir ; un écart de plus de 100 DT est à confirmer.
   Future<bool> _countDrawer(Json x) async {
     final value = _value;
-    if (value == null) return false;
+    if (value == null || x['before'] != null) return false;
     final gap = value - (x['expected'] as int);
     if (gap.abs() > 100000) {
       final ok = await confirmSheet(
@@ -741,7 +765,7 @@ class _FinishDayScreenState extends State<FinishDayScreen> {
     final d = _day!;
     final drawer = _drawer(d);
     // Montant écrit mais pas encore enregistré : le tiroir d'abord
-    if (_value != null && drawer != null && drawer['counted'] == null && !await _countDrawer(drawer)) return;
+    if (_value != null && drawer != null && drawer['counted'] == null && drawer['before'] == null && !await _countDrawer(drawer)) return;
     if (!mounted) return;
     final day = _day!;
     final result = await openSheet<Object>(
@@ -902,9 +926,10 @@ class _CloseSheetState extends State<_CloseSheet> {
 }
 
 /// Tiroir compté par un employé : il ne voit pas l'attendu, le gérant corrige ensuite s'il le faut.
-Future<bool> employeeDrawer(BuildContext context, int closureId) async {
+/// [before] : service avec lequel le tiroir a déjà été compté ce jour-là ; ce qui y est resté est alors à écrire.
+Future<bool> employeeDrawer(BuildContext context, int closureId, {String? before}) async {
   final me = SessionScope.of(context).me;
-  final float = TextEditingController(text: (me?.cashFloat ?? 0) > 0 ? dtInput(me!.cashFloat) : '');
+  final float = TextEditingController(text: before == null && (me?.cashFloat ?? 0) > 0 ? dtInput(me!.cashFloat) : '');
   final counted = TextEditingController();
   final ok = await openSheet<bool>(
     context,
@@ -914,7 +939,8 @@ Future<bool> employeeDrawer(BuildContext context, int closureId) async {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Field(label: tr('Monnaie de départ'), controller: float, unit: currency, hint: '0,000', decimal: true, error: moneyError(float.text), onChanged: (_) => set(() {})),
+          if (before != null) ...[Note(tr('Tiroir déjà compté avec « {0} » : écrivez ce qui y est resté.', [trServer(before)])), const SizedBox(height: 12)],
+          Field(label: before == null ? tr('Monnaie de départ') : tr('Argent resté dans le tiroir'), controller: float, unit: currency, hint: '0,000', decimal: true, error: moneyError(float.text), onChanged: (_) => set(() {})),
           const SizedBox(height: 12),
           Field(
             label: tr('Argent compté dans le tiroir'),
@@ -928,7 +954,7 @@ Future<bool> employeeDrawer(BuildContext context, int closureId) async {
           ),
           const SizedBox(height: 16),
           FilledButton(
-            onPressed: moneyError(float.text) == null && moneyError(counted.text) == null && parseDt(counted.text) != null ? () => Navigator.pop(c, true) : null,
+            onPressed: moneyError(float.text) == null && moneyError(counted.text) == null && parseDt(counted.text) != null && (before == null || parseDt(float.text) != null) ? () => Navigator.pop(c, true) : null,
             child: Text(tr('Enregistrer le tiroir')),
           ),
         ],

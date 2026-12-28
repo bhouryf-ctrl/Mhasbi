@@ -89,6 +89,21 @@ final class ServiceDrawer
         }
     }
 
+    /**
+     * Le tiroir déjà compté plus tôt dans la journée, tant que personne n'a dit ce qui y est resté :
+     * sans cette réponse, la monnaie de départ de ce service est inconnue et son écart serait faux.
+     */
+    public function countedBefore(CashClosure $closure): ?CashClosure
+    {
+        if (!self::isService($closure) || null !== $closure->getCountedCash() || null !== $closure->getOpeningFloat() || null !== $closure->getCountedWith()) {
+            return null;
+        }
+        $before = array_filter($this->services($closure->getCafe(), $closure->getBusinessDate()),
+            static fn (CashClosure $c) => null !== $c->getCountedCash() && $c->getId() < $closure->getId());
+
+        return [] === $before ? null : $before[array_key_last($before)];
+    }
+
     /** @return list<CashClosure> */
     private function services(Cafe $cafe, \DateTimeImmutable $day): array
     {

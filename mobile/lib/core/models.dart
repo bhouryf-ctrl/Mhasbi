@@ -496,6 +496,7 @@ class Closure {
       cashGap = _int(j['cashGap']),
       creditAmount = _int(j['creditAmount']) ?? 0,
       openingFloat = _int(j['openingFloat']),
+      drawerBefore = j['drawerBefore'] as String?,
       drawerOuts = (_int(j['drawerOuts']) ?? 0) + (_int(j['dayOuts']) ?? 0),
       pageCount = j['pageCount'] as int? ?? 0,
       readingError = j['readingError'] as String?,
@@ -530,6 +531,9 @@ class Closure {
 
   /// Fond de caisse laissé le matin, et sorties payées avec l'argent du tiroir
   final int? openingFloat;
+
+  /// Service avec lequel le tiroir a déjà été compté ce jour-là : la monnaie de départ est à écrire
+  final String? drawerBefore;
   final int drawerOuts;
   final int pageCount;
 

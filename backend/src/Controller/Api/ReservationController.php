@@ -7,6 +7,7 @@ use App\Entity\DiningTable;
 use App\Entity\Reservation;
 use App\Entity\User;
 use App\Exception\BusinessRuleException;
+use App\Service\Orders\ExpressOrders;
 use App\Service\Reservations\Reservations;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -22,7 +23,7 @@ final class ReservationController extends ApiController
 {
     /** Carnet du jour : ?date=AAAA-MM-JJ (aujourd'hui par défaut), demandes à confirmer, tables, réglages */
     #[Route('', methods: ['GET'])]
-    public function list(Request $request, Reservations $reservations, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
+    public function list(Request $request, Reservations $reservations, ExpressOrders $orders, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
     {
         $date = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) $request->query->get('date', '')) ?: Reservations::now()->setTime(0, 0);
         $cafe = $this->cafe();
@@ -34,6 +35,7 @@ final class ReservationController extends ApiController
         $view = fn (Reservation $r) => $this->view($r, $baseUrl, $customers);
         $tables = $this->em->getRepository(DiningTable::class)->findBy(['cafe' => $cafe, 'active' => true], ['number' => 'ASC']);
         $held = $reservations->heldTables($cafe);
+        $busy = $orders->busyTables($cafe);
         $settings = $cafe->getReservationSettings();
 
         return $this->json([
@@ -49,6 +51,8 @@ final class ReservationController extends ApiController
             'tables' => array_map(static fn (DiningTable $t) => [
                 'id' => $t->getId(), 'name' => $t->getDisplayName(), 'seats' => $t->getSeats(),
                 'x' => $t->getPlanX(), 'y' => $t->getPlanY(),
+                // Commande en cours : la table est occupée, même sans réservation
+                'busy' => isset($busy[$t->getId()]),
                 'heldBy' => isset($held[$t->getId()]) ? $held[$t->getId()]->getCustomerName() : null,
                 'heldAt' => isset($held[$t->getId()]) ? $held[$t->getId()]->getStartsAt()->format('H:i') : null,
             ], $tables),
@@ -171,11 +175,14 @@ final class ReservationController extends ApiController
      * réservée, occupée (client arrivé) ou bloquée, pour quelqu'un qui arriverait à cette heure.
      */
     #[Route('/room', methods: ['GET'])]
-    public function room(Request $request, Reservations $reservations, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
+    public function room(Request $request, Reservations $reservations, ExpressOrders $orders, #[Autowire(env: 'PUBLIC_BASE_URL')] string $baseUrl): JsonResponse
     {
         $cafe = $this->cafe();
         $reservations->expireStale($cafe);
-        $at = Reservations::parse((string) $request->query->get('at', '')) ?? Reservations::now();
+        $asked = Reservations::parse((string) $request->query->get('at', ''));
+        $at = $asked ?? Reservations::now();
+        // Une commande en cours occupe la table maintenant ; elle ne dit rien d'une heure choisie
+        $busy = null === $asked ? $orders->busyTables($cafe) : [];
         $held = $reservations->holdersAt($cafe, $at);
         $customers = $reservations->customers($cafe, array_values($held));
         $tables = [];
@@ -183,7 +190,11 @@ final class ReservationController extends ApiController
             $r = $held[$t->getId()] ?? null;
             $tables[] = \App\Service\Room\RoomPlan::shapeJson($t) + [
                 'blocked' => $t->isBlocked(),
-                'state' => null !== $r ? $r->getStatus() : ($t->isBlocked() ? 'blocked' : 'free'),
+                'state' => match (true) {
+                    null !== $r => $r->getStatus(),
+                    isset($busy[$t->getId()]) => 'arrived',
+                    default => $t->isBlocked() ? 'blocked' : 'free',
+                },
                 'booking' => null === $r ? null : $this->view($r, $baseUrl, $customers),
             ];
         }

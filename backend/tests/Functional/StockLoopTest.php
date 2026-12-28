@@ -225,6 +225,25 @@ final class StockLoopTest extends ApiTestCase
         self::assertTrue($this->api('GET', '/api/dashboard')['dayComplete']);
     }
 
+    public function testTillSaleNeverCompletesTheDayButClosingDoes(): void
+    {
+        $this->api('PATCH', '/api/settings', ['salesMode' => 'register']);
+        $article = $this->api('GET', '/api/articles')[0]['id'];
+        $this->api('PATCH', '/api/articles/'.$article, ['salePrice' => 3_000]);
+        // Un seul service prévu : le premier ticket de caisse ne termine pas la journée
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $em->getConnection()->executeStatement('DELETE FROM planning_rules');
+        $this->api('POST', '/api/till/sell', ['lines' => [['articleId' => $article, 'quantity' => 1]], 'payment' => 'cash']);
+        self::assertResponseStatusCodeSame(201);
+        self::assertFalse($this->api('GET', '/api/dashboard')['dayComplete']);
+        // Clôturée, la journée est complète ; rouverte, elle ne l'est plus
+        $this->api('POST', '/api/day/close');
+        self::assertResponseIsSuccessful();
+        self::assertTrue($this->api('GET', '/api/dashboard')['dayComplete']);
+        $this->api('POST', '/api/day/reopen');
+        self::assertFalse($this->api('GET', '/api/dashboard')['dayComplete']);
+    }
+
     public function testNoPercentageWithoutAValidComparisonPeriod(): void
     {
         $day = static fn (int $n) => (new \DateTimeImmutable('today'))->modify("$n days")->format('Y-m-d');

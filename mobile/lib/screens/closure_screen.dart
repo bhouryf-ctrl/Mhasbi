@@ -92,7 +92,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
       _covers.text = closure.covers?.toString() ?? '';
       _counted.text = dtInput(closure.countedCash);
       final usual = SessionScope.of(context).me?.cashFloat ?? 0;
-      _float.text = closure.openingFloat != null ? dtInput(closure.openingFloat) : (usual > 0 ? dtInput(usual) : '');
+      _float.text = closure.openingFloat != null ? dtInput(closure.openingFloat) : (usual > 0 && closure.drawerBefore == null ? dtInput(usual) : '');
       _lines = closure.lines;
     });
     _poll?.cancel();
@@ -311,6 +311,10 @@ class _ClosureScreenState extends State<ClosureScreen> {
                   style: TextStyle(color: AppColors.muted, fontSize: 13),
                 ),
                 const SizedBox(height: 10),
+                if (c.drawerBefore != null) ...[
+                  Text(tr('Tiroir déjà compté avec « {0} » : écrivez ce qui y est resté.', [trServer(c.drawerBefore!)]), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 10),
+                ],
                 MoneyField(controller: _float, label: tr('Fond de caisse du matin (la monnaie laissée)'), required: false),
                 const SizedBox(height: 10),
                 Text(tr('Sorties payées avec l\'argent du tiroir (lait, pain, livreur…)'), style: const TextStyle(fontWeight: FontWeight.w600)),

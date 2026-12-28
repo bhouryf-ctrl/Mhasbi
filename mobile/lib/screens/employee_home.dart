@@ -122,7 +122,7 @@ class _EmployeeHomeState extends State<EmployeeHome> {
   }
 
   Future<void> _drawer(int closureId) => whenDayOpen(context, () async {
-    if (mounted && await employeeDrawer(context, closureId)) await _load();
+    if (mounted && await employeeDrawer(context, closureId, before: _day?.step('cash')?['drawerBefore'] as String?)) await _load();
   });
 
   List<Widget> _buttons() {

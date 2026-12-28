@@ -186,6 +186,7 @@ const standardServer = <String, String>{
   'Le service « {0} » du {1} est déjà envoyé et attend la vérification du gérant.': 'فترة « {0!} » ليوم {1} أُرسلت من قبل وتنتظر مراجعة المسيّر.',
   'Le ticket de ce jour est déjà vérifié : rouvrez-le pour le corriger.': 'تمت مراجعة تذكرة هذا اليوم: أعد فتحها لتصحيحها.',
   'Le tiroir a déjà été compté avec le service « {0} » : corrigez le montant sur cette vente.': 'تم عدّ الدرج من قبل مع فترة « {0!} »: صحّح المبلغ في ذلك البيع.',
+  'Le tiroir a déjà été compté avec le service « {0} » : indiquez la monnaie de départ, c\'est-à-dire ce qui y est resté.': 'تم عدّ الدرج من قبل مع فترة « {0!} »: اكتب الفكّة في البداية، أي ما بقي فيه.',
   'Motif attendu : erreur de monnaie, dépense oubliée ou vente mal comptée.': 'السبب المقبول: خطأ في الفكّة أو مصروف منسي أو بيع خطأ في العدّ.',
   'On ne peut pas compter les ventes d\'un jour à venir.': 'لا يمكن عدّ مبيعات يوم قادم.',
   'On ne peut pas enregistrer les ventes d\'un jour à venir.': 'لا يمكن تسجيل مبيعات يوم قادم.',

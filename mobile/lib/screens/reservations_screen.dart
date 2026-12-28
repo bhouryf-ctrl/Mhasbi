@@ -1089,7 +1089,7 @@ class _RoomTonightState extends State<_RoomTonight> {
   }
 }
 
-/// Plan de salle du moment : libre, réservée ou occupée (client arrivé), dit en toutes lettres.
+/// Plan de salle du moment : libre, réservée ou occupée (client arrivé ou commande en cours), dit en toutes lettres.
 class _TablesNow extends StatelessWidget {
   const _TablesNow({required this.tables, required this.reservations});
 
@@ -1103,7 +1103,7 @@ class _TablesNow extends StatelessWidget {
       for (final r in reservations)
         if (r['status'] == 'arrived') r['table'],
     };
-    bool busy(Json t) => seated.contains(t['name']);
+    bool busy(Json t) => t['busy'] == true || seated.contains(t['name']);
     bool held(Json t) => !busy(t) && t['heldBy'] != null;
     final b = tables.where(busy).length;
     final h = tables.where(held).length;

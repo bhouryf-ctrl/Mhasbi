@@ -163,6 +163,37 @@ final class DayClosingTest extends ApiTestCase
         self::assertResponseStatusCodeSame(422);
     }
 
+    /** Compté à midi puis le soir : l'argent resté dans le tiroir n'est pas un surplus. */
+    public function testEveningDrawerAsksWhatWasLeftAtMidday(): void
+    {
+        $this->api('PATCH', '/api/settings', ['cashFloat' => 50_000]);
+        $noon = $this->sales('Matin', 160);
+        self::assertSame(0, $this->api('POST', '/api/closures/'.$noon['id'].'/cash-count', ['countedCash' => 210_000, 'openingFloat' => 50_000])['cashGap']);
+        $evening = $this->sales('Soir', 100);
+        $path = '/api/closures/'.$evening['id'].'/cash-count';
+        $finish = $this->finish();
+        self::assertSame([null, ['label' => 'Matin', 'counted' => 210_000]], array_column($finish['drawers'], 'before'));
+        self::assertSame('Matin', array_column($finish['steps'], null, 'key')['cash']['drawerBefore']);
+        self::assertSame('Matin', $this->api('GET', '/api/closures/'.$evening['id'])['drawerBefore']);
+        // Sans dire ce qui est resté, l'écart serait faux : le comptage est refusé
+        $this->api('POST', $path, ['countedCash' => 310_000]);
+        self::assertResponseStatusCodeSame(422);
+
+        // Tout est resté dans le tiroir
+        $this->api('POST', $path, ['openingFloat' => 210_000]);
+        $drawer = $this->finish()['drawers'][1];
+        self::assertSame([null, 210_000, 310_000], [$drawer['before'], $drawer['float'], $drawer['expected']]);
+        // Annulé : la question revient ; tiroir vidé à midi : zéro est une réponse
+        $this->api('POST', $path, ['openingFloat' => null]);
+        self::assertNotNull($this->finish()['drawers'][1]['before']);
+        $this->api('POST', $path, ['openingFloat' => 0]);
+        $drawer = $this->finish()['drawers'][1];
+        self::assertSame([null, 0, 100_000], [$drawer['before'], $drawer['float'], $drawer['expected']]);
+
+        self::assertSame(0, $this->api('POST', $path, ['countedCash' => 310_000, 'openingFloat' => 210_000])['cashGap']);
+        self::assertSame(260_000, $this->cash());
+    }
+
     public function testMoneyLeftIsTheNextStartingFloat(): void
     {
         $em = static::getContainer()->get('doctrine')->getManager();

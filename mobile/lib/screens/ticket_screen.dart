@@ -314,7 +314,7 @@ class _TicketScreenState extends State<TicketScreen> {
     if (!_boss) {
       setState(_pages.clear);
       // Le tiroir se compte avec le comptage quand le ticket ne fait que le vérifier
-      if (mounted && !_own && result['check'] == null) await employeeDrawer(context, id);
+      if (mounted && !_own && result['check'] == null) await employeeDrawer(context, id, before: result['drawerBefore'] as String?);
       if (mounted && _own) showDone(context, tr('Ticket envoyé'));
       if (mounted) _finish();
       return;
