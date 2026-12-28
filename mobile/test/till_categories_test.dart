@@ -1,0 +1,119 @@
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mhasbi/core/api.dart';
+import 'package:mhasbi/core/session.dart';
+import 'package:mhasbi/screens/till_screen.dart';
+import 'package:mhasbi/ui/pastrami.dart';
+import 'package:mhasbi/ui/product_card.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Caisse : la catégorie choisie suit le défilement, et toucher une catégorie amène à ses articles.
+void main() {
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+    PastramiFace.animations = false;
+  });
+
+  // Les articles arrivent mélangés : la caisse les range par catégorie
+  final menu = [
+    for (var i = 0; i < 10; i++) ...[
+      {'id': 100 + i, 'name': 'Café $i', 'category': 'Cafés', 'salePrice': 1200},
+      {'id': 200 + i, 'name': 'Thé $i', 'category': 'Thés', 'salePrice': 1000},
+      {'id': 300 + i, 'name': 'Jus $i', 'category': 'Jus', 'salePrice': 4000},
+    ],
+    {'id': 390, 'name': 'Croissant', 'category': 'Viennoiseries', 'salePrice': 900},
+    {'id': 400, 'name': 'Sac', 'category': 'Divers', 'salePrice': 200},
+  ];
+
+  Future<void> open(WidgetTester tester, Size size) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = Api(
+      baseUrl: 'http://test',
+      client: MockClient((r) async => http.Response(jsonEncode({'canSell': true, 'articles': menu, 'tickets': []}), 200, headers: {'content-type': 'application/json; charset=utf-8'})),
+    );
+    await tester.pumpWidget(
+      SessionScope(
+        session: Session(api),
+        child: const MaterialApp(home: TillScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  /// Touche une catégorie ; sur téléphone, la bande glisse d'abord jusqu'à elle.
+  Future<void> pick(WidgetTester tester, String label) async {
+    final card = find.descendant(of: find.byType(CategoryRail), matching: find.text(label));
+    for (var i = 0; i < 6 && card.hitTestable().evaluate().isEmpty; i++) {
+      await tester.drag(find.byType(CategoryRail), const Offset(-60, 0));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(card);
+  }
+
+  String? current(WidgetTester tester) => tester.widget<CategoryRail>(find.byType(CategoryRail)).value;
+  ScrollController scroll(WidgetTester tester) =>
+      tester.widgetList<SingleChildScrollView>(find.byType(SingleChildScrollView)).where((s) => s.child is! Row).map((s) => s.controller).whereType<ScrollController>().last;
+
+  for (final size in const [Size(1600, 800), Size(1000, 700), Size(390, 780)]) {
+    testWidgets('la catégorie suit le défilement (${size.width.round()} px)', (tester) async {
+      await open(tester, size);
+      final page = size.width < 900 ? tester.widget<CustomScrollView>(find.byType(CustomScrollView)).controller! : scroll(tester);
+      expect(current(tester), 'Cafés');
+
+      final seen = <String?>{};
+      for (var y = 0.0; y < page.position.maxScrollExtent; y += 30) {
+        page.jumpTo(y);
+        await tester.pump();
+        seen.add(current(tester));
+      }
+      page.jumpTo(page.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      seen.add(current(tester));
+      expect(seen.toList(), ['Cafés', 'Thés', 'Jus', 'Viennoiseries', 'Divers']);
+      // Les catégories restent à l'écran, tout en bas aussi
+      expect(find.byType(CategoryRail).hitTestable(), findsOneWidget);
+
+      // On remonte : la catégorie revient en arrière
+      page.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(current(tester), 'Cafés');
+    });
+
+    testWidgets('toucher une catégorie amène à ses articles (${size.width.round()} px)', (tester) async {
+      await open(tester, size);
+      await pick(tester, 'Thés');
+      await tester.pumpAndSettle();
+      expect(current(tester), 'Thés');
+      final rail = tester.getRect(find.byType(CategoryRail));
+      final first = tester.getRect(find.text('Thé 0'));
+      expect(first.top, lessThan(size.height / 2));
+      if (size.width < 900) expect(first.top, greaterThan(rail.bottom));
+
+      // Une catégorie trop courte pour monter en haut reste choisie
+      await pick(tester, 'Jus');
+      await tester.pumpAndSettle();
+      expect(current(tester), 'Jus');
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('la recherche montre les résultats, puis les catégories reviennent', (tester) async {
+    await open(tester, const Size(1600, 800));
+    await tester.enterText(find.byType(TextField), 'the 3');
+    await tester.pumpAndSettle();
+    expect(find.byType(ProductCard), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byType(CategoryRail), matching: find.text('Jus')));
+    await tester.pumpAndSettle();
+    expect(current(tester), 'Jus');
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+    expect(find.byType(ProductCard), findsNWidgets(menu.length));
+  });
+}

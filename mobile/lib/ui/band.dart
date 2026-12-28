@@ -417,6 +417,7 @@ class BandPage extends StatelessWidget {
     this.onBack,
     this.children,
     this.body,
+    this.pinned,
     this.bar,
     this.onRefresh,
     this.controller,
@@ -435,6 +436,9 @@ class BandPage extends StatelessWidget {
 
   /// Contenu qui gère sa hauteur (deux colonnes fixes, plan de salle) : le bandeau reste alors en place.
   final Widget? body;
+
+  /// Reste en haut de l'écran quand le bandeau est passé (catégories de la caisse sur téléphone).
+  final Widget? pinned;
 
   /// Barre d'action toujours visible (total, « Enregistrer »).
   final Widget? bar;
@@ -458,31 +462,53 @@ class BandPage extends StatelessWidget {
         ],
       );
     } else {
-      page = SingleChildScrollView(
-        controller: controller,
-        physics: const AlwaysScrollableScrollPhysics(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            band,
-            Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: maxWidth),
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(side, desktop ? 20 : 14, side, desktop ? 40 : 28),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final (i, c) in children!.indexed) ...[if (i > 0) SizedBox(height: gap), c],
-                    ],
-                  ),
-                ),
-              ),
+      final content = Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxWidth),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(side, pinned != null ? 4 : (desktop ? 20 : 14), side, desktop ? 40 : 28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, c) in children!.indexed) ...[if (i > 0) SizedBox(height: gap), c],
+              ],
             ),
-          ],
+          ),
         ),
       );
+      if (pinned != null) {
+        final top = MediaQuery.paddingOf(context).top;
+        page = CustomScrollView(
+          controller: controller,
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            // La barre d'état du téléphone garde son fond : la zone fixe se pose dessous
+            PinnedHeaderSliver(
+              child: AnnotatedRegion<SystemUiOverlayStyle>(
+                value: SystemUiOverlayStyle.light,
+                child: Container(height: top, color: Palette.current.hero),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: MediaQuery.removePadding(context: context, removeTop: true, child: band),
+            ),
+            PinnedHeaderSliver(
+              child: ColoredBox(
+                color: Theme.of(context).scaffoldBackgroundColor,
+                child: Padding(padding: EdgeInsets.fromLTRB(side, 10, side, 8), child: pinned),
+              ),
+            ),
+            SliverToBoxAdapter(child: content),
+          ],
+        );
+      } else {
+        page = SingleChildScrollView(
+          controller: controller,
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [band, content]),
+        );
+      }
       if (onRefresh != null) page = RefreshIndicator(onRefresh: onRefresh!, child: page);
     }
     return Scaffold(
