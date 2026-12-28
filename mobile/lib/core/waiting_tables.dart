@@ -15,6 +15,9 @@ String sendRef(String kind) => '$kind-${DateTime.now().microsecondsSinceEpoch}-$
 /// Envois d'une même table : ils partent dans l'ordre, un nouveau attend les précédents.
 String tableGroup(int table) => 'table:$table';
 
+/// Commandes à emporter et livraisons : sans table, elles partent aussi dans l'ordre.
+const awayGroup = 'away';
+
 /// Commande ou encaissement de cette table encore sur l'appareil.
 bool tableWaits(List<PendingSend> pending, int table) => pending.any((p) => p.group == tableGroup(table));
 
@@ -35,7 +38,7 @@ List<Json> withWaiting(List<Json> orders, List<PendingSend> pending) {
       for (final o in all) {
         if (o['paid'] == true || !(ids.contains(o['id']) || (o['clientRef'] != null && paidRefs.contains(o['clientRef'])))) continue;
         // Comme sur le serveur : prise et réglée sans internet, elle est déjà servie ; sinon elle reste à servir si elle ne l'est pas
-        o.addAll({'paid': true, 'status': 'served', if (o['waiting'] == true) 'servedAt': p.at.toIso8601String(), 'paymentMethod': paid['method'], 'payWaiting': true});
+        o.addAll({'paid': true, 'status': 'served', if (o['waiting'] == true || paid['handed'] == true) 'servedAt': p.at.toIso8601String(), 'paymentMethod': paid['method'], 'payWaiting': true});
       }
     }
   }

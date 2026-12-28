@@ -9,7 +9,7 @@ use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * Commande express passée par un client depuis le QR code de sa table.
+ * Commande passée par un client depuis le QR code de sa table, ou prise par l'équipe : à table, à emporter ou à livrer.
  * Validée par le gérant ou un employé autorisé : ticket numéroté, vente du jour et sortie de stock.
  */
 #[ORM\Entity(repositoryClass: TableOrderRepository::class)]
@@ -27,9 +27,38 @@ class TableOrder
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
     private Cafe $cafe;
 
+    public const TAKEAWAY = 'takeaway';
+    public const DELIVERY = 'delivery';
+
+    /** Table de la commande ; vide : à emporter ou à livrer */
     #[ORM\ManyToOne]
-    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
-    private DiningTable $diningTable;
+    #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
+    private ?DiningTable $diningTable;
+
+    /** À emporter (TAKEAWAY) ou à livrer (DELIVERY) ; vide : servie à table */
+    #[ORM\Column(length: 10, nullable: true)]
+    private ?string $away = null;
+
+    #[ORM\Column(length: 80, nullable: true)]
+    private ?string $customerName = null;
+
+    /** Chiffres seulement, avec l'indicatif s'il est donné */
+    #[ORM\Column(length: 20, nullable: true)]
+    private ?string $customerPhone = null;
+
+    #[ORM\Column(length: 200, nullable: true)]
+    private ?string $address = null;
+
+    /** Heure demandée par le client ; vide : dès que possible */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $wantedAt = null;
+
+    /** Partie avec le livreur */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $departedAt = null;
+
+    #[ORM\Column(length: 60, nullable: true)]
+    private ?string $courier = null;
 
     /** Nom de la table au moment de la commande */
     #[ORM\Column(length: 40)]
@@ -162,7 +191,7 @@ class TableOrder
      */
     public function splitOff(array $quantities, int $ticketNumber): self
     {
-        $part = new self($this->diningTable, $this->note);
+        $part = new self($this->diningTable ?? $this->cafe, $this->note);
         $part->status = $this->status;
         $part->createdAt = $this->createdAt;
         $part->ticketNumber = $ticketNumber;
@@ -199,11 +228,12 @@ class TableOrder
         return $this;
     }
 
-    public function __construct(DiningTable $table, ?string $note = null)
+    /** @param DiningTable|Cafe $place la table, ou l'établissement pour une commande sans table */
+    public function __construct(DiningTable|Cafe $place, ?string $note = null)
     {
-        $this->cafe = $table->getCafe();
-        $this->diningTable = $table;
-        $this->tableName = $table->getDisplayName();
+        $this->cafe = $place instanceof Cafe ? $place : $place->getCafe();
+        $this->diningTable = $place instanceof Cafe ? null : $place;
+        $this->tableName = $this->diningTable?->getDisplayName() ?? '';
         $this->note = null === $note || '' === trim($note) ? null : trim($note);
         $this->trackingToken = bin2hex(random_bytes(16));
         $this->lines = new ArrayCollection();
@@ -220,9 +250,51 @@ class TableOrder
         return $this->cafe;
     }
 
-    public function getDiningTable(): DiningTable
+    /** null : commande à emporter ou à livrer */
+    public function getDiningTable(): ?DiningTable
     {
         return $this->diningTable;
+    }
+
+    public function sendAway(string $away, ?string $name, ?string $phone, ?string $address, ?\DateTimeImmutable $wantedAt): void
+    {
+        $this->away = $away;
+        $this->customerName = $name;
+        $this->customerPhone = $phone;
+        $this->address = $address;
+        $this->wantedAt = $wantedAt;
+        $this->nameAway();
+    }
+
+    /** « À livrer · Amira », lisible partout où une table s'écrit ; sans nom, le numéro du ticket */
+    private function nameAway(): void
+    {
+        $this->tableName = mb_substr(implode(' · ', array_filter([
+            self::DELIVERY === $this->away ? 'À livrer' : 'À emporter',
+            $this->customerName ?? (null === $this->ticketNumber ? null : 'n° '.$this->ticketNumber),
+        ])), 0, 40);
+    }
+
+    public function getAway(): ?string { return $this->away; }
+    public function isDelivery(): bool { return self::DELIVERY === $this->away; }
+    public function getCustomerName(): ?string { return $this->customerName; }
+    public function getCustomerPhone(): ?string { return $this->customerPhone; }
+    public function getAddress(): ?string { return $this->address; }
+    public function getWantedAt(): ?\DateTimeImmutable { return $this->wantedAt; }
+    public function getDepartedAt(): ?\DateTimeImmutable { return $this->departedAt; }
+    public function getCourier(): ?string { return $this->courier; }
+
+    /** Partie avec ce livreur ; null : elle n'est pas partie */
+    public function depart(?string $courier): void
+    {
+        $this->courier = $courier;
+        $this->departedAt = null === $courier ? null : ($this->departedAt ?? new \DateTimeImmutable());
+    }
+
+    /** La préparation commence à compter : à l'acceptation, ou à l'heure demandée si elle est plus tard */
+    public function getDueFrom(): ?\DateTimeImmutable
+    {
+        return null === $this->validatedAt ? null : max($this->validatedAt, $this->wantedAt ?? $this->validatedAt);
     }
 
     /** Clients installés à une autre table : la commande et son addition les suivent ; une vente déjà faite garde son serveur */
@@ -372,14 +444,17 @@ class TableOrder
         $this->validatedAt = new \DateTimeImmutable();
         $this->validatedBy = $by;
         $this->closure = $closure;
-        $this->server = $this->diningTable->getServer();
+        $this->server = $this->diningTable?->getServer();
         $this->serverName = $this->server?->getName();
+        if (null !== $this->away) {
+            $this->nameAway();
+        }
     }
 
     /** Serveur à qui la vente est comptée ; avant la validation, celui de la table */
     public function getServerName(): ?string
     {
-        return OrderStatus::Pending === $this->status ? $this->diningTable->getServer()?->getName() : $this->serverName;
+        return OrderStatus::Pending === $this->status ? $this->diningTable?->getServer()?->getName() : $this->serverName;
     }
 
     public function markServed(?string $paymentMethod = null): void

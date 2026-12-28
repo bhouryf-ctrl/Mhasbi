@@ -203,7 +203,7 @@ class _DayScreenState extends State<DayScreen> {
                 ),
             if (sum['card'] != 0) Line(title: tr('Payé par carte ou D17'), trailing: amount(-sum['card']!)),
             if (sum['credit'] != 0) Line(title: tr('Crédit client'), trailing: amount(-sum['credit']!)),
-            if (sum['open'] != 0) Line(title: tr('Tables pas encore réglées'), trailing: amount(-sum['open']!)),
+            if (sum['open'] != 0) Line(title: tr('Additions pas encore réglées'), trailing: amount(-sum['open']!)),
             for (final e in paid) Line(title: trServer(e['label'] as String), sub: trServer(e['category'] as String), trailing: amount(-(e['amount'] as int))),
             if (_view != null)
               for (final s in _view!.steps.where((s) => s.kind == StepKind.drawer)) _drawer(s.title, s.gap, s.done, s.sub, s.pending ? null : () => _step(s), guide: 'day.close')

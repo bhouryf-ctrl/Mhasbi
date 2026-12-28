@@ -95,6 +95,16 @@ class OrderLine
         $this->quantity = $quantity;
     }
 
+    /** Frais de livraison : un montant choisi à la commande, rien à préparer */
+    public static function fee(Article $article, int $amount): self
+    {
+        $line = new self($article, 1);
+        $line->unitPrice = $amount;
+        $line->station = ArticleOptions::NONE;
+
+        return $line;
+    }
+
     /** Le même plat, au même prix, pour une autre commande */
     public function copy(int $quantity): self
     {

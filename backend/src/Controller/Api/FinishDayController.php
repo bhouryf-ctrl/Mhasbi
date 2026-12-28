@@ -116,7 +116,7 @@ final class FinishDayController extends ApiController
             'key' => 'cash', 'title' => 'Argent de la caisse', 'done' => $counted, 'closureId' => $toCount?->getId(),
             'drawerBefore' => null === $toCount ? null : $drawer->countedBefore($toCount)?->getRegister(),
             'openTables' => \count($open),
-            'openWarning' => [] === $open ? null : sprintf('%d table(s) pas encore réglée(s) (%s) : réglez-les ou notez « Impayé » dans Commandes avant de compter.', \count($open), \App\Service\Money::format($openTotal)),
+            'openWarning' => [] === $open ? null : sprintf('%d addition(s) pas encore réglée(s) (%s) : réglez-les ou notez « Impayé » dans Commandes avant de compter.', \count($open), \App\Service\Money::format($openTotal)),
             'detail' => match (true) {
                 null === $toCount => 'Enregistrez d\'abord les ventes du jour.',
                 !$counted => 'Comptez le tiroir : fond de caisse, sorties, espèces.',

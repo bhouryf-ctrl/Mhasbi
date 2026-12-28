@@ -449,7 +449,7 @@ class _FinishDayScreenState extends State<FinishDayScreen> {
       if (x['other'] != 0) SumRow(tr('Différence du ticket'), dt(x['other'] as int, sign: true)),
       if (x['card'] != 0) SumRow('− ${tr('Carte et D17')}', dt(x['card'] as int)),
       if (x['credit'] != 0) SumRow('− ${tr('Crédit client')}', dt(x['credit'] as int)),
-      if (x['open'] != 0) SumRow('− ${tr('Tables pas encore réglées')}', dt(x['open'] as int)),
+      if (x['open'] != 0) SumRow('− ${tr('Additions pas encore réglées')}', dt(x['open'] as int)),
       if (x['partners'] != 0) SumRow('− ${tr('Remises partenaires')}', dt(x['partners'] as int)),
       for (final e in (x['expenses'] as List).cast<Json>())
         SumRow(

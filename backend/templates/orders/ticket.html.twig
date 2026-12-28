@@ -15,8 +15,16 @@
         <tr><td>Opération</td><td class="n">{{ ticket.cancelled ? 'Annulation' : 'Vente' }}</td></tr>
         <tr><td>Ticket n°</td><td class="n">{{ ticket.number }}</td></tr>
         <tr><td>{{ ticket.table }}</td><td class="n">{{ order.validatedAt|date('d/m/Y H:i') }}</td></tr>
+        {% if order.wantedAt %}<tr><td>Pour</td><td class="n">{{ order.wantedAt|date('H:i') }}</td></tr>{% endif %}
         {% if ticket.cancelled and order.closedAt %}<tr><td>Annulé le</td><td class="n">{{ order.closedAt|date('d/m/Y H:i') }}</td></tr>{% endif %}
     </table>
+    {% if order.customerPhone or order.address %}
+        <hr>
+        {% if order.customerName %}<div><b>{{ order.customerName }}</b></div>{% endif %}
+        {% if order.customerPhone %}<div>Tél. {{ order.customerPhone }}</div>{% endif %}
+        {% if order.address %}<div>{{ order.address }}</div>{% endif %}
+        {% if order.note %}<div>{{ order.note }}</div>{% endif %}
+    {% endif %}
     <hr>
     <table>
         {% for line in order.lines %}

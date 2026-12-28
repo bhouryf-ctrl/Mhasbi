@@ -24,6 +24,7 @@ import 'count_screen.dart';
 import 'finish_day_screen.dart';
 import 'hr_daily_screens.dart';
 import 'my_hr_screen.dart';
+import 'away_orders.dart';
 import 'orders_screen.dart';
 import 'pastry_screen.dart';
 import 'planning_screen.dart';
@@ -75,7 +76,7 @@ class _EmployeeHomeState extends State<EmployeeHome> {
     final orders = _hasOrders;
     try {
       final day = await loadDay(context);
-      final list = orders ? (await api.get('/api/orders', {'status': 'today'}) as List).cast<Json>() : const <Json>[];
+      final list = orders ? (await api.get('/api/orders', {'status': 'today', 'away': '1'}) as List).cast<Json>() : const <Json>[];
       if (mounted) setState(() => (_day = day, _orders = list, _error = null));
     } catch (e) {
       if (mounted) setState(() => _error = e);
@@ -131,7 +132,8 @@ class _EmployeeHomeState extends State<EmployeeHome> {
     final count = _counts ? _count : null;
     final left = _day?.steps.where((s) => s.kind == StepKind.leftovers).firstOrNull;
     final ticket = _day?.steps.where((s) => s.kind == StepKind.check).firstOrNull;
-    final busy = BusyTable.of(withWaiting([..._orders], SessionScope.api(context).status.pending)).length;
+    final all = withWaiting([..._orders], SessionScope.api(context).status.pending);
+    final busy = BusyTable.of(all).length + awayOpen(all).length;
     final cash = _day?.step('cash');
     final drawer = cash == null ? null : cash['closureId'] as int?;
     final closed = _day?.closed ?? false;

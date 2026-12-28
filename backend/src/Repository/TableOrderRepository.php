@@ -64,6 +64,7 @@ final class TableOrderRepository extends ServiceEntityRepository
             ->where('o.cafe = :cafe')
             ->andWhere('o.status = :status')
             ->setParameter('cafe', $cafe)
+            ->andWhere('o.diningTable IS NOT NULL')
             ->setParameter('status', OrderStatus::Pending)
             ->groupBy('o.diningTable')
             ->getQuery()->getArrayResult();
@@ -98,6 +99,33 @@ final class TableOrderRepository extends ServiceEntityRepository
             ->setParameter('table', $table)
             ->setParameter('status', OrderStatus::Pending)
             ->getQuery()->getSingleScalarResult();
+    }
+
+    /**
+     * Dernières commandes à emporter ou livrées de ce téléphone, la plus récente d'abord.
+     *
+     * @return list<array{customerName: ?string, address: ?string}>
+     */
+    public function awayOf(Cafe $cafe, string $phone): array
+    {
+        return $this->createQueryBuilder('o')
+            ->select('o.customerName', 'o.address')
+            ->where('o.cafe = :cafe AND o.away IS NOT NULL AND o.customerPhone = :phone AND o.status IN (:done)')
+            ->setParameter('cafe', $cafe)->setParameter('phone', $phone)
+            ->setParameter('done', [OrderStatus::Validated, OrderStatus::Served])
+            ->orderBy('o.id', 'DESC')->setMaxResults(50)
+            ->getQuery()->getArrayResult();
+    }
+
+    /** @return list<string> livreurs des dernières semaines, le plus récent d'abord */
+    public function lastCouriers(Cafe $cafe): array
+    {
+        return array_column($this->createQueryBuilder('o')
+            ->select('o.courier AS name', 'MAX(o.id) AS last')
+            ->where('o.cafe = :cafe AND o.courier IS NOT NULL AND o.createdAt >= :since')
+            ->setParameter('cafe', $cafe)->setParameter('since', new \DateTimeImmutable('-30 days'))
+            ->groupBy('o.courier')->orderBy('last', 'DESC')->setMaxResults(6)
+            ->getQuery()->getArrayResult(), 'name');
     }
 
     public function lastTicketNumber(Cafe $cafe): int
