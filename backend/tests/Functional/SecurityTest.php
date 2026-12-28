@@ -34,7 +34,7 @@ final class SecurityTest extends ApiTestCase
         $em->flush();
         $this->loginAs($owner);
 
-        foreach (['/api/treasury', '/api/%74reasury', '/api/payrol%6C', '/api/plannin%67/rules', '/api/expense%73', '/api/handove%72'] as $uri) {
+        foreach (['/api/treasury', '/api/%74reasury', '/api/payrol%6C', '/api/accountin%67/ledger', '/api/expense%73', '/api/handove%72'] as $uri) {
             $this->rawGet($uri);
             self::assertResponseStatusCodeSame(403, $uri);
         }

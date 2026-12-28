@@ -236,9 +236,9 @@
       "موظفين"
     ],
     "link": "services",
-    "fr": "Mhasbi prépare le planning, note la présence et calcule les bulletins de paie, avec la CNSS et l’impôt. Chaque employé voit ses heures sur son téléphone. C’est dans la formule Premium. Faites valider la paie par votre comptable.",
-    "derja": "Mhasbi yhadher el planning, ysajjel el présence w ya7seb les bulletins de paie, bel CNSS w el impôt. Kol khaddem ychouf sway3ou fi telifounou. Hedha fi Premium. Khalli el comptable ythabbet el paie.",
-    "ar": "محاسبي يحضر البلانينغ، يسجل الحضور ويحسب بطاقات الخلاص، بالـCNSS والضريبة. كل خدام يشوف سوايعو في تليفونو. هذا في فورمول Premium. وخلي المحاسب يثبت."
+    "fr": "Mhasbi prépare le planning, note la présence et calcule les bulletins de paie, avec la CNSS et l’impôt. Chaque employé voit ses heures sur son téléphone. La paie est dans la formule Premium ; le planning aussi, sauf pour les cafés et les salons de thé, qui l’ont dès l’Essentiel. Faites valider la paie par votre comptable.",
+    "derja": "Mhasbi yhadher el planning, ysajjel el présence w ya7seb les bulletins de paie, bel CNSS w el impôt. Kol khaddem ychouf sway3ou fi telifounou. El paie fi Premium. El planning zeda, ama lel 9hawi w salons de thé mawjoud mel Essentiel. Khalli el comptable ythabbet el paie.",
+    "ar": "محاسبي يحضر البلانينغ، يسجل الحضور ويحسب بطاقات الخلاص، بالـCNSS والضريبة. كل خدام يشوف سوايعو في تليفونو. الخلاص في فورمول Premium. البلانينغ زادة، أما للقهاوي وصالونات الشاي موجود من Essentiel. وخلي المحاسب يثبت."
   },
   {
     "id": "comptable",
