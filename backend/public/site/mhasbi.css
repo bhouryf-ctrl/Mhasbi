@@ -102,11 +102,9 @@ h2 time{display:block;color:var(--gris);font-weight:500}
 .bloc:has(#an:checked) .an{display:inline}
 .bloc:has(#an:checked) .mois{display:none}
 /* Tarifs : une carte par formule ; le métier et la durée choisis montrent leurs prix et leurs lignes, sans script */
-.tarifs{margin-top:clamp(72px,10vw,150px);padding-top:clamp(56px,7vw,100px);padding-bottom:clamp(56px,7vw,100px);background:#F3F5FA;text-align:center}
-.tarifs>p{margin-left:auto;margin-right:auto}
-.reglages{display:flex;flex-direction:column;align-items:center;gap:12px;margin-top:32px}
-.tarifs .choix{margin:0;background:#fff}
-.metier{max-width:100%;flex-wrap:wrap;justify-content:center}
+.reglages{display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin-top:32px}
+.tarifs .choix{margin:0}
+.metier{max-width:100%;flex-wrap:wrap}
 .si{display:none}
 .tarifs:has(#m-cafe:checked) li.cafe{display:flex}.tarifs:has(#m-cafe:checked) span.cafe{display:inline}
 .tarifs:has(#m-salon:checked) li.salon{display:flex}.tarifs:has(#m-salon:checked) span.salon{display:inline}
@@ -115,23 +113,20 @@ h2 time{display:block;color:var(--gris);font-weight:500}
 .tarifs:has(#m-epicerie:checked) li.epicerie{display:flex}.tarifs:has(#m-epicerie:checked) span.epicerie{display:inline}
 .tarifs:has(#m-boutique:checked) li.boutique{display:flex}.tarifs:has(#m-boutique:checked) span.boutique{display:inline}
 .tarifs:has(#m-restaurant:checked) .essentiel{display:none}
-.cartes{display:grid;gap:20px;max-width:440px;margin:32px auto 0;text-align:left}
-.carte{border-radius:28px;background:#fff;box-shadow:0 10px 30px rgba(14,22,48,.07)}
-.tete{padding:10px 10px 14px;border-radius:28px;box-shadow:0 8px 18px rgba(14,22,48,.07)}
-.montant{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;gap:36px;padding:16px;border-radius:20px;background:#EDF0F6}
-.carte h3{margin:0;padding:6px 14px;border-radius:20px;background:#fff;font-size:17px;line-height:1.3;font-weight:600}
-.montant p{font-size:20px;font-weight:600;line-height:1;white-space:nowrap}
-.montant b{font-size:46px;letter-spacing:-.04em}
-.pour{margin:16px 8px;font-size:17px;line-height:1.4}
-.carte .bouton{display:flex;border-radius:26px}
-.pro{box-shadow:0 22px 50px rgba(47,85,184,.2)}
-.pro .montant{background:linear-gradient(120deg,#C9D8FF,#9DB9FA)}
-.carte ul{margin:0;padding:20px 18px 26px;list-style:none}
+.cartes{display:grid;gap:20px;margin-top:32px}
+.carte{padding:24px 20px;border:1.5px solid var(--ligne);border-radius:14px}
+.pro{border-color:var(--nuit)}
+.carte h3{margin:0;font-size:22px;line-height:1.2;font-weight:650}
+.montant p{margin-top:14px;font-size:20px;font-weight:600;line-height:1;white-space:nowrap}
+.montant b{font-size:46px;letter-spacing:-.035em}
+.pour{margin:16px 0 20px;line-height:1.4}
+.carte .bouton{display:flex}
+.carte ul{margin:22px 0 0;padding:14px 0 0;border-top:1px solid var(--ligne);list-style:none}
 .carte li{align-items:flex-start;gap:12px;padding:6px 0;font-size:17px;line-height:1.4}
 .carte li:not(.si){display:flex}
-.carte li::before{content:"";flex:none;width:6px;height:12px;margin:4px 3px 0 4px;border:solid #2F55B8;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
-.tarifs>.petit{margin-top:28px}
-.tous{max-width:900px;margin:12px auto 0}
+.carte li::before{content:"";flex:none;width:6px;height:12px;margin:4px 3px 0 4px;border:solid;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.bloc>.petit{margin-top:28px}
+.tous{margin-top:12px}
 .tous summary{display:inline-flex;align-items:center;min-height:44px;font-weight:600;text-decoration:underline;text-underline-offset:4px;cursor:pointer;list-style:none}
 .tous summary::-webkit-details-marker{display:none}
 .petit{color:var(--gris);font-size:17px}
@@ -177,8 +172,9 @@ h2 time{display:block;color:var(--gris);font-weight:500}
   .ouverture .sous{font-size:22px;max-width:25em}
   .image{margin:0}
   .rangs li{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);align-items:baseline}
-  .cartes{grid-template-columns:repeat(3,minmax(0,1fr));max-width:1160px;gap:24px}
-  .tarifs:has(#m-restaurant:checked) .cartes{grid-template-columns:repeat(2,minmax(0,1fr));max-width:765px}
+  .cartes{grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+  .tarifs:has(#m-restaurant:checked) .cartes{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .carte{padding:28px}
   .pour{min-height:2.8em}
   .texte p{font-size:20px}
   .texte #effet{font-size:18px}
