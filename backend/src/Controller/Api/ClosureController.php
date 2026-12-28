@@ -39,6 +39,9 @@ final class ClosureController extends ApiController
 {
     use DocumentUploads;
 
+    /** Un ticket, même très long, en 15 photos au plus : le service de lecture limite le poids d'un envoi. */
+    private const TICKET_PHOTOS = 15;
+
     public function __construct(EntityManagerInterface $em, Presenter $presenter, private readonly DayState $state, private readonly TicketCheck $checks)
     {
         parent::__construct($em, $presenter);
@@ -67,7 +70,7 @@ final class ClosureController extends ApiController
     {
         $cafe = $this->cafe();
         $form = Payload::fromArray($request->request->all());
-        $closure = new CashClosure($cafe, $form->string('register', '1', 30) ?: '1', $this->storePages($request, $storage, $cafe->getId()));
+        $closure = new CashClosure($cafe, $form->string('register', '1', 30) ?: '1', $this->storePages($request, $storage, $cafe->getId(), self::TICKET_PHOTOS));
         $closure->setBusinessDate($form->date('businessDate'));
         $this->state->assertOpen($cafe, $closure->getBusinessDate());
         $user = $this->getUser();
@@ -544,12 +547,36 @@ final class ClosureController extends ApiController
         }
         $photos->assertAvailable($this->cafe(), \count($closure->getPages()), ticket: true);
         $this->uploadQuota?->reserve($this->cafe()->getId(), \count($closure->getPages()), 0);
+
+        return $this->readAll($closure, $bus);
+    }
+
+    /** Un morceau du ticket manquait : photos en plus (« pages[] »), puis tout le ticket est relu. */
+    #[Route('/{id}/pages', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function addPages(int $id, Request $request, DocumentStorage $storage, MessageBusInterface $bus, \App\Service\Billing\PhotoAllowance $photos): JsonResponse
+    {
+        $closure = $this->own(CashClosure::class, $id);
+        if (DocumentStatus::ToVerify !== $closure->getStatus() || [] === $closure->getPages()) {
+            throw new BusinessRuleException(['On ajoute une photo seulement à un ticket photographié, avant sa validation.']);
+        }
+        $all = \count($closure->getPages()) + \count($request->files->all('pages'));
+        if ($all > self::TICKET_PHOTOS) {
+            throw new BusinessRuleException([sprintf('%d photos au plus pour un ticket.', self::TICKET_PHOTOS)]);
+        }
+        $photos->assertAvailable($this->cafe(), $all, ticket: true);
+        $closure->addPages($this->storePages($request, $storage, $this->cafe()->getId(), self::TICKET_PHOTOS));
+
+        return $this->readAll($closure, $bus);
+    }
+
+    private function readAll(CashClosure $closure, MessageBusInterface $bus): JsonResponse
+    {
         $closure->clearLines();
         $closure->setTicketCheck(null);
         $closure->setReadingError(null);
         $closure->setStatus(DocumentStatus::Reading);
         $this->em->flush();
-        $bus->dispatch(new ReadDocument(ReadDocument::CLOSURE, $id));
+        $bus->dispatch(new ReadDocument(ReadDocument::CLOSURE, $closure->getId()));
         $this->em->refresh($closure);
 
         return $this->json($this->presenter->closure($closure), Response::HTTP_ACCEPTED);

@@ -178,6 +178,7 @@ class ReadingFailedBox extends StatelessWidget {
     final text = switch (error) {
       'unreadable' => tr('La photo n\'a pas pu être lue : elle est peut-être floue, sombre ou coupée. Relisez-la, reprenez une photo, ou remplissez les champs à la main.'),
       'file' => tr('La photo est introuvable sur le serveur. Supprimez ce document et reprenez la photo, ou remplissez les champs à la main.'),
+      'too_long' => tr('Ce ticket est trop long pour être lu en une fois. Écrivez son total à la main : Mhasbi le compare au comptage.'),
       'limit' => tr('La lecture automatique comprise ce mois-ci dans votre formule est épuisée. Remplissez les champs à la main, ou choisissez une formule qui en comprend plus (Réglages > Abonnement).'),
       _ => tr('La lecture automatique n\'a pas répondu. Réessayez dans un moment, ou remplissez les champs à la main.'),
     };
@@ -187,7 +188,7 @@ class ReadingFailedBox extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Notice(text, tone: Tone.warn),
-          if (error != 'file') ...[const SizedBox(height: 8), ActionButton(label: tr('Relire la photo'), icon: Symbols.refresh_rounded, onPressed: onRetry)],
+          if (error != 'file' && error != 'too_long') ...[const SizedBox(height: 8), ActionButton(label: tr('Relire la photo'), icon: Symbols.refresh_rounded, onPressed: onRetry)],
         ],
       ),
     );
@@ -205,6 +206,10 @@ class IssuesBox extends StatelessWidget {
     if (issues.isEmpty) {
       return Notice(tr('Lecture cohérente : relisez rapidement puis validez.'), tone: Tone.ok);
     }
+    // Un long document : ce qui touche l'ensemble d'abord, le reste est signalé sur chaque ligne
+    int rank(Issue i) => i.line == null ? 0 : (i.field.endsWith('.article') ? 2 : 1);
+    final sorted = [for (var r = 0; r < 3; r++) ...issues.where((i) => rank(i) == r)];
+    final shown = issues.length > 10 ? sorted.take(8).toList() : issues;
     return Card(
       color: AppColors.warnSoft,
       child: Padding(
@@ -217,7 +222,7 @@ class IssuesBox extends StatelessWidget {
               style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.warn),
             ),
             const SizedBox(height: 6),
-            for (final issue in issues)
+            for (final issue in shown)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Row(
@@ -225,10 +230,15 @@ class IssuesBox extends StatelessWidget {
                   children: [
                     Text('•  ', style: TextStyle(color: AppColors.warn)),
                     Expanded(
-                      child: Text(issue.message, style: TextStyle(color: AppColors.warn)),
+                      child: Text(trServer(issue.message), style: TextStyle(color: AppColors.warn)),
                     ),
                   ],
                 ),
+              ),
+            if (shown.length < issues.length)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(tr('Et {0} autres, signalés sur leur ligne.', [issues.length - shown.length]), style: TextStyle(color: AppColors.warn)),
               ),
           ],
         ),

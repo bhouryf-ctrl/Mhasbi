@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'hr_daily_screens.dart' show tipsMessage;
@@ -65,7 +66,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
   @override
   void dispose() {
     _poll?.cancel();
-    for (final c in [_register, _total, _cash, _card, _counted, _tips, _covers, _float]) {
+    for (final c in [_register, _total, _cash, _card, _counted, _tips, _covers, _float, _search]) {
       c.dispose();
     }
     super.dispose();
@@ -125,6 +126,41 @@ class _ClosureScreenState extends State<ClosureScreen> {
   }
 
   Future<void> _readAgain() async => _apply(Closure.fromJson(await _api.post('$_path/read') as Json));
+
+  /// Morceau du ticket qui manquait : la photo s'ajoute aux autres et tout est relu.
+  Future<void> _addPhoto() async {
+    final source = MediaQuery.sizeOf(context).width >= Breakpoints.desktop ? ImageSource.gallery : ImageSource.camera;
+    final file = await ImagePicker().pickImage(source: source, imageQuality: 85, maxWidth: 2400);
+    if (file == null || !mounted) return;
+    // Depuis l'écran de correction : la nouvelle lecture remplace ce qui a été écrit à la main
+    if (_closure?.check == null || _fix) {
+      final ok = await confirmSheet(context, title: tr('Relire tout le ticket ?'), text: tr('Vos corrections sur ce ticket seront remplacées par la nouvelle lecture.'), ok: tr('Relire'));
+      if (!ok || !mounted) return;
+    }
+    _fix = false;
+    _apply(Closure.fromJson(await _api.upload('$_path/pages', [UploadPage(file.name, await file.readAsBytes(), file.mimeType ?? 'image/jpeg')]) as Json));
+  }
+
+  /// Au-delà, les lignes se cherchent : un ticket de 150 lignes ne se relit pas en entier sur un téléphone.
+  static const _many = 25;
+  final _search = TextEditingController();
+  bool _everyLine = false;
+  int _limit = _many;
+
+  /// Lecture incertaine ou nom inconnu ; un article sans recette n'est pas une erreur de lecture.
+  Set<int> get _flagged => {
+    for (final i in _closure?.issues ?? const <Issue>[])
+      if (i.line case final n? when n < _lines.length && !(i.field.endsWith('.article') && _lines[n].articleId != null)) n,
+  };
+
+  /// Lignes affichées : toutes sur un ticket court ; sinon celles à vérifier, ou celles qu'on cherche.
+  List<int> get _visible {
+    final all = [for (var i = 0; i < _lines.length; i++) i];
+    if (_lines.length <= _many) return all;
+    final words = _search.text.trim().toLowerCase();
+    if (words.isNotEmpty) return all.where((i) => _lines[i].label.toLowerCase().contains(words)).toList();
+    return _everyLine ? all : all.where((i) => _flagged.contains(i) || _lines[i].label.isEmpty).toList();
+  }
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) throw ApiException(0, [tr('Corrigez les champs signalés en rouge.')]);
@@ -225,6 +261,8 @@ class _ClosureScreenState extends State<ClosureScreen> {
         onEdit: () => setState(() => _fix = true),
         onDelete: () => _removeTicket(closure),
         onCreate: _createArticle,
+        onAddPhoto: _addPhoto,
+        onReadAgain: _readAgain,
       );
     }
     final edited = closure != null && !closure.reading && !closure.validated;
@@ -546,7 +584,13 @@ class _ClosureScreenState extends State<ClosureScreen> {
       bottom: 24,
       children: [
         PagesStrip(basePath: _path, count: c.pageCount),
-        if (c.pageCount > 0) const SizedBox(height: 12),
+        if (c.pageCount > 0) ...[
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ActionButton(label: tr('Ajouter une photo'), icon: Symbols.add_a_photo_rounded, secondary: true, onPressed: _addPhoto),
+          ),
+          const SizedBox(height: 12),
+        ],
         ReadingFailedBox(error: c.readingError, onRetry: _readAgain),
         if (c.readingError == null) IssuesBox(issues: c.issues),
         Row(
@@ -602,7 +646,27 @@ class _ClosureScreenState extends State<ClosureScreen> {
             onPressed: () => setState(() => _lines = [..._lines, SaleLine(label: '')]),
           ),
         ),
-        for (var i = 0; i < _lines.length; i++)
+        if (c.pageCount > 0 && _lines.isNotEmpty && _lines.every((l) => l.amount != null))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(tr('Somme des lignes {0} · Total du ticket {1}', [dt(_lines.fold<int>(0, (a, l) => a + l.amount!)), _total.text.isEmpty ? '–' : dt(parseDt(_total.text))])),
+          ),
+        if (_lines.length > _many) ...[
+          TextField(
+            controller: _search,
+            decoration: InputDecoration(labelText: tr('Chercher une ligne'), prefixIcon: const Icon(Symbols.search_rounded)),
+            onChanged: (_) => setState(() => _limit = _many),
+          ),
+          if (_search.text.trim().isEmpty)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: () => setState(() => (_everyLine = !_everyLine, _limit = _many)),
+                child: Text(_everyLine ? tr('Seulement les lignes à vérifier') : tr('Voir toutes les lignes')),
+              ),
+            ),
+        ],
+        for (final i in _visible.take(_limit))
           _SaleLineEditor(
             key: ObjectKey(_lines[i]),
             line: _lines[i],
@@ -614,6 +678,12 @@ class _ClosureScreenState extends State<ClosureScreen> {
             },
             onCreateArticle: _createArticle,
             onAmount: c.handCounted ? _totalFromLines : null,
+            onEdited: () => setState(() {}),
+          ),
+        if (_visible.length > _limit)
+          TextButton(
+            onPressed: () => setState(() => _limit += _many),
+            child: Text(tr('Voir {0} lignes de plus', [math.min(_many, _visible.length - _limit)])),
           ),
         if (c.machine != null) ...[const SizedBox(height: 12), MachinePanel(c.machine!), const SizedBox(height: 12)],
         // Le tiroir se compte avec le comptage, pas avec le ticket qui le vérifie
@@ -633,7 +703,7 @@ class _ClosureScreenState extends State<ClosureScreen> {
 }
 
 class _SaleLineEditor extends StatefulWidget {
-  const _SaleLineEditor({super.key, required this.line, required this.articles, required this.issues, required this.onRemove, required this.onCreateArticle, this.onAmount});
+  const _SaleLineEditor({super.key, required this.line, required this.articles, required this.issues, required this.onRemove, required this.onCreateArticle, required this.onEdited, this.onAmount});
 
   final SaleLine line;
   final List<Article> articles;
@@ -644,6 +714,9 @@ class _SaleLineEditor extends StatefulWidget {
   /// Vente comptée à la main : la quantité change le montant, puis le total. Null pour un ticket photographié,
   /// où le montant imprimé fait foi.
   final VoidCallback? onAmount;
+
+  /// Un montant a changé : la somme affichée suit
+  final VoidCallback onEdited;
 
   /// Valeur de la liste qui ouvre la création d'un article.
   static const newArticle = -1;
@@ -682,6 +755,7 @@ class _SaleLineEditorState extends State<_SaleLineEditor> {
     widget.line.amount = parseDt(text);
     _unitPrice = _price() ?? _unitPrice;
     widget.onAmount?.call();
+    widget.onEdited();
   }
 
   @override
@@ -719,7 +793,7 @@ class _SaleLineEditorState extends State<_SaleLineEditor> {
             for (final issue in widget.issues)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6, right: 8),
-                child: Text(issue.message, style: TextStyle(color: AppColors.warn, fontSize: 13)),
+                child: Text(trServer(issue.message), style: TextStyle(color: AppColors.warn, fontSize: 13)),
               ),
             Padding(
               padding: const EdgeInsets.only(right: 8),

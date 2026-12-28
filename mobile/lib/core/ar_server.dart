@@ -377,6 +377,10 @@ String _hours(String fr) => fr.replaceAll(' h', ' س');
 /// Messages avec des valeurs : motif reconnu → traduction.
 final serverPatterns = <(RegExp, String Function(RegExpMatch))>[
   (RegExp(r'^Ce ticket semble déjà enregistré : « (.+) » du (.+), (.+)\.$'), (m) => 'التيكي هذا يظهر مسجّل ديجا: « ${m[1]} » نهار ${m[2]}، ${m[3]}.'),
+  (RegExp(r'^Les photos (\d+) et (\d+) ne se touchent pas : il manque peut-être des lignes entre les deux\. Ajoutez une photo de ce morceau\.$'), (m) => 'التصويرة ${m[1]} و${m[2]} موش متّصلين: بالك ناقصين سطور بيناتهم. زيد تصويرة للبلاصة هاذي.'),
+  (RegExp(r'^Montant manquant sur (\d+) ligne\(s\) du ticket : la somme ne peut pas être comparée au total\.$'), (m) => 'السوم ناقص في ${m[1]} من سطور التيكي: ما ننجّموش نقارنو المجموع.'),
+  (RegExp(r"^Il manque (.+) : les lignes lues font (.+), le ticket affiche (.+)\. Une ligne n'a peut-être pas été lue\.$"), (m) => 'ناقص ${m[1]}: السطور اللي تقراو فيهم ${m[2]}، والتيكي مكتوب فيه ${m[3]}. بالك فمّا سطر ما تقراش.'),
+  (RegExp(r'^Il y a (.+) de trop : les lignes lues font (.+), le ticket affiche (.+)\. Une ligne est peut-être comptée deux fois, ou le ticket déduit une remise\.$'), (m) => 'زايد ${m[1]}: السطور اللي تقراو فيهم ${m[2]}، والتيكي مكتوب فيه ${m[3]}. بالك سطر تحسب مرّتين، ولا التيكي فيه تخفيض.'),
   (RegExp(r'^Le ticket porte la date du (.+), mais la journée choisie est le (.+)\.$'), (m) => 'التيكي مكتوب فيه ${m[1]}، أما النهار اللي اخترتو ${m[2]}.'),
   (RegExp(r'^Des ventes sont déjà enregistrées ce jour-là : (.+)\. Si le ticket couvre toute la journée, elles seraient comptées deux fois\.$'), (m) => 'فمّا مبيعات مسجّلة ديجا في النهار هذا: ${m[1]}. كان التيكي متاع النهار الكل، باش تتحسب مرّتين.'),
   (RegExp(r'^Le ticket de caisse du (.+) est déjà enregistré dans les ventes\. Pour compter à la place, annulez d.abord ce ticket\.$'), (m) => 'تيكي ${m[1]} مسجّل ديجا في المبيعات. باش تحسب في بلاصتو، ألغي التيكي قبل.'),

@@ -16,6 +16,7 @@ final class TicketCheckTest extends ApiTestCase
     private string $day;
     private ?ClosureReading $next = null;
     private bool $readerSet = false;
+    private int $photosRead = 0;
 
     protected function setUp(): void
     {
@@ -54,17 +55,21 @@ final class TicketCheckTest extends ApiTestCase
             lines: array_map(static fn (array $l) => ['label' => $l[0], 'quantity' => $l[1], 'amount' => $l[2], 'confidence' => 0.98], $lines),
             ticketNumber: isset($read['number']) ? new ReadField($read['number'], 0.99) : null,
             printedAt: isset($read['time']) ? new ReadField($read['time'], 0.99) : null,
-            inputTokens: 3_000, outputTokens: 1_200,
+            inputTokens: 3_000, outputTokens: 1_200, gaps: $read['gaps'] ?? [],
         );
         $this->next = $reading;
         if (!$this->readerSet) {
             $reader = $this->createStub(DocumentReader::class);
-            $reader->method('readClosure')->willReturnCallback(fn () => $this->next);
+            $reader->method('readClosure')->willReturnCallback(function (array $images) {
+                $this->photosRead = \count($images);
+
+                return $this->next;
+            });
             static::getContainer()->set(DocumentReader::class, $reader);
             $this->readerSet = true;
         }
 
-        return $this->upload('/api/closures', 1, ['register' => $register, 'businessDate' => $day ?? $this->day, 'forService' => '1']);
+        return $this->upload('/api/closures', $read['photos'] ?? 1, ['register' => $register, 'businessDate' => $day ?? $this->day, 'forService' => '1']);
     }
 
     /** Montant des ventes dans la base, tous documents confondus : le seul chiffre qui ne pardonne pas un double compte. */
@@ -273,6 +278,55 @@ final class TicketCheckTest extends ApiTestCase
         self::assertResponseStatusCodeSame(403);
         $this->api('POST', '/api/closures/total', ['totalCollected' => 30_000]);
         self::assertResponseStatusCodeSame(403);
+    }
+
+    public function testOneMissingLineOnALongTicketIsSeenThenThePhotoIsAdded(): void
+    {
+        $this->counting('Soir', ['Expresso' => 400, 'Cappuccino' => 100]);
+        $lines = [];
+        for ($i = 0; $i < 100; ++$i) {
+            $lines[] = ['Expresso', 4, 4_000];
+            $lines[] = ['Cappuccino', 1, 2_000];
+        }
+        // Une ligne de 2 DT manque sur 600 DT : moins de 0,5 %, et pourtant signalée
+        $ticket = $this->ticket(\array_slice($lines, 0, 199), 600_000, ['photos' => 3, 'gaps' => [[2, 3]]]);
+        $issues = array_column($ticket['issues'], 'message', 'field');
+        self::assertStringContainsString('Il manque 2,000 DT', $issues['totalCollected']);
+        self::assertStringContainsString('photos 2 et 3', $issues['photoGap']);
+        $this->api('POST', '/api/closures/'.$ticket['id'].'/check', ['keep' => 'ticket']);
+        self::assertResponseStatusCodeSame(422, 'rien n\'est corrigé sans que le gérant confirme');
+
+        // La photo du morceau manquant : tout est relu, la somme prouve que rien ne manque
+        $this->next = new ClosureReading(
+            businessDate: new ReadField($this->day, 0.99), totalCollected: new ReadField(600_000, 0.99), gaps: [[1, 4]],
+            lines: array_map(static fn (array $l) => ['label' => $l[0], 'quantity' => $l[1], 'amount' => $l[2], 'confidence' => 0.98], $lines),
+        );
+        $again = $this->upload('/api/closures/'.$ticket['id'].'/pages', 1);
+        self::assertResponseStatusCodeSame(202);
+        self::assertSame([4, 4, true], [$this->photosRead, $again['pageCount'], $again['check']['match']]);
+        self::assertSame([], array_values(array_intersect(array_column($again['issues'], 'field'), ['totalCollected', 'photoGap'])));
+        self::assertSame([600_000, 600_000], $this->sold());
+
+        $this->upload('/api/closures/'.$ticket['id'].'/pages', 12);
+        self::assertResponseStatusCodeSame(422, 'quinze photos au plus');
+        $this->api('POST', '/api/closures/'.$ticket['id'].'/check', ['keep' => 'count']);
+        self::assertResponseIsSuccessful();
+        $this->upload('/api/closures/'.$ticket['id'].'/pages', 1);
+        self::assertResponseStatusCodeSame(422, 'ticket déjà vérifié');
+    }
+
+    public function testLineReadTwiceIsSeenAndPhotosOfAnotherCafeAreRefused(): void
+    {
+        $this->counting('Soir', ['Expresso' => 10, 'Cappuccino' => 5]);
+        $ticket = $this->ticket([['Expresso', 10, 10_000], ['Cappuccino', 5, 10_000], ['Cappuccino', 5, 10_000]], 20_000);
+        self::assertStringContainsString('Il y a 10,000 DT de trop', array_column($ticket['issues'], 'message', 'field')['totalCollected']);
+
+        $partly = $this->ticket([['Expresso', 10, 10_000], ['Cappuccino', 5, null]], 20_000);
+        self::assertStringContainsString('sur 1 ligne', array_column($partly['issues'], 'message', 'field')['lineAmounts']);
+
+        $this->loginAs($this->createCafe('Voisin'));
+        $this->upload('/api/closures/'.$ticket['id'].'/pages', 1);
+        self::assertResponseStatusCodeSame(404);
     }
 
     public function testReadingCostIsKept(): void

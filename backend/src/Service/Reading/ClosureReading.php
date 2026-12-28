@@ -22,6 +22,8 @@ final class ClosureReading
         /** Jetons payés pour cette lecture */
         public readonly int $inputTokens = 0,
         public readonly int $outputTokens = 0,
+        /** @var list<array{int, int}> photos qui se suivent sans aucune ligne en commun (numéros de 1 à n) : un morceau manque peut-être */
+        public readonly array $gaps = [],
     ) {
     }
 

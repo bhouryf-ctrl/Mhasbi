@@ -526,6 +526,12 @@ class _TicketScreenState extends State<TicketScreen> {
               spacing: 10,
               runSpacing: 10,
               children: [
+                if (!wide && !_full)
+                  FilledButton.icon(
+                    onPressed: _photo,
+                    icon: const Icon(Symbols.add_a_photo_rounded, size: 20),
+                    label: Text(tr('Photo de la suite')),
+                  ),
                 OutlinedButton.icon(
                   onPressed: () => _take(MediaQuery.sizeOf(context).width >= Breakpoints.desktop ? ImageSource.gallery : ImageSource.camera, replace: shown),
                   icon: const Icon(Symbols.refresh_rounded, size: 20),
@@ -535,6 +541,13 @@ class _TicketScreenState extends State<TicketScreen> {
               ],
             ),
           ],
+          if (!_full)
+            Text(
+              _pages.isEmpty
+                  ? tr('Ticket long ? Prenez plusieurs photos, de haut en bas.')
+                  : tr('Commencez la photo suivante sur les 2 ou 3 dernières lignes de celle-ci. Elles ne seront comptées qu\'une fois.'),
+              style: Txt.muted,
+            ),
           if (!wide && !_full)
             Align(
               alignment: AlignmentDirectional.centerStart,

@@ -37,7 +37,7 @@ class CashClosure
     #[ORM\Column(length: 20, enumType: DocumentStatus::class)]
     private DocumentStatus $status = DocumentStatus::Reading;
 
-    /** Lecture automatique qui n'a rien donné : service (coupure), unreadable (photo illisible), file (photo introuvable) ; null si tout va bien. */
+    /** Lecture automatique qui n'a rien donné : service (coupure), too_long (trop de lignes), unreadable (photo illisible), file (photo introuvable) ; null si tout va bien. */
     #[ORM\Column(length: 20, nullable: true)]
     private ?string $readingError = null;
 
@@ -609,6 +609,12 @@ class CashClosure
     public function getPages(): array
     {
         return $this->pages;
+    }
+
+    /** @param list<string> $keys photos ajoutées après coup, pour un morceau du ticket qui manquait */
+    public function addPages(array $keys): void
+    {
+        $this->pages = [...$this->pages, ...$keys];
     }
 
     /** @return Collection<int, SaleLine> */

@@ -26,7 +26,7 @@ trait DocumentUploads
     }
 
     /** @return list<string> clés de stockage */
-    private function storePages(Request $request, DocumentStorage $storage, int $cafeId): array
+    private function storePages(Request $request, DocumentStorage $storage, int $cafeId, int $max = self::MAX_PAGES): array
     {
         $files = $request->files->all('pages');
         if ([] === $files) {
@@ -35,8 +35,8 @@ trait DocumentUploads
                 ? 'Envoi trop lourd : 15 Mo au plus par photo. Reprenez la photo en qualité normale ou envoyez moins de pages à la fois.'
                 : 'Ajoutez au moins une photo du document.']);
         }
-        if (\count($files) > self::MAX_PAGES) {
-            throw new BusinessRuleException([sprintf('%d pages au plus par envoi.', self::MAX_PAGES)]);
+        if (\count($files) > $max) {
+            throw new BusinessRuleException([sprintf('%d pages au plus par envoi.', $max)]);
         }
 
         // Plafond du jour par café (photos lues par l'IA, place sur le disque)

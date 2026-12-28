@@ -14,7 +14,7 @@ import 'service_kit.dart';
 /// Établissement qui a déjà sa caisse : le comptage de la journée et le ticket final, côte à côte.
 /// On relie les noms inconnus, puis on garde le comptage ou on le corrige d'après le ticket.
 class TicketCheckView extends StatefulWidget {
-  const TicketCheckView({super.key, required this.closure, required this.articles, required this.onChanged, required this.onEdit, required this.onDelete, required this.onCreate});
+  const TicketCheckView({super.key, required this.closure, required this.articles, required this.onChanged, required this.onEdit, required this.onDelete, required this.onCreate, required this.onAddPhoto, required this.onReadAgain});
 
   final Closure closure;
   final List<Article> articles;
@@ -30,6 +30,10 @@ class TicketCheckView extends StatefulWidget {
 
   /// Crée l'article d'une ligne du ticket
   final Future<Article?> Function(SaleLine line) onCreate;
+
+  /// Photo d'un morceau du ticket qui manquait : tout est relu
+  final Future<void> Function() onAddPhoto;
+  final Future<void> Function() onReadAgain;
 
   @override
   State<TicketCheckView> createState() => _TicketCheckViewState();
@@ -111,11 +115,11 @@ class _TicketCheckViewState extends State<TicketCheckView> {
   });
 
   /// « EXP » du ticket est l'article « Express » : retenu pour les prochains tickets.
-  Future<void> _link(Json row) async {
+  Future<void> _link(Json row, {int? guess}) async {
     final label = (row['labels'] as List).first as String;
     final search = TextEditingController();
     final articles = _likely(row);
-    final picked = await openSheet<int>(
+    final picked = guess ?? await openSheet<int>(
       context,
       title: tr('« {0} », c\'est quel article ?', [label]),
       builder: (c) => StatefulBuilder(
@@ -163,7 +167,16 @@ class _TicketCheckViewState extends State<TicketCheckView> {
   }
 
   /// Les articles les plus probables en tête : même début de nom, même prix, compté mais absent du ticket.
-  List<Article> _likely(Json row) {
+  List<Article> _likely(Json row) => [for (final (a, _) in _scored(row)) a];
+
+  /// Presque sûr : même début de nom et un autre indice, sans concurrent. Proposé en un geste, jamais relié tout seul.
+  Article? _guess(Json row) {
+    final all = _scored(row);
+    if (all.isEmpty || all.first.$2 < 5 || (all.length > 1 && all[1].$2 == all.first.$2)) return null;
+    return all.first.$1;
+  }
+
+  List<(Article, int)> _scored(Json row) {
     final label = (row['name'] as String).toLowerCase();
     final t = row['ticket'] as Json;
     final amount = t['amount'] as int?;
@@ -177,8 +190,11 @@ class _TicketCheckViewState extends State<TicketCheckView> {
         (alone.contains(a.id) ? 2 : 0) +
         (amount != null && n > 0 && a.salePrice > 0 && amount == a.salePrice * n ? 1 : 0);
     final all = [for (final a in widget.articles) (a, score(a))]..sort((x, y) => y.$2 != x.$2 ? y.$2.compareTo(x.$2) : x.$1.name.toLowerCase().compareTo(y.$1.name.toLowerCase()));
-    return [for (final (a, _) in all) a];
+    return all;
   }
+
+  /// Somme des lignes lues ; null dès qu'un montant n'est pas imprimé.
+  int? get _linesSum => _c.lines.any((l) => l.amount == null) ? null : _c.lines.fold<int>(0, (a, l) => a + l.amount!);
 
   /// Lignes du ticket lues sans certitude.
   Set<String> get _unsure => {
@@ -198,7 +214,8 @@ class _TicketCheckViewState extends State<TicketCheckView> {
     final labels = (r['labels'] as List).cast<String>().where((l) => l.toLowerCase() != (r['name'] as String).toLowerCase()).join(', ');
     final unsure = _pending && (r['labels'] as List).any(_unsure.contains);
     if (state == 'unknown') {
-      return Line(
+      final guess = _pending ? _guess(r) : null;
+      final line = Line(
         title: r['name'] as String,
         sub: [
           [
@@ -208,6 +225,14 @@ class _TicketCheckViewState extends State<TicketCheckView> {
           if (unsure) tr('Lecture incertaine'),
         ].join('\n'),
         trailing: _pending ? OutlinedButton(onPressed: _busy ? null : () => _link(r), child: Text(tr('Relier'))) : Tag(tr('Nom inconnu'), mood: Mood.warn),
+      );
+      if (guess == null) return line;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          line,
+          QuietButton(icon: Symbols.check_rounded, label: tr('Oui, c\'est {0}', [guess.name]), onTap: _busy ? null : () => _link(r, guess: guess.id)),
+        ],
       );
     }
     final money = state == 'amount';
@@ -237,6 +262,12 @@ class _TicketCheckViewState extends State<TicketCheckView> {
     ];
     final services = (_check['services'] as List).cast<Json>();
     final gap = _gap;
+    final sum = _linesSum;
+    // Le doute qu'une photo de plus peut lever : un morceau manquant d'abord, sinon une somme trop petite
+    final photo = _c.pageCount == 0
+        ? null
+        : _c.doubts.where((d) => d.field == 'photoGap').firstOrNull ??
+              (sum != null && _c.totalCollected != null && sum < _c.totalCollected! ? _c.doubts.where((d) => d.field == 'totalCollected').firstOrNull : null);
     final kept = _check['kept'] as String?;
     final Widget verdict = !_pending
         ? Note(
@@ -300,9 +331,16 @@ class _TicketCheckViewState extends State<TicketCheckView> {
               ],
             ),
       children: [
+        if (_pending) ReadingFailedBox(error: _c.readingError, onRetry: widget.onReadAgain),
         verdict,
         if (_pending)
-          for (final d in _c.doubts) Note(trServer(d.message), mood: Mood.warn),
+          for (final d in _c.doubts)
+            Note(
+              trServer(d.message),
+              mood: Mood.warn,
+              action: d == photo ? tr('Ajouter une photo') : null,
+              onAction: d == photo ? () => _run(widget.onAddPhoto) : null,
+            ),
         Panel(
           children: [
             SumList([
@@ -318,6 +356,8 @@ class _TicketCheckViewState extends State<TicketCheckView> {
             ]),
           ],
         ),
+        if (_detailed && _c.lines.length > 1 && sum != null && _c.totalCollected != null && (sum - _c.totalCollected!).abs() <= 10)
+          Note(tr('{0} lignes lues. Leur somme est égale au total du ticket.', [_c.lines.length]), mood: Mood.ok),
         if (!_detailed)
           Note(tr('Ce ticket donne seulement le total. Pour un détail, corrigez le comptage puis revenez ici.'))
         else if (different.isNotEmpty)

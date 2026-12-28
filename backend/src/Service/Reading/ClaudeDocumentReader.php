@@ -17,6 +17,9 @@ final class ClaudeDocumentReader implements DocumentReader, FloorPlanReader
 {
     public const DEFAULT_MODEL = 'claude-opus-5-5';
 
+    /** Ticket de caisse : environ 45 jetons par ligne, de quoi lire plus de 500 lignes */
+    private const LONG_ANSWER = 32000;
+
     private const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
     private const INSTRUCTIONS = <<<'TXT'
@@ -52,6 +55,8 @@ final class ClaudeDocumentReader implements DocumentReader, FloorPlanReader
     public function __construct(
         private readonly Client $client,
         private readonly string $model = self::DEFAULT_MODEL,
+        /** Client qui attend plus longtemps : un ticket de plusieurs centaines de lignes s'écrit en plusieurs minutes */
+        private readonly ?Client $patientClient = null,
     ) {
     }
 
@@ -100,9 +105,19 @@ final class ClaudeDocumentReader implements DocumentReader, FloorPlanReader
               les annulations, les remises et les ventes par serveur n'en sont pas.
             - Si le ticket donne les familles puis le détail des articles, ne relève que les articles : jamais les deux.
             - Beaucoup de tickets ne donnent que des totaux : lines = [], c'est normal.
-            - Le même article imprimé deux fois reste deux lignes. Quantité ou montant non imprimé : null.
+            - Relève toutes les lignes de vente, jusqu'à la dernière, sans en résumer ni en sauter.
+            - Un long ticket est photographié en plusieurs fois, de haut en bas ; une photo reprise ou ajoutée après coup
+              peut arriver en dernier. Remets les morceaux dans l'ordre du ticket.
+            - Les dernières lignes d'une photo sont souvent reprises en haut de la suivante : c'est le même papier, ces
+              lignes ne comptent qu'une fois. Une ligne coupée au bord se lit sur la photo où elle est entière.
+            - En dehors de ces reprises, le même article imprimé deux fois reste deux lignes. Quantité ou montant non
+              imprimé : null.
+            - gaps : pour deux morceaux qui se suivent sans aucune ligne ni bord de papier en commun, donc sans preuve que
+              rien ne manque entre eux, donne les numéros des deux photos (1 = la première envoyée). [] s'il n'y a qu'une
+              photo ou si tout se raccorde. N'invente jamais les lignes manquantes et ne corrige pas une ligne pour tomber
+              sur le total.
             - Chaque ligne a une seule confidence, celle de sa valeur la moins sûre.
-            TXT, self::closureSchema());
+            TXT, self::closureSchema(), maxTokens: self::LONG_ANSWER);
         [$input, $output] = $this->tokens;
         if (!$data['readable']) {
             return new ClosureReading(inputTokens: $input, outputTokens: $output);
@@ -124,6 +139,10 @@ final class ClaudeDocumentReader implements DocumentReader, FloorPlanReader
             ], $data['lines']))),
             inputTokens: $input,
             outputTokens: $output,
+            gaps: array_values(array_map(
+                static fn (array $g) => [(int) $g['after'], (int) $g['before']],
+                array_filter($data['gaps'] ?? [], static fn (array $g) => $g['after'] !== $g['before'] && min($g['after'], $g['before']) >= 1 && max($g['after'], $g['before']) <= \count($images)),
+            )),
         );
     }
 
@@ -208,7 +227,7 @@ final class ClaudeDocumentReader implements DocumentReader, FloorPlanReader
      *
      * @return array<string, mixed>
      */
-    private function ask(array $images, string $task, array $schema, string $instructions = self::INSTRUCTIONS): array
+    private function ask(array $images, string $task, array $schema, string $instructions = self::INSTRUCTIONS, int $maxTokens = 16000): array
     {
         if ([] === $images) {
             throw new ReadingFailed('Aucune page à lire.');
@@ -217,9 +236,10 @@ final class ClaudeDocumentReader implements DocumentReader, FloorPlanReader
         $content[] = ['type' => 'text', 'text' => $task];
 
         try {
-            $message = $this->client->beta->messages->create(
+            $client = $maxTokens > 16000 ? $this->patientClient ?? $this->client : $this->client;
+            $message = $client->beta->messages->create(
                 model: $this->model,
-                maxTokens: 16000,
+                maxTokens: $maxTokens,
                 system: $instructions,
                 messages: [['role' => 'user', 'content' => $content]],
                 outputConfig: ['effort' => 'medium', 'format' => ['type' => 'json_schema', 'schema' => $schema]],
@@ -237,6 +257,9 @@ final class ClaudeDocumentReader implements DocumentReader, FloorPlanReader
         ];
 
         $stop = (string) ($message->stopReason ?? '');
+        if ('max_tokens' === $stop) {
+            throw ReadingFailed::tooLong('Document trop long pour une seule lecture (max_tokens).');
+        }
         if ('end_turn' !== $stop) {
             throw new ReadingFailed(sprintf('Lecture interrompue (%s).', $stop ?: 'raison inconnue'));
         }
@@ -381,6 +404,10 @@ final class ClaudeDocumentReader implements DocumentReader, FloorPlanReader
                 'quantity' => ['type' => ['number', 'null'], 'description' => 'Quantité vendue'],
                 'amount' => ['type' => ['number', 'null'], 'description' => 'Montant de la ligne en dinars'],
                 'confidence' => ['type' => 'number', 'description' => 'Certitude de la ligne entière, entre 0 et 1'],
+            ])],
+            'gaps' => ['type' => 'array', 'items' => self::object([
+                'after' => ['type' => 'integer', 'description' => 'Numéro de la photo du haut'],
+                'before' => ['type' => 'integer', 'description' => 'Numéro de la photo qui devrait la suivre'],
             ])],
         ]);
     }
