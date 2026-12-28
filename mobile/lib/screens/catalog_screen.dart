@@ -12,6 +12,7 @@ import '../ui/pieces.dart';
 import '../ui/product_card.dart';
 import '../ui/widgets.dart';
 import 'article_form.dart';
+import 'price_rules_screen.dart';
 import 'service_kit.dart' show TileGrid;
 import 'shelf_parts.dart';
 
@@ -256,7 +257,14 @@ class _CatalogScreenState extends State<CatalogScreen> {
       return BandPage(
         title: trade['listTitle'],
         onRefresh: reload,
-        actions: [BandAction(icon: Symbols.add_rounded, label: trade['addItem'], primary: true, guideId: 'catalog.new', onTap: () => _open(null, data))],
+        actions: [
+          BandAction(icon: Symbols.add_rounded, label: trade['addItem'], primary: true, guideId: 'catalog.new', onTap: () => _open(null, data)),
+          BandAction(
+            icon: Symbols.schedule_rounded,
+            label: tr('Prix selon l\'heure'),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PriceRulesScreen())),
+          ),
+        ],
         children: [
           if (_pending != null)
             Column(

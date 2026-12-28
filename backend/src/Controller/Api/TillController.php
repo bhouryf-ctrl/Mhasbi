@@ -35,7 +35,7 @@ final class TillController extends ApiController
             'articles' => array_values(array_map(static fn (Article $a) => [
                 // Grisé, sans bloquer la vente : le client a parfois déjà l'article en main
                 'unavailable' => $states[$a->getId()]['unavailable'],
-                'id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(), 'soldByWeight' => $a->isSoldByWeight(), 'options' => $a->getOptions(),
+                'id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(), 'timedPrices' => \App\Service\Menu\TimedPrices::schedule($a), 'soldByWeight' => $a->isSoldByWeight(), 'options' => $a->getOptions(),
             ], array_filter($articles, static fn (Article $a) => $a->getSalePrice() > 0))),
             'tickets' => array_map($this->view(...), $tickets),
             // Les totaux du jour (dont les espèces attendues) ne sont pas montrés à qui compte le tiroir sans voir l'argent :

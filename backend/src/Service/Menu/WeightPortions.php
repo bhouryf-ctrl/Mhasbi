@@ -19,9 +19,9 @@ final class WeightPortions
     /** Parts proposées au client, en grammes */
     private const PORTIONS = [self::SMALLEST, 250, 500, 1000];
 
-    public static function price(Article $article, int $grams): int
+    public static function price(Article $article, int $grams, ?\DateTimeImmutable $at = null): int
     {
-        return (int) round($article->getSalePrice() * $grams / 1000);
+        return (int) round(TimedPrices::price($article, $at) * $grams / 1000);
     }
 
     /**

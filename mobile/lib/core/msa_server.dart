@@ -1702,4 +1702,9 @@ const standardServer = <String, String>{
   'Nombre de clients : de 1 à {0}.': 'عدد الزبائن: من 1 إلى {0}.',
   '« {0} » : de 1 à {1} à régler.': '« {0} »: من 1 إلى {1} للدفع.',
   'Réglé à part à {0} : {1} (ticket {2})': 'دُفع على حدة على الساعة {0}: {1} (التذكرة {2})',
+  '{0} horaires de prix au plus.': '{0} توقيتات للأسعار كحد أقصى.',
+  '« {0} » : choisissez au moins un jour.': '« {0} »: اختر يومًا واحدًا على الأقل.',
+  '« {0} » : l\'heure de fin est la même que l\'heure de début.': '« {0} »: وقت النهاية هو نفسه وقت البداية.',
+  '« {0} » : le changement de prix va de −90 % à +100 %.': '« {0} »: تغيير السعر من −90 % إلى +100 %.',
+  '« {0} » : ses articles ne sont plus à la carte, choisissez-en d\'autres.': '« {0} »: أصنافه لم تعد في القائمة، اختر غيرها.',
 };

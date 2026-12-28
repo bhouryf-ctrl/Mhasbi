@@ -76,7 +76,7 @@ final class OrderController extends ApiController
         $states = $availability->of($this->cafe(), $all);
         foreach ($all as $a) {
             if ($a->getSalePrice() > 0 && $a->isVisibleOnMenu()) {
-                $out[] = ['id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(), 'soldByWeight' => $a->isSoldByWeight(), 'rank' => \App\Service\Menu\CourseOrder::rank($a->getCategory() ?? ''), 'options' => $a->getOptions(), 'unavailable' => $states[$a->getId()]['unavailable']];
+                $out[] = ['id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(), 'timedPrices' => \App\Service\Menu\TimedPrices::schedule($a), 'soldByWeight' => $a->isSoldByWeight(), 'rank' => \App\Service\Menu\CourseOrder::rank($a->getCategory() ?? ''), 'options' => $a->getOptions(), 'unavailable' => $states[$a->getId()]['unavailable']];
             }
         }
         usort($out, static fn ($x, $y) => [$x['rank'], $x['category'] ?? ''] <=> [$y['rank'], $y['category'] ?? '']);

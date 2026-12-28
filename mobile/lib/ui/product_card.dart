@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/format.dart';
+import '../core/timed_price.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import 'article_image.dart';
@@ -249,7 +251,7 @@ class ProductCard extends StatelessWidget {
     final p = Palette.current;
     final small = compact(context);
     final name = article['name'] as String;
-    final price = article['salePrice'] as int? ?? 0;
+    final price = priceNow(article), usual = article['salePrice'] as int? ?? 0;
     final byWeight = article['soldByWeight'] == true;
     final on = count > 0;
     final out = article['unavailable'] == true;
@@ -261,6 +263,8 @@ class ProductCard extends StatelessWidget {
         children: [
           Amount(price, size: small ? 17 : 22),
           if (byWeight) Text('/kg', style: Txt.muted),
+          // Prix de l'heure : l'habituel reste lisible, barré s'il baisse
+          if (price < usual) ...[const SizedBox(width: 6), Text(dt(usual), style: Txt.muted.copyWith(decoration: TextDecoration.lineThrough))],
         ],
       ),
     );

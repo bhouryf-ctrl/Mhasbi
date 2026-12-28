@@ -9,6 +9,7 @@ use App\Repository\ArticleRepository;
 use App\Repository\DiningTableRepository;
 use App\Repository\TableOrderRepository;
 use App\Service\Menu\ArticleOptions;
+use App\Service\Menu\TimedPrices;
 use App\Service\Menu\WeightPortions;
 use App\Service\Orders\ExpressOrders;
 use App\Service\Partners\Partners;
@@ -64,6 +65,7 @@ final class TableMenuController extends AbstractController
             'categories' => \App\Service\Menu\CourseOrder::sort($categories),
             'ordering' => $ordering,
             'states' => $availability->of($cafe, $shown),
+            'prices' => TimedPrices::shown($shown),
             'maxQuantity' => ExpressOrders::MAX_QUANTITY,
             'photos' => $photos,
             'pictures' => $pictures,
@@ -149,7 +151,9 @@ final class TableMenuController extends AbstractController
             if (!$this->sessionIsFresh($token, (string) $in->string('session', ''))) {
                 throw new BusinessRuleException([sprintf('Plus de %d minutes depuis le scan : rescannez le QR code de la table pour commander.', self::SCAN_MINUTES)]);
             }
-            $order = $orders->place($table, $lines, $in->string('note', null, 500), $in->position('position'), $in->string('partner', null, 40), $in->string('clientRef', null, 40));
+            $order = $orders->place($table, $lines, $in->string('note', null, 500), $in->position('position'), $in->string('partner', null, 40), $in->string('clientRef', null, 40),
+                // Le prix que le client a sous les yeux, même si l'heure du changement passe pendant qu'il choisit
+                (new \DateTimeImmutable('@'.(int) strstr((string) $in->string('session', ''), '.', true)))->setTimezone(new \DateTimeZone(date_default_timezone_get())));
         } catch (BusinessRuleException $e) {
             return new JsonResponse(['errors' => $e->getErrors()], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
@@ -185,7 +189,7 @@ final class TableMenuController extends AbstractController
                     $line = ['options' => ArticleOptions::chosen($l)];
                     $grams = WeightPortions::take($article, $line);
                     $lines[] = ['article' => $article, 'label' => $article->getName(), 'quantity' => $quantity,
-                        'unitPrice' => (null === $grams ? $article->getSalePrice() : WeightPortions::price($article, $grams)) + array_sum(array_column(ArticleOptions::resolve($article, $line['options']), 'price'))];
+                        'unitPrice' => (null === $grams ? TimedPrices::price($article) : WeightPortions::price($article, $grams)) + array_sum(array_column(ArticleOptions::resolve($article, $line['options']), 'price'))];
                 }
             }
             $r = $partners->preview($cafe, (string) $in->string('code', '', 40), $lines, new \DateTimeImmutable());

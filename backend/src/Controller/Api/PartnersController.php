@@ -436,7 +436,7 @@ final class PartnersController extends ApiController
                 throw new BusinessRuleException([sprintf('« %s » apparaît deux fois.', $article->getName())]);
             }
             $seen[$article->getId()] = true;
-            $lines[] = ['article' => $article, 'label' => $article->getName(), 'quantity' => $quantity, 'unitPrice' => $article->getSalePrice()];
+            $lines[] = ['article' => $article, 'label' => $article->getName(), 'quantity' => $quantity, 'unitPrice' => \App\Service\Menu\TimedPrices::price($article)];
         }
 
         return $lines;
