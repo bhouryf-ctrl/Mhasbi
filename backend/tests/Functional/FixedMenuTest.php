@@ -76,6 +76,8 @@ final class FixedMenuTest extends ApiTestCase
         $kitchen = $this->api('GET', '/api/orders/kitchen?station=kitchen')[0]['lines'];
         $bar = $this->api('GET', '/api/orders/kitchen?station=bar')[0]['lines'];
         self::assertSame(['Salade, Escalope', 'Jus frais'], [$kitchen[0]['detail'], $bar[0]['detail']]);
+        $all = $this->api('GET', '/api/orders/kitchen')[0]['lines'][0];
+        self::assertSame([['kitchen', 'Salade, Escalope'], ['bar', 'Jus frais']], array_map(static fn ($p) => [$p['station'], $p['detail']], $all['places']));
         // La cuisine a fini : la ligne n'est prête qu'avec la boisson du bar
         self::assertSame([false], array_column($this->api('POST', '/api/orders/'.$order['id'].'/ready', ['station' => 'kitchen'])['lines'], 'ready'));
         self::assertSame([], $this->api('GET', '/api/orders/kitchen?station=kitchen'));

@@ -422,6 +422,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   }
 
   String _economy(Article a, List<Product> products) {
+    if (isFixedMenu(a)) return tr('Menu à prix fixe');
     if (a.recipe.isEmpty) return trade.hasRecipes ? tr('Recette à compléter') : tr('Stock non suivi');
     final cost = recipeCost([for (final r in a.recipe) (r['productId'] as int, r['quantity'] as int)], products, byWeight: a.soldByWeight);
     if (cost == null) return tr('Coût inconnu');
@@ -453,7 +454,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   /// Ce qui manque sur la carte, en bas de page.
   List<Widget> _toComplete(_Data data) {
-    final noRecipe = data.$1.where((a) => a.recipe.isEmpty).toList();
+    final noRecipe = data.$1.where((a) => a.recipe.isEmpty && !isFixedMenu(a)).toList();
     final hidden = data.$1.where((a) => !a.visibleOnMenu).toList();
     final noPhoto = data.$1.where((a) => !a.hasPhoto).toList();
     MoreLine line(IconData icon, String label, List<Article> list) => _list(icon, label, list, data);
