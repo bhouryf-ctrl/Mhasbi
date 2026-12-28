@@ -11,7 +11,8 @@ use App\Service\Analytics\SalesTable;
  * Options d'un article (cuisson, sucre, suppléments) : réglage dans la carte, puis choix faits à la commande.
  * Le prix d'un supplément vient toujours de la carte, jamais de la requête.
  *
- * Groupe : { name, multiple (plusieurs choix possibles), required (un choix obligatoire), choices: [{ name, price }] }
+ * Groupe : { name, multiple (plusieurs choix possibles), required (un choix obligatoire), choices: [{ name, price, articleId? }] }
+ * articleId : le choix est un article de la carte (menu à prix fixe, voir MenuParts) ; son nom suit celui de l'article.
  */
 final class ArticleOptions
 {
@@ -27,11 +28,12 @@ final class ArticleOptions
     /**
      * Réglage envoyé par l'application, contrôlé.
      *
-     * @param list<Payload> $groups
+     * @param list<Payload>       $groups
+     * @param array<int, Article> $articles articles de la carte qu'un menu peut proposer
      *
-     * @return list<array{name: string, multiple: bool, required: bool, choices: list<array{name: string, price: int}>}>
+     * @return list<array{name: string, multiple: bool, required: bool, choices: list<array{name: string, price: int, articleId?: int}>}>
      */
-    public static function read(array $groups): array
+    public static function read(array $groups, array $articles = []): array
     {
         if (\count($groups) > self::MAX_GROUPS) {
             throw new BusinessRuleException([sprintf('%d groupes d\'options au plus par article.', self::MAX_GROUPS)]);
@@ -41,11 +43,16 @@ final class ArticleOptions
             $name = trim($g->requiredString('name', 40));
             $choices = [];
             foreach ($g->list('choices') as $c) {
-                $choice = trim($c->requiredString('name', 40));
+                $id = $c->int('articleId');
+                $linked = null === $id ? null : $articles[$id] ?? null;
+                if (null !== $id && (null === $linked || $linked->isSoldByWeight() || [] !== MenuParts::ids($linked))) {
+                    throw new BusinessRuleException([sprintf('« %s » : cet article ne peut pas être dans un menu (vendu au poids, menu, ou plus à la carte).', $linked?->getName() ?? $name)]);
+                }
+                $choice = $linked?->getName() ?? trim($c->requiredString('name', 40));
                 if (isset($choices[mb_strtolower($choice)])) {
                     throw new BusinessRuleException([sprintf('Le choix « %s » est en double dans « %s ».', $choice, $name)]);
                 }
-                $choices[mb_strtolower($choice)] = ['name' => $choice, 'price' => (int) $c->positiveInt('price', 0)];
+                $choices[mb_strtolower($choice)] = ['name' => $choice, 'price' => (int) $c->positiveInt('price', 0)] + (null === $id ? [] : ['articleId' => $id]);
             }
             if ([] === $choices || \count($choices) > self::MAX_CHOICES) {
                 throw new BusinessRuleException([sprintf('« %s » : ajoutez de 1 à %d choix.', $name, self::MAX_CHOICES)]);
@@ -65,7 +72,7 @@ final class ArticleOptions
      *
      * @param list<array{group: string, choice: string}> $chosen
      *
-     * @return list<array{group: string, choice: string, price: int}>
+     * @return list<array{group: string, choice: string, price: int, articleId?: int}>
      */
     public static function resolve(Article $article, array $chosen): array
     {
@@ -81,7 +88,7 @@ final class ArticleOptions
             foreach ($group['choices'] as $choice) {
                 if (isset($picked[$choice['name']])) {
                     unset($picked[$choice['name']]);
-                    $out[] = ['group' => $group['name'], 'choice' => $choice['name'], 'price' => $choice['price']];
+                    $out[] = ['group' => $group['name'], 'choice' => $choice['name'], 'price' => $choice['price']] + (isset($choice['articleId']) ? ['articleId' => $choice['articleId']] : []);
                     ++$found;
                 }
             }
@@ -105,7 +112,7 @@ final class ArticleOptions
     /** @return list<array{group: string, choice: string}> choix lus dans une ligne de commande ou de ticket */
     public static function chosen(Payload $line): array
     {
-        return array_map(static fn (Payload $o) => ['group' => (string) $o->string('group', '', 40), 'choice' => (string) $o->string('choice', '', 40)], \array_slice($line->list('options'), 0, 60));
+        return array_map(static fn (Payload $o) => ['group' => (string) $o->string('group', '', 40), 'choice' => (string) $o->string('choice', '', 120)], \array_slice($line->list('options'), 0, 60));
     }
 
     /** « Saignant, Double fromage » @param list<array{group: string, choice: string, price: int}> $options */

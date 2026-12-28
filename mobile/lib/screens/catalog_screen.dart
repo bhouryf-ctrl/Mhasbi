@@ -12,6 +12,7 @@ import '../ui/pieces.dart';
 import '../ui/product_card.dart';
 import '../ui/widgets.dart';
 import 'article_form.dart';
+import 'fixed_menu_form.dart';
 import 'price_rules_screen.dart';
 import 'service_kit.dart' show TileGrid;
 import 'shelf_parts.dart';
@@ -67,14 +68,17 @@ class _CatalogScreenState extends State<CatalogScreen> {
       if (a.category != null) a.category!,
   }.toList()..sort();
 
-  Future<void> _open(Article? article, _Data data) async {
+  Future<void> _open(Article? article, _Data data, {bool menu = false}) async {
+    menu = menu || isFixedMenu(article);
     final saved = await openSheet<Article>(
       context,
-      title: article?.name ?? trade['addItem'],
-      builder: (_) => ArticleForm(article: article, products: data.$2, categories: _categories(data.$1), draft: article == null ? _draft : null, onPhoto: _reload),
+      title: article?.name ?? (menu ? tr('Menu à prix fixe') : trade['addItem']),
+      builder: (_) => menu
+          ? FixedMenuForm(menu: article, articles: data.$1, onPhoto: _reload)
+          : ArticleForm(article: article, products: data.$2, categories: _categories(data.$1), draft: article == null ? _draft : null, onPhoto: _reload),
     );
     if (!mounted) return;
-    if (article == null) {
+    if (article == null && !menu) {
       // La dernière frappe est écrite un instant après
       await Future<void>.delayed(const Duration(milliseconds: 350));
       await _readDraft();
@@ -259,6 +263,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
         onRefresh: reload,
         actions: [
           BandAction(icon: Symbols.add_rounded, label: trade['addItem'], primary: true, guideId: 'catalog.new', onTap: () => _open(null, data)),
+          if (trade.list('courses').isNotEmpty) BandAction(icon: Symbols.restaurant_menu_rounded, label: tr('Menu à prix fixe'), onTap: () => _open(null, data, menu: true)),
           BandAction(
             icon: Symbols.schedule_rounded,
             label: tr('Prix selon l\'heure'),

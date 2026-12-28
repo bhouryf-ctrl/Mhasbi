@@ -52,6 +52,7 @@ final class ExpressOrders
         private readonly FiscalJournal $journal,
         private readonly \App\Service\Register\DayState $day,
         private readonly \App\Service\Stock\Availability $availability,
+        private readonly \App\Service\Menu\MenuParts $menus,
     ) {
     }
 
@@ -271,6 +272,7 @@ final class ExpressOrders
     {
         $grams = WeightPortions::take($article, $l);
         $line = new OrderLine($article, $l['quantity'], ArticleOptions::resolve($article, $l['options'] ?? []), $l['note'] ?? null, $grams, $priceAt);
+        $line->setParts($this->menus->split($order->getCafe(), $line->getOptions(), $line->getUnitPrice()));
         $key = $article->getId().'|'.$grams.'|'.$line->getDetail();
         if (isset($seen[$key])) {
             throw new BusinessRuleException([sprintf('« %s » apparaît deux fois.', $article->getName())]);
@@ -384,7 +386,7 @@ final class ExpressOrders
         $orders = array_filter($this->orders->forCafe($cafe, [OrderStatus::Validated, OrderStatus::Served], $cafe->businessDayStart()), self::inPreparation(...));
 
         return array_values(array_filter(array_reverse($orders), static fn (TableOrder $o) => $o->getLines()->exists(
-            static fn ($i, OrderLine $l) => null === $l->getReadyAt() && ArticleOptions::NONE !== $l->getStation() && (null === $station || $l->getStation() === $station))));
+            static fn ($i, OrderLine $l) => $l->concerns($station) && !$l->isReadyFor($station))));
     }
 
     /**
@@ -420,7 +422,7 @@ final class ExpressOrders
 
     private static function allReady(TableOrder $order): bool
     {
-        return !$order->getLines()->exists(static fn ($i, OrderLine $l) => null === $l->getReadyAt() && ArticleOptions::NONE !== $l->getStation());
+        return !$order->getLines()->exists(static fn ($i, OrderLine $l) => null === $l->getReadyAt() && $l->concerns(null));
     }
 
     /** « C'est prêt » (ou retour en arrière) : un plat, ceux d'un poste, ou toute la commande ($station null). */
@@ -430,8 +432,8 @@ final class ExpressOrders
             throw new BusinessRuleException(['Cette commande n\'est plus en préparation.']);
         }
         foreach ($order->getLines() as $line) {
-            if ((null === $lineId || $line->getId() === $lineId) && (null === $station || $line->getStation() === $station)) {
-                $line->setReady($ready);
+            if ((null === $lineId || $line->getId() === $lineId) && (null === $station || $line->concerns($station))) {
+                $line->setReady($ready, $station);
             }
         }
         if (!$ready) {
@@ -704,6 +706,25 @@ final class ExpressOrders
     }
 
     /**
+     * Articles vendus dans une commande : un menu compte pour les articles choisis, chacun avec sa part du prix.
+     *
+     * @param array<int|string, array{label: string, article?: ?\App\Entity\Article, articleId?: int, quantity: int, amount: int}> $sales
+     */
+    private static function addSales(array &$sales, TableOrder $order): void
+    {
+        foreach ($order->getLines() as $line) {
+            $sold = array_map(static fn (array $p) => ['label' => $p['label'], 'articleId' => $p['articleId'], 'quantity' => $line->getQuantity(), 'amount' => $p['amount'] * $line->getQuantity()], $line->getParts())
+                ?: [['label' => $line->getLabel(), 'article' => $line->getArticle(), 'quantity' => $line->getSoldQuantity(), 'amount' => $line->getAmount()]];
+            foreach ($sold as $s) {
+                $key = $s['articleId'] ?? $s['article']?->getId() ?? 'l:'.$s['label'];
+                $sales[$key]['quantity'] = ($sales[$key]['quantity'] ?? 0) + $s['quantity'];
+                $sales[$key]['amount'] = ($sales[$key]['amount'] ?? 0) + $s['amount'];
+                $sales[$key] += $s;
+            }
+        }
+    }
+
+    /**
      * Recalcule la vente du jour à partir des commandes validées ou servies qui y sont rattachées :
      * ventes par article, espèces et carte, puis sortie de stock refaite. Sans commande, elle est supprimée.
      */
@@ -743,12 +764,7 @@ final class ExpressOrders
                 $deduction = $o->getTotal() - $o->getDue();
                 $open += $o->getTotal() - $deduction;
                 $cash += $deduction;
-                foreach ($o->getLines() as $line) {
-                    $key = $line->getArticle()?->getId() ?? 'l:'.$line->getLabel();
-                    $sales[$key] ??= ['label' => $line->getLabel(), 'article' => $line->getArticle(), 'quantity' => 0, 'amount' => 0];
-                    $sales[$key]['quantity'] += $line->getSoldQuantity();
-                    $sales[$key]['amount'] += $line->getAmount();
-                }
+                self::addSales($sales, $o);
                 continue;
             }
             // Remise partenaire : la carte n'a pris que le prix remisé ; l'écart reste côté espèces,
@@ -761,16 +777,14 @@ final class ExpressOrders
             $bank -= min($bank, max(0, array_sum($by) - ($o->getTotal() - $deduction)));
             $card += $bank;
             $cash += $o->getTotal() - $bank;
-            foreach ($o->getLines() as $line) {
-                $key = $line->getArticle()?->getId() ?? 'l:'.$line->getLabel();
-                $sales[$key] ??= ['label' => $line->getLabel(), 'article' => $line->getArticle(), 'quantity' => 0, 'amount' => 0];
-                $sales[$key]['quantity'] += $line->getSoldQuantity();
-                $sales[$key]['amount'] += $line->getAmount();
-            }
+            self::addSales($sales, $o);
         }
         $closure->clearLines();
         $this->em->flush();
         foreach ($sales as $s) {
+            if (isset($s['articleId'])) {
+                $s['article'] = $this->articles->find($s['articleId']);
+            }
             $sale = new SaleLine($s['article']?->getName() ?? $s['label'], $s['quantity'], $s['amount']);
             $sale->setArticle($s['article']);
             $closure->addLine($sale);

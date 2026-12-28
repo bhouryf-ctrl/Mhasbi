@@ -316,7 +316,7 @@ final class Presenter
                 'options' => $line->getOptions(),
                 'note' => $line->getNote(),
                 'detail' => $line->getDetail(),
-                'station' => $line->getStation(),
+                'station' => $line->getStations()[0] ?? ArticleOptions::NONE,
                 'ready' => null !== $line->getReadyAt(),
             ];
         }
@@ -365,9 +365,9 @@ final class Presenter
     {
         $lines = [];
         foreach ($o->getLines() as $line) {
-            if (ArticleOptions::NONE !== $line->getStation() && (null === $station || $line->getStation() === $station)) {
-                $lines[] = ['id' => $line->getId(), 'label' => $line->getLabel(), 'quantity' => $line->getQuantity(), 'detail' => $line->getDetail(),
-                    'station' => $line->getStation(), 'ready' => null !== $line->getReadyAt()];
+            if ($line->concerns($station)) {
+                $lines[] = ['id' => $line->getId(), 'label' => $line->getLabel(), 'quantity' => $line->getQuantity(), 'detail' => $line->getDetailFor($station),
+                    'station' => $station ?? $line->getStations()[0], 'ready' => $line->isReadyFor($station)];
             }
         }
 
@@ -394,7 +394,9 @@ final class Presenter
     {
         $byRate = [];
         foreach ($o->getLines() as $line) {
-            $byRate[$line->getVatRate()] = ($byRate[$line->getVatRate()] ?? 0) + $line->getAmount() - $line->getDiscount();
+            foreach ($line->getVatAmounts() as $rate => $amount) {
+                $byRate[$rate] = ($byRate[$rate] ?? 0) + $amount;
+            }
         }
         ksort($byRate);
         $vat = [];

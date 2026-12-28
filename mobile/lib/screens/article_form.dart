@@ -11,6 +11,7 @@ import '../ui/band.dart';
 import '../ui/pieces.dart';
 import '../ui/widgets.dart';
 import 'dish_options.dart';
+import 'fixed_menu_form.dart';
 import 'invoice_line_sheet.dart' show vatRates;
 import 'shelf_parts.dart';
 
@@ -568,7 +569,7 @@ Future<bool> openArticle(BuildContext context, int id) async {
     final saved = await openSheet<Article>(
       context,
       title: article.name,
-      builder: (_) => ArticleForm(
+      builder: (_) => isFixedMenu(article) ? FixedMenuForm(menu: article, articles: articles) : ArticleForm(
         article: article,
         products: [for (final p in (r[1] as List).cast<Json>()) Product.fromJson(p)],
         categories: {
