@@ -153,6 +153,22 @@ class Cafe
     #[ORM\Column(length: 10, options: ['default' => 'cash'])]
     private string $tipsPayout = self::TIPS_CASH;
 
+    /** Un article dont le stock est vide se grise tout seul sur la carte : choix du propriétaire. */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $stockHidesArticles = false;
+
+    public function stockHidesArticles(): bool
+    {
+        return $this->stockHidesArticles;
+    }
+
+    public function setStockHidesArticles(bool $hides): static
+    {
+        $this->stockHidesArticles = $hides;
+
+        return $this;
+    }
+
     /** Les employés font la fin de service (restant et casse) : choix du propriétaire. */
     #[ORM\Column(options: ['default' => false])]
     private bool $staffHandover = false;

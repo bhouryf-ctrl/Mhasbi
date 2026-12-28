@@ -23,15 +23,18 @@ final class TillController extends ApiController
 {
     /** Écran de caisse : articles vendables, tickets du jour et totaux. */
     #[Route('', methods: ['GET'])]
-    public function index(RegisterSales $sales): JsonResponse
+    public function index(RegisterSales $sales, \App\Service\Stock\Availability $availability): JsonResponse
     {
         $articles = $this->em->getRepository(Article::class)->findBy(['cafe' => $this->cafe()], ['position' => 'ASC', 'name' => 'ASC']);
+        $states = $availability->of($this->cafe(), $articles);
         $tickets = $sales->today($this->cafe());
         $paid = array_filter($tickets, static fn (RegisterTicket $t) => $t->isPaid());
         $sum = static fn (string $m) => array_sum(array_map(static fn (RegisterTicket $t) => $m === $t->getPaymentMethod() ? $t->getTotal() : 0, $paid));
 
         return $this->json([
             'articles' => array_values(array_map(static fn (Article $a) => [
+                // Grisé, sans bloquer la vente : le client a parfois déjà l'article en main
+                'unavailable' => $states[$a->getId()]['unavailable'],
                 'id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(), 'soldByWeight' => $a->isSoldByWeight(), 'options' => $a->getOptions(),
             ], array_filter($articles, static fn (Article $a) => $a->getSalePrice() > 0))),
             'tickets' => array_map($this->view(...), $tickets),

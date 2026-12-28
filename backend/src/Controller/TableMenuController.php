@@ -36,7 +36,7 @@ final class TableMenuController extends AbstractController
     }
 
     #[Route('/menu/t/{token}', name: 'table_menu', requirements: ['token' => '[0-9a-f]{32}'], methods: ['GET'])]
-    public function show(string $token, DiningTableRepository $tables, ArticleRepository $articles, \App\Service\Register\DayState $day): Response
+    public function show(string $token, DiningTableRepository $tables, ArticleRepository $articles, \App\Service\Register\DayState $day, \App\Service\Stock\Availability $availability): Response
     {
         [$table, $ordering] = $this->open($token, $tables);
         $cafe = $table->getCafe();
@@ -47,7 +47,8 @@ final class TableMenuController extends AbstractController
         $photos = [];
         $options = [];
         $pictures = [];
-        foreach ($articles->menuFor($cafe) as $article) {
+        $shown = $articles->menuFor($cafe);
+        foreach ($shown as $article) {
             $categories[$article->getCategory() ?? 'Autres'][] = $article;
             $options[$article->getId()] = WeightPortions::options($article);
             // Sans photo de l'établissement : une photo d'illustration selon l'article
@@ -62,6 +63,7 @@ final class TableMenuController extends AbstractController
             'table' => $table,
             'categories' => \App\Service\Menu\CourseOrder::sort($categories),
             'ordering' => $ordering,
+            'states' => $availability->of($cafe, $shown),
             'maxQuantity' => ExpressOrders::MAX_QUANTITY,
             'photos' => $photos,
             'pictures' => $pictures,

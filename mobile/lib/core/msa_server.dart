@@ -1692,4 +1692,7 @@ const standardServer = <String, String>{
   'Un article compte pour 0 à 4 cafés de la machine.': 'يُحسب الصنف من 0 إلى 4 قهوات في الآلة.',
   'Le compteur de la machine à café n\'est pas proposé pour votre activité.': 'عدّاد آلة القهوة غير متاح لنشاطك.',
   'Cafés offerts, ratés ou bus par l\'équipe': 'قهوة مجانية أو تالفة أو شربها الفريق',
+  '« {0} » n\'est plus disponible : retirez-le de la commande.': '« {0} » لم يعد متوفّرًا: احذفه من الطلب.',
+  '« {0} » : il en reste {1}. Baissez la quantité.': '« {0} »: بقي منه {1}. خفّض الكمية.',
+  '« {0} » : il n\'en reste pas assez pour cette commande. Baissez les quantités.': '« {0} »: لم يبق ما يكفي لهذا الطلب. خفّض الكميات.',
 };

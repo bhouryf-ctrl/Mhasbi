@@ -115,6 +115,11 @@ class _TillScreenState extends State<TillScreen> {
 
   Future<void> _add(Json a) async {
     unawaited(HapticFeedback.selectionClick());
+    // Grisé, mais le client a parfois déjà l'article en main
+    if (a['unavailable'] == true && !_cart.any((l) => l.articleId == a['id']) && !_weighed.any((w) => w.id == a['id'])) {
+      final sure = await confirmSheet(context, title: tr('{0} est indisponible', [a['name']]), text: tr('Il est grisé sur la carte. Vous pouvez le vendre s\'il en reste.'), ok: tr('Vendre quand même'));
+      if (!sure || !mounted) return;
+    }
     if (a['soldByWeight'] == true) return _weigh(a);
     final line = optionsOf(a).isEmpty ? DishLine(a) : await askOptions(context, a, withNote: false);
     if (line != null && mounted) _change(() => addDish(_cart, line));

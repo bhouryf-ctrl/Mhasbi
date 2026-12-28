@@ -209,6 +209,19 @@ class _CategoryCard extends StatelessWidget {
   }
 }
 
+/// Article indisponible : grisé, sans couleur. [out] faux : tel quel.
+class Greyed extends StatelessWidget {
+  const Greyed({super.key, required this.out, required this.child});
+
+  final bool out;
+  final Widget child;
+
+  static const _grey = ColorFilter.matrix([.2126, .7152, .0722, 0, 0, .2126, .7152, .0722, 0, 0, .2126, .7152, .0722, 0, 0, 0, 0, 0, 1, 0]);
+
+  @override
+  Widget build(BuildContext context) => out ? Opacity(opacity: .5, child: ColorFiltered(colorFilter: _grey, child: child)) : child;
+}
+
 /// Un article à vendre ou à compter. Toute la carte ajoute 1 ; « moins » enlève 1.
 class ProductCard extends StatelessWidget {
   const ProductCard({super.key, required this.article, required this.count, required this.onAdd, required this.onRemove, this.min = 0, this.sub, this.showPrice = true, this.last = false});
@@ -239,6 +252,7 @@ class ProductCard extends StatelessWidget {
     final price = article['salePrice'] as int? ?? 0;
     final byWeight = article['soldByWeight'] == true;
     final on = count > 0;
+    final out = article['unavailable'] == true;
     final money = FittedBox(
       fit: BoxFit.scaleDown,
       alignment: AlignmentDirectional.centerStart,
@@ -273,52 +287,64 @@ class ProductCard extends StatelessWidget {
               Expanded(
                 child: Semantics(
                   button: true,
-                  label: tr('{0}, ajouter 1, {1}', [name, count]),
+                  label: [tr('{0}, ajouter 1, {1}', [name, count]), if (out) tr('Indisponible')].join(', '),
                   excludeSemantics: true,
                   onTap: onAdd,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: SizedBox.square(
-                          dimension: small ? 52 : 70,
-                          child: ArticleImage(articleId: article['id'] as int, name: name, category: article['category'] as String?, hasPhoto: article['hasPhoto'] == true, iconSize: small ? 24 : 30),
+                  child: Greyed(
+                    out: out,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: SizedBox.square(
+                            dimension: small ? 52 : 70,
+                            child: ArticleImage(articleId: article['id'] as int, name: name, category: article['category'] as String?, hasPhoto: article['hasPhoto'] == true, iconSize: small ? 24 : 30),
+                          ),
                         ),
-                      ),
-                      SizedBox(width: small ? 8 : 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                name,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: Txt.strong.copyWith(fontSize: small ? 15 : 17, height: 1.2),
+                        SizedBox(width: small ? 8 : 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Txt.strong.copyWith(fontSize: small ? 15 : 17, height: 1.2),
+                                ),
                               ),
-                            ),
-                            if (small && showPrice)
-                              Padding(padding: const EdgeInsets.only(top: 2), child: money)
-                            else if (!small && sub != null)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 3),
-                                child: Text(sub!, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.muted),
-                              ),
-                          ],
+                              if (small && showPrice)
+                                Padding(padding: const EdgeInsets.only(top: 2), child: money)
+                              else if (!small && sub != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 3),
+                                  child: Text(sub!, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.muted),
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
               const SizedBox(height: 4),
               Row(
                 children: [
-                  Expanded(child: !small && showPrice ? ExcludeSemantics(child: money) : const SizedBox.shrink()),
+                  if (!small || !out || on) Expanded(child: !small && showPrice ? ExcludeSemantics(child: Greyed(out: out, child: money)) : const SizedBox.shrink()),
                   const SizedBox(width: 6),
-                  _Steps(name: name, count: count, min: min, onAdd: onAdd, onRemove: onRemove),
+                  // Rien sur le ticket : la mention prend la place des boutons, la carte reste touchable
+                  if (out && !on)
+                    Flexible(
+                      child: SizedBox(
+                        height: 44,
+                        child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Tag(tr('Indisponible'))),
+                      ),
+                    )
+                  else
+                    _Steps(name: name, count: count, min: min, onAdd: onAdd, onRemove: onRemove),
                 ],
               ),
             ],

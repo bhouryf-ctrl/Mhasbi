@@ -408,6 +408,9 @@ final serverPatterns = <(RegExp, String Function(RegExpMatch))>[
   (RegExp(r"^Il y a déjà (\d+) service\(s\) prévus à partir d'aujourd'hui\. Confirmez pour les remplacer\.$"), (m) => 'فمّا ديجا ${m[1]} سرفيس مبرمجين من اليوم. أكّد باش تبدّلهم.'),
   (RegExp(r'^(.+) travaille déjà de (\S+) à (\S+) ce jour-là\.$'), (m) => '${m[1]} يخدم ديجا من ${m[2]} لـ ${m[3]} في النهار هذاكا.'),
   (RegExp(r'^(\w+) : obligatoire$'), (m) => '${m[1]}: لازم'),
+  (RegExp(r"^« (.+) » n'est plus disponible : retirez-le de la commande\.$"), (m) => '« ${m[1]} » ما عادش متوفّر : نحّيه من الكومند.'),
+  (RegExp(r'^« (.+) » : il en reste (\d+)\. Baissez la quantité\.$'), (m) => '« ${m[1]} » : مازال منّو ${m[2]}. نقّص الكمية.'),
+  (RegExp(r"^« (.+) » : il n'en reste pas assez pour cette commande\. Baissez les quantités\.$"), (m) => '« ${m[1]} » : ما بقاش ما يكفي للكومند هذي. نقّص الكميات.'),
   (RegExp(r'^(.+) : épuisé, retiré de la commande$'), (m) => '${m[1]} : كمّل، تنحّى من الكومند'),
   (RegExp(r'^(.+) : (\d+) au lieu de (\d+)$'), (m) => '${m[1]} : ${m[2]} في بلاصة ${m[3]}'),
   (

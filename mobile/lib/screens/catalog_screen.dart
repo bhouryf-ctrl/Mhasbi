@@ -154,6 +154,97 @@ class _CatalogScreenState extends State<CatalogScreen> {
     }
   }
 
+  // ---- Disponible ou grisé
+
+  /// L'interrupteur d'un article : grisé partout où il se commande, ou remis en vente.
+  Future<void> _switch(Article a, bool on) async {
+    if (on) return _setState(a, 'available', undo: a.outByStock ? null : (a.backTomorrow ? 'today' : 'off'));
+    final state = await openSheet<String>(
+      context,
+      title: tr('{0} : indisponible', [a.name]),
+      builder: (c) => Lines(
+        children: [
+          Line(lead: const Icon(Symbols.today_rounded, size: 24), title: tr('Aujourd\'hui seulement'), sub: tr('Il revient tout seul demain.'), onTap: () => Navigator.pop(c, 'today')),
+          Line(lead: const Icon(Symbols.block_rounded, size: 24), title: tr('Jusqu\'à ce que je le remette'), sub: tr('Vous le remettez en vente ici.'), onTap: () => Navigator.pop(c, 'off')),
+        ],
+      ),
+    );
+    if (state != null && mounted) await _setState(a, state, undo: 'available');
+  }
+
+  Future<void> _setState(Article a, String state, {String? undo}) async {
+    try {
+      final api = SessionScope.api(context);
+      final now = Article.fromJson(await api.put('/api/articles/${a.id}/availability', {'state': state}) as Json);
+      if (!mounted) return;
+      showDone(
+        context,
+        state == 'available' ? [tr('{0} : de nouveau en vente.', [a.name]), if (now.keptOnSale) tr('Pensez à corriger le stock : {0}.', [now.missing.join(', ')])].join(' ') : tr('{0} : grisé sur la carte', [a.name]),
+        onUndo: undo == null ? null : () => _setState(a, undo),
+      );
+      await _reload();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  static List<Article> _short(List<Article> all) => all.where((a) => a.missing.isNotEmpty && !a.keptOnSale).toList();
+
+  /// Le propriétaire laisse le stock griser les articles ; avant d'allumer, il voit lesquels le seraient tout de suite.
+  Future<void> _auto(bool on, List<Article> all) async {
+    final short = _short(all);
+    if (on && short.isNotEmpty) {
+      final sure = await confirmSheet(
+        context,
+        title: tr('Griser d\'après le stock ?'),
+        text: tr('D\'après votre stock, ces articles seraient grisés tout de suite :'),
+        content: Lines(children: [for (final a in short) Line(title: a.name, sub: tr('Il manque : {0}', [a.missing.join(', ')]))]),
+        ok: tr('Griser'),
+      );
+      if (!sure || !mounted) return;
+    }
+    final session = SessionScope.of(context);
+    try {
+      await session.api.patch('/api/settings', {'stockHidesArticles': on});
+      await session.refreshMe();
+      await _reload();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  Widget? _availability(_Data data) {
+    final me = SessionScope.of(context).me;
+    final out = data.$1.where((a) => a.unavailable).toList();
+    final owner = me?.isOwner ?? false;
+    if (!owner && out.isEmpty) return null;
+    final auto = me?.stockHidesArticles ?? false;
+    final short = _short(data.$1);
+    return Panel(
+      padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.xxs),
+      children: [
+        Lines(
+          children: [
+            if (owner)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: auto,
+                onChanged: (v) => _auto(v, data.$1),
+                title: Text(tr('Griser quand le stock est vide'), style: Txt.body.copyWith(fontWeight: FontWeight.w500)),
+                subtitle: Text(
+                  !auto && short.isNotEmpty ? tr('Stock vide aujourd\'hui : {0}', [short.map((a) => a.name).join(', ')]) : tr('L\'article revient tout seul quand le stock est rempli.'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Txt.muted,
+                ),
+              ),
+            if (out.isNotEmpty) _list(Symbols.block_rounded, tr('Indisponibles'), out, data),
+          ],
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) => BandLoader<_Data>(
     key: _loader,
@@ -184,6 +275,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
             )
           else ...[
             SearchBox(label: tr('Chercher un article'), controller: _search, onChanged: (_) => setState(() {})),
+            ?_availability(data),
             ..._cards(data),
             ..._toComplete(data),
           ],
@@ -253,11 +345,14 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: SizedBox.square(
-                        dimension: 64,
-                        child: ArticleImage(articleId: a.id, name: a.name, category: a.category, hasPhoto: a.hasPhoto, iconSize: 28),
+                    Greyed(
+                      out: a.unavailable,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: SizedBox.square(
+                          dimension: 64,
+                          child: ArticleImage(articleId: a.id, name: a.name, category: a.category, hasPhoto: a.hasPhoto, iconSize: 28),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -266,10 +361,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Flexible(
-                            child: Text(a.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: Txt.strong.copyWith(height: 1.2)),
+                            child: Text(a.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: Txt.strong.copyWith(height: 1.2, color: a.unavailable ? p.inkSecondary : null)),
                           ),
                           const SizedBox(height: 2),
-                          Text(_economy(a, data.$2), maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.muted),
+                          _tileNote(a, data.$2),
                         ],
                       ),
                     ),
@@ -282,9 +377,18 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   _PriceCell(article: a, onSave: (text) => _setPrice(a, text)),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: a.visibleOnMenu ? const SizedBox.shrink() : Text(tr('Masqué en ligne'), maxLines: 2, style: Txt.muted.copyWith(height: 1.15, color: p.warningInk)),
+                    child: Text(
+                      a.unavailable ? tr('Indisponible') : (a.visibleOnMenu ? tr('Disponible') : tr('Masqué en ligne')),
+                      maxLines: 2,
+                      textAlign: TextAlign.end,
+                      style: Txt.muted.copyWith(height: 1.15, color: a.unavailable || !a.visibleOnMenu ? p.warningInk : null),
+                    ),
                   ),
-                  Icon(Symbols.edit_rounded, size: 20, color: p.inkSecondary),
+                  const SizedBox(width: 4),
+                  Semantics(
+                    label: '${tr('Disponible')} : ${a.name}',
+                    child: Switch(value: !a.unavailable, onChanged: (v) => _switch(a, v)),
+                  ),
                 ],
               ),
             ],
@@ -294,6 +398,16 @@ class _CatalogScreenState extends State<CatalogScreen> {
     );
   }
 
+  /// Sous le nom : pourquoi l'article est grisé, ce qui manque en stock, sinon sa marge.
+  Widget _tileNote(Article a, List<Product> products) {
+    final (text, warn) = a.outByStock || (!a.unavailable && a.missing.isNotEmpty)
+        ? (tr('Stock vide : {0}', [a.missing.join(', ')]), true)
+        : a.unavailable
+        ? (a.backTomorrow ? tr('Il revient demain') : tr('Jusqu\'à ce que vous le remettiez'), true)
+        : (_economy(a, products), false);
+    return Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.muted.copyWith(color: warn ? Palette.current.warningInk : null));
+  }
+
   String _economy(Article a, List<Product> products) {
     if (a.recipe.isEmpty) return trade.hasRecipes ? tr('Recette à compléter') : tr('Stock non suivi');
     final cost = recipeCost([for (final r in a.recipe) (r['productId'] as int, r['quantity'] as int)], products, byWeight: a.soldByWeight);
@@ -301,32 +415,35 @@ class _CatalogScreenState extends State<CatalogScreen> {
     return '${tr('Marge')} ${marginText(a.salePrice, cost, a.vatRate)}';
   }
 
+  /// « Indisponibles : 3 », qui ouvre la liste.
+  MoreLine _list(IconData icon, String label, List<Article> list, _Data data) => MoreLine(
+    icon,
+    '$label : ${list.length}',
+    () => openSheet<void>(
+      context,
+      title: label,
+      builder: (sheet) => Lines(
+        children: [
+          for (final a in list)
+            Line(
+              title: a.name,
+              value: dt(a.salePrice),
+              onTap: () {
+                Navigator.pop(sheet);
+                _open(a, data);
+              },
+            ),
+        ],
+      ),
+    ),
+  );
+
   /// Ce qui manque sur la carte, en bas de page.
   List<Widget> _toComplete(_Data data) {
     final noRecipe = data.$1.where((a) => a.recipe.isEmpty).toList();
     final hidden = data.$1.where((a) => !a.visibleOnMenu).toList();
     final noPhoto = data.$1.where((a) => !a.hasPhoto).toList();
-    MoreLine line(IconData icon, String label, List<Article> list) => MoreLine(
-      icon,
-      '$label : ${list.length}',
-      () => openSheet<void>(
-        context,
-        title: label,
-        builder: (sheet) => Lines(
-          children: [
-            for (final a in list)
-              Line(
-                title: a.name,
-                value: dt(a.salePrice),
-                onTap: () {
-                  Navigator.pop(sheet);
-                  _open(a, data);
-                },
-              ),
-          ],
-        ),
-      ),
-    );
+    MoreLine line(IconData icon, String label, List<Article> list) => _list(icon, label, list, data);
     final items = [
       if (noRecipe.isNotEmpty) line(Symbols.receipt_long_rounded, trade.hasRecipes ? tr('Recettes à compléter') : tr('Stock non suivi'), noRecipe),
       if (hidden.isNotEmpty) line(Symbols.visibility_off_rounded, tr('Masqués en ligne'), hidden),

@@ -11,6 +11,7 @@ import '../core/session.dart';
 import '../core/trade.dart';
 import '../ui/band.dart';
 import '../ui/pieces.dart';
+import '../ui/product_card.dart';
 import '../ui/widgets.dart';
 import 'dish_options.dart';
 import 'checkout_sheet.dart';
@@ -238,6 +239,7 @@ class _TakeOrderState extends State<_TakeOrder> {
 
   /// [ask] : ouvre les choix même sans option réglée, pour écrire une remarque.
   Future<void> _add(Json a, {bool ask = false}) async {
+    if (a['unavailable'] == true) return showDone(context, tr('{0} est indisponible', [a['name']]));
     int? grams;
     if (a['soldByWeight'] == true) {
       grams = await askWeight(context, a);
@@ -350,6 +352,7 @@ class _TakeOrderState extends State<_TakeOrder> {
     final lines = _cart.where((l) => l.articleId == a['id']).toList();
     final plain = lines.where((l) => l.detail.isEmpty).firstOrNull;
     final name = a['name'] as String;
+    final out = a['unavailable'] == true;
     final weighed = a['soldByWeight'] == true;
     final options = optionsOf(a).isNotEmpty || weighed;
     final price = weighed ? tr('{0} le kilo', [dt(a['salePrice'] as int)]) : dt(a['salePrice'] as int);
@@ -367,23 +370,27 @@ class _TakeOrderState extends State<_TakeOrder> {
                     onTap: () => _add(a),
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(minHeight: 48),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(name, style: Txt.strong.copyWith(height: 1.25)),
-                          Text(optionsOf(a).isNotEmpty ? tr('{0} · avec options', [price]) : price, style: Txt.muted),
-                        ],
+                      child: Greyed(
+                        out: out,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(name, style: Txt.strong.copyWith(height: 1.25)),
+                            Text(optionsOf(a).isNotEmpty ? tr('{0} · avec options', [price]) : price, style: Txt.muted),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
               const SizedBox(width: 12),
-              Stepper3(name: name, value: options ? lines.fold(0, (s, l) => s + l.quantity) : plain?.quantity ?? 0, onChanged: (by) => by > 0 ? _add(a) : _step(plain ?? lines.last, -1)),
+              // Déjà dans la commande : on peut encore le retirer
+              if (out && lines.isEmpty) Tag(tr('Indisponible')) else Stepper3(name: name, value: options ? lines.fold(0, (s, l) => s + l.quantity) : plain?.quantity ?? 0, onChanged: (by) => by > 0 ? _add(a) : _step(plain ?? lines.last, -1)),
             ],
           ),
-          if (plain != null && !options)
+          if (plain != null && !options && !out)
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: QuietButton(icon: Symbols.edit_note_rounded, label: tr('Ajouter avec une remarque'), onTap: () => _add(a, ask: true)),
@@ -621,6 +628,8 @@ class DishRow extends StatelessWidget {
                   ],
                 ),
                 if (detail.isNotEmpty) Text(detail, style: Txt.muted.copyWith(color: p.warningInk, fontWeight: FontWeight.w600)),
+                // Commande à valider : l'article a manqué depuis son envoi
+                if (line['unavailable'] == true) Padding(padding: const EdgeInsets.only(top: 2), child: Tag(tr('Indisponible'), mood: Mood.warn)),
               ],
             ),
           ),
