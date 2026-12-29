@@ -381,6 +381,23 @@
     return VP;
   }
 
+  /* ---------- Les écrans de l'application, derrière le papier ---------- */
+
+  const FOND = new URLSearchParams(location.search).get('fond') || 'b';
+  const mur = document.querySelector('.mur'), arc = document.querySelector('.arc'), veil = document.querySelector('.voile'), screens = [...document.querySelectorAll('.ecran')], direct = document.querySelector('.direct');
+  let placeScreens = () => {}, turnWall = () => {};
+  // Les captures attendent que la page soit affichée : elles ne retardent ni le texte ni la caisse
+  const loadScreens = () => Promise.all(screens.filter(i => i.dataset.src).map(i => { i.src = i.dataset.src; return i.decode().catch(() => {}); })).then(() => mur.classList.add('pret'));
+  document.readyState === 'complete' ? loadScreens() : addEventListener('load', loadScreens);
+  const writeTicket = () => {
+    direct.firstChild.innerHTML = Object.entries(sold).filter(([, n]) => n).map(([a, n]) => `<li>${MENU[a].name} <span>× ${n}</span> <b>${tnd(n * MENU[a].price)}</b></li>`).join('');
+    direct.lastChild.lastChild.textContent = tnd(total()) + ' DT';
+  };
+  // Milieu de chaque écran, en part de la largeur : le papier ne cache jamais l'essentiel
+  const CENTER = [.74, .74, .14, .44, .73, .73];
+  // Écran qui fait face au visiteur : 0 à 5, un par heure
+  const facing = (p, first) => { let v = first; for (let i = 0; i < 6; i++) { const from = i ? i - 1 : first; v += (i - from) * smooth(2 * i, 2 * i + 1, p); } return v; };
+
   /* ---------- 5. Le défilement ---------- */
 
   // p : 0 ouverture, puis chaque heure i occupe [2i-1, 2i] ; 13 : sortie
@@ -404,7 +421,7 @@
       heroY = 1.3;
       K = {
         H: [[0, max(5.3, 8.2 / ar)], [.5, max(5.1, 7.9 / ar)], [1, 2.6], [2, 2.6], [3, 2.95], [4, 2.95], [5, 3.3], [6, 3.3], [7, 3.1], [8, 3.1], [9, cw], [10, cw], [11, 2.3], [LAST, 2.3]],
-        sx: [[0, .46], [4.22, .46], [4.72, -.46], [8.22, -.46], [8.8, .47], [LAST, .47]], sy: [[0, -.04], [LAST, -.05]],
+        sx: [[0, .46], [1, .58], [4.22, .58], [4.72, -.58], [6.2, -.58], [7, -.52], [8.22, -.52], [8.8, .47], [10, .47], [11, .58], [LAST, .58]], sy: [[0, -.04], [LAST, -.05]],
         yaw: deg([[0, -34], [1, -24], [2, -24], [3, -20], [4, -24], [5, 17], [6, 13], [7, 26], [8, 20], [9, -64], [10, -58], [11, -20], [12, -14], [LAST, -12]]),
         pitch: deg([[0, 17], [1, 6], [2, 6], [3, 9], [3.4, 17], [4, 17], [5, 13], [6, 12], [6.6, 14], [7.5, 38], [8, 38], [9, 16], [10, 14], [11, 8], [LAST, 8]]),
       };
@@ -415,15 +432,40 @@
       const both = v => [[0, v[0]], ...v.slice(1).flatMap((x, i) => [[2 * i + 1, x], [2 * i + 2, x]]), [LAST, v[v.length - 1]]];
       heroY = 1.42;
       K = {
-        H: both(need), sx: [[0, 0], [LAST, 0]], sy: both(free.map(f => f[1])),
+        H: both(need), sx: [[0, 0], [1, .3], [8, .3], [9, 0], [10, 0], [11, .12], [LAST, .12]], sy: both(free.map(f => f[1])),
         yaw: deg([[0, -34], [1, -20], [2, -20], [3, -16], [4, -20], [5, 13], [6, 9], [7, 24], [8, 20], [9, -64], [10, -58], [11, -18], [LAST, -12]]),
         pitch: deg([[0, 17], [1, 6], [2, 6], [3, 9], [3.4, 18], [4, 18], [5, 13], [6, 12], [6.6, 14], [7.5, 38], [8, 38], [9, 16], [10, 14], [11, 8], [LAST, 8]]),
       };
       K.sy.splice(1, 0, [.6, .1]);
     }
+    placeScreens(vw, vh);
     AIM[5][1] = AIM[6][1] = at(TICKET + TICKET_L, wide ? 1.3 : 1.08);
     dirty = true;
   }
+  placeScreens = (vw, vh) => {
+    const W = wide ? max(vw * .78, vh * 1.1) : vw * 2.1, persp = W * 1.7, R = W * 1.35, step = 2 * Math.atan(W / 2 / R) * 1.06;
+    mur.style.perspective = persp + 'px'; mur.style.perspectiveOrigin = '50% 50%';
+    mur.style.setProperty('--w', W + 'px');
+    screens.forEach((e, n) => {
+      const i = n < 6 ? n : 2;
+      e.style.width = W + 'px'; e.style.height = W / 1.5 + 'px'; e.style.margin = `${-W / 3}px 0 0 ${-W / 2}px`;
+      e.style.transform = FOND === 'b' ? `translate(${(i % 3) * W * 1.05}px,${(i / 3 | 0) * W * .72}px)` : `rotateY(${i * step}rad) translateZ(${-R}px)`;
+    });
+    turnWall = c => {
+      const g = smooth(4.2, 4.75, p), h = 1 - smooth(8.2, 8.8, p), right = 1 - g * h, near = smooth(0, 1, p);
+      veil.style.setProperty('--g', right); veil.style.setProperty('--d', 1 - right);
+      const spot = clamp(facing(p, 0), 0, 5), k0 = spot | 0, x = wide ? (lerp(CENTER[k0], CENTER[min(5, k0 + 1)], spot - k0) - .5) * vw : vw * lerp(.12, .15, near), drop = wide ? 0 : -c.sy * vh / 2;
+      if (!wide) { veil.style.setProperty('--b', round(vh * -K.sy[0][1])); veil.style.setProperty('--h', 1 - smooth(.3, .8, p)); }
+      if (FOND === 'a') {
+        const i = facing(p, .55);
+        arc.style.transform = `translate3d(${x}px,${drop + lerp(-vh * .06, vh * .03, near)}px,${R - lerp(W * .75, W * .12, near)}px) rotateX(${lerp(-3, 0, near)}deg) rotateY(${-i * step - px * .015}rad)`;
+      } else if (FOND === 'b') {
+        const i = facing(p, 1), k = clamp(i, 0, 5), a = k | 0, b = min(5, a + 1), t = k - a, X = lerp(a % 3, b % 3, t) * W * 1.05, Y = lerp(a / 3 | 0, b / 3 | 0, t) * W * .72;
+        const hero = 1 - near;
+        arc.style.transform = `translate3d(${x}px,${drop + vh * .03}px,${-W * lerp(.12, 1.1, hero)}px) rotateX(${lerp(8, 34, hero)}deg) rotateY(${lerp(-6, -8, hero)}deg) rotateZ(${lerp(2, 18, hero)}deg) translate(${-lerp(X, W * .95, hero)}px,${-lerp(Y, W * .36, hero)}px)`;
+      }
+    };
+  };
   const uE = s => uOf(s);
   const FRONT = [[0, EDGE - 1.25], [.42, EDGE + .15], [1, uE(PLAN + ROW * ROWS) + .25], [2.1, uE(PLAN + ROW * ROWS) + .25], [3, uE(FOOT) + .22], [4.15, uE(FOOT) + .22], [5, uE(TICKET + TICKET_L) + .16], [6.1, uE(TICKET + TICKET_L) + .16], [7, uE(ROOM_END) + .3], [8.1, uE(ROOM_END) + .3], [8.75, uE(CURVE_END) + .5], [10.1, uE(CURVE_END) + .5], [10.8, UEND], [LAST, UEND]];
   const progress = () => { const y = scrollY; for (let i = 1; i < marks.length; i++) if (y < marks[i]) return i - 1 + (y - marks[i - 1]) / (marks[i] - marks[i - 1]); return LAST; };
@@ -492,6 +534,7 @@
     }
     const c = {}; for (const k in K) c[k] = track(p, K[k]);
     [c.y, c.z] = aim(p); c.free = max(smooth(8.3, 8.6, p) * (1 - smooth(10.5, 10.9, p)), .45 * smooth(6.6, 7, p) * (1 - smooth(8.3, 8.6, p))); c.wall = p > 8.6 ? PZ[index(FILE)] - HANG : 0; c.yaw += px * .06;
+    turnWall(c);
     const VP = render(c, extras);
     if (tag) { const f = index(PEAK), v = [0, PY[f] + .56, PZ[f]], q = i => VP[i] * v[0] + VP[4 + i] * v[1] + VP[8 + i] * v[2] + VP[12 + i]; tag.style.opacity = high; tag.style.transform = `translate(${(q(0) / q(3) * .5 + .5) * canvas.clientWidth}px,${(.5 - q(1) / q(3) * .5) * canvas.clientHeight}px) translate(-50%,-100%)`; }
   }
@@ -499,9 +542,9 @@
   printed = a => {
     reveal = { a, t: 0 }; const y = 325 + Object.keys(sold).filter(k => sold[k]).indexOf(a) * 92, h = TICKET_L * 1000;
     TICK.hot = [.05, (y - 64) / h, .95, (y + 22) / h]; tPulse = 1;
-    MENU[a].uses.forEach(([i]) => { pulse[i] = 1; RAILS[i].draw(); }); COVER.draw(); dirty = true;
+    MENU[a].uses.forEach(([i]) => { pulse[i] = 1; RAILS[i].draw(); }); COVER.draw(); writeTicket(); dirty = true;
   };
-  cleared = () => { reveal = { a: null, t: 1 }; tPulse = 0; TICK.draw(); COVER.draw(); RAILS.forEach(z => z.draw()); dirty = true; };
+  cleared = () => { reveal = { a: null, t: 1 }; tPulse = 0; TICK.draw(); COVER.draw(); RAILS.forEach(z => z.draw()); writeTicket(); dirty = true; };
 
   RAILS.forEach(z => { z.hot = [.6, .52, .95, .93]; }); SEAT.hot = [.36, .56, .96, .97];
   addEventListener('resize', layout); if (matchMedia('(hover: hover)').matches) addEventListener('pointermove', e => { pxT = e.clientX / innerWidth * 2 - 1; }, { passive: true });
