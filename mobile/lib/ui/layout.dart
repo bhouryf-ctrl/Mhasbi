@@ -980,6 +980,11 @@ class Kind {
 Kind productKind(String name) {
   final n = name.toLowerCase();
   bool has(List<String> words) => words.any(n.contains);
+  // D'abord les noms qui en cachent un autre : « agneau » contient « eau », « fruits de mer » n'est pas un fruit
+  if (has(['agneau', 'poulet', 'viande', 'bœuf', 'boeuf', 'veau', 'dinde', 'merguez', 'escalope'])) return Kind('viande', tr('Viandes'), Symbols.kebab_dining_rounded, PillTone.terracotta);
+  if (has(['poisson', 'fruits de mer', 'crevette', 'calamar']) || n.split(' ').contains('thon')) return Kind('poisson', tr('Poissons'), Symbols.set_meal_rounded, PillTone.primary);
+  if (has(['œuf', 'oeuf'])) return Kind('oeuf', tr('Œufs'), Symbols.egg_alt_rounded, PillTone.accent);
+  if (has(['légume', 'legume', 'tomate', 'oignon', 'pomme de terre', 'pommes de terre', 'carotte', 'poivron'])) return Kind('legume', tr('Légumes'), Symbols.nutrition_rounded, PillTone.success);
   if (has(['charbon', 'chicha', 'jirak', 'tabac', 'mo3assel', 'narguil', 'foil', 'aluminium'])) {
     return Kind('chicha', tr('Charbon et accessoires'), Symbols.local_fire_department_rounded, PillTone.terracotta);
   }

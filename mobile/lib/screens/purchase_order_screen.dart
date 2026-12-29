@@ -8,6 +8,7 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/band.dart';
+import '../ui/paper.dart';
 import '../ui/pieces.dart';
 import '../ui/widgets.dart';
 import 'scan_screen.dart';
@@ -71,6 +72,9 @@ class _Item {
 
   String get unitLabel => packed && !_plain ? tr('paquets') : countUnit(unit);
 
+  /// À côté du nombre de paquets, ce que contient l'un d'eux : « 6 × 5 kg »
+  String get stepUnit => packed && !_plain ? '× ${unit == 'u' ? decimal(conversion!, digits: 0) : amountOf(conversion!, unit)}' : countUnit(unit);
+
   /// Proposition arrondie au pas des boutons − et +
   int get proposal {
     if (packed) return suggested < 1 ? 1 : suggested;
@@ -98,7 +102,8 @@ class _Item {
 typedef _Data = ({List<_Item> forecast, List<Product> stock, List<Supplier> suppliers, List<Json> waiting, List<Json> rises});
 
 /// « Produits à commander » : un bon par fournisseur, avec la même liste « à commander » que le stock.
-/// Les ventes prévues proposent les quantités ; ce qu'elles annoncent en plus reste à part, à ajouter soi-même.
+/// À gauche une seule liste, le plus urgent d'abord ; à droite le ticket « Ma commande » (sur téléphone, en deuxième étape).
+/// Les ventes prévues proposent les quantités ; ce qu'elles annoncent en plus du minimum s'ajoute d'un geste.
 class PurchaseOrderScreen extends StatefulWidget {
   const PurchaseOrderScreen({super.key, this.days = 7, this.withForecast = false});
 
@@ -118,8 +123,22 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
 
   /// Quantités changées ou ajoutées ; 0 : enlevé de la commande
   final _quantities = <int, int>{};
+
+  /// Ajoutés tels que proposés : leur quantité suit la durée à couvrir, et ils s'en vont quand elle ne les demande plus
+  final _auto = <int>{};
   final _texts = <int, TextEditingController>{};
   final _errors = <int, String>{};
+
+  /// Bons envoyés pendant cette visite : ils restent visibles sur le ticket
+  final _sent = <int>{};
+
+  /// Recherche, et fournisseur choisi pour filtrer la liste (0 : sans fournisseur)
+  final _search = TextEditingController();
+  String _query = '';
+  int? _only;
+
+  /// Téléphone : le ticket est ouvert
+  bool _review = false;
 
   /// Jours de ventes à couvrir
   late int _days = widget.days;
@@ -132,6 +151,7 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
       final d = await _draft.read();
       if (d == null || !mounted) return;
       setState(() => (d['quantities'] as Map? ?? const {}).forEach((id, q) => _quantities[int.parse('$id')] = q as int));
+      _auto.addAll((d['auto'] as List? ?? const []).cast<int>());
       _texts.clear();
     });
   }
@@ -139,6 +159,7 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
   @override
   void dispose() {
     _draft.flush(_state);
+    _search.dispose();
     for (final t in _texts.values) {
       t.dispose();
     }
@@ -147,6 +168,7 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
 
   Json _state() => {
     'quantities': {for (final e in _quantities.entries) '${e.key}': e.value},
+    'auto': _auto.toList(),
   };
 
   Future<void> _reload() async => _loader.currentState?.reload();
@@ -162,6 +184,8 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
     ]);
     final stock = [for (final p in ((r[1] as Json)['products'] as List).cast<Json>()) Product.fromJson(p)];
     final byId = {for (final p in stock) p.id: p};
+    // Les saisies qui suivent la prévision se réécrivent avec elle
+    _texts.removeWhere((id, _) => _auto.contains(id) || !_quantities.containsKey(id));
     return (
       forecast: [
         for (final g in (r[0] as List).cast<Json>())
@@ -186,17 +210,18 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
     ];
     return [
       for (final i in all)
-        if (_quantities[i.id] != 0 && (i.toOrder || (widget.withForecast && i.need > 0) || _quantities.containsKey(i.id))) i,
+        if (_quantities[i.id] != 0 && (known.containsKey(i.id) || !_auto.contains(i.id)) && (i.toOrder || (widget.withForecast && i.need > 0) || _quantities.containsKey(i.id))) i,
     ];
   }
 
-  int _q(_Item i) => _quantities[i.id] ?? i.proposal;
+  int _q(_Item i) => _auto.contains(i.id) ? i.proposal : _quantities[i.id] ?? i.proposal;
 
   TextEditingController _text(_Item i) => _texts.putIfAbsent(i.id, () => TextEditingController(text: i.text(_q(i))));
 
   void _set(_Item i, int q, {bool write = true}) {
     setState(() {
       _quantities[i.id] = q;
+      _auto.remove(i.id);
       _errors.remove(i.id);
       if (write) _text(i).text = i.text(q);
     });
@@ -204,9 +229,10 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
   }
 
   void _remove(_Item i) {
-    final before = _quantities[i.id];
+    final before = _quantities[i.id], followed = _auto.contains(i.id);
     setState(() {
       _quantities[i.id] = 0;
+      _auto.remove(i.id);
       _errors.remove(i.id);
       _texts.remove(i.id);
     });
@@ -216,13 +242,14 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
       '${tr('Enlevé de la commande')} : ${i.name}',
       onUndo: () {
         if (!mounted) return;
-        setState(() => before == null || before == 0 ? _quantities.remove(i.id) : _quantities[i.id] = before);
+        setState(() {
+          before == null || before == 0 ? _quantities.remove(i.id) : _quantities[i.id] = before;
+          if (followed) _auto.add(i.id);
+        });
         _draft.save(_state);
       },
     );
   }
-
-  void _add(_Item i) => _set(i, i.proposal);
 
   static int _total(List<_Item> items, int Function(_Item) q) => items.fold(0, (a, i) => a + (i.amount(q(i)) ?? 0));
 
@@ -259,25 +286,6 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
     if (mounted) showDone(context, '${i.name} : ${supplier.name}', onUndo: () => unawaited(save(null)));
   }
 
-  void _addSheet(_Data d, List<_Item> kept) {
-    final taken = {for (final i in kept) i.id};
-    final forecast = {for (final i in d.forecast) i.id: i};
-    openSheet<void>(
-      context,
-      title: tr('Ajouter un produit'),
-      builder: (c) => _AddList(
-        products: [
-          for (final p in d.stock)
-            if (!taken.contains(p.id) && p.ordered == 0) p,
-        ],
-        onPick: (p) {
-          Navigator.pop(c);
-          _add(forecast[p.id] ?? _Item.fromStock(p, d.suppliers.where((s) => s.id == p.supplierId).firstOrNull));
-        },
-      ),
-    );
-  }
-
   // --- Envoi
 
   String _message(List<_Item> items) {
@@ -291,8 +299,9 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
   }
 
   /// Quantités lisibles et vraisemblables ; sinon rien ne part.
-  Future<bool> _checked(List<_Item> items) async {
-    if (items.any((i) => _errors.containsKey(i.id))) {
+  /// [all] : seulement les saisies illisibles, avant d'ouvrir le ticket.
+  Future<bool> _checked(List<_Item> items, {List<_Item>? all}) async {
+    if ((all ?? items).any((i) => _errors.containsKey(i.id))) {
       showDone(context, tr('Corrigez d\'abord les quantités.'));
       return false;
     }
@@ -326,6 +335,7 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
   void _forget(List<_Item> items) {
     for (final i in items) {
       _quantities.remove(i.id);
+      _auto.remove(i.id);
       _texts.remove(i.id);
     }
     _draft.save(_state);
@@ -411,6 +421,7 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
     try {
       // La commande est notée d'abord : sans réseau, rien ne part et tout reste à l'écran
       final id = await _note(supplier, items);
+      _sent.add(id);
       final copied = await deliverMessage(way, text.text, phone: supplier?.phone, subject: tr('Commande'));
       _forget(items);
       if (!mounted) return;
@@ -435,6 +446,38 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
     }
   }
 
+  /// Ajoute tel que proposé. Un produit que la prévision ne demande pas garde la quantité du moment.
+  void _add(List<_Item> items, Set<int> forecast) {
+    for (final i in items) {
+      _quantities[i.id] = i.proposal;
+      if (forecast.contains(i.id)) _auto.add(i.id);
+      _errors.remove(i.id);
+      _texts.remove(i.id);
+    }
+  }
+
+  /// Tout un groupe d'un coup ; un seul « Annuler » remet la commande comme avant.
+  void _addAll(List<_Item> items, Set<int> forecast) {
+    final before = {for (final i in items) i.id: _quantities[i.id]};
+    setState(() => _add(items, forecast));
+    _draft.save(_state);
+    showDone(
+      context,
+      tr('{0} produits ajoutés', [items.length]),
+      onUndo: () {
+        if (!mounted) return;
+        setState(() {
+          before.forEach((id, q) {
+            q == null ? _quantities.remove(id) : _quantities[id] = q;
+            _auto.remove(id);
+            _texts.remove(id);
+          });
+        });
+        _draft.save(_state);
+      },
+    );
+  }
+
   // --- Écran
 
   @override
@@ -450,295 +493,670 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
       }
       // Les produits sans fournisseur d'abord : ils attendent un choix
       final keys = groups.keys.toList()..sort((a, b) => a == 0 ? -1 : (b == 0 ? 1 : a.compareTo(b)));
-      final first = keys.where((k) => k != 0).firstOrNull;
-      final side = _side(data, kept);
-      return BandPage(
-        title: tr('Produits à commander'),
-        onRefresh: _reload,
-        actions: [
-          if (first != null)
-            BandAction(
-              icon: Symbols.send_rounded,
-              label: tr('Envoyer à {0}', [groups[first]!.first.supplier!.name]),
-              primary: true,
-              guideId: 'purchase.send',
-              onTap: () => _send(groups[first]!.first.supplier, groups[first]!),
-            )
-          else if (kept.isEmpty)
-            BandAction(icon: Symbols.add_rounded, label: tr('Ajouter un produit'), primary: true, onTap: () => _addSheet(data, kept)),
-          if (kept.isNotEmpty)
-            BandAction(icon: Symbols.shopping_basket_rounded, label: tr('Liste de courses'), onTap: () => _shop([for (final k in keys) groups[k]!]))
-          else if (data.waiting.isNotEmpty)
-            BandAction(icon: Symbols.shopping_basket_rounded, label: tr('Liste de courses'), onTap: _openList),
-        ],
-        children: [
-          SideBySide(
-            flex: const (8, 5),
-            follow: false,
-            main: Stack2(
+      final slips = [for (final k in keys) groups[k]!];
+      final sent = [
+        for (final o in data.waiting)
+          if (_sent.contains(o['id'])) o,
+      ];
+      final actions = [
+        if (data.waiting.isNotEmpty) BandAction(icon: Symbols.local_shipping_rounded, label: tr('En livraison ({0})', [data.waiting.length]), onTap: () => _waitingSheet(data.waiting)),
+      ];
+      final wide = MediaQuery.sizeOf(context).width >= Breakpoints.desktop;
+      if (wide) {
+        return BandPage(
+          title: tr('Produits à commander'),
+          actions: actions,
+          body: Padding(
+            padding: const EdgeInsets.fromLTRB(Space.l, 8, Space.l, 0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (kept.isEmpty)
-                  Panel(
-                    children: [Blank(icon: Symbols.task_alt_rounded, title: data.waiting.isEmpty ? tr('Rien à commander') : tr('Tout est commandé'))],
-                  )
-                else ...[
-                  for (final k in keys) _slip(groups[k]!, data, first: k == first),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: OutlinedButton.icon(onPressed: () => _addSheet(data, kept), icon: const Icon(Symbols.add_rounded, size: 20), label: Text(tr('Ajouter un produit'))),
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: _reload,
+                    child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.only(bottom: 24),
+                      child: Stack2(gap: 12, children: _list(data, kept, wide: true)),
+                    ),
                   ),
-                ],
+                ),
+                const SizedBox(width: 18),
+                SizedBox(
+                  width: 332,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: _ticket(slips, sent, data, fixed: true),
+                  ),
+                ),
               ],
             ),
-            side: Stack2(children: side),
           ),
-        ],
+        );
+      }
+      // Téléphone et tablette : on choisit, puis on envoie
+      final review = _review && (kept.isNotEmpty || sent.isNotEmpty);
+      return PopScope(
+        canPop: !review,
+        onPopInvokedWithResult: (done, _) {
+          if (!done) setState(() => _review = false);
+        },
+        child: BandPage(
+          key: ValueKey(review),
+          title: review ? tr('Ma commande') : tr('Produits à commander'),
+          onBack: review ? () => setState(() => _review = false) : null,
+          onRefresh: _reload,
+          actions: review ? const [] : actions,
+          bar: review || kept.isEmpty ? null : _bar(kept, slips),
+          children: review ? [_ticket(slips, sent, data, fixed: false)] : [Stack2(gap: 12, children: _list(data, kept, wide: false))],
+        ),
       );
     },
   );
 
-  /// Un bon : le fournisseur, ses lignes, le total.
-  Widget _slip(List<_Item> items, _Data data, {required bool first}) {
-    final s = items.first.supplier, p = Palette.current;
-    final total = _total(items, _q);
-    return Panel(
+  static String _suppliers(int n) => n == 1 ? tr('1 fournisseur') : tr('{0} fournisseurs', [n]);
+  static String _products(int n) => n == 1 ? tr('1 produit') : tr('{0} produits', [n]);
+
+  /// Téléphone : ce qui est choisi et son total, toujours sous le pouce.
+  Widget _bar(List<_Item> kept, List<List<_Item>> slips) {
+    final total = _total(kept, _q);
+    return FootBar(
+      lead: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('${_products(kept.length)}, ${_suppliers(slips.length)}', style: Txt.muted.copyWith(fontSize: 13)),
+          Text(total == 0 ? '–' : dt(total), style: Txt.mid),
+        ],
+      ),
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Semantics(header: true, child: Text(s?.name ?? tr('Fournisseur à choisir'), style: Txt.h2)),
-            ),
-            if (s == null)
-              OutlinedButton(onPressed: () => _choose(items.first, data), child: Text(tr('Choisir')))
-            else if (s.phone != null)
-              Text(ltr(s.phone!), style: Txt.body.copyWith(color: p.inkSecondary)),
-          ],
-        ),
-        Lines(children: [for (final i in items) _line(i, data)]),
-        Divider(height: 1, color: p.border),
-        Row(
-          children: [
-            Expanded(child: Text(tr('Total estimé HT'), style: Txt.body)),
-            Text(total == 0 ? '–' : dt(total), style: Txt.strong.copyWith(fontSize: 18)),
-          ],
-        ),
-        if (!first)
-          OutlinedButton.icon(
-            onPressed: s == null ? null : () => _send(s, items),
-            icon: const Icon(Symbols.send_rounded, size: 20),
-            label: Text(s == null ? tr('Choisissez le fournisseur') : tr('Envoyer ce bon')),
+        GuideTarget(
+          'purchase.send',
+          child: FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Palette.yellow, foregroundColor: Palette.onYellow),
+            onPressed: () async {
+              if (await _checked(const [], all: kept) && mounted) setState(() => _review = true);
+            },
+            child: Text(tr('Voir la commande')),
           ),
+        ),
       ],
     );
   }
 
-  Widget _line(_Item i, _Data data) {
-    final q = _q(i), money = i.amount(q), p = Palette.current;
-    final about = i.packed && !i._plain ? tr('soit {0}', [amountOf(i.base(q), i.unit)]) : null;
-    final stepper = Stepper2(
-      controller: _text(i),
-      unit: i.unitLabel,
-      label: '${tr('Quantité à commander')} : ${i.name}',
-      onStep: (by) => q + i.step * by <= 0 ? _remove(i) : _set(i, q + i.step * by),
-      onChanged: (text) {
-        final (value, error) = i.read(text);
-        if (value != null && value > 0) return _set(i, value, write: false);
-        setState(() => _errors[i.id] = error ?? tr('Écrivez une quantité.'));
-      },
-    );
-    final amount = Text(money == null ? '–' : dt(money), textAlign: TextAlign.end, style: Txt.strong);
-    final name = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(i.name, style: Txt.strong),
-        Text(tr('Reste {0}, minimum {1}', [amountOf(i.stock, i.unit), amountOf(i.min, i.unit)]), style: Txt.muted),
-        if (i.daysLeft != null)
-          Text(
-            _lasts(i.daysLeft!),
-            style: Txt.muted.copyWith(color: i.daysLeft! <= 1 ? p.dangerInk : p.warningInk, fontWeight: FontWeight.w600),
-          ),
+  // --- La liste des produits
+
+  /// Durée à couvrir, recherche et fournisseurs, puis les produits, le plus urgent d'abord.
+  List<Widget> _list(_Data d, List<_Item> kept, {required bool wide}) {
+    final forecast = {for (final i in d.forecast) i.id: i};
+    final supplierOf = {for (final s in d.suppliers) s.id: s};
+    _Item stocked(Product p) => forecast[p.id] ?? _Item.fromStock(p, supplierOf[p.supplierId]);
+    final short = [
+      for (final i in d.forecast)
+        if (i.toOrder) i,
+      for (final p in d.stock)
+        if (p.toOrder && !forecast.containsKey(p.id)) stocked(p),
+    ];
+    final soon = [
+      for (final i in d.forecast)
+        if (!i.toOrder && i.daysLeft != null) i,
+    ]..sort((a, b) => a.daysLeft != b.daysLeft ? a.daysLeft!.compareTo(b.daysLeft!) : plain(a.name).compareTo(plain(b.name)));
+    final reserve = [
+      for (final i in d.forecast)
+        if (!i.toOrder && i.daysLeft == null) i,
+    ];
+    final near = [
+      for (final p in d.stock)
+        if (!p.toOrder && p.minThreshold > 0 && p.quantity >= p.minThreshold && p.quantity < p.minThreshold * 1.5 && p.ordered == 0 && !forecast.containsKey(p.id)) stocked(p),
+    ];
+    final listed = {
+      for (final g in [short, soon, reserve, near])
+        for (final i in g) i.id,
+    };
+    // Ajoutés à la main, hors de toute proposition
+    final extra = [
+      for (final i in kept)
+        if (!listed.contains(i.id)) i,
+    ];
+    final all = [...short, ...soon, ...reserve, ...near, ...extra];
+
+    final names = <int, String>{}, counts = <int, int>{};
+    for (final i in all) {
+      final k = i.supplier?.id ?? 0;
+      names[k] = i.supplier?.name ?? tr('Fournisseur à choisir');
+      counts[k] = (counts[k] ?? 0) + 1;
+    }
+    final suppliers = names.keys.toList()..sort((a, b) => a == 0 ? 1 : (b == 0 ? -1 : plain(names[a]!).compareTo(plain(names[b]!))));
+    final only = suppliers.contains(_only) ? _only : null;
+    final searching = _query.trim().isNotEmpty;
+    List<_Item> seen(List<_Item> items) => [
+      for (final i in items)
+        if (matches(i.name, _query) && (searching || only == null || (i.supplier?.id ?? 0) == only)) i,
+    ];
+
+    final ids = {for (final i in kept) i.id};
+    final taken = {for (final i in all) i.id};
+    final sections = [
+      (tr('Sous le minimum'), seen(short)),
+      (_days == 1 ? tr('Manquent d\'ici demain') : tr('Manquent avant {0} jours', [_days]), seen(soon)),
+      (tr('Réserve à refaire'), seen(reserve)),
+      (tr('Proches du minimum'), seen(near)),
+      (tr('Ajoutés à la commande'), seen(extra)),
+      if (searching) (tr('Autres produits du stock'), seen([for (final p in d.stock) if (!taken.contains(p.id) && p.ordered == 0) stocked(p)])),
+    ].where((s) => s.$2.isNotEmpty).toList();
+    final coming = [
+      if (searching)
+        for (final p in d.stock)
+          if (p.ordered > 0 && matches(p.name, _query)) p,
+    ];
+    // Un seul bouton jaune : le premier groupe qui attend
+    final next = sections.indexWhere((s) => s.$2.any((i) => !ids.contains(i.id)));
+
+    final days = _DayPicker(value: _days, wide: wide, onPick: _pickDays);
+    final search = SearchBox(label: tr('Chercher ou ajouter un produit'), controller: _search, onChanged: (v) => setState(() => _query = v));
+    return [
+      if (wide)
+        LayoutBuilder(
+          builder: (context, box) => box.maxWidth < 700
+              ? Stack2(gap: 10, children: [_DayPicker(value: _days, wide: false, onPick: _pickDays), search])
+              : Row(
+                  children: [
+                    Text(tr('Avoir assez pour'), style: Txt.h3),
+                    const SizedBox(width: 10),
+                    days,
+                    const SizedBox(width: 14),
+                    Expanded(child: search),
+                  ],
+                ),
+        )
+      else ...[
+        days,
+        search,
       ],
-    );
-    final remove = IconButton(
-      tooltip: '${tr('Enlever')} : ${i.name}',
-      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-      icon: const Icon(Symbols.close_rounded, size: 22),
-      onPressed: () => _remove(i),
-    );
-    final under = _errors[i.id] != null
-        ? Problem(_errors[i.id]!)
-        : about != null
-        ? Text(about, style: Txt.muted)
-        : null;
-    return Padding(
-      key: ValueKey('order-${i.id}'),
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
-          // Assez large : tout tient sur une ligne
-          if (box.maxWidth >= 580 * scale) {
-            return Row(
+      if (suppliers.length > 1 && !searching)
+        Choices<int>(
+          scroll: true,
+          options: [(-1, '${tr('Tous')} ${all.length}'), for (final k in suppliers) (k, '${names[k]} ${counts[k]}')],
+          value: only ?? -1,
+          onPick: (k) => setState(() => _only = k == -1 ? null : k),
+        ),
+      for (final (n, (title, items)) in sections.indexed)
+        _section(title, items, ids, d, main: n == next),
+      if (coming.isNotEmpty)
+        Panel(
+          title: tr('En attente de livraison'),
+          gap: 6,
+          children: [
+            Lines(children: [for (final p in coming) Line(title: p.name, value: amountOf(p.ordered, p.unit), lead: ProductThumb(p.name, size: 44))]),
+          ],
+        ),
+      if (sections.isEmpty && coming.isEmpty)
+        Panel(
+          children: [
+            searching
+                ? Blank(icon: Symbols.search_off_rounded, title: tr('Aucun produit trouvé'))
+                : Blank(icon: Symbols.task_alt_rounded, title: d.waiting.isEmpty ? tr('Rien à commander') : tr('Tout est commandé'), text: tr('Le reste du stock suffit.')),
+          ],
+        ),
+      if (d.rises.isNotEmpty && !searching) _rises(d.rises),
+    ];
+  }
+
+  void _pickDays(int n) {
+    setState(() => _days = n);
+    unawaited(_reload());
+  }
+
+  Widget _section(String title, List<_Item> items, Set<int> ids, _Data d, {required bool main}) {
+    final p = Palette.current, asked = {for (final i in d.forecast) i.id};
+    final left = [
+      for (final i in items)
+        if (!ids.contains(i.id)) i,
+    ];
+    return Panel(
+      gap: 0,
+      padding: EdgeInsets.zero,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: left.length > 1 ? 44 : 30),
+            child: Row(
               children: [
-                ProductThumb(i.name, size: 44),
-                const SizedBox(width: 12),
-                Expanded(child: name),
-                const SizedBox(width: 12),
-                SizedBox(
-                  width: 206 * scale,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                Expanded(
+                  child: Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      stepper,
-                      if (under != null) ...[const SizedBox(height: 4), under],
+                      Semantics(header: true, child: Text(title, style: Txt.h2.copyWith(fontSize: 17))),
+                      Text(_products(items.length), style: Txt.muted),
                     ],
                   ),
                 ),
-                SizedBox(width: 112 * scale, child: amount),
-                remove,
+                if (left.length > 1) ...[
+                  const SizedBox(width: 10),
+                  if (main)
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(backgroundColor: Palette.yellow, foregroundColor: Palette.onYellow, iconColor: Palette.onYellow, minimumSize: const Size(44, 44), padding: const EdgeInsets.symmetric(horizontal: 14)),
+                      onPressed: () => _addAll(left, asked),
+                      icon: const Icon(Symbols.playlist_add_rounded, size: 20),
+                      label: Text(tr('Tout ajouter')),
+                    )
+                  else
+                    Quiet(tr('Tout ajouter'), icon: Symbols.playlist_add_rounded, onTap: () => _addAll(left, asked)),
+                ],
               ],
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+            ),
+          ),
+        ),
+        for (final i in items) ...[
+          Divider(height: 1, color: p.border),
+          _row(i, d, ids.contains(i.id)),
+        ],
+      ],
+    );
+  }
+
+  Widget _row(_Item i, _Data d, bool inOrder) {
+    final p = Palette.current, q = inOrder ? _q(i) : i.proposal, money = i.amount(q);
+    final rise = d.rises.where((r) => r['productId'] == i.id).firstOrNull;
+    final amount = Text(money == null ? '–' : dt(money), style: Txt.strong.copyWith(fontSize: 15, color: inOrder ? null : p.inkSecondary));
+    final Widget action = inOrder
+        ? Stepper2(
+            controller: _text(i),
+            unit: i.stepUnit,
+            tight: true,
+            label: '${tr('Quantité à commander')} : ${i.name}',
+            onStep: (by) => q + i.step * by <= 0 ? _remove(i) : _set(i, q + i.step * by),
+            onChanged: (text) {
+              final (value, error) = i.read(text);
+              if (value != null && value > 0) return _set(i, value, write: false);
+              setState(() => _errors[i.id] = error ?? tr('Écrivez une quantité.'));
+            },
+          )
+        : Tooltip(
+            message: '${tr('Ajouter à la commande')} : ${i.name}',
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(44, 48), backgroundColor: p.surfaceAlt, side: BorderSide(color: p.border), padding: const EdgeInsets.symmetric(horizontal: 8)),
+              onPressed: () {
+                setState(() => _add([i], {for (final f in d.forecast) f.id}));
+                _draft.save(_state);
+              },
+              icon: const Icon(Symbols.add_rounded, size: 22),
+              label: Text(amountOf(i.base(i.proposal), i.unit)),
+            ),
+          );
+    final about = inOrder && i.packed && !i._plain ? tr('soit {0}', [amountOf(i.base(q), i.unit)]) : null;
+    final problem = _errors[i.id] == null ? null : Problem(_errors[i.id]!);
+    final Widget supplier = i.supplier == null
+        ? InkWell(
+            onTap: () => _choose(i, d),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(
+                tr('Choisir le fournisseur'),
+                style: Txt.muted.copyWith(color: p.isDark ? p.ink : Palette.blue, fontWeight: FontWeight.w600),
+              ),
+            ),
+          )
+        : Text(i.supplier!.name, style: Txt.muted);
+    final tag = rise == null ? null : Tag(tr('Prix {0}', [ltr('+${percent((rise['percent'] as num).toDouble())}')]), mood: Mood.warn);
+    final name = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(i.name, style: Txt.strong),
+        supplier,
+        ?tag,
+      ],
+    );
+    return ColoredBox(
+      key: ValueKey('order-${i.id}'),
+      color: inOrder ? p.surfaceAlt : Colors.transparent,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
+            // Assez large : tout tient sur une ligne
+            if (box.maxWidth >= 640 * scale) {
+              return Row(
                 children: [
-                  ProductThumb(i.name, size: 44),
+                  _thumb(i, 44),
                   const SizedBox(width: 12),
                   Expanded(child: name),
-                  remove,
+                  const SizedBox(width: 12),
+                  SizedBox(width: 150 * scale, child: _cover(i)),
+                  if (box.maxWidth >= 740 * scale) ...[
+                    const SizedBox(width: 14),
+                    SizedBox(
+                      width: 78 * scale,
+                      child: i.need == 0
+                          ? null
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(i.unit == 'u' ? decimal(i.need, digits: 0) : amountOf(i.need, i.unit), style: Txt.strong.copyWith(fontSize: 14)),
+                                Text(tr('prévus'), style: Txt.muted),
+                              ],
+                            ),
+                    ),
+                  ],
+                  const SizedBox(width: 14),
+                  SizedBox(
+                    width: 186 * scale,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        action,
+                        if (problem != null) problem else if (about != null) Text(about, textAlign: TextAlign.center, style: Txt.muted.copyWith(fontSize: 13)),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    width: 100 * scale,
+                    child: Align(alignment: AlignmentDirectional.centerEnd, child: amount),
+                  ),
                 ],
-              ),
-              const SizedBox(height: 8),
-              if (box.maxWidth < 330 * scale) ...[
-                stepper,
-                const SizedBox(height: 6),
-                amount,
-              ] else
+              );
+            }
+            final beside = box.maxWidth >= 300 * scale;
+            final act = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                action,
+                const SizedBox(height: 4),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    [?about, money == null ? '–' : dt(money)].join(' · '),
+                    textAlign: TextAlign.center,
+                    style: Txt.muted.copyWith(fontSize: 13, color: inOrder ? p.ink : null),
+                  ),
+                ),
+              ],
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 Row(
                   children: [
-                    SizedBox(width: 224 * scale, child: stepper),
-                    const SizedBox(width: 12),
-                    Expanded(child: amount),
+                    _thumb(i, 40),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(i.name, style: Txt.strong),
+                          // Le nom du fournisseur se lit sur le ticket et dans les filtres : ici, seulement s'il manque
+                          if (i.supplier == null) Align(alignment: AlignmentDirectional.centerStart, child: supplier),
+                          _cover(i),
+                          ?tag,
+                        ],
+                      ),
+                    ),
+                    if (beside) ...[const SizedBox(width: 12), SizedBox(width: 158 * scale, child: act)],
                   ],
                 ),
-              if (under != null) ...[const SizedBox(height: 4), under],
-            ],
-          );
-        },
+                if (!beside) Padding(padding: const EdgeInsets.only(top: 8), child: act),
+                if (problem != null) Padding(padding: const EdgeInsets.only(top: 4), child: problem),
+              ],
+            );
+          },
+        ),
       ),
+    );
+  }
+
+  /// La photo du produit, sinon son dessin sur un fond bleu ou jaune pâle.
+  Widget _thumb(_Item i, double size) {
+    final p = Palette.current;
+    return DecoratedBox(
+      decoration: BoxDecoration(color: p.isDark ? p.surfaceAlt : (i.id.isEven ? p.primarySoft : p.accentSoft), borderRadius: BorderRadius.circular(size * .26)),
+      child: ProductThumb(i.name, size: size),
+    );
+  }
+
+  /// Combien de temps le stock tient, en mots et en barre, et ce qu'il en reste.
+  Widget _cover(_Item i) {
+    final p = Palette.current, left = i.daysLeft;
+    var rest = tr('Reste {0}', [amountOf(i.stock, i.unit)]);
+    final String text;
+    final double share;
+    if (left != null) {
+      text = _lasts(left);
+      share = left / _days;
+    } else if (i.need > 0) {
+      text = _lasts(_days);
+      share = 1;
+    } else {
+      text = rest;
+      rest = tr('minimum {0}', [amountOf(i.min, i.unit)]);
+      share = i.min <= 0 ? 1 : i.stock / i.min;
+    }
+    final urgent = left != null && left <= 1;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          text,
+          style: Txt.muted.copyWith(color: urgent ? p.dangerInk : p.ink, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 4),
+        ExcludeSemantics(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: share.clamp(0, 1).toDouble(),
+              minHeight: 6,
+              color: urgent ? p.danger : (share < .8 ? Palette.yellow : Palette.blueMid),
+              backgroundColor: p.border,
+            ),
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(rest, style: Txt.muted.copyWith(fontSize: 13)),
+      ],
     );
   }
 
   static String _lasts(int days) => days == 0 ? tr('Manque dès aujourd\'hui') : (days == 1 ? tr('Tient 1 jour') : tr('Tient {0} jours', [days]));
 
-  List<Widget> _side(_Data d, List<_Item> kept) {
-    final taken = {for (final i in kept) i.id};
-    final forecast = [
-      for (final i in d.forecast)
-        if (!i.toOrder && !taken.contains(i.id)) i,
-    ];
-    final planned = {for (final i in forecast) i.id};
-    final near = [
-      for (final p in d.stock)
-        if (p.minThreshold > 0 && p.quantity >= p.minThreshold && p.quantity < p.minThreshold * 1.5 && p.ordered == 0 && !taken.contains(p.id) && !planned.contains(p.id)) p,
-    ];
-    Widget add(String name, String sub, VoidCallback onTap) => Line(
-      title: name,
-      sub: sub,
-      trailing: IconButton(
-        tooltip: '${tr('Ajouter à la commande')} : $name',
-        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-        icon: const Icon(Symbols.add_rounded, size: 24),
-        onPressed: onTap,
-      ),
-    );
-    return [
-      if (d.waiting.isNotEmpty)
-        Panel(
-          title: tr('En attente de livraison'),
-          children: [
-            OutlinedButton.icon(onPressed: _openList, icon: const Icon(Symbols.checklist_rounded, size: 20), label: Text(tr('Cocher la liste de courses'))),
-            Lines(children: [for (final o in d.waiting) _waiting(o)]),
-          ],
-        ),
-      if (near.isNotEmpty)
-        Panel(
-          title: tr('Proches du minimum'),
-          gap: 6,
-          children: [
-            Lines(
-              children: [
-                for (final p in near)
-                  add(
-                    p.name,
-                    tr('Reste {0}, minimum {1}', [amountOf(p.quantity, p.unit), amountOf(p.minThreshold, p.unit)]),
-                    () => _add(_Item.fromStock(p, d.suppliers.where((s) => s.id == p.supplierId).firstOrNull)),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      Panel(
-        title: tr('Selon les ventes prévues'),
+  Widget _rises(List<Json> rises) => Panel(
+    title: tr('Prix en hausse'),
+    gap: 6,
+    children: [
+      Lines(
         children: [
-          Choices<int>(
-            options: [
-              for (final n in const [1, 3, 7, 14]) (n, n == 1 ? tr('Demain') : tr('{0} jours', [n])),
-            ],
-            value: _days,
-            onPick: (n) {
-              setState(() {
-                _days = n;
-                // Une quantité jamais touchée suit la nouvelle prévision
-                _texts.removeWhere((id, _) => !_quantities.containsKey(id));
-              });
-              unawaited(_reload());
-            },
-          ),
-          if (forecast.isEmpty)
-            Text(tr('Le reste du stock suffit.'), style: Txt.body.copyWith(color: Palette.current.inkSecondary))
-          else
-            Lines(
-              children: [
-                for (final i in forecast)
-                  add(
-                    i.name,
-                    [
-                      tr('Reste {0}', [amountOf(i.stock, i.unit)]),
-                      if (i.daysLeft != null) _lasts(i.daysLeft!) else tr('ventes : {0}', [amountOf(i.need, i.unit)]),
-                    ].join(', '),
-                    () => _add(i),
-                  ),
-              ],
+          for (final r in rises)
+            Line(
+              title: r['product'] as String,
+              sub: [
+                tr('{0} au lieu de {1}', [dt(r['price'] as int), dt(r['previousPrice'] as int)]),
+                if ((r['articles'] as List).isNotEmpty) tr('touche {0}', [(r['articles'] as List).cast<Json>().take(3).map((a) => '${a['article']} (+${dt(a['extraCost'] as int)})').join(', ')]),
+              ].join(' · '),
+              value: ltr('+${percent((r['percent'] as num).toDouble())}'),
             ),
         ],
       ),
-      if (d.rises.isNotEmpty)
-        Panel(
-          title: tr('Prix en hausse'),
-          gap: 6,
+    ],
+  );
+
+  // --- Le ticket « Ma commande »
+
+  /// Un bon par fournisseur, chacun avec son envoi. [fixed] : hauteur de la page, le milieu défile et le total reste visible.
+  Widget _ticket(List<List<_Item>> slips, List<Json> sent, _Data d, {required bool fixed}) {
+    final total = slips.fold(0, (a, g) => a + _total(g, _q));
+    final blocks = [
+      for (final o in sent) _sentSlip(o),
+      for (final (n, g) in slips.indexed) _slip(g, d, first: g.first.supplier != null && !slips.take(n).any((s) => s.first.supplier != null)),
+    ];
+    final Widget middle = blocks.isEmpty
+        ? Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Text(tr('Ajoutez des produits : ils se rangent ici par fournisseur.'), style: Txt.muted),
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (n, b) in blocks.indexed) ...[if (n > 0) const DashedRule(), b],
+            ],
+          );
+    return PaperTicket(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: fixed ? MainAxisSize.max : MainAxisSize.min,
           children: [
-            Lines(
-              children: [
-                for (final r in d.rises)
-                  Line(
-                    title: r['product'] as String,
-                    sub: [
-                      tr('{0} au lieu de {1}', [dt(r['price'] as int), dt(r['previousPrice'] as int)]),
-                      if ((r['articles'] as List).isNotEmpty) tr('touche {0}', [(r['articles'] as List).cast<Json>().take(3).map((a) => '${a['article']} (+${dt(a['extraCost'] as int)})').join(', ')]),
-                    ].join(' · '),
-                    value: '+${percent((r['percent'] as num).toDouble())}',
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Semantics(header: true, child: Text(tr('Ma commande'), style: Txt.h2)),
                   ),
+                  if (slips.isNotEmpty) Text(_suppliers(slips.length), style: Txt.muted),
+                ],
+              ),
+            ),
+            const DashedRule(),
+            if (fixed) Expanded(child: SingleChildScrollView(child: middle)) else middle,
+            const DashedRule(),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(child: Text(sent.isEmpty ? tr('Total estimé HT') : tr('Reste à envoyer'), style: Txt.body)),
+                Text(total == 0 ? '–' : dt(total), style: Txt.mid),
               ],
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: slips.isEmpty ? null : () => _shop(slips),
+              icon: const Icon(Symbols.shopping_basket_rounded, size: 20),
+              label: Text(tr('Je fais les courses')),
             ),
           ],
         ),
-    ];
+      ),
+    );
   }
 
-  Widget _waiting(Json o) {
+  Widget _slipHead(String name, String total) => Row(
+    crossAxisAlignment: CrossAxisAlignment.baseline,
+    textBaseline: TextBaseline.alphabetic,
+    children: [
+      Expanded(
+        child: Semantics(header: true, child: Text(name, style: Txt.strong)),
+      ),
+      const SizedBox(width: 8),
+      Text(total, style: Txt.strong),
+    ],
+  );
+
+  Widget _slip(List<_Item> items, _Data d, {required bool first}) {
+    final s = items.first.supplier, p = Palette.current, total = _total(items, _q);
+    final send = FilledButton.icon(
+      style: p.isDark ? null : FilledButton.styleFrom(backgroundColor: Palette.blue, foregroundColor: Colors.white, iconColor: Colors.white),
+      onPressed: () => s == null ? _choose(items.first, d) : _send(s, items),
+      icon: Icon(s == null ? Symbols.contacts_rounded : Symbols.send_rounded, size: 20),
+      label: Text(s == null ? tr('Choisir le fournisseur') : tr('Envoyer par WhatsApp')),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _slipHead(s?.name ?? tr('Fournisseur à choisir'), total == 0 ? '–' : dt(total)),
+          for (final i in items)
+            Row(
+              children: [
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      text: i.name,
+                      children: [
+                        TextSpan(
+                          text: '  ${amountOf(i.base(_q(i)), i.unit)}',
+                          style: TextStyle(color: p.inkSecondary),
+                        ),
+                      ],
+                    ),
+                    style: Txt.body.copyWith(fontSize: 15),
+                  ),
+                ),
+                Text(i.amount(_q(i)) == null ? '–' : dt(i.amount(_q(i))!), style: Txt.body.copyWith(fontSize: 15)),
+                IconButton(
+                  tooltip: '${tr('Enlever')} : ${i.name}',
+                  constraints: const BoxConstraints(minWidth: 44, minHeight: 40),
+                  padding: EdgeInsets.zero,
+                  icon: Icon(Symbols.close_rounded, size: 18, color: p.inkSecondary),
+                  onPressed: () => _remove(i),
+                ),
+              ],
+            ),
+          const SizedBox(height: 4),
+          if (first) GuideTarget('purchase.send', child: send) else send,
+        ],
+      ),
+    );
+  }
+
+  /// Un bon parti pendant cette visite : il reste sous les yeux, avec de quoi se raviser.
+  Widget _sentSlip(Json o) {
+    final p = Palette.current;
+    final lines = (o['lines'] as List).cast<Json>();
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _slipHead((o['supplier'] as Json?)?['name'] as String? ?? tr('Fournisseur à choisir'), _products(lines.length)),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
+            decoration: BoxDecoration(color: p.primarySoft, borderRadius: BorderRadius.circular(Radii.field)),
+            child: Row(
+              children: [
+                Icon(Symbols.check_circle_rounded, size: 20, fill: 1, color: p.isDark ? p.ink : Palette.blue),
+                const SizedBox(width: 8),
+                Expanded(child: Text(tr('Commande envoyée'), style: Txt.h3)),
+                Quiet(tr('Annuler'), onTap: () => unawaited(_cancel(o['id'] as int))),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // --- En livraison
+
+  Future<void> _waitingSheet(List<Json> orders) => openSheet<void>(
+    context,
+    title: tr('En attente de livraison'),
+    builder: (c) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        OutlinedButton.icon(
+          onPressed: () {
+            Navigator.pop(c);
+            unawaited(_openList());
+          },
+          icon: const Icon(Symbols.checklist_rounded, size: 20),
+          label: Text(tr('Cocher la liste de courses')),
+        ),
+        const SizedBox(height: 6),
+        Lines(children: [for (final o in orders) _waiting(o, () => Navigator.pop(c))]),
+      ],
+    ),
+  );
+
+  Widget _waiting(Json o, VoidCallback close) {
     final supplier = (o['supplier'] as Json?)?['name'] as String?;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -756,13 +1174,20 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
             children: [
               OutlinedButton.icon(
                 onPressed: () async {
-                  await Navigator.push(context, MaterialPageRoute(builder: (_) => ScanScreen(order: (id: o['id'] as int, supplier: supplier))));
+                  close();
+                  await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ScanScreen(order: (id: o['id'] as int, supplier: supplier))));
                   await _reload();
                 },
                 icon: const Icon(Symbols.inventory_rounded, size: 20),
                 label: Text(tr('Réceptionner')),
               ),
-              Quiet(tr('Annuler'), onTap: () => unawaited(_cancel(o['id'] as int))),
+              Quiet(
+                tr('Annuler'),
+                onTap: () {
+                  close();
+                  unawaited(_cancel(o['id'] as int));
+                },
+              ),
             ],
           ),
         ],
@@ -771,32 +1196,60 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
   }
 }
 
-/// Produits à ajouter, avec une recherche quand la liste est longue.
-class _AddList extends StatefulWidget {
-  const _AddList({required this.products, required this.onPick});
+/// Jours de ventes à couvrir : quatre choix côte à côte, celui en cours en bleu.
+class _DayPicker extends StatelessWidget {
+  const _DayPicker({required this.value, required this.wide, required this.onPick});
 
-  final List<Product> products;
-  final ValueChanged<Product> onPick;
+  final int value;
 
-  @override
-  State<_AddList> createState() => _AddListState();
-}
-
-class _AddListState extends State<_AddList> {
-  String _query = '';
+  /// Largeur du contenu (ordinateur) au lieu de toute la ligne
+  final bool wide;
+  final ValueChanged<int> onPick;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      if (widget.products.length >= 10) ...[SearchBox(label: tr('Chercher un produit'), onChanged: (v) => setState(() => _query = v)), const SizedBox(height: 8)],
-      Lines(
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    Widget choice(int n) {
+      final on = n == value, label = n == 1 ? tr('Demain') : tr('{0} jours', [n]);
+      return Semantics(
+        button: true,
+        selected: on,
+        label: '${tr('Avoir assez pour')} : $label',
+        excludeSemantics: true,
+        child: Material(
+          color: on ? Palette.blue : Colors.transparent,
+          borderRadius: BorderRadius.circular(Radii.field),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: on ? null : () => onPick(n),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 44),
+              alignment: wide ? null : Alignment.center,
+              padding: EdgeInsets.symmetric(horizontal: wide ? 14 : 4, vertical: wide ? 11 : 4),
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: Txt.h3.copyWith(color: on ? Colors.white : p.inkSecondary),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(Radii.card),
+        border: Border.all(color: p.border),
+      ),
+      child: Row(
+        mainAxisSize: wide ? MainAxisSize.min : MainAxisSize.max,
         children: [
-          for (final p in widget.products)
-            if (matches(p.name, _query)) Line(title: p.name, sub: tr('Reste {0}', [amountOf(p.quantity, p.unit)]), lead: ProductThumb(p.name, size: 44), arrow: false, onTap: () => widget.onPick(p)),
+          for (final n in const [1, 3, 7, 14]) wide ? choice(n) : Expanded(child: choice(n)),
         ],
       ),
-    ],
-  );
+    );
+  }
 }

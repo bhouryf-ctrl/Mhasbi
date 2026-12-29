@@ -429,7 +429,7 @@
       "actions": [
         {
           "guide_id": "purchase.send",
-          "label": "Envoyer à…",
+          "label": "Envoyer par WhatsApp",
           "what": "envoie la commande au fournisseur"
         }
       ],
@@ -438,8 +438,9 @@
           "name": "Commander chez un fournisseur",
           "steps": [
             "Ouvre Produits à commander.",
+            "Choisis pour combien de jours, puis touche Tout ajouter ou le + des produits.",
             "Change les quantités si besoin.",
-            "Touche Envoyer."
+            "Dans Ma commande, touche Envoyer par WhatsApp sous le fournisseur."
           ]
         }
       ],

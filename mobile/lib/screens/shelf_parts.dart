@@ -393,7 +393,7 @@ int stepOf(String unit) => unit == 'g' ? 100 : (unit == 'ml' ? 1000 : 1);
 
 /// Quantité entre un bouton − et un bouton +.
 class Stepper2 extends StatelessWidget {
-  const Stepper2({super.key, required this.controller, required this.unit, required this.label, required this.onStep, this.onChanged, this.width, this.focusNode});
+  const Stepper2({super.key, required this.controller, required this.unit, required this.label, required this.onStep, this.onChanged, this.width, this.focusNode, this.tight = false});
 
   final TextEditingController controller;
   final String unit;
@@ -405,13 +405,17 @@ class Stepper2 extends StatelessWidget {
   final double? width;
   final FocusNode? focusNode;
 
+  /// Place comptée (« 19 × 30 » dans une ligne de téléphone) : boutons plus étroits, l'unité rétrécit au besoin
+  final bool tight;
+
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
+    final unitText = Text(unit, style: Txt.body.copyWith(fontSize: 15, color: p.inkSecondary));
     Widget button(IconData icon, String tip, int by) => IconButton(
       tooltip: tip,
       onPressed: () => onStep(by),
-      style: IconButton.styleFrom(minimumSize: const Size(48, 48), shape: const RoundedRectangleBorder(), foregroundColor: p.isDark ? p.ink : p.primary),
+      style: IconButton.styleFrom(minimumSize: Size(tight ? 40 : 48, 48), padding: tight ? EdgeInsets.zero : null, shape: const RoundedRectangleBorder(), foregroundColor: p.isDark ? p.ink : p.primary),
       icon: Icon(icon, size: 22),
     );
     return Container(
@@ -441,20 +445,20 @@ class Stepper2 extends StatelessWidget {
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))],
                         style: Txt.strong,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           isDense: true,
                           filled: false,
                           border: InputBorder.none,
                           enabledBorder: InputBorder.none,
                           focusedBorder: InputBorder.none,
-                          contentPadding: EdgeInsets.symmetric(horizontal: 4, vertical: 12),
-                          constraints: BoxConstraints(minWidth: 32),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+                          constraints: BoxConstraints(minWidth: tight ? 16 : 32),
                         ),
                       ),
                     ),
                   ),
                 ),
-                Text(unit, style: Txt.body.copyWith(fontSize: 15, color: p.inkSecondary)),
+                if (tight) Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: unitText)) else unitText,
               ],
             ),
           ),

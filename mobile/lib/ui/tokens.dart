@@ -147,8 +147,8 @@ class Palette {
   Color get menu => isDark ? const Color(0xFF171A22) : const Color(0xFFFFFFFF);
   Color get menuIcon => isDark ? const Color(0xFF9AA8C6) : const Color(0xFF7C8FB3);
 
-  /// Barre grise des espaces.
-  Color get dock => isDark ? const Color(0xFF2A2F3B) : const Color(0xFFDCE1EA);
+  /// Barre blanche des espaces.
+  Color get dock => isDark ? const Color(0xFF2A2F3B) : const Color(0xFFFFFFFF);
   Color get dockEdge => isDark ? const Color(0xFF3C4353) : const Color(0xFFC9D0DD);
   Color get dockInk => isDark ? const Color(0xFFC9D0DD) : const Color(0xFF46536B);
 
