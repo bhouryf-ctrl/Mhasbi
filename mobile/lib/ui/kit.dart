@@ -123,22 +123,33 @@ class HueScope extends InheritedWidget {
   bool updateShouldNotify(HueScope old) => old.index != index;
 }
 
-/// Dessin plein et coloré d'un chiffre clé, sans fond : la couleur suit le rang du chiffre.
+/// Icône dans un carré arrondi de couleur : la couleur suit le rang du chiffre.
 class IconDisc extends StatelessWidget {
-  const IconDisc(this.icon, {super.key, this.size = 44, this.index});
+  const IconDisc(this.icon, {super.key, this.size = 36, this.index});
 
   final IconData icon;
   final double size;
   final int? index;
 
-  /// Des bleus assortis à Mhasbi, et le jaune.
-  static const _hues = [Color(0xFF2F55B8), Color(0xFFF5BD1F), Color(0xFF7FA6F0), Color(0xFF1E2B50)];
+  /// Fond et icône : bleu, jaune, bleu nuit, bleu moyen.
+  static (Color, Color) colors(int index) => const [(Palette.blue, Colors.white), (Palette.yellow, Palette.onYellow), (Color(0xFF1F3A5F), Palette.yellow), (Palette.blueMid, Colors.white)][index % 4];
+
+  /// Fond pâle de la carte qui porte ce rang.
+  static Color tint(int index) => Palette.current.isDark
+      ? const [Color(0xFF1E2A48), Color(0xFF33290F), Color(0xFF232834), Color(0xFF1B2438)][index % 4]
+      : const [Color(0xFFD9E6FD), Color(0xFFFFF0C7), Color(0xFFE3EAF5), Color(0xFFE9F1FF)][index % 4];
 
   @override
   Widget build(BuildContext context) {
-    final hue = _hues[(index ?? HueScope.of(context)) % _hues.length];
+    final (back, ink) = colors(index ?? HueScope.of(context));
     return ExcludeSemantics(
-      child: Icon(icon, size: size, fill: 1, color: Palette.current.isDark ? Color.lerp(hue, Colors.white, .3) : hue),
+      child: Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: back, borderRadius: BorderRadius.circular(size * .28)),
+        child: Icon(icon, size: size * .58, fill: 1, color: ink),
+      ),
     );
   }
 }
@@ -200,16 +211,19 @@ class FigureBlock extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Row(
-          crossAxisAlignment: icon != null && TypeScale.phone ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (icon != null && TypeScale.phone) ...[IconDisc(icon!, size: 30), const SizedBox(width: Space.xs)],
             Expanded(
-              child: Text(
-                label,
-                style: TypeScale.table.copyWith(color: selected ? p.ink : p.inkSecondary, fontWeight: selected ? FontWeight.w600 : null),
+              child: Padding(
+                padding: EdgeInsets.only(top: icon == null ? 0 : 4),
+                child: Text(
+                  label,
+                  style: TypeScale.table.copyWith(color: icon != null || selected ? p.ink : p.inkSecondary, fontWeight: icon != null || selected ? FontWeight.w600 : null, height: 1.25),
+                ),
               ),
             ),
             ?trailing,
+            if (icon != null) ...[const SizedBox(width: Space.xs), IconDisc(icon!, size: TypeScale.phone ? 32 : 36)],
           ],
         ),
         const SizedBox(height: Space.xxs),
@@ -218,16 +232,6 @@ class FigureBlock extends StatelessWidget {
         if (child != null) ...[const SizedBox(height: Space.xs), child!],
       ],
     );
-    if (icon != null && !TypeScale.phone) {
-      content = Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          IconDisc(icon!),
-          const SizedBox(width: Space.s),
-          Expanded(child: content),
-        ],
-      );
-    }
     if (rule && FigureEdge.of(context)) {
       content = Padding(
         padding: const EdgeInsetsDirectional.only(end: Space.xs, top: Space.xxs, bottom: Space.xxs),

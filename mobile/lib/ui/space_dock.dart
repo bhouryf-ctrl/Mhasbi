@@ -29,7 +29,7 @@ class DockScope extends InheritedWidget {
   bool updateShouldNotify(DockScope old) => old.hasHelp != hasHelp;
 }
 
-/// Dock flottant des espaces : barre bleu nuit, l'espace actif sur un fond safran qui glisse de l'un à l'autre.
+/// Dock flottant des espaces : barre grise, l'espace choisi sur un fond bleu qui glisse de l'un à l'autre.
 /// Sauf sur téléphone, Pastrami attend à côté, dans son bouton rond.
 class SpaceDock extends StatelessWidget {
   const SpaceDock({super.key, required this.spaces, required this.current, required this.onSelect, this.compact = false, this.fullWidth = false});
@@ -61,7 +61,7 @@ class SpaceDock extends StatelessWidget {
         final dark = p.isDark;
         final shadow = [
           BoxShadow(
-            color: p.shadow.withValues(alpha: dark ? 0.5 : 0.3),
+            color: p.shadow.withValues(alpha: dark ? 0.5 : 0.18),
             blurRadius: 24,
             offset: const Offset(0, 10),
           ),
@@ -71,9 +71,9 @@ class SpaceDock extends StatelessWidget {
           width: fullWidth ? box.maxWidth : null,
           padding: const EdgeInsets.all(pad),
           decoration: BoxDecoration(
-            color: p.sidebar,
+            color: p.dock,
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: const Color(0x26FFFFFF)),
+            border: Border.all(color: p.dockEdge),
             boxShadow: shadow,
           ),
           child: Row(
@@ -92,7 +92,7 @@ class SpaceDock extends StatelessWidget {
                       bottom: 0,
                       width: item,
                       child: DecoratedBox(
-                        decoration: BoxDecoration(color: _gold, borderRadius: BorderRadius.circular(16)),
+                        decoration: BoxDecoration(color: Palette.blue, borderRadius: BorderRadius.circular(16)),
                       ),
                     ),
                     Row(
@@ -126,8 +126,8 @@ class SpaceDock extends StatelessWidget {
                   child: DecoratedBox(
                     decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: shadow),
                     child: Material(
-                      color: p.sidebar,
-                      shape: const CircleBorder(side: BorderSide(color: Color(0x26FFFFFF))),
+                      color: p.dock,
+                      shape: CircleBorder(side: BorderSide(color: p.dockEdge)),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         onTap: open,
@@ -147,10 +147,6 @@ class SpaceDock extends StatelessWidget {
     );
   }
 }
-
-/// Fond de l'espace actif et texte posé dessus.
-const _gold = Color(0xFFFFC432);
-const _onGold = Color(0xFF17223F);
 
 class _DockButton extends StatefulWidget {
   const _DockButton({required this.space, required this.on, required this.compact, required this.onTap});
@@ -172,7 +168,7 @@ class _DockButtonState extends State<_DockButton> {
     final p = Palette.current;
     final s = widget.space;
     final on = widget.on;
-    final fg = on ? _onGold : (_hover ? Colors.white : const Color(0xFFC5CFE6));
+    final fg = on ? Colors.white : (_hover ? p.ink : p.dockInk);
     final label = widget.compact ? s.short : s.label;
     return Semantics(
       button: true,
@@ -212,14 +208,14 @@ class _DockButtonState extends State<_DockButton> {
                           padding: const EdgeInsets.symmetric(horizontal: 5),
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: p.isDark ? p.dangerSoft : p.danger,
+                            color: Palette.yellow,
                             borderRadius: BorderRadius.circular(9),
-                            border: Border.all(color: on ? _gold : p.sidebar, width: 2),
+                            border: Border.all(color: on ? Palette.blue : p.dock, width: 2),
                           ),
                           child: Text(
                             s.badge > 99 ? '99+' : '${s.badge}',
                             textDirection: TextDirection.ltr,
-                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600, height: 1, fontFamily: Fonts.body),
+                            style: const TextStyle(color: Palette.onYellow, fontSize: 11, fontWeight: FontWeight.w600, height: 1, fontFamily: Fonts.body),
                           ),
                         ),
                       ),

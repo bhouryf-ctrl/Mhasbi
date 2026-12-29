@@ -100,7 +100,7 @@ class PageBody extends StatelessWidget {
           padding: EdgeInsets.only(bottom: m.bottom),
           children: [
             ?band,
-            SizedBox(height: m.top),
+            SizedBox(height: band == null ? m.top : Space.s),
             for (final c in rest) Padding(key: c.key == null ? null : ValueKey(c.key), padding: sides, child: c),
           ],
         ),
@@ -367,7 +367,7 @@ class ResponsiveGrid extends StatelessWidget {
   );
 }
 
-/// Rangée d'indicateurs sous l'en-tête : une carte blanche par chiffre.
+/// Rangée d'indicateurs sous l'en-tête : une carte pâle par chiffre, bleue ou jaune.
 class KpiStrip extends StatelessWidget {
   const KpiStrip({super.key, required this.items, this.bottom = Space.m});
 
@@ -387,6 +387,7 @@ class KpiStrip extends StatelessWidget {
             index: i,
             child: CardBox(
               padding: EdgeInsets.all(TypeScale.phone ? Space.s : Space.m),
+              color: IconDisc.tint(i),
               selected: w is Kpi && w.selected,
               child: FigureEdge(first: true, child: w),
             ),

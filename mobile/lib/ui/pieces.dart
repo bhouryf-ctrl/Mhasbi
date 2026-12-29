@@ -63,7 +63,7 @@ class Panel extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: Semantics(header: true, child: Text(title!, style: Txt.h2)),
+              child: Semantics(header: true, child: Text(title!.replaceAll(' ?', '\u00a0?'), style: Txt.h2)),
             ),
             ?trailing,
           ],

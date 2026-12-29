@@ -21,10 +21,7 @@ import 'shelf_parts.dart' show amountOf;
 
 /// « Prochains jours » : l'objectif de chaque jour, les quantités à préparer, l'équipe, et ce qu'il faut commander.
 class ForecastView extends StatefulWidget {
-  const ForecastView({super.key, this.joined = true});
-
-  /// Rien entre le bandeau et ce bloc : le bleu nuit se prolonge.
-  final bool joined;
+  const ForecastView({super.key});
 
   @override
   State<ForecastView> createState() => _ForecastViewState();
@@ -57,7 +54,6 @@ class _ForecastViewState extends State<ForecastView> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           NightHero(
-            above: widget.joined ? NightHero.gap(context) + Space.m : 0,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

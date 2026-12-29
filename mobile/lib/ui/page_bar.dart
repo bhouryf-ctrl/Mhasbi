@@ -21,7 +21,7 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
   final List<Widget>? actions;
 
   @override
-  Size get preferredSize => Size.fromHeight(TypeScale.desktop ? 64 + Space.m + Space.xs : 64);
+  Size get preferredSize => Size.fromHeight(TypeScale.desktop ? 64 + Space.xs : 64);
 
   @override
   Widget build(BuildContext context) => BandBar(title: title, actions: actions ?? const []);
@@ -43,8 +43,8 @@ class PageAction extends StatelessWidget {
         : IconButton.filled(
             onPressed: onPressed,
             tooltip: label,
-            style: IconButton.styleFrom(backgroundColor: Palette.current.accent, foregroundColor: const Color(0xFF1F1B16)),
-            icon: Icon(icon, size: 24, color: const Color(0xFF1F1B16)),
+            style: IconButton.styleFrom(backgroundColor: Palette.yellow, foregroundColor: Palette.onYellow),
+            icon: Icon(icon, size: 24, color: Palette.onYellow),
           ),
   );
 }

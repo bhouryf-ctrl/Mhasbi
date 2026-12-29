@@ -220,16 +220,13 @@ class ExactMargin extends StatelessWidget {
 
 /// Ce que le propriétaire veut savoir en premier : combien il a gagné, comment gagner plus, ce qui rapporte.
 class EarningsBoard extends StatelessWidget {
-  const EarningsBoard({super.key, required this.month, required this.onOpen, this.joined = true});
+  const EarningsBoard({super.key, required this.month, required this.onOpen});
 
   /// Mois du dernier jour de vente (« 2026-12 »).
   final String month;
 
   /// Ouvre une autre vue des analyses.
   final void Function(String view) onOpen;
-
-  /// Rien entre le bandeau et ce bloc : le bleu nuit se prolonge.
-  final bool joined;
 
   @override
   Widget build(BuildContext context) {
@@ -288,7 +285,6 @@ class EarningsBoard extends StatelessWidget {
     if (result == null) {
       return [
         NightHero(
-          above: joined ? NightHero.gap(context) + Space.m : 0,
           child: NightFigure(
             label: tr('Ventes du mois'),
             money: m['revenueExclTax'] as int,
@@ -300,7 +296,6 @@ class EarningsBoard extends StatelessWidget {
     }
     return [
       NightHero(
-        above: joined ? NightHero.gap(context) + Space.m : 0,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

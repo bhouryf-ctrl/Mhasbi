@@ -25,7 +25,7 @@ class ListColumn<T> {
 /// Tableau blanc à en-tête gris : colonnes triables, une ligne par personne ou par mois, pages en bas.
 /// Sur une largeur étroite il reste un tableau, avec les seules colonnes de [compact].
 class ListTable<T> extends StatefulWidget {
-  const ListTable({super.key, required this.rows, required this.columns, required this.compact, this.onTap, this.menu, this.pageSize = 10, this.wideFrom = 760});
+  const ListTable({super.key, required this.rows, required this.columns, required this.compact, this.onTap, this.menu, this.pageSize = 10, this.wideFrom = 760, this.selected});
 
   final List<T> rows;
   final List<ListColumn<T>> columns;
@@ -36,6 +36,9 @@ class ListTable<T> extends StatefulWidget {
   final Widget Function(T row)? menu;
   final int pageSize;
   final double wideFrom;
+
+  /// Ligne montrée à côté du tableau : fond bleu très pâle.
+  final bool Function(T row)? selected;
 
   @override
   State<ListTable<T>> createState() => _ListTableState<T>();
@@ -107,7 +110,9 @@ class _ListTableState<T> extends State<ListTable<T>> {
               ),
               for (final r in shown) ...[
                 const Divider(height: 1),
-                InkWell(
+                Ink(
+                  color: widget.selected?.call(r) ?? false ? p.primarySoft : null,
+                  child: InkWell(
                   onTap: widget.onTap == null ? null : () => widget.onTap!(r),
                   child: Padding(
                     padding: side.add(const EdgeInsets.symmetric(vertical: 10)),
@@ -115,6 +120,7 @@ class _ListTableState<T> extends State<ListTable<T>> {
                       constraints: const BoxConstraints(minHeight: 40),
                       child: line([for (final c in columns) c.cell(r)], last: menu?.call(r)),
                     ),
+                  ),
                   ),
                 ),
               ],

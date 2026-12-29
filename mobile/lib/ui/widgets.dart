@@ -487,7 +487,7 @@ class ScreenList extends StatelessWidget {
             children: [
               ?band,
               Padding(
-                padding: PageFrame.margins(context, box.maxWidth, max: maxWidth, bottom: bottom),
+                padding: PageFrame.margins(context, box.maxWidth, max: maxWidth, bottom: bottom, top: band == null ? null : Space.s),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rest),
               ),
             ],

@@ -12,6 +12,7 @@ import '../core/pending_orders.dart';
 import '../core/session.dart';
 import '../core/trade.dart';
 import '../ui/band.dart';
+import '../ui/bento.dart' show EqualRow;
 import '../ui/charts.dart';
 import '../ui/paper.dart';
 import '../ui/pieces.dart';
@@ -25,6 +26,7 @@ import 'getting_started.dart';
 import 'home_shell.dart';
 import 'hr_screen.dart';
 import 'leak_screen.dart';
+import 'month_board.dart';
 import 'orders_screen.dart';
 import 'payroll_campaign.dart';
 import 'purchase_order_screen.dart';
@@ -72,8 +74,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Json? _totals;
   Json? _treasury;
 
-  /// Ce que le mois a rapporté après marchandises et charges ; nul tant qu'on ne le sait pas.
-  int? _gained;
+  /// Marges et charges du mois (combien il a rapporté), bilan du mois, objectif du mois ; nuls tant qu'on ne les sait pas.
+  Json? _profit;
+  Json? _monthReport;
+  Json? _monthGoal;
   List<Json> _orders = const [];
   bool _confetti = false;
 
@@ -105,6 +109,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if ((me?.isOwner ?? true) && (me?.has('treasury') ?? true)) get('/api/treasury') else Future<Object?>.value(),
       if (me?.has('express_order') ?? false) get('/api/orders', {'status': 'today'}) else Future<Object?>.value(),
       if ((me?.canSeeMoney ?? false) && (me?.shows('analytics') ?? false)) get('/api/reports/profit', {'month': currentMonth()}) else Future<Object?>.value(),
+      if (me?.canSeeMoney ?? false) get('/api/reports/month', {'month': currentMonth()}) else Future<Object?>.value(),
+      if ((me?.canSeeMoney ?? false) && (me?.has('analytics') ?? false)) get('/api/analytics/levers') else Future<Object?>.value(),
     ]);
     final d = await day;
     if (!mounted) return;
@@ -117,7 +123,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _alerts = r[1] as Json? ?? const {};
       _totals = r[2] as Json?;
       _treasury = r[3] as Json?;
-      _gained = ((r[5] as Json?)?['month'] as Json?)?['result'] as int?;
+      _profit = r[5] as Json?;
+      _monthReport = r[6] as Json?;
+      _monthGoal = ((r[7] as Json?)?['levers'] as List? ?? const []).cast<Json>().where((l) => l['kind'] == 'month').firstOrNull?['figures'] as Json?;
       _orders = (r[4] as List? ?? const []).cast<Json>();
     });
     unawaited(_celebrate());
@@ -155,7 +163,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       home: true,
       title: greeting(me),
       sub: homeSub(context, me),
-      ring: _percent == null ? null : (_percent! / 100, tr('objectif')),
       actions: _actions(me),
       onRefresh: _load,
       children: [
@@ -195,7 +202,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final week = [for (var k = 0; k < 7; k++) _back(k) ?? 0].fold(0, (a, b) => a + b);
     final money = me?.canSeeMoney ?? true;
     final bank = (_treasury?['balances'] as Json?)?['bank'] as int?;
-    final late = _totals?['overdueCount'] as int? ?? 0;
     final (String drawer, int? cash) = d != null && d.closed && d.kept != null
         ? (tr('Laissé pour demain'), d.kept)
         : d?.counted != null
@@ -211,19 +217,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
           value: value(_sold),
           note: _toVerify > 0 ? tr('+ {0} à vérifier', [dt(_toVerify)]) : '${tr('Hier')} ${value(_sales == null ? null : _back(1) ?? 0)}',
           onTap: () => HomeShell.open(context, 'day'),
+          child: _goalBar(),
         ),
         Kpi(icon: Symbols.calendar_month_rounded, label: tr('7 jours'), value: value(_sales == null ? null : week), note: d == null ? null : '${tr('Aujourd\'hui')} : ${articles(d.items)}'),
         if (money) Kpi(icon: Symbols.point_of_sale_rounded, label: drawer, value: value(cash)),
         if (money && (me?.isOwner ?? true) && (me?.has('treasury') ?? true))
           Kpi(icon: Symbols.account_balance_rounded, label: tr('Banque'), value: value(bank), onTap: () => openFeature(context, 'treasury', const TreasuryScreen())),
-        if (money)
-          Kpi(
-            icon: Symbols.local_shipping_rounded,
-            label: tr('Dû aux fournisseurs'),
-            value: value(_totals?['unpaid'] as int?),
-            note: late == 0 ? null : (late == 1 ? tr('1 facture en retard') : tr('{0} factures en retard', [late])),
-            onTap: () => _push(const SuppliersScreen()),
-          ),
       ],
     );
   }
@@ -262,9 +261,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
     ];
   }
 
+  /// Où en est l'objectif du jour, sous les ventes du jour.
+  Widget? _goalBar() => _percent == null
+      ? null
+      : Semantics(
+          label: '${tr('Objectif du jour')} : $_percent %',
+          excludeSemantics: true,
+          child: Row(
+            children: [
+              Expanded(child: LevelGauge(value: _percent! / 100, color: Palette.yellow, height: 6)),
+              const SizedBox(width: Space.xs),
+              Text('${ltr('$_percent %')} ${tr('objectif')}', style: TypeScale.small),
+            ],
+          ),
+        );
+
+  /// L'objectif et les ventes du mois comme les analyses les comptent.
+  int? _monthSales(String month) => (_monthGoal?['monthToDate'] as num?)?.toInt() ?? _sales?.entries.where((e) => e.key.startsWith(month)).fold<int>(0, (t, e) => t + e.value);
+
+  /// Le propriétaire voit d'abord ce que le mois a rapporté, puis ce qui attend, puis la journée.
   Widget _main(Me? me, double width) {
     final desktop = width >= Breakpoints.desktop;
-    final gap = desktop ? 18.0 : 14.0;
+    final phone = width < Breakpoints.tablet;
+    final gap = desktop ? 16.0 : 12.0;
     final failed = _sales == null || _day == null;
     Widget stack(List<Widget> all) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -272,28 +291,60 @@ class _DashboardScreenState extends State<DashboardScreen> {
         for (final (i, w) in all.indexed) ...[if (i > 0) SizedBox(height: gap), w],
       ],
     );
+    Widget side(List<(int, Widget)> all) => all.length == 1
+        ? all.first.$2
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (i, (flex, w)) in all.indexed) ...[if (i > 0) SizedBox(width: gap), Expanded(flex: flex, child: w)],
+            ],
+          );
     final busy = BusyTable.of([..._orders]);
-    final left = [
+    final money = me?.canSeeMoney ?? true;
+    final month = currentMonth();
+    final result = (_profit?['month'] as Json?)?['result'] as int?;
+    final openDays = (_profit?['month'] as Json?)?['openDays'] as int?;
+    void open(String id) => HomeShell.open(context, id);
+    final tiles = money
+        ? monthKpis(
+            month: month,
+            sales: _monthSales(month),
+            openDays: openDays,
+            monthReport: _monthReport,
+            wages: me?.has('payroll') ?? false,
+            vat: me?.has('accounting') ?? false,
+            owed: _totals?['unpaid'] as int?,
+            late: _totals?['overdueCount'] as int? ?? 0,
+            open: open,
+            onSuppliers: () => _push(const SuppliersScreen()),
+          )
+        : const <Kpi>[];
+    final gain = result == null ? null : GainCard(report: _profit!, month: month, onTap: () => open('analytics_profit'));
+    final share = result == null ? null : MoneyShare(report: _profit!, onTap: () => open('analytics_profit'));
+    final top = _profit == null || TopEarners.of(_profit!, 1).isEmpty ? null : TopEarners(report: _profit!);
+    final goal = _monthGoal == null ? null : MonthGoal(figures: _monthGoal!, onTap: () => open('analytics_report'));
+    final todo = _todo(me, busy);
+    final day = [
       if (me?.businessType == 'restaurant' && (me?.has('express_order') ?? false) && !failed) TablesCard(busy, onTable: (t) => _push(OrdersScreen(table: t?.id))),
       _tasks(),
-      ?_buying(me),
-      ?_others(me, busy),
     ];
-    final money = _money(me);
+    final cash = _money(me);
     final error = failed ? FailNote(tr('Les chiffres du jour ne se chargent pas.'), onRetry: _load) : null;
-    if (width < Breakpoints.tablet) return stack([?error, _salesCard(), ...left, ?money]);
+    if (phone) return stack([?error, ?gain, if (tiles.isNotEmpty) KpiStrip(bottom: 0, items: tiles), ?todo, _salesCard(), ...day, ?cash, ?share, ?top, ?goal]);
+    final three = desktop && [todo, top, goal].nonNulls.length == 3;
     return stack([
       ?error,
+      if (tiles.isNotEmpty) KpiStrip(bottom: 0, items: tiles),
+      if (gain != null) desktop ? EqualRow(columns: 5, gap: gap, spans: const [3, 2], children: [gain, share!]) : gain,
+      if (three) EqualRow(columns: 12, gap: gap, spans: const [4, 5, 3], children: [todo!, top!, goal!]) else ...[?todo, if (top != null || goal != null) side([if (top != null) (100, top), if (goal != null) (100, goal)])],
+      if (gain != null && !desktop) share!,
+      Padding(
+        padding: const EdgeInsets.only(top: Space.xs),
+        child: Semantics(header: true, child: Text(tr('Aujourd\'hui'), style: Txt.h2)),
+      ),
       DayRibbon(orders: [for (final o in _orders) ?DateTime.tryParse('${o['createdAt']}')?.toLocal()]),
       _kpis(me),
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(flex: desktop ? 150 : 125, child: stack(left)),
-          SizedBox(width: gap),
-          Expanded(flex: 100, child: _weekCard()),
-        ],
-      ),
+      side([(desktop ? 150 : 125, stack(day)), (100, _weekCard())]),
     ]);
   }
 
@@ -325,7 +376,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  /// Le chiffre du jour, et la semaine : aujourd'hui en orange.
+  /// Le chiffre du jour, et la semaine : aujourd'hui en jaune.
   Widget _salesCard() {
     final p = Palette.current;
     final waiting = _day == null || _day!.closed ? const <Json>[] : _day!.salesServices.where((s) => s['done'] != true);
@@ -371,6 +422,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
           if (counted != null) Text(counted, style: small),
           if (_toVerify > 0) Text(tr('+ {0} à vérifier', [dt(_toVerify)]), style: Txt.muted.copyWith(color: p.warningInk)),
+          if (_goalBar() case final bar?) Padding(padding: const EdgeInsets.only(top: 10), child: bar),
           const SizedBox(height: 14),
           if (_sales != null)
             BarChart(
@@ -423,9 +475,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  // ---- Achats et stock
+  // ---- À traiter
 
-  Widget? _buying(Me? me) {
+  /// Tout ce qui attend quelqu'un : achats et stock, salle, équipe, réservations, fuites.
+  Widget? _todo(Me? me, List<BusyTable> busy) {
+    final rows = [..._buying(me), ..._others(me, busy)];
+    return rows.isEmpty
+        ? null
+        : Panel(
+            title: tr('À traiter'),
+            padding: _pad,
+            gap: 4,
+            children: [Lines(children: [for (final (i, r) in rows.indexed) HueScope(index: i + 1, child: r)])],
+          );
+  }
+
+  List<_Row> _buying(Me? me) {
     final low = ((_alerts['lowStock'] as List?) ?? const []).cast<Json>();
     final late = _totals?['overdueCount'] as int? ?? 0;
     final check = _totals?['invoicesToVerify'] as int? ?? _alerts['invoicesToVerify'] as int? ?? 0;
@@ -437,6 +502,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           icon: Symbols.event_busy_rounded,
           title: late == 1 ? tr('1 facture en retard') : tr('{0} factures en retard', [late]),
           sub: dt(_totals!['overdue'] as int),
+          pill: tr('En retard'),
           onTap: () => _push(const SuppliersScreen()),
         ),
       if (check > 0)
@@ -452,18 +518,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
         for (final r in ((_alerts['priceRises'] as List?) ?? const []).cast<Json>().take(1))
           _Row(icon: Trend.up, title: tr('Prix en hausse : {0}', [r['product']]), sub: ltr('+${percent((r['percent'] as num).toDouble())}'), onTap: () => _push(const PurchaseOrderScreen())),
     ];
-    return rows.isEmpty
-        ? null
-        : Panel(
-            title: tr('Achats et stock'),
-            tone: BlockTone.rose,
-            padding: _pad,
-            children: [Lines(children: rows)],
-          );
+    return rows;
   }
 
   /// Ce qui attend quelqu'un ailleurs : la salle, l'équipe, les réservations, les fuites.
-  Widget? _others(Me? me, List<BusyTable> busy) {
+  List<_Row> _others(Me? me, List<BusyTable> busy) {
     final fresh = math.max(PendingOrders.of(context)?.count ?? 0, _orders.where((o) => o['status'] == 'pending').length);
     final requests = _alerts['staffRequests'] as int? ?? 0;
     final bookings = _alerts['reservationsToConfirm'] as int? ?? 0;
@@ -472,24 +531,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (fresh > 0 && me?.businessType != 'restaurant')
         _Row(icon: Symbols.room_service_rounded, title: tr('Commandes des tables à valider'), sub: '$fresh', onTap: () => HomeShell.open(context, 'orders')),
       if (closures > 0) _Row(icon: Symbols.fact_check_rounded, title: tr('Tickets de caisse à vérifier'), sub: '$closures', onTap: () => _push(const DocumentsScreen(onlyToVerify: true))),
-      if (requests > 0) _Row(icon: Symbols.inbox_rounded, title: tr('Demandes du personnel'), sub: '$requests', onTap: () => _push(const StaffRequestsScreen())),
+      if (requests > 0) _Row(icon: Symbols.inbox_rounded, title: tr('Demandes du personnel'), sub: '$requests', pill: tr('À valider'), onTap: () => _push(const StaffRequestsScreen())),
       if (bookings > 0) _Row(icon: Symbols.event_seat_rounded, title: tr('Réservations à confirmer'), sub: '$bookings', onTap: () => _push(const ReservationsScreen())),
       for (final l in ((_alerts['leaks'] as List?) ?? const []).cast<Json>().take(2))
         _Row(icon: Symbols.shield_rounded, title: tr('Fuite probable : {0}', [l['product']]), sub: dt(l['gapValue'] as int), onTap: () => _push(const LeakScreen())),
       for (final c in ((_alerts['contractsEnding'] as List?) ?? const []).cast<Json>())
         _Row(
           icon: Symbols.event_busy_rounded,
-          title: contractNotice(c),
+          title: (c['daysLeft'] as int) < 0 ? contractNotice(c) : c['name'] as String,
+          sub: (c['daysLeft'] as int) < 0 ? null : '${tr('Contrat')} ${tr('jusqu\'au {0}', [date(c['contractEnd'] as String)])}',
+          pill: (c['daysLeft'] as int) > 1 ? tr('{0} jours', [c['daysLeft']]) : null,
           onTap: () => _push(EmployeeHrScreen(employeeId: c['employeeId'] as int, name: c['name'] as String)),
         ),
     ];
-    return rows.isEmpty
-        ? null
-        : Panel(
-            title: tr('À traiter'),
-            padding: _pad,
-            children: [Lines(children: rows)],
-          );
+    return rows;
   }
 
   // ---- Argent
@@ -499,9 +554,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final d = _day;
     String value(int? v) => v == null ? '–' : dt(v);
     final bank = (_treasury?['balances'] as Json?)?['bank'] as int?;
-    final gained = _gained;
     final rows = [
-      if (gained != null) SumRow(gained < 0 ? tr('Il manque ce mois-ci') : tr('Gagné ce mois-ci'), value(gained.abs())),
       if (d != null && d.closed && d.kept != null)
         SumRow(tr('Laissé pour demain'), value(d.kept))
       else if (d?.counted != null)
@@ -509,7 +562,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       else
         SumRow(tr('Attendu dans le tiroir'), value(d?.expected)),
       if ((me?.isOwner ?? true) && (me?.has('treasury') ?? true)) SumRow(tr('Banque'), value(bank)),
-      SumRow(tr('Dû aux fournisseurs'), value(_totals?['unpaid'] as int?)),
     ];
     final open = (me?.isOwner ?? false) && (me?.shows('treasury') ?? false);
     return Panel(
@@ -621,27 +673,24 @@ class TablesCard extends StatelessWidget {
 }
 
 class _Row extends StatelessWidget {
-  const _Row({required this.icon, required this.title, this.sub, required this.onTap});
+  const _Row({required this.icon, required this.title, this.sub, this.pill, required this.onTap});
 
   final IconData icon;
   final String title;
   final String? sub;
+
+  /// Où ça en est : « En retard », « À valider ».
+  final String? pill;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    return Line(
-      lead: Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(color: Charts.red, borderRadius: BorderRadius.circular(9)),
-        child: Icon(icon, size: 20, color: Colors.white),
-      ),
-      title: title,
-      sub: sub,
-      onTap: onTap,
-    );
-  }
+  Widget build(BuildContext context) => Line(
+    lead: IconDisc(icon, size: 38),
+    title: title,
+    sub: sub,
+    trailing: pill == null ? null : StatusPill(pill!, tone: HueScope.of(context) % 2 == 1 ? PillTone.warning : PillTone.primary, dense: true),
+    onTap: onTap,
+  );
 }
 
 /// Confettis (petits rectangles et ronds, jamais d'étoiles) qui tombent pendant 2,4 s.

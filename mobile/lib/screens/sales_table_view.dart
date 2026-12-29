@@ -19,10 +19,7 @@ import 'earnings_board.dart';
 /// rangées par catégorie : une carte par catégorie avec sa courbe, un calendrier des ventes, puis le tableau complet par jour d'un mois, par mois, ou par jour de la semaine
 /// (tous les lundis de l'année et leur moyenne). En tête : chiffre d'affaires, part cuisine et part boissons.
 class SalesTableView extends StatefulWidget {
-  const SalesTableView({super.key, this.joined = true});
-
-  /// Rien entre le bandeau et ce tableau : le bleu nuit se prolonge.
-  final bool joined;
+  const SalesTableView({super.key});
 
   @override
   State<SalesTableView> createState() => _SalesTableViewState();
@@ -55,6 +52,26 @@ class _SalesTableViewState extends State<SalesTableView> {
   static const _rowHeight = 38.0;
   static const _weekdays = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 
+  /// Objectif et prévision du mois en cours ; nuls tant qu'on ne les sait pas.
+  Json? _goal;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadGoal());
+  }
+
+  Future<void> _loadGoal() async {
+    if (!mounted || !_seesMoney) return;
+    try {
+      final r = await SessionScope.api(context).get('/api/analytics/levers') as Json;
+      final figures = (r['levers'] as List).cast<Json>().where((l) => l['kind'] == 'month').firstOrNull?['figures'] as Json?;
+      if (mounted) setState(() => _goal = figures);
+    } catch (_) {
+      // Sans prévision, la page montre le reste
+    }
+  }
+
   Map<String, String> get _query => {'view': _view, if (_view == 'month' && _month != null) 'month': _month!, if (_view == 'weekday') 'weekday': '$_weekday'};
 
   @override
@@ -63,51 +80,64 @@ class _SalesTableViewState extends State<SalesTableView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        NightHero(
-          above: widget.joined ? NightHero.gap(context) + Space.m : 0,
-          last: false,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: NightTabs<String>(
-                  items: [('month', tr('Un mois')), ('year', tr('12 mois')), ('weekday', tr('Un jour'))],
-                  selected: _view,
-                  onSelect: (v) => setState(() => _view = v),
-                ),
-              ),
-              const SizedBox(height: Space.xs),
-              Row(
-                children: [
-                  if (_view == 'month' && _month != null) ...[
-                    IconButton(onPressed: () => setState(() => _month = shiftMonth(_month!, -1)), icon: const Icon(Symbols.chevron_left_rounded), tooltip: tr('Mois précédent')),
-                    Flexible(
-                      child: Text(monthLabel(_month!), maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.h3.copyWith(color: Colors.white)),
-                    ),
-                    IconButton(
-                      onPressed: _month!.compareTo(currentMonth()) >= 0 ? null : () => setState(() => _month = shiftMonth(_month!, 1)),
-                      icon: const Icon(Symbols.chevron_right_rounded),
-                      tooltip: tr('Mois suivant'),
-                    ),
-                  ],
-                  if (_view == 'weekday')
-                    DropdownButton<int>(
+        LayoutBuilder(
+          builder: (context, box) {
+            final tabs = ViewTabs<String>(
+              items: [('month', tr('Un mois')), ('year', tr('12 mois')), ('weekday', tr('Un jour'))],
+              selected: _view,
+              onSelect: (v) => setState(() => _view = v),
+            );
+            final choice = Row(
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                if (_view == 'month' && _month != null) ...[
+                  IconButton(onPressed: () => setState(() => _month = shiftMonth(_month!, -1)), icon: const Icon(Symbols.chevron_left_rounded), tooltip: tr('Mois précédent')),
+                  Flexible(child: Text(monthLabel(_month!), maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.h3)),
+                  IconButton(
+                    onPressed: _month!.compareTo(currentMonth()) >= 0 ? null : () => setState(() => _month = shiftMonth(_month!, 1)),
+                    icon: const Icon(Symbols.chevron_right_rounded),
+                    tooltip: tr('Mois suivant'),
+                  ),
+                ],
+                if (_view == 'weekday')
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(start: Space.xs),
+                    child: DropdownButton<int>(
                       value: _weekday,
                       underline: const SizedBox.shrink(),
-                      dropdownColor: Palette.current.hero,
-                      iconEnabledColor: Colors.white,
-                      style: TypeScale.h3.copyWith(color: Colors.white),
+                      style: TypeScale.h3,
                       items: [for (var i = 1; i <= 7; i++) DropdownMenuItem(value: i, child: Text(tr(_weekdays[i - 1])))],
                       onChanged: (v) => setState(() => _weekday = v ?? _weekday),
                     ),
-                  const Spacer(),
-                  IconButton(onPressed: _export, icon: const Icon(Symbols.download_rounded), tooltip: tr('Exporter pour Excel')),
-                ],
-              ),
-            ],
-          ),
+                  ),
+                    ],
+                  ),
+                ),
+                Tooltip(
+                  message: tr('Exporter pour Excel'),
+                  child: OutlinedButton.icon(
+                    onPressed: _export,
+                    style: OutlinedButton.styleFrom(backgroundColor: Palette.current.surface, side: BorderSide(color: Palette.current.border)),
+                    icon: const Icon(Symbols.download_rounded, size: 20),
+                    label: const Text('Excel'),
+                  ),
+                ),
+              ],
+            );
+            return box.maxWidth >= 760
+                ? Row(
+                    children: [
+                      SizedBox(width: 360, child: tabs),
+                      const SizedBox(width: Space.m),
+                      Expanded(child: choice),
+                    ],
+                  )
+                : Column(children: [tabs, const SizedBox(height: Space.xs), choice]);
+          },
         ),
+        const SizedBox(height: Space.s),
         Loader<Json>(key: ValueKey('${_query}_$_families'), load: () async => await api.get('/api/analytics/table', _query) as Json, builder: (context, data, reload) => _table(data)),
       ],
     );
@@ -134,6 +164,9 @@ class _SalesTableViewState extends State<SalesTableView> {
       if (sales[i] > sales[top]) top = i;
     }
     final average = r['average'] as int;
+    // Prévision et objectif : seulement pour le mois en cours, quand les analyses les connaissent
+    final now = _view == 'month' && _month == currentMonth() ? _goal : null;
+    final planned = (now?['projection'] as num?)?.toInt(), goal = (now?['goal'] as num?)?.toInt();
     // Le jour (ou le mois) en cours n'est pas fini : il ne compte ni dans les statuts ni dans les courbes
     final running = _view == 'year' ? currentMonth() : isoDate(businessToday());
     var done = columns.where((c) => (c['key'] as String).compareTo(running) < 0).length;
@@ -148,56 +181,64 @@ class _SalesTableViewState extends State<SalesTableView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        NightHero(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              NightFigure(
-                label: switch (_view) {
-                  'year' => tr('Ventes sur 12 mois'),
-                  'weekday' => tr('Ventes de ce jour sur 12 mois'),
-                  _ => tr('Ventes du mois'),
-                },
-                money: total,
-              ),
-              if (sales.length > 1 && total > 0) ...[
-                const SizedBox(height: Space.m),
-                TrendChart(
-                  onNight: true,
-                  // Les jours sans vente (fermés ou à venir) ne sont pas tracés
-                  values: [for (final v in sales) v == 0 ? null : v.toDouble()],
-                  compare: [for (final _ in sales) average.toDouble()],
-                  labels: headers,
-                  format: dtShort,
-                  valueLabel: tr('Vendu'),
-                  compareLabel: tr('Moyenne'),
-                  unfinished: columns.isNotEmpty && sales.last > 0 && (columns.last['key'] as String).compareTo(running) >= 0,
-                  height: 150,
-                  semantics: tr('Chiffre d\'affaires TTC'),
-                ),
-                const SizedBox(height: Space.xs),
-                Text(tr('Trait pointillé : la moyenne.'), style: TypeScale.small.copyWith(color: NightFigure.soft)),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: Space.s),
-        if (total > 0) ...[
-          BlueTiles(
-            tiles: [
-              (
-                icon: Symbols.emoji_events_rounded,
-                label: switch (_view) {
-                  'year' => tr('Meilleur mois : {0}', [headers[top]]),
-                  _ => tr('Meilleur jour : {0}', [headers[top]]),
-                },
-                value: dtWhole(sales[top]),
-                note: null,
-                onTap: null,
-              ),
+        BlueTiles(
+          tiles: [
+            (
+              icon: Symbols.payments_rounded,
+              label: switch (_view) {
+                'year' => tr('Ventes sur 12 mois'),
+                'weekday' => tr('Ventes de ce jour sur 12 mois'),
+                _ => tr('Ventes du mois'),
+              },
+              value: dtWhole(total),
+              note: _view == 'year' ? null : tr('Jours ouverts : {0}', ['${r['openColumns']}']),
+              onTap: null,
+            ),
+            if (total > 0) ...[
+              (icon: Symbols.emoji_events_rounded, label: _view == 'year' ? tr('Meilleur mois') : tr('Meilleur jour'), value: dtWhole(sales[top]), note: headers[top], onTap: null),
               (icon: Symbols.equalizer_rounded, label: _view == 'year' ? tr('Moyenne par mois') : tr('Moyenne par jour'), value: dtWhole(average), note: null, onTap: null),
+              if (planned != null && goal != null)
+                (icon: Symbols.event_upcoming_rounded, label: tr('Prévu fin du mois'), value: dtWhole(planned), note: '${tr('Objectif')} : ${dtWhole(goal)}', onTap: null)
+              else if (trade.splitsByFamily)
+                (icon: Symbols.restaurant_rounded, label: trade['food'], value: dtWhole(r['foodTotal'] as int), note: ltr('${((r['foodTotal'] as int) * 100 / total).round()} %'), onTap: null),
             ],
+          ],
+        ),
+        const SizedBox(height: Space.m),
+        if (total > 0)
+          _pair(
+            3,
+            2,
+            sales.length < 2
+                ? null
+                : BentoPanel(
+                    title: _view == 'year' ? tr('Ventes de chaque mois') : tr('Ventes de chaque jour'),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TrendChart(
+                          // Les jours sans vente (fermés ou à venir) ne sont pas tracés
+                          values: [for (final v in sales) v == 0 ? null : v.toDouble()],
+                          compare: [for (final _ in sales) average.toDouble()],
+                          labels: headers,
+                          format: dtShort,
+                          valueLabel: tr('Vendu'),
+                          compareLabel: tr('Moyenne'),
+                          annotations: {top: '${headers[top]} : ${dtWhole(sales[top])}'},
+                          unfinished: columns.isNotEmpty && sales.last > 0 && (columns.last['key'] as String).compareTo(running) >= 0,
+                          height: TypeScale.phone ? 170 : 230,
+                          semantics: tr('Chiffre d\'affaires TTC'),
+                        ),
+                        const SizedBox(height: Space.xs),
+                        Text(tr('Trait pointillé : la moyenne.'), style: TypeScale.small),
+                      ],
+                    ),
+                  ),
+            trade.splitsByFamily ? _familyShare(r) : null,
           ),
+        if (_view != 'year' && total > 0) ...[
+          SectionTitle(_view == 'weekday' ? tr('Date par date') : tr('Jour par jour')),
+          _calendar(columns, r, (data['groups'] as List).cast<Json>(), sales, average, top, running),
           const SizedBox(height: Space.m),
         ],
         if (_view == 'year' && total > 0) ...[
@@ -258,11 +299,6 @@ class _SalesTableViewState extends State<SalesTableView> {
               ),
           ],
         ),
-        if (_view != 'year' && total > 0) ...[
-          SectionTitle(_view == 'weekday' ? tr('Date par date') : tr('Jour par jour')),
-          _calendar(columns, r, (data['groups'] as List).cast<Json>(), sales, average, top, running),
-          const SizedBox(height: Space.m),
-        ],
         if (_view == 'month' && _month != null && total > 0 && _seesMoney) ...[
           BentoPanel(
             title: tr('Quels produits rapportent le plus ?'),
@@ -293,6 +329,41 @@ class _SalesTableViewState extends State<SalesTableView> {
           _grid(r, groups, headers, sales, done),
         ],
       ],
+    );
+  }
+
+  /// Deux blocs côte à côte quand la place le permet, l'un sous l'autre sinon.
+  Widget _pair(int a, int b, Widget? left, Widget? right) => LayoutBuilder(
+    builder: (context, box) {
+      final both = [?left, ?right];
+      if (both.isEmpty) return const SizedBox.shrink();
+      if (both.length == 2 && box.maxWidth >= 860) {
+        return Padding(
+          padding: const EdgeInsets.only(bottom: Space.m),
+          child: EqualRow(columns: a + b, gap: Space.m, spans: [a, b], children: both),
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [for (final w in both) Padding(padding: const EdgeInsets.only(bottom: Space.m), child: w)],
+      );
+    },
+  );
+
+  /// Les ventes par famille, en anneau.
+  Widget _familyShare(Json r) {
+    final total = r['total'] as int, food = r['foodTotal'] as int, drinks = r['drinksTotal'] as int;
+    final parts = [Slice(trade['food'], food, Charts.blue), Slice(tr('Boissons'), drinks, Charts.gold), Slice(tr('Autres'), total - food - drinks, Charts.night)].where((s) => s.value > 0).toList()
+      ..sort((x, y) => y.value.compareTo(x.value));
+    return BentoPanel(
+      title: tr('Ventes par famille'),
+      child: DonutChart(
+        slices: parts,
+        center: ltr('${(parts.first.value * 100 / total).round()} %'),
+        centerLabel: parts.first.label.toLowerCase(),
+        format: (v) => dtWhole(v.round()),
+        semantics: tr('Ventes par famille'),
+      ),
     );
   }
 

@@ -4,73 +4,57 @@ import 'band.dart';
 import 'layout.dart';
 import 'tokens.dart';
 
-/// Raccourcis d'un tableau de bord, dans le bandeau : une grande tuile safran pour le principal
-/// ([BandAction.primary], sinon le premier), les autres en bleus autour. Tous restent visibles.
+/// Raccourcis d'un tableau de bord, sous le titre : le principal ([BandAction.primary], sinon le premier) en jaune, puis les bleus.
+/// Assez large : une carte blanche par raccourci ; téléphone : un grand carré de couleur et son nom dessous. Tous restent visibles.
 class BandTiles extends StatelessWidget {
   const BandTiles({super.key, required this.actions});
 
   final List<BandAction> actions;
 
-  static const _gap = 8.0;
-  static const _light = Color(0xFFFFFFFF);
-  static const _ink = Color(0xFF1D2A4F);
-  static const _onGold = Color(0xFF1F1B16);
+  /// Fond et icône, dans l'ordre.
+  static const _hues = [
+    (Palette.yellow, Palette.onYellow),
+    (Palette.blue, Color(0xFFFFFFFF)),
+    (Color(0xFF1F3A5F), Palette.yellow),
+    (Palette.blueMid, Color(0xFFFFFFFF)),
+    (Palette.blue, Color(0xFFFFFFFF)),
+    (Color(0xFF1F3A5F), Color(0xFFFFFFFF)),
+  ];
 
-  /// Fond et encre des petites tuiles, dans l'ordre ; les bleus sont ceux des blocs de chiffres.
-  static const _blues = [(Color(0xFF2F55B8), _light), (Color(0xFF3E68D0), _light), (Color(0xFFDCE6FB), _ink), (Color(0xFF2F55B8), _light)];
-  static const _quiet = (Color(0xFF2A3A69), _light);
+  static (Color, Color) _hue(int i) => i == 0 ? _hues[0] : _hues[(i - 1) % (_hues.length - 1) + 1];
 
   @override
   Widget build(BuildContext context) {
     if (actions.isEmpty) return const SizedBox.shrink();
     final lead = actions.where((a) => a.primary).firstOrNull ?? actions.first;
-    final rest = [
+    final all = [
+      lead,
       for (final a in actions)
         if (!identical(a, lead)) a,
     ];
     return LayoutBuilder(
       builder: (context, box) {
-        // Assez large : toutes les tuiles sur une ligne
-        if (box.maxWidth >= 96.0 * (rest.length + 2) && box.maxWidth >= 480) {
-          return _row([(2, _lead(lead)), for (final (i, a) in rest.indexed) (1, _small(a, i < 4 ? _blues[i] : _quiet))], height: 84);
-        }
-        final near = rest.take(4).toList(), far = rest.skip(4).toList();
-        // Les suivantes, plus discrètes, en lignes de même longueur ou presque
-        final lines = (far.length / 4).ceil(), size = lines == 0 ? 0 : (far.length / lines).ceil();
+        final cards = box.maxWidth >= 560;
+        // Des lignes de même longueur, ou presque
+        final most = cards ? (box.maxWidth ~/ 148).clamp(1, 8) : (box.maxWidth < 300 ? 4 : 5);
+        final lines = (all.length / most).ceil(), size = (all.length / lines).ceil();
+        final gap = cards ? Space.s : 6.0;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (near.length < 2)
-              _row([(5, _lead(lead)), for (final a in near) (4, _small(a, _blues[0]))], height: 84)
-            else
+            for (var i = 0; i < all.length; i += size) ...[
+              if (i > 0) const SizedBox(height: Space.s),
               IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(flex: near.length == 2 ? 10 : 5, child: _lead(lead)),
-                    const SizedBox(width: _gap),
-                    Expanded(
-                      flex: 8,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (var i = 0; i < near.length; i += near.length == 2 ? 1 : 2) ...[
-                            if (i > 0) const SizedBox(height: _gap),
-                            Expanded(
-                              child: _row([
-                                for (var j = i; j < near.length && j < i + (near.length == 2 ? 1 : 2); j++) (1, _small(near[j], _blues[j])),
-                              ], height: 74),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
+                    for (var j = i; j < i + size; j++) ...[
+                      if (j > i) SizedBox(width: gap),
+                      Expanded(child: j < all.length ? (cards ? _card(all[j], _hue(j)) : _square(all[j], _hue(j))) : const SizedBox.shrink()),
+                    ],
                   ],
                 ),
               ),
-            for (var i = 0; i < far.length; i += size) ...[
-              const SizedBox(height: _gap),
-              _row([for (final a in far.skip(i).take(size)) (1, _far(a))], height: 60),
             ],
           ],
         );
@@ -78,105 +62,85 @@ class BandTiles extends StatelessWidget {
     );
   }
 
-  static Widget _row(List<(int, Widget)> tiles, {required double height}) => IntrinsicHeight(
-    child: ConstrainedBox(
-      constraints: BoxConstraints(minHeight: height),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (i, (flex, tile)) in tiles.indexed) ...[if (i > 0) const SizedBox(width: _gap), Expanded(flex: flex, child: tile)],
-        ],
-      ),
-    ),
-  );
-
-  static Widget _tile(BandAction a, Color back, Color ink, {required double radius, required EdgeInsets padding, required Widget child}) {
+  static Widget _tap(BandAction a, {required Color back, required BorderSide side, required double radius, required Widget child}) {
     final tile = Semantics(
       button: true,
       enabled: a.onTap != null,
       child: Material(
         color: back,
-        borderRadius: BorderRadius.circular(radius),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius), side: side),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: a.onTap,
-          overlayColor: WidgetStatePropertyAll(ink.withValues(alpha: 0.12)),
-          child: Opacity(
-            opacity: a.onTap == null ? 0.6 : 1,
-            child: Padding(padding: padding, child: child),
-          ),
+          child: Opacity(opacity: a.onTap == null ? 0.6 : 1, child: child),
         ),
       ),
     );
     return a.guideId == null ? tile : GuideTarget(a.guideId!, child: tile);
   }
 
-  static Widget _lead(BandAction a) => _tile(
-    a,
-    Palette.current.accent,
-    _onGold,
-    radius: 18,
-    padding: const EdgeInsets.all(13),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Icon(a.icon, size: 28, color: _onGold),
-        const SizedBox(height: 6),
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+  static Widget _icon(BandAction a, (Color, Color) hue, double size) => Container(
+    width: size,
+    height: size,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(color: hue.$1, borderRadius: BorderRadius.circular(size * .28)),
+    child: Icon(a.icon, size: size * .54, fill: 1, color: hue.$2),
+  );
+
+  static Widget _card(BandAction a, (Color, Color) hue) {
+    final p = Palette.current;
+    return _tap(
+      a,
+      back: p.surface,
+      side: BorderSide(color: p.border),
+      radius: 14,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
           children: [
-            _Label(a.label, size: 17, weight: FontWeight.w700, color: _onGold),
-            if (a.sub != null) Text(a.sub!, style: TypeScale.plex(13).copyWith(color: _onGold, height: 1.25)),
+            _icon(a, hue, 38),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _Label(a.label, size: 14, color: p.ink),
+                  if (a.sub != null) Text(a.sub!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TypeScale.plex(12).copyWith(color: p.inkSecondary, height: 1.25)),
+                ],
+              ),
+            ),
           ],
         ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 
-  static Widget _small(BandAction a, (Color, Color) colors) => _tile(
+  static Widget _square(BandAction a, (Color, Color) hue) => _tap(
     a,
-    colors.$1,
-    colors.$2,
-    radius: 18,
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Icon(a.icon, size: 22, color: colors.$2),
-        const SizedBox(height: 4),
-        _Label(a.label, size: 14, color: colors.$2),
-      ],
-    ),
-  );
-
-  static Widget _far(BandAction a) => _tile(
-    a,
-    _quiet.$1,
-    _quiet.$2,
+    back: Colors.transparent,
+    side: BorderSide.none,
     radius: 14,
-    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 8),
-    child: Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(a.icon, size: 20, color: const Color(0xFFA9C0F5)),
-        const SizedBox(height: 3),
-        _Label(a.label, size: 13, color: _light, center: true),
-      ],
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Column(
+        children: [
+          _icon(a, hue, 52),
+          const SizedBox(height: 6),
+          _Label(a.label, size: 13, color: Palette.current.ink, center: true),
+        ],
+      ),
     ),
   );
 }
 
 /// Nom d'une tuile, sur deux lignes quand il est long ; un mot trop large rapetisse au lieu d'être coupé.
 class _Label extends StatelessWidget {
-  const _Label(this.text, {required this.size, required this.color, this.weight = FontWeight.w600, this.center = false});
+  const _Label(this.text, {required this.size, required this.color, this.center = false});
 
   final String text;
   final double size;
   final Color color;
-  final FontWeight weight;
   final bool center;
 
   /// Coupe un nom long à l'espace le plus proche de son milieu.
@@ -197,7 +161,7 @@ class _Label extends StatelessWidget {
       lines(text),
       semanticsLabel: text,
       textAlign: center ? TextAlign.center : TextAlign.start,
-      style: TypeScale.plex(size, weight: weight).copyWith(color: color, height: 1.15),
+      style: TypeScale.plex(size, weight: FontWeight.w600).copyWith(color: color, height: 1.15),
     ),
   );
 }

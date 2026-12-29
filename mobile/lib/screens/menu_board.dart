@@ -85,27 +85,34 @@ class _MenuBoardState extends State<MenuBoard> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
-            width: (width >= 1280 ? 208.0 : 104.0) + side,
+            width: 104.0 + side,
             child: Padding(
-              padding: EdgeInsetsDirectional.only(start: side - 4, top: 16),
-              child: _rail(narrow: width < 1280),
+              padding: EdgeInsetsDirectional.only(start: side - 4, top: 8),
+              child: _categories(narrow: true),
             ),
           ),
           Expanded(
-            child: SingleChildScrollView(
-              controller: _spy.scroll,
-              padding: const EdgeInsetsDirectional.fromSTEB(14, 20, 18, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (i, k) in keys.indexed) ...[if (i > 0) const SizedBox(height: 18), k],
-                ],
-              ),
+            child: Column(
+              children: [
+                Padding(padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 18, 4), child: _searchField(always: true)),
+                Expanded(
+                  child: SingleChildScrollView(
+                    controller: _spy.scroll,
+                    padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 18, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final (i, k) in keys.indexed) ...[if (i > 0) const SizedBox(height: 18), k],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           SizedBox(
             width: (width >= 1200 ? 340.0 : 280.0) + side,
-            child: Padding(padding: EdgeInsetsDirectional.fromSTEB(0, 20, side, 24), child: widget.aside),
+            child: Padding(padding: EdgeInsetsDirectional.fromSTEB(0, 12, side, 24), child: widget.aside),
           ),
         ],
       ),
@@ -150,7 +157,7 @@ class _MenuBoardState extends State<MenuBoard> {
       if (_spy.scroll.hasClients) _spy.scroll.jumpTo(0);
     },
     decoration: InputDecoration(
-      hintText: tr('Chercher'),
+      hintText: tr('Chercher un article'),
       prefixIcon: const Icon(Symbols.search_rounded, size: 22),
       suffixIcon: always && !_searching ? null : IconButton(tooltip: tr('Fermer la recherche'), icon: const Icon(Symbols.close_rounded, size: 22), onPressed: () => _search(false)),
     ),
@@ -171,16 +178,6 @@ class _MenuBoardState extends State<MenuBoard> {
     );
   }
 
-  /// Ordinateur et tablette : colonne fixe à côté des articles.
-  Widget _rail({required bool narrow}) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Padding(padding: const EdgeInsets.all(4), child: narrow ? _searchButton() : _searchField(always: true)),
-      const SizedBox(height: 4),
-      Expanded(child: _categories(narrow: narrow)),
-    ],
-  );
-
   /// Téléphone : bande fixe en haut de l'écran.
   Widget _strip() => _filter.searching
       ? _searchField()
@@ -198,10 +195,8 @@ class _MenuBoardState extends State<MenuBoard> {
         );
 
   List<Widget> _sections(double width) {
-    final narrowSearch = _filter.searching && width >= 900 && width < 1280;
-    if (_searching) return [if (narrowSearch) _searchField(), _keys(width, _filter.pick(widget.articles), sub: true)];
+    if (_searching) return [_keys(width, _filter.pick(widget.articles), sub: true)];
     return [
-      if (narrowSearch) _searchField(),
       for (final c in _choices)
         Column(
           key: _spy.keyOf(c.key!),
@@ -220,10 +215,10 @@ class _MenuBoardState extends State<MenuBoard> {
   Widget _keys(double width, List<Json> shown, {bool sub = false}) {
     return TileGrid(
       count: shown.length,
-      phone: width < 340 ? 1 : 2,
+      phone: ProductCard.perRow(width),
       minWidth: ProductCard.minWidth,
-      gap: width >= 900 ? 10 : 8,
-      height: ProductCard.heightOf(context),
+      gap: width >= 900 ? 12 : 8,
+      height: ProductCard.heightOf(context, sub: sub),
       builder: (_, i) => ProductCard(
         article: shown[i],
         count: widget.counts[shown[i]['id']] ?? 0,

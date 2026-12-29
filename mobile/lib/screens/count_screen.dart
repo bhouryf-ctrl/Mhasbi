@@ -684,7 +684,8 @@ class _CountScreenState extends State<CountScreen> {
     final large = MediaQuery.sizeOf(context).width >= 1200;
     return TileGrid(
       count: shown.length,
-      height: ProductCard.heightOf(context),
+      height: ProductCard.heightOf(context, sub: true),
+      phone: ProductCard.perRow(MediaQuery.sizeOf(context).width),
       minWidth: ProductCard.minWidth,
       gap: large ? 10 : 8,
       builder: (context, i) {
