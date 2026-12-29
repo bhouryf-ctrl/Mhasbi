@@ -199,10 +199,17 @@ class _MenuBoardState extends State<MenuBoard> {
   /// Chaque catégorie : son nom sur une ligne basse, puis ses articles en dessous, jamais mêlés à ceux d'une autre.
   List<Widget> _sections(double width) {
     if (_searching) return [_keys(width, _filter.pick(widget.articles))];
+    final best = _best(width);
     return [
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (best.isNotEmpty) ...[
+            CategoryTitle(label: tr('Les plus vendus'), icon: Symbols.star_rounded),
+            const SizedBox(height: 4),
+            _keys(width, best),
+            const SizedBox(height: 9),
+          ],
           for (final (i, c) in _choices.indexed)
             Padding(
               key: _spy.keyOf(c.key!),
@@ -219,6 +226,13 @@ class _MenuBoardState extends State<MenuBoard> {
         ],
       ),
     ];
+  }
+
+  /// Les plus vendus, en plus de leur place habituelle : rien ne bouge dans la carte. Inutile sur une petite carte, déjà toute à l'écran.
+  List<Json> _best(double width) {
+    if (widget.articles.length <= 15) return const [];
+    final top = widget.articles.where((a) => a['top'] != null).toList()..sort((a, b) => (a['top'] as int).compareTo(b['top'] as int));
+    return top.length < 3 ? const [] : top.take(width >= 1200 ? 5 : 6).toList();
   }
 
   Widget _keys(double width, List<Json> shown) => TileGrid(

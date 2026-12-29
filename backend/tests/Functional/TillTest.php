@@ -360,4 +360,32 @@ final class TillTest extends ApiTestCase
         $this->api('POST', '/api/till/tickets/'.$last['id'].'/cancel', ['reason' => 'Erreur']);
         self::assertSame([], $this->api('GET', '/api/orders/kitchen?till=1'));
     }
+
+    public function testBestSellersKeepTheirPlaceForAWeek(): void
+    {
+        $owner = $this->createCafe('Café du Port');
+        $this->loginAs($owner);
+        $articles = array_column($this->api('GET', '/api/articles'), 'id', 'name');
+        foreach (['Expresso', 'Cappuccino'] as $name) {
+            $this->api('PATCH', '/api/articles/'.$articles[$name], ['salePrice' => 1_500]);
+        }
+        $em = static::getContainer()->get(\Doctrine\ORM\EntityManagerInterface::class);
+        $cafe = $em->find(\App\Entity\Cafe::class, $owner->getCafe()->getId());
+        $monday = $cafe->businessDay()->setTime(0, 0)->modify('monday this week');
+        // La semaine en cours et les ventes trop anciennes ne changent pas la rangée
+        foreach ([['-1 day', 'Cappuccino', 9], ['-28 days', 'Expresso', 5], ['-29 days', 'Expresso', 90], ['+0 day', 'Expresso', 90]] as [$when, $name, $quantity]) {
+            $closure = new \App\Entity\CashClosure($cafe, 'Caisse');
+            $closure->setBusinessDate($monday->modify($when));
+            $closure->setAmounts($quantity * 1_500, $quantity * 1_500, 0);
+            $line = new \App\Entity\SaleLine($name, $quantity, $quantity * 1_500);
+            $line->setArticle($em->find(\App\Entity\Article::class, $articles[$name]));
+            $closure->addLine($line);
+            $closure->setStatus(\App\Enum\DocumentStatus::Validated);
+            $em->persist($closure);
+        }
+        $em->flush();
+        foreach ([$this->api('GET', '/api/till')['articles'], $this->api('GET', '/api/orders/articles')] as $list) {
+            self::assertSame([1, 2], [self::byName($list, 'Cappuccino')['top'], self::byName($list, 'Expresso')['top']]);
+        }
+    }
 }

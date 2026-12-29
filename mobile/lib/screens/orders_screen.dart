@@ -449,13 +449,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
   });
 
   /// Nouvelle commande sur une table libre, ou ajout à une table occupée ([busy]).
-  Future<void> _take(Json table, {NavigatorState? sheet, bool busy = false}) => whenDayOpen(context, () async {
+  Future<void> _take(Json table, {NavigatorState? sheet, bool busy = false, List<Json> again = const []}) => whenDayOpen(context, () async {
     if (!mounted) return;
     final drafts = _drafts;
     if (drafts == null) return;
     if (sheet?.mounted ?? false) sheet!.pop();
     final free = {for (final t in _free(withDrafts: true)) t['id']: t};
-    final sent = await takeOrder(context, table: table, drafts: drafts, tables: busy ? const [] : free.values.toList());
+    final sent = await takeOrder(context, table: table, drafts: drafts, tables: busy ? const [] : free.values.toList(), again: again);
     if (!mounted) return;
     setState(() {});
     if (sent == null) return;
@@ -558,6 +558,12 @@ class _OrdersScreenState extends State<OrdersScreen> {
           icon: Symbols.add_rounded,
           label: (_drafts?.count(t.id) ?? 0) > 0 ? tr('Reprendre l\'ajout ({0})', [_drafts!.count(t.id)]) : tr('Ajouter un article'),
           onTap: () => _take({'id': t.id, 'name': t.name}, sheet: sheet, busy: true),
+        ),
+      if (t.lastRound.isNotEmpty && (_drafts?.count(t.id) ?? 0) == 0)
+        QuietButton(
+          icon: Symbols.replay_rounded,
+          label: tr('Remettre la même chose'),
+          onTap: () => _take({'id': t.id, 'name': t.name}, sheet: sheet, busy: true, again: t.lastRound),
         ),
       if (last != null)
         _more([

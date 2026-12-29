@@ -231,9 +231,12 @@ class _CategoryCard extends StatelessWidget {
 
 /// Nom d'une catégorie au-dessus de ses articles : dessin, nom, et un trait jusqu'au bord qui la sépare de la précédente.
 class CategoryTitle extends StatelessWidget {
-  const CategoryTitle({super.key, required this.category, required this.label});
+  const CategoryTitle({super.key, this.category = '', required this.label, this.icon});
 
   final String category;
+
+  /// À la place du dessin de la catégorie
+  final IconData? icon;
   final String label;
 
   @override
@@ -246,7 +249,7 @@ class CategoryTitle extends StatelessWidget {
       excludeSemantics: true,
       child: Row(
         children: [
-          Icon(ArticleImage.illustration(category, null).$1, size: 18, fill: 1, color: color),
+          Icon(icon ?? ArticleImage.illustration(category, null).$1, size: 18, fill: 1, color: color),
           const SizedBox(width: 6),
           ConstrainedBox(constraints: const BoxConstraints(maxWidth: 240), child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.strong.copyWith(fontSize: 15, height: 1.15, fontWeight: FontWeight.w700, color: color))),
           const SizedBox(width: 10),

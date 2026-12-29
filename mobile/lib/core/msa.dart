@@ -663,6 +663,8 @@ const standardArabic = <String, String>{
   'Vente partenaire': 'بيع لشريك',
   'La carte ne se charge pas.': 'تعذّر تحميل القائمة.',
   'Aucun article à compter': 'لا توجد أصناف للعدّ',
+  'Remettre la même chose': 'إعادة نفس الطلب',
+  'Pas remis, indisponible : {0}': 'لم يُضف لأنه غير متوفر: {0}',
   'Ajouter un article': 'إضافة صنف',
   'Rien de compté': 'لم يُعدّ شيء',
   'L\'enregistrement n\'est pas passé. Le comptage est gardé ici.': 'لم يتم الحفظ. العدّ محفوظ هنا.',

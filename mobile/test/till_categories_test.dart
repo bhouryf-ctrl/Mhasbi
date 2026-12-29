@@ -31,13 +31,13 @@ void main() {
     {'id': 501, 'name': 'Sac', 'category': 'Divers', 'salePrice': 200},
   ];
 
-  Future<void> open(WidgetTester tester, Size size) async {
+  Future<void> open(WidgetTester tester, Size size, {Map<int, int> top = const {}}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final api = Api(
       baseUrl: 'http://test',
-      client: MockClient((r) async => http.Response(jsonEncode({'canSell': true, 'articles': menu, 'tickets': []}), 200, headers: {'content-type': 'application/json; charset=utf-8'})),
+      client: MockClient((r) async => http.Response(jsonEncode({'canSell': true, 'articles': [for (final a in menu) {...a, 'top': top[a['id']]}], 'tickets': []}), 200, headers: {'content-type': 'application/json; charset=utf-8'})),
     );
     await tester.pumpWidget(
       SessionScope(
@@ -115,5 +115,18 @@ void main() {
     expect(current(tester), 'Jus');
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
     expect(find.byType(ProductCard), findsNWidgets(menu.length));
+  });
+
+  testWidgets('les plus vendus en première rangée, et toujours à leur place dans la carte', (tester) async {
+    await open(tester, const Size(1600, 800), top: {303: 2, 105: 1, 501: 3});
+    expect(find.text('Les plus vendus'), findsOneWidget);
+    final cards = tester.widgetList<ProductCard>(find.byType(ProductCard)).toList();
+    expect(cards.take(3).map((c) => c.article['name']), ['Café 5', 'Jus 3', 'Sac']);
+    expect(cards.length, menu.length + 3);
+    // Touché en haut, il est compté aux deux endroits
+    await tester.tap(find.widgetWithText(ProductCard, 'Jus 3').first);
+    await tester.pumpAndSettle();
+    expect(tester.widgetList<ProductCard>(find.widgetWithText(ProductCard, 'Jus 3')).map((c) => c.count), [1, 1]);
+    expect(current(tester), 'Cafés');
   });
 }

@@ -96,6 +96,12 @@ class BusyTable {
   bool get waiting => orders.any((o) => o['waiting'] == true);
   List<Json> get lines => [for (final o in orders) ...(o['lines'] as List).cast<Json>()];
 
+  /// Dernière commande envoyée de la table, à remettre pour une nouvelle tournée
+  List<Json> get lastRound {
+    final sent = unpaid.where((o) => o['waiting'] != true && o['id'] != null).toList()..sort((a, b) => (b['id'] as int).compareTo(a['id'] as int));
+    return sent.isEmpty ? const [] : (sent.first['lines'] as List).cast<Json>().where((l) => l['articleId'] != null).toList();
+  }
+
   /// Le nombre est noté sur une commande de la tablée, peut-être déjà réglée : on le cherche dans toutes.
   static int? _guests(List<Json> table, List<Json> all) {
     final sitting = (table.where((o) => o['paid'] != true).firstOrNull ?? table.first)['sitting'];
@@ -277,16 +283,19 @@ Future<int?> askGuests(BuildContext context, {int? current}) {
 }
 
 /// Le serveur prend la commande d'une table, sur le même écran que la caisse : validée aussitôt (ticket, vente, stock).
+/// [again] : lignes d'une commande à remettre, relues sur le ticket avant l'envoi.
 /// Rend la commande envoyée. [tables] : tables libres où elle peut changer de place ; vide pour ajouter à une table occupée.
-Future<Json?> takeOrder(BuildContext context, {required Json table, required OrderDrafts drafts, List<Json> tables = const []}) => Navigator.of(
+Future<Json?> takeOrder(BuildContext context, {required Json table, required OrderDrafts drafts, List<Json> tables = const [], List<Json> again = const []}) => Navigator.of(
   context,
-).push<Json>(MaterialPageRoute(builder: (_) => _TakeOrder(table: table, tables: tables, drafts: drafts)));
+).push<Json>(MaterialPageRoute(builder: (_) => _TakeOrder(table: table, tables: tables, drafts: drafts, again: again)));
 
 /// Commande à emporter ou à livrer : les articles, puis le client. Même écran, même envoi.
 Future<Json?> takeAwayOrder(BuildContext context, OrderDrafts drafts) => takeOrder(context, table: {'id': OrderDrafts.away, 'name': tr('À emporter ou livraison')}, drafts: drafts);
 
 class _TakeOrder extends StatefulWidget {
-  const _TakeOrder({required this.table, required this.tables, required this.drafts});
+  const _TakeOrder({required this.table, required this.tables, required this.drafts, this.again = const []});
+
+  final List<Json> again;
 
   final Json table;
   final List<Json> tables;
@@ -330,10 +339,31 @@ class _TakeOrderState extends State<_TakeOrder> {
   Future<void> _load() async {
     try {
       final list = await SessionScope.api(context).get('/api/orders/articles') as List;
-      if (mounted) setState(() => (_articles = list.cast<Json>(), _error = null));
+      if (!mounted) return;
+      final first = _articles == null;
+      setState(() => (_articles = list.cast<Json>(), _error = null));
+      if (first && widget.again.isNotEmpty && _cart.isEmpty) _putAgain();
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
+  }
+
+  /// « Remettre la même chose » : les mêmes articles, choix et remarques, au prix du moment. Ce qui manque est dit.
+  void _putAgain() {
+    final missing = <String>[];
+    _change(() {
+      for (final l in widget.again) {
+        final a = _articles!.where((a) => a['id'] == l['articleId']).firstOrNull;
+        if (a == null || a['unavailable'] == true || (a['soldByWeight'] == true && l['grams'] == null)) {
+          missing.add(l['label'] as String);
+        } else {
+          addDish(_cart, DishLine(a, options: ((l['options'] as List?) ?? const []).cast<Json>(), note: l['note'] as String? ?? '', quantity: l['quantity'] as int, grams: l['grams'] as int?));
+        }
+      }
+    });
+    if (missing.isNotEmpty) showDone(context, tr('Pas remis, indisponible : {0}', [missing.join(', ')]));
+    // Téléphone : le ticket s'ouvre aussitôt
+    if (_cart.isNotEmpty && MediaQuery.sizeOf(context).width < 900) unawaited(_showCart());
   }
 
   void _keep() => widget.drafts.put(_table, _cart, _note.text.trim(), guests: _guests, client: _away ? _client : null);

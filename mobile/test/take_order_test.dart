@@ -28,7 +28,7 @@ void main() {
     done = null;
   });
 
-  Future<void> open(WidgetTester tester, {Size size = const Size(360, 800), int status = 200}) async {
+  Future<void> open(WidgetTester tester, {Size size = const Size(360, 800), int status = 200, List<Map<String, Object?>> again = const []}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -54,7 +54,7 @@ void main() {
             builder: (c) => TextButton(
               onPressed: () async {
                 final drafts = await OrderDrafts.load(c);
-                if (c.mounted) done = await takeOrder(c, table: tables.first, drafts: drafts, tables: tables);
+                if (c.mounted) done = await takeOrder(c, table: tables.first, drafts: drafts, tables: tables, again: again);
               },
               child: const Text('ouvrir'),
             ),
@@ -154,6 +154,20 @@ void main() {
     await tester.tap(find.byIcon(Symbols.remove_rounded).hitTestable().last);
     await tester.pumpAndSettle();
     expect(find.text('Passer au comptoir'), findsOneWidget);
+  });
+
+  testWidgets('remettre la même chose : le ticket s\'ouvre rempli, sans l\'article indisponible', (tester) async {
+    await open(tester, again: [
+      {'articleId': 1, 'label': 'Sandwich', 'quantity': 2, 'options': <Object>[], 'note': 'sans oignon', 'grams': null},
+      {'articleId': 2, 'label': 'Salade', 'quantity': 1, 'options': <Object>[], 'note': null, 'grams': null},
+    ]);
+    expect(find.textContaining('indisponible : Salade'), findsOneWidget);
+    // Rien ne part sans relire
+    expect(sent, isEmpty);
+    await tester.tap(find.text('Passer en préparation').hitTestable());
+    await tester.pumpAndSettle();
+    expect((sent.single as Map)['lines'], [{'articleId': 1, 'quantity': 2, 'note': 'sans oignon'}]);
+    await tester.pump(const Duration(seconds: 10));
   });
 
   testWidgets('sur ordinateur, la commande reste à droite', (tester) async {

@@ -315,6 +315,7 @@ final class Presenter
                 'unitPrice' => $line->getUnitPrice(),
                 'offerable' => $line->getUnitPrice() > 0 && \App\Service\Loyalty\Loyalty::canOffer($line->getArticle(), $line->getParts()),
                 'amount' => $line->getAmount(),
+                'grams' => $line->getGrams(),
                 'options' => $line->getOptions(),
                 'note' => $line->getNote(),
                 'detail' => $line->getDetail(),

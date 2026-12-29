@@ -2900,6 +2900,8 @@ const arabic = <String, String>{
   'à {0}': 'مع {0}',
   '1 clôture': 'تسكير واحد',
   '{0} clôtures': '{0} تسكيرات',
+  'Remettre la même chose': 'عاود نفس الطلبية',
+  'Pas remis, indisponible : {0}': 'ما تعاودش، موش متوفر : {0}',
   'Ajouter un article': 'زيد أرتيكل',
   'Ajouter une facture': 'زيد فاتورة',
   'Ajouter une sortie': 'زيد مصروف',
