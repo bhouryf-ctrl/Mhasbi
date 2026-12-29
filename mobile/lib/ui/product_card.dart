@@ -323,7 +323,7 @@ class ProductCard extends StatelessWidget {
   static const minWidth = 136.0;
 
   /// Touches de caisse : hauteur, largeur la plus petite, et nombre par ligne sur téléphone.
-  static double denseHeight(BuildContext context) => 42 + MediaQuery.textScalerOf(context).scale(58);
+  static double denseHeight(BuildContext context) => 40 + MediaQuery.textScalerOf(context).scale(12.5) * 4.1;
   static const denseWidth = 92.0;
   static int densePerRow(double width) => width < 340 ? 3 : 4;
 
@@ -421,8 +421,8 @@ class ProductCard extends StatelessWidget {
     );
   }
 
-  /// Un mot long rétrécit au lieu d'être coupé au milieu.
-  static double _denseFont(String name) => name.split(RegExp(r'[\s-]')).any((w) => w.length > 10) ? 11 : 12.5;
+  /// Un nom ou un mot long rétrécit au lieu d'être coupé.
+  static double _denseFont(String name) => name.length > 22 ? 10.5 : (name.split(RegExp(r'[\s-]')).any((w) => w.length > 10) ? 11 : 12.5);
 
   Widget _photo(BuildContext context, String name, bool out, double size) => ExcludeSemantics(
     child: Greyed(
