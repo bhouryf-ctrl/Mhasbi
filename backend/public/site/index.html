@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="/site/img/logo.svg" type="image/svg+xml">
 <link rel="preload" href="/site/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/site/mhasbi.css?v=3">
+<link rel="stylesheet" href="/site/mhasbi.css?v=5">
 <title>Mhasbi : logiciel de gestion pour café, restaurant et commerce en Tunisie</title>
 <meta name="description" content="Caisse, stock, factures, équipe et comptabilité dans une seule application. Pour les cafés, restaurants et commerces en Tunisie. Essai gratuit de 30 jours.">
 <link rel="canonical" href="https://www.mhasbi.tn/">
@@ -36,7 +36,7 @@
 
 <main id="contenu">
 <div class="journee">
-  <div class="scene" aria-hidden="true"><div class="cadre"><canvas id="ruban"></canvas><span id="pointe">Le plus vendu</span></div></div>
+  <div class="scene" aria-hidden="true"><div class="cadre"><div class="mur"><div class="arc"><div class="direct"><ol></ol><p>Total <b>0,000 DT</b></p></div></div></div><i class="voile"></i><canvas id="ruban"></canvas><span id="pointe">Le plus vendu</span></div></div>
 
   <section class="ouverture">
     <div class="texte">
@@ -105,8 +105,9 @@
   </div></section>
 </div>
 
-<section class="bloc" id="services">
+<section class="bloc montre" id="services">
   <h2>Tout ce que Mhasbi suit pour vous.</h2>
+  <div class="vitrine" aria-hidden="true"><div><i class="vu" style="--e:var(--e0)"></i><i style="--e:var(--e1)"></i><i style="--e:var(--e2)"></i><i style="--e:var(--e3)"></i><i style="--e:var(--e4)"></i><i style="--e:var(--e5)"></i></div></div>
   <ul class="rangs">
     <li><h3>Équipe et paie</h3><p>Planning, présence, contrats, demandes du personnel, bulletins de paie.</p></li>
     <li><h3>Factures et stock</h3><p>Lecture des factures en photo, inventaire, pertes, fournisseurs, bons de commande, contrôle anti-fuite.</p></li>
@@ -117,8 +118,9 @@
   </ul>
 </section>
 
-<section class="bloc" id="metiers">
+<section class="bloc montre" id="metiers">
   <h2>Chaque métier a ses mots et ses écrans.</h2>
+  <div class="vitrine" aria-hidden="true"><div><i class="vu" style="--e:var(--e3)"></i></div></div>
   <ul class="rangs">
     <li><h3>Café</h3><p>L’express sort du stock au gramme près. Sans caisse, comptez simplement les ventes en fin de service.</p></li>
     <li><h3>Restaurant</h3><p>Du plan de salle à la cuisine : tables, commandes, réservations et coût des plats.</p></li>
@@ -131,6 +133,7 @@
 
 <section class="bloc tarifs" id="tarifs">
   <h2>Un prix clair, selon votre métier.</h2>
+  <div class="vitrine" aria-hidden="true"><div><i class="vu" style="--e:var(--e2)"></i></div></div>
   <p>Prix TTC pour un établissement. À l’année, vous payez 10 mois au lieu de 12.</p>
   <div class="reglages">
     <div class="choix metier" role="radiogroup" aria-label="Votre métier"><label><input type="radio" name="metier" id="m-cafe" checked>Café</label><label><input type="radio" name="metier" id="m-salon">Salon de thé</label><label><input type="radio" name="metier" id="m-restaurant">Restaurant</label><label><input type="radio" name="metier" id="m-boulangerie">Boulangerie</label><label><input type="radio" name="metier" id="m-epicerie">Épicerie</label><label><input type="radio" name="metier" id="m-boutique">Boutique</label></div>
@@ -206,8 +209,9 @@
   </details>
 </section>
 
-<section class="bloc" id="questions">
+<section class="bloc montre" id="questions">
   <h2>Vos questions, nos réponses.</h2>
+  <div class="vitrine" aria-hidden="true"><div><i class="vu" style="--e:var(--e5)"></i></div></div>
   <div class="questions">
     <details open><summary>Dois-je changer ma caisse&nbsp;?</summary><p>Non. Gardez la vôtre et comptez vos ventes dans Mhasbi en fin de service.</p></details>
     <details><summary>La caisse de Mhasbi est-elle homologuée NACEF&nbsp;?</summary><p>Non, pas aujourd’hui. Elle donne un ticket interne, marqué «&nbsp;non fiscal&nbsp;». Elle ne remplace pas la caisse fiscale quand la loi en demande une.</p></details>
@@ -218,9 +222,10 @@
   </div>
 </section>
 
-<section class="bloc appel">
+<section class="bloc montre appel">
   <h2>Votre première journée peut être comptée ce soir.</h2>
   <a class="bouton" href="/app/">Essayer gratuitement</a>
+  <div class="vitrine" aria-hidden="true"><div><i class="vu" style="--e:var(--e4)"></i></div></div>
 </section>
 </main>
 <footer class="pied">
@@ -228,7 +233,7 @@
   <nav aria-label="Pied de page"><a href="/#services">Services</a><a href="/#metiers">Métiers</a><a href="/#tarifs">Tarifs</a><a href="/#questions">Questions</a><a href="/app/">Connexion</a></nav>
   <p class="petit">Logiciel de gestion pour cafés, restaurants et commerces en Tunisie.</p>
 </footer>
-<script src="/site/ruban.js?v=1" defer></script>
+<script src="/site/ruban.js?v=3" defer></script>
 <script src="/site/assistant.js?v=1" defer></script>
 </body>
 </html>

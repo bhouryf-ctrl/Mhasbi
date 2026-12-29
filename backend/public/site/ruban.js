@@ -35,6 +35,25 @@
     out.textContent = '0,000 DT'; effect.textContent = 'Nouveau ticket. Touchez un article.'; cleared();
   });
 
+  /* ---------- Les captures de l'application, en fond ---------- */
+
+  const SHOTS = ['planning', 'stock', 'caisse', 'salle', 'ventes', 'bilan'].map(n => `/site/img/ecran-${n}.webp`);
+  const picture = src => { const i = new Image(1440, 960); i.alt = ''; i.decoding = 'async'; i.src = src; return i; };
+  // Elles attendent que la page soit affichée : elles ne retardent ni le texte ni la caisse
+  const showScreens = async () => {
+    await Promise.all(SHOTS.map(s => picture(s).decode().catch(() => {})));
+    SHOTS.forEach((s, i) => root.style.setProperty(`--e${i}`, `url(${s})`));
+    root.classList.add('ecrans');
+  };
+  document.readyState === 'complete' ? showScreens() : addEventListener('load', showScreens);
+
+  // Services : l'écran change avec la ligne lue
+  const rows = [...document.querySelectorAll('#services li')], views = document.querySelectorAll('#services .vitrine i');
+  if (window.IntersectionObserver) {
+    const seen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { const n = rows.indexOf(e.target); rows.forEach((r, i) => r.classList.toggle('lu', i === n)); views.forEach((v, i) => v.classList.toggle('vu', i === n)); } }), { rootMargin: '-52% 0px -47% 0px' });
+    rows.forEach(r => seen.observe(r));
+  }
+
   /* ---------- Le ruban ---------- */
 
   if (!root.classList.contains('ruban')) return;
@@ -381,6 +400,19 @@
     return VP;
   }
 
+  /* ---------- Les écrans de l'application, derrière le papier ---------- */
+
+  const arc = document.querySelector('.arc'), veil = document.querySelector('.voile'), mur = document.querySelector('.mur'), direct = document.querySelector('.direct');
+  let placeScreens = () => {}, turnWall = () => {};
+  const writeTicket = () => {
+    direct.firstChild.innerHTML = Object.entries(sold).filter(([, n]) => n).map(([a, n]) => `<li>${MENU[a].name} <span>× ${n}</span> <b>${tnd(n * MENU[a].price)}</b></li>`).join('');
+    direct.lastChild.lastChild.textContent = tnd(total()) + ' DT';
+  };
+  // Milieu de chaque écran, en part de la largeur : le papier ne cache jamais l'essentiel
+  const CENTER = [.74, .74, .14, .44, .73, .73];
+  // Écran qui fait face au visiteur : 0 à 5, un par heure
+  const facing = (p, first) => { let v = first; for (let i = 0; i < 6; i++) { const from = i ? i - 1 : first; v += (i - from) * smooth(2 * i, 2 * i + 1, p); } return v; };
+
   /* ---------- 5. Le défilement ---------- */
 
   // p : 0 ouverture, puis chaque heure i occupe [2i-1, 2i] ; 13 : sortie
@@ -404,7 +436,7 @@
       heroY = 1.3;
       K = {
         H: [[0, max(5.3, 8.2 / ar)], [.5, max(5.1, 7.9 / ar)], [1, 2.6], [2, 2.6], [3, 2.95], [4, 2.95], [5, 3.3], [6, 3.3], [7, 3.1], [8, 3.1], [9, cw], [10, cw], [11, 2.3], [LAST, 2.3]],
-        sx: [[0, .46], [4.22, .46], [4.72, -.46], [8.22, -.46], [8.8, .47], [LAST, .47]], sy: [[0, -.04], [LAST, -.05]],
+        sx: [[0, .46], [1, .58], [4.22, .58], [4.72, -.58], [6.2, -.58], [7, -.52], [8.22, -.52], [8.8, .47], [10, .47], [11, .58], [LAST, .58]], sy: [[0, -.04], [LAST, -.05]],
         yaw: deg([[0, -34], [1, -24], [2, -24], [3, -20], [4, -24], [5, 17], [6, 13], [7, 26], [8, 20], [9, -64], [10, -58], [11, -20], [12, -14], [LAST, -12]]),
         pitch: deg([[0, 17], [1, 6], [2, 6], [3, 9], [3.4, 17], [4, 17], [5, 13], [6, 12], [6.6, 14], [7.5, 38], [8, 38], [9, 16], [10, 14], [11, 8], [LAST, 8]]),
       };
@@ -415,15 +447,39 @@
       const both = v => [[0, v[0]], ...v.slice(1).flatMap((x, i) => [[2 * i + 1, x], [2 * i + 2, x]]), [LAST, v[v.length - 1]]];
       heroY = 1.42;
       K = {
-        H: both(need), sx: [[0, 0], [LAST, 0]], sy: both(free.map(f => f[1])),
+        H: both(need), sx: [[0, 0], [1, .3], [8, .3], [9, 0], [10, 0], [11, .12], [LAST, .12]], sy: both(free.map(f => f[1])),
         yaw: deg([[0, -34], [1, -20], [2, -20], [3, -16], [4, -20], [5, 13], [6, 9], [7, 24], [8, 20], [9, -64], [10, -58], [11, -18], [LAST, -12]]),
         pitch: deg([[0, 17], [1, 6], [2, 6], [3, 9], [3.4, 18], [4, 18], [5, 13], [6, 12], [6.6, 14], [7.5, 38], [8, 38], [9, 16], [10, 14], [11, 8], [LAST, 8]]),
       };
       K.sy.splice(1, 0, [.6, .1]);
     }
+    placeScreens(vw, vh);
     AIM[5][1] = AIM[6][1] = at(TICKET + TICKET_L, wide ? 1.3 : 1.08);
     dirty = true;
   }
+  // Un seul écran à la fois : les ventes à l'ouverture, puis celui de chaque heure. Une lumière le traverse.
+  const panels = [-1, 0, 1, 2, 3, 4, 5].map(k => {
+    const e = document.createElement('div'), light = document.createElement('i');
+    e.className = 'ecran'; e.style.setProperty('--e', `var(--e${k < 0 ? 4 : k})`); if (k === 2) e.append(direct); e.append(light); arc.append(e);
+    return { e, k, light };
+  });
+  placeScreens = (vw, vh) => {
+    const W = wide ? max(vw * .78, vh * 1.1) : vw * 2.1, H = W / 1.5, GAP = W * 1.32;
+    mur.style.perspective = W * 1.7 + 'px'; mur.style.setProperty('--w', W + 'px');
+    for (const { e, k } of panels) Object.assign(e.style, { width: W + 'px', height: H + 'px', margin: `${-H / 2}px 0 0 ${-W / 2}px`, transform: `translate(${k * GAP}px,0)` });
+    turnWall = c => {
+      const right = 1 - smooth(4.2, 4.75, p) * (1 - smooth(8.2, 8.8, p)), hero = 1 - smooth(0, 1, p);
+      veil.style.setProperty('--g', right); veil.style.setProperty('--d', 1 - right);
+      const spot = facing(p, -1), a = max(0, spot | 0), b = min(5, a + 1), t = max(0, spot - a);
+      const x = wide ? (lerp(lerp(CENTER[a], CENTER[b], t), .87, hero) - .5) * vw : vw * lerp(.15, .42, hero), drop = wide ? 0 : -c.sy * vh / 2;
+      if (!wide) { veil.style.setProperty('--b', round(vh * -K.sy[0][1])); veil.style.setProperty('--h', 1 - smooth(.3, .8, p)); }
+      arc.style.transform = `translate3d(${x}px,${drop + vh * lerp(.03, .02, hero)}px,${-W * lerp(.12, .22, hero)}px) rotateX(${lerp(6, 16, hero)}deg) rotateY(${lerp(-6, -20, hero) + px * 1.5}deg) rotateZ(${lerp(1.5, 6, hero)}deg) translate(${-spot * GAP}px,0)`;
+      for (const { e, k, light } of panels) {
+        const near = abs(k - spot) < 1; e.style.visibility = near ? '' : 'hidden';
+        if (near) light.style.transform = `translate3d(${W * (.3 + (p - 2 * k - 1.5) * .55 + px * .06)}px,0,0) skewX(-20deg)`;
+      }
+    };
+  };
   const uE = s => uOf(s);
   const FRONT = [[0, EDGE - 1.25], [.42, EDGE + .15], [1, uE(PLAN + ROW * ROWS) + .25], [2.1, uE(PLAN + ROW * ROWS) + .25], [3, uE(FOOT) + .22], [4.15, uE(FOOT) + .22], [5, uE(TICKET + TICKET_L) + .16], [6.1, uE(TICKET + TICKET_L) + .16], [7, uE(ROOM_END) + .3], [8.1, uE(ROOM_END) + .3], [8.75, uE(CURVE_END) + .5], [10.1, uE(CURVE_END) + .5], [10.8, UEND], [LAST, UEND]];
   const progress = () => { const y = scrollY; for (let i = 1; i < marks.length; i++) if (y < marks[i]) return i - 1 + (y - marks[i - 1]) / (marks[i] - marks[i - 1]); return LAST; };
@@ -492,6 +548,7 @@
     }
     const c = {}; for (const k in K) c[k] = track(p, K[k]);
     [c.y, c.z] = aim(p); c.free = max(smooth(8.3, 8.6, p) * (1 - smooth(10.5, 10.9, p)), .45 * smooth(6.6, 7, p) * (1 - smooth(8.3, 8.6, p))); c.wall = p > 8.6 ? PZ[index(FILE)] - HANG : 0; c.yaw += px * .06;
+    turnWall(c);
     const VP = render(c, extras);
     if (tag) { const f = index(PEAK), v = [0, PY[f] + .56, PZ[f]], q = i => VP[i] * v[0] + VP[4 + i] * v[1] + VP[8 + i] * v[2] + VP[12 + i]; tag.style.opacity = high; tag.style.transform = `translate(${(q(0) / q(3) * .5 + .5) * canvas.clientWidth}px,${(.5 - q(1) / q(3) * .5) * canvas.clientHeight}px) translate(-50%,-100%)`; }
   }
@@ -499,9 +556,9 @@
   printed = a => {
     reveal = { a, t: 0 }; const y = 325 + Object.keys(sold).filter(k => sold[k]).indexOf(a) * 92, h = TICKET_L * 1000;
     TICK.hot = [.05, (y - 64) / h, .95, (y + 22) / h]; tPulse = 1;
-    MENU[a].uses.forEach(([i]) => { pulse[i] = 1; RAILS[i].draw(); }); COVER.draw(); dirty = true;
+    MENU[a].uses.forEach(([i]) => { pulse[i] = 1; RAILS[i].draw(); }); COVER.draw(); writeTicket(); dirty = true;
   };
-  cleared = () => { reveal = { a: null, t: 1 }; tPulse = 0; TICK.draw(); COVER.draw(); RAILS.forEach(z => z.draw()); dirty = true; };
+  cleared = () => { reveal = { a: null, t: 1 }; tPulse = 0; TICK.draw(); COVER.draw(); RAILS.forEach(z => z.draw()); writeTicket(); dirty = true; };
 
   RAILS.forEach(z => { z.hot = [.6, .52, .95, .93]; }); SEAT.hot = [.36, .56, .96, .97];
   addEventListener('resize', layout); if (matchMedia('(hover: hover)').matches) addEventListener('pointermove', e => { pxT = e.clientX / innerWidth * 2 - 1; }, { passive: true });
