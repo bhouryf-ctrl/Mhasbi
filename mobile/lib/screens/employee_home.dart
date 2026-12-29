@@ -168,7 +168,7 @@ class _EmployeeHomeState extends State<EmployeeHome> {
           cash['done'] == true ? () => showDone(context, tr('Le gérant peut le corriger')) : () => _drawer(drawer),
         ),
     ];
-    if (entries.isEmpty) entries.add((Symbols.photo_camera_rounded, tr('Photographier le ticket'), tr('Ticket de caisse (Z)'), false, () => _open('closure')));
+    if (entries.isEmpty) entries.add((Symbols.photo_camera_rounded, tr('Photographier le ticket'), tr('Ticket de caisse'), false, () => _open('closure')));
     return [for (final (i, (icon, title, sub, done, tap)) in entries.indexed) _ServiceButton(icon: icon, title: title, sub: sub, done: done, main: i == 0 && !done, onTap: tap)];
   }
 

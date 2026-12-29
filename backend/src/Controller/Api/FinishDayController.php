@@ -50,7 +50,7 @@ final class FinishDayController extends ApiController
             \in_array($mode, ['register', 'room'], true) && $cafe->hasFeature(Feature::Register) => ['key' => 'till', 'title' => 'Ventes à la caisse', 'register' => RegisterSales::REGISTER],
             'tables' === $mode && $cafe->hasFeature(Feature::ExpressOrder) => ['key' => 'orders', 'title' => 'Commandes des tables', 'register' => ExpressOrders::REGISTER],
             \in_array($mode, ['count', 'ticket'], true) && $cafe->hasFeature(Feature::SalesCount) && null !== $account && $cafe->allowsSalesCount($account) => ['key' => 'count', 'title' => 'Comptage des ventes', 'register' => null],
-            default => ['key' => 'photo', 'title' => 'Ticket de caisse (Z)', 'register' => null],
+            default => ['key' => 'photo', 'title' => 'Ticket de caisse', 'register' => null],
         };
         $mine = null === $sales['register'] ? $closures : array_values(array_filter($closures, static fn (CashClosure $c) => $sales['register'] === $c->getRegister()));
         // En comptage, chaque service se compte : le matin seul ne termine pas la journée

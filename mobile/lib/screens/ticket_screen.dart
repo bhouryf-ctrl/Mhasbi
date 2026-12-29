@@ -18,7 +18,7 @@ import 'closure_screen.dart';
 import 'finish_day_screen.dart';
 import 'service_kit.dart';
 
-/// Ticket de caisse (Z) : photos page par page à gauche, contenu à droite.
+/// Ticket de caisse : photos page par page à gauche, contenu à droite.
 /// La lecture automatique remplit les articles ; sans elle, on recopie les quantités.
 class TicketScreen extends StatefulWidget {
   const TicketScreen({super.key, this.service});
@@ -372,7 +372,7 @@ class _TicketScreenState extends State<TicketScreen> {
     final wide = MediaQuery.sizeOf(context).width >= 900;
     final ready = _day != null;
     return BandPage(
-      title: tr('Ticket de caisse (Z)'),
+      title: tr('Ticket de caisse'),
       actions: [
         if (ready)
           BandAction(

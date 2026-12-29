@@ -977,7 +977,7 @@ Future<int?> askMoney(BuildContext context, {required String title, required int
 
 /// Petit champ de quantité au bout d'une ligne.
 class SmallField extends StatelessWidget {
-  const SmallField({super.key, required this.controller, required this.name, required this.onChanged, this.hint = '–', this.unit, this.decimal = false, this.bad = false, this.focusNode});
+  const SmallField({super.key, required this.controller, required this.name, required this.onChanged, this.hint = '–', this.unit, this.decimal = false, this.bad = false, this.focusNode, this.autofocus = false, this.onNext});
 
   final TextEditingController controller;
 
@@ -989,6 +989,10 @@ class SmallField extends StatelessWidget {
   final bool decimal;
   final bool bad;
   final FocusNode? focusNode;
+  final bool autofocus;
+
+  /// Touche « Suivant » du clavier : passe au produit d'après
+  final VoidCallback? onNext;
 
   @override
   Widget build(BuildContext context) {
@@ -1002,6 +1006,9 @@ class SmallField extends StatelessWidget {
       child: TextField(
         controller: controller,
         focusNode: focusNode,
+        autofocus: autofocus,
+        textInputAction: onNext == null ? TextInputAction.done : TextInputAction.next,
+        onEditingComplete: onNext,
         onChanged: onChanged,
         onTap: () => controller.selection = TextSelection(baseOffset: 0, extentOffset: controller.text.length),
         textAlign: TextAlign.center,
