@@ -23,12 +23,12 @@ abstract final class Charts {
   /// Écarts contrôlés pour les daltoniens ; le nom et la valeur sont toujours écrits à côté.
   /// Le rouge ne sert qu'à ce qui baisse ou se perd.
   static const blue = Color(0xFF2F55B8);
-  static const gold = Color(0xFFF5BD1F);
-  static const sky = Color(0xFF7FA6F0);
+  static const gold = Color(0xFFFFC432);
+  static const sky = Color(0xFF9DBBF2);
   static const mist = Color(0xFF8A97B1);
   static const cream = Color(0xFFF9DC8A);
   static const red = Color(0xFFC63A47);
-  static Color get night => Palette.current.isDark ? const Color(0xFFC5CFE6) : const Color(0xFF1E2B50);
+  static Color get night => Palette.current.isDark ? const Color(0xFFC5CFE6) : const Color(0xFF1F3A5F);
 
   static List<Color> get series {
     final p = Palette.current;

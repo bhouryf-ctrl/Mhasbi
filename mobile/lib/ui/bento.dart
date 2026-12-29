@@ -344,6 +344,7 @@ class BentoStat extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CardBox(
     onTap: onTap,
+    color: IconDisc.tint(HueScope.of(context)),
     child: FigureBlock(icon: icon, label: label, value: value, note: note, noteColor: noteColor, color: tone ?? (alert ? Palette.current.warningInk : null)),
   );
 }

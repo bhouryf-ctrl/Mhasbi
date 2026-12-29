@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 /// Design tokens de Mhasbi : « le carnet du gérant de café ».
 ///
 /// Toutes les couleurs, tailles, rayons, ombres et durées de l'application viennent d'ici.
-/// Deux palettes : claire (« Bleu nuit » : bandeau bleu nuit, page blanche, blocs bleu pâle, jaune et rose) et sombre.
+/// Deux palettes : claire (page bleu très clair, cartes blanches, chiffres sur bleu et jaune pâles) et sombre.
 /// Le safran est réservé au bouton principal et au point à regarder.
 /// La palette en cours est choisie au démarrage et à chaque changement d'apparence
 /// (Réglages > Apparence, ou le réglage du téléphone).
@@ -134,52 +134,70 @@ class Palette {
 
   bool get isDark => brightness == Brightness.dark;
 
+  /// Bleu de Mhasbi, le même dans les deux modes : page ouverte, espace choisi, choix en cours.
+  static const blue = Color(0xFF2F55B8);
+  static const blueMid = Color(0xFF5C84DE);
+  static const yellow = Color(0xFFFFC432);
+  static const onYellow = Color(0xFF17294A);
+
+  /// Dégradé des blocs bleu nuit (gain, fiche d'un salarié).
+  static const nightGradient = LinearGradient(begin: AlignmentDirectional.topStart, end: AlignmentDirectional.bottomEnd, colors: [Color(0xFF1F3A5F), Color(0xFF24479F)]);
+
+  /// Menu de gauche.
+  Color get menu => isDark ? const Color(0xFF171A22) : const Color(0xFFFFFFFF);
+  Color get menuIcon => isDark ? const Color(0xFF9AA8C6) : const Color(0xFF7C8FB3);
+
+  /// Barre grise des espaces.
+  Color get dock => isDark ? const Color(0xFF2A2F3B) : const Color(0xFFDCE1EA);
+  Color get dockEdge => isDark ? const Color(0xFF3C4353) : const Color(0xFFC9D0DD);
+  Color get dockInk => isDark ? const Color(0xFFC9D0DD) : const Color(0xFF46536B);
+
   static const light = Palette(
     brightness: Brightness.light,
-    background: Color(0xFFF2F3F8),
+    background: Color(0xFFEDF2FB),
     surface: Color(0xFFFFFFFF),
-    surfaceAlt: Color(0xFFF0F2F7),
-    border: Color(0xFFE4E7EF),
+    surfaceAlt: Color(0xFFF1F5FD),
+    border: Color(0xFFDCE5F4),
     borderStrong: Color(0xFF7C88A4),
-    ink: Color(0xFF141B2D),
-    inkSecondary: Color(0xFF46526B),
-    inkMuted: Color(0xFF46526B),
-    data: Color(0xFFB4BCCC),
-    primary: Color(0xFF1E2B50),
-    primaryHover: Color(0xFF2A3A68),
-    primarySoft: Color(0xFFE3E8F6),
+    ink: Color(0xFF17294A),
+    inkSecondary: Color(0xFF4A5B79),
+    inkMuted: Color(0xFF4F607D),
+    data: Color(0xFFB3C1DB),
+    primary: Color(0xFF2F55B8),
+    primaryHover: Color(0xFF24479F),
+    primarySoft: Color(0xFFE1EAFC),
     onPrimary: Color(0xFFFFFFFF),
-    accent: Color(0xFFFFC93C),
-    accentSoft: Color(0xFFF7E3B0),
+    accent: Color(0xFFFFC432),
+    accentSoft: Color(0xFFFFF0C7),
     accentInk: Color(0xFF704700),
     terracotta: Color(0xFF704700),
-    terracottaSoft: Color(0xFFF7E3B0),
+    terracottaSoft: Color(0xFFFFF0C7),
     terracottaInk: Color(0xFF704700),
-    success: Color(0xFF17683F),
-    successSoft: Color(0xFFD3E8DC),
-    successInk: Color(0xFF17683F),
+    success: Color(0xFF2F55B8),
+    successSoft: Color(0xFFE1EAFC),
+    successInk: Color(0xFF2A4DA8),
     warning: Color(0xFF704700),
-    warningSoft: Color(0xFFF7E3B0),
+    warningSoft: Color(0xFFFFF0C7),
     warningInk: Color(0xFF704700),
     danger: Color(0xFFA3212F),
     dangerSoft: Color(0xFFF1D3D8),
     dangerInk: Color(0xFFA3212F),
-    hero: Color(0xFF1E2B50),
-    sidebar: Color(0xFF17223F),
-    sidebarDeep: Color(0xFF111A33),
-    shadow: Color(0xFF141B2D),
+    hero: Color(0xFF1F3A5F),
+    sidebar: Color(0xFF1F3A5F),
+    sidebarDeep: Color(0xFF182E4D),
+    shadow: Color(0xFF17294A),
     field: Color(0xFFFFFFFF),
     sun: Color(0xFFFFFFFF),
     sunInk: Color(0xFF5A4308),
-    sunLine: Color(0xFFE4E7EF),
+    sunLine: Color(0xFFDCE5F4),
     rose: Color(0xFFFFFFFF),
     roseInk: Color(0xFF632036),
-    roseLine: Color(0xFFE4E7EF),
+    roseLine: Color(0xFFDCE5F4),
     burgundy: Color(0xFF7A1F3D),
-    pageLine: Color(0xFFD8DCE6),
-    night: Color(0xFF1E2B50),
-    nightInk: Color(0xFFC5CFE6),
-    nightBar: Color(0xFF6F86BE),
+    pageLine: Color(0xFFCDD8EC),
+    night: Color(0xFF1F3A5F),
+    nightInk: Color(0xFFD3DEF5),
+    nightBar: Color(0xFF7FA3EC),
   );
 
   static const dark = Palette(

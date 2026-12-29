@@ -385,7 +385,7 @@ class _HomeShellState extends State<HomeShell> {
   /// La page affichée est-elle celle de cette entrée ?
   bool _isCurrent(_Entry e) => e.tab != null ? _page == null && e.tab == _tab && (e.argument == null || e.argument == (_argument ?? DocKind.invoice)) : e.label == _page;
 
-  /// Menu latéral bleu nuit (ordinateur)
+  /// Menu latéral (ordinateur)
   Widget _side(Me? me) => _SideMenu(spaces: _spaced(me) ? _available(me) : const [], space: _spaceFor(me), isCurrent: _isCurrent, onEntry: _openFrom, onSearch: _palette);
 
   /// Menu du téléphone et de la tablette : les pages de l'espace en cours, puis les autres espaces.
@@ -414,6 +414,29 @@ class _HomeShellState extends State<HomeShell> {
       },
     );
   }
+
+  /// Bout de la ligne du titre : la cloche, puis le compte sur ordinateur (il ouvre les réglages, comme au bas du menu).
+  List<Widget> _tools(BuildContext context, Me? me, bool desktop) => [
+    _Bell(badges: _badges, onOpen: (id) => unawaited(openById(id))),
+    if (desktop)
+      Tooltip(
+        message: tr('Réglages'),
+        child: Material(
+          color: const Color(0xFF1F3A5F),
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => unawaited(openById('settings')),
+            child: SizedBox.square(
+              dimension: 44,
+              child: Center(
+                child: Text(InitialsAvatar.initials(me?.displayName ?? ''), style: TypeScale.plex(15, weight: FontWeight.w700).copyWith(color: Palette.yellow, height: 1)),
+              ),
+            ),
+          ),
+        ),
+      ),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -475,6 +498,7 @@ class _HomeShellState extends State<HomeShell> {
         child: ShellScope(
           shortcuts: _spaceShortcuts(me, space, openById),
           openMenu: desktop ? null : () => unawaited(_openMenu()),
+          tools: (context) => _tools(context, me, desktop),
           titleOf: (id) => _all().where((e) => e.id == id).firstOrNull?.label,
           child: shortcuts(
             Scaffold(
@@ -490,6 +514,60 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Cloche en haut des pages : ce qui attend une réponse (les mêmes nombres que la barre des espaces), avec la page où la donner.
+class _Bell extends StatelessWidget {
+  const _Bell({required this.badges, required this.onOpen});
+
+  final ValueNotifier<Map<String, int>> badges;
+  final ValueChanged<String> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final orders = PendingOrders.of(context)?.count ?? 0;
+    return ValueListenableBuilder(
+      valueListenable: badges,
+      builder: (context, waiting, _) {
+        final p = Palette.current;
+        final lines = [
+          if (orders > 0) ('orders', Symbols.room_service_rounded, tr('Commandes des tables à valider'), orders),
+          if ((waiting['hr'] ?? 0) > 0) ('staff_requests', Symbols.inbox_rounded, tr('Demandes du personnel'), waiting['hr']!),
+          if ((waiting['reservations'] ?? 0) > 0) ('reservations', Symbols.event_seat_rounded, tr('Réservations à confirmer'), waiting['reservations']!),
+        ];
+        final total = lines.fold(0, (sum, l) => sum + l.$4);
+        return Badge(
+          isLabelVisible: total > 0,
+          label: Text(total > 99 ? '99+' : '$total', textDirection: TextDirection.ltr),
+          backgroundColor: Palette.yellow,
+          textColor: Palette.onYellow,
+          child: PopupMenuButton<String>(
+            tooltip: tr('À traiter'),
+            style: PageBand.square(),
+            icon: const Icon(Symbols.notifications_rounded, size: 22, fill: 1),
+            position: PopupMenuPosition.under,
+            onSelected: onOpen,
+            itemBuilder: (_) => [
+              if (lines.isEmpty) PopupMenuItem(enabled: false, child: Text(tr('Rien à signaler.'), style: TypeScale.table)),
+              for (final (id, icon, label, count) in lines)
+                PopupMenuItem(
+                  value: id,
+                  child: Row(
+                    children: [
+                      Icon(icon, size: 20, color: p.menuIcon),
+                      const SizedBox(width: Space.s),
+                      Expanded(child: Text(label, style: TypeScale.table)),
+                      const SizedBox(width: Space.s),
+                      Badge(label: Text('$count'), backgroundColor: Palette.yellow, textColor: Palette.onYellow),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -1248,7 +1326,7 @@ String? _leadNotes(String id) => switch (id) {
   return (top: top, groups: groups);
 }
 
-/// Le menu de l'ordinateur, bleu nuit : recherche, les sections et leurs pages, puis le compte.
+/// Le menu de l'ordinateur, blanc : recherche, les sections et leurs pages, puis le compte.
 /// Une seule section est ouverte à la fois, en plus de celle de la page affichée.
 class _SideMenu extends StatefulWidget {
   const _SideMenu({required this.spaces, required this.space, required this.isCurrent, required this.onEntry, required this.onSearch});
@@ -1294,7 +1372,7 @@ class _SideMenuState extends State<_SideMenu> {
           if (m.groups.length > 1 && extended)
             Padding(
               padding: const EdgeInsets.fromLTRB(Space.s, Space.s, Space.s, Space.xxs),
-              child: Text(g.title, style: TypeScale.small.copyWith(color: _NightInk.soft)),
+              child: Text(g.title, style: TypeScale.small.copyWith(color: p.inkMuted)),
             ),
           for (final e in g.entries) item(space, e),
         ],
@@ -1306,8 +1384,11 @@ class _SideMenuState extends State<_SideMenu> {
     final list = [if (here != null) _SpaceName(space: here, extended: extended), ...pages(widget.space)];
 
     return Container(
-      width: extended ? 248 : 72,
-      color: p.sidebar,
+      width: extended ? 244 : 72,
+      decoration: BoxDecoration(
+        color: p.menu,
+        border: BorderDirectional(end: BorderSide(color: p.border)),
+      ),
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1323,7 +1404,7 @@ class _SideMenuState extends State<_SideMenu> {
                 children: list,
               ),
             ),
-            const Divider(height: 1, color: _NightInk.line),
+            const Divider(height: 1),
             Padding(padding: const EdgeInsets.all(Space.s), child: _foot(me, extended)),
           ],
         ),
@@ -1336,7 +1417,7 @@ class _SideMenuState extends State<_SideMenu> {
   Widget _collapse(bool extended) => IconButton(
     tooltip: extended ? tr('Réduire le menu') : tr('Agrandir le menu'),
     onPressed: () => setState(() => _compact = extended),
-    color: _NightInk.soft,
+    color: Palette.current.inkMuted,
     icon: Icon(extended ? Symbols.left_panel_close_rounded : Symbols.left_panel_open_rounded, size: 20),
   );
 
@@ -1348,9 +1429,9 @@ class _SideMenuState extends State<_SideMenu> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Mhasbi',
-              style: TextStyle(fontFamily: 'Audiowide', fontSize: 17, height: 1.3, color: Colors.white),
+              style: TextStyle(fontFamily: 'Audiowide', fontSize: 17, height: 1.3, color: Palette.current.ink),
             ),
             if (me != null && me.establishments.length > 1)
               InkWell(
@@ -1364,10 +1445,10 @@ class _SideMenuState extends State<_SideMenu> {
                           me.cafe,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TypeScale.small.copyWith(color: _NightInk.text),
+                          style: TypeScale.small.copyWith(color: Palette.current.inkSecondary),
                         ),
                       ),
-                      const Icon(Symbols.unfold_more_rounded, size: 16, color: _NightInk.soft),
+                      Icon(Symbols.unfold_more_rounded, size: 16, color: Palette.current.inkMuted),
                     ],
                   ),
                 ),
@@ -1377,7 +1458,7 @@ class _SideMenuState extends State<_SideMenu> {
                 me.cafe,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TypeScale.small.copyWith(color: _NightInk.soft),
+                style: TypeScale.small.copyWith(color: Palette.current.inkMuted),
               ),
           ],
         ),
@@ -1391,18 +1472,18 @@ class _SideMenuState extends State<_SideMenu> {
     child: OutlinedButton(
       onPressed: widget.onSearch,
       style: OutlinedButton.styleFrom(
-        foregroundColor: _NightInk.text,
-        backgroundColor: Colors.transparent,
+        foregroundColor: Palette.current.inkSecondary,
+        backgroundColor: Palette.current.isDark ? Palette.current.field : const Color(0xFFF3F7FE),
         minimumSize: const Size(44, 44),
         padding: const EdgeInsets.symmetric(horizontal: Space.s),
-        side: const BorderSide(color: _NightInk.edge),
+        side: BorderSide(color: Palette.current.isDark ? Palette.current.border : const Color(0xFFC3D0E8)),
         textStyle: TypeScale.table,
       ),
       child: Row(
         mainAxisAlignment: extended ? MainAxisAlignment.start : MainAxisAlignment.center,
         children: [
           const Icon(Symbols.search_rounded, size: 20),
-          if (extended) ...[const SizedBox(width: Space.xs), Expanded(child: Text(tr('Rechercher…'), maxLines: 1)), Text('Ctrl K', style: TypeScale.small.copyWith(color: _NightInk.soft))],
+          if (extended) ...[const SizedBox(width: Space.xs), Expanded(child: Text(tr('Rechercher…'), maxLines: 1)), Text('Ctrl K', style: TypeScale.small.copyWith(color: Palette.current.inkMuted))],
         ],
       ),
     ),
@@ -1413,11 +1494,11 @@ class _SideMenuState extends State<_SideMenu> {
     final session = SessionScope.of(context);
     final settings = IconButton(
       tooltip: tr('Réglages'),
-      color: _NightInk.text,
+      color: Palette.current.inkSecondary,
       icon: const Icon(Symbols.settings_rounded, size: 20),
       onPressed: () => widget.onEntry(widget.spaces.any((s) => s.id == 'config') ? 'config' : widget.space, _settingsEntry()),
     );
-    final logout = IconButton(tooltip: tr('Se déconnecter'), color: _NightInk.text, icon: const Icon(Symbols.logout_rounded, size: 20), onPressed: session.logout);
+    final logout = IconButton(tooltip: tr('Se déconnecter'), color: Palette.current.inkSecondary, icon: const Icon(Symbols.logout_rounded, size: 20), onPressed: session.logout);
     if (!extended) return Column(children: [settings, logout]);
     return Padding(
       padding: const EdgeInsetsDirectional.only(start: Space.s),
@@ -1431,13 +1512,13 @@ class _SideMenuState extends State<_SideMenu> {
                   me?.displayName ?? '',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TypeScale.table.copyWith(fontWeight: FontWeight.w500, color: Colors.white),
+                  style: TypeScale.table.copyWith(fontWeight: FontWeight.w500, color: Palette.current.ink),
                 ),
                 Text(
                   me?.roleLabel ?? '',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TypeScale.small.copyWith(color: _NightInk.soft),
+                  style: TypeScale.small.copyWith(color: Palette.current.inkMuted),
                 ),
               ],
             ),
@@ -1448,15 +1529,6 @@ class _SideMenuState extends State<_SideMenu> {
       ),
     );
   }
-}
-
-/// Couleurs du menu bleu nuit, les mêmes en clair et en sombre.
-abstract final class _NightInk {
-  static const text = Color(0xFFE4E8F2);
-  static const soft = Color(0xFFB9C2D8);
-  static const line = Color(0x26FFFFFF);
-  static const edge = Color(0x73FFFFFF);
-  static const here = Color(0xFF2C3B66);
 }
 
 /// Le menu du téléphone, dans une feuille : pages de l'espace en cours, autres espaces, puis le compte.
@@ -1486,7 +1558,7 @@ class _MenuSheet extends StatelessWidget {
     final me = SessionScope.of(context).me;
     final m = _menu(me, space);
     Widget item(_Entry e) =>
-        _MenuItem(icon: e.icon, label: e.label, locked: e.locked, badge: e.badge ? pending : 0, selected: isCurrent(e), extended: true, night: false, onTap: () => onEntry(space, e));
+        _MenuItem(icon: e.icon, label: e.label, locked: e.locked, badge: e.badge ? pending : 0, selected: isCurrent(e), extended: true, onTap: () => onEntry(space, e));
     Widget title(String text) => Padding(
       padding: const EdgeInsets.fromLTRB(Space.s, Space.s, Space.s, 2),
       child: Text(text, style: Txt.h3.copyWith(color: Palette.current.inkSecondary)),
@@ -1496,19 +1568,19 @@ class _MenuSheet extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        _MenuItem(icon: Symbols.search_rounded, label: tr('Rechercher…'), selected: false, extended: true, night: false, onTap: onSearch),
+        _MenuItem(icon: Symbols.search_rounded, label: tr('Rechercher…'), selected: false, extended: true, onTap: onSearch),
         for (final e in m.top) item(e),
         for (final g in m.groups) ...[if (m.groups.length > 1) title(g.title), for (final e in g.entries) item(e)],
         if (spaces.length > 1) ...[
           title(tr('Autres espaces')),
           for (final s in spaces)
-            if (s.id != space) _MenuItem(icon: s.icon, label: _spaceTitle(s), badge: badges.value[s.id] ?? 0, selected: false, extended: true, night: false, onTap: () => onSpace(s.id)),
+            if (s.id != space) _MenuItem(icon: s.icon, label: _spaceTitle(s), badge: badges.value[s.id] ?? 0, selected: false, extended: true, onTap: () => onSpace(s.id)),
         ],
         if ((me?.establishments.length ?? 0) > 1) ...[
           title(tr('Autres établissements')),
           for (final e in me!.establishments)
             if (e['id'] != me.cafeId)
-              _MenuItem(icon: Symbols.store_rounded, label: e['name'] as String, selected: false, extended: true, night: false, onTap: () => enterEstablishment(context, e['id'] as int)),
+              _MenuItem(icon: Symbols.store_rounded, label: e['name'] as String, selected: false, extended: true, onTap: () => enterEstablishment(context, e['id'] as int)),
         ],
         const SizedBox(height: Space.xs),
         const Divider(height: 1),
@@ -1517,7 +1589,6 @@ class _MenuSheet extends StatelessWidget {
           label: tr('Se déconnecter'),
           selected: false,
           extended: true,
-          night: false,
           onTap: () {
             Navigator.pop(context);
             SessionScope.of(context).logout();
@@ -1528,9 +1599,9 @@ class _MenuSheet extends StatelessWidget {
   }
 }
 
-/// Une page du menu. Page affichée : texte plus gras, fond léger. [night] : posée sur le menu bleu nuit.
+/// Une page du menu. Page affichée : fond bleu, texte blanc, icône jaune.
 class _MenuItem extends StatelessWidget {
-  const _MenuItem({required this.icon, required this.label, required this.selected, required this.extended, required this.onTap, this.locked = false, this.badge = 0, this.night = true});
+  const _MenuItem({required this.icon, required this.label, required this.selected, required this.extended, required this.onTap, this.locked = false, this.badge = 0});
 
   final IconData icon;
   final String label;
@@ -1542,13 +1613,11 @@ class _MenuItem extends StatelessWidget {
   /// Nombre à signaler (commandes en attente) ; 0 : rien.
   final int badge;
 
-  final bool night;
-
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    final strong = night ? Colors.white : (p.isDark ? p.ink : p.primary);
-    final color = night ? (selected ? p.accent : _NightInk.text) : (selected ? strong : p.inkSecondary);
+    const strong = Colors.white;
+    final color = selected ? Palette.yellow : p.menuIcon;
     final mark = Badge(
       isLabelVisible: !extended && badge > 0,
       label: Text('$badge'),
@@ -1561,7 +1630,7 @@ class _MenuItem extends StatelessWidget {
       child: Tooltip(
         message: extended ? '' : label,
         child: Material(
-          color: selected ? (night ? _NightInk.here : p.primarySoft) : Colors.transparent,
+          color: selected ? Palette.blue : Colors.transparent,
           borderRadius: BorderRadius.circular(Radii.field),
           child: InkWell(
             borderRadius: BorderRadius.circular(Radii.field),
@@ -1579,10 +1648,10 @@ class _MenuItem extends StatelessWidget {
                             child: Text(
                               label,
                               maxLines: 2,
-                              style: TypeScale.table.copyWith(color: selected ? strong : (night ? _NightInk.text : p.ink), fontWeight: selected ? FontWeight.w600 : FontWeight.w500),
+                              style: TypeScale.table.copyWith(color: selected ? strong : p.ink, fontWeight: selected ? FontWeight.w600 : FontWeight.w500),
                             ),
                           ),
-                          if (locked) LockMark(color: night ? _NightInk.soft : p.inkSecondary),
+                          if (locked) LockMark(color: selected ? strong : p.inkSecondary),
                           if (badge > 0) Badge(label: Text('$badge'), backgroundColor: p.danger),
                         ],
                       )
@@ -1605,7 +1674,7 @@ class _SpaceName extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final icon = Icon(space.icon, size: 20, color: Palette.current.accent, fill: 1);
+    final icon = Icon(space.icon, size: 20, color: Palette.current.isDark ? Palette.current.primary : Palette.blue, fill: 1);
     return Semantics(
       header: true,
       label: tr('Espace {0}', [_spaceTitle(space)]),
@@ -1618,7 +1687,7 @@ class _SpaceName extends StatelessWidget {
                   icon,
                   const SizedBox(width: Space.xs),
                   Expanded(
-                    child: Text(_spaceTitle(space), style: TypeScale.h3.copyWith(color: Colors.white)),
+                    child: Text(_spaceTitle(space), style: TypeScale.h3),
                   ),
                 ],
               )

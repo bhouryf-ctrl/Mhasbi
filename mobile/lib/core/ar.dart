@@ -99,6 +99,7 @@ const arabic = <String, String>{
   '{0} établissement(s)': '{0} محل',
   'Quand le paiement est reçu, confirmez la demande : la formule est activée pour la durée payée.': 'كيف يوصل الخلاص، أكّد الطلب: العرض يتفعّل للمدّة المخلّصة.',
   'À traiter': 'للمعالجة',
+  'Rien à signaler.': 'ما فمّا حتى شي.',
   'Aucune demande en attente.': 'ما فمّا حتى طلب يستنّى.',
   'Historique': 'التاريخ',
   'Aucune formule': 'حتى عرض',

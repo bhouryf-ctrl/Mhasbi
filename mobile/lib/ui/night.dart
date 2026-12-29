@@ -6,8 +6,7 @@ import 'kit.dart';
 import 'bento.dart' show EqualRow;
 import 'tokens.dart';
 
-/// Suite du bandeau bleu nuit dans la page : le grand chiffre et sa courbe.
-/// Téléphone et tablette : toute la largeur, collée au bandeau ; ordinateur : un bloc arrondi.
+/// Bloc bleu nuit d'une page : le grand chiffre et sa courbe.
 class NightHero extends StatelessWidget {
   const NightHero({super.key, required this.child, this.above = 0, this.last = true});
 
@@ -22,45 +21,19 @@ class NightHero extends StatelessWidget {
   /// Espace entre le bandeau et le premier bloc d'une page.
   static double gap(BuildContext context) => MediaQuery.sizeOf(context).width >= Breakpoints.tablet ? Space.l : Space.m;
 
-  static bool _block(BuildContext context) => MediaQuery.sizeOf(context).width >= Breakpoints.desktop;
-
   @override
-  Widget build(BuildContext context) {
-    final color = Palette.current.hero;
-    final content = Theme(
-      data: PageBand.theme(context),
-      child: DefaultTextStyle.merge(style: const TextStyle(color: Colors.white), child: child),
-    );
-    if (_block(context)) {
-      return Container(
-        margin: EdgeInsets.only(bottom: last ? 0 : Space.s),
-        padding: const EdgeInsets.all(Space.l),
-        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(Radii.hero)),
-        child: Material(type: MaterialType.transparency, child: content),
-      );
-    }
-    return CustomPaint(
-      painter: _Bleed(color, above),
-      child: Padding(
-        padding: EdgeInsets.only(bottom: last ? Space.l : 0),
-        child: Material(type: MaterialType.transparency, child: content),
+  Widget build(BuildContext context) => Container(
+    margin: EdgeInsets.only(bottom: last ? 0 : Space.s),
+    padding: EdgeInsets.all(MediaQuery.sizeOf(context).width >= Breakpoints.desktop ? Space.l : Space.m),
+    decoration: BoxDecoration(gradient: Palette.nightGradient, borderRadius: BorderRadius.circular(Radii.hero)),
+    child: Material(
+      type: MaterialType.transparency,
+      child: Theme(
+        data: PageBand.theme(context),
+        child: DefaultTextStyle.merge(style: const TextStyle(color: Colors.white), child: child),
       ),
-    );
-  }
-}
-
-/// Peint jusqu'aux bords de l'écran : la page qui défile coupe ce qui dépasse.
-class _Bleed extends CustomPainter {
-  const _Bleed(this.color, this.above);
-
-  final Color color;
-  final double above;
-
-  @override
-  void paint(Canvas canvas, Size size) => canvas.drawRect(Rect.fromLTRB(-2000, -above - 1, size.width + 2000, size.height), Paint()..color = color);
-
-  @override
-  bool shouldRepaint(_Bleed old) => old.color != color || old.above != above;
+    ),
+  );
 }
 
 /// Le grand chiffre d'un bloc bleu nuit : ce que c'est, le montant, une précision.
@@ -75,7 +48,7 @@ class NightFigure extends StatelessWidget {
   final String? unit;
   final String? note;
 
-  static const soft = Color(0xFFC5CFE6);
+  static const soft = Color(0xFFD3DEF5);
 
   static Widget _figure(String number, String? unit) => FittedBox(
     fit: BoxFit.scaleDown,
@@ -192,7 +165,7 @@ class BlueTiles extends StatelessWidget {
     final dark = Palette.current.isDark;
     final back = strong ? const Color(0xFF2F55B8) : (dark ? Palette.current.primarySoft : const Color(0xFFDCE6FB));
     final ink = strong || dark ? Colors.white : const Color(0xFF14203F);
-    final small = strong ? const Color(0xFFE4EBFB) : (dark ? const Color(0xFFC5CFE6) : const Color(0xFF33436B));
+    final small = strong ? const Color(0xFFE4EBFB) : (dark ? const Color(0xFFD3DEF5) : const Color(0xFF33436B));
     return Material(
       color: back,
       borderRadius: BorderRadius.circular(18),
