@@ -249,7 +249,7 @@
     },
     {
       "id": "closure",
-      "name": "Ticket de caisse (Z)",
+      "name": "Ticket de caisse",
       "group": "Caisse et ventes",
       "roles": [
         "owner",
@@ -273,7 +273,7 @@
         {
           "name": "Envoyer le ticket de caisse",
           "steps": [
-            "Ouvre Ticket de caisse (Z).",
+            "Ouvre Ticket de caisse.",
             "Touche Photographier le ticket, ou recopie les articles.",
             "Touche Envoyer."
           ]

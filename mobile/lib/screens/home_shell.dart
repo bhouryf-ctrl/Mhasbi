@@ -1130,13 +1130,13 @@ String? _leadNotes(String id) => switch (id) {
         if ((me?.canCountSales ?? false) || locked('sales_count'))
           feature('count', 'sales_count', Symbols.calculate_rounded, tr('Comptage des ventes'), () => const CountScreen(), sub: tr('Sans caisse, service par service')),
         if (shows('handover')) feature('handover', 'handover', Symbols.swap_horiz_rounded, tr('Restants et casse'), () => const HandoverScreen(), sub: trade['breakage']),
-        tab('closure', Symbols.lock_clock_rounded, tr('Ticket de caisse (Z)'), HomeShell.scan, argument: DocKind.closure, sub: tr('Le ticket « Z » de fin de journée')),
+        tab('closure', Symbols.lock_clock_rounded, tr('Ticket de caisse'), HomeShell.scan, argument: DocKind.closure, sub: tr('Le ticket de fin de journée')),
         if (money && (shows('register') || shows('express_order')))
           feature(
             'fiscal',
             shows('register') && !locked('register') ? 'register' : 'express_order',
             Symbols.lock_rounded,
-            tr('Journal de caisse (Z)'),
+            tr('Journal de caisse'),
             () => const FiscalScreen(),
             sub: tr('Clôturer la journée, chaque vente et annulation'),
           ),

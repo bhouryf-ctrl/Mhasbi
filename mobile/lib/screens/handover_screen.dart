@@ -10,12 +10,13 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../ui/band.dart';
+import '../ui/paper.dart';
 import '../ui/pieces.dart';
 import '../ui/widgets.dart';
 import 'finish_day_screen.dart';
 import 'leak_screen.dart';
 import 'service_kit.dart';
-import 'stock_screen.dart' show ProductThumb;
+import 'shelf_parts.dart';
 
 /// Restants et casse d'un service : ce qui reste met le stock à jour, ce qui est cassé devient une perte.
 class HandoverScreen extends StatefulWidget {
@@ -56,9 +57,13 @@ class _HandoverScreenState extends State<HandoverScreen> {
   bool _busy = false;
   final _entries = <String, _Entry>{};
 
-  /// Produits ajoutés avec « Autre », en premier dans leur liste
-  final _extraRest = <int>[];
-  final _extraLost = <int>[];
+  /// Produits ajoutés depuis la recherche, en premier dans la liste
+  final _extra = <int>[];
+
+  /// Téléphone : casse au poids ou au volume en cours de saisie
+  final _lostOpen = <int>{};
+  final _search = TextEditingController();
+  String _query = '';
   final _focus = <int, FocusNode>{};
 
   /// Contrôle anti-fuite du dernier enregistrement
@@ -82,6 +87,7 @@ class _HandoverScreenState extends State<HandoverScreen> {
     for (final f in _focus.values) {
       f.dispose();
     }
+    _search.dispose();
     super.dispose();
   }
 
@@ -295,40 +301,33 @@ class _HandoverScreenState extends State<HandoverScreen> {
     );
   }
 
-  Future<void> _add(bool rest) async {
-    final shown = rest ? _restIds : _lostIds;
-    final id = await openSheet<int>(
-      context,
-      title: tr('Choix du produit'),
-      builder: (c) => Lines(
-        children: [
-          for (final p in _stock)
-            if (!shown.contains(p.id))
-              Line(lead: ProductThumb(p.name, size: 44), title: p.name, trailing: const Icon(Symbols.add_rounded, size: 22), arrow: false, onTap: () => Navigator.pop(c, p.id)),
-        ],
-      ),
-    );
-    if (id == null || !mounted) return;
+  /// Un autre produit du stock, trouvé par la recherche : il rejoint la liste, prêt à compter.
+  void _add(int id) {
     setState(() {
-      (rest ? _extraRest : _extraLost).insert(0, id);
-      if (!rest && _products[id]!.unit == 'u') _entry.broken[id] = 1;
-      _keep();
+      _extra.insert(0, id);
+      _search.clear();
+      _query = '';
     });
-    if (rest) WidgetsBinding.instance.addPostFrameCallback((_) => _focus[id]?.requestFocus());
+    _goTo(id);
   }
 
-  List<int> get _restIds => {
-    ..._extraRest,
-    for (final id in _entry.rest.keys)
+  /// Place le curseur sur un produit et l'amène à l'écran.
+  void _goTo(int id) => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final node = _focus[id];
+    if (!mounted || node?.context == null) return;
+    node!.requestFocus();
+    Scrollable.ensureVisible(node.context!, alignment: .4, duration: Motion.of(context, Motion.open));
+  });
+
+  /// Une seule liste : les produits ajoutés, ceux déjà notés, puis ceux suivis à chaque service.
+  List<int> get _ids => {
+    ..._extra,
+    for (final id in _entry.rest.entries.where((e) => e.value.text.trim().isNotEmpty).map((e) => e.key).followedBy(_entry.broken.keys).followedBy(_entry.lost.entries.where((e) => e.value.text.trim().isNotEmpty).map((e) => e.key)))
       if (!_tracked.contains(id)) id,
     ..._tracked,
   }.toList();
-  List<int> get _lostIds => {
-    ..._extraLost,
-    for (final id in [..._entry.broken.keys, ..._entry.lost.keys])
-      if (!_tracked.contains(id)) id,
-    ..._tracked,
-  }.toList();
+
+  bool _isCounted(int id) => (_entry.rest[id]?.text ?? '').trim().isNotEmpty;
 
   // ----- envoi -----
 
@@ -390,8 +389,8 @@ class _HandoverScreenState extends State<HandoverScreen> {
       _entries.remove(service);
       _editing = false;
       _resumed = false;
-      _extraRest.clear();
-      _extraLost.clear();
+      _extra.clear();
+      _lostOpen.clear();
       _keep();
       _leaks = [
         for (final r in ((result?['rows'] as List?) ?? const []).cast<Json>())
@@ -478,19 +477,53 @@ class _HandoverScreenState extends State<HandoverScreen> {
     final data = _data;
     final record = data == null ? null : _record(_service);
     final saved = record?['counted'] == true && !_editing;
-    final empty = data != null && _tracked.isEmpty && _records.isEmpty && _extraRest.isEmpty && _extraLost.isEmpty;
-    final counting = data != null && !saved && !empty;
+    final empty = data != null && _tracked.isEmpty && _records.isEmpty && _extra.isEmpty;
+    final ready = data != null && !empty;
+    final title = tr('Restants et casse');
+    final sub = _editing ? correctionOf(_service) : null;
+    final actions = [
+      if (_editing)
+        BandAction(icon: Symbols.close_rounded, label: tr('Abandonner la correction'), onTap: _stopEdit)
+      else if (_boss && data != null)
+        BandAction(icon: Symbols.checklist_rounded, label: tr('Produits à compter'), onTap: _choose),
+    ];
+    // Ordinateur : la liste à gauche, le ticket du service toujours visible à droite
+    if (ready && MediaQuery.sizeOf(context).width >= Breakpoints.desktop) {
+      return BandPage(
+        title: title,
+        sub: sub,
+        actions: actions,
+        body: Padding(
+          padding: const EdgeInsets.fromLTRB(Space.l, 8, Space.l, 0),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: _load,
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.only(bottom: 24),
+                    child: Stack2(gap: 12, children: [..._top(saved, wide: true), saved ? _savedTable(record!) : _table()]),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 18),
+              SizedBox(
+                width: 332,
+                child: Padding(padding: const EdgeInsets.only(bottom: 14), child: saved ? _savedTicket(record!, fixed: true) : _ticket(record)),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return BandPage(
-      title: tr('Restants et casse'),
-      sub: _editing ? correctionOf(_service) : null,
-      actions: [
-        if (_editing)
-          BandAction(icon: Symbols.close_rounded, label: tr('Abandonner la correction'), onTap: _stopEdit)
-        else if (_boss && data != null)
-          BandAction(icon: Symbols.checklist_rounded, label: tr('Produits à compter'), onTap: _choose),
-      ],
+      title: title,
+      sub: sub,
+      actions: actions,
       onRefresh: _load,
-      bar: counting ? _bar(record) : null,
+      bar: ready && !saved ? _bar(record) : null,
       children: [
         if (data == null)
           _error == null ? const SizedBox(height: 320, child: PageSkeleton()) : FailNote(tr('Les produits ne se chargent pas.'), onRetry: () => _load(first: true))
@@ -502,186 +535,491 @@ class _HandoverScreenState extends State<HandoverScreen> {
             action: _boss ? FilledButton(onPressed: _choose, child: Text(tr('Choisir les produits'))) : null,
           )
         else ...[
-          if (_resumed && !saved && _started) KeptNote(tr('Saisie gardée'), onErase: _erase),
-          if (!_editing)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width < 600 ? double.infinity : 130.0 * math.max(2, _services.length)),
-                child: GuideTarget(
-                  'handover.service',
-                  child: Seg<String>(
-                    options: [for (final s in _services) (s, checked(trServer(s), _record(s)?['counted'] == true))],
-                    value: _service,
-                    onPick: (s) => setState(() {
-                      _service = s;
-                      _leaks = const [];
-                      _resumed = _record(s)?['counted'] != true && _started;
-                    }),
-                  ),
-                ),
-              ),
-            ),
-          if (saved) ..._saved(record!) else GuideTarget('handover.count', child: _lists()),
+          Stack2(
+            gap: 12,
+            children: [
+              ..._top(saved, wide: false),
+              if (saved) ...[_savedTicket(record!, fixed: false), _savedTable(record)] else _table(),
+            ],
+          ),
         ],
       ],
     );
   }
 
-  List<Widget> _saved(Json r) => [
-    Panel(
-      children: [
-        SavedHead(title: tr('Restants enregistrés : {0}', [trServer(_service)]), by: r['by'] as String?, at: r['at'] as String?, pending: r['pend'] == true),
-        LeftoverLines(r),
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              NextButton(_dayView),
-              if (_boss && r['pend'] != true)
-                OutlinedButton.icon(
-                  onPressed: () => whenDayOpen(
-                    context,
-                    () async => setState(() {
-                      _fill(r);
-                      _editing = true;
-                    }),
-                  ),
-                  icon: const Icon(Symbols.edit_rounded, size: 20),
-                  label: Text(tr('Corriger')),
-                ),
-            ],
-          ),
-        ),
-      ],
-    ),
-    if (_leaks.isNotEmpty)
-      Panel(
-        title: tr('À surveiller'),
-        children: [
-          Lines(
-            children: [
-              for (final r in _leaks)
-                Line(
-                  title: r['product'] as String,
-                  sub: tr('Prévu {0}, sorti {1}', [quantity((r['leak'] as Json)['expected'] as int, r['unit'] as String), quantity((r['leak'] as Json)['real'] as int, r['unit'] as String)]),
-                  trailing: leakPill((r['leak'] as Json)['status'] as String?),
-                ),
-            ],
-          ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: OutlinedButton(
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LeakScreen())),
-              child: Text(tr('Voir le contrôle anti-fuite')),
-            ),
-          ),
-        ],
-      ),
-  ];
-
-  Widget _lists() {
-    Widget? other(bool rest) => _boss ? QuietButton(icon: Symbols.add_rounded, label: tr('Autre'), onTap: () => _add(rest)) : null;
-    final rest = Panel(
-      title: tr('Ce qui reste'),
-      trailing: other(true),
-      children: [
-        Lines(children: [for (final id in _restIds) _restRow(id)]),
-      ],
-    );
-    final lost = Panel(
-      title: tr('Cassé ou perdu'),
-      trailing: other(false),
-      children: [
-        Lines(children: [for (final id in _lostIds) _lostRow(id)]),
-      ],
-    );
-    if (MediaQuery.sizeOf(context).width < Breakpoints.tablet) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [rest, const SizedBox(height: 14), lost]);
-    }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(child: rest),
-        const SizedBox(width: 16),
-        Expanded(child: lost),
-      ],
-    );
-  }
-
-  Widget _input(int id, Map<int, TextEditingController> fields, String kind, {FocusNode? focus}) {
-    final p = _products[id]!;
-    final c = fields.putIfAbsent(id, TextEditingController.new);
-    return SizedBox(
-      width: 112,
-      child: SmallField(
-        controller: c,
-        focusNode: focus,
-        name: '${p.name}, $kind',
-        unit: p.unit == 'u' ? null : countUnit(p.unit),
-        decimal: p.unit != 'u',
-        bad: _errorOf(c.text, p.unit) != null,
-        onChanged: (_) => setState(_keep),
+  /// Le service, la recherche, et la saisie reprise s'il y en a une.
+  List<Widget> _top(bool saved, {required bool wide}) {
+    final picker = GuideTarget(
+      'handover.service',
+      child: Seg<String>(
+        options: [for (final s in _services) (s, checked(trServer(s), _record(s)?['counted'] == true))],
+        value: _service,
+        onPick: (s) => setState(() {
+          _service = s;
+          _leaks = const [];
+          _lostOpen.clear();
+          _resumed = _record(s)?['counted'] != true && _started;
+        }),
       ),
     );
+    final search = SearchBox(label: _boss ? tr('Chercher ou ajouter un produit') : tr('Chercher un produit'), controller: _search, onChanged: (v) => setState(() => _query = v));
+    final find = !saved && (_boss || _tracked.length > 8);
+    return [
+      if (wide && !_editing)
+        Row(
+          children: [
+            SizedBox(width: 130.0 * math.max(2, _services.length), child: picker),
+            const SizedBox(width: 14),
+            Expanded(child: find ? search : const SizedBox.shrink()),
+          ],
+        )
+      else ...[
+        if (!_editing) picker,
+        if (find) search,
+      ],
+      if (_resumed && !saved && _started) KeptNote(tr('Saisie gardée'), onErase: _erase),
+    ];
   }
 
-  Widget _row(int id, Widget end, {String? error}) => ConstrainedBox(
-    constraints: const BoxConstraints(minHeight: 64),
+  // Colonnes : large, tout tient sur une ligne ; sur téléphone, « + » note la casse et ouvre une deuxième ligne.
+  static const _wideRow = 520.0;
+
+  Widget _head(List<(String, double)> columns) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
     child: Row(
       children: [
-        ProductThumb(_products[id]!.name, size: 44),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(_products[id]!.name, style: Txt.strong),
-              if (error != null) Text(error, style: Txt.muted.copyWith(color: Palette.current.dangerInk)),
-            ],
+        Expanded(child: Text(tr('Produit'), style: Txt.muted)),
+        for (final (label, width) in columns) ...[
+          const SizedBox(width: 10),
+          SizedBox(
+            width: width,
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: Txt.muted.copyWith(color: Palette.current.ink, fontWeight: FontWeight.w600),
+            ),
           ),
-        ),
-        const SizedBox(width: 10),
-        end,
+        ],
       ],
     ),
   );
 
-  Widget _restRow(int id) => _row(id, _input(id, _entry.rest, tr('ce qui reste'), focus: _focus.putIfAbsent(id, FocusNode.new)), error: _errorOf(_entry.rest[id]?.text ?? '', _products[id]!.unit));
-
-  Widget _lostRow(int id) {
-    final p = _products[id]!;
-    if (p.unit != 'u') return _row(id, _input(id, _entry.lost, tr('cassé ou perdu')), error: _errorOf(_entry.lost[id]?.text ?? '', p.unit));
-    return _row(
-      id,
-      Stepper3(
-        name: p.name,
-        value: _entry.broken[id] ?? 0,
-        onChanged: (d) => setState(() {
-          final v = (_entry.broken[id] ?? 0) + d;
-          v > 0 ? _entry.broken[id] = v : _entry.broken.remove(id);
-          _keep();
-        }),
+  /// Un produit par ligne : ce qui reste, et à côté ce qui est cassé.
+  Widget _table() {
+    final p = Palette.current;
+    final ids = [
+      for (final id in _ids)
+        if (matches(_products[id]!.name, _query)) id,
+    ];
+    final others = [
+      if (_boss && _query.trim().isNotEmpty)
+        for (final x in _stock)
+          if (!_ids.contains(x.id) && matches(x.name, _query)) x,
+    ];
+    if (ids.isEmpty && others.isEmpty) {
+      return Panel(children: [Blank(icon: Symbols.search_off_rounded, title: tr('Aucun produit trouvé'))]);
+    }
+    return GuideTarget(
+      'handover.count',
+      child: Stack2(
+        gap: 12,
+        children: [
+          if (ids.isNotEmpty)
+            Panel(
+              gap: 0,
+              padding: EdgeInsets.zero,
+              children: [
+                LayoutBuilder(
+                  builder: (context, box) {
+                    final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
+                    final wide = box.maxWidth >= _wideRow * scale;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _head([(tr('Ce qui reste'), wide ? 130 : 92), (wide ? tr('Cassé ou perdu') : tr('Cassé'), wide ? 150 : 52)]),
+                        for (final (n, id) in ids.indexed) ...[
+                          Divider(height: 1, color: p.border),
+                          _row(id, wide: wide, next: ids.skip(n + 1).firstOrNull),
+                        ],
+                      ],
+                    );
+                  },
+                ),
+              ],
+            ),
+          if (others.isNotEmpty)
+            Panel(
+              title: tr('Autres produits du stock'),
+              gap: 6,
+              children: [
+                Lines(
+                  children: [
+                    for (final x in others) Line(lead: ProductThumb(x.name, size: 40), title: x.name, trailing: const Icon(Symbols.add_rounded, size: 22), arrow: false, onTap: () => _add(x.id)),
+                  ],
+                ),
+              ],
+            ),
+        ],
       ),
     );
   }
 
-  Widget _bar(Json? record) {
-    final n = _restCount;
-    final b = _brokenCount;
-    final can = !_busy && !_bad && (_editing ? n + b > 0 || record != null : _changed(_entry, record));
-    return Row(
+  void _break(int id, int by) => setState(() {
+    final v = (_entry.broken[id] ?? 0) + by;
+    v > 0 ? _entry.broken[id] = v : _entry.broken.remove(id);
+    _keep();
+  });
+
+  Widget _row(int id, {required bool wide, int? next}) {
+    final x = _products[id]!, p = Palette.current, unit = x.unit == 'u';
+    TextEditingController text(Map<int, TextEditingController> m) => m.putIfAbsent(id, TextEditingController.new);
+    final rest = text(_entry.rest);
+    final error = _errorOf(rest.text, x.unit) ?? _errorOf(_entry.lost[id]?.text ?? '', x.unit);
+    final restField = SmallField(
+      controller: rest,
+      focusNode: _focus.putIfAbsent(id, FocusNode.new),
+      name: '${x.name}, ${tr('ce qui reste')}',
+      unit: unit ? null : countUnit(x.unit),
+      decimal: !unit,
+      bad: _errorOf(rest.text, x.unit) != null,
+      onNext: next == null ? null : () => _goTo(next),
+      onChanged: (_) => setState(_keep),
+    );
+    Widget lostField({bool focus = false}) {
+      final c = text(_entry.lost);
+      return SmallField(controller: c, autofocus: focus, name: '${x.name}, ${tr('cassé ou perdu')}', unit: countUnit(x.unit), decimal: true, bad: _errorOf(c.text, x.unit) != null, onChanged: (_) => setState(_keep));
+    }
+
+    final name = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Expanded(
-          child: BarSum(value: n > 0 ? noted(n) : (b > 0 ? tr('Restants à noter') : tr('Rien de noté')), sub: broken(b)),
-        ),
-        const SizedBox(width: 12),
-        GuideTarget(
-          'handover.validate',
-          child: FilledButton.icon(onPressed: can ? _save : null, icon: const Icon(Symbols.check_rounded, size: 20), label: Text(tr('Enregistrer'))),
-        ),
+        Text(x.name, style: Txt.strong),
+        if (error != null) Text(error, style: Txt.muted.copyWith(color: p.dangerInk)),
+      ],
+    );
+    final n = _entry.broken[id] ?? 0;
+    final lostText = (_entry.lost[id]?.text ?? '').trim();
+    final open = !unit && (_lostOpen.contains(id) || lostText.isNotEmpty);
+    final Widget line;
+    if (wide) {
+      line = Row(
+        children: [
+          ProductThumb(x.name, size: 44),
+          const SizedBox(width: 12),
+          Expanded(child: name),
+          const SizedBox(width: 10),
+          SizedBox(width: 130, child: restField),
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 150,
+            child: Center(child: unit ? Stepper3(name: x.name, value: n, onChanged: (d) => _break(id, d)) : SizedBox(width: 128, child: lostField())),
+          ),
+        ],
+      );
+    } else {
+      line = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              ProductThumb(x.name, size: 40),
+              const SizedBox(width: 10),
+              Expanded(child: name),
+              const SizedBox(width: 10),
+              SizedBox(width: 92, child: restField),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 52,
+                height: 48,
+                child: IconButton.outlined(
+                  tooltip: '${x.name}, ${tr('cassé ou perdu')}',
+                  style: IconButton.styleFrom(
+                    foregroundColor: p.isDark ? p.ink : p.primary,
+                    backgroundColor: p.surfaceAlt,
+                    side: BorderSide(color: p.border),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.field)),
+                    padding: EdgeInsets.zero,
+                  ),
+                  onPressed: unit
+                      ? () => _break(id, 1)
+                      : open
+                      ? null
+                      : () => setState(() => _lostOpen.add(id)),
+                  icon: const Icon(Symbols.add_rounded, size: 22),
+                ),
+              ),
+            ],
+          ),
+          if (n > 0 || open)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(top: 6, start: 50),
+              child: Row(
+                children: [
+                  Expanded(child: Text(unit ? broken(n) : tr('Cassé ou perdu'), style: Txt.strong.copyWith(fontSize: 15))),
+                  if (!unit) ...[SizedBox(width: 92, child: lostField(focus: lostText.isEmpty)), const SizedBox(width: 10)],
+                  SizedBox(
+                    width: 52,
+                    height: 44,
+                    child: IconButton(
+                      tooltip: '${x.name}, ${unit ? tr('enlever 1') : tr('Effacer')}',
+                      padding: EdgeInsets.zero,
+                      icon: Icon(unit ? Symbols.remove_rounded : Symbols.close_rounded, size: 22, color: p.isDark ? p.ink : p.primary),
+                      onPressed: unit
+                          ? () => _break(id, -1)
+                          : () => setState(() {
+                              _lostOpen.remove(id);
+                              _entry.lost[id]?.clear();
+                              _keep();
+                            }),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      );
+    }
+    return ColoredBox(
+      key: ValueKey('count-$id'),
+      color: _isCounted(id) ? p.surfaceAlt : Colors.transparent,
+      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: line),
+    );
+  }
+
+  // ----- le ticket du service -----
+
+  Widget _paper({required Widget head, required Widget middle, required List<Widget> foot, required bool fixed}) => PaperTicket(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: fixed ? MainAxisSize.max : MainAxisSize.min,
+        children: [
+          head,
+          const SizedBox(height: 12),
+          const DashedRule(),
+          if (fixed) Expanded(child: SingleChildScrollView(child: middle)) else middle,
+          const DashedRule(),
+          const SizedBox(height: 12),
+          ...foot,
+        ],
+      ),
+    ),
+  );
+
+  Widget _slip(String title, List<Widget> children) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(header: true, child: Text(title, style: Txt.strong)),
+        const SizedBox(height: 4),
+        ...children,
+      ],
+    ),
+  );
+
+  Widget _slipLine(String name, String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      children: [
+        Expanded(child: Text(name, style: Txt.body.copyWith(fontSize: 15))),
+        const SizedBox(width: 8),
+        Text(value, style: Txt.strong.copyWith(fontSize: 15)),
+      ],
+    ),
+  );
+
+  String _progress() => tr('Comptés : {0} sur {1}', [_restCount, _ids.length]);
+
+  /// Ordinateur : où en est le comptage, ce qui est cassé, et ce qu'il reste à compter.
+  Widget _ticket(Json? record) {
+    final p = Palette.current;
+    final ids = _ids;
+    final lost = [
+      for (final id in ids)
+        if (_brokenOf(_entry, id) > 0) id,
+    ];
+    final left = [
+      for (final id in ids)
+        if (!_isCounted(id)) id,
+    ];
+    return _paper(
+      fixed: true,
+      head: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(header: true, child: Text(trServer(_service), style: Txt.h2)),
+          const SizedBox(height: 4),
+          Semantics(liveRegion: true, child: Text(_progress(), style: Txt.muted)),
+          const SizedBox(height: 8),
+          ExcludeSemantics(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(value: ids.isEmpty ? 0 : _restCount / ids.length, minHeight: 6, color: Palette.blueMid, backgroundColor: p.border),
+            ),
+          ),
+        ],
+      ),
+      middle: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _slip(tr('Cassé ou perdu'), [
+            if (lost.isEmpty) Text(tr('Rien de cassé'), style: Txt.muted),
+            for (final id in lost) _slipLine(_products[id]!.name, _amount(_brokenOf(_entry, id), _products[id]!.unit)),
+          ]),
+          const DashedRule(),
+          _slip(left.isEmpty ? tr('Tout est compté') : tr('Pas encore comptés'), [
+            for (final id in left)
+              InkWell(
+                onTap: () {
+                  setState(() {
+                    _search.clear();
+                    _query = '';
+                  });
+                  _goTo(id);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Text(_products[id]!.name, style: Txt.body.copyWith(fontSize: 15, color: p.inkSecondary)),
+                ),
+              ),
+          ]),
+        ],
+      ),
+      foot: [_saveButton(record)],
+    );
+  }
+
+  static String _amount(int v, String unit) => unit == 'u' ? decimal(v) : quantity(v, unit);
+
+  Widget _saveButton(Json? record) {
+    final can = !_busy && !_bad && (_editing ? _restCount + _brokenCount > 0 || record != null : _changed(_entry, record));
+    return GuideTarget(
+      'handover.validate',
+      child: FilledButton.icon(
+        style: can ? FilledButton.styleFrom(backgroundColor: Palette.yellow, foregroundColor: Palette.onYellow, iconColor: Palette.onYellow) : null,
+        onPressed: can ? _save : null,
+        icon: const Icon(Symbols.check_rounded, size: 20),
+        label: Text(tr('Enregistrer')),
+      ),
+    );
+  }
+
+  Widget _bar(Json? record) => Row(
+    children: [
+      Expanded(
+        child: BarSum(value: _progress(), sub: broken(_brokenCount)),
+      ),
+      const SizedBox(width: 12),
+      _saveButton(record),
+    ],
+  );
+
+  // ----- service déjà noté -----
+
+  Widget _savedTable(Json r) {
+    final p = Palette.current;
+    final rows = (r['rows'] as List).cast<Json>();
+    return Panel(
+      gap: 0,
+      padding: EdgeInsets.zero,
+      children: [
+        _head([(tr('Ce qui reste'), 92), (tr('Cassé'), 72)]),
+        for (final x in rows) ...[
+          Divider(height: 1, color: p.border),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+            child: Row(
+              children: [
+                ProductThumb(x['product'] as String, size: 40),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(x['product'] as String, style: Txt.strong),
+                      if (x['remaining'] != null)
+                        if (x['gap'] case final int gap when gap != 0)
+                          Text(
+                            gap < 0 ? tr('Il manque {0}', [quantity(-gap, x['unit'] as String)]) : tr('{0} en trop', [quantity(gap, x['unit'] as String)]),
+                            style: Txt.muted.copyWith(color: gap < 0 ? p.dangerInk : p.warningInk),
+                          ),
+                    ],
+                  ),
+                ),
+                for (final (v, width) in [(x['remaining'] as int?, 92.0), ((x['broken'] as int) > 0 ? x['broken'] as int : null, 72.0)]) ...[
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: width,
+                    child: Text(
+                      v == null ? '–' : _amount(v, x['unit'] as String),
+                      textAlign: TextAlign.center,
+                      style: v == null ? Txt.muted : Txt.strong,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _savedTicket(Json r, {required bool fixed}) {
+    final rows = (r['rows'] as List).cast<Json>();
+    final lost = [
+      for (final x in rows)
+        if ((x['broken'] as int) > 0) x,
+    ];
+    return _paper(
+      fixed: fixed,
+      head: SavedHead(title: tr('Restants enregistrés : {0}', [trServer(_service)]), by: r['by'] as String?, at: r['at'] as String?, pending: r['pend'] == true),
+      middle: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _slip(noted(rows.where((x) => x['remaining'] != null).length), const []),
+          const DashedRule(),
+          _slip(tr('Cassé ou perdu'), [
+            if (lost.isEmpty) Text(tr('Rien de cassé'), style: Txt.muted),
+            for (final x in lost) _slipLine(x['product'] as String, _amount(x['broken'] as int, x['unit'] as String)),
+          ]),
+          if (_leaks.isNotEmpty) ...[
+            const DashedRule(),
+            _slip(tr('À surveiller'), [
+              for (final x in _leaks)
+                Line(
+                  title: x['product'] as String,
+                  sub: tr('Prévu {0}, sorti {1}', [quantity((x['leak'] as Json)['expected'] as int, x['unit'] as String), quantity((x['leak'] as Json)['real'] as int, x['unit'] as String)]),
+                  trailing: leakPill((x['leak'] as Json)['status'] as String?),
+                ),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LeakScreen())),
+                child: Text(tr('Voir le contrôle anti-fuite')),
+              ),
+            ]),
+          ],
+        ],
+      ),
+      foot: [
+        NextButton(_dayView),
+        if (_boss && r['pend'] != true) ...[
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () => whenDayOpen(
+              context,
+              () async => setState(() {
+                _fill(r);
+                _editing = true;
+              }),
+            ),
+            icon: const Icon(Symbols.edit_rounded, size: 20),
+            label: Text(tr('Corriger')),
+          ),
+        ],
       ],
     );
   }

@@ -34,10 +34,16 @@ class StockScreen extends StatefulWidget {
   State<StockScreen> createState() => _StockScreenState();
 }
 
+/// Parties de la liste, dans leur ordre d'urgence.
+enum _Part { order, coming, losses }
+
 class _StockScreenState extends State<StockScreen> {
   final _loader = GlobalKey<BandLoaderState<Json>>();
   String _query = '';
   int? _selected;
+
+  /// Partie de la liste affichée seule ; null : tout
+  _Part? _only;
 
   /// Change à chaque mise à jour : la fiche relit ses mouvements
   int _version = 0;
@@ -208,175 +214,338 @@ class _StockScreenState extends State<StockScreen> {
       ];
       final selected = products.where((p) => p.id == _selected).firstOrNull ?? low.firstOrNull ?? waiting.firstOrNull ?? ok.firstOrNull ?? products.first;
 
-      Widget group(List<Product> list, String side, String Function(Product) value, Color? color) => Lines(
-        children: [
-          for (final p in list)
-            Pick(
-              selected: _wide && p.id == selected.id,
-              onTap: () => _see(products, p),
-              child: Row(
-                children: [
-                  ProductThumb(p.name, size: 44),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(p.name, style: Txt.strong),
-                        Text(tr('Reste {0}, minimum {1}', [amountOf(p.quantity, p.unit), amountOf(p.minThreshold, p.unit)]), style: Txt.muted),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(side, style: Txt.muted),
-                      Text(value(p), style: Txt.strong.copyWith(color: color)),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+      final lost = losses.length + queued.length;
+      final only = switch (_only) {
+        _Part.order when low.isEmpty => null,
+        _Part.coming when waiting.isEmpty => null,
+        _Part.losses when lost == 0 => null,
+        final v => searching ? null : v,
+      };
+      final wide = _wide;
+      bool shown(_Part? part) => only == null || only == part;
+      Widget section(String title, List<Product> list, {Widget? end}) => _Section(
+        title: title,
+        count: list.length,
+        end: end,
+        rows: [
+          for (final p in list) _StockRow(p, selected: wide && p.id == selected.id, onTap: () => _see(products, p), onLoss: () => noteLoss(context, [p], only: p, onChanged: _reload)),
         ],
       );
 
       final lists = Stack2(
+        gap: 12,
         children: [
+          if (!searching)
+            GuideTarget(
+              'stock.kpis',
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _Figure(
+                        icon: Symbols.inventory_2_rounded,
+                        label: tr('Valeur du stock'),
+                        value: dt(data['totalValue'] as int),
+                        note: switch (data['valuationMethod'] as String) {
+                          'wavg' => tr('Au prix moyen d\'achat'),
+                          'lifo' => tr('Au prix du dernier achat'),
+                          _ => tr('Au prix d\'achat'),
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _Figure(icon: Symbols.trending_down_rounded, label: tr('Pertes du mois'), value: dt(data['monthLosses'] as int? ?? 0), note: '${tr('Pertes du jour')} : $lost', warm: true),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           if (many)
             GuideTarget(
               'stock.search',
               child: SearchBox(label: tr('Chercher un produit'), onChanged: (v) => setState(() => _query = v)),
             ),
-          if (searching && seen.isEmpty) Text(tr('Aucun produit trouvé'), style: Txt.body.copyWith(color: Palette.current.inkSecondary)),
-          if (low.isNotEmpty)
-            GuideTarget(
-              'stock.to_order',
-              child: Panel(gap: 6, children: [CountTitle(tr('À commander'), low.length), group(low, tr('Il manque'), (p) => amountOf(p.lack, p.unit), Palette.current.accentInk)]),
-            )
-          else if (!searching)
-            Note(waiting.isEmpty ? tr('Rien à commander') : tr('Tout est commandé'), mood: Mood.ok),
-          if (waiting.isNotEmpty) Panel(gap: 6, children: [CountTitle(tr('Commandé, à recevoir'), waiting.length), group(waiting, tr('Commandé'), (p) => amountOf(p.ordered, p.unit), null)]),
-          if (losses.isNotEmpty || queued.isNotEmpty) _Losses(losses: losses, queued: queued, products: products, onChanged: _reload),
-          if (ok.isNotEmpty)
-            Panel(
-              gap: 6,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Semantics(header: true, child: Text(tr('Stock suffisant'), style: Txt.h2)),
-                    ),
-                    if (last != null)
-                      Flexible(
-                        child: Text(
-                          '${tr('Inventaire')} : ${date(last)}',
-                          textAlign: TextAlign.end,
-                          style: Txt.body.copyWith(color: Palette.current.inkSecondary),
-                        ),
-                      ),
-                  ],
-                ),
-                Lines(
-                  children: [
-                    for (final p in ok)
-                      Pick(
-                        selected: _wide && p.id == selected.id,
-                        onTap: () => _see(products, p),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(p.name, style: Txt.body.copyWith(fontWeight: FontWeight.w500)),
-                                  if (p.quantity < 0)
-                                    Text(tr('Stock négatif : une facture manque'), style: Txt.muted.copyWith(color: Palette.current.dangerInk))
-                                  else
-                                    Text(p.minThreshold > 0 ? '${tr('Minimum')} ${amountOf(p.minThreshold, p.unit)}' : tr('Pas de minimum'), style: Txt.muted),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(amountOf(p.quantity, p.unit), style: Txt.strong.copyWith(color: p.quantity < 0 ? Palette.current.dangerInk : null)),
-                            const SizedBox(width: 6),
-                            Icon(Directionality.of(context) == TextDirection.rtl ? Symbols.chevron_left_rounded : Symbols.chevron_right_rounded, size: 22, color: Palette.current.inkSecondary),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
+          if (!searching && (low.isNotEmpty || waiting.isNotEmpty || lost > 0))
+            Choices<_Part?>(
+              scroll: true,
+              options: [
+                (null, '${tr('Tous')} ${products.length}'),
+                if (low.isNotEmpty) (_Part.order, '${tr('À commander')} ${low.length}'),
+                if (waiting.isNotEmpty) (_Part.coming, '${tr('Commandé')} ${waiting.length}'),
+                if (lost > 0) (_Part.losses, '${tr('Pertes du jour')} $lost'),
               ],
+              value: only,
+              onPick: (v) => setState(() => _only = v),
             ),
-          if (!searching)
-            GuideTarget(
-              'stock.kpis',
-              child: Panel(
-                gap: 6,
-                children: [
-                  Pair(tr('Valeur du stock'), dt(data['totalValue'] as int), strong: true),
-                  Text(switch (data['valuationMethod'] as String) {
-                    'wavg' => tr('Au prix moyen d\'achat'),
-                    'lifo' => tr('Au prix du dernier achat'),
-                    _ => tr('Au prix d\'achat'),
-                  }, style: Txt.muted),
-                  Pair(tr('Pertes du mois'), dt(data['monthLosses'] as int? ?? 0)),
-                ],
-              ),
+          if (searching && seen.isEmpty) Panel(children: [Blank(icon: Symbols.search_off_rounded, title: tr('Aucun produit trouvé'))]),
+          if (low.isNotEmpty && shown(_Part.order)) GuideTarget('stock.to_order', child: section(tr('À commander'), low)),
+          if (waiting.isNotEmpty && shown(_Part.coming)) section(tr('Commandé, à recevoir'), waiting),
+          if (lost > 0 && !searching && shown(_Part.losses)) _Losses(losses: losses, queued: queued, products: products, onChanged: _reload),
+          if (ok.isNotEmpty && shown(null))
+            section(
+              tr('Stock suffisant'),
+              ok,
+              end: last == null ? null : Text('${tr('Inventaire')} : ${date(last)}', textAlign: TextAlign.end, style: Txt.muted),
             ),
-          if (!searching) more,
+          if (!searching && only == null) more,
         ],
       );
 
+      final actions = [
+        BandAction(
+          icon: Symbols.remove_rounded,
+          label: tr('Noter une perte'),
+          primary: true,
+          guideId: 'stock.loss',
+          onTap: () => noteLoss(context, products, onChanged: _reload),
+        ),
+        BandAction(
+          icon: Symbols.checklist_rounded,
+          label: tr('Inventaire'),
+          guideId: 'stock.inventory',
+          onTap: () => _go(InventoryScreen(products: products)),
+        ),
+        if (canOrder) BandAction(icon: Symbols.shopping_cart_rounded, label: tr('Commander'), onTap: () => _feature('purchase_order', const PurchaseOrderScreen())),
+      ];
+      if (!wide) return BandPage(title: tr('Stock et pertes'), onRefresh: _reload, actions: actions, children: [lists]);
+
+      // Ordinateur : la liste défile à gauche, la fiche du produit choisi reste à droite
       return BandPage(
         title: tr('Stock et pertes'),
-        onRefresh: _reload,
-        actions: [
-          BandAction(
-            icon: Symbols.remove_rounded,
-            label: tr('Noter une perte'),
-            primary: true,
-            guideId: 'stock.loss',
-            onTap: () => noteLoss(context, products, onChanged: _reload),
-          ),
-          BandAction(
-            icon: Symbols.checklist_rounded,
-            label: tr('Inventaire'),
-            guideId: 'stock.inventory',
-            onTap: () => _go(InventoryScreen(products: products)),
-          ),
-          if (canOrder) BandAction(icon: Symbols.shopping_cart_rounded, label: tr('Commander'), onTap: () => _feature('purchase_order', const PurchaseOrderScreen())),
-        ],
-        children: [
-          SideBySide(
-            sideOnPhone: false,
-            main: lists,
-            side: Panel(
-              gap: 18,
-              children: [
-                Row(
-                  children: [
-                    ProductThumb(selected.name, size: 44),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Semantics(header: true, child: Text(selected.name, style: Txt.h2)),
-                    ),
-                  ],
+        actions: actions,
+        body: Padding(
+          padding: const EdgeInsets.fromLTRB(Space.l, 8, Space.l, 0),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: _reload,
+                  child: SingleChildScrollView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.only(bottom: 24), child: lists),
                 ),
-                ProductDetails(
-                  key: ValueKey('${selected.id}-$_version'),
-                  product: selected,
-                  onCount: () => _go(InventoryScreen(products: products, only: selected.id)),
-                  onLoss: () => noteLoss(context, products, only: selected, onChanged: _reload),
-                  onChanged: _reload,
+              ),
+              const SizedBox(width: 18),
+              SizedBox(
+                width: 352,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(bottom: 24),
+                  child: Panel(
+                    gap: 18,
+                    children: [
+                      Row(
+                        children: [
+                          ProductThumb(selected.name, size: 44),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Semantics(header: true, child: Text(selected.name, style: Txt.h2)),
+                          ),
+                        ],
+                      ),
+                      ProductDetails(
+                        key: ValueKey('${selected.id}-$_version'),
+                        product: selected,
+                        onCount: () => _go(InventoryScreen(products: products, only: selected.id)),
+                        onLoss: () => noteLoss(context, products, only: selected, onChanged: _reload),
+                        onChanged: _reload,
+                      ),
+                    ],
+                  ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       );
     },
   );
+}
+
+/// Un montant clé du stock, sur fond bleu ou jaune pâle.
+class _Figure extends StatelessWidget {
+  const _Figure({required this.icon, required this.label, required this.value, required this.note, this.warm = false});
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final String note;
+  final bool warm;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(color: warm ? p.accentSoft : p.primarySoft, borderRadius: BorderRadius.circular(Radii.card)),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: Txt.muted.copyWith(color: p.ink, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Text(value, style: Txt.mid)),
+                Text(note, style: Txt.muted.copyWith(fontSize: 13)),
+              ],
+            ),
+          ),
+          if (MediaQuery.sizeOf(context).width >= Breakpoints.tablet) ExcludeSemantics(child: Icon(icon, size: 28, color: p.isDark ? p.ink : (warm ? p.accentInk : p.primary))),
+        ],
+      ),
+    );
+  }
+}
+
+/// Un groupe de produits : son nom, leur nombre, puis une ligne par produit.
+class _Section extends StatelessWidget {
+  const _Section({required this.title, required this.count, required this.rows, this.end});
+
+  final String title;
+  final int count;
+  final List<Widget> rows;
+  final Widget? end;
+
+  @override
+  Widget build(BuildContext context) => Panel(
+    gap: 0,
+    padding: EdgeInsets.zero,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+        child: Row(
+          children: [
+            Expanded(child: CountTitle(title, count)),
+            if (end != null) Flexible(child: end!),
+          ],
+        ),
+      ),
+      for (final r in rows) ...[Divider(height: 1, color: Palette.current.border), r],
+    ],
+  );
+}
+
+/// Un produit : ce qu'il en reste, en chiffre et en barre (le trait marque le minimum), et la perte en un geste sur ordinateur.
+class _StockRow extends StatelessWidget {
+  const _StockRow(this.product, {required this.selected, required this.onTap, required this.onLoss});
+
+  final Product product;
+  final bool selected;
+  final VoidCallback onTap;
+  final VoidCallback onLoss;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = product, c = Palette.current, min = p.minThreshold;
+    final (String, Color)? state = p.quantity < 0
+        ? (tr('Stock négatif : une facture manque'), c.dangerInk)
+        : p.ordered > 0
+        ? ('${tr('Commandé')} : ${amountOf(p.ordered, p.unit)}', c.inkSecondary)
+        : min > 0 && p.lack > 0
+        ? (tr('Il manque {0}', [amountOf(p.lack, p.unit)]), c.warningInk)
+        : null;
+    final name = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(p.name, style: Txt.strong),
+        if (state != null) Text(state.$1, style: Txt.muted.copyWith(color: state.$2, fontWeight: state.$2 == c.inkSecondary ? null : FontWeight.w600)),
+      ],
+    );
+    final level = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (min > 0) ...[
+          // Le minimum est au milieu : à droite du trait, il y a assez
+          ExcludeSemantics(
+            child: SizedBox(
+              height: 12,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: (p.quantity / (2 * min)).clamp(0, 1).toDouble(),
+                      minHeight: 6,
+                      color: p.quantity <= 0 ? c.danger : (p.quantity < min ? Palette.yellow : Palette.blueMid),
+                      backgroundColor: c.border,
+                    ),
+                  ),
+                  Container(width: 2, height: 12, color: c.inkSecondary),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+        ],
+        Text(min > 0 ? tr('minimum {0}', [amountOf(min, p.unit)]) : tr('Pas de minimum'), style: Txt.muted.copyWith(fontSize: 13)),
+      ],
+    );
+    final amount = Text(
+      amountOf(p.quantity, p.unit),
+      textAlign: TextAlign.end,
+      style: Txt.strong.copyWith(color: p.quantity < 0 ? c.dangerInk : null),
+    );
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? c.primarySoft : Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
+                if (box.maxWidth >= 560 * scale) {
+                  return Row(
+                    children: [
+                      ProductThumb(p.name, size: 44),
+                      const SizedBox(width: 12),
+                      Expanded(child: name),
+                      const SizedBox(width: 12),
+                      SizedBox(width: 150 * scale, child: level),
+                      SizedBox(width: 112 * scale, child: amount),
+                      const SizedBox(width: 14),
+                      Tooltip(
+                        message: '${tr('Noter une perte')} : ${p.name}',
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(minimumSize: const Size(44, 44), backgroundColor: c.surfaceAlt, side: BorderSide(color: c.border), padding: const EdgeInsets.symmetric(horizontal: 12)),
+                          onPressed: onLoss,
+                          icon: const Icon(Symbols.remove_rounded, size: 18),
+                          label: Text(tr('Perte')),
+                        ),
+                      ),
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    ProductThumb(p.name, size: 40),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [name, const SizedBox(height: 2), level],
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    ConstrainedBox(constraints: BoxConstraints(minWidth: 84 * scale), child: amount),
+                    const SizedBox(width: 2),
+                    Icon(Directionality.of(context) == TextDirection.rtl ? Symbols.chevron_left_rounded : Symbols.chevron_right_rounded, size: 22, color: c.inkSecondary),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Pertes du jour, avec celles qui attendent le réseau. Une perte annulée garde sa trace dans l'historique.
@@ -441,44 +610,6 @@ class _Losses extends StatelessWidget {
         ],
       ),
     ],
-  );
-}
-
-/// Ligne qui se choisit : fond léger quand sa fiche est ouverte à côté.
-class Pick extends StatelessWidget {
-  const Pick({super.key, required this.child, required this.onTap, this.selected = false});
-
-  final Widget child;
-  final VoidCallback onTap;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    selected: selected,
-    child: InkWell(
-      onTap: onTap,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          if (selected)
-            Positioned(
-              left: -Space.m,
-              right: -Space.m,
-              top: 0,
-              bottom: 0,
-              child: ColoredBox(color: Palette.current.primarySoft),
-            ),
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 56),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(children: [Expanded(child: child)]),
-            ),
-          ),
-        ],
-      ),
-    ),
   );
 }
 
