@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -20,9 +21,12 @@ import 'shelf_parts.dart';
 
 /// Restants et casse d'un service : ce qui reste met le stock à jour, ce qui est cassé devient une perte.
 class HandoverScreen extends StatefulWidget {
-  const HandoverScreen({super.key, this.service, this.correct = false});
+  const HandoverScreen({super.key, this.service, this.correct = false, this.refresh = 0});
 
   final String? service;
+
+  /// Change quand l'onglet redevient visible : le stock est relu, la saisie en cours reste
+  final int refresh;
 
   /// Ouvre directement la correction du dernier service noté
   final bool correct;
@@ -80,6 +84,12 @@ class _HandoverScreenState extends State<HandoverScreen> {
   }
 
   @override
+  void didUpdateWidget(HandoverScreen old) {
+    super.didUpdateWidget(old);
+    if (old.refresh != widget.refresh && _data != null) unawaited(_load());
+  }
+
+  @override
   void dispose() {
     for (final e in _entries.values) {
       e.dispose();
@@ -104,6 +114,7 @@ class _HandoverScreenState extends State<HandoverScreen> {
       setState(() {
         _data = data;
         _stock = stock;
+        _products = _known();
         _error = null;
         if (!first) return;
         for (final e in drafts.entries) {
@@ -192,7 +203,9 @@ class _HandoverScreenState extends State<HandoverScreen> {
   }
 
   /// Produits suivis à chaque service, puis ceux du stock.
-  late final Map<int, ({String name, String unit})> _products = {
+  Map<int, ({String name, String unit})> _products = const {};
+
+  Map<int, ({String name, String unit})> _known() => {
     for (final p in _stock) p.id: (name: p.name, unit: p.unit),
     for (final r in _records)
       for (final x in (r['rows'] as List).cast<Json>()) x['productId'] as int: (name: x['product'] as String, unit: x['unit'] as String),

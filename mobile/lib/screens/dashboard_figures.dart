@@ -19,7 +19,7 @@ import 'expenses_screen.dart';
 import 'leak_screen.dart';
 import 'planning_screen.dart';
 import 'purchase_order_screen.dart';
-import 'stock_screen.dart';
+import 'stock_page.dart';
 import 'subscription_screen.dart';
 import 'treasury_screen.dart';
 import '../ui/trend.dart';
@@ -179,7 +179,7 @@ class _TilesState extends State<_Tiles> {
       (id: 'articles', span: 4, child: _TopTile(top: top, byName: byName, onTap: openDay)),
       (id: 'categories', span: 4, child: _CategoryTile(top: top, byName: byName)),
       if (money && d.treasury != null) (id: 'cash', span: 4, child: _CashTile(treasury: d.treasury!, onTap: () => openFeature(context, 'treasury', const TreasuryScreen()))),
-      (id: 'stock', span: 4, child: _StockTile(low: lowStock, onTap: () => lowStock.isEmpty || !(me?.has('purchase_order') ?? true) ? open(const StockScreen()) : open(const PurchaseOrderScreen()))),
+      (id: 'stock', span: 4, child: _StockTile(low: lowStock, onTap: () => lowStock.isEmpty || !(me?.has('purchase_order') ?? true) ? open(const StockPage()) : open(const PurchaseOrderScreen()))),
       if (d.leaks != null || (me?.locked('leak_control') ?? false)) (id: 'leak', span: 4, child: _LeakTile(leaks: d.leaks, onTap: () => open(const LeakScreen()))),
       if (me?.shows('planning') ?? true) (id: 'team', span: 4, child: _TeamTile(shifts: d.shifts, onTap: () => open(const PlanningScreen()))),
       (

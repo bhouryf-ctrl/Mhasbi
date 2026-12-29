@@ -15,7 +15,6 @@ import '../ui/band.dart';
 import '../ui/pieces.dart';
 import '../ui/widgets.dart';
 import 'catalog_screen.dart';
-import 'handover_screen.dart';
 import 'inventory_screen.dart';
 import 'purchase_order_screen.dart';
 import 'scan_screen.dart';
@@ -28,7 +27,10 @@ export 'shelf_parts.dart' show ProductThumb;
 /// « Stock et pertes » : ce qu'il faut commander, ce qui est commandé, les pertes du jour, puis le reste.
 /// Ordinateur : la fiche du produit choisi à droite ; téléphone : dans une feuille.
 class StockScreen extends StatefulWidget {
-  const StockScreen({super.key});
+  const StockScreen({super.key, this.refresh = 0});
+
+  /// Change quand l'onglet redevient visible : le stock est relu
+  final int refresh;
 
   @override
   State<StockScreen> createState() => _StockScreenState();
@@ -54,6 +56,12 @@ class _StockScreenState extends State<StockScreen> {
   void initState() {
     super.initState();
     _status.addListener(_redraw);
+  }
+
+  @override
+  void didUpdateWidget(StockScreen old) {
+    super.didUpdateWidget(old);
+    if (old.refresh != widget.refresh) WidgetsBinding.instance.addPostFrameCallback((_) => _reload());
   }
 
   @override
@@ -164,8 +172,6 @@ class _StockScreenState extends State<StockScreen> {
       final last = data['lastInventory'] as String?;
       final more = MorePanel(
         items: [
-          if (me?.shows('handover') ?? true)
-            MoreLine(Symbols.swap_horiz_rounded, tr('Restants et casse'), () => _feature('handover', const HandoverScreen()), guideId: 'stock.handover', locked: me?.locked('handover') ?? false),
           MoreLine(Symbols.mic_rounded, tr('Saisie vocale'), () => _go(const VoiceEntryScreen()), guideId: 'stock.voice'),
           MoreLine(Symbols.restaurant_menu_rounded, trade['listTitle'], () => _go(const CatalogScreen())),
           MoreLine(Symbols.upload_file_rounded, trade.hasRecipes ? tr('Importer le stock et les recettes') : tr('Importer le stock'), _import),

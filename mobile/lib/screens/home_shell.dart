@@ -29,7 +29,6 @@ import 'employee_home.dart';
 import 'expenses_screen.dart';
 import 'finish_day_screen.dart';
 import 'fiscal_screen.dart';
-import 'handover_screen.dart';
 import 'hr_daily_screens.dart';
 import 'hr_extra_screens.dart';
 import 'hr_screen.dart';
@@ -51,7 +50,7 @@ import 'ticket_screen.dart';
 import 'settings_screen.dart';
 import 'space_dashboards.dart';
 import 'staff_screen.dart';
-import 'stock_screen.dart';
+import 'stock_page.dart';
 import 'subscription_screen.dart';
 import 'suppliers_screen.dart';
 import 'tables_screen.dart';
@@ -273,7 +272,7 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   String? _tabId(int tab, Object? argument) => switch (tab) {
-    HomeShell.stock => 'stock',
+    HomeShell.stock => argument == StockPage.counting ? 'handover' : 'stock',
     HomeShell.scan => argument == DocKind.closure ? 'closure' : 'delivery',
     HomeShell.documents => 'documents',
     HomeShell.management => 'summary',
@@ -287,7 +286,7 @@ class _HomeShellState extends State<HomeShell> {
   /// Toutes les entrées qu'on peut ouvrir (menu, réglages, formules).
   List<_Entry> _all() {
     final menu = _menu(SessionScope.of(context).me);
-    return [...menu.top, for (final g in menu.groups) ...g.entries, _settingsEntry(), _subscriptionEntry(), _guideEntry()];
+    return [...menu.top, for (final g in menu.groups) ...g.entries, ?_countingEntry(SessionScope.of(context).me), _settingsEntry(), _subscriptionEntry(), _guideEntry()];
   }
 
   /// Ouvre un écran par son identifiant (demandé par Pastrami, un lien, une notification).
@@ -447,7 +446,14 @@ class _HomeShellState extends State<HomeShell> {
     final space = _spaceFor(me);
     final tab = _tab == HomeShell.more ? HomeShell.home : _tab;
     Widget screen(int tab) => switch (tab) {
-      HomeShell.stock => const StockScreen(),
+      HomeShell.stock => StockPage(
+        initialCounting: _argument == StockPage.counting,
+        onTab: (counting) {
+          // L'adresse suit l'onglet, sans recharger la page
+          _argument = counting ? StockPage.counting : null;
+          _screen.value = _tabId(HomeShell.stock, _argument);
+        },
+      ),
       HomeShell.scan when _argument == DocKind.closure => const TicketScreen(),
       HomeShell.scan => ScanScreen(initialKind: _argument is DocKind ? _argument as DocKind : DocKind.invoice),
       HomeShell.documents => const DocumentsScreen(),
@@ -1100,6 +1106,23 @@ String? _leadNotes(String id) => switch (id) {
   }
 }
 
+/// « Restants et casse » : un onglet de « Stock et pertes ». Hors du menu, mais la recherche, le guide et les liens l'ouvrent.
+_Entry? _countingEntry(Me? me) {
+  if (!(me?.shows('handover') ?? true)) return null;
+  final locked = me?.locked('handover') ?? false;
+  return (
+    id: 'handover',
+    icon: Symbols.swap_horiz_rounded,
+    label: tr('Restants et casse'),
+    sub: trade['breakage'],
+    tab: locked ? null : HomeShell.stock,
+    argument: StockPage.counting,
+    screen: locked ? () => const SubscriptionScreen(feature: 'handover') : null,
+    locked: locked,
+    badge: false,
+  );
+}
+
 ({List<_Entry> top, List<_Group> groups}) _fullMenu(Me? me) {
   bool shows(String feature) => me?.shows(feature) ?? true;
   bool locked(String feature) => me?.locked(feature) ?? false;
@@ -1129,7 +1152,6 @@ String? _leadNotes(String id) => switch (id) {
       entries: [
         if ((me?.canCountSales ?? false) || locked('sales_count'))
           feature('count', 'sales_count', Symbols.calculate_rounded, tr('Comptage des ventes'), () => const CountScreen(), sub: tr('Sans caisse, service par service')),
-        if (shows('handover')) feature('handover', 'handover', Symbols.swap_horiz_rounded, tr('Restants et casse'), () => const HandoverScreen(), sub: trade['breakage']),
         tab('closure', Symbols.lock_clock_rounded, tr('Ticket de caisse'), HomeShell.scan, argument: DocKind.closure, sub: tr('Le ticket de fin de journée')),
         if (money && (shows('register') || shows('express_order')))
           feature(
