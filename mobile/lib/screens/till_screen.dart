@@ -9,6 +9,7 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/timed_price.dart';
 import '../core/session.dart';
+import '../core/trade.dart';
 import '../ui/band.dart';
 import '../ui/paper.dart';
 import '../ui/pieces.dart';
@@ -17,6 +18,7 @@ import 'credits_screen.dart';
 import 'dish_options.dart';
 import 'home_shell.dart';
 import 'menu_board.dart';
+import 'preparation.dart';
 import 'checkout_sheet.dart';
 import 'service_kit.dart';
 
@@ -178,6 +180,7 @@ class _TillScreenState extends State<TillScreen> {
       customers: ((_data?['customers'] as List?) ?? const []).cast<String>(),
       done: tr('Nouveau ticket'),
       pay: _sell,
+      pass: () => _pass,
       // Un menu se répartit entre ses articles : il ne s'offre pas
       offers: [
         for (final l in _cart)
@@ -185,6 +188,14 @@ class _TillScreenState extends State<TillScreen> {
       ],
     );
   });
+
+  /// Le ticket encaissé, à passer au bar ou en cuisine ; null : rien à préparer, ou pas d'écran de préparation.
+  Pass? _pass;
+
+  Future<void> _prepare(Json ticket) async {
+    await SessionScope.api(context).post('/api/till/tickets/${ticket['id']}/prepare', {});
+    if (mounted) showDone(context, tr('{0} : passé à la préparation', [_name(ticket)]));
+  }
 
   Future<Paid> _sell(Payment p) async {
     final api = SessionScope.api(context);
@@ -210,6 +221,22 @@ class _TillScreenState extends State<TillScreen> {
     }, label: tr('Vente caisse {0}', [dt(total)])) as Json?;
     _ref = _refFor = null;
     if (mounted) {
+      final stations = {
+        ...cartStations(_cart, _articles),
+        ...stationsOf([for (final w in _weighed) ?_article(w.id)], const [], _articles),
+      };
+      _pass = stations.isEmpty || !(SessionScope.of(context).me?.has('express_order') ?? false)
+          ? null
+          : (
+              lines: ticket == null
+                  ? [
+                      for (final l in _cart) {'label': l.article['name'], 'detail': l.detail, 'quantity': l.quantity, 'amount': l.amount},
+                      for (final w in _weighed) {'label': _article(w.id)?['name'], 'detail': quantity(w.grams, 'g'), 'quantity': 1, 'amount': _weighedAmount(w)},
+                    ]
+                  : (ticket['lines'] as List).cast<Json>(),
+              words: passLabel(stations),
+              send: ticket == null ? null : () => _prepare(ticket),
+            );
       _change(() {
         _cart.clear();
         _weighed.clear();
@@ -315,6 +342,11 @@ class _TillScreenState extends State<TillScreen> {
               ),
             ],
           ),
+          // Oublié après l'encaissement
+          if (!cancelled && t['sent'] == false && (SessionScope.of(context).me?.has('express_order') ?? false)) ...[
+            const SizedBox(height: 10),
+            OutlinedButton(onPressed: () => Navigator.pop(c, 'prepare'), child: Text(trade['sendOrder'])),
+          ],
           // Erreur de saisie au moment de payer
           if (!cancelled && method != 'credit')
             Wrap(
@@ -329,6 +361,15 @@ class _TillScreenState extends State<TillScreen> {
     );
     if (!mounted || action == null) return;
     if (action == 'print') return _print(t);
+    if (action == 'prepare') {
+      try {
+        await _prepare(t);
+        await _load();
+      } catch (e) {
+        if (mounted) showError(context, e);
+      }
+      return;
+    }
     await whenDayOpen(context, () async {
       final api = SessionScope.api(context);
       try {

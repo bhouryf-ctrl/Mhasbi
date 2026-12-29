@@ -27,7 +27,7 @@ String awayKind(String? kind) => kind == 'delivery' ? tr('À livrer') : tr('À e
 
 /// « Table 4 », ou « À livrer · Amira » ; sans nom, le numéro du ticket.
 String orderName(Json o) {
-  if (!isAway(o)) return o['table'] as String;
+  if (!isAway(o)) return o['till'] == true ? tr('Caisse') : o['table'] as String;
   final name = o['customer'] ?? (o['ticketNumber'] == null ? null : tr('n° {0}', [o['ticketNumber']]));
   return [awayKind(o['away'] as String), ?name].join(' · ');
 }

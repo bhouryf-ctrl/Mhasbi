@@ -663,6 +663,8 @@ const standardArabic = <String, String>{
   'Vente partenaire': 'بيع لشريك',
   'La carte ne se charge pas.': 'تعذّر تحميل القائمة.',
   'Aucun article à compter': 'لا توجد أصناف للعدّ',
+  'Remettre la même chose': 'إعادة نفس الطلب',
+  'Pas remis, indisponible : {0}': 'لم يُضف لأنه غير متوفر: {0}',
   'Ajouter un article': 'إضافة صنف',
   'Rien de compté': 'لم يُعدّ شيء',
   'L\'enregistrement n\'est pas passé. Le comptage est gardé ici.': 'لم يتم الحفظ. العدّ محفوظ هنا.',
@@ -5051,4 +5053,7 @@ const standardArabic = <String, String>{
   'Contrats à suivre': 'عقود يجب متابعتها',
   'Il reste {0} jours': 'بقي {0} يومًا',
   'Prolonger le contrat ou préparer le départ.': 'مدّد العقد أو حضّر المغادرة.',
+  'Sans préparation': 'بلا تحضير',
+  'La préparation ne voit pas ce ticket : prévenez-la.': 'لا يرى قسم التحضير هذه التذكرة: أبلغه بها.',
+  '{0} : passé à la préparation': '{0}: أُرسلت إلى التحضير',
 };

@@ -45,7 +45,11 @@ class _KitchenScreenState extends State<KitchenScreen> {
 
   /// Les deux lieux ont déjà servi : le choix reste affiché
   bool _both = false;
-  final _known = <int>{};
+  final _known = <String>{};
+
+  /// Un ticket de caisse et une commande peuvent porter le même numéro
+  static String _key(Json o) => '${o['till'] == true ? 'till' : 'order'}-${o['id']}';
+  static String _path(Json o) => o['till'] == true ? '/api/till/tickets/${o['id']}' : '/api/orders/${o['id']}';
   bool _first = true;
 
   @override
@@ -65,16 +69,16 @@ class _KitchenScreenState extends State<KitchenScreen> {
     final api = SessionScope.api(context);
     try {
       final r = await Future.wait([
-        api.get('/api/orders/kitchen'),
+        api.get('/api/orders/kitchen', {'till': '1'}),
         api.get('/api/orders', {'status': 'today', 'away': '1'}),
       ]);
       if (!mounted) return;
       final list = (r[0] as List).cast<Json>();
-      if (!_first && list.any((o) => !_known.contains(o['id']))) {
+      if (!_first && list.any((o) => !_known.contains(_key(o)))) {
         unawaited(SystemSound.play(SystemSoundType.alert));
         unawaited(HapticFeedback.heavyImpact());
       }
-      _known.addAll(list.map((o) => o['id'] as int));
+      _known.addAll(list.map(_key));
       _first = false;
       final places = {for (final o in list) ...(o['lines'] as List).cast<Json>().expand(_parts).map((l) => l['station'])};
       setState(() {
@@ -98,7 +102,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
 
   Future<void> _post(Json o, String path, Json body, {String? done, VoidCallback? onUndo}) async {
     try {
-      await SessionScope.api(context).post('/api/orders/${o['id']}/$path', body);
+      await SessionScope.api(context).post('${_path(o)}/$path', body);
       if (mounted && done != null) showDone(context, done, onUndo: onUndo);
     } catch (e) {
       if (mounted) showError(context, e);
@@ -140,7 +144,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
   void _back(Json o) => unawaited(_post(o, 'ready', {'ready': false}, done: tr('{0} : remise en préparation', [orderName(o)]), onUndo: () => _post(o, 'ready', {})));
 
   Future<void> _print(Json o) =>
-      printPage(context, () => SessionScope.api(context).bytes('/api/orders/${o['id']}/kitchen-ticket${_station.isEmpty ? '' : '?station=$_station'}'), 'preparation-${o['ticketNumber']}.html', tr('Bon de préparation'));
+      printPage(context, () => SessionScope.api(context).bytes('${_path(o)}/kitchen-ticket${_station.isEmpty ? '' : '?station=$_station'}'), 'preparation-${o['ticketNumber']}.html', tr('Bon de préparation'));
 
   Future<void> _orders([int? table]) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => OrdersScreen(table: table))).then((_) => _load());
 
@@ -246,7 +250,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
                         spacing: 8,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          if (o['paid'] == true) Tag(tr('Payée'), mood: Mood.ok),
+                          if (o['paid'] == true && o['till'] != true) Tag(tr('Payée'), mood: Mood.ok),
                           Text([tr('Ticket {0}', [o['ticketNumber']]), if (o['takenBy'] != null) o['takenBy']].join(' · '), style: Txt.muted),
                         ],
                       ),

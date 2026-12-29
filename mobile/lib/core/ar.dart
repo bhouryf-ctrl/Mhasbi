@@ -2900,6 +2900,8 @@ const arabic = <String, String>{
   'à {0}': 'مع {0}',
   '1 clôture': 'تسكير واحد',
   '{0} clôtures': '{0} تسكيرات',
+  'Remettre la même chose': 'عاود نفس الطلبية',
+  'Pas remis, indisponible : {0}': 'ما تعاودش، موش متوفر : {0}',
   'Ajouter un article': 'زيد أرتيكل',
   'Ajouter une facture': 'زيد فاتورة',
   'Ajouter une sortie': 'زيد مصروف',
@@ -3885,4 +3887,7 @@ const arabic = <String, String>{
   'Contrats à suivre': 'عقود لازم تتبّعها',
   'Il reste {0} jours': 'باقي {0} يوم',
   'Prolonger le contrat ou préparer le départ.': 'مدّد العقد ولا حضّر الخروج.',
+  'Sans préparation': 'بلا تحضير',
+  'La préparation ne voit pas ce ticket : prévenez-la.': 'التحضير ما يشوفش التيكي هذا: علّمهم.',
+  '{0} : passé à la préparation': '{0}: تعدّى للتحضير',
 };

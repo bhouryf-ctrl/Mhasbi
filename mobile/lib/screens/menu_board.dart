@@ -4,14 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../ui/band.dart';
-import '../ui/pieces.dart';
 import '../ui/product_card.dart';
 import '../ui/tokens.dart';
 import 'menu_spy.dart';
 import 'service_kit.dart';
 
 /// La carte à toucher, commune à la caisse et à la prise de commande : catégories qui suivent le défilement,
-/// une carte par article, et le ticket en cours ([bar] sur téléphone, [aside] à droite sur grand écran).
+/// une petite touche par article (le plus possible à l'écran), et le ticket en cours ([bar] sur téléphone, [aside] à droite sur grand écran).
 class MenuBoard extends StatefulWidget {
   const MenuBoard({
     super.key,
@@ -63,6 +62,8 @@ class _MenuBoardState extends State<MenuBoard> {
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final wide = width >= 900;
+    // Tablette : les catégories passent au-dessus, la place va aux articles
+    final beside = width >= 1200;
     final keys = [?widget.notice, ..._sections(width)];
     if (!wide) {
       return BandPage(
@@ -84,21 +85,22 @@ class _MenuBoardState extends State<MenuBoard> {
       body: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            width: 104.0 + side,
-            child: Padding(
-              padding: EdgeInsetsDirectional.only(start: side - 4, top: 8),
-              child: _categories(narrow: true),
+          if (beside)
+            SizedBox(
+              width: 104.0 + side,
+              child: Padding(
+                padding: EdgeInsetsDirectional.only(start: side - 4, top: 8),
+                child: _categories(narrow: true),
+              ),
             ),
-          ),
           Expanded(
             child: Column(
               children: [
-                Padding(padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 18, 4), child: _searchField(always: true)),
+                Padding(padding: EdgeInsetsDirectional.fromSTEB(beside ? 14 : side, 12, 18, 4), child: beside ? _searchField(always: true) : _strip()),
                 Expanded(
                   child: SingleChildScrollView(
                     controller: _spy.scroll,
-                    padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 18, 24),
+                    padding: EdgeInsetsDirectional.fromSTEB(beside ? 14 : side, 8, 18, 24),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -130,7 +132,7 @@ class _MenuBoardState extends State<MenuBoard> {
     builder: (context, active, _) {
       final choices = _choices;
       final known = choices.any((c) => c.key == active);
-      return CategoryRail(options: choices, value: _searching ? null : (known ? active : choices.first.key), axis: axis, narrow: narrow, onPick: _goTo);
+      return CategoryRail(options: choices, value: _searching ? null : (known ? active : choices.first.key), axis: axis, narrow: narrow, slim: axis == Axis.horizontal, onPick: _goTo);
     },
   );
 
@@ -168,7 +170,7 @@ class _MenuBoardState extends State<MenuBoard> {
     return IconButton.outlined(
       tooltip: tr('Chercher un article'),
       style: IconButton.styleFrom(
-        minimumSize: const Size(48, 48),
+        minimumSize: const Size(44, 44),
         backgroundColor: p.surface,
         side: BorderSide(color: p.pageLine),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.field)),
@@ -184,7 +186,7 @@ class _MenuBoardState extends State<MenuBoard> {
       : Row(
           children: [
             _searchButton(),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Expanded(
               child: ClipRect(
                 clipper: const _SideClip(),
@@ -194,40 +196,60 @@ class _MenuBoardState extends State<MenuBoard> {
           ],
         );
 
+  /// Chaque catégorie : son nom sur une ligne basse, puis ses articles en dessous, jamais mêlés à ceux d'une autre.
   List<Widget> _sections(double width) {
-    if (_searching) return [_keys(width, _filter.pick(widget.articles), sub: true)];
+    if (_searching) return [_keys(width, _filter.pick(widget.articles))];
+    final best = _best(width);
     return [
-      for (final c in _choices)
-        Column(
-          key: _spy.keyOf(c.key!),
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(header: true, child: Text(c.label, style: Txt.h2)),
-            const SizedBox(height: 8),
-            // Dessinée à part : le défilement la déplace sans la redessiner
-            RepaintBoundary(child: _keys(width, widget.articles.where((a) => MenuFilter.categoryOf(a) == c.key).toList())),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (best.isNotEmpty) ...[
+            CategoryTitle(label: tr('Les plus vendus'), icon: Symbols.star_rounded),
+            const SizedBox(height: 4),
+            _keys(width, best),
+            const SizedBox(height: 9),
           ],
-        ),
+          for (final (i, c) in _choices.indexed)
+            Padding(
+              key: _spy.keyOf(c.key!),
+              padding: EdgeInsets.only(top: i == 0 ? 0 : 9),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  CategoryTitle(category: c.key!, label: c.label),
+                  const SizedBox(height: 4),
+                  _keys(width, widget.articles.where((a) => MenuFilter.categoryOf(a) == c.key).toList()),
+                ],
+              ),
+            ),
+        ],
+      ),
     ];
   }
 
-  /// [sub] : la catégorie sous le nom, utile seulement dans les résultats d'une recherche.
-  Widget _keys(double width, List<Json> shown, {bool sub = false}) {
-    return TileGrid(
-      count: shown.length,
-      phone: ProductCard.perRow(width),
-      minWidth: ProductCard.minWidth,
-      gap: width >= 900 ? 12 : 8,
-      height: ProductCard.heightOf(context, sub: sub),
-      builder: (_, i) => ProductCard(
-        article: shown[i],
-        count: widget.counts[shown[i]['id']] ?? 0,
-        sub: sub ? trServer(MenuFilter.categoryOf(shown[i])) : null,
-        onAdd: () => widget.onAdd(shown[i]),
-        onRemove: () => widget.onRemove(shown[i]),
-      ),
-    );
+  /// Les plus vendus, en plus de leur place habituelle : rien ne bouge dans la carte. Inutile sur une petite carte, déjà toute à l'écran.
+  List<Json> _best(double width) {
+    if (widget.articles.length <= 15) return const [];
+    final top = widget.articles.where((a) => a['top'] != null).toList()..sort((a, b) => (a['top'] as int).compareTo(b['top'] as int));
+    return top.length < 3 ? const [] : top.take(width >= 1200 ? 5 : 6).toList();
   }
+
+  Widget _keys(double width, List<Json> shown) => TileGrid(
+    count: shown.length,
+    phone: ProductCard.densePerRow(width),
+    minWidth: ProductCard.denseWidth,
+    gap: 5,
+    height: ProductCard.denseHeight(context),
+    apart: true,
+    builder: (_, i) => ProductCard(
+      article: shown[i],
+      dense: true,
+      count: widget.counts[shown[i]['id']] ?? 0,
+      onAdd: () => widget.onAdd(shown[i]),
+      onRemove: () => widget.onRemove(shown[i]),
+    ),
+  );
 }
 
 /// Coupe la bande sur les côtés seulement : l'ombre des cartes reste entière.

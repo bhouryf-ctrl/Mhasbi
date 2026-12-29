@@ -95,6 +95,11 @@ class OrderLine
         $this->quantity = $quantity;
     }
 
+    public function getGrams(): ?int
+    {
+        return $this->grams;
+    }
+
     /** Frais de livraison : un montant choisi à la commande, rien à préparer */
     public static function fee(Article $article, int $amount): self
     {

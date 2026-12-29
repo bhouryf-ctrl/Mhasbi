@@ -21,7 +21,7 @@ final class Lexicon
      *     place: string, ofPlace: string, yourPlace: string, exampleName: string,
      *     listTitle: string, listSub: string, onlineList: string, publicTitle: string, menuGroup: string,
      *     itemTitle: string, addItem: string, exampleItem: string, searchItem: string, categories: list<string>, courses: list<string>,
-     *     kitchen: string, bar: string, stations: string, stationsSub: string, sendOrder: string, orderSent: string,
+     *     kitchen: string, bar: string, stations: string, stationsSub: string, sendOrder: string, orderSent: string, toKitchen: string, toBar: string, toBoth: string,
      *     addIngredient: string, breakage: string, food: string, splitBy: string, costFrom: string,
      *     posts: list<string>, promises: list<string>, starter: string
      * }
@@ -35,6 +35,7 @@ final class Lexicon
                 'categories' => ['Boissons chaudes', 'Boissons fraîches', 'Jus', 'Chicha', 'À grignoter'],
                 'courses' => ['Boisson', 'À manger'],
                 'kitchen' => 'Préparation', 'bar' => 'Comptoir', 'stations' => 'Comptoir et préparation',
+                'toKitchen' => 'Passer en préparation', 'toBar' => 'Passer au comptoir', 'toBoth' => 'Passer au comptoir et en préparation',
                 'stationsSub' => 'Les commandes à préparer, à laisser ouvert sur une tablette',
                 'sendOrder' => 'Envoyer au comptoir', 'orderSent' => 'Commande envoyée au comptoir',
                 'breakage' => 'Verres, chichas… à chaque fin de service', 'food' => 'À manger',
@@ -54,6 +55,7 @@ final class Lexicon
                 'categories' => ['Thés', 'Boissons chaudes', 'Pâtisseries', 'Viennoiseries', 'Boissons fraîches'],
                 'courses' => ['Boisson', 'Pâtisserie'],
                 'kitchen' => 'Pâtisserie', 'bar' => 'Comptoir', 'stations' => 'Comptoir et pâtisserie',
+                'toKitchen' => 'Passer à la pâtisserie', 'toBar' => 'Passer au comptoir', 'toBoth' => 'Passer au comptoir et à la pâtisserie',
                 'stationsSub' => 'Les commandes à préparer, à laisser ouvert sur une tablette',
                 'sendOrder' => 'Envoyer au comptoir', 'orderSent' => 'Commande envoyée au comptoir',
                 'breakage' => 'Verres, vaisselle… à chaque fin de service', 'food' => 'À manger',
@@ -73,6 +75,7 @@ final class Lexicon
                 'categories' => ['Entrées', 'Plats', 'Poissons', 'Viandes', 'Pâtes et pizzas', 'Desserts', 'Boissons'],
                 'courses' => ['Entrée', 'Plat', 'Dessert'],
                 'kitchen' => 'Cuisine', 'bar' => 'Bar', 'stations' => 'Cuisine et bar',
+                'toKitchen' => 'Passer en cuisine', 'toBar' => 'Passer au bar', 'toBoth' => 'Passer au bar et en cuisine',
                 'stationsSub' => 'Les plats à préparer, à laisser ouvert sur une tablette',
                 'sendOrder' => 'Envoyer en cuisine', 'orderSent' => 'Commande envoyée en cuisine',
                 'breakage' => 'Assiettes, verres… à chaque fin de service', 'food' => 'Cuisine',
@@ -94,6 +97,7 @@ final class Lexicon
                 'categories' => ['Pains', 'Viennoiseries', 'Pâtisseries', 'Salés', 'Boissons'],
                 'courses' => ['Salé', 'Dessert', 'Boisson'],
                 'costFrom' => 'recipe', 'kitchen' => 'Fournil', 'stations' => 'Fournil', 'addIngredient' => 'Ajouter une matière première',
+                'toKitchen' => 'Passer au fournil', 'toBar' => 'Passer au comptoir', 'toBoth' => 'Passer au comptoir et au fournil',
                 'breakage' => 'Plateaux, invendus… à chaque fin de service',
                 'posts' => ['Boulanger', 'Vendeur'],
                 'promises' => [
@@ -172,6 +176,7 @@ final class Lexicon
             'courses' => [],
             'kitchen' => 'Préparation', 'bar' => 'Comptoir', 'stations' => 'Préparation', 'stationsSub' => 'Les commandes à préparer, à laisser ouvert sur une tablette',
             'sendOrder' => 'Envoyer la commande', 'orderSent' => 'Commande envoyée', 'addIngredient' => 'Ajouter un ingrédient',
+            'toKitchen' => 'Passer en préparation', 'toBar' => 'Passer au comptoir', 'toBoth' => 'Passer au comptoir et en préparation',
             'breakage' => 'Articles abîmés… à chaque fin de service', 'food' => 'À manger', 'splitBy' => 'category', 'costFrom' => 'stock',
             'posts' => ['Vendeur', 'Caissier'], 'promises' => [], 'starter' => 'Au départ : une liste vide. Vous créez vos articles et vos catégories.',
         ];

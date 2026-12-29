@@ -100,6 +100,14 @@ class RegisterTicket
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?CashClosure $closure = null;
 
+    /**
+     * Passé au bar ou en cuisine : heure d'envoi et plats à préparer (Service\Register\TillPreparation) ; null : pas envoyé.
+     *
+     * @var ?array{at: string, lines: list<array<string, mixed>>}
+     */
+    #[ORM\Column(type: 'json', nullable: true)]
+    private ?array $preparation = null;
+
     /** @param list<array{articleId: ?int, label: string, quantity: int, unitPrice: int}> $lines */
     public function __construct(Cafe $cafe, int $ticketNumber, ?User $seller, array $lines, string $paymentMethod, ?int $received)
     {
@@ -273,6 +281,18 @@ class RegisterTicket
     public function getReason(): ?string
     {
         return $this->reason;
+    }
+
+    /** @return ?array{at: string, lines: list<array<string, mixed>>} */
+    public function getPreparation(): ?array
+    {
+        return $this->preparation;
+    }
+
+    /** @param array{at: string, lines: list<array<string, mixed>>} $preparation */
+    public function setPreparation(array $preparation): void
+    {
+        $this->preparation = $preparation;
     }
 
     public function getClosure(): ?CashClosure

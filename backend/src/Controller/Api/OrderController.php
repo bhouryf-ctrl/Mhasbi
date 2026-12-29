@@ -74,14 +74,15 @@ final class OrderController extends ApiController
 
     /** Carte pour la prise de commande du serveur : articles avec un prix, rangés comme un repas. */
     #[Route('/articles', methods: ['GET'])]
-    public function articles(\App\Repository\ArticleRepository $articles, Availability $availability): JsonResponse
+    public function articles(\App\Repository\ArticleRepository $articles, Availability $availability, \App\Service\Analytics\BestSellers $best): JsonResponse
     {
         $out = [];
         $all = $articles->findBy(['cafe' => $this->cafe()], ['name' => 'ASC']);
         $states = $availability->of($this->cafe(), $all);
+        $top = $best->ranks($this->cafe());
         foreach ($all as $a) {
             if ($a->getSalePrice() > 0 && $a->isVisibleOnMenu()) {
-                $out[] = ['id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(), 'timedPrices' => \App\Service\Menu\TimedPrices::schedule($a), 'soldByWeight' => $a->isSoldByWeight(), 'rank' => \App\Service\Menu\CourseOrder::rank($a->getCategory() ?? ''), 'options' => $availability->offered($a, $states), 'unavailable' => $states[$a->getId()]['unavailable']];
+                $out[] = ['id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(), 'timedPrices' => \App\Service\Menu\TimedPrices::schedule($a), 'soldByWeight' => $a->isSoldByWeight(), 'station' => ArticleOptions::station($a), 'rank' => \App\Service\Menu\CourseOrder::rank($a->getCategory() ?? ''), 'options' => $availability->offered($a, $states), 'unavailable' => $states[$a->getId()]['unavailable'], 'top' => $top[$a->getId()] ?? null];
             }
         }
         usort($out, static fn ($x, $y) => [$x['rank'], $x['category'] ?? ''] <=> [$y['rank'], $y['category'] ?? '']);
@@ -256,13 +257,26 @@ final class OrderController extends ApiController
         return $this->json($this->presenter->order($order));
     }
 
-    /** Écran cuisine et bar : ?station=kitchen|bar (vide : les deux), la commande la plus ancienne d'abord. */
+    /**
+     * Écran cuisine et bar : ?station=kitchen|bar (vide : les deux), la commande la plus ancienne d'abord.
+     * ?till=1 : avec les tickets de caisse passés au bar ou en cuisine (une application pas encore à jour ne sait pas les cocher).
+     */
     #[Route('/kitchen', methods: ['GET'])]
-    public function kitchen(Request $request, ExpressOrders $service): JsonResponse
+    public function kitchen(Request $request, ExpressOrders $service, \App\Service\Register\TillPreparation $till): JsonResponse
     {
         $station = $this->station($request->query->get('station'));
 
-        return $this->json(array_map(fn (TableOrder $o) => $this->presenter->kitchenOrder($o, $station), $service->toPrepare($this->cafe(), $station)));
+        $list = array_map(fn (TableOrder $o) => $this->presenter->kitchenOrder($o, $station), $service->toPrepare($this->cafe(), $station));
+        foreach ('1' === $request->query->get('till') ? $till->waiting($this->cafe(), $station) : [] as $t) {
+            // Avant la première commande arrivée après lui, sans changer l'ordre des commandes
+            $at = 0;
+            while (isset($list[$at]) && new \DateTimeImmutable($list[$at]['validatedAt'] ?? 'now') <= $till::sentAt($t)) {
+                ++$at;
+            }
+            array_splice($list, $at, 0, [$till::view($t, $station)]);
+        }
+
+        return $this->json($list);
     }
 
     /** « C'est prêt » : { station?: kitchen|bar, line?: id, ready?: true }. Sans station : tout. false : appui par erreur. */

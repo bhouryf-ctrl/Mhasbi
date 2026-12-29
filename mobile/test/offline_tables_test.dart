@@ -157,7 +157,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ProductCard, 'Sandwich'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Envoyer').last);
+    await tester.tap(find.widgetWithText(FilledButton, 'Valider').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Envoyer la commande').last);
     await tester.pumpAndSettle();
     expect(find.text('À envoyer'), findsOneWidget);
     expect(find.textContaining('Prévenez la préparation'), findsOneWidget);
