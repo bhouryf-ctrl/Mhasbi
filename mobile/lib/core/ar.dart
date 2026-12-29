@@ -3885,4 +3885,7 @@ const arabic = <String, String>{
   'Contrats à suivre': 'عقود لازم تتبّعها',
   'Il reste {0} jours': 'باقي {0} يوم',
   'Prolonger le contrat ou préparer le départ.': 'مدّد العقد ولا حضّر الخروج.',
+  'Sans préparation': 'بلا تحضير',
+  'La préparation ne voit pas ce ticket : prévenez-la.': 'التحضير ما يشوفش التيكي هذا: علّمهم.',
+  '{0} : passé à la préparation': '{0}: تعدّى للتحضير',
 };

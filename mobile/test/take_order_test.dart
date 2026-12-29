@@ -32,7 +32,7 @@ void main() {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    Map<String, Object?> article(int id, String name, String category, {bool out = false}) => {'id': id, 'name': name, 'category': category, 'salePrice': 7500, 'options': <Object>[], 'hasPhoto': false, 'unavailable': out};
+    Map<String, Object?> article(int id, String name, String category, {bool out = false}) => {'id': id, 'name': name, 'category': category, 'salePrice': 7500, 'options': <Object>[], 'station': 'kitchen', 'hasPhoto': false, 'unavailable': out};
     final api = Api(
       baseUrl: 'http://test',
       client: MockClient((r) async {
@@ -41,7 +41,7 @@ void main() {
           sent.add(jsonDecode(r.body));
           return http.Response(jsonEncode(status == 200 ? {'id': 9, 'tableId': 2, 'table': 'Table 2'} : {'error': 'Plus de sandwich'}), status, headers: type);
         }
-        return http.Response(jsonEncode([article(1, 'Sandwich', 'Sandwichs'), article(2, 'Salade', 'Entrées', out: true)]), 200, headers: type);
+        return http.Response(jsonEncode([article(1, 'Sandwich', 'Sandwichs'), article(2, 'Salade', 'Entrées', out: true), {...article(3, 'Citronnade', 'Boissons'), 'station': 'bar'}]), 200, headers: type);
       }),
     );
     final session = Session(api)..me = Me.fromJson({'id': 1, 'email': 'a@b.test', 'displayName': 'Amira', 'role': 'employee', 'cafe': 'Café', 'cafeName': 'Café', 'businessType': 'restaurant'});
@@ -93,7 +93,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(count(tester, 'Sandwich'), 2);
 
-    await tester.tap(find.byType(FilledButton));
+    // Le ticket sort, puis il passe à la préparation
+    await tester.tap(find.text('Valider'));
+    await tester.pumpAndSettle();
+    expect(sent, isEmpty);
+    await tester.tap(find.text('Passer en préparation').hitTestable());
     await tester.pumpAndSettle();
     final body = sent.single as Map;
     expect(body['tableId'], 2);
@@ -113,7 +117,7 @@ void main() {
     await tester.tap(find.descendant(of: card, matching: find.byIcon(Symbols.remove_rounded)));
     await tester.pumpAndSettle();
     expect(count(tester, 'Sandwich'), 1);
-    expect(tester.getSize(card).height, lessThanOrEqualTo(170));
+    expect(tester.getSize(card).height, lessThanOrEqualTo(110));
   });
 
   testWidgets('un article grisé ne s\'ajoute pas ; un refus garde la commande', (tester) async {
@@ -123,13 +127,33 @@ void main() {
     expect(count(tester, 'Salade'), 0);
     await tester.tap(find.widgetWithText(ProductCard, 'Sandwich'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(FilledButton));
+    // Le ticket sort, puis il passe à la préparation
+    await tester.tap(find.text('Valider'));
+    await tester.pumpAndSettle();
+    expect(sent, isEmpty);
+    await tester.tap(find.text('Passer en préparation').hitTestable());
     await tester.pumpAndSettle();
     expect(find.textContaining('Plus de sandwich'), findsOneWidget);
     expect(count(tester, 'Sandwich'), 1);
     expect(done, isNull);
     await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('le ticket range la commande par poste, et le bouton dit où elle va', (tester) async {
+    await open(tester);
+    await tester.tap(find.widgetWithText(ProductCard, 'Sandwich'));
+    await tester.tap(find.widgetWithText(ProductCard, 'Citronnade'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Valider'));
+    await tester.pumpAndSettle();
+    expect(find.text('Comptoir'), findsOneWidget);
+    expect(find.text('Préparation'), findsOneWidget);
+    expect(find.text('Passer au comptoir et en préparation'), findsOneWidget);
+    // La cuisine n'a plus rien : le bouton suit
+    await tester.tap(find.byIcon(Symbols.remove_rounded).hitTestable().last);
+    await tester.pumpAndSettle();
+    expect(find.text('Passer au comptoir'), findsOneWidget);
   });
 
   testWidgets('sur ordinateur, la commande reste à droite', (tester) async {

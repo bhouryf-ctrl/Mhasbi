@@ -9,6 +9,7 @@ use App\Entity\RegisterTicket;
 use App\Entity\User;
 use App\Service\Register\CustomerCredits;
 use App\Service\Register\RegisterSales;
+use App\Service\Register\TillPreparation;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -35,7 +36,7 @@ final class TillController extends ApiController
             'articles' => array_values(array_map(static fn (Article $a) => [
                 // Grisé, sans bloquer la vente : le client a parfois déjà l'article en main
                 'unavailable' => $states[$a->getId()]['unavailable'],
-                'id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(), 'timedPrices' => \App\Service\Menu\TimedPrices::schedule($a), 'soldByWeight' => $a->isSoldByWeight(), 'options' => $availability->offered($a, $states),
+                'id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(), 'timedPrices' => \App\Service\Menu\TimedPrices::schedule($a), 'soldByWeight' => $a->isSoldByWeight(), 'station' => \App\Service\Menu\ArticleOptions::station($a), 'options' => $availability->offered($a, $states),
             ], array_filter($articles, static fn (Article $a) => $a->getSalePrice() > 0))),
             'tickets' => array_map($this->view(...), $tickets),
             // Les totaux du jour (dont les espèces attendues) ne sont pas montrés à qui compte le tiroir sans voir l'argent :
@@ -152,6 +153,55 @@ final class TillController extends ApiController
         return $this->json($this->view($ticket));
     }
 
+    /** Passe le ticket au bar ou en cuisine : il s'affiche sur l'écran de préparation. */
+    #[Route('/tickets/{id}/prepare', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function prepare(int $id, TillPreparation $preparation): JsonResponse
+    {
+        $this->preparationOpen();
+        $ticket = $this->own(RegisterTicket::class, $id);
+        $preparation->send($ticket);
+
+        return $this->json($this->view($ticket));
+    }
+
+    /** « C'est prêt » : { station?: kitchen|bar, line?: id, ready?: true }, comme pour une commande de table. */
+    #[Route('/tickets/{id}/ready', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function ready(int $id, Request $request, TillPreparation $preparation): JsonResponse
+    {
+        $this->preparationOpen();
+        $ticket = $this->own(RegisterTicket::class, $id);
+        $in = Payload::fromRequest($request);
+        $preparation->markReady($ticket, self::station($in->string('station')), (bool) $in->bool('ready', true), $in->int('line'));
+
+        return $this->json($this->view($ticket));
+    }
+
+    /** Bon de préparation à imprimer (80 mm), sans prix : ?station=kitchen|bar. */
+    #[Route('/tickets/{id}/kitchen-ticket', methods: ['GET'], requirements: ['id' => '\d+'])]
+    public function kitchenTicket(int $id, Request $request): Response
+    {
+        $ticket = $this->own(RegisterTicket::class, $id);
+        if (null === $ticket->getPreparation()) {
+            throw $this->createNotFoundException();
+        }
+        $station = self::station($request->query->get('station'));
+
+        return $this->render('orders/kitchen_ticket.html.twig', ['words' => \App\Service\Trade\Lexicon::for($this->cafe()->getBusinessType()), 'order' => TillPreparation::view($ticket, $station), 'station' => $station, 'validatedAt' => TillPreparation::sentAt($ticket)]);
+    }
+
+    /** L'écran de préparation va avec les commandes des tables. */
+    private function preparationOpen(): void
+    {
+        if (!$this->cafe()->hasFeature(\App\Enum\Feature::ExpressOrder)) {
+            throw new \App\Exception\BusinessRuleException(['L\'écran de préparation n\'est pas ouvert : choisissez aussi les commandes des tables dans les réglages.']);
+        }
+    }
+
+    private static function station(mixed $value): ?string
+    {
+        return \in_array($value, [\App\Service\Menu\ArticleOptions::KITCHEN, \App\Service\Menu\ArticleOptions::BAR], true) ? $value : null;
+    }
+
     /** Ticket à imprimer (80 mm) */
     #[Route('/tickets/{id}/ticket', methods: ['GET'], requirements: ['id' => '\d+'])]
     public function ticket(int $id, \App\Service\Fiscal\FiscalJournal $journal): Response
@@ -192,6 +242,8 @@ final class TillController extends ApiController
             'lines' => array_map(static fn (array $l) => ['label' => $l['label'], 'quantity' => $l['quantity'], 'unitPrice' => $l['unitPrice'], 'amount' => $l['quantity'] * $l['unitPrice']], $t->getLines()),
             'cancelled' => !$t->isPaid(),
             'reason' => $t->getReason(),
+            // Déjà passé au bar ou en cuisine
+            'sent' => null !== $t->getPreparation(),
         ];
     }
 

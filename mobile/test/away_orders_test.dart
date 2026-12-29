@@ -86,6 +86,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ProductCard, 'Sandwich'));
     await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Valider').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Continuer').last);
     await tester.pumpAndSettle();
   }

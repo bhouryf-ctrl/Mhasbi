@@ -9,7 +9,6 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
-import '../core/trade.dart';
 import '../core/waiting_tables.dart';
 import '../ui/band.dart';
 import '../ui/paper.dart';
@@ -19,6 +18,7 @@ import 'away_orders.dart';
 import 'dish_options.dart';
 import 'checkout_sheet.dart';
 import 'menu_board.dart';
+import 'preparation.dart';
 import 'loyalty_card.dart';
 import 'service_kit.dart';
 
@@ -570,15 +570,34 @@ class _TakeOrderState extends State<_TakeOrder> {
             child: BarSum(value: dt(_total), sub: articles(_count), link: tr('Voir la commande'), onTap: _count == 0 ? null : _showCart),
           ),
           const SizedBox(width: 12),
-          FilledButton(onPressed: send, child: Text(_away ? tr('Continuer') : tr('Envoyer'))),
+          // Le ticket sort d'abord ; c'est lui qui part au bar ou en cuisine
+          FilledButton(onPressed: send == null ? null : _showCart, child: Text(tr('Valider'))),
         ],
       ),
-      aside: _aside(FilledButton(onPressed: send, child: Text(_away ? tr('Continuer') : trade['sendOrder']))),
+      aside: _aside(FilledButton(onPressed: send, child: Text(_passWords, textAlign: TextAlign.center))),
     );
   }
 
-  List<Widget> _lines(void Function(FutureOr<void> Function()) act) => [
-    for (final l in _cart)
+  /// Sans table, le client se demande d'abord.
+  String get _passWords => _away ? tr('Continuer') : passLabel(cartStations(_cart, _articles ?? const []));
+
+  /// Le ticket : ce qui part au bar, puis ce qui part en cuisine.
+  Widget _order(void Function(FutureOr<void> Function()) act) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final (i, (place, lines)) in byStation(_cart).indexed) ...[
+        if (place != null)
+          Padding(
+            padding: EdgeInsets.only(top: i == 0 ? 4 : 14, bottom: 2),
+            child: Semantics(header: true, child: Text(place, style: Txt.strong.copyWith(color: Palette.current.isDark ? Palette.current.primary : Palette.blue))),
+          ),
+        Lines(children: _lines(lines, act)),
+      ],
+    ],
+  );
+
+  List<Widget> _lines(List<DishLine> lines, void Function(FutureOr<void> Function()) act) => [
+    for (final l in lines)
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -593,7 +612,7 @@ class _TakeOrderState extends State<_TakeOrder> {
 
   Widget _orderNote() => Field(label: tr('Remarque pour toute la commande'), controller: _note, onChanged: (_) => _keep());
 
-  /// Téléphone : la commande à relire avant l'envoi.
+  /// Téléphone : le ticket à relire, avec le bouton qui le passe au bar ou en cuisine.
   Future<void> _showCart() async {
     final send = await openSheet<bool>(
       context,
@@ -602,19 +621,29 @@ class _TakeOrderState extends State<_TakeOrder> {
         builder: (sheet, set) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Lines(
-              children: _lines((f) async {
-                await f();
-                if (!sheet.mounted) return;
-                _count == 0 ? Navigator.pop(sheet) : set(() {});
-              }),
+            PaperTicket(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _order((f) async {
+                      await f();
+                      if (!sheet.mounted) return;
+                      _count == 0 ? Navigator.pop(sheet) : set(() {});
+                    }),
+                    const SizedBox(height: 10),
+                    const DashedRule(),
+                    const SizedBox(height: 10),
+                    TotalRow(_total),
+                  ],
+                ),
+              ),
             ),
             const SizedBox(height: 14),
-            _orderNote(),
+            FilledButton(onPressed: () => Navigator.pop(sheet, true), child: Text(_passWords, textAlign: TextAlign.center)),
             const SizedBox(height: 14),
-            TotalRow(_total),
-            const SizedBox(height: 12),
-            FilledButton(onPressed: () => Navigator.pop(sheet, true), child: Text(_away ? tr('Continuer') : trade['sendOrder'])),
+            _orderNote(),
             Center(
               child: QuietButton(
                 icon: Symbols.delete_rounded,
@@ -659,7 +688,7 @@ class _TakeOrderState extends State<_TakeOrder> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Lines(children: _lines((f) => f())),
+                        _order((f) => f()),
                         const SizedBox(height: 14),
                         _orderNote(),
                       ],

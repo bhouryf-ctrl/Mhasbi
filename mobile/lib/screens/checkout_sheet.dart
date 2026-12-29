@@ -14,10 +14,12 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../ui/paper.dart';
 import '../ui/pieces.dart';
 import '../ui/widgets.dart';
 import 'loyalty_card.dart';
 import 'service_kit.dart';
+import 'table_service.dart' show DishRow;
 
 String payLabel(String? method) => switch (method) {
   'card' => tr('Carte'),
@@ -34,6 +36,10 @@ typedef Payment = ({String method, int? received, String customer, int total, Js
 /// Ce que le serveur a enregistré. [label] : « Ticket 104 » ; null : gardé sur l'appareil, sans réseau.
 typedef Paid = ({String? label, int total, VoidCallback? print});
 
+/// Le ticket sorti après l'encaissement : ses lignes, et le bouton qui le passe au bar ou en cuisine.
+/// [send] null : il est resté sur l'appareil, la préparation ne le voit pas.
+typedef Pass = ({List<Json> lines, String words, Future<void> Function()? send});
+
 /// Demande le paiement, l'enregistre par [pay], puis montre la monnaie à rendre. true : encaissé.
 Future<bool> openPay(
   BuildContext context, {
@@ -47,6 +53,7 @@ Future<bool> openPay(
   VoidCallback? onSplit,
   List<Offer>? offers,
   String? phone,
+  Pass? Function()? pass,
 }) async {
   final result = await openSheet<(Payment, Paid)>(
     context,
@@ -59,7 +66,7 @@ Future<bool> openPay(
   await openSheet<void>(
     context,
     title: p.method == 'credit' ? tr('Noté au crédit') : tr('Encaissé'),
-    builder: (_) => _PaidView(payment: p, paid: paid, done: done),
+    builder: (_) => _PaidView(payment: p, paid: paid, done: done, pass: pass?.call()),
   );
   return true;
 }
@@ -271,7 +278,9 @@ class _Back extends StatelessWidget {
 }
 
 class _PaidView extends StatefulWidget {
-  const _PaidView({required this.payment, required this.paid, required this.done});
+  const _PaidView({required this.payment, required this.paid, required this.done, this.pass});
+
+  final Pass? pass;
 
   final Payment payment;
   final Paid paid;
@@ -284,6 +293,20 @@ class _PaidView extends StatefulWidget {
 class _PaidViewState extends State<_PaidView> {
   /// Un second appui sur « Valider » ne doit pas fermer la monnaie à rendre
   bool _ready = false;
+
+  bool _sending = false;
+  Object? _failed;
+
+  Future<void> _send() async {
+    if (_sending) return;
+    setState(() => (_sending = true, _failed = null));
+    try {
+      await widget.pass!.send!();
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) setState(() => (_sending = false, _failed = e));
+    }
+  }
   late final Timer _guard = Timer(const Duration(milliseconds: 600), () => setState(() => _ready = true));
 
   @override
@@ -302,6 +325,7 @@ class _PaidViewState extends State<_PaidView> {
   Widget build(BuildContext context) {
     final p = widget.payment;
     final paid = widget.paid;
+    final pass = widget.pass, send = pass?.send;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -310,8 +334,35 @@ class _PaidViewState extends State<_PaidView> {
         if (paid.label == null) ...[Note(tr('Gardé sur l\'appareil, envoyé au retour du réseau'), mood: Mood.warn, icon: Symbols.cloud_off_rounded), const SizedBox(height: 14)],
         Text([?paid.label, dt(paid.total), payLabel(p.method), if (p.customer.isNotEmpty) p.customer, if (p.loyalty != null) tr('Fidélité comptée')].join(' · '), style: Txt.muted),
         const SizedBox(height: 14),
+        if (pass != null) ...[
+          PaperTicket(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Lines(children: [for (final l in pass.lines) DishRow(l)]),
+                  const SizedBox(height: 8),
+                  const DashedRule(),
+                  const SizedBox(height: 10),
+                  TotalRow(paid.total),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (_failed != null) ...[Note(_failed is ApiException ? '$_failed' : tr('Une erreur est survenue. Réessayez.'), mood: Mood.bad), const SizedBox(height: 14)],
+          if (send == null)
+            Note(tr('La préparation ne voit pas ce ticket : prévenez-la.'), mood: Mood.warn)
+          else
+            FilledButton(onPressed: _ready && !_sending ? _send : null, child: Text(pass.words, textAlign: TextAlign.center)),
+          const SizedBox(height: 14),
+        ],
         if (paid.print != null) ...[OutlinedButton.icon(onPressed: paid.print, icon: const Icon(Symbols.print_rounded, size: 22), label: Text(tr('Imprimer'))), const SizedBox(height: 14)],
-        FilledButton(onPressed: _ready ? () => Navigator.pop(context) : null, child: Text(widget.done)),
+        if (send == null)
+          FilledButton(onPressed: _ready ? () => Navigator.pop(context) : null, child: Text(widget.done))
+        else
+          Center(child: QuietButton(label: widget.done, onTap: () => _ready ? Navigator.pop(context) : null)),
       ],
     );
   }

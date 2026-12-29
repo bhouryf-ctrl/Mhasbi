@@ -748,10 +748,27 @@ class MenuFinder extends StatelessWidget {
   }
 }
 
+/// Une ligne de [TileGrid].
+class _Row extends StatelessWidget {
+  const _Row({required this.apart, required this.height, required this.child});
+
+  final bool apart;
+  final double height;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = SizedBox(height: height, child: child);
+    return apart ? RepaintBoundary(child: row) : row;
+  }
+}
+
 /// Cases de même taille : [phone] par ligne sous 600 px, puis autant que la largeur le permet.
 class TileGrid extends StatelessWidget {
-  const TileGrid({super.key, required this.count, required this.builder, required this.height, required this.minWidth, this.phone = 2, this.gap = 8});
+  const TileGrid({super.key, required this.count, required this.builder, required this.height, required this.minWidth, this.phone = 2, this.gap = 8, this.apart = false});
 
+  /// Chaque ligne dessinée à part : une longue carte défile, et un appui ne redessine que sa ligne
+  final bool apart;
   final int count;
   final IndexedWidgetBuilder builder;
   final double height;
@@ -776,8 +793,9 @@ class TileGrid extends StatelessWidget {
             for (var i = 0; i < count; i += n)
               Padding(
                 padding: EdgeInsets.only(top: i == 0 ? 0 : gap),
-                child: SizedBox(
-                  height: height * (scale > 1 ? 1 + (scale - 1) * .7 : 1),
+                child: _Row(
+                  apart: apart,
+                  height: apart ? height : height * (scale > 1 ? 1 + (scale - 1) * .7 : 1),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [

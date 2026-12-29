@@ -314,4 +314,50 @@ final class TillTest extends ApiTestCase
         self::assertTrue($steps['prices']['done']);
         self::assertTrue($steps['salesMode']['done']);
     }
+
+    /** Encaissé, puis passé au bar ou en cuisine : il rejoint les commandes des tables, sans vente ni stock en plus. */
+    public function testTicketGoesToThePreparationScreen(): void
+    {
+        $owner = $this->createCafe('Café du Port');
+        $this->loginAs($owner);
+        $articles = array_column($this->api('GET', '/api/articles'), 'id', 'name');
+        $this->api('PATCH', '/api/articles/'.$articles['Expresso'], ['salePrice' => 1_500, 'station' => 'bar']);
+        $this->api('PATCH', '/api/articles/'.$articles['Cappuccino'], ['salePrice' => 3_000, 'station' => 'kitchen']);
+        self::assertSame('bar', self::byName($this->api('GET', '/api/till')['articles'], 'Expresso')['station']);
+        $sell = fn (array $lines) => $this->api('POST', '/api/till/sell', ['lines' => $lines, 'payment' => 'cash']);
+        $ticket = $sell([['articleId' => $articles['Expresso'], 'quantity' => 2], ['articleId' => $articles['Cappuccino'], 'quantity' => 1]]);
+        self::assertFalse($ticket['sent']);
+        self::assertSame([], $this->api('GET', '/api/orders/kitchen?till=1'));
+
+        $url = '/api/till/tickets/'.$ticket['id'];
+        self::assertTrue($this->api('POST', $url.'/prepare')['sent']);
+        // Un second appui ne l'envoie pas deux fois ; une application pas à jour ne le voit pas
+        $this->api('POST', $url.'/prepare');
+        self::assertCount(1, $list = $this->api('GET', '/api/orders/kitchen?till=1'));
+        self::assertSame([], $this->api('GET', '/api/orders/kitchen'));
+        self::assertSame([true, 'Caisse', ['Expresso', 'Cappuccino']], [$list[0]['till'], $list[0]['table'], array_column($list[0]['lines'], 'label')]);
+        self::assertSame(6_000, $this->api('GET', '/api/till')['totals']['total']);
+        $this->rawGet($url.'/kitchen-ticket?station=bar');
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('Expresso', (string) $this->client->getResponse()->getContent());
+        self::assertStringNotContainsString('Cappuccino', (string) $this->client->getResponse()->getContent());
+
+        // Le bar a fini, la cuisine pas encore ; un appui par erreur se défait
+        $this->api('POST', $url.'/ready', ['station' => 'bar']);
+        self::assertSame([], $this->api('GET', '/api/orders/kitchen?till=1&station=bar'));
+        self::assertSame(['Cappuccino'], array_column($this->api('GET', '/api/orders/kitchen?till=1&station=kitchen')[0]['lines'], 'label'));
+        $this->api('POST', $url.'/ready', ['line' => 0, 'ready' => false]);
+        self::assertCount(1, $this->api('GET', '/api/orders/kitchen?till=1&station=bar'));
+        $this->api('POST', $url.'/ready');
+        self::assertSame([], $this->api('GET', '/api/orders/kitchen?till=1'));
+
+        // Rien à préparer, ou ticket annulé : refusé
+        $this->api('PATCH', '/api/articles/'.$articles['Expresso'], ['station' => 'none']);
+        $this->api('POST', '/api/till/tickets/'.$sell([['articleId' => $articles['Expresso'], 'quantity' => 1]])['id'].'/prepare');
+        self::assertResponseStatusCodeSame(422);
+        $last = $sell([['articleId' => $articles['Cappuccino'], 'quantity' => 1]]);
+        $this->api('POST', '/api/till/tickets/'.$last['id'].'/prepare');
+        $this->api('POST', '/api/till/tickets/'.$last['id'].'/cancel', ['reason' => 'Erreur']);
+        self::assertSame([], $this->api('GET', '/api/orders/kitchen?till=1'));
+    }
 }

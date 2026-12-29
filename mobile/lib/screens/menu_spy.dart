@@ -54,7 +54,13 @@ class MenuSpy {
     // En haut de page, la première catégorie reste choisie même si elle est courte
     final reach = math.min(screen * _reach, at.pixels) + 1;
     final line = at.pixels + reach + down * (screen - reach);
-    active.value = (tops.where((t) => t.$2 <= line).lastOrNull ?? tops.first).$1;
+    final row = (tops.where((t) => t.$2 <= line).lastOrNull ?? tops.first).$2;
+    // Deux catégories sur la même ligne : la première, sauf tout en bas de la carte
+    final same = [
+      for (final c in _keys.keys)
+        if (tops.any((t) => t.$1 == c && (t.$2 - row).abs() < 1)) c,
+    ];
+    active.value = at.pixels >= at.maxScrollExtent - 1 && at.maxScrollExtent > 0 ? same.last : same.first;
   }
 
   Future<void> jump(String category, {bool still = false}) async {
