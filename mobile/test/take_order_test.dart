@@ -1,3 +1,4 @@
+import 'package:material_symbols_icons/symbols.dart';
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -101,17 +102,18 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
-  testWidgets('le nombre prend la place de la photo, et le toucher enlève 1', (tester) async {
+  testWidgets('le nombre s\'affiche sur la carte, et le moins enlève 1', (tester) async {
     await open(tester);
     final card = find.widgetWithText(ProductCard, 'Sandwich');
     await tester.tap(card);
     await tester.pumpAndSettle();
     await tester.tap(card);
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: card, matching: find.text('2')));
+    expect(find.descendant(of: card, matching: find.text('2')), findsOneWidget);
+    await tester.tap(find.descendant(of: card, matching: find.byIcon(Symbols.remove_rounded)));
     await tester.pumpAndSettle();
     expect(count(tester, 'Sandwich'), 1);
-    expect(tester.getSize(card).height, lessThanOrEqualTo(80));
+    expect(tester.getSize(card).height, lessThanOrEqualTo(170));
   });
 
   testWidgets('un article grisé ne s\'ajoute pas ; un refus garde la commande', (tester) async {

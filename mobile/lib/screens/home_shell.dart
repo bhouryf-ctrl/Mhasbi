@@ -638,7 +638,9 @@ class _DockedArea extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([screen, popup, badges, BottomBarPresence.count]),
       builder: (context, _) {
-        final on = !keyboard && !popup.value && BottomBarPresence.count.value == 0;
+        // À la caisse, les espaces restent sous le total quand le téléphone est assez haut
+        final under = phone && screen.value == 'till' && MediaQuery.sizeOf(context).height >= 760;
+        final on = !keyboard && !popup.value && (BottomBarPresence.count.value == 0 || under);
         final band = SpaceDock.height + Space.m + (phone ? Space.xs : Space.m) + safe;
         final dock = SpaceDock(
           fullWidth: phone,

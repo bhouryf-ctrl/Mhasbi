@@ -240,7 +240,7 @@ class _HrScreenState extends State<HrScreen> {
                   builder: (context, box) {
                     final beside = box.maxWidth >= 1020;
                     final person = shown.where((x) => x['employeeId'] == _picked).firstOrNull ?? shown.where((x) => ending.any((c) => c['employeeId'] == x['employeeId'])).firstOrNull ?? shown.firstOrNull;
-                    final list = _list(people, shown, salaries, inPost, beside, beside ? person?['employeeId'] as int? : null);
+                    final list = _list(people, shown, salaries, inPost, beside, beside ? (person ?? const {})['employeeId'] as int? : null);
                     if (!beside || person == null) return list;
                     return Row(
                       crossAxisAlignment: CrossAxisAlignment.start,

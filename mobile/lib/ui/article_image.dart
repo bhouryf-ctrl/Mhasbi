@@ -34,30 +34,32 @@ class ArticleImage extends StatefulWidget {
   static (IconData, Color) illustration(String name, String? category) {
     final text = '${name.toLowerCase()} ${(category ?? '').toLowerCase()}';
     bool has(List<String> words) => words.any(text.contains);
-    if (has(['gâteau', 'gateau', 'cake', 'tarte', 'patisserie', 'pâtisserie', 'dessert'])) return (Symbols.cake_rounded, const Color(0xFFAD1457));
-    if (has(['croissant', 'viennoiserie', 'pain au', 'brioche'])) return (Symbols.bakery_dining_rounded, const Color(0xFFF9A825));
-    if (has(['thé', 'the ', 'infusion', 'tisane', 'شاي'])) return (Symbols.emoji_food_beverage_rounded, const Color(0xFF2E7D32));
-    if (has(['chocolat', 'cacao'])) return (Symbols.local_cafe_rounded, const Color(0xFF6D4C41));
-    if (has(['cappuccino', 'latte', 'crème', 'creme', 'noisette', 'direct'])) return (Symbols.coffee_rounded, const Color(0xFFA1887F));
-    if (has(['café', 'cafe', 'expresso', 'espresso', 'قهوة'])) return (Symbols.coffee_rounded, const Color(0xFF4E342E));
-    if (has(['soda', 'canette', 'cola', 'boisson gazeuse'])) return (Symbols.local_drink_rounded, const Color(0xFFC62828));
-    if (has(['jus', 'citronnade', 'orange', 'smoothie', 'cocktail'])) return (Symbols.local_bar_rounded, const Color(0xFFEF6C00));
-    if (has(['sirop'])) return (Symbols.local_bar_rounded, const Color(0xFFD81B60));
+    if (has(['gâteau', 'gateau', 'cake', 'tarte', 'patisserie', 'pâtisserie', 'dessert'])) return (Symbols.cake_rounded, const Color(0xFF5C84DE));
+    if (has(['croissant', 'viennoiserie', 'pain au', 'brioche'])) return (Symbols.bakery_dining_rounded, const Color(0xFFE0A100));
+    if (has(['thé', 'the ', 'infusion', 'tisane', 'شاي'])) return (Symbols.emoji_food_beverage_rounded, const Color(0xFF2F55B8));
+    if (has(['chocolat', 'cacao'])) return (Symbols.local_cafe_rounded, const Color(0xFF1F3A5F));
+    if (has(['cappuccino', 'latte', 'crème', 'creme', 'noisette', 'direct'])) return (Symbols.coffee_rounded, const Color(0xFF5C84DE));
+    if (has(['café', 'cafe', 'expresso', 'espresso', 'قهوة'])) return (Symbols.coffee_rounded, const Color(0xFF1F3A5F));
+    if (has(['soda', 'canette', 'cola', 'boisson gazeuse'])) return (Symbols.local_drink_rounded, const Color(0xFF2F55B8));
+    if (has(['jus', 'citronnade', 'orange', 'smoothie', 'cocktail'])) return (Symbols.local_bar_rounded, const Color(0xFFE0A100));
+    if (has(['sirop'])) return (Symbols.local_bar_rounded, const Color(0xFF5C84DE));
     // « eau » seul (pas « gâteau », « plateau »)
-    if (RegExp(r'\beau\b').hasMatch(text) || has(['water'])) return (Symbols.water_drop_rounded, const Color(0xFF0277BD));
-    if (has(['sandwich', 'panini', 'burger', 'chapati', 'baguette', 'mlawi', 'tacos', 'makloub'])) return (Symbols.lunch_dining_rounded, const Color(0xFFE65100));
-    if (has(['pizza'])) return (Symbols.local_pizza_rounded, const Color(0xFFD84315));
+    if (RegExp(r'\beau\b').hasMatch(text) || has(['water'])) return (Symbols.water_drop_rounded, const Color(0xFF2F55B8));
+    if (has(['sandwich', 'panini', 'burger', 'chapati', 'baguette', 'mlawi', 'tacos', 'makloub'])) return (Symbols.lunch_dining_rounded, const Color(0xFFE0A100));
+    if (has(['pizza'])) return (Symbols.local_pizza_rounded, const Color(0xFF2F55B8));
     // Restaurant : plats
-    if (has(['spaghetti', 'pâtes', 'pates', 'lasagne', 'macaroni', 'couscous'])) return (Symbols.ramen_dining_rounded, const Color(0xFFC77800));
-    if (has(['escalope', 'poulet', 'viande', 'grillade', 'brochette', 'steak', 'kebab', 'côtelette', 'merguez'])) return (Symbols.kebab_dining_rounded, const Color(0xFF8D4004));
-    if (has(['poisson', 'daurade', 'loup', 'crevette', 'fruits de mer'])) return (Symbols.set_meal_rounded, const Color(0xFF00838F));
-    if (has(['salade', 'entrée', 'entree'])) return (Symbols.eco_rounded, const Color(0xFF43A047));
-    if (has(['soupe', 'chorba', 'lablabi', 'ojja'])) return (Symbols.soup_kitchen_rounded, const Color(0xFFBF360C));
-    if (has(['riz'])) return (Symbols.rice_bowl_rounded, const Color(0xFF6D4C41));
-    if (has(['croissant', 'viennoiserie', 'pain', 'brioche'])) return (Symbols.bakery_dining_rounded, const Color(0xFFF9A825));
-    if (has(['glace'])) return (Symbols.icecream_rounded, const Color(0xFF8E24AA));
-    if (has(['chicha', 'narguilé'])) return (Symbols.smoking_rooms_rounded, const Color(0xFF546E7A));
-    if (has(['omelette', 'oeuf', 'œuf', 'petit-déjeuner', 'petit déjeuner'])) return (Symbols.egg_alt_rounded, const Color(0xFFF57F17));
+    if (has(['spaghetti', 'pâtes', 'pates', 'lasagne', 'macaroni', 'couscous'])) return (Symbols.ramen_dining_rounded, const Color(0xFFE0A100));
+    if (has(['escalope', 'poulet', 'viande', 'grillade', 'brochette', 'steak', 'kebab', 'côtelette', 'merguez'])) return (Symbols.kebab_dining_rounded, const Color(0xFF1F3A5F));
+    if (has(['poisson', 'daurade', 'loup', 'crevette', 'fruits de mer'])) return (Symbols.set_meal_rounded, const Color(0xFF2F55B8));
+    if (has(['salade', 'entrée', 'entree'])) return (Symbols.eco_rounded, const Color(0xFF2F55B8));
+    if (has(['soupe', 'chorba', 'lablabi', 'ojja'])) return (Symbols.soup_kitchen_rounded, const Color(0xFF5C84DE));
+    if (has(['riz'])) return (Symbols.rice_bowl_rounded, const Color(0xFF1F3A5F));
+    if (has(['croissant', 'viennoiserie', 'pain', 'brioche'])) return (Symbols.bakery_dining_rounded, const Color(0xFFE0A100));
+    if (has(['glace'])) return (Symbols.icecream_rounded, const Color(0xFF5C84DE));
+    if (has(['chicha', 'narguilé'])) return (Symbols.smoking_rooms_rounded, const Color(0xFF1F3A5F));
+    if (has(['omelette', 'oeuf', 'œuf', 'petit-déjeuner', 'petit déjeuner'])) return (Symbols.egg_alt_rounded, const Color(0xFFE0A100));
+    if (has(['plat'])) return (Symbols.dinner_dining_rounded, const Color(0xFF1F3A5F));
+    if (has(['boisson'])) return (Symbols.local_drink_rounded, const Color(0xFF2F55B8));
     return (Symbols.shopping_bag_rounded, AppColors.accent);
   }
 

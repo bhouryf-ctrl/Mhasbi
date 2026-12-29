@@ -254,7 +254,7 @@ class ProductCard extends StatelessWidget {
   /// Hauteur d'une carte, la même pour toute la grille ; plus haute quand l'écran agrandit les textes.
   static double heightOf(BuildContext context, {bool sub = false}) {
     final small = compact(context);
-    final text = MediaQuery.textScalerOf(context).scale(small ? 58 : 66) + (sub && !small ? 18 : 0);
+    final text = MediaQuery.textScalerOf(context).scale(small ? 86 : 76) + (sub && !small ? 18 : 0);
     return _photoSize(small) + text + (small ? 26 : 32);
   }
 
