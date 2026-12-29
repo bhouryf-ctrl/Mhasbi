@@ -29,7 +29,7 @@ class DockScope extends InheritedWidget {
   bool updateShouldNotify(DockScope old) => old.hasHelp != hasHelp;
 }
 
-/// Dock flottant des espaces : barre grise, l'espace choisi sur un fond bleu qui glisse de l'un à l'autre.
+/// Dock flottant des espaces : barre blanche, l'espace choisi sur un fond bleu qui glisse de l'un à l'autre.
 /// Sauf sur téléphone, Pastrami attend à côté, dans son bouton rond.
 class SpaceDock extends StatelessWidget {
   const SpaceDock({super.key, required this.spaces, required this.current, required this.onSelect, this.compact = false, this.fullWidth = false});
