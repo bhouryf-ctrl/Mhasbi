@@ -29,7 +29,7 @@ final class CatalogController extends ApiController
     #[Route('/products', methods: ['GET'])]
     public function products(ProductRepository $products): JsonResponse
     {
-        return $this->json(array_map($this->presenter->product(...), $products->forCafe($this->cafe())));
+        return $this->json(array_map($this->presenter->product(...), $products->withLots($this->cafe())));
     }
 
     #[Route('/products', methods: ['POST'])]

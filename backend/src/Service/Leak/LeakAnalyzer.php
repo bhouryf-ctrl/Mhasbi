@@ -122,9 +122,10 @@ final class LeakAnalyzer
         // Articles vendus sans composition : leurs ingrédients ne sortent pas du stock
         $uncomposed = [];
         $money = [];
+        $this->em->getRepository(\App\Entity\Article::class)->warmUp($cafe);
         /** @var list<CashClosure> $closures */
         $closures = $this->em->createQuery(
-            'SELECT c FROM App\Entity\CashClosure c WHERE c.cafe = :cafe AND c.status = :validated AND c.ticketCheck IS NULL AND c.businessDate BETWEEN :start AND :to ORDER BY c.businessDate ASC, c.id ASC'
+            'SELECT c, l FROM App\Entity\CashClosure c LEFT JOIN c.lines l WHERE c.cafe = :cafe AND c.status = :validated AND c.ticketCheck IS NULL AND c.businessDate BETWEEN :start AND :to ORDER BY c.businessDate ASC, c.id ASC'
         )->setParameter('cafe', $cafe)->setParameter('validated', DocumentStatus::Validated)->setParameter('start', $start, 'date_immutable')->setParameter('to', $to, 'date_immutable')->getResult();
         foreach ($closures as $closure) {
             $day = $closure->getBusinessDate()?->format('Y-m-d');

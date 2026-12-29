@@ -24,6 +24,17 @@ class ArticleRepository extends ServiceEntityRepository
         return $this->findBy(['cafe' => $cafe], ['category' => 'ASC', 'position' => 'ASC', 'name' => 'ASC']);
     }
 
+    /**
+     * Charge d'un coup les articles, leurs recettes et les produits de celles-ci : les calculs qui parcourent les ventes
+     * n'interrogent alors plus la base article par article.
+     */
+    public function warmUp(Cafe $cafe): void
+    {
+        $this->createQueryBuilder('a')->addSelect('r', 'p')
+            ->leftJoin('a.recipe', 'r')->leftJoin('r.product', 'p')
+            ->where('a.cafe = :cafe')->setParameter('cafe', $cafe)->getQuery()->getResult();
+    }
+
     /** @return list<Article> articles visibles sur le menu public, dans l'ordre d'affichage */
     public function menuFor(Cafe $cafe): array
     {

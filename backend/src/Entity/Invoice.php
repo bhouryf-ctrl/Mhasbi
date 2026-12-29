@@ -83,7 +83,7 @@ class Invoice
     private Collection $lines;
 
     /** @var Collection<int, InvoicePayment> paiements notés un par un ; une facture marquée payée d'un coup n'en a pas */
-    #[ORM\OneToMany(targetEntity: InvoicePayment::class, mappedBy: 'invoice', cascade: ['persist', 'remove'], orphanRemoval: true)]
+    #[ORM\OneToMany(targetEntity: InvoicePayment::class, mappedBy: 'invoice', cascade: ['persist', 'remove'], orphanRemoval: true, fetch: 'EAGER')]
     #[ORM\OrderBy(['id' => 'ASC'])]
     private Collection $payments;
 
