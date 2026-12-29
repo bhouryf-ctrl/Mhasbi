@@ -71,7 +71,9 @@
 		# Le navigateur revérifie chaque fichier (réponse 304 s'il n'a pas changé) :
 		# une nouvelle version de l'application est prise dès le rechargement
 		header Cache-Control "no-cache"
-		file_server
+		file_server {
+			precompressed br gzip
+		}
 	}
 
 	php_server

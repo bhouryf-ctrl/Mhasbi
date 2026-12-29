@@ -49,8 +49,26 @@ class Session extends ChangeNotifier {
       final token = await _storage.read(key: _tokenKey);
       if (token != null) {
         api.token = token;
-        me = Me.fromJson(await api.get('/api/me'));
-        dayEndsAt = me!.dayEndsAt;
+        // Le compte déjà connu sur cet appareil ouvre l'application tout de suite ; le serveur le vérifie juste après
+        try {
+          me = Me.fromJson(await Api.saved(() async => await api.get('/api/me') as Map<String, dynamic>));
+          dayEndsAt = me!.dayEndsAt;
+          restoring = false;
+          notifyListeners();
+        } catch (_) {
+          me = null;
+        }
+        final known = Me.fromJson(await api.get('/api/me'));
+        // Déconnecté ou reconnecté entre-temps : ne pas rouvrir l'ancienne session
+        if (api.token != token) return;
+        me = known;
+        dayEndsAt = known.dayEndsAt;
+      }
+    } on ApiException catch (e) {
+      // Compte connu et serveur en panne : on garde la session, comme sans internet. Jeton refusé : retour à la connexion
+      if (me == null || e.status == 401) {
+        api.token = null;
+        me = null;
       }
     } catch (_) {
       api.token = null;

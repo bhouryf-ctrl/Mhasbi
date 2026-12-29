@@ -33,7 +33,10 @@ final class AccountingReport
     /** @return list<CashClosure> */
     public function closures(Cafe $cafe, Period $p): array
     {
-        return $this->em->createQueryBuilder()->select('c')->from(CashClosure::class, 'c')
+        // Ventes, articles et recettes chargés d'un coup : une requête par clôture et par article rendait l'accueil lent
+        $this->articles->warmUp($cafe);
+
+        return $this->em->createQueryBuilder()->select('c', 'l')->from(CashClosure::class, 'c')->leftJoin('c.lines', 'l')
             ->where('c.cafe = :cafe AND c.status = :v AND c.ticketCheck IS NULL AND c.businessDate BETWEEN :from AND :to')
             ->setParameters(QueryParams::of(['cafe' => $cafe, 'v' => DocumentStatus::Validated, 'from' => $p->from, 'to' => $p->to]))
             ->orderBy('c.businessDate')->addOrderBy('c.register')

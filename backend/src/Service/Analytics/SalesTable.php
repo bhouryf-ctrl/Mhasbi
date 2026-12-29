@@ -54,6 +54,18 @@ final class SalesTable
             return $picked;
         }
         $key = ' '.Text::key((string) $category).' ';
+        if (\count(self::$families) >= 2000) {
+            self::$families = [];
+        }
+
+        return self::$families[$key] ??= self::familyOf($key);
+    }
+
+    /** @var array<string, string> famille déjà trouvée de chaque catégorie */
+    private static array $families = [];
+
+    private static function familyOf(string $key): string
+    {
         foreach (self::FOOD_FIRST as $w) {
             if (preg_match('/\b'.preg_quote($w, '/').'/', $key)) {
                 return self::FOOD;

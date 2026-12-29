@@ -84,12 +84,35 @@ class Api {
 
   Map<String, String> get authHeaders => {if (token != null) 'Authorization': 'Bearer $token'};
 
+  static const _savedOnly = #mhasbiSavedOnly;
+
+  /// Lit dans [load] les dernières réponses gardées sur l'appareil, sans attendre le réseau : la page s'affiche tout de suite,
+  /// puis une lecture normale la met à jour. Une lecture jamais faite échoue comme sans internet.
+  static Future<T> saved<T>(Future<T> Function() load) => runZoned(load, zoneValues: {_savedOnly: true});
+
+  /// Lectures en cours : deux blocs qui demandent la même chose au même moment partagent une seule demande.
+  final _reading = <String, Future<http.Response>>{};
+
   /// Lecture : la réponse est gardée sur l'appareil ; sans réseau, la dernière gardée est renvoyée.
   Future<dynamic> get(String path, [Map<String, String>? query]) async {
     final key = '$_cachePrefix${uri(path, query)}';
+    if (Zone.current[_savedOnly] == true) {
+      final saved = await storage.read(key);
+      if (saved == null) throw ApiException(0, ['Pas encore lu sur cet appareil.'], offline: true);
+      final body = (jsonDecode(saved) as Map<String, dynamic>)['body'] as String;
+      return body.isEmpty ? null : jsonDecode(body);
+    }
     try {
       // Réponse gardée : inutile d'attendre longtemps un réseau trop faible
-      final response = await _request(() => _client.get(uri(path, query), headers: _headers), giveUp: () async => await storage.read(key) != null);
+      final shared = '$token $key';
+      final running = _reading[shared] ?? _request(() => _client.get(uri(path, query), headers: _headers), reading: true, giveUp: () async => await storage.read(key) != null);
+      _reading[shared] = running;
+      final http.Response response;
+      try {
+        response = await running;
+      } finally {
+        if (identical(_reading[shared], running)) _reading.remove(shared)?.ignore();
+      }
       final body = utf8.decode(response.bodyBytes);
       if (token != null) unawaited(storage.write(key, jsonEncode({'at': DateTime.now().toIso8601String(), 'body': body})));
       return body.isEmpty ? null : jsonDecode(body);
@@ -324,8 +347,15 @@ class Api {
   }
 
   /// Envoie, vérifie la réponse, et note que le serveur répond (les envois en attente partent alors).
-  Future<http.Response> _request(Future<http.Response> Function() call, {bool replay = false, Future<bool> Function()? giveUp}) async {
-    final response = await _guard(call, giveUp);
+  Future<http.Response> _request(Future<http.Response> Function() call, {bool replay = false, bool reading = false, Future<bool> Function()? giveUp}) async {
+    // Après un envoi, une lecture commencée avant ne vaut plus pour les suivantes
+    if (!reading) _reading.clear();
+    final http.Response response;
+    try {
+      response = await _guard(call, giveUp);
+    } finally {
+      if (!reading) _reading.clear();
+    }
     status.setOnline(true);
     if (!replay && status.pending.isNotEmpty) unawaited(flush());
     _check(response, replay: replay);

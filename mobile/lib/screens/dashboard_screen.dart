@@ -5,6 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/api.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
@@ -84,10 +85,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _open());
   }
 
-  Future<void> _load() async {
+  /// D'abord les derniers chiffres gardés sur l'appareil, puis ceux du serveur.
+  Future<void> _open() async {
+    final fresh = _load();
+    await Api.saved(() => _load(saved: true));
+    await fresh;
+  }
+
+  bool _fresh = false;
+
+  Future<void> _load({bool saved = false}) async {
     final session = SessionScope.of(context);
     final api = session.api;
     final me = session.me;
@@ -115,6 +125,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final d = await day;
     if (!mounted) return;
     final board = r[0] as Json?;
+    // Rien de gardé pour ce compte et ce jour, ou le serveur a déjà répondu
+    if (saved && (_fresh || board == null || d == null)) return;
+    if (!saved) _fresh = true;
     setState(() {
       _loaded = true;
       _day = d;
@@ -128,7 +141,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _monthGoal = ((r[7] as Json?)?['levers'] as List? ?? const []).cast<Json>().where((l) => l['kind'] == 'month').firstOrNull?['figures'] as Json?;
       _orders = (r[4] as List? ?? const []).cast<Json>();
     });
-    unawaited(_celebrate());
+    if (!saved) unawaited(_celebrate());
   }
 
   String get _today => isoDate(businessToday());

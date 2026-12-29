@@ -36,7 +36,7 @@ final class StockController extends ApiController
     {
         // « À commander » : la même liste que l'écran Produits à commander, sans ce qui est déjà commandé
         $ordered = $orders->ordered($this->cafe());
-        $items = array_map(fn (Product $p) => $this->presenter->product($p) + ['ordered' => $ordered[$p->getId()] ?? 0, 'toOrder' => PurchaseOrders::isToOrder($p, $ordered)], $products->forCafe($this->cafe()));
+        $items = array_map(fn (Product $p) => $this->presenter->product($p) + ['ordered' => $ordered[$p->getId()] ?? 0, 'toOrder' => PurchaseOrders::isToOrder($p, $ordered)], $products->withLots($this->cafe()));
 
         // Repères en lecture seule pour l'en-tête de l'écran : pertes du mois et dernier inventaire
         $month = new \DateTimeImmutable('first day of this month');

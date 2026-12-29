@@ -16,7 +16,15 @@ RUN flutter pub get
 COPY mobile/ ./
 RUN flutter build web --release --base-href /app/ --no-web-resources-cdn
 
-# 2. Serveur
+# 2. Fichiers de l'application compressés d'avance : le serveur les envoie tels quels, sans les recompresser à chaque visite
+FROM debian:bookworm-slim AS web
+RUN apt-get update && apt-get install -y --no-install-recommends brotli && rm -rf /var/lib/apt/lists/*
+COPY --from=flutter /src/build/web /web
+RUN find /web -type f -size +1k \( -name '*.js' -o -name '*.wasm' -o -name '*.ttf' -o -name '*.otf' -o -name '*.json' -o -name '*.html' \) \
+        ! -name 'MaterialSymbolsSharp.ttf' ! -name 'MaterialSymbolsOutlined.ttf' -print0 \
+    | xargs -0 -P 2 -I{} sh -c 'brotli -q 11 -k "$1" && gzip -9 -k "$1"' _ {}
+
+# 3. Serveur
 FROM dunglas/frankenphp:1-php8.3-bookworm
 RUN install-php-extensions pdo_pgsql gd zip intl opcache \
     # Render interdit les capabilities de fichier : une copie du binaire les retire (on écoute sur 8080)
@@ -31,7 +39,7 @@ COPY backend/ ./
 RUN rm -rf public/app var/cache var/log \
     && composer dump-autoload --no-dev --classmap-authoritative \
     && php bin/console cache:warmup
-COPY --from=flutter /src/build/web public/app
+COPY --from=web /web public/app
 COPY deploy/Caddyfile /etc/frankenphp/Caddyfile
 COPY deploy/start.sh /usr/local/bin/mhasbi-start
 COPY deploy/php.ini /usr/local/etc/php/conf.d/mhasbi.ini
