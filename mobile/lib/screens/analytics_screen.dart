@@ -82,7 +82,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               children: [
                 // Vue d'ensemble : les raccourcis de l'espace ; ailleurs, le bouton de la page
                 if (_view == 'overview') SpaceHero(title: _head.$1, sentence: _head.$2, extra: [if (me?.canManage ?? false) BandAction(icon: Symbols.upload_file_rounded, label: tr('Importer'), onTap: () => _import(reload))]) else PageHeader(title: _head.$1, subtitle: _head.$2, actions: imports),
-                const SizedBox(height: Space.m),
+                const SizedBox(height: Space.xxs),
                 if (data['asOf'] != null && data['asOf'] != isoDate(DateTime.now()) && !(data['months'] as List).every((m) => (m as Json)['revenue'] == 0))
                   Padding(
                     padding: const EdgeInsets.only(bottom: Space.s),
@@ -105,21 +105,20 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                   ...switch (_view) {
                     'products' => _products(data),
                     'goals' => [const TeamGoalsPanel()],
-                    'table' => [SalesTableView(joined: !(data['asOf'] != null && data['asOf'] != isoDate(DateTime.now())))],
+                    'table' => [const SalesTableView()],
                     'report' => [SalesReportView(asOf: data['asOf'] as String?)],
                     'types' => [const SalesTypesView()],
                     'matrix' => [const MenuMatrixView()],
                     'profit' => [const ProfitView()],
                     'decisions' => [const DecisionsBoard()],
                     'team' => [const TeamReportView()],
-                    'forecast' => [ForecastView(joined: data['asOf'] == null || data['asOf'] == isoDate(DateTime.now()))],
+                    'forecast' => [const ForecastView()],
                     'servers' => [const ServerSalesView()],
                     'calendar' => [const TunisianCalendarView()],
                     _ => [
                       if (me?.canSeeMoney ?? false)
                         EarningsBoard(
                           month: (data['asOf'] as String? ?? isoDate(DateTime.now())).substring(0, 7),
-                          joined: data['asOf'] == null || data['asOf'] == isoDate(DateTime.now()),
                           onOpen: (v) => HomeShell.open(context, 'analytics_$v'),
                         ),
                       SalesOverviewBoard(data: data, onOpen: (v) => HomeShell.open(context, 'analytics_$v')),

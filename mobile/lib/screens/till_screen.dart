@@ -386,7 +386,12 @@ class _TillScreenState extends State<TillScreen> {
             child: BarSum(value: dt(_total), sub: articles(_count), link: tr('Voir le ticket'), onTap: _count == 0 ? null : _showCart),
           ),
           const SizedBox(width: 12),
-          FilledButton(onPressed: _count == 0 ? null : _pay, child: Text(tr('Encaisser'))),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: Palette.yellow, foregroundColor: Palette.onYellow, iconColor: Palette.onYellow),
+            onPressed: _count == 0 ? null : _pay,
+            icon: const Icon(Symbols.payments_rounded, size: 20, fill: 1),
+            label: Text(tr('Encaisser')),
+          ),
         ],
       ),
       aside: _aside(),
@@ -483,7 +488,12 @@ class _TillScreenState extends State<TillScreen> {
             const SizedBox(height: 12),
             TotalRow(_total),
             const SizedBox(height: 12),
-            FilledButton(onPressed: _count == 0 ? null : _pay, child: Text(tr('Encaisser'))),
+            FilledButton(
+              // Le ticket garde son bouton bleu nuit
+              style: Palette.current.isDark ? null : FilledButton.styleFrom(backgroundColor: Palette.current.hero, foregroundColor: Colors.white),
+              onPressed: _count == 0 ? null : _pay,
+              child: Text(tr('Encaisser')),
+            ),
           ],
         ),
       ),

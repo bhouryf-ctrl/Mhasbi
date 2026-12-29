@@ -103,7 +103,7 @@ class _CategoryRailState extends State<CategoryRail> {
         if (i > 0) SizedBox.square(dimension: column ? 8 : 10),
         KeyedSubtree(
           key: o.key == widget.value ? _current : null,
-          child: _CategoryCard(option: o, selected: o.key == widget.value, small: !column, stacked: column && widget.narrow, counted: column, onTap: () => widget.onPick(o.key)),
+          child: _CategoryCard(option: o, selected: o.key == widget.value, small: !column, stacked: !column || widget.narrow, counted: column, onTap: () => widget.onPick(o.key)),
         ),
       ],
     ];
@@ -135,39 +135,44 @@ class _CategoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Palette.current;
-    final ink = selected ? p.onPrimary : p.ink;
+    final ink = selected ? Colors.white : p.ink;
     final icon = option.key == null ? Symbols.restaurant_menu_rounded : ArticleImage.illustration(option.key!, null).$1;
     final side = small ? 34.0 : 42.0;
-    final picture = Container(
-      width: side,
-      height: side,
-      decoration: BoxDecoration(color: selected ? p.onPrimary : p.surfaceAlt, borderRadius: BorderRadius.circular(10)),
-      child: Icon(icon, size: small ? 20 : 24, color: p.isDark ? (selected ? p.primary : p.ink) : p.primary),
-    );
+    final hue = selected ? Palette.yellow : (p.isDark ? p.ink : Palette.blue);
+    final picture = stacked
+        ? Icon(icon, size: 26, fill: 1, color: hue)
+        : Container(
+            width: side,
+            height: side,
+            decoration: BoxDecoration(color: selected ? const Color(0x26FFFFFF) : p.surfaceAlt, borderRadius: BorderRadius.circular(10)),
+            child: Icon(icon, size: small ? 20 : 24, fill: 1, color: hue),
+          );
     return Semantics(
       button: true,
       selected: selected,
       child: Material(
-        color: selected ? p.primary : p.surface,
+        color: selected ? Palette.blue : p.surface,
         elevation: p.isDark ? 0 : Shadows.card,
         shadowColor: p.shadow.withValues(alpha: 0.28),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(Radii.field),
-          side: BorderSide(color: selected ? p.primary : p.border),
+          side: BorderSide(color: selected ? Palette.blue : p.border),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: stacked
-              ? Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 10, 6, 10),
+              ? Container(
+                  constraints: small ? const BoxConstraints(minWidth: 78, maxWidth: 112) : null,
+                  padding: EdgeInsets.fromLTRB(small ? 10 : 6, small ? 8 : 12, small ? 10 : 6, small ? 8 : 10),
                   child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       picture,
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 4),
                       Text(
                         option.label,
-                        maxLines: 2,
+                        maxLines: small ? 1 : 2,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
                         style: Txt.strong.copyWith(fontSize: 14, height: 1.15, color: ink),
@@ -197,7 +202,7 @@ class _CategoryCard extends StatelessWidget {
                               Text(
                                 option.count == 1 ? tr('1 article') : tr('{0} articles', [option.count]),
                                 maxLines: 1,
-                                style: Txt.muted.copyWith(height: 1.25, color: selected ? p.onPrimary.withValues(alpha: .85) : null),
+                                style: Txt.muted.copyWith(height: 1.25, color: selected ? const Color(0xFFDCE6FB) : null),
                               ),
                           ],
                         ),
@@ -224,8 +229,8 @@ class Greyed extends StatelessWidget {
   Widget build(BuildContext context) => out ? Opacity(opacity: .5, child: ColorFiltered(colorFilter: _grey, child: child)) : child;
 }
 
-/// Un article à vendre ou à compter, en carte basse : toute la carte ajoute 1. Dès qu'il est choisi, le nombre prend la place de
-/// la photo, et toucher ce nombre enlève 1.
+/// Un article à vendre ou à compter : photo ronde, nom, prix. Toute la carte ajoute 1. Dès qu'il est choisi, son nombre s'affiche
+/// en jaune dans un coin et le « moins » dans l'autre.
 class ProductCard extends StatelessWidget {
   const ProductCard({super.key, required this.article, required this.count, required this.onAdd, required this.onRemove, this.min = 0, this.sub, this.showPrice = true, this.last = false});
 
@@ -246,11 +251,20 @@ class ProductCard extends StatelessWidget {
 
   static bool compact(BuildContext context) => MediaQuery.sizeOf(context).width < Breakpoints.tablet;
 
-  /// Hauteur d'une carte, la même pour toute la grille.
-  static double heightOf(BuildContext context) => compact(context) ? 72 : 84;
+  /// Hauteur d'une carte, la même pour toute la grille ; plus haute quand l'écran agrandit les textes.
+  static double heightOf(BuildContext context, {bool sub = false}) {
+    final small = compact(context);
+    final text = MediaQuery.textScalerOf(context).scale(small ? 58 : 66) + (sub && !small ? 18 : 0);
+    return _photoSize(small) + text + (small ? 26 : 32);
+  }
+
+  static double _photoSize(bool small) => small ? 58 : 72;
 
   /// Largeur la plus petite sur grand écran.
-  static const minWidth = 200.0;
+  static const minWidth = 136.0;
+
+  /// Articles par ligne sur téléphone.
+  static int perRow(double width) => width < 320 ? 2 : 3;
 
   @override
   Widget build(BuildContext context) {
@@ -260,69 +274,90 @@ class ProductCard extends StatelessWidget {
     final on = count > 0;
     final out = article['unavailable'] == true;
     final sub = small ? null : this.sub;
+    final size = _photoSize(small);
     return Material(
       color: last ? Color.alphaBlend(p.primarySoft.withValues(alpha: .45), p.surface) : p.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Radii.field),
-        side: BorderSide(color: on ? p.primary : p.border, width: on ? 1.5 : 1),
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: on ? p.primary : p.border, width: on ? 2 : 1),
       ),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        excludeFromSemantics: true,
-        onTap: () {
-          HapticFeedback.selectionClick();
-          onAdd();
-        },
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(width: small ? 54 : 72, child: on ? _Count(name: name, count: count, onRemove: count > min ? onRemove : null) : _photo(context, name, out)),
-            Expanded(
-              child: Semantics(
-                button: true,
-                label: [tr('{0}, ajouter 1, {1}', [name, count]), if (out) tr('Indisponible')].join(', '),
-                excludeSemantics: true,
-                onTap: onAdd,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: Semantics(
+              button: true,
+              label: [tr('{0}, ajouter 1, {1}', [name, count]), if (out) tr('Indisponible')].join(', '),
+              excludeSemantics: true,
+              onTap: onAdd,
+              child: InkWell(
+                excludeFromSemantics: true,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onAdd();
+                },
                 child: Padding(
-                  padding: EdgeInsetsDirectional.fromSTEB(small ? 8 : 12, 6, small ? 6 : 10, 6),
+                  padding: EdgeInsets.fromLTRB(6, small ? 10 : 12, 6, 8),
                   child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Flexible(
-                        child: Text(
-                          name,
-                          maxLines: sub == null ? 2 : 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Txt.strong.copyWith(fontSize: small ? 14 : 16, height: 1.15, color: out ? p.inkMuted : null),
-                        ),
-                      ),
-                      if (sub != null) Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.muted.copyWith(height: 1.2)),
-                      const SizedBox(height: 2),
-                      if (out && !on)
-                        SizedBox(
-                          height: 22,
-                          child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Tag(tr('Indisponible'))),
-                        )
-                      else
-                        Row(
+                      ClipOval(child: SizedBox.square(dimension: size, child: _photo(context, name, out, size))),
+                      const SizedBox(height: 6),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Expanded(child: showPrice ? _money(small) : const SizedBox.shrink()),
-                            Icon(Symbols.add_rounded, size: 20, color: p.isDark ? p.ink : p.primary),
+                            Flexible(
+                              child: Text(
+                                name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: Txt.strong.copyWith(fontSize: small ? 13.5 : 15, height: 1.15, color: out ? p.inkMuted : null),
+                              ),
+                            ),
+                            if (sub != null) Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.muted.copyWith(fontSize: 13, height: 1.2)),
+                            const SizedBox(height: 2),
+                            if (out && !on)
+                              SizedBox(
+                                height: 20,
+                                child: FittedBox(fit: BoxFit.scaleDown, child: Tag(tr('Indisponible'))),
+                              )
+                            else if (showPrice)
+                              _money(small),
                           ],
                         ),
+                      ),
                     ],
                   ),
                 ),
               ),
             ),
+          ),
+          if (on) ...[
+            PositionedDirectional(
+              top: 6,
+              end: 6,
+              child: ExcludeSemantics(
+                child: IgnorePointer(
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 26),
+                    height: 26,
+                    padding: const EdgeInsets.symmetric(horizontal: 7),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: Palette.yellow, borderRadius: BorderRadius.circular(13)),
+                    child: Text('$count', style: TypeScale.plex(14, weight: FontWeight.w700).copyWith(color: Palette.onYellow, height: 1)),
+                  ),
+                ),
+              ),
+            ),
+            PositionedDirectional(top: 0, start: 0, child: _Minus(name: name, onRemove: count > min ? onRemove : null)),
           ],
-        ),
+        ],
       ),
     );
   }
 
-  Widget _photo(BuildContext context, String name, bool out) => ExcludeSemantics(
+  Widget _photo(BuildContext context, String name, bool out, double size) => ExcludeSemantics(
     child: Greyed(
       out: out,
       child: ArticleImage(
@@ -331,7 +366,7 @@ class ProductCard extends StatelessWidget {
         category: article['category'] as String?,
         hasPhoto: article['hasPhoto'] == true,
         iconSize: 26,
-        decodeHeight: heightOf(context),
+        decodeHeight: size,
       ),
     ),
   );
@@ -340,11 +375,10 @@ class ProductCard extends StatelessWidget {
     final price = priceNow(article), usual = article['salePrice'] as int? ?? 0;
     return FittedBox(
       fit: BoxFit.scaleDown,
-      alignment: AlignmentDirectional.centerStart,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Amount(price, size: small ? 15 : 18),
+          Amount(price, size: small ? 14 : 16, color: Palette.current.isDark ? Palette.current.primary : Palette.blue),
           if (article['soldByWeight'] == true) Text('/kg', style: Txt.muted),
           // Prix de l'heure : l'habituel reste lisible, barré s'il baisse
           if (price < usual) ...[const SizedBox(width: 6), Text(dt(usual), style: Txt.muted.copyWith(decoration: TextDecoration.lineThrough))],
@@ -354,12 +388,11 @@ class ProductCard extends StatelessWidget {
   }
 }
 
-/// Le nombre choisi et le « moins », à la place de la photo.
-class _Count extends StatelessWidget {
-  const _Count({required this.name, required this.count, required this.onRemove});
+/// Le « moins » d'un article choisi, dans le coin de sa carte.
+class _Minus extends StatelessWidget {
+  const _Minus({required this.name, required this.onRemove});
 
   final String name;
-  final int count;
   final VoidCallback? onRemove;
 
   @override
@@ -371,20 +404,19 @@ class _Count extends StatelessWidget {
       label: '$name, ${tr('enlever 1')}',
       excludeSemantics: true,
       onTap: onRemove,
-      child: Material(
-        color: p.primary,
-        child: InkWell(
-          // Au minimum, un appui ici n'ajoute rien non plus
-          onTap: onRemove ?? () {},
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text('$count', style: Txt.strong.copyWith(fontSize: 22, height: 1.1, fontWeight: FontWeight.w700, color: p.onPrimary)),
-              ),
-              Icon(Symbols.remove_rounded, size: 24, color: p.onPrimary.withValues(alpha: onRemove == null ? .4 : 1)),
-            ],
+      child: InkWell(
+        // Au minimum, un appui ici n'ajoute rien non plus
+        onTap: onRemove ?? () {},
+        customBorder: const CircleBorder(),
+        child: SizedBox.square(
+          dimension: 42,
+          child: Center(
+            child: Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(color: p.primary.withValues(alpha: onRemove == null ? .4 : 1), shape: BoxShape.circle),
+              child: Icon(Symbols.remove_rounded, size: 20, color: p.onPrimary),
+            ),
           ),
         ),
       ),

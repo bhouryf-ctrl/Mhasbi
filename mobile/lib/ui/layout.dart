@@ -100,7 +100,7 @@ class PageBody extends StatelessWidget {
           padding: EdgeInsets.only(bottom: m.bottom),
           children: [
             ?band,
-            SizedBox(height: m.top),
+            SizedBox(height: band == null ? m.top : Space.s),
             for (final c in rest) Padding(key: c.key == null ? null : ValueKey(c.key), padding: sides, child: c),
           ],
         ),

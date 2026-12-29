@@ -8,12 +8,9 @@ import 'tokens.dart';
 
 /// Bloc bleu nuit d'une page : le grand chiffre et sa courbe.
 class NightHero extends StatelessWidget {
-  const NightHero({super.key, required this.child, this.above = 0, this.last = true});
+  const NightHero({super.key, required this.child, this.last = true});
 
   final Widget child;
-
-  /// Hauteur vide entre ce bloc et le bleu nuit d'au-dessus, à recouvrir.
-  final double above;
 
   /// Faux : un autre bloc bleu nuit suit.
   final bool last;
@@ -86,111 +83,100 @@ class NightFigure extends StatelessWidget {
   );
 }
 
-/// Choix d'une vue sur le bleu nuit : la vue ouverte est blanche.
-class NightTabs<T> extends StatelessWidget {
-  const NightTabs({super.key, required this.items, required this.selected, required this.onSelect});
+/// Choix d'une vue, en haut d'une page : la vue ouverte est bleue.
+class ViewTabs<T> extends StatelessWidget {
+  const ViewTabs({super.key, required this.items, required this.selected, required this.onSelect});
 
   final List<(T, String)> items;
   final T selected;
   final ValueChanged<T> onSelect;
 
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: 520),
-    child: Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: const Color(0x1FFFFFFF), borderRadius: BorderRadius.circular(14)),
-      child: Row(
-        children: [
-          for (final (value, label) in items)
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: value == selected,
-                child: Material(
-                  color: value == selected ? Colors.white : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => onSelect(value),
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 44),
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: Text(
-                        label,
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TypeScale.plex(15, weight: value == selected ? FontWeight.w600 : FontWeight.w500).copyWith(color: value == selected ? const Color(0xFF14203F) : const Color(0xFFD9E0F0)),
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 420),
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: p.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: p.border),
+        ),
+        child: Row(
+          children: [
+            for (final (value, label) in items)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: value == selected,
+                  child: Material(
+                    color: value == selected ? Palette.blue : Colors.transparent,
+                    borderRadius: BorderRadius.circular(10),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => onSelect(value),
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 40),
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TypeScale.plex(15, weight: FontWeight.w600).copyWith(color: value == selected ? Colors.white : p.inkSecondary),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-/// Les chiffres clés sous un bloc bleu nuit, côte à côte : le premier en bleu, les autres en bleu clair.
+/// Les chiffres clés d'une page, côte à côte, sur fonds pâles bleus et jaunes.
 class BlueTiles extends StatelessWidget {
-  const BlueTiles({super.key, required this.tiles});
+  const BlueTiles({super.key, required this.tiles, this.first = 0});
 
   final List<({IconData icon, String label, String value, String? note, VoidCallback? onTap})> tiles;
+
+  /// Rang de couleur du premier chiffre.
+  final int first;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final columns = box.maxWidth >= 640 ? tiles.length : 2;
+      final gap = box.maxWidth >= 640 ? Space.m : Space.s;
       return Column(
         children: [
           for (var i = 0; i < tiles.length; i += columns) ...[
-            if (i > 0) const SizedBox(height: Space.s),
+            if (i > 0) SizedBox(height: gap),
             EqualRow(
               columns: columns,
-              gap: Space.s,
+              gap: gap,
               spans: [for (var j = i; j < tiles.length && j < i + columns; j++) 1],
-              children: [for (var j = i; j < tiles.length && j < i + columns; j++) _tile(tiles[j], j == 0)],
+              children: [
+                for (var j = i; j < tiles.length && j < i + columns; j++)
+                  HueScope(
+                    index: j + first,
+                    child: CardBox(
+                      color: IconDisc.tint(j + first),
+                      padding: EdgeInsets.all(TypeScale.phone ? Space.s : Space.m),
+                      onTap: tiles[j].onTap,
+                      child: FigureBlock(icon: tiles[j].icon, label: tiles[j].label, value: tiles[j].value, note: tiles[j].note),
+                    ),
+                  ),
+              ],
             ),
           ],
         ],
       );
     },
   );
-
-  static Widget _tile(({IconData icon, String label, String value, String? note, VoidCallback? onTap}) t, bool strong) {
-    final dark = Palette.current.isDark;
-    final back = strong ? const Color(0xFF2F55B8) : (dark ? Palette.current.primarySoft : const Color(0xFFDCE6FB));
-    final ink = strong || dark ? Colors.white : const Color(0xFF14203F);
-    final small = strong ? const Color(0xFFE4EBFB) : (dark ? const Color(0xFFD3DEF5) : const Color(0xFF33436B));
-    return Material(
-      color: back,
-      borderRadius: BorderRadius.circular(18),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: t.onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(t.icon, size: 22, fill: 1, color: strong ? Colors.white : (dark ? Colors.white : const Color(0xFF2F55B8))),
-              const SizedBox(height: Space.xs),
-              Text(t.label, style: TypeScale.plex(14).copyWith(color: small, height: 1.25)),
-              const SizedBox(height: 2),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(t.value, maxLines: 1, style: TypeScale.plex(20, weight: FontWeight.w700).copyWith(color: ink, fontFeatures: const [FontFeature.tabularFigures()])),
-              ),
-              if (t.note != null) Text(t.note!, style: TypeScale.plex(13).copyWith(color: small, height: 1.25)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }

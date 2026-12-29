@@ -208,14 +208,14 @@ class _DockButtonState extends State<_DockButton> {
                           padding: const EdgeInsets.symmetric(horizontal: 5),
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: p.isDark ? p.dangerSoft : p.danger,
+                            color: Palette.yellow,
                             borderRadius: BorderRadius.circular(9),
                             border: Border.all(color: on ? Palette.blue : p.dock, width: 2),
                           ),
                           child: Text(
                             s.badge > 99 ? '99+' : '${s.badge}',
                             textDirection: TextDirection.ltr,
-                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600, height: 1, fontFamily: Fonts.body),
+                            style: const TextStyle(color: Palette.onYellow, fontSize: 11, fontWeight: FontWeight.w600, height: 1, fontFamily: Fonts.body),
                           ),
                         ),
                       ),

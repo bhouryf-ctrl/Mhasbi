@@ -12,8 +12,8 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../core/trade.dart';
-import '../ui/band.dart' show BandAction;
-import '../ui/band_tiles.dart';
+import '../ui/band.dart' show BandAction, PageBand;
+import '../ui/bento.dart' show SpaceHero;
 import '../ui/charts.dart';
 import '../ui/list_table.dart';
 import '../ui/night.dart';
@@ -57,6 +57,9 @@ class _HrScreenState extends State<HrScreen> {
   /// Filtre de la liste : 0 tous, 1 en poste, 2 sortis
   var _filter = 1;
 
+  /// Salarié montré à côté du tableau (grand écran).
+  int? _picked;
+
   void _reload() => setState(() => _loader = GlobalKey());
 
   @override
@@ -96,6 +99,67 @@ class _HrScreenState extends State<HrScreen> {
     return q.split(RegExp(r'\s+')).every(hay.contains);
   }
 
+  /// La recherche, les filtres et le tableau, dans une même carte. [beside] : un appui montre la fiche à côté.
+  Widget _list(List<Json> people, List<Json> shown, Map<Object?, Object?> salaries, int inPost, bool beside, int? picked) {
+    final search = TextField(
+      controller: _search,
+      onChanged: (_) => setState(() {}),
+      decoration: InputDecoration(
+        hintText: tr('Nom, poste ou téléphone'),
+        prefixIcon: const Icon(Symbols.search_rounded),
+        suffixIcon: _search.text.isEmpty ? null : IconButton(tooltip: tr('Effacer'), icon: const Icon(Symbols.close_rounded), onPressed: () => setState(_search.clear)),
+      ),
+    );
+    final filters = ViewTabs<int>(
+      items: [
+        (1, tr('En poste ({0})', [inPost])),
+        (2, tr('Sortis ({0})', [people.length - inPost])),
+        (0, tr('Tous ({0})', [people.length])),
+      ],
+      selected: _filter,
+      onSelect: (i) => setState(() => _filter = i),
+    );
+    final empty = Notice(
+      _search.text.trim().isEmpty ? tr('Aucun salarié dans cette liste.') : tr('Aucun salarié ne correspond à « {0} ».', [_search.text.trim()]),
+      tone: Tone.info,
+      icon: Symbols.search_off_rounded,
+    );
+    void open(Json p, int tab) => _open(EmployeeHrScreen(employeeId: p['employeeId'] as int, name: p['name'] as String, tab: tab));
+    return LayoutBuilder(
+      builder: (context, box) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (box.maxWidth >= 700)
+            Row(
+              children: [
+                Expanded(child: search),
+                const SizedBox(width: Space.m),
+                SizedBox(width: 360, child: filters),
+              ],
+            )
+          else ...[
+            search,
+            const SizedBox(height: Space.s),
+            Center(child: filters),
+          ],
+          const SizedBox(height: Space.s),
+          if (shown.isEmpty)
+            empty
+          else
+            _PeopleTable(
+              // Une recherche ou un filtre ramène à la première page
+              key: ValueKey('$_filter ${_search.text.trim()}'),
+              rows: [for (final p in shown) {...p, 'salary': salaries[p['employeeId']] ?? p['monthlySalary']}],
+              onTap: (p) => beside ? setState(() => _picked = p['employeeId'] as int) : open(p, 2),
+              onOpen: open,
+              wideFrom: beside ? 640 : 760,
+              picked: picked,
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final api = SessionScope.api(context);
@@ -119,39 +183,29 @@ class _HrScreenState extends State<HrScreen> {
           final shown = people.where(_matches).toList();
           return PageBody(
             children: [
-              PageHeader(
+              SpaceHero(
                 title: tr('Salariés et contrats'),
-                subtitle: tr('Contrats, bulletins de paie, congés et demandes de chaque salarié'),
+                sentence: tr('Contrats, bulletins de paie, congés et demandes de chaque salarié'),
+                shortcuts: [
+                  BandAction(icon: Symbols.person_add_rounded, label: tr('Nouvelle embauche'), sub: tr('Contrat et paie'), primary: true, onTap: _hire),
+                  BandAction(icon: Symbols.contract_rounded, label: tr('Contrats'), onTap: () => _open(const ContractsScreen())),
+                  BandAction(icon: Symbols.calculate_rounded, label: tr('Calculer la paie'), onTap: () => _open(const PayrollScreen())),
+                  BandAction(icon: Symbols.inbox_rounded, label: tr('Demandes'), onTap: () => _open(const StaffRequestsScreen())),
+                  BandAction(icon: Symbols.request_quote_rounded, label: tr('Déclarations'), onTap: () => _open(const DeclarationsScreen())),
+                  BandAction(icon: Symbols.storefront_rounded, label: tr('Informations employeur'), onTap: () => showEmployerSheet(context)),
+                  BandAction(icon: Symbols.table_chart_rounded, label: tr('Barème de la convention'), onTap: () => _open(const SalaryGridScreen())),
+                ],
               ),
-              NightHero(
-                above: NightHero.gap(context),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    NightFigure(
-                      label: tr('Dans l\'équipe'),
-                      value: ltr('${rows.length}'),
-                      unit: lang.isStandard && rows.length > 10 ? 'أجيرًا' : rows.length > 1 ? tr('salariés') : tr('salarié'),
-                      note: cdd > 0 ? tr('dont {0} en CDD ou stage', [cdd]) : null,
-                    ),
-                    const SizedBox(height: Space.m),
-                    BandTiles(
-                      actions: [
-                        BandAction(icon: Symbols.person_add_rounded, label: tr('Nouvelle embauche'), sub: tr('Contrat et paie'), primary: true, onTap: _hire),
-                        BandAction(icon: Symbols.contract_rounded, label: tr('Contrats'), onTap: () => _open(const ContractsScreen())),
-                        BandAction(icon: Symbols.calculate_rounded, label: tr('Calculer la paie'), onTap: () => _open(const PayrollScreen())),
-                        BandAction(icon: Symbols.inbox_rounded, label: tr('Demandes'), onTap: () => _open(const StaffRequestsScreen())),
-                        BandAction(icon: Symbols.request_quote_rounded, label: tr('Déclarations'), onTap: () => _open(const DeclarationsScreen())),
-                        BandAction(icon: Symbols.storefront_rounded, label: tr('Informations employeur'), onTap: () => showEmployerSheet(context)),
-                        BandAction(icon: Symbols.table_chart_rounded, label: tr('Barème de la convention'), onTap: () => _open(const SalaryGridScreen())),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: Space.s),
               BlueTiles(
                 tiles: [
+                  (icon: Symbols.groups_rounded, label: tr('Dans l\'équipe'), value: ltr('${rows.length}'), note: cdd > 0 ? tr('dont {0} en CDD ou stage', [cdd]) : null, onTap: null),
+                  (
+                    icon: Symbols.inbox_rounded,
+                    label: tr('Demandes à valider'),
+                    value: ltr('${data['toDecide']}'),
+                    note: tr('celles qui attendent votre réponse'),
+                    onTap: () => _open(const StaffRequestsScreen()),
+                  ),
                   (
                     icon: Symbols.payments_rounded,
                     label: tr('Salaires du mois'),
@@ -160,11 +214,11 @@ class _HrScreenState extends State<HrScreen> {
                     onTap: null,
                   ),
                   (
-                    icon: Symbols.inbox_rounded,
-                    label: tr('Demandes à valider'),
-                    value: ltr('${data['toDecide']}'),
-                    note: tr('celles qui attendent votre réponse'),
-                    onTap: () => _open(const StaffRequestsScreen()),
+                    icon: Symbols.contract_rounded,
+                    label: tr('Contrats à suivre'),
+                    value: ltr('${ending.length}'),
+                    note: ending.isEmpty ? null : tr('jusqu\'au {0}', [_day(ending.first['contractEnd'] as String)]),
+                    onTap: () => _open(const ContractsScreen()),
                   ),
                 ],
               ),
@@ -184,46 +238,26 @@ class _HrScreenState extends State<HrScreen> {
               else ...[
                 LayoutBuilder(
                   builder: (context, box) {
-                    final search = TextField(
-                  controller: _search,
-                  onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    hintText: tr('Chercher un salarié : nom, poste, téléphone'),
-                    prefixIcon: const Icon(Symbols.search_rounded),
-                    suffixIcon: _search.text.isEmpty ? null : IconButton(tooltip: tr('Effacer'), icon: const Icon(Symbols.close_rounded), onPressed: () => setState(_search.clear)),
-                  ),
-                );
-                    final filters = Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final (i, label) in [
-                      tr('Tous ({0})', [people.length]),
-                      tr('En poste ({0})', [inPost]),
-                      tr('Sortis ({0})', [people.length - inPost]),
-                    ].indexed)
-                      ChoiceChip(label: Text(label), selected: _filter == i, onSelected: (_) => setState(() => _filter = i)),
-                  ],
-                );
-                    return box.maxWidth >= 820
-                        ? Row(children: [Expanded(child: search), const SizedBox(width: Space.m), filters])
-                        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [search, const SizedBox(height: Space.s), filters]);
+                    final beside = box.maxWidth >= 1020;
+                    final person = shown.where((x) => x['employeeId'] == _picked).firstOrNull ?? shown.where((x) => ending.any((c) => c['employeeId'] == x['employeeId'])).firstOrNull ?? shown.firstOrNull;
+                    final list = _list(people, shown, salaries, inPost, beside, beside ? person?['employeeId'] as int? : null);
+                    if (!beside || person == null) return list;
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: list),
+                        const SizedBox(width: Space.m),
+                        SizedBox(
+                          width: 252,
+                          child: _PersonCard(
+                            row: {...person, 'salary': salaries[person['employeeId']] ?? person['monthlySalary']},
+                            onOpen: (tab) => _open(EmployeeHrScreen(employeeId: person['employeeId'] as int, name: person['name'] as String, tab: tab)),
+                          ),
+                        ),
+                      ],
+                    );
                   },
                 ),
-                const SizedBox(height: Space.m),
-                if (shown.isEmpty)
-                  Notice(
-                    _search.text.trim().isEmpty ? tr('Aucun salarié dans cette liste.') : tr('Aucun salarié ne correspond à « {0} ».', [_search.text.trim()]),
-                    tone: Tone.info,
-                    icon: Symbols.search_off_rounded,
-                  ),
-                if (shown.isNotEmpty)
-                  _PeopleTable(
-                    // Une recherche ou un filtre ramène à la première page
-                    key: ValueKey('$_filter ${_search.text.trim()}'),
-                    rows: [for (final p in shown) {...p, 'salary': salaries[p['employeeId']] ?? p['monthlySalary']}],
-                    onOpen: (p, tab) => _open(EmployeeHrScreen(employeeId: p['employeeId'] as int, name: p['name'] as String, tab: tab)),
-                  ),
               ],
               const SizedBox(height: Space.m),
               HrAlertsCard(
@@ -267,9 +301,14 @@ String _day(String iso) => '${date(iso)} ${iso.substring(0, 4)}';
 
 /// La liste des salariés en tableau. Sur téléphone : le nom et le poste, le contrat et le salaire, l'état.
 class _PeopleTable extends StatelessWidget {
-  const _PeopleTable({super.key, required this.rows, required this.onOpen});
+  const _PeopleTable({super.key, required this.rows, required this.onTap, required this.onOpen, required this.wideFrom, this.picked});
 
   final List<Json> rows;
+  final void Function(Json row) onTap;
+  final double wideFrom;
+
+  /// Salarié montré à côté.
+  final int? picked;
 
   /// Ouvre la fiche sur un onglet.
   final void Function(Json row, int tab) onOpen;
@@ -327,7 +366,9 @@ class _PeopleTable extends StatelessWidget {
 
     return ListTable<Json>(
       rows: rows,
-      onTap: (r) => onOpen(r, 2),
+      onTap: onTap,
+      wideFrom: wideFrom,
+      selected: (r) => r['employeeId'] == picked,
       columns: [
         ListColumn(tr('Salarié'), flex: 27, sort: _name, cell: (r) => _person(r, r['phone'] == null ? null : ltr(r['phone'] as String), 36)),
         ListColumn(tr('Poste'), flex: 17, sort: (r) => (r['role'] as String?)?.toLowerCase(), cell: (r) => _two(r['role'] == null ? '—' : trServer(r['role'] as String), null)),
@@ -361,6 +402,112 @@ class _PeopleTable extends StatelessWidget {
               value: tab,
               child: Row(children: [Icon(icon, size: 20), const SizedBox(width: Space.s), Text(label)]),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// La fiche courte d'un salarié, à côté du tableau : qui, son contrat, son salaire, et les pages de son dossier.
+class _PersonCard extends StatelessWidget {
+  const _PersonCard({required this.row, required this.onOpen});
+
+  final Json row;
+
+  /// Ouvre le dossier sur un onglet.
+  final void Function(int tab) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.current;
+    final phone = row['phone'] as String?;
+    final end = row['left'] == true ? null : row['contractEnd'] as String?;
+    final days = end == null ? null : DateTime.parse(end).difference(DateTime.parse(isoDate(DateTime.now()))).inDays;
+    Widget pair(String label, String value) => Container(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.border))),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: TypeScale.small),
+          const SizedBox(width: Space.s),
+          Expanded(child: Text(value, textAlign: TextAlign.end, style: TypeScale.table.copyWith(fontWeight: FontWeight.w600))),
+        ],
+      ),
+    );
+    return CardBox(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 92,
+            child: Stack(
+              children: [
+                const Positioned.fill(bottom: 32, child: DecoratedBox(decoration: BoxDecoration(gradient: Palette.nightGradient))),
+                PositionedDirectional(
+                  start: Space.m,
+                  bottom: 0,
+                  child: Container(
+                    width: 62,
+                    height: 62,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: Palette.yellow,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: p.surface, width: 3),
+                    ),
+                    child: Text(InitialsAvatar.initials(row['name'] as String), style: TypeScale.plex(19, weight: FontWeight.w700).copyWith(color: Palette.onYellow, height: 1)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.m, Space.xs, Space.m, Space.m),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(row['name'] as String, style: TypeScale.h2),
+                Text([if (row['role'] != null) trServer(row['role'] as String), if (phone != null) ltr(phone)].join(tr(', ')), style: TypeScale.small),
+                const SizedBox(height: Space.s),
+                Row(
+                  spacing: Space.xs,
+                  children: [
+                    for (final (tab, icon, label) in [
+                      (2, Symbols.badge_rounded, tr('Fiche et salaire')),
+                      (3, Symbols.contract_rounded, tr('Contrats')),
+                      (0, Symbols.receipt_long_rounded, tr('Bulletins de paie')),
+                      (1, Symbols.beach_access_rounded, tr('Congés et demandes')),
+                    ])
+                      Expanded(
+                        child: IconButton(tooltip: label, onPressed: () => onOpen(tab), style: PageBand.square(), icon: Icon(icon, size: 20, fill: 1)),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: Space.xs),
+                pair(tr('Contrat'), trServer(row['contractLabel'] as String?)),
+                if (end != null) pair(tr('Fin'), _day(end)),
+                if (row['hiredOn'] != null) pair(tr('Date d\'entrée'), _day(row['hiredOn'] as String)),
+                pair(tr('Salaire'), _PeopleTable._salary(row)),
+                if (days != null && days >= 0 && days <= 30)
+                  Container(
+                    margin: const EdgeInsets.only(top: Space.s),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: p.warningSoft, borderRadius: BorderRadius.circular(12)),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(tr('Il reste {0} jours', [days]), style: TypeScale.table.copyWith(fontWeight: FontWeight.w700, color: p.warningInk)),
+                        Text(tr('Prolonger le contrat ou préparer le départ.'), style: TypeScale.small.copyWith(color: p.warningInk)),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: Space.s),
+                FilledButton(onPressed: () => onOpen(2), child: Text(tr('Ouvrir la fiche'))),
+              ],
+            ),
+          ),
         ],
       ),
     );

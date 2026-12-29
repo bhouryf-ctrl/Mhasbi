@@ -158,7 +158,7 @@ class Palette {
     surface: Color(0xFFFFFFFF),
     surfaceAlt: Color(0xFFF1F5FD),
     border: Color(0xFFDCE5F4),
-    borderStrong: Color(0xFF7C88A4),
+    borderStrong: Color(0xFF7F90B3),
     ink: Color(0xFF17294A),
     inkSecondary: Color(0xFF4A5B79),
     inkMuted: Color(0xFF4F607D),

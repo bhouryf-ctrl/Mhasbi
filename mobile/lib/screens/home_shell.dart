@@ -1621,8 +1621,9 @@ class _MenuItem extends StatelessWidget {
     final mark = Badge(
       isLabelVisible: !extended && badge > 0,
       label: Text('$badge'),
-      backgroundColor: p.danger,
-      child: Icon(icon, color: color, size: extended ? 20 : 24, fill: selected ? 1 : 0),
+      backgroundColor: Palette.yellow,
+      textColor: Palette.onYellow,
+      child: Icon(icon, color: color, size: extended ? 20 : 24, fill: 1),
     );
     return Semantics(
       button: true,
@@ -1652,7 +1653,7 @@ class _MenuItem extends StatelessWidget {
                             ),
                           ),
                           if (locked) LockMark(color: selected ? strong : p.inkSecondary),
-                          if (badge > 0) Badge(label: Text('$badge'), backgroundColor: p.danger),
+                          if (badge > 0) Badge(label: Text('$badge'), backgroundColor: Palette.yellow, textColor: Palette.onYellow),
                         ],
                       )
                     : Center(child: mark),
