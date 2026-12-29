@@ -37,6 +37,8 @@ flutter:
   assets:
     - assets/logo.png
     - assets/login_phone.png
+    - assets/room/chairs.webp
+    - assets/room/plants.webp
   fonts:
     # Police de l'interface, la même que le site : Schibsted Grotesk (SIL Open Font License, voir assets/fonts/SchibstedGrotesk-OFL.txt)
     - family: SchibstedGrotesk

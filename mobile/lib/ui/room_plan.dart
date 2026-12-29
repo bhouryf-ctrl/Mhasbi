@@ -17,13 +17,13 @@ typedef RoomTint = ({Color bg, Color line, Color ink});
 /// Un état de table, avec son nom pour la légende.
 enum RoomState { free, pending, booked, seated, blocked }
 
-/// Libre : la table en bois et ses chaises claires ; les autres états couvrent le plateau de leur couleur.
+/// Libre : table blanche et chaises claires ; les autres états colorent la table et les chaises des personnes attendues.
 RoomTint roomTint(RoomState s) => switch (s) {
-  RoomState.free => (bg: RoomInk.wood, line: RoomInk.seat, ink: RoomInk.ink),
-  RoomState.pending => _cloth(0xFFE2703A),
-  RoomState.booked => _cloth(0xFFFFC93C),
-  RoomState.seated => _cloth(0xFF2F55B8),
-  RoomState.blocked => _cloth(0xFFAEB7C8),
+  RoomState.free => (bg: const Color(0xFFFBFBF9), line: const Color(0xFFDCE4F1), ink: RoomInk.ink),
+  RoomState.pending => (bg: const Color(0xFFFFF0BC), line: const Color(0xFFFFDC7A), ink: RoomInk.ink),
+  RoomState.booked => (bg: const Color(0xFFFFCB3D), line: const Color(0xFFF7BE2A), ink: RoomInk.ink),
+  RoomState.seated => (bg: const Color(0xFF2F55B8), line: const Color(0xFF3C66CE), ink: Colors.white),
+  RoomState.blocked => (bg: const Color(0xFFA3AFC4), line: const Color(0xFF93A0B8), ink: RoomInk.ink),
 };
 
 RoomTint _cloth(int color) => (bg: Color(color), line: Color(color), ink: Color(color).computeLuminance() > .3 ? RoomInk.ink : Colors.white);
@@ -135,7 +135,14 @@ class _PlanTabsState extends State<PlanTabs> {
   }
 }
 
-/// Légende du plan : un carré de couleur et le nom de l'état.
+/// Un trait autour des couleurs trop pâles pour se voir seules sur du blanc.
+Border? _edge(RoomTint tint) => tint == roomTint(RoomState.free)
+    ? Border.all(color: const Color(0xFF7C95C8), width: 1.5)
+    : tint == roomTint(RoomState.pending)
+    ? Border.all(color: const Color(0xFFB98500), width: 1.5)
+    : null;
+
+/// Légende du plan : une pastille de couleur et le nom de l'état.
 class RoomLegend extends StatelessWidget {
   const RoomLegend(this.items, {super.key});
 
@@ -153,7 +160,7 @@ class RoomLegend extends StatelessWidget {
             Container(
               width: 12,
               height: 12,
-              decoration: BoxDecoration(color: tint.bg, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: tint.bg, shape: BoxShape.circle, border: _edge(tint)),
             ),
             const SizedBox(width: 6),
             Text(label, style: TypeScale.small),
@@ -204,7 +211,7 @@ class RoomPlan extends StatefulWidget {
   final bool outdoor;
   final String? title;
 
-  /// Cotes autour de la salle : nombre de tables et de places
+  /// Au-dessus de la salle : nombre de tables et de places
   final bool measured;
   final RoomTint Function(Json table) tint;
 
@@ -249,6 +256,12 @@ class _RoomPlanState extends State<RoomPlan> {
   double _dx = 0, _dy = 0;
 
   bool get _editing => widget.onMove != null;
+
+  @override
+  void initState() {
+    super.initState();
+    RoomSprites.load();
+  }
 
   int? _plan;
 
@@ -295,10 +308,8 @@ class _RoomPlanState extends State<RoomPlan> {
 
   static double _n(Object? v) => (v as num? ?? 0).toDouble();
 
-  /// Autour des tables : un passage le long du mur, puis le mur et un peu de papier.
+  /// Autour des tables : un passage le long du mur.
   static const _aisle = .36;
-  double get _paper => widget.measured ? .44 : .24;
-  double get _side => _aisle + _paper;
 
   Rect _bounds(List<Json> placed) {
     var l = double.infinity, t = double.infinity, r = 0.0, b = 0.0;
@@ -310,9 +321,31 @@ class _RoomPlanState extends State<RoomPlan> {
       take(_n(m['x']), _n(m['y']), _n(m['w']), _n(m['h']));
     }
     // En dessin, toujours de la place autour pour écarter les tables
-    if (_editing) return Offset(-_side, -_side) & Size(2 * _side + min(widget.size.toDouble(), max(r + 2, 6)), 2 * _side + min(widget.size.toDouble(), max(b + 2, 6)));
-    if (l == double.infinity) return Rect.fromLTRB(-_side, -_side, 4 + _side, 2 + _side);
-    return Rect.fromLTRB(l - _side, t - _side, r + _side, b + _side);
+    if (_editing) return const Offset(-_aisle, -_aisle) & Size(2 * _aisle + min(widget.size.toDouble(), max(r + 2, 6)), 2 * _aisle + min(widget.size.toDouble(), max(b + 2, 6)));
+    if (l == double.infinity) return const Rect.fromLTRB(-_aisle, -_aisle, 4 + _aisle, 2 + _aisle);
+    return Rect.fromLTRB(l - _aisle, t - _aisle, r + _aisle, b + _aisle);
+  }
+
+  static Offset _middle(Json t) => Offset(_n(t['x']) + .5, _n(t['y']) + .5);
+
+  /// Des tables éloignées les unes des autres se dessinent plus grandes, sans jamais se toucher.
+  double _scale(List<Json> placed, List<Json> landmarks) {
+    if (_editing) return 1;
+    var s = 1.55;
+    for (var i = 0; i < placed.length; i++) {
+      final a = _middle(placed[i]);
+      for (var j = i + 1; j < placed.length; j++) {
+        final d = _middle(placed[j]) - a;
+        s = min(s, max(d.dx.abs(), d.dy.abs()) / 1.02);
+      }
+      for (final m in landmarks) {
+        if (const {'bar', 'kitchen', 'toilets'}.contains(m['type'])) {
+          final box = markRect(m);
+          s = min(s, max(max(box.left - a.dx, a.dx - box.right), max(box.top - a.dy, a.dy - box.bottom)) / .5);
+        }
+      }
+    }
+    return s.clamp(1, 1.55);
   }
 
   @override
@@ -341,18 +374,31 @@ class _RoomPlanState extends State<RoomPlan> {
   }
 
   Widget _sheet(List<Json> placed, List<Json> landmarks, Json? plan) {
-    final area = _held ?? _bounds(placed);
+    final room = _held ?? _bounds(placed);
     final outdoor = plan == null ? widget.outdoor : plan['outdoor'] == true;
     final title = plan == null || _plans.length < 2 ? widget.title : planName(plan);
     final seats = placed.fold<int>(0, (n, t) => n + (t['seats'] as int? ?? 0));
+    final scale = _scale(placed, landmarks);
+    // Ce que contient le plan, en une ligne ; jamais des mètres, que l'application ne connaît pas
+    final count = !widget.measured
+        ? ''
+        : [?title, if (placed.isNotEmpty) tr(placed.length > 1 ? '{0} tables' : '{0} table', [placed.length]), if (seats > 0) tr('{0} places', [seats])].join(' · ');
+    final head = count.isEmpty ? 0.0 : 34.0;
     return LayoutBuilder(
       builder: (context, box) {
         final width = box.maxWidth.isFinite ? box.maxWidth : 360.0;
         // Grand écran : toute la salle d'un coup d'œil, tant que les noms restent lisibles
         final maxHeight = width >= 560 && !_editing ? max(widget.maxHeight, 640.0) : widget.maxHeight;
-        final fit = min(width / area.width, max(maxHeight / area.height, 90.0)).clamp(40.0, 124.0);
+        // Une table agrandie se touche encore du doigt quand les cases sont plus petites
+        RoomView look(bool turned, double cell) => RoomView(room: room, cell: cell, scale: scale, turned: turned);
+        double fitOf(Size one) => min(width / one.width, max((maxHeight - head) / one.height, 90 / scale)).clamp(40.0 / scale, 124.0);
+        // De trois quarts sur grand écran, quand toute la salle y tient ; sinon de face, plus lisible
+        final aside = look(true, 1).size, across = fitOf(aside);
+        final turned = width >= 560 && !_editing && widget.measured && across * scale >= 62 && across * aside.width <= width + 1 && across * aside.height <= maxHeight - head + 1;
+        final fit = turned ? across : fitOf(look(false, 1).size);
         final cell = _zoom == null ? fit : (fit * _zoom!).clamp(22.0, 140.0);
-        final w = cell * area.width, h = cell * area.height;
+        final view = look(turned, cell);
+        final w = view.size.width, h = view.size.height;
         // Repères au fond ; l'élément choisi au-dessus de tout
         final ordered = [...placed]..sort((a, b) => (RoomPlan.keyOf(a) == widget.selected ? 1 : 0) - (RoomPlan.keyOf(b) == widget.selected ? 1 : 0));
         final plan = SizedBox(
@@ -367,55 +413,54 @@ class _RoomPlanState extends State<RoomPlan> {
                   onTap: widget.onTapEmpty,
                   child: RepaintBoundary(
                     child: CustomPaint(
-                      painter: RoomPainter(
-                        area: area,
-                        room: area.deflate(_paper),
-                        cell: cell,
-                        tables: placed,
-                        landmarks: landmarks,
-                        dots: _editing,
-                        outdoor: outdoor,
-                        across: widget.measured ? [?title, if (placed.isNotEmpty) tr(placed.length > 1 ? '{0} tables' : '{0} table', [placed.length])].join(' · ') : null,
-                        along: seats > 0 ? tr('{0} places', [seats]) : null,
-                        letters: _letters,
-                      ),
+                      painter: RoomPainter(view: view, tables: [for (final t in placed) _furniture(t)], landmarks: landmarks, dots: _editing, outdoor: outdoor),
                     ),
                   ),
                 ),
               ),
               for (final l in landmarks)
-                Positioned(
+                Positioned.fromRect(
                   key: ValueKey('mark-${RoomPlan.keyOf(l) ?? landmarks.indexOf(l)}'),
-                  left: (_n(l['x']) - area.left) * cell,
-                  top: (_n(l['y']) - area.top) * cell,
-                  width: _n(l['w']) * cell,
-                  height: _n(l['h']) * cell,
-                  child: _movable(l, cell, widget.onTapLandmark, _landmark(l, cell, area.deflate(_paper))),
+                  rect: _markBox(l, view),
+                  child: _movable(l, cell, widget.onTapLandmark, _landmark(l, view)),
                 ),
               for (final t in ordered)
-                Positioned(
+                Positioned.fromRect(
                   key: ValueKey('table-${RoomPlan.keyOf(t)}'),
-                  left: (_n(t['x']) - area.left) * cell,
-                  top: (_n(t['y']) - area.top) * cell,
-                  width: cell,
-                  height: cell,
-                  child: _movable(t, cell, widget.onTap, _table(t, cell)),
+                  rect: Rect.fromCenter(center: view.at(_middle(t).dx, _middle(t).dy, view.tableTop), width: cell * scale, height: cell * scale),
+                  child: _movable(t, cell, widget.onTap, _table(t, view)),
                 ),
             ],
           ),
         );
         // Boutons d'agrandissement si le plan dépasse ; ils ont leur place sous les tables
-        final zoomable = _editing || _zoom != null || w > width || h > maxHeight + .5;
+        final zoomable = _editing || _zoom != null || w > width + 1 || h > maxHeight - head + .5;
         final foot = zoomable && !_editing ? 56.0 : 0.0;
-        final height = min(maxHeight, h + foot);
+        final height = min(maxHeight - head, h + foot);
         return ClipRRect(
           borderRadius: BorderRadius.circular(Radii.card),
-          child: CustomPaint(
-            painter: const PaperPainter(),
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [RoomInk.air, RoomInk.airLow]),
+            ),
             child: Stack(
               children: [
+                if (count.isNotEmpty)
+                  PositionedDirectional(
+                    start: 14,
+                    end: 14,
+                    top: 10,
+                    child: Text(
+                      count,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TypeScale.plex(13, weight: FontWeight.w600).copyWith(color: RoomInk.pen, height: 1.3),
+                    ),
+                  ),
                 // Le plan garde le sens de la salle, aussi en arabe
-                Directionality(
+                Padding(
+                  padding: EdgeInsets.only(top: head),
+                  child: Directionality(
                   textDirection: TextDirection.ltr,
                   child: SizedBox(
                     width: width,
@@ -437,6 +482,7 @@ class _RoomPlanState extends State<RoomPlan> {
                       ),
                     ),
                   ),
+                ),
                 ),
                 if (zoomable)
                   PositionedDirectional(
@@ -507,12 +553,18 @@ class _RoomPlanState extends State<RoomPlan> {
     widget.onMoveEnd?.call();
   }
 
+  /// La place d'un repère à l'écran ; de trois quarts, autour de son milieu
+  Rect _markBox(Json l, RoomView view) {
+    final m = markRect(l), c = view.at(m.center.dx, m.center.dy);
+    return Rect.fromCenter(center: c, width: m.width * view.cell, height: m.height * view.cell);
+  }
+
   /// Le dessin du repère est dans le fond ; ici son nom, et le cadre quand il est choisi.
-  Widget _landmark(Json l, double cell, Rect room) {
+  Widget _landmark(Json l, RoomView view) {
     final chosen = widget.selected != null && RoomPlan.keyOf(l) == widget.selected;
     final type = l['type'] as String?;
-    final mark = markRect(l);
-    // Écrit à l'encre sur le sol, avec un halo clair qui le détache du parquet
+    final mark = markRect(l), room = view.room;
+    // Écrit à l'encre sur le sol, avec un halo clair qui le détache
     Widget name = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 3),
       child: Text(
@@ -521,38 +573,57 @@ class _RoomPlanState extends State<RoomPlan> {
         style: _letters.copyWith(shadows: [for (final o in const [Offset(1, 0), Offset(-1, 0), Offset(0, 1), Offset(0, -1)]) Shadow(color: const Color(0xE6FFFFFF), offset: o, blurRadius: 3)]),
       ),
     );
-    // Où écrire le nom, en cases depuis le coin du repère : sur le comptoir, sous le plan de travail, sur la haie…
-    final (Offset at, double long) = switch (type) {
-      'bar' => (barCounter(mark, room).$1.center - mark.topLeft, max(mark.width, mark.height)),
-      'terrace' => (Offset(mark.width / 2, againstWall(mark, room).top - mark.top + .24), mark.width),
-      'kitchen' || 'toilets' => (Offset(againstWall(mark, room).center.dx - mark.left, mark.height * .74), mark.width),
-      // Loin de tout mur, le nom passe sous la porte pour ne pas la cacher
-      'entrance' when wallSide(mark, room) == null => (Offset(mark.width / 2, mark.height + .2), max(mark.width, .9)),
-      _ => (Offset(mark.width / 2, mark.height / 2), max(mark.width, .9)),
+    final at = againstWall(mark, room), bar = barCounter(mark, room).$1;
+    // Où écrire le nom : sur le comptoir, devant le plan de travail, sur la haie, devant la porte…
+    final (Offset spot, double long) = switch (type) {
+      'bar' => (view.at(bar.center.dx, bar.center.dy, .62 * view.unit), max(mark.width, mark.height)),
+      'terrace' => (view.at(at.center.dx, at.top + .36), mark.width),
+      'kitchen' || 'toilets' => (view.at(at.center.dx, at.top + at.height * .7), mark.width),
+      _ => (view.at(mark.center.dx, mark.center.dy), max(mark.width, .9)),
     };
     if (type == 'bar' && mark.height > mark.width) name = RotatedBox(quarterTurns: 3, child: name);
-    final box = Container(
+    final child = Container(
       decoration: chosen
           ? BoxDecoration(
               borderRadius: BorderRadius.circular(8),
               border: Border.all(color: Charts.blue, width: 3),
             )
           : null,
-      child: CustomSingleChildLayout(delegate: _NameAt(at * cell, long * cell), child: FittedBox(fit: BoxFit.scaleDown, child: name)),
+      child: CustomSingleChildLayout(delegate: _NameAt(spot - _markBox(l, view).topLeft, long * view.cell), child: FittedBox(fit: BoxFit.scaleDown, child: name)),
     );
-    return widget.onTapLandmark == null ? IgnorePointer(child: box) : GestureDetector(onTap: () => widget.onTapLandmark!(l), child: box);
+    return widget.onTapLandmark == null ? IgnorePointer(child: child) : GestureDetector(onTap: () => widget.onTapLandmark!(l), child: child);
   }
 
   static TextStyle get _letters => TypeScale.plex(12, weight: FontWeight.w700).copyWith(color: RoomInk.pen, letterSpacing: lang.isArabic ? 0 : .9, height: 1.2);
 
-  Widget _table(Json t, double cell) {
+  RoomTable _furniture(Json t) {
     final tint = widget.tint(t);
+    return RoomTable(
+      center: _middle(t),
+      shape: t['shape'] as String? ?? 'square',
+      rotated: t['rotated'] == true,
+      seats: t['seats'] as int? ?? 0,
+      people: widget.guest?.call(t).people,
+      top: tint.bg,
+      chairs: tint.line,
+      chosen: widget.selected != null && RoomPlan.keyOf(t) == widget.selected,
+    );
+  }
+
+  /// Le numéro sur le plateau, et une étiquette au-dessus quand il y a une heure ou un nom à dire.
+  Widget _table(Json t, RoomView view) {
+    final tint = widget.tint(t), cell = view.cell, scale = view.scale;
     final chosen = widget.selected != null && RoomPlan.keyOf(t) == widget.selected;
     final seats = t['seats'] as int?;
-    final note = widget.note?.call(t) ?? (seats == null || seats == 0 ? null : tr('{0} pl.', [seats]));
+    final note = widget.note?.call(t) ?? '';
     final guest = widget.guest?.call(t);
     final badge = widget.badge?.call(t) ?? 0;
     final name = t['name'] as String? ?? tr('Table {0}', [t['number']]);
+    final top = RoomTable.sizeOf(t['shape'] as String? ?? 'square', t['rotated'] == true, seats ?? 0) * scale * cell;
+    final waiting = tint == roomTint(RoomState.pending), blocked = tint == roomTint(RoomState.blocked) && note.isEmpty && scale > 1.2;
+    // Le plateau vu de biais est moins profond que large
+    final deep = top.height * (view.turned ? .78 : 1);
+    final width = cell * scale * (!view.turned ? .98 : scale > 1.3 ? 1.7 : 1.2);
     return Semantics(
       button: widget.onTap != null,
       selected: chosen,
@@ -566,114 +637,120 @@ class _RoomPlanState extends State<RoomPlan> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap == null ? null : () => widget.onTap!(t),
-        child: CustomPaint(
-          painter: _TablePainter(
-            shape: t['shape'] as String? ?? 'square',
-            rotated: t['rotated'] == true,
-            seats: seats ?? 0,
-            people: guest?.people,
-            tint: tint,
-            chosen: chosen,
-          ),
-          child: Stack(
-            children: [
-              Center(child: _inside(t, cell, tint, note, guest)),
-              if (badge > 0)
-                PositionedDirectional(
-                  end: 0,
-                  top: 0,
-                  child: CircleAvatar(
-                    radius: 9,
-                    backgroundColor: AppColors.warn,
-                    child: Text(
-                      '$badge',
-                      style: TypeScale.plex(12, weight: FontWeight.w600).copyWith(color: Colors.white),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Dans la table : le numéro en haut à droite, l'heure, le nombre de personnes et le nom en bas.
-  /// Sur une petite table, seulement le numéro et une ligne.
-  Widget _inside(Json t, double cell, RoomTint tint, String? note, ({String? name, int? people})? guest) {
-    final (w, h) = _TablePainter.sizeOf(t['shape'] as String? ?? 'square', t['rotated'] == true);
-    final u = cell / 100;
-    final number = Text(
-      '${t['number']}',
-      style: TypeScale.plex(18, weight: FontWeight.w600).copyWith(color: tint.ink, height: 1.05, fontWeight: FontWeight.w700),
-    );
-    final small = TypeScale.plex(13, weight: FontWeight.w500).copyWith(color: tint.ink, height: 1.15);
-    if (cell < 112 || t['shape'] == 'round') {
-      return SizedBox(
-        width: (w - (t['shape'] == 'round' ? 16 : 14)) * u,
-        height: (h - 12) * u,
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              number,
-              if (note != null && note.isNotEmpty) Text(note, style: small),
-              if (cell >= 84 && guest?.name != null)
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: max(20, w * u - 12)),
-                  child: Text(guest!.name!, maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
-                ),
-            ],
-          ),
-        ),
-      );
-    }
-    return SizedBox(
-      width: w * u,
-      height: h * u,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(9, 5, 6, 5),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Stack(
+          clipBehavior: Clip.none,
           children: [
-            Align(alignment: Alignment.topRight, child: number),
-            const Spacer(),
-            Flexible(
-              flex: 12,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.bottomLeft,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (note != null)
+            Center(
+              child: SizedBox(
+                width: top.width - 8,
+                height: deep - 4,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                       Text(
-                        note,
-                        style: small.copyWith(fontWeight: FontWeight.w600),
+                        '${t['number']}',
+                        style: TypeScale.plex((cell * scale * .23).clamp(14, 24), weight: FontWeight.w700).copyWith(color: tint.ink, height: 1.05),
                       ),
-                    if (guest?.name != null)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Symbols.person_rounded, size: 13, fill: 1, color: tint.ink),
-                          Text('${guest!.people ?? ''} ', style: small),
-                          ConstrainedBox(
-                            constraints: BoxConstraints(maxWidth: max(20, w * u - 44)),
-                            child: Text(guest.name!, maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
-                          ),
-                        ],
-                      ),
-                  ],
+                      if (deep >= 40 && note.isEmpty && guest?.name == null && seats != null && seats > 0)
+                        Text(
+                          tr('{0} pl.', [seats]),
+                          style: TypeScale.plex(12, weight: FontWeight.w500).copyWith(color: tint.ink, height: 1.15),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
+            if (note.isNotEmpty || guest?.name != null || blocked)
+              Positioned(
+                left: cell * scale / 2 - 120,
+                width: 240,
+                bottom: cell * scale / 2 + deep / 2 + cell * scale * .1,
+                child: Center(
+                  child: SizedBox(
+                    width: width,
+                    child: FittedBox(fit: BoxFit.scaleDown, child: _label(note, width >= 96 ? guest?.name : null, tint, waiting: waiting, blocked: blocked, wide: width * 1.22)),
+                  ),
+                ),
+              ),
+            if (badge > 0)
+              PositionedDirectional(
+                end: cell * scale / 2 - top.width / 2 - 6,
+                top: cell * scale / 2 - deep / 2 - 6,
+                child: CircleAvatar(
+                  radius: 9,
+                  backgroundColor: AppColors.warn,
+                  child: Text(
+                    '$badge',
+                    style: TypeScale.plex(12, weight: FontWeight.w600).copyWith(color: Colors.white),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
     );
   }
+
+  /// Étiquette blanche au-dessus d'une table : une pastille de la couleur de l'état, le nom, l'heure.
+  Widget _label(String note, String? name, RoomTint tint, {required bool waiting, required bool blocked, required double wide}) {
+    final style = TypeScale.plex(12, weight: FontWeight.w600).copyWith(color: RoomInk.ink, height: 1.2);
+    return CustomPaint(
+      foregroundPainter: waiting ? const _Dashes() : null,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        decoration: BoxDecoration(
+          color: const Color(0xF5FFFFFF),
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: const [BoxShadow(color: Color(0x381F2F57), blurRadius: 6, offset: Offset(0, 2))],
+        ),
+        child: blocked
+            ? const Icon(Symbols.lock_rounded, size: 13, fill: 1, color: RoomInk.ink)
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(color: tint.bg, shape: BoxShape.circle, border: _edge(tint)),
+                  ),
+                  const SizedBox(width: 4),
+                  if (name != null)
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: max(40, wide - (note.isEmpty ? 30 : 68))),
+                      child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: style.copyWith(fontWeight: FontWeight.w700)),
+                    ),
+                  if (name != null && note.isNotEmpty) const SizedBox(width: 5),
+                  if (note.isNotEmpty) Text(note, style: style),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+/// Un contour en pointillés : la demande attend encore une réponse.
+class _Dashes extends CustomPainter {
+  const _Dashes();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(size.height / 2)));
+    final pen = Paint()
+      ..color = const Color(0xFFB98500)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    for (final m in path.computeMetrics()) {
+      for (var d = 0.0; d < m.length; d += 7) {
+        canvas.drawPath(m.extractPath(d, d + 4), pen);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Dashes old) => false;
 }
 
 /// Un nom centré sur un point, qui peut dépasser de son repère quand celui-ci est très mince.
@@ -704,99 +781,4 @@ class _QuickPan extends PanGestureRecognizer {
     dragStartBehavior = DragStartBehavior.down;
     super.addAllowedPointer(event);
   }
-}
-
-/// La table et ses chaises vues du dessus, au milieu de sa case.
-class _TablePainter extends CustomPainter {
-  _TablePainter({required this.shape, required this.rotated, required this.seats, required this.people, required this.tint, required this.chosen});
-
-  final String shape;
-  final bool rotated, chosen;
-  final int seats;
-
-  /// Personnes attendues : seules leurs chaises sont allumées ; null : toutes
-  final int? people;
-  final RoomTint tint;
-
-  /// Largeur et hauteur du plateau, en centièmes de case.
-  static (double, double) sizeOf(String shape, bool rotated) {
-    final (w, h) = switch (shape) {
-      'round' => (62.0, 62.0),
-      'long' => (92.0, 54.0),
-      _ => (74.0, 54.0),
-    };
-    return rotated && shape != 'round' ? (h, w) : (w, h);
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final u = size.width / 100, c = size.center(Offset.zero);
-    final (w, h) = sizeOf(shape, rotated);
-    final n = min(seats, 20), first = (n / 2).ceil();
-    final lit = min(n, people ?? n);
-    // Des chaises plus petites quand elles sont serrées
-    final along0 = shape == 'round' ? pi * (w + 12) / max(1, n) : (rotated ? h : w) / max(1, first);
-    final r = min(10.5, along0 * .46);
-    void chair(int i, double x, double y, double angle) => drawChair(canvas, c + Offset(x, y) * u, r * u, angle, tint.line, lit: i < lit);
-
-    for (var i = 0; i < n; i++) {
-      if (shape == 'round') {
-        final a = 2 * pi * i / n - pi / 2;
-        chair(i, cos(a) * (w / 2 + 6), sin(a) * (h / 2 + 6), a);
-      } else {
-        // Une personne d'un côté, la suivante en face
-        final near = i.isEven, at = i ~/ 2, k = near ? first : n - first, along = (at + .5) / k - .5, side = near ? -1 : 1;
-        rotated ? chair(i, side * (w / 2 + 7), along * h, near ? pi : 0) : chair(i, along * w, side * (h / 2 + 7), side * pi / 2);
-      }
-    }
-    final body = RRect.fromRectAndRadius(Rect.fromCenter(center: c, width: w * u, height: h * u), Radius.circular(shape == 'round' ? w * u / 2 : 6 * u));
-    canvas.drawRRect(
-      body.shift(Offset(0, 3 * u)),
-      Paint()
-        ..color = const Color(0x59141F3D)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 3.5 * u),
-    );
-    canvas.drawRRect(body, Paint()..color = tint.bg);
-    final wood = tint.bg == RoomInk.wood;
-    if (wood) {
-      canvas.save();
-      canvas.clipRRect(body);
-      final grain = Paint()
-        ..color = RoomInk.grain
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = max(.7, .9 * u);
-      final lie = rotated ? body.width : body.height;
-      for (var k = 1; k < 6; k++) {
-        final d = lie * k / 6, sway = (k.isEven ? 2.4 : -2.0) * u;
-        final path = rotated
-            ? (Path()
-                ..moveTo(body.left + d, body.top)
-                ..quadraticBezierTo(body.left + d + sway, c.dy, body.left + d, body.bottom))
-            : (Path()
-                ..moveTo(body.left, body.top + d)
-                ..quadraticBezierTo(c.dx, body.top + d + sway, body.right, body.top + d));
-        canvas.drawPath(path, grain);
-      }
-      canvas.restore();
-    }
-    canvas.drawRRect(
-      body.deflate(.6 * u),
-      Paint()
-        ..color = wood ? RoomInk.woodEdge : Color.lerp(tint.bg, RoomInk.wall, .45)!
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = max(1, 1.8 * u),
-    );
-    if (chosen) {
-      canvas.drawRRect(
-        body.inflate(3.5 * u),
-        Paint()
-          ..color = RoomInk.wall
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = max(2.5, 4 * u),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_TablePainter o) => o.shape != shape || o.rotated != rotated || o.seats != seats || o.people != people || o.tint != tint || o.chosen != chosen;
 }
