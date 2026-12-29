@@ -68,30 +68,25 @@ h2 time{display:block;color:var(--gris);font-weight:500}
 .cadre{display:contents}
 .ruban .cadre{display:block;position:sticky;top:0;height:100vh;height:100lvh;overflow:hidden}
 
-/* Les écrans de l'application : un panorama courbe derrière le papier, qui tourne avec les heures */
+/* Un écran de l'application derrière le papier, sous verre, qui change avec les heures */
 .mur,.voile{display:none}
 .ruban .mur{display:block;position:absolute;inset:0;overflow:hidden;opacity:0;transition:opacity .9s}
 .ecrans .mur{opacity:1}
-.nuit.ecrans .mur{opacity:.55}
+.nuit.ecrans .mur{opacity:.62}
 .arc{position:absolute;inset:0;will-change:transform}
-.fond2 .arc,.fond3 .arc{transform-style:preserve-3d}
-/* Un écran sous verre : la capture, un reflet net en biais et une ombre bleutée dans l'angle */
-.ecran{position:absolute;left:50%;top:50%;border-radius:1.1vw;background:linear-gradient(112deg,rgba(255,255,255,.62) 0,rgba(255,255,255,.3) 23%,rgba(255,255,255,0) 23.2%,rgba(255,255,255,0) 58%,rgba(255,255,255,.55) 58.2%,rgba(255,255,255,.22) 72%,rgba(255,255,255,0) 72.2%,rgba(27,38,72,.13) 100%),var(--e) 0 0/100% 100%;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.75),0 0 0 1px rgba(14,22,48,.1),0 2vw 5vw rgba(14,22,48,.17);backface-visibility:hidden}
-.fond1 .ecran{background:linear-gradient(112deg,rgba(255,255,255,.5) 0,rgba(255,255,255,.22) 30%,rgba(255,255,255,0) 30.2%,rgba(27,38,72,.12) 100%),var(--e) 0 0/100% 100%}
-.lueur{position:absolute;left:50%;top:-250%;width:46vw;height:600%;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.85) 22%,rgba(255,255,255,.4) 60%,rgba(255,255,255,0));rotate:22deg}
-.fond2 .ecran{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.75),0 0 0 1px rgba(14,22,48,.12)}
-.fond2 .miroir{box-shadow:none;opacity:.6;-webkit-mask-image:linear-gradient(transparent 45%,#000);mask-image:linear-gradient(transparent 45%,#000)}
-.fond3 .loin{filter:blur(3px);opacity:.75}
+.ecran{position:absolute;left:50%;top:50%;overflow:hidden;border-radius:1.2vw;background:var(--e) 0 0/100% 100%;box-shadow:0 0 0 1px rgba(14,22,48,.1),0 2.5vw 5vw rgba(14,22,48,.16)}
+.ecran::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px rgba(255,255,255,.85)}
+/* La lumière : une bande large puis un trait fin, comme une fenêtre qui se reflète */
+.ecran i{position:absolute;inset:0 auto 0 0;width:46%;background:linear-gradient(90deg,rgba(255,255,255,.78),rgba(255,255,255,.3) 74%,rgba(255,255,255,0) 74.3%,rgba(255,255,255,0) 82%,rgba(255,255,255,.5) 82.3%,rgba(255,255,255,.36) 90%,rgba(255,255,255,0) 90.3%)}
 .ecran .direct{position:absolute;inset:0}
 
-/* Le même mur, très clair et immobile, derrière le reste de la page */
-body{position:relative}
-.ruban .journee{background:var(--blanc)}
-.toile{position:absolute;inset:0;z-index:-1;overflow:clip;opacity:0;transition:opacity .9s;pointer-events:none}
-.ecrans .toile{opacity:.17}
-.toile>div{position:sticky;top:0;height:100vh;height:100lvh;overflow:hidden}
-.toile p{position:absolute;left:50%;top:50%;width:max(150vw,1500px);display:grid;grid-template-columns:repeat(3,1fr);gap:1.4vw;transform:translate(-50%,-50%) rotate(12deg) skewX(-10deg)}
-.toile img{width:100%;border-radius:1vw;box-shadow:0 0 0 1px rgba(14,22,48,.14)}
+/* Plus bas dans la page : un grand écran à droite, les textes à gauche sur du blanc */
+.vitrine{pointer-events:none}
+.vitrine div{position:relative;perspective:1600px}
+.vitrine i{position:absolute;inset:0;border-radius:16px;background:var(--e) 0 0/cover;box-shadow:0 0 0 1px rgba(14,22,48,.1),0 30px 70px rgba(14,22,48,.18);transform:rotateX(7deg) rotateY(-20deg) rotateZ(3deg);opacity:0;transition:opacity .5s;overflow:hidden}
+.vitrine i::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px rgba(255,255,255,.85);background:linear-gradient(112deg,rgba(255,255,255,0) 14%,rgba(255,255,255,.72) 14.2%,rgba(255,255,255,.25) 36%,rgba(255,255,255,0) 36.2%,rgba(255,255,255,0) 39%,rgba(255,255,255,.42) 39.2%,rgba(255,255,255,.3) 43%,rgba(255,255,255,0) 43.2%)}
+.ecrans .vitrine .vu{opacity:1}
+.bloc{overflow:clip}
 
 /* Le ticket de l'écran « Caisse » : écrit par la page, il suit le ticket de papier */
 .direct{font-size:calc(var(--w)*.0118);line-height:1.3}
@@ -101,7 +96,7 @@ body{position:relative}
 .direct li span{font-weight:400;color:var(--gris)}
 .direct p{top:75.2%;height:3.8%;display:flex;justify-content:space-between;align-items:center;font-size:1.1em}
 .ruban .voile{display:block;position:absolute;inset:0;--fond:#fff}
-.voile::before,.voile::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(255,255,255,var(--sous)) 45%,rgba(255,255,255,0) 64%);opacity:var(--g,1);--sous:.88}
+.voile::before,.voile::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(255,255,255,var(--sous)) 45%,rgba(255,255,255,0) 61%);opacity:var(--g,1);--sous:.93}
 .voile::after{transform:scaleX(-1);opacity:var(--d,0)}
 .nuit .voile::before{background:linear-gradient(90deg,rgba(14,22,48,.86) 45%,rgba(14,22,48,0) 64%)}
 @media (max-width:899px){
@@ -145,7 +140,7 @@ body{position:relative}
 .bloc:has(#an:checked) .mois{display:none}
 /* Tarifs : une carte par formule ; le métier et la durée choisis montrent leurs prix et leurs lignes, sans script */
 .reglages{display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin-top:32px}
-.tarifs .choix{margin:0}
+.tarifs .choix{margin:0;background:#fff}
 .metier{max-width:100%;flex-wrap:wrap}
 .si{display:none}
 .tarifs:has(#m-cafe:checked) li.cafe{display:flex}.tarifs:has(#m-cafe:checked) span.cafe{display:inline}
@@ -156,7 +151,7 @@ body{position:relative}
 .tarifs:has(#m-boutique:checked) li.boutique{display:flex}.tarifs:has(#m-boutique:checked) span.boutique{display:inline}
 .tarifs:has(#m-restaurant:checked) .essentiel{display:none}
 .cartes{display:grid;gap:20px;margin-top:32px}
-.carte{padding:24px 20px;border:1.5px solid var(--ligne);border-radius:14px}
+.carte{background:#fff;padding:24px 20px;border:1.5px solid var(--ligne);border-radius:14px}
 .pro{border-color:var(--nuit)}
 .carte h3{margin:0;font-size:22px;line-height:1.2;font-weight:650}
 .montant p{margin-top:14px;font-size:20px;font-weight:600;line-height:1;white-space:nowrap}
@@ -194,9 +189,6 @@ body{position:relative}
   /* Le texte est posé sur le blanc de la page ; le ruban passe dessous et ressort */
   .nuit .journee .texte{background:var(--nuit);border-color:#33405F}
   .ruban .texte{background:#fff;padding:16px var(--marge) 18px;border-bottom:1px solid var(--ligne)}
-  /* Sur téléphone, le papier passe derrière le texte : la bande reste opaque et porte sa propre part d'écran */
-  .ecrans.ruban .heure .texte{background:linear-gradient(rgba(255,255,255,.87),rgba(255,255,255,.87)),var(--ecran) 30% 12%/210vw auto #fff}
-  .ecrans.nuit .journee .heure .texte{background:linear-gradient(rgba(14,22,48,.86),rgba(14,22,48,.86)),var(--ecran) 30% 12%/210vw auto var(--nuit)}
   .ruban .ouverture .texte{border:0;background:none}
   .ruban .heure .texte{padding-top:10px}
   .ruban .ouverture .sous{font-size:18px;margin-top:14px}
@@ -208,6 +200,14 @@ body{position:relative}
   .ruban .touches button{min-height:56px}
   .long,.ruban .invite{display:none}
 }
+@media(max-width:899px){
+  .vitrine div{width:118vw;aspect-ratio:3/2;margin:28px 0 8px}
+  .vitrine i{transform-origin:0 50%;transform:rotateX(6deg) rotateY(-14deg) rotateZ(2deg)}
+  .tarifs .vitrine{display:none}
+  .appel{padding-bottom:64px}.appel+.pied,main+.pied{margin-top:0}
+  #services .vitrine{position:sticky;top:var(--barre);z-index:1;height:58vw;margin:0 calc(var(--marge)*-1);padding-left:var(--marge);overflow:clip;background:#fff;border-bottom:1px solid var(--ligne)}
+  #services .vitrine div{margin-top:20px}
+}
 @media(max-width:619px){.metier{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.metier label{justify-content:center;padding:0 8px}}
 @media(min-width:620px){.barre .essai{display:inline-flex}}
 @media(min-width:900px){
@@ -217,6 +217,18 @@ body{position:relative}
   .ouverture .sous{font-size:22px;max-width:25em}
   .image{margin:0}
   .rangs li{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);align-items:baseline}
+  .vitrine{position:absolute;inset:0 0 0 58%}
+  .vitrine div{position:sticky;top:calc(50vh - 23vw + var(--barre)/2);width:62vw;height:41.3vw;margin-top:clamp(72px,10vw,150px)}
+  .montre .rangs,.montre .questions{width:50%}
+  .questions details p{padding-right:24px}
+  .tarifs .vitrine div{position:absolute;left:0;top:clamp(20px,4vw,60px);margin:0}
+  .tarifs .vitrine{-webkit-mask-image:linear-gradient(#000 22vw,transparent 40vw);mask-image:linear-gradient(#000 22vw,transparent 40vw)}
+  .tarifs h2,.tarifs>p,.reglages,.cartes{position:relative}
+  .appel{min-height:56vw}.appel .vitrine div{position:absolute;top:0;left:0}
+  .appel+.pied,main+.pied{margin-top:0}
+  .montre .rangs li{grid-template-columns:none;gap:8px;padding:30px 0}
+  .montre h2,.tarifs h2{max-width:11em}
+  .lu h3{text-decoration:underline;text-decoration-color:var(--signal);text-decoration-thickness:.12em;text-underline-offset:.16em}
   .cartes{grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
   .tarifs:has(#m-restaurant:checked) .cartes{grid-template-columns:repeat(2,minmax(0,1fr))}
   .carte{padding:28px}
