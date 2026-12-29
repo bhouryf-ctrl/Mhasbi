@@ -24,11 +24,12 @@ final class TillController extends ApiController
 {
     /** Écran de caisse : articles vendables, tickets du jour et totaux. */
     #[Route('', methods: ['GET'])]
-    public function index(RegisterSales $sales, \App\Service\Stock\Availability $availability, \App\Service\Analytics\BestSellers $best): JsonResponse
+    public function index(RegisterSales $sales, \App\Service\Stock\Availability $availability, \App\Service\Analytics\BestSellers $best, \App\Service\Analytics\GoalSales $goals): JsonResponse
     {
         $articles = $this->em->getRepository(Article::class)->findBy(['cafe' => $this->cafe()], ['position' => 'ASC', 'name' => 'ASC']);
         $states = $availability->of($this->cafe(), $articles);
         $top = $best->ranks($this->cafe());
+        $goal = $goals->today($this->cafe());
         $tickets = $sales->today($this->cafe());
         $paid = array_filter($tickets, static fn (RegisterTicket $t) => $t->isPaid());
         $sum = static fn (string $m) => array_sum(array_map(static fn (RegisterTicket $t) => $m === $t->getPaymentMethod() ? $t->getTotal() : 0, $paid));
@@ -37,7 +38,7 @@ final class TillController extends ApiController
             'articles' => array_values(array_map(static fn (Article $a) => [
                 // Grisé, sans bloquer la vente : le client a parfois déjà l'article en main
                 'unavailable' => $states[$a->getId()]['unavailable'],
-                'id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(), 'timedPrices' => \App\Service\Menu\TimedPrices::schedule($a), 'soldByWeight' => $a->isSoldByWeight(), 'station' => \App\Service\Menu\ArticleOptions::station($a), 'options' => $availability->offered($a, $states), 'top' => $top[$a->getId()] ?? null,
+                'id' => $a->getId(), 'name' => $a->getName(), 'category' => $a->getCategory(), 'salePrice' => $a->getSalePrice(), 'hasPhoto' => null !== $a->getPhoto(), 'timedPrices' => \App\Service\Menu\TimedPrices::schedule($a), 'soldByWeight' => $a->isSoldByWeight(), 'station' => \App\Service\Menu\ArticleOptions::station($a), 'options' => $availability->offered($a, $states), 'top' => $top[$a->getId()] ?? null, 'goal' => $goal[$a->getName()] ?? null,
             ], array_filter($articles, static fn (Article $a) => $a->getSalePrice() > 0))),
             'tickets' => array_map($this->view(...), $tickets),
             // Les totaux du jour (dont les espèces attendues) ne sont pas montrés à qui compte le tiroir sans voir l'argent :

@@ -4310,6 +4310,7 @@ const standardArabic = <String, String>{
   'Les chiffres utilisés': 'الأرقام المستعملة',
   'Retenir': 'اعتماد',
   'Pas maintenant': 'ليس الآن',
+  '{0} vendus sur {1}': 'بيع {0} من {1}',
   'Objectif du jour': 'هدف اليوم',
   'Pas encore d\'objectif validé pour aujourd\'hui. Je vous propose les articles à vendre, d\'après les mêmes jours des semaines passées, et ceux à pousser pour faire mieux.': 'لا هدف مؤكدًا بعد لهذا اليوم. أقترح عليك الأصناف التي تبيعها حسب الأيام نفسها من الأسابيع الماضية، والأصناف التي تروّج لها لنتيجة أفضل.',
   'Voir et confirmer l\'objectif': 'عرض الهدف وتأكيده',

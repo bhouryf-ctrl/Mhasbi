@@ -199,11 +199,17 @@ class _MenuBoardState extends State<MenuBoard> {
   /// Chaque catégorie : son nom sur une ligne basse, puis ses articles en dessous, jamais mêlés à ceux d'une autre.
   List<Widget> _sections(double width) {
     if (_searching) return [_keys(width, _filter.pick(widget.articles))];
-    final best = _best(width);
+    final goal = _goal, best = _best(width, goal);
     return [
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (goal.isNotEmpty) ...[
+            CategoryTitle(label: tr('Objectif du jour'), icon: Symbols.flag_rounded, end: '${_reached(goal)} %'),
+            const SizedBox(height: 4),
+            _keys(width, goal, goal: true),
+            const SizedBox(height: 9),
+          ],
           if (best.isNotEmpty) ...[
             CategoryTitle(label: tr('Les plus vendus'), icon: Symbols.star_rounded),
             const SizedBox(height: 4),
@@ -228,14 +234,28 @@ class _MenuBoardState extends State<MenuBoard> {
     ];
   }
 
-  /// Les plus vendus, en plus de leur place habituelle : rien ne bouge dans la carte. Inutile sur une petite carte, déjà toute à l'écran.
-  List<Json> _best(double width) {
-    if (widget.articles.length <= 15) return const [];
-    final top = widget.articles.where((a) => a['top'] != null).toList()..sort((a, b) => (a['top'] as int).compareTo(b['top'] as int));
-    return top.length < 3 ? const [] : top.take(width >= 1200 ? 5 : 6).toList();
+  /// Articles de l'objectif du jour validé, dans l'ordre choisi par le gérant
+  List<Json> get _goal => widget.articles.where((a) => a['goal'] != null).toList()..sort((a, b) => ((a['goal'] as Json)['place'] as int).compareTo((b['goal'] as Json)['place'] as int));
+
+  static int _reached(List<Json> goal) {
+    var sold = 0, target = 0;
+    for (final g in goal.map((a) => a['goal'] as Json)) {
+      final t = g['target'] as int;
+      target += t;
+      sold += (g['sold'] as int).clamp(0, t);
+    }
+    return target == 0 ? 0 : (sold * 100 / target).floor();
   }
 
-  Widget _keys(double width, List<Json> shown) => TileGrid(
+  /// Les plus vendus, en plus de leur place habituelle : rien ne bouge dans la carte. Inutile sur une petite carte, déjà toute à l'écran.
+  /// Ceux de l'objectif sont déjà au-dessus : une seule rangée complète alors la carte.
+  List<Json> _best(double width, List<Json> goal) {
+    if (widget.articles.length <= 15) return const [];
+    final top = widget.articles.where((a) => a['top'] != null && a['goal'] == null).toList()..sort((a, b) => (a['top'] as int).compareTo(b['top'] as int));
+    return top.length < 3 ? const [] : top.take(width >= 1200 ? 5 : (goal.isEmpty ? 6 : 3)).toList();
+  }
+
+  Widget _keys(double width, List<Json> shown, {bool goal = false}) => TileGrid(
     count: shown.length,
     phone: ProductCard.densePerRow(width),
     minWidth: ProductCard.denseWidth,
@@ -245,6 +265,7 @@ class _MenuBoardState extends State<MenuBoard> {
     builder: (_, i) => ProductCard(
       article: shown[i],
       dense: true,
+      goal: goal,
       count: widget.counts[shown[i]['id']] ?? 0,
       onAdd: () => widget.onAdd(shown[i]),
       onRemove: () => widget.onRemove(shown[i]),
